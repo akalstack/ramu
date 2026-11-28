@@ -316,7 +316,8 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
     if (keyboard.height > 0) SystemKeyboard.dismiss()
     if (!away) return
     setAway(false)
-    requestAnimationFrame(() => toEnd(true))
+    // At once: a glide would head for the end as it was before the message was added.
+    requestAnimationFrame(() => toEnd(false))
   }
   // A row opened or closed by hand is what the reader is looking at: it keeps its place, and the list stops following
   // the end until they tap Scroll to latest or scroll back down themselves, so the transcript never glides away from it.

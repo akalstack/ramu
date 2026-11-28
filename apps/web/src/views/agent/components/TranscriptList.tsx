@@ -164,13 +164,15 @@ export function TranscriptList({
       void list.current.scrollToEnd({ animated: false })
   }, [following])
 
-  const toEnd = () => {
+  const toEnd = (behavior: ScrollBehavior) => {
     intent.current.released = false
     setFollowing(true)
     setAway(false)
-    void list.current?.scrollToEnd({ animated: scrollMotion() === 'smooth' })
+    void list.current?.scrollToEnd({ animated: behavior === 'smooth' })
   }
-  useImperativeHandle(scrollToEnd, () => toEnd)
+  // Sending goes there at once. A glide would start toward the end as it was before the message was added, and pull the
+  // view back up to it as the message came in, before the list brought it down again.
+  useImperativeHandle(scrollToEnd, () => () => toEnd('auto'))
 
   // Whatever the reader opened, typed into or pressed in a row lives in that row, so the row stays in the page.
   useEffect(() => {
@@ -255,7 +257,7 @@ export function TranscriptList({
         // Hidden until it has landed where it opens, so the jump there is never seen.
         className={`size-full min-h-0 min-w-0 scroll-fade-b overscroll-contain contain-content ${place.viewport} ${ready ? '' : 'invisible'}`}
       />
-      <ScrollToLatestButton working={working} active={away} onClick={toEnd} />
+      <ScrollToLatestButton working={working} active={away} onClick={() => toEnd(scrollMotion())} />
     </>
   )
 }
