@@ -621,3 +621,9 @@ export function toolImages(
     images.push({ uri: file.path, alt: file.name })
   return images.length ? { images } : {}
 }
+
+/**
+ * Whether an image address names its own scheme (`data:`, `https:`, `file:`, `content:`, `ph:`) and draws as it is,
+ * rather than being a path on the host to fetch through it. A drive letter (`C:`) is a path, not a scheme.
+ */
+export const hasScheme = (uri: string) => /^[a-z][a-z0-9+.-]+:/i.test(uri)

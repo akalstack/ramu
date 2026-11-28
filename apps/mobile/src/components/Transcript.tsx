@@ -1,4 +1,5 @@
 import { MEDIA_SERVICE_NAMES } from '@ramu/shared/types/media'
+import { hasScheme } from '../runtime/transcript'
 import { commandLine } from '@ramu/shared/chat/commandLine'
 import { ImagePreview } from './ImagePreview'
 import { MessageSelectionMenuContext, TextMarkContext, nativeMarkdown } from './NativeMarkdown'
@@ -310,8 +311,9 @@ export function MessageActions({
 function ImageBlock({ uri: source, alt, size }: { uri: string; alt?: string; size?: number }) {
   const { c } = useTheme()
   const [ratio, setRatio] = useState(4 / 3)
-  // Inline data and web addresses draw as they are; a path is a file on the host, fetched through it as the desktop does.
-  const direct = /^(data:|https?:)/i.test(source)
+  // Anything with a scheme draws as it is: inline data, a web address, and this phone's own copy of a picture (file:,
+  // content:, ph:). Only a bare path is a file on the host, fetched through it as the desktop does.
+  const direct = hasScheme(source)
   const references = useContext(ReferenceContext)
   const [resolved, setResolved] = useState<{ source: string; uri: string | null } | null>(null)
   useEffect(() => {

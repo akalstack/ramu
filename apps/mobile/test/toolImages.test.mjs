@@ -46,3 +46,16 @@ test('reading an image file shows that file from the host; a call with no image 
   assert.deepEqual(read.images, [{ uri: '/repo/shot.png', alt: 'shot.png' }])
   assert.equal(bash.images, undefined)
 })
+
+test('an image the phone holds itself draws as it is; only a bare path is fetched from the host', async () => {
+  const { hasScheme } = await import('../src/runtime/transcript.ts')
+  for (const uri of [
+    'file:///var/mobile/IMG_6517.jpg',
+    'data:image/png;base64,AA',
+    'https://x.test/a.png',
+    'ph://ABC',
+    'content://media/1',
+  ])
+    assert.equal(hasScheme(uri), true, uri)
+  for (const uri of ['/repo/shot.png', 'docs/shot.png', 'C:\\shots\\a.png']) assert.equal(hasScheme(uri), false, uri)
+})
