@@ -15,7 +15,7 @@ export function useSeparateByHost(): [boolean, (separate: boolean) => void] {
   return [separate, set]
 }
 
-/** One repository's project on each host that has it. */
+/** One project as the sidebar lists it across hosts: a repository once however many hosts have it. */
 export interface SharedProject {
   key: string
   name: string
@@ -23,18 +23,17 @@ export interface SharedProject {
 }
 
 /**
- * Repositories that two or more hosts have, in the order their first host lists them: these show once across hosts.
- * A project without a remote, or on one host only, stays in its host's own list.
+ * Every host's projects in one list, as on the phone: a repository several hosts have is one entry in the place its
+ * first host lists it, and a project without a remote stays its own host's entry.
  */
-export function sharedProjects(hosts: { host: string; projects: Project[] }[]): SharedProject[] {
+export function projectGroups(hosts: { host: string; projects: Project[] }[]): SharedProject[] {
   const groups = new Map<string, SharedProject>()
   for (const { host, projects } of hosts)
     for (const project of projects) {
-      if (!project.repository) continue
       const key = projectGroupKey(host, project)
       const group = groups.get(key) ?? { key, name: project.name, members: [] }
       group.members.push({ host, project })
       groups.set(key, group)
     }
-  return [...groups.values()].filter((group) => new Set(group.members.map((member) => member.host)).size > 1)
+  return [...groups.values()]
 }

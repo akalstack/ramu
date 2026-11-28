@@ -47,7 +47,9 @@ import { mergedThreads, sidebarThreads, threadNeedsYou, threadProjectName } from
 import { useSharedSidebarSection, useSidebarExpansion } from './projects/sidebarExpansion'
 import { EMBEDDED_THREAD_LIMIT, ThreadPreviewList, useThreadPreview } from './projects/ThreadPreviewList'
 import { hostRows } from './hostRows'
-import { sharedProjects, useSeparateByHost, type SharedProject } from './projectsByHost'
+import { projectGroups, useSeparateByHost, type SharedProject } from './projectsByHost'
+import { ProjectGroup } from './projects/ProjectGroup'
+import { HostMark } from './projects/HostMark'
 import { hasOfflineCopy } from '../workspace/offlineCopy'
 import { PendingThreadsSection } from '../composer/WaitingThreads'
 import { canOpenOffline } from '../workspace/selectionRoute'
@@ -83,10 +85,12 @@ export function HostProjects() {
   const solo = state.computers.length < 2
   const grouped = !solo && !state.scope
   const scoped = state.scope ? state.computers.filter((computer) => computer.id === state.scope) : state.computers
-  // With every host on screen, a repository two hosts have is one project above them, as on the phone.
-  const shared = grouped && !separate && !preferences.recentChatMode ? sharedProjects(sources) : []
+  // With every host on screen, projects are one list above the hosts, as on the phone, with a repository several hosts
+  // have listed once; each host keeps its pinned and standalone threads.
+  const byProject = grouped && !separate && !preferences.recentChatMode
+  const groups = byProject ? projectGroups(sources) : []
   const hiddenOn = (host: string) =>
-    new Set(shared.flatMap((group) => group.members.filter((m) => m.host === host).map((m) => m.project.id)))
+    new Set(groups.flatMap((group) => group.members.filter((m) => m.host === host).map((m) => m.project.id)))
   return (
     <div
       className={
@@ -96,7 +100,9 @@ export function HostProjects() {
       }
     >
       {grouped && <NeedsYou computers={state.computers} />}
-      {shared.length > 0 && <SharedProjectsSection groups={shared} sources={sources} />}
+      {groups.length > 0 && (
+        <ProjectsAcrossHosts groups={groups} sources={sources} computers={state.computers} activeHost={activeHost} />
+      )}
       {grouped && preferences.recentChatMode ? (
         <MergedRecent computers={state.computers} />
       ) : (
@@ -106,7 +112,7 @@ export function HostProjects() {
             computer={computer}
             current={solo || computer.id === activeHost}
             grouped={grouped}
-            hidden={shared.length ? hiddenOn(computer.id) : undefined}
+            hidden={byProject ? hiddenOn(computer.id) : undefined}
           />
         ))
       )}
@@ -373,7 +379,7 @@ function OtherHostProjects({
             ),
           })}
         {!embedded && section('Done', 'section:done', done)}
-        {rows.known && !projects.length && !all.length && (
+        {rows.known && !rows.projects.length && !all.length && (
           <p className="px-2 py-1 text-caption text-muted-foreground">{t('No threads yet')}</p>
         )}
       </div>
@@ -388,6 +394,7 @@ function OtherHostProject({
   available,
   openable,
   limit,
+  hostName,
 }: {
   host: string
   project: Project
@@ -395,6 +402,8 @@ function OtherHostProject({
   available: boolean
   openable: boolean
   limit: number
+  /** The host's name, where projects of several hosts list together. */
+  hostName?: string
 }) {
   const tree = useSidebarExpansion(host)
   const { select } = useHostSelection()
@@ -477,6 +486,7 @@ function OtherHostProject({
             text={project.name}
             className="project-name font-medium min-w-0 flex-1 overflow-hidden whitespace-nowrap"
           />
+          <HostMark names={hostName ? [hostName] : []} />
           <span
             className={`${ROW_ACTIONS_CLASS} group-hover/project:opacity-100 group-focus-within/project:opacity-100`}
           >
@@ -528,6 +538,7 @@ function useHostThreads(computers: Computer[]) {
       host: computer.id,
       store: stores[index] ?? null,
       projects: source.projects,
+      tasks: source.tasks,
       ...sidebarThreads(source.tasks),
     }
   })
@@ -631,14 +642,29 @@ function MergedDone({ computers }: { computers: Computer[] }) {
   )
 }
 
-/** Projects whose repository several hosts have, once each, with every host's threads in it naming their host. */
-function SharedProjectsSection({ groups, sources }: { groups: SharedProject[]; sources: HostThreads[] }) {
+/**
+ * Every host's projects in one list: a repository several hosts have once, with each thread naming its host, and a
+ * project on one host as that host lists it, with the host named on its row.
+ */
+function ProjectsAcrossHosts({
+  groups,
+  sources,
+  computers,
+  activeHost,
+}: {
+  groups: SharedProject[]
+  sources: HostThreads[]
+  computers: Computer[]
+  activeHost: string
+}) {
   const { open, setOpen } = useSharedSidebarSection('section:shared-projects')
   const [, setSeparate] = useSeparateByHost()
+  const { preferences } = useAppSettings()
+  const limit = Math.min(preferences.recentChats, EMBEDDED_THREAD_LIMIT)
   return (
     <section className="min-w-0">
       <SectionHead
-        title={t('On several hosts')}
+        title={t('Projects')}
         icon={FolderClosed}
         open={open}
         onToggle={() => setOpen(!open)}
@@ -656,9 +682,32 @@ function SharedProjectsSection({ groups, sources }: { groups: SharedProject[]; s
         </Button>
       </SectionHead>
       <Collapse open={open} id="all-hosts-shared-projects" className="flex flex-col gap-0.5">
-        {groups.map((group) => (
-          <SharedProjectRow key={group.key} group={group} sources={sources} />
-        ))}
+        {groups.map((group) => {
+          if (group.members.length > 1) return <SharedProjectRow key={group.key} group={group} sources={sources} />
+          const { host, project } = group.members[0]!
+          const source = sources.find((entry) => entry.host === host)
+          const computer = computers.find((entry) => entry.id === host)
+          if (!source || !computer) return null
+          const available = computer.status === 'connected'
+          return (
+            <HostScope key={group.key} host={host} store={source.store}>
+              {/* The host on screen keeps its full project row: rename, files, terminals and the rest of its menu. */}
+              {host === activeHost ? (
+                <ProjectGroup project={project} previewLimit={EMBEDDED_THREAD_LIMIT} hostName={computer.name} />
+              ) : (
+                <OtherHostProject
+                  host={host}
+                  project={project}
+                  tasks={source.tasks}
+                  available={available}
+                  openable={available || (canOpenOffline(computer.status) && hasOfflineCopy(host))}
+                  limit={limit}
+                  hostName={computer.name}
+                />
+              )}
+            </HostScope>
+          )
+        })}
       </Collapse>
     </section>
   )
@@ -683,10 +732,11 @@ function SharedProjectRow({ group, sources }: { group: SharedProject; sources: H
     group.members.find(
       (member) => member.host === rows[0]?.source.host && member.project.id === rows[0].task.projectId,
     ) ?? group.members[0]!
-  const hostNames = group.members
-    .map((member) => state?.computers.find((computer) => computer.id === member.host)?.name)
-    .filter(Boolean)
-    .join(', ')
+  const hostNames = [
+    ...new Set(
+      group.members.flatMap((member) => state?.computers.find((computer) => computer.id === member.host)?.name ?? []),
+    ),
+  ]
   return (
     <section className="project-group mb-0 [&:has(.task-list)]:mb-2.5 relative">
       <div className={STICKY_PROJECT_CLASS}>
@@ -694,7 +744,7 @@ function SharedProjectRow({ group, sources }: { group: SharedProject; sources: H
           role="button"
           tabIndex={0}
           aria-label={t('Open {0}', { '0': group.name })}
-          title={hostNames}
+          title={hostNames.join(', ')}
           className="project-row group/project flex min-h-[30px] items-center gap-2 rounded-(--radius-s) px-2 text-body leading-5 text-soft hover:bg-accent hover:text-foreground"
           onClick={() => {
             setOpen(true)
@@ -713,6 +763,7 @@ function SharedProjectRow({ group, sources }: { group: SharedProject; sources: H
             text={group.name}
             className="project-name font-medium min-w-0 flex-1 overflow-hidden whitespace-nowrap"
           />
+          <HostMark names={hostNames} />
           <span
             className={`${ROW_ACTIONS_CLASS} group-hover/project:opacity-100 group-focus-within/project:opacity-100`}
           >
@@ -750,7 +801,7 @@ function SharedProjectRow({ group, sources }: { group: SharedProject; sources: H
           {/* Inside its project a thread names only the host it runs on. */}
           {rows.slice(0, preferences.recentChats).map(({ task, source }) => (
             <HostScope key={`${source.host}:${task.id}`} host={source.host} store={source.store}>
-              <TaskRow task={task} merged />
+              <TaskRow task={task} merged nested />
             </HostScope>
           ))}
         </div>

@@ -34,6 +34,7 @@ import { errorText } from '../../workspace/TaskPane'
 import { projectCtx, useWorkspace } from '../../workspace/workspace'
 import { useAppSettings } from '../../settings/AppSettings'
 import { FadeText } from '../../FadeText'
+import { HostMark } from './HostMark'
 import { ICON_BUTTON_CLASS, ROW_ACTIONS_CLASS, ROW_ERROR_CLASS, STICKY_PROJECT_CLASS } from './constants'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -49,7 +50,16 @@ import { useHost } from '../../workspace/HostProvider'
 import { refreshIdentities, useIdentities, useProjectIdentity } from '../../workspace/identities'
 import { identityReason, identityTextColor } from '../../settings/IdentityChip'
 
-export function ProjectGroup({ project, previewLimit }: { project: Project; previewLimit?: number }) {
+export function ProjectGroup({
+  project,
+  previewLimit,
+  hostName,
+}: {
+  project: Project
+  previewLimit?: number
+  /** The host's name, where projects of several hosts list together. */
+  hostName?: string
+}) {
   useLanguage()
   const ws = useWorkspace()
   const host = useHost()
@@ -387,6 +397,7 @@ export function ProjectGroup({ project, previewLimit }: { project: Project; prev
                 text={project.name}
               />
             )}
+            <HostMark names={hostName ? [hostName] : []} />
             <span className={ROW_ACTIONS_CLASS}>
               <Button
                 variant="ghost"
