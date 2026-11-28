@@ -108,6 +108,7 @@ import type { ElicitationField } from '@ramu/shared/types'
 import { ActivityText, Arrive, Breathe, Collapse, Disclosure, Shimmer } from './Motion'
 import { Glow } from './Glow'
 import { InteractiveVisibility } from './InteractiveVisibility'
+import type { RowVisibility } from '../runtime/rowVisibility'
 import { ProviderIcon } from './Logos'
 import { ThemeProposal } from './ThemeProposal'
 import { Option } from './ChoiceOption'
@@ -549,7 +550,7 @@ interface RowProps {
   footer?: boolean
   streaming: boolean
   fresh: boolean
-  visible: boolean
+  visibility: RowVisibility
   /** Set when a quote's Show in conversation or a find led here: the row lights up once per value. */
   found?: number
   /** The words that led here. A message highlights them in place; the whole row lights up only when it cannot. */
@@ -569,10 +570,11 @@ export const TranscriptListRow = memo(function TranscriptListRow({
   footer,
   streaming,
   fresh,
-  visible,
+  visibility,
   found,
   mark,
 }: RowProps) {
+  const visible = useSyncExternalStore(visibility.subscribe, () => visibility.has(item.id))
   const meta = useMemo(() => ({ date, footer, streaming, fresh }), [date, footer, streaming, fresh])
   const inText = useMemo(() => {
     if (!mark?.length || !nativeMarkdown) return false
@@ -600,7 +602,7 @@ function sameRow(previous: RowProps, next: RowProps): boolean {
     previous.footer === next.footer &&
     previous.streaming === next.streaming &&
     previous.fresh === next.fresh &&
-    previous.visible === next.visible &&
+    previous.visibility === next.visibility &&
     previous.found === next.found &&
     previous.mark === next.mark &&
     (previous.chat === next.chat ||

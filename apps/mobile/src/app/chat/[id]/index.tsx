@@ -1,6 +1,7 @@
 import { projectIdentity, useHostIdentities } from '../../../runtime/identities'
 import { arrivedRow, handOver } from '../../../runtime/sentRow'
 import { deliveryVisible, visibleText } from '../../../runtime/transcript'
+import { createRowVisibility } from '../../../runtime/rowVisibility'
 import { goBackOrHome, type ThreadArrival } from '../../../runtime/navigation'
 import { rankHosts } from '@ramu/shared/continuation'
 import { ThreadInfoSheet } from '../../../components/ThreadInfo'
@@ -218,19 +219,20 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
   const rowKey = (item: ListRow) => aliases.current.get(item.id) ?? item.id
   const [contentScreenFocused, setContentScreenFocused] = useState(false)
   const toolActivity = useThreadToolActivity(chat, contentScreenFocused)
-  const [visibleContentRows, setVisibleContentRows] = useState<Set<string>>(() => new Set())
+  const [rowVisibility] = useState(createRowVisibility)
   const contentViewability = useRef({ itemVisiblePercentThreshold: 1 }).current
-  const contentViewabilityChanged = useRef(({ viewableItems }: { viewableItems: { item: { id: string } }[] }) => {
-    const ids = new Set(viewableItems.map((row) => row.item.id))
-    setVisibleContentRows((previous) =>
-      previous.size === ids.size && [...ids].every((id) => previous.has(id)) ? previous : ids,
-    )
-  }).current
+  const contentViewabilityChanged = useRef(({ viewableItems }: { viewableItems: { item: { id: string } }[] }) =>
+    rowVisibility.show(viewableItems.map((row) => row.item.id)),
+  ).current
   useFocusEffect(
     useCallback(() => {
       setContentScreenFocused(true)
-      return () => setContentScreenFocused(false)
-    }, []),
+      rowVisibility.focus(true)
+      return () => {
+        setContentScreenFocused(false)
+        rowVisibility.focus(false)
+      }
+    }, [rowVisibility]),
   )
   // A long thread renders top-down in batches; jumping to its end after each batch showed the whole transcript
   // scrolling past. It stays hidden until its size settles at the end, then appears already there.
@@ -728,10 +730,9 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
       [
         chat?.status === 'running' ? rows.at(-1)?.id : '',
         found ? `${found.id}:${found.at}` : '',
-        contentScreenFocused ? [...visibleContentRows].join(',') : '',
         [...itemMeta].map(([id, meta]) => `${id}:${meta.date ?? ''}:${meta.footer ? 1 : 0}`).join(','),
       ].join('|'),
-    [itemMeta, found, visibleContentRows, contentScreenFocused, chat?.status, rows],
+    [itemMeta, found, chat?.status, rows],
   )
   // New rows fade in on their own (`fresh` below). A screen-wide layout animation is not used here: it left the list's
   // row positions behind their measured sizes, drawing a tall message over the reply under it.
@@ -780,7 +781,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
           (item.kind === 'thinking' || item.kind === 'text' || item.kind === 'tools') && running && item === rows.at(-1)
         }
         fresh={fresh && item.kind !== 'user'}
-        visible={contentScreenFocused && visibleContentRows.has(item.id)}
+        visibility={rowVisibility}
       />
     )
     // The host's copy of a message sent from here keeps its row's key, and finishes the rise the sent one began.
@@ -1704,9 +1705,13 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
                   initialScrollAtEnd
                   alignItemsAtEnd
                   // Stuck to the end without motion while the reader is there, as T3 Code keeps its feed: a new row, a row
-                  // growing (a reply streaming, a turn folding) and a change of the list's own size each land where they
-                  // end. It lets go once the reader scrolls up and picks up again only at the very end.
-                  maintainScrollAtEnd={{ animated: false, on: { dataChange: true, itemLayout: true, layout: true } }}
+                  // growing (a reply streaming, a turn folding), the status line coming or going below them and a change of
+                  // the list's own size each land where they end. It lets go once the reader scrolls up and picks up again
+                  // only at the very end.
+                  maintainScrollAtEnd={{
+                    animated: false,
+                    on: { dataChange: true, itemLayout: true, footerLayout: true, layout: true },
+                  }}
                   maintainScrollAtEndThreshold={0}
                   onReady={() => setListReady(true)}
                   ItemSeparatorComponent={RowSeparator}
