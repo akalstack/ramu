@@ -5314,7 +5314,7 @@ for (const os of ['ios', 'android']) {
     }
     let tree = ChatRow({ chat })
     assert.equal(find(tree, 'Row').props.accessibilityLabel, 'Build, Approval needed')
-    // The desktop sidebar's trailing mark, named in full; the detail line says what the approval is for.
+    // The desktop sidebar's leading mark, named in full; the detail line says what the approval is for.
     assert.ok(
       nodes(tree).some((node) => node.props?.label === 'Approval needed' && node.props.status?.kind === 'approval'),
     )
@@ -5352,12 +5352,18 @@ for (const os of ['ios', 'android']) {
     const labels = nodes(tree).map((node) => node.props?.label)
     assert.ok(labels.includes('1 command running'), JSON.stringify(labels))
     assert.ok(nodes(tree).some((node) => node.props?.label === '2 agents at work' && node.props.children === '2'))
-    // At work, the line keeps the latest reply and the work is a mark at the row's end, with the agents.
+    // At work, the line keeps the latest reply and the work is the leading mark, where every other state shows.
     tree = ChatRow({
       chat: { ...chat, inputSummary: undefined, status: 'running', lastReply: reply, providers: ['codex'] },
     })
     assert.ok(nodes(tree).some((node) => node.type === 'T' && node.props.children === reply))
-    assert.ok(nodes(tree).some((node) => node.props?.working && node.props.agents?.[0] === 'codex'))
+    const marks = nodes(tree).filter((node) => node.props?.status?.kind === 'working')
+    assert.equal(marks.length, 1)
+    const order = nodes(tree)
+    assert.ok(order.indexOf(marks[0]) < order.findIndex((node) => node.props?.children === 'Build'))
+    const stack = order.find((node) => node.props?.agents)
+    assert.deepEqual([...stack.props.agents], ['codex'])
+    assert.equal(stack.props.working, undefined)
     // Outside a project group a third line names the project and branch; inside one it does not.
     const placed = { ...chat, inputSummary: undefined, projectId: 'p', branch: 'main' }
     tree = ChatRow({ chat: placed })

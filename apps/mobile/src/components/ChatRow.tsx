@@ -15,7 +15,6 @@ import {
   RotateCcw,
   Sparkles,
   SquareTerminal,
-  Target,
 } from 'lucide-react-native'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
 import { shortHostName } from '@ramu/shared/hostLabel'
@@ -125,7 +124,7 @@ export const ChatRow = memo(function ChatRow({
   const blocker = status && WAITING.has(status.kind) ? inboxBlocker(chat) : null
   // What the thread is doing, first on its detail line: the agent's step while it works, what it needs from you, or how
   // its last run ended. A thread that finished and was seen has nothing to report; unread shows in its trailing mark.
-  // Working, a goal running or being checked is a mark at the row's end instead: the line keeps the latest reply.
+  // Working, a goal running or being checked is the leading mark alone: the line keeps the latest reply.
   const state: { text: string; tone: 'accent' | 'warn' | 'bad' | 'muted' } | null = chat.pending
     ? { text: say('Waiting to send'), tone: 'muted' }
     : !status || status.kind === 'finished' || working
@@ -163,7 +162,7 @@ export const ChatRow = memo(function ChatRow({
     : [hostName ? shortHostName(hostName) : '', projectName ?? '', chat.branch ?? ''].filter(Boolean).join(' · ')
   // In a project group, the branch of a worktree when there is nothing more telling to say.
   const place = !inProject || state || reply ? '' : branch
-  const detail = Boolean(state || reply || place || pr || helpers || waitedCommands || !online || working || queued)
+  const detail = Boolean(state || reply || place || pr || helpers || waitedCommands || !online || queued)
   // Every agent that has worked here, as T3's rows show them: earlier ones (a handoff) small and grey
   // before the one leading now.
   const agents = providerStack(chat.providers?.length ? chat.providers : chat.provider ? [chat.provider] : [])
@@ -243,7 +242,7 @@ export const ChatRow = memo(function ChatRow({
               </View>
             ) : chat.pending ? (
               <Clock size={13} color={c.muted} />
-            ) : status && !working ? (
+            ) : status ? (
               <StateMark status={status} retrying={!!chat.waitingUntil} label={strings[fullKey!]} />
             ) : null}
           </View>
@@ -355,12 +354,7 @@ export const ChatRow = memo(function ChatRow({
                     {strings.offline}
                   </Fact>
                 ) : null}
-                {/* The thread at work, at the end of the row where its agents are, overlapping them as on the desktop. */}
-                <AgentStack
-                  agents={agents}
-                  ring={open ? c.accentSoft : c.window}
-                  working={working ? { goal: status?.kind !== 'working', label: strings[fullKey!] } : undefined}
-                />
+                <AgentStack agents={agents} ring={open ? c.accentSoft : c.window} />
               </View>
             ) : null}
             {where ? (
@@ -416,8 +410,9 @@ function Fact({
 }
 
 /**
- * The thread's trailing mark, the desktop sidebar's: a breathing accent dot while it works, amber when it needs you, red when it
- * failed, grey when it stopped or paused, a clock at a usage limit, violet while a finished run is unread.
+ * The thread's leading mark, where the desktop sidebar has it: a breathing accent dot while it works, amber when it
+ * needs you, red when it failed, grey when it stopped or paused, a clock at a usage limit, violet while a finished run
+ * is unread.
  */
 function StateMark({
   status,
@@ -457,59 +452,22 @@ function StateMark({
 
 /**
  * The thread's agents as the desktop stacks them, oldest first and overlapping, the leading one last, whole and in its
- * colours. A ring in the row's colour separates each from the one it covers. A thread at work ends the stack with its
- * mark: a breathing dot, or the goal's target while a goal runs or is checked.
+ * colours. A ring in the row's colour separates each from the one it covers.
  */
-function AgentStack({
-  agents,
-  ring,
-  working,
-}: {
-  agents: AgentProvider[]
-  ring: string
-  working?: { goal: boolean; label: string }
-}) {
-  const { c } = useTheme()
-  if (!agents.length && !working) return null
-  const covered = (child: ReactNode, key: string, first: boolean) => (
-    <View
-      key={key}
-      style={{
-        marginLeft: first ? 0 : -4,
-        padding: 1.5,
-        borderRadius: 9,
-        backgroundColor: ring,
-      }}
-    >
-      {child}
-    </View>
-  )
+function AgentStack({ agents, ring }: { agents: AgentProvider[]; ring: string }) {
+  if (!agents.length) return null
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-      {agents.map((provider, index) =>
-        covered(
+      {agents.map((provider, index) => (
+        <View
+          key={provider}
+          style={{ marginLeft: index ? -4 : 0, padding: 1.5, borderRadius: 9, backgroundColor: ring }}
+        >
           <View style={{ opacity: index < agents.length - 1 ? 0.4 : 0.75 }}>
             <ProviderIcon provider={provider} size={12} muted={index < agents.length - 1} />
-          </View>,
-          provider,
-          index === 0,
-        ),
-      )}
-      {working
-        ? covered(
-            <View
-              accessible
-              accessibilityLabel={working.label}
-              style={{ width: 12, height: 12, alignItems: 'center', justifyContent: 'center' }}
-            >
-              <Breathe active>
-                {working.goal ? <Target size={12} color={c.accent} strokeWidth={2.2} /> : <Dot color={c.accent} />}
-              </Breathe>
-            </View>,
-            'working',
-            !agents.length,
-          )
-        : null}
+          </View>
+        </View>
+      ))}
     </View>
   )
 }

@@ -52,7 +52,6 @@ export function ThreadPreviewList({
         <TaskRow
           key={task.id}
           task={task}
-          nested
           hideBranch={!preferences.threadRowBranches}
           earlierRuns={preview.earlierRuns[task.id]}
         />

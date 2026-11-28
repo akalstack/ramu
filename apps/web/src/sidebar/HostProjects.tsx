@@ -785,7 +785,7 @@ function SharedProjectRow({ group, sources }: { group: SharedProject; sources: H
           {/* Inside its project a thread names only the host it runs on. */}
           {rows.slice(0, preferences.recentChats).map(({ task, source }) => (
             <HostScope key={`${source.host}:${task.id}`} host={source.host} store={source.store}>
-              <TaskRow task={task} merged nested />
+              <TaskRow task={task} merged />
             </HostScope>
           ))}
         </div>

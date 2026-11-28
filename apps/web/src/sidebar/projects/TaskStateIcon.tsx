@@ -1,3 +1,4 @@
+import { Check } from 'lucide-react'
 import type { Task } from '@ramu/shared/types'
 import { t, useLanguage } from '../../i18n'
 import { ProviderWaitIcon } from '../../models/ProviderWait'
@@ -62,32 +63,25 @@ function useStatusMark(task: Task, unread: boolean) {
   ) : null
 }
 
-/**
- * The trailing status of a chat row: working, needs input, waiting, failed, unread, or its age, at its natural width so
- * a short age leaves the title its room. With `ageOnly` the mark is drawn in the row's gutter (TaskGutterMark) and this
- * says only the age. On hover the row's actions take its place.
- */
-export function TaskStateIcon({ task, unread, ageOnly = false }: { task: Task; unread: boolean; ageOnly?: boolean }) {
+/** How long ago the thread last moved, at its natural width at the row's right. On hover the row's actions take its place. */
+export function TaskAge({ task }: { task: Task }) {
   useLanguage()
-  const mark = useStatusMark(task, unread)
   return (
-    <span className="task-trailing inline-flex min-w-5 flex-none items-center justify-center [&>.task-state]:mr-0">
-      {mark && !ageOnly ? (
-        mark
-      ) : (
-        <span className="task-time text-caption text-muted-foreground tabular-nums">{timeAgo(task.lastActiveAt)}</span>
-      )}
+    <span className="task-trailing inline-flex min-w-5 flex-none items-center justify-center">
+      <span className="task-time text-caption text-muted-foreground tabular-nums">{timeAgo(task.lastActiveAt)}</span>
     </span>
   )
 }
 
 /**
- * A nested row's status mark in the indent under its project's folder icon, so every title keeps one edge and the age
- * keeps its place at the right. The column is the folder icon's: 8px in and 15px wide.
+ * A row's leading column, the same in every list and on the phone: its status mark, or a check once it is done. Titles
+ * keep one edge and the age its place at the right. Under a project it is the folder icon's column: 8px in, 15px wide.
  */
-export function TaskGutterMark({ task, unread }: { task: Task; unread: boolean }) {
+export function TaskGutterMark({ task, unread, done }: { task: Task; unread: boolean; done: boolean }) {
   useLanguage()
-  const mark = useStatusMark(task, unread)
+  const mark =
+    useStatusMark(task, unread) ??
+    (done ? <Check size={14} className="text-muted-foreground" aria-label={t('Done')} /> : null)
   if (!mark) return null
   return (
     <span className="task-gutter pointer-events-none absolute top-0 left-2 flex h-[30px] w-[15px] items-center justify-center [&>.task-state]:mr-0 [&>span]:pointer-events-auto">
