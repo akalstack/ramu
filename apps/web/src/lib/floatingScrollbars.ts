@@ -89,6 +89,9 @@ function axisOf(el: HTMLElement, axis: Axis): ScrollAxis {
  * Whether a container is covered where its thumb would show: the topmost of `hits` (what is at that point, topmost
  * first), leaving out the thumbs' own layer, belongs to something other than the container.
  */
+/** How often a thumb shown for a resting pointer checks that its container has not moved or resized. */
+const HOVER_REFRESH_MS = 250
+
 export function coveredBy(
   el: Pick<Node, 'contains'>,
   hits: readonly Element[],
@@ -114,6 +117,7 @@ export function installFloatingScrollbars(): void {
   document.documentElement.append(layer)
 
   let frame = 0
+  let settle: ReturnType<typeof setTimeout> | undefined
   let drag: Drag | null = null
   let pointer: { x: number; y: number; target: EventTarget | null; moved: boolean } | null = null
   let hoverHit: Element | null = null
@@ -252,8 +256,13 @@ export function installFloatingScrollbars(): void {
       if (!shown) state.shown = null
       visible ||= shown
     }
-    // While a thumb shows, every frame follows the container: it can resize, move, grow or leave without an event.
-    if (visible) schedule()
+    // Every frame only while something moves a thumb: a drag, or a scroll's linger, which fades on its own clock. A
+    // thumb shown because the pointer rests over its container follows pointer moves and scrolls, and a slow check
+    // catches a container that resized or moved without one; a frame loop there kept the window busy for as long as
+    // the pointer sat over a list.
+    clearTimeout(settle)
+    if (drag || AXES.some((axis) => slots[axis].scrolled !== null)) schedule()
+    else if (visible) settle = setTimeout(schedule, HOVER_REFRESH_MS)
   }
 
   const thumbAxis = (target: EventTarget | null): Axis | null =>
@@ -320,6 +329,11 @@ export function installFloatingScrollbars(): void {
     listen,
   )
   document.documentElement.addEventListener('pointerleave', () => {
+    pointer = null
+    schedule()
+  })
+  // A window in the background has no pointer over it, so a thumb shown for one fades and stops being checked.
+  window.addEventListener('blur', () => {
     pointer = null
     schedule()
   })
