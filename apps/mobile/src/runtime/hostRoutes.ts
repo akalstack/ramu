@@ -1,4 +1,18 @@
 import { verifyHost, learnedRoutes, type HostVerification } from '@ramu/shared/hostProof'
+import { routeEncrypted, routeSpeed } from '@ramu/shared/networkLabel'
+
+/** The routes Automatic may use: all of them, but the unencrypted local network only once it is allowed. */
+export function automaticRoutes(routes: string[], allowPlain: boolean): string[] {
+  return routes.filter((route) => allowPlain || routeEncrypted(route))
+}
+
+/**
+ * Whether Automatic may use the unencrypted local network for a host: the person allowed it, or already reached the
+ * host that way, so leaving the network for Ramu Link brings it back on the local network when home again.
+ */
+export function plainAllowed(host: { address: string; plainLan?: boolean }): boolean {
+  return !!host.plainLan || !routeEncrypted(host.address)
+}
 
 /** Keep the previous working route as well: a VPN may disappear while the phone returns to Wi-Fi. */
 export function rememberRoutes(current: string, incoming: string[], previous: string[] = []): string[] {
@@ -37,6 +51,11 @@ export async function findHostRoute(input: {
   allowDowngrade?: boolean
   /** Wait briefly for a preferred route instead of letting a faster LAN reply hide it. */
   prefer?: (address: string) => boolean
+  /**
+   * Lower is better: a route answering is taken once no better-ranked one is still being tried, up to the time limit.
+   * Takes the place of `prefer`.
+   */
+  rank?: (address: string) => number
   signal: AbortSignal
   verify: (address: string, signal: AbortSignal) => Promise<HostVerification>
   /** After proof, confirm the route also carries the app's WebSocket, before changing the saved address. */
@@ -58,11 +77,11 @@ export async function findHostRoute(input: {
   })
   if (input.signal.aborted || !candidates.length) return null
   const controller = new AbortController()
+  const rank = (address: string) => input.rank?.(address) ?? (input.prefer?.(address) ? 0 : 1)
   return new Promise((resolve) => {
     let settled = false
-    let pending = candidates.length
-    let preferredPending = candidates.filter((address) => input.prefer?.(address)).length
-    let fallback: { address: string; hostId: string; routes: string[] } | null = null
+    const trying = new Set(candidates)
+    let best: { found: { address: string; hostId: string; routes: string[] }; rank: number } | null = null
     const finish = (result: { address: string; hostId: string; routes: string[] } | null) => {
       if (settled) return
       settled = true
@@ -71,8 +90,13 @@ export async function findHostRoute(input: {
       controller.abort()
       resolve(result)
     }
+    // Done once nothing still being tried could beat the best route that answered.
+    const settle = () => {
+      if (best && ![...trying].some((address) => rank(address) < best!.rank)) finish(best.found)
+      else if (!trying.size) finish(best?.found ?? null)
+    }
     const abort = () => finish(null)
-    const timer = setTimeout(() => finish(fallback), 4000)
+    const timer = setTimeout(() => finish(best?.found ?? null), 4000)
     input.signal.addEventListener('abort', abort, { once: true })
     // At most eight origins; one unreachable LAN interface cannot delay a reachable VPN.
     for (const address of candidates) {
@@ -85,14 +109,12 @@ export async function findHostRoute(input: {
           if (input.usable && !(await input.usable(address, controller.signal))) return
           if (controller.signal.aborted) return
           const found = { address, hostId: result.hostId, routes: result.routes }
-          if (input.prefer?.(address) || !preferredPending) finish(found)
-          else fallback ??= found
+          if (!best || rank(address) < best.rank) best = { found, rank: rank(address) }
         })
         .catch(() => {})
         .finally(() => {
-          if (input.prefer?.(address)) preferredPending--
-          if (!preferredPending && fallback) finish(fallback)
-          if (--pending === 0) finish(fallback)
+          trying.delete(address)
+          settle()
         })
     }
   })
@@ -100,21 +122,14 @@ export async function findHostRoute(input: {
 
 export { verifyHost }
 
-/** NetBird and Tailscale IPv4 routes stay useful when the phone leaves the host's Wi-Fi. */
-export function meshHostRoute(address: string): boolean {
-  try {
-    return /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(new URL(address).hostname)
-  } catch {
-    return false
-  }
-}
-
 /**
- * Keep a working saved/manual choice. When it fails, prefer a verified mesh route among the alternatives. `forgotten`
- * means no route proved itself and the saved address, the last one that did, says it no longer has this device paired.
+ * Keep a working saved/manual choice. When it fails, try the others by the Automatic order: the fastest route that
+ * answers, the local network, then a VPN, then Ramu Link, with the unencrypted local network only where it is allowed
+ * (`allowPlain`). `forgotten` means no route proved itself and the saved address, the last one that did, says it no
+ * longer has this device paired.
  */
 export async function chooseHostRoute(
-  input: Parameters<typeof findHostRoute>[0],
+  input: Parameters<typeof findHostRoute>[0] & { allowPlain?: boolean },
 ): Promise<Awaited<ReturnType<typeof findHostRoute>> | 'forgotten'> {
   let learned: string[] = []
   let expectedHost: string | undefined
@@ -134,9 +149,10 @@ export async function chooseHostRoute(
   if (current || input.signal.aborted) return current
   const other = await findHostRoute({
     ...input,
-    routes: learnedRoutes([...input.routes, ...learned]),
+    routes: automaticRoutes(learnedRoutes([...input.routes, ...learned]), !!input.allowPlain),
     includeCurrent: false,
-    prefer: meshHostRoute,
+    allowDowngrade: true,
+    rank: routeSpeed,
     verify,
   })
   return other ?? (forgotten && !input.signal.aborted ? 'forgotten' : null)

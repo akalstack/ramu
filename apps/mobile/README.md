@@ -22,7 +22,7 @@ The iOS and Android app for a Ramu host. The host runs your agents, providers, G
 
 A code over plain HTTP, or a link opened from another app, opens the form to review before pairing. If pairing fails, the screen says why and what to do next, such as asking the host for a new code.
 
-Use the host's LAN or VPN address, never `localhost`. The host must stay awake and reachable. Once paired, the phone learns the host's other addresses and switches to one that works. It checks that it's the same host before sending any credential.
+Use the host's LAN or VPN address, never `localhost`. The host must stay awake and reachable. Once paired, the phone learns the host's other addresses and switches to one that works. It checks that it's the same host before sending any credential. On **Automatic** it uses the fastest route that answers (the local network, then a VPN, then Ramu Link) and checks again when the phone changes network or comes back to the foreground: leaving home moves it to a VPN or Ramu Link, and coming back moves it to the local network. From an encrypted route it uses the unencrypted local network only once you allow it, which **Switch network → Automatic** asks; a host you already reached on the local network counts as allowed.
 
 ## What you can do
 

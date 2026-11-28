@@ -6,6 +6,8 @@ import {
   verifyHost,
   developmentHostRoute,
   chooseHostRoute,
+  automaticRoutes,
+  plainAllowed,
 } from '../src/runtime/hostRoutes.ts'
 import { deviceProofKey, hostProof } from '@ramu/shared/hostProof'
 const lan = 'http://192.168.1.3:7788'
@@ -216,8 +218,21 @@ test('a working manual address stays selected while NetBird is also available', 
   assert.deepEqual(checked, [lan])
 })
 
-test('offline recovery chooses verified NetBird over a faster alternate LAN reply', async () => {
+test('offline recovery follows the Automatic order: a local route that answers wins over a VPN', async () => {
   const other = 'http://192.168.1.4:7788'
+  const result = await chooseHostRoute({
+    address: lan,
+    routes: [vpn, other],
+    allowPlain: true,
+    signal: new AbortController().signal,
+    verify: async (address) => (address === lan ? { state: 'unreachable' } : verified),
+    usable: async () => true,
+  })
+  assert.equal(result.address, other)
+})
+
+test('leaving the network falls back to a VPN before Ramu Link, waiting for the VPN even when the link answers first', async () => {
+  const link = 'https://mac.link.ramu.app'
   let release
   const gate = new Promise((resolve) => {
     release = resolve
@@ -225,7 +240,8 @@ test('offline recovery chooses verified NetBird over a faster alternate LAN repl
   let finished = false
   const pending = chooseHostRoute({
     address: lan,
-    routes: [other, vpn],
+    routes: [link, vpn],
+    allowPlain: true,
     signal: new AbortController().signal,
     verify: async (address) => {
       if (address === lan) return { state: 'unreachable' }
@@ -241,6 +257,39 @@ test('offline recovery chooses verified NetBird over a faster alternate LAN repl
   assert.equal(finished, false)
   release()
   assert.equal((await pending).address, vpn)
+})
+
+test('outside, with only Ramu Link answering, the phone moves to Ramu Link', async () => {
+  const link = 'https://mac.link.ramu.app'
+  const result = await chooseHostRoute({
+    address: lan,
+    routes: [vpn, link],
+    allowPlain: true,
+    signal: new AbortController().signal,
+    verify: async (address) => (address === link ? verified : { state: 'unreachable' }),
+    usable: async () => true,
+  })
+  assert.equal(result.address, link)
+})
+
+test('from Ramu Link, the unencrypted local network is left out until it is allowed', async () => {
+  const link = 'https://mac.link.ramu.app'
+  const seen = []
+  await chooseHostRoute({
+    address: link,
+    routes: [lan, vpn],
+    signal: new AbortController().signal,
+    verify: async (address) => {
+      seen.push(address)
+      return { state: 'unreachable' }
+    },
+  })
+  assert.deepEqual(seen.sort(), [link, vpn].sort())
+  assert.equal(plainAllowed({ address: link }), false)
+  assert.equal(plainAllowed({ address: link, plainLan: true }), true)
+  // Already reaching the host on the local network counts as allowing it.
+  assert.equal(plainAllowed({ address: lan }), true)
+  assert.deepEqual(automaticRoutes([lan, vpn, link], false), [vpn, link])
 })
 
 test('a reachable identity endpoint that cannot carry the app teaches the VPN fallback', async () => {
@@ -260,6 +309,7 @@ test('an unresponsive VPN cannot hold offline recovery forever when another LAN 
   const pending = chooseHostRoute({
     address: lan,
     routes: [vpn, other],
+    allowPlain: true,
     signal: new AbortController().signal,
     verify: async (address) =>
       address === lan ? { state: 'unreachable' } : address === vpn ? new Promise(() => {}) : verified,

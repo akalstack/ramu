@@ -41,6 +41,7 @@ import { showError } from './toast'
 import { fetch as nativeFetch } from 'expo/fetch'
 import { shareRows } from './shareRows'
 import * as Device from 'expo-device'
+import * as Network from 'expo-network'
 import { thisDeviceOs } from './deviceOs'
 import Constants from 'expo-constants'
 import type { PushEvents, RamuMethods, ReviewAddressResult } from '@ramu/shared/api'
@@ -91,7 +92,14 @@ import {
   readConnectionStatus,
 } from './transport'
 import { probeReachableHosts, type ReachableHostProbe } from './reachableHosts'
-import { verifyHost, findHostRoute, chooseHostRoute, rememberRoutes, developmentHostRoute } from './hostRoutes'
+import {
+  verifyHost,
+  findHostRoute,
+  chooseHostRoute,
+  rememberRoutes,
+  developmentHostRoute,
+  plainAllowed,
+} from './hostRoutes'
 import { routeEncrypted, routeSpeed, upgradeRoutes } from '@ramu/shared/networkLabel'
 import { newerTaskSnapshot } from '@ramu/shared/chat/threadStatus'
 import {
@@ -201,7 +209,8 @@ interface Store extends State {
     options?: { allowPlain?: boolean },
   ): Promise<ReviewAddressResult>
   /** Back to picking the fastest route on its own, checking for a faster one now. */
-  automaticRoute(id: string): void
+  /** Back to Automatic; `allowPlain` also lets it use the unencrypted local network for this host. */
+  automaticRoute(id: string, allowPlain?: boolean): void
   probeHosts: ReachableHostProbe
   /** Turns a host's connection off without forgetting it, or back on. */
   setConnected(id: string, on: boolean): Promise<void>
@@ -1326,7 +1335,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   async function upgradeRoute(id: string) {
     const computer = ref.current.computers.find((c) => c.id === id)
     if (!computer?.deviceId || computer.routeMode === 'manual' || computer.status !== 'online') return
-    const candidates = upgradeRoutes(computer.address, computer.routes ?? [], computer.plainLan)
+    const candidates = upgradeRoutes(computer.address, computer.routes ?? [], plainAllowed(computer))
     if (!candidates.length || !due(`upgrade:${id}`, 60_000)) return
     const token = await readToken(id)
     if (!token) return
@@ -1368,6 +1377,37 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     change((s) => ({ ...s, computers: s.computers.map((c) => (c.id === id ? moved : c)) }))
     void connect(moved, true).catch(report)
+  }
+
+  /**
+   * After the phone changes network or comes back to the foreground: every host on Automatic checks its route at once
+   * rather than within the minute. A route that stopped answering (the phone left the host's Wi-Fi or VPN) gives way to
+   * the next by the Automatic order, and a faster one that now answers (home again) is taken.
+   */
+  async function recheckRoutes() {
+    for (const computer of ref.current.computers) {
+      if (!computer.deviceId || computer.routeMode === 'manual') continue
+      routeTimes.current.delete(`upgrade:${computer.id}`)
+      if (computer.status !== 'online') {
+        if (mayConnect(computer.status)) void connect(computer, true).catch(report)
+        continue
+      }
+      const token = await readToken(computer.id)
+      if (!token || !active.current) continue
+      const answer = await verifyHost({
+        fetch: (target, init) => expoFetch(target, init) as ReturnType<Parameters<typeof verifyHost>[0]['fetch']>,
+        baseUrl: computer.address,
+        deviceId: computer.deviceId,
+        token,
+        expectedHostId: computer.hostId,
+        challenge: operationKey(),
+        signal: AbortSignal.timeout(3000),
+      }).catch(() => null)
+      const current = ref.current.computers.find((c) => c.id === computer.id)
+      if (!current || current.address !== computer.address || !active.current) continue
+      if (answer?.state === 'verified') void upgradeRoute(computer.id)
+      else void connect(current, true).catch(report)
+    }
   }
 
   const reconnectTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
@@ -1512,6 +1552,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const route = await chooseHostRoute({
           address: computer.address,
           routes: [...(hint ? [hint] : []), ...(computer.routes ?? [])],
+          allowPlain: plainAllowed(computer),
           signal: connection.controller.signal,
           verify: (address, signal) =>
             verifyHost({
@@ -1537,6 +1578,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           hostId: route.hostId,
           routes: rememberRoutes(saved.address, route.routes, saved.routes),
           error: undefined,
+          // Reached on the local network before, so Automatic comes back to it after Ramu Link outside.
+          ...(plainAllowed(saved) ? { plainLan: true } : {}),
         }
         routeTimes.current.set(`learn:${computer.id}`, Date.now())
         change((s) => ({ ...s, computers: s.computers.map((c) => (c.id === computer.id ? resolved : c)) }))
@@ -1685,9 +1728,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           connection.client.close()
           // Suspending this phone says nothing about the host's availability.
         }
-      else
+      else {
         for (const computer of ref.current.computers)
           if (mayConnect(computer.status)) void connect(computer, true).catch(report)
+        // Away, the phone may have moved to another network; the first upgrade is no longer held back a minute.
+        for (const computer of ref.current.computers) routeTimes.current.delete(`upgrade:${computer.id}`)
+      }
+    })
+    // Joining or leaving a Wi-Fi or VPN changes which route answers; check them now, not at the next minute's poll.
+    let network: string | null = null
+    const networkChange = Network.addNetworkStateListener((state) => {
+      const next = `${state.type}:${state.isConnected}:${state.isInternetReachable}`
+      if (network !== null && next !== network && active.current && state.isConnected) void recheckRoutes()
+      network = next
     })
     const poll = setInterval(() => {
       if (active.current)
@@ -1701,6 +1754,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }, 60_000)
     return () => {
       app.remove()
+      networkChange.remove()
       clearInterval(poll)
       // eslint-disable-next-line react-hooks/exhaustive-deps -- cleanup must see the latest value, not the one from mount
       for (const timer of reconnectTimers.current.values()) clearTimeout(timer)
@@ -1964,10 +2018,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return savePairing(name, url, result)
     },
     reviewAddress: reviewAddressFor,
-    automaticRoute: (id) => {
+    automaticRoute: (id, allowPlain) => {
       change((s) => ({
         ...s,
-        computers: s.computers.map((c) => (c.id === id ? { ...c, routeMode: 'auto' as const } : c)),
+        computers: s.computers.map((c) =>
+          c.id === id ? { ...c, routeMode: 'auto' as const, ...(allowPlain ? { plainLan: true } : {}) } : c,
+        ),
       }))
       routeTimes.current.delete(`upgrade:${id}`)
       void upgradeRoute(id)

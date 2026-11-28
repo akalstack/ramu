@@ -8730,6 +8730,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Use the local network for {0}?': 'Pakai jaringan lokal untuk {0}?',
   'It is the fastest route, but Ramu does not encrypt it: others on this Wi-Fi could read what is sent. Ramu will then use it on its own whenever it answers.':
     'Ini rute tercepat, tetapi Ramu tidak mengenkripsinya: orang lain di Wi-Fi ini bisa membaca yang dikirim. Setelah itu Ramu akan memakainya sendiri setiap kali tersedia.',
+  'Encrypted routes only': 'Hanya rute terenkripsi',
   'Use local network': 'Pakai jaringan lokal',
   'The fastest that answers: local network, then VPN, then Ramu Link.':
     'Yang tercepat yang menjawab: jaringan lokal, lalu VPN, lalu Ramu Link.',

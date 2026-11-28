@@ -6,6 +6,7 @@ import { createRequire } from 'node:module'
 import ts from 'typescript'
 import { learnedRoutes } from '@ramu/shared/hostProof'
 import { hostOfUrl, networkName, routeEncrypted, routeSpeed } from '@ramu/shared/networkLabel'
+import { plainAllowed } from '../src/runtime/hostRoutes.ts'
 const require = createRequire(import.meta.url)
 const computer = {
   id: 'mac',
@@ -69,8 +70,13 @@ function harness(os, reviewAddress, host = computer) {
     '@ramu/shared/hostProof': { learnedRoutes },
     '@ramu/shared/networkLabel': { hostOfUrl, networkName, routeEncrypted, routeSpeed },
     'lucide-react-native': { Check: 'Check' },
+    '../runtime/hostRoutes': { plainAllowed },
     '../runtime/store': {
-      useStore: () => ({ reviewAddress, retry: (id) => retries.push(id), automaticRoute: (id) => automatic.push(id) }),
+      useStore: () => ({
+        reviewAddress,
+        retry: (id) => retries.push(id),
+        automaticRoute: (id, allowPlain) => automatic.push([id, !!allowPlain]),
+      }),
     },
     '../i18n': { useT: () => copy, useSay: () => (text) => text, fill: (text, value) => text.replace('{0}', value) },
     '../theme': {
@@ -136,10 +142,28 @@ for (const os of ['ios', 'android']) {
     row('100.99.224.30').props.onPress()
     await settle()
     assert.equal(h.alerts.length, 1, 'a VPN encrypts on its own, so it does not ask')
+    const automaticRow = () =>
+      find(h.render(), 'Pressable', (props) =>
+        nodes(props.children?.[0]).some((node) => node.props?.children === 'Automatic'),
+      )
+    // Still on Ramu Link without leave to use the local network, Automatic asks whether it may.
+    automaticRow().props.onPress()
+    assert.equal(h.alerts.length, 2)
+    h.alerts[1][2][0].onPress()
+    assert.deepEqual(h.automatic, [[linked.id, false]], 'encrypted routes only')
+    automaticRow().props.onPress()
+    h.alerts[2][2][1].onPress()
+    assert.deepEqual(h.automatic.at(-1), [linked.id, true], 'the local network too')
+    h.dispose()
+  })
+
+  test(`${os}: Automatic applies at once for a host already reached on the local network`, () => {
+    const h = harness(os, async () => 'moved')
     find(h.render(), 'Pressable', (props) =>
       nodes(props.children?.[0]).some((node) => node.props?.children === 'Automatic'),
     ).props.onPress()
-    assert.deepEqual(h.automatic, [linked.id])
+    assert.equal(h.alerts.length, 0)
+    assert.deepEqual(h.automatic, [[computer.id, false]])
     h.dispose()
   })
 

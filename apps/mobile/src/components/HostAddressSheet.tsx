@@ -6,6 +6,7 @@ import { hostOfUrl, networkName, routeEncrypted, routeSpeed } from '@ramu/shared
 import type { ReviewAddressResult } from '@ramu/shared/api'
 import type { Computer } from '../runtime/types'
 import { useStore } from '../runtime/store'
+import { plainAllowed } from '../runtime/hostRoutes'
 import { useSay, useT, fill } from '../i18n'
 import { font, radius, space, useTheme } from '../theme'
 import { Button, Sheet, T } from './ui'
@@ -93,8 +94,34 @@ export function HostAddressSheet({ computer, onClose }: { computer: Computer; on
           accessibilityState={{ selected: automatic, disabled: busy }}
           disabled={busy}
           onPress={() => {
-            automaticRoute(computer.id)
-            onClose()
+            // From an encrypted route, Automatic reaches the local network only once the person allows it; asked here,
+            // where they choose Automatic, so being at home does not leave the phone on Ramu Link without saying why.
+            if (!routes.some((route) => !routeEncrypted(route)) || plainAllowed(computer)) {
+              automaticRoute(computer.id)
+              return onClose()
+            }
+            Alert.alert(
+              say('Use the local network for {0}?', { 0: computer.name }),
+              say(
+                'It is the fastest route, but Ramu does not encrypt it: others on this Wi-Fi could read what is sent. Ramu will then use it on its own whenever it answers.',
+              ),
+              [
+                {
+                  text: say('Encrypted routes only'),
+                  onPress: () => {
+                    automaticRoute(computer.id)
+                    onClose()
+                  },
+                },
+                {
+                  text: say('Use local network'),
+                  onPress: () => {
+                    automaticRoute(computer.id, true)
+                    onClose()
+                  },
+                },
+              ],
+            )
           }}
           style={{
             minHeight: 52,
