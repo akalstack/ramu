@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Check, Copy, Download, ExternalLink, UserRound } from 'lucide-react'
 import type { AccountStatus, RestoreChoice } from '@ramu/shared/account'
 import type { SettingsExport, TransferChange } from '@ramu/shared/settingsTransfer'
@@ -13,6 +14,7 @@ import { useViewOnly } from '../composer/useViewOnly'
 import { t, useLanguage } from '../i18n'
 import { copyText, invoke as onThisComputer } from '../ipc'
 import { errorText } from '../lib/errors'
+import { ownHostId } from '../hosts'
 import { AccountProfileHeader } from './AccountProfile'
 import { SETTINGS_CARD, SettingsCard, SettingsCardList, SettingsEmpty, SettingsSectionHead } from './cards'
 import { useSettingsEvents, useSettingsInvoke } from './SettingsScope'
@@ -340,6 +342,18 @@ export function AccountSettings() {
   }, [on, reload])
   const signedIn = !!status?.signedIn
   const hasKey = !!status?.backup.hasKey
+  const waiting = !!status?.pendingSignIn
+  // Approving in the browser is seen here at once even where the host's events do not reach this page (Settings for
+  // another host), and the account row above the sections follows it.
+  const client = useQueryClient()
+  useEffect(() => {
+    if (!waiting) return
+    const timer = setInterval(() => void reload(), 2000)
+    return () => clearInterval(timer)
+  }, [waiting, reload])
+  useEffect(() => {
+    void client.invalidateQueries({ queryKey: ['ipc', ownHostId(), 'account.status'] })
+  }, [client, signedIn])
   // While the page is open: new devices asking for the backup key.
   useEffect(() => {
     if (!signedIn || !hasKey) return
@@ -387,7 +401,12 @@ export function AccountSettings() {
   if (!status) return error ? <p className="text-bad">{error}</p> : null
   const pending = status.pendingSignIn
   const backingUp = status.backup.account || status.backup.github
-  const signIn = () => void act(() => invoke('account.signIn'))
+  // The sign-in page opens on this computer straight away; the card keeps a button to open it again.
+  const signIn = () =>
+    void act(async () => {
+      const started = await invoke('account.signIn')
+      void onThisComputer('app.openExternal', started.verificationUri)
+    })
   const pickBackup = (choice: RestoreChoice, version: string) =>
     void act(async () => {
       const file = await invoke('account.restoreFile', { source: choice.source, slot: choice.slot, version })
