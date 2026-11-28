@@ -20,6 +20,7 @@ import {
 } from 'react-native'
 import { Pressable as NativePressable } from 'react-native-gesture-handler'
 import { attachmentPreview, keepAttachment, keepAttachmentPreview } from '../runtime/attachmentPreviews'
+import { attachmentFailures, photoLibraryOptions, pickedMedia, type PickedFile } from '../runtime/pickedFiles'
 import { toBase64 } from '@ramu/shared/accountCrypto'
 import { usePastedFiles, type PastedFile } from '../runtime/paste'
 import { MenuView } from '@react-native-menu/menu'
@@ -1106,21 +1107,40 @@ export function Composer({
     if (uploadPending.current) return
     uploadPending.current = true
     const owner = attachmentOwner.current
+    const failures: { name?: string; message: string }[] = []
+    const failed = (error: unknown, name?: string) =>
+      failures.push({ name, message: error instanceof Error ? error.message : String(error) })
+    let room = 10 - attachments.length
+    let chosen = 0
     setUploading(true)
     setMenu(null)
     try {
-      for (const source of sources.slice(0, 10 - attachments.length))
-        await pickAttachment(
-          store,
-          pc,
-          (a) => {
-            if (attachmentOwner.current === owner) {
-              edits.current++
-              setAttachments((old) => [...old, a])
-            }
-          },
-          source,
-        )
+      for (const source of sources) {
+        if (room <= 0 || attachmentOwner.current !== owner) break
+        let files: PickedFile[] = []
+        try {
+          files = await pickFiles(store, pc, source, room)
+        } catch (error) {
+          failed(error)
+        }
+        // The file picker has no limit of its own.
+        if (files.length > room) failed(say('Attach up to ten files per message.'))
+        // One that cannot be sent (too large, say) does not stop the others.
+        for (const file of files.slice(0, room)) {
+          if (attachmentOwner.current !== owner) break
+          chosen++
+          room--
+          try {
+            const added = await uploadFile(store, pc, file)
+            if (attachmentOwner.current !== owner) break
+            edits.current++
+            setAttachments((old) => [...old, added])
+          } catch (error) {
+            failed(error, file.name)
+          }
+        }
+      }
+      if (failures.length) Alert.alert(say('Attachment failed'), attachmentFailures(failures, chosen))
     } finally {
       uploadPending.current = false
       setUploading(false)
@@ -1926,105 +1946,103 @@ export function Composer({
 /** Where an attachment comes from: a file, the camera, the photo library, or a picture copied on the phone. */
 type AttachmentSource = 'document' | 'camera' | 'photos' | 'clipboard'
 
-async function pickAttachment(
+/** The files one source gives, at most `room` of them where its picker can say so; none when it was closed. */
+async function pickFiles(
   store: ReturnType<typeof useStore>,
   computerId: string,
-  add: (attachment: import('@ramu/shared/types').Attachment) => void,
-  kind: AttachmentSource | PastedFile = 'document',
-) {
+  kind: AttachmentSource | PastedFile,
+  room: number,
+): Promise<PickedFile[]> {
   const say = (text: string) => translate(store.language, text)
-  try {
-    if (!store.isOnline(computerId)) throw new Error(say('Reconnect this host to upload an attachment.'))
-    let asset: { uri: string; name: string; size?: number; file?: File; base64?: string }
-    if (typeof kind === 'object') {
-      // Pasted through the text field's own Paste; an item over the limit arrives without a copy.
-      if (!kind.uri) throw new Error(say('Attachments must be 10 MB or smaller.'))
-      asset = { uri: kind.uri, name: kind.name, size: kind.size }
-    } else if (kind === 'clipboard') {
-      // A text field takes only text from the paste menu, so a copied picture is read from the clipboard here.
-      const { getImageAsync } = await import('expo-clipboard')
-      const image = await getImageAsync({ format: 'jpeg', jpegQuality: 0.85 })
-      if (!image) throw new Error(say('There is no picture on the clipboard.'))
-      asset = {
+  if (!store.isOnline(computerId)) throw new Error(say('Reconnect this host to upload an attachment.'))
+  if (typeof kind === 'object') {
+    // Pasted through the text field's own Paste; an item over the limit arrives without a copy.
+    if (!kind.uri) throw new Error(say('Attachments must be 10 MB or smaller.'))
+    return [{ uri: kind.uri, name: kind.name, size: kind.size }]
+  }
+  if (kind === 'clipboard') {
+    // A text field takes only text from the paste menu, so a copied picture is read from the clipboard here.
+    const { getImageAsync } = await import('expo-clipboard')
+    const image = await getImageAsync({ format: 'jpeg', jpegQuality: 0.85 })
+    if (!image) throw new Error(say('There is no picture on the clipboard.'))
+    return [
+      {
         uri: image.data,
         name: `pasted-${Date.now()}.jpg`,
         base64: image.data.slice(image.data.indexOf(',') + 1),
-      }
-    } else if (kind === 'document') {
-      const { getDocumentAsync } = await import('expo-document-picker')
-      const result = await getDocumentAsync({ copyToCacheDirectory: true, multiple: false })
-      if (result.canceled) return
-      asset = result.assets[0]!
-    } else {
-      const picker = await import('expo-image-picker')
-      if (kind === 'camera' && !(await picker.requestCameraPermissionsAsync()).granted)
-        throw new Error(say('Camera permission is required to take a photo.'))
-      // Videos as well as photos, from the library and the camera.
-      const result =
-        kind === 'camera'
-          ? await picker.launchCameraAsync({ mediaTypes: ['images', 'videos'], quality: 0.8 })
-          : await picker.launchImageLibraryAsync({ mediaTypes: ['images', 'videos'], quality: 0.8 })
-      if (result.canceled) return
-      const picked = result.assets[0]!
-      const video = picked.type === 'video'
-      asset = {
-        uri: picked.uri,
-        name: picked.fileName ?? (video ? `video-${Date.now()}.mov` : `photo-${Date.now()}.jpg`),
-        size: picked.fileSize,
-      }
-    }
-    const limit = LARGE_ATTACHMENT.test(asset.name) ? 100_000_000 : 10_000_000
-    if ((asset.size ?? 0) > limit)
-      throw new Error(
-        limit > 10_000_000 ? say('Videos must be 100 MB or smaller.') : say('Attachments must be 10 MB or smaller.'),
-      )
-    const { File } = await import('expo-file-system')
-    // A file too large for one request (a video, mostly) goes to the host in parts, as it reads it from storage.
-    if (!asset.base64 && !asset.file && (asset.size ?? 0) > PART_BYTES) {
-      const size = asset.size!
-      let token: string
-      try {
-        token = await store.invoke(computerId, 'attachments.begin', asset.name, size)
-      } catch (error) {
-        if (String(error).includes('Unknown method'))
-          throw new Error(say('Update this host to send files larger than 10 MB.'), { cause: error })
-        throw error
-      }
-      const handle = new File(asset.uri).open()
-      try {
-        for (let index = 0, sent = 0; sent < size; index++) {
-          const bytes = await handle.readBytes(Math.min(PART_BYTES, size - sent))
-          if (!bytes.length) throw new Error(say('The file changed while it was being sent.'))
-          await store.invoke(computerId, 'attachments.part', token, index, toBase64(bytes))
-          sent += bytes.length
-        }
-      } finally {
-        handle.close()
-      }
-      const added = await store.invoke(computerId, 'attachments.finish', token)
-      keepAttachment(added)
-      add(added)
-      return
-    }
-    const base64 = asset.base64
-      ? asset.base64
-      : asset.file
-        ? await new Promise<string>((resolve, reject) => {
-            const reader = new FileReader()
-            reader.onload = () => resolve(String(reader.result).split(',')[1]!)
-            reader.onerror = reject
-            reader.readAsDataURL(asset.file!)
-          })
-        : await new File(asset.uri).base64()
-    if (base64.length > 13_400_000) throw new Error(say('Attachments must be 10 MB or smaller.'))
-    const added = await store.invoke(computerId, 'attachments.add', asset.name, base64)
-    // The phone's own copy of a picture stands in as its thumbnail, here and in the sent message.
-    if (added.mimeType.startsWith('image/')) keepAttachmentPreview(added.id, asset.uri)
-    keepAttachment(added)
-    add(added)
-  } catch (error) {
-    Alert.alert(say('Attachment failed'), error instanceof Error ? error.message : String(error))
+      },
+    ]
   }
+  if (kind === 'document') {
+    const { getDocumentAsync } = await import('expo-document-picker')
+    const result = await getDocumentAsync({ copyToCacheDirectory: true, multiple: true })
+    return result.canceled ? [] : result.assets
+  }
+  const picker = await import('expo-image-picker')
+  if (kind === 'camera' && !(await picker.requestCameraPermissionsAsync()).granted)
+    throw new Error(say('Camera permission is required to take a photo.'))
+  // Videos as well as photos, from the library and the camera.
+  const result =
+    kind === 'camera'
+      ? await picker.launchCameraAsync({ mediaTypes: ['images', 'videos'], quality: 0.8 })
+      : await picker.launchImageLibraryAsync(photoLibraryOptions(room))
+  return result.canceled ? [] : pickedMedia(result.assets)
+}
+
+async function uploadFile(
+  store: ReturnType<typeof useStore>,
+  computerId: string,
+  asset: PickedFile,
+): Promise<import('@ramu/shared/types').Attachment> {
+  const say = (text: string) => translate(store.language, text)
+  const limit = LARGE_ATTACHMENT.test(asset.name) ? 100_000_000 : 10_000_000
+  if ((asset.size ?? 0) > limit)
+    throw new Error(
+      limit > 10_000_000 ? say('Videos must be 100 MB or smaller.') : say('Attachments must be 10 MB or smaller.'),
+    )
+  const { File } = await import('expo-file-system')
+  // A file too large for one request (a video, mostly) goes to the host in parts, as it reads it from storage.
+  if (!asset.base64 && !asset.file && (asset.size ?? 0) > PART_BYTES) {
+    const size = asset.size!
+    let token: string
+    try {
+      token = await store.invoke(computerId, 'attachments.begin', asset.name, size)
+    } catch (error) {
+      if (String(error).includes('Unknown method'))
+        throw new Error(say('Update this host to send files larger than 10 MB.'), { cause: error })
+      throw error
+    }
+    const handle = new File(asset.uri).open()
+    try {
+      for (let index = 0, sent = 0; sent < size; index++) {
+        const bytes = await handle.readBytes(Math.min(PART_BYTES, size - sent))
+        if (!bytes.length) throw new Error(say('The file changed while it was being sent.'))
+        await store.invoke(computerId, 'attachments.part', token, index, toBase64(bytes))
+        sent += bytes.length
+      }
+    } finally {
+      handle.close()
+    }
+    const added = await store.invoke(computerId, 'attachments.finish', token)
+    keepAttachment(added)
+    return added
+  }
+  const base64 = asset.base64
+    ? asset.base64
+    : asset.file
+      ? await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader()
+          reader.onload = () => resolve(String(reader.result).split(',')[1]!)
+          reader.onerror = reject
+          reader.readAsDataURL(asset.file!)
+        })
+      : await new File(asset.uri).base64()
+  if (base64.length > 13_400_000) throw new Error(say('Attachments must be 10 MB or smaller.'))
+  const added = await store.invoke(computerId, 'attachments.add', asset.name, base64)
+  // The phone's own copy of a picture stands in as its thumbnail, here and in the sent message.
+  if (added.mimeType.startsWith('image/')) keepAttachmentPreview(added.id, asset.uri)
+  keepAttachment(added)
+  return added
 }
 
 /** Videos and 3D models may run to 100 MB on the host; other files to 10 MB. */
