@@ -74,6 +74,14 @@ export interface FallbackRouterHost
   setupOmissions(): AgentService['setupOmissions']
 }
 
+/** How a settings change the thread could not take reads in its transcript. */
+const settingsFailure = (error: unknown) =>
+  `The model change could not be applied: ${error instanceof Error ? error.message : String(error)}`
+
+/** A change refused for a reason the person can act on; a switch already under way or cancelled is not one. */
+const refusedChange = (error: unknown) =>
+  !(error instanceof Error && /^Provider switch (cancelled|already in progress)$/.test(error.message))
+
 /** Usage-limit fallback and account/model routing: where a chat or sub-agent should run, and moving it there. */
 export class FallbackRouter {
   constructor(
@@ -117,7 +125,15 @@ export class FallbackRouter {
       this.host.record(id, { kind: 'settings-waiting', settings, previous: current })
       return this.host.get(id)
     }
-    const updated = await this.applySettings(id, settings)
+    let updated: AgentSessionInfo
+    try {
+      updated = await this.applySettings(id, settings)
+    } catch (error) {
+      if (!refusedChange(error)) throw error
+      // A refused change is part of the thread's story, shown where it happened rather than beside the composer.
+      this.host.record(id, { kind: 'error', message: settingsFailure(error) })
+      return this.host.get(id)
+    }
     this.dropWaiting(id)
     this.holds.delete(id)
     return updated
@@ -140,10 +156,7 @@ export class FallbackRouter {
       await this.configure(id, settings)
     } catch (error) {
       this.dropWaiting(id)
-      this.host.record(id, {
-        kind: 'error',
-        message: `The model change could not be applied: ${error instanceof Error ? error.message : String(error)}`,
-      })
+      this.host.record(id, { kind: 'error', message: settingsFailure(error) })
     }
   }
 
@@ -197,6 +210,7 @@ export class FallbackRouter {
       await this.host.draining.get(id)
       if (this.host.shutdown() || revision !== (this.host.revisions.get(id) ?? 0))
         throw new Error('Provider switch cancelled')
+      plan.copy?.()
       if (!sameIdentity) this.host.rememberSession(id)
       this.db
         .prepare('UPDATE agent_sessions SET provider = ?, settings = ?, provider_session_id = ? WHERE id = ?')
@@ -785,6 +799,7 @@ export class FallbackRouter {
       this.host.halt(id)
       await this.host.draining.get(id)
       if (this.host.shutdown() || revision !== (this.host.revisions.get(id) ?? 0)) return
+      plan?.copy?.()
       if (!same || (settings.accountId ?? 'default') !== (s.settings.accountId ?? 'default'))
         this.host.rememberSession(id)
       this.db

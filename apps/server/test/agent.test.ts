@@ -1717,9 +1717,11 @@ describe('Conversation provider settings and handoffs', () => {
     const svc = service()
     const s = svc.start('t', scopeOf(cwd), 'hello', full)
     await until(() => svc.get(s.id).state === 'idle')
-    await expect(
-      svc.configure(s.id, { ...full, provider: 'codex', model: 'codex-test', effort: 'ultra' }),
-    ).rejects.toThrow(/does not support/)
+    await svc.configure(s.id, { ...full, provider: 'codex', model: 'codex-test', effort: 'ultra' })
+    // The refusal reads in the thread, where the change was asked for.
+    expect(svc.events(s.id).findLast((e) => e.kind === 'error')).toMatchObject({
+      message: expect.stringMatching(/^The model change could not be applied: .*does not support/),
+    })
     expect(svc.get(s.id).provider).toBe('claude-code')
     expect(svc.get(s.id).state).toBe('idle')
     svc.stopAll()

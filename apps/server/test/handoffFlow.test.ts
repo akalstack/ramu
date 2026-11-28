@@ -123,6 +123,12 @@ const say = async (svc: AgentService, id: string, text: string) => {
 const settingsEvents = (svc: AgentService, id: string) =>
   svc.events(id).filter((e): e is Extract<AgentEvent, { kind: 'settings' }> => e.kind === 'settings')
 
+/** A refused change is recorded in the thread instead of thrown back to the composer. */
+const refusal = (svc: AgentService, id: string) => {
+  const error = svc.events(id).findLast((e) => e.kind === 'error')
+  return error?.kind === 'error' ? error.message : null
+}
+
 const smallCatalog = () =>
   catalog.map((entry) => ({
     ...entry,
@@ -243,7 +249,8 @@ describe('what a switch carries', () => {
     )
     const s = svc.start('t', scopeOf(cwd), 'remember plum', codex)
     await until(() => idle(svc, s.id))
-    await expect(svc.configure(s.id, { ...codex, model: 'codex-next' })).rejects.toThrow('too large to carry')
+    await svc.configure(s.id, { ...codex, model: 'codex-next' })
+    expect(refusal(svc, s.id)).toMatch(/^The model change could not be applied: .*too large to carry/)
     expect(stopped).toBe(0)
     expect(svc.get(s.id).settings.model).toBe(codex.model)
     expect(svc.context(s.id)).toMatchObject({ used: 150_000, max: 200_000 })
@@ -335,9 +342,8 @@ describe('what a switch carries', () => {
     const s = svc.start('t', scopeOf(cwd), 'remember plum', codex)
     await until(() => idle(svc, s.id))
     transition = { type: 'reject', reason: 'Model switching is unavailable' }
-    await expect(svc.configure(s.id, { ...codex, model: 'codex-next' })).rejects.toThrow(
-      'Model switching is unavailable',
-    )
+    await svc.configure(s.id, { ...codex, model: 'codex-next' })
+    expect(refusal(svc, s.id)).toContain('Model switching is unavailable')
     expect(stopped).toBe(0)
     expect(svc.get(s.id).settings.model).toBe(codex.model)
     expect(settingsEvents(svc, s.id)).toHaveLength(0)
@@ -350,7 +356,8 @@ describe('what a switch carries', () => {
     const s = svc.start('t', scopeOf(cwd), 'x'.repeat(150_000), codex)
     await until(() => idle(svc, s.id))
     transition = { type: 'handoff' }
-    await expect(svc.configure(s.id, { ...codex, model: 'codex-next' })).rejects.toThrow('too large to carry')
+    await svc.configure(s.id, { ...codex, model: 'codex-next' })
+    expect(refusal(svc, s.id)).toMatch(/^The model change could not be applied: .*too large to carry/)
     expect(stopped).toBe(0)
     expect(svc.get(s.id).settings.model).toBe(codex.model)
     expect(settingsEvents(svc, s.id)).toHaveLength(0)
@@ -615,7 +622,8 @@ describe('a conversation that does not fit', () => {
     const svc = make()
     const s = svc.start('t', scopeOf(cwd), huge, codex)
     await until(() => idle(svc, s.id))
-    await expect(svc.configure(s.id, cursor)).rejects.toThrow(/too large to carry to Cursor/)
+    await svc.configure(s.id, cursor)
+    expect(refusal(svc, s.id)).toMatch(/too large to carry to Cursor/)
     expect(svc.get(s.id).provider).toBe('codex')
     expect(settingsEvents(svc, s.id)).toHaveLength(0)
     expect(starts).toHaveLength(1)

@@ -23,3 +23,15 @@ it('says a free Cursor account needs a paid plan instead of offering a retry', (
 it('stays general for anything else', () => {
   expect(agentErrorView('Process exited with code 1').title).toBe('The agent stopped with an error')
 })
+
+it('reads a refused model change as such, whatever the reason inside it says', () => {
+  expect(
+    agentErrorView(
+      'The model change could not be applied: The conversation is too large to carry to Claude in one handoff.',
+    ),
+  ).toEqual({ title: 'Model not changed', action: 'model' })
+  expect(agentErrorView('The model change could not be applied: Codex is not signed in')).toEqual({
+    title: 'Model not changed',
+    action: 'model',
+  })
+})

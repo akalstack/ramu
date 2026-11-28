@@ -6,6 +6,8 @@ export interface AgentErrorView {
 }
 
 const KINDS: [RegExp, AgentErrorView][] = [
+  // Ramu's own words when a model, effort or login change was refused: the thread keeps running as it was.
+  [/^The model change could not be applied\b/, { title: 'Model not changed', action: 'model' }],
   // Cursor refuses SDK agents for free accounts, even ones running on this computer ("Cloud Agent" is its wording).
   [
     /\bplan_required\b|\bnot available for free (users|plans?)\b|\bupgrade to (pro|a paid plan)\b/i,
