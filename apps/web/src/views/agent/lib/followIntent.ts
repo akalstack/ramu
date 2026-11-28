@@ -41,7 +41,9 @@ export function scrolled(intent: FollowIntent, top: number, gap: number, now: nu
   const up = top < intent.lastTop - MOVED_PX
   intent.lastTop = top
   if (up) {
-    // Dragging the scrollbar or a selection, or a click or key that brings something above into view.
+    // Dragging the scrollbar or a selection, or a click or key that brings something above into view. A move that still
+    // ends at the end is not leaving it: Send's own click shrinks the message box, which shifts the view up.
+    if (gap <= END_PX) return
     if (intent.pointerDown || now - intent.inputAt < INPUT_SCROLL_MS) intent.released = true
   } else if (gap <= END_PX) intent.released = false
 }

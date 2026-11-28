@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
-import { transcriptOpening } from '../src/views/agent/lib/transcriptRows'
+import type { AgentEvent } from '@ramu/shared/types'
+import { rowType, savedAnchor, transcriptOpening, turnRowKey } from '../src/views/agent/lib/transcriptRows'
 import { awayFromEnd, gestured, newFollowIntent, scrolled } from '../src/views/agent/lib/followIntent'
 
 const rows = [{ key: 'turn:1' }, { key: 'turn:2' }, { key: 'status:' }]
@@ -38,4 +39,28 @@ it('offers the way back to the end only once the reader let go and is away from 
   expect(awayFromEnd(intent, 400)).toBe(true)
   scrolled(intent, 1400, 0, 0)
   expect(awayFromEnd(intent, 0)).toBe(false)
+})
+
+it('names a turn by its message on the host, so earlier history loading above does not rename it', () => {
+  const event: AgentEvent = { kind: 'user', text: 'Hello' }
+  const sequences = new Map([[event, 42]])
+  const user = { kind: 'event' as const, event }
+  expect(turnRowKey({ key: 0, user, items: [] }, sequences)).toBe('turn:42')
+  expect(turnRowKey({ key: 17, user, items: [] }, sequences)).toBe('turn:42')
+  // Work with no message of its own is named by its first step, and one not numbered yet cannot clash with either.
+  expect(turnRowKey({ key: 3, user: null, items: [user] }, sequences)).toBe('turn:42')
+  expect(turnRowKey({ key: 42, user, items: [] }, new Map())).toBe('turn:at:42')
+})
+
+it('gives each sent message a size estimate of its own, since its row grows into a whole turn', () => {
+  expect(rowType('turn:1')).toBe(rowType('turn:2'))
+  expect(rowType('pending-submission:a')).not.toBe(rowType('pending-submission:b'))
+})
+
+it('looks for a saved position on a sent message as its turn once that row is no longer drawn', () => {
+  const sent = new Map([['turn:9', 'pending-submission:a']])
+  const anchor = { key: 'pending-submission:a', offset: 5 }
+  expect(savedAnchor(rows, anchor, sent)).toEqual({ key: 'turn:9', offset: 5 })
+  expect(savedAnchor([{ key: 'pending-submission:a' }], anchor, sent)).toBe(anchor)
+  expect(savedAnchor(rows, anchor, new Map())).toBe(anchor)
 })

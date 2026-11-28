@@ -26,6 +26,14 @@ it('lets go on a wheel turned up or a touch, and follows again once the reader i
   expect(intent.released).toBe(true)
 })
 
+it('keeps following when Send shrinks the message box and the view moves up but stays at the end', () => {
+  const intent = newFollowIntent(1000)
+  pressed(intent, 0, 'down')
+  pressed(intent, 50, 'up')
+  scrolled(intent, 940, 0, 70)
+  expect(intent.released).toBe(false)
+})
+
 it('lets go when a drag, a click or a key moves the transcript up', () => {
   const drag = newFollowIntent(1000)
   pressed(drag, 0, 'down')

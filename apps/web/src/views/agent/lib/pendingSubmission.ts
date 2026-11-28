@@ -32,18 +32,19 @@ export interface PendingSubmission {
 }
 
 /**
- * The sends still to show, oldest first. Each host echo stands for one send only, so two identical messages sent in a
+ * The sends the host has echoed, each with the message that stands for it (null for a queue entry). Each host echo stands for one send only, so two identical messages sent in a
  * row each wait for their own copy; an echo that predates a send never matches it. A send that failed here but reached
  * the host anyway (a timeout) is replaced by its echo too, so it is never retried twice.
  */
-export function unechoedSubmissions(
+export function submissionEchoes(
   pending: readonly PendingSubmission[],
   events: readonly AgentEvent[],
   queue: readonly QueuedMessage[],
-): PendingSubmission[] {
+): Map<string, AgentEvent | null> {
+  const echoes = new Map<string, AgentEvent | null>()
   const usedEvents = new Set<number>()
   const usedQueue = new Set<string>()
-  return pending.filter((item) => {
+  const echoOf = (item: PendingSubmission): AgentEvent | null | undefined => {
     // Compared as shown: the host's copy reads without trailing space, so a send that ended in one is still the same.
     const sent = visibleText(item.text)
     const matches = (text: string, attachments: Attachment[] = []) =>
@@ -55,7 +56,7 @@ export function unechoedSubmissions(
       if (usedEvents.has(index) || event.kind !== 'user' || event.agentId || !matches(event.text, event.attachments))
         continue
       usedEvents.add(index)
-      return false
+      return event
     }
     const queued = queue.find(
       (message) =>
@@ -63,10 +64,15 @@ export function unechoedSubmissions(
         !item.queuedIds.includes(message.id) &&
         matches(message.text, message.attachments),
     )
-    if (!queued) return true
+    if (!queued) return undefined
     usedQueue.add(queued.id)
-    return false
-  })
+    return null
+  }
+  for (const item of pending) {
+    const echo = echoOf(item)
+    if (echo !== undefined) echoes.set(item.id, echo)
+  }
+  return echoes
 }
 
 /** Steers wait in the transcript after the latest tool call; only queued messages belong in the queue tray. */

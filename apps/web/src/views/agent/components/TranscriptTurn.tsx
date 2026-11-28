@@ -6,6 +6,7 @@ import { GoalDone, GoalNote } from '../../../chat/GoalBar'
 import { TurnChanges } from '../../../Changes'
 import { agentOf, blockAt, blockIndex, groupAgentRuns, relativize } from '../lib/blocks'
 import { formatDuration } from '../lib/format'
+import { isLiveText } from '../lib/liveText'
 import type { Turn, TranscriptContext } from '../types'
 import { AdvisorActivity } from './AdvisorActivity'
 import { AgentGroup } from './AgentGroup'
@@ -97,7 +98,8 @@ function TranscriptBlock({
             live={ctx.live}
             assistantActions={assistantActions}
             generating={
-              ctx.working && (b.event === ctx.liveText || (b.event.kind === 'thinking' && b === turn.items.at(-1)))
+              ctx.working &&
+              (isLiveText(b.event, ctx.liveText) || (b.event.kind === 'thinking' && b === turn.items.at(-1)))
             }
             fresh={ctx.freshArrival?.(b.event)}
             outcomes={ctx.outcomes}

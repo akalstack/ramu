@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react'
+import type { AgentEvent } from '@ramu/shared/types'
+import type { Turn } from '../types'
 
 /** One row of the transcript list. Keys start with the row's kind and a colon (`turn:12`, `steering:<id>`). */
 export type TranscriptRow = { key: string; render: () => ReactNode }
@@ -7,6 +9,38 @@ export type TranscriptRow = { key: string; render: () => ReactNode }
 export type TranscriptAnchor = { key: string; offset: number }
 
 export const TURN_ROW = 'turn:'
+export const SENT_ROW = 'pending-submission:'
+
+/**
+ * A turn's row is named by its first event's sequence on the host, not its place in the thread. Places shift when
+ * earlier history loads or the thread is read again, and renamed rows lose their measured heights, so the view jumped.
+ */
+export function turnRowKey(turn: Pick<Turn, 'key' | 'user' | 'items'>, sequences: ReadonlyMap<AgentEvent, number>) {
+  const first = turn.user ?? turn.items[0]
+  const event = first?.kind === 'tools' ? first.tools[0] : first?.event
+  const seq = event && sequences.get(event)
+  return seq === undefined ? `${TURN_ROW}at:${turn.key}` : `${TURN_ROW}${seq}`
+}
+
+/**
+ * Rows of one kind share a size estimate. A sent message keeps its row as it grows into a whole turn, so it has a
+ * kind of its own: sharing one would start the next message sent at the height of those turns.
+ */
+export const rowType = (key: string) => (key.startsWith(SENT_ROW) ? key : key.split(':')[0]!)
+
+/**
+ * Where a saved position is looked for. A sent message's row that is no longer drawn is an earlier turn under its
+ * other name, so it is looked for as that turn. `sent` maps each turn's name to the sent row it took over.
+ */
+export function savedAnchor(
+  rows: readonly { key: string }[],
+  anchor: TranscriptAnchor | undefined,
+  sent: ReadonlyMap<string, string>,
+): TranscriptAnchor | undefined {
+  if (!anchor || rows.some((row) => row.key === anchor.key)) return anchor
+  const turn = [...sent].find(([, key]) => key === anchor.key)?.[0]
+  return turn ? { ...anchor, key: turn } : anchor
+}
 
 /** Where a transcript opens: at its end, or at the row the reader left it on. */
 export type TranscriptOpening = { end: true } | { end: false; index: number; viewOffset: number }

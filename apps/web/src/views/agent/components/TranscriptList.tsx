@@ -14,7 +14,7 @@ import { t as translate, useLanguage } from '../../../i18n'
 import { scrollMotion } from '../../../workspace/panelMotion'
 import { NEAR_BOTTOM_PX } from '../constants'
 import { awayFromEnd, gestured, newFollowIntent, pressed, scrolled } from '../lib/followIntent'
-import { transcriptOpening, type TranscriptAnchor, type TranscriptRow } from '../lib/transcriptRows'
+import { rowType, transcriptOpening, type TranscriptAnchor, type TranscriptRow } from '../lib/transcriptRows'
 import { PANEL_TRANSCRIPT_CLASS, TRANSCRIPT_COLUMN_CLASS, TRANSCRIPT_VIEWPORT_CLASS } from '../styles'
 import { ScrollToLatestButton } from './ScrollToLatestButton'
 
@@ -44,8 +44,7 @@ const rowKeyOf = (node: Node | null) =>
   (node instanceof Element ? node : node?.parentElement)?.closest<HTMLElement>('[data-transcript-row]')?.dataset
     .transcriptRow
 const keyOf = (row: TranscriptRow) => row.key
-/** Rows of one kind (turns, pending messages) share a size estimate. */
-const typeOf = (row: TranscriptRow) => row.key.split(':')[0]
+const typeOf = (row: TranscriptRow) => rowType(row.key)
 
 /**
  * The thread's transcript, drawn as a virtualized list: only the rows near the view are in the page. It opens at the

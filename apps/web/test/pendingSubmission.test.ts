@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { AgentEvent, Attachment, QueuedMessage } from '@ramu/shared/types'
-import { splitSteering, unechoedSubmissions, type PendingSubmission } from '../src/views/agent/lib/pendingSubmission'
+import { splitSteering, submissionEchoes, type PendingSubmission } from '../src/views/agent/lib/pendingSubmission'
 const pending: PendingSubmission = {
   id: 'a',
   text: 'Hello',
@@ -12,6 +12,11 @@ const pending: PendingSubmission = {
   payload: { outgoing: 'Hello', mode: 'queue', context: [], compactFirst: false, reviews: [] },
 }
 const old: AgentEvent = { kind: 'user', text: 'Hello' }
+/** The sends still to show: those the host has not echoed. */
+const unechoedSubmissions = (items: PendingSubmission[], events: AgentEvent[], queue: QueuedMessage[]) => {
+  const echoes = submissionEchoes(items, events, queue)
+  return items.filter((item) => !echoes.has(item.id))
+}
 const visible = (item: PendingSubmission, events: AgentEvent[], queue: QueuedMessage[] = []) =>
   unechoedSubmissions([item], events, queue).length === 1
 it('shows a send before the host replies without confusing an older identical message for it', () => {
@@ -62,4 +67,13 @@ it('replaces a send that ended in a space, queued or steered, instead of showing
   const spaced = { ...pending, text: 'Hello ', payload: { ...pending.payload, outgoing: 'Hello ' } }
   expect(visible(spaced, [old, { kind: 'user', text: 'Hello ', steered: true }])).toBe(false)
   expect(visible(spaced, [old], [{ id: 'new', text: 'Hello ', mode: 'steer' }])).toBe(false)
+})
+
+it('names the host message that stands for each send, one for one, and none for a queue entry', () => {
+  const first: AgentEvent = { kind: 'user', text: 'Hello' }
+  const second: AgentEvent = { kind: 'user', text: 'Hello' }
+  const echoes = submissionEchoes([pending, { ...pending, id: 'b' }], [old, first, second], [])
+  expect(echoes.get('a')).toBe(first)
+  expect(echoes.get('b')).toBe(second)
+  expect(submissionEchoes([pending], [old], [{ id: 'new', text: 'Hello' }]).get('a')).toBeNull()
 })

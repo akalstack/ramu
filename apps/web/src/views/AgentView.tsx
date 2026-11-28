@@ -27,7 +27,8 @@ import { contextTokensShort, isCompacting } from '@ramu/shared/chat/compaction'
 import { Button } from '@/components/desktop-button'
 import { reportedStop } from '@ramu/shared/chat/turnResult'
 import { TranscriptList } from './agent/components/TranscriptList'
-import { TURN_ROW, type TranscriptRow } from './agent/lib/transcriptRows'
+import { SENT_ROW, savedAnchor, turnRowKey, type TranscriptRow } from './agent/lib/transcriptRows'
+import { useSentRows } from './agent/hooks/useSentRows'
 import type { FileContext } from '@ramu/shared/types'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Attachment, AgentEvent } from '@ramu/shared/types'
@@ -145,7 +146,7 @@ import { PendingSubmission } from './agent/components/PendingSubmission'
 import { SteeringMessage } from './agent/components/SteeringMessage'
 import {
   splitSteering,
-  unechoedSubmissions,
+  submissionEchoes,
   type PendingSubmission as Submission,
   type SubmissionPayload,
 } from './agent/lib/pendingSubmission'
@@ -220,10 +221,8 @@ export const AgentView = memo(function AgentView({
     () => saveFailedSubmissions(draftStore(host.id), view.sessionId, submissions),
     [submissions, host.id, view.sessionId],
   )
-  const shownSubmissions = useMemo(
-    () => unechoedSubmissions(submissions, sourceEvents, queued),
-    [submissions, sourceEvents, queued],
-  )
+  const echoes = useMemo(() => submissionEchoes(submissions, sourceEvents, queued), [submissions, sourceEvents, queued])
+  const shownSubmissions = useMemo(() => submissions.filter((item) => !echoes.has(item.id)), [submissions, echoes])
   useEffect(() => {
     if (shownSubmissions.length === submissions.length) return
     const echoed = new Set(submissions.filter((item) => !shownSubmissions.includes(item)).map((item) => item.id))
@@ -246,6 +245,7 @@ export const AgentView = memo(function AgentView({
   const root = useRef<HTMLDivElement>(null)
   const savedPosition = savedChat(view.sessionId, host.id)
   const chatKey = `${host.id}:${view.sessionId}`
+  const sentRows = useSentRows(chatKey, echoes, eventSequences)
   const { scroller, attach, stick, anchor } = useTranscriptScroll({ root, chat: chatKey, saved: savedPosition })
   const scrollToEnd = useRef<(() => void) | null>(null)
   const { reach, everything: reaching, pinned } = useTranscriptReach()
@@ -904,7 +904,7 @@ export const AgentView = memo(function AgentView({
   // Each row draws itself when the list puts it on the page; the list keeps only the rows near the view there.
   const transcriptRows: TranscriptRow[] = [
     ...pageTurns.map((turn, ti) => ({
-      key: `${TURN_ROW}${turn.key}`,
+      key: sentRows.get(turnRowKey(turn, eventSequences)) ?? turnRowKey(turn, eventSequences),
       render: () => (
         <TranscriptTurn
           turn={turn}
@@ -996,7 +996,7 @@ export const AgentView = memo(function AgentView({
       // pushing it down.
       const date = index === 0 ? nextTurnDate(turns, item.sentAt) : undefined
       return {
-        key: `pending-submission:${item.id}`,
+        key: `${SENT_ROW}${item.id}`,
         render: () => (
           <div className="turn flex flex-col gap-3.5 min-w-0">
             {date !== undefined && <TurnDate at={date} now={dateNow} />}
@@ -1176,7 +1176,12 @@ export const AgentView = memo(function AgentView({
                             </div>
                           )
                         }
-                        initial={savedPosition}
+                        initial={
+                          savedPosition && {
+                            ...savedPosition,
+                            anchor: savedAnchor(transcriptRows, savedPosition.anchor, sentRows),
+                          }
+                        }
                         stick={stick}
                         anchor={anchor}
                         everything={finding || reaching}
