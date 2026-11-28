@@ -1,4 +1,5 @@
 import { exitReason, recordOutput } from './exitReason'
+import { LatestEvery } from './latestEvery'
 import { ownedEnvironment, trackProcess } from '../agent/processOwners'
 import { addTokens } from './turnTokens'
 import { modelLegacyMetadata } from './modelLifecycle'
@@ -39,6 +40,9 @@ import { EXTERNAL_MCP_SERVER } from '../mcp/sessionTools'
 
 // Wire messages are validated by the app-server. Only the consumed fields cross into our domain.
 type Wire = Record<string, any>
+/** How often a thought being written is saved and sent while it grows. */
+const THOUGHT_STEP_MS = 250
+
 export class CodexRpc {
   private readonly process: ChildProcessWithoutNullStreams
   private nextId = 0
@@ -226,6 +230,11 @@ class CodexSession implements CodexRunner {
   private readonly completedTools = new Set<string>()
   private readonly messages = new Map<string, string>()
   private readonly thoughts = new Map<string, string>()
+  /**
+   * Reasoning arrives a few characters at a time, and every update saves and sends the whole thought so far. It goes
+   * out at most every THOUGHT_STEP_MS, always ending on the latest text, and before anything else the agent does next.
+   */
+  private readonly thoughtUpdates = new LatestEvery(THOUGHT_STEP_MS)
   /** Sub-agent threads this thread spawned, so their events can be shown as theirs. */
   private readonly agents = new Set<string>()
   private readonly pending = new Map<
@@ -436,6 +445,7 @@ class CodexSession implements CodexRunner {
   }
   async stop(): Promise<void> {
     this.stopped = true
+    this.thoughtUpdates.clear()
     for (const [id, req] of this.pending) {
       if (req.elicitation) this.rpc.write({ id: req.id, result: { action: 'cancel', content: null, _meta: null } })
       this.emit({ kind: 'request-resolved', requestId: id, outcome: 'cancelled' })
@@ -704,14 +714,14 @@ class CodexSession implements CodexRunner {
       const key = `${p.threadId ?? this.threadId}:${p.itemId}`
       const text = (this.thoughts.get(key) ?? '') + p.delta
       this.thoughts.set(key, text)
-      this.emit({
-        kind: 'thinking',
-        text,
-        messageId: this.toolId(p.threadId ?? this.threadId, p.itemId),
-        ...(sub ? { agentId: p.threadId } : {}),
-      })
+      const messageId = this.toolId(p.threadId ?? this.threadId, p.itemId)
+      const agentId = sub ? p.threadId : undefined
+      this.thoughtUpdates.send(key, () =>
+        this.emit({ kind: 'thinking', text, messageId, ...(agentId ? { agentId } : {}) }),
+      )
       return
     }
+    this.thoughtUpdates.flush()
     // Requests from a sub-agent thread need an answer like any other, or that agent waits forever.
     if (sub && m.id === undefined) {
       if (this.agents.has(p.threadId)) this.handleAgent(p.threadId, m.method, p)
