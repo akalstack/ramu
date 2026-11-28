@@ -1,6 +1,8 @@
 import { File, Paths } from 'expo-file-system'
-import * as MediaLibrary from 'expo-media-library'
+// The package's main entry still exports these save calls, but there they only throw; this entry holds the real ones.
+import { requestPermissionsAsync, saveToLibraryAsync } from 'expo-media-library/legacy'
 import * as Sharing from 'expo-sharing'
+import { Platform } from 'react-native'
 import { imageExtension, imageSource } from '../runtime/imageGallery'
 
 /**
@@ -29,10 +31,13 @@ export async function shareImage(uri: string): Promise<boolean> {
   return true
 }
 
+/** From Android 13 an app may add its own pictures without asking; only reading other apps' needs a permission. */
+const ANDROID_ADDS_FREELY = 33
+
 /** Adds the image to Photos, asking only for permission to add (never to read the library). */
 export async function saveImage(uri: string): Promise<'saved' | 'denied'> {
-  const permission = await MediaLibrary.requestPermissionsAsync(true)
-  if (!permission.granted) return 'denied'
-  await MediaLibrary.saveToLibraryAsync(await localImage(uri))
+  const free = Platform.OS === 'android' && Number(Platform.Version) >= ANDROID_ADDS_FREELY
+  if (!free && !(await requestPermissionsAsync(true)).granted) return 'denied'
+  await saveToLibraryAsync(await localImage(uri))
   return 'saved'
 }
