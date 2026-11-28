@@ -1784,6 +1784,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         .then(() => refresh(chat.computerId))
         .catch(report)
   }
+  // Screens key effects on these (a card's read, a poll, a subscription). Rebuilt with every store change, which while
+  // a thread streams is several times a second, they made those effects fetch and re-subscribe each time, and the phone
+  // ran warm. They keep one identity and always call the current function.
+  const latestCalls = useRef({ invoke, refresh })
+  latestCalls.current = { invoke, refresh }
+  const stableCalls = useRef({
+    invoke: ((...args: unknown[]) =>
+      (latestCalls.current.invoke as (...a: unknown[]) => unknown)(...args)) as typeof invoke,
+    refresh: ((...args: Parameters<typeof refresh>) => latestCalls.current.refresh(...args)) as typeof refresh,
+    subscribe: (id: string, listener: Parameters<Store['subscribe']>[1]) => {
+      const set = listeners.current.get(id) ?? new Set()
+      set.add(listener)
+      listeners.current.set(id, set)
+      return () => {
+        set.delete(listener)
+      }
+    },
+  }).current
   const store: Store = {
     ...state,
     notifications,
@@ -1799,8 +1817,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     mayUse: (id, permission) => mayUse(permissions[id], permission, Date.now()),
     permissions,
     reloadPermissions: loadPermissions,
-    invoke,
-    refresh,
+    invoke: stableCalls.invoke,
+    refresh: stableCalls.refresh,
     acknowledge: (chatId) => {
       const chat = ref.current.chats.find((c) => c.id === chatId)
       if (chat?.sessionId) store.dismissNotice(chat.computerId, `agent:${chat.sessionId}`)
@@ -2126,14 +2144,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     patchChat: (id, patch) =>
       change((s) => ({ ...s, chats: s.chats.map((chat) => (chat.id === id ? { ...chat, ...patch } : chat)) })),
     caughtUp: (id, sessionId) => catchUps.current.get(scoped(id, sessionId)) ?? Promise.resolve(),
-    subscribe: (id, listener) => {
-      const set = listeners.current.get(id) ?? new Set()
-      set.add(listener)
-      listeners.current.set(id, set)
-      return () => {
-        set.delete(listener)
-      }
-    },
+    subscribe: stableCalls.subscribe,
     isOnline: (id) => ref.current.computers.find((c) => c.id === id)?.status === 'online',
     eventsOf: (computerId, sessionId) =>
       [...(eventRows.current.get(scoped(computerId, sessionId))?.entries() ?? [])]

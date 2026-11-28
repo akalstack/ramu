@@ -180,7 +180,7 @@ export function InteractiveDocumentCard({
     return () => {
       cancelled = true
     }
-  }, [invoke, chat.computerId, reference, cache, online, t])
+  }, [invoke, chat.computerId, reference.sessionId, reference.id, reference.version, cache, online, t])
   useEffect(() => (live ? claimInteractive(() => setEvicted(true), 3) : undefined), [live])
   useEffect(() => {
     if (visible) setEvicted(false)
@@ -704,6 +704,7 @@ export function InteractiveOlderVersion({
   onLatest(): void
 }) {
   const store = useStore()
+  const { invoke, language } = store
   const { c } = useTheme()
   const t = (text: string) => translate(store.language, text)
   const [open, setOpen] = useState(false)
@@ -713,14 +714,13 @@ export function InteractiveOlderVersion({
   useEffect(() => {
     if (!open || preview) return
     let cancelled = false
-    void store
-      .invoke(chat.computerId, 'interactive.get', reference.sessionId, reference.id, reference.version)
+    void invoke(chat.computerId, 'interactive.get', reference.sessionId, reference.id, reference.version)
       .then((value) => !cancelled && setPreview(value.preview))
-      .catch(() => !cancelled && setError(translate(store.language, 'Host unavailable. Reconnect to load content.')))
+      .catch(() => !cancelled && setError(translate(language, 'Host unavailable. Reconnect to load content.')))
     return () => {
       cancelled = true
     }
-  }, [open, preview, store, chat.computerId, reference])
+  }, [open, preview, invoke, language, chat.computerId, reference.sessionId, reference.id, reference.version])
   return (
     <View style={{ marginVertical: 6, padding: space.m, gap: 6, borderRadius: 10, backgroundColor: c.fill }}>
       <T weight="600" numberOfLines={1}>

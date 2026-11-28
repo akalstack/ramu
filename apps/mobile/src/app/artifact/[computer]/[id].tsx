@@ -145,6 +145,8 @@ export default function PageScreen() {
   const artifactId = String(params.id ?? '')
   const shareToken = params.share ? String(params.share) : undefined
   const store = useStore()
+  // Stable across store changes, so loads and subscriptions run once rather than on every streamed update.
+  const { invoke, subscribe, language } = store
   const say = useSay()
   const router = useRouter()
   const { c, scheme } = useTheme()
@@ -225,8 +227,8 @@ export default function PageScreen() {
       }
       void (
         token
-          ? store.invoke(computerId, 'artifacts.shareEditing', token, true, partNow.current)
-          : store.invoke(computerId, 'artifacts.editing', artifactId, true, partNow.current)
+          ? invoke(computerId, 'artifacts.shareEditing', token, true, partNow.current)
+          : invoke(computerId, 'artifacts.editing', artifactId, true, partNow.current)
       ).then(
         (others) => live && setAlsoEditing(others),
         () => {},
@@ -240,8 +242,8 @@ export default function PageScreen() {
       setAlsoEditing([])
       void (
         token
-          ? store.invoke(computerId, 'artifacts.shareEditing', token, false)
-          : store.invoke(computerId, 'artifacts.editing', artifactId, false)
+          ? invoke(computerId, 'artifacts.shareEditing', token, false)
+          : invoke(computerId, 'artifacts.editing', artifactId, false)
       ).catch(() => {})
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- marks once per opened editor; the store object changes on every update
@@ -261,8 +263,8 @@ export default function PageScreen() {
     const opened = editingNow.current ? textOf(editingNow.current) : ''
     void (
       token
-        ? store.invoke(computerId, 'artifacts.shareLiveJoin', token)
-        : store.invoke(computerId, 'artifacts.liveJoin', artifactId)
+        ? invoke(computerId, 'artifacts.shareLiveJoin', token)
+        : invoke(computerId, 'artifacts.liveJoin', artifactId)
     ).then(
       (joined) => {
         if (stopped) return
@@ -290,8 +292,8 @@ export default function PageScreen() {
         () => (editingNow.current ? textOf(editingNow.current) : null),
         (update, stateVector) =>
           (token
-            ? store.invoke(computerId, 'artifacts.shareLiveSync', token, update, stateVector)
-            : store.invoke(computerId, 'artifacts.liveSync', artifactId, update, stateVector)
+            ? invoke(computerId, 'artifacts.shareLiveSync', token, update, stateVector)
+            : invoke(computerId, 'artifacts.liveSync', artifactId, update, stateVector)
           ).then((reply) => {
             if (reply.version !== undefined && !stopped) setEditing((current) => movedBase(current, reply.version!))
             return reply
@@ -347,8 +349,8 @@ export default function PageScreen() {
     const token = shareEditor
     void (
       token
-        ? store.invoke(computerId, 'artifacts.shareLiveJoin', token)
-        : store.invoke(computerId, 'artifacts.liveJoin', artifactId)
+        ? invoke(computerId, 'artifacts.shareLiveJoin', token)
+        : invoke(computerId, 'artifacts.liveJoin', artifactId)
     ).then(
       (joined) => {
         if (stopped) return
@@ -370,8 +372,8 @@ export default function PageScreen() {
         },
         (update, stateVector) =>
           (token
-            ? store.invoke(computerId, 'artifacts.shareLiveSync', token, update, stateVector)
-            : store.invoke(computerId, 'artifacts.liveSync', artifactId, update, stateVector)
+            ? invoke(computerId, 'artifacts.shareLiveSync', token, update, stateVector)
+            : invoke(computerId, 'artifacts.liveSync', artifactId, update, stateVector)
           ).then((reply) => {
             if (reply.version !== undefined && !stopped)
               setEditingSlides((current) => movedBase(current, reply.version!))
@@ -405,7 +407,7 @@ export default function PageScreen() {
   const follow = useRef(new Map<string, { requestId: string; stepRequestId?: string; shown: number }>())
   const waiting = useRef(new Map<string, string>())
   const nextMessage = useRef(0)
-  const activity = useRef(pageRunActivity('', store.language))
+  const activity = useRef(pageRunActivity('', language))
   useEffect(() => {
     const current = activity.current
     return () => current.stop()
@@ -451,7 +453,7 @@ export default function PageScreen() {
   const load = useCallback(async () => {
     try {
       if (shareToken) {
-        const opened = await store.invoke(computerId, 'artifacts.openShare', shareToken)
+        const opened = await invoke(computerId, 'artifacts.openShare', shareToken)
         setShared({
           token: opened.share.token,
           canAdd: opened.share.canAdd,
@@ -472,15 +474,15 @@ export default function PageScreen() {
         revision.current = opened.state.revision
       } else {
         const [info, current, values] = await Promise.all([
-          store.invoke(computerId, 'artifacts.get', artifactId),
-          store.invoke(computerId, 'artifacts.document', artifactId),
-          store.invoke(computerId, 'artifacts.state', artifactId),
+          invoke(computerId, 'artifacts.get', artifactId),
+          invoke(computerId, 'artifacts.document', artifactId),
+          invoke(computerId, 'artifacts.state', artifactId),
         ])
         setPage(info)
         activity.current =
           activity.current.page === `${info.icon} ${info.title}`
             ? activity.current
-            : pageRunActivity(`${info.icon} ${info.title}`, store.language)
+            : pageRunActivity(`${info.icon} ${info.title}`, language)
         setDocument((before) => (before?.reference.version === current.reference.version && !saved ? before : current))
         savePageCopy(contentStorage, computerId, artifactId, current)
         if (values.revision !== revision.current) {
@@ -494,7 +496,7 @@ export default function PageScreen() {
       if (pageCopy(contentStorage, computerId, artifactId)) setSaved(true)
       setError(unreachable(failure) || !online ? say('Host unavailable. Reconnect to load content.') : reason(failure))
     }
-  }, [store, computerId, artifactId, shareToken, say, online, saved])
+  }, [invoke, language, computerId, artifactId, shareToken, say, online, saved])
   useEffect(() => {
     void load()
   }, [load])
@@ -505,7 +507,7 @@ export default function PageScreen() {
       contentStorage,
       computerId,
       artifactId,
-      (call) => store.invoke(computerId, 'artifacts.call', artifactId, call.method, call.args),
+      (call) => invoke(computerId, 'artifacts.call', artifactId, call.method, call.args),
       (failure) => !unreachable(failure),
     ).then(({ conflicts: refused, results }) => {
       if (refused.length) setConflicts(refused.map((entry) => entry.error))
@@ -516,10 +518,10 @@ export default function PageScreen() {
       }
       void load()
     })
-  }, [online, shareToken, computerId, artifactId, store, reply, load])
+  }, [online, shareToken, computerId, artifactId, invoke, reply, load])
   useEffect(() => {
     if (!online) return
-    return store.subscribe(computerId, (...[channel, payload]) => {
+    return subscribe(computerId, (...[channel, payload]) => {
       if (channel !== 'artifacts:changed') return
       const event = payload as { artifactId: string; run?: ArtifactRun }
       if (event.artifactId !== artifactId) return
@@ -547,7 +549,7 @@ export default function PageScreen() {
         })
       }
     })
-  }, [online, store, computerId, artifactId, load, post, reply])
+  }, [online, subscribe, computerId, artifactId, load, post, reply])
   const theme = useMemo(
     () =>
       interactiveThemeVariables({
@@ -576,7 +578,7 @@ export default function PageScreen() {
   )
   const startThread = async (prompt: string, selector?: string) => {
     try {
-      const started = await store.invoke(computerId, 'artifacts.startThread', artifactId, prompt, selector)
+      const started = await invoke(computerId, 'artifacts.startThread', artifactId, prompt, selector)
       await store.refresh(computerId).catch(() => {})
       router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(computerId, started.taskId) } })
     } catch (failure) {
@@ -586,8 +588,8 @@ export default function PageScreen() {
   const call = (requestId: string, method: string, args: unknown[]) => {
     const send = () =>
       shared
-        ? store.invoke(computerId, 'artifacts.shareCall', shared.token, method, args)
-        : store.invoke(computerId, 'artifacts.call', artifactId, method, args)
+        ? invoke(computerId, 'artifacts.shareCall', shared.token, method, args)
+        : invoke(computerId, 'artifacts.call', artifactId, method, args)
     const queue = () => {
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
       const entry: QueuedCall = { id, method, args, at: Date.now() }
@@ -612,7 +614,7 @@ export default function PageScreen() {
     if (m.type === 'tools' && Array.isArray(m.value)) functions.current = m.value.slice(0, 16)
     if (m.type === 'tool-result' && m.value && typeof m.value === 'object') {
       const result = m.value as { id: string; value?: unknown; error?: string }
-      void store.invoke(computerId, 'artifacts.runReply', result.id, result.value ?? null, result.error).catch(() => {})
+      void invoke(computerId, 'artifacts.runReply', result.id, result.value ?? null, result.error).catch(() => {})
     }
     if (m.type === 'picked' && m.value && typeof m.value === 'object') setPicked(m.value as never)
     if (m.type === 'error') {
@@ -622,19 +624,17 @@ export default function PageScreen() {
       }
       setFrameError(String(value.message ?? say('An interaction failed.')))
       if (!shared && online && document)
-        void store
-          .invoke(computerId, 'artifacts.reportError', artifactId, {
-            message: String(value.message ?? ''),
-            version: document.reference.version,
-            device: 'phone',
-            steps: Array.isArray(value.steps) ? value.steps.map(String).slice(-20) : undefined,
-          })
-          .catch(() => {})
+        void invoke(computerId, 'artifacts.reportError', artifactId, {
+          message: String(value.message ?? ''),
+          version: document.reference.version,
+          device: 'phone',
+          steps: Array.isArray(value.steps) ? value.steps.map(String).slice(-20) : undefined,
+        }).catch(() => {})
     }
     if (m.type === 'state' && !shared && online) {
       const next = readInteractiveState(m.value)
       if (next)
-        void store.invoke(computerId, 'artifacts.saveState', artifactId, next, revision.current).then(
+        void invoke(computerId, 'artifacts.saveState', artifactId, next, revision.current).then(
           (result) => {
             revision.current = result.revision
             if (!result.accepted) post({ type: 'restore', value: result.state })
@@ -650,8 +650,8 @@ export default function PageScreen() {
       const options = (args[1] ?? {}) as { shape?: unknown; maxSteps?: number; runId?: string; name?: string }
       const start =
         method === 'ai.flow'
-          ? store.invoke(computerId, 'artifacts.runFlow', artifactId, String(args[0]), functions.current)
-          : store.invoke(computerId, 'artifacts.runStart', artifactId, String(args[0]), {
+          ? invoke(computerId, 'artifacts.runFlow', artifactId, String(args[0]), functions.current)
+          : invoke(computerId, 'artifacts.runStart', artifactId, String(args[0]), {
               shape: options.shape,
               maxSteps: options.maxSteps,
               name: options.name,
@@ -678,14 +678,14 @@ export default function PageScreen() {
     call(requestId, method, args)
   }
   const run = (name: string) =>
-    void store.invoke(computerId, 'artifacts.runFlow', artifactId, name, functions.current).then(
+    void invoke(computerId, 'artifacts.runFlow', artifactId, name, functions.current).then(
       (runId) => runId && follow.current.set(runId, { requestId: `toolbar-${runId}`, shown: 0 }),
       (failure) => Alert.alert(say('That didn’t work'), reason(failure)),
     )
   const ask = () =>
-    void store
-      .invoke(computerId, 'artifacts.ask', artifactId, question.trim())
-      .then(setAnswer, (failure) => Alert.alert(say('That didn’t work'), reason(failure)))
+    void invoke(computerId, 'artifacts.ask', artifactId, question.trim()).then(setAnswer, (failure) =>
+      Alert.alert(say('That didn’t work'), reason(failure)),
+    )
   const pending = !shared && !viewer && page ? page.pendingGrants : []
   const runs = Object.entries(page?.capabilities.runs ?? {})
   const records = !!page?.capabilities.records && !!page.grants.records && !!page.grants.ai
@@ -731,7 +731,7 @@ export default function PageScreen() {
                   const failure = page.lastError!
                   void startThread(
                     `Fix this error in my artifact. Reproduce it with artifact_preview, then publish the fixed version with artifact_publish {artifact: "${page.id}", changes}.\nError on ${failure.device ?? 'a device'} in v${failure.version}: ${failure.message}${failure.steps?.length ? `\nWhat the person did before it: ${failure.steps.join(' → ')}` : ''}`,
-                  ).then(() => store.invoke(computerId, 'artifacts.clearError', artifactId))
+                  ).then(() => invoke(computerId, 'artifacts.clearError', artifactId))
                 }}
               />
             ) : null}
@@ -764,7 +764,7 @@ export default function PageScreen() {
             <Button
               kind="secondary"
               title={say('Stop')}
-              onPress={() => void store.invoke(computerId, 'artifacts.runStop', running.id)}
+              onPress={() => void invoke(computerId, 'artifacts.runStop', running.id)}
             />
           </View>
         ) : null}
@@ -777,7 +777,7 @@ export default function PageScreen() {
                 title={say('Keep them')}
                 onPress={() => {
                   setConfirm(null)
-                  void store.invoke(computerId, 'artifacts.runConfirm', confirm.id, false)
+                  void invoke(computerId, 'artifacts.runConfirm', confirm.id, false)
                 }}
               />
               <Button
@@ -785,7 +785,7 @@ export default function PageScreen() {
                 title={say('Allow')}
                 onPress={() => {
                   setConfirm(null)
-                  void store.invoke(computerId, 'artifacts.runConfirm', confirm.id, true)
+                  void invoke(computerId, 'artifacts.runConfirm', confirm.id, true)
                 }}
               />
             </View>
@@ -973,8 +973,8 @@ export default function PageScreen() {
                 if (version === undefined) return
                 void (
                   dashboardChoice === 'range'
-                    ? store.invoke(computerId, 'artifacts.setRange', artifactId, version, value as number | null)
-                    : store.invoke(computerId, 'artifacts.setRefresh', artifactId, version, value as number)
+                    ? invoke(computerId, 'artifacts.setRange', artifactId, version, value as number | null)
+                    : invoke(computerId, 'artifacts.setRefresh', artifactId, version, value as number)
                 )
                   .then(() => load())
                   .catch((failure) => setError(failure instanceof Error ? failure.message : String(failure)))
@@ -1028,9 +1028,7 @@ export default function PageScreen() {
             {!shared ? (
               <Row
                 onPress={() =>
-                  void store
-                    .invoke(computerId, 'artifacts.versions', artifactId)
-                    .then(setVersions, () => setVersions([]))
+                  void invoke(computerId, 'artifacts.versions', artifactId).then(setVersions, () => setVersions([]))
                 }
               >
                 <T>{say('Versions')}</T>
@@ -1202,8 +1200,7 @@ export default function PageScreen() {
                     key={format}
                     onPress={() =>
                       afterMenu(() => {
-                        void store
-                          .invoke(computerId, 'artifacts.export', artifactId, document?.reference.version, format)
+                        void invoke(computerId, 'artifacts.export', artifactId, document?.reference.version, format)
                           .then(shareFile)
                           .catch(() => setError(say('Could not share this content. Try again.')))
                       })
@@ -1233,9 +1230,9 @@ export default function PageScreen() {
                   onPress={() => {
                     setVersions(null)
                     setMenu(false)
-                    void store
-                      .invoke(computerId, 'artifacts.restoreVersion', artifactId, version.reference.version)
-                      .then(() => load())
+                    void invoke(computerId, 'artifacts.restoreVersion', artifactId, version.reference.version).then(
+                      () => load(),
+                    )
                   }}
                 />
               ) : null}
@@ -1377,8 +1374,8 @@ export default function PageScreen() {
                   // Through an editing share link, the save names the link's editor.
                   .then((text) =>
                     shared?.editor
-                      ? store.invoke(computerId, 'artifacts.shareEditSource', shared.token, editing.base, text)
-                      : store.invoke(computerId, 'artifacts.editSource', artifactId, editing.base, text),
+                      ? invoke(computerId, 'artifacts.shareEditSource', shared.token, editing.base, text)
+                      : invoke(computerId, 'artifacts.editSource', artifactId, editing.base, text),
                   )
                   .then(() => {
                     setEditing(null)
@@ -1441,9 +1438,7 @@ export default function PageScreen() {
                 setSavingEdit(true)
                 Promise.resolve()
                   .then(() => withMermaidLabels(editingLabels.source, editingLabels.labels))
-                  .then((source) =>
-                    store.invoke(computerId, 'artifacts.editSource', artifactId, editingLabels.base, source),
-                  )
+                  .then((source) => invoke(computerId, 'artifacts.editSource', artifactId, editingLabels.base, source))
                   .then(() => {
                     setEditingLabels(null)
                     void load()
@@ -1504,14 +1499,13 @@ export default function PageScreen() {
               disabled={savingEdit}
               onPress={() => {
                 setSavingEdit(true)
-                store
-                  .invoke(
-                    computerId,
-                    'artifacts.editDesign',
-                    artifactId,
-                    editingDesign.base,
-                    editingDesign.frames.map((frame) => frame.texts),
-                  )
+                invoke(
+                  computerId,
+                  'artifacts.editDesign',
+                  artifactId,
+                  editingDesign.base,
+                  editingDesign.frames.map((frame) => frame.texts),
+                )
                   .then(() => {
                     setEditingDesign(null)
                     void load()
@@ -1643,8 +1637,8 @@ export default function PageScreen() {
                 }))
                 // Through an editing share link, the save names the link's editor.
                 ;(shared?.editor
-                  ? store.invoke(computerId, 'artifacts.shareEditSlides', shared.token, editingSlides.base, edits)
-                  : store.invoke(computerId, 'artifacts.editSlides', artifactId, editingSlides.base, edits)
+                  ? invoke(computerId, 'artifacts.shareEditSlides', shared.token, editingSlides.base, edits)
+                  : invoke(computerId, 'artifacts.editSlides', artifactId, editingSlides.base, edits)
                 )
                   .then(() => {
                     setEditingSlides(null)
@@ -1660,7 +1654,7 @@ export default function PageScreen() {
       {page && pending.length ? (
         <Sheet
           open
-          onClose={() => void store.invoke(computerId, 'artifacts.grant', artifactId, denyAll(page)).then(() => load())}
+          onClose={() => void invoke(computerId, 'artifacts.grant', artifactId, denyAll(page)).then(() => load())}
           title={say('{title} asks to', { title: page.title })}
         >
           <View style={{ padding: space.l, gap: space.m }}>
@@ -1672,16 +1666,12 @@ export default function PageScreen() {
             </T>
             <Button
               title={say('Allow')}
-              onPress={() =>
-                void store.invoke(computerId, 'artifacts.grant', artifactId, allowAll(page)).then(() => load())
-              }
+              onPress={() => void invoke(computerId, 'artifacts.grant', artifactId, allowAll(page)).then(() => load())}
             />
             <Button
               kind="ghost"
               title={say('Not now')}
-              onPress={() =>
-                void store.invoke(computerId, 'artifacts.grant', artifactId, denyAll(page)).then(() => load())
-              }
+              onPress={() => void invoke(computerId, 'artifacts.grant', artifactId, denyAll(page)).then(() => load())}
             />
           </View>
         </Sheet>

@@ -29,6 +29,8 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
 export function PullRequestWritesCard({ computerId, cardId }: { computerId: string; cardId: string }) {
   const say = useSay()
   const store = useStore()
+  // Stable across store changes, so the card reads once rather than on every streamed update.
+  const { invoke, subscribe } = store
   const { c } = useTheme()
   const [card, setCard] = useState<PullRequestWriteCard | null | undefined>(undefined)
   const [edits, setEdits] = useState<Record<string, string>>({})
@@ -37,11 +39,10 @@ export function PullRequestWritesCard({ computerId, cardId }: { computerId: stri
   const [error, setError] = useState<string | null>(null)
   const read = useCallback(
     () =>
-      store
-        .invoke(computerId, 'forge.writeCard', cardId)
+      invoke(computerId, 'forge.writeCard', cardId)
         .then(setCard)
         .catch(() => setCard(null)),
-    [store, computerId, cardId],
+    [invoke, computerId, cardId],
   )
   const readRef = useRef(read)
   readRef.current = read
@@ -49,7 +50,7 @@ export function PullRequestWritesCard({ computerId, cardId }: { computerId: stri
     void read()
     // The card changes as writes post, on this phone or elsewhere; the host announces it with the thread lists.
     let timer: ReturnType<typeof setTimeout> | undefined
-    const off = store.subscribe(computerId, (...[channel]) => {
+    const off = subscribe(computerId, (...[channel]) => {
       if (channel !== 'workspace:changed') return
       clearTimeout(timer)
       timer = setTimeout(() => void readRef.current(), 400)
@@ -58,7 +59,7 @@ export function PullRequestWritesCard({ computerId, cardId }: { computerId: stri
       clearTimeout(timer)
       off()
     }
-  }, [read, store, computerId])
+  }, [read, subscribe, computerId])
 
   if (card === undefined) return null
   if (card === null)
@@ -81,7 +82,7 @@ export function PullRequestWritesCard({ computerId, cardId }: { computerId: stri
   }
   const post = (ids: string[]) =>
     run(async () => {
-      const next = await store.invoke(
+      const next = await invoke(
         computerId,
         'forge.postWrites',
         card.id,
@@ -123,8 +124,8 @@ export function PullRequestWritesCard({ computerId, cardId }: { computerId: stri
           onEdit={() => setEditing(item.id)}
           onText={(value) => setEdits((current) => ({ ...current, [item.id]: value }))}
           onPost={() => void post([item.id])}
-          onDismiss={() => void run(() => store.invoke(computerId, 'forge.dismissWrites', card.id, [item.id]))}
-          onUndo={() => void run(() => store.invoke(computerId, 'forge.undoWrite', card.id, item.id))}
+          onDismiss={() => void run(() => invoke(computerId, 'forge.dismissWrites', card.id, [item.id]))}
+          onUndo={() => void run(() => invoke(computerId, 'forge.undoWrite', card.id, item.id))}
         />
       ))}
       {error ? (
@@ -140,7 +141,7 @@ export function PullRequestWritesCard({ computerId, cardId }: { computerId: stri
               title={say('Dismiss all')}
               kind="ghost"
               disabled={busy}
-              onPress={() => void run(() => store.invoke(computerId, 'forge.dismissWrites', card.id))}
+              onPress={() => void run(() => invoke(computerId, 'forge.dismissWrites', card.id))}
             />
             <Button
               title={say('Post all')}

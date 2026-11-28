@@ -22,6 +22,8 @@ export function TestDeviceWaitCard({
 }) {
   const say = useSay()
   const store = useStore()
+  // Stable across store changes, so the card reads once rather than on every streamed update.
+  const { invoke } = store
   const { c } = useTheme()
   const [place, setPlace] = useState<TestDevicePlace | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -29,7 +31,7 @@ export function TestDeviceWaitCard({
     let active = true
     let timer: ReturnType<typeof setTimeout> | undefined
     const read = () =>
-      void store.invoke(computerId, 'testDevices.place', taskId).then(
+      void invoke(computerId, 'testDevices.place', taskId).then(
         (next) => {
           if (!active) return
           setPlace(next)
@@ -42,7 +44,7 @@ export function TestDeviceWaitCard({
       active = false
       clearTimeout(timer)
     }
-  }, [store, computerId, taskId])
+  }, [invoke, computerId, taskId])
   const waiting = place?.state === 'waiting'
   const line = place?.state === 'waiting' ? queuePlace(place.position) : null
   const detail = line
@@ -74,7 +76,7 @@ export function TestDeviceWaitCard({
           kind="secondary"
           title={say('Stop waiting')}
           onPress={() =>
-            void store.invoke(computerId, 'testDevices.stop', taskId).then(
+            void invoke(computerId, 'testDevices.stop', taskId).then(
               () => setPlace({ state: 'none' }),
               (cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause)),
             )

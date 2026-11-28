@@ -34,6 +34,8 @@ export default function Devices() {
   const say = useSay()
   const router = useRouter()
   const store = useStore()
+  // Stable across store changes: the polls below run on a timer, not again on every streamed update.
+  const { invoke } = store
   const { c } = useTheme()
   const host = store.computers.find((computer) => computer.id === store.selected)
   const access = devicesAccess(host?.access, store.permissions[store.selected], Date.now())
@@ -58,7 +60,7 @@ export default function Devices() {
     if (!hostId || !online || access !== 'manage') return
     let live = true
     const load = () =>
-      store.invoke(hostId, 'network.status').then(
+      invoke(hostId, 'network.status').then(
         (next) => {
           if (!live) return
           setStatus(next)
@@ -73,7 +75,7 @@ export default function Devices() {
       live = false
       clearInterval(timer)
     }
-  }, [hostId, online, access, store])
+  }, [hostId, online, access, invoke])
   if (!host) return null
   const rows = status ? deviceRows(status) : []
   const others = othersCount(rows)
@@ -89,8 +91,8 @@ export default function Devices() {
           text: say('Remove'),
           style: 'destructive',
           onPress: () => {
-            if (!row.self) return void call(() => store.invoke(host.id, 'network.revoke', row.device.id))
-            void store.invoke(host.id, 'network.revoke', row.device.id).then(
+            if (!row.self) return void call(() => invoke(host.id, 'network.revoke', row.device.id))
+            void invoke(host.id, 'network.revoke', row.device.id).then(
               () => void store.forget(host.id).finally(() => goBackOrHome(router)),
               (cause) => showError(message(cause)),
             )
@@ -110,7 +112,7 @@ export default function Devices() {
         {
           text: say('Remove all'),
           style: 'destructive',
-          onPress: () => void call(() => store.invoke(host.id, 'network.revokeOthers')),
+          onPress: () => void call(() => invoke(host.id, 'network.revokeOthers')),
         },
       ],
     )
@@ -160,8 +162,8 @@ export default function Devices() {
               onAnswer={(requestId, answer) =>
                 void call(() =>
                   answer === 'deny'
-                    ? store.invoke(host.id, 'network.denyRequest', requestId)
-                    : store.invoke(host.id, 'network.approveRequest', requestId, answer),
+                    ? invoke(host.id, 'network.denyRequest', requestId)
+                    : invoke(host.id, 'network.approveRequest', requestId, answer),
                 )
               }
             />
@@ -184,9 +186,7 @@ export default function Devices() {
                         value={row.device.name}
                         maxLength={60}
                         onCommit={(name) =>
-                          void call(() =>
-                            store.invoke(host.id, 'network.renameDevice', row.device.id, name.trim() || null),
-                          )
+                          void call(() => invoke(host.id, 'network.renameDevice', row.device.id, name.trim() || null))
                         }
                       />
                       <View style={{ paddingHorizontal: space.l, paddingBottom: space.m }}>
@@ -317,6 +317,8 @@ function PairingRequests({
 function PairCode({ hostId, name, onDone }: { hostId: string; name?: string; onDone: () => void }) {
   const say = useSay()
   const store = useStore()
+  // Stable across store changes: the polls below run on a timer, not again on every streamed update.
+  const { invoke } = store
   const [role, setRole] = useState<Role>('owner')
   const [offer, setOffer] = useState<PairingOffer | null>(null)
   const [joined, setJoined] = useState<string | null>(null)
@@ -329,7 +331,7 @@ function PairCode({ hostId, name, onDone }: { hostId: string; name?: string; onD
     if (joined) return
     let live = true
     setOffer(null)
-    void store.invoke(hostId, 'network.pair', role, owner).then(
+    void invoke(hostId, 'network.pair', role, owner).then(
       (next) => live && setOffer(next),
       (cause) => live && showError(message(cause)),
     )
@@ -337,13 +339,13 @@ function PairCode({ hostId, name, onDone }: { hostId: string; name?: string; onD
       live = false
     }
     // `expired` asks for a fresh code once the old one runs out.
-  }, [hostId, role, owner, store, joined, expired])
+  }, [hostId, role, owner, invoke, joined, expired])
   const offerId = offer?.offerId
   useEffect(() => {
     if (!offerId) return
     const timer = setInterval(() => {
       setNow(Date.now())
-      void store.invoke(hostId, 'network.offer', offerId).then(
+      void invoke(hostId, 'network.offer', offerId).then(
         (result) => {
           if (result.state === 'redeemed' && result.device) setJoined(result.device.name)
         },
@@ -352,9 +354,9 @@ function PairCode({ hostId, name, onDone }: { hostId: string; name?: string; onD
     }, 1500)
     return () => {
       clearInterval(timer)
-      void store.invoke(hostId, 'network.cancelOffer', offerId).catch(() => {})
+      void invoke(hostId, 'network.cancelOffer', offerId).catch(() => {})
     }
-  }, [hostId, offerId, store])
+  }, [hostId, offerId, invoke])
   const url = offer ? defaultPairUrl(offer.urls) : undefined
   const link = offer && url ? pairQrText(offer, url, name) : null
   useEffect(() => {

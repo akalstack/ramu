@@ -19,24 +19,25 @@ const CHANGES = new Set(['workspace:changed', 'plugins:changed', 'mcp:changed'])
 export function ToolSuggestionCard({ computerId, cardId }: { computerId: string; cardId: string }) {
   const say = useSay()
   const store = useStore()
+  // Stable across store changes, so the card reads once rather than on every streamed update.
+  const { invoke, subscribe } = store
   const { c } = useTheme()
   const [view, setView] = useState<ToolSuggestionView | null | undefined>(undefined)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const read = useCallback(
     () =>
-      store
-        .invoke(computerId, 'toolSuggestions.get', cardId)
+      invoke(computerId, 'toolSuggestions.get', cardId)
         .then(setView)
         .catch(() => setView(null)),
-    [store, computerId, cardId],
+    [invoke, computerId, cardId],
   )
   const readRef = useRef(read)
   readRef.current = read
   useEffect(() => {
     void read()
     let timer: ReturnType<typeof setTimeout> | undefined
-    const off = store.subscribe(computerId, (...[channel]) => {
+    const off = subscribe(computerId, (...[channel]) => {
       if (!CHANGES.has(channel)) return
       clearTimeout(timer)
       timer = setTimeout(() => void readRef.current(), 400)
@@ -45,7 +46,7 @@ export function ToolSuggestionCard({ computerId, cardId }: { computerId: string;
       clearTimeout(timer)
       off()
     }
-  }, [read, store, computerId])
+  }, [read, subscribe, computerId])
 
   if (!view) return null
   const { card, status, canTurnOn, canAnswer } = view
@@ -53,7 +54,7 @@ export function ToolSuggestionCard({ computerId, cardId }: { computerId: string;
     setBusy(true)
     setError(null)
     try {
-      setView(await store.invoke(computerId, 'toolSuggestions.dismiss', card.id))
+      setView(await invoke(computerId, 'toolSuggestions.dismiss', card.id))
     } catch (cause) {
       setError(message(cause))
     } finally {

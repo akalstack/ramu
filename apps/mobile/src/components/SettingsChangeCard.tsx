@@ -25,6 +25,8 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
 export function SettingsChangeCard({ computerId, cardId }: { computerId: string; cardId: string }) {
   const say = useSay()
   const store = useStore()
+  // Stable across store changes, so the card reads once rather than on every streamed update.
+  const { invoke, subscribe } = store
   const router = useRouter()
   const { c } = useTheme()
   const [card, setCard] = useState<Card | null | undefined>(undefined)
@@ -32,11 +34,10 @@ export function SettingsChangeCard({ computerId, cardId }: { computerId: string;
   const [error, setError] = useState<string | null>(null)
   const read = useCallback(
     () =>
-      store
-        .invoke(computerId, 'settings.changeCard.get', cardId)
+      invoke(computerId, 'settings.changeCard.get', cardId)
         .then(setCard)
         .catch(() => setCard(null)),
-    [store, computerId, cardId],
+    [invoke, computerId, cardId],
   )
   const readRef = useRef(read)
   readRef.current = read
@@ -44,7 +45,7 @@ export function SettingsChangeCard({ computerId, cardId }: { computerId: string;
     void read()
     // The card changes as it is applied on this phone or elsewhere; the host announces it with the thread lists.
     let timer: ReturnType<typeof setTimeout> | undefined
-    const off = store.subscribe(computerId, (...[channel]) => {
+    const off = subscribe(computerId, (...[channel]) => {
       if (channel !== 'workspace:changed') return
       clearTimeout(timer)
       timer = setTimeout(() => void readRef.current(), 400)
@@ -53,7 +54,7 @@ export function SettingsChangeCard({ computerId, cardId }: { computerId: string;
       clearTimeout(timer)
       off()
     }
-  }, [read, store, computerId])
+  }, [read, subscribe, computerId])
 
   if (card === undefined) return null
   if (card === null)
@@ -69,7 +70,7 @@ export function SettingsChangeCard({ computerId, cardId }: { computerId: string;
     setBusy(true)
     setError(null)
     try {
-      setCard(await store.invoke(computerId, method, card.id))
+      setCard(await invoke(computerId, method, card.id))
     } catch (e) {
       setError(message(e))
     } finally {

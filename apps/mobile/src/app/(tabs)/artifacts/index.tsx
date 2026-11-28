@@ -40,6 +40,8 @@ export default function PagesScreen() {
   const say = useSay()
   const router = useRouter()
   const store = useStore()
+  // Stable across store changes, so loads and subscriptions run once rather than on every streamed update.
+  const { invoke, subscribe } = store
   const scrolledEdge = useScrolledUnderBar(40)
   const multi = store.computers.length > 1
   const [allHosts, setAllHosts] = useState(true)
@@ -76,14 +78,14 @@ export default function PagesScreen() {
       if (more && (!cursor || loading.current.has(computerId))) return
       loading.current.add(computerId)
       try {
-        const page = await store
-          .invoke(computerId, 'artifacts.page', filter, cursor ?? null, ARTIFACT_PAGE)
-          .catch(async (error: unknown) => {
+        const page = await invoke(computerId, 'artifacts.page', filter, cursor ?? null, ARTIFACT_PAGE).catch(
+          async (error: unknown) => {
             // A host too old to page gives its whole list, filtered here.
             if (cursor) throw error
-            const all = await store.invoke(computerId, 'artifacts.list')
+            const all = await invoke(computerId, 'artifacts.list')
             return { items: all, next: null, kinds: [...new Set(all.map((entry) => entry.kind))] }
-          })
+          },
+        )
         if (asked !== latestFilter.current) return
         setPages((all) => ({
           ...all,
@@ -100,7 +102,7 @@ export default function PagesScreen() {
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `filter` is keyed by filterKey
-    [store, filterKey],
+    [invoke, filterKey],
   )
   const pagesRef = useRef(pages)
   pagesRef.current = pages
@@ -112,12 +114,12 @@ export default function PagesScreen() {
       .split(',')
       .filter(Boolean)
       .map((id) =>
-        store.subscribe(id, (...[channel, payload]) => {
+        subscribe(id, (...[channel, payload]) => {
           if (channel === 'artifacts:changed' && !(payload as { run?: unknown }).run) void load(id)
         }),
       )
     return () => offs.forEach((off) => off())
-  }, [onlineKey, load, store])
+  }, [onlineKey, load, subscribe])
   // Artifacts come from threads; this tab is where they are found again, so it has no New of its own.
   const actions = useTabActions()
   const kinds = ARTIFACT_KINDS.filter((entry) => hosts.some((host) => pages[host.id]?.kinds.includes(entry)))
