@@ -2,11 +2,13 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { processFor, TestDevices } from '../src/testDevice/testDevices'
+import { processFor, screenElement, TestDevices } from '../src/testDevice/testDevices'
 import { elementsText, parseSnapshot, type AgentDeviceSession } from '../src/testDevice/agentDevice'
 import {
   chosenConfig,
+  configValue,
   parseDoctor,
+  SIMLOCK_CONFIG,
   simlockEnvironment,
   simlockToolDir,
   type SimlockHost,
@@ -283,7 +285,8 @@ it('gives back devices an earlier run of Ramu held, since Simlock keeps renewing
     if (command.join(' ') === 'token list')
       return JSON.stringify({
         tokens: [
-          { id: 'tok_old', role: 'agent', label: 'ramu thread-a' },
+          { id: 'tok_old', role: 'agent', label: 'ramu:mine thread-a' },
+          { id: 'tok_profile', role: 'agent', label: 'ramu:other thread-a' },
           { id: 'tok_mine', role: 'agent', label: 'agent-device on this Mac' },
         ],
       })
@@ -298,6 +301,7 @@ it('gives back devices an earlier run of Ramu held, since Simlock keeps renewing
           leases: [
             { id: 'lease-old', ownerId: 'tok_old' },
             { id: 'lease-other', ownerId: 'tok_someone' },
+            { id: 'lease-profile', ownerId: 'tok_profile' },
           ],
         }),
       ),
@@ -312,7 +316,7 @@ it('gives back devices an earlier run of Ramu held, since Simlock keeps renewing
     writeFileSync(path, '')
   }
   try {
-    await new real.SimlockHost(() => ({}), exec, http as unknown as typeof fetch).ready()
+    await new real.SimlockHost(() => ({}), exec, http as unknown as typeof fetch, 'ramu:mine').ready()
   } finally {
     vi.unstubAllEnvs()
     rmSync(tools, { recursive: true, force: true })
@@ -321,6 +325,11 @@ it('gives back devices an earlier run of Ramu held, since Simlock keeps renewing
   expect(calls).not.toContainEqual(['token', 'revoke', 'tok_mine'])
   expect(calls).toContainEqual(['release', 'lease-old'])
   expect(calls).not.toContainEqual(['release', 'lease-other'])
+  // Another Ramu on this computer keeps its devices.
+  expect(calls).not.toContainEqual(['token', 'revoke', 'tok_profile'])
+  expect(calls).not.toContainEqual(['release', 'lease-profile'])
+  expect(real.tokenLabel('/a')).not.toBe(real.tokenLabel('/b'))
+  expect(real.tokenLabel('/a')).toBe(real.tokenLabel('/a/'))
 })
 
 it('points the Simlock node shim at the Ramu running now when the one it was installed with moved', () => {
@@ -336,4 +345,209 @@ it('points the Simlock node shim at the Ramu running now when the one it was ins
     vi.unstubAllEnvs()
     rmSync(tools, { recursive: true, force: true })
   }
+})
+
+it('keeps a held device by renewing its lease with the thread’s own token', async () => {
+  const testDevices = devices()
+  await testDevices.open('thread-a', { platform: 'ios' })
+  await testDevices.keep()
+  expect(requests.find((entry) => entry.path === '/v1/leases/lease-1/renew')).toMatchObject({
+    init: { method: 'POST' },
+    holder: 'secret-a',
+  })
+  expect(session.close).not.toHaveBeenCalled()
+})
+
+it('lets go of a device nobody used for half an hour, but not while someone watches it', async () => {
+  const released = vi.fn()
+  const testDevices = devices({ released })
+  await testDevices.open('thread-a', { platform: 'ios' })
+  const now = vi.spyOn(Date, 'now')
+  try {
+    const watching = vi.spyOn(testDevices.video('thread-a'), 'watched', 'get').mockReturnValue(true)
+    now.mockReturnValue(Date.now() + 31 * 60_000)
+    await testDevices.keep()
+    expect(released).not.toHaveBeenCalled()
+    watching.mockReturnValue(false)
+    now.mockReturnValue(Date.now() + 31 * 60_000)
+    await testDevices.keep()
+    expect(released).toHaveBeenCalledWith('thread-a')
+    expect(session.close).toHaveBeenCalled()
+  } finally {
+    now.mockRestore()
+  }
+})
+
+it('tells the thread once and ends everything on a device Simlock no longer has, but not on a passing failure', async () => {
+  const notify = vi.fn()
+  const released = vi.fn()
+  const testDevices = devices({ notify, released })
+  await testDevices.open('thread-a', { platform: 'ios' })
+  const renew = (status: number) =>
+    vi.mocked(host.request).mockImplementation(async () => new Response('{}', { status }))
+  renew(500)
+  await testDevices.keep()
+  expect(notify).not.toHaveBeenCalled()
+  renew(404)
+  await testDevices.keep()
+  await testDevices.keep()
+  expect(notify).toHaveBeenCalledTimes(1)
+  expect(notify).toHaveBeenCalledWith('thread-a', 'lost', expect.stringContaining('From Ramu, not the person'))
+  expect(released).toHaveBeenCalledTimes(1)
+  expect(host.revokeToken).toHaveBeenCalledWith('tok_a')
+})
+
+it('opens the model asked for instead of one whose name begins the same', async () => {
+  const testDevices = devices()
+  vi.mocked(session.open).mockResolvedValueOnce({
+    device_udid: 'UDID-1',
+    lease: { device: { model: 'iPhone 17 Pro', osVersion: '27.0' } },
+  })
+  expect((await testDevices.open('thread-a', { platform: 'ios', model: 'iPhone 17 Pro' })).name).toMatch(/17 Pro/)
+  expect((await testDevices.open('thread-a', { platform: 'ios', model: 'iPhone 17' })).name).toBe(
+    'iPhone 17 · iOS 27.0',
+  )
+  expect(session.open).toHaveBeenCalledTimes(2)
+  await testDevices.open('thread-a', { platform: 'ios', model: 'iPhone 17', os: '27.0' })
+  expect(session.open).toHaveBeenCalledTimes(2)
+})
+
+it('takes one device when a thread opens two at once', async () => {
+  const testDevices = devices()
+  const both = await Promise.allSettled([
+    testDevices.open('thread-a', { platform: 'ios' }),
+    testDevices.open('thread-a', { platform: 'ios' }),
+  ])
+  expect(both.map((entry) => entry.status).sort()).toEqual(['fulfilled', 'rejected'])
+  expect(session.open).toHaveBeenCalledTimes(1)
+})
+
+it('does not take a device for a thread stopped before its request was made', async () => {
+  let ready: () => void = () => {}
+  vi.mocked(host.ready).mockImplementation(() => new Promise<void>((done) => (ready = done)))
+  const testDevices = devices()
+  const opening = testDevices.open('thread-a', { platform: 'ios' })
+  await testDevices.releaseThread('thread-a')
+  ready()
+  await expect(opening).rejects.toThrow('stopped')
+  expect(session.open).not.toHaveBeenCalled()
+  expect((await testDevices.status().catch(() => ({ inUse: [] }))).inUse).toEqual([])
+})
+
+it('leaves Simlock alone when the status is read with test devices off', async () => {
+  const off = new TestDevices(() => false, { host, newSession: () => session, platform: 'darwin', arch: 'arm64' })
+  const status = await off.status()
+  expect(status.enabled).toBe(false)
+  expect(status.models).toEqual({ ios: [], android: [] })
+  for (const call of [host.ready, host.catalog, host.status, host.request, host.createToken])
+    expect(call).not.toHaveBeenCalled()
+})
+
+it('lets go of a device whose token was revoked', async () => {
+  const released = vi.fn()
+  const testDevices = devices({ released })
+  await testDevices.open('thread-a', { platform: 'ios' })
+  vi.mocked(host.request).mockImplementation(async () => new Response('{}', { status: 401 }))
+  await testDevices.keep()
+  expect(released).toHaveBeenCalledWith('thread-a')
+})
+
+it('measures the screen by the app, never by a system alert over it', () => {
+  const element = (kind: string, width: number, depth = 0) => ({
+    ref: 'e1',
+    kind,
+    label: null,
+    value: null,
+    identifier: null,
+    rect: { x: 0, y: 0, width, height: 100 },
+    hittable: true,
+    editable: false,
+    depth,
+  })
+  expect(screenElement([element('application', 402)])?.rect.width).toBe(402)
+  expect(screenElement([element('alert', 320), element('button', 100, 1)])).toBeUndefined()
+})
+
+/** A real host over a pretend Simlock, with an installed copy apart from this machine's own. */
+async function withRealHost(
+  config: Record<string, string>,
+  run: (made: InstanceType<typeof SimlockHost>, calls: string[][], http: ReturnType<typeof vi.fn>) => Promise<void>,
+) {
+  const real = await vi.importActual<typeof import('../src/testDevice/simlock')>('../src/testDevice/simlock')
+  const calls: string[][] = []
+  let made = 0
+  const exec = vi.fn(async (_file: string, args: string[]) => {
+    const command = args[0]?.endsWith('main.js') ? args.slice(1) : args
+    calls.push(command)
+    if (command[0] === 'config' && command[1] === 'get') return `${config[command[2]!] ?? ''}\n`
+    if (command[0] === 'daemon' && command[1] === 'status') return 'running'
+    if (command[0] === 'token' && command[1] === 'list')
+      return JSON.stringify({ tokens: [{ id: 'tok_held', role: 'agent', label: 'ramu:mine thread-a' }] })
+    if (command[0] === 'token' && command[1] === 'create')
+      return JSON.stringify({ secret: `secret-${++made}`, token: { id: `tok_${made}` } })
+    return ''
+  })
+  const http = vi.fn(async () => new Response(JSON.stringify({ leases: [] })))
+  const tools = mkdtempSync(join(tmpdir(), 'ramu-tools-'))
+  vi.stubEnv('RAMU_TOOLS_DIR', tools)
+  for (const file of ['node_modules/simlock/dist/cli/main.js', 'node_modules/.bin/agent-device']) {
+    const path = join(real.simlockToolDir(), file)
+    mkdirSync(join(path, '..'), { recursive: true })
+    writeFileSync(path, '')
+  }
+  config['capabilities.agent-device.command'] = JSON.stringify(real.agentDeviceExecutable())
+  try {
+    await run(new real.SimlockHost(() => ({}), exec, http as unknown as typeof fetch, 'ramu:mine'), calls, http)
+  } finally {
+    vi.unstubAllEnvs()
+    rmSync(tools, { recursive: true, force: true })
+  }
+}
+const printed = () =>
+  Object.fromEntries(
+    Object.entries(SIMLOCK_CONFIG).map(([key, value]) => [
+      key,
+      /^(true|false|\d+)$/.test(value) ? value : `"${value}"`,
+    ]),
+  )
+
+it('does not restart a daemon that already has Ramu’s settings', async () => {
+  expect([configValue('"127.0.0.1"\n'), configValue('4795'), configValue('true'), configValue('')]).toEqual([
+    '127.0.0.1',
+    '4795',
+    'true',
+    '',
+  ])
+  await withRealHost(printed(), async (made, calls) => {
+    await made.ready()
+    expect(calls.filter((call) => call[0] === 'config' && call[1] === 'set')).toEqual([])
+    expect(calls).not.toContainEqual(['daemon', 'stop'])
+  })
+})
+
+it('keeps threads’ devices when a changed choice is applied', async () => {
+  await withRealHost(printed(), async (made, calls) => {
+    await made.ready()
+    calls.length = 0
+    await made.reconfigure()
+    expect(calls.filter((call) => call[0] === 'token' || call[0] === 'release')).toEqual([])
+  })
+})
+
+it('makes one new operator token when its own was revoked, and leaves a thread’s refusal alone', async () => {
+  await withRealHost(printed(), async (made, calls, http) => {
+    await made.ready()
+    calls.length = 0
+    http.mockImplementation(async (_url: string, init: RequestInit) =>
+      Response.json(
+        {},
+        { status: (init.headers as Record<string, string>).authorization === 'Bearer secret-2' ? 200 : 401 },
+      ),
+    )
+    const answers = await Promise.all([made.request('/v1/leases'), made.request('/v1/leases')])
+    expect(answers.map((answer) => answer.status)).toEqual([200, 200])
+    expect(calls.filter((call) => call[0] === 'token' && call[1] === 'create')).toHaveLength(1)
+    expect((await made.request('/v1/leases/x/renew', {}, 'revoked')).status).toBe(401)
+    expect(calls.filter((call) => call[0] === 'token' && call[1] === 'create')).toHaveLength(1)
+  })
 })

@@ -83,6 +83,11 @@ export class DeviceVideoFeed implements LiveFeed {
     private readonly idleMs = 4000,
   ) {}
 
+  /** Whether anyone is watching, which keeps the device in use. */
+  get watched() {
+    return this.listeners.size > 0
+  }
+
   async subscribe(listener: (unit: VideoUnit) => void): Promise<{ info: VideoInfo; unsubscribe(): void }> {
     if (this.idle) clearTimeout(this.idle)
     this.idle = null

@@ -23,6 +23,7 @@ import { HELPER_ROLES } from '@ramu/shared/chat/helperRoles'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
 import { CustomAgentStore } from './agent/customAgents'
 import { TEST_DEVICE_GUIDE, TestDevices } from './testDevice/testDevices'
+import { ramuMessage } from '@ramu/shared/chat/visibleMessage'
 import { currentBranch } from './workspace/git'
 import { TEST_DEVICE_ORIENTATIONS } from '@ramu/shared/testDevices'
 import { customAgentList } from '@ramu/shared/customAgents'
@@ -783,12 +784,19 @@ const testDevices = new TestDevices(() => workspace.getAppState<boolean>('test-d
     if (session) agents.testDeviceWaiting(session.id, platform)
   },
   // A restarted or lost device reaches the thread's lead through its durable queue, so the agent relaunches the app.
-  notify: (taskId, text) =>
+  notify: (taskId, what, text) =>
     void (async () => {
       const session = agents.list(taskId).findLast((entry) => !entry.parentId && entry.state !== 'stopped')
       const branch = session ? await currentBranch(session.cwd).catch(() => null) : null
-      if (session && branch) agents.enqueueBackground(session.id, text, { cwd: session.cwd, branch })
+      if (session && branch)
+        agents.enqueueBackground(
+          session.id,
+          text,
+          { cwd: session.cwd, branch },
+          ramuMessage(what === 'lost' ? 'The test device was given back' : 'The test device restarted'),
+        )
     })(),
+  released: (taskId) => computer.endTestDevice(taskId),
 })
 testDevices.start()
 const refreshTestPlatforms = () =>
@@ -3342,15 +3350,17 @@ function registerTestDeviceTools(server: McpServer, source: AgentSessionInfo, cu
           ...(model ? { model } : {}),
           ...(os ? { os } : {}),
         })
-        computer.grant(
-          session.taskId,
-          { target: testDevices.target(session.taskId), observe: true, input: true },
-          {
-            id: `test-device:${session.taskId}`,
-            name: opened.name,
-            backend: testDevices.backend(session.taskId),
-          },
-        )
+        computer
+          .grant(
+            session.taskId,
+            { target: testDevices.target(session.taskId), observe: true, input: true },
+            {
+              id: `test-device:${session.taskId}`,
+              name: opened.name,
+              backend: testDevices.backend(session.taskId),
+            },
+          )
+          .open(session.id)
         computer.rememberAccessRun(session.taskId, session.id)
         return { opened: true, ...opened, next: 'Call computer_observe to see the screen and its elements.' }
       }),
@@ -3407,7 +3417,6 @@ function registerTestDeviceTools(server: McpServer, source: AgentSessionInfo, cu
       guard(async () => {
         const session = live()
         await testDevices.releaseThread(session.taskId)
-        computer.revoke(session.taskId)
         return { stopped: true }
       }),
   )

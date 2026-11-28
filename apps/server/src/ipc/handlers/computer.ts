@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { AppPreferences } from '@ramu/shared/types'
 import { MAX_COMPUTER_TEXT, type ComputerAction } from '@ramu/shared/computerBridge'
+import { isTestDevice } from '@ramu/shared/computerStatus'
 import { MAIN_DISPLAY } from '../../computer/macos'
 import { ComputerRouter } from '../../computer/router'
 import { installOcu, ocuUpdateStatus, ocuPermissions, setupOcu } from '../../computer/ocu'
@@ -289,7 +290,16 @@ export const registerComputerHandlers: RegisterHandlers = ({
         return summary(threadId)
       },
     },
-    'computer.revoke': { args: z.tuple([id]), run: (threadId: string) => owner().revoke(thread(threadId)) },
+    'computer.revoke': {
+      args: z.tuple([id]),
+      run: (threadId: string) => {
+        const service = owner()
+        const held = service.session(thread(threadId))?.runtime.id
+        service.revoke(threadId)
+        // Stop on a test device gives it back; otherwise it would stay booted with nothing left to show it.
+        if (held && isTestDevice(held)) void testDevices?.releaseThread(threadId)
+      },
+    },
     'computer.sessions': {
       args: z.tuple([]),
       run: () =>
@@ -377,7 +387,7 @@ export const registerComputerHandlers: RegisterHandlers = ({
         if (!video) throw new Error('Update this host for video.')
         const session = viewer(threadId)
         // A test device streams its own screen from Simlock; the thread's device is the one it holds.
-        if (session.runtime.id.startsWith('test-device:') && testDevices) {
+        if (isTestDevice(session.runtime.id) && testDevices) {
           const answer = await video.answer(threadId, device(), offer, testDevices.video(threadId))
           testDevices.useVideoScale(threadId, answer.scale)
           return answer

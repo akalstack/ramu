@@ -1,4 +1,5 @@
 import type { ComputerBackend, ComputerGrant } from '@ramu/shared/computerBridge'
+import { isTestDevice } from '@ramu/shared/computerStatus'
 import { EvidenceFiles } from './evidence'
 import { ComputerSession } from './session'
 import { TargetClaims } from './claims'
@@ -67,6 +68,18 @@ export class ComputerService {
     for (const run of this.accessRuns.get(threadId) ?? []) this.accessRequests.set(run, 'denied')
     this.accessRuns.delete(threadId)
     this.sessions.get(threadId)?.revoke()
+    this.sessions.delete(threadId)
+    void this.evidence.clear(threadId)
+  }
+
+  /**
+   * The thread's test device is gone, so its session ends with it. Unlike `revoke`, nobody refused anything: the agent
+   * may open another. A session on a real computer is left alone.
+   */
+  endTestDevice(threadId: string) {
+    const session = this.sessions.get(threadId)
+    if (!session || !isTestDevice(session.runtime.id)) return
+    session.revoke()
     this.sessions.delete(threadId)
     void this.evidence.clear(threadId)
   }

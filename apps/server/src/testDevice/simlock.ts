@@ -1,10 +1,12 @@
 // Simlock, the device daemon under Ramu's test devices, and agent-device, which it supervises: installed pinned into
 // Ramu's tools folder, run with Ramu's own Node, and configured for what Ramu relies on. Agents never see either.
 import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { chmod, mkdir, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
+import { defaultUserData } from '../config'
 import { ocuToolsDir } from '../computer/ocu'
 import { ensureToolsOnPath, findExecutable } from '../providers/providerBinaries'
 
@@ -209,8 +211,27 @@ export function parseDoctor(stdout: string): DoctorFinding[] {
 /** The daemon's loopback address, from the port Ramu configured. */
 export const simlockUrl = () => `http://127.0.0.1:${SIMLOCK_CONFIG['http.port']}`
 
-/** A token Ramu made, for the label it is found and revoked by on the next start. */
-export const RAMU_TOKEN_LABEL = 'ramu'
+/**
+ * Names the tokens this Ramu makes, by which its next start finds and revokes them. Several Ramus on one computer (a
+ * second profile, a development build) share one Simlock, so the name is this profile's own: without it, each one's
+ * start ended the devices the others' threads held.
+ */
+export const tokenLabel = (dataDir: string) =>
+  `ramu:${createHash('sha256').update(resolve(dataDir)).digest('hex').slice(0, 12)}`
+
+/**
+ * A value as `simlock config get` prints it, which is JSON: text comes in quotes. Compared as printed, text never
+ * matched, so every start of Ramu wrote it again and restarted the daemon.
+ */
+export function configValue(printed: string): string {
+  const text = printed.trim()
+  try {
+    const value: unknown = JSON.parse(text)
+    return typeof value === 'object' ? text : String(value)
+  } catch {
+    return text
+  }
+}
 
 interface TokenRecord {
   id: string
@@ -225,12 +246,14 @@ interface TokenRecord {
 export class SimlockHost {
   private operator: string | null = null
   private preparing: Promise<void> | null = null
+  private renewing: Promise<void> | null = null
 
   constructor(
     /** Settings the person chose, written over Ramu's own, such as keeping a spare device ready. */
     private readonly chosen: () => Record<string, string> = () => ({}),
     private readonly exec: Exec = execute,
     private readonly http: typeof fetch = fetch,
+    private readonly label = tokenLabel(process.env.RAMU_USER_DATA || defaultUserData()),
   ) {}
 
   /** Applies a changed choice: the daemon restarts with it, and leases survive the restart. */
@@ -257,7 +280,7 @@ export class SimlockHost {
     }
     let changed = false
     for (const [key, value] of Object.entries(wanted)) {
-      const current = (await simlock(['config', 'get', key], this.exec).catch(() => '')).trim()
+      const current = configValue(await simlock(['config', 'get', key], this.exec).catch(() => ''))
       if (current === value) continue
       await simlock(['config', 'set', key, value], this.exec)
       changed = true
@@ -268,13 +291,17 @@ export class SimlockHost {
     )
     if (running && changed) await simlock(['daemon', 'stop'], this.exec)
     if (!running || changed) await simlock(['daemon', 'start'], this.exec)
+    // Applying a changed choice keeps the devices threads hold; only a start has an earlier run's to give back.
+    if (this.operator) return
     // Tokens from an earlier start are useless now that their secrets are gone, so they are revoked.
     const { tokens } = lastJson<{ tokens: TokenRecord[] }>(await simlock(['token', 'list'], this.exec))
-    const stale = tokens.filter((entry) => entry.label?.startsWith(RAMU_TOKEN_LABEL)).map((entry) => entry.id)
+    const stale = tokens
+      .filter((entry) => entry.label === this.label || entry.label?.startsWith(`${this.label} `))
+      .map((entry) => entry.id)
     for (const id of stale) await simlock(['token', 'revoke', id], this.exec).catch(() => {})
-    this.operator = (await this.createToken('operator', RAMU_TOKEN_LABEL)).secret
-    // A device an earlier run held stays leased after Ramu stops: Simlock's own agent-device keeps renewing it. Its
-    // thread is gone with that run, so the device goes back now instead of staying booted.
+    this.operator = (await this.createToken('operator')).secret
+    // A device an earlier run held stays leased after Ramu stops, until its lease runs out. Its thread is gone with that
+    // run, so the device goes back now instead of staying booted.
     const response = await this.http(`${simlockUrl()}/v1/leases`, {
       headers: { authorization: `Bearer ${this.operator}` },
     })
@@ -284,7 +311,8 @@ export class SimlockHost {
   }
 
   /** A token for one thread's agent-device session, so each thread is its own requester with its own lease. */
-  async createToken(role: 'agent' | 'operator', label: string): Promise<{ id: string; secret: string }> {
+  async createToken(role: 'agent' | 'operator', name?: string): Promise<{ id: string; secret: string }> {
+    const label = name ? `${this.label} ${name}` : this.label
     const created = lastJson<{ secret: string; token: { id: string } }>(
       await simlock(['token', 'create', '--role', role, '--label', label], this.exec),
     )
@@ -324,10 +352,24 @@ export class SimlockHost {
    */
   async request(path: string, init: RequestInit = {}, holder?: string): Promise<Response> {
     await this.ready()
-    return this.http(`${simlockUrl()}${path}`, {
-      ...init,
-      headers: { ...init.headers, authorization: `Bearer ${holder ?? this.operator}` },
-    })
+    const send = (token: string | null) =>
+      this.http(`${simlockUrl()}${path}`, {
+        ...init,
+        headers: { ...init.headers, authorization: `Bearer ${token}` },
+      })
+    if (holder) return send(holder)
+    const used = this.operator
+    const response = await send(used)
+    if (response.status !== 401) return response
+    // Something else on this computer revoked the operator token, such as an earlier version of Ramu starting beside
+    // this one. A new one is made, once for everything waiting on it, rather than failing until Ramu restarts.
+    if (this.operator === used) {
+      this.renewing ??= this.createToken('operator')
+        .then((token) => void (this.operator = token.secret))
+        .finally(() => (this.renewing = null))
+      await this.renewing
+    }
+    return send(this.operator)
   }
 }
 

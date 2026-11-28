@@ -234,3 +234,48 @@ it('returns the screen an action left with a new observation, so actions chain w
   expect(typed.isError).not.toBe(true)
   expect(backend.perform).toHaveBeenCalledTimes(2)
 })
+
+const capturing = () =>
+  new ComputerService({
+    status: () => ({ available: true, computer: { id: 'local', name: 'Mac' } }),
+    capture: async () => ({ data: 'aGk=', mimeType: 'image/png', width: 800, height: 600, scale: 1 }),
+    perform: vi.fn(async () => undefined),
+    releaseInput: vi.fn(),
+  })
+
+it('observes a computer the thread already has in a later run without opening it again', async () => {
+  const s = await setup(undefined, capturing(), true)
+  await s.client.callTool({ name: 'computer_open', arguments: { app: 'Notes' } })
+  s.computer.endRun('thread', 'run')
+  s.source.id = 'next run'
+  const seen = await s.client.callTool({ name: 'computer_observe', arguments: {} })
+  expect(seen.isError).not.toBe(true)
+  expect(s.computer.session('thread')!.state.controller).toEqual({ kind: 'agent', runId: 'next run' })
+  expect(s.grant).toHaveBeenCalledOnce()
+  const { observationId } = JSON.parse((seen.content as { text: string }[])[0]!.text)
+  const clicked = await s.client.callTool({ name: 'computer_click', arguments: { observationId, x: 1, y: 1 } })
+  expect(clicked.isError).not.toBe(true)
+
+  // Stop still refuses this run, even though it never called computer_open.
+  s.computer.revoke('thread')
+  expect((await s.client.callTool({ name: 'computer_observe', arguments: {} })).isError).toBe(true)
+  expect((await s.client.callTool({ name: 'computer_open', arguments: {} })).isError).toBe(true)
+  expect(s.grant).toHaveBeenCalledOnce()
+})
+
+it('never opens a computer, or takes one from the person or another run, by observing', async () => {
+  const s = await setup(undefined, capturing(), true)
+  expect((await s.client.callTool({ name: 'computer_observe', arguments: {} })).isError).toBe(true)
+  expect(s.grant).not.toHaveBeenCalled()
+  expect(s.request).not.toHaveBeenCalled()
+
+  await s.client.callTool({ name: 'computer_open', arguments: { app: 'Notes' } })
+  const session = s.computer.session('thread')!
+  session.open('another run')
+  expect((await s.client.callTool({ name: 'computer_observe', arguments: {} })).isError).toBe(true)
+  expect(session.state.controller).toEqual({ kind: 'agent', runId: 'another run' })
+
+  session.takeControl('phone')
+  await s.client.callTool({ name: 'computer_observe', arguments: {} })
+  expect(session.state.controller).toEqual({ kind: 'human', deviceId: 'phone' })
+})

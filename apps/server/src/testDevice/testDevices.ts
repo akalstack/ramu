@@ -72,6 +72,9 @@ interface Held {
   pid: number | null
   /** The first snapshot starts agent-device's runner; it runs right after opening so the agent's first look is quick. */
   warm: Promise<void>
+  /** What was opened, so a thread asking for another model or system gets it instead of this one. */
+  model: string | null
+  os: string | null
   /** When an agent or a viewer last used it; a device left alone is given back. */
   lastUse: number
 }
@@ -96,6 +99,13 @@ export function processFor(table: string, platform: TestPlatform, address: strin
   }
   return null
 }
+
+/**
+ * The element that covers the screen, which its scale is measured by. A system alert is listed alone, as the first
+ * element and narrower than the screen: measured by it, every point was off and taps missed.
+ */
+export const screenElement = (elements: readonly DeviceElement[]): DeviceElement | undefined =>
+  elements.find((element) => element.depth === 0 && element.kind !== 'alert')
 
 /** How long an open may take before the thread shows that it is waiting in line. */
 const WAITING_NOTE_MS = 3000
@@ -123,6 +133,8 @@ const NO_SYSTEM: Record<TestPlatform, PlatformReadiness['missing'][number]> = {
 
 /** A device nobody has used or watched for this long goes back to Simlock, which deletes it. */
 export const TEST_DEVICE_IDLE_MS = 30 * 60_000
+/** How often held devices are renewed. Simlock's leases last five minutes, so a few misses still lose none. */
+const TEST_DEVICE_KEEP_MS = 60_000
 
 interface Opening {
   taskId: string
@@ -130,6 +142,8 @@ interface Opening {
   startedAt: number
   /** Set once the session exists, so Stop waiting can withdraw the request. */
   session?: AgentDeviceSession
+  /** Stopped while it was still opening, which can be before there is a session to close. */
+  cancelled?: boolean
 }
 
 /** What a thread asks for: a platform, and optionally a model and system from the catalog. */
@@ -165,7 +179,9 @@ export class TestDevices {
       /** An open is still waiting after a moment: the thread shows its place in line. */
       waiting?: (taskId: string, platform: TestPlatform) => void
       /** Tells a thread what happened to its device (a restart, a lost lease) as a system note. */
-      notify?: (taskId: string, text: string) => void
+      notify?: (taskId: string, what: 'lost' | 'restarted', text: string) => void
+      /** A thread's device is gone, however that happened: what showed or controlled it ends with it. */
+      released?: (taskId: string) => void
       run?: CommandRun
       bytes?: (args: string[]) => Promise<Buffer>
       newSession?: (name: string, token: string) => AgentDeviceSession
@@ -210,10 +226,30 @@ export class TestDevices {
   start() {
     if (simlockInstalled() && this.enabled()) void this.host.ready().catch(() => {})
     this.timer = setInterval(() => {
-      for (const device of this.held.values())
-        if (Date.now() - device.lastUse > TEST_DEVICE_IDLE_MS) void this.releaseThread(device.taskId)
-    }, 60_000)
+      void this.keep()
+    }, TEST_DEVICE_KEEP_MS)
     this.timer.unref?.()
+  }
+
+  /**
+   * Keeps each held device until its thread lets go: Simlock ends a lease that is not renewed, and agent-device renews
+   * one only while a command runs. A device nobody uses or watches is given back instead, and one Simlock no longer
+   * has is let go here too, in case its event was missed.
+   */
+  async keep(): Promise<void> {
+    if (this.held.size) this.follow()
+    await Promise.all(
+      [...this.held.values()].map(async (device) => {
+        if (device.video?.watched) device.lastUse = Date.now()
+        if (Date.now() - device.lastUse > TEST_DEVICE_IDLE_MS) return this.releaseThread(device.taskId)
+        const response = await this.host
+          .request(`/v1/leases/${encodeURIComponent(device.leaseId)}/renew`, { method: 'POST' }, device.token)
+          .catch(() => null)
+        // Gone, or no longer this thread's (its token was revoked); anything else may pass by the next look.
+        const ended = response && [401, 403, 404].includes(response.status)
+        if (ended && this.held.get(device.taskId) === device) await this.lost(device)
+      }),
+    )
   }
 
   /** Devices threads hold, as process roots for Resources, so each shows its memory and CPU under its thread. */
@@ -231,16 +267,10 @@ export class TestDevices {
     device.pid = processFor(table, device.platform, device.address)
   }
 
-  /** Viewers keep a device in use; reading a frame counts. */
-  touch(taskId: string) {
-    const device = this.held.get(taskId)
-    if (device) device.lastUse = Date.now()
-  }
-
   async stopAll() {
     clearInterval(this.timer)
     this.events?.abort()
-    await Promise.all([...this.held.keys()].map((taskId) => this.releaseThread(taskId)))
+    await Promise.all([...new Set([...this.held.keys(), ...this.opening.keys()])].map((id) => this.releaseThread(id)))
   }
 
   /** The install **Set up test devices** runs, for a terminal of the person's own. */
@@ -293,7 +323,7 @@ export class TestDevices {
   /** Models with an installed system to run on, and the phone each platform picks by itself. */
   private async catalog(): Promise<HostCatalog> {
     const empty = { models: { ios: [], android: [] }, phones: { ios: null, android: null }, read: false }
-    if (!simlockInstalled()) return empty
+    if (!simlockInstalled() || !this.enabled()) return empty
     const catalog = await this.host.catalog().catch((): SimlockCatalog | null => null)
     if (!catalog) return empty
     const entry = (platform: TestPlatform) => catalog.platforms?.find((candidate) => candidate.platform === platform)
@@ -321,7 +351,8 @@ export class TestDevices {
   }
 
   async status(): Promise<TestDeviceStatus> {
-    await this.syncChoices().catch(() => {})
+    // Turned off, reading the status leaves Simlock alone: other Ramus on this computer may be using it.
+    if (this.enabled()) await this.syncChoices().catch(() => {})
     const installed = simlockInstalled()
     const catalog = this.catalog()
     const [ready, { models, phones }, waiting] = await Promise.all([this.readiness(catalog), catalog, this.waiting()])
@@ -403,27 +434,47 @@ export class TestDevices {
     if (!simlockInstalled()) throw new Error('Test devices are not set up on this host. Ask the person to set them up.')
     const unsupported = this.unsupported(request.platform)
     if (unsupported) throw new Error(unsupported)
-    const existing = this.held.get(taskId)
-    if (existing?.platform === request.platform && (!request.model || existing.name.startsWith(request.model)))
-      return { name: existing.name, platform: existing.platform }
-    if (existing) await this.releaseThread(taskId)
     if (this.opening.has(taskId)) throw new Error('This thread is already waiting for a device.')
+    const existing = this.held.get(taskId)
+    if (
+      existing?.platform === request.platform &&
+      (!request.model || existing.model === request.model) &&
+      (!request.os || existing.os === request.os)
+    )
+      return { name: existing.name, platform: existing.platform }
+    // Before anything is awaited, so two calls at once cannot each take a device.
+    const opening: Opening = { taskId, platform: request.platform, startedAt: Date.now() }
+    this.opening.set(taskId, opening)
+    try {
+      if (existing) await this.letGo(existing)
+      return await this.take(opening, request)
+    } finally {
+      if (this.opening.get(taskId) === opening) this.opening.delete(taskId)
+    }
+  }
+
+  private async take(opening: Opening, request: OpenRequest): Promise<{ name: string; platform: TestPlatform }> {
+    const { taskId } = opening
+    const stopped = () => {
+      if (opening.cancelled) throw new Error('Opening the test device was stopped.')
+    }
     await this.host.ready()
     await this.syncChoices()
-    this.opening.set(taskId, { taskId, platform: request.platform, startedAt: Date.now() })
-    const token = await this.host.createToken('agent', `ramu ${taskId}`)
+    stopped()
+    const token = await this.host.createToken('agent', taskId)
     const session = (this.options.newSession ?? ((name, secret) => new AgentDeviceSession(name, secret)))(
       `ramu-${createHash('sha256').update(taskId).digest('hex').slice(0, 16)}`,
       token.secret,
     )
-    const opening = this.opening.get(taskId)
-    if (opening) opening.session = session
+    opening.session = session
     // A device that comes at once needs no card; one that keeps the thread waiting shows its place.
     const waitingNote = setTimeout(() => {
-      if (this.opening.has(taskId)) this.options.waiting?.(taskId, request.platform)
+      if (this.opening.get(taskId) === opening) this.options.waiting?.(taskId, request.platform)
     }, WAITING_NOTE_MS)
     try {
+      stopped()
       await session.connect()
+      stopped()
       const model = request.model ?? (await this.status()).defaults[request.platform] ?? undefined
       const opened = await session.open({
         platform: request.platform,
@@ -435,6 +486,7 @@ export class TestDevices {
       const lease = leases.find((entry) => entry.ownerId === token.id)
       const address = opened.device_udid ?? opened.serial ?? opened.id
       if (!lease || !address) throw new Error('Simlock gave the device back before Ramu could use it. Try again.')
+      stopped()
       const spec = opened.lease?.device
       const name = `${spec?.model ?? model ?? (request.platform === 'ios' ? 'iPhone' : 'Android phone')}${spec?.osVersion ? ` · ${request.platform === 'ios' ? 'iOS' : 'Android'} ${spec.osVersion}` : ''}`
       const held: Held = {
@@ -446,6 +498,8 @@ export class TestDevices {
         leaseId: lease.id,
         address,
         name,
+        model: spec?.model ?? model ?? null,
+        os: spec?.osVersion ?? request.os ?? null,
         since: Date.now(),
         lastUse: Date.now(),
         scale: request.platform === 'ios' ? 3 : 1,
@@ -459,7 +513,7 @@ export class TestDevices {
       }
       held.warm = session.snapshot().then(
         (elements) => {
-          const root = elements.find((element) => element.depth === 0)
+          const root = screenElement(elements)
           held.points = root?.rect.width ?? null
           held.pointsHigh = root?.rect.height ?? null
         },
@@ -476,7 +530,6 @@ export class TestDevices {
       throw error
     } finally {
       clearTimeout(waitingNote)
-      this.opening.delete(taskId)
     }
   }
 
@@ -491,15 +544,35 @@ export class TestDevices {
   /** A thread ended, stopped or was archived, or the person pressed Stop: its device is given back and deleted. */
   async releaseThread(taskId: string) {
     // A thread still in line withdraws its request: closing its session cancels it, and its open then fails.
-    await this.opening.get(taskId)?.session?.close()
+    const opening = this.opening.get(taskId)
+    if (opening) {
+      opening.cancelled = true
+      await opening.session?.close()
+    }
     const device = this.held.get(taskId)
-    if (!device) return
-    this.held.delete(taskId)
+    if (device) await this.letGo(device)
+  }
+
+  /** Ends everything that uses the device, so no viewer or control stays open on one that is gone. */
+  private async letGo(device: Held) {
+    if (this.held.get(device.taskId) !== device) return
+    this.held.delete(device.taskId)
     this.leaseDevice.delete(device.leaseId)
+    this.options.released?.(device.taskId)
     device.video?.stop()
     device.input?.close()
     await device.session.close()
     await this.host.revokeToken(device.tokenId)
+  }
+
+  /** Simlock ended the lease without Ramu asking; its thread is told, since its next tap would only fail. */
+  private async lost(device: Held) {
+    this.options.notify?.(
+      device.taskId,
+      'lost',
+      'From Ramu, not the person: the test device was given back and deleted. Open a new one with test_device_open if you still need it.',
+    )
+    await this.letGo(device)
   }
 
   /**
@@ -558,16 +631,11 @@ export class TestDevices {
       )
         this.options.notify?.(
           device.taskId,
-          `The ${device.platform === 'ios' ? 'simulator' : 'emulator'} restarted after a crash. Launch the app again before going on.`,
+          'restarted',
+          `From Ramu, not the person: the ${device.platform === 'ios' ? 'simulator' : 'emulator'} restarted after a crash. Launch the app again before going on.`,
         )
-      if ((event.event === 'lease.released' || event.event === 'lease.expired') && payload.leaseId === device.leaseId) {
-        this.held.delete(device.taskId)
-        void this.host.revokeToken(device.tokenId)
-        this.options.notify?.(
-          device.taskId,
-          'The test device was given back and deleted. Open a new one with test_device_open if you still need it.',
-        )
-      }
+      if ((event.event === 'lease.released' || event.event === 'lease.expired') && payload.leaseId === device.leaseId)
+        void this.lost(device)
     }
   }
 
@@ -719,7 +787,7 @@ export class TestDevices {
           : await entry.warm.then(() => entry.session.snapshot()).catch(() => [])
         const bytes = await this.screenshot(entry)
         const size = pngSize(bytes) ?? { width: 0, height: 0 }
-        const root = elements.find((element) => element.depth === 0)
+        const root = screenElement(elements)
         if (root?.rect.width && size.width) {
           entry.points = root.rect.width
           entry.pointsHigh = root.rect.height

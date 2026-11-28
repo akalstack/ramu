@@ -22,6 +22,7 @@ On the phone, the Browser pill opens a full-screen viewer. **Open on this phone*
 **Settings → Computer** is off by default. Once on, each thread still needs a screen or app grant, and paired devices need the host's **Computer use** permission. The Computer tray lists your paired devices and whether each can watch and control. **Allow** grants that permission there, and **Devices & access** takes it back or blocks it.
 
 - The agent calls `computer_open`, optionally naming one app. Main threads open automatically once computer use is on. Helpers ask.
+- In later turns the agent can look at that computer again with `computer_observe` alone. It never takes control from you or another run this way, and never reopens a computer you stopped.
 - Each click, keystroke, scroll or drag returns the screen it left, so the agent goes straight on to the next step without a separate look.
 - On desktop, the header's **Computer** button (⌘⌥M) opens the viewer. While you control the screen, your clicks and keys go to it. Escape returns the keyboard to Ramu.
 - On the phone, tap, hold, drag and pinch work like a remote desktop, with a keyboard button for text.
@@ -32,7 +33,7 @@ macOS needs the Open Computer Use tool: **Install & set up** installs it and ask
 
 ## Test devices
 
-**Settings → Test devices** lets agents check an app on an iOS Simulator or Android emulator on the host. Each thread gets a fresh device that no other thread touches and keeps it across turns. It gives the device back when the thread stops, is archived or is deleted, or after 30 minutes nobody used or watched it. The device is then deleted, so the next thread starts clean. Your own simulators and emulators are never used.
+**Settings → Test devices** lets agents check an app on an iOS Simulator or Android emulator on the host. Each thread gets a fresh device that no other thread touches and keeps it across turns. Ramu keeps the device reserved until it is given back: when the thread stops, is archived or is deleted, when you press **Stop** on it, or after 30 minutes nobody used or watched it. If Simlock ends it sooner, Ramu closes its viewer and controls and tells the thread. Several Ramu profiles on one computer share Simlock, and each gives back only its own devices. The device is then deleted, so the next thread starts clean. Your own simulators and emulators are never used.
 
 Devices come from [Simlock](https://github.com/callstackincubator/simlock), which Ramu runs on the host with [agent-device](https://www.npmjs.com/package/agent-device). **Set up test devices** installs pinned releases of both in `~/.ramu/tools` with Ramu's own Node, and starts Simlock with its home in `~/.ramu/simlock`. No Homebrew, nothing system-wide. **Copy command** gives you the same install for your own terminal, and **Set up** works from a paired phone too, running on the host. You install Xcode and the Android SDK yourself. Android's tools use Android Studio's own Java when you have no other.
 
