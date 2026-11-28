@@ -247,10 +247,11 @@ export function ContinueOnHostSheet({
         {available.length > 1 ? (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s, alignItems: 'center' }}>
             <T size={font.caption} tone="muted">
-              {say('Also on')}
+              {say('Hosts')}
             </T>
-            {available
-              .filter((pc) => pc.id !== targetId)
+            {/* Every other host, the one the menu suggested first among them: pick another, or add more. */}
+            {[...available]
+              .sort((a, b) => Number(b.id === targetId) - Number(a.id === targetId))
               .map((pc) => {
                 const on = targets.includes(pc.id)
                 return (

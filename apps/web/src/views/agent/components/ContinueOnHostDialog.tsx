@@ -300,9 +300,10 @@ export function ContinueOnHostDialog({
           })}
         {available.length > 1 && (
           <div className="flex flex-wrap items-center gap-1.5 text-caption text-muted-foreground">
-            {t('Also on')}
-            {available
-              .filter((computer) => computer.id !== targetId)
+            {t('Hosts')}
+            {/* Every other host, the one the menu suggested first among them: pick another, or add more. */}
+            {[...available]
+              .sort((a, b) => Number(b.id === targetId) - Number(a.id === targetId))
               .map((computer) => {
                 const on = targets.includes(computer.id)
                 return (

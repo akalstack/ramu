@@ -1,6 +1,8 @@
 import { projectIdentity, useHostIdentities } from '../../../runtime/identities'
 import { deliveryVisible, visibleText } from '../../../runtime/transcript'
 import { goBackOrHome, type ThreadArrival } from '../../../runtime/navigation'
+import { rankHosts } from '@ramu/shared/continuation'
+import { ThreadInfoSheet } from '../../../components/ThreadInfo'
 import { shareRows } from '../../../runtime/shareRows'
 import { VIEW_ONLY_WRITE_NOTICE } from '../../../runtime/viewerAccess'
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
@@ -32,13 +34,13 @@ import {
   Gauge,
   Globe,
   Monitor,
-  Server,
   SquareTerminal,
   Plug,
   MessageSquarePlus,
   Search,
   AppWindow,
   BookmarkCheck,
+  ArrowUpRight,
 } from 'lucide-react-native'
 import { font, radius, space, useTheme } from '../../../theme'
 import { ThreadSplit } from '../../../components/SplitPane'
@@ -121,7 +123,6 @@ import { ContextMeter } from '../../../components/ContextMeter'
 import { useCompactOffer, useContextUsage } from '../../../runtime/useContextUsage'
 import { Presence, PressGrow, SentArrive, useReducedMotion } from '../../../components/Motion'
 import { ChatActionsSheet, confirmChatDeletion, offerThreadUndo } from '../../../components/ChatActions'
-import * as Clipboard from 'expo-clipboard'
 import { TerminalExcerpts } from '../../../components/TerminalExcerpts'
 import { moveQueued } from '../../../runtime/queueOrder'
 import { showError } from '../../../runtime/toast'
@@ -179,6 +180,8 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
   const hostIdentities = useHostIdentities(chat?.computerId)
   const { seeFailure } = useAutomation()
   const [continueHost, setContinueHost] = useState<string | null>(null)
+  // The thread's details, opened from its title.
+  const [infoOpen, setInfoOpen] = useState(false)
   const [mcpOpen, setMcpOpen] = useState(false)
   const [checkpointOpen, setCheckpointOpen] = useState(false)
   const failedAt = chat?.status === 'failed' ? chat.lastActiveAt : null
@@ -1056,70 +1059,53 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
       return tr('Pushed {0}', { 0: live.branch })
     })
   const openTerminal = () => router.push({ pathname: '/chat/[id]/terminal', params: { id: chat.id } })
-  // Thread actions that belong to this screen sit above the shared ones (pin, rename, archive…) in the same sheet:
-  // first the tools that look into the thread's workspace, then usage and where it runs.
+  // Thread actions that belong to this screen sit above the shared ones (pin, rename, archive…) in the same sheet: the
+  // workspace's own tools first, then Continue and Tools, each one row that opens its list, so new hosts and tools
+  // never lengthen the menu.
   const say_ = (text: string) => translate(store.language, text)
   const hostName = computer?.name ?? tr('Host unavailable')
   const hostStatus =
     computer?.status === 'online' ? tr('Online') : computer?.status === 'connecting' ? tr('Connecting…') : tr('Offline')
+  const severalHosts = store.computers.length > 1
+  const submenus: Record<string, import('../../../components/Screen').HeaderMenuAction['submenu']> = {
+    continue: { title: tr('Continue'), icon: 'arrow.triangle.branch' },
+    more: { title: tr('Tools'), icon: 'wrench.and.screwdriver' },
+  }
+  const lastRequest = chat.items.findLast((item) => item.kind === 'user')
+  const otherHosts = rankHosts(
+    store.computers.filter((pc) => pc.id !== chat.computerId && pc.status === 'online'),
+    lastRequest?.kind === 'user' ? lastRequest.text : '',
+  )
   const chatExtras: {
     icon: typeof Folder
     label: string
     onPress?: () => void
-    group: 'tools' | 'info'
+    /** Each group is one section of the menu; Continue and More open as their own submenus. */
+    group: 'workspace' | 'continue' | 'more' | 'info'
     symbol?: import('../../../components/Screen').HeaderMenuAction['icon']
   }[] = [
     {
       icon: Search,
       label: tr('Find in conversation'),
       symbol: 'magnifyingglass' as const,
-      group: 'tools' as const,
+      group: 'workspace' as const,
       onPress: () => setFinding(true),
     },
-    // As on the desktop: one tap asks the agent to turn what the thread found into an artifact, after its current work.
-    ...(chat.sessionId && chat.items.length && computer?.access !== 'viewer'
-      ? [
-          {
-            icon: AppWindow,
-            label: tr('Make an artifact from this thread'),
-            symbol: 'macwindow' as const,
-            group: 'tools' as const,
-            onPress: () => {
-              followSend()
-              void store.send(chat.id, MAKE_PAGE_PROMPT, 'queue')
-            },
-          },
-        ]
-      : []),
-    ...(chat.sessionId
-      ? [
-          {
-            icon: Plug,
-            label: tr('MCP servers'),
-            symbol: 'powerplug' as const,
-            group: 'tools' as const,
-            onPress: () => setMcpOpen(true),
-          },
-        ]
-      : []),
-    ...(checkpoint
-      ? [
-          {
-            icon: BookmarkCheck,
-            label: tr('Session checkpoint'),
-            symbol: 'bookmark' as const,
-            group: 'tools' as const,
-            onPress: () => setCheckpointOpen(true),
-          },
-        ]
-      : []),
+    {
+      icon: Folder,
+      label: say_('Browse files'),
+      symbol: 'folder',
+      group: 'workspace',
+      onPress: () => router.push({ pathname: '/explorer', params: { computer: chat.computerId, ctx: chat.taskId } }),
+    },
+    { icon: SquareTerminal, label: say_('Terminal'), symbol: 'terminal', group: 'workspace', onPress: openTerminal },
     ...(chat.sessionId && chat.taskId && computer?.access !== 'viewer'
       ? [
           {
             icon: MessageSquarePlus,
             label: tr('Continue in new thread'),
             symbol: 'plus.bubble' as const,
-            group: 'tools' as const,
+            group: 'continue' as const,
             onPress: () =>
               Alert.alert(
                 tr('Continue in a new thread?'),
@@ -1138,7 +1124,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
             icon: GitFork,
             label: tr('Continue in a new worktree'),
             symbol: 'arrow.triangle.branch' as const,
-            group: 'tools' as const,
+            group: 'continue' as const,
             onPress: () =>
               Alert.alert(
                 tr('Continue in a new worktree?'),
@@ -1164,59 +1150,42 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
           },
         ]
       : []),
-    ...store.computers
-      .filter((pc) => pc.id !== chat.computerId && pc.status === 'online' && computer?.access !== 'viewer')
-      .map((pc) => ({
-        icon: GitFork,
-        label: tr('Continue on {0}', { 0: pc.name }),
-        symbol: 'arrow.triangle.branch' as const,
-        group: 'tools' as const,
-        onPress: () => setContinueHost(pc.id),
-      })),
-    // A thread an agent started opens the thread that started it, as the desktop's header chip does.
-    // A thread another host's agent started cannot be opened from here; the menu says where it came from.
-    ...(chat.startedFrom?.host
+    // One entry however many hosts there are: the best match for the latest request, with the others to pick from in
+    // the sheet it opens.
+    ...(otherHosts.length && computer?.access !== 'viewer'
       ? [
           {
-            icon: GitFork,
-            label: tr('From {0} on {1}', {
-              '0': chat.startedFrom.title ?? tr('another thread'),
-              '1': chat.startedFrom.host,
-            }),
-            symbol: 'arrow.triangle.branch' as const,
-            group: 'info' as const,
-            onPress: () => Alert.alert(tr('Started by an agent on {0}', { '0': chat.startedFrom!.host! })),
+            icon: ArrowUpRight,
+            label:
+              otherHosts.length === 1
+                ? tr('Continue on {0}', { 0: otherHosts[0]!.host.name })
+                : tr('Continue on another host…'),
+            symbol: 'arrow.up.right' as const,
+            group: 'continue' as const,
+            onPress: () => setContinueHost(otherHosts[0]!.host.id),
           },
         ]
       : []),
-    ...(chat.startedFrom?.taskId
+    // As on the desktop: one tap asks the agent to turn what the thread found into an artifact, after its current work.
+    ...(chat.sessionId && chat.items.length && computer?.access !== 'viewer'
       ? [
           {
-            icon: GitFork,
-            label: tr('From {0}', { '0': chat.startedFrom.title ?? tr('another thread') }),
-            symbol: 'arrow.triangle.branch' as const,
-            group: 'info' as const,
-            onPress: () =>
-              router.push({
-                pathname: '/chat/[id]',
-                params: { id: store.resolveChat(chat.computerId, chat.startedFrom!.taskId!) },
-              }),
+            icon: AppWindow,
+            label: tr('Make an artifact from this thread'),
+            symbol: 'macwindow' as const,
+            group: 'more' as const,
+            onPress: () => {
+              followSend()
+              void store.send(chat.id, MAKE_PAGE_PROMPT, 'queue')
+            },
           },
         ]
       : []),
-    {
-      icon: Folder,
-      label: say_('Browse files'),
-      symbol: 'folder',
-      group: 'tools',
-      onPress: () => router.push({ pathname: '/explorer', params: { computer: chat.computerId, ctx: chat.taskId } }),
-    },
-    { icon: SquareTerminal, label: say_('Terminal'), symbol: 'terminal', group: 'tools', onPress: openTerminal },
     {
       icon: Activity,
       label: say_('Background terminals'),
       symbol: 'list.bullet.rectangle',
-      group: 'tools',
+      group: 'more',
       onPress: () => setBackgroundFor(chat.id),
     },
     ...(chat.taskId
@@ -1225,14 +1194,14 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
             icon: Globe,
             label: say_('Browser'),
             symbol: 'globe' as const,
-            group: 'tools' as const,
+            group: 'more' as const,
             onPress: () => setTool('browser'),
           },
           {
             icon: Monitor,
             label: say_('Computer'),
             symbol: 'desktopcomputer' as const,
-            group: 'tools' as const,
+            group: 'more' as const,
             onPress: () => setTool('computer'),
           },
         ]
@@ -1243,8 +1212,30 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
             icon: MessageCircleQuestion,
             label: say_('Side questions'),
             symbol: 'questionmark.bubble' as const,
-            group: 'tools' as const,
+            group: 'more' as const,
             onPress: () => router.push({ pathname: '/chat/[id]/aside', params: { id: chat.id } }),
+          },
+        ]
+      : []),
+    ...(chat.sessionId
+      ? [
+          {
+            icon: Plug,
+            label: tr('MCP servers'),
+            symbol: 'powerplug' as const,
+            group: 'more' as const,
+            onPress: () => setMcpOpen(true),
+          },
+        ]
+      : []),
+    ...(checkpoint
+      ? [
+          {
+            icon: BookmarkCheck,
+            label: tr('Session checkpoint'),
+            symbol: 'bookmark' as const,
+            group: 'more' as const,
+            onPress: () => setCheckpointOpen(true),
           },
         ]
       : []),
@@ -1252,14 +1243,8 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
       icon: Gauge,
       label: say_('Plan usage'),
       symbol: 'gauge.with.dots.needle.50percent',
-      group: 'info',
+      group: 'more',
       onPress: () => setUsageOpen(true),
-    },
-    // Which computer runs the thread: information only, so it has no action (and no native menu entry).
-    {
-      icon: Server,
-      label: `${hostName} · ${hostStatus}`,
-      group: 'info',
     },
   ]
 
@@ -1274,13 +1259,16 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
           title={chat.title}
           subtitle={
             chat.projectId !== STANDALONE ? (
-              // Where the thread works: its project and branch, under the title instead of inside the conversation.
+              // The one line that tells threads apart: the project, then the host when there is more than one, else the
+              // branch. The rest (identity, branch, model, origin) is in the details the title opens.
               <View
                 accessible
                 accessibilityLabel={
-                  branch
-                    ? tr('Project {0}, branch {1}', { 0: project ?? '', 1: branch })
-                    : tr('Project {0}', { 0: project ?? '' })
+                  severalHosts
+                    ? tr('Project {0} on {1}', { 0: project ?? '', 1: hostName })
+                    : branch
+                      ? tr('Project {0}, branch {1}', { 0: project ?? '', 1: branch })
+                      : tr('Project {0}', { 0: project ?? '' })
                 }
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%' }}
               >
@@ -1288,12 +1276,14 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
                 <T size={font.caption} tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
                   {project}
                 </T>
-                {identity ? (
-                  <T size={font.caption} tone="muted" numberOfLines={1}>
-                    · {identity.name}
-                  </T>
-                ) : null}
-                {branch ? (
+                {severalHosts ? (
+                  <>
+                    <Monitor size={11} color={c.muted} />
+                    <T size={font.caption} tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
+                      {hostName}
+                    </T>
+                  </>
+                ) : branch ? (
                   <>
                     <GitBranch size={11} color={c.muted} />
                     <T size={font.caption} mono tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
@@ -1319,6 +1309,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
               </View>
             )
           }
+          onTitlePress={chat.pending ? undefined : () => setInfoOpen(true)}
           right={
             !chat.pending ? (
               <>
@@ -1354,7 +1345,9 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
                         label: extra.label,
                         onPress: extra.onPress!,
                         icon: extra.symbol,
-                        section: extra.group,
+                        // Continue and Tools share one section, each a row that opens its own submenu.
+                        section: extra.group === 'continue' || extra.group === 'more' ? 'submenus' : extra.group,
+                        submenu: submenus[extra.group],
                       })),
                     ...(!viewOnly
                       ? [
@@ -1428,12 +1421,6 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
                           },
                         ]
                       : []),
-                    {
-                      label: say_('Copy thread ID'),
-                      icon: 'doc.on.doc' as const,
-                      section: 'thread',
-                      onPress: () => void Clipboard.setStringAsync(chat.taskId),
-                    },
                     ...(!viewOnly
                       ? [
                           {
@@ -2056,7 +2043,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
         {!chat.pending ? (
           <ChatActionsSheet
             chat={chat}
-            extras={chatExtras}
+            extras={chatExtras.map((extra) => ({ ...extra, heading: submenus[extra.group]?.title }))}
             onGone={() => goBackOrHome(router)}
             open={actions !== 'closed'}
             rename={actions === 'rename'}
@@ -2144,6 +2131,28 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
           ))}
         </Sheet>
         <ContinueOnHostSheet chat={chat} targetId={continueHost} onClose={() => setContinueHost(null)} />
+        {!chat.pending ? (
+          <ThreadInfoSheet
+            chat={chat}
+            open={infoOpen}
+            onClose={() => setInfoOpen(false)}
+            host={{ name: hostName, status: hostStatus }}
+            project={project}
+            identity={identity?.name}
+            branch={branch}
+            worktree={!!live?.isolated}
+            onRename={viewOnly ? undefined : () => setActions('rename')}
+            onOrigin={
+              chat.startedFrom?.taskId
+                ? () =>
+                    router.push({
+                      pathname: '/chat/[id]',
+                      params: { id: store.resolveChat(chat.computerId, chat.startedFrom!.taskId!) },
+                    })
+                : undefined
+            }
+          />
+        ) : null}
         <SessionCheckpointSheet
           checkpoint={checkpoint}
           open={checkpointOpen}

@@ -2,6 +2,7 @@ import { pastScrollEdge } from '../runtime/scrollSurface'
 import { LegendList, type LegendListProps, type LegendListRef } from '@legendapp/list/react-native'
 import { KeyboardAwareLegendList } from '@legendapp/list/keyboard'
 import { backHistory, goBackOrHome, screenTitles } from '../runtime/navigation'
+import { runsBy } from '../runtime/groupRuns'
 import {
   Children,
   Fragment,
@@ -162,6 +163,9 @@ export function PageKeyboardLegendList<T>({
   return (
     <PrimaryScroll>
       <KeyboardAwareLegendList
+        // A conversation's top is its oldest message: tapping the status bar would leave your place and load the whole
+        // history above it, so that tap is left to list screens, where the top is what is newest.
+        scrollsToTop={false}
         {...props}
         {...readable}
         ref={ref}
@@ -213,6 +217,8 @@ export type HeaderMenuAction = {
   icon?: ComponentProps<typeof Stack.Toolbar.MenuAction>['icon']
   /** Consecutive actions sharing a section render as one inline group, divided from the next like an iOS menu section. */
   section?: string
+  /** Consecutive actions sharing a submenu open from one row of their section, so a long list stays short. */
+  submenu?: { title: string; icon?: ComponentProps<typeof Stack.Toolbar.Menu>['icon'] }
 }
 /** A native menu anchored to the toolbar button; other platforms retain their existing action surface. */
 export function HeaderMenu({ label, onPress }: { label: string; actions: HeaderMenuAction[]; onPress(): void }) {
@@ -293,6 +299,7 @@ export function Header({
   scrollEdge = false,
   scrolled,
   search = false,
+  onTitlePress,
 }: {
   title?: ReactNode
   subtitle?: ReactNode
@@ -310,6 +317,8 @@ export function Header({
   scrolled?: boolean
   /** The screen puts a native search button in this bar (`BottomSearch placement="header"`), so the title leaves it room. */
   search?: boolean
+  /** What tapping the title opens, such as a thread's details; otherwise a long title is shown whole. */
+  onTitlePress?: () => void
 }) {
   const say = useSay()
   const router = useRouter()
@@ -344,6 +353,17 @@ export function Header({
             {action.label}
           </Stack.Toolbar.MenuAction>
         )
+        // A submenu's actions in one row that opens them; the rest as they are.
+        const items = (actions: HeaderMenuAction[]) =>
+          runsBy(actions, (action) => action.submenu?.title ?? '').flatMap((run) =>
+            run[0]!.submenu ? (
+              <Stack.Toolbar.Menu key={run[0]!.submenu.title} title={run[0]!.submenu.title} icon={run[0]!.submenu.icon}>
+                {run.map(item)}
+              </Stack.Toolbar.Menu>
+            ) : (
+              run.map(item)
+            ),
+          )
         const runs: { section?: string; actions: HeaderMenuAction[] }[] = []
         for (const action of props.actions) {
           const last = runs.at(-1)
@@ -354,10 +374,10 @@ export function Header({
           <Stack.Toolbar.Menu key={props.label} icon="ellipsis" accessibilityLabel={props.label} tintColor={c.text}>
             {runs.map((run, index) =>
               run.section === undefined ? (
-                run.actions.map(item)
+                items(run.actions)
               ) : (
                 <Stack.Toolbar.Menu key={`${run.section}:${index}`} inline>
-                  {run.actions.map(item)}
+                  {items(run.actions)}
                 </Stack.Toolbar.Menu>
               ),
             )}
@@ -448,9 +468,18 @@ export function Header({
           ) : null}
           <Stack.Toolbar.View hidesSharedBackground>
             <Pressable
-              accessibilityRole={typeof title === 'string' ? 'button' : undefined}
+              accessibilityRole={onTitlePress || typeof title === 'string' ? 'button' : undefined}
               accessibilityLabel={typeof title === 'string' ? title : undefined}
-              onPress={typeof title === 'string' ? () => Alert.alert(title) : undefined}
+              onPress={
+                onTitlePress
+                  ? () => {
+                      tap()
+                      onTitlePress()
+                    }
+                  : typeof title === 'string'
+                    ? () => Alert.alert(title)
+                    : undefined
+              }
               style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, width: available }}
             >
               {left}
@@ -496,7 +525,12 @@ export function Header({
           headerShadowVisible: false,
           headerTitle: subtitle
             ? () => (
-                <View style={{ alignItems: 'flex-start', maxWidth: 260 }}>
+                <Pressable
+                  accessibilityRole={onTitlePress ? 'button' : undefined}
+                  disabled={!onTitlePress}
+                  onPress={onTitlePress}
+                  style={{ alignItems: 'flex-start', maxWidth: 260 }}
+                >
                   <T size={font.heading} weight="600" numberOfLines={1}>
                     {title}
                   </T>
@@ -507,7 +541,7 @@ export function Header({
                   ) : (
                     subtitle
                   )}
-                </View>
+                </Pressable>
               )
             : typeof title === 'string'
               ? title
@@ -625,7 +659,12 @@ export function Header({
         style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.l, gap: space.s }}
       >
         {leading ? floatingChrome && !left ? <ButtonGroup>{leading}</ButtonGroup> : leading : null}
-        <View style={{ flex: 1, paddingHorizontal: leading ? 2 : space.xs, justifyContent: 'center' }}>
+        <Pressable
+          accessibilityRole={onTitlePress ? 'button' : undefined}
+          disabled={!onTitlePress}
+          onPress={onTitlePress}
+          style={{ flex: 1, paddingHorizontal: leading ? 2 : space.xs, justifyContent: 'center' }}
+        >
           {typeof title === 'string' ? (
             <T size={font.heading - 1} weight="600" numberOfLines={1}>
               {title}
@@ -640,7 +679,7 @@ export function Header({
           ) : (
             subtitle
           )}
-        </View>
+        </Pressable>
         {right && Children.count(right) ? <ButtonGroup>{right}</ButtonGroup> : null}
       </View>
     </View>

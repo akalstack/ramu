@@ -97,19 +97,30 @@ export function AgentHeader({
       ),
       onSelect: onContinue,
     },
-    ...otherHosts.map(({ host: computer, suggested, low }) => ({
+    // One entry however many hosts there are: the best match for the latest request, with the others to pick from in
+    // the dialog it opens.
+    ...otherHosts.slice(0, 1).map(({ host: computer, suggested, low }) => ({
       key: `continue:${computer.id}`,
       disabled: readOnly,
       label: (
         <>
-          <ArrowUpRight size={13} /> {translate('Continue on {0}', { 0: computer.name })}
-          {computer.resources?.platform && (
+          <ArrowUpRight size={13} />{' '}
+          {otherHosts.length === 1
+            ? translate('Continue on {0}', { 0: computer.name })
+            : translate('Continue on another host…')}
+          {otherHosts.length === 1 && computer.resources?.platform && (
             <span className="text-muted-foreground">
               {' '}
               · {[computer.resources.platform, ...(computer.resources.testDevices ?? [])].join(', ')}
             </span>
           )}
-          {suggested && <span className="text-muted-foreground"> · {translate('Suggested')}</span>}
+          {otherHosts.length > 1 && (
+            <span className="text-muted-foreground">
+              {' '}
+              · {computer.name}
+              {suggested ? ` · ${translate('Suggested')}` : ''}
+            </span>
+          )}
           {low && <span className="text-warn"> · {translate('Low memory')}</span>}
         </>
       ),

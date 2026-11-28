@@ -253,7 +253,7 @@ export function ChatActionsSheet({
   onClose: () => void
   rename?: boolean
   /** Screen-specific actions listed above the shared ones; each runs once the sheet has closed. Each `group` is set apart by a divider. */
-  extras?: { icon: Icon; label: string; onPress?: () => void; group?: string }[]
+  extras?: { icon: Icon; label: string; onPress?: () => void; group?: string; heading?: string }[]
   /** Runs once the thread is deleted or archived, so a thread screen can leave itself. */
   onGone?: () => void
 }) {
@@ -294,7 +294,14 @@ export function ChatActionsSheet({
     }
   }
   const confirmDelete = () => commands.confirmDelete(onGone, onClose)
-  const items: { icon: Icon; label: string; danger?: boolean; onPress?: () => void; group?: string }[] = [
+  const items: {
+    icon: Icon
+    label: string
+    danger?: boolean
+    onPress?: () => void
+    group?: string
+    heading?: string
+  }[] = [
     ...extras.map((extra) => ({
       group: 'screen',
       ...extra,
@@ -440,7 +447,7 @@ export function ChatActionsSheet({
             </T>
           ) : null}
           {runsBy(visible, (item) => item.group ?? 'thread').map((run) => (
-            <SheetGroup key={run[0]!.label}>
+            <SheetGroup key={run[0]!.label} title={run[0]!.heading}>
               {run.map((item) => (
                 <SheetOption
                   key={item.label}
