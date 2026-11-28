@@ -2,7 +2,6 @@ import { pastScrollEdge } from '../runtime/scrollSurface'
 import { LegendList, type LegendListProps, type LegendListRef } from '@legendapp/list/react-native'
 import { KeyboardAwareLegendList } from '@legendapp/list/keyboard'
 import { backHistory, goBackOrHome, screenTitles } from '../runtime/navigation'
-import { runsBy } from '../runtime/groupRuns'
 import {
   Children,
   Fragment,
@@ -354,8 +353,14 @@ export function Header({
           </Stack.Toolbar.MenuAction>
         )
         // A submenu's actions in one row that opens them; the rest as they are.
-        const items = (actions: HeaderMenuAction[]) =>
-          runsBy(actions, (action) => action.submenu?.title ?? '').flatMap((run) =>
+        const items = (actions: HeaderMenuAction[]) => {
+          const runs: HeaderMenuAction[][] = []
+          for (const action of actions) {
+            const last = runs.at(-1)
+            if (last && (last[0]!.submenu?.title ?? '') === (action.submenu?.title ?? '')) last.push(action)
+            else runs.push([action])
+          }
+          return runs.flatMap((run) =>
             run[0]!.submenu ? (
               <Stack.Toolbar.Menu key={run[0]!.submenu.title} title={run[0]!.submenu.title} icon={run[0]!.submenu.icon}>
                 {run.map(item)}
@@ -364,6 +369,7 @@ export function Header({
               run.map(item)
             ),
           )
+        }
         const runs: { section?: string; actions: HeaderMenuAction[] }[] = []
         for (const action of props.actions) {
           const last = runs.at(-1)
