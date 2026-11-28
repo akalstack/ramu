@@ -10,6 +10,7 @@ it('notes a pause long enough for windows to notice, naming the calls running ol
   const stop = watchStalls(
     () => calls.list(),
     (line) => logged.push(line),
+    { everyMs: 1000 },
   )
   calls.start('agent.events')
   vi.setSystemTime(Date.now() + 2000)

@@ -7,7 +7,9 @@ export function watchStalls(
   log: (message: string) => void,
   {
     now = Date.now,
-    everyMs = 1000,
+    // Every 5 s, not every second: a pause is what exceeds the interval, so it still notices 5 s stalls while letting
+    // the system coalesce this wake-up with others instead of waking the process once a second.
+    everyMs = 5000,
     thresholdMs = 5000,
   }: { now?: () => number; everyMs?: number; thresholdMs?: number } = {},
 ) {

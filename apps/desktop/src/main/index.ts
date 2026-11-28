@@ -1231,12 +1231,14 @@ async function main() {
   const invokeLog = createInvokeLog(join(userData, 'desktop-errors.log'))
   // A busy app reads its connections late, which looks to the service like a window that stopped answering.
   {
+    // Every 5 s rather than every second, so the app is not woken once a second for this alone.
+    const every = 5000
     let last = Date.now()
     setInterval(() => {
-      const paused = Date.now() - last - 1000
+      const paused = Date.now() - last - every
       last = Date.now()
       if (paused >= 5000) invokeLog.note(`The app paused for ${(paused / 1000).toFixed(1)} s.`)
-    }, 1000).unref()
+    }, every).unref()
   }
   const handleInvoke = async (
     event: Electron.IpcMainInvokeEvent,
