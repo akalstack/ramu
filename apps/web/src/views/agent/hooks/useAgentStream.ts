@@ -28,6 +28,9 @@ const latestQueue = (events: readonly AgentEvent[]) => {
 /** Another host's recent threads on disk, so they open while it is unreachable and after a restart. */
 const kept = createTranscriptKeeper((host) => (keepsOfflineCopy(host) ? storeForHost(host) : null))
 globalThis.addEventListener?.('pagehide', () => kept.flushAll())
+globalThis.document?.addEventListener('visibilitychange', () => {
+  if (document.hidden) kept.flushAll()
+})
 
 /**
  * What a chat shows first: the rows this client holds in memory, else the query cache (which has no host sequence

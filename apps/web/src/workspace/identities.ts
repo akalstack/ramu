@@ -12,6 +12,7 @@ const emit = () => listeners.forEach((listener) => listener())
 function load(hostId: string) {
   const pending = loading.get(hostId)
   if (pending) return pending
+  const before = JSON.stringify(snapshots.get(hostId) ?? null)
   const next = invokerFor(hostId)('identities.get')
     .then(
       (snapshot) => void snapshots.set(hostId, snapshot),
@@ -19,7 +20,8 @@ function load(hostId: string) {
     )
     .finally(() => {
       loading.delete(hostId)
-      emit()
+      // An unchanged answer keeps the snapshot every row already drew, so nothing redraws.
+      if (JSON.stringify(snapshots.get(hostId) ?? null) !== before || !snapshots.has(hostId)) emit()
     })
   loading.set(hostId, next)
   return next
@@ -37,14 +39,35 @@ function subscribe(listener: () => void) {
   return () => void listeners.delete(listener)
 }
 
+/**
+ * Another host's changes arrive with no event here, so each host is read again now and then: one timer per host however
+ * many rows show it, and none while the window is hidden.
+ */
+const refreshers = new Map<string, { users: number; timer: ReturnType<typeof setInterval> }>()
+function refreshWhileShown(hostId: string) {
+  const existing = refreshers.get(hostId)
+  if (existing) existing.users++
+  else
+    refreshers.set(hostId, {
+      users: 1,
+      timer: setInterval(() => {
+        if (!document.hidden) void load(hostId)
+      }, 60_000),
+    })
+  return () => {
+    const entry = refreshers.get(hostId)
+    if (!entry || --entry.users > 0) return
+    clearInterval(entry.timer)
+    refreshers.delete(hostId)
+  }
+}
+
 /** The host's identities, or null before they are read or on a host without them. */
 export function useIdentities(hostId: string): IdentitySnapshot | null {
   const snapshot = useSyncExternalStore(subscribe, () => snapshots.get(hostId) ?? null)
   useEffect(() => {
     if (!snapshots.has(hostId)) void load(hostId)
-    // Another host's changes arrive with no event here; read again now and then.
-    const timer = setInterval(() => void load(hostId), 60_000)
-    return () => clearInterval(timer)
+    return refreshWhileShown(hostId)
   }, [hostId])
   return snapshot
 }

@@ -71,10 +71,10 @@ export function BackgroundActivity() {
       }),
     ]
     void refresh()
-    // Reconcile activity in case a push was missed.
+    // Changes arrive as events; this only catches one that was missed, so it is rare and skipped while hidden.
     const timer = setInterval(() => {
-      if (online) void refresh()
-    }, 3000)
+      if (online && !document.hidden) void refresh()
+    }, 30_000)
     return () => {
       disposed = true
       clearInterval(timer)

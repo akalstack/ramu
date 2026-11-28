@@ -75,9 +75,10 @@ export function writeKeptTranscript(store: Store, sessionId: string, transcript:
 
 /**
  * Coalesces saves per thread: a streaming turn changes the transcript many times a second, and only its latest state
- * needs to be on disk.
+ * needs to be on disk. Each save writes the whole thread to storage on the window's own thread, so it waits a while;
+ * the window flushes what is pending when it is hidden or closed.
  */
-export function createTranscriptKeeper(storeFor: (host: string) => Store | null, delay = 1500) {
+export function createTranscriptKeeper(storeFor: (host: string) => Store | null, delay = 10_000) {
   const pending = new Map<string, { host: string; sessionId: string; transcript: Partial<KeptTranscript> }>()
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
   const flush = (key: string) => {
