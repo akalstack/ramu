@@ -1,7 +1,7 @@
 import type { Aside } from '../types'
 
 /**
- * What a thread's Aside button shows: nothing without an aside, a quiet mark while it has one, and an unread mark while
+ * What a thread's Aside button (on the phone, its pill) shows: nothing without an aside, a quiet mark while it has one, and an unread mark while
  * an answer arrived after the aside was last open on this device, so an answer that came in after closing is not missed.
  */
 export function asideMark(asides: readonly Aside[], seenAt: number): 'unread' | 'present' | null {

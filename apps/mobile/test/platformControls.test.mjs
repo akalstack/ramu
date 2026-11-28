@@ -5487,6 +5487,31 @@ for (const accepted of [true, false]) {
   })
 }
 
+test('a thread shows an Aside pill only while it has one, and says when an answer there is unread', () => {
+  const pill = (asides, seen) => {
+    let opened = 0
+    const { AsideNotice } = load('components/AsideNotice.tsx', 'ios', {
+      '../runtime/store': {
+        useStore: () => ({ language: 'en', drafts: { [asideMarks.asideSeenKey('a', 's')]: String(seen) } }),
+      },
+      '../runtime/useThreadAsides': { useThreadAsides: () => ({ asides }) },
+      './ActivityPill': { ActivityPill: 'ActivityPill' },
+    })
+    const shown = find(
+      AsideNotice({ chat: { computerId: 'a', sessionId: 's' }, onOpen: () => opened++ }),
+      'ActivityPill',
+    )
+    shown?.props.onPress()
+    assert.equal(opened, shown ? 1 : 0)
+    return shown?.props
+  }
+  const answered = [{ id: 'x', messages: [{ role: 'assistant', text: 'Yes', at: 100 }] }]
+  assert.equal(pill([], 0), undefined)
+  assert.deepEqual([pill(answered, 50).label, pill(answered, 50).emphasis], ['Aside · new', true])
+  assert.equal(pill(answered, 50).accessibilityLabel, 'Aside, new answer')
+  assert.deepEqual([pill(answered, 150).label, pill(answered, 150).emphasis], ['Aside', false])
+})
+
 test('mobile composer tools remain reachable in a horizontal row without a generic Working action', () => {
   const hooks = hookHarness()
   const { ThreadActivity } = load('components/ThreadActivity.tsx', 'ios', {

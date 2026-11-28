@@ -2071,6 +2071,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Close aside': 'Tutup pertanyaan sampingan',
   'Delete aside': 'Hapus pertanyaan sampingan',
   'Thinking aside': 'Lagi mikir jawaban sampingan',
+  'Aside · new': 'Pertanyaan sampingan · baru',
   'Aside, new answer': 'Aside, ada jawaban baru',
   'Aside, has questions': 'Aside, ada pertanyaan',
   'Side questions about this thread': 'Pertanyaan sampingan soal thread ini',
