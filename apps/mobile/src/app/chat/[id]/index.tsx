@@ -94,6 +94,7 @@ import { ComputerActivity } from '../../../components/ComputerActivity'
 import { ComputerUseNotice } from '../../../components/ComputerUseNotice'
 import { translate } from '@ramu/shared/i18n'
 import { quoteSource } from '@ramu/shared/chat/quoteSource'
+import { turnPageStart } from '@ramu/shared/chat/turnPage'
 import { showToast } from '../../../runtime/toast'
 import { Composer, type QueuedEdit } from '../../../components/Composer'
 import { ContinueOnHostSheet } from '../../../components/ContinueOnHost'
@@ -615,13 +616,16 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
   }
   // A long chat draws its latest turns; "Earlier turns" brings back the previous page without moving what you are reading.
   const [turnsShown, setTurnsShown] = useState(TURN_PAGE)
-  useEffect(() => {
-    setTurnsShown(TURN_PAGE)
-  }, [id])
+  const firstTurn = useRef<string>(undefined)
   const { pageRows, hiddenTurns } = useMemo(() => {
-    const users = rows.flatMap((row, index) => (row.kind === 'user' ? [index] : []))
-    const hidden = Math.max(0, users.length - turnsShown)
-    const shown = hidden ? rows.slice(users[hidden]!) : rows
+    const users = rows.flatMap((row, index) => (row.kind === 'user' ? [{ id: row.id, index }] : []))
+    const hidden = turnPageStart(
+      users.map((user) => user.id),
+      turnsShown,
+      firstTurn.current,
+    )
+    firstTurn.current = users[hidden]?.id
+    const shown = hidden ? rows.slice(users[hidden]!.index) : rows
     // A model change waiting for the next send is drawn at the end of the chat, like the "Context handoff" it becomes.
     const waiting = staged && chat && staged.chatId === chat.id && chat.settings ? staged.model : null
     const pageRows: TranscriptItem[] = waiting

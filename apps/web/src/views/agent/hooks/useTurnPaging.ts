@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { turnPageStart } from '@ramu/shared/chat/turnPage'
 import { highlightSource } from '@ramu/shared/workspace/sourceNavigation'
 import type { AgentEvent } from '@ramu/shared/types'
 import type { ChatBlock as Block } from '@ramu/shared/chat/chatFolding'
 import { useWorkspaceActions } from '../../../workspace/workspace'
 import { scrollMotion } from '../../../workspace/panelMotion'
 import { TURN_PAGE } from '../constants'
-import { turnsToKeep } from '../lib/paging'
 import { sourceEvent } from '../lib/sourceEvent'
+import { turnRowKey } from '../lib/transcriptRows'
 import { releaseFollow } from './useTranscriptScroll'
 import type { TranscriptReach } from './useTranscriptReach'
 import type { AgentViewDesc, Turn } from '../types'
@@ -41,8 +42,18 @@ export function useTurnPaging({
   reach: TranscriptReach
 }) {
   const ws = useWorkspaceActions()
-  // A long chat draws its latest turns first; see "Earlier turns" below.
-  const [shownTurns, setShownTurns] = useState(TURN_PAGE)
+  // Settled while drawing, so a turn never leaves the page for a frame and comes back.
+  const [saved, setPage] = useState<{ sessionId: string; shown: number; first?: string }>({
+    sessionId: view.sessionId,
+    shown: TURN_PAGE,
+  })
+  const page = saved.sessionId === view.sessionId ? saved : { sessionId: view.sessionId, shown: TURN_PAGE }
+  const names = useMemo(() => turns.map((turn) => turnRowKey(turn, eventSequences)), [turns, eventSequences])
+  const hiddenTurns = turnPageStart(names, page.shown, page.first)
+  const first = names[hiddenTurns]
+  if (page !== saved || first !== page.first) setPage({ ...page, first })
+  const pageTurns = hiddenTurns ? turns.slice(hiddenTurns) : turns
+  const showTurns = (shown: number) => setPage({ ...page, first, shown })
   const handledSource = useRef<string | null>(null)
   useEffect(() => {
     if (!visible || (!view.sourceSeq && !view.focusRequestId) || !events.length) return
@@ -57,8 +68,8 @@ export function useTurnPaging({
     if (index < 0) return
     const find = () => scroller.current?.querySelector<HTMLElement>(`[data-block-index="${index}"]`) ?? null
     // The message may live in a turn that is not on the page yet: bring every turn back, then this runs again.
-    if (!find() && turns.length > shownTurns) {
-      setShownTurns(Number.MAX_SAFE_INTEGER)
+    if (!find() && hiddenTurns) {
+      showTurns(Number.MAX_SAFE_INTEGER)
       return
     }
     // Its turn can still be off screen, where the transcript does not draw it; the request counts as handled once shown.
@@ -85,25 +96,11 @@ export function useTurnPaging({
       },
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [view.sourceSeq, view.sourceRequestId, view.focusRequestId, events, ...] by design; the values it reads beyond these are current as of that run
-  }, [view.sourceSeq, view.sourceRequestId, view.focusRequestId, events, eventSequences, visible, taskId, shownTurns])
-  // A long chat draws its latest turns first; "Earlier turns" brings back the previous page, keeping the reader where they were.
-  const hiddenTurns = Math.max(0, turns.length - shownTurns)
-  const pageTurns = hiddenTurns ? turns.slice(hiddenTurns) : turns
-  useEffect(() => {
-    setShownTurns(TURN_PAGE)
-  }, [view.sessionId])
-  // Newer turns push the oldest drawn one out of the page; a reader who scrolled up keeps it, so the text does not move away.
-  const counted = useRef({ sessionId: view.sessionId, count: turns.length })
-  useEffect(() => {
-    const keep = turnsToKeep(counted.current, { sessionId: view.sessionId, count: turns.length }, stick.current)
-    counted.current = { sessionId: view.sessionId, count: turns.length }
-    if (keep > 0) setShownTurns((count) => count + keep)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [turns.length, view.sessionId] by design; the values it reads beyond these are current as of that run
-  }, [turns.length, view.sessionId])
+  }, [view.sourceSeq, view.sourceRequestId, view.focusRequestId, events, eventSequences, visible, taskId, hiddenTurns])
   // The transcript keeps the reader where they were while earlier turns are added above.
   const showEarlierTurns = () => {
     stick.current = false
-    setShownTurns((count) => count + TURN_PAGE)
+    showTurns(pageTurns.length + TURN_PAGE)
   }
   return { hiddenTurns, pageTurns, showEarlierTurns }
 }
