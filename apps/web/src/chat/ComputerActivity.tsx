@@ -1,4 +1,6 @@
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
+import { isDeviceTool } from '@ramu/shared/chat/deviceTools'
+import { useHostRuntime } from '../workspace/workspace'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Ellipsis, Keyboard, Monitor, PictureInPicture2 } from 'lucide-react'
 import { floatLiveView } from '../liveView/liveViewStore'
@@ -529,7 +531,11 @@ export type ComputerActivityState = {
   reload: () => Promise<void>
 }
 
-/** The thread's computer session, polled while the chat is visible; the tray shows Computer only while one exists. */
+/** How often an open thread asks for its computer session while one is on, and while none is. */
+const COMPUTER_SESSION_POLL_MS = 2000
+const COMPUTER_IDLE_POLL_MS = 15_000
+
+/** The thread's computer session, read while the chat is visible; the tray shows Computer only while one exists. */
 export function useComputerActivity(taskId: string | undefined, visible: boolean): ComputerActivityState {
   const { invoke, id: hostId } = useHost()
   const { viewOnly } = useHostWriteAccess()
@@ -550,12 +556,36 @@ export function useComputerActivity(taskId: string | undefined, visible: boolean
     const status = session && !viewOnly ? await invoke('computer.status').catch(() => null) : null
     if (valid()) setReading({ scope, session, keepAwake: status?.keepAwake ?? true })
   }, [invoke, taskId, viewOnly, scope])
+  const events = useHostRuntime()
+  const hasSession = useRef(false)
+  hasSession.current = reading.scope === scope && !!reading.session
   useEffect(() => {
     if (!taskId || !visible) return
-    void load()
-    const timer = setInterval(() => void load(), 2000)
-    return () => clearInterval(timer)
-  }, [load, taskId, visible])
+    let active = true
+    // Every 2 s while a session is on, so its controls follow it; otherwise every 15 s. A session the agent starts is
+    // read at once from its computer and browser tool calls, as the browser chip does, so nothing waits for the poll.
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const next = () => {
+      if (!active) return
+      timer = setTimeout(
+        () => void load().finally(next),
+        hasSession.current ? COMPUTER_SESSION_POLL_MS : COMPUTER_IDLE_POLL_MS,
+      )
+    }
+    void load().finally(next)
+    const calls = new Set<string>()
+    const off = events.on('agent:event', ({ event }) => {
+      if (event.kind === 'tool-use' && isDeviceTool(event.name)) {
+        calls.add(event.toolUseId)
+        void load()
+      } else if (event.kind === 'tool-result' && calls.delete(event.toolUseId)) void load()
+    })
+    return () => {
+      active = false
+      clearTimeout(timer)
+      off()
+    }
+  }, [load, taskId, visible, events])
   const mine = reading.scope === scope
   return {
     taskId,
