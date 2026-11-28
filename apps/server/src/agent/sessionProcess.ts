@@ -37,6 +37,7 @@ import { classifyLimit } from '../providers/limitClassifier'
 import { providerAdapter } from '../providers/adapters'
 import { acpTerminalHostFor } from '../providers/acpTerminals'
 import { sameProviderIdentity } from '../providers/selectionTransition'
+import { accountEnvironment } from './projectSetup'
 import type { AdvisorService } from './advisorService'
 import type { ContextUsageTracker } from './contextUsage'
 import type { MessageDispatcher } from './messageDispatcher'
@@ -267,13 +268,16 @@ export class SessionProcess {
     target: AgentSettings,
     cause: HandoffCause,
     contextTokens?: number,
-  ): { resume: string | null; info?: HandoffInfo; fits: boolean } {
+  ): { resume: string | null; info?: HandoffInfo; fits: boolean; copy?: () => void } {
     const s = this.host.get(id)
     const observedWindow = this.host.modelContextWindow(target)
     const window = contextTokens == null ? observedWindow : Math.min(contextTokens, observedWindow ?? Infinity)
-    if (!sameProviderIdentity(s.settings, target)) return this.planSwitch(id, target, cause, false, window)
-    const transition =
-      this.host.runners.get(id)?.planSettingsTransition?.(target) ?? providerAdapter(s.provider).selectionTransition
+    const sameIdentity = sameProviderIdentity(s.settings, target)
+    if (!sameIdentity && target.provider !== s.provider) return this.planSwitch(id, target, cause, false, window)
+    const adapter = providerAdapter(s.provider)
+    const transition = sameIdentity
+      ? (this.host.runners.get(id)?.planSettingsTransition?.(target) ?? adapter.selectionTransition)
+      : adapter.selectionTransition
     if (transition.type === 'reject') throw new Error(transition.reason)
     const context = this.host.context(id)
     const modelChanged = s.settings.model !== target.model
@@ -282,8 +286,19 @@ export class SessionProcess {
     const fitsNative = modelChanged
       ? window != null && context != null && context.used <= window * 0.75
       : window == null || context == null || context.used <= window * 0.75
-    if (transition.type === 'restart-and-resume' && s.providerSessionId && fitsNative)
-      return { resume: s.providerSessionId, fits: true }
+    const resumable = transition.type === 'restart-and-resume' && !!s.providerSessionId && fitsNative
+    if (resumable && sameIdentity) return { resume: s.providerSessionId!, fits: true }
+    // Another login of the same provider resumes a copy of this session when the provider keeps sessions as files, so a
+    // long thread moves whole instead of being refused as too large for a handoff.
+    const copy = resumable
+      ? adapter.copySession?.(
+          s.providerSessionId!,
+          accountEnvironment(s.provider, s.settings.accountId),
+          accountEnvironment(target.provider, target.accountId),
+        )
+      : null
+    if (copy) return { resume: s.providerSessionId!, fits: true, copy }
+    if (!sameIdentity) return this.planSwitch(id, target, cause, false, window)
     // A fresh session must never pick the same incompatible saved session back up as a delta.
     return this.planSwitch(id, target, cause, true, window)
   }

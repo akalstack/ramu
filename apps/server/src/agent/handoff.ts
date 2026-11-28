@@ -192,12 +192,15 @@ function stateBlock(events: AgentEvent[], options: HandoffOptions): string {
 }
 
 /** How hard older, bulky events are cut: each level also applies every level before it. */
-const LEVELS = 6
+const LEVELS = 8
 
 /** The context Ramu appends to a prompt (open files, selections, a previous chat). */
 const CONTEXT_BLOCK = /\n\n<ramu-context>[\s\S]*?<\/ramu-context>/
 
-/** What an item turns into at a compaction level: its verbatim line, a shortened one, or null when dropped. */
+/**
+ * What an item turns into at a compaction level: its verbatim line, a shortened one, or null when dropped. Older work goes
+ * first; the newest turn's tool output only once everything older is as short as it gets. A person's words are never cut.
+ */
 function renderAt(item: Item, level: number): string | null {
   // Files and other context attached to an old message are bulky and recorded in its event; the user's own words stay.
   if (!item.last && level >= 1 && item.event.kind === 'user' && CONTEXT_BLOCK.test(item.line))
@@ -206,12 +209,15 @@ function renderAt(item: Item, level: number): string | null {
       (block) =>
         `\n\n[attached context omitted: ${block.length} characters. Read event ${item.seq} with session_recall, startSeq ${item.seq}.]`,
     )
-  if (item.last || item.kind === 'keep') return item.line
+  if (item.kind === 'keep') return item.line
+  if (item.last) {
+    if (level < 6 || item.kind === 'assistant') return item.line
+    if (level >= 7) return null
+    return item.kind === 'tool-result' ? clippedResult(item) : clipText(item.line, 400)
+  }
   if (item.kind === 'tool-result') {
     if (level >= 3) return null
-    return level >= 1
-      ? `TOOL RESULT (event ${item.seq}): ${clipText(item.line.replace(/^TOOL RESULT(?: \(failed\))?: /, '').replace(/\s+/g, ' '), 120)}…`
-      : item.line
+    return level >= 1 ? clippedResult(item) : item.line
   }
   if (item.kind === 'tool-use') {
     if (level >= 4) return null
@@ -221,13 +227,26 @@ function renderAt(item: Item, level: number): string | null {
   return level >= 2 ? clipText(item.line, 400) : item.line
 }
 
-const CLASS_LABEL: Record<Exclude<Kind, 'keep'>, [string, string]> = {
+const clippedResult = (item: Item) =>
+  `TOOL RESULT (event ${item.seq}): ${clipText(item.line.replace(/^TOOL RESULT(?: \(failed\))?: /, '').replace(/\s+/g, ' '), 120)}…`
+
+const CLASS_LABEL: Record<Kind, [string, string]> = {
+  keep: ['earlier message', 'earlier messages'],
   'tool-result': ['tool result', 'tool results'],
   'tool-use': ['tool call', 'tool calls'],
   assistant: ['assistant message', 'assistant messages'],
 }
 
-function transcriptAt(items: Item[], level: number): { text: string; omitted: number; shortened: number } {
+/**
+ * The transcript at a compaction level. Items before `dropBefore` are left out too, but for the first request, which says
+ * what the thread is for, and the newest turn: the last resort for a thread no level fits, each gap still recallable.
+ */
+function transcriptAt(
+  items: Item[],
+  level: number,
+  dropBefore = 0,
+): { text: string; omitted: number; shortened: number } {
+  const first = items.find((item) => item.event.kind === 'user')
   const out: string[] = []
   let omitted = 0
   let shortened = 0
@@ -236,7 +255,7 @@ function transcriptAt(items: Item[], level: number): { text: string; omitted: nu
     if (!run.length) return
     const first = run[0]!.seq
     const last = run.at(-1)!.seq
-    const counts = (['tool-result', 'tool-use', 'assistant'] as const)
+    const counts = (['keep', 'tool-result', 'tool-use', 'assistant'] as const)
       .map((kind) => [kind, run.filter((item) => item.kind === kind).length] as const)
       .filter(([, n]) => n > 0)
       .map(([kind, n]) => plural(n, ...CLASS_LABEL[kind]))
@@ -247,7 +266,7 @@ function transcriptAt(items: Item[], level: number): { text: string; omitted: nu
     run = []
   }
   for (const item of items) {
-    const line = renderAt(item, level)
+    const line = item.seq < dropBefore && !item.last && item !== first ? null : renderAt(item, level)
     if (line === null) {
       run.push(item)
       continue
@@ -321,6 +340,26 @@ export function buildHandoff(events: AgentEvent[], options: HandoffOptions = {})
     level++
     built = transcriptAt(items, level)
     prompt = assemble(built.text)
+  }
+  // Still too large: leave out the oldest history, as little as fits.
+  if (Buffer.byteLength(prompt, 'utf8') > budget) {
+    const cuts = items.filter((item) => !item.last).map((item) => item.seq + 1)
+    let low = 0,
+      high = cuts.length - 1
+    while (low <= high) {
+      const mid = (low + high) >> 1
+      const tried = transcriptAt(items, level, cuts[mid])
+      const text = assemble(tried.text)
+      if (Buffer.byteLength(text, 'utf8') <= budget) {
+        built = tried
+        prompt = text
+        high = mid - 1
+      } else low = mid + 1
+    }
+    if (Buffer.byteLength(prompt, 'utf8') > budget && cuts.length) {
+      built = transcriptAt(items, level, cuts[cuts.length - 1])
+      prompt = assemble(built.text)
+    }
   }
   return {
     prompt,

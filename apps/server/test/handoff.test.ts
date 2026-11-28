@@ -120,7 +120,8 @@ describe('tiered compaction', () => {
     expect(shortText.prompt).toContain('OLDTEXT1')
     expect(shortText.info.omitted).toBe(0)
 
-    const dropped = buildHandoff(events, { budgetBytes: 1600 })
+    const dropped = buildHandoff(events, { budgetBytes: 3000 })
+    expect(dropped.overBudget).toBe(false)
     expect(dropped.info.omitted).toBeGreaterThan(0)
     expect(dropped.prompt).not.toContain('OLDTEXT1')
     // Always whole and verbatim.
@@ -129,6 +130,30 @@ describe('tiered compaction', () => {
     expect(dropped.prompt).toContain('z'.repeat(500))
     expect(dropped.prompt).toContain('y'.repeat(500))
     expect(dropped.prompt).toContain('final command')
+
+    // Only then does the newest turn's tool output shorten, and finally go, while its answer and the requests stay.
+    const lastResort = buildHandoff(events, { budgetBytes: 2300 })
+    expect(lastResort.overBudget).toBe(false)
+    expect(lastResort.prompt).not.toContain('z'.repeat(500))
+    expect(lastResort.prompt).toContain('y'.repeat(500))
+    expect(lastResort.prompt).toContain('USER: Now do the second thing')
+  })
+
+  it('leaves out the oldest history before refusing, keeping the first request and the newest turn', () => {
+    const events: AgentEvent[] = [
+      user('The thread is for this'),
+      ...[1, 2, 3, 4, 5, 6].flatMap((n) => [user(`REQUEST${n} ${'q'.repeat(400)}`), text(`answer ${n}`)]),
+      user('Latest request'),
+      text('latest answer'),
+    ]
+    const built = buildHandoff(events, { budgetBytes: 2000 })
+    expect(built.overBudget).toBe(false)
+    expect(built.prompt).toContain('USER: The thread is for this')
+    expect(built.prompt).toContain('USER: Latest request')
+    expect(built.prompt).not.toContain('REQUEST1')
+    expect(built.prompt).toMatch(/\[events 2–\d+ omitted \(\d+ earlier messages[^\]]*session_recall, startSeq 2\.\]/)
+    // The newest of the older requests stay while they fit.
+    expect(built.prompt).toContain('REQUEST6')
   })
 
   it('drops old tool results before tool calls before assistant text', () => {
@@ -160,7 +185,8 @@ describe('tiered compaction', () => {
     expect(built.prompt).toContain(
       '[events 2–5 omitted (2 tool results, 1 tool call, 1 assistant message). Read them with session_recall, startSeq 2.]',
     )
-    expect(built.info.omitted).toBe(4)
+    // The newest turn's tool call goes last of all.
+    expect(built.info.omitted).toBe(5)
     expect(built.prompt).toContain('USER: a request')
     expect(built.prompt).toContain('USER: second request')
   })

@@ -1,10 +1,40 @@
-import { existsSync, readFileSync, symlinkSync } from 'node:fs'
+import { cpSync, existsSync, readdirSync, readFileSync, symlinkSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { defineAdapter, LONG_CONTEXT_TOKENS, npmLatest, runCli, selfUpdate } from '../adapter'
 
 /** Claude Code's own config home for the default account, where your user-level settings, skills and rules live. */
-export const claudeConfigHome = () => process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
+export const claudeConfigHome = (env: NodeJS.ProcessEnv = process.env) =>
+  env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
+
+/**
+ * A Claude session lives in its login's config folder: the transcript under `projects/<folder>/<id>.jsonl`, with its
+ * sub-agent transcripts and saved tool results beside it in `<id>/`, and its file snapshots in `file-history/<id>`.
+ * Another login resumes it once those are copied into its own folder under the same names.
+ */
+export function claudeSessionCopy(sessionId: string, from: NodeJS.ProcessEnv, to: NodeJS.ProcessEnv) {
+  const source = claudeConfigHome(from),
+    target = claudeConfigHome(to)
+  if (source === target || !/^[\w-]+$/.test(sessionId)) return null
+  let folders: string[]
+  try {
+    folders = readdirSync(join(source, 'projects'))
+  } catch {
+    return null
+  }
+  const folder = folders.find((name) => existsSync(join(source, 'projects', name, `${sessionId}.jsonl`)))
+  if (!folder) return null
+  const paths = [
+    join('projects', folder, `${sessionId}.jsonl`),
+    join('projects', folder, sessionId),
+    join('file-history', sessionId),
+  ]
+  return () => {
+    for (const path of paths)
+      if (existsSync(join(source, path)))
+        cpSync(join(source, path), join(target, path), { recursive: true, force: true })
+  }
+}
 
 /** The signed-in person's account UUID and email, as Claude Code keeps them beside its config for this login. */
 function claudeAccount(env: NodeJS.ProcessEnv): { accountKey?: string; email?: string } {
@@ -28,6 +58,7 @@ export const claudeCodeAdapter = defineAdapter({
   executableNames: () => ['claude'],
   accountEnv: (root) => ({ CLAUDE_CONFIG_DIR: root }),
   accountClearedEnv: ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN'],
+  copySession: claudeSessionCopy,
   /** A Claude account keeps your user-level settings, skills, agents and rules by linking them in; credentials and history stay its own. */
   prepareAccount(root) {
     const shared = claudeConfigHome()

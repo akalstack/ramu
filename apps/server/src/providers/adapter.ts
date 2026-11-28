@@ -149,6 +149,12 @@ export interface ProviderAdapter {
   readonly accountClearedEnv: string[]
   /** Extra account directory preparation beyond creating the directories. */
   prepareAccount?(root: string): void
+  /**
+   * Copies a native session from one login's environment to another's, so the other login resumes it whole instead of
+   * receiving the conversation as a handoff. Returns the copy to run once the session's process has stopped, or null
+   * when the session is not on disk under `from`.
+   */
+  copySession?(sessionId: string, from: NodeJS.ProcessEnv, to: NodeJS.ProcessEnv): (() => void) | null
   /** Final environment adjustments applied to every provider environment. */
   extendEnvironment?(
     env: NodeJS.ProcessEnv,
