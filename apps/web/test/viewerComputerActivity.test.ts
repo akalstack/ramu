@@ -38,6 +38,7 @@ vi.mock('react', async () => ({
   },
 }))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'host', invoke: state.invoke }) }))
+vi.mock('../src/workspace/workspace', () => ({ useHostRuntime: () => ({ on: () => () => {} }) }))
 vi.mock('../src/composer/useHostWriteAccess', () => {
   const canWrite = () => !state.viewer
   return { useHostWriteAccess: () => ({ viewOnly: state.viewer, canWrite }) }
