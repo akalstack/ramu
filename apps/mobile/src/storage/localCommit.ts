@@ -70,27 +70,53 @@ export function writeLocalCommit(storage: LocalCommitStorage, data: Record<strin
 export interface AsyncLocalCommitStorage {
   read(slot: 0 | 1): Promise<string | null>
   write(slot: 0 | 1, value: string): Promise<void>
+  /** The stored slot's size in bytes, to check a write without reading the whole profile back. */
+  size?(slot: 0 | 1): Promise<number | null>
 }
 
-/** The same recovery protocol with file I/O off the JS thread. Callers serialize commits. */
-export async function writeLocalCommitAsync(
-  storage: AsyncLocalCommitStorage,
-  data: Record<string, unknown>,
-): Promise<void> {
-  const slots = await Promise.all([storage.read(0), storage.read(1)])
-  let target: 0 | 1 = 0
-  let text = ''
-  writeLocalCommit(
-    {
-      read: (slot) => slots[slot]!,
-      write: (slot, value) => {
-        target = slot
-        text = value
-        slots[slot] = value
-      },
-    },
-    data,
-  )
-  await storage.write(target, text)
-  if ((await storage.read(target)) !== text) throw new Error('Could not finish saving phone data. Try again.')
+/** UTF-8 bytes in `text`, as the file holding it measures. */
+function utf8Bytes(text: string): number {
+  let bytes = 0
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i)
+    if (code < 0x80) bytes += 1
+    else if (code < 0x800) bytes += 2
+    else if (code >= 0xd800 && code <= 0xdbff) {
+      bytes += 4
+      i++
+    } else bytes += 3
+  }
+  return bytes
+}
+
+/**
+ * The same recovery protocol with file I/O off the JS thread, for a profile saved often. It reads both slots once to
+ * find where the last commit went, then remembers it; each save wraps the profile as it was already serialized and is
+ * checked by its size, instead of parsing and serializing everything again and reading it back. A failed save forgets
+ * what it remembered, so the next one starts from what is on disk. Callers serialize commits.
+ */
+export function localCommitWriter(storage: AsyncLocalCommitStorage): (snapshot: string) => Promise<void> {
+  let last: { slot: 0 | 1; revision: number } | null = null
+  return async (snapshot) => {
+    try {
+      if (!last) {
+        const slots = await Promise.all([storage.read(0), storage.read(1)])
+        const found = latest({ read: (slot) => slots[slot]!, write: () => {} })
+        last = found ? { slot: found.slot, revision: found.commit.revision } : { slot: 1, revision: 0 }
+      }
+      const revision = last.revision + 1
+      if (!Number.isSafeInteger(revision)) throw new Error('Phone data revision limit reached.')
+      const slot: 0 | 1 = last.slot === 0 ? 1 : 0
+      const text = `{"version":1,"revision":${revision},"data":${snapshot}}`
+      await storage.write(slot, text)
+      // A size the platform cannot give falls back to reading the whole slot back.
+      const written = storage.size ? await storage.size(slot) : null
+      if (typeof written === 'number' ? written !== utf8Bytes(text) : (await storage.read(slot)) !== text)
+        throw new Error('Could not finish saving phone data. Try again.')
+      last = { slot, revision }
+    } catch (error) {
+      last = null
+      throw error
+    }
+  }
 }

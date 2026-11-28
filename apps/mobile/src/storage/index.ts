@@ -1,7 +1,7 @@
 import { Platform } from 'react-native'
 import * as SecureStore from 'expo-secure-store'
 import { File, Paths } from 'expo-file-system'
-import { readLocalCommit, writeLocalCommitAsync, type LocalCommitStorage } from './localCommit'
+import { readLocalCommit, localCommitWriter, type LocalCommitStorage } from './localCommit'
 
 const key = 'ramu.mobile.v1'
 const preferenceKey = 'ramu.mobile.appearance'
@@ -108,6 +108,20 @@ export function readLocal<T>(fallback: T): T {
   }
 }
 let pendingWrite: Promise<void> = Promise.resolve()
+const profileFile = (slot: 0 | 1) => new File(Paths.document, `${key}.${slot}.json`)
+const commitProfile = localCommitWriter({
+  read: async (slot) => {
+    const file = profileFile(slot)
+    return file.exists ? file.text() : null
+  },
+  write: async (slot, text) => {
+    await profileFile(slot).write(text)
+  },
+  size: async (slot) => {
+    const file = profileFile(slot)
+    return file.exists ? file.size : null
+  },
+})
 export function writeLocal(value: unknown, options?: { replaceBackups?: boolean }): Promise<void> {
   // Freeze the snapshot at enqueue time; the store keeps changing while disk I/O is pending.
   let snapshot: string
@@ -121,17 +135,8 @@ export function writeLocal(value: unknown, options?: { replaceBackups?: boolean 
       localStorage.setItem(key, snapshot)
       return
     }
-    const asyncCommits = {
-      read: async (slot: 0 | 1) => {
-        const file = new File(Paths.document, `${key}.${slot}.json`)
-        return file.exists ? file.text() : null
-      },
-      write: async (slot: 0 | 1, text: string) => {
-        await new File(Paths.document, `${key}.${slot}.json`).write(text)
-      },
-    }
-    await writeLocalCommitAsync(asyncCommits, JSON.parse(snapshot))
-    if (options?.replaceBackups) await writeLocalCommitAsync(asyncCommits, JSON.parse(snapshot))
+    await commitProfile(snapshot)
+    if (options?.replaceBackups) await commitProfile(snapshot)
   })
   // A failed save is reported to its caller and must not poison later retries.
   pendingWrite = run.catch(() => {})

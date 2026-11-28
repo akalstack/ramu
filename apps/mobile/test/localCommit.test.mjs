@@ -66,13 +66,17 @@ test('unknown versions or irrecoverably corrupt data block writes rather than re
   assert.equal(JSON.parse(storage.slots[0]).version, 2)
 })
 
-test('async commits wait for the native write before verification and preserve the recovery slot on failure', async () => {
-  const { writeLocalCommitAsync } = await import('../src/storage/localCommit.ts')
+test('the saving writer keeps the recovery slot, reads both slots only once, and checks a write by its size', async () => {
+  const { localCommitWriter } = await import('../src/storage/localCommit.ts')
   const storage = memory()
   writeLocalCommit(storage, { drafts: { active: 'original' } })
+  let reads = 0
   let complete
   const asyncStorage = {
-    read: async (slot) => storage.read(slot),
+    read: async (slot) => {
+      reads++
+      return storage.read(slot)
+    },
     write: (slot, value) =>
       new Promise((resolve) => {
         complete = () => {
@@ -80,24 +84,35 @@ test('async commits wait for the native write before verification and preserve t
           resolve()
         }
       }),
+    size: async (slot) => (storage.slots[slot] === null ? null : Buffer.byteLength(storage.slots[slot])),
   }
-  const pending = writeLocalCommitAsync(asyncStorage, { drafts: { active: 'new' } })
+  const save = localCommitWriter(asyncStorage)
+  const pending = save(JSON.stringify({ drafts: { active: 'new – ünïcode' } }))
   await new Promise((resolve) => setTimeout(resolve, 0))
+  // Until the native write finishes, the last commit is still what reads find.
   assert.equal(readLocalCommit(storage).drafts.active, 'original')
   complete()
   await pending
-  assert.equal(readLocalCommit(storage).drafts.active, 'new')
-  await assert.rejects(
-    writeLocalCommitAsync(
-      {
-        ...asyncStorage,
-        write: async () => {
-          throw Error('disk full')
-        },
-      },
-      { drafts: {} },
-    ),
-    /disk full/,
-  )
-  assert.equal(readLocalCommit(storage).drafts.active, 'new')
+  assert.equal(readLocalCommit(storage).drafts.active, 'new – ünïcode')
+  const second = save(JSON.stringify({ drafts: { active: 'newer' } }))
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  complete()
+  await second
+  assert.equal(readLocalCommit(storage).drafts.active, 'newer')
+  assert.equal(reads, 2, 'both slots are read once, for the first save only')
+  // A write cut short is caught by its size, and the commit before it stays readable.
+  const cut = localCommitWriter({
+    ...asyncStorage,
+    write: async (slot, value) => storage.write(slot, value.slice(0, -3)),
+  })
+  await assert.rejects(cut(JSON.stringify({ drafts: {} })), /finish saving/)
+  assert.equal(readLocalCommit(storage).drafts.active, 'newer')
+  const failing = localCommitWriter({
+    ...asyncStorage,
+    write: async () => {
+      throw Error('disk full')
+    },
+  })
+  await assert.rejects(failing(JSON.stringify({ drafts: {} })), /disk full/)
+  assert.equal(readLocalCommit(storage).drafts.active, 'newer')
 })
