@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 
 // These tests rely on the OS file-watch service, which can drop events when many test workers run at once.
 const watched = (name: string, fn: () => unknown) => it(name, { retry: 2 }, fn)
-import { FileWatchers } from '../src/ipc/watchers'
+import { FileWatchers, generated } from '../src/ipc/watchers'
 
 const cleanup: (() => void)[] = []
 afterEach(() => {
@@ -64,4 +64,12 @@ watched('ignores releasing an unknown task and closes every watcher on shutdown'
   expect(watchers.size).toBe(1)
   watchers.close()
   expect(watchers.size).toBe(0)
+})
+
+it('does not report changes inside folders tools fill, such as an install or a build', () => {
+  expect(generated('node_modules/react/index.js')).toBe(true)
+  expect(generated('apps/web/dist/app.js')).toBe(true)
+  expect(generated('crates/core/target/debug/core')).toBe(true)
+  expect(generated('src/build/script.ts')).toBe(false)
+  expect(generated('src/index.ts')).toBe(false)
 })

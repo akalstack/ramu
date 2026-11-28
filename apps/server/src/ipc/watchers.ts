@@ -2,6 +2,26 @@ import { watch, type FSWatcher } from 'node:fs'
 import { ProjectConfigWatchers } from '../workspace/projectConfigWatchers'
 
 /**
+ * Folders tools fill on their own: an install or a build writes thousands of files there, and each change would wake
+ * every open view to re-read Git status and folders. Names that are as often source (build, out) are still watched.
+ */
+const GENERATED = new Set([
+  'node_modules',
+  '.next',
+  '.nuxt',
+  '.turbo',
+  '.cache',
+  '.parcel-cache',
+  '.gradle',
+  '__pycache__',
+  '.venv',
+  'target',
+  'dist',
+  'coverage',
+])
+export const generated = (path: string) => path.split('/').some((part) => GENERATED.has(part))
+
+/**
  * One recursive watcher per canonical checkout. Tasks lease a checkout; the watcher is shared by every task
  * leasing it and closed (with its pending notifications) when the last lease is released.
  */
@@ -31,6 +51,7 @@ export class FileWatchers {
         const path = filename.toString().split('\\').join('/')
         // Inside .git only the index and HEAD matter (staging, commits, external branch switches).
         if (path.startsWith('.git/') && !['.git/index', '.git/HEAD'].includes(path)) return
+        if (generated(path)) return
         clearTimeout(timers.get(path))
         timers.set(
           path,

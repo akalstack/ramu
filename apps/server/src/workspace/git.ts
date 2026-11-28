@@ -78,6 +78,8 @@ function gitOnce(cwd: string, args: string[], opts: GitOptions): Promise<string>
         ...opts.env,
         GIT_TERMINAL_PROMPT: '0',
         GIT_EDITOR: 'true',
+        // A read such as status leaves the index alone, so it does not set off the checkout's watcher and another read.
+        GIT_OPTIONAL_LOCKS: '0',
         LC_ALL: 'C',
       },
     })
