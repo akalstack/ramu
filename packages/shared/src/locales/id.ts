@@ -36,7 +36,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'The agent stopped with an error': 'Agent berhenti karena kesalahan',
   'Open providers': 'Buka provider',
   Favorites: 'Favorit',
-  Brief: 'Brief',
   'Float on desktop': 'Mengambang di desktop',
   'Browser, Computer and test device trays can float as a small live view in a corner or a window above other apps. Stop stays in reach.':
     'Panel Browser, Computer, dan perangkat uji bisa mengambang sebagai tampilan langsung kecil di sudut atau jendela di atas aplikasi lain. Tombol Hentikan selalu terjangkau.',

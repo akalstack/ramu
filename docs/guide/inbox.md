@@ -28,11 +28,11 @@ On the phone, the project list has **New project**, shown as **Start something n
 
 ## Inbox
 
-**Inbox** (⌘⇧I) shows what needs you across every connected host. Its tabs are **Brief**, **Running**, **Learned** and **Done**, on desktop and phone. The badge counts the threads the Brief lists, each once.
+**Inbox** (⌘⇧I) shows what needs you across every connected host. Its tabs are **Needs you**, **Running**, **Learned** and **Done**, on desktop and phone. The badge counts the threads **Needs you** lists, each once.
 
-### Brief
+### Needs you
 
-The Brief lists what needs you, most urgent first, without a model call:
+**Needs you** lists what needs you, most urgent first, without a model call:
 
 1. Approvals and questions
 2. Failed threads you haven't opened
@@ -47,7 +47,7 @@ On an iPhone, one **Live Activity** follows the work on the host you follow. In 
 
 It starts when a thread starts working or needs you while Ramu is open, or when you next open Ramu during that work. Only the app starts it, never the host, so it always has what it needs to keep updating and to leave when the work is over; there is only ever one. It changes with every thread of that stretch of work and stays while any of them works or waits for you. When none has for a few seconds (a moment between turns, or while a message you steered in is taken up, does not count), it shows the finished threads as done, or as failed, and leaves the Lock Screen about four minutes later, or at once when you open a thread it reported finished. Opening Ramu ends one left over from work that is already over. While Ramu is closed it keeps up through Ramu Link when the host is signed in to your Ramu account; those updates carry counts only, so thread names show only when Ramu updated it itself. Without them it keeps the last state it knew, and after ten minutes without an update turns grey and says **Open Ramu to update**. Swiping it away hides it until the next work. **Settings → Notifications → Live Activities** in Ramu turns it off, and **Settings → Apps → Ramu → Live Activities** on the iPhone offers **More Frequent Updates**.
 
-Deployed apps reach you as notifications, not Brief rows. A live address that stops answering opens a **Down:** thread in the project and notifies your phone ([Live address and uptime](deploy.md#live-address-and-uptime)).
+Deployed apps reach you as notifications, not **Needs you** rows. A live address that stops answering opens a **Down:** thread in the project and notifies your phone ([Live address and uptime](deploy.md#live-address-and-uptime)).
 
 ### Running and Resources
 

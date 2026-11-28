@@ -1,4 +1,3 @@
-import { threadStatus } from '@ramu/shared/chat/threadStatus'
 import { collapseScheduleRuns } from '@ramu/shared/chat/scheduleRuns'
 import { NO_PROJECT, type Project, type Task } from '@ramu/shared/types'
 import { t } from '../../i18n'
@@ -36,14 +35,6 @@ export const sharedSectionKeys = (collapsed: readonly string[], key: string) =>
 /** One list across hosts, each thread still carrying the source it came from. */
 export function mergedThreads<Source>(sources: Source[], threads: (source: Source) => Task[]) {
   return sources.flatMap((source) => threads(source).map((task) => ({ task, source })))
-}
-
-const NEEDS_YOU = new Set(['approval', 'input', 'blocked', 'turn-limit'])
-
-/** Work that cannot continue until the person acts. A failure is excluded: it can sit for weeks without blocking anything. */
-export function threadNeedsYou(task: Task) {
-  const status = threadStatus(task, false, task.goalState)
-  return !!status && NEEDS_YOU.has(status.kind)
 }
 
 /** Use the same bounded project preview for local and remote hosts. Keep the active thread visible. */

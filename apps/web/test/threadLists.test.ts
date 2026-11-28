@@ -115,14 +115,6 @@ it('folds quiet schedule runs into the newest and keeps runs that still have som
   expect(expanded.earlierRuns).toEqual({})
 })
 
-it('counts only threads blocked on the person as needing them', async () => {
-  const { threadNeedsYou } = await import('../src/sidebar/projects/threadLists')
-  expect(threadNeedsYou(task('input', { status: 'needs-input' }))).toBe(true)
-  expect(threadNeedsYou(task('failed', { status: 'failed' }))).toBe(false)
-  expect(threadNeedsYou(task('running', { status: 'running' }))).toBe(false)
-  expect(threadNeedsYou(task('idle'))).toBe(false)
-})
-
 it('lists only archived threads for the Archived view, most recently active first', () => {
   const tasks = [
     task('old', { status: 'archived', lastActiveAt: 1 }),

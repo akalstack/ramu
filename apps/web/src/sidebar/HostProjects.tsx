@@ -4,7 +4,6 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useHeld } from '../lib/steadyActivity'
 import {
   CheckCheck,
-  CircleAlert,
   MessageCircle,
   Pin,
   ChevronDown,
@@ -43,7 +42,7 @@ import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { SectionHead } from './projects/SectionHead'
 import { Collapse } from './projects/Collapse'
 import { ICON_BUTTON_CLASS, ROW_ACTIONS_CLASS, pinnedFirst, STICKY_PROJECT_CLASS } from './projects/constants'
-import { mergedThreads, sidebarThreads, threadNeedsYou, threadProjectName } from './projects/threadLists'
+import { mergedThreads, sidebarThreads, threadProjectName } from './projects/threadLists'
 import { useSharedSidebarSection, useSidebarExpansion } from './projects/sidebarExpansion'
 import { EMBEDDED_THREAD_LIMIT, ThreadPreviewList, useThreadPreview } from './projects/ThreadPreviewList'
 import { hostRows } from './hostRows'
@@ -99,7 +98,6 @@ export function HostProjects() {
           : `flex flex-col gap-2 pb-4 pt-1 ${grouped ? 'px-2 [&>section+section]:border-t [&>section+section]:border-border [&>section+section]:pt-2' : ''}`
       }
     >
-      {grouped && <NeedsYou computers={state.computers} />}
       {groups.length > 0 && (
         <ProjectsAcrossHosts groups={groups} sources={sources} computers={state.computers} activeHost={activeHost} />
       )}
@@ -610,20 +608,6 @@ function MergedSection({
         <ThreadList rows={rows.map(mergedListRow)} footer={paged && <OlderDoneRow hosts={stores} />} />
       </Collapse>
     </section>
-  )
-}
-
-/** What is blocked on the person leads the sidebar, so they need not scan every host for it. */
-function NeedsYou({ computers }: { computers: Computer[] }) {
-  return (
-    <MergedSection
-      computers={computers}
-      id="needs-you"
-      title={t('Needs you')}
-      icon={CircleAlert}
-      threads={(source) => source.active.filter(threadNeedsYou)}
-      order={(a, b) => b.lastActiveAt - a.lastActiveAt}
-    />
   )
 }
 

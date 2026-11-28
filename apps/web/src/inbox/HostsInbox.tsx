@@ -110,7 +110,7 @@ export function HostsInbox() {
     completed: model.completed.length,
   }
   const labels: Record<InboxTab, string> = {
-    brief: t('Brief'),
+    brief: t('Needs you'),
     running: t('Running'),
     learned: t('Learned'),
     completed: t('Completed'),

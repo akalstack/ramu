@@ -93,7 +93,7 @@ function CurrentHostInbox() {
   const summaries = (snapshot?.summaries ?? []).slice(0, LEARNED_MAX)
   const unread = summaries.filter((summary) => summary.status === 'unread').length
   const tabs: { id: InboxTab; label: string; count: number }[] = [
-    { id: 'brief', label: t('Brief'), count: model.needsYou },
+    { id: 'brief', label: t('Needs you'), count: model.needsYou },
     { id: 'running', label: t('Running'), count: running.length },
     { id: 'learned', label: t('Learned'), count: unread + model.learningReviews.length },
     { id: 'completed', label: t('Done'), count: 0 },
