@@ -15,8 +15,10 @@ import {
   RotateCcw,
   Sparkles,
   SquareTerminal,
+  Target,
 } from 'lucide-react-native'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
+import { shortHostName } from '@ramu/shared/hostLabel'
 import { TEXT_SCALE, font, space, useTheme } from '../theme'
 import { providerNames, type Chat } from '../runtime/types'
 import type { AgentProvider } from '@ramu/shared/types'
@@ -69,6 +71,7 @@ export const ChatRow = memo(function ChatRow({
   selectable,
   earlierRuns,
   inProject,
+  queued,
 }: {
   chat: Chat
   project?: string
@@ -79,6 +82,8 @@ export const ChatRow = memo(function ChatRow({
   selectable?: boolean
   /** Listed under its project's header, which names the checkout's branch once for every thread working in it. */
   inProject?: boolean
+  /** Messages waiting to reach the host; `attention` when one was refused or may not have arrived. */
+  queued?: { count: number; attention: boolean }
 }) {
   const say = useSay()
   const { c, textSize } = useTheme()
@@ -120,38 +125,45 @@ export const ChatRow = memo(function ChatRow({
   const blocker = status && WAITING.has(status.kind) ? inboxBlocker(chat) : null
   // What the thread is doing, first on its detail line: the agent's step while it works, what it needs from you, or how
   // its last run ended. A thread that finished and was seen has nothing to report; unread shows in its trailing mark.
+  // Working, a goal running or being checked is a mark at the row's end instead: the line keeps the latest reply.
   const state: { text: string; tone: 'accent' | 'warn' | 'bad' | 'muted' } | null = chat.pending
     ? { text: say('Waiting to send'), tone: 'muted' }
-    : !status || status.kind === 'finished'
+    : !status || status.kind === 'finished' || working
       ? null
-      : working
-        ? { text: chat.activityLabel ? say(chat.activityLabel) : strings[shortKey!], tone: 'accent' }
-        : WAITING.has(status.kind)
-          ? {
-              text:
-                chat.inputSummary?.requests[0]?.title ||
-                (blocker ? inboxBlockerText(blocker, store.language === 'id' ? 'id' : 'en') : strings[shortKey!]),
-              tone: 'warn',
-            }
-          : status.kind === 'failed'
-            ? { text: strings[shortKey!], tone: 'bad' }
-            : status.kind === 'limit' && chat.waitingUntil
-              ? {
-                  text: `${strings[shortKey!]} · ${say('retries in {0}', { 0: until(chat.waitingUntil) })}`,
-                  tone: 'warn',
-                }
-              : { text: strings[shortKey!], tone: status.kind === 'limit' ? 'warn' : 'muted' }
+      : WAITING.has(status.kind)
+        ? {
+            text:
+              chat.inputSummary?.requests[0]?.title ||
+              (blocker ? inboxBlockerText(blocker, store.language === 'id' ? 'id' : 'en') : strings[shortKey!]),
+            tone: 'warn',
+          }
+        : status.kind === 'failed'
+          ? { text: strings[shortKey!], tone: 'bad' }
+          : status.kind === 'limit' && chat.waitingUntil
+            ? {
+                text: `${strings[shortKey!]} · ${say('retries in {0}', { 0: until(chat.waitingUntil) })}`,
+                tone: 'warn',
+              }
+            : { text: strings[shortKey!], tone: status.kind === 'limit' ? 'warn' : 'muted' }
   // Then where the work lands: its branch (a worktree's own, or the one its checkout has out), the project in lists
   // that mix projects, helpers still working, and an unreachable host.
   const branch =
     inProject && chat.mode !== 'worktree' ? '' : chat.branch || (chat.mode === 'worktree' ? say('Worktree') : '')
   const pr = chat.pullRequest ?? null
   const prLabel = pr ? say('Pull request #{0}: {1}', { 0: pr.number, 1: pullRequestStageDetail(pr, say) }) : null
-  // Without a state to report, the reply says what the thread came to, which is what a person scans the list for.
-  const reply = state ? '' : (chat.lastReply ?? '')
-  // Where the work lands only when there is nothing more telling to say: the line keeps to one, so rows keep to two.
-  const place = state || reply ? '' : branch || project
-  const detail = Boolean(state || reply || place || pr || helpers || waitedCommands || !online)
+  // Without a state to report, the reply says what the thread came to, which is what a person scans the list for; a
+  // thread at work with nothing said yet shows its step.
+  const reply = state ? '' : chat.lastReply || (working && chat.activityLabel ? say(chat.activityLabel) : '')
+  // Outside a project group, a third line says where the work lands: host (when there are several), project, branch.
+  const hostName =
+    store.computers.length > 1 ? store.computers.find((pc) => pc.id === chat.computerId)?.name : undefined
+  const projectName = store.projects.find((p) => p.computerId === chat.computerId && p.id === chat.projectId)?.name
+  const where = inProject
+    ? ''
+    : [hostName ? shortHostName(hostName) : '', projectName ?? '', chat.branch ?? ''].filter(Boolean).join(' · ')
+  // In a project group, the branch of a worktree when there is nothing more telling to say.
+  const place = !inProject || state || reply ? '' : branch
+  const detail = Boolean(state || reply || place || pr || helpers || waitedCommands || !online || working || queued)
   // Every agent that has worked here, as T3's rows show them: earlier ones (a handoff) small and grey
   // before the one leading now.
   const agents = providerStack(chat.providers?.length ? chat.providers : chat.provider ? [chat.provider] : [])
@@ -231,7 +243,7 @@ export const ChatRow = memo(function ChatRow({
               </View>
             ) : chat.pending ? (
               <Clock size={13} color={c.muted} />
-            ) : status ? (
+            ) : status && !working ? (
               <StateMark status={status} retrying={!!chat.waitingUntil} label={strings[fullKey!]} />
             ) : null}
           </View>
@@ -258,7 +270,7 @@ export const ChatRow = memo(function ChatRow({
                 <Sparkles size={12} color={c.muted} accessibilityLabel={say('Naming thread')} />
               ) : null}
               {chat.pinnedAt !== null ? <Pin size={11} color={c.muted} /> : null}
-              {detail ? null : <AgentStack agents={agents} />}
+              {detail ? null : <AgentStack agents={agents} ring={open ? c.accentSoft : c.window} />}
               {/* A thread at work says how long its turn has run; every other row says when it last moved. */}
               {chat.pending ? null : working ? (
                 chat.turnStartedAt ? (
@@ -327,13 +339,34 @@ export const ChatRow = memo(function ChatRow({
                     {String(waitedCommands)}
                   </Fact>
                 ) : null}
+                {queued ? (
+                  <Fact
+                    tone={queued.attention ? 'warn' : 'muted'}
+                    icon={<Clock size={11} color={queued.attention ? c.warn : c.muted} />}
+                    label={say(queued.count === 1 ? '1 message waiting to send' : '{0} messages waiting to send', {
+                      0: queued.count,
+                    })}
+                  >
+                    {String(queued.count)}
+                  </Fact>
+                ) : null}
                 {!online ? (
                   <Fact icon={<CloudOff size={11} color={c.muted} />} label={strings.offline}>
                     {strings.offline}
                   </Fact>
                 ) : null}
-                <AgentStack agents={agents} />
+                {/* The thread at work, at the end of the row where its agents are, overlapping them as on the desktop. */}
+                <AgentStack
+                  agents={agents}
+                  ring={open ? c.accentSoft : c.window}
+                  working={working ? { goal: status?.kind !== 'working', label: strings[fullKey!] } : undefined}
+                />
               </View>
+            ) : null}
+            {where ? (
+              <Fact icon={<Folder size={11} color={c.muted} />} grow>
+                {where}
+              </Fact>
             ) : null}
           </View>
         </Row>
@@ -422,22 +455,61 @@ function StateMark({
   )
 }
 
-/** The thread's agents, the leading one last and in its colours, earlier ones smaller and grey. */
-function AgentStack({ agents }: { agents: AgentProvider[] }) {
-  if (!agents.length) return null
+/**
+ * The thread's agents as the desktop stacks them, oldest first and overlapping, the leading one last, whole and in its
+ * colours. A ring in the row's colour separates each from the one it covers. A thread at work ends the stack with its
+ * mark: a breathing dot, or the goal's target while a goal runs or is checked.
+ */
+function AgentStack({
+  agents,
+  ring,
+  working,
+}: {
+  agents: AgentProvider[]
+  ring: string
+  working?: { goal: boolean; label: string }
+}) {
+  const { c } = useTheme()
+  if (!agents.length && !working) return null
+  const covered = (child: ReactNode, key: string, first: boolean) => (
+    <View
+      key={key}
+      style={{
+        marginLeft: first ? 0 : -4,
+        padding: 1.5,
+        borderRadius: 9,
+        backgroundColor: ring,
+      }}
+    >
+      {child}
+    </View>
+  )
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
       {agents.map((provider, index) =>
-        index < agents.length - 1 ? (
-          <View key={provider} style={{ opacity: 0.45 }}>
-            <ProviderIcon provider={provider} size={10} muted />
-          </View>
-        ) : (
-          <View key={provider} style={{ opacity: 0.75 }}>
-            <ProviderIcon provider={provider} size={12} />
-          </View>
+        covered(
+          <View style={{ opacity: index < agents.length - 1 ? 0.4 : 0.75 }}>
+            <ProviderIcon provider={provider} size={12} muted={index < agents.length - 1} />
+          </View>,
+          provider,
+          index === 0,
         ),
       )}
+      {working
+        ? covered(
+            <View
+              accessible
+              accessibilityLabel={working.label}
+              style={{ width: 12, height: 12, alignItems: 'center', justifyContent: 'center' }}
+            >
+              <Breathe active>
+                {working.goal ? <Target size={12} color={c.accent} strokeWidth={2.2} /> : <Dot color={c.accent} />}
+              </Breathe>
+            </View>,
+            'working',
+            !agents.length,
+          )
+        : null}
     </View>
   )
 }

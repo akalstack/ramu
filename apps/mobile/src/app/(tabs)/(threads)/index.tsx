@@ -37,7 +37,6 @@ import {
   Ellipsis,
   WifiOff,
   Unlink,
-  Clock,
   X,
   Archive,
   Check,
@@ -45,7 +44,7 @@ import {
   Trash2,
 } from 'lucide-react-native'
 import { font, radius, space, useTheme } from '../../../theme'
-import { useStore, type OutboxItem } from '../../../runtime/store'
+import { useStore } from '../../../runtime/store'
 import { STANDALONE, type Chat, type MobileProject } from '../../../runtime/types'
 import { useT } from '../../../i18n'
 import {
@@ -63,7 +62,6 @@ import { ChatRow } from '../../../components/ChatRow'
 import { ProjectActionsSheet } from '../../../components/ChatActions'
 import { Disclosure, animateLayout } from '../../../components/Motion'
 import { Chip, IconButton, ROW_INSET, Row, SectionLabel, Sheet, T, tap } from '../../../components/ui'
-import { confirmCancel } from '../../../components/Outbox'
 import { TopFade } from '../../../components/Glass'
 import { useTabActions } from '../../../components/Overlays'
 import { HostChip } from '../../../components/HostChip'
@@ -77,7 +75,6 @@ type Position = { first?: boolean; last?: boolean; gap?: number }
 type HomeRow = { key: string } & Position &
   (
     | { kind: 'label'; text: string; right?: string }
-    | { kind: 'outbox'; o: OutboxItem }
     | { kind: 'chat'; chat: Chat; project?: string; divider?: boolean; earlierRuns?: number; inProject?: boolean }
     | { kind: 'project'; group: ThreadGroup<Chat, MobileProject>; closed: boolean }
     | { kind: 'done'; count: number; closed: boolean }
@@ -104,7 +101,7 @@ export default function Threads() {
   const router = useRouter()
   const edge = useScrolledUnderBar(40)
   const store = useStore()
-  const { chats, projects, selected, computers, outbox: allOutbox, cancelOutbox } = store
+  const { chats, projects, selected, computers, outbox: allOutbox } = store
   // With several hosts the list merges all of them by default; picking one host shows just that host.
   const multi = computers.length > 1
   const [allHosts, setAllHosts] = useState(true)
@@ -119,6 +116,17 @@ export default function Threads() {
         o.state === 'refused' ||
         computers.find((x) => x.id === o.computerId)?.status !== 'online'),
   )
+  // Messages waiting to reach a host are counted on their thread's row, which opens the thread where each can be edited
+  // or cancelled; a thread not created yet is its own row, saying it waits to send.
+  const queued = new Map<string, { count: number; attention: boolean }>()
+  for (const item of outbox) {
+    if (item.kind === 'chat') continue
+    const known = queued.get(item.chatId) ?? { count: 0, attention: false }
+    queued.set(item.chatId, {
+      count: known.count + 1,
+      attention: known.attention || item.state === 'uncertain' || item.state === 'refused',
+    })
+  }
   const [historyLimit, setHistoryLimit] = useState(20)
   const pc = computers.find((x) => x.id === selected)
   const actions = useTabActions()
@@ -261,13 +269,6 @@ export default function Threads() {
           gap: i === 0 ? gap : 0,
         } as HomeRow),
       )
-    if (outbox.length && !filtering) {
-      out.push({ key: 'label:outbox', kind: 'label', text: `${t.outbox} ${outbox.length}`, right: 'Sends when online' })
-      group(
-        'outbox',
-        outbox.map((o) => ({ key: o.id, kind: 'outbox', o }) as HomeRow),
-      )
-    }
     if (pinned.length) {
       out.push({ key: 'label:pinned', kind: 'label', text: 'Pinned' })
       group(
@@ -398,7 +399,6 @@ export default function Threads() {
     return out
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [mount only] by design; the values it reads beyond these are current as of that run
   }, [
-    outbox,
     pinned,
     unpinned,
     done,
@@ -453,49 +453,14 @@ export default function Threads() {
         </SectionLabel>
       )
     const body =
-      row.kind === 'outbox' ? (
-        (() => {
-          const chat = chats.find((x) => x.id === row.o.chatId)
-          return (
-            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <Row
-                onPress={() => router.push({ pathname: '/chat/[id]', params: { id: row.o.chatId } })}
-                style={{ paddingVertical: 10, flex: 1 }}
-              >
-                <Clock size={16} color={c.muted} />
-                <View style={{ flex: 1, gap: 2 }}>
-                  <T size={font.body} weight="500" numberOfLines={1}>
-                    {row.o.kind === 'chat'
-                      ? translate(store.language, 'New thread · {0}', {
-                          0: nameOf(chat?.projectId ?? '') ?? translate(store.language, 'Standalone'),
-                        })
-                      : chat?.title}
-                  </T>
-                  <T size={font.control} tone="muted" numberOfLines={1}>
-                    {row.o.text}
-                  </T>
-                </View>
-              </Row>
-              {/* Beside the row, not inside it: a pressable row hides its children from VoiceOver. */}
-              <View style={{ paddingRight: space.s }}>
-                <IconButton
-                  icon={X}
-                  label={t.cancel}
-                  size={32}
-                  tone="muted"
-                  onPress={() => confirmCancel(row.o, undefined, cancelOutbox, say)}
-                />
-              </View>
-            </View>
-          )
-        })()
-      ) : row.kind === 'chat' ? (
+      row.kind === 'chat' ? (
         <ChatRow
           chat={row.chat}
           project={row.project}
           divider={row.divider}
           earlierRuns={row.earlierRuns}
           inProject={row.inProject}
+          queued={queued.get(row.chat.id)}
           selectable
         />
       ) : row.kind === 'done' ? (

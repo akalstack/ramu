@@ -5271,6 +5271,7 @@ for (const os of ['ios', 'android']) {
         useStore: () => ({
           isOnline: () => host === 'online',
           computers: [{ id: 'a', status: host }],
+          projects: [{ id: 'p', computerId: 'a', name: 'ramu' }],
           inbox: { a: [{ kind: 'done', sessionId: 's' }] },
         }),
       },
@@ -5329,6 +5330,21 @@ for (const os of ['ios', 'android']) {
     const labels = nodes(tree).map((node) => node.props?.label)
     assert.ok(labels.includes('1 command running'), JSON.stringify(labels))
     assert.ok(nodes(tree).some((node) => node.props?.label === '2 agents at work' && node.props.children === '2'))
+    // At work, the line keeps the latest reply and the work is a mark at the row's end, with the agents.
+    tree = ChatRow({
+      chat: { ...chat, inputSummary: undefined, status: 'running', lastReply: reply, providers: ['codex'] },
+    })
+    assert.ok(nodes(tree).some((node) => node.type === 'T' && node.props.children === reply))
+    assert.ok(nodes(tree).some((node) => node.props?.working && node.props.agents?.[0] === 'codex'))
+    // Outside a project group a third line names the project and branch; inside one it does not.
+    const placed = { ...chat, inputSummary: undefined, projectId: 'p', branch: 'main' }
+    tree = ChatRow({ chat: placed })
+    assert.ok(nodes(tree).some((node) => node.props?.children === 'ramu · main'))
+    tree = ChatRow({ chat: placed, inProject: true })
+    assert.ok(!nodes(tree).some((node) => node.props?.children === 'ramu · main'))
+    // Messages waiting to reach the host are counted on the row, marked when one may not have arrived.
+    tree = ChatRow({ chat: placed, queued: { count: 2, attention: true } })
+    assert.ok(nodes(tree).some((node) => node.props?.tone === 'warn' && node.props.children === '2'))
   })
 }
 

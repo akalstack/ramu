@@ -8076,7 +8076,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Aplikasi tertutup saat pengiriman. Cek host sebelum mencoba lagi.',
   'The host did not answer in time. Check that it is running.':
     'Host tidak menjawab tepat waktu. Pastikan host sedang berjalan.',
-  'Sends when online': 'Terkirim saat online',
+  '1 message waiting to send': '1 pesan menunggu dikirim',
+  '{0} messages waiting to send': '{0} pesan menunggu dikirim',
   'New thread · {0}': 'Thread baru · {0}',
   Restored: 'Dipulihkan',
   'Work directly in the folders on disk.': 'Bekerja langsung di folder pada disk.',
