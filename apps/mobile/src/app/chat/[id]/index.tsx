@@ -1,5 +1,5 @@
 import { projectIdentity, useHostIdentities } from '../../../runtime/identities'
-import { arrivedRow } from '../../../runtime/sentRow'
+import { arrivedRow, handOver } from '../../../runtime/sentRow'
 import { deliveryVisible, visibleText } from '../../../runtime/transcript'
 import { goBackOrHome, type ThreadArrival } from '../../../runtime/navigation'
 import { rankHosts } from '@ramu/shared/continuation'
@@ -210,7 +210,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
   const scroll = useRef<LegendListRef>(null)
   // The host's row for a message sent from here keeps the key its sending row had (see listRows).
   const aliases = useRef(new Map<string, string>())
-  const handedOver = useRef<OutboxItem[]>([])
+  const handedOver = useRef<{ id: string; text: string }[]>([])
   const steeringShown = useRef<QueuedMessage[]>([])
   // The keys the list showed last render, so a row that replaces others can keep one of their keys.
   const shownKeys = useRef<string[]>([])
@@ -920,13 +920,18 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
   // knows, instead of a bubble removed from the footer and a new row it must measure, which moved the chat up and down.
   const steering = (chat.queue ?? []).filter((message) => message.mode === 'steer')
   const steers = steering.map((message) => ({ id: message.id, text: visibleText(message.text) }))
-  const taken = (id: string) => aliases.current.has(id)
-  for (const sent of handedOver.current)
-    if (!pending.some((item) => item.id === sent.id)) {
-      const arrived = arrivedRow(visibleText(sent.text), steers, pageRows, taken)
-      if (arrived) aliases.current.set(arrived, `pending:${sent.id}`)
-    }
-  handedOver.current = pending
+  // A row already on screen keeps its key: renaming it would lose its measured height and move the text.
+  const drawn = new Set(shownKeys.current)
+  const taken = (id: string) => aliases.current.has(id) || drawn.has(id)
+  const handover = handOver(
+    handedOver.current.filter((sent) => !pending.some((item) => item.id === sent.id)),
+    steers,
+    (chat.queue ?? []).map((message) => visibleText(message.text)),
+    pageRows,
+    taken,
+  )
+  for (const [row, sent] of handover.arrived) aliases.current.set(row, `pending:${sent}`)
+  handedOver.current = [...handover.waiting, ...pending.map((item) => ({ id: item.id, text: visibleText(item.text) }))]
   // A finished turn folds its steps into one "Worked for" row in their place. That row takes the key of the first step
   // it replaces, so the list knows its size at once (both are one collapsed line) instead of laying out an unmeasured
   // row at an estimate and moving the end when it is measured.
