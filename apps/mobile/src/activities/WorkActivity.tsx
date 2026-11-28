@@ -4,6 +4,7 @@ import {
   foregroundStyle,
   frame,
   lineLimit,
+  minimumScaleFactor,
   multilineTextAlignment,
   padding,
   resizable,
@@ -210,30 +211,37 @@ function WorkActivity(props: MobileLiveActivityContent, environment: LiveActivit
         <Text modifiers={[font({ size: 13, weight: 'semibold' }), lineLimit(1)]}>{headline}</Text>
       </HStack>
     ),
-    compactLeading: mark(15),
-    compactTrailing:
-      tone === 'attention' && !stale ? (
-        <HStack spacing={2}>
-          <Image systemName={symbol} color={islandAccent} modifiers={[font({ size: 12 })]} />
-          <Text modifiers={[font({ size: 14, weight: 'semibold' }), foregroundStyle(islandAccent)]}>
-            {Math.min(99, props.waiting)}
-          </Text>
-        </HStack>
-      ) : tone === 'working' && !stale && props.running > 0 ? (
-        // How long the work has gone on, counted by iOS itself; how many threads run is in the expanded view.
-        <Text
-          date={new Date(props.startedAt)}
-          dateStyle="timer"
-          modifiers={[
-            font({ size: 14, weight: 'semibold', design: 'monospaced' }),
-            foregroundStyle(islandAccent),
-            multilineTextAlignment('trailing'),
-            frame({ width: 58, alignment: 'trailing' }),
-          ]}
-        />
-      ) : (
-        <Image systemName={symbol} color={islandAccent} modifiers={[font({ size: 14 })]} />
-      ),
+    // A little room on the outer sides, off the island's rounded ends.
+    compactLeading: <HStack modifiers={[padding({ leading: 4 })]}>{mark(15)}</HStack>,
+    compactTrailing: (
+      <HStack modifiers={[padding({ trailing: 4 })]}>
+        {tone === 'attention' && !stale ? (
+          <HStack spacing={2}>
+            <Image systemName={symbol} color={islandAccent} modifiers={[font({ size: 12 })]} />
+            <Text modifiers={[font({ size: 14, weight: 'semibold' }), foregroundStyle(islandAccent)]}>
+              {Math.min(99, props.waiting)}
+            </Text>
+          </HStack>
+        ) : tone === 'working' && !stale && props.running > 0 ? (
+          // How long the work has gone on, counted by iOS itself; how many threads run is in the expanded view. As wide
+          // as "59:59", so the island stays narrow; past an hour the time shrinks to fit instead of wrapping.
+          <Text
+            date={new Date(props.startedAt)}
+            dateStyle="timer"
+            modifiers={[
+              font({ size: 14, weight: 'semibold', design: 'monospaced' }),
+              foregroundStyle(islandAccent),
+              multilineTextAlignment('trailing'),
+              lineLimit(1),
+              minimumScaleFactor(0.65),
+              frame({ width: 44, alignment: 'trailing' }),
+            ]}
+          />
+        ) : (
+          <Image systemName={symbol} color={islandAccent} modifiers={[font({ size: 14 })]} />
+        )}
+      </HStack>
+    ),
     minimal:
       tone === 'working' && !stale && props.running > 0 ? (
         <Text modifiers={[font({ size: 14, weight: 'semibold', design: 'monospaced' }), foregroundStyle(islandAccent)]}>

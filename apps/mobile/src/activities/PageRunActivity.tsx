@@ -1,5 +1,13 @@
 import { HStack, Image, Spacer, Text, VStack } from '@expo/ui/swift-ui'
-import { font, foregroundStyle, padding } from '@expo/ui/swift-ui/modifiers'
+import {
+  font,
+  foregroundStyle,
+  frame,
+  lineLimit,
+  minimumScaleFactor,
+  multilineTextAlignment,
+  padding,
+} from '@expo/ui/swift-ui/modifiers'
 import { createLiveActivity, type LiveActivityEnvironment } from 'expo-widgets'
 
 /** A page run on the Lock Screen and in the Dynamic Island while it works: the page, its latest step and the time. */
@@ -50,17 +58,32 @@ function PageRunLayout(props: PageRunActivityProps, environment: LiveActivityEnv
         <Text modifiers={[font({ size: 13 }), secondary]}>{status}</Text>
       </VStack>
     ),
-    compactLeading: <Image systemName={symbol} color={accent} modifiers={[font({ size: 14 })]} />,
-    compactTrailing:
-      props.phase === 'running' ? (
-        <Text
-          date={new Date(props.startedAt)}
-          dateStyle="timer"
-          modifiers={[font({ size: 13, design: 'monospaced' })]}
-        />
-      ) : (
+    // A little room on the outer sides, off the island's rounded ends.
+    compactLeading: (
+      <HStack modifiers={[padding({ leading: 4 })]}>
         <Image systemName={symbol} color={accent} modifiers={[font({ size: 14 })]} />
-      ),
+      </HStack>
+    ),
+    compactTrailing: (
+      <HStack modifiers={[padding({ trailing: 4 })]}>
+        {props.phase === 'running' ? (
+          // A running timer takes all the width it is offered: as wide as "59:59", and smaller past an hour.
+          <Text
+            date={new Date(props.startedAt)}
+            dateStyle="timer"
+            modifiers={[
+              font({ size: 13, design: 'monospaced' }),
+              multilineTextAlignment('trailing'),
+              lineLimit(1),
+              minimumScaleFactor(0.65),
+              frame({ width: 41, alignment: 'trailing' }),
+            ]}
+          />
+        ) : (
+          <Image systemName={symbol} color={accent} modifiers={[font({ size: 14 })]} />
+        )}
+      </HStack>
+    ),
     minimal: <Image systemName={symbol} color={accent} modifiers={[font({ size: 14 })]} />,
     expandedLeading: <Image systemName={symbol} color={accent} modifiers={[font({ size: 14 })]} />,
     expandedTrailing: <Text modifiers={[font({ size: 13 }), secondary]}>{props.page}</Text>,
