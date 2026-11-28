@@ -1076,10 +1076,12 @@ kbd {
   @apply [border:1px_solid_var(--edge)];
   @apply [box-shadow:0_18px_48px_rgba(0,_0,_0,_0.45),_0_2px_8px_rgba(0,_0,_0,_0.25),_inset_0_1px_0_rgb(var(--ink)_/_0.07)];
 }
+/* A plain dim, not a blur: a blur over the whole window is redrawn each frame while a running thread changes the app
+   beneath it, which made a scrolling dialog such as Settings, and the window around it, flicker. */
 [data-slot='dialog-overlay'] {
-  @apply [-webkit-backdrop-filter:blur(6px)];
-  @apply [backdrop-filter:blur(6px)];
-  @apply [background:rgba(0,_0,_0,_0.35)];
+  @apply [-webkit-backdrop-filter:none];
+  @apply [backdrop-filter:none];
+  @apply [background:rgba(0,_0,_0,_0.45)];
 }
 
 /* Preview controls share the app's compact toolbar and keep large images scrollable. */
