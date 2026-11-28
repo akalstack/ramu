@@ -7914,6 +7914,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Open thread to answer': 'Buka thread untuk menjawab',
   'Could not play this video': 'Video ini tidak dapat diputar',
   'Reconnect to use agent controls.': 'Hubungkan kembali untuk memakai kontrol agent.',
+  'Reconnect to use command controls.': 'Hubungkan kembali untuk memakai kontrol perintah.',
   'This agent does not support direct messages.': 'Agent ini tidak mendukung pesan langsung.',
   'Stop command': 'Hentikan perintah',
   'Stop agent': 'Hentikan agent',

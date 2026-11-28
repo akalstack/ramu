@@ -220,7 +220,7 @@ export default function AgentScreen() {
               ) : (
                 <T tone="muted" size={font.caption} style={{ paddingHorizontal: space.s, paddingBottom: space.s }}>
                   {!online
-                    ? say('Reconnect to use agent controls.')
+                    ? say(command ? 'Reconnect to use command controls.' : 'Reconnect to use agent controls.')
                     : command
                       ? say('Background commands do not take messages.')
                       : say('This agent does not support direct messages.')}

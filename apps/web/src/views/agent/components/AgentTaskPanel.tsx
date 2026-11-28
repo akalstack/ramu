@@ -425,7 +425,9 @@ export function AgentTaskPanel({
                   ? translate('This sub-agent’s previous process ended. Continue through the main thread.')
                   : task.canMessage
                     ? translate('Reconnect to message this agent.')
-                    : translate('Background commands do not take messages.')}
+                    : task.taskType === 'local_bash'
+                      ? translate('Background commands do not take messages.')
+                      : translate('This agent does not support direct messages.')}
             </p>
           )}
         </>

@@ -334,7 +334,10 @@ export function HelperBody({ task, chat, onClose }: { task: Helper; chat: Chat; 
         </View>
       ) : (
         <T tone="muted" size={font.caption}>
-          {!online ? say('Reconnect to use agent controls.') : say('This agent does not support direct messages.')}
+          {/* A background command is not an agent: it is spoken of as the command it is. */}
+          {task.taskType === 'local_bash'
+            ? say(online ? 'Background commands do not take messages.' : 'Reconnect to use command controls.')
+            : say(online ? 'This agent does not support direct messages.' : 'Reconnect to use agent controls.')}
         </T>
       )}
       {viewOnly ? <T tone="muted">{VIEW_ONLY_WRITE_NOTICE[id ? 'id' : 'en']}</T> : null}
