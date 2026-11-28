@@ -20,6 +20,12 @@ const MIGRATIONS: ((db: DatabaseSync) => void)[] = [
     db.exec(
       "DROP TABLE IF EXISTS recap_items; DELETE FROM app_state WHERE key LIKE 'recap-%' OR key = 'input-gate:recap'",
     ),
+  // Each streamed piece of a reply or its thinking finds the row it updates by message id, which read every event of
+  // the session as JSON: work that grew with the thread on every token.
+  (db) =>
+    db.exec(
+      "CREATE INDEX IF NOT EXISTS agent_events_message ON agent_events(session_id, json_extract(event, '$.messageId'))",
+    ),
 ]
 
 const SCHEMA = `
@@ -337,6 +343,7 @@ CREATE INDEX thread_links_group ON thread_links(group_id);
 CREATE INDEX remote_threads_source ON remote_threads(source_task_id);
 
 CREATE INDEX agent_events_kind ON agent_events(session_id, json_extract(event, '$.kind'), seq);
+CREATE INDEX agent_events_message ON agent_events(session_id, json_extract(event, '$.messageId'));
 
 CREATE TRIGGER session_search_insert AFTER INSERT ON agent_events BEGIN
     INSERT INTO session_search_fts(rowid, session_id, seq, text) SELECT id, session_id, seq, text FROM session_search_messages WHERE id=new.rowid AND text IS NOT NULL;

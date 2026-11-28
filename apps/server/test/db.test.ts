@@ -151,3 +151,20 @@ it('reads an artifact as an App unless it says otherwise', () => {
   expect(db.prepare("SELECT kind FROM artifacts WHERE id = 'a'").get()).toEqual({ kind: 'app' })
   db.close()
 })
+
+it('finds a streamed reply’s row by its message id through an index, not by reading every event', () => {
+  const path = profile()
+  openDb(path, []).close()
+  // A profile from before the index: the migration adds it.
+  const old = new DatabaseSync(path)
+  old.exec('DROP INDEX agent_events_message')
+  old.close()
+  const db = openDb(path)
+  const plan = db
+    .prepare(
+      "EXPLAIN QUERY PLAN SELECT seq FROM agent_events WHERE session_id = ? AND json_extract(event, '$.messageId') IN (?, ?) LIMIT 1",
+    )
+    .all('s', 'm', null) as { detail: string }[]
+  expect(plan.map((step) => step.detail).join('\n')).toMatch(/agent_events_message/)
+  db.close()
+})
