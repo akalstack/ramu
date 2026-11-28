@@ -1,4 +1,5 @@
-import type { AgentHostSummary, Computer } from '@ramu/shared/types'
+import type { AgentHostSummary, Computer, NetworkDevice } from '@ramu/shared/types'
+import { permissionsFor } from '@ramu/shared/devicePermissions'
 
 export const sameAddress = (a: string, b: string) => a.replace(/\/+$/, '') === b.replace(/\/+$/, '')
 
@@ -19,4 +20,16 @@ export const unlistedAgentHosts = (hosts: AgentHostSummary[], computers: Compute
       !computers.some((computer) =>
         [computer.url, ...(computer.routes ?? [])].some((address) => !!address && sameAddress(address, host.address)),
       ),
+  )
+
+/**
+ * Every computer whose agents could start threads here: a host added with a code, and each paired computer with full
+ * access, whether its Agents permission is allowed yet or not, so it can be allowed where it is listed.
+ */
+export const agentSenders = (devices: NetworkDevice[]) =>
+  devices.filter(
+    (device) =>
+      device.kind === 'host' ||
+      !!device.agentHost ||
+      (device.role !== 'viewer' && permissionsFor(device.os).includes('agents')),
   )

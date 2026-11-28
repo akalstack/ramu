@@ -8,9 +8,9 @@ import { invoke } from '../../ipc'
 import { errorText } from '../../lib/errors'
 import { notifyError } from '../../chat/Notifications'
 import { t } from '../../i18n'
-import { agentReachable, agentsOnEverywhere, unlistedAgentHosts } from '../agentHostLinks'
+import { agentReachable, agentSenders, agentsOnEverywhere, unlistedAgentHosts } from '../agentHostLinks'
 import { SETTINGS_CARD_LINE, SettingsCard, SettingsCardList, SettingsEmpty, SettingsSectionHead } from '../cards'
-import { AgentsOnHost, HostCeiling, type PermissionInvoke } from '../DevicePermissions'
+import { AgentsOnHost, AgentsPermissionLine, HostCeiling, type PermissionInvoke } from '../DevicePermissions'
 import { useSettingsInvoke } from '../SettingsScope'
 import { AccessSection } from './AccessSection'
 import { RemoveDevice } from './PairedDevices'
@@ -40,7 +40,7 @@ export function LinkedHosts({
     computer.url ? [{ ...computer, url: computer.url }] : [],
   )
   const unlisted = unlistedAgentHosts(hosts ?? [], computers)
-  const incoming = status?.devices.filter((device) => device.kind === 'host' || device.agentHost) ?? []
+  const incoming = status ? agentSenders(status.devices) : []
   const agents = { hosts, refresh, everywhere }
   return (
     <AccessSection
@@ -53,6 +53,12 @@ export function LinkedHosts({
         <SettingsEmpty>
           {t('No linked hosts. Add another host under Hosts you use, then let agents here start threads on it.')}
         </SettingsEmpty>
+      )}
+      {reachable.length > 0 && (
+        <SettingsSectionHead
+          title={t('Agents here on other hosts')}
+          help={t('Each host allows it for this computer on its own side; turning one on asks it.')}
+        />
       )}
       {reachable.length > 0 && (
         <div className="mb-4 flex flex-col gap-1 rounded-(--radius-m) bg-fill px-4 py-2">
@@ -131,8 +137,8 @@ export function LinkedHosts({
 }
 
 /**
- * Hosts whose agents start threads here: one added with a code (`ramu hosts add`), which Remove ends, or a paired
- * computer granted Agents, which Turn off ends by asking first again.
+ * Computers whose agents may start threads here: one added with a code (`ramu hosts add`), which Remove ends, and each
+ * paired computer, with its Agents permission set right here beside the access its threads get.
  */
 function IncomingHosts({ devices, onStatus }: { devices: NetworkDevice[]; onStatus: (status: NetworkStatus) => void }) {
   const settingsInvoke = useSettingsInvoke()
@@ -149,8 +155,10 @@ function IncomingHosts({ devices, onStatus }: { devices: NetworkDevice[]; onStat
   return (
     <>
       <SettingsSectionHead
-        title={t('Hosts whose agents start threads here')}
-        help={t('Threads they start here never get more access than you allow, whatever they ask for.')}
+        title={t('Other hosts’ agents here')}
+        help={t(
+          'Whether each computer’s agents may start threads on this one. Threads they start never get more access than you allow, whatever they ask for.',
+        )}
       />
       <SettingsCardList>
         {devices.map((device) => {
@@ -160,32 +168,29 @@ function IncomingHosts({ devices, onStatus }: { devices: NetworkDevice[]; onStat
               key={device.id}
               title={device.name}
               meta={
-                device.agentHost
-                  ? t('A paired computer allowed Agents')
-                  : t('Another host’s agents: start and follow threads only · last seen {0}', {
+                device.kind === 'host'
+                  ? t('Added with a code: start and follow threads only · last seen {0}', {
                       0: device.lastSeenAt ? timeAgo(device.lastSeenAt) : t('never'),
                     })
+                  : device.agentHost
+                    ? t('Its agents are linked here')
+                    : t('Its agents are not linked here')
               }
               actions={
-                device.agentHost ? (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => void change('network.setDevicePermission', device.id, 'agents', 'ask')}
-                  >
-                    {t('Turn off')}
-                  </Button>
-                ) : (
+                device.kind === 'host' ? (
                   <Button variant="secondary" size="sm" onClick={() => setRemoving(device)}>
                     {t('Remove')}
                   </Button>
-                )
+                ) : undefined
               }
             >
-              <div className={SETTINGS_CARD_LINE}>
-                <span className="min-w-0 flex-1 truncate text-control">{t('Most access for its threads')}</span>
-                <HostCeiling deviceId={ceiling.id} value={ceiling.maxAccess} invoke={change} />
-              </div>
+              {device.kind !== 'host' && <AgentsPermissionLine device={device} invoke={change} />}
+              {(device.kind === 'host' || device.agentHost) && (
+                <div className={SETTINGS_CARD_LINE}>
+                  <span className="min-w-0 flex-1 truncate text-control">{t('Most access for its threads')}</span>
+                  <HostCeiling deviceId={ceiling.id} value={ceiling.maxAccess} invoke={change} />
+                </div>
+              )}
             </SettingsCard>
           )
         })}

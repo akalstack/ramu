@@ -1,6 +1,12 @@
 import { expect, it } from 'vitest'
-import type { AgentHostSummary, Computer } from '@ramu/shared/types'
-import { agentReachable, agentsOnEverywhere, sameAddress, unlistedAgentHosts } from '../src/settings/agentHostLinks'
+import type { AgentHostSummary, Computer, NetworkDevice } from '@ramu/shared/types'
+import {
+  agentReachable,
+  agentSenders,
+  agentsOnEverywhere,
+  sameAddress,
+  unlistedAgentHosts,
+} from '../src/settings/agentHostLinks'
 
 it('treats addresses that differ by a trailing slash as one host', () => {
   expect(sameAddress('http://mini:7788/', 'http://mini:7788')).toBe(true)
@@ -35,4 +41,20 @@ it('reads on for all only when agents use every reachable host', () => {
   expect(agentsOnEverywhere(reachable, [mini])).toBe(false)
   expect(agentsOnEverywhere(reachable, [mini, vps])).toBe(true)
   expect(agentsOnEverywhere([], [mini])).toBe(false)
+})
+
+it('lists every computer whose agents could start threads here, allowed yet or not, but no phone or viewer', () => {
+  const device = (id: string, extra: Partial<NetworkDevice>) =>
+    ({ id, name: id, role: 'owner', ...extra }) as NetworkDevice
+  const senders = agentSenders([
+    device('code-added', { kind: 'host' }),
+    device('linked-mac', {
+      os: { form: 'computer', os: 'macOS' } as unknown as NetworkDevice['os'],
+      agentHost: { id: 'pair', maxAccess: 'edits' },
+    }),
+    device('asking-mac', { os: { form: 'computer', os: 'macOS' } as unknown as NetworkDevice['os'] }),
+    device('phone', { os: { form: 'phone', os: 'iOS' } as unknown as NetworkDevice['os'] }),
+    device('viewer-mac', { os: { form: 'computer', os: 'macOS' } as unknown as NetworkDevice['os'], role: 'viewer' }),
+  ])
+  expect(senders.map((entry) => entry.id)).toEqual(['code-added', 'linked-mac', 'asking-mac'])
 })

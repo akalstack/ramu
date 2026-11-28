@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, MoreHorizontal } from 'lucide-react'
 import type { DeviceChange, NetworkDevice, NetworkStatus } from '@ramu/shared/types'
 import { deviceChangeText } from '@ramu/shared/deviceChanges'
 import { customDefaultPermissions, deviceLimited, type DevicePermission } from '@ramu/shared/devicePermissions'
@@ -10,7 +10,7 @@ import { Button } from '@/components/desktop-button'
 import { Badge } from '@/components/ui/badge'
 import { RowButton } from '@/components/row-button'
 import { DeviceIcon } from '@/components/device-icon'
-import { Dialog as ConfirmDialog, Dropdown, timeAgo } from '../../Menu'
+import { Dialog as ConfirmDialog, Dropdown, Menu, timeAgo } from '../../Menu'
 import { errorText } from '../../lib/errors'
 import { notifyError } from '../../chat/Notifications'
 import { t } from '../../i18n'
@@ -74,7 +74,7 @@ export function RemoveDevice({
 
 /**
  * The phones and computers paired with this host, each with what it may do and when it was last seen, Remove, and
- * the limits few people set (permissions, how long it stays paired) folded under Limit this device.
+ * each one's permissions and how long it stays paired one click away.
  */
 export function PairedDevices({
   status,
@@ -252,8 +252,8 @@ function DeviceExpiry({
 }
 
 /**
- * One paired device as a single row: name, what it may do and when it was last seen. Rename and Remove open below it,
- * with its permissions and how long it stays paired one fold further, so a long list of devices stays scannable.
+ * One paired device as a single row: name, what it may do and when it was last seen, with Rename and Remove in its
+ * menu. On the host itself the row opens to the device's permissions and how long it stays paired, in one fold.
  */
 function PairedDeviceRow({
   device,
@@ -281,74 +281,77 @@ function PairedDeviceRow({
   const [open, setOpen] = useState(false)
   const seen = device.lastSeenAt ? timeAgo(device.lastSeenAt) : t('never')
   const limited = deviceLimited(device, Date.now(), defaults)
+  const summary = (
+    <>
+      <span className="flex size-8 flex-none items-center justify-center rounded-(--radius-s) bg-hover text-muted-foreground">
+        <DeviceIcon os={device.os} name={device.name} />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-left">
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate text-control font-medium text-foreground">
+            {self ? t('{0} (this computer)', { 0: device.name }) : device.name}
+          </span>
+          {/* Full access means everything a new device gets; one that was cut back says so here. */}
+          {limited && (
+            <Badge variant="outline" className="flex-none rounded-full px-1.5 text-caption text-muted-foreground">
+              {t('Limited')}
+            </Badge>
+          )}
+        </span>
+        <span className="truncate text-caption text-muted-foreground">
+          {`${deviceSummary(device)} · ${t('last seen {0}', { 0: seen })}`}
+        </span>
+      </span>
+    </>
+  )
+  const menu = (
+    <Menu
+      label={t('More for {0}', { 0: device.name })}
+      icon={<MoreHorizontal size={15} />}
+      align="end"
+      items={[
+        { key: 'rename', label: t('Rename…'), onSelect: onRename },
+        { key: 'remove', label: t('Remove…'), danger: true, onSelect: onRemove },
+      ]}
+    />
+  )
+  const label = t('{0}, {1}, last seen {2}', {
+    0: device.name,
+    1: [deviceSummary(device), limited ? t('Limited') : ''].filter(Boolean).join(', '),
+    2: seen,
+  })
+  if (!limits)
+    return (
+      <SettingsRow className="flex items-center gap-2 p-1.5">
+        <span className="flex min-w-0 flex-1 items-center gap-3 px-2.5 py-2.5" aria-label={label}>
+          {summary}
+        </span>
+        {menu}
+      </SettingsRow>
+    )
   return (
     <Collapsible open={open} onOpenChange={setOpen} render={<SettingsRow className="settings-stack gap-0 p-1.5" />}>
-      <CollapsibleTrigger
-        render={
-          <RowButton
-            size="lg"
-            className="rounded-(--radius-s) px-2.5 py-2.5"
-            aria-label={t('{0}, {1}, last seen {2}', {
-              0: device.name,
-              1: [deviceSummary(device), limited ? t('Limited') : ''].filter(Boolean).join(', '),
-              2: seen,
-            })}
+      <div className="flex items-center gap-1">
+        <CollapsibleTrigger
+          render={
+            <RowButton size="lg" className="min-w-0 flex-1 rounded-(--radius-s) px-2.5 py-2.5" aria-label={label} />
+          }
+        >
+          {summary}
+          <ChevronDown
+            size={16}
+            className={`flex-none text-muted-foreground transition-transform ${open ? 'rotate-180' : ''}`}
+            aria-hidden
           />
-        }
-      >
-        <span className="flex size-8 flex-none items-center justify-center rounded-(--radius-s) bg-hover text-muted-foreground">
-          <DeviceIcon os={device.os} name={device.name} />
+        </CollapsibleTrigger>
+        {menu}
+      </div>
+      <CollapsibleContent className="flex flex-col gap-2 px-2.5 pt-1 pb-2.5">
+        <DevicePermissionList device={device} invoke={invoke} />
+        <DeviceExpiry device={device} hostDays={hostDays} invoke={invoke} />
+        <span className="text-caption text-muted-foreground">
+          {`${device.expiresAt ? t('Expires {0}', { 0: new Date(device.expiresAt).toLocaleDateString() }) : t('Never expires')} · ${t('Paired {0}', { 0: new Date(device.createdAt).toLocaleDateString() })}`}
         </span>
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate text-control font-medium text-foreground">
-              {self ? t('{0} (this computer)', { 0: device.name }) : device.name}
-            </span>
-            {/* Full access means everything a new device gets; one that was cut back says so here. */}
-            {limited && (
-              <Badge variant="outline" className="flex-none rounded-full px-1.5 text-caption text-muted-foreground">
-                {t('Limited')}
-              </Badge>
-            )}
-          </span>
-          <span className="truncate text-caption text-muted-foreground">
-            {`${deviceSummary(device)} · ${t('last seen {0}', { 0: seen })}`}
-          </span>
-        </span>
-        <ChevronDown
-          size={16}
-          className={`flex-none text-muted-foreground transition-transform ${open ? 'rotate-180' : ''}`}
-          aria-hidden
-        />
-      </CollapsibleTrigger>
-      <CollapsibleContent className="flex flex-col gap-2 px-2.5 pt-2 pb-2.5">
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-caption text-muted-foreground">
-            {`${device.expiresAt ? t('Expires {0}', { 0: new Date(device.expiresAt).toLocaleDateString() }) : t('Never expires')} · ${t('Paired {0}', { 0: new Date(device.createdAt).toLocaleDateString() })}`}
-          </span>
-          <span className="flex flex-none items-center gap-1.5">
-            <Button variant="ghost" size="sm" onClick={onRename}>
-              {t('Rename…')}
-            </Button>
-            <Button variant="secondary" size="sm" className="bg-fill hover:bg-fill-hover" onClick={onRemove}>
-              {t('Remove')}
-            </Button>
-          </span>
-        </div>
-        {limits && (
-          <Collapsible className="border-t border-border pt-1.5">
-            <CollapsibleTrigger
-              render={<Button variant="ghost" size="sm" className="group/limit text-caption text-muted-foreground" />}
-            >
-              {t('Limit this device…')}
-              <ChevronDown size={14} className="transition-transform group-data-[panel-open]/limit:rotate-180" />
-            </CollapsibleTrigger>
-            <CollapsibleContent className="flex flex-col gap-2 pt-1">
-              <DevicePermissionList device={device} invoke={invoke} />
-              <DeviceExpiry device={device} hostDays={hostDays} invoke={invoke} />
-            </CollapsibleContent>
-          </Collapsible>
-        )}
       </CollapsibleContent>
     </Collapsible>
   )

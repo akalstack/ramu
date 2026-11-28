@@ -173,16 +173,26 @@ function PermissionLine({
   )
 }
 
-/** One paired device's permissions, each allowed, ask first or blocked. */
+/**
+ * One paired device's permissions, each allowed, ask first or blocked. Agents is set under Linked hosts, beside the
+ * pairing it makes and the access its threads get, so it is not repeated here.
+ */
 export function DevicePermissionList({ device, invoke }: { device: NetworkDevice; invoke: PermissionInvoke }) {
   if (device.role === 'viewer') return null
   return (
     <div className="flex flex-col gap-2">
-      {permissionsFor(device.os).map((permission) => (
-        <PermissionLine key={permission} device={device} permission={permission} invoke={invoke} />
-      ))}
+      {permissionsFor(device.os)
+        .filter((permission) => permission !== 'agents')
+        .map((permission) => (
+          <PermissionLine key={permission} device={device} permission={permission} invoke={invoke} />
+        ))}
     </div>
   )
+}
+
+/** Whether a paired computer's agents may start threads here: allowed, ask first or blocked. */
+export function AgentsPermissionLine({ device, invoke }: { device: NetworkDevice; invoke: PermissionInvoke }) {
+  return <PermissionLine device={device} permission="agents" invoke={invoke} />
 }
 
 /** The most access threads get from a host pairing, set on the host they run on. */
@@ -393,7 +403,12 @@ function AgentsSwitch({
   const note = declined
     ? t('Declined by the host')
     : !linked && (asked || wanted)
-      ? t('Waiting for {0} to allow it', { 0: computer.name })
+      ? t(
+          'Waiting for {0} to allow it. There, open Settings → Devices & access → Linked hosts and allow this computer.',
+          {
+            0: computer.name,
+          },
+        )
       : null
   return (
     <div className="flex min-h-8 items-center justify-between gap-3">
