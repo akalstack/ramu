@@ -2256,6 +2256,8 @@ function QuestionPrompt({ item, chatId }: { item: QuestionItem; chatId: string }
           many ? say('{0} questions for you', { 0: item.questions.length }) : first?.header || say('Question for you')
         }
         scroll={false}
+        // Always full height: a question, its choices and a typed answer get the whole screen, not half of it.
+        presentation="screen"
       >
         <SheetScrollView ref={form} style={{ flexGrow: 0 }}>
           <View style={{ paddingHorizontal: space.l, gap: space.l }}>
