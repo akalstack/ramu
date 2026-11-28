@@ -1629,6 +1629,8 @@ export class AgentThreadService {
     return this.running
   }
 
+  /** Each link's thread as it stood when last checked, so an unchanged one is not looked into again. */
+  private readonly checkedLinks = new Map<string, string>()
   /** Tells each starting thread once about every finished, failed, stopped or waiting thread it started. */
   private async report(): Promise<void> {
     const rows = this.db
@@ -1642,6 +1644,10 @@ export class AgentThreadService {
       let target: AgentSessionInfo
       try {
         target = this.latestSession(row.target_task_id) ?? this.agents.get(row.target_session_id!)
+        // Checked every few seconds; a thread that has not moved since the last check has nothing new to report.
+        const seen = `${target.id}:${target.state}:${this.revision(target.id)}`
+        if (this.checkedLinks.get(row.id) === seen) continue
+        this.checkedLinks.set(row.id, seen)
         outcome = threadOutcome(this.db, this.agents, target.id)
       } catch {
         continue

@@ -482,8 +482,13 @@ export class PullRequestIndex {
     return this.running
   }
 
-  private async poll(): Promise<void> {
-    const now = Date.now()
+  /**
+   * The repositories live threads work in, read again at most once a minute: the list only matters when an entry falls
+   * due, every few minutes, and reading it walks every thread's checkouts and checks each on disk.
+   */
+  private repoList: { at: number; repos: Map<string, string> } | null = null
+  private liveRepos(now: number): Map<string, string> {
+    if (this.repoList && now - this.repoList.at < 60_000) return this.repoList.repos
     const repos = new Map<string, string>()
     for (const task of this.workspace.listTasks()) {
       if (task.status === 'archived') continue
@@ -495,6 +500,13 @@ export class PullRequestIndex {
         // A thread whose project or worktree is gone has nothing to look up.
       }
     }
+    this.repoList = { at: now, repos }
+    return repos
+  }
+
+  private async poll(): Promise<void> {
+    const now = Date.now()
+    const repos = this.liveRepos(now)
     const due = [...repos].filter(([repoId]) => {
       const entry = this.entries.get(repoId)
       return !(entry?.pending || (entry && now - entry.at < STALE) || (entry?.retryAt && now < entry.retryAt))
