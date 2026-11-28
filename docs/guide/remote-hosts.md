@@ -168,6 +168,7 @@ The desktop app installs its own background service with **Settings → Backgrou
 **Hosts you use** in **Settings → Devices & access** shows each connected host's Ramu version and provider CLIs, with **Update Ramu** and **Update providers** when something is newer; **Update all hosts** does every host at once, this computer last. The phone's host list has the same actions. Viewer devices see none of this.
 
 - **A host with Ramu's desktop app open** downloads the release and its app installs it, then restarts and reconnects. It installs only signed builds. A build that isn't signed says so and points to the release on GitHub.
+- **A Mac host whose Ramu app is closed** (its background service keeps running) downloads the release and opens the app, which installs it as it starts, before its window, then reconnects. Threads keep running meanwhile.
 - **A host installed from npm** says which `npm install --global` command brings it the release; run it there and restart the service.
 - **A headless host running from a checkout** (as above) moves to the release tag, runs `pnpm install` and `pnpm build`, and restarts if a service manager will start it again (systemd, launchd, or `RAMU_SUPERVISED=1`); otherwise it asks you to restart the service. A checkout with local changes is left alone, and a failed build is put back on the version that ran.
 - A release that failed to install on a host is not retried from another device; retry it on the host.
