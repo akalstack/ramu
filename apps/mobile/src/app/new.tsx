@@ -186,7 +186,12 @@ export default function NewChat({ asTab = false }: { asTab?: boolean } = {}) {
     store.setDraft(choiceKey, JSON.stringify({ version: 1, ...choice }))
   }
   const catalog = useWorkspaces(selected, !!projectId && projectId !== STANDALONE)
-  const workspaces = projectId && projectId !== STANDALONE ? projectWorkspaces(selected, projectId, catalog.rows) : []
+  // The project can belong to another host for a moment, while the host or project changes (a repository on several
+  // hosts, a host switched here); it then has no workspaces on this host rather than failing the screen.
+  const workspaces =
+    projectId && projectId !== STANDALONE && projectId.startsWith(`${selected}:`)
+      ? projectWorkspaces(selected, projectId, catalog.rows)
+      : []
   const existingWorkspace = workspaces.find((workspace) => workspace.id === workspaceId)
   const [renamingWorkspace, setRenamingWorkspace] = useState<{
     host: string
