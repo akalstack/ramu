@@ -56,6 +56,9 @@ export interface ComputerDeps {
   changed(): void
 }
 
+/** How long a connected host waits before looking for a faster route again, after this many checks found none. */
+export const upgradeWait = (misses: number) => Math.min(600_000, 60_000 * 2 ** Math.max(0, misses - 1))
+
 export class ComputerRegistry {
   private scope: string | null = null
   private readonly live = new Map<string, Live>()
@@ -177,6 +180,8 @@ export class ComputerRegistry {
             const os = this.deps.thisDevice?.()
             if (os) void this.deps.invoke(current, 'device.describe', [os]).catch(() => {})
             this.routeWork('learn', id, 3_600_000, (host) => this.learnRoutes(host))
+            // A new connection, often after a network change, looks for a faster route straight away again.
+            this.upgradeMisses.delete(id)
             this.routeWork('upgrade', id, 60_000, (host) => this.upgradeRoute(host))
             this.upgradeTimer ??= setInterval(() => this.upgradeConnected(), 60_000)
             this.countSoon(id)
@@ -609,7 +614,9 @@ export class ComputerRegistry {
     const deviceId = this.deps.servers.deviceIdOf(id)
     if (!saved?.hostId || !endpoint || !deviceId || saved.ssh || saved.routeMode === 'manual') return
     if (this.live.get(id)?.status !== 'connected') return
-    for (const route of upgradeRoutes(saved.url, this.deps.servers.routesOf(id), saved.plainLan)) {
+    const routes = upgradeRoutes(saved.url, this.deps.servers.routesOf(id), saved.plainLan)
+    if (routes.length) this.upgradeMisses.set(id, (this.upgradeMisses.get(id) ?? 0) + 1)
+    for (const route of routes) {
       if (this.stopped || this.deps.servers.get(id)?.url !== saved.url) return
       const result = await this.verify(route, deviceId, endpoint.token, saved.hostId, 2500).catch(() => null)
       if (result?.state !== 'verified') continue
@@ -623,9 +630,12 @@ export class ComputerRegistry {
   }
 
   private upgradeTimer: ReturnType<typeof setInterval> | undefined
+  /** Checks in a row that found no faster route; each doubles the wait before the next, up to ten minutes. */
+  private readonly upgradeMisses = new Map<string, number>()
   private upgradeConnected() {
     for (const [id, live] of this.live)
-      if (live.status === 'connected') this.routeWork('upgrade', id, 60_000, (host) => this.upgradeRoute(host))
+      if (live.status === 'connected')
+        this.routeWork('upgrade', id, upgradeWait(this.upgradeMisses.get(id) ?? 0), (host) => this.upgradeRoute(host))
   }
 
   /** When the saved address stops answering, try the learned ones, fastest first; each must prove it is this host. */

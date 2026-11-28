@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { RuntimeEndpoint } from '@ramu/contracts'
-import { ComputerRegistry, LOCAL, type ComputerDeps } from '../src/main/computers'
+import { ComputerRegistry, LOCAL, upgradeWait, type ComputerDeps } from '../src/main/computers'
 import { RemoteServers } from '../src/main/remoteServers'
 import { deviceProofKey, hostProof } from '@ramu/shared/hostProof'
 
@@ -567,4 +567,8 @@ it('renews at once to bind a token to this computer’s key, and asks a host tha
   await again()
   expect(older.deps.renew).toHaveBeenCalledTimes(1)
   expect(older.servers.keyBound(other.id)).toBe(false)
+})
+
+it('waits longer each time no faster route answers, up to ten minutes', () => {
+  expect([0, 1, 2, 3, 5, 9].map(upgradeWait)).toEqual([60_000, 60_000, 120_000, 240_000, 600_000, 600_000])
 })
