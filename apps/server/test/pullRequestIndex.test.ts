@@ -108,6 +108,20 @@ describe('pull requests on thread rows', () => {
     expect(index.forTask(tasks[0]!)).toMatchObject({ stage: 'merged' })
   })
 
+  it('looks less often while no app is connected and catches up once one is', async () => {
+    let watched = false
+    index.watched = () => watched
+    await at(0)
+    await at(3 * 60_000)
+    expect(listPullRequests).toHaveBeenCalledTimes(1)
+    watched = true
+    await at(3 * 60_000 + 5_000)
+    expect(listPullRequests).toHaveBeenCalledTimes(2)
+    watched = false
+    await at(9 * 60_000)
+    expect(listPullRequests).toHaveBeenCalledTimes(3)
+  })
+
   it('names a reviewer whose approval the next look no longer has, until they answer again', async () => {
     const waiting = { approvals: 1, from: [], codeOwner: false, conversations: 0, changesBy: [], queue: false }
     const look = (overrides: Partial<PullRequestSummary>) =>

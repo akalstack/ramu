@@ -1020,6 +1020,7 @@ const settingsChanges = new SettingsChanges(
   () => send('workspace:changed', {}),
 )
 pullRequestIndex.drafts = () => pullRequestDrafts.list()
+pullRequestIndex.watched = () => clients.size > 0
 pullRequestWatches.drafts = pullRequestDrafts
 pullRequestWatches.index = pullRequestIndex
 const ship = new ShipService(

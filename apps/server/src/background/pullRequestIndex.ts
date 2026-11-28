@@ -20,6 +20,8 @@ import { currentBranch } from '../workspace/git'
 const LINKS_KEY = 'pull-request-links'
 /** How old a repository's list may be before the background look reads it again. */
 const STALE = 2 * 60_000
+/** The same with nobody connected: dashboards that notify still need the lists, only not as often. */
+const UNWATCHED_STALE = 5 * 60_000
 /** A repository whose service is unavailable (signed out, no CLI) is asked again only this often. */
 const UNAVAILABLE_PAUSE = 10 * 60_000
 const RATE_LIMIT_PAUSE = 10 * 60_000
@@ -68,6 +70,8 @@ export class PullRequestIndex {
   private stopping = false
   /** Supplied by the draft service: drafted replies or reviews waiting per pull request URL. */
   drafts: () => PullRequestDraftBatch[] = () => []
+  /** Supplied by the host: whether any app is connected to see the lists. The look after one connects catches up. */
+  watched: () => boolean = () => true
 
   constructor(
     private readonly workspace: Workspace,
@@ -507,9 +511,10 @@ export class PullRequestIndex {
   private async poll(): Promise<void> {
     const now = Date.now()
     const repos = this.liveRepos(now)
+    const stale = this.watched() ? STALE : UNWATCHED_STALE
     const due = [...repos].filter(([repoId]) => {
       const entry = this.entries.get(repoId)
-      return !(entry?.pending || (entry && now - entry.at < STALE) || (entry?.retryAt && now < entry.retryAt))
+      return !(entry?.pending || (entry && now - entry.at < stale) || (entry?.retryAt && now < entry.retryAt))
     })
     await eachLimited(due, OVERVIEW_READS, async ([repoId, root]) => {
       if (this.stopping) return
