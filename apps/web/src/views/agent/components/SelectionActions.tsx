@@ -43,16 +43,28 @@ export function SelectionActions({
     const change = () => {
       if (!pressing) read()
     }
+    // Where the selection stood when a press began: a click elsewhere that leaves it as it was (a button, a menu, the
+    // empty margin) closes the actions for good, and only a press that selects something new brings them back.
+    let before = ''
+    const spot = () => {
+      const selection = document.getSelection()
+      return selection && !selection.isCollapsed
+        ? [selection.toString(), selection.anchorOffset, selection.focusOffset].join('\u0000')
+        : ''
+    }
     const down = (event: MouseEvent) => {
       if (!(event.target as Element).closest?.('.selection-actions')) {
         pressing = true
+        before = spot()
         setPick(null)
       }
     }
     const up = () => {
       if (pressing) {
         pressing = false
-        requestAnimationFrame(read)
+        requestAnimationFrame(() => {
+          if (spot() !== before) read()
+        })
       }
     }
     const hide = () => setPick(null)
