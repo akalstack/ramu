@@ -1814,3 +1814,21 @@ html[data-workspace-hidden] body {
 html[data-workspace-hidden] * {
   animation-play-state: paused !important;
 }
+
+/* A virtualized list paints each row inside its own box (LegendList sets contain: paint for speed), which cut a card's
+   focus ring, shadow or highlight off at the row's edges. The margin lets them show while keeping the containment. */
+.legend-list-content-container > div > div {
+  overflow-clip-margin: 8px;
+}
+
+/* A project row naming its host keeps the name flush right: its actions take no room until the row is pointed at,
+   focused or has a menu open, and then they take the name's place. */
+.project-row:has(.host-mark) .row-actions {
+  display: none;
+}
+.project-row:has(.host-mark):is(:hover, :focus-within, :has([aria-expanded='true'])) .row-actions {
+  display: flex;
+}
+.project-row:has(.host-mark):is(:hover, :focus-within, :has([aria-expanded='true'])) .host-mark {
+  display: none;
+}
