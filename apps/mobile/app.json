@@ -59,6 +59,14 @@
           "cameraPermission": "Scan a Ramu pairing QR code or take a photo to attach to a chat."
         }
       ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Attach photos to a chat on your paired host.",
+          "savePhotosPermission": "Save images from a chat to your photos.",
+          "isAccessMediaLocationEnabled": false
+        }
+      ],
       "expo-notifications",
       "./plugins/withTrustedHttp.cjs",
       "./plugins/withWebRtcProguard.cjs",

@@ -109,6 +109,7 @@ import {
   TranscriptListRow,
   type ItemMeta,
 } from '../../../components/Transcript'
+import { GalleryItem, ImageGalleryProvider } from '../../../components/ImageGallery'
 import { RunCommandProvider } from '../../../runtime/runCommand'
 import { Button, ConnectionDot, Sheet, T, tap } from '../../../components/ui'
 import { BottomFade, Glass, TopFade } from '../../../components/Glass'
@@ -746,7 +747,9 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
           }
         >
           {item.id === pendingDate?.id ? <ChatDateLabel date={pendingDate.date} /> : null}
-          <PendingBubble item={item.outbox} computer={computer?.name ?? 'the host'} onEdit={editPending} />
+          <GalleryItem.Provider value={item.id}>
+            <PendingBubble item={item.outbox} computer={computer?.name ?? 'the host'} onEdit={editPending} />
+          </GalleryItem.Provider>
         </SentArrive>
       )
     const row = (
@@ -1590,115 +1593,117 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
         >
           <ChatMentions.Provider value={composerMentions.mentions}>
             <CancelPendingSettings.Provider value={() => setStaged(null)}>
-              <PageKeyboardLegendList
-                key={chat.id}
-                ref={scroll}
-                // As T3 Code's feed: the list owns its insets. The bar above it is the top inset; the message box, the
-                // gap over it and the keyboard are its end, which it keeps in view itself.
-                contentInsetAdjustmentBehavior="never"
-                automaticallyAdjustsScrollIndicatorInsets={false}
-                contentInset={topInset ? { top: topInset } : undefined}
-                scrollIndicatorInsets={{ top: topInset, bottom: 0 }}
-                contentInsetEndAdjustment={endInset}
-                keyboardOffset={keyboardSlack}
-                keyboardLiftBehavior="whenAtEnd"
-                // RN 0.81+ drops touches in the inset area, which left the blank room after sending unscrollable.
-                applyWorkaroundForContentInsetHitTestBug
-                ListHeaderComponent={
-                  <View style={{ gap: space.s, paddingBottom: space.m }}>
-                    {chat.branchNamingFallback ? (
-                      <T size={font.caption} tone="muted">
-                        {t.branchNamingFallback}
-                      </T>
-                    ) : null}
-                    {hiddenTurns > 0 ? (
-                      <Pressable
-                        accessibilityRole="button"
-                        onPress={() => {
-                          tap()
-                          setTurnsShown((n) => n + TURN_PAGE)
-                        }}
-                        style={{
-                          alignSelf: 'center',
-                          minHeight: 44,
-                          paddingHorizontal: space.l,
-                          borderRadius: radius.full,
-                          justifyContent: 'center',
-                          backgroundColor: c.fill,
-                        }}
-                      >
-                        <T size={font.control} weight="500" tone="soft">
-                          {tr('Show earlier turns')}
+              <ImageGalleryProvider items={listRows.map((row) => row.id)}>
+                <PageKeyboardLegendList
+                  key={chat.id}
+                  ref={scroll}
+                  // As T3 Code's feed: the list owns its insets. The bar above it is the top inset; the message box, the
+                  // gap over it and the keyboard are its end, which it keeps in view itself.
+                  contentInsetAdjustmentBehavior="never"
+                  automaticallyAdjustsScrollIndicatorInsets={false}
+                  contentInset={topInset ? { top: topInset } : undefined}
+                  scrollIndicatorInsets={{ top: topInset, bottom: 0 }}
+                  contentInsetEndAdjustment={endInset}
+                  keyboardOffset={keyboardSlack}
+                  keyboardLiftBehavior="whenAtEnd"
+                  // RN 0.81+ drops touches in the inset area, which left the blank room after sending unscrollable.
+                  applyWorkaroundForContentInsetHitTestBug
+                  ListHeaderComponent={
+                    <View style={{ gap: space.s, paddingBottom: space.m }}>
+                      {chat.branchNamingFallback ? (
+                        <T size={font.caption} tone="muted">
+                          {t.branchNamingFallback}
                         </T>
-                      </Pressable>
-                    ) : null}
-                  </View>
-                }
-                data={listRows}
-                extraData={rowContext}
-                viewabilityConfig={contentViewability}
-                onViewableItemsChanged={contentViewabilityChanged}
-                // Earlier turns arrive above what you are reading, and rows above grow as they are measured; neither moves it.
-                maintainVisibleContentPosition
-                keyExtractor={rowKey}
-                renderItem={renderRow}
-                // Each kind keeps its own measured size, so unmeasured rows above and below are estimated closely.
-                // A message on its way is measured as the sent message it becomes.
-                // A tool or thought that becomes a group keeps its key; one type for all three keeps it in its place instead of
-                // moving it to another recycled container, which flashed the row as the group formed.
-                getItemType={(item) =>
-                  item.kind === 'pending' || item.kind === 'steering'
-                    ? 'user'
-                    : item.kind === 'tool' || item.kind === 'tools' || item.kind === 'thinking'
-                      ? 'work'
-                      : item.kind
-                }
-                estimatedItemSize={260}
-                drawDistance={400}
-                // Lays out the newest rows first, and a chat shorter than the screen sits just above the message box.
-                initialScrollAtEnd
-                alignItemsAtEnd
-                // Stuck to the end without motion while the reader is there, as T3 Code keeps its feed: a new row, a row
-                // growing (a reply streaming, a turn folding) and a change of the list's own size each land where they
-                // end. It lets go once the reader scrolls up and picks up again only at the very end.
-                maintainScrollAtEnd={{ animated: false, on: { dataChange: true, itemLayout: true, layout: true } }}
-                maintainScrollAtEndThreshold={0}
-                onReady={() => setListReady(true)}
-                ItemSeparatorComponent={RowSeparator}
-                refreshControl={
-                  chat?.taskId ? (
-                    <RefreshControl refreshing={pulling} onRefresh={pullToRefresh} tintColor={c.muted} />
-                  ) : undefined
-                }
-                style={{ flex: 1 }}
-                contentContainerStyle={{ padding: space.l }}
-                onScroll={(event) => {
-                  const { contentOffset, contentSize, layoutMeasurement, contentInset } = event.nativeEvent
-                  settleReveal()
-                  // How far the end is: past the content, the list's own end inset (message box, gap and keyboard).
-                  const gap =
-                    contentSize.height + (contentInset?.bottom ?? 0) - contentOffset.y - layoutMeasurement.height
-                  setAway(gap > AWAY_GAP)
-                  setScrolled(contentOffset.y > 8 - topInset)
-                }}
-                scrollEventThrottle={16}
-                onScrollBeginDrag={() => scrollBusy.set(true)}
-                onScrollEndDrag={(event) => {
-                  if (!event.nativeEvent.velocity?.y) scrollBusy.set(false)
-                }}
-                onMomentumScrollEnd={() => scrollBusy.set(false)}
-                keyboardDismissMode="on-drag"
-                keyboardShouldPersistTaps="handled"
-                ListFooterComponent={
-                  // The running turn's status at its end, as on the desktop: a shimmering label, unless the newest row
-                  // (reasoning, or a tool group at work) already says what the agent is doing on a line of its own.
-                  lastShowsWork ? null : (
-                    <View style={{ gap: space.m, paddingTop: space.m, zIndex: 2 }}>
-                      <WorkingLine inline timed={!turnCounts} chat={chat} sending={pending.length > 0} />
+                      ) : null}
+                      {hiddenTurns > 0 ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          onPress={() => {
+                            tap()
+                            setTurnsShown((n) => n + TURN_PAGE)
+                          }}
+                          style={{
+                            alignSelf: 'center',
+                            minHeight: 44,
+                            paddingHorizontal: space.l,
+                            borderRadius: radius.full,
+                            justifyContent: 'center',
+                            backgroundColor: c.fill,
+                          }}
+                        >
+                          <T size={font.control} weight="500" tone="soft">
+                            {tr('Show earlier turns')}
+                          </T>
+                        </Pressable>
+                      ) : null}
                     </View>
-                  )
-                }
-              />
+                  }
+                  data={listRows}
+                  extraData={rowContext}
+                  viewabilityConfig={contentViewability}
+                  onViewableItemsChanged={contentViewabilityChanged}
+                  // Earlier turns arrive above what you are reading, and rows above grow as they are measured; neither moves it.
+                  maintainVisibleContentPosition
+                  keyExtractor={rowKey}
+                  renderItem={renderRow}
+                  // Each kind keeps its own measured size, so unmeasured rows above and below are estimated closely.
+                  // A message on its way is measured as the sent message it becomes.
+                  // A tool or thought that becomes a group keeps its key; one type for all three keeps it in its place instead of
+                  // moving it to another recycled container, which flashed the row as the group formed.
+                  getItemType={(item) =>
+                    item.kind === 'pending' || item.kind === 'steering'
+                      ? 'user'
+                      : item.kind === 'tool' || item.kind === 'tools' || item.kind === 'thinking'
+                        ? 'work'
+                        : item.kind
+                  }
+                  estimatedItemSize={260}
+                  drawDistance={400}
+                  // Lays out the newest rows first, and a chat shorter than the screen sits just above the message box.
+                  initialScrollAtEnd
+                  alignItemsAtEnd
+                  // Stuck to the end without motion while the reader is there, as T3 Code keeps its feed: a new row, a row
+                  // growing (a reply streaming, a turn folding) and a change of the list's own size each land where they
+                  // end. It lets go once the reader scrolls up and picks up again only at the very end.
+                  maintainScrollAtEnd={{ animated: false, on: { dataChange: true, itemLayout: true, layout: true } }}
+                  maintainScrollAtEndThreshold={0}
+                  onReady={() => setListReady(true)}
+                  ItemSeparatorComponent={RowSeparator}
+                  refreshControl={
+                    chat?.taskId ? (
+                      <RefreshControl refreshing={pulling} onRefresh={pullToRefresh} tintColor={c.muted} />
+                    ) : undefined
+                  }
+                  style={{ flex: 1 }}
+                  contentContainerStyle={{ padding: space.l }}
+                  onScroll={(event) => {
+                    const { contentOffset, contentSize, layoutMeasurement, contentInset } = event.nativeEvent
+                    settleReveal()
+                    // How far the end is: past the content, the list's own end inset (message box, gap and keyboard).
+                    const gap =
+                      contentSize.height + (contentInset?.bottom ?? 0) - contentOffset.y - layoutMeasurement.height
+                    setAway(gap > AWAY_GAP)
+                    setScrolled(contentOffset.y > 8 - topInset)
+                  }}
+                  scrollEventThrottle={16}
+                  onScrollBeginDrag={() => scrollBusy.set(true)}
+                  onScrollEndDrag={(event) => {
+                    if (!event.nativeEvent.velocity?.y) scrollBusy.set(false)
+                  }}
+                  onMomentumScrollEnd={() => scrollBusy.set(false)}
+                  keyboardDismissMode="on-drag"
+                  keyboardShouldPersistTaps="handled"
+                  ListFooterComponent={
+                    // The running turn's status at its end, as on the desktop: a shimmering label, unless the newest row
+                    // (reasoning, or a tool group at work) already says what the agent is doing on a line of its own.
+                    lastShowsWork ? null : (
+                      <View style={{ gap: space.m, paddingTop: space.m, zIndex: 2 }}>
+                        <WorkingLine inline timed={!turnCounts} chat={chat} sending={pending.length > 0} />
+                      </View>
+                    )
+                  }
+                />
+              </ImageGalleryProvider>
               {/* Covers the transcript while it settles at its end, then fades away; the composer stays above it. */}
               <OpeningCover
                 visible={!revealed}

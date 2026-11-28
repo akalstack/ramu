@@ -8202,7 +8202,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Not safe as it is': 'Tidak aman seperti ini',
   'Open larger': 'Buka lebih besar',
   'Open {0} larger': 'Buka {0} lebih besar',
-  'Opens the image larger': 'Membuka gambar lebih besar',
+  'Opens the image full screen': 'Membuka gambar layar penuh',
+  'Save to Photos': 'Simpan ke Foto',
+  'Allow Ramu to add photos in Settings to save images.':
+    'Izinkan Ramu menambahkan foto di Pengaturan untuk menyimpan gambar.',
   Before: 'Sebelum',
   After: 'Sesudah',
   Rendered: 'Tampilan',

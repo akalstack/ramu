@@ -2,6 +2,7 @@ import { MEDIA_SERVICE_NAMES } from '@ramu/shared/types/media'
 import { hasScheme } from '../runtime/transcript'
 import { commandLine } from '@ramu/shared/chat/commandLine'
 import { ImagePreview } from './ImagePreview'
+import { GalleryItem } from './ImageGallery'
 import { MessageSelectionMenuContext, TextMarkContext, nativeMarkdown } from './NativeMarkdown'
 import { markSource } from '../runtime/textMark'
 import { ContinuedCard } from './ContinueOnHost'
@@ -624,7 +625,9 @@ export function TranscriptItemView({ item, chat, meta }: { item: TranscriptItem;
   return (
     <ChatReferences chat={chat}>
       {meta?.date ? <ChatDateLabel date={meta.date} /> : null}
-      <TranscriptBlock item={item} chat={chat} meta={meta} />
+      <GalleryItem.Provider value={item.id}>
+        <TranscriptBlock item={item} chat={chat} meta={meta} />
+      </GalleryItem.Provider>
     </ChatReferences>
   )
 }
