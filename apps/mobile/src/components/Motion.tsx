@@ -17,6 +17,7 @@ import Reanimated, {
 import { scheduleOnRN } from 'react-native-worklets'
 import { font } from '../theme'
 import { ChevronRight } from 'lucide-react-native'
+import { useScreenCovered } from './screenCovered'
 import { T } from './ui'
 
 /** Honors the system "Reduce Motion" setting, as the desktop does with prefers-reduced-motion. */
@@ -81,8 +82,10 @@ export function Shimmer({
   style?: StyleProp<TextStyle>
 }) {
   const reduced = useReducedMotion()
-  glow.useRunning(!reduced)
-  const lit = useAnimatedStyle(() => ({ opacity: glow.value.value }))
+  const covered = useScreenCovered()
+  glow.useRunning(!reduced && !covered)
+  // The clock keeps going for the screen on top, so a covered label does not follow it at all.
+  const lit = useAnimatedStyle(() => ({ opacity: covered ? 0 : glow.value.value }))
   const textStyle = [{ fontVariant: ['tabular-nums' as const] }, style]
   return (
     <View style={{ minWidth: 0 }}>
@@ -284,14 +287,15 @@ const breath = sharedLoop((value) => {
 /** A soft breathing pulse while `active` (a tool still running), settling back to full opacity when it stops. */
 export function Breathe({ active, children }: { active: boolean; children: ReactNode }) {
   const reduced = useReducedMotion()
-  const on = active && !reduced
+  const covered = useScreenCovered()
+  const on = active && !reduced && !covered
   breath.useRunning(on)
   // How much of the shared breath shows: eases in and out so a mark that stops does not snap to full.
   const depth = useSharedValue(on ? 1 : 0)
   useEffect(() => {
     depth.value = withTiming(on ? 1 : 0, { duration: reduced ? 0 : 220, easing: ReEasing.out(ReEasing.quad) })
   }, [on, reduced, depth])
-  const style = useAnimatedStyle(() => ({ opacity: 1 - 0.65 * breath.value.value * depth.value }))
+  const style = useAnimatedStyle(() => ({ opacity: covered ? 1 : 1 - 0.65 * breath.value.value * depth.value }))
   return <Reanimated.View style={style}>{children}</Reanimated.View>
 }
 

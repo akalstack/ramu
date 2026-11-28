@@ -9,6 +9,8 @@ import ts from 'typescript'
 const require = createRequire(import.meta.url)
 // Exercise the native animation boundary without a simulator or animation timers.
 function harness(reduced = false) {
+  const screen = { covered: false }
+  const loops = []
   const slots = []
   let cursor = 0
   let effects = []
@@ -77,9 +79,22 @@ function harness(reduced = false) {
   // Collapse and the finish sweep run on the UI thread through Reanimated; record their timings like Animated's.
   const reanimated = {
     default: { View: 'ReanimatedView' },
-    Easing: { linear: 'linear', out: (value) => value, cubic: 'cubic', bezier: (...values) => values },
+    Easing: {
+      linear: 'linear',
+      out: (value) => value,
+      inOut: (value) => value,
+      cubic: 'cubic',
+      quad: 'quad',
+      sin: 'sin',
+      bezier: (...values) => values,
+    },
     useSharedValue: (value) => react.useRef({ value }).current,
     makeMutable: (value) => ({ value }),
+    withRepeat: (value) => {
+      loops.push(value)
+      return value
+    },
+    withSequence: (first) => first,
     useAnimatedStyle: (style) => style(),
     interpolate: (value) => value,
     Extrapolation: { CLAMP: 'clamp' },
@@ -111,12 +126,20 @@ function harness(reduced = false) {
               ? reanimated
               : id === 'react-native-worklets'
                 ? { scheduleOnRN: (run, ...args) => run(...args) }
-                : id === 'react/jsx-runtime'
-                  ? require(id)
-                  : {},
+                : id === './screenCovered'
+                  ? { useScreenCovered: () => screen.covered }
+                  : id === './ui'
+                    ? { T: 'T' }
+                    : id === '../theme'
+                      ? { font: {} }
+                      : id === 'react/jsx-runtime'
+                        ? require(id)
+                        : {},
   })
   return {
     ...module.exports,
+    screen,
+    loops,
     timings,
     finish() {
       for (const callback of completions.splice(0)) callback({ finished: true })
@@ -226,4 +249,30 @@ test('the host’s copy of a sent message keeps the bubble’s height until its 
   h.remount()
   const other = h.render(h.SentArrive, { identity: 'pending:2', start: false, children: 'Other' })
   assert.equal(other.props.style[1], null)
+})
+
+test('a working mark under another screen rests and breathes again when its screen shows', () => {
+  const h = harness()
+  h.screen.covered = true
+  const opacity = () => h.render(h.Breathe, { active: true, children: 'Mark' }).props.style.opacity
+  assert.equal(opacity(), 1)
+  assert.equal(h.loops.length, 0)
+  h.screen.covered = false
+  opacity()
+  assert.equal(h.loops.length, 1)
+  assert.notEqual(opacity(), 1)
+  h.screen.covered = true
+  assert.equal(opacity(), 1)
+})
+
+test('a working label under another screen rests on its plain text', () => {
+  const h = harness()
+  h.screen.covered = true
+  const lit = () => h.render(h.Shimmer, { children: 'Working' }).props.children[1].props.style[1].opacity
+  assert.equal(lit(), 0)
+  assert.equal(h.loops.length, 0)
+  h.screen.covered = false
+  lit()
+  assert.equal(h.loops.length, 1)
+  assert.equal(lit(), 1)
 })

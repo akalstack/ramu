@@ -10,6 +10,7 @@ import Reanimated, {
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated'
+import { useScreenCovered } from './screenCovered'
 
 const CYCLE = 1600
 const STAGGER = 160 / CYCLE
@@ -28,12 +29,14 @@ function Dot({ loop, offset, color }: { loop: SharedValue<number>; offset: numbe
 /** The agent at work, as three gently bouncing dots in the surrounding text colour, like the desktop's. */
 export function LoadingDots({ color }: { color: string }) {
   const reduced = useReducedMotion()
+  const covered = useScreenCovered()
   const loop = useSharedValue(0)
   useEffect(() => {
-    if (reduced) return
+    if (reduced || covered) return
+    loop.value = 0
     loop.value = withRepeat(withTiming(1, { duration: CYCLE, easing: Easing.linear }), -1)
     return () => cancelAnimation(loop)
-  }, [loop, reduced])
+  }, [loop, reduced, covered])
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, height: 12 }} accessibilityElementsHidden>
       {[0, 1, 2].map((index) => (

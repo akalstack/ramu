@@ -39,6 +39,7 @@ import { Button, IconButton, T, tap, type Icon } from './ui'
 import { useReadableColumn } from './ReadableColumn'
 import { useSay } from '../i18n'
 import { useInDetailPane } from './paneContext'
+import { ScreenCovered, useScreenCovered } from './screenCovered'
 
 const BAR = 44
 // ScrollViewMarker is a react-native-screens "gamma" view: its native side is only compiled when pods are
@@ -708,8 +709,20 @@ export function tabRootHeaderOptions(window: string) {
   }
 }
 
-export function Screen({ children, bg }: { children: ReactNode; bg?: 'window' | 'canvas'; scrollable?: boolean }) {
+export function Screen({
+  children,
+  bg,
+  covered = false,
+}: {
+  children: ReactNode
+  bg?: 'window' | 'canvas'
+  scrollable?: boolean
+  /** Another screen is over this one, so its working animations rest. */
+  covered?: boolean
+}) {
   const { c } = useTheme()
+  // A tab's screen is covered with its tabs, whatever it says itself.
+  const under = useScreenCovered()
   return (
     <View
       style={{
@@ -717,7 +730,7 @@ export function Screen({ children, bg }: { children: ReactNode; bg?: 'window' | 
         backgroundColor: c[bg ?? 'window'],
       }}
     >
-      {children}
+      <ScreenCovered value={covered || under}>{children}</ScreenCovered>
     </View>
   )
 }

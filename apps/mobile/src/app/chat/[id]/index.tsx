@@ -1274,7 +1274,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
       chat={chat}
       enabled={computer?.access !== 'viewer' && store.mayUse(chat.computerId, 'terminal')}
     >
-      <Screen>
+      <Screen covered={!contentScreenFocused}>
         <Header
           align="left"
           title={chat.title}

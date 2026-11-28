@@ -128,6 +128,7 @@ function load(file, os, overrides = {}, globals = {}) {
       ReadableScrollView: 'ScrollView',
     },
     // A phone: no list beside the thread, so rows push the thread and headers stay native.
+    './screenCovered': { ScreenCovered: 'ScreenCovered', useScreenCovered: () => false },
     './paneContext': {
       useThreadPicker: () => null,
       useInDetailPane: () => false,
@@ -824,6 +825,18 @@ test('iOS composite titles use a bounded leading item in the native bar', () => 
   assert.equal(options.title, 'A long thread title')
   assert.ok(!nodes(tree).some((node) => node.type === 'ToolbarButton' && node.props.icon === 'chevron.left'))
   assert.equal(Screen({ children: 'body', scrollable: false }).props.style.paddingTop, undefined)
+})
+
+test('a screen rests its working animations under another screen, or with the tabs it is in', () => {
+  const covered = (under, own) => {
+    const { Screen } = load('components/Screen.tsx', 'ios', {
+      './screenCovered': { ScreenCovered: 'ScreenCovered', useScreenCovered: () => under },
+    })
+    return find(Screen({ children: 'body', covered: own }), 'ScreenCovered').props.value
+  }
+  assert.equal(covered(false, undefined), false)
+  assert.equal(covered(false, true), true)
+  assert.equal(covered(true, undefined), true)
 })
 
 test('native chat toolbar actions receive taps and keep their supplied symbols', () => {
@@ -8896,6 +8909,7 @@ test('a native tool label shimmers only while it runs past the delay, and a fini
         cancelAnimation() {},
       },
       'react-native-worklets': { scheduleOnRN: (run, ...args) => run(...args) },
+      './screenCovered': { useScreenCovered: () => false },
       './ui': { T: 'T' },
     },
     { setTimeout: (run) => timers.push(run), clearTimeout() {} },
