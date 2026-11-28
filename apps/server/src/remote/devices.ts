@@ -315,6 +315,12 @@ export class DeviceStore {
     return !record.agentsOf || this.allows(record.agentsOf, 'agents', now)
   }
 
+  /** The device whose Agents permission a host pairing follows, when it was paired for that device's agents. */
+  agentsOwner(device: DeviceInfo, now = Date.now()): DeviceInfo | undefined {
+    const owner = this.read().devices.find((entry) => entry.id === device.id)?.agentsOf
+    return owner ? this.list(now).find((entry) => entry.id === owner) : undefined
+  }
+
   /**
    * A short-lived code for this device's computer to pair its agents. Replaces any earlier agent pairing of the device,
    * so turning agents off and on leaves one. The caller has already checked the Agents permission.

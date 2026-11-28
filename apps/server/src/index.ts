@@ -1966,6 +1966,17 @@ const runEpoch = randomUUID()
 /** A call the device may not make: answered as a refusal, not as a failure of the call. */
 class InvokeRefused extends Error {}
 /**
+ * Why a paired host's agents may not act here now. Agents set to Ask first asks the person here, once while a request
+ * waits, so the agents there can try again when it is allowed; only Blocked reads as turned off.
+ */
+function hostAgentsRefusal(device: DeviceInfo): string {
+  const owner = devices.agentsOwner(device)
+  if (!owner || devices.blocked(owner.id).includes('agents'))
+    return 'The person on this host turned off Agents for that computer.'
+  if (!permissionRequests.pendingFor(owner.id).includes('agents')) permissionRequests.ask(owner, 'agents')
+  return 'Agents for that computer are set to Ask first here, so the person on this host was asked to allow them. Try again once they have.'
+}
+/**
  * Runs one named call for a client of either transport. `after` is work to start once the answer has been sent, for a
  * call that stops this process. Both the HTTP route and the WebSocket go through here, so they share authorization,
  * local-only restrictions and keyed-mutation recovery.
@@ -1983,7 +1994,7 @@ async function performInvoke(
   const refused = remote ? remoteRefusal(device, method, (id, permission) => devices.allows(id, permission)) : null
   if (refused) throw new InvokeRefused(refused)
   if (remote && device?.kind === 'host' && !devices.hostPairingActive(device))
-    throw new InvokeRefused('The person on this host turned off Agents for that computer.')
+    throw new InvokeRefused(hostAgentsRefusal(device))
   let value: unknown
   if (method === 'device.permissions') {
     value = device

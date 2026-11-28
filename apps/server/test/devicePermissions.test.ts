@@ -127,6 +127,9 @@ it('keeps an agent code to one host pairing that follows the grant and leaves wi
   expect(panel.map((entry) => entry.id)).toEqual([device.id])
   expect(panel[0]?.agentHost).toEqual({ id: agents.device.id, maxAccess: 'edits' })
 
+  expect(devices.agentsOwner(agents.device)?.id).toBe(device.id)
+  expect(devices.agentsOwner(device)).toBeUndefined()
+
   devices.setPermission(device.id, 'agents', null)
   expect(devices.hostPairingActive(agents.device)).toBe(false)
   devices.setPermission(device.id, 'agents', grantFor('hour', 1000), 1000)
