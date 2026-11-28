@@ -229,7 +229,8 @@ export class AccountService {
     this.signing = {
       started: signIn,
       deviceCode: started.device_code,
-      interval: Math.max(5, started.interval ?? 5),
+      // As often as the account service allows, so an approval shows here within moments; 5 seconds when it does not say.
+      interval: Math.max(2, started.interval ?? 5),
       client,
     }
     this.host.changed()

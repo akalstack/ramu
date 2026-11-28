@@ -15,6 +15,7 @@ function fakeService() {
   const relayed: { id: string; path: string; body: unknown; from: string; account: string }[] = []
   const replies: { id: string; reply: unknown }[] = []
   let next = 1
+  let pollEvery: number | undefined
   let me: Record<string, unknown> = { id: 'u1', name: 'Ada', email: 'ada@example.com', image: null }
   let linked: unknown[] | null = []
   // The device code sign-in: approved in the browser, and how many profile reads fail after it.
@@ -48,6 +49,7 @@ function fakeService() {
         user_code: 'ABCD-EFGH',
         verification_uri: 'https://account.test/device',
         expires_in: 600,
+        ...(pollEvery ? { interval: pollEvery } : {}),
       })
     if (path === '/api/auth/device/token')
       return approved ? json({ access_token: 'fresh-session' }) : json({ error: 'authorization_pending' }, 400)
@@ -121,6 +123,9 @@ function fakeService() {
     relayed,
     replies,
     gist: () => gist,
+    pollEvery: (seconds: number) => {
+      pollEvery = seconds
+    },
     approve: (failingProfileReads = 0) => {
       approved = true
       meFailures = failingProfileReads
@@ -387,6 +392,21 @@ describe('signing in with a code', () => {
       await vi.advanceTimersByTimeAsync(5_000 + 1_000 + 2_000)
       expect(await account.status()).toMatchObject({ signedIn: true, pendingSignIn: null, user: { name: 'Ada' } })
       expect(await account.bearer()).toBe('fresh-session')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('sees an approval as soon as the account service lets it ask, not every 5 seconds', async () => {
+    vi.useFakeTimers()
+    try {
+      const service = fakeService()
+      service.pollEvery(2)
+      const { account } = host(service)
+      await account.signIn()
+      service.approve(0)
+      await vi.advanceTimersByTimeAsync(2_100)
+      expect(await account.status()).toMatchObject({ signedIn: true, pendingSignIn: null })
     } finally {
       vi.useRealTimers()
     }
