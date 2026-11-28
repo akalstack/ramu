@@ -96,3 +96,13 @@ export function updateErrorText(raw: string | null): string {
   if (/ENOSPC|no space/i.test(text)) return 'There is not enough free disk space for the update.'
   return text || 'Something went wrong. Try again.'
 }
+
+/**
+ * How far a release download got, as a whole percent short of 100 until the release is checked and ready; null before
+ * the host has said anything or when the release has no known size.
+ */
+export function downloadPercent(state: Pick<AppUpdateStatus, 'phase' | 'downloadedBytes' | 'release'>): number | null {
+  const size = state.release?.size ?? 0
+  if (state.phase !== 'downloading' || size <= 0) return null
+  return Math.min(99, Math.floor((state.downloadedBytes / size) * 100))
+}

@@ -12,7 +12,7 @@ import {
   serviceReportsOlderVersion,
   type AppUpdateStatus,
 } from '@ramu/shared/updates'
-import { appUpdateView, updateErrorText } from '@ramu/shared/updateView'
+import { appUpdateView, downloadPercent, updateErrorText } from '@ramu/shared/updateView'
 import { timeAgo } from '../Menu'
 import type { AppPreferences, BackgroundStatus } from '@ramu/shared/types'
 import { ramu } from '../ipc'
@@ -370,7 +370,13 @@ export function AppUpdateButton() {
       onClick={() => void run('updates.download')}
     >
       <Download size={13} />
-      {downloading ? t('Downloading…') : t('Update')}
+      {downloading ? downloadLabel(state) : t('Update')}
     </Button>
   )
+}
+
+/** "Downloading 42%" while the host reports how far it got (about once a second), "Downloading…" before it knows. */
+function downloadLabel(state: AppUpdateStatus): string {
+  const percent = downloadPercent(state)
+  return percent === null ? t('Downloading…') : t('Downloading {0}%', { '0': percent })
 }

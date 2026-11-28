@@ -1211,6 +1211,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Updating {0}…': 'Memperbarui {0}…',
   '{0} updated': '{0} diperbarui',
   'Could not update {0}': 'Tidak dapat memperbarui {0}',
+  'Downloading {0}%': 'Mengunduh {0}%',
   'Downloading…': 'Mengunduh…',
   'Preparing update…': 'Menyiapkan pembaruan…',
   'Download installer ↗': 'Unduh installer ↗',
