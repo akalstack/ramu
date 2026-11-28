@@ -9,6 +9,7 @@ import {
   Keyboard as KeyboardIcon,
   Minimize2,
   Monitor as MonitorIcon,
+  Smartphone,
   Power,
   Command,
 } from 'lucide-react-native'
@@ -16,13 +17,7 @@ import { clampPan, pinchZoom, screenPoint, screenRect } from '../runtime/compute
 import { translate } from '@ramu/shared/i18n'
 import { COMPUTER_FRAME_STALE_MS, type ComputerAction } from '@ramu/shared/computerBridge'
 import type { ComputerSessionSummary } from '@ramu/shared/api'
-import {
-  LOCAL_INPUT_LIMIT,
-  computerControllerLabel,
-  computerShortcuts,
-  needsHandoff,
-  showsLocalInputLimit,
-} from '@ramu/shared/computerControl'
+import { computerControllerLabel, computerShortcuts, needsHandoff } from '@ramu/shared/computerControl'
 import type { Chat } from '../runtime/types'
 import { useStore } from '../runtime/store'
 import { font, space, useTheme } from '../theme'
@@ -40,7 +35,13 @@ import {
   type ViewerMenuItem,
 } from './ViewerChrome'
 import { useComputerVideo, webrtc } from './useComputerVideo'
-import { streamsVideo } from '@ramu/shared/computerStatus'
+import {
+  isTestDevice,
+  LOCAL_INPUT_LIMIT,
+  screenWords,
+  showsLocalInputLimit,
+  streamsVideo,
+} from '@ramu/shared/computerStatus'
 
 type Frame = { uri: string; width: number; height: number; capturedAt: number; generation: number }
 
@@ -102,6 +103,8 @@ function ComputerViewer({
   const [area, setArea] = useState({ width: 0, height: 0 })
   const [current, setCurrent] = useState(session)
   const taskId = chat.taskId!
+  const words = screenWords(session.runtime.id)
+  const ScreenIcon = isTestDevice(session.runtime.id) ? Smartphone : MonitorIcon
   // The main display and an app's window both stream from the host; an app falls back to snapshots when it is locked.
   const video = useComputerVideo(chat.computerId, taskId, streamsVideo(session.runtime.id), active)
   const live = video.status === 'live'
@@ -398,7 +401,7 @@ function ComputerViewer({
       : [
           {
             key: 'stop',
-            title: t('Stop computer use'),
+            title: t(words.stop),
             icon: Power,
             destructive: true,
             onPress: () =>
@@ -415,16 +418,10 @@ function ComputerViewer({
       <ViewerHeader
         title={current.target.name}
         subtitle={`${hostName ? `${hostName} · ` : ''}${status}`}
-        closeLabel={t('Close computer')}
+        closeLabel={t(words.close)}
         onClose={onClose}
         right={
-          <ControlPill
-            pillRef={menu.anchor}
-            icon={Ellipsis}
-            label={t('Computer options')}
-            size={44}
-            onPress={menu.open}
-          />
+          <ControlPill pillRef={menu.anchor} icon={Ellipsis} label={t(words.options)} size={44} onPress={menu.open} />
         }
       />
       <ControlStrip
@@ -495,7 +492,7 @@ function ComputerViewer({
         {...gestures.panHandlers}
         accessible
         accessibilityRole="button"
-        accessibilityLabel={t('Computer screen')}
+        accessibilityLabel={t(words.screen)}
         accessibilityHint={
           human
             ? t('Tap to click, hold to right-click, drag to scroll, hold then drag to move, pinch to zoom')
@@ -530,7 +527,7 @@ function ComputerViewer({
             pointerEvents="none"
             style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.m, padding: space.xl }}
           >
-            <MonitorIcon size={32} color={theme.muted} strokeWidth={1.5} />
+            <ScreenIcon size={32} color={theme.muted} strokeWidth={1.5} />
             <T tone="muted" style={{ textAlign: 'center' }}>
               {status}
             </T>
@@ -551,7 +548,7 @@ function ComputerViewer({
       {human ? (
         <RemoteKeyboard
           handle={keyboard}
-          label={t('Type on the computer')}
+          label={t(words.type)}
           onFocusChange={setTyping}
           onKeys={(keys) => {
             for (const key of keys)

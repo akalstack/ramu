@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react'
-import { Ellipsis, ExternalLink, Globe, Monitor, PictureInPicture2, X } from 'lucide-react'
+import { Ellipsis, ExternalLink, Globe, Monitor, PictureInPicture2, Smartphone, X } from 'lucide-react'
+import { isTestDevice, screenWords } from '@ramu/shared/computerStatus'
 import { livePlacement, livePosition, liveState, liveSurface, type LiveSurface } from '@ramu/shared/liveView'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'
 import type { ComputerSessionSummary } from '@ramu/shared/api'
@@ -142,8 +143,8 @@ function Body({
       ? [
           {
             key: 'computer',
-            label: computer.target.name || t('Computer'),
-            icon: <Monitor size={12} />,
+            label: computer.target.name || t(screenWords(computer.runtime.id).name),
+            icon: isTestDevice(computer.runtime.id) ? <Smartphone size={12} /> : <Monitor size={12} />,
             surface: { kind: 'computer' } as const,
             selected: surface?.kind === 'computer',
           },
@@ -174,8 +175,8 @@ function Body({
       ? [
           {
             key: 'stop-computer',
-            label: t('Stop computer use'),
-            title: t('Ends this thread’s access to the computer.'),
+            label: t(screenWords(computer.runtime.id).stop),
+            title: t(screenWords(computer.runtime.id).stopHelp),
             danger: true,
             onSelect: () => void host.invoke('computer.stop', taskId).catch(() => {}),
           },

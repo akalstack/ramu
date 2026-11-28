@@ -5,8 +5,9 @@ import {
   computerShortcuts,
   frameOffset,
   needsHandoff,
-  showsLocalInputLimit,
 } from '../src/computerControl'
+import { isTestDevice, screenWords, showsLocalInputLimit, streamsVideo } from '../src/computerStatus'
+import { indonesian } from '../src/locales/id'
 
 const base = {
   target: { id: 'display:main', kind: 'display' as const, name: 'Main display' },
@@ -38,6 +39,30 @@ describe('computer control copy', () => {
     expect(showsLocalInputLimit({ ...base, controller: { kind: 'none' }, detectsLocalInput: false })).toBe(true)
     expect(showsLocalInputLimit({ ...base, controller: { kind: 'none' }, detectsLocalInput: true })).toBe(false)
     expect(showsLocalInputLimit({ ...base, controller: { kind: 'none' } })).toBe(false)
+  })
+})
+
+describe('a test device', () => {
+  const device = { ...base, runtime: { id: 'test-device:task', name: 'iPhone 17' } }
+
+  it('is never called a computer, in either language', () => {
+    expect(isTestDevice(device.runtime.id)).toBe(true)
+    expect(isTestDevice('local')).toBe(false)
+    expect(streamsVideo(device.runtime.id)).toBe(true)
+    for (const words of Object.values(screenWords(device.runtime.id))) {
+      expect(words).not.toMatch(/computer/i)
+      expect(indonesian[words], words).toBeTruthy()
+      expect(indonesian[words]).not.toMatch(/komputer/i)
+    }
+  })
+
+  it('leaves a real computer’s words as they were', () => {
+    expect(screenWords('local').stop).toBe('Stop computer use')
+    expect(screenWords('desktop:other').name).toBe('Computer')
+  })
+
+  it('has no note about a mouse and keyboard it does not have', () => {
+    expect(showsLocalInputLimit({ ...device, controller: { kind: 'none' }, detectsLocalInput: false })).toBe(false)
   })
 })
 

@@ -1,7 +1,8 @@
 import { useSay } from '../i18n'
 import { useState } from 'react'
 import { Alert, Pressable, StyleSheet, View } from 'react-native'
-import { Monitor, Square } from 'lucide-react-native'
+import { Monitor, Smartphone, Square } from 'lucide-react-native'
+import { isTestDevice, screenWords } from '@ramu/shared/computerStatus'
 import { useComputerUse } from '../runtime/computerUse'
 import { useStore } from '../runtime/store'
 import type { Chat } from '../runtime/types'
@@ -19,19 +20,26 @@ export function ComputerUseNotice({ chat, onOpen }: { chat: Chat; onOpen?(): voi
   if (!session) return null
   const online = store.isOnline(chat.computerId)
   const active = session.controller.kind === 'agent' && !session.paused
-  const label = active ? say('Using computer') : say('Computer')
+  const words = screenWords(session.runtime.id)
+  const device = isTestDevice(session.runtime.id)
+  // A test device is named by its model alone; its icon says the rest, and the name keeps its room.
+  const label = device
+    ? active
+      ? say('Using {0}', { 0: session.target.name })
+      : session.target.name
+    : `${active ? say('Using computer') : say('Computer')} · ${session.target.name}`
   return (
     <ActivityPill
-      icon={Monitor}
-      label={`${label} · ${session.target.name}`}
-      accessibilityLabel={`${say('Open computer')}, ${session.target.name}`}
+      icon={device ? Smartphone : Monitor}
+      label={label}
+      accessibilityLabel={`${say(words.open)}, ${session.target.name}`}
       tone={!online ? 'off' : active ? 'attention' : 'quiet'}
       emphasis={active}
       onPress={onOpen}
       trailing={
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={say('Stop computer use')}
+          accessibilityLabel={say(words.stop)}
           accessibilityState={{ disabled: busy || !online }}
           disabled={busy || !online}
           onPress={(event) => {
@@ -41,7 +49,7 @@ export function ComputerUseNotice({ chat, onOpen }: { chat: Chat; onOpen?(): voi
               .invoke(chat.computerId, 'computer.revoke', chat.taskId)
               .then(() => refresh())
               .catch((error) =>
-                Alert.alert(say('Could not stop computer use'), error instanceof Error ? error.message : String(error)),
+                Alert.alert(say(words.stopFailed), error instanceof Error ? error.message : String(error)),
               )
               .finally(() => setBusy(false))
           }}

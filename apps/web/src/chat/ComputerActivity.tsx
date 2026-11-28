@@ -2,19 +2,17 @@ import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { isDeviceTool } from '@ramu/shared/chat/deviceTools'
 import { useHostRuntime } from '../workspace/workspace'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Ellipsis, Keyboard, Monitor, PictureInPicture2 } from 'lucide-react'
+import { Ellipsis, Keyboard, Monitor, PictureInPicture2, Smartphone } from 'lucide-react'
 import { floatLiveView } from '../liveView/liveViewStore'
 import { OPEN_COMPUTER_EVENT } from './openComputer'
 import { useAppSettings } from '../settings/AppSettings'
 import type { ComputerSessionSummary } from '@ramu/shared/api'
 import { COMPUTER_FRAME_STALE_MS, MAX_COMPUTER_TEXT, type ComputerAction } from '@ramu/shared/computerBridge'
 import {
-  LOCAL_INPUT_LIMIT,
   computerKeyAction,
   computerShortcuts,
   frameOffset,
   needsHandoff,
-  showsLocalInputLimit,
   type ComputerOs,
 } from '@ramu/shared/computerControl'
 import { t, useLanguage } from '../i18n'
@@ -30,7 +28,13 @@ import { ComputerSharing } from './ComputerSharing'
 import { ComposerTraySection } from '../composer/ComposerTraySection'
 import { PermissionNeeded } from '../settings/DevicePermissions'
 import { refusedPermission, type DevicePermission } from '@ramu/shared/devicePermissions'
-import { streamsVideo } from '@ramu/shared/computerStatus'
+import {
+  isTestDevice,
+  LOCAL_INPUT_LIMIT,
+  screenWords,
+  showsLocalInputLimit,
+  streamsVideo,
+} from '@ramu/shared/computerStatus'
 
 const VIEW_ONLY_COMPUTER_NOTICE =
   'This device can watch screens the host owner has shared with this thread. Control requires full access.'
@@ -356,10 +360,8 @@ function Viewer({
           ref={screen}
           tabIndex={human ? 0 : -1}
           role="application"
-          aria-label={t('Computer screen')}
-          aria-description={
-            human ? t('Click to use your mouse and keyboard on this computer. Click outside to stop.') : undefined
-          }
+          aria-label={t(screenWords(current.runtime.id).screen)}
+          aria-description={human ? t(screenWords(current.runtime.id).inputHint) : undefined}
           className={cn(
             'relative min-h-0 flex-1 overflow-hidden rounded-lg bg-black/80 outline-none select-none',
             human && 'cursor-default',
@@ -651,12 +653,13 @@ export function ComputerActivity({ state }: { state: ComputerActivityState }) {
     return () => window.removeEventListener(OPEN_COMPUTER_EVENT, open)
   }, [taskId])
   if (!taskId || !session) return null
+  const words = screenWords(session.runtime.id)
   return (
     <ComposerTraySection
-      aria-label={t('Computer')}
-      title={t('Computer')}
+      aria-label={t(words.name)}
+      title={t(words.name)}
       live={session.controller.kind === 'agent'}
-      icon={<Monitor />}
+      icon={isTestDevice(session.runtime.id) ? <Smartphone /> : <Monitor />}
       actions={
         liveView ? (
           <Button
@@ -692,7 +695,7 @@ export function ComputerActivity({ state }: { state: ComputerActivityState }) {
             </span>
             <div className="flex flex-wrap items-center gap-2">
               <Button size="sm" variant="secondary" onClick={() => setViewing(true)}>
-                {t('View computer')}
+                {t(words.view)}
               </Button>
               {!viewOnly &&
                 (session.controller.kind === 'human' ? (
@@ -715,20 +718,20 @@ export function ComputerActivity({ state }: { state: ComputerActivityState }) {
                 ))}
               {!viewOnly && (
                 <Menu
-                  label={t('Computer options')}
+                  label={t(words.options)}
                   icon={<Ellipsis />}
                   align="end"
                   items={[
                     {
                       key: 'stop-agent',
                       label: t('Stop the agent'),
-                      title: t('Stops the agent’s work in this thread. Access to the computer stays.'),
+                      title: t(words.stopAgentHelp),
                       onSelect: () => void run(() => invoke('computer.stop', taskId)),
                     },
                     {
                       key: 'revoke',
-                      label: t('Stop computer use'),
-                      title: t('Ends this thread’s access to the computer.'),
+                      label: t(words.stop),
+                      title: t(words.stopHelp),
                       danger: true,
                       onSelect: () => void run(() => invoke('computer.revoke', taskId)),
                     },

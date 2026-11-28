@@ -14,13 +14,6 @@ export function computerControllerLabel(session: ComputerSessionSummary): string
 /** The server refuses a take-over from a second device with this wording; the viewer then asks the controller instead. */
 export const needsHandoff = (message: string): boolean => /handoff/i.test(message)
 
-/** A display whose host cannot see the person using the real mouse or keyboard says so before automation relies on it. */
-export const LOCAL_INPUT_LIMIT =
-  'Ramu cannot tell when you use this computer’s mouse or keyboard. Take control before using it yourself.'
-
-export const showsLocalInputLimit = (session: ComputerSessionSummary): boolean =>
-  session.target.kind === 'display' && session.detectsLocalInput === false
-
 /** Where a tap or click lands on a frame drawn with `contain` inside a box: letterbox bars are outside the frame. */
 export function frameOffset(
   touch: { x: number; y: number },

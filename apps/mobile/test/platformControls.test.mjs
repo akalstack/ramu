@@ -12,6 +12,7 @@ import * as helperPresentation from '../../../packages/shared/src/chat/helperPre
 import * as terminalExit from '../../../packages/shared/src/terminalExit.ts'
 import * as asideMarks from '../../../packages/shared/src/chat/asideMark.ts'
 import * as sentRow from '../src/runtime/sentRow.ts'
+import * as pickedFiles from '../src/runtime/pickedFiles.ts'
 import * as threadOpening from '../src/runtime/threadOpening.ts'
 import * as threadsSync from '../src/runtime/threadsSync.ts'
 import * as sideChat from '../src/runtime/sideChat.ts'
@@ -130,6 +131,7 @@ function load(file, os, overrides = {}, globals = {}) {
     },
     // A phone: no list beside the thread, so rows push the thread and headers stay native.
     './screenCovered': { ScreenCovered: 'ScreenCovered', useScreenCovered: () => false },
+    '../runtime/pickedFiles': pickedFiles,
     './paneContext': {
       useThreadPicker: () => null,
       useInDetailPane: () => false,
@@ -5801,6 +5803,7 @@ test('computer-use stop revokes only the displayed thread and refreshes the shar
     stoppedPropagation = false
   const { ComputerUseNotice } = load('components/ComputerUseNotice.tsx', 'ios', {
     react: hooks.react,
+    '@ramu/shared/computerStatus': await import('../../../packages/shared/src/computerStatus.ts'),
     '../runtime/store': {
       useStore: () => ({ language: 'en', isOnline: () => true, invoke: async (...args) => calls.push(args) }),
     },
@@ -5818,7 +5821,7 @@ test('computer-use stop revokes only the displayed thread and refreshes the shar
     },
     '../runtime/computerUse': {
       useComputerUse: () => ({
-        session: { target: { name: 'Chrome' }, controller: { kind: 'agent' }, paused: false },
+        session: { target: { name: 'Chrome' }, runtime: { id: 'local' }, controller: { kind: 'agent' }, paused: false },
         refresh: async () => {
           refreshed++
         },
@@ -5850,6 +5853,39 @@ test('computer-use stop revokes only the displayed thread and refreshes the shar
   assert.deepEqual(JSON.parse(JSON.stringify(calls)), [['a', 'computer.revoke', 'one']])
   assert.equal(refreshed, 1)
   assert.equal(stoppedPropagation, true)
+  hooks.dispose()
+})
+
+test('a test device’s pill names it by its model, never as a computer, and stops it', async () => {
+  const hooks = hookHarness()
+  const calls = []
+  const { ComputerUseNotice } = load('components/ComputerUseNotice.tsx', 'ios', {
+    react: hooks.react,
+    '@ramu/shared/computerStatus': await import('../../../packages/shared/src/computerStatus.ts'),
+    '../runtime/store': {
+      useStore: () => ({ language: 'en', isOnline: () => true, invoke: async (...args) => calls.push(args) }),
+    },
+    '../runtime/computerUse': {
+      useComputerUse: () => ({
+        session: {
+          target: { name: 'iPhone 17 · iOS 27.0' },
+          runtime: { id: 'test-device:one' },
+          controller: { kind: 'agent' },
+          paused: false,
+        },
+        refresh: async () => {},
+      }),
+    },
+  })
+  const tree = hooks.render(() => ComputerUseNotice({ chat: { computerId: 'a', taskId: 'one' }, onOpen() {} }))
+  const pill = nodes(tree).find((node) => node.props?.trailing)
+  assert.equal(pill.props.label, 'Using iPhone 17 · iOS 27.0')
+  assert.match(pill.props.accessibilityLabel, /^Open test device/)
+  nodes(pill.props.trailing)
+    .find((node) => node.props?.accessibilityLabel === 'Stop using test device')
+    .props.onPress({ stopPropagation() {} })
+  await settle()
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [['a', 'computer.revoke', 'one']])
   hooks.dispose()
 })
 

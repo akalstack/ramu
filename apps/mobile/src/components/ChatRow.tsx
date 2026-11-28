@@ -24,6 +24,7 @@ import type { AgentProvider } from '@ramu/shared/types'
 import { providerStack } from '@ramu/shared/chat/threadProviders'
 import { ProviderIcon } from './Logos'
 import { ago, useT, type Strings, useSay } from '../i18n'
+import { isTestDevice, screenWords } from '@ramu/shared/computerStatus'
 import { threadStatus } from '@ramu/shared/chat/threadStatus'
 import { Breathe } from './Motion'
 import { inboxBlocker } from '@ramu/shared/hostInbox'
@@ -32,7 +33,7 @@ import { Divider, Pill, ROW_INSET, Row, T, tap } from './ui'
 import { ChatActionsSheet, useChatCommands } from './ChatActions'
 import { SwipeRow } from './SwipeRow'
 import { useComputerUse } from '../runtime/computerUse'
-import { Monitor } from 'lucide-react-native'
+import { Monitor, Smartphone } from 'lucide-react-native'
 import { useStore } from '../runtime/store'
 import { threadSelection, useThreadSelection } from '../runtime/threadSelection'
 import { PULL_REQUEST_STAGE_TONE, pullRequestStageDetail } from '@ramu/shared/pullRequests'
@@ -94,6 +95,7 @@ export const ChatRow = memo(function ChatRow({
   const strings = useT()
   const store = useStore()
   const { session: computerUse } = useComputerUse(chat.computerId, chat.taskId)
+  const ScreenIcon = computerUse && isTestDevice(computerUse.runtime.id) ? Smartphone : Monitor
   // Unread, shared with the desktop: the computer keeps a "finished" notice until the chat is opened on any device.
   const unread =
     Boolean(chat.sessionId) &&
@@ -253,7 +255,11 @@ export const ChatRow = memo(function ChatRow({
               </T>
               {/* The mark alone: the thread opens on its notice, with Stop and the screen, when it matters. */}
               {computerUse ? (
-                <Monitor size={13} color={c.warn} accessibilityLabel={say('Computer access active')} />
+                <ScreenIcon
+                  size={13}
+                  color={c.warn}
+                  accessibilityLabel={say(screenWords(computerUse.runtime.id).access)}
+                />
               ) : null}
               {/* The same marks as the desktop sidebar: folded schedule runs, who started it, a review, a title on its way. */}
               {earlierRuns ? (
