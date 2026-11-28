@@ -6,6 +6,7 @@ import { ipcQueryKeyOn } from '../../dataQueries'
 import { useHost } from '../../workspace/HostProvider'
 import { useHostRuntime } from '../../workspace/workspace'
 import { queryInvokerFor } from '../../git/hostQuery'
+import { createFolderRefresh } from './folderRefresh'
 import { parentOf } from './paths'
 
 /** Expanded folders and their listings for one repository tree, kept fresh and revealing the selected file. */
@@ -67,14 +68,18 @@ export function useRepoListing(
   }, [children, open, selectedPath, selectedRow])
 
   // Re-list expanded directories when something inside them changes on disk.
-  useEffect(
-    () =>
-      on('fs:changed', ({ cwd, path }) => {
-        if (cwd !== binding.cwd || path.startsWith('.git/')) return
-        if (open.has(parentOf(path))) void load(parentOf(path))
-      }),
-    [on, binding.cwd, open, load],
-  )
+  useEffect(() => {
+    const refresh = createFolderRefresh((dir) => void load(dir))
+    const off = on('fs:changed', ({ cwd, path }) => {
+      if (cwd !== binding.cwd || path.startsWith('.git/')) return
+      if (open.has(parentOf(path))) refresh.changed(parentOf(path))
+    })
+    return () => {
+      off()
+      // Opening a folder starts this again; a change still waiting is not lost with it.
+      refresh.stop()
+    }
+  }, [on, binding.cwd, open, load])
 
   const toggle = (dir: string) => {
     setOpen((s) => {
