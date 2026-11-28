@@ -39,6 +39,8 @@ export interface ComposerHelpers {
   agents: CustomAgent[]
   /** Who a message can start with, so `@sonnet-5.5` draws as that model rather than a file. */
   mentions?: DraftMention[]
+  /** The thread's provider summarizes its own context when sent `/compact`. */
+  compact?: boolean
 }
 
 export function useComposerSuggestions(
@@ -252,6 +254,17 @@ export function useComposerSuggestions(
               kind: 'Command' as const,
               action: () => window.dispatchEvent(new CustomEvent('ramu:mcp-status')),
             },
+            ...(helpers?.compact
+              ? [
+                  {
+                    id: 'compact',
+                    label: '/compact',
+                    description: t('Summarize the conversation to free up context'),
+                    kind: 'Command' as const,
+                    insertion: '/compact',
+                  },
+                ]
+              : []),
             {
               id: 'aside',
               label: '/aside',

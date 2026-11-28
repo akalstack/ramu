@@ -21,6 +21,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Taps and typing': 'Ketuk dan ketik',
   'That didn’t work': 'Tidak berhasil',
   'This model isn’t available': 'Model ini tidak tersedia',
+  'Model not changed': 'Model tidak diganti',
+  'Summarize the conversation to free up context': 'Ringkas percakapan untuk mengosongkan konteks',
   'Sign-in needed': 'Perlu masuk',
   'This account needs a paid plan': 'Akun ini butuh paket berbayar',
   'Sign-in expired': 'Login kedaluwarsa',

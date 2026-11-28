@@ -51,6 +51,7 @@ export function useComposerSuggest({
   scope,
   chatId,
   onMcp,
+  compact,
   text,
   caret,
   mentions,
@@ -59,6 +60,8 @@ export function useComposerSuggest({
   scope?: string
   chatId?: string
   onMcp?: () => void
+  /** The thread's provider summarizes its own context when sent `/compact`. */
+  compact?: boolean
   text: string
   caret: number
   mentions?: ComposerMentions
@@ -187,6 +190,17 @@ export function useComposerSuggest({
               // The thread's own servers, where one is signed in, as the desktop's /mcp opens.
               run: onMcp ?? go({ pathname: '/settings/[section]', params: { section: 'agent-setup' } }),
             },
+            ...(compact
+              ? [
+                  {
+                    id: 'compact',
+                    label: '/compact',
+                    description: say('Summarize the conversation to free up context'),
+                    kind: 'Command' as const,
+                    insertion: '/compact',
+                  },
+                ]
+              : []),
             {
               id: 'aside',
               label: '/aside',
@@ -297,8 +311,8 @@ export function useComposerSuggest({
     return options
       .filter((choice) => `${choice.label} ${choice.description}`.toLowerCase().includes(query))
       .slice(0, 30)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [mode, query, data, chatId, computerId, mentions, trigger start, language] by design; the values it reads beyond these are current as of that run
-  }, [mode, query, data, chatId, computerId, mentions, trigger?.start, store.language])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [mode, query, data, chatId, compact, computerId, mentions, trigger start, language] by design; the values it reads beyond these are current as of that run
+  }, [mode, query, data, chatId, compact, computerId, mentions, trigger?.start, store.language])
 
   return {
     // `$` is ordinary text unless a skill matches, so it never shows an empty picker.

@@ -5683,6 +5683,7 @@ test('unchanged computer-use polls preserve context identity and do not notify c
   const hooks = hookHarness()
   let poll,
     rows = [{ threadId: 'one', target: { name: 'Chrome' }, controller: { kind: 'agent' } }]
+  const delays = []
   const store = { computers: [{ id: 'a', status: 'online' }], invoke: async () => JSON.parse(JSON.stringify(rows)) }
   const { ComputerUseProvider } = load(
     'runtime/computerUse.tsx',
@@ -5693,11 +5694,12 @@ test('unchanged computer-use polls preserve context identity and do not notify c
       'react-native': { AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) } },
     },
     {
-      setInterval: (callback) => {
+      setTimeout: (callback, ms) => {
         poll = callback
+        delays.push(ms)
         return 1
       },
-      clearInterval() {},
+      clearTimeout() {},
     },
   )
   const render = () => hooks.render(() => ComputerUseProvider({ children: 'threads' }))
@@ -5712,6 +5714,12 @@ test('unchanged computer-use polls preserve context identity and do not notify c
   await settle()
   assert.notEqual(render().props.value, before)
   assert.equal(render().props.value.sessions.a.length, 0)
+  // Quick while a session is on, slow once none is (from the poll after the one that saw it end).
+  assert.equal(delays[1], 2000)
+  render()
+  await poll()
+  await settle()
+  assert.equal(delays.at(-1), 15_000)
   hooks.dispose()
 })
 

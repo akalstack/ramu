@@ -306,9 +306,10 @@ export const AgentView = memo(function AgentView({
   // A device that may only view sends nothing, so it is offered no helpers to mention either.
   const models = useMemo(() => (viewOnly ? [] : catalogs.flatMap((catalog) => catalog.models)), [catalogs, viewOnly])
   const agents = useMemo(() => (viewOnly ? [] : customAgents), [customAgents, viewOnly])
+  const compacts = session?.provider === 'claude-code'
   const composerHelpers = useMemo(
-    () => ({ models, agents, mentions: draftMentions(models, agents, abilityModels) }),
-    [models, agents, abilityModels],
+    () => ({ models, agents, mentions: draftMentions(models, agents, abilityModels), compact: compacts }),
+    [models, agents, abilityModels, compacts],
   )
   const commands = allTasks.filter(
     (task) => task.taskType === 'local_bash' && task.background && effectiveStatus(task, live) === 'running',

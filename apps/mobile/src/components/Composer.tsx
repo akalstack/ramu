@@ -908,6 +908,7 @@ export function Composer({
     scope: scope ?? taskId,
     chatId,
     onMcp,
+    compact: limitChat?.provider === 'claude-code',
     text: split.body,
     caret,
     mentions: helpers,
