@@ -109,6 +109,8 @@ import {
   TranscriptListRow,
   type ItemMeta,
 } from '../../../components/Transcript'
+import { useThreadAsides } from '../../../runtime/useThreadAsides'
+import { asideMark, asideSeenKey } from '@ramu/shared/chat/asideMark'
 import { GalleryItem, ImageGalleryProvider } from '../../../components/ImageGallery'
 import { RunCommandProvider } from '../../../runtime/runCommand'
 import { Button, ConnectionDot, Sheet, T, tap } from '../../../components/ui'
@@ -196,6 +198,12 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
   const store = useStore()
   const latestStore = useRef(store)
   latestStore.current = store
+  // The thread's aside, marked in the bar only while it has one, and brighter while an answer there is unread.
+  const { asides } = useThreadAsides(chat?.computerId, chat?.sessionId ?? undefined)
+  const asideNow =
+    chat?.sessionId && asides.length
+      ? asideMark(asides, Number(store.drafts[asideSeenKey(chat.computerId, chat.sessionId)] ?? 0))
+      : null
   const router = useRouter()
   const insets = useSafeAreaInsets()
   const scroll = useRef<LegendListRef>(null)
@@ -1337,6 +1345,30 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
                     }
                   />
                 )}
+                {asideNow ? (
+                  <View>
+                    <HeaderButton
+                      icon={MessageCircleQuestion}
+                      label={tr(asideNow === 'unread' ? 'Aside, new answer' : 'Aside, has questions')}
+                      systemIcon="questionmark.bubble"
+                      onPress={() => router.push({ pathname: '/chat/[id]/aside', params: { id: chat.id } })}
+                    />
+                    {asideNow === 'unread' ? (
+                      <View
+                        pointerEvents="none"
+                        style={{
+                          position: 'absolute',
+                          top: 8,
+                          right: 8,
+                          width: 8,
+                          height: 8,
+                          borderRadius: 4,
+                          backgroundColor: c.accent,
+                        }}
+                      />
+                    ) : null}
+                  </View>
+                ) : null}
                 <HeaderMenu
                   label={tr('Thread actions')}
                   onPress={() => setActions('menu')}

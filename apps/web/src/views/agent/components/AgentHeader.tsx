@@ -37,6 +37,7 @@ export function AgentHeader({
   showQuestions,
   onToggleQuestions,
   asideOpen,
+  asideMark,
   onToggleAside,
   readOnly = false,
   agentCount,
@@ -57,6 +58,8 @@ export function AgentHeader({
   showQuestions: boolean
   onToggleQuestions: () => void
   asideOpen: boolean
+  /** Whether the thread has an aside, and whether an answer in it is unread on this device. */
+  asideMark: 'unread' | 'present' | null
   onToggleAside: () => void
   readOnly?: boolean
   /** Every helper the thread has had; the live ones are in the composer tray. */
@@ -160,11 +163,26 @@ export function AgentHeader({
         size="icon-xs"
         className={`${ICON_BUTTON_CLASS} asides-chip aria-pressed:bg-hover aria-pressed:text-foreground`}
         aria-pressed={asideOpen}
-        aria-label={translate('Aside')}
+        aria-label={
+          asideMark === 'unread'
+            ? translate('Aside, new answer')
+            : asideMark === 'present'
+              ? translate('Aside, has questions')
+              : translate('Aside')
+        }
         title={`${translate('Side questions about this thread')} (${formatKeys('mod+shift+a')})`}
         onClick={onToggleAside}
       >
-        <MessageCircle size={14} />
+        <span className="relative inline-flex">
+          <MessageCircle size={14} />
+          {/* Only a thread with an aside is marked, brighter while an answer there is unread. */}
+          {asideMark && (
+            <span
+              aria-hidden="true"
+              className={`absolute -right-0.5 -top-0.5 size-1.5 rounded-full ring-2 ring-(--background) ${asideMark === 'unread' ? 'bg-(--primary)' : 'bg-muted-foreground'}`}
+            />
+          )}
+        </span>
       </Button>
       <Button
         variant="ghost"

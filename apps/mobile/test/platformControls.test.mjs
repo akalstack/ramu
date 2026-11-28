@@ -9,6 +9,7 @@ import * as threadGroups from '../src/runtime/threadGroups.ts'
 import * as turnsModule from '../src/runtime/turns.ts'
 import * as helperPresentation from '../../../packages/shared/src/chat/helperPresentation.ts'
 import * as terminalExit from '../../../packages/shared/src/terminalExit.ts'
+import * as asideMarks from '../../../packages/shared/src/chat/asideMark.ts'
 import * as threadsSync from '../src/runtime/threadsSync.ts'
 import * as sideChat from '../src/runtime/sideChat.ts'
 import * as scrollSurface from '../src/runtime/scrollSurface.ts'
@@ -113,6 +114,9 @@ function load(file, os, overrides = {}, globals = {}) {
     '../runtime/turns': turnsModule,
     '@ramu/shared/chat/helperPresentation': helperPresentation,
     '@ramu/shared/terminalExit': terminalExit,
+    '@ramu/shared/chat/asideMark': asideMarks,
+    // A thread with no aside yet; the hook itself reads the host, which these screens' tests stand in for.
+    '../../../runtime/useThreadAsides': { useThreadAsides: () => ({ asides: [], load: async () => {} }) },
     '../runtime/threadGroups': threadGroups,
     // A phone-width view: no gutter, content styles pass through.
     './ReadableColumn': {
@@ -6054,6 +6058,8 @@ for (const os of ['ios', 'android']) {
     let store = {
       language: 'en',
       computers: [{ id: 'host', status: 'online', access: 'owner' }],
+      drafts: {},
+      setDraft() {},
       subscribe: () => () => {},
       watch: () => () => {},
       invoke: async (...args) => {
@@ -6072,6 +6078,11 @@ for (const os of ['ios', 'android']) {
       react: hooks.react,
       'expo-router': { useLocalSearchParams: () => ({ id: 'chat' }) },
       '../../../runtime/store': { useStore: () => store, useChat: () => chat },
+      // The screen's own aside reading, over this test's host.
+      '../../../runtime/useThreadAsides': load('runtime/useThreadAsides.ts', os, {
+        react: hooks.react,
+        './store': { useStore: () => store },
+      }),
       '../../../components/ui': { T: 'T', tap() {} },
       '../../../components/Composer': { Composer: 'Composer' },
       '../../../components/Keyboard': {

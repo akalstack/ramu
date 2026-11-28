@@ -1,4 +1,5 @@
 import { useViewOnly } from '../composer/useViewOnly'
+import { useAsideMark } from './agent/hooks/useAsideMark'
 import { MAKE_PAGE_PROMPT } from '@ramu/shared/artifacts'
 import { nextMessagePoint } from '@ramu/shared/chat/nextMessage'
 import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
@@ -319,6 +320,7 @@ export const AgentView = memo(function AgentView({
     root,
     tasks,
   })
+  const asideMarkNow = useAsideMark(host.id, view.sessionId, asides, openAside !== null)
   useEffect(() => {
     const openHelper = () => {
       try {
@@ -1066,6 +1068,7 @@ export const AgentView = memo(function AgentView({
           showQuestions={showQuestions}
           onToggleQuestions={() => setShowQuestions((open) => !open)}
           asideOpen={openAside !== null}
+          asideMark={asideMarkNow}
           onToggleAside={toggleAside}
           readOnly={viewOnly}
           agentCount={helperSelection.selected.length}

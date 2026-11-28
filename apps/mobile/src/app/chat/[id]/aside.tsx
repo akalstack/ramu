@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useThreadAsides } from '../../../runtime/useThreadAsides'
+import { asideSeenKey } from '@ramu/shared/chat/asideMark'
 import { ActivityIndicator, Alert, Platform, Pressable, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useSharedValue } from 'react-native-reanimated'
 import { useLocalSearchParams } from 'expo-router'
 import { Trash2, X } from 'lucide-react-native'
 import { translate } from '@ramu/shared/i18n'
-import type { Aside } from '@ramu/shared/types'
 import { font, radius, space, useTheme } from '../../../theme'
 import { useChat, useStore } from '../../../runtime/store'
 import { canWriteHost, VIEW_ONLY_WRITE_NOTICE } from '../../../runtime/viewerAccess'
@@ -44,7 +45,6 @@ export default function AsideScreen() {
   // The list keeps its end above the message box and the keyboard itself, as the thread's transcript does.
   const endInset = useSharedValue(96 + space.s)
   const keyboardSlack = Platform.OS === 'ios' ? Math.max(0, insets.bottom - space.s) : -space.s
-  const [asides, setAsides] = useState<Aside[]>([])
   const [busy, setBusy] = useState(false)
   // A model and login picked here with the thread's own picker; until then the thread's choice (or Settings' model for
   // asides) answers. It lasts while this screen is open, so a follow-up keeps it.
@@ -53,24 +53,13 @@ export default function AsideScreen() {
     sessionId = chat?.sessionId
   const say = (text: string) => translate(store.language, text)
 
-  const load = useCallback(async () => {
-    if (!computerId || !sessionId) return
-    setAsides(await store.invoke(computerId, 'aside.list', sessionId))
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [computerId, sessionId] by design; the values it reads beyond these are current as of that run
-  }, [computerId, sessionId])
+  const { asides, load } = useThreadAsides(computerId, sessionId ?? undefined)
+  // What this screen shows counts as seen, so the thread's Aside mark stops saying an answer is new.
   useEffect(() => {
-    void load().catch(() => {})
-    if (!computerId) return
-    const unwatch = sessionId ? store.watch(computerId, ['aside:changed'], { 'aside:changed': [sessionId] }) : () => {}
-    const off = store.subscribe(computerId, (channel, payload) => {
-      if (channel === 'aside:changed' && payload.sessionId === sessionId) void load().catch(() => {})
-    })
-    return () => {
-      off()
-      unwatch()
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [computerId, sessionId, load] by design; the values it reads beyond these are current as of that run
-  }, [computerId, sessionId, load])
+    if (computerId && sessionId && asides.length)
+      store.setDraft(asideSeenKey(computerId, sessionId), String(Date.now()))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [asides] by design; setDraft keeps one identity
+  }, [asides, computerId, sessionId])
 
   // While the thread loads, the bar already has its final shape (title, subtitle and Clear), so nothing in it moves or
   // pops in when the side chat arrives.
