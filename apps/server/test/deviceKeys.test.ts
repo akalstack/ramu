@@ -132,3 +132,52 @@ describe('a device bound to a key', () => {
     expect(devices.authenticate(header, at + 2000, proof(key.secret, token, 'socket', at + 2000))).not.toBeNull()
   })
 })
+
+describe('a computer paired again under another name', () => {
+  // Pairs with a code and binds the token to `key`, as the app does right after pairing.
+  const pairWithKey = (devices: DeviceStore, name: string, key: ReturnType<typeof deviceKey>, at: number) => {
+    const paired = devices.redeem(devices.createCode(at).code, name, at)!
+    devices.authenticate(`Bearer ${paired.token}`, at)
+    const renewed = devices.renew(`Bearer ${paired.token}`, at + 1, { key: key.publicKey })!
+    devices.authenticate(`Bearer ${renewed.token}`, at + 2, proof(key.secret, renewed.token, 'request', at + 2))
+    return { id: paired.device.id, token: renewed.token }
+  }
+
+  it('is one device: the entry it left behind folds into the new one, keeping its name and permissions', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ramu same computer '))
+    dirs.push(dir)
+    const devices = new DeviceStore(join(dir, 'remote-devices.json'))
+    const key = deviceKey(random)
+    const first = pairWithKey(devices, 'mac-tailscale', key, now)
+    devices.rename(first.id, 'Work Mac')
+    devices.setState(first.id, 'computer', 'allowed', now + 10)
+    devices.block(first.id, 'browser')
+    const second = pairWithKey(devices, 'mac-netbird', key, now + 60_000)
+    const listed = devices.list(now + 60_010)
+    expect(listed.map((device) => device.id)).toEqual([second.id])
+    expect(listed[0]).toMatchObject({ name: 'Work Mac' })
+    expect(devices.allows(second.id, 'computer', now + 60_010)).toBe(true)
+    expect(devices.blocked(second.id)).toEqual(['browser'])
+  })
+
+  it('keeps both entries while both are still in use, since then they are not one app’s leftovers', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ramu same key in use '))
+    dirs.push(dir)
+    const devices = new DeviceStore(join(dir, 'remote-devices.json'))
+    const key = deviceKey(random)
+    const first = pairWithKey(devices, 'desktop', key, now)
+    const later = now + 60 * 60_000
+    const second = devices.redeem(devices.createCode(later).code, 'desktop again', later)!
+    // The first pairing is still used after the second was made.
+    devices.authenticate(`Bearer ${first.token}`, later + 1, proof(key.secret, first.token, 'request', later + 1))
+    devices.authenticate(`Bearer ${second.token}`, later + 2)
+    const renewed = devices.renew(`Bearer ${second.token}`, later + 3, { key: key.publicKey })!
+    devices.authenticate(`Bearer ${renewed.token}`, later + 4, proof(key.secret, renewed.token, 'request', later + 4))
+    expect(
+      devices
+        .list(later + 5)
+        .map((device) => device.id)
+        .sort(),
+    ).toEqual([first.id, second.device.id].sort())
+  })
+})

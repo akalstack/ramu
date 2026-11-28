@@ -61,6 +61,42 @@ export interface DeviceInfo {
   pairedName?: string
 }
 export type HostAccess = 'edits' | 'auto' | 'full'
+
+/**
+ * A computer paired again under another name (over another VPN or address) uses the same device key, and its app keeps
+ * only the new pairing. The entries it left behind, of the same kind and unused since the new one was paired, fold
+ * into the one in use: their permissions, blocked choices, chosen name, lifetime and agent links carry over, so the
+ * computer is one device here and its permissions are not split across entries. Returns whether anything folded.
+ */
+function foldSameComputer(file: { devices: DeviceRecord[] }, record: DeviceRecord): boolean {
+  if (!record.key) return false
+  const left = file.devices
+    .filter(
+      (other) =>
+        other !== record &&
+        other.key === record.key &&
+        other.kind === record.kind &&
+        (other.lastSeenAt ?? other.createdAt) < record.createdAt,
+    )
+    .sort((a, b) => (a.lastSeenAt ?? a.createdAt) - (b.lastSeenAt ?? b.createdAt))
+  if (!left.length) return false
+  for (const old of left) {
+    if (record.role === 'owner' && old.permissions) record.permissions = { ...record.permissions, ...old.permissions }
+    if (old.blocked?.length) record.blocked = [...new Set([...(record.blocked ?? []), ...old.blocked])]
+    // A name the person gave the computer outlasts the one it gave itself when it paired again.
+    if (old.pairedName && !record.pairedName) {
+      record.pairedName = record.name
+      record.name = old.name
+    }
+    record.lifetimeDays ??= old.lifetimeDays
+    record.maxAccess ??= old.maxAccess
+    record.agentHost ??= old.agentHost
+    record.os ??= old.os
+    for (const device of file.devices) if (device.agentsOf === old.id) device.agentsOf = record.id
+  }
+  file.devices = file.devices.filter((device) => !left.includes(device))
+  return true
+}
 export const isHostAccess = (value: unknown): value is HostAccess =>
   value === 'edits' || value === 'auto' || value === 'full'
 /**
@@ -643,9 +679,10 @@ export class DeviceStore {
       if (record.nextKey) record.key = record.nextKey
       delete record.nextKey
     }
+    const folded = foldSameComputer(file, record)
     // Remembered in memory and written rarely, so a busy client does not rewrite the file the CLI also edits.
     const lastWrite = this.seen.get(record.id) ?? 0
-    if (claimed || promote || now - lastWrite >= LAST_SEEN_WRITE_MS) {
+    if (claimed || promote || folded || now - lastWrite >= LAST_SEEN_WRITE_MS) {
       this.seen.set(record.id, now)
       record.lastSeenAt = now
       record.expiresAt = lifetime === null ? null : now + lifetime
