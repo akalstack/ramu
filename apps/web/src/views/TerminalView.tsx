@@ -1,4 +1,5 @@
 import { terminalTheme } from '../theme/terminalTheme'
+import { exitClosesTab } from '@ramu/shared/terminalExit'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { VIEW_ONLY_TERMINAL_NOTICE } from '../composer/viewerAccess'
 import { FitAddon } from '@xterm/addon-fit'
@@ -419,10 +420,8 @@ export function TerminalView({
                   term.write(`\r\n\x1b[2m[${t('Exit code {0}', { 0: code })}]\x1b[0m\r\n`)
                   return
                 }
-                // Like other editors, a shell that exits closes its tab. A shell that fails right away stays open so its error is readable.
-                if (code !== 0 && Date.now() - openedAt < 1500)
-                  term.write(`\r\n\x1b[2m[process exited with code ${code}]\x1b[0m\r\n`)
-                else exitRef.current?.()
+                if (exitClosesTab(code, Date.now() - openedAt)) exitRef.current?.()
+                else term.write(`\r\n\x1b[2m[process exited with code ${code}]\x1b[0m\r\n`)
               }),
             )
             scheduleFit()

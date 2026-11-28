@@ -8,6 +8,7 @@ import * as goalVerify from '../src/runtime/goalVerify.ts'
 import * as threadGroups from '../src/runtime/threadGroups.ts'
 import * as turnsModule from '../src/runtime/turns.ts'
 import * as helperPresentation from '../../../packages/shared/src/chat/helperPresentation.ts'
+import * as terminalExit from '../../../packages/shared/src/terminalExit.ts'
 import * as threadsSync from '../src/runtime/threadsSync.ts'
 import * as sideChat from '../src/runtime/sideChat.ts'
 import * as scrollSurface from '../src/runtime/scrollSurface.ts'
@@ -111,6 +112,7 @@ function load(file, os, overrides = {}, globals = {}) {
     '../runtime/scrollSurface': scrollSurface,
     '../runtime/turns': turnsModule,
     '@ramu/shared/chat/helperPresentation': helperPresentation,
+    '@ramu/shared/terminalExit': terminalExit,
     '../runtime/threadGroups': threadGroups,
     // A phone-width view: no gutter, content styles pass through.
     './ReadableColumn': {
@@ -8509,6 +8511,65 @@ test('the terminal keys take the keyboard’s place at its height, so switching 
   assert.equal(room(tree), 336, 'the keyboard rises over the panel into the same room')
   hooks.dispose()
 })
+
+for (const [code, closes] of [
+  [0, true],
+  [1, false],
+]) {
+  test(`a phone terminal whose shell exits with ${code} ${closes ? 'closes its tab, as on the desktop' : 'right away stays open so its error can be read'}`, async () => {
+    const hooks = hookHarness()
+    const calls = []
+    let emit
+    const store = {
+      language: 'en',
+      computers: [{ id: 'a', status: 'online', name: 'Host' }],
+      chats: [],
+      projects: [],
+      drafts: {},
+      setDraft() {},
+      subscribe: (_host, listener) => {
+        emit = listener
+        return () => {}
+      },
+      mayUse: () => true,
+      watch: () => () => {},
+      invoke: async (_host, method, ...args) => {
+        calls.push([method, ...args])
+        if (method === 'term.list') return [{ id: 'shell', taskId: 'task', cwd: '/work', exited: false }]
+        if (method === 'term.snapshot') return { output: '', cursor: 0, exited: false }
+        if (method === 'term.resize' || method === 'term.close') return undefined
+        if (method === 'term.open') return { id: 'next', taskId: 'task', cwd: '/work', exited: false }
+        throw new Error(method)
+      },
+    }
+    const { TerminalScreen } = load('components/TerminalScreen.tsx', 'ios', {
+      '../runtime/terminalGesture': { terminalFontSize: () => 13 },
+      react: hooks.react,
+      'react-native': {
+        Keyboard: { dismiss() {}, addListener: () => ({ remove() {} }) },
+        Dimensions: { get: () => ({ width: 390, height: 844 }) },
+        LayoutAnimation: { configureNext() {}, Types: {} },
+      },
+      '../runtime/store': { useStore: () => store },
+      '../runtime/terminalKeys': terminalKeys,
+      './TerminalView': { default: 'TerminalView' },
+      './TerminalKeyPanel': { TerminalKeyPanel: 'TerminalKeyPanel' },
+    })
+    const render = () => hooks.render(() => TerminalScreen({ computerId: 'a', ctx: 'task', onBack() {} }))
+    render()
+    await settle()
+    render()
+    emit('term:exit', { id: 'shell', code })
+    await settle()
+    const tree = render()
+    assert.equal(
+      calls.some(([method, id]) => method === 'term.close' && id === 'shell'),
+      closes,
+    )
+    assert.equal(find(tree, 'TerminalDock')?.props.exited ?? false, !closes && true)
+    hooks.dispose()
+  })
+}
 
 test('page searches use the native bottom search slot and preserve query, clear and submit actions', () => {
   const hooks = hookHarness()

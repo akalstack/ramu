@@ -1,4 +1,5 @@
 import { LiveBuffer } from '@ramu/shared/sync/streamSync'
+import { exitClosesTab } from '@ramu/shared/terminalExit'
 import { translate, type TranslationValues } from '@ramu/shared/i18n'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Dimensions, Keyboard as NativeKeyboard, LayoutAnimation, Platform, View } from 'react-native'
@@ -281,6 +282,7 @@ export function TerminalScreen({
           if (alive) setError(e.message)
         })
     }
+    const openedAt = Date.now()
     const off = store.subscribe(chat.computerId, (channel, value) => {
       if (channel !== 'term:data' && channel !== 'term:behind' && channel !== 'term:exit') return
       if (value.id !== terminal.id) return
@@ -290,7 +292,16 @@ export function TerminalScreen({
       }
       // The host held output back from a slow connection: fetch the gap from where this view stopped.
       if (channel === 'term:behind' && !hydrating) hydrate(cursor.current)
-      if (channel === 'term:exit') setTabs((old) => old.map((t) => (t.id === value.id ? { ...t, exited: true } : t)))
+      if (channel === 'term:exit') {
+        if (exitClosesTab(value.code, Date.now() - openedAt)) {
+          // Closed on the host too, so the ended shell does not come back as a tab next time.
+          void store.invoke(chat.computerId, 'term.close', value.id).catch(() => {})
+          setTabs((old) => old.filter((t) => t.id !== value.id))
+          setActive(0)
+          setKeyAction(undefined)
+          setLatch(null)
+        } else setTabs((old) => old.map((t) => (t.id === value.id ? { ...t, exited: true } : t)))
+      }
     })
     // Terminal output reaches the phone only while a terminal is on screen.
     const unwatch = store.watch(chat.computerId, ['term:data', 'term:behind'], {
