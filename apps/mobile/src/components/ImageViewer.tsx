@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { FlatList, Image, Modal, Pressable, StatusBar, useWindowDimensions, View } from 'react-native'
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler'
 import Reanimated, {
+  Easing,
   useAnimatedStyle,
   useSharedValue,
-  withSpring,
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated'
@@ -15,9 +15,9 @@ import { useSay } from '../i18n'
 import {
   backdropOpacity,
   clamp,
+  clampScale,
   dismisses,
   doubleTapScale,
-  MAX_SCALE,
   panLimit,
   type GalleryImage,
 } from '../runtime/imageGallery'
@@ -26,7 +26,8 @@ import { saveImage, shareImage } from './imageActions'
 import { showError } from '../runtime/toast'
 import { T, succeeded, tap } from './ui'
 
-const SPRING = { damping: 22, stiffness: 240 }
+/** Eases to a stop without going past it: the viewer moves but never bounces. */
+const SETTLE = { duration: 200, easing: Easing.out(Easing.cubic) }
 
 /**
  * A thread's images full screen, as Photos shows them: swipe sideways between them, pinch or double-tap to zoom and drag
@@ -89,6 +90,8 @@ export function ImageViewer({
           data={images}
           horizontal
           pagingEnabled
+          bounces={false}
+          overScrollMode="never"
           scrollEnabled={!zoomed && images.length > 1}
           initialScrollIndex={index}
           getItemLayout={(_, item) => ({ length: width, offset: width * item, index: item })}
@@ -264,18 +267,11 @@ function ZoomableImage({
     y.value = 0
     setZoomed(false)
   }, [active, scale, x, y])
-  const settle = () => {
+  // The image's edges stay at the screen's, so a drag or a pinch never has to bring them back.
+  const move = (nextX: number, nextY: number) => {
     'worklet'
-    if (scale.value < 1) {
-      scale.value = withSpring(1, SPRING)
-      x.value = withSpring(0, SPRING)
-      y.value = withSpring(0, SPRING)
-      scheduleOnRN(report, false)
-      return
-    }
-    x.value = withSpring(clamp(x.value, panLimit(fit.width, width, scale.value)), SPRING)
-    y.value = withSpring(clamp(y.value, panLimit(fit.height, height, scale.value)), SPRING)
-    scheduleOnRN(report, scale.value > 1.01)
+    x.value = clamp(nextX, panLimit(fit.width, width, scale.value))
+    y.value = clamp(nextY, panLimit(fit.height, height, scale.value))
   }
   const pinch = Gesture.Pinch()
     .onStart(() => {
@@ -284,19 +280,15 @@ function ZoomableImage({
       startY.value = y.value
     })
     .onUpdate((event) => {
-      const next = Math.min(MAX_SCALE * 1.2, Math.max(0.6, startScale.value * event.scale))
+      const next = clampScale(startScale.value * event.scale)
       // The point between the fingers stays under them while the image grows around it.
       const focusX = event.focalX - width / 2
       const focusY = event.focalY - height / 2
       const grow = next / startScale.value
-      x.value = focusX - (focusX - startX.value) * grow
-      y.value = focusY - (focusY - startY.value) * grow
       scale.value = next
+      move(focusX - (focusX - startX.value) * grow, focusY - (focusY - startY.value) * grow)
     })
-    .onEnd(() => {
-      if (scale.value > MAX_SCALE) scale.value = withSpring(MAX_SCALE, SPRING)
-      settle()
-    })
+    .onEnd(() => scheduleOnRN(report, scale.value > 1.01))
   // Zoomed, a drag looks around the image; at fit, a vertical drag closes it and a sideways one turns the page.
   const pan = zoomed
     ? Gesture.Pan()
@@ -306,10 +298,8 @@ function ZoomableImage({
           startY.value = y.value
         })
         .onUpdate((event) => {
-          x.value = startX.value + event.translationX
-          y.value = startY.value + event.translationY
+          move(startX.value + event.translationX, startY.value + event.translationY)
         })
-        .onEnd(() => settle())
     : Gesture.Pan()
         .activeOffsetY([-12, 12])
         .failOffsetX([-12, 12])
@@ -321,24 +311,24 @@ function ZoomableImage({
           if (dismisses(event.translationY, event.velocityY, height)) {
             drag.value = withTiming(height, { duration: 180 })
             scheduleOnRN(onDismiss)
-          } else drag.value = withSpring(0, SPRING)
+          } else drag.value = withTiming(0, SETTLE)
         })
   const doubleTap = Gesture.Tap()
     .numberOfTaps(2)
     .onEnd((event) => {
       const target = doubleTapScale(scale.value)
       if (target === 1) {
-        x.value = withSpring(0, SPRING)
-        y.value = withSpring(0, SPRING)
+        x.value = withTiming(0, SETTLE)
+        y.value = withTiming(0, SETTLE)
       } else {
         // Zooms in on the spot tapped, as far as the image's edges allow.
-        x.value = withSpring(clamp(-(event.x - width / 2) * (target - 1), panLimit(fit.width, width, target)), SPRING)
-        y.value = withSpring(
+        x.value = withTiming(clamp(-(event.x - width / 2) * (target - 1), panLimit(fit.width, width, target)), SETTLE)
+        y.value = withTiming(
           clamp(-(event.y - height / 2) * (target - 1), panLimit(fit.height, height, target)),
-          SPRING,
+          SETTLE,
         )
       }
-      scale.value = withSpring(target, SPRING)
+      scale.value = withTiming(target, SETTLE)
       scheduleOnRN(report, target > 1)
     })
   const singleTap = Gesture.Tap().onEnd(() => scheduleOnRN(onToggleChrome))

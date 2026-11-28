@@ -40,6 +40,12 @@ export function clamp(value: number, limit: number): number {
   return Math.min(limit, Math.max(-limit, value))
 }
 
+/** A pinch stops at fit and at the closest zoom, so there is nothing to spring back from when the fingers lift. */
+export function clampScale(scale: number): number {
+  'worklet'
+  return Math.min(MAX_SCALE, Math.max(1, scale))
+}
+
 /** A downward drag far enough, or flicked fast enough, closes the viewer, as in Photos. */
 export function dismisses(dragY: number, velocityY: number, height: number): boolean {
   'worklet'

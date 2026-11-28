@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   backdropOpacity,
+  clampScale,
   dismisses,
   doubleTapScale,
   galleryOrder,
@@ -52,4 +53,10 @@ test('share and save find each image’s file the way it is held', () => {
   assert.equal(imageExtension('data:image/jpeg;base64,AAA'), 'jpg')
   assert.equal(imageExtension('https://host/shot.webp?t=1'), 'webp')
   assert.equal(imageExtension('ph://ABC'), 'png')
+})
+
+test('a pinch stops at fit and at the closest zoom instead of going past them', () => {
+  assert.equal(clampScale(0.6), 1)
+  assert.equal(clampScale(2.5), 2.5)
+  assert.equal(clampScale(6), 5)
 })
