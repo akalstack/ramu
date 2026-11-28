@@ -910,3 +910,20 @@ it('tells each device whether it is the one in control, and lets this computer u
   expect(runtime.list(user, 'phone')[0]!.controlledHere).toBe(false)
   expect(page.setHumanInput).toHaveBeenLastCalledWith(true, true)
 })
+
+it('shows someone watching a page the picture taken while control changed, but not one of a closed tab', async () => {
+  const { runtime, created } = setup()
+  const { tab } = await runtime.open(run, 'https://a.test')
+  const page = created[0]!.page
+  const image = { mimeType: 'image/jpeg' as const, data: 'AA==', width: 10, height: 10 }
+  page.screenshot = vi.fn(async () => {
+    runtime.takeControl(tab.id, 'phone')
+    return image
+  })
+  await expect(runtime.captureForViewer(tab.id, user)).resolves.toBe(image)
+  page.screenshot = vi.fn(async () => {
+    runtime.closeAll()
+    return image
+  })
+  await expect(runtime.captureForViewer(tab.id, user)).rejects.toThrow('closed')
+})

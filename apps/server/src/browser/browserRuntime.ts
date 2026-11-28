@@ -868,10 +868,11 @@ export class BrowserRuntime {
     this.assertOwner(tab, owner)
     if (!tab.page.screenshot || tab.crashed || tab.replacing)
       throw new BrowserError('busy', 'Wait for the browser page to finish its current operation.')
-    const generation = tab.lease.generation
     const image = await tab.page.screenshot()
-    if (this.tabs.get(id) !== tab || tab.lease.generation !== generation)
-      throw new BrowserError('stale-generation', 'Browser control changed during capture.')
+    // Control changing hands meanwhile does not matter to someone watching, as with the live frames below; their input
+    // is admitted by its own generation.
+    if (this.tabs.get(id) !== tab) throw new BrowserError('closed', 'That browser tab is closed.')
+    this.assertOwner(tab, owner)
     return image
   }
 

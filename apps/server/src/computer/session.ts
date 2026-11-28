@@ -241,9 +241,14 @@ export class ComputerSession {
           const started = this.now()
           try {
             const generation = this.lease.generation
-            const frame = await this.frame()
-            const hash = createHash('sha256').update(frame.capture.data).digest('hex').slice(0, 32)
-            if (generation === this.lease.generation) this.shared = { frame, generation, hash }
+            const capture = await this.backend.capture(this.grant.target, { forViewer: true })
+            if (this.closed) break
+            // Control changed hands meanwhile, as when a turn begins or ends. People watching only want the next
+            // picture, so it is taken again: it is an error only for an agent, which acts on what it saw.
+            if (generation !== this.lease.generation) continue
+            const frame = this.observation(capture, generation)
+            const hash = createHash('sha256').update(capture.data).digest('hex').slice(0, 32)
+            this.shared = { frame, generation, hash }
             this.pumpError = null
           } catch (error) {
             this.pumpError = error instanceof Error ? error : new Error(String(error))
@@ -261,10 +266,10 @@ export class ComputerSession {
     })()
   }
 
-  private async frame(runId?: string): Promise<ComputerObservation> {
+  /** An agent's observation, with everything it reads beside the picture. */
+  private async frame(runId: string): Promise<ComputerObservation> {
     const generation = this.lease.generation
-    // Without a run the picture is for people watching; an agent's observation keeps everything it reads.
-    const capture = await this.backend.capture(this.grant.target, runId ? undefined : { forViewer: true })
+    const capture = await this.backend.capture(this.grant.target, undefined)
     if (generation !== this.lease.generation || this.closed) refuse('Control changed during capture. Observe again.')
     return this.observation(capture, generation, runId)
   }

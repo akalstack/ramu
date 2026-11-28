@@ -182,6 +182,40 @@ describe('computer session', () => {
     await expect(session.view()).rejects.toThrow(/closed/)
   })
 
+  it('shows a watcher the next picture when control changes during a capture, and still refuses the agent', async () => {
+    const { session, backend } = setup()
+    let captures = 0
+    backend.capture = async () => {
+      captures++
+      if (captures === 1) session.open('run')
+      return { mimeType: 'image/jpeg', data: 'AA==', width: 400, height: 300, scale: 2 }
+    }
+    const frame = await session.view()
+    expect(captures).toBeGreaterThanOrEqual(2)
+    expect(frame.generation).toBe(session.state.generation)
+    session.revoke()
+
+    const agent = setup()
+    agent.session.open('run')
+    agent.backend.capture = async () => {
+      agent.session.takeControl('phone')
+      return { mimeType: 'image/jpeg', data: 'AA==', width: 400, height: 300, scale: 2 }
+    }
+    await expect(agent.session.observe('run')).rejects.toThrow(/changed during capture/)
+  })
+
+  it('ends only a test device’s session when the device goes, without reading as a refusal', async () => {
+    const { service, backend, session } = setup()
+    service.endTestDevice('thread')
+    expect(service.session('thread')).toBe(session)
+    const device = service.grant('thread', grant(), { id: 'test-device:thread', name: 'iPhone 17', backend })
+    service.rememberAccessRun('thread', 'run')
+    service.endTestDevice('thread')
+    expect(service.session('thread')).toBeUndefined()
+    expect(service.accessRequest('run')).toBeUndefined()
+    await expect(device.view()).rejects.toThrow(/closed/)
+  })
+
   it('replaces an earlier grant for the thread and revokes the old session', async () => {
     const { service, session } = setup()
     const replacement = service.grant('thread', grant({ target: { id: 'notes', kind: 'app', name: 'Notes' } }))
