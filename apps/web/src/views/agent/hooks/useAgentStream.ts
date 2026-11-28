@@ -10,13 +10,10 @@ import { useHost } from '../../../workspace/HostProvider'
 import { useHostRuntime } from '../../../workspace/workspace'
 import { heldTranscript, holdTranscript, lastSeqOf } from '../lib/heldTranscripts'
 import { followThread } from '../lib/threadFollow'
+import { createStreamRefresh, streamWait } from '../lib/streamRefresh'
 import { createTranscriptKeeper } from '../lib/keptTranscripts'
 import { storeForHost } from '../../../hostStorage'
 import { keepsOfflineCopy } from '../../../workspace/offlineCopy'
-
-/** Longest a streamed event waits to be shown: a burst rebuilds the transcript once, not once per event. */
-const STREAM_FRAME_MS = 33
-const STREAMED_KINDS = new Set<AgentEvent['kind']>(['text', 'thinking', 'tool-use', 'tool-result'])
 
 const eventsOf = (rows: ReadonlyMap<number, { event: AgentEvent }>) =>
   [...rows].sort(([a], [b]) => a - b).map(([, item]) => item.event)
@@ -116,10 +113,12 @@ export function useAgentStream(sessionId: string, visible = true) {
     )
     // What this client already holds: the host's change counter, so a read returns only the rows that changed.
     let cursor = cached?.cursor ?? 0
-    let frame: ReturnType<typeof setTimeout> | undefined
+    // Changes with the rows it belongs to, never ahead of them: a reply read as done before the tool after it was drawn
+    // showed its time and Copy row for a moment.
+    let live: AgentEvent | null = null
     const refreshEvents = () => {
-      clearTimeout(frame)
-      frame = undefined
+      refresh.cancel()
+      setLiveText(live)
       setEventSequences(new Map([...stored].map(([seq, item]) => [item.event, seq])))
       const list = eventsOf(stored)
       setEvents(list)
@@ -132,9 +131,7 @@ export function useAgentStream(sessionId: string, visible = true) {
       holdTranscript(host, sessionId, { rows: stored, cursor })
       kept.keep(host, sessionId, { rows: stored })
     }
-    const refreshSoon = () => {
-      frame ??= setTimeout(refreshEvents, STREAM_FRAME_MS)
-    }
+    const refresh = createStreamRefresh(() => refreshEvents())
     const read = async (requestedAt: number) => {
       const result = await readTranscriptChanges(
         (from, known, paged, after) => invoke('agent.changes', sessionId, from, known, ...changeArgs(paged, after)),
@@ -206,7 +203,7 @@ export function useAgentStream(sessionId: string, visible = true) {
       if (eventSessionId !== sessionId) return
       revision++
       for (const key of [...stored.keys()]) if (key >= seq) stored.delete(key)
-      setLiveText(null)
+      live = null
       refreshEvents()
     })
     const off = on('agent:event', ({ sessionId: eventSessionId, event, seq }) => {
@@ -219,8 +216,8 @@ export function useAgentStream(sessionId: string, visible = true) {
       }
       if (event.agentId && event.kind !== 'agent') {
         /* sub-agent output never streams into the main reply */
-      } else if (event.kind === 'text') setLiveText(event)
-      else if (event.kind === 'tool-use' || event.kind === 'result') setLiveText(null)
+      } else if (event.kind === 'text') live = event
+      else if (event.kind === 'tool-use' || event.kind === 'result') live = null
       if (seq !== undefined) stored.set(seq, { event, revision })
       else {
         const sameMessage =
@@ -230,15 +227,16 @@ export function useAgentStream(sessionId: string, visible = true) {
         stored.set(sameMessage ?? lastSeqOf(stored) + 1, { event, revision })
       }
       // Only what streams is coalesced: a sent message must replace its pending bubble in the same frame.
-      if (STREAMED_KINDS.has(event.kind)) refreshSoon()
-      else refreshEvents()
+      const wait = streamWait(event.kind)
+      if (wait === null) refreshEvents()
+      else refresh.within(wait)
       if (event.kind === 'settings')
         setSession((s) => (s ? { ...s, provider: event.settings.provider, settings: event.settings } : s))
     })
     return () => {
       cancelled = true
       // Rows that arrived in the last frame still belong to what this client holds.
-      if (frame !== undefined) refreshEvents()
+      if (refresh.pending()) refreshEvents()
       else if (stored.size) holdTranscript(host, sessionId, { rows: stored, cursor })
       off()
       rewound()
