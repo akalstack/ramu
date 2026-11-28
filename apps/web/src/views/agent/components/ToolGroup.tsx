@@ -198,7 +198,9 @@ export function ToolGroup({
               />
             )}
             <span ref={headlineFade} className="flex min-w-0">
-              <ActivityText active={running || live} className="tool-group-label truncate text-left">
+              {/* Only a call still running, or the thought the agent is having now, pulses: a call that finished stops at
+                  once, so a quick one never starts to shimmer after it ended while the group waits for the next step. */}
+              <ActivityText active={running || !!thought} className="tool-group-label truncate text-left">
                 {headline}
               </ActivityText>
             </span>
