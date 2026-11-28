@@ -76,6 +76,7 @@ import {
   writeSendJournal,
 } from '../storage'
 import { remainingJournal, restoreOutbox } from './sendJournal'
+import { profileSaveDelay, savedParts } from './profileSave'
 import { nextToSend } from '@ramu/shared/outbox'
 import { mapBounded } from '@ramu/shared/mapBounded'
 import { rebuildDelay, readsTranscript, type RefreshDepth } from './refreshDepth'
@@ -1772,14 +1773,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [mount only] by design; the values it reads beyond these are current as of that run
   }, [])
-  // The profile holds every transcript, so saving it is the phone's heaviest work: a queued message is saved promptly,
-  // and anything else waits for a pause in streaming. Typing never triggers it (drafts save on their own below).
-  const savedOutbox = useRef(state.outbox)
+  // Saved after a pause in changes (see `profileSaveDelay`). Typing never triggers it: drafts save on their own below.
+  const [initialParts] = useState(() => savedParts(state))
+  const lastSaved = useRef(initialParts)
   useEffect(() => {
     const timer = setTimeout(
       () => {
         const outbox = ref.current.outbox
-        savedOutbox.current = outbox
+        lastSaved.current = savedParts(ref.current)
         void writeLocal({
           computers: ref.current.computers,
           projects: ref.current.projects,
@@ -1808,7 +1809,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             ),
           )
       },
-      savedOutbox.current === state.outbox ? 1500 : 250,
+      profileSaveDelay(
+        lastSaved.current,
+        state,
+        state.chats.some((chat) => chat.status === 'running'),
+      ),
     )
     return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [state.computers, state.projects, state.chats, state.selected, state...] by design; the values it reads beyond these are current as of that run

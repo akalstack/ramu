@@ -3,6 +3,7 @@ import * as hostConnection from '../src/runtime/hostConnection.ts'
 import * as toolActivity from '../../../packages/shared/src/chat/toolActivity.ts'
 import * as recentThreads from '../src/runtime/recentThreads.ts'
 import * as sendJournal from '../src/runtime/sendJournal.ts'
+import * as profileSave from '../src/runtime/profileSave.ts'
 import * as sharedOutbox from '../../../packages/shared/src/outbox.ts'
 import * as goalVerify from '../src/runtime/goalVerify.ts'
 import * as threadGroups from '../src/runtime/threadGroups.ts'
@@ -267,6 +268,7 @@ function load(file, os, overrides = {}, globals = {}) {
           toolRowWords: (tool) => ({ verb: '', subject: tool.summary }),
         }
       if (id === './sendJournal') return sendJournal
+      if (id === './profileSave') return profileSave
       if (id === '@ramu/shared/outbox') return sharedOutbox
       if (id === '@ramu/shared/mapBounded') return { mapBounded: (items, _limit, run) => Promise.all(items.map(run)) }
       if (id === './goalVerify') return goalVerify
