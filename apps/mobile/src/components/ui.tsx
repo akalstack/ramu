@@ -35,6 +35,7 @@ import {
   type ViewStyle,
 } from 'react-native'
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
+import { Pressable as GesturePressable } from 'react-native-gesture-handler'
 import * as Haptics from 'expo-haptics'
 import * as Clipboard from 'expo-clipboard'
 import { ChevronDown, X, type LucideProps, ChevronLeft } from 'lucide-react-native'
@@ -130,10 +131,16 @@ export function IconButton({
   filled,
   disabled,
   style,
+  native,
 }: {
   icon: Icon
   onPress?: () => void
   onLongPress?: () => void
+  /**
+   * Recognised by the system's own tap gesture, as Send is, so the first tap counts even while a streaming thread keeps
+   * JavaScript busy or the box has just moved with the keyboard.
+   */
+  native?: boolean
   label: string
   hint?: string
   size?: number
@@ -143,8 +150,9 @@ export function IconButton({
   style?: StyleProp<ViewStyle>
 }) {
   const { c } = useTheme()
+  const Press = native ? GesturePressable : Pressable
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={hint}
@@ -170,7 +178,7 @@ export function IconButton({
       ]}
     >
       <I size={Math.round(size * 0.5)} color={c[tone]} strokeWidth={1.8} />
-    </Pressable>
+    </Press>
   )
 }
 

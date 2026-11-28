@@ -1,11 +1,12 @@
-import { Pressable, ScrollView } from 'react-native'
+import { ScrollView } from 'react-native'
+import { Pressable } from 'react-native-gesture-handler'
 import { Sparkles } from 'lucide-react-native'
 import { useSay } from '../i18n'
 import { font, radius, space, useTheme } from '../theme'
 import { T, tap } from './ui'
 
 /**
- * Predicted next messages above an empty message box, drawn like the box's other chips: the same height, fill, inset
+ * Predicted next messages right above an empty message box, pressed with the system's own tap as Send is, drawn like the box's other chips: the same height, fill, inset
  * and spacing. Tapping one puts it in the box to edit or send.
  */
 export function NextMessageChips({ messages, onUse }: { messages: string[]; onUse: (message: string) => void }) {

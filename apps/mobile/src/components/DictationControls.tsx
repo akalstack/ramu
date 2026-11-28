@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Linking, Pressable, View } from 'react-native'
+import { Pressable as GesturePressable } from 'react-native-gesture-handler'
 import * as Clipboard from 'expo-clipboard'
 import { Check, Mic, X } from 'lucide-react-native'
 import {
@@ -247,8 +248,9 @@ export function DictationStatus({
 export function MicButton({ active, disabled, onPress }: { active: boolean; disabled?: boolean; onPress: () => void }) {
   const { c } = useTheme()
   const t = useT()
+  // The system's own tap, as Send has, so it answers the first tap beside it.
   return (
-    <Pressable
+    <GesturePressable
       accessibilityRole="button"
       accessibilityLabel={t.dictate}
       accessibilityState={{ disabled: !!disabled, selected: active }}
@@ -269,6 +271,6 @@ export function MicButton({ active, disabled, onPress }: { active: boolean; disa
       }}
     >
       <Mic size={18} color={active ? c.bad : c.soft} strokeWidth={1.8} />
-    </Pressable>
+    </GesturePressable>
   )
 }

@@ -1309,7 +1309,6 @@ export function Composer({
         </View>
       ) : null}
       {limited && chatId ? <LimitTray chatId={chatId} /> : null}
-      {!text && nextMessages?.length ? <NextMessageChips messages={nextMessages} onUse={edit} /> : null}
       {activity}
       {!activity && (
         <GoalQueueTray
@@ -1432,6 +1431,8 @@ export function Composer({
           <IconButton icon={X} label={say('Cancel editing')} size={30} tone="muted" onPress={() => onCancelEdit?.()} />
         </View>
       ) : null}
+      {/* Right above the box they fill, under the goal and the thread's tools. */}
+      {!text && nextMessages?.length ? <NextMessageChips messages={nextMessages} onUse={edit} /> : null}
       {suggest.visible ? (
         <SuggestionList choices={suggest.choices} loading={suggest.loading} error={suggest.error} onChoose={pick} />
       ) : null}
@@ -1569,6 +1570,7 @@ export function Composer({
           {textOnly ? null : (
             <>
               <IconButton
+                native
                 icon={Plus}
                 label={say('Attach')}
                 size={34}
@@ -1595,6 +1597,7 @@ export function Composer({
               model's name out of the row; the label and hint still say what it does and how much it covers. */}
           {compaction && !running && !offline ? (
             <IconButton
+              native
               icon={compaction.compact ? Minimize2 : History}
               size={34}
               tone={compaction.compact ? 'accent' : 'muted'}
