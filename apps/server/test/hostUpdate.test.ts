@@ -59,6 +59,24 @@ describe('updating Ramu on a host from another device', () => {
     expect(commands).toEqual([])
   })
 
+  it('with its desktop app closed, downloads the release and opens the app to install it as it starts', async () => {
+    const download = vi.fn(async () => status({ phase: 'ready' }))
+    const openDesktopToInstall = vi.fn()
+    const { value, commands } = deps({ download, openDesktopToInstall })
+    const run = await new HostUpdater(value).apply()
+    expect(download).toHaveBeenCalledOnce()
+    expect(openDesktopToInstall).toHaveBeenCalledOnce()
+    expect(run).toEqual({
+      result: expect.objectContaining({ outcome: 'restarting', version: '0.2.0' }),
+      restartService: false,
+    })
+    expect(commands).toEqual([])
+    // A download that did not finish opens nothing and says why.
+    const failed = deps({ download: async () => status({ phase: 'error', error: 'Disk full' }), openDesktopToInstall })
+    await expect(new HostUpdater(failed.value).apply()).rejects.toThrow('Disk full')
+    expect(openDesktopToInstall).toHaveBeenCalledOnce()
+  })
+
   it('hands the install to the open desktop app once the release is downloaded', async () => {
     const download = vi.fn(async () => status({ phase: 'ready' }))
     const { value } = deps({ desktopAttached: () => true, download })

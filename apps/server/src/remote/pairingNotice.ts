@@ -16,11 +16,14 @@ export interface PairingNoticeOptions {
   open?: (executable: string) => void
 }
 
-function openDesktop(executable: string) {
-  const child = spawn(executable, ['--pairing-request'], { detached: true, stdio: 'ignore', env: userEnvironment() })
+/** Opens this host's installed desktop app with `args`, apart from the service, which does not wait for it. */
+export function openDesktopApp(executable: string, args: string[]) {
+  const child = spawn(executable, args, { detached: true, stdio: 'ignore', env: userEnvironment() })
   child.on('error', () => {})
   child.unref()
 }
+
+const openDesktop = (executable: string) => openDesktopApp(executable, ['--pairing-request'])
 
 export function createPairingNotice(options: PairingNoticeOptions) {
   const announced = new Set<string>()

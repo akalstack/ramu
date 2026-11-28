@@ -1,5 +1,6 @@
 // Updates Ramu on this host when a person asks from any of their devices. A host with its desktop app open hands the
-// install to that app, which applies only a signed, prepared build. A headless host running from a source checkout
+// install to that app, which applies only a signed, prepared build; with the app closed it downloads the release and
+// opens the app, which installs it as it starts. A headless host running from a source checkout
 // moves to the release tag, installs and builds, and restarts when a service manager will bring it back. Nothing else
 // is attempted: the person is told why and where to get the release.
 import { execFile } from 'node:child_process'
@@ -16,6 +17,11 @@ export interface HostUpdateDeps {
   desktopAttached(): boolean
   /** Asks the desktop app to install the prepared release; resolves once it accepted and is about to restart. */
   installOnDesktop(version: string): Promise<void>
+  /**
+   * Opens this host's installed desktop app to install a downloaded release as it starts, when the service runs with
+   * the app closed. Absent where no installed app can do that (a server started from npm or a checkout, Linux).
+   */
+  openDesktopToInstall?: () => void
   /** The repository this server runs from, when it runs from a source checkout. */
   sourceRoot: string | null
   /** The npm package this server runs from, when it was installed from npm or started with npx. */
@@ -98,6 +104,7 @@ export class HostUpdater {
           notesUrl: release.notesUrl,
         })
       if (this.deps.desktopAttached()) return done(await this.onDesktop(status))
+      if (this.deps.openDesktopToInstall) return done(await this.openingDesktop(status, this.deps.openDesktopToInstall))
       if (this.deps.sourceRoot) {
         const result = await this.fromSource(this.deps.sourceRoot, release.version)
         return done(result, result.outcome === 'restarting')
@@ -131,6 +138,23 @@ export class HostUpdater {
       outcome: 'restarting',
       version: release.version,
       message: `Ramu ${release.version} is installing. The host restarts and reconnects.`,
+    }
+  }
+
+  /**
+   * The desktop app is closed: download the release here, then open the app, which installs a downloaded release as it
+   * starts, before any window, and restarts. The service keeps its threads running meanwhile.
+   */
+  private async openingDesktop(status: AppUpdateStatus, open: () => void): Promise<HostUpdateResult> {
+    const release = status.release!
+    if (status.phase !== 'ready') status = await this.deps.download()
+    if (status.phase !== 'ready')
+      throw new Error(status.error ?? `Ramu ${release.version} could not be downloaded on this host.`)
+    open()
+    return {
+      outcome: 'restarting',
+      version: release.version,
+      message: `Ramu ${release.version} is installing: this host opens its Ramu app to install it, then reconnects.`,
     }
   }
 

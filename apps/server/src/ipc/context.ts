@@ -1,4 +1,5 @@
 import { dirname, join } from 'node:path'
+import { openDesktopApp } from '../remote/pairingNotice'
 import { forgeChoiceOf } from '@ramu/shared/identities'
 import { fileURLToPath } from 'node:url'
 import { DEFAULT_APP_PREFERENCES } from '@ramu/shared/types'
@@ -146,6 +147,10 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
     desktopAttached: () => host.desktopApp?.attached() === true,
     installOnDesktop: (version) =>
       host.desktopApp ? host.desktopApp.installUpdate(version) : Promise.reject(new Error('No desktop app here')),
+    // A service a packaged macOS app started knows that app; opened with this flag it installs what was downloaded.
+    ...(process.platform === 'darwin' && process.env.RAMU_DESKTOP_APP
+      ? { openDesktopToInstall: () => openDesktopApp(process.env.RAMU_DESKTOP_APP!, ['--install-update']) }
+      : {}),
     sourceRoot: sourceCheckout(dirname(fileURLToPath(import.meta.url))),
     npmPackage: npmPackage(dirname(fileURLToPath(import.meta.url))),
     run: runCommand,

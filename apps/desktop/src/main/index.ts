@@ -166,6 +166,9 @@ const MAX_FOLLOWED_THREADS = 64
 const e2eHeadless = process.env.RAMU_E2E_HEADLESS === '1'
 // The background service opened the app only to show a nearby device's pairing request; the window waits for a click.
 const launchedForPairing = process.argv.includes('--pairing-request')
+// The background service opened the app to install a release a person asked for from another device: it installs it
+// as it starts, whether or not Auto-update is on, since the person chose it.
+const launchedToUpdate = process.argv.includes('--install-update')
 if (e2eHeadless) app.dock?.hide()
 
 const CSP = [
@@ -389,7 +392,7 @@ async function main() {
       runtimeInvoke(runtime, 'updates.status'),
       runtimeInvoke(runtime, 'settings.app.get'),
     ]).catch(() => null)
-    if (staged && installsAtLaunch(staged[0], staged[1].appAutoUpdate, app.getVersion())) {
+    if (staged && installsAtLaunch(staged[0], staged[1].appAutoUpdate || launchedToUpdate, app.getVersion())) {
       const prepared = await whileStarting(
         () =>
           desktopUpdater.readyFor(staged[0], 90_000).then(
