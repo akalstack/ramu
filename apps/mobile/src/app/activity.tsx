@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { View } from 'react-native'
-import { useLocalSearchParams, useRouter } from 'expo-router'
+import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router'
 import { useStore } from '../runtime/store'
+import { threadOpening } from '../runtime/threadOpening'
 import { Header, Screen } from '../components/Screen'
 import { T } from '../components/ui'
 import { useSay } from '../i18n'
@@ -10,7 +11,8 @@ export default function ActivityRoute() {
   const say = useSay()
   const { computerId } = useLocalSearchParams<{ computerId?: string }>()
   const store = useStore(),
-    router = useRouter()
+    router = useRouter(),
+    navigation = useNavigation()
   const selected = useRef(false)
   useEffect(() => {
     if (!store.ready) return
@@ -33,7 +35,9 @@ export default function ActivityRoute() {
       store.chats.find((c) => c.computerId === computer.id && c.status === 'needs-input') ??
       named ??
       store.chats.find((c) => c.computerId === computer.id && c.status === 'running')
-    if (task) router.replace({ pathname: '/chat/[id]', params: { id: task.id } })
+    // The thread under this screen, opened before the Live Activity was tapped, is gone back to, not stacked again.
+    if (task && threadOpening(navigation.getState()?.routes ?? [], task.id) === 'back') router.back()
+    else if (task) router.replace({ pathname: '/chat/[id]', params: { id: task.id } })
     else router.replace('/')
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [store.ready, computerId, store.computers, store.chats] by design; the values it reads beyond these are current as of that run
   }, [store.ready, computerId, store.computers, store.chats])

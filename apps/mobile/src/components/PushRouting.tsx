@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react'
 import { Platform } from 'react-native'
 import Constants from 'expo-constants'
-import { useRouter } from 'expo-router'
+import { useNavigationContainerRef, useRouter } from 'expo-router'
 import { useStore } from '../runtime/store'
 import { pushTarget } from '../runtime/pushTarget'
+import { focusedStack, threadOpening } from '../runtime/threadOpening'
 import { useAppPresence } from '../runtime/threadViewing'
 /**
  * Refresh the originating computer before opening a push deep link. Foreground SSE supplies the toast, and while the app
@@ -11,9 +12,10 @@ import { useAppPresence } from '../runtime/threadViewing'
  */
 export function PushRouting() {
   const store = useStore(),
-    router = useRouter()
-  const runtime = useRef({ store, router })
-  runtime.current = { store, router }
+    router = useRouter(),
+    navigation = useNavigationContainerRef()
+  const runtime = useRef({ store, router, navigation })
+  runtime.current = { store, router, navigation }
   const handled = useRef(new Map<string, number>())
   const ready = store.ready
   const knownHosts = store.computers.map((computer) => computer.id).join(',')
@@ -37,7 +39,7 @@ export function PushRouting() {
           }),
         })
         const route = async (response: import('expo-notifications').NotificationResponse) => {
-          const { store, router } = runtime.current
+          const { store, router, navigation } = runtime.current
           const key = JSON.stringify([response.notification.request.identifier, response.actionIdentifier])
           const now = Date.now()
           const previous = handled.current.get(key)
@@ -58,8 +60,12 @@ export function PushRouting() {
               params: { computer: target.computerId, id: target.artifactId },
             })
           await store.refresh(target.computerId).catch(() => {})
-          if (alive)
-            router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(target.computerId, target.taskId) } })
+          if (!alive) return
+          const id = store.resolveChat(target.computerId, target.taskId)
+          // The thread already on screen stays as it is rather than stacking another copy of itself.
+          const opening = threadOpening(focusedStack(navigation.isReady() ? navigation.getRootState() : undefined), id)
+          if (opening === 'back') router.back()
+          else if (opening === 'open') router.push({ pathname: '/chat/[id]', params: { id } })
         }
         const listener = module.addNotificationResponseReceivedListener((response) => void route(response))
         remove = () => listener.remove()

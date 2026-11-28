@@ -10,6 +10,7 @@ import * as turnsModule from '../src/runtime/turns.ts'
 import * as helperPresentation from '../../../packages/shared/src/chat/helperPresentation.ts'
 import * as terminalExit from '../../../packages/shared/src/terminalExit.ts'
 import * as asideMarks from '../../../packages/shared/src/chat/asideMark.ts'
+import * as threadOpening from '../src/runtime/threadOpening.ts'
 import * as threadsSync from '../src/runtime/threadsSync.ts'
 import * as sideChat from '../src/runtime/sideChat.ts'
 import * as scrollSurface from '../src/runtime/scrollSurface.ts'
@@ -7422,7 +7423,8 @@ for (const os of ['ios', 'android']) {
     const hooks = hookHarness()
     let now = 1000
     const navigations = [],
-      selected = []
+      selected = [],
+      stack = [{ name: '(tabs)' }]
     let reads = 0,
       cleared = 0,
       listener
@@ -7459,8 +7461,17 @@ for (const os of ['ios', 'android']) {
             cleared++
           },
         },
-        'expo-router': { useRouter: () => ({ push: (path) => navigations.push(path) }) },
+        'expo-router': {
+          useRouter: () => ({
+            push: (path) => {
+              navigations.push(path)
+              stack.push({ name: 'chat/[id]/index', params: path.params })
+            },
+          }),
+          useNavigationContainerRef: () => ({ isReady: () => true, getRootState: () => ({ routes: [...stack] }) }),
+        },
         '../runtime/store': { useStore: () => store },
+        '../runtime/threadOpening': threadOpening,
         '../runtime/pushTarget': {
           pushTarget: (data, known) => (known.includes(data.computerId) ? { kind: 'thread', ...data } : null),
         },
@@ -7485,7 +7496,12 @@ for (const os of ['ios', 'android']) {
     now += 3000
     listener(response)
     await settle()
-    assert.equal(navigations.length, 2, 'a deliberate later tap on the same notification can reopen its thread')
+    assert.equal(navigations.length, 1, 'a later tap for the thread already on screen does not stack another copy')
+    stack.pop()
+    now += 3000
+    listener(response)
+    await settle()
+    assert.equal(navigations.length, 2, 'once the person left it, a later tap opens the thread again')
     hooks.dispose()
   })
 
