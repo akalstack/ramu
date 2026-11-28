@@ -10,6 +10,7 @@ import * as turnsModule from '../src/runtime/turns.ts'
 import * as helperPresentation from '../../../packages/shared/src/chat/helperPresentation.ts'
 import * as terminalExit from '../../../packages/shared/src/terminalExit.ts'
 import * as asideMarks from '../../../packages/shared/src/chat/asideMark.ts'
+import * as sentRow from '../src/runtime/sentRow.ts'
 import * as threadOpening from '../src/runtime/threadOpening.ts'
 import * as threadsSync from '../src/runtime/threadsSync.ts'
 import * as sideChat from '../src/runtime/sideChat.ts'
@@ -115,6 +116,7 @@ function load(file, os, overrides = {}, globals = {}) {
     '../runtime/turns': turnsModule,
     '@ramu/shared/chat/helperPresentation': helperPresentation,
     '@ramu/shared/terminalExit': terminalExit,
+    '../../../runtime/sentRow': sentRow,
     '@ramu/shared/chat/asideMark': asideMarks,
     // A thread with no aside yet; the hook itself reads the host, which these screens' tests stand in for.
     '../../../runtime/useThreadAsides': { useThreadAsides: () => ({ asides: [], load: async () => {} }) },

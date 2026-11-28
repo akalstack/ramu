@@ -1,4 +1,5 @@
 import { projectIdentity, useHostIdentities } from '../../../runtime/identities'
+import { arrivedRow } from '../../../runtime/sentRow'
 import { deliveryVisible, visibleText } from '../../../runtime/transcript'
 import { goBackOrHome, type ThreadArrival } from '../../../runtime/navigation'
 import { rankHosts } from '@ramu/shared/continuation'
@@ -916,13 +917,13 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
   // A message on its way is a row of the list, as T3 Code does it, not a footer: the list follows it in like any row,
   // and when the host's copy arrives that row keeps the same key. The list then sees one row whose size it already
   // knows, instead of a bubble removed from the footer and a new row it must measure, which moved the chat up and down.
+  const steering = (chat.queue ?? []).filter((message) => message.mode === 'steer')
+  const steers = steering.map((message) => ({ id: message.id, text: visibleText(message.text) }))
+  const taken = (id: string) => aliases.current.has(id)
   for (const sent of handedOver.current)
     if (!pending.some((item) => item.id === sent.id)) {
-      const shown = visibleText(sent.text)
-      const arrived = pageRows.findLast(
-        (row) => row.kind === 'user' && row.text === shown && !aliases.current.has(row.id),
-      )
-      if (arrived) aliases.current.set(arrived.id, `pending:${sent.id}`)
+      const arrived = arrivedRow(visibleText(sent.text), steers, pageRows, taken)
+      if (arrived) aliases.current.set(arrived, `pending:${sent.id}`)
     }
   handedOver.current = pending
   // A finished turn folds its steps into one "Worked for" row in their place. That row takes the key of the first step
@@ -937,15 +938,13 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
     if (replaced && !keysNow.has(replaced) && !replaced.startsWith('pending:')) aliases.current.set(row.id, replaced)
   })
   // Steers wait after the latest tool call, as on the desktop. Once the turn takes one, its sent message keeps the
-  // steer's key, so the row stays put instead of being removed and measured again.
-  const steering = (chat.queue ?? []).filter((message) => message.mode === 'steer')
+  // steer's key (the one it was sent with, when it was sent from here), so the row stays put instead of being removed
+  // and measured again.
   for (const sent of steeringShown.current)
     if (!steering.some((message) => message.id === sent.id)) {
-      const shown = visibleText(sent.text)
-      const arrived = pageRows.findLast(
-        (row) => row.kind === 'user' && row.text === shown && !aliases.current.has(row.id),
-      )
-      if (arrived) aliases.current.set(arrived.id, `steering:${sent.id}`)
+      const arrived = arrivedRow(visibleText(sent.text), [], pageRows, taken)
+      const steer = `steering:${sent.id}`
+      if (arrived) aliases.current.set(arrived, aliases.current.get(steer) ?? steer)
     }
   steeringShown.current = steering
   // A new thread whose first message waits on another thread in the same checkout still reads as started.

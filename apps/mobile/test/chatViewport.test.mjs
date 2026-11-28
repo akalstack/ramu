@@ -17,7 +17,9 @@ test('live text is published as a whole block at a subsequent text or tool bound
   const rows = transcript([first, second], [10, 11], true)
   assert.equal(rows.length, 1)
   assert.equal(rows[0].text, first.text)
-  assert.equal(rows[0].id, 'event-0')
+  // Named by its sequence on the host, so earlier history loading in above does not rename it.
+  assert.equal(rows[0].id, 'event-10')
+  assert.equal(transcript([{ kind: 'user', text: 'older' }, first, second], [9, 10, 11], true)[1].id, 'event-10')
   const tool = { kind: 'tool-use', toolUseId: 't', name: 'Bash', title: 'Check', summary: '', toolKind: 'execute' }
   assert.equal(transcript([first, second, tool], undefined, true).filter((r) => r.kind === 'text').length, 2)
 })

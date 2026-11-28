@@ -130,11 +130,14 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
   const updates = interactiveUpdates(events)
   const cards = latestSurfaces(events)
   const lastHeld = events.findLastIndex((e) => e.kind === 'settings-waiting')
+  // A row is named by its event's sequence number on the host, not its place in the list: when earlier history loads or
+  // the list is read again, places shift, and new names made the list forget every row's measured size and jump.
+  const eventId = (index: number) => `event-${seqs?.[index] ?? index}`
   // The row of each document's newest version, so an older row can scroll to it.
   const latestItem = new Map<string, string>()
   events.forEach((e, index) => {
     if (e.kind === 'interactive' && revisions.get(e.reference.id)?.latest.version === e.reference.version)
-      latestItem.set(e.reference.id, `event-${index}`)
+      latestItem.set(e.reference.id, eventId(index))
   })
   for (const e of events) {
     if (e.kind === 'question-state' && e.answers)
@@ -149,7 +152,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
   events.forEach((e, index) => {
     if (pending.has(index)) return
     if (e.agentId && e.kind !== 'agent') return
-    const id = `event-${index}`
+    const id = eventId(index)
     const before = items.length
     if (
       e.kind === 'user' &&
