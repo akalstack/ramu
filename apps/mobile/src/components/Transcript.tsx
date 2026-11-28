@@ -86,7 +86,8 @@ import {
   type LucideIcon,
 } from 'lucide-react-native'
 import { pickFolder } from '../runtime/folderPick'
-import { font, radius, space, useTheme } from '../theme'
+import { TEXT_SCALE, font, radius, space, useTheme } from '../theme'
+import { phoneProse } from '../runtime/prose'
 import { useSay } from '../i18n'
 import { agentErrorView } from '@ramu/shared/chat/agentErrorView'
 import { toolFailure } from '@ramu/shared/chat/toolFailure'
@@ -1360,7 +1361,9 @@ export function UserBubble({
   computerId?: string
   waiting?: boolean
 }) {
-  const { c } = useTheme()
+  const { c, textSize } = useTheme()
+  // The same line height as a reply and as T3 Code's messages, when the message is drawn as plain text.
+  const prose = phoneProse('reply', TEXT_SCALE[textSize], font)
   const say = useSay()
   const [expanded, setExpanded] = useState(false)
   const actions = useContext(ReferenceContext)
@@ -1446,7 +1449,7 @@ export function UserBubble({
               }}
             />
           ) : hasText ? (
-            <T tone="text" style={{ lineHeight: 21 }}>
+            <T tone="text" size={prose.size} style={{ lineHeight: prose.lineHeight }}>
               {body}
             </T>
           ) : null}
