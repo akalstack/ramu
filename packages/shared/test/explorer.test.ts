@@ -36,7 +36,8 @@ it('selects existing workspaces only from the owning host and exact project cata
   ]
   expect(projectWorkspaces('host', 'host:p', rows)).toEqual([rows[0]])
   expect(projectWorkspaces('host', 'host:gone', rows)).toEqual([])
-  expect(() => projectWorkspaces('other-host', 'host:p', rows)).toThrow(/another host/)
+  // Another host's project joins nothing here rather than failing the screen holding it.
+  expect(projectWorkspaces('other-host', 'host:p', rows)).toEqual([])
 })
 
 it('finds only strict relative ancestors and rejects escape or excessive-depth deep links', async () => {

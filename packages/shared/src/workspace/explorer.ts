@@ -10,14 +10,18 @@ export function projectExplorerContext(host: string, projectId: string): string 
   return `project:${projectId.slice(prefix.length)}`
 }
 
-/** Workspace IDs are server-local. Only join a catalog to projects from its owning host. */
+/**
+ * Workspace IDs are server-local, so a catalog joins only projects from its own host. Another host's project has none
+ * here: a screen can hold one for a moment while its host or project changes, and that must not fail the screen.
+ */
 export function projectWorkspaces(
   host: string,
   projectId: string,
   workspaces: WorktreeWorkspace[],
 ): WorktreeWorkspace[] {
-  const context = projectExplorerContext(host, projectId)
-  const rawProject = context.slice('project:'.length)
+  const prefix = `${host}:`
+  if (!projectId.startsWith(prefix) || projectId.length === prefix.length) return []
+  const rawProject = projectId.slice(prefix.length)
   return workspaces.filter((workspace) => workspace.projectId === rawProject)
 }
 export function flattenExplorer(

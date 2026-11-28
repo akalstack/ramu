@@ -558,18 +558,21 @@ export default function Explorer() {
           ListEmptyComponent={
             project ? (
               <>
-                <Row
-                  onPress={() =>
-                    setScope({
-                      host: project.computerId,
-                      context: projectExplorerContext(project.computerId, project.id),
-                      label: `${project.name} · ${t.currentCheckout}`,
-                    })
-                  }
-                >
-                  <Folder size={18} color={c.soft} />
-                  <T>{t.currentCheckout}</T>
-                </Row>
+                {/* The project's own host browses its checkout; one held for a moment from another host offers none. */}
+                {project.id.startsWith(`${project.computerId}:`) ? (
+                  <Row
+                    onPress={() =>
+                      setScope({
+                        host: project.computerId,
+                        context: projectExplorerContext(project.computerId, project.id),
+                        label: `${project.name} · ${t.currentCheckout}`,
+                      })
+                    }
+                  >
+                    <Folder size={18} color={c.soft} />
+                    <T>{t.currentCheckout}</T>
+                  </Row>
+                ) : null}
                 {!store.isOnline(project.computerId) ? (
                   <T style={{ padding: space.m }} tone="muted">
                     {t.explorerOffline}
