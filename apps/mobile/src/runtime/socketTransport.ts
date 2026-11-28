@@ -65,8 +65,9 @@ export function socketFor(address: string, token: string): HostSocket {
       token,
       factory: nativeSocketFactory,
       prover: phoneProver() ?? undefined,
-      // A phone changes networks frequently; detect a silent old route within about 30 seconds.
-      heartbeatMs: 10_000,
+      // A changed network is checked at once when the phone sees it; this catches a route that falls silent anyway, within
+      // about a minute, without waking the radio every few seconds.
+      heartbeatMs: 20_000,
       onEvent: (channel, payload) => {
         for (const listener of [...listeners]) listener.event(channel, payload)
       },

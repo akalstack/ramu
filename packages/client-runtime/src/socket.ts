@@ -263,7 +263,8 @@ export class RuntimeSocket {
         socket.close()
         return
       }
-      socket.send(encodeSocketFrame({ t: 'ping' }))
+      // Anything heard within the beat already shows the route works; a ping then would only keep a phone's radio awake.
+      if (Date.now() - this.lastHeard >= every) socket.send(encodeSocketFrame({ t: 'ping' }))
     }, every)
     ;(this.beat as { unref?: () => void }).unref?.()
   }

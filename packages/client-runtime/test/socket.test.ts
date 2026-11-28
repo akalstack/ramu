@@ -161,6 +161,22 @@ it('drops a connection whose host stops answering heartbeats', async () => {
   socket.close()
 })
 
+it('does not ping while the host is being heard from, only once it falls quiet', async () => {
+  const { socket, opened, host } = make({ heartbeatMs: 1000 })
+  socket.start()
+  host(0, { t: 'ready', epoch: 'e1' })
+  const pings = () => opened[0]!.sent.filter((text) => decodeSocketFrame(text, 'client')?.t === 'ping').length
+  for (let beat = 0; beat < 3; beat++) {
+    await vi.advanceTimersByTimeAsync(500)
+    host(0, { t: 'pong' })
+    await vi.advanceTimersByTimeAsync(500)
+  }
+  expect(pings()).toBe(0)
+  await vi.advanceTimersByTimeAsync(1500)
+  expect(pings()).toBe(1)
+  socket.close()
+})
+
 it('judges the host on the next beat after a pause of its own, when the answers that waited have been read', async () => {
   const { socket, opened, host } = make({ heartbeatMs: 1000 })
   socket.start()
