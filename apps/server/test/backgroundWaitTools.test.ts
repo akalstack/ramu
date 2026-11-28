@@ -210,6 +210,20 @@ it('marks where a background command finished or failed, once, and not one that 
   expect(events.findIndex((event) => event.kind === 'agent')).toBeLessThan(said)
 })
 
+it('does not mark the end of a command the agent ran in the foreground, unless it moved to the background', async () => {
+  const session = await thread('t')
+  command(session.id, 'quick', { name: 'ping', background: false })
+  command(session.id, 'broken', { name: 'make', background: false })
+  command(session.id, 'moved', { name: 'pnpm build', background: false })
+  update(session.id, 'quick', { status: 'completed' })
+  update(session.id, 'broken', { status: 'failed' })
+  update(session.id, 'moved', { background: true })
+  update(session.id, 'moved', { status: 'completed' })
+  expect(svc.events(session.id).filter((event) => event.kind === 'background-command-end')).toMatchObject([
+    { command: 'pnpm build', failed: false },
+  ])
+})
+
 it('captures a turn’s changes when it ends, past a background command still running, but waits for a sub-agent', async () => {
   const session = await thread('t')
   const completed: number[] = []

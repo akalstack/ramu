@@ -369,10 +369,11 @@ export class SessionRecorder {
   /** With a threshold set, a Claude command still running in the foreground after that long moves to the background on its own. */
   /**
    * A background command's task is updated where it started, so nothing in the conversation marked when it ended. Its
-   * end is recorded where it happened, as a stop the person asked for is.
+   * end is recorded where it happened, as a stop the person asked for is. Claude reports its longer foreground commands
+   * as tasks too; those end with their own tool row, so only one that ran in the background is marked.
    */
   private noteCommandEnd(id: string, earlier: AgentTask, task: AgentTask): void {
-    if (task.taskType !== 'local_bash' || task.recovered || earlier.status !== 'running') return
+    if (task.taskType !== 'local_bash' || !task.background || task.recovered || earlier.status !== 'running') return
     if (task.status !== 'completed' && task.status !== 'failed') return
     this.persist(id, {
       kind: 'background-command-end',
