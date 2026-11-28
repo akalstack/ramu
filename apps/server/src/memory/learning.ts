@@ -444,9 +444,21 @@ export class LearningService {
       return null
     return substantiveTurn(events, resultIndex) ? resultIndex : null
   }
+  /** Each thread's newest event when its history was last read here, so an idle thread is read again only after it moves. */
+  private readonly scanned = new Map<string, number>()
   enqueue(sessionId: string): LearningJob | null {
     const session = this.agents.get(sessionId)
     if (session.parentId || session.state !== 'idle') return null
+    // The check runs every few seconds while nothing works; a thread with nothing new since it was last read (one whose
+    // last turn errored, was cancelled or was too short to learn from) is not read in full again.
+    const newest =
+      (
+        this.db.prepare('SELECT MAX(seq) AS seq FROM agent_events WHERE session_id=?').get(sessionId) as {
+          seq: number | null
+        }
+      ).seq ?? 0
+    if (newest && this.scanned.get(sessionId) === newest) return null
+    if (newest) this.scanned.set(sessionId, newest)
     const latest = this.db
       .prepare(
         "SELECT MAX(seq) AS seq FROM agent_events WHERE session_id=? AND json_extract(event, '$.kind')='result' AND json_extract(event, '$.agentId') IS NULL",

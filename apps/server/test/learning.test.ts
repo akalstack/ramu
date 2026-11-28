@@ -84,6 +84,30 @@ afterEach(async () => {
   rmSync(root, { recursive: true, force: true })
 })
 
+it('reads an idle thread with nothing to learn from only once until something new happens in it', () => {
+  const failed: AgentEvent[] = [...trace.slice(0, 4), { kind: 'result', isError: true, text: 'failed', costUsd: null }]
+  const events = vi.fn((_id: string) => failed)
+  const checking = new LearningService(
+    db,
+    workspace,
+    { get: () => session, events, analyze },
+    memory,
+    join(root, 'skills'),
+    () => {},
+  )
+  const add = (seq: number) =>
+    db
+      .prepare('INSERT INTO agent_events(session_id, seq, event) VALUES (?, ?, ?)')
+      .run('s', seq, JSON.stringify({ kind: 'text' }))
+  add(1)
+  expect(checking.enqueue('s')).toBeNull()
+  expect(checking.enqueue('s')).toBeNull()
+  expect(events).toHaveBeenCalledTimes(1)
+  add(2)
+  checking.enqueue('s')
+  expect(events).toHaveBeenCalledTimes(2)
+})
+
 it('skips a connectivity test with an incidental status check without spending a review', async () => {
   trace = [
     { kind: 'user', text: 'test' },
