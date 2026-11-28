@@ -97,17 +97,16 @@ test('the control strip always offers the next step it can take', async () => {
 
 test('the overflow menu lists only actions that work for this tab and browser', async () => {
   const { browserMenu } = await import('../src/runtime/browserViewerState.ts')
-  assert.deepEqual(browserMenu({ hasTab: false, own: false, hostManaged: true, fileInput: false, phonePage: true }), [
+  assert.deepEqual(browserMenu({ hasTab: false, own: false, hostManaged: true, phonePage: true }), [
     'newTab',
     'searchEngine',
   ])
-  assert.deepEqual(browserMenu({ hasTab: true, own: false, hostManaged: false, fileInput: true, phonePage: false }), [
+  assert.deepEqual(browserMenu({ hasTab: true, own: false, hostManaged: false, phonePage: false }), [
     'newTab',
     'searchEngine',
-    'readText',
     'closeTab',
   ])
-  assert.deepEqual(browserMenu({ hasTab: true, own: true, hostManaged: true, fileInput: true, phonePage: true }), [
+  assert.deepEqual(browserMenu({ hasTab: true, own: true, hostManaged: true, phonePage: true }), [
     'keys',
     'paste',
     'hardReload',
@@ -115,7 +114,6 @@ test('the overflow menu lists only actions that work for this tab and browser', 
     'newTab',
     'searchEngine',
     'openOnPhone',
-    'readText',
     'upload',
     'downloads',
     'closeTab',

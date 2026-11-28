@@ -11,7 +11,6 @@ import {
   Command,
   Download,
   Ellipsis,
-  FileText,
   Keyboard as KeyboardIcon,
   Plus,
   RotateCw,
@@ -49,7 +48,7 @@ import type { Chat } from '../runtime/types'
 import type { RemoteKey } from '../runtime/remoteKeyboard'
 import { useStore } from '../runtime/store'
 import { font, radius, space, useTheme } from '../theme'
-import { Button, Card, Segmented, Sheet, T } from './ui'
+import { Button, Segmented, Sheet, T } from './ui'
 import { SheetGroup, SheetOption, SheetPanelGroup, useSheetInputStyle } from './SheetOptions'
 import {
   ControlPill,
@@ -135,7 +134,6 @@ export function BrowserViewer({
   const [newTab, setNewTab] = useState(false)
   const [dialog, setDialog] = useState<BrowserDialog | null>(null)
   const [dialogText, setDialogText] = useState('')
-  const [pageText, setPageText] = useState('')
   const [observation, setObservation] = useState<BrowserPageSnapshot | null>(null)
   const [uploadPath, setUploadPath] = useState('')
   // A page on the host's loopback opens through a forward the host makes for this phone, closed with the page.
@@ -149,9 +147,7 @@ export function BrowserViewer({
     if (!forwardId) return
     return () => void io.current.invoke(chat.computerId, 'hostBrowser.phoneForwardClose', forwardId).catch(() => {})
   }, [forwardId, chat.computerId])
-  const [panel, setPanel] = useState<'tabs' | 'text' | 'upload' | 'downloads' | 'display' | 'search' | 'keys' | null>(
-    null,
-  )
+  const [panel, setPanel] = useState<'tabs' | 'upload' | 'downloads' | 'display' | 'search' | 'keys' | null>(null)
   const downloadsOpen = panel === 'downloads'
   const menu = useViewerMenu()
   const addressField = useRef<import('react-native').TextInputInstance>(null)
@@ -443,7 +439,6 @@ export function BrowserViewer({
     setNewTab(false)
     setOwned(null)
     setFrame('')
-    setPageText('')
     setObservation(null)
     setPanel(null)
   }
@@ -517,13 +512,13 @@ export function BrowserViewer({
       const next = await invoke(chat.computerId, 'hostBrowser.adjust', chat.taskId!, tab.id, change)
       setTabs((list) => list.map((entry) => (entry.id === next.id ? next : entry)))
     })
-  const readText = () =>
-    tab &&
-    void act(async () => {
-      const snapshot = await invoke(chat.computerId, 'hostBrowser.read', chat.taskId!, tab.id)
-      setPageText(snapshot.text)
-      setObservation(snapshot)
-    })
+  // Upload needs the page's file fields as they are now, so they are read each time it opens.
+  const openUpload = () => {
+    setObservation(null)
+    setPanel('upload')
+    if (!tab) return
+    void act(async () => setObservation(await invoke(chat.computerId, 'hostBrowser.read', chat.taskId!, tab.id)))
+  }
   const phoneUrl = tab && computer ? phoneBrowserUrl(tab.url, computer.address) : null
   const fileInputs = observation?.elements.filter((element) => element.type === 'file') ?? []
   const MENU_ITEMS: Record<ReturnType<typeof browserMenu>[number], Omit<ViewerMenuItem, 'key'>> = {
@@ -568,18 +563,10 @@ export function BrowserViewer({
         })
       },
     },
-    readText: {
-      title: t('Read page text'),
-      icon: FileText,
-      onPress: () => {
-        setPanel('text')
-        readText()
-      },
-    },
     upload: {
       title: t('Upload a file'),
       icon: Upload,
-      onPress: () => setPanel('upload'),
+      onPress: openUpload,
     },
     downloads: { title: t('Downloads'), icon: Download, onPress: () => setPanel('downloads') },
     closeTab: {
@@ -599,7 +586,6 @@ export function BrowserViewer({
     hasTab: !!tab,
     own,
     hostManaged,
-    fileInput: fileInputs.length > 0,
     phonePage: !!phoneUrl,
   }).map((key) => ({
     key,
@@ -996,17 +982,6 @@ export function BrowserViewer({
           />
         </SheetGroup>
       </Sheet>
-      <Sheet open={panel === 'text'} onClose={() => setPanel(null)} title={t('Page text')}>
-        <Card style={{ marginHorizontal: space.l, padding: space.m }}>
-          {pageText ? (
-            <T selectable copyable={pageText}>
-              {pageText}
-            </T>
-          ) : (
-            <T tone="muted">{busy ? t('Reading the page…') : t('This page has no readable text.')}</T>
-          )}
-        </Card>
-      </Sheet>
       <Sheet open={panel === 'upload'} onClose={() => setPanel(null)} title={t('Upload a file')}>
         <View style={{ paddingHorizontal: space.l, gap: space.s }}>
           <TextInput
@@ -1020,6 +995,9 @@ export function BrowserViewer({
             placeholderTextColor={theme.placeholder}
             style={inputStyle}
           />
+          {fileInputs.length ? null : (
+            <T tone="muted">{busy ? t('Reading the page…') : observation ? t('This page has no file field.') : ''}</T>
+          )}
           {observation && tab
             ? fileInputs.map((element) => (
                 <Button

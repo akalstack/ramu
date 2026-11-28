@@ -127,7 +127,6 @@ export type BrowserMenuKey =
   | 'newTab'
   | 'searchEngine'
   | 'openOnPhone'
-  | 'readText'
   | 'upload'
   | 'downloads'
   | 'closeTab'
@@ -141,7 +140,6 @@ export function browserMenu(context: {
   hasTab: boolean
   own: boolean
   hostManaged: boolean
-  fileInput: boolean
   phonePage: boolean
 }): BrowserMenuKey[] {
   const keys: BrowserMenuKey[] = []
@@ -149,8 +147,7 @@ export function browserMenu(context: {
   keys.push('newTab', 'searchEngine')
   if (!context.hasTab) return keys
   if (context.phonePage) keys.push('openOnPhone')
-  keys.push('readText')
-  if (context.hostManaged && context.own && context.fileInput) keys.push('upload')
+  if (context.hostManaged && context.own) keys.push('upload')
   if (context.hostManaged) keys.push('downloads')
   keys.push('closeTab')
   return keys
