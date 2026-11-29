@@ -54,7 +54,9 @@ export function commandState(command: BackgroundCommand): string[] {
       ? agentWaiting
         ? 'Agent is waiting'
         : 'Keeps running'
-      : { stopping: 'Stopping', exited: 'Completed', failed: 'Failed', unknown: 'Unknown' }[state],
+      : { stopping: 'Stopping', exited: stoppedBy ? 'Stopped' : 'Completed', failed: 'Failed', unknown: 'Unknown' }[
+          state
+        ],
     ...(startedBy ? ['Started by a sub-agent'] : []),
     ...(stoppedBy ? [stoppedBy === 'user' ? 'Stop requested by you' : 'Stop requested by agent'] : []),
   ]

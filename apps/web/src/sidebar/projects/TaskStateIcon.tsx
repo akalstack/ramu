@@ -7,11 +7,17 @@ import { timeAgo } from '../../Menu'
 import { marksGoal, threadStatus, type ThreadStatus } from '@ramu/shared/chat/threadStatus'
 import { useHeld, useSteadyPulse } from '../../lib/steadyActivity'
 
+// Each colour has a class of its own: a grey every dot also had would win over the red, which comes before it in the CSS.
 const STATE_CLASS =
-  "task-state [&.dot::before]:[content:''] [&.dot::before]:w-2 [&.dot::before]:h-2 [&.dot::before]:rounded-full [&.dot::before]:[background:var(--muted)] [&.unread::before]:[background:var(--accent)] [&.warn::before]:[background:var(--warn)] [&.bad::before]:[background:var(--bad)] w-3.5 h-3.5 flex-none inline-flex items-center justify-center mr-1"
+  "task-state [&.dot::before]:[content:''] [&.dot::before]:w-2 [&.dot::before]:h-2 [&.dot::before]:rounded-full [&.quiet::before]:[background:var(--muted)] [&.unread::before]:[background:var(--accent)] [&.warn::before]:[background:var(--warn)] [&.bad::before]:[background:var(--bad)] w-3.5 h-3.5 flex-none inline-flex items-center justify-center mr-1"
 
 type Tone = 'accent' | 'warn' | 'bad' | 'quiet'
-const DOT: Record<Tone, string> = { accent: 'dot unread', warn: 'dot warn text-warn', bad: 'dot bad', quiet: 'dot' }
+const DOT: Record<Tone, string> = {
+  accent: 'dot unread',
+  warn: 'dot warn text-warn',
+  bad: 'dot bad',
+  quiet: 'dot quiet',
+}
 const TEXT: Record<Tone, string> = {
   accent: '[color:var(--accent)]',
   warn: 'text-warn',

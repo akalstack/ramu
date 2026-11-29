@@ -24,6 +24,13 @@ it('leaves a quiet thread its age alone and checks a done one', () => {
   expect(end(task(), { done: true })).toContain('aria-label="Done"')
 })
 
+it('gives each dot one colour, so no other can win over it', () => {
+  const dot = (extra: Partial<Task>) => /task-state[^"]*?mr-1 ([^"]*)"/.exec(end(task(extra)))?.[1]
+  expect(dot({ status: 'failed' })).toBe('dot bad')
+  expect(dot({ status: 'needs-input' })).toBe('dot warn text-warn')
+  expect(end(task({ status: 'failed' }))).not.toContain('.dot::before]:[background')
+})
+
 it('shows what is new on a done thread instead of its check', () => {
   const html = end(task(), { unread: true, done: true })
   expect(html).toContain('task-state')

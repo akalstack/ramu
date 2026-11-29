@@ -59,3 +59,9 @@ it('reads a running command on from what is held, and starts again where the hos
   expect(appendTerminal(first, { output: 'xyz', cursor: 90 })).toEqual({ output: 'xyz', cursor: 90 })
   expect(appendTerminal(undefined, { output: 'x'.repeat(300_000), cursor: 300_000 }).output).toHaveLength(256_000)
 })
+
+it('says a command that was asked to stop was stopped, not that it completed', () => {
+  const state = (more: Partial<BackgroundTerminalInfo>) => commandState(only(terminal('a', more)))
+  expect(state({ state: 'exited' })).toEqual(['Completed'])
+  expect(state({ state: 'exited', stoppedBy: 'user' })).toEqual(['Stopped', 'Stop requested by you'])
+})
