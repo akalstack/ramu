@@ -14,6 +14,7 @@ import { ProviderIcon } from './ProviderIcon'
 import { Menu } from '../Menu'
 import { effortDisplayName, modelDisplayName, useModelSets } from './ModelSets'
 import { modelLabel } from '@ramu/shared/providers/modelLabel'
+import { withOwnLogin } from '@ramu/shared/providers/workModel'
 import { notifyError } from '../chat/Notifications'
 import { errorText } from '../lib/errors'
 import { peakUsage, resetText, useUsage } from '../settings/Usage'
@@ -40,7 +41,7 @@ export function ModelBar({
   const [seconds, setSeconds] = useState(5)
   const latest = useRef({ value, onChange, running, disabled })
   latest.current = { value, onChange, running, disabled }
-  const settings = pending ? { ...value, ...pending.choice } : value
+  const settings = pending ? withOwnLogin(value, { ...value, ...pending.choice }) : value
   const clearPending = () => {
     pendingRef.current = null
     setPending(null)
@@ -55,7 +56,7 @@ export function ModelBar({
     const next = pendingRef.current
     clearPending()
     if (next && latest.current.running && !latest.current.disabled)
-      latest.current.onChange({ ...latest.current.value, ...next.choice })
+      latest.current.onChange(withOwnLogin(latest.current.value, { ...latest.current.value, ...next.choice }))
   }
   const change = (next: AgentSettings) => {
     if (pendingRef.current) stage(next, pendingRef.current.deadline)
@@ -157,7 +158,7 @@ export function ModelBar({
     if (!available(position)) return null
     if (mode === 'effort') return { ...settings, effort: efforts[position] ?? null }
     const step = steps[position]!
-    return {
+    return withOwnLogin(settings, {
       ...settings,
       provider: step.provider,
       model: step.model,
@@ -167,7 +168,7 @@ export function ModelBar({
         ?.serviceTiers?.some((tier) => tier === 'fast' || tier === 'priority')
         ? settings.serviceTier
         : 'standard',
-    }
+    })
   }
   const choose = (position: number) => {
     const next = settingsFor(position)
@@ -191,15 +192,17 @@ export function ModelBar({
       (entry) => entry.provider === step.provider && (entry.id === step.model || (!step.model && entry.isDefault)),
     )
     if (target && (!step.effort || target.efforts.includes(step.effort)))
-      selectModel({
-        ...settings,
-        provider: step.provider,
-        model: step.model,
-        effort: step.effort,
-        serviceTier: target.serviceTiers?.some((tier) => tier === 'fast' || tier === 'priority')
-          ? settings.serviceTier
-          : 'standard',
-      })
+      selectModel(
+        withOwnLogin(settings, {
+          ...settings,
+          provider: step.provider,
+          model: step.model,
+          effort: step.effort,
+          serviceTier: target.serviceTiers?.some((tier) => tier === 'fast' || tier === 'priority')
+            ? settings.serviceTier
+            : 'standard',
+        }),
+      )
   }
   return (
     <>

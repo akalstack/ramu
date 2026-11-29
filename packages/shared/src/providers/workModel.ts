@@ -61,6 +61,14 @@ export function resolveWorkModel(
   return use === 'thread' ? (thread ?? fallback) : (fallback ?? thread)
 }
 
+/** `next` without a login chosen for another provider than its own: ids can match across providers. */
+export function withOwnLogin<T extends AgentSettings>(from: Pick<AgentSettings, 'provider'>, next: T): T {
+  if (next.provider === from.provider || next.accountId === undefined) return next
+  const own = { ...next }
+  delete own.accountId
+  return own
+}
+
 /**
  * Settings for work that starts from `base` (the thread's, or the defaults) and runs on `model`. The base's login stays
  * only for the same provider and when the choice names none: another provider's login is not this one's.

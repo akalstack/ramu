@@ -1,3 +1,4 @@
+import { withOwnLogin } from '@ramu/shared/providers/workModel'
 import { DragHandle } from '@/components/drag-handle'
 import { choosesSpeed } from '@ramu/shared/providers/routing'
 import { useShowLegacyModels, visiblePickerModels } from './modelVisibility'
@@ -227,13 +228,15 @@ export function ModelPicker({
   // Changing the model starts from that model's own default effort, not the previous model's.
   const choose = (model: AgentModel) => {
     if (editingFavorites) return
-    onChange({
-      ...settings,
-      provider: model.provider,
-      model: model.id,
-      effort: model.defaultEffort,
-      serviceTier: choosesSpeed(model.provider, model) ? settings.serviceTier : 'standard',
-    })
+    onChange(
+      withOwnLogin(settings, {
+        ...settings,
+        provider: model.provider,
+        model: model.id,
+        effort: model.defaultEffort,
+        serviceTier: choosesSpeed(model.provider, model) ? settings.serviceTier : 'standard',
+      }),
+    )
     onDone()
   }
   const saving = useRef<Promise<unknown>>(Promise.resolve())

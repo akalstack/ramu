@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { resolveWorkModel, withWorkModel } from '../src/providers/workModel'
+import { resolveWorkModel, withOwnLogin, withWorkModel } from '../src/providers/workModel'
 import { DEFAULT_AGENT_SETTINGS, type ModelPreferences } from '../src/types'
 
 const models: ModelPreferences = {
@@ -36,4 +36,14 @@ it('keeps the thread’s login only for its own provider when the choice names n
     withWorkModel(thread, { provider: 'claude-code', model: 'haiku', effort: null, accountId: 'personal' }).accountId,
   ).toBe('personal')
   expect(withWorkModel(thread, null)).toBe(thread)
+})
+
+it('leaves a login behind with its provider, also when both providers have one by the same id', () => {
+  const onDefault = { ...thread, accountId: 'default' }
+  expect(withOwnLogin(onDefault, { ...onDefault, model: 'sonnet' }).accountId).toBe('default')
+  const moved = withOwnLogin(onDefault, { ...onDefault, provider: 'codex' as const, model: 'gpt' })
+  expect(moved).not.toHaveProperty('accountId')
+  expect(moved).toMatchObject({ provider: 'codex', model: 'gpt' })
+  // A choice still counting down, changed back, is merged over the thread's own settings and keeps its login.
+  expect(withOwnLogin(onDefault, { ...onDefault, provider: 'claude-code' as const }).accountId).toBe('default')
 })
