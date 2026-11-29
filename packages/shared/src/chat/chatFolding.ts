@@ -10,9 +10,16 @@ export function toolNeedsAttention(result: ToolResult | undefined) {
   return !result || result.isError || result.status === 'failed' || result.running === true
 }
 
+/** A background command that ended well is a routine step; one that failed stays in view. */
+const commandFinished = (event: AgentEvent) => event.kind === 'background-command-end' && !event.failed
+
+/** What can follow the answer without being part of the work before it: a command may end long after the reply. */
+const followsAnswer = (event: AgentEvent) =>
+  isTurnFooter(event) || event.kind === 'background-command-end' || event.kind === 'background-terminal-stop'
+
 export function foldChatTurn(items: ChatBlock[], outcomes: Map<string, string>, results: Map<string, ToolResult>) {
   let end = items.length
-  while (end > 0 && items[end - 1]!.kind === 'event' && isTurnFooter((items[end - 1] as { event: AgentEvent }).event))
+  while (end > 0 && items[end - 1]!.kind === 'event' && followsAnswer((items[end - 1] as { event: AgentEvent }).event))
     end--
   let start = end
   while (
@@ -53,6 +60,7 @@ export function foldChatTurn(items: ChatBlock[], outcomes: Map<string, string>, 
       event.kind === 'text' ||
       event.kind === 'content' ||
       event.kind === 'thinking' ||
+      commandFinished(event) ||
       (event.kind === 'plan' && event.entries.every((entry) => entry.status === 'completed')) ||
       (event.kind === 'agent' &&
         event.taskType !== 'advisor' &&

@@ -26,10 +26,15 @@ export function endedOnError(items: TranscriptItem[], id: string): boolean {
   return index >= 0 && items.slice(index + 1).every((item) => item.kind === 'end' || item.kind === 'note')
 }
 
+/** A background command that ended well is a routine step; one that failed, or a stop asked for, stays in view. */
+const commandFinished = (item: TranscriptItem): item is Extract<TranscriptItem, { kind: 'note' }> =>
+  item.kind === 'note' && item.command?.state === 'finished'
+
 const settled = (item: TranscriptItem) =>
   item.kind === 'text' ||
   (item.kind === 'tool' && item.status === 'completed') ||
   item.kind === 'thinking' ||
+  commandFinished(item) ||
   (item.kind === 'plan' && item.entries.every((entry) => entry.status === 'completed')) ||
   (item.kind === 'permission' && item.decision === 'allow') ||
   (item.kind === 'elicitation' && item.outcome !== undefined) ||
@@ -180,13 +185,14 @@ export function foldTurns(
   )
 }
 
-type Step = Extract<TranscriptItem, { kind: 'tool' | 'thinking' }>
+type Step = Extract<TranscriptItem, { kind: 'tool' | 'thinking' | 'note' }>
 
 /**
- * Consecutive tools share one disclosure with all the reasoning around them, in arrival order. Unlike the desktop, the
+ * Consecutive tools share one disclosure with the reasoning and finished background commands around them, in arrival
+ * order. Unlike the desktop, the
  * phone keeps a thought that is still streaming inside its group too, whose headline says Thinking meanwhile, so the
  * small screen holds one compact row of work rather than reasoning spread between tools. A lone tool keeps its own
- * row, and reasoning with no tool beside it stands alone.
+ * row, and a step with no tool beside it stands alone.
  */
 export function groupTools(items: TranscriptItem[]): TranscriptItem[] {
   const grouped: TranscriptItem[] = []
@@ -200,7 +206,7 @@ export function groupTools(items: TranscriptItem[]): TranscriptItem[] {
     run = []
   }
   for (const item of items) {
-    if (item.kind === 'tool' || item.kind === 'thinking') {
+    if (item.kind === 'tool' || item.kind === 'thinking' || commandFinished(item)) {
       run.push(item)
       continue
     }

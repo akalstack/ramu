@@ -768,11 +768,9 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
         chat={chat!}
         date={itemMeta.get(item.id)?.date}
         footer={itemMeta.get(item.id)?.footer}
-        // The newest row of a running turn is live: reasoning streams, a tool group's headline follows its latest
-        // call, and a reply fades in block by block.
-        streaming={
-          (item.kind === 'thinking' || item.kind === 'text' || item.kind === 'tools') && running && item === rows.at(-1)
-        }
+        // The newest row of a running turn is live: reasoning streams, a tool keeps the height of the group it may become,
+        // a group's headline follows its latest call, and a reply fades in block by block.
+        streaming={['thinking', 'text', 'tool', 'tools'].includes(item.kind) && running && item === rows.at(-1)}
         fresh={fresh && item.kind !== 'user'}
         visibility={rowVisibility}
       />

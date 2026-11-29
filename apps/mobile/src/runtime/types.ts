@@ -124,12 +124,19 @@ export type TranscriptItem = (
   /** Reasoning the provider shared: live while it streams, then folded to "Thought" as on the desktop. */
   | { kind: 'thinking'; id: string; text: string }
   | TranscriptTool
-  /** Consecutive tools and the reasoning between them; `entries` keeps arrival order, `tools` only the calls. */
+  /**
+   * Consecutive tools, with the reasoning and finished background commands between them; `entries` keeps arrival
+   * order, `tools` only the calls.
+   */
   | {
       kind: 'tools'
       id: string
       tools: TranscriptTool[]
-      entries: (TranscriptTool | { kind: 'thinking'; id: string; text: string; at?: number })[]
+      entries: (
+        | TranscriptTool
+        | { kind: 'thinking'; id: string; text: string; at?: number }
+        | Extract<TranscriptItem, { kind: 'note' }>
+      )[]
     }
   | { kind: 'plan'; id: string; entries: { content: string; status: 'pending' | 'in_progress' | 'completed' }[] }
   | {

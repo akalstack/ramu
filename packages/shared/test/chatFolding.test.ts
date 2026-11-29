@@ -53,3 +53,18 @@ it('retains pending or declined permissions, and folds approved ones', () => {
   expect(folded.kept).toEqual([pending, denied])
   expect(folded.folded).toEqual([allowed, allowedUser, allowedAuto])
 })
+const commandEnd = (failed: boolean): ChatBlock =>
+  event({ kind: 'background-command-end', commandId: 'c', command: 'pnpm test', failed })
+it('keeps the answer open when a background command ends after it', () => {
+  const work: ChatBlock = { kind: 'tools', tools: [tool('a')] }
+  for (const end of [commandEnd(false), commandEnd(true)]) {
+    const folded = foldChatTurn([work, answer, end], new Map(), new Map([['a', result('a')]]))
+    expect(folded.folded).toEqual([work])
+    expect(folded.answer).toEqual([answer, end])
+  }
+})
+it('folds a background command that ended well with the work around it, and keeps a failed one in view', () => {
+  const folded = foldChatTurn([commandEnd(false), commandEnd(true), answer], new Map(), new Map())
+  expect(folded.folded).toEqual([commandEnd(false)])
+  expect(folded.kept).toEqual([commandEnd(true)])
+})

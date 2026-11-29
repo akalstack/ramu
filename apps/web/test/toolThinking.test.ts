@@ -67,3 +67,18 @@ it('keeps a group live only until the agent replies after it, then hands live to
   // A thought after B's calls keeps B live.
   expect(isLiveToolGroup(moreTools, moreTools, [...items, next])).toBe(true)
 })
+
+it('keeps a background command that ended well with the calls around it, and a failed one on its own', () => {
+  const end = (failed: boolean): ChatBlock => ({
+    kind: 'event',
+    event: { kind: 'background-command-end', commandId: 'c', command: 'pnpm test', failed },
+  })
+  const ended = end(false)
+  const grouped = groupToolThinking([tools, ended, moreTools])
+  expect(grouped).toHaveLength(1)
+  expect(grouped[0]).toMatchObject({ entries: [call, { kind: 'background-command-end' }, second] })
+  const failed = end(true)
+  expect(groupToolThinking([tools, failed, moreTools])[1]).toBe(failed)
+  // With no call beside it, it keeps its own row.
+  expect(groupToolThinking([ended, message])).toEqual([ended, message])
+})

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { transcript } from '../src/runtime/transcript.ts'
-import { endedOnError, foldTurns, formatDuration } from '../src/runtime/turns.ts'
+import { endedOnError, foldTurns, formatDuration, groupTools } from '../src/runtime/turns.ts'
 
 const tool = (id, at, isError = false) => [
   { kind: 'tool-use', toolUseId: id, name: 'Bash', title: `run ${id}`, summary: id, toolKind: 'execute', at },
@@ -576,4 +576,33 @@ test('status lines carry the mark of what they are about, as the desktop rows do
       ['Background command failed: pnpm lint', 'command'],
     ],
   )
+})
+
+test('a background command that ended well joins the tools around it; a failed one, a stop and a goal do not', () => {
+  const call = (id) => ({ kind: 'tool', id, status: 'completed' })
+  const note = (id, rest) => ({ kind: 'note', id, title: id, ...rest })
+  const command = (state) => note(state, { command: { text: 'pnpm test', state } })
+  const grouped = groupTools([
+    call('a'),
+    command('finished'),
+    { kind: 'thinking', id: 't', text: 'Next' },
+    call('b'),
+    command('failed'),
+    call('c'),
+    command('stop'),
+    note('goal', { goalNote: 'set' }),
+  ])
+  assert.deepEqual(
+    grouped.map((item) => item.id),
+    ['a', 'failed', 'c', 'stop', 'goal'],
+  )
+  assert.deepEqual(
+    grouped[0].entries.map((entry) => entry.id),
+    ['a', 'finished', 't', 'b'],
+  )
+  assert.deepEqual(
+    grouped[0].tools.map((tool) => tool.id),
+    ['a', 'b'],
+  )
+  assert.deepEqual(groupTools([command('finished')]), [command('finished')])
 })

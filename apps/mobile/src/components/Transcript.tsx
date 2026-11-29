@@ -843,7 +843,7 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
         </MessageActions>
       )
     case 'thinking':
-      return <ThinkingRow text={item.text} live={Boolean(meta?.streaming)} />
+      return <ThinkingRow alone text={item.text} live={Boolean(meta?.streaming)} />
     case 'interactive':
       return item.replacedBy ? (
         <InteractiveVersionRow reference={item.reference} replacedBy={item.replacedBy} chat={chat} />
@@ -875,7 +875,7 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
     case 'command-wait':
       return <CommandWaitNote taskId={item.taskId} chat={chat} />
     case 'tool':
-      return <ToolRow item={item} />
+      return <ToolRow item={item} alone live={Boolean(meta?.streaming)} />
     case 'tools':
       return <ToolGroup item={item} live={Boolean(meta?.streaming)} />
     case 'plan':
@@ -898,7 +898,7 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
       return <GoalDone item={item} />
     case 'summary':
       return (
-        <TurnSummary label={item.label} running={item.running} empty={!item.items.length}>
+        <TurnSummary label={item.label} running={item.running} empty={!item.items.length} computerId={chat.computerId}>
           {item.items.map((child) => (
             <TranscriptItemView key={child.id} item={child} chat={chat} />
           ))}
@@ -1283,9 +1283,11 @@ function TurnSummary({
   label,
   running,
   empty = false,
+  computerId,
   children,
 }: {
   label: string
+  computerId: string
   running?: Extract<TranscriptItem, { kind: 'summary' }>['running']
   /** A turn still running: its steps show under this row instead of folding into it, so there is nothing to open. */
   empty?: boolean
@@ -1294,10 +1296,13 @@ function TurnSummary({
   const say = useSay()
   const { c } = useTheme()
   const [open, setOpen] = useState(false)
-  const since = running?.since
+  // Unreachable, the host cannot say the turn still runs, so nothing counts; back online it reads the true time at once.
+  const online = useStore().isOnline(computerId)
+  const since = online ? running?.since : undefined
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     if (since === undefined) return
+    setNow(Date.now())
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [since])
@@ -1323,7 +1328,11 @@ function TurnSummary({
       >
         {/* A section heading over the steps, so its chevron stays beside the label as on the desktop; the row is the target. */}
         <T size={font.control} tone="muted" style={{ fontVariant: ['tabular-nums'] }}>
-          {running ? say(running.text, { 0: formatDuration(Math.max(0, now - running.since)) }) : say(label)}
+          {!running
+            ? say(label)
+            : since !== undefined
+              ? say(running.text, { 0: formatDuration(Math.max(0, now - since)) })
+              : `${say('Last known')} · ${say('Working')}`}
         </T>
         {empty ? null : <Disclosure open={open} color={c.muted} />}
       </Pressable>
@@ -1638,7 +1647,7 @@ function ToolGroup({ item, live }: { item: Extract<TranscriptItem, { kind: 'tool
           tap()
           setOpen((value) => !value)
         }}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 32 }}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: WORK_ROW }}
       >
         {thought ? (
           <Brain size={14} color={tint} />
@@ -1678,26 +1687,21 @@ function ToolGroup({ item, live }: { item: Extract<TranscriptItem, { kind: 'tool
             : `${`${lastFailedWords.verb} ${lastFailedWords.subject}`.trim()}: ${lastFailedLine}`}
         </T>
       ) : live ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, marginLeft: 1 }}>
-          {lastThoughtLine ? <Brain size={12} color={c.muted} /> : null}
-          <T size={font.caption} tone="muted" numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
-            {lastThoughtLine || ' '}
-          </T>
-        </View>
+        <LiveLine thought={lastThoughtLine} />
       ) : null}
-      {/* Opens and closes at once, as T3 Code's work log does, and rows that arrive while it is open simply appear: a
-          height animation here would replay with every new call and move the reply below while the person reads. */}
-      {open ? (
+      <Collapse open={open}>
         <View style={{ gap: space.xs }}>
           {item.entries.map((entry, index) =>
             entry.kind === 'thinking' ? (
               <ThinkingRow key={entry.id} text={entry.text} live={live && index === item.entries.length - 1} />
+            ) : entry.kind === 'note' ? (
+              <CommandNote key={entry.id} command={entry.command!} repeats={entry.repeats} />
             ) : (
               <ToolRow key={entry.id} item={entry} />
             ),
           )}
         </View>
-      ) : null}
+      </Collapse>
     </View>
   )
 }
@@ -1791,7 +1795,36 @@ function ToolFailureLines({ output, shell }: { output: string | undefined; shell
   )
 }
 
-function ToolRow({ item }: { item: Extract<TranscriptItem, { kind: 'tool' }> }) {
+/** The height of a closed row of work in the transcript: a call, a thought or a group. */
+const WORK_ROW = 32
+
+/**
+ * The line under the newest closed row of work while the turn runs: its latest thought, or room for one. A call, a
+ * thought and a group all keep it, so the chat does not move when one becomes another.
+ */
+function LiveLine({ thought = '' }: { thought?: string }) {
+  const { c } = useTheme()
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, marginLeft: 1 }}>
+      {thought ? <Brain size={12} color={c.muted} /> : null}
+      <T size={font.caption} tone="muted" numberOfLines={1} style={{ flex: 1, minWidth: 0 }}>
+        {thought || ' '}
+      </T>
+    </View>
+  )
+}
+
+/** `alone`: a row of its own in the transcript, as tall as the group it may become; inside a group it is compact. */
+function ToolRow({
+  item,
+  alone = false,
+  live = false,
+}: {
+  item: Extract<TranscriptItem, { kind: 'tool' }>
+  alone?: boolean
+  /** The newest row of a running turn. */
+  live?: boolean
+}) {
   const say = useSay()
   const { c } = useTheme()
   const { language: storeLanguage } = useStore()
@@ -1833,7 +1866,12 @@ function ToolRow({ item }: { item: Extract<TranscriptItem, { kind: 'tool' }> }) 
         }}
         // Compact like the rows around it; the full-width row and the slop keep it easy to hit.
         hitSlop={{ top: 4, bottom: 4 }}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, paddingVertical: 4 }}
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: space.s,
+          ...(alone ? { minHeight: WORK_ROW } : { paddingVertical: 4 }),
+        }}
       >
         {item.ramu ? (
           <RamuGlyph size={14} color={failed ? c.bad : c.muted} />
@@ -1868,8 +1906,14 @@ function ToolRow({ item }: { item: Extract<TranscriptItem, { kind: 'tool' }> }) 
         ) : null}
         {openable ? <Disclosure open={open} color={c.muted} /> : null}
       </Pressable>
-      {failed && !open ? <ToolFailureLines output={item.detail} shell={item.tool === 'execute'} /> : null}
-      {open ? (
+      {open ? null : failed ? (
+        <ToolFailureLines output={item.detail} shell={item.tool === 'execute'} />
+      ) : alone && live ? (
+        <View style={{ marginTop: space.xs }}>
+          <LiveLine />
+        </View>
+      ) : null}
+      <Collapse open={open}>
         <>
           {/* Opened, a file tool shows where the file lives and opens it; an edit shows its diff instead of raw input. */}
           {filePath ? (
@@ -1967,7 +2011,7 @@ function ToolRow({ item }: { item: Extract<TranscriptItem, { kind: 'tool' }> }) 
             </View>
           ) : null}
         </>
-      ) : null}
+      </Collapse>
       {item.detail ? (
         <Sheet open={full} onClose={() => setFull(false)} title={title.trim()}>
           <Card style={{ marginHorizontal: space.l, padding: space.m }}>
@@ -3134,7 +3178,7 @@ function RamuEventRow({ from }: { from: Extract<import('@ramu/shared/types').Mes
   )
 }
 
-function ThinkingRow({ text, live }: { text: string; live: boolean }) {
+function ThinkingRow({ text, live, alone = false }: { text: string; live: boolean; alone?: boolean }) {
   const { c } = useTheme()
   const say = useSay()
   const [open, setOpen] = useState(false)
@@ -3158,7 +3202,12 @@ function ThinkingRow({ text, live }: { text: string; live: boolean }) {
           setOpen((value) => !value)
         }}
         hitSlop={{ top: 4, bottom: 4 }}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, paddingVertical: 4 }}
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: space.s,
+          ...(alone ? { minHeight: WORK_ROW } : { paddingVertical: 4 }),
+        }}
       >
         <Brain size={14} color={c.muted} />
         {titled ? (
@@ -3177,6 +3226,11 @@ function ThinkingRow({ text, live }: { text: string; live: boolean }) {
         </View>
         <Disclosure open={open} color={c.muted} />
       </Pressable>
+      {alone && live && !open ? (
+        <View style={{ marginTop: space.xs }}>
+          <LiveLine />
+        </View>
+      ) : null}
       <Collapse open={open}>
         <View style={{ paddingTop: space.xs }}>
           <Markdown text={text} density="compact" muted streaming={live} />

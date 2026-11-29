@@ -22,12 +22,16 @@ export const TOOL_SUMMARY_CLASS =
   'tool-summary overflow-hidden text-ellipsis whitespace-nowrap min-w-0 font-sans text-chat text-inherit flex-initial'
 
 /**
- * Collapsible panel in the transcript. It opens and closes at once, as T3 Code's work log does: a height animation here
- * would replay every time a running group gains a row, and would move the replies below it while the person reads.
+ * Collapsible panel in the transcript, the same for one call, a group and a command's note. Only opening and closing
+ * move: once open the panel takes its content's own height, so a row a running group gains simply appears.
  */
-export const TOOL_DISCLOSURE_PANEL_CLASS = 'tool-disclosure-panel'
+export const TOOL_DISCLOSURE_PANEL_CLASS =
+  'tool-disclosure-panel h-[var(--collapsible-panel-height)] overflow-hidden [transition:height_160ms_var(--ease)] [&[data-starting-style]]:h-0 [&[data-ending-style]]:h-0'
 
-/** Bordered card holding a tool call body. */
+/** A request the agent waits on (an approval, a secret, an MCP form): filled and borderless, as every card is. */
+export const REQUEST_CARD_CLASS = 'card rounded-(--radius-m) bg-fill p-[12px_14px]'
+
+/** Card holding a tool call body. */
 export const TOOL_CARD_CLASS =
   'tool-card [&_.tool-output]:m-0 [&_.tool-output]:[border:0] [&_.tool-output]:[border-radius:0] [&_.tool-output]:bg-transparent [&_.tool-output]:p-[8px_12px_10px] [&_.tool-output]:max-h-[260px] [&_.tool-output]:text-caption [&_.tool-output]:whitespace-pre-wrap [&_.tool-output]:[overflow-wrap:anywhere] [&_.tool-output]:text-muted-foreground m-[6px_0_8px] [border:1px_solid_transparent] rounded-(--radius-m) [background:rgb(var(--ink)_/_0.035)] overflow-hidden'
 

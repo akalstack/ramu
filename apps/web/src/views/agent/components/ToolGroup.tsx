@@ -1,5 +1,6 @@
 import { toolActivity } from '@ramu/shared/chat/toolActivity'
 import { ActivityText } from '../../../chat/ActivityText'
+import { CommandNote } from '../../../chat/CommandNote'
 import { useChatFade } from '../../../chat/ChatMotion'
 import { useState } from 'react'
 import { t as translate, useLanguage } from '../../../i18n'
@@ -246,6 +247,8 @@ export function ToolGroup({
             {entries.map((t, index) => {
               if (t.kind === 'thinking')
                 return <ThinkingRow key={`thinking-${index}`} text={t.text} active={t === thought} />
+              if (t.kind === 'background-command-end')
+                return <CommandNote key={`command-${index}`} command={t.command} state="finished" />
               const r = results.get(t.toolUseId)
               const { toolRunning, summary, row, sent, details, file, imageTitle, humanTitle, line } = toolRow(
                 t,

@@ -239,27 +239,39 @@ export function SentArrive({ identity, start, children }: { identity: string; st
   )
 }
 
-/** Height and opacity disclosure motion, shared by every expandable transcript block. */
+/**
+ * Height and opacity disclosure motion, shared by every expandable transcript block. Only opening and closing move:
+ * once open, the block takes its content's own height, so work that arrives in it simply appears.
+ */
 export function Collapse({ open, children }: { open: boolean; children: ReactNode }) {
   const reduced = useReducedMotion()
   const [mounted, setMounted] = useState(open)
   const [height, setHeight] = useState(0)
+  const [settled, setSettled] = useState(false)
   // On the UI thread, so a block opens smoothly even while a long transcript keeps JavaScript busy.
   const size = useSharedValue(0)
   const opacity = useSharedValue(0)
   useEffect(() => {
     if (open) setMounted(true)
+    else setSettled(false)
     const done = (finished?: boolean) => {
-      if (finished && !open) setMounted(false)
+      if (!finished) return
+      if (!open) setMounted(false)
+      else if (height) setSettled(true)
     }
     size.value = withTiming(
       open ? height : 0,
-      { duration: reduced ? 0 : 200, easing: ReEasing.out(ReEasing.cubic) },
+      // Already open: only kept in step with the content, for closing to start from.
+      { duration: reduced || (open && settled) ? 0 : 200, easing: ReEasing.out(ReEasing.cubic) },
       (finished) => scheduleOnRN(done, finished),
     )
     opacity.value = withTiming(open ? 1 : 0, { duration: reduced ? 0 : 160 })
-  }, [open, height, reduced, size, opacity])
-  const style = useAnimatedStyle(() => ({ height: size.value, opacity: opacity.value }))
+  }, [open, height, settled, reduced, size, opacity])
+  const natural = open && settled
+  const style = useAnimatedStyle(
+    () => ({ height: natural ? ('auto' as const) : size.value, opacity: opacity.value }),
+    [natural],
+  )
   if (!open && !mounted) return null
   return (
     <Reanimated.View
@@ -270,7 +282,7 @@ export function Collapse({ open, children }: { open: boolean; children: ReactNod
     >
       <View
         onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
-        style={{ position: 'absolute', top: 0, left: 0, right: 0 }}
+        style={natural ? undefined : { position: 'absolute', top: 0, left: 0, right: 0 }}
       >
         {children}
       </View>
