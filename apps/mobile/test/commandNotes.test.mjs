@@ -21,3 +21,45 @@ test('a background command note keeps the whole command to open, as a goal note 
   // Search and previews still read one line.
   assert.equal(notes[0].title, 'Background command finished: pnpm -s lapor > /tmp/out.json; python3 -c " …')
 })
+
+test('only a command that ran in the background says it finished, in threads an older host recorded too', () => {
+  const ran = (agentId, background) => ({
+    kind: 'agent',
+    agentId,
+    name: agentId,
+    taskType: 'local_bash',
+    status: 'completed',
+    ...(background === undefined ? {} : { background }),
+  })
+  const ended = (commandId, failed = false) => ({
+    kind: 'background-command-end',
+    commandId,
+    command: commandId,
+    failed,
+  })
+  const rows = transcript([
+    ran('foreground', false),
+    ended('foreground'),
+    ran('foreground failed', false),
+    ended('foreground failed', true),
+    ran('background', true),
+    ended('background'),
+    // Moved to the background while it ran.
+    ran('moved', false),
+    ran('moved', true),
+    ended('moved'),
+    // Nothing says where these ran.
+    ran('unsaid', undefined),
+    ended('unsaid'),
+    ended('unknown', true),
+  ])
+  assert.deepEqual(
+    rows.flatMap((row) => (row.kind === 'note' && row.command ? [[row.command.text, row.command.state]] : [])),
+    [
+      ['background', 'finished'],
+      ['moved', 'finished'],
+      ['unsaid', 'finished'],
+      ['unknown', 'failed'],
+    ],
+  )
+})

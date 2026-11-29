@@ -3,6 +3,7 @@ import { requestOutcomes } from '@ramu/shared/chat/questions'
 import type { AgentEvent } from '@ramu/shared/types'
 import { type ChatBlock as Block } from '@ramu/shared/chat/chatFolding'
 import { goalChanges } from '@ramu/shared/chat/goalHistory'
+import { foregroundCommands } from '@ramu/shared/chat/helperPresentation'
 import { foldSettingsChanges } from '@ramu/shared/chat/settingsChanges'
 import { foldRepeats } from '@ramu/shared/chat/repeats'
 import { latestSurfaces } from '@ramu/shared/chat/inlineUi'
@@ -26,6 +27,7 @@ export function toBlocks(events: AgentEvent[]): Block[] {
       event.kind === 'agent' && event.taskType !== 'local_bash' ? [[event.agentId, event] as const] : [],
     ),
   )
+  const foreground = foregroundCommands(events)
   const seenAgents = new Set<string>()
   const goalNotes = goalChanges(events)
   const cards = latestSurfaces(events)
@@ -43,6 +45,7 @@ export function toBlocks(events: AgentEvent[]): Block[] {
     // A sub-agent's own output lives in its panel; its card stands for it here.
     if (event.agentId && event.kind !== 'agent') continue
     if (event.kind === 'compaction' && event.state === 'started') continue
+    if (event.kind === 'background-command-end' && foreground.has(event.commandId)) continue
     // A card shows once, at its newest version, so an agent's update moves it to where the conversation is.
     if (event.kind === 'inline-ui' && (event.surface.deleted || cards.get(event.surface.surfaceId) !== event.surface))
       continue

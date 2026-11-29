@@ -50,6 +50,17 @@ export function turnWorkEnd(
 export const awaitedCommands = (events: AgentEvent[]): AgentTask[] =>
   latestTasks(events).filter((task) => task.taskType === 'local_bash' && task.awaited === true)
 
+/**
+ * The commands known to have run in the foreground, by id. Hosts up to 1.1.0-beta.9 also recorded the end of these as a
+ * background command's, and those rows stay in their threads: a list leaves them out, since each call has its own row.
+ */
+export const foregroundCommands = (events: AgentEvent[]): Set<string> =>
+  new Set(
+    latestTasks(events).flatMap((task) =>
+      task.taskType === 'local_bash' && task.background === false ? [task.agentId] : [],
+    ),
+  )
+
 /** The agent's own background shell commands still running, such as a dev server; they are not helpers in the transcript. */
 export const runningCommands = (events: AgentEvent[]): AgentTask[] =>
   latestTasks(events).filter((task) => task.taskType === 'local_bash' && task.background && helperActive(task))

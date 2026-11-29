@@ -2,7 +2,7 @@ import { mcpToolWords } from '@ramu/shared/chat/mcpToolWords'
 import { commandLine } from '@ramu/shared/chat/commandLine'
 import type { AgentContent, AgentEvent } from '@ramu/shared/types'
 import { interactiveRevisions, interactiveSuccessor, interactiveUpdates } from '@ramu/shared/interactiveRevisions'
-import { helperGroups } from '@ramu/shared/chat/helperPresentation'
+import { foregroundCommands, helperGroups } from '@ramu/shared/chat/helperPresentation'
 import { toolKind } from '@ramu/shared/chat/agentTools'
 import { visibleMessage } from '@ramu/shared/chat/visibleMessage'
 import { resultStopped } from '@ramu/shared/chat/turnResult'
@@ -132,6 +132,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
   const results = new Map<string, Extract<AgentEvent, { kind: 'tool-result' }>>()
   const helperEvents = new Map<string, AgentEvent[]>()
   const goals = goalChanges(events)
+  const foreground = foregroundCommands(events)
   const revisions = interactiveRevisions(events)
   const updates = interactiveUpdates(events)
   const cards = latestSurfaces(events)
@@ -472,18 +473,19 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         ...noteTitle('You requested a stop for {0}', { 0: commandLine(e.command) }),
         command: { text: e.command, state: 'stop' },
       })
-    else if (e.kind === 'background-command-end')
-      items.push({
-        kind: 'note',
-        id,
-        icon: 'command',
-        ...noteTitle(e.failed ? 'Background command failed: {0}' : 'Background command finished: {0}', {
-          0: commandLine(e.command),
-        }),
-        failed: e.failed,
-        command: { text: e.command, state: e.failed ? 'failed' : 'finished' },
-      })
-    else if (e.kind === 'recovery')
+    else if (e.kind === 'background-command-end') {
+      if (!foreground.has(e.commandId))
+        items.push({
+          kind: 'note',
+          id,
+          icon: 'command',
+          ...noteTitle(e.failed ? 'Background command failed: {0}' : 'Background command finished: {0}', {
+            0: commandLine(e.command),
+          }),
+          failed: e.failed,
+          command: { text: e.command, state: e.failed ? 'failed' : 'finished' },
+        })
+    } else if (e.kind === 'recovery')
       items.push({ kind: 'note', id, icon: 'recovery', ...noteTitle('Resumed after restart') })
     else if (e.kind === 'compaction' && e.state !== 'started') {
       const counts = compactionCounts(e)

@@ -254,3 +254,34 @@ it('marks a first turn whose start is not loaded yet, so it shows no time rather
   expect(cut([answer, result(''), { kind: 'user', text: 'next', at: 6000 }])).toEqual([true, false])
   expect(cut([{ kind: 'user', text: 'also', at: 3000, steered: true }, answer, result('')])).toEqual([true])
 })
+
+it('says only of a command that ran in the background that it finished, in threads an older host recorded too', () => {
+  const ran = (agentId: string, background?: boolean) =>
+    ({ kind: 'agent', agentId, name: agentId, taskType: 'local_bash', status: 'completed', background }) as AgentEvent
+  const ended = (commandId: string, failed = false): AgentEvent => ({
+    kind: 'background-command-end',
+    commandId,
+    command: commandId,
+    failed,
+  })
+  const blocks = toBlocks([
+    ran('foreground', false),
+    ended('foreground'),
+    ran('foreground failed', false),
+    ended('foreground failed', true),
+    ran('background', true),
+    ended('background'),
+    ran('moved', false),
+    ran('moved', true),
+    ended('moved'),
+    ran('unsaid'),
+    ended('unsaid'),
+    ended('unknown', true),
+  ])
+  expect(
+    blocks.flatMap((block) =>
+      block.kind === 'event' && block.event.kind === 'background-command-end' ? [block.event.commandId] : [],
+    ),
+  ).toEqual(['background', 'moved', 'unsaid', 'unknown'])
+  expect(blocks).toHaveLength(4)
+})
