@@ -824,6 +824,7 @@ const testDevices = new TestDevices(() => workspace.getAppState<boolean>('test-d
           text,
           { cwd: session.cwd, branch },
           ramuMessage(what === 'lost' ? 'The test device was given back' : 'The test device restarted'),
+          true,
         )
     })(),
   released: (taskId) => {

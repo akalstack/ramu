@@ -32,6 +32,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import type { Attachment, QueuedMessage } from '@ramu/shared/types'
+import { queuedText } from '@ramu/shared/chat/queueActions'
 import { parseTaskMessage } from '@ramu/shared/chat/agentTasks'
 import { Attachments } from '../../../composer/Attachments'
 import { Menu } from '../../../Menu'
@@ -135,7 +136,11 @@ function HostQueuedRow({
 }) {
   const { invoke } = useHost()
   const relay = parseTaskMessage(message.text)
-  const text = relay ? `To ${relay.name}: ${relay.body}` : visibleText(message.text) || 'Attachments'
+  const text = relay
+    ? `To ${relay.name}: ${relay.body}`
+    : message.joins
+      ? queuedText(message, translate)
+      : visibleText(message.text) || 'Attachments'
   // Steering keeps the row until the active tools finish; an idle chat sends it straight away, even with the queue paused.
   const sendNow = () => onSend(message.id, false)
   // Waiting for tools to finish is the wrong call when the turn is heading the wrong way; this stops it instead.
@@ -175,6 +180,9 @@ function HostQueuedRow({
       <ListEnd size={15} className="queued-icon flex-none text-muted-foreground" aria-hidden="true" />
       <span className="queued-text" title={text}>
         {editing ? <span className="text-primary">{translate('Editing in the message box')} · </span> : null}
+        {message.joins && busyAgent ? (
+          <span className="text-muted-foreground">{translate('Goes with the next message')} · </span>
+        ) : null}
         {text}
         {message.attachments?.length ? <Attachments files={message.attachments} size="small" /> : null}
       </span>

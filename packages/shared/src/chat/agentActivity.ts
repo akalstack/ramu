@@ -39,6 +39,7 @@ function lateSteerAt(events: readonly AgentEvent[], result: number): number | nu
   for (let index = result - 1; index >= 0; index--) {
     const event = events[index]!
     if (event.agentId) continue
+    if (event.kind === 'user' && event.joined) continue
     if (event.kind === 'user') return event.steered ? (event.at ?? null) : null
     if (event.kind === 'tool-use' || event.kind === 'result') return null
   }

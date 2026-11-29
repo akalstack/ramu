@@ -137,7 +137,7 @@ function changedFiles(events: AgentEvent[]): string[] {
 function stateBlock(events: AgentEvent[], options: HandoffOptions): string {
   const visible = events.map((event, i) => ({ event, seq: i + 1 })).filter(({ event }) => !event.agentId)
   const lines: string[] = []
-  const lastUser = visible.findLast(({ event }) => event.kind === 'user')
+  const lastUser = visible.findLast(({ event }) => event.kind === 'user' && !event.joined)
   if (lastUser && lastUser.event.kind === 'user') {
     lines.push(
       `Latest user request (event ${lastUser.seq}): ${clipText(lastUser.event.text.split('\n\n<ramu-context>')[0]!, 2000)}`,

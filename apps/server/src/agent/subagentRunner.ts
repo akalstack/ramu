@@ -442,7 +442,7 @@ export class SubagentRunner {
         model: child.settings.model,
         next: 'Answer it with answer_subagent, then end your turn; its report arrives as a message.',
       })
-    } else void this.reportToParent(run, text)
+    } else void this.reportToParent(run, text, true)
     try {
       return await answered
     } finally {
@@ -488,8 +488,16 @@ export class SubagentRunner {
     return `\n\nIt did not finish, so its ${changed} changed ${changed === 1 ? 'file was' : 'files were'} not applied. They are in ${isolation.root}.`
   }
 
-  /** Delivers a background sub-agent's report as a message, once its chat can take one. */
-  private async reportToParent(run: Pick<ChildRun, 'parentId'>, text: string, attempts = 6): Promise<void> {
+  /**
+   * Delivers a background sub-agent's report as a message, once its chat can take one. It waits for the chat's next
+   * request instead of interrupting its turn; a question does not, since the sub-agent cannot go on without its answer.
+   */
+  private async reportToParent(
+    run: Pick<ChildRun, 'parentId'>,
+    text: string,
+    question = false,
+    attempts = 6,
+  ): Promise<void> {
     const parentId = run.parentId
     for (let attempt = 0; attempt < attempts && !this.host.shutdown(); attempt++) {
       let state: AgentSessionState
@@ -501,7 +509,7 @@ export class SubagentRunner {
       // A chat that was stopped or closed is not woken up by a helper finishing.
       if (state === 'stopped' || state === 'failed' || state === 'restored') return
       try {
-        await this.host.submit(parentId, text, 'steer')
+        await this.host.submit(parentId, text, question ? 'steer' : 'queue', [], undefined, false, undefined, !question)
         return
       } catch {
         await new Promise((resolve) => setTimeout(resolve, 1500))

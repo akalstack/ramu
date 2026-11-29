@@ -23,7 +23,7 @@ import type {
 import { DEFAULT_INTELLIGENCE_PREFERENCES, DEFAULT_MEMORY_PREFERENCES } from '@ramu/shared/types'
 import { goalInstructions, openGoal } from './goals'
 import type { QueryFn, PendingRequest } from './types'
-import { InputQueue, userEvent } from './inputQueue'
+import { InputQueue } from './inputQueue'
 import { errorMessage } from './util'
 import { helperRoleReadOnly } from '@ramu/shared/chat/helperRoles'
 import { alwaysAskHooks, claudeHooks, commandTurnHooks, createCanUseTool, readOnlyBashHooks } from './permissions'
@@ -72,7 +72,7 @@ export interface SessionProcessHost
       ContextUsageTracker,
       'context' | 'modelContextWindow' | 'clearContext' | 'refreshContext' | 'setContext' | 'usageReader'
     >,
-    Pick<MessageDispatcher, 'pauseQueue' | 'steering'>,
+    Pick<MessageDispatcher, 'pauseQueue' | 'recordSent' | 'steering'>,
     Pick<GoalManager, 'controlGoal' | 'getGoal' | 'goalPreferences' | 'saveGoal' | 'setGoal'>,
     Pick<ProviderWaits, 'clearProviderWait' | 'waitForGoalProvider'>,
     Pick<ClaudeStreamPump, 'pump'>,
@@ -400,7 +400,7 @@ export class SessionProcess {
           'Your enabled rules cannot be delivered to this runtime. Turn them off in Settings → Agent setup → Rules to continue without them.',
         )
     } catch (e) {
-      if (recordUser) this.host.record(id, userEvent(prompt, attachments, from))
+      if (recordUser) this.host.recordSent(id, prompt, attachments, from)
       this.fail(id, e)
       return
     }
@@ -409,7 +409,7 @@ export class SessionProcess {
     // the checkpoint goes out once, in the handoff, and not again in the session guidance.
     const carried = this.carry(id, resume, !!connection, prompt, attachments)
     if (carried === 'too-large') {
-      if (recordUser) this.host.record(id, userEvent(prompt, attachments, from))
+      if (recordUser) this.host.recordSent(id, prompt, attachments, from)
       this.fail(
         id,
         new Error(
@@ -519,7 +519,7 @@ export class SessionProcess {
         }
         this.launchServers.set(id, this.serversNow(s, connection))
         this.host.runners.set(id, runner)
-        if (recordUser) this.host.record(id, userEvent(prompt, attachments, from))
+        if (recordUser) this.host.recordSent(id, prompt, attachments, from)
         this.host.setState(id, 'starting')
         void (async () => {
           if (connection && s.provider === 'codex' && !s.parentId) {
@@ -616,7 +616,7 @@ export class SessionProcess {
       },
     })
     this.host.live.set(id, { query, input, abort, pending })
-    if (recordUser) this.host.record(id, userEvent(prompt, attachments, from))
+    if (recordUser) this.host.recordSent(id, prompt, attachments, from)
     input.push(actualPrompt, attachments)
     this.host.setState(id, resume ? 'running' : 'starting')
     this.host.live.get(id)!.done = this.host.pump(id, query)

@@ -364,14 +364,23 @@ export class RemoteThreads {
       .join('\n\n')
     const detail = [error ? `Error: ${error}` : '', latest].filter(Boolean).join('\n\n')
     await this.agents
-      .submit(source.id, text, 'queue', [], undefined, false, {
-        kind: 'thread-report',
-        taskId: row.remote_task_id ?? remoteThreadId(row.id),
-        title: row.title,
-        outcome: state as ThreadReportOutcome,
-        host,
-        ...(detail ? { detail: clipText(detail, 4000) } : {}),
-      })
+      .submit(
+        source.id,
+        text,
+        'queue',
+        [],
+        undefined,
+        false,
+        {
+          kind: 'thread-report',
+          taskId: row.remote_task_id ?? remoteThreadId(row.id),
+          title: row.title,
+          outcome: state as ThreadReportOutcome,
+          host,
+          ...(detail ? { detail: clipText(detail, 4000) } : {}),
+        },
+        true,
+      )
       .catch((reason) => console.error('Remote thread report:', reason))
   }
 }

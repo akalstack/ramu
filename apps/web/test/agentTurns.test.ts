@@ -103,6 +103,29 @@ it('puts a message steered in too late for its turn at the head of the work done
   expect(turns[1]!.startedAt).toBe(2000)
 })
 
+it('keeps updates with the message they were sent with, whether it opened the turn or came in late', () => {
+  const report: AgentEvent = { kind: 'user', text: 'Report', steered: true, joined: true, at: 2100 }
+  const run = (events: AgentEvent[]) =>
+    toTurns(
+      events.map((event) => ({ kind: 'event' as const, event })),
+      events,
+    ).map((turn) =>
+      [turn.user, ...turn.items].flatMap((block) =>
+        block?.kind === 'event' && block.event.kind === 'user' ? [block.event.text] : [],
+      ),
+    )
+  const work: AgentEvent[] = [
+    { kind: 'text', text: 'Done.', at: 3000 },
+    result('Done.'),
+    { kind: 'text', text: 'Carrying on.', at: 5000 },
+    result('Done again.'),
+  ]
+  // The agent read it with the first message, so the work it later picks up by itself is not headed by it.
+  expect(run([{ kind: 'user', text: 'Go', at: 2000 }, report, ...work])).toEqual([['Go', 'Report'], []])
+  const late: AgentEvent = { kind: 'user', text: 'Fix it', steered: true, at: 2000 }
+  expect(run([{ kind: 'user', text: 'Go', at: 1000 }, late, report, ...work])).toEqual([['Go'], ['Fix it', 'Report']])
+})
+
 const agent = (agentId: string, patch: Partial<Extract<AgentEvent, { kind: 'agent' }>>): AgentEvent => ({
   kind: 'agent',
   agentId,

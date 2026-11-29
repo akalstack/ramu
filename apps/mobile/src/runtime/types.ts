@@ -75,7 +75,14 @@ export type TranscriptItem = (
       repeats?: number
     }
   /** What a sub-agent sent back to the thread: who, how it ended (finished, failed, says…), and its words. */
-  | { kind: 'report'; id: string; name: string; verb: string; body: string }
+  | {
+      kind: 'report'
+      id: string
+      name: string
+      verb: string
+      body: string
+      /** Sent with the message before it. */ joined?: true
+    }
   | {
       kind: 'user'
       id: string
@@ -88,6 +95,8 @@ export type TranscriptItem = (
       from?: import('@ramu/shared/types').MessageOrigin
       /** Steered into a running turn, which it continues instead of starting a new one. */
       steered?: true
+      /** An update sent in one request with the message before it. */
+      joined?: true
     }
   /** An image the agent returned (MCP or tool content). */
   | {

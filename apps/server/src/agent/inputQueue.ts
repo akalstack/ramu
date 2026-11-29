@@ -1,5 +1,6 @@
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { AgentEvent, Attachment, MessageOrigin, QueuedMessage } from '@ramu/shared/types'
+import { agentReadable } from '@ramu/shared/chat/visibleMessage'
 import { attachmentPrompt, nativeBlocks } from '../attachments'
 
 /** Merges messages steered into a running turn within the same moment into one request. */
@@ -20,6 +21,17 @@ export function combineQueued(messages: QueuedMessage[]): {
     attachments,
     ...(reviewId ? { reviewId } : {}),
   }
+}
+
+/** A message and the updates that go with it, as the one text the agent reads. */
+export function withUpdates(message: QueuedMessage | { text: string; joins?: undefined }, updates: QueuedMessage[]) {
+  if (!updates.length) return message.text
+  // Their own hidden parts are unwrapped: one inside this block would end it early.
+  const texts = updates.map((update) => agentReadable(update.text)).join('\n\n')
+  // Beside the person's own words, the agent is told which part is not theirs.
+  return message.joins
+    ? `${message.text}\n\n${texts}`
+    : `${message.text}\n\n<ramu-context>\nThese updates arrived while you were working. They are not from the person.\n\n${texts}\n</ramu-context>`
 }
 
 /** The transcript entry for a message going to the agent, naming the thread that sent it when the person did not. */

@@ -79,6 +79,12 @@ describe('the running turn clock', () => {
     expect(turnStartedAt([asked, late, call, said, done, fixing])).toBe(8000)
   })
 
+  it('does not take an update sent with a message for one steered in too late', () => {
+    const update: AgentEvent = { kind: 'user', text: 'Report', steered: true, joined: true, at: 1100 }
+    const fixing: AgentEvent = { kind: 'text', text: 'Fixing the header.', at: 8000 }
+    expect(turnStartedAt([asked, update, said, done, fixing])).toBe(8000)
+  })
+
   it('ends a turn with the last sub-agent it waited on, within the turn after it', () => {
     const helper = { agentId: 'a', name: 'A', status: 'completed' as const, startedAt: 2000, endedAt: 60_000 }
     expect(turnWorkEnd(5000, [])).toBe(5000)

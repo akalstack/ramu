@@ -12,7 +12,6 @@ import {
 import { stepKey } from '@ramu/shared/providers/routing'
 import { goalInstructions, goalState, openGoal } from './goals'
 import { WRITING_STATES } from './constants'
-import { userEvent } from './inputQueue'
 import { RECORDED_ACCOUNT_PROVIDERS } from './settings'
 import type { MessageDispatcher } from './messageDispatcher'
 import type { GoalManager } from './goalManager'
@@ -33,6 +32,7 @@ export interface SessionStarterHost
       MessageDispatcher,
       | 'capturing'
       | 'goalCommand'
+      | 'recordSent'
       | 'updateQueue'
       | 'wakeWorkspaceQueue'
       | 'workspaceBusy'
@@ -245,7 +245,7 @@ export class SessionStarter {
     this.host.lowConfidenceRetried.delete(id)
     const codex = this.host.runners.get(id)
     if (codex) {
-      if (recordUser) this.host.record(id, userEvent(text, attachments, from))
+      if (recordUser) this.host.recordSent(id, text, attachments, from)
       this.host.setState(id, 'running')
       try {
         await codex.send(actualText, attachments)
@@ -256,7 +256,7 @@ export class SessionStarter {
     }
     const live = this.host.live.get(id)
     if (live) {
-      if (recordUser) this.host.record(id, userEvent(text, attachments, from))
+      if (recordUser) this.host.recordSent(id, text, attachments, from)
       live.input.push(actualText, attachments)
       this.host.setState(id, 'running')
       return

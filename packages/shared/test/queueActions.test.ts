@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
-import { withQueueActions } from '../src/chat/queueActions'
+import { taskReportPrompt } from '../src/chat/agentTasks'
+import { queuedText, withQueueActions } from '../src/chat/queueActions'
 import { sideChat, withPendingQuestion } from '../src/chat/sideChat'
 import type { Aside, QueuedMessage } from '../src/types'
 
@@ -34,4 +35,18 @@ it('shows a side question as asked until the host has its copy, so it never show
   expect(shown.messages.at(-1)).toMatchObject({ role: 'user', quote: 'Because' })
   expect(withPendingQuestion(sideChat(aside('Why?', 'Why?')), pending).messages).toHaveLength(2)
   expect(withPendingQuestion(sideChat([]), null).messages).toEqual([])
+})
+
+it('names a waiting update as its card will, without the wording the agent reads', () => {
+  const say = (text: string, values: Record<string, string> = {}) => text.replace('{0}', values['0'] ?? '')
+  const text = (message: Partial<QueuedMessage>) => queuedText({ id: 'a', text: 'For the agent', ...message }, say)
+  expect(text({ text: taskReportPrompt('Map', 'completed', 'Mapped it.') })).toBe('Map: Mapped it.')
+  expect(text({ from: { kind: 'ramu', title: 'Checks on {0}', values: { '0': 'main' } } })).toBe('Checks on main')
+  expect(
+    text({
+      joins: true,
+      from: { kind: 'thread-report', taskId: 't', title: 'Docs', outcome: 'completed', detail: 'Ok' },
+    }),
+  ).toBe('Docs: Ok')
+  expect(text({})).toBe('For the agent')
 })

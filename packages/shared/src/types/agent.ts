@@ -311,8 +311,13 @@ export interface QueuedMessage {
   mode?: 'queue' | 'steer'
   attachments?: Attachment[]
   reviewId?: string
-  /** Set when another thread sent it; such a message always goes out on its own. */
+  /** Set when another thread or Ramu itself sent it. */
   from?: MessageOrigin
+  /**
+   * An update that asks for no work of its own (a helper's report, a device given back). It never interrupts the
+   * agent: it goes along with the next message, or with the other updates once the agent is free.
+   */
+  joins?: true
   /** Background feedback must still belong to the checked-out branch when it is sent. */
   checkout?: { cwd: string; branch: string }
   /** The person is editing it; it is not sent until they save or remove it. */
@@ -469,6 +474,8 @@ type AgentEventBody =
       from?: MessageOrigin
       /** Steered into a turn that was already running: it continues that turn instead of starting a new one. */
       steered?: true
+      /** An update sent in one request with the message before it. Also `steered`, as it starts no turn. */
+      joined?: true
     }
   | { kind: 'file-restore'; userSeq: number; fileCount: number }
   /** Another thread (`taskId`) edited `path` in this checkout during the same turn; each keeps only what it wrote. */

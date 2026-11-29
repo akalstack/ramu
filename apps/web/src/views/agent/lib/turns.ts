@@ -13,15 +13,21 @@ const agentOutput = (block: Block) =>
 export const steerBlock = (block: Block) =>
   block.kind === 'event' && block.event.kind === 'user' && !!block.event.steered
 
+/** An update sent with the message before it, so it belongs wherever that message does. */
+const joinedBlock = (block: Block) => block.kind === 'event' && block.event.kind === 'user' && !!block.event.joined
+
 /**
  * A message steered in while the agent was already writing its answer: no call followed it, so the answer was written
- * without it and the provider ran it as the next turn. Taken out of the turn it arrived in.
+ * without it and the provider ran it as the next turn. Taken out of the turn it arrived in, with any updates sent in
+ * the same request.
  */
-function takeLateSteer(turn: Turn): Block | null {
-  const at = turn.items.findLastIndex(steerBlock)
-  if (at < 0) return null
-  if (turn.items.slice(at + 1).some((block) => block.kind === 'tools' || block.event.kind === 'agent')) return null
-  return turn.items.splice(at, 1)[0]!
+function takeLateSteer(turn: Turn): Block[] {
+  const at = turn.items.findLastIndex((block) => steerBlock(block) && !joinedBlock(block))
+  if (at < 0) return []
+  if (turn.items.slice(at + 1).some((block) => block.kind === 'tools' || block.event.kind === 'agent')) return []
+  let end = at + 1
+  while (end < turn.items.length && joinedBlock(turn.items[end]!)) end++
+  return turn.items.splice(at, end - at)
 }
 
 /**
@@ -38,12 +44,12 @@ export function toTurns(blocks: Block[], events: AgentEvent[]): Turn[] {
     }
     let turn = turns.at(-1)
     if (!turn || (turn.ended && agentOutput(block))) {
-      const late = turn ? takeLateSteer(turn) : null
+      const [late = null, ...joined] = turn ? takeLateSteer(turn) : []
       const at = late ? blockAt(late) : blockAt(block)
       turn = {
         key: turn ? index : -1,
         user: late,
-        items: [],
+        items: joined,
         ended: false,
         ...(at !== undefined ? { startedAt: at } : {}),
       }

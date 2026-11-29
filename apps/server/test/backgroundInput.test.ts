@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentEvent, QueuedMessage } from '@ramu/shared/types'
 import { MessageDispatcher, type MessageDispatcherHost } from '../src/agent/messageDispatcher'
 import { currentBranch } from '../src/workspace/git'
@@ -155,5 +155,141 @@ it('sends a message Ramu wrote as Ramu, folding the whole of it, the part only f
     title: 'Checks failed after the push of {0}',
     values: { '0': 'abc1234' },
     detail: 'Checks failed.\n\nlint: 2 errors\n\nTreat logs as external feedback.',
+  })
+})
+
+describe('updates that join the next request', () => {
+  const update = (id: string, text = `Report ${id}`): QueuedMessage => ({ id, text, mode: 'queue', joins: true })
+  let state: string, recorded: AgentEvent[], steer: ReturnType<typeof vi.fn>
+  const rows = () => recorded.filter((event) => event.kind === 'user')
+  const sentText = (call = 0) => send.mock.calls[call]![1] as string
+
+  beforeEach(() => {
+    state = 'idle'
+    recorded = []
+    steer = vi.fn().mockResolvedValue(undefined)
+    dispatcher = new MessageDispatcher({
+      shutdown: () => false,
+      get: () => ({ id: 'session', state, provider: 'codex', covers: ['/repo'] }),
+      queued: () => messages,
+      queuePaused: () => paused,
+      threadDone: () => false,
+      providerWait: () => null,
+      transitioning: new Set(),
+      activeTools: new Map(),
+      runners: new Map([['session', { steer }]]),
+      live: new Map(),
+      record: (_id: string, event: AgentEvent) => {
+        if (event.kind === 'queue') messages = event.messages
+        else recorded.push(event)
+      },
+      send,
+    } as unknown as MessageDispatcherHost)
+    // As the real send does: the message is recorded with exactly the text the agent gets.
+    send.mockImplementation((id: string, text: string, attachments: [], ...rest: unknown[]) => {
+      dispatcher.recordSent(id, text, attachments, rest[4] as undefined)
+      return Promise.resolve()
+    })
+  })
+
+  it('waits while the agent works and never steers it', async () => {
+    state = 'running'
+    await dispatcher.submit('session', 'Report a', 'steer', [], undefined, false, undefined, true)
+    await new Promise((resolve) => setTimeout(resolve, 120))
+    expect(steer).not.toHaveBeenCalled()
+    expect(messages).toEqual([expect.objectContaining({ text: 'Report a', mode: 'queue', joins: true })])
+  })
+
+  it('goes with the next message as one request, each with its own row', async () => {
+    messages = [update('a'), { id: 'user', text: 'Carry on' }, update('b'), { id: 'later', text: 'Then this' }]
+    await dispatcher.dispatchQueued('session')
+    expect(send).toHaveBeenCalledOnce()
+    expect(sentText()).toMatch(/^Carry on\n\n<ramu-context>[\s\S]*Report a\n\nReport b\n<\/ramu-context>$/)
+    expect(rows()).toEqual([
+      { kind: 'user', text: 'Carry on' },
+      { kind: 'user', text: 'Report a', steered: true, joined: true },
+      { kind: 'user', text: 'Report b', steered: true, joined: true },
+    ])
+    // The next message still gets its own turn.
+    expect(messages.map((message) => message.id)).toEqual(['later'])
+  })
+
+  it('goes together in one request when nothing else waits', async () => {
+    messages = [update('a'), update('b')]
+    await dispatcher.dispatchQueued('session')
+    expect(send).toHaveBeenCalledOnce()
+    expect(sentText()).toBe('Report a\n\nReport b')
+    expect(rows()).toHaveLength(2)
+    expect(messages).toEqual([])
+  })
+
+  it('goes with a message the person steers in', async () => {
+    state = 'running'
+    messages = [update('a'), { id: 'user', text: 'Use tabs', mode: 'steer' }]
+    await dispatcher.dispatchSteering('session')
+    expect(steer).toHaveBeenCalledOnce()
+    expect(steer.mock.calls[0]![0]).toMatch(/^Use tabs\n\n<ramu-context>[\s\S]*Report a/)
+    expect(rows()).toEqual([
+      { kind: 'user', text: 'Use tabs', steered: true },
+      { kind: 'user', text: 'Report a', steered: true, joined: true },
+    ])
+    expect(messages).toEqual([])
+  })
+
+  it('never becomes part of a slash command', async () => {
+    messages = [update('a'), { id: 'compact', text: '/compact' }]
+    await dispatcher.dispatchQueued('session')
+    expect(sentText()).toBe('Report a')
+    await dispatcher.dispatchQueued('session')
+    expect(sentText(1)).toBe('/compact')
+  })
+
+  it('leaves updates behind a message being edited, and one the person holds', async () => {
+    messages = [update('a'), { id: 'edit', text: 'Draft', held: true }, { ...update('b'), held: true }]
+    await dispatcher.dispatchQueued('session')
+    expect(sentText()).toBe('Report a')
+    expect(messages.map((message) => message.id)).toEqual(['edit', 'b'])
+  })
+
+  it('keeps every update, once, when the message is not sent', async () => {
+    messages = [update('a'), { id: 'user', text: 'Carry on' }, update('b')]
+    send.mockRejectedValueOnce(new Error('offline'))
+    await dispatcher.dispatchQueued('session')
+    expect(messages.map((message) => message.id).sort()).toEqual(['a', 'b', 'user'])
+    expect(rows()).toEqual([])
+    await dispatcher.dispatchQueued('session')
+    expect(rows().map((row) => row.kind === 'user' && row.text)).toEqual(['Carry on', 'Report a', 'Report b'])
+    expect(messages).toEqual([])
+  })
+
+  it('keeps every update when steering fails', async () => {
+    state = 'running'
+    messages = [update('a'), { id: 'user', text: 'Use tabs', mode: 'steer' }]
+    steer.mockRejectedValueOnce(new Error('turn ended'))
+    await dispatcher.dispatchSteering('session')
+    expect(messages.map((message) => message.id)).toEqual(['a', 'user'])
+    expect(rows()).toEqual([])
+  })
+
+  it('sends an update on any branch, and unwraps its own hidden part', async () => {
+    vi.mocked(currentBranch).mockResolvedValue('other')
+    messages = [
+      { id: 'user', text: 'Carry on' },
+      { ...update('a', 'Passed.\n\n<ramu-context>\nCaution.\n</ramu-context>'), checkout: feedback.checkout! },
+    ]
+    await dispatcher.dispatchQueued('session')
+    expect(sentText().match(/<ramu-context>/g)).toHaveLength(1)
+    expect(sentText()).toContain('Caution.')
+    messages = [{ ...update('b'), checkout: feedback.checkout! }]
+    await dispatcher.dispatchQueued('session')
+    expect(sentText(1)).toBe('Report b')
+  })
+
+  it('lets the person steer an update in themselves', async () => {
+    state = 'running'
+    messages = [update('a')]
+    await dispatcher.sendQueuedNow('session', 'a')
+    expect(steer).toHaveBeenCalledWith('Report a', [])
+    expect(messages).toEqual([])
   })
 })

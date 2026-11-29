@@ -1,3 +1,4 @@
+import { queuedText } from '@ramu/shared/chat/queueActions'
 import { isModelListed } from '@ramu/shared/providers/modelVisibility'
 import { choosesSpeed } from '@ramu/shared/providers/routing'
 import { effortName } from '@ramu/shared/providers/providers'
@@ -649,7 +650,7 @@ export function GoalQueueTray({
           <View key={q.id} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
             <MenuView
               // A short name for the message: the whole of a long one filled the screen and pushed its actions off it.
-              title={queuedTitle(q.text)}
+              title={queuedTitle(queuedText(q, say))}
               actions={actions}
               style={{ flex: 1 }}
               onPressAction={({ nativeEvent }) => {
@@ -685,7 +686,7 @@ export function GoalQueueTray({
                 {/* Two lines of the message with its state under it, rather than one line squeezed beside the state. */}
                 <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                   <T size={font.control} tone="soft" numberOfLines={2}>
-                    {q.text.trim()}
+                    {queuedText(q, say)}
                   </T>
                   <T
                     size={font.caption}
@@ -699,7 +700,7 @@ export function GoalQueueTray({
                         : q.mode === 'steer'
                           ? t.steer
                           : running
-                            ? say('Sends when this turn ends')
+                            ? say(q.joins ? 'Goes with the next message' : 'Sends when this turn ends')
                             : t.queued}
                   </T>
                 </View>

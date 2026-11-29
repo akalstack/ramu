@@ -605,7 +605,7 @@ export class AgentThreadService {
       return { started: [], declined: true, message: 'The person chose not to start these threads. Do not retry.' }
     const request = this.agents
       .events(caller.id)
-      .findLast((event) => event.kind === 'user' && !event.agentId && !event.from)
+      .findLast((event) => event.kind === 'user' && !event.agentId && !event.from && !event.joined)
     const started = await this.remote!.start(
       { taskId: caller.taskId, sessionId },
       host,
@@ -1529,7 +1529,7 @@ export class AgentThreadService {
   private contextOf(caller: AgentSessionInfo, task: Task): string {
     const request = this.agents
       .events(caller.id)
-      .findLast((event) => event.kind === 'user' && !event.agentId && !event.from)
+      .findLast((event) => event.kind === 'user' && !event.agentId && !event.from && !event.joined)
     const text = request && request.kind === 'user' ? redactSecrets(clipText(request.text, 1500)) : ''
     return [
       `Started by the agent in the thread "${task.title}".`,
@@ -1684,7 +1684,7 @@ export class AgentThreadService {
         ...(detail ? { detail: clipText(detail, 4000) } : {}),
       }
       await this.agents
-        .submit(source.id, text, 'queue', [], undefined, false, from)
+        .submit(source.id, text, 'queue', [], undefined, false, from, true)
         .catch((error) => console.error('Thread report:', error))
     }
   }

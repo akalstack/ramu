@@ -1,8 +1,8 @@
 import { providerName, isAcpProvider } from '@ramu/shared/providers/providers'
 import { randomUUID } from 'node:crypto'
 import { agentReadable } from '@ramu/shared/chat/visibleMessage'
-import type { AgentSessionInfo, QueuedMessage, Attachment, MessageOrigin } from '@ramu/shared/types'
-import { combineQueued } from './inputQueue'
+import type { AgentEvent, AgentSessionInfo, QueuedMessage, Attachment, MessageOrigin } from '@ramu/shared/types'
+import { combineQueued, userEvent, withUpdates } from './inputQueue'
 import { parseAnswerMessage } from '@ramu/shared/chat/questions'
 import { WRITING_STATES } from './constants'
 import { currentBranch } from '../workspace/git'
@@ -21,6 +21,12 @@ function withHold(message: QueuedMessage, held: boolean): QueuedMessage {
   const { held: _wasHeld, ...rest } = message
   return held ? { ...rest, held: true } : rest
 }
+
+/** Waits to go along with another message, unless the person chose to send it now. */
+const joins = (message: QueuedMessage) => !!message.joins && message.mode !== 'steer'
+
+/** A slash command would read an update behind it as its arguments. */
+const takesUpdates = (message: { text: string }) => !message.text.trimStart().startsWith('/')
 
 /** What MessageDispatcher needs from the rest of the service. */
 export interface MessageDispatcherHost
@@ -44,6 +50,9 @@ export class MessageDispatcher {
   readonly startingSends = new Set<string>()
 
   readonly steering = new Set<string>()
+
+  /** Updates going out with a message, until it is recorded: one request, but each keeps its own row. */
+  private readonly joining = new Map<string, { sent: string; text: string; updates: QueuedMessage[] }>()
 
   workspaceReservations = new Set<string>()
 
@@ -169,7 +178,7 @@ export class MessageDispatcher {
       this.host.queued(id).filter((entry) => entry.id !== messageId),
     )
     try {
-      await this.sendMessage(id, message)
+      await this.sendQueued(id, message)
     } catch (error) {
       this.updateQueue(id, [message, ...this.host.queued(id)])
       throw error
@@ -199,7 +208,7 @@ export class MessageDispatcher {
           throw new Error('The turn did not stop in time. Stop it, then send the message.')
         await new Promise((resolve) => setTimeout(resolve, 25))
       }
-      await this.sendMessage(id, message)
+      await this.sendQueued(id, message)
     } catch (error) {
       paused = true
       this.updateQueue(id, [message, ...this.host.queued(id)], true)
@@ -224,12 +233,13 @@ export class MessageDispatcher {
     this.host.record(id, { kind: 'queue', messages, paused })
   }
 
-  /** Durable background input; preserve a user's paused queue and never steer a running turn. */
+  /** Durable background input; preserve a user's paused queue and never steer a running turn. An update joins. */
   enqueueBackground(
     id: string,
     text: string,
     checkout: NonNullable<QueuedMessage['checkout']>,
     from?: MessageOrigin,
+    update = false,
   ): void {
     this.host.get(id)
     // A Ramu row folds the whole message, so what the agent was told stays one click away.
@@ -240,6 +250,7 @@ export class MessageDispatcher {
       mode: 'queue',
       checkout,
       ...(origin ? { from: origin } : {}),
+      ...(update ? { joins: true as const } : {}),
     }
     if (this.host.threadDone(id)) return this.updateQueue(id, [...this.host.queued(id), message], true)
     this.updateQueue(id, [...this.host.queued(id), message])
@@ -256,6 +267,8 @@ export class MessageDispatcher {
   }
 
   private async validateCheckout(message: QueuedMessage): Promise<void> {
+    // An update changes no files, so it is true on any branch.
+    if (message.joins) return
     if (message.checkout && (await currentBranch(message.checkout.cwd)) !== message.checkout.branch)
       throw new Error(`Pull request feedback is waiting for branch ${message.checkout.branch}. Switch back to send it.`)
   }
@@ -282,6 +295,7 @@ export class MessageDispatcher {
     reviewId?: string,
     fromUser = false,
     from?: MessageOrigin,
+    update = false,
   ): Promise<void> {
     // Only the person sets a goal: its `verify:` command runs as a shell command without approval, so a message from a
     // paired host, a terminal, a helper or another agent is never read as one.
@@ -289,42 +303,25 @@ export class MessageDispatcher {
     if (!text.trim() && !attachments.length) throw new Error('Enter a message or attach a file first.')
     if (this.host.transitioning.has(id)) throw new Error('Provider switch in progress. Try again in a moment.')
     const session = this.host.get(id)
+    if (update) mode = 'queue'
+    const entry = (how: 'queue' | 'steer'): QueuedMessage => ({
+      id: randomUUID(),
+      text,
+      mode: how,
+      ...(attachments.length ? { attachments } : {}),
+      ...(reviewId ? { reviewId } : {}),
+      ...(from ? { from } : {}),
+      ...(update ? { joins: true as const } : {}),
+    })
     // A done thread takes no turn the person did not start; other agents' messages wait in a paused queue.
     if (!fromUser && !reviewId && this.host.threadDone(id)) {
-      this.updateQueue(
-        id,
-        [
-          ...this.host.queued(id),
-          {
-            id: randomUUID(),
-            text,
-            mode: 'queue',
-            ...(attachments.length ? { attachments } : {}),
-            ...(from ? { from } : {}),
-          },
-        ],
-        true,
-      )
+      this.updateQueue(id, [...this.host.queued(id), entry('queue')], true)
       return
     }
     if (!this.canSteer(session, fromUser)) mode = 'queue'
     if (!WRITING_STATES.includes(session.state)) {
       if (this.workspaceBusy(session.covers) || this.host.queued(id).length || this.startingSends.has(id)) {
-        this.updateQueue(
-          id,
-          [
-            ...this.host.queued(id),
-            {
-              id: randomUUID(),
-              text,
-              mode: 'queue',
-              ...(attachments.length ? { attachments } : {}),
-              ...(reviewId ? { reviewId } : {}),
-              ...(from ? { from } : {}),
-            },
-          ],
-          false,
-        )
+        this.updateQueue(id, [...this.host.queued(id), entry('queue')], false)
         this.workspaceQueue.add(id)
         this.wakeWorkspaceQueue()
         return
@@ -342,21 +339,7 @@ export class MessageDispatcher {
         }
       }
     }
-    this.updateQueue(
-      id,
-      [
-        ...this.host.queued(id),
-        {
-          id: randomUUID(),
-          text,
-          mode,
-          ...(attachments.length ? { attachments } : {}),
-          ...(reviewId ? { reviewId } : {}),
-          ...(from ? { from } : {}),
-        },
-      ],
-      false,
-    )
+    this.updateQueue(id, [...this.host.queued(id), entry(mode)], false)
     // Keep steering visible in the queue until all active tools have finished.
     // Native steering then applies the input without interrupting the current turn.
     if (mode === 'steer') await this.dispatchSteering(id)
@@ -397,18 +380,22 @@ export class MessageDispatcher {
         const live = this.host.live.get(id)
         if (!codex && !live) break
         const combined = combineQueued(batch)
-        batch.forEach((message) => this.sendingMessages.add(message.id))
+        // The person's message is a request anyway, so updates that were waiting go with it.
+        const updates = this.updatesFor(id, combined)
+        const sending = [...batch, ...updates]
+        const text = withUpdates({ text: combined.text }, updates)
+        sending.forEach((message) => this.sendingMessages.add(message.id))
         try {
-          if (codex) await codex.steer(combined.text, combined.attachments)
-          else live!.input.push(combined.text, combined.attachments)
+          if (codex) await codex.steer(text, combined.attachments)
+          else live!.input.push(text, combined.attachments)
         } catch (error) {
           // Keep unsent input visible and recoverable; a finishing turn may win the race.
           this.host.record(id, { kind: 'error', message: `Steering message is still pending: ${String(error)}` })
           break
         } finally {
-          batch.forEach((message) => this.sendingMessages.delete(message.id))
+          sending.forEach((message) => this.sendingMessages.delete(message.id))
         }
-        const sent = new Set(batch.map((message) => message.id))
+        const sent = new Set(sending.map((message) => message.id))
         this.updateQueue(
           id,
           this.host.queued(id).filter((entry) => !sent.has(entry.id)),
@@ -420,6 +407,7 @@ export class MessageDispatcher {
           ...(batch.length === 1 && batch[0]!.from ? { from: batch[0]!.from } : {}),
           steered: true,
         })
+        this.recordUpdates(id, updates)
       }
     } finally {
       this.steering.delete(id)
@@ -449,7 +437,19 @@ export class MessageDispatcher {
     )
       return
     const messages = this.host.queued(id),
-      first = messages[0]
+      head = messages[0],
+      ahead = messages.find((message) => !joins(message))
+    // Updates at the front go with the first message behind them; with none ready, they go together.
+    const first =
+      head &&
+      !head.held &&
+      joins(head) &&
+      ahead &&
+      !ahead.held &&
+      !this.sendingMessages.has(ahead.id) &&
+      takesUpdates(ahead)
+        ? ahead
+        : head
     // Order holds: a message the person is editing keeps everything after it waiting too.
     if (!first || first.held || this.sendingMessages.has(first.id)) return
     if (this.workspaceBusy(this.host.get(id).covers)) {
@@ -458,22 +458,69 @@ export class MessageDispatcher {
     }
     this.workspaceQueue.delete(id)
     // Like Codex and Claude Code, each queued message gets its own turn; the rest wait for that turn to finish.
-    this.updateQueue(id, messages.slice(1))
+    this.updateQueue(
+      id,
+      messages.filter((message) => message.id !== first.id),
+    )
     try {
       if (first.checkout) await this.validateCheckout(first)
-      await this.sendMessage(id, {
-        text: first.text,
-        attachments: first.attachments ?? [],
-        ...(first.reviewId ? { reviewId: first.reviewId } : {}),
-        from: first.from,
-      })
+      await this.sendQueued(id, first)
     } catch (error) {
       this.updateQueue(
         id,
         [first, ...this.host.queued(id)],
-        first.reviewId || first.checkout ? true : this.host.queuePaused(id),
+        first.reviewId || (first.checkout && !first.joins) ? true : this.host.queuePaused(id),
       )
       this.host.record(id, { kind: 'error', message: `Queued message was not sent: ${String(error)}` })
+    }
+  }
+
+  private updatesFor(id: string, message: { id?: string; text: string }): QueuedMessage[] {
+    if (!takesUpdates(message)) return []
+    return this.host
+      .queued(id)
+      .filter((entry) => entry.id !== message.id && joins(entry) && !entry.held && !this.sendingMessages.has(entry.id))
+  }
+
+  private recordUpdates(id: string, updates: QueuedMessage[]): void {
+    for (const update of updates)
+      this.host.record(id, { ...userEvent(update.text, [], update.from), steered: true, joined: true } as AgentEvent)
+  }
+
+  /** Records a message as it goes to the agent, with each update sent along as its own entry after it. */
+  recordSent(id: string, sent: string, attachments: Attachment[], from?: MessageOrigin): void {
+    const joining = this.joining.get(id)
+    this.joining.delete(id)
+    const updates = joining?.sent === sent ? joining.updates : []
+    this.host.record(id, userEvent(updates.length ? joining!.text : sent, attachments, from))
+    this.recordUpdates(id, updates)
+  }
+
+  /** Sends a message taken off the queue with the updates waiting there; if it is not sent, they stay queued. */
+  private async sendQueued(id: string, message: QueuedMessage): Promise<void> {
+    const updates = this.updatesFor(id, message)
+    const taken = new Set(updates.map((update) => update.id))
+    const sent = withUpdates(message, updates)
+    if (updates.length) {
+      this.updateQueue(
+        id,
+        this.host.queued(id).filter((entry) => !taken.has(entry.id)),
+      )
+      this.joining.set(id, { sent, text: message.text, updates })
+    }
+    try {
+      await this.sendMessage(id, {
+        text: sent,
+        attachments: message.attachments ?? [],
+        ...(message.reviewId ? { reviewId: message.reviewId } : {}),
+        from: message.from,
+      })
+    } catch (error) {
+      if (updates.length) {
+        this.joining.delete(id)
+        this.updateQueue(id, [...updates, ...this.host.queued(id)])
+      }
+      throw error
     }
   }
 

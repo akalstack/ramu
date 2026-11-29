@@ -41,6 +41,9 @@ const settled = (item: TranscriptItem) =>
   (item.kind === 'secret' && !!item.outcome?.startsWith('saved')) ||
   (item.kind === 'question' && item.answers !== undefined)
 
+/** An update sent with the message before it: another thread's or Ramu's row, or a helper's report. */
+const joinedTo = (item: TranscriptItem) => (item.kind === 'user' || item.kind === 'report') && !!item.joined
+
 /**
  * Mirrors the desktop's per-turn layout. The running turn shows its steps as they come. Once a turn is done its routine
  * steps fold into one "Worked for …" row; the answer, failed or open steps, and unanswered prompts stay visible. That
@@ -69,8 +72,12 @@ export function foldTurns(
       // A message steered in while the answer was already being written: no step followed it, so the provider ran it as
       // this next turn. It heads that turn, as on the desktop, instead of sitting above an answer that never saw it.
       const before = !opens && turns.length ? turns.at(-1)! : []
-      const at = before.findLastIndex((entry) => entry.kind === 'user' && entry.steered)
-      const late = at > 0 && !before.slice(at + 1).some((entry) => entry.kind === 'tool') ? before.splice(at, 1) : []
+      const at = before.findLastIndex((entry) => entry.kind === 'user' && entry.steered && !entry.joined)
+      // Updates sent in the same request stay behind it.
+      let end = at + 1
+      while (end < before.length && joinedTo(before[end]!)) end++
+      const late =
+        at > 0 && !before.slice(at + 1).some((entry) => entry.kind === 'tool') ? before.splice(at, end - at) : []
       turns.push(late)
       ended = false
     }

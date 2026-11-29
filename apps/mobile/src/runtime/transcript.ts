@@ -173,7 +173,14 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         pressed = parseInlineUiActionMessage(e.text)
       items.push(
         report
-          ? { kind: 'report', id, name: report.name, verb: report.verb, body: report.body }
+          ? {
+              kind: 'report',
+              id,
+              name: report.name,
+              verb: report.verb,
+              body: report.body,
+              ...(e.joined ? { joined: true as const } : {}),
+            }
           : advice
             ? {
                 kind: 'note',
@@ -248,6 +255,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         raw: e.text,
         ...(e.from ? { from: e.from } : {}),
         ...(e.steered ? { steered: true as const } : {}),
+        ...(e.joined ? { joined: true as const } : {}),
       })
     else if (e.kind === 'interactive') {
       const revision = revisions.get(e.reference.id)

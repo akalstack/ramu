@@ -1,4 +1,6 @@
 import type { QueuedMessage } from '../types'
+import { parseTaskReport } from './agentTasks'
+import { visibleMessage } from './visibleMessage'
 
 /** What the person just did with a queued message: steer it into the turn, or send it now. */
 export type QueueAction = 'steer' | 'send'
@@ -18,4 +20,14 @@ export function withQueueActions(
     const { held: _held, ...rest } = message
     return { ...rest, mode: 'steer', ...(action === 'send' ? { sending: true as const } : {}) }
   })
+}
+
+/** What a queued message says in its row: an update is named as its card will be, without the agent's wording. */
+export function queuedText(message: QueuedMessage, say: (text: string, values?: Record<string, string>) => string) {
+  const report = parseTaskReport(message.text)
+  if (report) return `${report.name}: ${report.body}`
+  if (message.from?.kind === 'ramu') return say(message.from.title, message.from.values)
+  if (message.joins && message.from?.kind === 'thread-report')
+    return [message.from.title, message.from.detail].filter(Boolean).join(': ')
+  return visibleMessage(message.text).trim()
 }

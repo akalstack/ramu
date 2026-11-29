@@ -393,6 +393,8 @@ export class PullRequestWatchService {
         ramuMessage(failed ? 'Checks failed after the push of {0}' : 'Checks passed after the push of {0}', {
           '0': push.sha.slice(0, 7),
         }),
+        // Passing checks ask for nothing.
+        !failed,
       )
       this.workspace.setAppState(
         PUSHES,

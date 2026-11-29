@@ -438,6 +438,30 @@ test('a message steered in too late for its turn heads the work done for it', ()
   )
 })
 
+test('updates stay with the message they were sent with, whether it opened the turn or came in late', () => {
+  const report = { kind: 'user', text: '[Sub-agent "Map" finished]\nMapped.', steered: true, joined: true, at: 2_100 }
+  const run = (events) =>
+    foldTurns(transcript(events), false, false).map((r) =>
+      r.kind === 'user' || r.kind === 'text' ? r.text : r.kind === 'report' ? r.name : r.kind,
+    )
+  const work = [
+    { kind: 'text', text: 'Done.', at: 3_000 },
+    { kind: 'result', isError: false, text: '', costUsd: null, at: 4_000 },
+    { kind: 'text', text: 'More.', at: 9_000 },
+    { kind: 'result', isError: false, text: '', costUsd: null, at: 10_000 },
+  ]
+  const opened = run([{ kind: 'user', text: 'Go', at: 2_000 }, report, ...work])
+  assert.ok(opened.indexOf('Map') < opened.indexOf('Done.'))
+  const late = run([
+    { kind: 'user', text: 'Go', at: 1_000 },
+    { kind: 'user', text: 'Fix it', steered: true, at: 2_000 },
+    report,
+    ...work,
+  ])
+  assert.ok(late.indexOf('Done.') < late.indexOf('Fix it'))
+  assert.ok(late.indexOf('Fix it') < late.indexOf('Map') && late.indexOf('Map') < late.indexOf('More.'))
+})
+
 test('the same error or notice back to back reads once with its count, as on the desktop', () => {
   const items = transcript([
     { kind: 'user', text: 'go', at: 1_000 },
