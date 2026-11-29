@@ -1,5 +1,5 @@
 import { ChevronRight, UserRound } from 'lucide-react-native'
-import { accountName, providerAccountOrder, providerName } from '@ramu/shared/providers/providers'
+import { AGENT_PROVIDERS, accountName, providerAccountOrder, providerName } from '@ramu/shared/providers/providers'
 import type { AgentProvider } from '@ramu/shared/types'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
@@ -60,7 +60,10 @@ export function AccountRows({
   )
 }
 
-/** The login the model runs on, as one row that opens the list of them. Shown only when there is a choice. */
+/**
+ * The login the model runs on, as one row that opens the list of them. Shown once any provider has several, whichever
+ * model is selected, so selecting another never moves the list under it; with only one there is nothing to open.
+ */
 export function AccountRow({
   computerId,
   provider,
@@ -78,17 +81,18 @@ export function AccountRow({
   const config = store.appPreferences[computerId]?.providerBinaries
   const order = providerAccountOrder(config, provider)
   const several = order.length > 1
-  const logins = useAccountLogins([computerId], several)[computerId]?.[provider] ?? {}
-  if (!several) return null
+  const shown = AGENT_PROVIDERS.some((id) => providerAccountOrder(config, id).length > 1)
+  const logins = useAccountLogins([computerId], shown)[computerId]?.[provider] ?? {}
+  if (!shown) return null
   const selected = accountId && order.includes(accountId) ? accountId : order[0]!
   const name = accountName(config, provider, selected, logins[selected], say)
   return (
-    <Row accessibilityRole="button" accessibilityLabel={`${say('Account')}: ${name}`} onPress={onPress}>
+    <Row accessibilityLabel={`${say('Account')}: ${name}`} onPress={several ? onPress : undefined}>
       <T>{say('Account')}</T>
       <T tone="muted" numberOfLines={1} style={{ flex: 1, textAlign: 'right' }}>
         {name}
       </T>
-      <ChevronRight size={15} color={c.placeholder} />
+      {several ? <ChevronRight size={15} color={c.placeholder} /> : null}
     </Row>
   )
 }

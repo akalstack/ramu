@@ -2594,7 +2594,7 @@ for (const os of ['ios', 'android']) {
     // The parts of the picker's own page, each drawn as the screen would draw it.
     const expand = (tree) =>
       nodes(tree).flatMap((node) =>
-        ['ChoiceBar', 'StepRows', 'FastRow'].includes(node.type?.name) ? nodes(node.type(node.props)) : [node],
+        ['ChoiceBar', 'StepRows', 'FastRow'].includes(node.type?.name) ? expand(node.type(node.props)) : [node],
       )
     const render = () =>
       expand(hooks.render(() => ModelChip({ value, computerId: 'a', onChange: (next) => applied.push(next) })))
@@ -2714,6 +2714,10 @@ for (const os of ['ios', 'android']) {
     view.open()
     const fast = () => view.render().find((node) => node.props?.accessibilityRole === 'switch')
     assert.equal(fast().props.accessibilityState.checked, false)
+    // Under the list, so it never moves the models when it comes and goes.
+    const drawn = view.render()
+    const place = (role) => drawn.findLastIndex((node) => node.props?.accessibilityRole === role)
+    assert.ok(place('switch') > place('radio'))
     fast().props.onPress()
     assert.equal(fast().props.accessibilityState.checked, true)
     assert.equal(view.button().props.title, 'Use Opus xhigh')
@@ -2724,6 +2728,28 @@ for (const os of ['ios', 'android']) {
     view.hooks.dispose()
   })
 }
+
+test('the account row keeps its place for a model with one login, and then has nothing to open', () => {
+  const accounts = { 'claude-code': ['work', 'home'], codex: ['default'] }
+  let configured = accounts
+  const { AccountRow } = load('components/AccountRows.tsx', 'ios', {
+    '../runtime/store': { useStore: () => ({ appPreferences: { a: { providerBinaries: {} } } }) },
+    '../runtime/useAccountLogins': { useAccountLogins: () => ({}) },
+    '../i18n': { useSay: () => (text) => text },
+    '@ramu/shared/providers/providers': {
+      AGENT_PROVIDERS: ['claude-code', 'codex'],
+      providerAccountOrder: (_config, provider) => configured[provider],
+      accountName: (_config, _provider, id) => id,
+    },
+  })
+  const row = (provider) => AccountRow({ computerId: 'a', provider, onPress() {} })
+  assert.equal(row('claude-code').props.accessibilityLabel, 'Account: work')
+  assert.equal(typeof row('claude-code').props.onPress, 'function')
+  assert.equal(row('codex').props.accessibilityLabel, 'Account: default')
+  assert.equal(row('codex').props.onPress, undefined)
+  configured = { 'claude-code': ['default'], codex: ['default'] }
+  assert.equal(row('claude-code'), null)
+})
 
 test('Send clears the message box even when the saved draft no longer matches it', async () => {
   const hooks = hookHarness()

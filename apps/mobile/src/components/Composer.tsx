@@ -475,7 +475,6 @@ export function ModelChip({
                     setChoosingAccount(true)
                   }}
                 />
-                <FastRow value={value} model={current} onChange={setDraft} />
                 {inSteps ? (
                   <StepRows
                     steps={steps}
@@ -558,7 +557,7 @@ export function ModelChip({
             effort={effort}
             fromStep={step >= 0}
             same={same}
-            onEffort={(next) => setDraft({ ...value, effort: next })}
+            onChange={setDraft}
             onSave={save}
           />
         </View>
@@ -2339,7 +2338,7 @@ function ChoiceBar({
   effort,
   fromStep,
   same,
-  onEffort,
+  onChange,
   onSave,
 }: {
   value: ModelChoice
@@ -2350,7 +2349,7 @@ function ChoiceBar({
   fromStep: boolean
   /** It is what is in use already, so there is nothing to save. */
   same: boolean
-  onEffort: (effort: string) => void
+  onChange: (value: ModelChoice) => void
   onSave: () => void
 }) {
   const { c } = useTheme()
@@ -2411,11 +2410,13 @@ function ChoiceBar({
                     : say(effortName(level))
               }
               selected={level === effort}
-              onPress={() => onEffort(level)}
+              onPress={() => onChange({ ...value, effort: level })}
             />
           ))}
         </ScrollView>
       ) : null}
+      {/* Here rather than above the list, which would move under a tap as models with and without it are selected. */}
+      <FastRow value={value} model={model} onChange={onChange} />
       <Button
         title={same ? say('In use now') : say('Use {0}', { 0: name })}
         kind={same ? 'secondary' : 'primary'}
