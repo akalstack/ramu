@@ -168,3 +168,26 @@ it('finds a streamed reply’s row by its message id through an index, not by re
   expect(plan.map((step) => step.detail).join('\n')).toMatch(/agent_events_message/)
   db.close()
 })
+
+it.each([
+  ['a new profile', false],
+  ['a profile from before the index', true],
+])('finds a tool call and its result by the call’s id through an index, in %s', (_name, upgraded) => {
+  const path = profile()
+  if (upgraded) {
+    openDb(path, []).close()
+    const old = new DatabaseSync(path)
+    old.exec('DROP INDEX IF EXISTS agent_events_tool')
+    old.close()
+  }
+  const db = openDb(path)
+  for (const kind of ['tool-use', 'tool-result']) {
+    const plan = db
+      .prepare(
+        `EXPLAIN QUERY PLAN SELECT seq FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = '${kind}' AND json_extract(event, '$.toolUseId') = ? AND COALESCE(json_extract(event, '$.agentId'), '') = ? LIMIT 1`,
+      )
+      .all('s', 'tool', '') as { detail: string }[]
+    expect(plan.map((step) => step.detail).join('\n')).toMatch(/agent_events_tool/)
+  }
+  db.close()
+})

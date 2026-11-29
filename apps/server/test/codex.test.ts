@@ -112,6 +112,18 @@ rl.on('line', line => {
       if (text === 'mcp dynamic') send({id:702,method:'item/tool/call',params:{threadId:'thread-1',tool:'unregistered'}});
       return;
     }
+    if (text.startsWith('busy tool')) {
+      const cmd = {threadId:'thread-1',turnId:'turn-1',itemId:'cmd-1'};
+      send({method:'item/started',params:{threadId:'thread-1',item:{type:'commandExecution',id:'cmd-1',command:'test'}}});
+      for (let i = 1; i <= 100; i++) {
+        send({method:'item/commandExecution/outputDelta',params:{...cmd,delta:i + ' '}});
+        send({method:'turn/diff/updated',params:{threadId:'thread-1',turnId:'turn-1',diff:'diff ' + i}});
+      }
+      if (text.endsWith('crash')) { process.stdout.write('', () => process.exit(3)); return; }
+      if (text.endsWith('stop')) { send({method:'thread/name/updated',params:{threadId:'thread-1',threadName:'printed'}}); send({method:'item/commandExecution/outputDelta',params:{...cmd,delta:'a '}}); send({method:'item/commandExecution/outputDelta',params:{...cmd,delta:'last'}}); return; }
+      send({id:900,method:'item/commandExecution/requestApproval',params:{threadId:'thread-1',command:'test'}});
+      return;
+    }
     if (text === 'live tools') {
       liveTools = true;
       send({method:'item/completed',params:{threadId:'thread-1',item:{type:'collabAgentToolCall',id:'spawn',tool:'spawnAgent',receiverThreadIds:['sub-1'],agentsStates:{'sub-1':{status:'running'}}}}});
@@ -353,6 +365,53 @@ describe('Codex app-server wire adapter', () => {
       await runner.stop()
     }
   })
+  describe('a tool that prints a lot while it runs', () => {
+    const everything = Array.from({ length: 100 }, (_, i) => `${i + 1} `).join('')
+    const run = async (text: string) => {
+      const events: AgentEvent[] = []
+      const settings = { ...DEFAULT_AGENT_SETTINGS, provider: 'codex' as const, access: 'auto' as const }
+      const runner = createCodexRunner(scope, settings, (event) => events.push(event))
+      await runner.start(text, null)
+      return { events, runner }
+    }
+    const outputs = (events: AgentEvent[]) =>
+      events.flatMap((event) => (event.kind === 'tool-result' && event.running ? [event.summary] : []))
+
+    it('is sent a few times, not once per piece, with all of it before a question', async () => {
+      const { events, runner } = await run('busy tool')
+      await vi.waitFor(() => expect(events.some((event) => event.kind === 'permission-request')).toBe(true))
+      const asked = events.findIndex((event) => event.kind === 'permission-request')
+      expect(outputs(events.slice(0, asked)).at(-1)).toBe(everything)
+      expect(outputs(events).length).toBeLessThan(10)
+      const diffs = events.slice(0, asked).filter((event) => event.kind === 'turn-diff')
+      expect(diffs.at(-1)).toMatchObject({ diff: 'diff 100' })
+      expect(diffs.length).toBeLessThan(10)
+      await runner.stop()
+    })
+
+    it('keeps the last output when Codex exits, before saying the thread failed', async () => {
+      const { events, runner } = await run('busy tool crash')
+      await vi.waitFor(() => expect(events.at(-1)).toMatchObject({ kind: 'state', state: 'failed' }))
+      const printed = outputs(events)
+      expect(printed.at(-1)).toBe(everything)
+      expect(events.findLastIndex((event) => event.kind === 'tool-result')).toBeLessThan(
+        events.findIndex((event) => event.kind === 'error'),
+      )
+      await runner.stop()
+    })
+
+    it('keeps the last output when the thread is stopped, and sends nothing after', async () => {
+      const { events, runner } = await run('busy tool stop')
+      await vi.waitFor(() => expect(outputs(events).at(-1)).toContain(everything))
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      await runner.stop()
+      expect(outputs(events).at(-1)).toBe(`${everything}a last`)
+      const count = events.length
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      expect(events).toHaveLength(count)
+    })
+  })
+
   it('reads thread-scoped MCP status across pages and reloads without starting another turn', async () => {
     const runner = createCodexRunner(scope, { ...DEFAULT_AGENT_SETTINGS, provider: 'codex' }, () => {})
     try {

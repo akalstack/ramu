@@ -26,6 +26,11 @@ const MIGRATIONS: ((db: DatabaseSync) => void)[] = [
     db.exec(
       "CREATE INDEX IF NOT EXISTS agent_events_message ON agent_events(session_id, json_extract(event, '$.messageId'))",
     ),
+  // The same for each tool call and its result, found by the call's id: every one read all the session's tool output.
+  (db) =>
+    db.exec(
+      "CREATE INDEX IF NOT EXISTS agent_events_tool ON agent_events(session_id, json_extract(event, '$.toolUseId'), json_extract(event, '$.kind'))",
+    ),
 ]
 
 const SCHEMA = `
@@ -344,6 +349,7 @@ CREATE INDEX remote_threads_source ON remote_threads(source_task_id);
 
 CREATE INDEX agent_events_kind ON agent_events(session_id, json_extract(event, '$.kind'), seq);
 CREATE INDEX agent_events_message ON agent_events(session_id, json_extract(event, '$.messageId'));
+CREATE INDEX agent_events_tool ON agent_events(session_id, json_extract(event, '$.toolUseId'), json_extract(event, '$.kind'));
 
 CREATE TRIGGER session_search_insert AFTER INSERT ON agent_events BEGIN
     INSERT INTO session_search_fts(rowid, session_id, seq, text) SELECT id, session_id, seq, text FROM session_search_messages WHERE id=new.rowid AND text IS NOT NULL;

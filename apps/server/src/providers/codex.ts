@@ -42,6 +42,13 @@ import { EXTERNAL_MCP_SERVER } from '../mcp/sessionTools'
 type Wire = Record<string, any>
 /** How often a thought being written is saved and sent while it grows. */
 const THOUGHT_STEP_MS = 250
+const TOOL_STEP_MS = 250
+/** What a tool sends while it runs, each carrying everything so far. */
+const LIVE_TOOL_METHODS = new Set([
+  'item/commandExecution/outputDelta',
+  'item/fileChange/patchUpdated',
+  'turn/diff/updated',
+])
 
 export class CodexRpc {
   private readonly process: ChildProcessWithoutNullStreams
@@ -235,6 +242,8 @@ class CodexSession implements CodexRunner {
    * out at most every THOUGHT_STEP_MS, always ending on the latest text, and before anything else the agent does next.
    */
   private readonly thoughtUpdates = new LatestEvery(THOUGHT_STEP_MS)
+  /** The same for a running tool's output and edits: at most every TOOL_STEP_MS each, and before anything else. */
+  private readonly toolUpdates = new LatestEvery(TOOL_STEP_MS)
   /** Sub-agent threads this thread spawned, so their events can be shown as theirs. */
   private readonly agents = new Set<string>()
   private readonly pending = new Map<
@@ -356,6 +365,7 @@ class CodexSession implements CodexRunner {
     this.rpc.onMessage = (m) => this.handle(m)
     this.rpc.onExit = (e) => {
       if (!this.stopped) {
+        this.toolUpdates.flush()
         this.emit({ kind: 'error', message: e.message })
         this.emit({ kind: 'state', state: 'failed' })
       }
@@ -444,6 +454,8 @@ class CodexSession implements CodexRunner {
     if (this.turnId) await this.rpc.request('turn/interrupt', { threadId: this.threadId, turnId: this.turnId })
   }
   async stop(): Promise<void> {
+    // The last of a tool's output is kept nowhere else once Codex is gone.
+    this.toolUpdates.flush()
     this.stopped = true
     this.thoughtUpdates.clear()
     for (const [id, req] of this.pending) {
@@ -571,13 +583,11 @@ class CodexSession implements CodexRunner {
   private liveTool(threadId: string, method: string, p: Wire): boolean {
     const tag = threadId === this.threadId ? {} : { agentId: threadId }
     if (method === 'turn/diff/updated') {
-      if (typeof p.turnId === 'string' && typeof p.diff === 'string')
-        this.emit({
-          kind: 'turn-diff',
-          turnId: this.toolKey(threadId, p.turnId),
-          diff: p.diff.slice(0, 256_000),
-          ...tag,
-        })
+      if (typeof p.turnId === 'string' && typeof p.diff === 'string') {
+        const turnId = this.toolKey(threadId, p.turnId)
+        const diff = p.diff.slice(0, 256_000)
+        this.toolUpdates.send(`diff:${turnId}`, () => this.emit({ kind: 'turn-diff', turnId, diff, ...tag }))
+      }
       return true
     }
     if (method !== 'item/commandExecution/outputDelta' && method !== 'item/fileChange/patchUpdated') return false
@@ -594,14 +604,10 @@ class CodexSession implements CodexRunner {
       this.toolPatches.set(key, p.changes)
       summary = patchSummary(p.changes)
     }
-    this.emit({
-      kind: 'tool-result',
-      toolUseId: this.toolId(threadId, p.itemId),
-      isError: false,
-      summary,
-      running: true,
-      ...tag,
-    })
+    const toolUseId = this.toolId(threadId, p.itemId)
+    this.toolUpdates.send(`tool:${key}`, () =>
+      this.emit({ kind: 'tool-result', toolUseId, isError: false, summary, running: true, ...tag }),
+    )
     return true
   }
 
@@ -703,6 +709,8 @@ class CodexSession implements CodexRunner {
 
   private handle(m: Wire): void {
     if (this.stopped || !m.method) return
+    // So a tool's end, a question or the turn's end never comes before the output that led to it.
+    if (!LIVE_TOOL_METHODS.has(m.method)) this.toolUpdates.flush()
     const p = m.params ?? {}
     const sub = !!p.threadId && !!this.threadId && p.threadId !== this.threadId
     if (
