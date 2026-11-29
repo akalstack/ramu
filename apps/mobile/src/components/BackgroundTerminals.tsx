@@ -15,6 +15,7 @@ import { useStore } from '../runtime/store'
 import { useOpenTerminalLink } from '../runtime/openFile'
 import { providerCommands } from '../runtime/threadActivity'
 import { CommandSheet } from './CommandSheet'
+import { HelperTime } from './Helpers'
 import { font, space, useTheme } from '../theme'
 import { Button, Card, Divider, Row, Sheet, T } from './ui'
 import { LogAction, LogBody, type LogTab } from './ToolLog'
@@ -116,8 +117,8 @@ export function BackgroundTerminals({
   const openTerminalLink = useOpenTerminalLink(hostId, taskId)
   const online = store.isOnline(hostId)
   const t = (text: string, params?: Record<string, string | number>) => translate(store.language, text, params)
-  const io = useRef({ invoke: store.invoke, subscribe: store.subscribe })
-  io.current = { invoke: store.invoke, subscribe: store.subscribe }
+  const io = useRef({ invoke: store.invoke, subscribe: store.subscribe, watch: store.watch })
+  io.current = { invoke: store.invoke, subscribe: store.subscribe, watch: store.watch }
   const [selection, setSelection] = useState<{ scope: string; id: string } | null>(null)
   const [viewing, setViewing] = useState(false)
   const [tab, setTab] = useState<LogTab>('output')
@@ -209,9 +210,14 @@ export function BackgroundTerminals({
       if (!record) return
       const unseen = unseenOutput(chunk, record.cursor)
       if (!unseen) return
+      // Output in between never came, so it is read again rather than shown with a gap.
+      if (unseen.reset) {
+        void load()
+        return
+      }
       record = {
         ...record,
-        output: ((unseen.reset ? '' : record.output) + unseen.data).slice(-MAX_OUTPUT),
+        output: (record.output + unseen.data).slice(-MAX_OUTPUT),
         cursor: chunk.cursor ?? record.cursor + unseen.data.length,
       }
       drawing ??= setTimeout(() => {
@@ -252,6 +258,8 @@ export function BackgroundTerminals({
       if (!active) return
       if (channel === 'term:changed' && value.taskId === taskId) void load()
       if (channel === 'term:exit' && value.id === selected) void load()
+      // The host held output back from a slow connection.
+      if (channel === 'term:behind' && value.id === selected && !hydrating) void load()
       if (channel === 'term:data' && value.id === selected && typeof value.data === 'string') {
         const chunk: TerminalChunk = {
           id: selected,
@@ -262,9 +270,15 @@ export function BackgroundTerminals({
         else apply(chunk)
       }
     })
+    // Asked for before the first read, so nothing printed after it is missed; only while this command is on screen.
+    const unwatch = io.current.watch(hostId, ['term:data', 'term:behind'], {
+      'term:data': [selected],
+      'term:behind': [selected],
+    })
     void load()
     return () => {
       active = false
+      unwatch()
       clearTimeout(drawing)
       generation.current = epoch + 1
       acting.current = false
@@ -445,13 +459,21 @@ export function BackgroundTerminals({
           onLink={(kind, text) => void openTerminalLink(kind, text, shown?.cwd)}
           header={
             shown ? (
-              <T size={font.caption} tone={shown.state === 'failed' ? 'bad' : 'muted'}>
-                {[
-                  ...(online ? [] : [t('Last known')]),
-                  stateOf({ kind: 'terminal', id: shown.id, name: shown.command, terminal: shown }),
-                  ...(shown.exitCode ? [t('Exit code {0}', { 0: shown.exitCode })] : []),
-                ].join(' · ')}
-              </T>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+                <T size={font.caption} tone={shown.state === 'failed' ? 'bad' : 'muted'} style={{ flexShrink: 1 }}>
+                  {[
+                    ...(online ? [] : [t('Last known')]),
+                    stateOf({ kind: 'terminal', id: shown.id, name: shown.command, terminal: shown }),
+                    ...(shown.exitCode ? [t('Exit code {0}', { 0: shown.exitCode })] : []),
+                  ].join(' · ')}
+                </T>
+                {live(shown) ? (
+                  <HelperTime
+                    task={{ agentId: shown.id, name: shown.command, status: 'running', startedAt: shown.startedAt }}
+                    online={online}
+                  />
+                ) : null}
+              </View>
             ) : null
           }
           notice={

@@ -313,7 +313,15 @@ export function LogBody({
     />
   )
   return (
-    <View style={{ flex: 1, paddingHorizontal: space.l, paddingTop: space.s, gap: space.m }}>
+    <View
+      style={{
+        flex: 1,
+        paddingHorizontal: space.l,
+        paddingTop: space.s,
+        paddingBottom: space.m,
+        gap: space.m,
+      }}
+    >
       {header}
       {input ? (
         <Segmented

@@ -5203,6 +5203,7 @@ for (const os of ['ios', 'android']) {
     const hooks = hookHarness(),
       listeners = new Map(),
       calls = [],
+      watching = [],
       alerts = []
     let open = options.open ?? true,
       host = 'a',
@@ -5243,6 +5244,10 @@ for (const os of ['ios', 'android']) {
         }
         throw new Error(`Unexpected ${args[1]}`)
       },
+      watch: (...args) => {
+        watching.push(args)
+        return () => watching.splice(watching.indexOf(args), 1)
+      },
       subscribe: (id, callback) => {
         const set = listeners.get(id) ?? new Set()
         set.add(callback)
@@ -5263,6 +5268,7 @@ for (const os of ['ios', 'android']) {
           (chat.commands ?? []).map((task) => ({ ...task, id: task.agentId, type: task.taskType ?? '' })),
       },
       './CommandSheet': { CommandSheet: 'CommandSheet' },
+      './Helpers': { HelperTime: 'HelperTime' },
     })
     const render = () =>
       hooks.render(() =>
@@ -5317,6 +5323,7 @@ for (const os of ['ios', 'android']) {
       hooks,
       store,
       listeners,
+      watching,
       setCommands: (value) => {
         options.commands = value
       },
@@ -5355,9 +5362,19 @@ for (const os of ['ios', 'android']) {
     assert.equal(find(f.render(), 'Sheet').props.open, false, 'the list has gone')
     assert.equal(view.props.output, 'abc')
     assert.equal(view.props.input, 'pnpm dev\n\nFolder: /checkout')
+    // A host sends a terminal's output only to a phone that asked for it, so it is asked for while it is on screen.
+    assert.deepEqual(JSON.parse(JSON.stringify(f.watching)), [
+      ['a', ['term:data', 'term:behind'], { 'term:data': ['command'], 'term:behind': ['command'] }],
+    ])
+    const reads = () => f.calls.filter(([, method]) => method === 'term.background.inspect').length
+    const before = reads()
+    f.emit('term:behind', { id: 'command' })
+    await settle()
+    assert.equal(reads(), before + 1, 'a host that held output back is read again')
     f.sheet().props.onClose()
     f.render()
     await settle()
+    assert.equal(f.watching.length, 0)
     assert.equal(f.listeners.get('a').size, 1, 'closing output leaves only the count subscription')
     assert.ok(f.calls.every(([, method]) => ['term.background.list', 'term.background.inspect'].includes(method)))
     assert.equal(f.store.drafts.message, 'keep this draft')
@@ -5390,8 +5407,23 @@ for (const os of ['ios', 'android']) {
     f.emit('term:data', { id: 'command', data: 'cdef', cursor: 6 })
     f.emit('term:data', { id: 'command', data: 'BAD', cursor: 9 }, 'b')
     assert.equal((await f.drawn()).output, 'abcdef')
+    // Output that never came is read again, so what came before it stays and nothing is missing in between.
+    f.clearSnapshot()
+    f.setRecord({
+      id: 'command',
+      taskId: 'task',
+      cwd: '/checkout',
+      command: 'pnpm dev',
+      state: 'running',
+      startedAt: 1,
+      exitCode: null,
+      cursor: 10,
+      output: 'abcdefghij',
+      capabilities: { inspect: true, stop: true, forceStop: true, input: true },
+    })
     f.emit('term:data', { id: 'command', data: 'ij', cursor: 10 })
-    assert.equal((await f.drawn()).output, 'ij')
+    await settle()
+    assert.equal((await f.drawn()).output, 'abcdefghij')
     f.hooks.dispose()
   })
   test(`${os} requires fresh stop capabilities and explicit force approval without replaying launches`, async () => {
@@ -5517,7 +5549,8 @@ for (const os of ['ios', 'android']) {
     assert.equal(log.output, 'done')
     assert.equal(log.follow, false)
     assert.equal(log.failed, true)
-    assert.equal(log.header.props.children, 'Failed · Exit code 2')
+    assert.ok(nodes(log.header).some((node) => node.props?.children === 'Failed · Exit code 2'))
+    assert.equal(find(log.header, 'HelperTime'), undefined)
     assert.equal(
       nodes(f.render()).some((node) => node.type === 'Button'),
       false,
