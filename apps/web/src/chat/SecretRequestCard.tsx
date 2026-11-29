@@ -8,6 +8,7 @@ import { Input } from '@/components/desktop-input'
 import { t, useLanguage } from '../i18n'
 import { useHost } from '../workspace/HostProvider'
 import { errorText } from '../workspace/TaskPane'
+import { REQUEST_CARD_CLASS } from '../views/agent/styles'
 import { useViewOnly } from '../composer/useViewOnly'
 import { invoke as openOnThisComputer } from '../ipc'
 
@@ -67,10 +68,7 @@ export function SecretRequestCard({
   }
   const open = pending && !viewOnly
   return (
-    <div
-      className={`card [&.pending]:[border-color:color-mix(in_srgb,_var(--warn)_50%,_transparent)] [&.pending]:[box-shadow:0_0_0_3px_var(--warn-wash)] rounded-(--radius-m) bg-card [border:1px_solid_var(--line-strong)] p-[12px_14px] flex flex-col gap-2${pending ? ' pending' : ''}`}
-      data-question-request={request.requestId}
-    >
+    <div className={`${REQUEST_CARD_CLASS} flex flex-col gap-2`} data-question-request={request.requestId}>
       <div className="flex items-center justify-between gap-3">
         <strong className="flex items-center gap-1.5">
           <KeyRound size={14} aria-hidden />

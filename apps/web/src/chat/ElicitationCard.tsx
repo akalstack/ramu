@@ -7,6 +7,7 @@ import type { AgentElicitation, ElicitationAction } from '@ramu/shared/types'
 import type { QuestionState } from '@ramu/shared/chat/questions'
 import { t, useLanguage } from '../i18n'
 import { useHost } from '../workspace/HostProvider'
+import { REQUEST_CARD_CLASS } from '../views/agent/styles'
 import { errorText } from '../workspace/TaskPane'
 
 export function ElicitationCard({
@@ -55,7 +56,7 @@ export function ElicitationCard({
     status.outcome === 'answered' ? t('Submitted') : status.outcome === 'declined' ? t('Declined') : t('Cancelled')
   return (
     <div
-      className={`card [&.pending]:[border-color:color-mix(in_srgb,_var(--warn)_50%,_transparent)] [&.pending]:[box-shadow:0_0_0_3px_var(--warn-wash)] [&_pre]:text-soft [border:1px_solid_transparent] rounded-(--radius-m) bg-card [border-color:var(--line-strong)] p-[12px_14px] elicitation-card${pending ? ' pending' : ''}`}
+      className={`${REQUEST_CARD_CLASS} elicitation-card [&_pre]:text-soft`}
       data-elicitation-request={request.requestId}
       data-question-request={request.requestId}
     >

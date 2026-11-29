@@ -420,7 +420,7 @@ function MemoryEditor({
   onCancel: () => void
 }) {
   return (
-    <div className="memory-editor flex flex-col gap-2 bg-card rounded-(--radius-m) p-3 [border:1px_solid_var(--edge)]">
+    <div className="memory-editor flex flex-col gap-2 bg-card rounded-(--radius-m) p-3">
       <div className="flex items-center gap-2">
         <Dropdown
           label={t('Kind')}

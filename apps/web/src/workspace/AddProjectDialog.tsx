@@ -428,7 +428,7 @@ function HostFolderDialog() {
       ) : null}
       <div hidden={searching && !!listing}>
         {repository && (
-          <div className="mb-2.5 flex items-center gap-2.5 rounded-(--radius-m) border border-(--line) bg-fill px-2.5 py-2">
+          <div className="mb-2.5 flex items-center gap-2.5 rounded-(--radius-m) bg-fill px-2.5 py-2">
             <BrandIcon brand="github" size={16} />
             <div className="flex min-w-0 flex-col">
               <span className="truncate text-control font-semibold text-foreground">{repository}</span>

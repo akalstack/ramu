@@ -96,7 +96,7 @@ export function PermissionRequests({ status, invoke }: { status: NetworkStatus; 
         <div
           key={request.id}
           role="alert"
-          className="mb-3 flex flex-col gap-2 rounded-(--radius-m) border border-(--line) bg-fill p-[14px_16px]"
+          className="mb-3 flex flex-col gap-2 rounded-(--radius-m) bg-fill p-[14px_16px]"
         >
           <strong className="text-control">
             {t('{0} asks for {1}', { 0: request.deviceName, 1: t(PERMISSION_LABEL[request.permission]) })}

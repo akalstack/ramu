@@ -37,7 +37,7 @@ export function ReviewDraftsCard({ batch, onDone }: { batch: PullRequestDraftBat
   )
 }
 
-const CARD = 'flex flex-col gap-2 rounded-(--radius-s) border border-line bg-fill p-3'
+const CARD = 'flex flex-col gap-2 rounded-(--radius-s) bg-fill p-3'
 
 function RepliesCard({ batch, onDone }: { batch: ReviewReplyBatch; onDone: () => void }) {
   const { invoke } = useHost()

@@ -10,9 +10,7 @@ import { useHost } from '../../../workspace/HostProvider'
 import { Dropdown } from '../../../Menu'
 import { FullAccessWhy } from './FullAccessWhy'
 import { Outcome } from './Outcome'
-
-const CARD_CLASS =
-  'card [&.pending]:[border-color:color-mix(in_srgb,_var(--warn)_50%,_transparent)] [&.pending]:[box-shadow:0_0_0_3px_var(--warn-wash)] [&_pre]:text-soft [border:1px_solid_transparent] rounded-(--radius-m) bg-card [border-color:var(--line-strong)] p-[12px_14px]'
+import { REQUEST_CARD_CLASS } from '../styles'
 
 /** A tool permission request: Allow or Deny while it waits, the outcome afterwards. */
 export function PermissionRequestCard({
@@ -111,7 +109,7 @@ export function PermissionRequestCard({
       </div>
     )
   return (
-    <div data-activity-request={e.requestId} className={pending ? `${CARD_CLASS} pending` : CARD_CLASS}>
+    <div data-activity-request={e.requestId} className={`${REQUEST_CARD_CLASS} [&_pre]:text-soft`}>
       <div className="card-title flex items-center gap-[7px] font-semibold">
         <ShieldQuestion size={15} /> {e.title}
       </div>

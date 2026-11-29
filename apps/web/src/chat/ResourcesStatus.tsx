@@ -368,7 +368,7 @@ function ThreadRow({
     (isWorkspaceContext(thread.taskId) ? t('Project terminal') : (leftoverLabel(thread) ?? t('Untitled thread')))
   const parts = thread.items.length + servers.length + (daemons.length ? 1 : 0)
   return (
-    <li className="flex flex-col rounded-(--radius-s) border border-line bg-foreground/[0.02]">
+    <li className="flex flex-col rounded-(--radius-s) bg-fill">
       <div className="flex min-h-12 items-center gap-2.5 px-2.5 py-1.5">
         <RowButton
           className="min-w-0 flex-1 gap-2 p-0 hover:bg-transparent"

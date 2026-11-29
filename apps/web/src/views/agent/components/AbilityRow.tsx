@@ -68,7 +68,7 @@ export function AbilityRow({ call, sessionId, live }: { call: AbilityCall; sessi
   }
   return (
     <section
-      className="ability-row my-1 grid gap-2 rounded-(--radius-m) border border-(--line) bg-fill p-[10px_12px] text-control"
+      className="ability-row my-1 grid gap-2 rounded-(--radius-m) bg-fill p-[10px_12px] text-control"
       aria-label={headline}
     >
       <header className="flex min-w-0 items-center gap-2">

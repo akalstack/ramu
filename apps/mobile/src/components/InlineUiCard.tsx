@@ -292,7 +292,7 @@ function Node({ id, scope, context, depth }: { id: string; scope: InlineUiScope;
       return (
         <View
           accessibilityLabel={label}
-          style={[{ padding: space.m, borderRadius: radius.m, borderWidth: 1, borderColor: c.line }, flex]}
+          style={[{ padding: space.m, borderRadius: radius.m, backgroundColor: c.fill }, flex]}
         >
           <Node id={component.child} scope={scope} context={context} depth={depth + 1} />
         </View>

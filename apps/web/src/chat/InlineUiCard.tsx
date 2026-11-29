@@ -281,11 +281,7 @@ function Node({
     }
     case 'Card':
       return (
-        <div
-          style={flex}
-          aria-label={label}
-          className="min-w-0 rounded-(--radius-m) p-3 [border:1px_solid_var(--line)]"
-        >
+        <div style={flex} aria-label={label} className="min-w-0 rounded-(--radius-m) bg-fill p-3">
           <Node id={component.child} scope={scope} context={context} depth={depth + 1} />
         </div>
       )
@@ -555,10 +551,7 @@ export function InlineUiSurface({
     },
   }
   return (
-    <section
-      aria-label={label}
-      className="flex max-w-[560px] flex-col gap-2 rounded-(--radius-m) p-3 [border:1px_solid_var(--line)]"
-    >
+    <section aria-label={label} className="flex max-w-[560px] flex-col gap-2 rounded-(--radius-m) bg-fill p-3">
       <Node id="root" scope={{ model, base: [], locale }} context={context} depth={0} />
       {error ? (
         <p role="alert" className="m-0 text-caption text-destructive">
