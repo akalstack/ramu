@@ -1,6 +1,8 @@
 import { isModelListed } from '@ramu/shared/providers/modelVisibility'
 import { choosesSpeed } from '@ramu/shared/providers/routing'
+import { effortName } from '@ramu/shared/providers/providers'
 import { ProviderRouteChip, useNextRoute } from './ProviderRouteChip'
+import { UsageLimitChip, useNearLimit } from './UsageLimitChip'
 import { REFERENCE_APPEARANCE } from '@ramu/shared/chat/presentation'
 import { isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useFocusEffect } from 'expo-router'
@@ -19,6 +21,7 @@ import {
   View,
 } from 'react-native'
 import { Pressable as NativePressable } from 'react-native-gesture-handler'
+import { pickModel, sameChoice, withOptions } from '../runtime/modelPick'
 import { attachmentPreview, keepAttachment, keepAttachmentPreview } from '../runtime/attachmentPreviews'
 import { attachmentFailures, photoLibraryOptions, pickedMedia, type PickedFile } from '../runtime/pickedFiles'
 import { toBase64 } from '@ramu/shared/accountCrypto'
@@ -136,9 +139,6 @@ const routedName = (provider: AgentProvider, model: { id: string; name: string }
 const MODEL_PAGE = 60
 /** Models each provider shows on the picker's first page before "All N models". */
 const MODELS_PER_PROVIDER = 4
-/** An effort level as people read it. */
-const effortWord = (effort: string) =>
-  effort === 'xhigh' ? 'Extra high' : effort ? effort[0]!.toUpperCase() + effort.slice(1) : ''
 
 type ModelRow = {
   provider: AgentProvider
@@ -158,11 +158,12 @@ type ModelRow = {
 
 /**
  * The model picker shows each provider's first models, with the rest of a provider one tap further and a search across
- * all of them, so it never draws hundreds of rows at once (OpenCode lists very many). A model with several reasoning
- * efforts opens them as chips under its row; choosing one closes the picker.
+ * all of them, so it never draws hundreds of rows at once (OpenCode lists very many). Tapping a model selects it; its
+ * efforts then show under its row, where choosing one also closes the picker. Whatever is selected when the picker
+ * closes applies once, as one change.
  */
 export function ModelChip({
-  value,
+  value: saved,
   onChange,
   computerId,
   limited,
@@ -178,12 +179,21 @@ export function ModelChip({
   const say = useSay()
   const catalog = store.catalogs[computerId ?? store.selected]
   const visible = store.appPreferences[computerId ?? store.selected]?.visibleModels
+  // What is picked while the picker is open. The ref is read on closing, which iOS can report a second time, later.
+  const [draft, setDraft] = useState<ModelChoice | null>(null)
+  const held = useRef<ModelChoice | null>(null)
+  const applying = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const value = draft ?? saved
+  const hold = (next: ModelChoice | null) => {
+    held.current = next
+    setDraft(next)
+  }
   const models = useMemo<ModelRow[]>(
     () =>
       (catalog ?? []).flatMap((p) =>
         p.models
           .filter((m) => {
-            const inUse = p.provider === value.provider && (m.id === value.model || (!value.model && m.isDefault))
+            const inUse = p.provider === saved.provider && (m.id === saved.model || (!saved.model && m.isDefault))
             return inUse || isModelListed(visible, { provider: p.provider, id: m.id })
           })
           .map((m) => ({
@@ -197,7 +207,7 @@ export function ModelChip({
             tags: modelTags(m),
           })),
       ),
-    [catalog, visible, value.provider, value.model],
+    [catalog, visible, saved.provider, saved.model],
   )
   const providers = useMemo(
     () =>
@@ -209,29 +219,37 @@ export function ModelChip({
   const { c } = useTheme()
   const [open, setOpen] = useState(false)
   const [provider, setProvider] = useState<AgentProvider | null>(null)
-  // The model whose reasoning efforts are open under its row; one tap away from choosing, with nothing to scroll to.
-  const [expanded, setExpanded] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   // An empty model means "the provider's default": show which model that is rather than just the provider.
-  const current =
-    models.find((m) => m.provider === value.provider && m.model === value.model) ??
-    (value.model ? undefined : models.find((m) => m.provider === value.provider && m.isDefault))
+  const modelOf = (choice: ModelChoice) =>
+    models.find((m) => m.provider === choice.provider && m.model === choice.model) ??
+    (choice.model ? undefined : models.find((m) => m.provider === choice.provider && m.isDefault))
+  const current = modelOf(value)
+  // The list keeps the order it opened with, so a row never moves away from the finger that picked it.
+  const first = modelOf(saved)
   const label = current?.label ?? modelLabel(value)
   const effort = value.effort || current?.defaultEffort || ''
-  const close = () => {
-    setOpen(false)
-    setExpanded(null)
-    setProvider(null)
-    setQuery('')
-  }
   // The picker closes first and the choice applies once it has gone: a model change mid-conversation asks for
   // confirmation, and iOS cannot show that alert over a full-screen picker that is still closing, so it was dropped.
-  const choose = (choice: ModelChoice) => {
-    close()
-    setTimeout(() => onChange(choice), Platform.OS === 'ios' ? 450 : 0)
+  const close = () => {
+    setOpen(false)
+    setProvider(null)
+    setQuery('')
+    clearTimeout(applying.current)
+    const choice = held.current
+    if (!choice || sameChoice(choice, saved)) return hold(null)
+    applying.current = setTimeout(
+      () => {
+        hold(null)
+        onChange(choice)
+      },
+      Platform.OS === 'ios' ? 450 : 0,
+    )
   }
-  const commit = (m: ModelRow, chosen: string) =>
-    choose({ settings: value.settings, provider: m.provider, model: m.model, effort: chosen })
+  const choose = (choice: ModelChoice) => {
+    hold(choice)
+    close()
+  }
   // One provider's models, or with a query and no provider every model that matches, across providers.
   const shown = useMemo(() => {
     const needle = query.trim().toLowerCase()
@@ -258,18 +276,16 @@ export function ModelChip({
   useEffect(() => setLimit(MODEL_PAGE), [provider, query])
   const modelRow = (m: ModelRow) => {
     const selected = current?.provider === m.provider && current.model === m.model
-    const key = `${m.provider}:${m.model}`
-    const open = expanded === key
-    // The effort to mark: this thread's own for its current model, else the model's default.
-    const marked = selected ? effort : m.defaultEffort
+    // A model with no default effort of its own can leave it to the provider.
+    const efforts = [...(m.defaultEffort ? [] : ['']), ...m.efforts]
     return (
-      <View key={key}>
+      <View key={`${m.provider}:${m.model}`}>
         <Row
-          accessibilityState={m.efforts.length > 1 ? { expanded: open } : undefined}
+          accessibilityRole="radio"
+          accessibilityState={{ checked: selected }}
           onPress={() => {
             tap()
-            if (m.efforts.length > 1) setExpanded(open ? null : key)
-            else commit(m, m.efforts[0] ?? '')
+            if (!selected) hold(pickModel(value, m, choosesSpeed(m.provider, m)))
           }}
         >
           <ProviderIcon provider={m.provider} size={16} />
@@ -296,14 +312,12 @@ export function ModelChip({
               {m.route ?? m.model}
             </T>
           </View>
-          {selected ? (
-            <Check size={17} color={c.accent} />
-          ) : m.efforts.length > 1 ? (
-            <ChevronRight size={15} color={c.placeholder} />
-          ) : null}
+          {selected ? <Check size={17} color={c.accent} /> : null}
         </Row>
-        {open ? (
+        {selected && efforts.length > 1 ? (
           <View
+            accessibilityRole="radiogroup"
+            accessibilityLabel={say('Reasoning effort level')}
             style={{
               flexDirection: 'row',
               flexWrap: 'wrap',
@@ -312,13 +326,19 @@ export function ModelChip({
               paddingBottom: space.m,
             }}
           >
-            {m.efforts.map((e) => (
+            {efforts.map((e) => (
               <Chip
                 key={e}
                 small
-                label={e === m.defaultEffort ? `${e} · ${say('default')}` : e}
-                selected={e === marked}
-                onPress={() => commit(m, e)}
+                label={
+                  !e
+                    ? say('Default')
+                    : e === m.defaultEffort
+                      ? `${say(effortName(e))} · ${say('default')}`
+                      : say(effortName(e))
+                }
+                selected={e === effort}
+                onPress={() => choose({ ...value, effort: e })}
               />
             ))}
           </View>
@@ -331,11 +351,12 @@ export function ModelChip({
       <NativePressable
         accessibilityRole="button"
         accessibilityLabel={
-          say('Model: {0}', { 0: effort ? `${label}, ${effort}` : label }) + (limited ? `, ${t.limitReached}` : '')
+          say('Model: {0}', { 0: effort ? `${label}, ${say(effortName(effort))}` : label }) +
+          (limited ? `, ${t.limitReached}` : '')
         }
         onPress={() => {
           tap()
-          setExpanded(null)
+          clearTimeout(applying.current)
           setProvider(null)
           setQuery('')
           setOpen(true)
@@ -366,7 +387,7 @@ export function ModelChip({
         </T>
         {effort ? (
           <T size={font.control} tone="muted" numberOfLines={1} style={{ flexShrink: 0 }}>
-            {effort}
+            {say(effortName(effort))}
           </T>
         ) : null}
         <ChevronDown size={13} color={c.muted} />
@@ -408,33 +429,25 @@ export function ModelChip({
               provider={value.provider}
               model={value.model}
               accountId={value.settings?.accountId}
-              onPick={(accountId) => {
-                onChange({
-                  ...value,
-                  settings: {
-                    access: value.settings?.access ?? 'auto',
-                    autoFallback: value.settings?.autoFallback ?? true,
-                    serviceTier: value.settings?.serviceTier,
-                    accountId,
-                  },
-                })
-                // Stays open: the account is one setting of several here, and the model is often chosen next.
-              }}
+              // Stays open: the account is one setting of several here, and the model is often chosen next.
+              onPick={(accountId) => hold(withOptions(value, { accountId }))}
             />
             <QuickSteps
               value={value}
               models={models}
               prefs={store.modelPrefs[computerId ?? store.selected]}
               computerId={computerId ?? store.selected}
-              onChange={choose}
+              onOptions={hold}
+              onStep={choose}
             />
             {/* Models straight away, as on the desktop: each provider's first few, with the rest one tap further. */}
             {providers.map((p) => {
               const own = models.filter((m) => m.provider === p.provider)
-              const first = [
-                ...own.filter((m) => m.provider === current?.provider && m.model === current.model),
-                ...own.filter((m) => !(m.provider === current?.provider && m.model === current.model)),
-              ].slice(0, MODELS_PER_PROVIDER)
+              const top = [...own.filter((m) => m === first), ...own.filter((m) => m !== first)]
+                .slice(0, MODELS_PER_PROVIDER)
+                // One picked from the full list or a search still shows as selected here.
+                .concat(own.filter((m) => m === current))
+                .filter((m, at, all) => all.indexOf(m) === at)
               return (
                 <View key={p.provider}>
                   <View
@@ -457,8 +470,8 @@ export function ModelChip({
                       {providerNames[p.provider]}
                     </T>
                   </View>
-                  {first.map(modelRow)}
-                  {own.length > first.length ? (
+                  {top.map(modelRow)}
+                  {own.length > top.length ? (
                     <Row
                       onPress={() => {
                         tap()
@@ -1201,6 +1214,8 @@ export function Composer({
   // Where the next message goes when a usage limit would move it to the fallback, as the desktop's route chip says.
   const routeChat = chatId ? store.chats.find((entry) => entry.id === chatId) : undefined
   const nextRoute = useNextRoute(routeChat)
+  // The route chip already says why the next message moves; the notice below covers a limit that was reached.
+  const near = useNearLimit(routeChat?.computerId ?? '', model, !!routeChat && !nextRoute.chip && !limited)
   const has = text.trim().length > 0 || attachments.length > 0 || context.length > 0 || !!extraContent
   const viewOnly = store.computers?.find((computer) => computer.id === pc)?.access === 'viewer'
   const composed = useRef({ text, attachments: '', context: '', mentions: '' })
@@ -1312,7 +1327,7 @@ export function Composer({
   )
   return (
     <Glass radius={radius.xl} style={{ marginHorizontal: space.s + 2 }}>
-      {header || (nextRoute.chip && routeChat && !limited) ? (
+      {header || (routeChat && !limited && (nextRoute.chip || near)) ? (
         <View
           style={{
             flexDirection: 'row',
@@ -1324,6 +1339,9 @@ export function Composer({
         >
           {routeChat && !limited ? (
             <ProviderRouteChip chat={routeChat} chip={nextRoute.chip} onChange={nextRoute.reload} />
+          ) : null}
+          {routeChat && near ? (
+            <UsageLimitChip computerId={routeChat.computerId} choice={model} reading={near} />
           ) : null}
           {header}
         </View>
@@ -1858,16 +1876,7 @@ export function Composer({
               title={say(mode.label)}
               help={say(mode.help)}
               selected={(model.settings?.access ?? 'auto') === mode.key}
-              onPress={() =>
-                onModel({
-                  ...model,
-                  settings: {
-                    access: mode.key,
-                    autoFallback: model.settings?.autoFallback ?? true,
-                    serviceTier: model.settings?.serviceTier,
-                  },
-                })
-              }
+              onPress={() => onModel(withOptions(model, { access: mode.key }))}
             />
           ))}
         </SheetGroup>
@@ -1880,28 +1889,10 @@ export function Composer({
               <Toggle
                 accessibilityLabel={say('Automatic provider fallback')}
                 value={model.settings?.autoFallback ?? true}
-                onValueChange={(autoFallback) =>
-                  onModel({
-                    ...model,
-                    settings: {
-                      access: model.settings?.access ?? 'auto',
-                      autoFallback,
-                      serviceTier: model.settings?.serviceTier,
-                    },
-                  })
-                }
+                onValueChange={(autoFallback) => onModel(withOptions(model, { autoFallback }))}
               />
             }
-            onPress={() =>
-              onModel({
-                ...model,
-                settings: {
-                  access: model.settings?.access ?? 'auto',
-                  autoFallback: !(model.settings?.autoFallback ?? true),
-                  serviceTier: model.settings?.serviceTier,
-                },
-              })
-            }
+            onPress={() => onModel(withOptions(model, { autoFallback: !(model.settings?.autoFallback ?? true) }))}
           />
           <SheetOption
             icon={Zap}
@@ -1911,27 +1902,11 @@ export function Composer({
               <Toggle
                 accessibilityLabel={say('Fast mode')}
                 value={model.settings?.serviceTier === 'fast'}
-                onValueChange={(fast) =>
-                  onModel({
-                    ...model,
-                    settings: {
-                      access: model.settings?.access ?? 'auto',
-                      autoFallback: model.settings?.autoFallback ?? true,
-                      serviceTier: fast ? 'fast' : 'standard',
-                    },
-                  })
-                }
+                onValueChange={(fast) => onModel(withOptions(model, { serviceTier: fast ? 'fast' : 'standard' }))}
               />
             }
             onPress={() =>
-              onModel({
-                ...model,
-                settings: {
-                  access: model.settings?.access ?? 'auto',
-                  autoFallback: model.settings?.autoFallback ?? true,
-                  serviceTier: model.settings?.serviceTier === 'fast' ? 'standard' : 'fast',
-                },
-              })
+              onModel(withOptions(model, { serviceTier: model.settings?.serviceTier === 'fast' ? 'standard' : 'fast' }))
             }
           />
         </SheetGroup>
@@ -2191,21 +2166,25 @@ function ContextChip({
 }
 
 /**
- * The desktop's model bar: one slider over the model set's steps (e.g. Sol low → Sol medium → Astra medium) or, switched, over
- * the current model's reasoning efforts. The label follows the thumb; the choice applies on release.
+ * The model set's steps (e.g. Sol low → Sol medium → Astra medium), one tap each, or, switched, just the model list
+ * below, where the chosen model's efforts are. Fast mode is here when the model offers it.
  */
 function QuickSteps({
   value,
   models,
   prefs,
   computerId,
-  onChange,
+  onOptions,
+  onStep,
 }: {
   value: ModelChoice
   models: ModelRow[]
   prefs?: import('@ramu/shared/types').ModelPreferences | null
   computerId: string
-  onChange: (m: ModelChoice) => void
+  /** An option changed; the picker stays open. */
+  onOptions: (m: ModelChoice) => void
+  /** A step names both the model and its effort, so it finishes the choice. */
+  onStep: (m: ModelChoice) => void
 }) {
   const { c } = useTheme()
   const say = useSay()
@@ -2216,105 +2195,70 @@ function QuickSteps({
     setMode(flow)
   }, [flow])
   const [setId, setSetId] = useState(prefs?.defaultSetId ?? '')
-  if (!prefs?.sets.length && mode === 'model') return null
   const set = prefs?.sets.find((s) => s.id === setId) ?? prefs?.sets[0]
   const row = (provider: AgentProvider, model: string) =>
     models.find((m) => m.provider === provider && (m.model === model || (!model && m.isDefault)))
   const current = row(value.provider, value.model)
-  const explicit = value.provider === 'claude-code' || value.provider === 'codex'
-  const effortNow = value.effort || (explicit ? current?.defaultEffort : '') || ''
-  const steps = (set?.steps ?? []).filter((step) => {
-    const r = row(step.provider, step.model)
-    return r && (!step.effort || r.efforts.includes(step.effort))
+  const effort = value.effort || current?.defaultEffort || ''
+  const steps = (set?.steps ?? []).flatMap((step) => {
+    const model = row(step.provider, step.model)
+    return model && (!step.effort || model.efforts.includes(step.effort)) ? [{ step, model }] : []
   })
-  const efforts = [...(explicit ? [] : ['']), ...(current?.efforts ?? [])]
-  const items =
-    mode === 'model'
-      ? steps.map((step) => ({
-          label: `${row(step.provider, step.model)?.label ?? step.model} ${effortWord(step.effort ?? '')}`.trim(),
-          pick: { provider: step.provider, model: step.model, effort: step.effort ?? '' },
-        }))
-      : efforts.map((e) => ({
-          label: e || say('Default'),
-          pick: { provider: value.provider, model: value.model, effort: e },
-        }))
-  const index =
-    mode === 'model'
-      ? steps.findIndex(
-          (step) =>
-            step.provider === value.provider &&
-            (step.model === value.model || (!value.model && step.model === current?.model)) &&
-            (step.effort ?? '') === effortNow,
-        )
-      : efforts.indexOf(effortNow)
-  if (items.length < 2) return null
-  const shown = items[index]
-  const cap = (s: string) => (s === 'xhigh' ? 'Extra high' : s.replace(/\b\w/g, (ch) => ch.toUpperCase()))
-  // Effort mode keeps the model in view: the levels below belong to it.
-  const heading =
-    mode === 'effort'
-      ? `${current?.label ?? value.model ?? ''}${shown ? ` · ${cap(shown.label)}` : ''}`
-      : (shown?.label ?? say('Custom'))
+  const named = (label: string, level: string) => `${label} ${say(effortName(level))}`.trim()
+  const index = steps.findIndex(
+    ({ step, model }) => model === current && (step.effort || model.defaultEffort || '') === effort,
+  )
+  const several = steps.length > 1
+  const fast = !!current && (value.provider === 'codex' || choosesSpeed(value.provider, current))
+  if (!several && !fast) return null
+  const isFast = value.settings?.serviceTier === 'fast'
   return (
     <View style={{ paddingHorizontal: space.l, paddingTop: space.s, paddingBottom: space.m, gap: space.xs }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-        <T size={font.control} weight="600" style={{ flex: 1 }} numberOfLines={1}>
-          {heading}
-        </T>
-        <Segmented
-          value={mode}
-          onChange={setMode}
-          options={[
-            { key: 'model', label: say('Steps') },
-            { key: 'effort', label: say('Effort') },
-          ]}
-          style={{ width: 150 }}
-        />
-      </View>
-      {mode === 'model' ? (
+      {several ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+          <T size={font.control} weight="600" style={{ flex: 1 }} numberOfLines={1}>
+            {named(current?.label ?? value.model, effort)}
+          </T>
+          <Segmented
+            value={mode}
+            onChange={setMode}
+            options={[
+              { key: 'model', label: say('Steps') },
+              { key: 'effort', label: say('Models') },
+            ]}
+            style={{ width: 150 }}
+          />
+        </View>
+      ) : null}
+      {several && mode === 'model' ? (
         // One tap per step: a slider inside a sheet fought the sheet's own drag.
         <View
           accessibilityRole="radiogroup"
           accessibilityLabel={say('Model set step')}
           style={{ marginHorizontal: -space.l }}
         >
-          {items.map((item, i) => (
+          {steps.map(({ step, model }, i) => (
             <Row
-              key={`${item.pick.provider}:${item.pick.model}:${item.pick.effort}`}
+              key={`${step.provider}:${step.model}:${step.effort ?? ''}`}
               accessibilityRole="radio"
               accessibilityState={{ checked: i === index }}
               onPress={() => {
                 tap()
-                onChange({ settings: value.settings, ...item.pick })
+                onStep({
+                  ...pickModel(value, model, choosesSpeed(model.provider, model)),
+                  model: step.model,
+                  effort: step.effort ?? '',
+                })
               }}
             >
               <T style={{ flex: 1 }} weight={i === index ? '600' : '400'} numberOfLines={1}>
-                {item.label}
+                {named(model.label, step.effort ?? '')}
               </T>
               {i === index ? <Check size={17} color={c.accent} /> : null}
             </Row>
           ))}
         </View>
-      ) : (
-        <View
-          accessibilityRole="radiogroup"
-          accessibilityLabel={say('Reasoning effort level')}
-          style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s, paddingTop: space.xs }}
-        >
-          {items.map((item, i) => (
-            <Chip
-              key={item.label}
-              label={cap(item.label)}
-              fill
-              selected={i === index}
-              onPress={() => {
-                tap()
-                onChange({ settings: value.settings, ...item.pick })
-              }}
-            />
-          ))}
-        </View>
-      )}
+      ) : null}
       {mode === 'model' && (prefs?.sets.length ?? 0) > 1 ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
           {prefs!.sets.map((s) => (
@@ -2322,28 +2266,21 @@ function QuickSteps({
           ))}
         </View>
       ) : null}
-      {current && (value.provider === 'codex' || choosesSpeed(value.provider, current)) ? (
+      {fast ? (
         <Pressable
           accessibilityRole="switch"
-          accessibilityState={{ checked: value.settings?.serviceTier === 'fast' }}
+          accessibilityState={{ checked: isFast }}
           onPress={() => {
             tap()
-            onChange({
-              ...value,
-              settings: {
-                access: value.settings?.access ?? 'auto',
-                autoFallback: value.settings?.autoFallback ?? true,
-                serviceTier: value.settings?.serviceTier === 'fast' ? 'standard' : 'fast',
-              },
-            })
+            onOptions(withOptions(value, { serviceTier: isFast ? 'standard' : 'fast' }))
           }}
           style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, paddingVertical: space.xs }}
         >
           <T size={font.control} tone="soft" style={{ flex: 1 }}>
             {say('Fast mode · higher usage')}
           </T>
-          <T size={font.control} weight="600" tone={value.settings?.serviceTier === 'fast' ? 'accent' : 'muted'}>
-            {value.settings?.serviceTier === 'fast' ? say('On') : say('Off')}
+          <T size={font.control} weight="600" tone={isFast ? 'accent' : 'muted'}>
+            {isFast ? say('On') : say('Off')}
           </T>
         </Pressable>
       ) : null}

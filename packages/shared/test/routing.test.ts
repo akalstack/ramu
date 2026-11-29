@@ -11,9 +11,11 @@ import {
   accountKey,
   defaultOrder,
   isOver,
+  nearLimit,
   nearestEffort,
   nextAccount,
   nextStep,
+  ownPeak,
   peakFor,
   planRoute,
   readingCounts,
@@ -428,5 +430,32 @@ describe('account-aware routing across providers', () => {
     expect(
       planRoute(settings('codex'), [], { ...context, attemptedAccounts: new Set([accountKey('codex', 'b')]) }),
     ).toBeNull()
+  })
+})
+
+describe('the warning before a usage limit', () => {
+  it('starts at 80%, and covers a limit the provider reported without a percentage', () => {
+    expect(nearLimit(reading({ usedPercent: 79 }))).toBe(false)
+    expect(nearLimit(reading({ usedPercent: 80 }))).toBe(true)
+    expect(nearLimit(reading({ usedPercent: 0, status: 'limited' }))).toBe(true)
+  })
+
+  it("reads only the thread's own login, the first one unless another was chosen, and current windows", () => {
+    const usage = [
+      reading({ accountId: 'default', usedPercent: 30 }),
+      reading({ accountId: 'default', usedPercent: 95, resetsAt: NOW - 1 }),
+      reading({ accountId: 'second', window: 'weekly', usedPercent: 99 }),
+      reading({ provider: 'codex', usedPercent: 100 }),
+    ]
+    const peak = (accountId?: string) =>
+      ownPeak(
+        usage,
+        { provider: 'claude-code', model: '', ...(accountId ? { accountId } : {}) },
+        undefined,
+        catalogs,
+        NOW,
+      )
+    expect(peak()?.usedPercent).toBe(30)
+    expect(peak('second')?.usedPercent).toBe(99)
   })
 })

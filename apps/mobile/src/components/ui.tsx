@@ -1,3 +1,4 @@
+import { copyText } from '../runtime/feedback'
 import { BottomSearch } from './BottomSearch'
 import type { SheetSearchProps } from './NativeSheet'
 import { NativeSheet } from './NativeSheet'
@@ -37,7 +38,6 @@ import {
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Pressable as GesturePressable } from 'react-native-gesture-handler'
 import * as Haptics from 'expo-haptics'
-import * as Clipboard from 'expo-clipboard'
 import { ChevronDown, X, type LucideProps, ChevronLeft } from 'lucide-react-native'
 import { font, radius, space, TEXT_SCALE, useTheme } from '../theme'
 import type { ComputerStatus } from '../runtime/types'
@@ -89,11 +89,8 @@ export function T({
       ? onLongPress
       : (event: Parameters<NonNullable<TextProps['onLongPress']>>[0]) => {
           onLongPress?.(event)
-          void Clipboard.setStringAsync(value)
-            .then(() =>
-              hapticsEnabled ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success) : undefined,
-            )
-            .catch(() => {})
+          tap()
+          void copyText(value)
         }
   // `color: undefined` in a passed style would otherwise replace the tone with the platform default (black); drop it.
   const flat = StyleSheet.flatten(style)
@@ -279,8 +276,11 @@ export function Chip({
   onLongPress,
   accessibilityHint,
   status,
+  tone: mark,
 }: {
   label: string
+  /** Colors the icon and words of a chip that warns. */
+  tone?: 'warn' | 'bad'
   /** A host's connection, drawn as the app's status dot before the label instead of a word. */
   status?: ComputerStatus
   count?: number
@@ -296,7 +296,7 @@ export function Chip({
   accessibilityLabel?: string
 }) {
   const { c } = useTheme()
-  const tone = selected ? 'accent' : 'text'
+  const tone = selected ? 'accent' : (mark ?? 'text')
   return (
     <Pressable
       accessibilityRole="button"
@@ -328,7 +328,7 @@ export function Chip({
         opacity: pressed ? 0.8 : 1,
       })}
     >
-      {I ? <I size={14} color={selected ? c.accent : c.soft} strokeWidth={1.9} /> : null}
+      {I ? <I size={14} color={selected ? c.accent : mark ? c[mark] : c.soft} strokeWidth={1.9} /> : null}
       {status ? <ConnectionDot status={status} size={7} /> : null}
       <T
         size={small ? font.caption : font.control}

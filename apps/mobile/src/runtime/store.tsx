@@ -2486,7 +2486,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
                 model,
                 effort,
                 settings: c.settings
-                  ? { ...c.settings, provider, model, effort: (effort || null) as AgentSettings['effort'], ...options }
+                  ? {
+                      ...c.settings,
+                      ...(provider !== c.settings.provider ? { accountId: undefined } : {}),
+                      provider,
+                      model,
+                      effort: (effort || null) as AgentSettings['effort'],
+                      ...options,
+                    }
                   : c.settings,
               }
             : c,

@@ -181,7 +181,9 @@ export const planName = (plan: string) =>
     .map((word) => (/^[a-z]/.test(word) ? word.charAt(0).toUpperCase() + word.slice(1) : word))
     .join(' ')
 
-const EFFORT_NAMES: Record<string, string> = { xhigh: 'Extra High' }
+/** An effort level as people read it, in English: the same name in every picker. */
+export const effortName = (effort: string | null | undefined): string =>
+  effort === 'xhigh' ? 'Extra High' : effort ? effort.charAt(0).toUpperCase() + effort.slice(1) : ''
 
 /** A model step as a picker lists it: the catalog's model name (or the provider's default) and its effort. */
 export function modelStepLabel(
@@ -192,9 +194,7 @@ export function modelStepLabel(
     .flatMap((catalog) => catalog.models)
     .find((entry) => entry.provider === step.provider && (entry.id === step.model || (!step.model && entry.isDefault)))
   const name = model?.name ?? (step.model || `${providerName(step.provider)} default`)
-  const effort = step.effort ?? model?.defaultEffort ?? null
-  const effortName = effort ? (EFFORT_NAMES[effort] ?? effort.charAt(0).toUpperCase() + effort.slice(1)) : ''
-  return `${name} ${effortName}`.trim()
+  return `${name} ${effortName(step.effort ?? model?.defaultEffort)}`.trim()
 }
 
 /**

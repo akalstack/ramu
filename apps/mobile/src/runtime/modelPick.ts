@@ -1,0 +1,61 @@
+// What a choice in the model picker changes. The picker holds one choice while it is open and applies it when it
+// closes, so a model, an effort, a login and a speed picked together are one change with one confirmation.
+import type { ModelChoice } from '../components/Composer'
+
+type Options = NonNullable<ModelChoice['settings']>
+
+/**
+ * Changes some of a choice's options and keeps the rest, the login included. Only the options are carried: a thread's
+ * settings also name its model, which must not come back over the one picked here.
+ */
+export function withOptions(value: ModelChoice, patch: Partial<Options>): ModelChoice {
+  const { access = 'auto', autoFallback = true, serviceTier, accountId } = value.settings ?? {}
+  return {
+    ...value,
+    settings: {
+      access,
+      autoFallback,
+      ...(serviceTier ? { serviceTier } : {}),
+      ...(accountId ? { accountId } : {}),
+      ...patch,
+    },
+  }
+}
+
+/**
+ * Another model starts at its own default effort, as on the desktop (none leaves it to the provider), and at the usual speed unless it offers a choice.
+ * Another provider starts on its own login: the old one's means nothing there.
+ */
+export function pickModel(
+  value: ModelChoice,
+  row: Pick<ModelChoice, 'provider' | 'model'> & { defaultEffort: string },
+  /** Whether the new model offers a choice of speed. */
+  speeds: boolean,
+): ModelChoice {
+  const picked = { ...value, provider: row.provider, model: row.model, effort: row.defaultEffort }
+  if (!value.settings) return picked
+  const { accountId, serviceTier, ...rest } = withOptions(value, {}).settings as Options
+  return {
+    ...picked,
+    settings: {
+      ...rest,
+      ...(speeds && serviceTier ? { serviceTier } : { serviceTier: 'standard' }),
+      ...(accountId && row.provider === value.provider ? { accountId } : {}),
+    },
+  }
+}
+
+/** Whether closing the picker has anything to apply. */
+export function sameChoice(a: ModelChoice, b: ModelChoice): boolean {
+  const key = ({ provider, model, effort, settings }: ModelChoice) =>
+    JSON.stringify([
+      provider,
+      model,
+      effort,
+      settings?.access ?? 'auto',
+      settings?.autoFallback ?? true,
+      settings?.serviceTier ?? 'standard',
+      settings?.accountId ?? '',
+    ])
+  return key(a) === key(b)
+}

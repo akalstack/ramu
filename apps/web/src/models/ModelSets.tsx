@@ -2,7 +2,7 @@ import { recommendedSets, migrateModelDefaults } from '@ramu/shared/providers/mo
 import { sameValue } from '@ramu/shared/settingsCompatibility'
 import { errorText } from '../lib/errors'
 import { t } from '../i18n'
-import { providerName } from '@ramu/shared/providers/providers'
+import { effortName, providerName } from '@ramu/shared/providers/providers'
 import { BootScreen } from '../Brand'
 import { useContext, useEffect, useRef, useState, type ReactNode, type ContextType } from 'react'
 import {
@@ -23,7 +23,7 @@ import { stableContext } from '../lib/stableContext'
 import { modelDisplayName } from '@ramu/shared/providers/modelLabel'
 export { modelDisplayName }
 export const effortDisplayName = (effort: ReasoningEffort | null, _provider: AgentProvider) =>
-  effort === 'xhigh' ? t('Extra High') : effort ? t(effort[0]!.toUpperCase() + effort.slice(1)) : ''
+  effort ? t(effortName(effort)) : ''
 /** The model and effort names Ramu shows for a chat's settings, as the model chip shows them. */
 export function settingsNames(settings: AgentSettings, catalogs: ProviderCatalog[]): { model: string; effort: string } {
   const models = catalogs.flatMap((catalog) => catalog.models)

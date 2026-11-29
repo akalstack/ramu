@@ -29,15 +29,15 @@ export function showToast(message: string, action?: Toast['action'], options: { 
   current = { message, action, ...(options.success ? { success: true } : {}), id: ++counter }
   emit()
 }
-/** An error, shown as a toast that clears itself. */
-export function showError(message: string) {
+/** An error, shown as a toast that clears itself. `again`: it answers a tap, so it shows every time. */
+export function showError(message: string, options: { again?: boolean } = {}) {
   // Callers pass a rejected call's value; an Error object rendered as text would crash the screen.
   const text: unknown = message
   message = text instanceof Error ? text.message : String(text)
   // Something that keeps failing in the background (a list read again every few seconds) says so once, not as a
   // popup that returns each time it is dismissed.
   const now = Date.now()
-  if (lastError?.message === message && now - lastError.at < REPEAT_MS) return
+  if (!options.again && lastError?.message === message && now - lastError.at < REPEAT_MS) return
   lastError = { message, at: now }
   current = { message, error: true, id: ++counter }
   emit()

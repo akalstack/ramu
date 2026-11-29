@@ -339,11 +339,12 @@ export default function NewChat({ asTab = false }: { asTab?: boolean } = {}) {
   const chooseModel = (next: ModelChoice) =>
     agentDraft.change({
       ...agentDraft.settings,
+      // Cleared before the choice, which may name a login of the new provider.
+      ...(next.provider !== model.provider ? { accountId: undefined, serviceTier: 'standard' as const } : {}),
       ...next.settings,
       provider: next.provider,
       model: next.model,
       effort: (next.effort || null) as AgentSettings['effort'],
-      ...(next.provider !== model.provider ? { accountId: undefined, serviceTier: 'standard' as const } : {}),
     })
   // A model handed over by a notice is chosen once, then leaves the route like a quote does.
   useEffect(() => {

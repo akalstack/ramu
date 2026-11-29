@@ -2,7 +2,7 @@ import { t, useLanguage } from '../i18n'
 import { ArrowRight, Gauge } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { AgentSessionInfo, AgentSettings, FallbackStep, NextMessageRoute } from '@ramu/shared/types'
-import { providerName, providerAccountOrder, accountDisplayName } from '@ramu/shared/providers/providers'
+import { providerName, accountDisplayName } from '@ramu/shared/providers/providers'
 import { useAppSettings } from '../settings/AppSettings'
 import { useHost } from '../workspace/HostProvider'
 import { Menu, type MenuEntry } from '../Menu'
@@ -13,9 +13,7 @@ import { errorText } from '../workspace/TaskPane'
 import { modelDisplayName, useModelSets } from './ModelSets'
 import { ProviderIcon } from './ProviderIcon'
 import { resetText, usageTone, useUsage, useAccountUsage, windowLabel } from '../settings/Usage'
-import { defaultOrder, peakFor, planRoute, resolveStep } from '@ramu/shared/providers/routing'
-
-const WARN_AT = 80
+import { defaultOrder, nearLimit, ownPeak, ownReadings, planRoute } from '@ramu/shared/providers/routing'
 
 /** Shows usage-limit fallback for the next message. */
 /** Soft filled pill: the background is the only thing that changes on hover, and there is no border, so nothing shifts. */
@@ -107,16 +105,9 @@ export function ProviderRouteChip({
   }, [sessionId, settings.provider, settings.model, settings.accountId, settings.autoFallback, usageKey, hold, invoke])
   const now = Date.now()
   // Readings count only until their window resets, exactly as the main process sees them.
-  const accountId =
-    settings.accountId ?? providerAccountOrder(preferences.providerBinaries, settings.provider)[0] ?? 'default'
-  const ownUsage = usage.filter(
-    (reading) => reading.provider !== settings.provider || (reading.accountId ?? 'default') === accountId,
-  )
-  const model =
-    resolveStep({ id: '', provider: settings.provider, model: settings.model, effort: null }, catalogs)?.model ??
-    settings.model
-  const peak = peakFor(ownUsage, settings.provider, model, now)
-  const warn = preferences.showUsageLimits && !!peak && (peak.usedPercent >= WARN_AT || peak.status === 'limited')
+  const ownUsage = ownReadings(usage, settings, preferences.providerBinaries)
+  const peak = ownPeak(usage, settings, preferences.providerBinaries, catalogs, now)
+  const warn = preferences.showUsageLimits && !!peak && nearLimit(peak)
   const order = preferences.fallback.order ?? defaultOrder(catalogs)
   // The chat's own flag decides: the global default only seeds it when a chat starts.
   const estimate = planRoute(settings, order, {

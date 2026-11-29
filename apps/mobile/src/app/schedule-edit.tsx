@@ -178,6 +178,7 @@ export default function ScheduleEdit() {
       access: input.settings.access,
       autoFallback: input.settings.autoFallback,
       serviceTier: input.settings.serviceTier,
+      accountId: input.settings.accountId,
     },
   }
 
@@ -191,6 +192,7 @@ export default function ScheduleEdit() {
         access: m.settings?.access ?? input.settings.access,
         autoFallback: m.settings?.autoFallback ?? input.settings.autoFallback,
         serviceTier: m.settings?.serviceTier ?? input.settings.serviceTier,
+        accountId: m.settings?.accountId,
       },
     })
 

@@ -65,6 +65,37 @@ export function peakFor(
     )[0]
 }
 
+/** From here a window is worth a warning, before the limit itself is reached. */
+const WARN_AT = 80
+
+export const nearLimit = (reading: Pick<UsageReading, 'usedPercent' | 'status'>): boolean =>
+  reading.status === 'limited' || reading.usedPercent >= WARN_AT
+
+/** The readings a thread's own login counts against, with every other provider's left in for comparing routes. */
+export function ownReadings(
+  usage: UsageReading[],
+  settings: Pick<AgentSettings, 'provider' | 'accountId'>,
+  configuration: ProviderConfiguration | undefined,
+): UsageReading[] {
+  const accountId = settings.accountId ?? providerAccountOrder(configuration, settings.provider)[0] ?? 'default'
+  return usage.filter(
+    (reading) => reading.provider !== settings.provider || (reading.accountId ?? 'default') === accountId,
+  )
+}
+
+/** The fullest window of a thread's own login that applies to the model it uses. */
+export function ownPeak(
+  usage: UsageReading[],
+  settings: Pick<AgentSettings, 'provider' | 'model' | 'accountId'>,
+  configuration: ProviderConfiguration | undefined,
+  catalogs: ProviderCatalog[],
+  now = Date.now(),
+): UsageReading | undefined {
+  const { provider } = settings
+  const model = resolveStep({ id: '', provider, model: settings.model, effort: null }, catalogs)?.model
+  return peakFor(ownReadings(usage, settings, configuration), provider, model ?? settings.model, now)
+}
+
 export function isOver(reading: UsageReading | undefined, switchAt: SwitchThreshold): boolean {
   return !!reading && (reading.status === 'limited' || (switchAt !== null && reading.usedPercent >= switchAt))
 }
