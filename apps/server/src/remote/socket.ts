@@ -19,6 +19,8 @@ import type { DeviceInfo } from './devices'
 /** What the event broadcast needs from a connected client; an SSE response and a WebSocket both fit. */
 export interface EventSink {
   write(chunk: string): boolean
+  /** Writes `later`, the event with its large content left out, for a client that asked for that, else `chunk`. */
+  writeLater?(chunk: string, later: string): boolean
   readonly writableLength: number
   readonly destroyed: boolean
   destroy(): void
@@ -208,6 +210,8 @@ export function serveSockets(server: Server, host: SocketHost, options: SocketOp
     // With flow control on, terminal output the client has not acknowledged is bounded: past the window further chunks are
     // withheld, and one `term:behind` tells the client to fetch the gap from the terminal's own cursor once it has caught up.
     let flow = false
+    // Whether this client reads tools' large pictures and long output only once their row is opened.
+    let later = false
     const windows = new Map<string, OutputWindow>()
     const behind = new Set<string>()
     const held = (json: string) => {
@@ -300,6 +304,8 @@ export function serveSockets(server: Server, host: SocketHost, options: SocketOp
     }
 
     const sink: EventSink = {
+      // Chosen before the event is kept for a return, so a large one leaves room for those around it.
+      writeLater: (chunk, without) => sink.write(later ? without : chunk),
       write(chunk) {
         // Only data lines are events; SSE comments (keep-alives) have no meaning here.
         if (gone || !chunk.startsWith('data: ')) return true
@@ -449,6 +455,7 @@ export function serveSockets(server: Server, host: SocketHost, options: SocketOp
             return
           }
           flow = frame.flow === true
+          later = frame.later === true
           windows.clear()
           behind.clear()
           filter = {

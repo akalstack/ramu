@@ -142,6 +142,12 @@ describe('flow control frames', () => {
       flow: true,
     })
     expect(decodeSocketFrame('{"t":"subscribe","id":1,"channels":["term:data"],"flow":"yes"}', 'client')).toBeNull()
+    expect(decodeSocketFrame('{"t":"subscribe","id":1,"channels":[],"later":true}', 'client')).toMatchObject({
+      later: true,
+    })
+    expect(decodeSocketFrame('{"t":"subscribe","id":1,"channels":[],"later":1}', 'client')).toBeNull()
+    // A field a newer client adds does not cost it its subscription on this host.
+    expect(decodeSocketFrame('{"t":"subscribe","id":1,"channels":[],"newer":1}', 'client')).not.toBeNull()
     expect(
       decodeSocketFrame(
         '{"t":"subscribe","id":1,"channels":["agent:event"],"skip":{"agent:event":["text"]}}',

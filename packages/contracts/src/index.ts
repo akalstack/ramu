@@ -119,6 +119,8 @@ export type SocketClientFrame =
       flow?: boolean
       /** Every channel, whatever `channels` lists. */
       everything?: boolean
+      /** Tools' large pictures and long output come as references, read with `agent.picture` and `agent.toolText`. */
+      later?: boolean
     }
   /** Output of terminal `id` the client has processed, in the characters of its `term:data` chunks. */
   | { t: 'ack'; id: string; bytes: number }
@@ -376,6 +378,7 @@ export function decodeSocketFrame(
       frame.channels.every((c: unknown) => typeof c === 'string' && c.length > 0 && c.length <= 64) &&
       (frame.flow === undefined || typeof frame.flow === 'boolean') &&
       (frame.everything === undefined || typeof frame.everything === 'boolean') &&
+      (frame.later === undefined || typeof frame.later === 'boolean') &&
       (frame.skip === undefined ||
         (frame.skip &&
           typeof frame.skip === 'object' &&

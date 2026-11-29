@@ -73,6 +73,7 @@ export interface SocketSubscription {
   keys?: Record<string, string[]>
   skip?: Record<string, string[]>
   everything?: boolean
+  later?: boolean
 }
 export interface SocketInvokeOptions {
   operationKey?: string
@@ -375,12 +376,14 @@ export class RuntimeSocket {
     keys?: Record<string, string[]>,
     skip?: Record<string, string[]>,
     everything?: boolean,
+    later?: boolean,
   ): Promise<unknown> {
     this.subscription = {
       channels,
       ...(keys ? { keys } : {}),
       ...(skip ? { skip } : {}),
       ...(everything ? { everything } : {}),
+      ...(later ? { later } : {}),
     }
     return this.ready ? this.sendSubscription(this.subscription) : Promise.resolve()
   }

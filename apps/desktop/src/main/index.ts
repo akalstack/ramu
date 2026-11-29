@@ -902,6 +902,7 @@ async function main() {
         { 'agent:event': sessionIds },
         { 'agent:event': [...STREAMING_KINDS] },
         true,
+        true,
       ),
     subscribe: (target, receive, options) =>
       subscribeRuntime(

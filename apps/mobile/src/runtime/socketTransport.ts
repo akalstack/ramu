@@ -36,10 +36,13 @@ interface Entry {
   listeners: Set<Listener>
   interests: Set<Interest>
 }
-/** Narrows the host's pushes to what the phone shows; the socket restores it after a reconnect. */
+/**
+ * Narrows the host's pushes to what the phone shows, with tools' pictures and long output left on the host until their
+ * row is opened; the socket restores it after a reconnect.
+ */
 function narrow(entry: Entry) {
   const { channels, keys, skip } = hostSubscription(entry.interests)
-  void entry.socket.subscribe(channels, keys, skip).catch(() => {})
+  void entry.socket.subscribe(channels, keys, skip, false, true).catch(() => {})
 }
 const hosts = new Map<string, Entry>()
 const keyOf = (address: string, token: string) => `${address}#${token.length}:${token.slice(-8)}`

@@ -32,7 +32,7 @@ import { ResourceService } from './background/resources'
 import { ServerService } from './background/servers'
 import type { ProcessRoot } from '@ramu/shared/resources'
 import { AGENT_DAEMON_IDLE_MS, processRoots } from './agent/processOwners'
-import { writeEvent } from './remote/eventStream'
+import { eventMessages, writeEvent } from './remote/eventStream'
 import { DEFAULT_AGENT_BROWSER_PREFERENCES } from '@ramu/shared/browser'
 import { providerAdapter } from './providers/adapters'
 import { claudeConfigHome } from './providers/adapters/claude-code'
@@ -496,7 +496,7 @@ const TOOL_CHANNELS = new Set(['toolSync:changed', 'plugins:changed', 'mcp:chang
 const toolDelivery: { changed?: () => void } = {}
 const send = (channel: string, payload: unknown) => {
   if (TOOL_CHANNELS.has(channel)) toolDelivery.changed?.()
-  const message = `data: ${JSON.stringify({ channel, payload })}\n\n`
+  const { message, later } = eventMessages(channel, payload)
   for (const client of clients) {
     if (client.writableLength > 8 * 1024 * 1024) {
       console.error(
@@ -505,7 +505,7 @@ const send = (channel: string, payload: unknown) => {
       client.destroy()
       clients.delete(client)
       hostClients.delete(client)
-    } else writeEvent(client, message)
+    } else writeEvent(client, message, later)
   }
 }
 const changed = () => send('automation:changed', {})

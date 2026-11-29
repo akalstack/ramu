@@ -5,6 +5,7 @@ import { afterEach, expect, it } from 'vitest'
 import WebSocket from 'ws'
 import { closeHostSockets, listenToHost, nodeSocketFactory, RuntimeSocket, runtimeInvoke } from '@ramu/client-runtime'
 import { decodeSocketFrame, encodeSocketFrame, SOCKET_PATH, type SocketServerFrame } from '@ramu/contracts'
+import { eventMessages, writeEvent } from '../src/remote/eventStream'
 import { serveSockets, type EventSink, type SocketHost } from '../src/remote/socket'
 
 const cleanup: (() => void | Promise<void>)[] = []
@@ -592,6 +593,61 @@ it('replays to a returning client exactly what it missed, in order, and keeps it
   await back.until(() => back.events().length === 4)
   expect(back.events().at(-1)).toEqual([5, 5])
   expect(sinks.size).toBe(1)
+})
+
+it('leaves a tool’s picture out only for a client that asks for that, and replays around it after a drop', async () => {
+  const { sinks, port } = await start()
+  const picture = 'A'.repeat(700_000)
+  const result = (seq: number) =>
+    eventMessages('agent:event', {
+      sessionId: 's1',
+      seq,
+      revision: seq,
+      event: {
+        kind: 'tool-result',
+        toolUseId: `t${seq}`,
+        summary: 'Took a screenshot',
+        isError: false,
+        content: [{ type: 'image', mimeType: 'image/png', data: picture }],
+      },
+    })
+  const broadcast = ({ message, later }: { message: string; later?: string }) => {
+    for (const sink of sinks) expect(writeEvent(sink, message, later)).toBe(true)
+  }
+  const texts = (client: ReturnType<typeof resumable>) =>
+    client.frames.flatMap((frame) => (frame.t === 'event' ? [JSON.stringify(frame.payload)] : []))
+  const asks = resumable(port)
+  const full = resumable(port)
+  const silent = resumable(port)
+  for (const client of [asks, full, silent]) await client.until(() => !!client.ready())
+  const subscribe = { t: 'subscribe' as const, id: 1, channels: ['agent:event', 'workspace:changed'] }
+  asks.ws.send(encodeSocketFrame({ ...subscribe, later: true }))
+  full.ws.send(encodeSocketFrame(subscribe))
+  for (const client of [asks, full]) await client.until(() => client.frames.some((frame) => frame.t === 'result'))
+
+  broadcast(result(7))
+  for (const client of [asks, full, silent]) await client.until(() => texts(client).length === 1)
+  expect(texts(asks)[0]).not.toContain(picture)
+  expect(JSON.parse(texts(asks)[0]!)).toMatchObject({
+    seq: 7,
+    revision: 7,
+    event: { summary: 'Took a screenshot', content: [{ type: 'image', uri: 'ramu-picture/s1/7/0/t7' }] },
+  })
+  // A released client, subscribed or not, is sent everything.
+  expect(texts(full)[0]).toContain(picture)
+  expect(texts(silent)[0]).toContain(picture)
+
+  // The picture alone is more than is kept for a return, so it used to cost the events around it too.
+  asks.ws.terminate()
+  await settled()
+  broadcast({ message: note(1) })
+  broadcast(result(8))
+  broadcast({ message: note(2) })
+  const back = resumable(port, `${asks.ready().resume}:1`)
+  await back.until(() => texts(back).length === 3)
+  expect(back.ready().resumed).toBe(true)
+  expect(texts(back).join()).not.toContain(picture)
+  expect(texts(back).map((text) => /"(?:i|seq)":(\d+)/.exec(text)?.[1])).toEqual(['1', '8', '2'])
 })
 
 it('starts a new stream when what was missed is no longer kept, or the grace period has passed', async () => {

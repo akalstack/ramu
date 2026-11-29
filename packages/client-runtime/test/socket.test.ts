@@ -225,6 +225,13 @@ it('sends its subscription once ready and restores it on every reconnect', () =>
   vi.advanceTimersByTime(2000)
   host(1, { t: 'ready', epoch: 'e1' })
   expect(subscriptions(1)).toMatchObject([{ channels: ['term:data'] }])
+  expect(subscriptions(1)[0]).not.toHaveProperty('later')
+  socket.subscribe(['agent:event'], undefined, undefined, false, true).catch(() => {})
+  opened[1]!.handlers.onclose({})
+  vi.advanceTimersByTime(2000)
+  host(2, { t: 'ready', epoch: 'e1' })
+  expect(subscriptions(2)).toMatchObject([{ channels: ['agent:event'], later: true }])
+  expect(subscriptions(2)[0]).not.toHaveProperty('everything')
 })
 
 it('with flow control asks for it, acknowledges each terminal chunk after delivering it, and ignores other events', () => {
