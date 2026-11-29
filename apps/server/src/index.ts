@@ -4,6 +4,7 @@ import { resolveWorkModel, withWorkModel } from '@ramu/shared/providers/workMode
 import { ServiceGrants } from './interactive/serviceGrants'
 import { DASHBOARD_ROWS_MAX } from '@ramu/shared/artifactSource'
 import { LastingAddresses } from './workspace/deploy/namedTunnel'
+import { TranscriptReader } from './agent/transcriptReader'
 import { ShellPushes } from './agent/shellPushes'
 import { ToolTokens } from './agent/toolTokens'
 import { followPush } from './workspace/followPush'
@@ -840,6 +841,10 @@ const refreshTestPlatforms = () =>
   )
 setTimeout(refreshTestPlatforms, 5000).unref?.()
 setInterval(refreshTestPlatforms, 10 * 60_000).unref?.()
+const transcriptReader = new TranscriptReader(join(userData, 'ramu.db'), {
+  log: (message) => console.error(`Transcript worker: ${message}`),
+})
+agents.useTranscriptReader(transcriptReader)
 agents.customAgents = () => customAgents.list()
 /** Everything still running that this service started and a thread owns: agents, terminals, commands and test devices. */
 const threadRoots = (): ProcessRoot[] => {
@@ -1966,6 +1971,7 @@ async function stop(intentional = false, exitCode = 0) {
   try {
     remote?.close()
   } catch {}
+  await transcriptReader.close()
   db.close()
   try {
     unlinkSync(socketPath)

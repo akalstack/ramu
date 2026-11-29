@@ -1,0 +1,275 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { build } from 'vite'
+import { DEFAULT_AGENT_SETTINGS, type AgentEvent } from '@ramu/shared/types'
+import { openDb, type Db } from '../src/db'
+import { SessionStore } from '../src/agent/sessionStore'
+import { INSERT_EVENT_SQL, UPDATE_EVENT_SQL } from '../src/agent/eventRevision'
+import { readTranscript, type TranscriptJob, type TranscriptRead } from '../src/agent/transcriptQueries'
+import { TranscriptReader } from '../src/agent/transcriptReader'
+
+let built: string
+let script: string
+let dir: string
+let path: string
+let db: Db
+const readers: TranscriptReader[] = []
+
+beforeAll(async () => {
+  // The worker as it ships: bundled by the same build, loaded by path.
+  built = mkdtempSync(join(tmpdir(), 'ramu-worker-'))
+  await build({
+    configFile: false,
+    logLevel: 'silent',
+    build: {
+      ssr: resolve(__dirname, '../src/agent/transcriptWorker.ts'),
+      target: 'node24',
+      outDir: built,
+      rollupOptions: { output: { format: 'es', entryFileNames: 'worker.mjs' } },
+    },
+    ssr: { noExternal: [/^@ramu\//] },
+  })
+  script = join(built, 'worker.mjs')
+}, 60_000)
+afterAll(() => rmSync(built, { recursive: true, force: true }))
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'ramu-reader-'))
+  path = join(dir, 'ramu.db')
+  db = openDb(path)
+  db.exec(`INSERT INTO projects (id, name, created_at) VALUES ('p', 'P', 0);
+           INSERT INTO tasks (id, project_id, title, mode, status, created_at) VALUES ('t', 'p', 'T', 'current', 'idle', 0);`)
+  db.prepare(
+    'INSERT INTO agent_sessions (id,task_id,provider,cwd,covers,state,created_at,settings) VALUES (?,?,?,?,?,?,?,?)',
+  ).run('s', 't', 'claude-code', dir, '[]', 'idle', 0, JSON.stringify(DEFAULT_AGENT_SETTINGS))
+})
+afterEach(async () => {
+  await Promise.all(readers.splice(0).map((reader) => reader.close()))
+  db.close()
+  rmSync(dir, { recursive: true, force: true })
+})
+
+const reader = (options: ConstructorParameters<typeof TranscriptReader>[1] = { script }) => {
+  const made = new TranscriptReader(path, options)
+  readers.push(made)
+  return made
+}
+const text = (value: string) => ({ kind: 'text', text: value }) as AgentEvent
+const add = (event: AgentEvent) => db.prepare(INSERT_EVENT_SQL).run('s', 's', 's', JSON.stringify(event))
+const edit = (seq: number, event: AgentEvent) => db.prepare(UPDATE_EVENT_SQL).run(JSON.stringify(event), 's', 's', seq)
+const texts = ({ events }: { events: { seq: number; event: AgentEvent }[] }) =>
+  events.map(({ seq, event }) => `${seq}:${event.kind === 'text' ? event.text : event.kind}`)
+
+describe('the worker itself', () => {
+  it('answers every read exactly as the host does, and sees each write once it is saved', async () => {
+    for (let index = 0; index < 40; index++)
+      add(
+        index % 9 === 0
+          ? ({ kind: 'user', text: `Ask ${index}` } as AgentEvent)
+          : index % 5 === 0
+            ? ({
+                kind: 'tool-result',
+                toolUseId: `call-${index}`,
+                summary: 'Done',
+                isError: false,
+                content: [
+                  { type: 'image', mimeType: 'image/png', data: 'A'.repeat(20_000) },
+                  { type: 'text', text: 'output '.repeat(600) },
+                ],
+              } as AgentEvent)
+            : text(`Line ${index} — “quoted” 🦊`),
+      )
+    edit(3, text('Edited'))
+    const base = { sessionId: 's' } as const
+    const changes = { ...base, kind: 'changes', cursor: 0, knownLastSeq: 0 } as const
+    const jobs: TranscriptJob[] = [
+      { ...base, kind: 'events' },
+      { ...base, kind: 'events', later: true },
+      { ...base, kind: 'tail', maxRows: 12 },
+      { ...base, kind: 'tail', maxBytes: 30_000, later: true },
+      changes,
+      { ...changes, paged: true, snapshotAfter: 0, limit: 7 },
+      { ...changes, paged: true, snapshotAfter: 14, maxBytes: 25_000, later: true },
+      { ...changes, cursor: 10, knownLastSeq: 10, paged: true, limit: 5 },
+      { ...changes, cursor: 30, knownLastSeq: 30 },
+      { ...changes, cursor: 9_999, knownLastSeq: 1 },
+      { ...changes, sessionId: 'nothing' },
+    ]
+    const aside = reader()
+    const answers = await Promise.all(jobs.map((job) => aside.read(job)))
+    jobs.forEach((job, index) => expect(answers[index], JSON.stringify(job)).toEqual(readTranscript(db, job)))
+    add(text('Newest'))
+    expect(texts(await aside.read({ ...base, kind: 'events' })).at(-1)).toBe('41:Newest')
+  })
+
+  it('leaves out what an unfinished write has not saved', async () => {
+    add(text('Saved'))
+    const aside = reader()
+    db.exec('BEGIN IMMEDIATE')
+    add(text('Not yet'))
+    expect(texts(await aside.read({ kind: 'events', sessionId: 's' }))).toEqual(['1:Saved'])
+    db.exec('ROLLBACK')
+  })
+
+  it('counts a part by what it sends, so pictures left out do not split it', () => {
+    for (let index = 0; index < 6; index++)
+      add({
+        kind: 'tool-result',
+        toolUseId: `c${index}`,
+        summary: '',
+        isError: false,
+        content: [{ type: 'image', mimeType: 'image/png', data: 'A'.repeat(50_000) }],
+      } as AgentEvent)
+    const job = {
+      kind: 'changes',
+      sessionId: 's',
+      cursor: 0,
+      knownLastSeq: 0,
+      paged: true,
+      snapshotAfter: 0,
+      maxBytes: 100_000,
+    } as const
+    expect(readTranscript(db, job)).toMatchObject({ changes: { more: true, after: 1 } })
+    expect(readTranscript(db, { ...job, later: true }).events).toHaveLength(6)
+  })
+})
+
+describe('when the worker cannot answer', () => {
+  it('fails the read, and stops being started after it has failed three times', async () => {
+    const log = vi.fn()
+    const broken = reader({ script: join(dir, 'missing.mjs'), log })
+    for (let attempt = 0; attempt < 5; attempt++)
+      await expect(broken.read({ kind: 'events', sessionId: 's' })).rejects.toThrow()
+    expect(log).toHaveBeenCalledTimes(3)
+    expect(log.mock.lastCall![0]).toContain('The host reads transcripts itself')
+  })
+
+  it('gives up on one that hangs, and starts another for the next read', async () => {
+    const marker = join(dir, 'once')
+    const slow = join(dir, 'slow.mjs')
+    writeFileSync(
+      slow,
+      `import { existsSync, writeFileSync } from 'node:fs'
+       import { parentPort } from 'node:worker_threads'
+       const first = !existsSync(${JSON.stringify(marker)})
+       writeFileSync(${JSON.stringify(marker)}, '')
+       parentPort.on('message', (message) => {
+         if (!first && message !== 'close') parentPort.postMessage({ id: message.id, read: { head: { rev: 0, seq: 0 }, events: [] } })
+       })`,
+    )
+    const aside = reader({ script: slow, timeoutMs: 1_500 })
+    const hung = [1, 2].map(() => aside.read({ kind: 'events', sessionId: 's' }))
+    for (const read of hung) await expect(read).rejects.toThrow('took too long')
+    await expect(aside.read({ kind: 'events', sessionId: 's' })).resolves.toMatchObject({ events: [] })
+  })
+
+  it('ends its reads when the host stops, and takes no more', async () => {
+    const aside = reader()
+    const read = aside.read({ kind: 'events', sessionId: 's' })
+    const failed = expect(read).rejects.toThrow('stopping')
+    await aside.close()
+    await failed
+    await expect(aside.read({ kind: 'events', sessionId: 's' })).rejects.toThrow('not available')
+  })
+})
+
+describe('what changes during a read', () => {
+  const setup = (during: () => void) => {
+    const store = new SessionStore({ onEvent: () => {} }, db)
+    const read = vi.fn(async (job: TranscriptJob): Promise<TranscriptRead> => {
+      const answer = readTranscript(db, job)
+      await Promise.resolve()
+      during()
+      return answer
+    })
+    store.reader = { read }
+    return store
+  }
+  const whole = { kind: 'changes', sessionId: 's', cursor: 0, knownLastSeq: 0, paged: true, snapshotAfter: 0 } as const
+  beforeEach(() => {
+    for (const value of ['One', 'Two', 'Three']) add(text(value))
+  })
+
+  it('is in the answer: a row edited, and one added', async () => {
+    const store = setup(() => {
+      edit(2, text('Two, edited'))
+      add(text('Four'))
+    })
+    const { read } = await store.readAside(whole)
+    expect(texts(read)).toEqual(['1:One', '2:Two, edited', '3:Three', '4:Four'])
+    expect(read.head.seq).toBe(4)
+    // The cursor stays at what was read, so nothing after it can be missed.
+    expect(read.changes!.cursor).toBe(3)
+  })
+
+  it('is in a catch-up, also for a row that had not changed before', async () => {
+    const cursor = readTranscript(db, whole).head.rev
+    add(text('Four'))
+    const store = setup(() => edit(1, text('One, edited')))
+    const { read } = await store.readAside({ kind: 'changes', sessionId: 's', cursor, knownLastSeq: 3, paged: true })
+    expect(texts(read)).toEqual(['4:Four', '1:One, edited'])
+  })
+
+  it('leaves what follows a part to the next part', async () => {
+    const store = setup(() => {
+      edit(1, text('One, edited'))
+      add(text('Four'))
+    })
+    const { read } = await store.readAside({ ...whole, limit: 2 })
+    expect(texts(read)).toEqual(['1:One, edited', '2:Two'])
+    expect(read.changes).toMatchObject({ more: true, after: 2 })
+  })
+
+  it('adds nothing from before the end of a thread to it', async () => {
+    const store = setup(() => {
+      edit(1, text('One, edited'))
+      add(text('Four'))
+    })
+    const { read } = await store.readAside({ kind: 'tail', sessionId: 's', maxRows: 1 })
+    expect(texts(read)).toEqual(['3:Three', '4:Four'])
+  })
+
+  it('never brings back messages removed by an edit of an earlier one, though their numbers are used again', async () => {
+    const store = setup(() => {
+      store.rewinds++
+      db.prepare('DELETE FROM agent_events WHERE session_id = ? AND seq >= ?').run('s', 2)
+      add(text('Instead'))
+    })
+    const { read } = await store.readAside(whole)
+    expect(texts(read)).toEqual(['1:One', '2:Instead'])
+  })
+
+  it('leaves long output out of what it adds, as of the rest', async () => {
+    const store = setup(() =>
+      add({
+        kind: 'tool-result',
+        toolUseId: 'c',
+        summary: '',
+        isError: false,
+        content: [{ type: 'text', text: 'x '.repeat(5_000) }],
+      } as AgentEvent),
+    )
+    const { read } = await store.readAside({ ...whole, later: true })
+    expect(JSON.stringify(read.events.at(-1)).length).toBeLessThan(1_500)
+  })
+
+  it('is read again when there is too much of it', async () => {
+    const store = setup(() => {
+      for (let index = 0; index < 250; index++) add(text(`More ${index}`))
+    })
+    expect((await store.readAside(whole)).read.events).toHaveLength(253)
+  })
+
+  it('fails as any read does when its thread is deleted', async () => {
+    const store = setup(() => db.exec("DELETE FROM agent_events; DELETE FROM agent_sessions WHERE id = 's'"))
+    await expect(store.readAside(whole)).rejects.toThrow()
+  })
+
+  it('reads on the host when the worker fails', async () => {
+    const store = new SessionStore({ onEvent: () => {} }, db)
+    store.reader = { read: () => Promise.reject(new Error('crashed')) }
+    expect(texts((await store.readAside(whole)).read)).toEqual(['1:One', '2:Two', '3:Three'])
+  })
+})

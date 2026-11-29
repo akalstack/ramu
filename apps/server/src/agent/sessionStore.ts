@@ -15,6 +15,17 @@ import type {
   QueuedMessage,
   ChatSearchHit,
 } from '@ramu/shared/types'
+import type { TranscriptReader } from './transcriptReader'
+import {
+  changesOf,
+  readTranscript,
+  tailOf,
+  withNewer,
+  type TranscriptJob,
+  type TranscriptRead,
+  type TranscriptRow,
+} from './transcriptQueries'
+import { withoutToolPictures } from '@ramu/shared/chat/toolPictures'
 import { toInfo, TITLE_SQL, type SessionRow } from './sessionRow'
 import { excerpt } from './text'
 import { RECORDED_ACCOUNT_PROVIDERS } from './settings'
@@ -29,8 +40,8 @@ export interface SessionStoreHost {
   onEvent(sessionId: string, event: AgentEvent, seq?: number, revision?: number): void
 }
 
-/** The most serialized transcript rows `changes` replays before it sends a snapshot instead. */
-export const MAX_CHANGE_BYTES = 4_000_000
+/** More rows written during one read than this, and it is simpler to read it again. */
+const MAX_NEWER = 200
 
 export const REQUEST_KINDS: readonly AgentEvent['kind'][] = [
   'question',
@@ -43,6 +54,12 @@ export const REQUEST_KINDS: readonly AgentEvent['kind'][] = [
 
 /** Reads and writes a session's rows and event log. Holds no session state beyond the event revision counter. */
 export class SessionStore {
+  /** Reads long transcripts on a worker thread; without one they are read here. */
+  reader: Pick<TranscriptReader, 'read'> | null = null
+
+  /** How often rows have been removed, which their revisions alone do not show. */
+  rewinds = 0
+
   constructor(
     private readonly host: SessionStoreHost,
     private readonly db: Db,
@@ -234,116 +251,54 @@ export class SessionStore {
     id: string,
     cursor: number,
     knownLastSeq: number,
-    limit = 2000,
-    maxBytes = MAX_CHANGE_BYTES,
-    paged = false,
+    limit?: number,
+    maxBytes?: number,
+    paged?: boolean,
     snapshotAfter?: number,
-  ): {
-    reset: boolean
-    cursor: number
-    lastSeq: number
-    revision: number
-    events: { seq: number; event: AgentEvent }[]
-    more?: boolean
-    after?: number
-  } {
+  ) {
     this.get(id)
-    const head = this.db
-      .prepare(
-        'SELECT COALESCE(MAX(rev), 0) AS rev, COALESCE(MAX(seq), 0) AS seq FROM agent_events WHERE session_id = ?',
-      )
-      .get(id) as { rev: number; seq: number }
-    const parse = (rows: { seq: number; event: string }[]) =>
-      rows.map((row) => ({ seq: row.seq, event: JSON.parse(row.event) as AgentEvent }))
-    const base = { cursor: head.rev, lastSeq: head.seq, revision: this.eventRevision }
-    const usable = cursor > 0 && cursor <= head.rev && knownLastSeq <= head.seq
-    const changed = usable
-      ? (this.db
-          .prepare('SELECT seq, event, rev FROM agent_events WHERE session_id = ? AND rev > ? ORDER BY rev LIMIT ?')
-          .all(id, cursor, limit + 1) as { seq: number; event: string; rev: number }[])
-      : []
-    // A replay is bounded by rows and by serialized size; past either, the client gets the authoritative snapshot.
-    const tooLarge = changed.length > limit || changed.reduce((total, row) => total + row.event.length, 0) > maxBytes
-    if (usable && tooLarge && paged) {
-      // As many rows as fit the bounds, and always one, so a single oversized row cannot stall the catch-up.
-      let bytes = 0
-      let count = 0
-      for (const row of changed.slice(0, limit)) {
-        bytes += row.event.length
-        if (count && bytes > maxBytes) break
-        count++
-      }
-      const page = changed.slice(0, count)
-      return { reset: false, ...base, cursor: page.at(-1)!.rev, events: parse(page), more: true }
-    }
-    if (paged && snapshotAfter !== undefined && (snapshotAfter > 0 || !usable)) {
-      const rows = this.db
-        .prepare('SELECT seq, event FROM agent_events WHERE session_id = ? AND seq > ? ORDER BY seq LIMIT ?')
-        .all(id, snapshotAfter, limit + 1) as { seq: number; event: string }[]
-      let bytes = 0
-      let count = 0
-      for (const row of rows.slice(0, limit)) {
-        bytes += row.event.length
-        if (count && bytes > maxBytes) break
-        count++
-      }
-      const page = rows.slice(0, count)
-      const more = count < rows.length
-      return {
-        reset: snapshotAfter === 0,
-        ...base,
-        events: parse(page),
-        ...(more ? { more: true, after: page.at(-1)!.seq } : {}),
-      }
-    }
-    if (!usable || tooLarge) {
-      const all = this.db.prepare('SELECT seq, event FROM agent_events WHERE session_id = ? ORDER BY seq').all(id) as {
-        seq: number
-        event: string
-      }[]
-      return { reset: true, ...base, events: parse(all) }
-    }
-    return { reset: false, ...base, events: parse(changed) }
+    const job = { kind: 'changes', sessionId: id, cursor, knownLastSeq, limit, maxBytes, paged, snapshotAfter } as const
+    return changesOf(readTranscript(this.db, job), this.eventRevision)
+  }
+
+  /**
+   * The same read on the worker when there is one, so a long transcript does not hold up everything else. Rows may be
+   * written meanwhile, and clients are told of them at once, so they are taken into the answer before it is given. An
+   * edit of an earlier message removes rows and reuses their numbers, so an answer from before one is read again here.
+   */
+  async readAside(job: TranscriptJob): Promise<{ read: TranscriptRead; revision: number }> {
+    const { sessionId: id } = job
+    this.get(id)
+    // Counted before the read: an event it missed then still has a higher number, and the client applies it again.
+    const revision = this.eventRevision
+    const rewinds = this.rewinds
+    const read = await this.reader?.read(job).catch(() => null)
+    this.get(id)
+    const newer = read && rewinds === this.rewinds ? this.rowsAfter(id, read.head.rev, job.later) : null
+    if (!read || !newer) return { read: readTranscript(this.db, job), revision: this.eventRevision }
+    const after = job.kind === 'changes' ? job.snapshotAfter : undefined
+    return { read: withNewer(read, newer, after), revision }
+  }
+
+  /** What changed after `rev`, or null when that is enough to read it all again. */
+  private rowsAfter(id: string, rev: number, later = false): TranscriptRow[] | null {
+    const rows = this.db
+      .prepare('SELECT seq, event FROM agent_events WHERE session_id = ? AND rev > ? ORDER BY rev LIMIT ?')
+      .all(id, rev, MAX_NEWER + 1) as { seq: number; event: string }[]
+    if (rows.length > MAX_NEWER) return null
+    return rows.map(({ seq, event }) => {
+      const parsed = JSON.parse(event) as AgentEvent
+      return { seq, event: later ? withoutToolPictures(id, seq, parsed) : parsed }
+    })
   }
 
   /**
    * The end of a transcript, bounded in rows and bytes and starting at a turn when one fits, so a long thread can show
    * before the rest of it arrives. `complete` says nothing older exists.
    */
-  tail(
-    id: string,
-    maxRows = 300,
-    maxBytes = 512 * 1024,
-  ): { complete: boolean; events: { seq: number; event: AgentEvent }[] } {
+  tail(id: string, maxRows?: number, maxBytes?: number) {
     this.get(id)
-    const sizes = this.db
-      .prepare(
-        'SELECT seq, length(CAST(event AS BLOB)) AS size FROM agent_events WHERE session_id = ? ORDER BY seq DESC LIMIT ?',
-      )
-      .all(id, maxRows) as { seq: number; size: number }[]
-    let from = sizes[0]?.seq ?? 0
-    let bytes = 0
-    for (const row of sizes) {
-      if ((bytes += row.size) > maxBytes && row !== sizes[0]) break
-      from = row.seq
-    }
-    const first = this.db.prepare('SELECT MIN(seq) AS seq FROM agent_events WHERE session_id = ?').get(id) as {
-      seq: number | null
-    }
-    const complete = first.seq === null || from <= first.seq
-    const turn = complete
-      ? undefined
-      : (
-          this.db
-            .prepare(
-              "SELECT seq FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'user' AND seq >= ? ORDER BY seq LIMIT 1",
-            )
-            .get(id, from) as { seq: number } | undefined
-        )?.seq
-    const rows = this.db
-      .prepare('SELECT seq, event FROM agent_events WHERE session_id = ? AND seq >= ? ORDER BY seq')
-      .all(id, turn ?? from) as { seq: number; event: string }[]
-    return { complete, events: rows.map((row) => ({ seq: row.seq, event: JSON.parse(row.event) as AgentEvent })) }
+    return tailOf(readTranscript(this.db, { kind: 'tail', sessionId: id, maxRows, maxBytes }))
   }
 
   events(id: string): AgentEvent[] {

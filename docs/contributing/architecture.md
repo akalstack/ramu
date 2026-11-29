@@ -116,6 +116,8 @@ User-facing behavior is in the [browser guide](../guide/browser-and-computer.md#
 
 `index.ts` is the service entry point, `cli.ts` the CLI, `db.ts` the database, and `build.ts` the build fingerprint that detects a stale running service.
 
+Everything the service does shares one thread, and SQLite calls block it, so work done often reads only the events it needs through the event-kind index (`sessionStore.ts`). Transcript reads for clients can be long, so `SessionStore.readAside` runs them on a worker thread with its own read-only connection (`agent/transcriptReader.ts`, `agent/transcriptWorker.ts`). Both sides run the same code, `agent/transcriptQueries.ts`. Rows written during a read have already been announced to clients, so they are taken into the answer before it is given, and an answer from before a rewind is read again on the service's thread. Anything that removes a session's rows while keeping the session must count it in `rewinds`. If the worker cannot answer, the service reads for itself.
+
 Host preferences and model sets live in `userData/settings.json` through `settings/settingsStore.ts`. SQLite keeps operational state. `workspace/projectConfig.ts` reads bounded repository configuration without executing commands or widening permissions. See [Configuration files](../guide/configuration.md). The schema is one script in `db.ts`, stamped with a version. A new profile runs it, an existing one upgrades in place through `MIGRATIONS`, and a profile from a newer build is refused untouched ([Compatibility](code-style.md#compatibility)).
 
 ### Shared MCP

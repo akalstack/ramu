@@ -1,8 +1,9 @@
-import { toolPictureOf, toolTextOf, withoutToolPictures, type ToolPicture } from '@ramu/shared/chat/toolPictures'
+import { changesOf, tailOf } from '../../agent/transcriptQueries'
+import { toolPictureOf, toolTextOf, type ToolPicture } from '@ramu/shared/chat/toolPictures'
 import { readFileSync, statSync } from 'node:fs'
 import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
 import { z } from 'zod'
-import type { AgentEvent, AgentSettings, FileContext, PermissionScope, SecretAnswer } from '@ramu/shared/types'
+import type { AgentSettings, FileContext, PermissionScope, SecretAnswer } from '@ramu/shared/types'
 import type { ModelViewerLabels } from '@ramu/shared/interactive'
 import { INLINE_UI_LIMITS, type InlineUiActionEvent } from '@ramu/shared/chat/inlineUi'
 import { MAX_VIDEO_BYTES, attachmentLimit } from '../../attachments'
@@ -37,9 +38,6 @@ function assertOpen(workspace: { getTask(id: string): { status: string } }, task
   if (workspace.getTask(taskId).status === 'archived')
     throw new Error('This thread is archived. Unarchive it to continue.')
 }
-
-const picturesLater = (sessionId: string, events: { seq: number; event: AgentEvent }[]) =>
-  events.map(({ seq, event }) => ({ seq, event: withoutToolPictures(sessionId, seq, event) }))
 
 const toolReference = z.object({
   sessionId: id,
@@ -92,7 +90,7 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
         z.number().int().min(0).optional(),
         z.literal('later').optional(),
       ]),
-      run: (
+      run: async (
         sessionId: string,
         cursor: number,
         knownLastSeq: number,
@@ -100,17 +98,16 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
         snapshotAfter?: number,
         pictures?: 'later',
       ) => {
-        const changes = agents.changes(
+        const { read, revision } = await agents.readAside({
+          kind: 'changes',
           sessionId,
           cursor,
           knownLastSeq,
-          undefined,
-          undefined,
-          paged === true,
+          paged: paged === true,
           snapshotAfter,
-        )
-        if (!pictures) return changes
-        return { ...changes, events: picturesLater(sessionId, changes.events) }
+          later: !!pictures,
+        })
+        return changesOf(read, revision)
       },
     },
     'agent.picture': {
@@ -123,12 +120,14 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
     },
     'agent.tail': {
       args: z.tuple([id, z.literal('later').optional()]),
-      run: (sessionId: string, pictures?: 'later') => {
-        const tail = agents.tail(sessionId)
-        return pictures ? { ...tail, events: picturesLater(sessionId, tail.events) } : tail
-      },
+      run: async (sessionId: string, pictures?: 'later') =>
+        tailOf((await agents.readAside({ kind: 'tail', sessionId, later: !!pictures })).read),
     },
-    'agent.events': { args: z.tuple([id]), run: (sessionId: string) => agents.events(sessionId) },
+    'agent.events': {
+      args: z.tuple([id]),
+      run: async (sessionId: string) =>
+        (await agents.readAside({ kind: 'events', sessionId })).read.events.map((row) => row.event),
+    },
     'agent.searchMessages': {
       args: z.tuple([z.string().max(200)]),
       run: (query: string) => agents.searchMessages(query),

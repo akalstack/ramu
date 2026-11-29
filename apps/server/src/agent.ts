@@ -882,6 +882,15 @@ export class AgentService {
     return this.parts.store.changes(...args)
   }
 
+  readAside(...args: Parameters<SessionStore['readAside']>) {
+    return this.parts.store.readAside(...args)
+  }
+
+  /** Reads long transcripts on a worker thread from here on. */
+  useTranscriptReader(reader: SessionStore['reader']) {
+    this.parts.store.reader = reader
+  }
+
   eventsOfKinds(...args: Parameters<SessionStore['eventsOfKinds']>) {
     return this.parts.store.eventsOfKinds(...args)
   }
@@ -1321,6 +1330,7 @@ export class AgentService {
     await this.stopAndWait(id)
     this.db.exec('BEGIN')
     try {
+      this.parts.store.rewinds++
       this.db.prepare('DELETE FROM agent_events WHERE session_id = ? AND seq >= ?').run(id, userSeq)
       this.parts.goals.forgetGoal(id)
       this.db.prepare('UPDATE agent_sessions SET provider_session_id = NULL WHERE id = ?').run(id)

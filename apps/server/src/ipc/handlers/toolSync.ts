@@ -158,13 +158,16 @@ export const registerToolSyncHandlers: RegisterHandlers = (ctx) => {
      */
     'toolSync.usedBy': {
       args: z.tuple([z.string().min(1).max(200)]),
-      run: (taskId: string) => {
+      run: async (taskId: string) => {
         const mcp = ctx.getSharedMcp?.()
         const sessions = ctx.agents.all().filter((session) => session.taskId === taskId)
         const called = new Set(sessions.flatMap((session) => mcp?.connectionsUsedBy(session.id) ?? []))
         const installed = ctx.plugins?.list() ?? []
+        const reads = await Promise.all(
+          sessions.map((session) => ctx.agents.readAside({ kind: 'events', sessionId: session.id })),
+        )
         const used = toolsUsedIn(
-          sessions.flatMap((session) => ctx.agents.events(session.id)),
+          reads.flatMap(({ read }) => read.events.map((row) => row.event)),
           installed,
           ctx.learning?.skills() ?? [],
         )
