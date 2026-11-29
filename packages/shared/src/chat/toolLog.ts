@@ -1,0 +1,107 @@
+// What a tool call was given and what it returned, as text to read: a short preview in the thread, and the whole of it
+// when opened. The same words on every device.
+import type { AgentContent } from '../types'
+
+/** One piece of an output. `more` names the whole of one whose start alone is here (see `toolPictures`). */
+export interface ToolLogPart {
+  text: string
+  more?: string
+  /** How many lines the whole has, when only its start is here. */
+  lines?: number
+}
+
+export interface ToolOutput {
+  parts: ToolLogPart[]
+  /** Only a shortened copy was saved, so there is no more to read. */
+  shortened?: true
+}
+
+/** A result's summary is cut to this many characters and an ellipsis, or around one for a failure. */
+const SUMMARY_LIMIT = 400
+
+/** What a call returned: the text it saved, or its short summary when that is all there is. */
+export function toolOutput(content: AgentContent[] | undefined, summary: string | undefined): ToolOutput {
+  const parts = (content ?? []).flatMap((item): ToolLogPart[] =>
+    item.type === 'text' && item.text
+      ? [
+          {
+            text: item.text,
+            ...(item.more ? { more: item.more } : {}),
+            ...(item.lines ? { lines: item.lines } : {}),
+          },
+        ]
+      : item.type === 'terminal' && item.output
+        ? [{ text: item.output }]
+        : item.type === 'resource' && item.text
+          ? [{ text: item.text }]
+          : [],
+  )
+  if (parts.length) return { parts }
+  if (!summary) return { parts: [] }
+  const shortened = summary.length >= SUMMARY_LIMIT - 1 && (summary.endsWith('…') || summary.includes('\n…\n'))
+  return { parts: [{ text: summary }], ...(shortened ? { shortened } : {}) }
+}
+
+/** The text of an output so far, its pieces one under another. */
+export const toolOutputText = (parts: readonly Pick<ToolLogPart, 'text'>[]): string =>
+  parts.map((part) => part.text).join('\n')
+
+/** How many lines the whole output has, or null when a piece left on the host does not say. */
+export function toolOutputLines(parts: readonly ToolLogPart[]): number | null {
+  let total = 0
+  for (const part of parts) {
+    if (part.more && !part.lines) return null
+    total += part.lines ?? lineCount(part.text)
+  }
+  return total
+}
+
+/**
+ * What a call was given. A shell command reads as the command itself, with its real line breaks rather than `\n` inside
+ * JSON, and its other options under it. Anything else is shown as it was sent.
+ */
+export function toolInputText(input: string | undefined, shell: boolean): string | undefined {
+  if (!input || !shell) return input
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(input)
+  } catch {
+    return input
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return input
+  // The description is the row's title.
+  const { command, description: _title, ...options } = parsed as Record<string, unknown>
+  if (typeof command !== 'string' || !command) return input
+  const rest = Object.entries(options).map(
+    ([name, value]) => `${name}: ${typeof value === 'string' ? value : JSON.stringify(value)}`,
+  )
+  return rest.length ? `${command}\n\n${rest.join('\n')}` : command
+}
+
+const splitLines = (text: string) => text.replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n')
+
+export const lineCount = (text: string): number => (text ? splitLines(text).length : 0)
+
+/** The longest piece of a line one row draws; a longer line goes on in rows under it, so none can stall the list. */
+export const LOG_ROW_CHARACTERS = 1_000
+
+/** A text as rows for a list that draws only what is on screen. Only a line's first row has its number. */
+export function logRows(text: string): { line?: number; text: string }[] {
+  if (!text) return []
+  return splitLines(text).flatMap((line, index) => {
+    const rows: { line?: number; text: string }[] = []
+    let start = 0
+    do {
+      let end = Math.min(line.length, start + LOG_ROW_CHARACTERS)
+      // Never between the two halves of one character, such as an emoji.
+      if (end < line.length && /[\uD800-\uDBFF]/.test(line[end - 1]!)) end--
+      rows.push({ ...(start === 0 ? { line: index + 1 } : {}), text: line.slice(start, end) })
+      start = end
+    } while (start < line.length)
+    return rows
+  })
+}
+
+/** Whether a text needs more than `lines` lines of a narrow phone at a large text size, so its preview is cut. */
+export const needsMoreThan = (text: string, lines: number): boolean =>
+  lineCount(text) > lines || text.length > lines * 24

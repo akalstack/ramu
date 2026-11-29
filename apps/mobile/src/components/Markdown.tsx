@@ -28,6 +28,8 @@ export interface ReferenceActions {
   /** Shows what a skill a message names does, with a way to open its SKILL.md; absent where there is no host. */
   openSkill?(name: string): void
   openUrl(url: string): void
+  /** The whole of a tool output whose start alone is in the thread, by its reference. */
+  toolText?(reference: string): Promise<string | null>
   /** A workspace image path to something drawable (a data URL fetched from the computer). */ image?(
     href: string,
   ): Promise<string | null>

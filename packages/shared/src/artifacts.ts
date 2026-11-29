@@ -135,6 +135,12 @@ export function artifactKind(value: unknown): ArtifactKind {
   return (ARTIFACT_KINDS as readonly unknown[]).includes(value) ? (value as ArtifactKind) : 'app'
 }
 
+/** Kinds whose source reads as something a person wrote. The others keep a data file that only Ramu draws. */
+export const hasReadableSource = (kind: ArtifactKind): boolean => kind === 'app' || kind === 'doc' || kind === 'diagram'
+
+/** Kinds with controls whose values are kept on the device, so there is something to reset. */
+export const keepsValues = (kind: ArtifactKind): boolean => kind === 'app'
+
 /** How a Diagram is written. */
 export type DiagramFormat = 'mermaid' | 'svg'
 

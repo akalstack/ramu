@@ -5,7 +5,7 @@ const item = (version: number, text: string) => ({
   id: 'c',
   version,
   title: 'Deploy health',
-  detail: 'Current scenario',
+  detail: 'Current values',
   text,
 })
 

@@ -2,6 +2,7 @@ import { runsBy } from '../src/runtime/groupRuns.ts'
 import * as hostConnection from '../src/runtime/hostConnection.ts'
 import * as toolActivity from '../../../packages/shared/src/chat/toolActivity.ts'
 import * as toolPictures from '../../../packages/shared/src/chat/toolPictures.ts'
+import * as toolLog from '../../../packages/shared/src/chat/toolLog.ts'
 import * as rowSharing from '../src/runtime/shareRows.ts'
 import * as threadCopyStorage from '../src/storage/threadCopies.ts'
 import * as recentThreads from '../src/runtime/recentThreads.ts'
@@ -139,6 +140,7 @@ function load(file, os, given = {}, globals = {}) {
     '@ramu/shared/chat/helperPresentation': helperPresentation,
     '@ramu/shared/terminalExit': terminalExit,
     '@ramu/shared/chat/toolPictures': toolPictures,
+    '@ramu/shared/chat/toolLog': toolLog,
     '../runtime/shareRows': rowSharing,
     '../runtime/useMinute': { useMinute: () => 0 },
     '../../../runtime/sentRow': sentRow,
@@ -4797,6 +4799,7 @@ function chatView() {
         return states[at]
       },
       useEffect() {},
+      useMemo: (make) => make(),
       useContext: () => () => {},
     },
     '../runtime/store': { useStore: () => store },
@@ -7894,14 +7897,21 @@ for (const os of ['ios', 'android']) {
   })
 }
 
-function interactiveCardHarness(os, cached = true) {
+function interactiveCardHarness(os, cached = true, kind) {
   const hooks = hookHarness()
   let appearance = theme.useTheme()
   let visible = true,
     appListener,
     evict,
     savedState = null
-  const reference = { id: 'content', version: 1, sessionId: 'session', title: 'Calculator', summary: 'Compare costs' }
+  const reference = {
+    id: 'content',
+    version: 1,
+    sessionId: 'session',
+    title: 'Calculator',
+    summary: 'Compare costs',
+    ...(kind ? { kind } : {}),
+  }
   const document = {
     reference,
     html: '<main>bundled preview</main>',
@@ -7976,7 +7986,17 @@ function interactiveCardHarness(os, cached = true) {
       kindExports: () => [],
       hostExportFormats: () => [],
     },
-    '@ramu/shared/artifacts': { artifactKind: (kind) => kind ?? 'app' },
+    '@ramu/shared/artifacts': {
+      artifactKind: (kind) => kind ?? 'app',
+      hasReadableSource: (kind) => ['app', 'doc', 'diagram'].includes(kind),
+      keepsValues: (kind) => kind === 'app',
+    },
+    './ArtifactKindMark': {
+      ArtifactKindMark: 'ArtifactKindMark',
+      kindLabel: (kind) => kind[0].toUpperCase() + kind.slice(1),
+      hostShareLabel: () => '',
+      SHARE_LABELS: {},
+    },
     './interactiveShare': { shareFile: async () => {} },
   })
   return {
@@ -8004,6 +8024,8 @@ function interactiveCardHarness(os, cached = true) {
     dispose: () => hooks.dispose(),
   }
 }
+const has = (tree, name) => nodes(tree).some((node) => node.type?.name === name)
+
 for (const os of ['ios', 'android']) {
   test(`${os} interactive cards run on screen, retain declared state and stop offscreen or in background`, async () => {
     const card = interactiveCardHarness(os)
@@ -8057,7 +8079,7 @@ for (const os of ['ios', 'android']) {
     tree = card.render()
     assert.equal(nodes(tree).filter((node) => node.type === 'InteractiveFrame').length, 1)
     const expanded = nodes(tree).find(
-      (node) => node.type === 'Sheet' && node.props.presentation === 'screen' && node.props.title !== 'Content actions',
+      (node) => node.type === 'Sheet' && node.props.presentation === 'screen' && !has(node, 'ContentAction'),
     )
     assert.equal(expanded.props.open, true)
     assert.deepEqual(JSON.parse(find(tree, 'InteractiveFrame').props.html).state, state)
@@ -8075,8 +8097,7 @@ for (const os of ['ios', 'android']) {
     assert.equal(nodes(tree).filter((node) => node.type === 'InteractiveFrame').length, 1)
     assert.equal(
       nodes(tree).find(
-        (node) =>
-          node.type === 'Sheet' && node.props.presentation === 'screen' && node.props.title !== 'Content actions',
+        (node) => node.type === 'Sheet' && node.props.presentation === 'screen' && !has(node, 'ContentAction'),
       ).props.open,
       false,
     )
@@ -8091,7 +8112,7 @@ for (const os of ['ios', 'android']) {
       nodes(tree)
         .find((node) => (node.type === 'Button' || node.type?.name === 'ContentAction') && node.props.title === title)
         .props.onPress()
-    press('Code')
+    press('View code')
     tree = card.render()
     let frame = find(tree, 'InteractiveFrame')
     assert.ok(frame, 'wait for a snapshot before unmounting the interactive document')
@@ -8132,7 +8153,7 @@ for (const os of ['ios', 'android']) {
     assert.deepEqual(card.shares[0][1], state)
     press('Ask about this')
     assert.deepEqual(JSON.parse(card.asks[0]), state)
-    press('Preview')
+    press('View preview')
     frame = find(card.render(), 'InteractiveFrame')
     assert.deepEqual(JSON.parse(frame.props.html).state, state)
     assert.equal(
@@ -8890,24 +8911,59 @@ test('native sharing waits for the asynchronous file write before opening the sy
 })
 
 for (const os of ['ios', 'android']) {
-  test(`${os} content actions use grouped full-screen rows with one primary save action`, async () => {
-    const card = interactiveCardHarness(os)
+  test(`${os} content actions are grouped rows that fit the content, under its own title`, async () => {
+    const menu = async (kind) => {
+      const card = interactiveCardHarness(os, true, kind)
+      card.render()
+      await settle()
+      const tree = card.render()
+      const sheet = nodes(tree).find((node) => node.type === 'Sheet' && has(node, 'ContentAction'))
+      assert.equal(sheet.props.presentation, 'screen')
+      assert.equal(sheet.props.title, 'Calculator')
+      const actions = nodes(sheet).filter((node) => node.type?.name === 'ContentAction')
+      for (const action of actions) {
+        const row = action.type(action.props)
+        assert.equal(row.props.accessibilityRole, 'button')
+        assert.equal(row.props.accessibilityLabel, action.props.title)
+      }
+      assert.equal(nodes(sheet).filter((node) => node.type === 'Button').length, 0)
+      card.dispose()
+      return actions.map((action) => action.props.title)
+    }
+    const app = await menu()
+    for (const title of ['Ask about this', 'View code', 'Reset', 'Share HTML']) assert.ok(app.includes(title), title)
+    const design = await menu('design')
+    assert.ok(design.includes('Ask about this'))
+    assert.ok(!design.includes('View code') && !design.includes('Reset'))
+    const doc = await menu('doc')
+    assert.ok(doc.includes('View code') && !doc.includes('Reset'))
+  })
+
+  test(`${os} a content card keeps its title on one line, over its kind and version, and the title opens it`, async () => {
+    const card = interactiveCardHarness(os, true, 'design')
     card.render()
     await settle()
-    const sheet = nodes(card.render()).find((node) => node.type === 'Sheet' && node.props.title === 'Content actions')
-    assert.equal(sheet.props.presentation, 'screen')
-    const actions = nodes(sheet).filter((node) => node.type?.name === 'ContentAction')
-    assert.ok(actions.length >= 5)
-    for (const action of actions) {
-      const row = action.type(action.props)
-      assert.equal(row.props.accessibilityRole, 'button')
-      assert.equal(row.props.accessibilityLabel, action.props.title)
-    }
-    const primary = nodes(sheet).filter(
-      (node) => node.type === 'Button' && (!node.props.kind || node.props.kind === 'primary'),
+    let tree = card.render()
+    const header = nodes(tree).find((node) => node.type === 'Pressable' && node.props.accessibilityHint === 'Expand')
+    const [title, detail] = nodes(header).filter((node) => node.type === 'T')
+    assert.equal(title.props.numberOfLines, 1)
+    assert.equal(title.props.children, 'Calculator')
+    assert.equal(detail.props.children, 'Design · v1')
+    assert.ok(!nodes(tree).some((node) => node.type === 'Button' && node.props.title === 'Code'))
+    header.props.onPress()
+    const frame = find(tree, 'InteractiveFrame')
+    tree = card.render()
+    frame.props.onMessage({
+      ramuInteractive: 1,
+      instance: frame.props.instance,
+      type: 'state',
+      requestId: find(tree, 'InteractiveFrame').props.snapshot,
+      value: { controls: [], custom: null },
+    })
+    const expanded = nodes(card.render()).find(
+      (node) => node.type === 'Sheet' && node.props.presentation === 'screen' && !has(node, 'ContentAction'),
     )
-    assert.equal(primary.length, 1)
-    assert.equal(primary[0].props.title, 'Save scenario')
+    assert.equal(expanded.props.open, true)
     card.dispose()
   })
 }

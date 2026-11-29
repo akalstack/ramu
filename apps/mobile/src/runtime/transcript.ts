@@ -1,3 +1,4 @@
+import { toolInputText, toolOutput } from '@ramu/shared/chat/toolLog'
 import { mcpToolWords } from '@ramu/shared/chat/mcpToolWords'
 import { commandLine } from '@ramu/shared/chat/commandLine'
 import type { AgentContent, AgentEvent } from '@ramu/shared/types'
@@ -384,7 +385,8 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
               ? 'completed'
               : 'in_progress',
         detail: result?.summary,
-        input: e.input,
+        input: toolInputText(e.input, kind === 'execute'),
+        output: toolOutput(result?.content ?? e.content, result?.summary),
         ...toolImages(result?.content ?? e.content, file),
       })
     } else if (e.kind === 'question')

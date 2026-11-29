@@ -1,6 +1,7 @@
 // What tools returned, screenshots and long output, is most of a long thread's size, and little of it is ever looked
 // at. A client that asks for it gets a reference in its place and reads the whole when its row is opened.
 import type { AgentContent, AgentEvent } from '../types'
+import { lineCount } from '@ramu/shared/chat/toolLog'
 
 /** Smaller pictures stay in their event: a reference and a call would cost about as much. */
 const MIN_CHARS = 8_192
@@ -55,7 +56,13 @@ export function withoutToolPictures(sessionId: string, seq: number, event: Agent
     content: content.map((item, index) => {
       if (!large(item)) return item
       const reference = toolPictureUri({ sessionId, seq, index, toolUseId })
-      if (item.type === 'text') return { ...item, text: item.text.slice(0, TEXT_START), more: reference }
+      if (item.type === 'text')
+        return {
+          ...item,
+          text: item.text.slice(0, TEXT_START),
+          more: reference,
+          lines: lineCount(item.text),
+        }
       if (item.type !== 'image') return item
       const { data: _data, ...rest } = item
       return { ...rest, uri: reference }

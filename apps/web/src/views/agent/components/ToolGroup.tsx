@@ -1,3 +1,4 @@
+import { toolInputText } from '@ramu/shared/chat/toolLog'
 import { toolActivity } from '@ramu/shared/chat/toolActivity'
 import { ActivityText } from '../../../chat/ActivityText'
 import { CommandNote } from '../../../chat/CommandNote'
@@ -331,7 +332,7 @@ export function ToolGroup({
                                 {translate('Input')}
                               </span>
                               <pre className="m-0 whitespace-pre-wrap break-words max-h-48 overflow-auto font-mono text-caption text-soft">
-                                {t.input ?? (bash ? `$ ${inputText}` : inputText)}
+                                {toolInputText(t.input, bash) ?? (bash ? `$ ${inputText}` : inputText)}
                               </pre>
                             </div>
                           )}

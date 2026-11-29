@@ -51,8 +51,15 @@ export interface TranscriptTool {
   verb: string
   subject: string
   status: ToolStatus
+  /** A short text of what the call returned; a failure's keeps its end. */
   detail?: string
+  /** What the call was given, as text to read. */
   input?: string
+  /**
+   * What the call returned; the parts of it left on the host are read when its log is opened. Absent from a row an
+   * older version of the app saved, which has only `detail`.
+   */
+  output?: import('@ramu/shared/chat/toolLog').ToolOutput
   /** Reads, edits and writes: the full path, file name and line counts behind the compact row. */
   file?: import('@ramu/shared/chat/fileTools').FileToolLine
   /** An edit's changes, shown when its row is opened. */

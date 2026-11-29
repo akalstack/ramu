@@ -57,7 +57,7 @@ Records are for apps and cards. AI and the other capabilities below are for apps
 
 ## In a thread
 
-Each document appears as a card. The card can **Reset**, switch width (Fit, Tablet, Phone), **Expand**, show older **Versions**, keep **Saved scenarios**, and **Export** HTML or source. **Ask about this** adds the document, with its current state, to your next message. **Choose values** attaches only the values you pick. **Artifact** on a kept artifact's card (or **Open** in its menu) opens it as a tab beside the thread, with the same toolbar as under **Artifacts**. Its back arrow closes the tab.
+Each document appears as a card with its title, and its kind and version under it. **Expand** opens it full screen (on the phone, so does tapping the title), where an app on the desktop can switch width (Fit, Tablet, Phone). The card's menu has **Ask about this**, which adds the document, with its current values, to your next message; **View code** for an app, doc or diagram; **Reset** for an app; older **Versions**; and its exports. **Artifact** on a kept artifact's card (or **Open** in its menu) opens it as a tab beside the thread, with the same toolbar as under **Artifacts**. Its back arrow closes the tab.
 
 Only the newest version's card is live. When the agent revises it, the older card collapses in place to one row (the title, "v2 · replaced by v4", what changed, and **Go to latest**). Expanding it shows that version read-only with **Restore**, which publishes it again as the newest. While the agent checks a revision, the live card says **Updating…**, and a revision that fails its checks leaves the current version alone and says why.
 

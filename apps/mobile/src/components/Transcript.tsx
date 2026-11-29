@@ -1,4 +1,5 @@
 import { inlineMedia } from '@ramu/shared/chat/agentContent'
+import { toolOutput } from '@ramu/shared/chat/toolLog'
 import { parseToolPicture } from '@ramu/shared/chat/toolPictures'
 import { MEDIA_SERVICE_NAMES } from '@ramu/shared/types/media'
 import { copyText, openLink } from '../runtime/feedback'
@@ -7,6 +8,7 @@ import { commandLine } from '@ramu/shared/chat/commandLine'
 import { ImagePreview } from './ImagePreview'
 import { GalleryItem } from './ImageGallery'
 import { QuoteSheet } from './QuoteSheet'
+import { ToolLogPreview, ToolLogSheet, type LogTab } from './ToolLog'
 import { MessageSelectionMenuContext, TextMarkContext, nativeMarkdown } from './NativeMarkdown'
 import { markSource } from '../runtime/textMark'
 import { ContinuedCard } from './ContinueOnHost'
@@ -164,6 +166,10 @@ export function ChatReferences({ chat, children }: { chat: Chat; children: React
         if (!taskId) return null
         const file = await store.invoke(computerId, 'files.resolveLink', taskId, href)
         return file ? (await store.invoke(computerId, 'files.media', taskId, file.repoId, file.path)).url : null
+      },
+      toolText: async (reference: string) => {
+        const part = parseToolPicture(reference)
+        return part ? latestStore().invoke(computerId, 'agent.toolText', part) : null
       },
       openFile: (href: string) => void latest.current.openLink(href),
       openUrl: (url: string) => void openLink(url),
@@ -1868,6 +1874,9 @@ function ToolFailureLines({ output, shell }: { output: string | undefined; shell
   )
 }
 
+/** Where no host can be asked, an output left on it cannot be read. */
+const noToolText = () => Promise.resolve(null)
+
 /** The height of a closed row of work in the transcript: a call, a thought or a group. */
 const WORK_ROW = 32
 
@@ -1902,7 +1911,10 @@ function ToolRow({
   const { c } = useTheme()
   const storeLanguage = useAppLanguage()
   const [open, setOpen] = useState(false)
-  const [full, setFull] = useState(false)
+  const [log, setLog] = useState<LogTab | null>(null)
+  // Once opened the sheet stays mounted, so it can leave the screen when it closes.
+  const logOpened = useRef(false)
+  if (log) logOpened.current = true
   const references = useContext(ReferenceContext)
   // Reads and edits name a file; tapping it opens that file like the desktop's tool rows do.
   const filePath =
@@ -1912,14 +1924,17 @@ function ToolRow({
       : undefined)
   const diffs = item.diffs ?? []
   const images = item.images ?? []
+  const output = useMemo(() => item.output ?? toolOutput(undefined, item.detail), [item.output, item.detail])
   const openable = Boolean(
-    item.detail || item.input || diffs.length || item.file || item.ramu?.facts.length || images.length,
+    item.detail ||
+    output.parts.length ||
+    item.input ||
+    diffs.length ||
+    item.file ||
+    item.ramu?.facts.length ||
+    images.length,
   )
   const I = toolIcons[item.tool]
-  // A log is cropped to a few lines inline; the whole thing opens in a sheet (a bottom sheet on iOS and Android alike).
-  const PREVIEW_LINES = 6
-  const lines = item.detail ? item.detail.split('\n').length : 0
-  const long = Boolean(item.detail) && (lines > PREVIEW_LINES || item.detail!.length > 400)
   const running = item.status === 'in_progress'
   const failed = item.status === 'failed'
   const words = toolWords(item, storeLanguage, running)
@@ -2028,53 +2043,14 @@ function ToolRow({
             </View>
           ))}
           {(!diffs.length && !facts.length) || failed ? (
-            <View
-              style={{
-                marginTop: 4,
-                padding: space.s + 2,
-                backgroundColor: c.code,
-                borderRadius: radius.s,
-              }}
-            >
-              {item.input ? (
-                <View style={{ gap: space.xs, marginBottom: item.detail ? space.s : 0 }}>
-                  <T size={font.caption} weight="600" tone="muted">
-                    {say('Input')}
-                  </T>
-                  <T size={font.caption} mono copyable={item.input}>
-                    {item.input}
-                  </T>
-                </View>
-              ) : null}
-              <T size={font.caption} weight="600" tone="muted">
-                {say('Output')}
-              </T>
-              <T
-                size={font.caption}
-                mono
-                tone={failed ? 'bad' : 'soft'}
-                numberOfLines={PREVIEW_LINES}
-                ellipsizeMode="tail"
-              >
-                {item.detail || (running ? say('Running…') : say('No output'))}
-              </T>
-              {long ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={say('Show full log')}
-                  onPress={() => {
-                    tap()
-                    setFull(true)
-                  }}
-                  hitSlop={8}
-                  style={{ alignSelf: 'flex-start', paddingTop: space.s }}
-                >
-                  <T size={font.caption} weight="600" tone="accent">
-                    {say('Show full log')}
-                  </T>
-                </Pressable>
-              ) : null}
-            </View>
+            <ToolLogPreview
+              input={item.input}
+              output={output}
+              summary={item.detail}
+              failed={failed}
+              running={running}
+              onOpen={setLog}
+            />
           ) : null}
           {images.length ? (
             <View style={{ gap: space.s, marginTop: space.s }}>
@@ -2085,20 +2061,17 @@ function ToolRow({
           ) : null}
         </>
       </Collapse>
-      {item.detail ? (
-        <Sheet open={full} onClose={() => setFull(false)} title={title.trim()}>
-          <Card style={{ marginHorizontal: space.l, padding: space.m }}>
-            <T
-              size={font.caption}
-              mono
-              copyable={item.detail}
-              tone={failed ? 'bad' : 'soft'}
-              style={{ lineHeight: 17 }}
-            >
-              {item.detail}
-            </T>
-          </Card>
-        </Sheet>
+      {logOpened.current ? (
+        <ToolLogSheet
+          tab={log}
+          onTab={setLog}
+          onClose={() => setLog(null)}
+          title={title}
+          input={item.input}
+          output={output}
+          failed={failed}
+          read={references.toolText ?? noToolText}
+        />
       ) : null}
     </View>
   )

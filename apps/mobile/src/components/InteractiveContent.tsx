@@ -1,6 +1,5 @@
-import { InteractiveFollowupPicker } from './InteractiveFollowupPicker'
 import { shareFile } from './interactiveShare'
-import { ArtifactKindMark, hostShareLabel, SHARE_LABELS } from './ArtifactKindMark'
+import { ArtifactKindMark, hostShareLabel, kindLabel, SHARE_LABELS } from './ArtifactKindMark'
 import {
   hostExportFormats,
   interactiveExport,
@@ -8,16 +7,16 @@ import {
   type ExportedFile,
   type HostExportFormat,
 } from '@ramu/shared/interactiveExport'
-import { artifactKind } from '@ramu/shared/artifacts'
+import { artifactKind, hasReadableSource, keepsValues } from '@ramu/shared/artifacts'
 import { interactiveVersions, canCopyInteractiveState } from '@ramu/shared/interactiveVersions'
 import { InteractiveVisibility } from './InteractiveVisibility'
 import { translate } from '@ramu/shared/i18n'
-import { space, useTheme } from '../theme'
+import { font, space, useTheme } from '../theme'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { AppState, Image, Platform, ScrollView, TextInput, View } from 'react-native'
+import { AppState, Image, Platform, Pressable, ScrollView, View } from 'react-native'
 import { Expand, MoreHorizontal } from 'lucide-react-native'
 import { useRouter } from 'expo-router'
-import type { InteractiveDocument, InteractiveReference, InteractiveState } from '@ramu/shared/interactive'
+import type { InteractiveDocument, InteractiveReference } from '@ramu/shared/interactive'
 import { interactiveFollowup, interactiveHtml, readInteractiveState } from '@ramu/shared/interactive'
 import { interactiveStorage } from '@ramu/shared/interactiveStorage'
 import type { InteractiveUpdate } from '@ramu/shared/interactiveRevisions'
@@ -28,7 +27,7 @@ import { useStore } from '../runtime/store'
 import type { Chat } from '../runtime/types'
 import { Button, Card, IconButton, Row, Sheet, T } from './ui'
 import InteractiveFrame from './InteractiveFrame'
-/** Secondary content actions share the settings row treatment; saving a scenario is the primary action. */
+/** An action in the content menu, drawn as a settings row. */
 function ContentAction({ title, disabled, onPress }: Parameters<typeof Button>[0]) {
   return (
     <Row
@@ -49,14 +48,15 @@ export function InteractiveDocumentCard({
   reference,
   chat,
   onAsk,
-  copyFrom,
+  older = false,
   onVersions,
   previous,
   update,
 }: {
   reference: InteractiveReference
   onVersions?(): void
-  copyFrom?: InteractiveReference
+  /** Opened from the list of versions beside its newest card. */
+  older?: boolean
   chat: Chat
   onAsk(text: string): void
   previous?: InteractiveReference
@@ -115,11 +115,6 @@ export function InteractiveDocumentCard({
       setGeneration((n) => n + 1)
     } else setCarried({ moved: false, from: previous.version })
   }, [previous, reference, cache, chat.computerId])
-  const [selectionId, setSelectionId] = useState(0)
-  const [selection, setSelection] = useState<InteractiveState | null>(null)
-  const [scenarioName, setScenarioName] = useState('')
-  const [, setScenarioRevision] = useState(0)
-  const scenarios = cache.scenarios(reference.id, reference.version)
   const [sharing, setSharing] = useState(false)
   const [error, setError] = useState('')
   const [failed, setFailed] = useState(false)
@@ -236,7 +231,7 @@ export function InteractiveDocumentCard({
     const id = `${instance}:${++sequence.current}`
     const timer = setTimeout(() => {
       pending.current = null
-      setError(t('Could not capture the current scenario. Reload and try again.'))
+      setError(t('Could not read the current values. Try again.'))
     }, 1500)
     pending.current = { id, run, timer }
     setSnapshot(id)
@@ -322,38 +317,40 @@ export function InteractiveDocumentCard({
     ) : (
       frame
     )
+  const kind = artifactKind(reference.kind)
+  const expand = () =>
+    capture(() => {
+      setExpanded(true)
+      setGeneration((n) => n + 1)
+    })
   return (
     <View style={{ marginVertical: 12, gap: 8 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <ArtifactKindMark kind={reference.kind ?? 'app'} color={c.muted} />
-        <T weight="600" style={{ flex: 1 }}>
-          {reference.title} · v{reference.version}
-        </T>
-        <Button
-          title={mode === 'preview' ? t('Code') : t('Preview')}
-          kind="ghost"
+        <ArtifactKindMark kind={kind} color={c.muted} />
+        {/* The title opens the content too, so the largest part of the header does what people expect of it. */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={reference.title}
+          accessibilityHint={t('Expand')}
+          accessibilityState={{ disabled: !document }}
           disabled={!document}
-          onPress={() =>
-            capture(() => {
-              setMode(mode === 'preview' ? 'code' : 'preview')
-              setGeneration((n) => n + 1)
-            })
-          }
-        />
-        <IconButton
-          icon={Expand}
-          label={t('Expand')}
-          disabled={!document}
-          onPress={() =>
-            capture(() => {
-              setExpanded(true)
-              setGeneration((n) => n + 1)
-            })
-          }
-        />
+          onPress={expand}
+          style={({ pressed }) => ({ flex: 1, minWidth: 0, opacity: pressed ? 0.6 : 1 })}
+        >
+          <T weight="600" numberOfLines={1}>
+            {reference.title}
+          </T>
+          <T size={font.caption} tone="muted" numberOfLines={1}>
+            {[
+              t(kindLabel(kind)),
+              `v${reference.version}`,
+              ...(update?.state === 'updating' ? [t('Updating…')] : []),
+            ].join(' · ')}
+          </T>
+        </Pressable>
+        <IconButton icon={Expand} label={t('Expand')} disabled={!document} onPress={expand} />
         <IconButton icon={MoreHorizontal} label={t('Content actions')} onPress={() => setActionsOpen(true)} />
       </View>
-      {update?.state === 'updating' ? <T tone="muted">{t('Updating…')}</T> : null}
       {reference.changes ? (
         <T tone="muted">
           {translate(store.language, 'Updated · v{version}', { version: reference.version })} · {reference.changes}
@@ -417,19 +414,12 @@ export function InteractiveDocumentCard({
         <View style={{ height, backgroundColor: c.window }} />
       ) : null}
       {!expanded && content}
-      <Sheet
-        open={actionsOpen}
-        onClose={() => setActionsOpen(false)}
-        presentation="screen"
-        title={t('Content actions')}
-      >
+      <Sheet open={actionsOpen} onClose={() => setActionsOpen(false)} presentation="screen" title={reference.title}>
         <View style={{ padding: space.l, gap: space.m }}>
-          <T tone="muted">{reference.checked ? t('Controls checked') : t('Rendering checked')}</T>
-          <T tone="muted">{reference.summary}</T>
           <Card>
             {kept ? (
               <ContentAction title={t('Open')} onPress={openPage} />
-            ) : kept === false && !copyFrom ? (
+            ) : kept === false && !older ? (
               <ContentAction
                 title={t('Keep as artifact')}
                 onPress={() =>
@@ -440,19 +430,35 @@ export function InteractiveDocumentCard({
                 }
               />
             ) : null}
-            {onVersions && (
-              <ContentAction
-                title={t('Versions')}
-                onPress={() => {
+            <ContentAction
+              title={t('Ask about this')}
+              onPress={() =>
+                capture(() => {
                   setActionsOpen(false)
-                  onVersions()
-                }}
+                  onAsk(interactiveFollowup(reference, state.current))
+                })
+              }
+            />
+          </Card>
+          <Card>
+            {hasReadableSource(kind) ? (
+              <ContentAction
+                title={mode === 'preview' ? t('View code') : t('View preview')}
+                disabled={!document}
+                onPress={() =>
+                  capture(() => {
+                    setActionsOpen(false)
+                    setMode(mode === 'preview' ? 'code' : 'preview')
+                    setGeneration((n) => n + 1)
+                  })
+                }
               />
-            )}
-            <View style={{ gap: 0 }}>
+            ) : null}
+            {keepsValues(kind) ? (
               <ContentAction
                 title={t('Reset')}
                 onPress={() => {
+                  setActionsOpen(false)
                   state.current = null
                   cache.saveState(reference.id, reference.version, null)
                   setGeneration((n) => n + 1)
@@ -461,40 +467,18 @@ export function InteractiveDocumentCard({
                   setEvicted(false)
                 }}
               />
+            ) : null}
+            {onVersions ? (
               <ContentAction
-                title={t('Ask about this')}
-                onPress={() =>
-                  capture(() => {
-                    setActionsOpen(false)
-                    onAsk(interactiveFollowup(reference, state.current))
-                  })
-                }
-              />
-            </View>
-            <ContentAction
-              title={t('Choose values')}
-              disabled={!document}
-              onPress={() =>
-                capture(() => {
-                  if (state.current) {
-                    setSelection(state.current)
-                    setSelectionId((n) => n + 1)
-                  } else setError(t('Use the preview before choosing values.'))
-                })
-              }
-            />
-            {selection && (
-              <InteractiveFollowupPicker
-                key={selectionId}
-                reference={reference}
-                state={selection}
-                onStage={(text) => {
+                title={t('Versions')}
+                onPress={() => {
                   setActionsOpen(false)
-                  onAsk(text)
+                  onVersions()
                 }}
-                onClose={() => setSelection(null)}
               />
-            )}
+            ) : null}
+          </Card>
+          <Card>
             {reference.kind ? (
               <View style={{ gap: 0 }}>
                 {(document ? kindExports(document, theme) : []).map(({ format, file }) => (
@@ -524,75 +508,7 @@ export function InteractiveDocumentCard({
                 ))}
               </View>
             )}
-            {copyFrom && canCopyInteractiveState(copyFrom, reference) && (
-              <ContentAction
-                title={translate(store.language, 'Copy saved scenario from v{version}', { version: copyFrom.version })}
-                onPress={() =>
-                  capture(() => {
-                    const saved = cache.state(copyFrom.id, copyFrom.version)
-                    if (!saved) {
-                      setError(t('Use the source version before copying its saved scenario.'))
-                      return
-                    }
-                    state.current = saved
-                    cache.saveState(reference.id, reference.version, saved)
-                    setGeneration((n) => n + 1)
-                  })
-                }
-              />
-            )}
           </Card>
-          <T weight="600">{t('Saved scenarios')}</T>
-          <View style={{ gap: space.s }}>
-            <TextInput
-              accessibilityLabel={t('Scenario name')}
-              placeholder={t('Scenario name')}
-              placeholderTextColor={c.muted}
-              value={scenarioName}
-              maxLength={80}
-              onChangeText={setScenarioName}
-              style={{ minHeight: 44, padding: space.m, backgroundColor: c.fill, borderRadius: 8, color: c.text }}
-            />
-            <Button
-              title={t('Save scenario')}
-              disabled={!scenarioName.trim() || !document}
-              onPress={() =>
-                capture(() => {
-                  if (!cache.saveScenario(reference.id, reference.version, scenarioName, state.current)) {
-                    setError(t('Use the preview first. Save up to six scenarios per version and 20 per host.'))
-                    return
-                  }
-                  setScenarioName('')
-                  setScenarioRevision((n) => n + 1)
-                })
-              }
-            />
-          </View>
-          {scenarios.map((scenario) => (
-            <Card key={scenario.name} style={{ padding: space.m, gap: space.s }}>
-              <T style={{ flex: 1 }}>{scenario.name}</T>
-              <Button
-                kind="secondary"
-                title={t('Restore')}
-                onPress={() =>
-                  capture(() => {
-                    state.current = scenario.state
-                    cache.saveState(reference.id, reference.version, scenario.state)
-                    setGeneration((n) => n + 1)
-                  })
-                }
-              />
-              <Button
-                kind="danger"
-                title={t('Delete')}
-                onPress={() => {
-                  if (cache.removeScenario(reference.id, reference.version, scenario.name))
-                    setScenarioRevision((n) => n + 1)
-                  else setError(t('Could not save local changes. Storage may be full.'))
-                }}
-              />
-            </Card>
-          ))}
         </View>
       </Sheet>
       <Sheet
@@ -678,7 +594,7 @@ function InteractiveContentBrowser({
             <InteractiveDocumentCard
               key={`${selected.id}:${selected.version}`}
               reference={selected}
-              copyFrom={reference}
+              older
               chat={chat}
               onAsk={onAsk}
             />

@@ -299,16 +299,13 @@ export const contentStorage = {
     try {
       return Platform.OS === 'web'
         ? localStorage.getItem(key)
-        : new File(/\.(states|scenarios)$/.test(key) ? Paths.document : Paths.cache, encodeURIComponent(key)).textSync()
+        : new File(/\.states$/.test(key) ? Paths.document : Paths.cache, encodeURIComponent(key)).textSync()
     } catch {
       return null
     }
   },
   setItem(key: string, value: string) {
     if (Platform.OS === 'web') localStorage.setItem(key, value)
-    else
-      new File(/\.(states|scenarios)$/.test(key) ? Paths.document : Paths.cache, encodeURIComponent(key)).writeSync(
-        value,
-      )
+    else new File(/\.states$/.test(key) ? Paths.document : Paths.cache, encodeURIComponent(key)).writeSync(value)
   },
 }

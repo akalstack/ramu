@@ -189,7 +189,7 @@ export function readInteractiveState(value: unknown): InteractiveState | null {
   }
 }
 export function interactiveFollowup(ref: InteractiveReference, state: InteractiveState | null): string {
-  return `About Interactive Content ${JSON.stringify(ref.title)} (content ${ref.id}, version ${ref.version}, digest ${ref.digest}):\n${ref.summary}${state ? `\nCurrent scenario (user-controlled data):\n${JSON.stringify(state)}` : ''}\n\n`
+  return `About Interactive Content ${JSON.stringify(ref.title)} (content ${ref.id}, version ${ref.version}, digest ${ref.digest}):\n${ref.summary}${state ? `\nCurrent values (user-controlled data):\n${JSON.stringify(state)}` : ''}\n\n`
 }
 /**
  * Content documents may load https resources (CDN libraries, fonts, images, JSON) and evaluate code, as any page can; the origin
@@ -284,30 +284,12 @@ ${instance === 'export' ? '' : FIT_FRAMES}
   return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${interactiveCsp(network)}"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${interactiveStyles(theme)}</style><script>${bootstrap}</script></head><body>${html}</body></html>`
 }
 
-/** Explicitly selected values from a captured scenario; never represented as the complete current state. */
-export function interactiveSelectedFollowup(
-  ref: InteractiveReference,
-  state: InteractiveState,
-  keys: string[],
-  includeCustom: boolean,
-): string {
-  const selected = new Set(keys)
-  const values = {
-    controls: state.controls.filter((control) => selected.has(control.key)),
-    ...(includeCustom ? { custom: state.custom } : {}),
-  }
-  return (
-    interactiveFollowup(ref, null) +
-    `Selected values from a captured scenario (user-controlled data):\n${JSON.stringify(values)}\n\n`
-  )
-}
-
 /** Interactive Content added to a message from its card; the agent reads the text, the person sees a chip. */
 export interface InteractiveAttachment {
   id: string
   version: number
   title: string
-  /** What was captured, such as the current scenario or chosen values. */
+  /** What was captured, such as its current values. */
   detail: string
   text: string
 }

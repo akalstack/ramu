@@ -3,9 +3,7 @@ import { isWorkspaceCtx } from '../workspace/workspaceModel'
 import { ContentFrame } from './ContentFrame'
 import { observeContentVisibility } from './contentVisibility'
 import { useContentDocument } from './useContentDocument'
-import { InteractiveFollowupPicker } from './InteractiveFollowupPicker'
 import { interactiveExport } from '@ramu/shared/interactiveExport'
-import { Input } from '../components/desktop-input'
 import { interactiveVersions, canCopyInteractiveState } from '@ramu/shared/interactiveVersions'
 import { t, useLanguage } from '../i18n'
 import { claimInteractive } from '@ramu/shared/interactiveLease'
@@ -21,10 +19,10 @@ import { Button } from '../components/desktop-button'
 import { GHOST_ICON_BUTTON_CLASS, GHOST_TEXT_BUTTON_CLASS } from '../components/button-classes'
 import { Menu, type MenuEntry } from '../Menu'
 import { ChatCodeBlock } from '../chat/ChatCodeBlock'
-import { artifactKind, type ArtifactInfo } from '@ramu/shared/artifacts'
+import { artifactKind, hasReadableSource, keepsValues, type ArtifactInfo } from '@ramu/shared/artifacts'
 import { usePageIndex } from '../pages/pageIndex'
 import { openPage } from '../pages/openPage'
-import { ArtifactKindMark, hostExportEntries, kindExportEntries } from '../pages/ArtifactKindMark'
+import { ArtifactKindMark, artifactKindLabel, hostExportEntries, kindExportEntries } from '../pages/ArtifactKindMark'
 import type { InteractiveRevision, InteractiveUpdate } from '@ramu/shared/interactiveRevisions'
 import {
   InteractiveCarriedValues,
@@ -32,7 +30,7 @@ import {
   InteractiveVersionRow,
   interactiveAnchor,
 } from './InteractiveRevision'
-import { Maximize2, Minimize2, Monitor, MoreHorizontal, RotateCcw, Smartphone, Tablet, X } from 'lucide-react'
+import { Maximize2, Minimize2, Monitor, MoreHorizontal, Smartphone, Tablet, X } from 'lucide-react'
 
 /** Live documents per renderer; offscreen cards unload, so this only bounds several cards visible together. */
 const LIVE_LIMIT = 3
@@ -49,7 +47,6 @@ const heights = new Map<string, number>()
 /** A document is never inserted in the application DOM and never receives a privileged bridge. */
 function InteractiveDocumentCard({
   reference,
-  copyFrom,
   versions,
   onClose,
   previous,
@@ -57,7 +54,6 @@ function InteractiveDocumentCard({
   page,
 }: {
   reference: InteractiveReference
-  copyFrom?: InteractiveReference
   versions?: { load(): void; items: MenuEntry[] }
   onClose?: () => void
   /** The kept page this document belongs to, and whether the card shows a version another thread published. */
@@ -82,12 +78,6 @@ function InteractiveDocumentCard({
   const [document, setDocument] = useState<InteractiveDocument | null>(() =>
     cache.document(reference.id, reference.version),
   )
-  const [selectionId, setSelectionId] = useState(0)
-  const [selection, setSelection] = useState<InteractiveState | null>(null)
-  const [scenariosOpen, setScenariosOpen] = useState(false)
-  const [scenarioName, setScenarioName] = useState('')
-  const [, setScenarioRevision] = useState(0)
-  const scenarios = cache.scenarios(reference.id, reference.version)
   const [error, setError] = useState('')
   const [visible, setVisible] = useState(false)
   const [evicted, setEvicted] = useState(false)
@@ -98,7 +88,7 @@ function InteractiveDocumentCard({
   const [generation, setGeneration] = useState(0)
   const [viewport, setViewport] = useState<Viewport>('fit')
   const [expanded, setExpanded] = useState(false)
-  const width = VIEWPORTS.find((entry) => entry.id === viewport)?.width
+  const width = expanded ? VIEWPORTS.find((entry) => entry.id === viewport)?.width : undefined
   const key = `${reference.id}:${reference.version}`
   const [height, setHeight] = useState(() => heights.get(key) ?? 360)
   const pending = useRef<{ id: string; run: () => void; timer: ReturnType<typeof setTimeout> } | null>(null)
@@ -253,7 +243,7 @@ function InteractiveDocumentCard({
     const id = `${instance}:${++requestSequence.current}`
     const timer = setTimeout(() => {
       pending.current = null
-      setError(t('Could not capture the current scenario. Reset and try again.'))
+      setError(t('Could not read the current values. Try again.'))
     }, 1500)
     pending.current = { id, run, timer }
     frame.current?.contentWindow?.postMessage({ ramuInteractive: 1, instance, type: 'snapshot', requestId: id }, '*')
@@ -296,6 +286,13 @@ function InteractiveDocumentCard({
     restart()
   }
   const files = document?.files ?? []
+  const kind = artifactKind(reference.kind)
+  // Widths are for looking closely at something that lays itself out again; a design's frames keep their size.
+  const widths = expanded && view === 'preview' && kind === 'app'
+  const notes = [
+    ...(page && !page.info && reference.artifactId ? [t('Artifact deleted')] : []),
+    ...(page?.elsewhere ? [t('Updated in another thread')] : []),
+  ]
   const menu: MenuEntry[] = [
     ...(onClose
       ? []
@@ -315,44 +312,22 @@ function InteractiveDocumentCard({
     {
       key: 'ask',
       label: t('Ask about this'),
-      title: t('Add this content and its current scenario to your message'),
+      title: t('Add this content and its current values to your message'),
       onSelect: () =>
         capture(() =>
-          stage(state.current ? t('Current scenario') : t('As shown'), interactiveFollowup(reference, state.current)),
+          stage(state.current ? t('Current values') : t('As shown'), interactiveFollowup(reference, state.current)),
         ),
     },
-    {
-      key: 'choose',
-      label: t('Choose values…'),
-      disabled: !document,
-      onSelect: () =>
-        capture(() => {
-          if (state.current) {
-            setSelection(state.current)
-            setSelectionId((n) => n + 1)
-          } else setError(t('Change a control first, then choose values to add to your draft.'))
-        }),
-    },
-    { key: 'scenarios', label: t('Saved scenarios…'), disabled: !document, onSelect: () => setScenariosOpen(true) },
-    ...(copyFrom && canCopyInteractiveState(copyFrom, reference)
+    ...(files.length && hasReadableSource(kind)
       ? [
           {
-            key: 'copy',
-            label: t('Copy saved scenario from v{version}', { version: copyFrom.version }),
-            onSelect: () =>
-              capture(() => {
-                const saved = cache.state(copyFrom.id, copyFrom.version)
-                if (!saved) {
-                  setError(t('v{version} has no saved scenario yet.', { version: copyFrom.version }))
-                  return
-                }
-                state.current = saved
-                cache.saveState(reference.id, reference.version, saved)
-                restart()
-              }),
+            key: 'code',
+            label: view === 'preview' ? t('View code') : t('View preview'),
+            onSelect: () => setView(view === 'preview' ? 'code' : 'preview'),
           },
         ]
       : []),
+    ...(keepsValues(kind) ? [{ key: 'reset', label: t('Reset'), disabled: !document, onSelect: reset }] : []),
     ...(versions
       ? [
           { key: 'versions-sep', separator: true as const },
@@ -375,7 +350,6 @@ function InteractiveDocumentCard({
       invoke('interactive.export', reference.sessionId, reference.id, reference.version, format),
     ),
   ]
-  const checked = reference.checked ? t('Controls checked in preview') : t('Rendering checked in preview')
   return (
     <>
       <section
@@ -390,64 +364,38 @@ function InteractiveDocumentCard({
         aria-label={reference.title}
         aria-describedby={`interactive-summary-${key}`}
       >
-        <header className="flex min-h-9 items-center gap-1.5 py-1 pr-1.5 pl-3">
-          <ArtifactKindMark kind={reference.kind ?? 'app'} className="flex-none text-muted-foreground" />
-          <h3 className="m-0 min-w-0 truncate text-body font-medium">{reference.title}</h3>
-          <span className="flex-none text-caption text-muted-foreground" title={checked}>
-            v{reference.version}
-          </span>
-          {page?.info && (
-            <Button
-              variant="ghost"
-              className={`${GHOST_TEXT_BUTTON_CLASS} h-6 min-h-0 flex-none`}
-              title={t('Open')}
-              onClick={() => openKept(page.info!)}
-            >
-              <span aria-hidden>{page.info.icon}</span> {t('Artifact')}
-            </Button>
-          )}
-          {page && !page.info && reference.artifactId && (
-            <span className="flex-none text-caption text-muted-foreground">{t('Artifact deleted')}</span>
-          )}
-          {page?.elsewhere && (
-            <span className="flex-none text-caption text-muted-foreground">{t('Updated in another thread')}</span>
-          )}
-          {update?.state === 'updating' && (
-            <span role="status" className="flex-none animate-pulse text-caption text-muted-foreground">
-              {t('Updating…')}
-            </span>
-          )}
+        <header className="flex min-h-12 items-center gap-2 py-1.5 pr-1.5 pl-3">
+          <ArtifactKindMark kind={kind} named={false} className="flex-none text-muted-foreground" />
+          <div className="min-w-0">
+            <h3 className="m-0 truncate text-body font-medium" title={reference.title}>
+              {reference.title}
+            </h3>
+            <p className="m-0 flex min-w-0 items-center gap-1 text-caption text-muted-foreground">
+              <span className="truncate">
+                {[artifactKindLabel(kind), `v${reference.version}`, ...notes].join(' · ')}
+              </span>
+              {update?.state === 'updating' && (
+                <span role="status" className="flex-none animate-pulse motion-reduce:animate-none">
+                  · {t('Updating…')}
+                </span>
+              )}
+            </p>
+          </div>
           <p id={`interactive-summary-${key}`} className="sr-only">
             {reference.summary}
           </p>
           <div className="ml-auto flex flex-none items-center gap-0.5">
-            {files.length > 0 && (
-              <div role="group" aria-label={t('View')} className="mr-1 flex items-center rounded-md bg-fill p-0.5">
-                {(['preview', 'code'] as const).map((mode) => (
-                  <Button
-                    key={mode}
-                    variant="ghost"
-                    aria-pressed={view === mode}
-                    className={`${GHOST_TEXT_BUTTON_CLASS} h-6 min-h-0 px-2 aria-pressed:bg-raised aria-pressed:text-foreground`}
-                    onClick={() => setView(mode)}
-                  >
-                    {mode === 'preview' ? t('Preview') : t('Code')}
-                  </Button>
-                ))}
-              </div>
+            {page?.info && (
+              <Button
+                variant="ghost"
+                className={`${GHOST_TEXT_BUTTON_CLASS} h-6 min-h-0 flex-none`}
+                title={t('Open')}
+                onClick={() => openKept(page.info!)}
+              >
+                <span aria-hidden>{page.info.icon}</span> {t('Artifact')}
+              </Button>
             )}
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className={GHOST_ICON_BUTTON_CLASS}
-              aria-label={t('Reset')}
-              title={t('Reset')}
-              disabled={!document}
-              onClick={reset}
-            >
-              <RotateCcw size={14} />
-            </Button>
-            {view === 'preview' && (
+            {widths && (
               <div
                 role="group"
                 aria-label={t('Preview width')}
@@ -562,88 +510,6 @@ function InteractiveDocumentCard({
           </div>
         )}
         {comparing && previous && <InteractiveCompare previous={previous} current={reference} document={document} />}
-        {selection && (
-          <InteractiveFollowupPicker
-            key={selectionId}
-            reference={reference}
-            state={selection}
-            onStage={(text) => stage(t('Chosen values'), text)}
-            onClose={() => setSelection(null)}
-          />
-        )}
-        {scenariosOpen && (
-          <div className="border-b border-border p-3">
-            <div className="flex items-center gap-2">
-              <Input
-                aria-label={t('Scenario name')}
-                placeholder={t('Name the current scenario')}
-                value={scenarioName}
-                maxLength={80}
-                autoFocus
-                onChange={(e) => setScenarioName(e.target.value)}
-              />
-              <Button
-                disabled={!scenarioName.trim() || !document}
-                onClick={() =>
-                  capture(() => {
-                    if (!cache.saveScenario(reference.id, reference.version, scenarioName, state.current)) {
-                      setError(
-                        t('Change a control before saving. Save up to six scenarios per version and 20 per host.'),
-                      )
-                      return
-                    }
-                    setScenarioName('')
-                    setScenarioRevision((n) => n + 1)
-                  })
-                }
-              >
-                {t('Save')}
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className={GHOST_ICON_BUTTON_CLASS}
-                aria-label={t('Close saved scenarios')}
-                onClick={() => setScenariosOpen(false)}
-              >
-                <X size={14} />
-              </Button>
-            </div>
-            {!scenarios.length && (
-              <p className="mt-2 mb-0 text-caption text-muted-foreground">{t('No saved scenarios yet.')}</p>
-            )}
-            {scenarios.map((scenario) => (
-              <div key={scenario.name} className="mt-1 flex items-center gap-1">
-                <span className="mr-auto truncate">{scenario.name}</span>
-                <Button
-                  variant="ghost"
-                  className={GHOST_TEXT_BUTTON_CLASS}
-                  onClick={() =>
-                    capture(() => {
-                      state.current = scenario.state
-                      cache.saveState(reference.id, reference.version, scenario.state)
-                      restart()
-                    })
-                  }
-                >
-                  {t('Restore')}
-                </Button>
-                <Button
-                  variant="ghost"
-                  className={GHOST_TEXT_BUTTON_CLASS}
-                  aria-label={t('Delete scenario {name}', { name: scenario.name })}
-                  onClick={() => {
-                    if (cache.removeScenario(reference.id, reference.version, scenario.name))
-                      setScenarioRevision((n) => n + 1)
-                    else setError(t('Could not save local changes. Storage may be full.'))
-                  }}
-                >
-                  {t('Delete')}
-                </Button>
-              </div>
-            ))}
-          </div>
-        )}
         {view === 'code' && files.length > 0 ? (
           <div className="flex max-h-[640px] min-h-60">
             <nav aria-label={t('Files')} className="w-44 flex-none overflow-auto border-r border-border p-1">
@@ -683,7 +549,7 @@ function InteractiveDocumentCard({
                   title={reference.title}
                   onLoad={() => {
                     if (loaded.current === url) {
-                      setError(t('Document navigation is unavailable. Reset to reload the saved version.'))
+                      setError(t('Document navigation is unavailable. Run it again to load the saved version.'))
                       setFailed(true)
                     }
                     loaded.current = url
@@ -811,7 +677,6 @@ function InteractiveContentBrowser({
         <InteractiveDocumentCard
           key={`${selected.id}:${selected.version}`}
           reference={selected}
-          copyFrom={reference}
           onClose={() => setSelected(null)}
         />
       )}
