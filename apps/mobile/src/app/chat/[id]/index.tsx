@@ -1200,7 +1200,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
       : []),
     {
       icon: Activity,
-      label: say_('Background terminals'),
+      label: say_('Background commands'),
       symbol: 'list.bullet.rectangle',
       group: 'more',
       onPress: () => setBackgroundFor(chat.id),

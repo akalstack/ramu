@@ -6,11 +6,11 @@ import { useQuery } from '@tanstack/react-query'
 import { DateTime } from 'luxon'
 import type { AgentSessionInfo, Task } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
-import { statusTone, threadStatus } from '@ramu/shared/chat/threadStatus'
+import { threadStatus, type ThreadStatus } from '@ramu/shared/chat/threadStatus'
 import { ThreadHoverCard } from './sidebar/projects/ThreadHoverCard'
 import { ArrowLeft, Check, CircleAlert, MessageCircleQuestion, RotateCcw, Square } from 'lucide-react'
-import { InboxList, InboxMark, InboxRow } from './inbox/InboxParts'
-import { StateDot, StatusMark, WorkingDot } from './sidebar/projects/TaskStateIcon'
+import { InboxList, InboxRow } from './inbox/InboxParts'
+import { StateAge, StateDot, StatusMark, WorkingDot } from './sidebar/projects/TaskStateIcon'
 import { ICON_BUTTON_CLASS } from './sidebar/projects/constants'
 import { ramu } from './ipc'
 import { ownHostId } from './hosts'
@@ -26,7 +26,6 @@ import { ElicitationCard } from './chat/ElicitationCard'
 import { notifyError } from './chat/Notifications'
 import { errorText } from './lib/errors'
 import { ProviderWaitIcon } from './models/ProviderWait'
-import { timeAgo } from './Menu'
 import { groupOf, type AgentGroup } from './agentGroups'
 
 export function PendingInput({ sessionId }: { sessionId: string }) {
@@ -124,50 +123,22 @@ function AgentMark({
   group,
   unread,
   task,
+  status,
 }: {
   session: AgentSessionInfo
   group: AgentGroup
-  unread?: boolean
+  unread: boolean
   task?: Task
+  status: ThreadStatus | null
 }) {
-  if (task && !session.parentId) {
-    const status = threadStatus(task, !!unread, task.goalState)
-    if (status)
-      return (
-        <InboxMark tone={statusTone(status)}>
-          <StatusMark task={task} status={status} />
-        </InboxMark>
-      )
-  }
-  if (group === 'Limit reached' && session.waitingUntil)
-    return (
-      <InboxMark tone="warn">
-        <ProviderWaitIcon retryAt={session.waitingUntil} />
-      </InboxMark>
-    )
+  if (task && status) return <StatusMark task={task} status={status} />
+  if (group === 'Limit reached' && session.waitingUntil) return <ProviderWaitIcon retryAt={session.waitingUntil} />
   if (group === 'Waiting for your input')
-    return (
-      <InboxMark tone="warn">
-        <MessageCircleQuestion />
-      </InboxMark>
-    )
-  if (group === 'Running')
-    return (
-      <InboxMark>
-        <WorkingDot label={t('Agent working')} />
-      </InboxMark>
-    )
-  if (session.state === 'failed')
-    return (
-      <InboxMark tone="bad">
-        <CircleAlert />
-      </InboxMark>
-    )
-  return (
-    <InboxMark tone="ok">
-      <Check />
-    </InboxMark>
-  )
+    return <MessageCircleQuestion size={14} className="text-warn" aria-label={t('Waiting for your input')} />
+  if (group === 'Running') return <WorkingDot label={t('Agent working')} />
+  if (session.state === 'failed') return <CircleAlert size={14} className="text-bad" aria-label={t('Failed')} />
+  if (unread) return <StateDot kind="dot unread" label={t('Finished, not viewed yet')} />
+  return <Check size={14} className="text-muted-foreground" aria-label={t('Finished')} />
 }
 
 function openAgent(ws: ReturnType<typeof useWorkspace>, session: AgentSessionInfo) {
@@ -211,6 +182,7 @@ export function AgentRow({
   const prefix = helper ? task?.title : (project?.name ?? t('No project'))
   const open = () => openAgent(ws, session)
   const unread = ws.unread.has(session.taskId)
+  const status = task && !helper ? threadStatus(task, unread, task.goalState) : null
   const stoppable =
     group !== 'Done' &&
     (['running', 'starting', 'needs-input'].includes(session.state) ||
@@ -233,7 +205,6 @@ export function AgentRow({
   return (
     <InboxRow
       label={title}
-      mark={<AgentMark session={session} group={group} unread={unread} task={task} />}
       title={
         <>
           {title}
@@ -252,12 +223,11 @@ export function AgentRow({
         .filter(Boolean)
         .join(' · ')}
       trailing={
-        <span className="flex flex-none items-center gap-2">
-          {unread && <StateDot kind="dot unread" label={t('Finished, not viewed yet')} />}
-          <span className="min-w-6 text-right text-caption text-muted-foreground tabular-nums">
-            {task?.lastActiveAt ? timeAgo(task.lastActiveAt) : ''}
-          </span>
-        </span>
+        <StateAge
+          status={status}
+          mark={<AgentMark session={session} group={group} unread={unread} task={task} status={status} />}
+          at={task?.lastActiveAt}
+        />
       }
       onOpen={open}
       actionsOnHover

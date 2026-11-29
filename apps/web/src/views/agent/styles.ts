@@ -50,6 +50,10 @@ export const MSG_CLASS =
 export const CONVERSATION_SEPARATOR_CLASS =
   "conversation-separator [&::before]:[content:''] [&::before]:h-px [&::before]:flex-1 [&::before]:min-w-4 [&::before]:[background:var(--line)] [&::after]:[content:''] [&::after]:h-px [&::after]:flex-1 [&::after]:min-w-4 [&::after]:[background:var(--line)] [&_small]:block [&_small]:text-muted-foreground [&_small]:text-caption [&_small]:mt-[3px] flex items-center gap-3 m-[20px_0] text-caption text-center text-muted-foreground"
 
+/** A panel beside the chat. */
+export const SIDE_PANEL_CLASS =
+  'agent-panel absolute inset-[0_0_0_auto] z-6 w-[min(440px,_100%)] flex flex-col bg-canvas [box-shadow:-16px_0_32px_rgba(0,_0,_0,_0.28)] [animation:fade_0.12s_var(--ease)] [box-sizing:border-box] min-w-0 max-w-full overflow-hidden [border-left:var(--pane-border-width)_solid_var(--pane-border-color)]'
+
 /** Header row of the sub-agent and aside panels. */
 export const PANEL_HEADER_CLASS =
   'agent-panel-header [&_>_.small-icon]:flex-none flex items-center gap-1.5 min-h-10 p-[4px_8px_4px_12px] flex-none pr-2 [border-bottom:0]'

@@ -22,7 +22,7 @@ A provider card shows no version message while Ramu can use the installed versio
 
 ## Models
 
-The model picker lists each provider's models. **Legacy** marks an older version once a newer one of the same family is listed, or a model its provider calls deprecated or has retired. **Show legacy models** reveals them. **New** marks a model released in the last two weeks, and **Retires ‹date›** one whose retirement is announced within 90 days.
+The model picker lists each provider's models. On the phone, tapping a model, effort, step, account or **Fast mode** only selects it. The bar at the bottom shows what is selected, with the model's default effort already chosen (a step brings its own), and one button, such as **Use Sonnet 5.5 Medium**, saves all of it. Closing the picker any other way changes nothing. **In use now** marks the model or step the thread runs on. **Legacy** marks an older version once a newer one of the same family is listed, or a model its provider calls deprecated or has retired. **Show legacy models** reveals them. **New** marks a model released in the last two weeks, and **Retires ‹date›** one whose retirement is announced within 90 days.
 
 Release and retirement dates come from two public model lists, [models.dev](https://models.dev) and [LiteLLM's](https://github.com/BerriAI/litellm). Each host reads them once a day and keeps a small copy. An unchanged list is not downloaded again, and if one list fails the other still works. Nothing about you is sent. Offline, the host uses its last copy.
 

@@ -11,7 +11,9 @@ import { withQueueActions, type QueueAction } from '@ramu/shared/chat/queueActio
 import { RecordingNote } from '../chat/RecordingNote'
 import { useRecording } from '../chat/useRecording'
 import { useAutoFloat } from '../liveView/useAutoFloat'
-import { BackgroundTerminalsSection, useBackgroundTerminals } from '../chat/BackgroundTerminals'
+import { backgroundCommands, type BackgroundCommand } from '@ramu/shared/chat/backgroundCommands'
+import { toolInputText } from '@ramu/shared/chat/toolLog'
+import { BackgroundCommandsSection, useBackgroundTerminals } from '../chat/BackgroundCommands'
 import { CommandThread } from '../chat/CommandOutput'
 import { ThreadServersSection, useThreadServers } from '../chat/ThreadServers'
 import { ConfirmStopDialog } from '../chat/ConfirmStopDialog'
@@ -143,6 +145,7 @@ import { useTranscriptArrival } from './agent/hooks/useTranscriptArrival'
 import { ChatStatus, ChatSyncStatus } from '../chat/ChatMotion'
 import { useDelayedStatus } from '../lib/useDelayedStatus'
 import { AsidePanel } from './agent/components/AsidePanel'
+import { CommandPanel } from './agent/components/CommandPanel'
 import { AgentTaskPanel } from './agent/components/AgentTaskPanel'
 import { SelectionActions } from './agent/components/SelectionActions'
 import { EditFromHereDialog } from './agent/components/EditFromHereDialog'
@@ -167,6 +170,19 @@ import {
   trackSend,
   type SendResult,
 } from './agent/lib/unsentSubmissions'
+
+/** Which side panel a background command opens; a command Ramu runs must not share an id with an agent. */
+const panelId = (command: BackgroundCommand) => (command.kind === 'terminal' ? `terminal:${command.id}` : command.id)
+
+/** What a command was given: the command itself and where it runs, or the call that started it. */
+function commandInput(command: BackgroundCommand, events: AgentEvent[]): string {
+  if (command.kind === 'terminal') return `${command.name}\n\n${translate('Folder')}: ${command.terminal.cwd}`
+  const { toolUseId } = command.task
+  const call = toolUseId
+    ? events.find((event) => event.kind === 'tool-use' && event.toolUseId === toolUseId)
+    : undefined
+  return (call?.kind === 'tool-use' && toolInputText(call.input, true)) || command.name
+}
 
 /** A chat with an agent: its transcript, the message box and the side panels for sub-agents and asides. */
 export const AgentView = memo(function AgentView({
@@ -338,14 +354,12 @@ export const AgentView = memo(function AgentView({
     () => ({ models, agents, mentions: draftMentions(models, agents, abilityModels), compact: compacts }),
     [models, agents, abilityModels, compacts],
   )
-  const commands = allTasks.filter(
-    (task) => task.taskType === 'local_bash' && task.background && effectiveStatus(task, live) === 'running',
-  )
   const { dock, openAgent, openAside, asides, panelOpen, setOpenAgent, setOpenAside, toggleAside } = useSidePanels({
     sessionId: view.sessionId,
     root,
     tasks,
   })
+  const closePanel = useCallback(() => setOpenAgent(null), [setOpenAgent])
   const asideMarkNow = useAsideMark(host.id, view.sessionId, asides, openAside !== null)
   useEffect(() => {
     const openHelper = () => {
@@ -388,7 +402,7 @@ export const AgentView = memo(function AgentView({
     return held?.kind === 'settings-waiting' ? held.settings : null
   }, [events])
   // The agents working beside the main agent. Commands the agent moved to the background are processes, so they are
-  // listed with the background terminals instead.
+  // listed with the background commands instead.
   const trayAgents = runningTasks
   const act = async (fn: () => Promise<unknown>, propagate = false) => {
     setError(null)
@@ -404,6 +418,22 @@ export const AgentView = memo(function AgentView({
     void act(() => invoke('agent.backgroundTool', view.sessionId, toolUseId))
   const browserActivity = useBrowserActivity(session && !session.parentId ? session.taskId : undefined, visible)
   const backgroundTerminals = useBackgroundTerminals(session?.taskId)
+  const providerCommands = allTasks.filter((task) => task.taskType === 'local_bash' && task.background)
+  const commands = backgroundCommands(
+    backgroundTerminals.running,
+    providerCommands.filter((task) => effectiveStatus(task, live) === 'running'),
+  )
+  // The command open beside the chat, found among those that ended too, so it stays open with how it ended, even once
+  // the host no longer lists it.
+  const lastCommand = useRef<BackgroundCommand>(undefined)
+  const openCommand =
+    openAgent === null
+      ? undefined
+      : [
+          ...backgroundCommands(backgroundTerminals.all, providerCommands),
+          ...(lastCommand.current ? [lastCommand.current] : []),
+        ].find((command) => panelId(command) === openAgent)
+  lastCommand.current = openCommand
   const threadServers = useThreadServers(session?.taskId, visible)
   const computerActivity = useComputerActivity(session && !session.parentId ? session.taskId : undefined, visible)
   const recording = useRecording(session?.taskId, visible)
@@ -428,10 +458,10 @@ export const AgentView = memo(function AgentView({
         setQueueActions(({ [messageId]: _done, ...rest }) => rest)
       }
     })
-  const [stopping, setStopping] = useState<AgentTask | null>(null)
+  const [stopping, setStopping] = useState<{ command: BackgroundCommand; force: boolean } | null>(null)
   const runStopTask = (task: AgentTask) => void act(() => invoke('agent.stopTask', view.sessionId, task.agentId))
   // Background commands are processes, so ending one is confirmed; sub-agents stop at once.
-  const stopTask = (task: AgentTask) => (task.taskType === 'local_bash' ? setStopping(task) : runStopTask(task))
+  const stopCommand = (command: BackgroundCommand, force: boolean) => setStopping({ command, force })
   const working = session?.state === 'running' || session?.state === 'starting'
   // A predicted next message, asked for only while this thread is open and its last turn ended cleanly.
   const nextPoint = useMemo(
@@ -951,7 +981,7 @@ export const AgentView = memo(function AgentView({
   // The turns get handlers that stay the same, and the same context while nothing in it changed: the draft lives in
   // this component, and a key typed must not draw every turn again.
   const onBackground = useHandler(backgroundTool)
-  const onStopTask = useHandler(stopTask)
+  const onStopTask = useHandler(runStopTask)
   const onOpenQuestion = useHandler(openQuestion)
   const onReviewAccess = useHandler(() => setMcpOpen(true))
   const onEditMessage = useHandler(editMessage)
@@ -1318,10 +1348,12 @@ export const AgentView = memo(function AgentView({
                   {error && <ErrorNote message={error} title={translate('That didn’t work')} />}
                   <ComputerGrantDialog state={computerActivity} />
                   <ConfirmStopDialog
-                    command={stopping ? stopping.name : null}
+                    command={stopping ? stopping.command.name : null}
+                    force={stopping?.force}
                     onCancel={() => setStopping(null)}
                     onConfirm={() => {
-                      if (stopping) runStopTask(stopping)
+                      if (stopping?.command.kind === 'provider') runStopTask(stopping.command.task)
+                      else if (stopping) void backgroundTerminals.stop(stopping.command.terminal, stopping.force)
                       setStopping(null)
                     }}
                   />
@@ -1351,7 +1383,6 @@ export const AgentView = memo(function AgentView({
                   )}
                   {hostOffline ||
                   recording ||
-                  backgroundTerminals.terminals.length > 0 ||
                   commands.length > 0 ||
                   threadServers.servers.length > 0 ||
                   browserActivity.tabs.length > 0 ||
@@ -1405,19 +1436,20 @@ export const AgentView = memo(function AgentView({
                             readOnly={viewOnly}
                             onOpen={(agentId) => setOpenAgent(agentId)}
                             onOpenAll={helperSelection.selected.length > 0 ? () => setOpenAgent('*') : undefined}
-                            onStop={stopTask}
+                            onStop={runStopTask}
                           />
                         )}
                         {browserActivity.tabs.length > 0 && <BrowserActivity state={browserActivity} />}
                         <ComputerActivity state={computerActivity} />
                         {threadServers.servers.length > 0 && <ThreadServersSection state={threadServers} />}
-                        {(backgroundTerminals.terminals.length > 0 || commands.length > 0) && (
-                          <BackgroundTerminalsSection
-                            state={backgroundTerminals}
+                        {commands.length > 0 && (
+                          <BackgroundCommandsSection
                             commands={commands}
+                            stale={backgroundTerminals.stale}
+                            error={backgroundTerminals.error}
                             readOnly={viewOnly}
-                            onOpenCommand={(task) => setOpenAgent(task.agentId)}
-                            onStopCommand={stopTask}
+                            onOpen={(command) => setOpenAgent(panelId(command))}
+                            onStop={stopCommand}
                           />
                         )}
                         {(trayQueued.length > 0 || pending.length > 0) && (
@@ -1645,10 +1677,24 @@ export const AgentView = memo(function AgentView({
                   onPromote={draftIntoNewChat}
                 />
               )}
-              {openAgent && (
+              {openCommand && (
+                <CommandPanel
+                  key={openAgent}
+                  command={openCommand}
+                  input={commandInput(openCommand, events)}
+                  stale={backgroundTerminals.stale}
+                  error={backgroundTerminals.error}
+                  readOnly={viewOnly}
+                  onStop={stopCommand}
+                  onOpenTerminal={
+                    openCommand.kind === 'terminal' ? () => backgroundTerminals.open(openCommand.terminal) : undefined
+                  }
+                  onClose={closePanel}
+                />
+              )}
+              {openAgent && !openCommand && (
                 <AgentTaskPanel
                   tasks={tasks}
-                  commands={commands}
                   selectedIds={helperSelection.selected.map((task) => task.agentId)}
                   openId={openAgent}
                   events={events}
@@ -1657,8 +1703,8 @@ export const AgentView = memo(function AgentView({
                   live={live}
                   taskId={session?.taskId}
                   onSelect={setOpenAgent}
-                  onClose={() => setOpenAgent(null)}
-                  onStop={stopTask}
+                  onClose={closePanel}
+                  onStop={runStopTask}
                   readOnly={viewOnly}
                   sessionId={view.sessionId}
                   onMessage={(task, text) =>

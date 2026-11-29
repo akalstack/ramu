@@ -1,0 +1,111 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { beforeEach, expect, it, vi } from 'vitest'
+import type { BackgroundTerminalInfo } from '@ramu/shared/api'
+import { backgroundCommands } from '@ramu/shared/chat/backgroundCommands'
+
+const host = vi.hoisted(() => ({ offline: false }))
+vi.mock('../src/i18n', () => ({
+  useLanguage() {},
+  t: (text: string, args: Record<string, unknown> = {}) =>
+    text.replace(/\{(\w+)\}/g, (_, key: string) => String(args[key] ?? '')),
+}))
+vi.mock('../src/workspace/HostProvider', () => ({
+  useHost: () => ({ invoke: vi.fn(), id: 'host' }),
+  useHostConnection: () => ({ offline: host.offline }),
+}))
+vi.mock('../src/workspace/workspace', () => ({ useHostRuntime: vi.fn(), useWorkspace: vi.fn() }))
+vi.mock('../src/composer/ComposerTraySection', () => ({
+  TRAY_LIST_CLASS: '',
+  ComposerTraySection: ({ title, count, children }: { title: string; count: number; children: unknown }) =>
+    createElement('section', { title: `${title} ${count}` }, children as never),
+}))
+vi.mock('../src/views/agent/hooks/useElapsed', () => ({ useElapsed: () => null }))
+vi.mock('../src/chat/CommandOutput', () => ({
+  CommandOutput: ({ commandId }: { commandId: string }) => `provider output ${commandId}`,
+  TerminalOutput: ({ termId, running }: { termId: string; running: boolean }) =>
+    `terminal output ${termId} ${running ? 'live' : 'ended'}`,
+}))
+import { BackgroundCommandsSection } from '../src/chat/BackgroundCommands'
+import { CommandPanel } from '../src/views/agent/components/CommandPanel'
+
+const terminal = (over: Partial<BackgroundTerminalInfo> = {}): BackgroundTerminalInfo => ({
+  id: 't1',
+  taskId: 'a',
+  repoId: null,
+  cwd: '/app',
+  command: 'pnpm dev',
+  state: 'running',
+  startedAt: 20,
+  endedAt: null,
+  exitCode: null,
+  cursor: 0,
+  capabilities: { inspect: true, stop: true, forceStop: true, input: true },
+  ...over,
+})
+const task = { agentId: 'b1', name: 'Run the tests', status: 'running', canStop: true, startedAt: 10 } as const
+const panel = (command = terminal(), props = {}) =>
+  renderToStaticMarkup(
+    createElement(CommandPanel, {
+      command: backgroundCommands([command], [])[0]!,
+      input: 'pnpm dev\n\nFolder: /app',
+      stale: false,
+      error: null,
+      onStop: vi.fn(),
+      onOpenTerminal: vi.fn(),
+      onClose: vi.fn(),
+      ...props,
+    }),
+  )
+
+beforeEach(() => {
+  host.offline = false
+})
+
+it('lists both kinds together, by when they started and by what matters to a person', () => {
+  const draw = (readOnly: boolean) =>
+    renderToStaticMarkup(
+      createElement(BackgroundCommandsSection, {
+        commands: backgroundCommands([terminal()], [{ ...task, awaited: true }]),
+        stale: false,
+        error: null,
+        readOnly,
+        onOpen: vi.fn(),
+        onStop: vi.fn(),
+      }),
+    )
+  const html = draw(false)
+  expect(html).toContain('Background commands 2')
+  expect(html.indexOf('Run the tests')).toBeLessThan(html.indexOf('pnpm dev'))
+  expect(html).toContain('Agent is waiting')
+  expect(html).toContain('Keeps running')
+  expect(html).toContain('aria-label="Stop Run the tests"')
+  expect(html).toContain('aria-label="Stop pnpm dev"')
+  expect(draw(true)).not.toContain('aria-label="Stop')
+  host.offline = true
+  expect(draw(false)).not.toContain('aria-label="Stop Run the tests"')
+})
+
+it('opens either kind with its input, output, state and Stop', () => {
+  const html = panel()
+  expect(html).toContain('Folder: /app')
+  expect(html).toContain('terminal output t1 live')
+  expect(html).toContain('Keeps running')
+  expect(html).toContain('aria-label="Stop pnpm dev"')
+  expect(html).not.toContain('Force stop')
+  expect(html).toContain('Open in terminal')
+  const provider = panel(undefined, { command: backgroundCommands([], [task])[0], onOpenTerminal: undefined })
+  expect(provider).toContain('provider output b1')
+  expect(provider).toContain('aria-label="Stop Run the tests"')
+  expect(provider).not.toContain('Open in terminal')
+})
+
+it('offers Force stop only while a stop is under way, and nothing to stop once it ended or for a viewer', () => {
+  expect(panel(terminal({ state: 'stopping' }))).toContain('Force stop')
+  expect(panel(terminal({ state: 'stopping' }), { readOnly: true })).not.toContain('Force stop')
+  const ended = panel(terminal({ state: 'failed', exitCode: 2 }))
+  expect(ended).toContain('Failed · Exit code 2')
+  expect(ended).toContain('terminal output t1 ended')
+  expect(ended).not.toContain('aria-label="Stop')
+  expect(panel(undefined, { stale: true })).toContain('Last known · Keeps running')
+})

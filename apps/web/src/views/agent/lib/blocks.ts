@@ -45,6 +45,7 @@ export function toBlocks(events: AgentEvent[]): Block[] {
     // A sub-agent's own output lives in its panel; its card stands for it here.
     if (event.agentId && event.kind !== 'agent') continue
     if (event.kind === 'compaction' && event.state === 'started') continue
+    if (event.kind === 'command-wait') continue
     if (event.kind === 'background-command-end' && foreground.has(event.commandId)) continue
     // A card shows once, at its newest version, so an agent's update moves it to where the conversation is.
     if (event.kind === 'inline-ui' && (event.surface.deleted || cards.get(event.surface.surfaceId) !== event.surface))

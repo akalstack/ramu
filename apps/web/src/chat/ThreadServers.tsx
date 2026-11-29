@@ -111,7 +111,7 @@ export function ServerRow({
   )
 }
 
-/** The thread's servers as a tray section, beside its background terminals; shown while there are some. */
+/** The thread's servers as a tray section, beside its background commands; shown while there are some. */
 export function ThreadServersSection({ state }: { state: ReturnType<typeof useThreadServers> }) {
   useLanguage()
   const { local, open } = useOpenServer(state.hostId)

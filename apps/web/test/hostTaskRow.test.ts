@@ -51,8 +51,7 @@ vi.mock('../src/Menu', () => ({
 vi.mock('../src/workspace/TaskPane', () => ({ errorText: String }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 vi.mock('../src/sidebar/projects/TaskStateIcon', () => ({
-  TaskAge: () => createElement('span', {}, 'time'),
-  TaskGutterMark: () => null,
+  TaskEnd: ({ children }: { children: ReactNode }) => [children, createElement('span', { key: 'time' }, 'time')],
 }))
 vi.mock('@/components/desktop-button', () => ({ Button: 'button' }))
 vi.mock('../src/sidebar/projects/AgentStack', () => ({ AgentStack: () => createElement('span', {}, 'agent-icon') }))

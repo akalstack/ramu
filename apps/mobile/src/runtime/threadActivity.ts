@@ -5,7 +5,7 @@ import { isDeviceTool } from '@ramu/shared/chat/deviceTools'
 import type { Chat, TranscriptItem } from './types'
 /**
  * Commands the provider itself moved to the background, shaped like a helper so the helper sheet can show their output
- * and stop them. They are processes, not agents, so they are listed with the background terminals.
+ * and stop them. They are processes, not agents, so they are listed with the background commands.
  */
 export const providerCommands = (chat: Chat) =>
   (chat.commands ?? []).map((task) => ({ ...task, id: task.agentId, type: task.taskType ?? '' }))

@@ -137,8 +137,6 @@ export class AgentService {
         validateFeedback?(reviewId: string): Promise<void>
         /** Every tool call of a chat or its sub-agents, to tell apart threads writing in one checkout. */
         observe?(sessionId: string, event: AgentEvent): void
-        /** Holds a command until no other thread's command runs in the checkout this chat shares. */
-        commandTurn?(sessionId: string, toolUseId: string, signal?: AbortSignal): Promise<void>
       }
     | undefined
   toolConnection: ((session: AgentSessionInfo) => McpConnection) | undefined
@@ -562,10 +560,6 @@ export class AgentService {
 
   recordCheckoutClash(id: string, path: string, taskId: string): void {
     this.record(id, { kind: 'checkout-clash', path, taskId })
-  }
-
-  recordCommandWait(id: string, taskId: string | null): void {
-    this.record(id, { kind: 'command-wait', taskId })
   }
 
   /**

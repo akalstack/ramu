@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
+import * as terminalLinks from '../../../packages/shared/src/workspace/terminalLinks.ts'
 import * as toolLog from '../../../packages/shared/src/chat/toolLog.ts'
 import { transcript } from '../src/runtime/transcript.ts'
 
@@ -57,6 +58,7 @@ function load() {
         'react/jsx-runtime': { jsx: element, jsxs: element, Fragment: 'Fragment' },
         'react-native': named({ useWindowDimensions: () => ({ width: 390, height: 800, fontScale: 1 }) }),
         '@ramu/shared/chat/toolLog': toolLog,
+        '@ramu/shared/workspace/terminalLinks': terminalLinks,
         '../i18n': {
           useSay:
             () =>
@@ -271,4 +273,26 @@ test('a log still being written opens at its end and follows it, until the perso
   // A finished log opens at its start and stays where it is.
   list({ follow: false }).props.onContentSizeChange()
   assert.equal(moved.length, 2)
+})
+
+test('addresses and file paths in a command’s output open when tapped, and its Stop sits under the log', () => {
+  const { LogBody, draw } = load()
+  const opened = []
+  const tree = draw((given) => ({ children: [LogBody(given)] }), {
+    tab: 'output',
+    onTab() {},
+    output: 'Local: http://localhost:3000/ ready',
+    complete: true,
+    failed: false,
+    empty: '',
+    onLink: (kind, text) => opened.push([kind, text]),
+    children: { type: 'Stop', props: {}, children: [] },
+  })
+  const row = one(tree, 'FlatList').props.renderItem({ item: { text: 'Local: http://localhost:3000/ ready', line: 1 } })
+  const link = all(row, (node) => node.props?.accessibilityRole === 'link')[0]
+  assert.deepEqual(link.children, ['http://localhost:3000/'])
+  link.props.onPress()
+  assert.deepEqual(opened, [['url', 'http://localhost:3000/']])
+  assert.ok(words(row).join('').includes('Local: '))
+  assert.ok(one(tree, 'Stop'))
 })

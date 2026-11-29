@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Clock, GitFork } from 'lucide-react'
+import { GitFork } from 'lucide-react'
 import type { AgentEvent } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { notifyError } from '../../../chat/Notifications'
@@ -57,24 +57,6 @@ export function CheckoutClashCard({
           {t('Move to a new worktree')}
         </Button>
       )}
-    </div>
-  )
-}
-
-/** A command held until another thread's command in this checkout finished, so each one's writes stay its own. */
-export function CommandWaitNote({ taskId }: { taskId: string }) {
-  useLanguage()
-  const ws = useWorkspace()
-  const title = ws.task(taskId)?.title ?? t('Another thread')
-  return (
-    <div className="flex items-center gap-2 text-caption text-muted-foreground" role="status">
-      <Clock size={14} aria-hidden="true" className="flex-none" />
-      <span className="min-w-0 flex-1">
-        {t('Held a command until “{0}” finished its own, so each thread’s changes stay apart.', { 0: title })}
-      </span>
-      <Button variant="ghost" size="xs" onClick={() => ws.openTask(taskId)}>
-        {t('Open thread')}
-      </Button>
     </div>
   )
 }

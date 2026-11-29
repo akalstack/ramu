@@ -575,7 +575,7 @@ export class TerminalService {
     while (commands.some((command) => this.terms.get(command.id)?.exited === false)) {
       if (Date.now() >= deadline)
         throw new Error(
-          'Background commands are still stopping. Open Background terminals and use Force stop if available, then try deleting again.',
+          'Background commands are still stopping. Open Background commands and use Force stop if available, then try deleting again.',
         )
       await new Promise((resolve) => setTimeout(resolve, 25))
     }

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { BackgroundTerminalInfo } from '@ramu/shared/api'
-import { canForceStop, readBackgroundTerminals } from '../src/chat/backgroundTerminalState'
+import { canForceStop, isLiveTerminal, readBackgroundTerminals } from '../src/chat/backgroundTerminalState'
 
 const terminal = (over: Partial<BackgroundTerminalInfo> = {}): BackgroundTerminalInfo => ({
   id: 't1',
@@ -17,16 +17,17 @@ const terminal = (over: Partial<BackgroundTerminalInfo> = {}): BackgroundTermina
   ...over,
 })
 
-it('lists only the thread’s running commands, and keeps the last known rows when the host cannot be reached', async () => {
+it('reads every command, so one that ended can stay open, and keeps the last known rows when the host cannot be reached', async () => {
   const rows = [terminal()]
   const finished = ['exited', 'failed', 'unknown'].map((state, index) =>
     terminal({ id: `done-${index}`, state: state as BackgroundTerminalInfo['state'] }),
   )
   const stopping = terminal({ id: 't2', state: 'stopping' })
   expect(await readBackgroundTerminals(async () => [...rows, ...finished, stopping], 'a', [])).toEqual({
-    terminals: [...rows, stopping],
+    terminals: [...rows, ...finished, stopping],
     stale: false,
   })
+  expect([...rows, ...finished, stopping].filter(isLiveTerminal)).toEqual([...rows, stopping])
   const offline = async (): Promise<never> => {
     throw new Error('ECONNREFUSED')
   }

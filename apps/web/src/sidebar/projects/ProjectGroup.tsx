@@ -473,7 +473,7 @@ export function ProjectGroup({ project, previewLimit }: { project: Project; prev
         </Dialog>
       )}
       {error && <div className={ROW_ERROR_CLASS}>{error}</div>}
-      {visible && <ThreadPreviewList ref={list} preview={preview} />}
+      {visible && <ThreadPreviewList ref={list} nested preview={preview} />}
     </section>
   )
 }

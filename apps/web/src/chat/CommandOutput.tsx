@@ -1,4 +1,6 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { CommandOutput as CommandAnswer } from '@ramu/shared/api'
+import { appendTerminal, terminalLog, type HeldTerminal } from '@ramu/shared/chat/backgroundCommands'
 import {
   COMMAND_POLL_MS,
   NO_COMMAND_READ,
@@ -17,22 +19,63 @@ export const CommandThread = createContext<string | null>(null)
 /** How close to its end an output counts as being read there, so new lines keep it in view. */
 const END_SLACK = 24
 
+/** What a command the provider runs has printed. */
+export function CommandOutput({
+  commandId,
+  running = false,
+  fill,
+}: {
+  commandId: string
+  running?: boolean
+  fill?: boolean
+}) {
+  const sessionId = useContext(CommandThread)
+  const { invoke } = useHost()
+  const ask = useCallback(() => invoke('agent.commandOutput', sessionId!, commandId), [invoke, sessionId, commandId])
+  if (!sessionId) return null
+  return <LiveOutput id={`${sessionId}:${commandId}`} ask={ask} running={running} fill={fill} />
+}
+
+/** What a command Ramu runs has printed, as plain text; only what is new since the last read is asked for. */
+export function TerminalOutput({ termId, running, fill }: { termId: string; running: boolean; fill?: boolean }) {
+  const { invoke } = useHost()
+  const held = useRef<{ invoke: typeof invoke; termId: string; terminal: HeldTerminal } | null>(null)
+  const ask = useCallback(async () => {
+    const before = held.current?.invoke === invoke && held.current.termId === termId ? held.current.terminal : undefined
+    const terminal = appendTerminal(
+      before,
+      await (before ? invoke('term.snapshot', termId, before.cursor) : invoke('term.snapshot', termId)),
+    )
+    held.current = { invoke, termId, terminal }
+    return { output: terminalLog(terminal.output), truncated: terminal.cursor > terminal.output.length }
+  }, [invoke, termId])
+  return <LiveOutput id={termId} ask={ask} running={running} fill={fill} />
+}
+
 /**
  * What a background command has printed, as it prints it: read when this is first shown, every two seconds while the
  * command runs and the window is visible, and once more when it ends.
  */
-export function CommandOutput({ commandId, running = false }: { commandId: string; running?: boolean }) {
+function LiveOutput({
+  id: key,
+  ask,
+  running,
+  fill = false,
+}: {
+  id: string
+  ask: () => Promise<CommandAnswer | null>
+  running: boolean
+  /** Takes the height it is given, instead of growing to a limit of its own. */
+  fill?: boolean
+}) {
   useLanguage()
-  const sessionId = useContext(CommandThread)
-  const { invoke } = useHost()
   const { offline } = useHostConnection()
-  const key = `${sessionId}:${commandId}`
   const [state, setState] = useState({ key, read: NO_COMMAND_READ })
   const [attempt, setAttempt] = useState(0)
   const pre = useRef<HTMLPreElement>(null)
   const atEnd = useRef(true)
   useEffect(() => {
-    if (!sessionId || offline) return
+    if (offline) return
     let active = true
     let reading = false
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -47,7 +90,7 @@ export function CommandOutput({ commandId, running = false }: { commandId: strin
       reading = true
       let again = running
       try {
-        const answer = await invoke('agent.commandOutput', sessionId, commandId)
+        const answer = await ask()
         if (active) change((before) => commandAnswered(before, answer))
       } catch (error) {
         if (active) change((before) => commandReadFailed(before, error))
@@ -68,15 +111,14 @@ export function CommandOutput({ commandId, running = false }: { commandId: strin
       clearTimeout(timer)
       document.removeEventListener('visibilitychange', visible)
     }
-  }, [invoke, key, sessionId, commandId, running, offline, attempt])
+  }, [ask, key, running, offline, attempt])
   const read = state.key === key ? state.read : NO_COMMAND_READ
   useLayoutEffect(() => {
     if (pre.current && atEnd.current) pre.current.scrollTop = pre.current.scrollHeight
   }, [read.output])
-  if (!sessionId) return null
   const notice = commandReadNotice(read, running, !offline)
   return (
-    <div className="space-y-1">
+    <div className={fill ? 'flex min-h-0 flex-1 flex-col gap-1' : 'space-y-1'}>
       <span className="text-caption font-medium text-muted-foreground">{t('Output')}</span>
       {notice && (
         <div className="flex items-center gap-2 text-caption text-muted-foreground" role="status">
@@ -96,7 +138,7 @@ export function CommandOutput({ commandId, running = false }: { commandId: strin
           onScroll={({ currentTarget: element }) => {
             atEnd.current = element.scrollTop + element.clientHeight >= element.scrollHeight - END_SLACK
           }}
-          className="m-0 max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-(--radius-s) bg-(--code-bg) p-[8px_12px] font-mono text-caption text-soft"
+          className={`m-0 ${fill ? 'min-h-24 flex-1' : 'max-h-80'} overflow-auto whitespace-pre-wrap break-words rounded-(--radius-s) bg-(--code-bg) p-[8px_12px] font-mono text-caption text-soft`}
         >
           {read.output || t(running ? 'No output to show yet.' : 'No output')}
         </pre>

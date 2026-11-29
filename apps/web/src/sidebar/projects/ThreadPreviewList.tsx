@@ -33,36 +33,49 @@ export function useThreadPreview(
 /** The threads under a project or a host's projectless group, the same on the host on screen and on every other. */
 export function ThreadPreviewList({
   preview,
+  nested = false,
   ref,
 }: {
   preview: ReturnType<typeof useThreadPreview>
+  /** Under a project's row, so titles start where its name does. */
+  nested?: boolean
   ref?: Ref<HTMLDivElement>
 }) {
   useLanguage()
   return (
     <div ref={ref} className="task-list relative flex flex-col gap-0.5 pt-0.5">
       {preview.tasks.length === 0 && (
-        <div className="muted text-muted-foreground small text-caption empty-tasks p-[4px_10px_4px_31px]">
+        <div
+          className={`muted text-muted-foreground small text-caption empty-tasks py-1 pr-2.5 ${nested ? 'pl-[31px]' : 'pl-2'}`}
+        >
           {t('No threads yet')}
         </div>
       )}
       {preview.tasks.map((task) => (
-        <TaskRow key={task.id} task={task} earlierRuns={preview.earlierRuns[task.id]} />
+        <TaskRow key={task.id} task={task} nested={nested} earlierRuns={preview.earlierRuns[task.id]} />
       ))}
-      {preview.hasMore && <ShowMoreRow showAll={preview.showAll} onToggle={preview.toggle} />}
+      {preview.hasMore && <ShowMoreRow nested={nested} showAll={preview.showAll} onToggle={preview.toggle} />}
     </div>
   )
 }
 
 /** The foot of a bounded thread list: shows the rest of it, or only its newest threads again. */
-export function ShowMoreRow({ showAll, onToggle }: { showAll: boolean; onToggle: () => void }) {
+export function ShowMoreRow({
+  nested = false,
+  showAll,
+  onToggle,
+}: {
+  nested?: boolean
+  showAll: boolean
+  onToggle: () => void
+}) {
   useLanguage()
   return (
     <Button
       variant="tree"
       aria-expanded={showAll}
       onClick={onToggle}
-      className="h-[30px] min-h-[30px] gap-2 pl-[31px] pr-2 text-body leading-5 hover:bg-accent"
+      className={`h-[30px] min-h-[30px] gap-2 ${nested ? 'pl-[31px]' : 'pl-2'} pr-2 text-body leading-5 hover:bg-accent`}
     >
       {showAll ? t('Show less') : t('Show more')}
       <ChevronDown className={`size-3.5 flex-none transition-transform${showAll ? ' rotate-180' : ''}`} />

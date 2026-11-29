@@ -8,6 +8,7 @@ import {
   toolOutputText,
   type ToolOutput,
 } from '@ramu/shared/chat/toolLog'
+import { extractTerminalLinks, type TerminalLinkKind } from '@ramu/shared/workspace/terminalLinks'
 import { useSay } from '../i18n'
 import { copyText } from '../runtime/feedback'
 import { readToolLog } from '../runtime/toolLog'
@@ -215,7 +216,8 @@ export function LogBody({
   empty,
   header,
   notice,
-  footer,
+  onLink,
+  children,
 }: {
   tab: LogTab
   onTab: (tab: LogTab) => void
@@ -231,7 +233,10 @@ export function LogBody({
   header?: ReactNode
   /** About the output alone, such as what could not be loaded. */
   notice?: ReactNode
-  footer?: ReactNode
+  /** A web address or file path tapped in the output. */
+  onLink?: (kind: TerminalLinkKind, text: string) => void
+  /** What sits under the log, such as Stop. */
+  children?: ReactNode
 }) {
   const say = useSay()
   const { c, textSize } = useTheme()
@@ -301,7 +306,7 @@ export function LogBody({
             tone={failed && showing === 'output' ? 'bad' : 'soft'}
             style={{ flex: wrap ? 1 : undefined }}
           >
-            {item.text || ' '}
+            {showing === 'output' && onLink ? linked(item.text, onLink) : item.text || ' '}
           </T>
         </View>
       )}
@@ -342,9 +347,36 @@ export function LogBody({
           </ScrollView>
         )}
       </View>
-      {footer}
+      {children}
     </View>
   )
+}
+
+/** A row's text with its web addresses and file paths to tap. */
+function linked(text: string, onLink: (kind: TerminalLinkKind, text: string) => void): ReactNode {
+  const links = extractTerminalLinks(text)
+  if (!links.length) return text || ' '
+  const parts: ReactNode[] = []
+  let from = 0
+  for (const link of links) {
+    if (link.start < from) continue
+    parts.push(text.slice(from, link.start))
+    parts.push(
+      <T
+        key={link.start}
+        size={font.caption}
+        mono
+        tone="accent"
+        accessibilityRole="link"
+        onPress={() => onLink(link.kind, link.text)}
+      >
+        {text.slice(link.start, link.end)}
+      </T>,
+    )
+    from = link.end
+  }
+  parts.push(text.slice(from))
+  return parts
 }
 
 export function LogAction({

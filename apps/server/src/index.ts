@@ -1113,7 +1113,6 @@ agents.reviewHooks = {
   complete: (sessionId) => reviews!.complete(sessionId),
   validateFeedback: (reviewId) => reviews!.requireOriginalCheckout(reviewId),
   observe: (sessionId, event) => reviews!.observe(sessionId, event),
-  commandTurn: (sessionId, toolUseId, signal) => reviews!.commandTurn(sessionId, toolUseId, signal),
 }
 const memory = new MemoryService(db, workspace, agents, () => send('memory:changed', {}), join(userData, 'memory'))
 // Once a second identity exists, notes also have an identity level between a project and everywhere.

@@ -37,8 +37,6 @@ interface Span {
   to: number | null
   /** Where the checkout's changed files stood when the command started, where they can't be watched. */
   before?: Promise<Signature>
-  /** Moved to the background: it may write until its turn ends, but no longer holds other commands back. */
-  background?: true
 }
 
 /** Changed files of a checkout by absolute path, each with its size and modification time. */
@@ -53,8 +51,6 @@ const IGNORED = /(^|[\\/])(\.git|node_modules)([\\/]|$)/
 const SETTLE_MS = 2_000
 /** Times kept per path; a few are enough to place a file's writes among the turns. */
 const TIMES_KEPT = 32
-/** The longest a command waits for another thread's command; past it both run, and their writes may be untold. */
-const TURN_WAIT_MS = 120_000
 /** Changed files read for a checkout that can't be watched; a checkout with more is left to the turn's own diff. */
 const SIGNATURE_FILES = 5_000
 const PATCH_FILE = /^\*\*\* (?:Add|Update|Delete) File: (.+)$/gm
@@ -91,7 +87,7 @@ export function writtenPaths(event: ToolUse, cwd: string): string[] {
 
 const isShell = (event: ToolUse) => event.toolKind === 'execute' || SHELL_TOOLS.has(event.name)
 
-/** A command that only reads writes nothing: it takes no turn, and no other thread waits for it. */
+/** A command that only reads writes nothing, so nothing it overlaps is put down to it. */
 function readsShell(event: ToolUse): boolean {
   try {
     const command = (JSON.parse(event.input ?? 'null') as { command?: unknown } | null)?.command
@@ -104,8 +100,8 @@ function readsShell(event: ToolUse): boolean {
 /**
  * Tells apart the threads writing in one checkout at once. Edits name their files. A shell command's writes are seen
  * by watching the checkout while two turns overlap there (or, where it can't be watched, by reading its changed files
- * before and after the command), and belong to the thread whose command alone was running. Commands of threads that
- * can wait take turns, so that is the usual case. Only what an open turn could need is kept.
+ * before and after the command), and belong to the thread whose command alone was running. When commands of two
+ * threads overlap, nobody is credited with what neither claims. Only what an open turn could need is kept.
  */
 export class WriteLedger {
   private readonly recordings = new Map<string, Recording>()
@@ -117,9 +113,6 @@ export class WriteLedger {
   /** Checkouts that should be watched now; one missing from `watchers` couldn't be. */
   private wanted = new Set<string>()
   private readonly noticed = new Set<string>()
-  /** Commands holding for their turn, by session and tool call. */
-  private readonly holding = new Set<string>()
-  private wakers: (() => void)[] = []
   private readonly reading = new Set<Promise<void>>()
 
   constructor(
@@ -130,7 +123,6 @@ export class WriteLedger {
       signature?: (root: string) => Promise<Signature>
       /** Two turns edited the same file at once; called once per pair of turns. */
       clash?: (sessionId: string, otherSessionId: string, path: string) => void
-      turnWaitMs?: number
     } = {},
   ) {}
 
@@ -141,12 +133,6 @@ export class WriteLedger {
   private open(sessionId: string): Recording | undefined {
     for (const recording of this.recordings.values())
       if (recording.sessionId === sessionId && recording.to === null) return recording
-  }
-
-  private wake() {
-    const wakers = this.wakers
-    this.wakers = []
-    for (const wake of wakers) wake()
   }
 
   /** A turn of a chat session starts recording its changes in these checkouts. */
@@ -163,7 +149,6 @@ export class WriteLedger {
     for (const [key, span] of this.shells)
       if (span.sessionId === recording.sessionId) this.closeSpan(key, span, to, recording)
     this.watchOverlaps()
-    this.wake()
   }
 
   /** Drops a compared turn and whatever no open turn can still need. */
@@ -199,9 +184,7 @@ export class WriteLedger {
         this.clash(sessionId, recording, path)
       }
       const key = `${sessionId}\0${event.toolUseId}`
-      // A command holding for its turn starts when it gets it.
-      if (isShell(event) && !readsShell(event) && !this.shells.has(key) && !this.holding.has(key))
-        this.start(key, sessionId, recording, at)
+      if (isShell(event) && !readsShell(event) && !this.shells.has(key)) this.start(key, sessionId, recording, at)
     } else if (event.kind === 'tool-result') this.finish(sessionId, event, at)
   }
 
@@ -222,14 +205,9 @@ export class WriteLedger {
     const key = `${sessionId}\0${event.toolUseId}`
     const span = this.shells.get(key)
     if (!span) return
-    // A command moved to the background keeps writing until its turn ends, but no longer holds the others back.
-    if (event.running) {
-      span.background = true
-      this.wake()
-      return
-    }
+    // A command moved to the background may keep writing until its turn ends.
+    if (event.running) return
     this.closeSpan(key, span, at, this.open(sessionId))
-    this.wake()
   }
 
   private closeSpan(key: string, span: Span, to: number, recording: Recording | undefined) {
@@ -246,62 +224,6 @@ export class WriteLedger {
       .catch(() => {})
       .finally(() => this.reading.delete(reading))
     this.reading.add(reading)
-  }
-
-  /** Whether a running command of another chat, in a checkout this one shares, holds this chat's commands back. */
-  private blocker(sessionId: string, recording: Recording): string | null {
-    for (const span of this.shells.values()) {
-      if (span.sessionId === sessionId || span.background) continue
-      const other = this.open(span.sessionId)
-      if (other && sharesRoot(other.roots, recording.roots)) return span.sessionId
-    }
-    return null
-  }
-
-  /**
-   * Holds a command until no other chat's command runs in a checkout this chat shares, so whatever a command writes has
-   * one author. Waits at most `turnWaitMs`, or until `signal` aborts; `waiting` is told who it waits for, once.
-   */
-  async commandTurn(
-    sessionId: string,
-    toolUseId: string,
-    signal?: AbortSignal,
-    waiting?: (otherSessionId: string) => void,
-  ): Promise<boolean> {
-    const key = `${sessionId}\0${toolUseId}`
-    if (!this.open(sessionId)) return false
-    this.holding.add(key)
-    // A command reported before its hook ran has not started yet.
-    const early = this.shells.get(key)
-    if (early) this.shells.delete(key)
-    const deadline = this.now() + (this.options.turnWaitMs ?? TURN_WAIT_MS)
-    let waited = false
-    try {
-      for (;;) {
-        const recording = this.open(sessionId)
-        const other = recording ? this.blocker(sessionId, recording) : null
-        if (!other || signal?.aborted) break
-        const left = deadline - this.now()
-        if (left <= 0) break
-        if (!waited) waiting?.(other)
-        waited = true
-        await new Promise<void>((resume) => {
-          const timer = setTimeout(resume, left)
-          const done = () => {
-            clearTimeout(timer)
-            signal?.removeEventListener('abort', done)
-            resume()
-          }
-          signal?.addEventListener('abort', done)
-          this.wakers.push(done)
-        })
-      }
-    } finally {
-      this.holding.delete(key)
-    }
-    const recording = this.open(sessionId)
-    if (recording && !this.shells.has(key)) this.start(key, sessionId, recording, this.now())
-    return waited
   }
 
   private clash(sessionId: string, recording: Recording, path: string) {
@@ -458,7 +380,6 @@ export class WriteLedger {
   close(): void {
     for (const watcher of this.watchers.values()) watcher.close()
     this.watchers.clear()
-    this.wake()
   }
 }
 

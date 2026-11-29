@@ -45,6 +45,16 @@ import { useOpenThread, useThreadPicker } from './paneContext'
 /** Statuses where the thread waits on the person. */
 const WAITING = new Set(['approval', 'input', 'blocked', 'turn-limit'])
 
+/** A status's colour, the same on its mark and on the time beside it. */
+const toneOf = (kind: NonNullable<ReturnType<typeof threadStatus>>['kind']): 'accent' | 'warn' | 'bad' | 'muted' =>
+  WAITING.has(kind) || kind === 'limit'
+    ? 'warn'
+    : kind === 'failed'
+      ? 'bad'
+      : kind === 'paused' || kind === 'stopped'
+        ? 'muted'
+        : 'accent'
+
 /** Each status's word on the detail line, and the full phrase VoiceOver reads. */
 const SHORT = {
   working: ['threadWorking', 'threadWorkingFull'],
@@ -70,6 +80,8 @@ type ChatRowProps = {
   selectable?: boolean
   /** Listed under its project's header, so its own row leaves the project out. */
   inProject?: boolean
+  /** Listed under a header with an icon, so its title starts where the header's does. */
+  nested?: boolean
   /** Messages waiting to reach the host; `attention` when one was refused or may not have arrived. */
   queued?: { count: number; attention: boolean }
 }
@@ -80,12 +92,13 @@ const sameRow = (a: ChatRowProps, b: ChatRowProps) =>
   a.earlierRuns === b.earlierRuns &&
   a.selectable === b.selectable &&
   a.inProject === b.inProject &&
+  a.nested === b.nested &&
   a.queued?.count === b.queued?.count &&
   a.queued?.attention === b.queued?.attention &&
   sameThread(a.chat, b.chat)
 
 /**
- * A chat in a full-width list, always three lines: its state mark, title and age; what it is doing when that matters,
+ * A chat in a full-width list, always three lines: its title, then its state beside its age; what it is doing when that matters,
  * otherwise the opening of its latest reply; then where it runs (host, project, branch), with its small marks and
  * agents at the end. `divider` draws the inset hairline above it.
  */
@@ -95,6 +108,7 @@ export const ChatRow = memo(function ChatRow({
   selectable,
   earlierRuns,
   inProject,
+  nested,
   queued,
 }: ChatRowProps) {
   const say = useSay()
@@ -140,7 +154,7 @@ export const ChatRow = memo(function ChatRow({
   const blocker = status && WAITING.has(status.kind) ? inboxBlocker(chat) : null
   // What the thread is doing, first on its detail line: the agent's step while it works, what it needs from you, or how
   // its last run ended. A thread that finished and was seen has nothing to report; unread shows in its trailing mark.
-  // Working, a goal running or being checked is the leading mark alone: the line keeps the latest reply.
+  // Working, a goal running or being checked is the mark beside the time alone: the line keeps the latest reply.
   const state: { text: string; tone: 'accent' | 'warn' | 'bad' | 'muted' } | null = chat.pending
     ? { text: say('Waiting to send'), tone: 'muted' }
     : !status || status.kind === 'finished' || working
@@ -160,6 +174,7 @@ export const ChatRow = memo(function ChatRow({
                 tone: 'warn',
               }
             : { text: strings[shortKey!], tone: status.kind === 'limit' ? 'warn' : 'muted' }
+  const tone = status ? toneOf(status.kind) : 'muted'
   const branch = chat.branch || (chat.mode === 'worktree' ? say('Worktree') : '')
   const pr = chat.pullRequest ?? null
   const prLabel = pr ? say('Pull request #{0}: {1}', { 0: pr.number, 1: pullRequestStageDetail(pr, say) }) : null
@@ -207,7 +222,7 @@ export const ChatRow = memo(function ChatRow({
         ]
   return (
     <>
-      {divider ? <Divider inset={ROW_INSET} /> : null}
+      {divider ? <Divider inset={nested ? ROW_INSET : space.l} /> : null}
       <SwipeRow actions={actions} background={c.window} fullSwipe>
         <Row
           onLongPress={
@@ -225,7 +240,11 @@ export const ChatRow = memo(function ChatRow({
             threadSelection.toggle(chat.id)
           }}
           accessibilityState={selecting ? { selected: picked } : open ? { selected: true } : undefined}
-          style={[{ alignItems: 'flex-start', paddingVertical: 10 }, open ? { backgroundColor: c.accentSoft } : null]}
+          style={[
+            { alignItems: 'flex-start', paddingVertical: 10 },
+            nested && !selecting ? { paddingLeft: ROW_INSET } : null,
+            open ? { backgroundColor: c.accentSoft } : null,
+          ]}
           accessibilityLabel={[
             chat.title,
             fullKey ? strings[fullKey] : chat.pending ? state?.text : null,
@@ -238,10 +257,9 @@ export const ChatRow = memo(function ChatRow({
             .filter(Boolean)
             .join(', ')}
         >
-          {/* One leading column, as a mail list keeps its unread dot: the thread's mark when it has something to report,
-              and the selection circle in its place while selecting. Titles line up whether or not a row has one. */}
-          <View style={{ width: 16, minHeight: 20, alignItems: 'center', justifyContent: 'center' }}>
-            {selecting ? (
+          {/* Nothing leads a row but the selection circle, as in a mail list, while selecting. */}
+          {selecting ? (
+            <View style={{ width: 16, minHeight: 20, alignItems: 'center', justifyContent: 'center' }}>
               <View
                 style={{
                   width: 18,
@@ -256,17 +274,8 @@ export const ChatRow = memo(function ChatRow({
               >
                 {picked ? <Check size={12} color={c.primaryInk} strokeWidth={3} /> : null}
               </View>
-            ) : chat.pending ? (
-              <Clock size={13} color={c.muted} />
-            ) : status ? (
-              <StateMark
-                status={status}
-                goal={marksGoal(status, chat.goal)}
-                retrying={!!chat.waitingUntil}
-                label={strings[fullKey!]}
-              />
-            ) : null}
-          </View>
+            </View>
+          ) : null}
           <View style={{ flex: 1, gap: 3 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               <T size={font.body} weight={unread ? '600' : '500'} numberOfLines={stacked ? 2 : 1} style={{ flex: 1 }}>
@@ -298,13 +307,24 @@ export const ChatRow = memo(function ChatRow({
                 <Sparkles size={12} color={c.muted} accessibilityLabel={say('Naming thread')} />
               ) : null}
               {chat.pinnedAt !== null ? <Pin size={11} color={c.muted} /> : null}
+              {/* The thread's state beside its time, in one colour, where the desktop has it. */}
+              {chat.pending ? (
+                <Clock size={13} color={c.muted} />
+              ) : status ? (
+                <StateMark
+                  status={status}
+                  goal={marksGoal(status, chat.goal)}
+                  retrying={!!chat.waitingUntil}
+                  label={strings[fullKey!]}
+                />
+              ) : null}
               {/* A thread at work says how long its turn has run; every other row says when it last moved. */}
               {chat.pending ? null : working && online ? (
                 chat.turnStartedAt ? (
-                  <RunTime since={chat.turnStartedAt} />
+                  <RunTime since={chat.turnStartedAt} tone={tone} />
                 ) : null
               ) : (
-                <T size={font.caption} tone="muted" style={{ fontVariant: ['tabular-nums'] }}>
+                <T size={font.caption} tone={tone} style={{ fontVariant: ['tabular-nums'] }}>
                   {ago(chat.lastActiveAt)}
                 </T>
               )}
@@ -426,7 +446,7 @@ function Fact({
 }
 
 /**
- * The thread's leading mark, where the desktop sidebar has it: a dot, or a target for a goal, breathing while it works, amber when it
+ * The thread's mark beside its time, as on the desktop: a dot, or a target for a goal, breathing while it works, amber when it
  * needs you, red when it failed, grey when it stopped or paused, a clock at a usage limit, violet while a finished run
  * is unread.
  */
@@ -451,15 +471,7 @@ function StateMark({
       ) : kind === 'limit' && retrying ? (
         <Clock size={13} color={c.warn} />
       ) : (
-        mark(
-          WAITING.has(kind) || kind === 'limit'
-            ? c.warn
-            : kind === 'failed'
-              ? c.bad
-              : kind === 'finished'
-                ? c.accent
-                : c.placeholder,
-        )
+        mark({ accent: c.accent, warn: c.warn, bad: c.bad, muted: c.placeholder }[toneOf(kind)])
       )}
     </View>
   )
@@ -502,7 +514,7 @@ function until(at: number): string {
  * How long the turn has run, in whole minutes ("4m", "1h 5m"): one update a minute keeps a list of working threads from
  * redrawing every second.
  */
-function RunTime({ since }: { since: number }) {
+function RunTime({ since, tone }: { since: number; tone: 'accent' | 'warn' | 'bad' | 'muted' }) {
   const say = useSay()
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
@@ -514,7 +526,7 @@ function RunTime({ since }: { since: number }) {
   return (
     <T
       size={font.caption}
-      tone="muted"
+      tone={tone}
       style={{ fontVariant: ['tabular-nums'] }}
       accessibilityLabel={say('Working for {0}', { 0: text })}
     >

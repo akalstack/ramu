@@ -1,4 +1,4 @@
-import { UserRound } from 'lucide-react-native'
+import { ChevronRight, UserRound } from 'lucide-react-native'
 import { accountName, providerAccountOrder, providerName } from '@ramu/shared/providers/providers'
 import type { AgentProvider } from '@ramu/shared/types'
 import { useSay } from '../i18n'
@@ -6,7 +6,9 @@ import { useStore } from '../runtime/store'
 import { useAccountLogins } from '../runtime/useAccountLogins'
 import { useAccountUsage } from '../runtime/useAccountUsage'
 import { loginUsage, loginUsageLine } from '@ramu/shared/providers/loginUsage'
+import { useTheme } from '../theme'
 import { SheetGroup, SheetOption } from './SheetOptions'
+import { Row, T } from './ui'
 
 /**
  * Which login of the provider the thread runs on, as on the desktop: in the model sheet, each with how much room it has
@@ -55,5 +57,38 @@ export function AccountRows({
         />
       ))}
     </SheetGroup>
+  )
+}
+
+/** The login the model runs on, as one row that opens the list of them. Shown only when there is a choice. */
+export function AccountRow({
+  computerId,
+  provider,
+  accountId,
+  onPress,
+}: {
+  computerId: string
+  provider: AgentProvider
+  accountId?: string
+  onPress: () => void
+}) {
+  const store = useStore()
+  const say = useSay()
+  const { c } = useTheme()
+  const config = store.appPreferences[computerId]?.providerBinaries
+  const order = providerAccountOrder(config, provider)
+  const several = order.length > 1
+  const logins = useAccountLogins([computerId], several)[computerId]?.[provider] ?? {}
+  if (!several) return null
+  const selected = accountId && order.includes(accountId) ? accountId : order[0]!
+  const name = accountName(config, provider, selected, logins[selected], say)
+  return (
+    <Row accessibilityRole="button" accessibilityLabel={`${say('Account')}: ${name}`} onPress={onPress}>
+      <T>{say('Account')}</T>
+      <T tone="muted" numberOfLines={1} style={{ flex: 1, textAlign: 'right' }}>
+        {name}
+      </T>
+      <ChevronRight size={15} color={c.placeholder} />
+    </Row>
   )
 }

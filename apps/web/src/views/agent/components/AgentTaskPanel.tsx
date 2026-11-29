@@ -3,7 +3,6 @@ import { helperActions, helperActive, helperStatusLabel } from '@ramu/shared/cha
 import { useHostConnection } from '../../../workspace/HostProvider'
 import { t as translate, useLanguage } from '../../../i18n'
 import { AgentContentView } from '../../../chat/AgentContentView'
-import { CommandOutput } from '../../../chat/CommandOutput'
 import { Button } from '@/components/desktop-button'
 import { ArrowLeft, Bot, Square, X } from 'lucide-react'
 import { visibleText } from '../lib/messages'
@@ -41,6 +40,7 @@ import {
   PANEL_HEADER_CLASS,
   PANEL_LABEL_CLASS,
   PANEL_TITLE_CLASS,
+  SIDE_PANEL_CLASS,
 } from '../styles'
 import { Message, MessageContent } from '@/components/ui/message'
 import { ErrorNote } from './ErrorNote'
@@ -86,7 +86,6 @@ function TaskPrompt({ text }: { text: string }) {
 /** One sub-agent's own conversation beside the chat, or the list of all of them. */
 export function AgentTaskPanel({
   tasks,
-  commands,
   selectedIds,
   openId,
   events,
@@ -102,8 +101,6 @@ export function AgentTaskPanel({
   onMessage,
 }: {
   tasks: AgentTask[]
-  /** Commands the agent moved to the background; one opens here with its output, but they are not listed as agents. */
-  commands?: AgentTask[]
   selectedIds?: string[]
   openId: string
   events: AgentEvent[]
@@ -121,10 +118,7 @@ export function AgentTaskPanel({
 }) {
   useLanguage()
   const { offline } = useHostConnection()
-  const task =
-    openId === '*'
-      ? undefined
-      : (tasks.find((entry) => entry.agentId === openId) ?? commands?.find((entry) => entry.agentId === openId))
+  const task = openId === '*' ? undefined : tasks.find((entry) => entry.agentId === openId)
   const [showHistory, setShowHistory] = useState(false)
   const listed = selectedIds
     ? tasks.filter((entry) => selectedIds.includes(entry.agentId))
@@ -221,7 +215,6 @@ export function AgentTaskPanel({
                     active={running}
                     live={isLiveToolGroup(block, statusGroup, own)}
                     taskId={taskId}
-                    bare={task.taskType === 'local_bash'}
                   />
                 ) : block.event.kind === 'text' ? (
                   <AssistantText event={block.event} generating={false} actions={false} taskId={taskId} />
@@ -243,15 +236,7 @@ export function AgentTaskPanel({
             },
           ]
         }),
-        ...(task.taskType === 'local_bash' && task.background
-          ? [
-              {
-                key: 'output:',
-                render: () => <CommandOutput commandId={task.agentId} running={running} />,
-              },
-            ]
-          : []),
-        ...(!own.length && !(task.taskType === 'local_bash' && task.background)
+        ...(!own.length
           ? [
               {
                 key: 'empty:',
@@ -259,9 +244,7 @@ export function AgentTaskPanel({
                   <p className="muted text-muted-foreground small text-caption">
                     {status === 'running'
                       ? translate('Working… its messages and tool calls appear here.')
-                      : task.taskType === 'local_bash'
-                        ? translate('This command left no output.')
-                        : translate('This agent left no transcript.')}
+                      : translate('This agent left no transcript.')}
                   </p>
                 ),
               },
@@ -304,7 +287,7 @@ export function AgentTaskPanel({
   }
   return (
     <aside
-      className="agent-panel absolute inset-[0_0_0_auto] z-6 w-[min(440px,_100%)] flex flex-col bg-canvas [box-shadow:-16px_0_32px_rgba(0,_0,_0,_0.28)] [animation:fade_0.12s_var(--ease)] [box-sizing:border-box] min-w-0 max-w-full overflow-hidden [border-left:var(--pane-border-width)_solid_var(--pane-border-color)]"
+      className={SIDE_PANEL_CLASS}
       aria-label={task ? translate('Agent {0}', { '0': task.name }) : translate('Agents')}
     >
       <header className={cn(PANEL_HEADER_CLASS, task && 'min-h-14 gap-2.5 py-2 [border-bottom:1px_solid_var(--line)]')}>
@@ -458,9 +441,7 @@ export function AgentTaskPanel({
                   ? translate('This sub-agent’s previous process ended. Continue through the main thread.')
                   : task.canMessage
                     ? translate('Reconnect to message this agent.')
-                    : task.taskType === 'local_bash'
-                      ? translate('Background commands do not take messages.')
-                      : translate('This agent does not support direct messages.')}
+                    : translate('This agent does not support direct messages.')}
             </p>
           )}
         </>

@@ -73,7 +73,7 @@ type Position = { first?: boolean; last?: boolean; gap?: number }
 type HomeRow = { key: string } & Position &
   (
     | { kind: 'label'; text: string; right?: string }
-    | { kind: 'chat'; chat: Chat; divider?: boolean; earlierRuns?: number; inProject?: boolean }
+    | { kind: 'chat'; chat: Chat; divider?: boolean; earlierRuns?: number; inProject?: boolean; nested?: boolean }
     | { kind: 'project'; group: ThreadGroup<Chat, MobileProject>; closed: boolean }
     | { kind: 'done'; count: number; closed: boolean }
     // `group` set: show the rest of one project (or fewer again); unset: more of the flat filtered list.
@@ -236,11 +236,14 @@ export default function Threads() {
     }
   }, [open, filter])
   const live = scoped.filter((x) => x.status !== 'archived')
+  // Each status lists only threads not marked done, so it counts only those: a failed thread marked done is dealt with.
+  const unfinished = live.filter((x) => !x.doneAt)
+  const counted = (status: StatusFilter) => unfinished.filter((x) => x.status === status).length
   const chips: { key: StatusFilter; label: string; count: number }[] = [
     { key: 'all', label: t.homeAll, count: live.length },
-    { key: 'running', label: t.homeRunning, count: live.filter((x) => x.status === 'running').length },
-    { key: 'needs-input', label: t.homeWaiting, count: live.filter((x) => x.status === 'needs-input').length },
-    { key: 'failed', label: t.homeFailed, count: live.filter((x) => x.status === 'failed').length },
+    { key: 'running', label: t.homeRunning, count: counted('running') },
+    { key: 'needs-input', label: t.homeWaiting, count: counted('needs-input') },
+    { key: 'failed', label: t.homeFailed, count: counted('failed') },
     { key: 'archived', label: t.homeArchived, count: scoped.filter((x) => x.status === 'archived').length },
   ]
 
@@ -347,6 +350,7 @@ export default function Threads() {
                 chat,
                 divider: i > 0,
                 inProject: true,
+                nested: true,
                 earlierRuns: expanded.has(g.key) ? undefined : runs.earlierRuns[chat.id],
               }) as HomeRow,
           ),
@@ -366,7 +370,7 @@ export default function Threads() {
         'done',
         [
           { key: 'head', kind: 'done', count: done.length + older, closed } as HomeRow,
-          ...shown.map((chat, i) => ({ key: chat.id, kind: 'chat', chat, divider: i > 0 }) as HomeRow),
+          ...shown.map((chat, i) => ({ key: chat.id, kind: 'chat', chat, divider: i > 0, nested: true }) as HomeRow),
           ...(!closed && done.length > DONE_PAGE
             ? [{ key: 'more', kind: 'more', group: DONE_KEY, hidden: all ? 0 : done.length - DONE_PAGE } as HomeRow]
             : []),
@@ -440,6 +444,7 @@ export default function Threads() {
           divider={row.divider}
           earlierRuns={row.earlierRuns}
           inProject={row.inProject}
+          nested={row.nested}
           queued={queued.get(row.chat.id)}
           selectable
         />
@@ -491,7 +496,7 @@ export default function Threads() {
       ) : row.kind === 'more' ? (
         <Row
           onPress={() => (row.group ? toggle(setExpanded, row.group) : setHistoryLimit((limit) => limit + 20))}
-          style={{ paddingVertical: 11, paddingLeft: ROW_INSET }}
+          style={{ paddingVertical: 11, paddingLeft: row.group ? ROW_INSET : space.l }}
         >
           <T size={font.control} tone="muted">
             {row.group

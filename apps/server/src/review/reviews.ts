@@ -40,8 +40,6 @@ import {
   type ReviewBranchState,
 } from '@ramu/shared/types'
 
-/** A command held for less than this leaves no note in its thread. */
-const WAIT_NOTE_MS = 3_000
 const exec = promisify(execFile)
 /** Recent turns read to tell whose an uncommitted file is; older ones were most likely committed already. */
 const OWNER_REVIEWS = 200
@@ -265,31 +263,6 @@ export class ReviewService {
   /** The person saved a file in Ramu's editor; a turn that also changed it leaves it to them on undo. */
   personWrote(path: string): void {
     this.ledger.personWrote(path)
-  }
-  /**
-   * Holds a chat's command while another thread's command runs in the checkout they share, so each command's writes
-   * have one author. The chat says whose command it waited for.
-   */
-  async commandTurn(sessionId: string, toolUseId: string, signal?: AbortSignal): Promise<void> {
-    let root: string
-    try {
-      root = this.agents.rootOf(sessionId)
-    } catch {
-      return
-    }
-    // A hold of a moment is not worth a line in the thread; one the person would notice says whose command it was.
-    let note: ReturnType<typeof setTimeout> | undefined
-    let noted = false
-    await this.ledger.commandTurn(root, toolUseId, signal, (other) => {
-      const taskId = this.taskOf(other)
-      if (!taskId) return
-      note = setTimeout(() => {
-        noted = true
-        this.agents.recordCommandWait(root, taskId)
-      }, WAIT_NOTE_MS)
-    })
-    clearTimeout(note)
-    if (noted) this.agents.recordCommandWait(root, null)
   }
   /** Files set apart as written by others that the person says belong to this turn: undone and committed with it. */
   claimElsewhere(id: string, fileIds: string[]): ChangeReview {

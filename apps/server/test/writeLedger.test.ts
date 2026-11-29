@@ -140,55 +140,22 @@ it('keeps what an open turn still needs after another is compared, and drops the
   expect(writes.authorship('rc', ['/repo/a.ts']).get('/repo/a.ts')).toEqual({ kind: 'mine' })
 })
 
-it('holds a command while another thread’s command runs in the shared checkout, and lets it go when that ends', async () => {
-  const { writes } = ledger()
-  writes.begin('ra', 'a', ['/repo'])
-  writes.begin('rb', 'b', ['/repo'])
+it('credits nobody with what changed while commands of two threads overlapped', () => {
+  const { writes, at } = ledger()
+  writes.begin('ra', 'a', ['/repo'], 1_000)
+  writes.begin('rb', 'b', ['/repo'], 1_000)
+  at(2_000)
   writes.observe('a', '/repo', bash('s1'))
-  const waitedFor: string[] = []
-  let started = false
-  const turn = writes
-    .commandTurn('b', 's2', undefined, (other) => waitedFor.push(other))
-    .then((waited) => {
-      started = true
-      return waited
-    })
-  // The hook may run after the call is reported; reporting it must not start it early.
   writes.observe('b', '/repo', bash('s2'))
-  await new Promise((resolve) => setTimeout(resolve, 10))
-  expect(started).toBe(false)
+  at(3_000)
+  writes.changed('/repo/gen.ts')
+  at(4_000)
   writes.observe('a', '/repo', done('s1'))
-  expect(await turn).toBe(true)
-  expect(waitedFor).toEqual(['a'])
   writes.observe('b', '/repo', done('s2'))
-  // With no other command running, a command never waits.
-  expect(await writes.commandTurn('a', 's3')).toBe(false)
-})
-
-it('never holds a thread behind a command that only reads', async () => {
-  const { writes } = ledger()
-  writes.begin('ra', 'a', ['/repo'])
-  writes.begin('rb', 'b', ['/repo'])
-  writes.observe('a', '/repo', {
-    ...bash('s1'),
-    input: JSON.stringify({ command: 'git status --short' }),
-  } as AgentEvent)
-  expect(await writes.commandTurn('b', 's2')).toBe(false)
-})
-
-it('stops holding a command once the other one moves to the background, or after the longest wait', async () => {
-  const { writes } = ledger()
-  const quick = new WriteLedger({ watch: () => null, turnWaitMs: 20 })
-  quick.begin('ra', 'a', ['/repo'])
-  quick.begin('rb', 'b', ['/repo'])
-  quick.observe('a', '/repo', bash('s1'))
-  expect(await quick.commandTurn('b', 's2')).toBe(true)
-  writes.begin('ra', 'a', ['/repo'])
-  writes.begin('rb', 'b', ['/repo'])
-  writes.observe('a', '/repo', bash('s1'))
-  const turn = writes.commandTurn('b', 's2')
-  writes.observe('a', '/repo', { kind: 'tool-result', toolUseId: 's1', isError: false, summary: '', running: true })
-  expect(await turn).toBe(true)
+  writes.end('ra', 10_000)
+  writes.end('rb', 10_000)
+  for (const turn of ['ra', 'rb'])
+    expect(writes.authorship(turn, ['/repo/gen.ts']).get('/repo/gen.ts')).toEqual({ kind: 'unknown' })
 })
 
 it('reads a command’s changed files before and after it where the checkout can’t be watched', async () => {

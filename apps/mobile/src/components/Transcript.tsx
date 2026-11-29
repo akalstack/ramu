@@ -13,7 +13,7 @@ import { CommandSheet } from './CommandSheet'
 import { MessageSelectionMenuContext, TextMarkContext, nativeMarkdown } from './NativeMarkdown'
 import { markSource } from '../runtime/textMark'
 import { ContinuedCard } from './ContinueOnHost'
-import { CheckoutClashCard, CommandWaitNote } from './CheckoutClashCard'
+import { CheckoutClashCard } from './CheckoutClashCard'
 import { toolActivity } from '@ramu/shared/chat/toolActivity'
 import { summarizeTools, toolRowWords } from '@ramu/shared/chat/toolSummary'
 import { attachmentPreview } from '../runtime/attachmentPreviews'
@@ -923,8 +923,6 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
       return <ContinuedCard event={item.event} chat={chat} />
     case 'checkout-clash':
       return <CheckoutClashCard path={item.path} taskId={item.taskId} chat={chat} />
-    case 'command-wait':
-      return <CommandWaitNote taskId={item.taskId} chat={chat} />
     case 'tool':
       return <ToolRow item={item} alone live={Boolean(meta?.streaming)} />
     case 'tools':

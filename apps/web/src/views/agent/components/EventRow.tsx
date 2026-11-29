@@ -4,7 +4,7 @@ import { CommandNote } from '../../../chat/CommandNote'
 import { RamuEventRow } from './RamuEventRow'
 import { LocalInlineAction } from '@/components/inline-action'
 import { ContinuedCard } from './ContinuedCard'
-import { CheckoutClashCard, CommandWaitNote } from './CheckoutClashCard'
+import { CheckoutClashCard } from './CheckoutClashCard'
 import { AbilityRow } from './AbilityRow'
 import { ThemeCard } from '../../../theme/ThemeCard'
 import { InlineUiCard } from '../../../chat/InlineUiCard'
@@ -339,8 +339,6 @@ export function EventRow({
       return <ContinuedCard event={e} sessionId={sessionId} taskId={taskId} />
     case 'checkout-clash':
       return <CheckoutClashCard event={e} sessionId={sessionId} readOnly={readOnly} />
-    case 'command-wait':
-      return e.taskId ? <CommandWaitNote taskId={e.taskId} /> : null
     case 'file-restore':
       return (
         <div className={CONVERSATION_SEPARATOR_CLASS} role="status">

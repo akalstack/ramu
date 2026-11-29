@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
+import * as backgroundCommands from '../../../packages/shared/src/chat/backgroundCommands.ts'
 import * as commandRead from '../../../packages/shared/src/chat/commandRead.ts'
 import * as toolLog from '../../../packages/shared/src/chat/toolLog.ts'
 import * as presentation from '../../../packages/shared/src/chat/helperPresentation.ts'
@@ -78,7 +79,9 @@ function harness({ task, answer, access = 'owner' }) {
             react,
             'react/jsx-runtime': { jsx: element, jsxs: element },
             'react-native': named({ AppState, Alert: { alert: (...args) => alerts.push(args) } }),
+            '@ramu/shared/chat/backgroundCommands': backgroundCommands,
             '@ramu/shared/chat/commandRead': commandRead,
+            '../runtime/openFile': { useOpenTerminalLink: () => () => {} },
             '@ramu/shared/chat/toolLog': toolLog,
             '@ramu/shared/chat/helperPresentation': presentation,
             '@ramu/shared/chat/agentTasks': { latestTasks: () => (state.task ? [state.task] : []) },
@@ -185,7 +188,7 @@ test('it reads once more when the command ends, then stops, and keeps the output
   const { log } = view.render()
   assert.equal(log.props.output, 'one\ndone\n')
   assert.equal(log.props.follow, false)
-  assert.equal(log.props.footer, null)
+  assert.equal(log.children[0], null)
   assert.ok(words(log.props.header).includes('Completed'))
   assert.equal(view.waiting().length, 0)
 })
@@ -254,7 +257,7 @@ test('an older host, a failed read, a missing output and a lost connection each 
 test('Stop asks first, stops only this command, and is not offered to a view-only device', async () => {
   const view = harness({ task: running, answer: () => ({ output: '', truncated: false }) })
   const { log } = view.render()
-  log.props.footer.props.onPress()
+  log.children[0].props.onPress()
   assert.equal(
     view.calls.some(([, method]) => method === 'agent.stopTask'),
     false,
@@ -268,5 +271,5 @@ test('Stop asks first, stops only this command, and is not offered to a view-onl
     'b1',
   ])
   view.state.access = 'viewer'
-  assert.equal(view.render().log.props.footer, null)
+  assert.equal(view.render().log.children[0], null)
 })

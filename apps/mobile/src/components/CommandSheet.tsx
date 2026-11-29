@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react'
 import { Alert, View } from 'react-native'
 import { latestTasks } from '@ramu/shared/chat/agentTasks'
+import { commandState } from '@ramu/shared/chat/backgroundCommands'
 import { commandReadNotice } from '@ramu/shared/chat/commandRead'
 import { helperActions, helperActive } from '@ramu/shared/chat/helperPresentation'
 import { toolInputText } from '@ramu/shared/chat/toolLog'
 import { useSay } from '../i18n'
+import { useOpenTerminalLink } from '../runtime/openFile'
 import { useStore } from '../runtime/store'
 import type { Chat } from '../runtime/types'
 import { useCommandOutput } from '../runtime/useCommandOutput'
@@ -68,11 +70,12 @@ export function CommandSheet({
       },
     ])
   const notice = commandReadNotice(read, running, online)
-  const state = !task
-    ? undefined
-    : running
-      ? say(task.awaited ? 'Agent is waiting' : 'Running')
-      : say({ completed: 'Completed', failed: 'Failed', stopped: 'Stopped', running: 'Running' }[task.status])
+  const state = task
+    ? commandState({ kind: 'provider', id: task.agentId, name: task.name, task })
+        .map((part) => say(part))
+        .join(' · ')
+    : undefined
+  const openLink = useOpenTerminalLink(computerId, chat.taskId)
   return (
     <Sheet open={open} onClose={onClose} title={command.name} presentation="screen" scroll={false}>
       <LogBody
@@ -104,8 +107,10 @@ export function CommandSheet({
             </View>
           ) : null
         }
-        footer={stoppable ? <Button kind="danger" title={say('Stop command')} onPress={stop} /> : null}
-      />
+        onLink={(kind, text) => void openLink(kind, text, undefined)}
+      >
+        {stoppable ? <Button kind="secondary" title={say('Stop')} onPress={stop} /> : null}
+      </LogBody>
     </Sheet>
   )
 }

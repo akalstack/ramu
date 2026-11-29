@@ -107,7 +107,7 @@ export const TONE_TEXT: Record<BriefTone, string> = {
   neutral: 'text-muted-foreground',
 }
 
-/** The round mark that starts every Inbox row: what it is, tinted by how much it asks of you. */
+/** The round mark that starts an Inbox row that is not a thread: what it is, tinted by how much it asks of you. */
 export function InboxMark({ tone = 'neutral', children }: { tone?: BriefTone | 'ok'; children: ReactNode }) {
   return (
     <span
@@ -159,7 +159,8 @@ export function InboxRow({
   label,
   children,
 }: {
-  mark: ReactNode
+  /** What kind of thing it is. A thread has none: its state is beside its time. */
+  mark?: ReactNode
   title: ReactNode
   meta?: ReactNode
   /** When it last changed; shown as its age unless `trailing` replaces it. */
@@ -220,7 +221,7 @@ export function InboxRow({
           </div>
         )}
       </div>
-      {children && <div className="px-3 pb-3 pl-14">{children}</div>}
+      {children && <div className={`px-3 pb-3${mark ? ' pl-14' : ''}`}>{children}</div>}
     </article>
   )
 }

@@ -28,7 +28,11 @@ vi.mock('../src/workspace/hostOverview', () => ({ useHostOverviews: () => state.
 vi.mock('../src/workspace/HostSelection', () => ({ useHostSelection: () => ({ select: state.select }) }))
 vi.mock('../src/workspace/HostProvider', () => ({ HostProvider: () => null }))
 vi.mock('../src/sidebar/projects/ThreadHoverCard', () => ({ ThreadHoverCard: () => null }))
-vi.mock('../src/sidebar/projects/TaskStateIcon', () => ({ StatusMark: () => null, StateDot: () => null }))
+vi.mock('../src/sidebar/projects/TaskStateIcon', () => ({
+  StatusMark: () => null,
+  StateAge: () => null,
+  StateDot: () => null,
+}))
 vi.mock('../src/Menu', () => ({ timeAgo: () => 'now' }))
 vi.mock('../src/ipc', () => ({ ramu: {} }))
 vi.mock('../src/settings/AppSettings', () => ({ useAppSettings: () => ({ preferences: {} }) }))

@@ -374,7 +374,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Search files': 'Cari file',
   'Jump to file': 'Lompat ke file',
   'Tap to edit': 'Ketuk untuk menyunting',
-  'Moved to the background': 'Dipindahkan ke latar belakang',
   'Change executable path': 'Ubah path executable',
   'Compatibility details': 'Detail kompatibilitas',
   Evidence: 'Bukti',
@@ -673,6 +672,9 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Status sebuah perintah latar belakang tidak diketahui. Pertahankan worktree dan periksa perintah itu di host-nya sebelum menghapus file.',
   'Commands with unknown status cannot be stopped. Deleting this thread forgets their saved records and keeps its files.':
     'Perintah dengan status tidak diketahui tidak bisa dihentikan. Menghapus thread ini membuang catatan tersimpannya, tetapi file-nya tetap ada.',
+  'Background commands are still stopping. Open Background commands and use Force stop if available, then try deleting again.':
+    'Perintah latar belakang masih dalam proses berhenti. Buka Perintah latar belakang dan gunakan Hentikan paksa jika tersedia, lalu coba hapus lagi.',
+  // Sent by hosts up to 1.1.0-beta.10.
   'Background commands are still stopping. Open Background terminals and use Force stop if available, then try deleting again.':
     'Perintah latar belakang masih dalam proses berhenti. Buka Terminal latar belakang dan gunakan Hentikan paksa jika tersedia, lalu coba hapus lagi.',
   'Background command scope changed. Reload the thread before deleting.':
@@ -4510,8 +4512,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Close a sign-in window before opening another.': 'Tutup satu jendela masuk sebelum membuka yang lain.',
   'The new browser page did not finish loading, so its tab was closed. Check the website before trying again.':
     'Halaman browser baru tidak selesai dimuat, jadi tabnya ditutup. Periksa situs webnya sebelum mencoba lagi.',
-  'Background terminals': 'Terminal latar belakang',
-  '{0} background terminals': '{0} terminal latar belakang',
+  'Background commands': 'Perintah latar belakang',
+  'Keeps running': 'Terus berjalan',
+  Folder: 'Folder',
+  'No background commands are running.': 'Tidak ada perintah latar belakang yang berjalan.',
+  'Open in terminal': 'Buka di terminal',
   Stopping: 'Menghentikan',
   'Open output': 'Buka output',
   'Force stop': 'Paksa berhenti',
@@ -5304,6 +5309,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Restored the files': 'File dipulihkan',
   'Review comment for the agent…': 'Komentar tinjauan untuk agent…',
   'Show all of {0}': 'Tampilkan seluruh {0}',
+  'In use now': 'Sedang dipakai',
+  'Effort · optional': 'Effort · opsional',
+  'Effort set by this step': 'Effort mengikuti langkah ini',
   'Show output': 'Tampilkan output',
   'Loading output…': 'Memuat output…',
   'No output to show yet.': 'Belum ada output untuk ditampilkan.',
@@ -8513,8 +8521,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Add to this thread’s changes': 'Tambahkan ke perubahan thread ini',
   'Also edited by you': 'Juga diedit olehmu',
   'Changed by you · {0} files': 'Diubah olehmu · {0} file',
-  'Held a command until “{0}” finished its own, so each thread’s changes stay apart.':
-    'Menahan perintah sampai “{0}” menyelesaikan perintahnya, agar perubahan tiap thread tetap terpisah.',
   'Not undone with this turn, so your edits stay.': 'Tidak dibatalkan bersama giliran ini, agar editanmu tetap ada.',
   'Switch when they finish': 'Pindah saat selesai',
   'Switch when threads finish?': 'Pindah setelah thread selesai?',

@@ -2,31 +2,30 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import type { Task } from '@ramu/shared/types'
-import { TaskAge, TaskGutterMark } from '../src/sidebar/projects/TaskStateIcon'
+import { TaskEnd } from '../src/sidebar/projects/TaskStateIcon'
 
 vi.mock('../src/i18n', () => ({ t: (text: string) => text, useLanguage: () => 'en' }))
 
 const task = (extra: Partial<Task> = {}) =>
   ({ id: 't', status: 'idle', lastActiveAt: Date.now(), pinnedAt: null, ...extra }) as Task
-const gutter = (thread: Task, { unread = false, done = false } = {}) =>
-  renderToStaticMarkup(createElement(TaskGutterMark, { task: thread, unread, done }))
+const end = (thread: Task, { unread = false, done = false } = {}) =>
+  renderToStaticMarkup(createElement(TaskEnd, { task: thread, unread, done }, 'actions'))
 
-it('marks a working thread in the leading column and keeps its age at the right', () => {
-  const working = task({ status: 'running' })
-  expect(gutter(working)).toContain('task-gutter')
-  expect(gutter(working)).toContain('task-state')
-  const age = renderToStaticMarkup(createElement(TaskAge, { task: working }))
-  expect(age).toContain('task-time')
-  expect(age).not.toContain('task-state')
+it('puts a working thread’s mark before its actions and age, and colours the age with it', () => {
+  const html = end(task({ status: 'running' }))
+  // On hover the actions take the age's place, so the mark before them stays.
+  expect(html).toMatch(/task-mark.*task-state.*actions.*task-trailing.*task-time[^"]*--accent/)
+  expect(end(task({ status: 'failed' }))).toMatch(/task-time[^"]*text-bad/)
 })
 
-it('leaves the column empty for a quiet thread and checks a done one', () => {
-  expect(gutter(task())).toBe('')
-  expect(gutter(task(), { done: true })).toContain('aria-label="Done"')
+it('leaves a quiet thread its age alone and checks a done one', () => {
+  expect(end(task())).not.toContain('task-mark')
+  expect(end(task())).toMatch(/task-time[^"]*text-muted-foreground/)
+  expect(end(task(), { done: true })).toContain('aria-label="Done"')
 })
 
 it('shows what is new on a done thread instead of its check', () => {
-  const html = gutter(task(), { unread: true, done: true })
+  const html = end(task(), { unread: true, done: true })
   expect(html).toContain('task-state')
   expect(html).not.toContain('aria-label="Done"')
 })
@@ -39,13 +38,13 @@ it('gives a goal the target and ordinary work the dot, in the same place and col
     [{ status: 'needs-input' }, 'text-warn'],
     [{ status: 'failed' }, 'text-bad'],
   ] as const) {
-    expect(shape(gutter(task(extra)))).toBe('dot')
-    const html = gutter(task({ ...extra, ...goal('active') }))
+    expect(shape(end(task(extra)))).toBe('dot')
+    const html = end(task({ ...extra, ...goal('active') }))
     expect([extra.status, shape(html)]).toEqual([extra.status, 'target'])
-    expect(html).toContain('task-gutter')
+    expect(html).toContain('task-mark')
     expect(html).toContain(tone)
   }
-  expect(shape(gutter(task(goal('paused'))))).toBe('target')
+  expect(shape(end(task(goal('paused'))))).toBe('target')
   // Its goal is over, so a finished thread that was not opened yet has the still dot.
-  expect(shape(gutter(task(goal('completed')), { unread: true }))).toBe('dot')
+  expect(shape(end(task(goal('completed')), { unread: true }))).toBe('dot')
 })

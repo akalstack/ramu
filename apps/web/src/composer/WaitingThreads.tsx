@@ -128,13 +128,13 @@ function PendingRow({
   return (
     <div className="group flex min-w-0 items-center gap-0.5">
       <RowButton size="sm" onClick={onOpen} title={item.prompt} className="flex-1">
-        <Clock size={14} className={`flex-none ${failed ? 'text-bad' : 'text-muted-foreground'}`} />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-foreground">{item.title}</span>
           <span className={`truncate text-caption ${failed ? 'text-bad' : 'text-muted-foreground'}`}>
             {pendingStatus(item, hostName)}
           </span>
         </span>
+        <Clock size={14} className={`flex-none ${failed ? 'text-bad' : 'text-muted-foreground'}`} />
       </RowButton>
       {failed && <RetryButton id={item.id} />}
       <Menu

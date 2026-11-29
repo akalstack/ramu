@@ -1,6 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Alert, View, useWindowDimensions } from 'react-native'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ActivityIndicator, Alert, View } from 'react-native'
 import type { BackgroundTerminalInfo } from '@ramu/shared/api'
+import {
+  backgroundCommands,
+  commandAwaited,
+  commandState,
+  terminalLog,
+  type BackgroundCommand,
+} from '@ramu/shared/chat/backgroundCommands'
 import { translate } from '@ramu/shared/i18n'
 import { TerminalOutputBuffer, unseenOutput, type TerminalChunk } from '@ramu/shared/workspace/terminalOutput'
 import type { Chat } from '../runtime/types'
@@ -10,7 +17,7 @@ import { providerCommands } from '../runtime/threadActivity'
 import { CommandSheet } from './CommandSheet'
 import { font, space, useTheme } from '../theme'
 import { Button, Card, Divider, Row, Sheet, T } from './ui'
-import TerminalView from './TerminalView'
+import { LogAction, LogBody, type LogTab } from './ToolLog'
 import { ActivityPill } from './ActivityPill'
 import { ChevronRight, SquareTerminal } from 'lucide-react-native'
 import { formatDuration } from '../runtime/turns'
@@ -19,6 +26,10 @@ import { Breathe } from './Motion'
 type Status = 'loading' | 'ready' | 'offline' | 'error'
 type Inspection = BackgroundTerminalInfo & { output: string }
 const MAX_OUTPUT = 64_000
+/** How long a first sheet takes to go before iOS can present the next one. */
+const NEXT_SHEET_MS = 300
+/** The least time between two draws of a command's output, so one that prints fast does not hold up the phone. */
+const DRAW_MS = 250
 /** A command short enough for a pill: its first line, clipped. */
 const clipCommand = (command: string) => {
   const line = command.trim().split('\n')[0] ?? ''
@@ -38,25 +49,23 @@ function commandRow(
     waiting,
     detail,
     since,
-    say,
     onPress,
   }: {
     title: string
     /** A command line reads in the terminal's type; a command the agent named reads as its name. */
     mono?: boolean
     waiting: boolean
+    /** Its state in words, the agent's wait included. */
     detail: string
     since?: number
-    say: (text: string) => string
     onPress(): void
   },
 ) {
   const ran = since ? formatDuration(Date.now() - since) : ''
-  const state = waiting ? `${say('Agent is waiting')} · ${detail}` : detail
   return (
     <Row
       accessibilityRole="button"
-      accessibilityLabel={`${title} · ${state}${ran ? ` · ${ran}` : ''}`}
+      accessibilityLabel={`${title} · ${detail}${ran ? ` · ${ran}` : ''}`}
       onPress={onPress}
     >
       <Breathe active>
@@ -67,7 +76,7 @@ function commandRow(
           {title}
         </T>
         <T size={font.caption} tone={waiting ? 'warn' : 'muted'} numberOfLines={2}>
-          {state}
+          {detail}
         </T>
       </View>
       {ran ? (
@@ -80,7 +89,10 @@ function commandRow(
   )
 }
 
-/** Inspect existing host-owned commands. This surface never opens, writes to or closes a shell. */
+/**
+ * The thread's background commands as one list, whoever runs them, and each one's output, command, state and Stop.
+ * This surface never opens, writes to or closes a shell.
+ */
 export function BackgroundTerminals({
   chat,
   open,
@@ -94,10 +106,8 @@ export function BackgroundTerminals({
 }) {
   const store = useStore()
   const { c } = useTheme()
-  const { height } = useWindowDimensions()
-  const commands = providerCommands(chat)
-  // A command the provider runs opens in a sheet of its own, which follows its output and stops it through the agent.
-  // Kept once it ends and leaves the list, so its last output can still be read there.
+  // A command opens in a sheet of its own. It stays open once the command ends and leaves the list, so its last output
+  // can still be read there.
   const [command, setCommand] = useState<{ id: string; name: string } | null>(null)
   const [commandOpen, setCommandOpen] = useState(false)
   const hostId = chat.computerId,
@@ -108,8 +118,13 @@ export function BackgroundTerminals({
   const t = (text: string, params?: Record<string, string | number>) => translate(store.language, text, params)
   const io = useRef({ invoke: store.invoke, subscribe: store.subscribe })
   io.current = { invoke: store.invoke, subscribe: store.subscribe }
-  const current = useRef({ scope, open, online })
-  current.current = { scope, open, online }
+  const [selection, setSelection] = useState<{ scope: string; id: string } | null>(null)
+  const [viewing, setViewing] = useState(false)
+  const [tab, setTab] = useState<LogTab>('output')
+  const selected = selection?.scope === scope ? selection.id : null
+  const showing = viewing && selected !== null
+  const current = useRef({ scope, showing, online })
+  current.current = { scope, showing, online }
   const [list, setList] = useState<{ scope: string; rows: BackgroundTerminalInfo[]; status: Status; error?: string }>({
     scope,
     rows: [],
@@ -117,8 +132,6 @@ export function BackgroundTerminals({
   })
   const listRef = useRef(list)
   listRef.current = list
-  const [selection, setSelection] = useState<{ scope: string; id: string } | null>(null)
-  const selected = selection?.scope === scope ? selection.id : null
   const detailKey = `${scope}:${selected ?? ''}`
   const [detail, setDetail] = useState<{ key: string; status: Status; record?: Inspection; error?: string }>({
     key: detailKey,
@@ -133,7 +146,10 @@ export function BackgroundTerminals({
   const [pending, setPending] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const valid = (source: string, epoch: number) =>
-    current.current.scope === source && current.current.open && current.current.online && generation.current === epoch
+    current.current.scope === source &&
+    current.current.showing &&
+    current.current.online &&
+    generation.current === epoch
   useEffect(() => {
     let active = true,
       revision = 0
@@ -179,13 +195,14 @@ export function BackgroundTerminals({
     acting.current = false
     setPending(false)
     setActionError(null)
-    if (!open || !selected)
+    if (!showing || !selected)
       return () => {
         generation.current = epoch + 1
       }
     let active = true,
       revision = 0,
-      hydrating = true
+      hydrating = true,
+      drawing: ReturnType<typeof setTimeout> | undefined
     let record = detailRef.current.key === detailKey ? detailRef.current.record : undefined
     const buffer = new TerminalOutputBuffer({ maxChars: MAX_OUTPUT, perTerminal: MAX_OUTPUT, terminals: 1 })
     const apply = (chunk: TerminalChunk) => {
@@ -197,7 +214,11 @@ export function BackgroundTerminals({
         output: ((unseen.reset ? '' : record.output) + unseen.data).slice(-MAX_OUTPUT),
         cursor: chunk.cursor ?? record.cursor + unseen.data.length,
       }
-      setDetail({ key: detailKey, status: 'ready', record })
+      drawing ??= setTimeout(() => {
+        drawing = undefined
+        if (active)
+          setDetail((shown) => (shown.status === 'ready' ? { key: detailKey, status: 'ready', record } : shown))
+      }, DRAW_MS)
     }
     const load = async () => {
       const mine = ++revision
@@ -214,8 +235,8 @@ export function BackgroundTerminals({
           throw new Error('Background command details changed. Refresh before continuing.')
         record = { ...result, output: result.output.slice(-MAX_OUTPUT) }
         hydrating = false
-        setDetail({ key: detailKey, status: 'ready', record })
         buffer.drain().forEach(apply)
+        setDetail({ key: detailKey, status: 'ready', record })
       } catch (error) {
         if (active && mine === revision)
           setDetail({
@@ -244,25 +265,25 @@ export function BackgroundTerminals({
     void load()
     return () => {
       active = false
+      clearTimeout(drawing)
       generation.current = epoch + 1
       acting.current = false
       off()
     }
-  }, [scope, hostId, taskId, open, selected, detailKey, online])
+  }, [scope, hostId, taskId, showing, selected, detailKey, online])
 
-  const rows = list.scope === scope ? list.rows : []
-  // A command that ends leaves the list: its view goes back to the list, and the sheet closes once nothing runs.
+  // A command that ends leaves the list, and the list closes once nothing runs.
   const ready = list.scope === scope && list.status === 'ready'
+  const all = backgroundCommands(list.scope === scope ? list.rows : [], providerCommands(chat))
   useEffect(() => {
-    if (!ready) return
-    if (selected && !rows.some((row) => row.id === selected)) setSelection(null)
-    if (open && !rows.length && !commands.length) onClose()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the host's list changes
-  }, [ready, rows, selected, open])
-  const awaited = rows.find((row) => row.agentWaiting) ?? commands.find((task) => task.awaited)
+    if (ready && open && !all.length) onClose()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the commands change
+  }, [ready, all.length, open])
+  const awaited = all.find(commandAwaited)
   const shown = detail.key === detailKey ? detail.record : undefined
+  const output = useMemo(() => terminalLog(shown?.output ?? ''), [shown?.output])
   const canControl =
-    open &&
+    showing &&
     online &&
     list.scope === scope &&
     list.status === 'ready' &&
@@ -295,6 +316,14 @@ export function BackgroundTerminals({
       }
     }
   }
+  // Both kinds of command ask before they stop.
+  const confirmStop = (command: BackgroundTerminalInfo) => {
+    const epoch = generation.current
+    Alert.alert(t('Stop this command?'), t('The main thread keeps going.'), [
+      { text: t('Cancel'), style: 'cancel' },
+      { text: t('Stop'), style: 'destructive', onPress: () => void stop(command, false, epoch) },
+    ])
+  }
   const forceStop = (command: BackgroundTerminalInfo) => {
     const epoch = generation.current
     Alert.alert(
@@ -312,167 +341,158 @@ export function BackgroundTerminals({
       ],
     )
   }
-  const stateLabel = (command: BackgroundTerminalInfo) => t(command.state === 'stopping' ? 'Stopping' : 'Running')
-  const stopLabel = (command: BackgroundTerminalInfo) =>
-    `${command.startedBy ? ` · ${t('Started by a sub-agent')}` : ''}${
-      command.stoppedBy
-        ? ` · ${t(command.stoppedBy === 'user' ? 'Stop requested by you' : 'Stop requested by agent')}`
-        : ''
-    }`
-  const retry = () => {
-    if (refresh.current?.scope === scope) void refresh.current.run()
-    if (selected && inspect.current?.key === detailKey) void inspect.current.run()
+  const stateOf = (command: BackgroundCommand) =>
+    commandState(command)
+      .map((part) => t(part))
+      .join(' · ')
+  const openCommand = (picked: BackgroundCommand) => {
+    onClose()
+    setTimeout(() => {
+      if (picked.kind === 'provider') {
+        setCommand({ id: picked.id, name: picked.name })
+        setCommandOpen(true)
+      } else {
+        setTab('output')
+        setSelection({ scope, id: picked.id })
+        setViewing(true)
+      }
+    }, NEXT_SHEET_MS)
   }
-  const status = selected
-    ? detail.key === detailKey
-      ? detail.status
-      : 'loading'
-    : list.scope === scope
-      ? list.status
-      : 'loading'
+  const status = detail.key === detailKey ? detail.status : 'loading'
+  const notice = !online
+    ? t('Reconnect to see the latest output.')
+    : status === 'error'
+      ? t(detail.error ?? 'Could not load background commands.')
+      : !shown
+        ? t('Loading output…')
+        : shown.cursor > shown.output.length
+          ? t('Showing the latest output. Earlier output is left out.')
+          : null
   return (
     <>
-      {!!(rows.length + commands.length) && (
+      {all.length ? (
         <ActivityPill
           icon={SquareTerminal}
           // A fixed name and a count, as the desktop's chip, so the row above the message box holds still. While the
           // agent waits on a command the chip takes the attention colour; the working line says which command.
-          label={`${t('Terminals')} · ${rows.length + commands.length}`}
+          label={`${t('Commands')} · ${all.length}`}
           accessibilityLabel={
             awaited
-              ? `${t('Background terminals')}, ${t('Waiting on {0}', { 0: clipCommand('command' in awaited ? awaited.command : awaited.name) })}`
-              : t('Background terminals')
+              ? `${t('Background commands')}, ${t('Waiting on {0}', { 0: clipCommand(awaited.name) })}`
+              : t('Background commands')
           }
           tone={awaited ? 'attention' : 'quiet'}
           onPress={onOpen}
         />
-      )}
-      <Sheet
-        open={open}
-        onClose={onClose}
-        title={selected ? t('Command') : t('Background terminals')}
-        // A command's output is one level down in this sheet: the back arrow returns to the list.
-        onBack={selected ? () => setSelection(null) : undefined}
-      >
+      ) : null}
+      <Sheet open={open} onClose={onClose} title={t('Background commands')}>
         <View style={{ padding: space.l, gap: space.s }}>
           {/* The sheet belongs to the thread on screen and follows the host by itself, so it names neither and has no
               Refresh; a read that failed offers to try again. */}
           {!online && <T tone="muted">{t('Offline · last-known activity')}</T>}
-          {status === 'loading' && !rows.length && !commands.length && (
+          {list.scope === scope && list.status === 'loading' && !all.length && (
             <ActivityIndicator accessibilityLabel={t('Loading background commands…')} />
           )}
-          {status === 'error' && (
+          {list.scope === scope && list.status === 'error' && (
             <View style={{ gap: space.xs }}>
-              <T tone="bad">{t((selected ? detail.error : list.error) ?? 'Could not load background commands.')}</T>
-              <Button kind="ghost" title={t('Try again')} disabled={!online} onPress={retry} />
+              <T tone="bad">{t(list.error ?? 'Could not load background commands.')}</T>
+              <Button
+                kind="ghost"
+                title={t('Try again')}
+                disabled={!online}
+                onPress={() => {
+                  if (refresh.current?.scope === scope) void refresh.current.run()
+                }}
+              />
             </View>
           )}
-          {actionError && <T tone="bad">{t(actionError)}</T>}
-          {selected ? (
-            <>
-              {shown && (
-                <>
-                  <T mono copyable={shown.command} numberOfLines={3}>
-                    {shown.command}
-                  </T>
-                  <T mono size={font.caption} tone="muted" numberOfLines={2} copyable={shown.cwd}>
-                    {shown.cwd}
-                  </T>
-                  <T size={font.caption} tone="muted">
-                    {stateLabel(shown)}
-                    {stopLabel(shown)} ·{' '}
-                    {new Date(shown.startedAt).toLocaleString(store.language === 'id' ? 'id-ID' : 'en-US')}
-                  </T>
-                  {shown.cursor > shown.output.length && (
-                    <T tone="muted" size={font.caption}>
-                      {t('Showing the most recent terminal output. Older output was truncated.')}
-                    </T>
-                  )}
-                  <View style={{ height: Math.max(160, Math.min(360, height * 0.35)) }}>
-                    <TerminalView
-                      session={detailKey}
-                      output={shown.output}
-                      cursor={shown.cursor}
-                      enabled={false}
-                      onInput={() => {}}
-                      onResize={() => {}}
-                      onLink={(kind, text) => void openTerminalLink(kind, text, shown.cwd)}
-                    />
-                  </View>
-                  <T size={font.caption} tone="muted">
-                    {t('Output is read-only. Closing this sheet never stops a command.')}
-                  </T>
-                  {live(shown) && shown.capabilities.stop && (
-                    <Button
-                      kind="secondary"
-                      title={t(shown.state === 'stopping' ? 'Stopping' : 'Stop')}
-                      disabled={!canControl || pending || shown.state === 'stopping'}
-                      onPress={() => {
-                        void stop(shown, false, generation.current)
-                      }}
-                    />
-                  )}
-                  {shown.state === 'stopping' && shown.capabilities.forceStop && (
-                    <Button
-                      kind="danger"
-                      title={t('Force stop')}
-                      disabled={!canControl || pending}
-                      onPress={() => forceStop(shown)}
-                    />
-                  )}
-                </>
-              )}
-            </>
-          ) : (
-            <>
-              {status === 'ready' && !rows.length && !commands.length && (
-                <T tone="muted">{t('No tracked background commands in this thread.')}</T>
-              )}
-              {rows.length ? (
-                <Card>
-                  {rows.map((command, index) => (
-                    <View key={command.id}>
-                      {index ? <Divider inset={space.l} /> : null}
-                      {commandRow(c, {
-                        title: command.command,
-                        mono: true,
-                        waiting: !!command.agentWaiting,
-                        detail: `${stateLabel(command)}${stopLabel(command)}`,
-                        since: command.startedAt,
-                        say: t,
-                        onPress: () => setSelection({ scope, id: command.id }),
-                      })}
-                    </View>
-                  ))}
-                </Card>
-              ) : null}
-              {commands.length ? (
-                <Card>
-                  {commands.map((task, index) => (
-                    <View key={task.agentId}>
-                      {index ? <Divider inset={space.l} /> : null}
-                      {commandRow(c, {
-                        title: task.name,
-                        waiting: !!task.awaited,
-                        detail: `${t('Running')} · ${t('Moved to the background')}`,
-                        since: task.startedAt,
-                        say: t,
-                        onPress: () => {
-                          onClose()
-                          // iOS presents the next sheet only once this one has gone.
-                          setTimeout(() => {
-                            setCommand({ id: task.agentId, name: task.name })
-                            setCommandOpen(true)
-                          }, 300)
-                        },
-                      })}
-                    </View>
-                  ))}
-                </Card>
-              ) : null}
-            </>
-          )}
+          {ready && !all.length && <T tone="muted">{t('No background commands are running.')}</T>}
+          {all.length ? (
+            <Card>
+              {all.map((entry, index) => (
+                <View key={`${entry.kind}:${entry.id}`}>
+                  {index ? <Divider inset={space.l} /> : null}
+                  {commandRow(c, {
+                    title: entry.name,
+                    mono: entry.kind === 'terminal',
+                    waiting: commandAwaited(entry),
+                    detail: stateOf(entry),
+                    since: entry.startedAt,
+                    onPress: () => openCommand(entry),
+                  })}
+                </View>
+              ))}
+            </Card>
+          ) : null}
         </View>
+      </Sheet>
+      <Sheet
+        open={showing}
+        onClose={() => setViewing(false)}
+        title={shown ? clipCommand(shown.command) : t('Command')}
+        presentation="screen"
+        scroll={false}
+      >
+        <LogBody
+          tab={tab}
+          onTab={setTab}
+          input={shown ? `${shown.command}\n\n${t('Folder')}: ${shown.cwd}` : undefined}
+          output={output}
+          complete={!!shown}
+          failed={shown?.state === 'failed'}
+          follow={!!shown && live(shown)}
+          empty={shown ? t(live(shown) ? 'No output to show yet.' : 'No output') : ''}
+          onLink={(kind, text) => void openTerminalLink(kind, text, shown?.cwd)}
+          header={
+            shown ? (
+              <T size={font.caption} tone={shown.state === 'failed' ? 'bad' : 'muted'}>
+                {[
+                  ...(online ? [] : [t('Last known')]),
+                  stateOf({ kind: 'terminal', id: shown.id, name: shown.command, terminal: shown }),
+                  ...(shown.exitCode ? [t('Exit code {0}', { 0: shown.exitCode })] : []),
+                ].join(' · ')}
+              </T>
+            ) : null
+          }
+          notice={
+            notice ? (
+              <View
+                accessibilityLiveRegion="polite"
+                style={{ flexDirection: 'row', alignItems: 'center', gap: space.m }}
+              >
+                <T size={font.caption} tone="muted" style={{ flex: 1 }}>
+                  {notice}
+                </T>
+                {online && status === 'error' ? (
+                  <LogAction
+                    label={t('Try again')}
+                    onPress={() => {
+                      if (inspect.current?.key === detailKey) void inspect.current.run()
+                    }}
+                  />
+                ) : null}
+              </View>
+            ) : null
+          }
+        >
+          {actionError ? <T tone="bad">{t(actionError)}</T> : null}
+          {shown && live(shown) && shown.capabilities.stop ? (
+            <Button
+              kind="secondary"
+              title={t(shown.state === 'stopping' ? 'Stopping' : 'Stop')}
+              disabled={!canControl || pending || shown.state === 'stopping'}
+              onPress={() => confirmStop(shown)}
+            />
+          ) : null}
+          {shown?.state === 'stopping' && shown.capabilities.forceStop ? (
+            <Button
+              kind="danger"
+              title={t('Force stop')}
+              disabled={!canControl || pending}
+              onPress={() => forceStop(shown)}
+            />
+          ) : null}
+        </LogBody>
       </Sheet>
       {command ? (
         <CommandSheet

@@ -22,7 +22,7 @@ export function OlderDoneRow({ hosts }: { hosts: { doneRemaining: number; loadOl
           .catch(() => setFailed(true))
           .finally(() => setLoading(false))
       }}
-      className="h-[30px] min-h-[30px] gap-2 pl-[31px] pr-2 text-body leading-5 hover:bg-accent"
+      className="h-[30px] min-h-[30px] gap-2 px-2 text-body leading-5 hover:bg-accent"
     >
       {loading
         ? t('Loading…')

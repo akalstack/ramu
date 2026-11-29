@@ -49,6 +49,7 @@ import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
 import * as settingsModel from '../src/runtime/settingsModel.ts'
 import * as taskRemoval from '../../../packages/shared/src/chat/taskRemoval.ts'
+import * as backgroundCommands from '../../../packages/shared/src/chat/backgroundCommands.ts'
 import * as terminalOutput from '../../../packages/shared/src/workspace/terminalOutput.ts'
 import * as sharedMcp from '../../../packages/shared/src/mcp.ts'
 import * as terminalKeys from '../src/runtime/terminalKeys.ts'
@@ -2537,83 +2538,192 @@ test('returning from Explorer updates only the mounted composer’s context, and
   hooks.dispose()
 })
 
-test('tapping a model selects it without an effort, and closing the picker applies it once', async () => {
-  const hooks = hookHarness()
-  const model = (id, name, efforts, isDefault = false) => ({
-    id,
-    name,
-    efforts,
-    isDefault,
-    defaultEffort: efforts.length ? 'medium' : null,
-  })
-  const store = {
-    selected: 'a',
-    appPreferences: {},
-    modelPrefs: {},
-    isOnline: () => true,
-    catalogs: {
-      a: [
-        {
-          provider: 'claude-code',
-          models: [
-            model('opus', 'Opus', ['low', 'medium', 'xhigh'], true),
-            model('sonnet', 'Sonnet', ['low', 'medium']),
-            model('haiku', 'Haiku', []),
-          ],
-        },
-      ],
-    },
+for (const os of ['ios', 'android']) {
+  const picker = ({ flow = 'effort', prefs, speeds = false } = {}) => {
+    const hooks = hookHarness()
+    const model = (id, name, efforts, isDefault = false) => ({
+      id,
+      name,
+      efforts,
+      isDefault,
+      defaultEffort: efforts.length ? 'medium' : null,
+    })
+    const store = {
+      selected: 'a',
+      appPreferences: {},
+      modelPrefs: { a: prefs },
+      isOnline: () => true,
+      catalogs: {
+        a: [
+          {
+            provider: 'claude-code',
+            models: [
+              model('opus', 'Opus', ['low', 'medium', 'xhigh'], true),
+              model('sonnet', 'Sonnet', ['low', 'medium']),
+              model('haiku', 'Haiku', []),
+            ],
+          },
+        ],
+      },
+    }
+    const { ModelChip } = load('components/Composer.tsx', os, {
+      react: hooks.react,
+      './ui': new Proxy({}, { get: (_, key) => (key === 'tap' ? () => {} : String(key)) }),
+      './AccountRows': { AccountRow: 'AccountRow', AccountRows: 'AccountRows' },
+      '../runtime/store': { useStore: () => store },
+      '../runtime/useModelFlow': { useModelFlow: () => ({ effective: { value: flow } }) },
+      '../i18n': {
+        useT: () => ({}),
+        useSay:
+          () =>
+          (text, values = {}) =>
+            text.replace(/\{(\w+)\}/g, (_all, key) => values[key]),
+      },
+      '../runtime/types': { providerNames: { 'claude-code': 'Claude Code' } },
+      '@ramu/shared/providers/modelVisibility': { isModelListed: () => true },
+      '@ramu/shared/providers/modelTags': { modelTags: () => ({}) },
+      '@ramu/shared/providers/modelLabel': {
+        modelLabel: ({ name }) => ({ name, route: null }),
+        modelSearchText: ({ name }) => name,
+      },
+      '@ramu/shared/providers/routing': { choosesSpeed: () => speeds },
+      '@ramu/shared/providers/providers': { effortName: (effort) => effort },
+    })
+    const applied = []
+    const value = { provider: 'claude-code', model: 'opus', effort: 'xhigh', settings: { accountId: 'second' } }
+    // The parts of the picker's own page, each drawn as the screen would draw it.
+    const expand = (tree) =>
+      nodes(tree).flatMap((node) =>
+        ['ChoiceBar', 'StepRows', 'FastRow'].includes(node.type?.name) ? nodes(node.type(node.props)) : [node],
+      )
+    const render = () =>
+      expand(hooks.render(() => ModelChip({ value, computerId: 'a', onChange: (next) => applied.push(next) })))
+    const at = (type, match = () => true) => render().find((node) => node.type === type && match(node.props))
+    return {
+      applied,
+      hooks,
+      value,
+      render,
+      at,
+      open: () =>
+        render()
+          .find((node) => String(node.props?.accessibilityLabel).startsWith('Model:'))
+          .props.onPress(),
+      rows: () => render().filter((node) => node.props?.accessibilityRole === 'radio'),
+      checked() {
+        return this.rows().findIndex((row) => row.props.accessibilityState.checked)
+      },
+      efforts: () =>
+        render()
+          .filter((node) => node.type === 'Chip' && String(node.props.label))
+          .map((chip) => chip.props.label),
+      button: () => at('Button'),
+      close: () => at('Sheet').props.onClose(),
+      settled: () => new Promise((resolve) => setTimeout(resolve, os === 'ios' ? 480 : 10)),
+    }
   }
-  const { ModelChip } = load('components/Composer.tsx', 'android', {
-    react: hooks.react,
-    './ui': new Proxy({}, { get: (_, key) => (key === 'tap' ? () => {} : String(key)) }),
-    '../runtime/store': { useStore: () => store },
-    '../i18n': { useT: () => ({}), useSay: () => (text) => text },
-    '../runtime/types': { providerNames: { 'claude-code': 'Claude Code' } },
-    '@ramu/shared/providers/modelVisibility': { isModelListed: () => true },
-    '@ramu/shared/providers/modelTags': { modelTags: () => ({}) },
-    '@ramu/shared/providers/modelLabel': {
-      modelLabel: ({ name }) => ({ name, route: null }),
-      modelSearchText: ({ name }) => name,
-    },
-    '@ramu/shared/providers/routing': { choosesSpeed: () => false },
-    '@ramu/shared/providers/providers': { effortName: (effort) => effort },
+
+  test(`${os} every tap in the model picker only selects, and its one button saves them as one change`, async () => {
+    const view = picker()
+    view.open()
+    assert.equal(view.checked(), 0)
+    assert.equal(view.button().props.title, 'In use now')
+    assert.equal(view.button().props.disabled, true)
+
+    view.rows()[1].props.onPress()
+    assert.equal(view.checked(), 1, 'the tapped model is selected at once and keeps its place')
+    assert.deepEqual(view.efforts(), ['low', 'medium · default'], 'its efforts are in the bar, its default chosen')
+    assert.equal(view.at('Chip', (props) => props.selected).props.label, 'medium · default')
+    assert.ok(view.render().some((node) => node.props?.children === 'Effort · optional'))
+    assert.equal(view.button().props.title, 'Use Sonnet medium')
+    assert.equal(view.button().props.disabled, false)
+
+    view.at('Chip', (props) => props.label === 'low').props.onPress()
+    view.at('AccountRow').props.onPress()
+    view.at('AccountRows').props.onPick('first')
+    assert.equal(view.button().props.title, 'Use Sonnet low', 'the bar stays in sight on the accounts page')
+    assert.equal(view.at('Sheet').props.open, true)
+    assert.deepEqual(view.applied, [])
+
+    const save = view.button().props.onPress
+    save()
+    // A second tap, and iOS reporting the sheet's closing late, change nothing.
+    save()
+    assert.equal(view.at('Sheet').props.open, false)
+    assert.deepEqual(view.applied, [], 'it is saved once the picker has gone, so a confirmation can show')
+    view.close()
+    await view.settled()
+    view.close()
+    assert.equal(view.applied.length, 1)
+    const [saved] = view.applied
+    assert.deepEqual([saved.model, saved.effort, saved.settings.accountId], ['sonnet', 'low', 'first'])
+    view.hooks.dispose()
   })
-  const applied = []
-  const value = { provider: 'claude-code', model: 'opus', effort: 'xhigh', settings: { accountId: 'second' } }
-  const render = () =>
-    nodes(hooks.render(() => ModelChip({ value, computerId: 'a', onChange: (next) => applied.push(next) })))
-  const rows = (tree) => tree.filter((node) => node.props?.accessibilityRole === 'radio')
-  const checked = (tree) => rows(tree).findIndex((row) => row.props.accessibilityState.checked)
-  const efforts = (tree) => tree.filter((node) => node.type === 'Chip').map((chip) => chip.props.label)
-  const sheet = (tree) => tree.find((node) => node.type === 'Sheet')
-  const settled = () => new Promise((resolve) => setTimeout(resolve, 5))
 
-  let tree = render()
-  assert.equal(checked(tree), 0)
-  assert.deepEqual(efforts(tree), ['low', 'medium · default', 'xhigh'])
+  test(`${os} closing the model picker cancels, and the next opening starts from what is in use`, async () => {
+    const view = picker()
+    view.open()
+    view.rows()[1].props.onPress()
+    view.close()
+    await view.settled()
+    assert.deepEqual(view.applied, [])
+    view.open()
+    assert.equal(view.checked(), 0)
+    assert.equal(view.button().props.title, 'In use now')
+    // Put back to what it was: nothing to save.
+    view.rows()[1].props.onPress()
+    view.rows()[0].props.onPress()
+    view.at('Chip', (props) => props.label === 'xhigh').props.onPress()
+    assert.equal(view.button().props.disabled, true)
+    view.hooks.dispose()
+  })
 
-  rows(tree)[1].props.onPress()
-  tree = render()
-  assert.equal(checked(tree), 1, 'the tapped model is selected at once and keeps its place')
-  assert.deepEqual(efforts(tree), ['low', 'medium · default'], 'efforts show once, under the selected model')
-  assert.deepEqual(applied, [], 'nothing applies while the picker is open')
+  test(`${os} a step only selects too, with the effort it sets, and is saved by the same button`, async () => {
+    const step = (model, effort) => ({ id: `${model}-${effort}`, provider: 'claude-code', model, effort })
+    const view = picker({
+      flow: 'model',
+      prefs: {
+        defaultSetId: 'main',
+        sets: [{ id: 'main', name: 'Main', steps: [step('sonnet', 'low'), step('opus', 'xhigh')] }],
+      },
+    })
+    view.open()
+    assert.equal(view.rows().length, 2, 'Steps shows the steps alone')
+    assert.equal(view.checked(), 1)
+    assert.ok(view.render().some((node) => node.props?.children === 'In use now'))
+    assert.deepEqual(view.efforts(), [])
+    view.rows()[0].props.onPress()
+    assert.equal(view.checked(), 0)
+    assert.equal(view.at('Sheet').props.open, true, 'a step no longer saves and closes by itself')
+    assert.deepEqual(view.applied, [])
+    assert.ok(view.render().some((node) => node.props?.children === 'Effort set by this step'))
+    assert.equal(view.button().props.title, 'Use Sonnet low')
+    // Models shows the same selection, whose effort can be changed there.
+    view.at('Segmented').props.onChange('effort')
+    assert.equal(view.rows().length, 3)
+    assert.equal(view.checked(), 1)
+    assert.deepEqual(view.efforts(), ['low', 'medium · default'])
+    view.button().props.onPress()
+    await view.settled()
+    assert.deepEqual([view.applied.length, view.applied[0].model, view.applied[0].effort], [1, 'sonnet', 'low'])
+    view.hooks.dispose()
+  })
 
-  // iOS reports a sheet's closing a second time, after its animation.
-  sheet(tree).props.onClose()
-  sheet(tree).props.onClose()
-  await settled()
-  sheet(tree).props.onClose()
-  await settled()
-  assert.equal(applied.length, 1)
-  assert.deepEqual([applied[0].model, applied[0].effort, applied[0].settings.accountId], ['sonnet', 'medium', 'second'])
-
-  // Opened and closed, or put back to what it was: nothing changes.
-  sheet(render()).props.onClose()
-  await settled()
-  assert.equal(applied.length, 1)
-  hooks.dispose()
-})
+  test(`${os} Fast mode is selected and saved like everything else`, async () => {
+    const view = picker({ speeds: true })
+    view.open()
+    const fast = () => view.render().find((node) => node.props?.accessibilityRole === 'switch')
+    assert.equal(fast().props.accessibilityState.checked, false)
+    fast().props.onPress()
+    assert.equal(fast().props.accessibilityState.checked, true)
+    assert.equal(view.button().props.title, 'Use Opus xhigh')
+    assert.deepEqual(view.applied, [])
+    view.button().props.onPress()
+    await view.settled()
+    assert.equal(view.applied[0].settings.serviceTier, 'fast')
+    view.hooks.dispose()
+  })
+}
 
 test('Send clears the message box even when the saved draft no longer matches it', async () => {
   const hooks = hookHarness()
@@ -5145,7 +5255,9 @@ for (const os of ['ios', 'android']) {
       'react-native': { Alert: { alert: (...args) => alerts.push(args) } },
       '../runtime/store': { useStore: () => store },
       '@ramu/shared/workspace/terminalOutput': terminalOutput,
-      './TerminalView': { default: 'TerminalView' },
+      '@ramu/shared/chat/backgroundCommands': backgroundCommands,
+      '../runtime/openFile': { useOpenTerminalLink: () => () => {} },
+      './ToolLog': { LogBody: 'LogBody', LogAction: 'LogAction' },
       '../runtime/threadActivity': {
         providerCommands: (chat) =>
           (chat.commands ?? []).map((task) => ({ ...task, id: task.agentId, type: task.taskType ?? '' })),
@@ -5175,17 +5287,30 @@ for (const os of ['ios', 'android']) {
     const emit = (channel, value, id = host) => {
       for (const callback of [...(listeners.get(id) ?? [])]) callback(channel, value)
     }
+    // A command opens once the list's own sheet has gone.
+    const openFirst = async () => {
+      find(render(), 'Row').props.onPress()
+      await new Promise((resolve) => setTimeout(resolve, 320))
+      render()
+    }
     const select = async () => {
       render()
       await settle()
-      find(render(), 'Row').props.onPress()
-      render()
+      await openFirst()
       await settle()
       return render()
+    }
+    const sheet = () => nodes(render()).filter((node) => node.type === 'Sheet')[1]
+    const drawn = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 270))
+      return find(render(), 'LogBody').props
     }
     return {
       render,
       select,
+      openFirst,
+      sheet,
+      drawn,
       emit,
       calls,
       alerts,
@@ -5217,21 +5342,20 @@ for (const os of ['ios', 'android']) {
     f.render()
     await settle()
     const badge = nodes(f.render()).find(
-      (node) => node.type === 'ActivityPill' && node.props.accessibilityLabel === 'Background terminals',
+      (node) => node.type === 'ActivityPill' && node.props.accessibilityLabel === 'Background commands',
     )
     assert.ok(badge)
     badge.props.onPress()
     f.render()
     await settle()
-    find(f.render(), 'Row').props.onPress()
-    f.render()
+    await f.openFirst()
     await settle()
-    const view = find(f.render(), 'TerminalView')
-    assert.equal(view.props.enabled, false)
+    const view = find(f.render(), 'LogBody')
+    assert.equal(f.sheet().props.open, true)
+    assert.equal(find(f.render(), 'Sheet').props.open, false, 'the list has gone')
     assert.equal(view.props.output, 'abc')
-    view.props.onInput('must-not-run\r')
-    view.props.onResize(80, 24)
-    find(f.render(), 'Sheet').props.onClose()
+    assert.equal(view.props.input, 'pnpm dev\n\nFolder: /checkout')
+    f.sheet().props.onClose()
     f.render()
     await settle()
     assert.equal(f.listeners.get('a').size, 1, 'closing output leaves only the count subscription')
@@ -5244,8 +5368,7 @@ for (const os of ['ios', 'android']) {
     const f = managedFixture({ snapshot: response })
     f.render()
     await settle()
-    find(f.render(), 'Row').props.onPress()
-    f.render()
+    await f.openFirst()
     f.emit('term:data', { id: 'command', data: 'bcd', cursor: 4 })
     f.emit('term:data', { id: 'command', data: 'cdef', cursor: 6 })
     f.emit('term:data', { id: 'command', data: 'cdef', cursor: 6 })
@@ -5263,13 +5386,12 @@ for (const os of ['ios', 'android']) {
       capabilities: { inspect: true, stop: true, forceStop: true, input: true },
     })
     await settle()
-    assert.equal(find(f.render(), 'TerminalView').props.output, 'abcdef')
+    assert.equal((await f.drawn()).output, 'abcdef')
     f.emit('term:data', { id: 'command', data: 'cdef', cursor: 6 })
     f.emit('term:data', { id: 'command', data: 'BAD', cursor: 9 }, 'b')
-    assert.equal(find(f.render(), 'TerminalView').props.output, 'abcdef')
+    assert.equal((await f.drawn()).output, 'abcdef')
     f.emit('term:data', { id: 'command', data: 'ij', cursor: 10 })
-    assert.equal(find(f.render(), 'TerminalView').props.output, 'ij')
-    assert.equal(find(f.render(), 'TerminalView').props.cursor, 10)
+    assert.equal((await f.drawn()).output, 'ij')
     f.hooks.dispose()
   })
   test(`${os} requires fresh stop capabilities and explicit force approval without replaying launches`, async () => {
@@ -5277,7 +5399,14 @@ for (const os of ['ios', 'android']) {
     let tree = await f.select()
     const stop = nodes(tree).find((node) => node.type === 'Button' && node.props.title === 'Stop')
     stop.props.onPress()
-    stop.props.onPress()
+    assert.equal(
+      f.calls.some(([, method]) => method === 'term.background.stop'),
+      false,
+      'Stop asks first',
+    )
+    const agree = f.alerts[0][2].find((button) => button.text === 'Stop')
+    agree.onPress()
+    agree.onPress()
     await settle()
     f.render()
     await settle()
@@ -5290,7 +5419,7 @@ for (const os of ['ios', 'android']) {
     const force = nodes(tree).find((node) => node.type === 'Button' && node.props.title === 'Force stop')
     force.props.onPress()
     assert.equal(f.calls.filter(([, method]) => method === 'term.background.stop').length, 1)
-    const approve = f.alerts[0][2].find((button) => button.text === 'Force stop')
+    const approve = f.alerts[1][2].find((button) => button.text === 'Force stop')
     approve.onPress()
     await settle()
     f.render()
@@ -5322,7 +5451,7 @@ for (const os of ['ios', 'android']) {
     )
     f.hooks.dispose()
   })
-  test(`${os} a command the provider moved to the background is a background terminal, and opens with its output`, async () => {
+  test(`${os} a command the provider moved to the background is listed with Ramu's own, and opens with its output`, async () => {
     const command = {
       agentId: 'bash-1',
       toolUseId: 'tool-1',
@@ -5336,12 +5465,12 @@ for (const os of ['ios', 'android']) {
     await settle()
     const pill = find(f.render(), 'ActivityPill')
     // A fixed name and a count, as on the desktop.
-    assert.equal(pill.props.label, 'Terminals · 1')
+    assert.equal(pill.props.label, 'Commands · 1')
     f.setOpen(true)
     const row = nodes(f.render()).find(
-      (node) => node.type === 'Row' && String(node.props.accessibilityLabel).includes('Moved to the background'),
+      (node) => node.type === 'Row' && String(node.props.accessibilityLabel).includes('Running'),
     )
-    assert.ok(row, 'the command is listed with the background terminals')
+    assert.ok(row, 'the command is listed')
     row.props.onPress()
     await new Promise((resolve) => setTimeout(resolve, 320))
     let sheet = find(f.render(), 'CommandSheet')
@@ -5356,20 +5485,59 @@ for (const os of ['ios', 'android']) {
     assert.equal(find(f.render(), 'CommandSheet').props.open, false)
     f.hooks.dispose()
   })
+  test(`${os} lists both kinds together by when they started, and one that ends stays open with how it ended`, async () => {
+    const f = managedFixture({
+      record: { startedAt: 20 },
+      commands: [{ agentId: 'bash-1', name: 'Run the tests', status: 'running', awaited: true, startedAt: 10 }],
+    })
+    f.render()
+    await settle()
+    const rows = nodes(f.render()).filter((node) => node.type === 'Row')
+    assert.match(rows[0].props.accessibilityLabel, /^Run the tests · Agent is waiting/)
+    assert.match(rows[1].props.accessibilityLabel, /^pnpm dev · Keeps running/)
+    f.setCommands([])
+    await f.select()
+    f.setRecord({
+      id: 'command',
+      taskId: 'task',
+      cwd: '/checkout',
+      command: 'pnpm dev',
+      state: 'failed',
+      startedAt: 20,
+      exitCode: 2,
+      cursor: 4,
+      output: 'done',
+      capabilities: { inspect: true, stop: false, forceStop: false, input: false },
+    })
+    f.emit('term:changed', { taskId: 'task' })
+    await settle()
+    f.render()
+    const log = find(f.render(), 'LogBody').props
+    assert.equal(f.sheet().props.open, true)
+    assert.equal(log.output, 'done')
+    assert.equal(log.follow, false)
+    assert.equal(log.failed, true)
+    assert.equal(log.header.props.children, 'Failed · Exit code 2')
+    assert.equal(
+      nodes(f.render()).some((node) => node.type === 'Button'),
+      false,
+    )
+    f.hooks.dispose()
+  })
   test(`${os} rejects stale inspection responses and force confirmations after leaving a host`, async () => {
     const response = deferred()
     const f = managedFixture({ snapshot: response })
     f.render()
     await settle()
-    find(f.render(), 'Row').props.onPress()
-    f.render()
+    await f.openFirst()
     f.setHost('b')
     f.render()
     await settle()
     f.render()
     response.resolve({ id: 'command', taskId: 'task', output: 'host-a-secret', cursor: 13 })
     await settle()
-    assert.equal(find(f.render(), 'TerminalView'), undefined)
+    assert.equal(f.sheet().props.open, false)
+    assert.equal(find(f.render(), 'LogBody').props.output, '')
     assert.equal(f.listeners.get('a').size, 0)
     f.hooks.dispose()
     const stopping = managedFixture({ record: { state: 'stopping' } })
@@ -5377,7 +5545,7 @@ for (const os of ['ios', 'android']) {
     nodes(tree)
       .find((node) => node.type === 'Button' && node.props.title === 'Force stop')
       .props.onPress()
-    stopping.setOpen(false)
+    stopping.sheet().props.onClose()
     stopping.render()
     stopping.alerts[0][2].find((button) => button.text === 'Force stop').onPress()
     await settle()
@@ -5495,7 +5663,7 @@ for (const os of ['ios', 'android']) {
     let tree = ChatRow({ chat })
     // Read in the order it is drawn: what it is, what it needs, then where it runs.
     assert.equal(find(tree, 'Row').props.accessibilityLabel, 'Build, Approval needed, No project')
-    // The desktop sidebar's leading mark, named in full; the detail line says what the approval is for.
+    // The mark beside its time, as in the desktop sidebar, named in full; the detail line says what the approval is for.
     assert.ok(
       nodes(tree).some((node) => node.props?.label === 'Approval needed' && node.props.status?.kind === 'approval'),
     )
@@ -5533,7 +5701,7 @@ for (const os of ['ios', 'android']) {
     const labels = nodes(tree).map((node) => node.props?.label)
     assert.ok(labels.includes('1 command running'), JSON.stringify(labels))
     assert.ok(nodes(tree).some((node) => node.props?.label === '2 agents at work' && node.props.children === '2'))
-    // At work, the line keeps the latest reply and the work is the leading mark, where every other state shows.
+    // At work, the line keeps the latest reply and the work is the mark beside its time, where every other state shows.
     tree = ChatRow({
       chat: { ...chat, inputSummary: undefined, status: 'running', lastReply: reply, providers: ['codex'] },
     })
@@ -5541,7 +5709,7 @@ for (const os of ['ios', 'android']) {
     const marks = nodes(tree).filter((node) => node.props?.status?.kind === 'working')
     assert.equal(marks.length, 1)
     const order = nodes(tree)
-    assert.ok(order.indexOf(marks[0]) < order.findIndex((node) => node.props?.children === 'Build'))
+    assert.ok(order.indexOf(marks[0]) > order.findIndex((node) => node.props?.children === 'Build'))
     const stack = order.find((node) => node.props?.agents)
     assert.deepEqual([...stack.props.agents], ['codex'])
     assert.equal(stack.props.working, undefined)
@@ -5564,7 +5732,15 @@ for (const os of ['ios', 'android']) {
     assert.match(find(tree, 'Row').props.accessibilityLabel, /mac-mini · Offline · ramu · main/)
     host = 'online'
     hosts = []
-    // A goal has the same leading mark in its own shape.
+    // Nothing leads a title: it starts at the list's edge, or where its project's name does, and the time has the
+    // mark's colour.
+    const inset = () => [find(tree, 'Row').props.style].flat(Infinity).find((style) => style?.paddingLeft)?.paddingLeft
+    tree = ChatRow({ chat: { ...placed, status: 'failed' } })
+    assert.equal(inset(), undefined)
+    assert.ok(nodes(tree).some((node) => node.props?.tone === 'bad' && node.props.children === 'now'))
+    tree = ChatRow({ chat: placed, inProject: true, nested: true })
+    assert.equal(inset(), 44)
+    // A goal has the same mark in its own shape.
     const marked = (extra) => {
       tree = ChatRow({ chat: { ...placed, status: 'running', ...extra } })
       return nodes(tree).find((node) => node.props?.status)?.props.goal
@@ -9466,6 +9642,59 @@ test('Threads uses native toolbar buttons and its usage action opens the shared 
   assert.equal(find(render(), 'PlanUsageSheet').props.open, true)
   assert.equal(find(native, 'StackScreen').props.options.headerTransparent, true)
   assert.equal(find(native, 'StackScreen').props.options.scrollEdgeEffects.top, 'soft')
+  hooks.dispose()
+})
+
+test('the status filters count only the threads they list, so a failed thread marked done is not counted', () => {
+  const hooks = hookHarness()
+  const thread = (id, status, doneAt = null) => ({
+    id,
+    taskId: id,
+    computerId: 'a',
+    projectId: 'p',
+    title: id,
+    status,
+    doneAt,
+    pinnedAt: null,
+    lastActiveAt: 1,
+    items: [],
+  })
+  let chats = [thread('old', 'failed', 5), thread('busy', 'running'), thread('idle', 'idle')]
+  const { default: Threads } = load('app/(tabs)/(threads)/index.tsx', 'ios', {
+    '../../../runtime/identities': { useHostIdentities: () => null, projectIdentity: () => null },
+    '../../../runtime/busyMode': phoneBehavior,
+    '../../../runtime/useDelayedStatus': { useDelayedStatus: (_key, value) => value },
+    react: { ...require('react'), ...hooks.react },
+    '../../../runtime/store': {
+      useStore: () => ({
+        chats,
+        doneRemaining: {},
+        projects: [],
+        selected: 'a',
+        computers: [{ id: 'a', name: 'Host', status: 'online' }],
+        outbox: [],
+        appPreferences: {},
+        inbox: {},
+        language: 'en',
+        threadReads: { a: 'read' },
+      }),
+    },
+    '../../../i18n': {
+      useT: () => ({ homeAll: 'All', homeRunning: 'Running', homeWaiting: 'Waiting', homeFailed: 'Failed' }),
+    },
+    '../../../components/Overlays': { useTabActions: () => null },
+  })
+  const counts = () => {
+    const list = nodes(hooks.render(() => Threads())).find((node) => node.props?.ListHeaderComponent)
+    return Object.fromEntries(
+      nodes(list.props.ListHeaderComponent)
+        .filter((node) => node.type === 'Chip')
+        .map((node) => [node.props.label, node.props.count]),
+    )
+  }
+  assert.deepEqual(counts(), { All: 3, Running: 1 })
+  chats = [...chats, thread('new', 'failed')]
+  assert.equal(counts().Failed, 1)
   hooks.dispose()
 })
 

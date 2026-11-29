@@ -1,5 +1,5 @@
-// What a choice in the model picker changes. The picker holds one choice while it is open and applies it when it
-// closes, so a model, an effort, a login and a speed picked together are one change with one confirmation.
+// What a choice in the model picker changes. The picker holds one choice while it is open and saves it with one button,
+// so a model, an effort, a login and a speed picked together are one change with one confirmation.
 import type { ModelChoice } from '../components/Composer'
 
 type Options = NonNullable<ModelChoice['settings']>
@@ -45,7 +45,7 @@ export function pickModel(
   }
 }
 
-/** Whether closing the picker has anything to apply. */
+/** Whether the picker has nothing to save. */
 export function sameChoice(a: ModelChoice, b: ModelChoice): boolean {
   const key = ({ provider, model, effort, settings }: ModelChoice) =>
     JSON.stringify([

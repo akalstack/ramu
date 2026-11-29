@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Check, Target } from 'lucide-react'
 import type { Task } from '@ramu/shared/types'
 import { t, useLanguage } from '../../i18n'
@@ -11,7 +12,7 @@ const STATE_CLASS =
 
 type Tone = 'accent' | 'warn' | 'bad' | 'quiet'
 const DOT: Record<Tone, string> = { accent: 'dot unread', warn: 'dot warn text-warn', bad: 'dot bad', quiet: 'dot' }
-const GOAL: Record<Tone, string> = {
+const TEXT: Record<Tone, string> = {
   accent: '[color:var(--accent)]',
   warn: 'text-warn',
   bad: 'text-bad',
@@ -26,7 +27,7 @@ export function StateDot({ kind, label }: { kind: string; label: string }) {
 function StateShape({ tone, goal, label }: { tone: Tone; goal: boolean; label: string }) {
   if (!goal) return <StateDot kind={DOT[tone]} label={label} />
   return (
-    <span className={`${STATE_CLASS} ${GOAL[tone]}`} role="img" aria-label={label} title={label}>
+    <span className={`${STATE_CLASS} ${TEXT[tone]}`} role="img" aria-label={label} title={label}>
       <Target size={13} strokeWidth={2.2} aria-hidden="true" />
     </span>
   )
@@ -38,7 +39,7 @@ export function WorkingDot({ label, goal = false }: { label?: string; goal?: boo
   return (
     <span
       ref={ref}
-      className={`${STATE_CLASS} ${goal ? GOAL.accent : DOT.accent}`}
+      className={`${STATE_CLASS} ${goal ? TEXT.accent : DOT.accent}`}
       {...(label ? { role: 'img', 'aria-label': label, title: label } : { 'aria-hidden': true })}
     >
       {goal ? <Target size={13} strokeWidth={2.2} aria-hidden="true" /> : null}
@@ -49,6 +50,16 @@ export function WorkingDot({ label, goal = false }: { label?: string; goal?: boo
 const isWorking = (status: ThreadStatus | null) =>
   status?.kind === 'working' || status?.kind === 'goal' || status?.kind === 'verifying'
 
+/** A status's colour, the same on its mark and on the time beside it. */
+const toneOf = (status: ThreadStatus): Tone =>
+  isWorking(status) || status.kind === 'finished'
+    ? 'accent'
+    : status.kind === 'paused' || status.kind === 'stopped'
+      ? 'quiet'
+      : status.kind === 'failed'
+        ? 'bad'
+        : 'warn'
+
 /** The indicator for a thread's status, shared by every list that shows threads; null when there is none to show. */
 export function StatusMark({ task, status }: { task: Task; status: ThreadStatus | null }) {
   useLanguage()
@@ -57,52 +68,64 @@ export function StatusMark({ task, status }: { task: Task; status: ThreadStatus 
   const label = t(status.full)
   if (isWorking(status)) return <WorkingDot label={label} goal={goal} />
   if (status.kind === 'limit' && task.waitingUntil) return <ProviderWaitIcon retryAt={task.waitingUntil} />
-  const tone =
-    status.kind === 'finished'
-      ? 'accent'
-      : status.kind === 'paused' || status.kind === 'stopped'
-        ? 'quiet'
-        : status.kind === 'failed'
-          ? 'bad'
-          : 'warn'
-  return <StateShape tone={tone} goal={goal} label={label} />
+  return <StateShape tone={toneOf(status)} goal={goal} label={label} />
 }
 
-/** A row's status mark: working, needs input, waiting, failed or unread; null when there is none. */
-function useStatusMark(task: Task, unread: boolean) {
-  const status = threadStatus(task, unread, task.goalState)
-  // Anything that needs the person shows at once; only a plain stop waits to see whether the turn carries on.
-  const held = useHeld(isWorking(status))
-  return held && (!status || status.kind === 'finished') ? (
-    <WorkingDot label={t('Agent working')} />
-  ) : status ? (
-    <StatusMark task={task} status={status} />
-  ) : null
-}
-
-/** How long ago the thread last moved, at its natural width at the row's right. On hover the row's actions take its place. */
-export function TaskAge({ task }: { task: Task }) {
+/** A thread's state and when it last moved, side by side in the state's colour; `mark` is null when there is none. */
+export function StateAge({
+  status,
+  mark,
+  at,
+}: {
+  status: ThreadStatus | null
+  mark: ReactNode
+  at: number | undefined
+}) {
   useLanguage()
   return (
-    <span className="task-trailing inline-flex min-w-5 flex-none items-center justify-center">
-      <span className="task-time text-caption text-muted-foreground tabular-nums">{timeAgo(task.lastActiveAt)}</span>
+    <span className="flex flex-none items-center gap-1.5 [&>.task-state]:mr-0">
+      {mark}
+      <span className={`min-w-6 text-right text-caption tabular-nums ${TEXT[status ? toneOf(status) : 'quiet']}`}>
+        {at ? timeAgo(at) : ''}
+      </span>
     </span>
   )
 }
 
 /**
- * A row's leading column, the same in every list and on the phone: its status mark, or a check once it is done. Titles
- * keep one edge and the age its place at the right. Under a project it is the folder icon's column: 8px in, 15px wide.
+ * The end of a row's first line, the same in every list and on the phone: the thread's mark beside its age, in one
+ * colour, or a check once it is done. On hover the row's actions (`children`) take the age's place and the mark stays.
  */
-export function TaskGutterMark({ task, unread, done }: { task: Task; unread: boolean; done: boolean }) {
+export function TaskEnd({
+  task,
+  unread,
+  done,
+  children,
+}: {
+  task: Task
+  unread: boolean
+  done: boolean
+  children?: ReactNode
+}) {
   useLanguage()
-  const mark =
-    useStatusMark(task, unread) ??
-    (done ? <Check size={14} className="text-muted-foreground" aria-label={t('Done')} /> : null)
-  if (!mark) return null
+  const status = threadStatus(task, unread, task.goalState)
+  // Anything that needs the person shows at once; only a plain stop waits to see whether the turn carries on.
+  const held = useHeld(isWorking(status)) && (!status || status.kind === 'finished')
+  const mark = held ? (
+    <WorkingDot label={t('Agent working')} />
+  ) : status ? (
+    <StatusMark task={task} status={status} />
+  ) : done ? (
+    <Check size={14} className="text-muted-foreground" aria-label={t('Done')} />
+  ) : null
+  const tone = held ? 'accent' : status ? toneOf(status) : 'quiet'
   return (
-    <span className="task-gutter pointer-events-none absolute top-0 left-2 flex h-[30px] w-[15px] items-center justify-center [&>.task-state]:mr-0 [&>span]:pointer-events-auto">
-      {mark}
-    </span>
+    <>
+      {mark && <span className="task-mark inline-flex flex-none items-center [&>.task-state]:mr-0">{mark}</span>}
+      {children}
+      <span className="task-trailing inline-flex min-w-5 flex-none items-center justify-center">
+        <span className={`task-time text-caption tabular-nums ${TEXT[tone]}`}>{timeAgo(task.lastActiveAt)}</span>
+      </span>
+    </>
   )
 }

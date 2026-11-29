@@ -6,7 +6,7 @@ import { pendingRequest } from '../runtime/threadActivity'
 import { useStore } from '../runtime/store'
 import { useSay } from '../i18n'
 import { font, space } from '../theme'
-import { Button, ROW_INSET, T } from './ui'
+import { Button, T } from './ui'
 import { ChatRow } from './ChatRow'
 import { InlineRequests, TranscriptItemView } from './Transcript'
 /** The same request IDs and draft keys back the transcript, activity sheet and Inbox. */
@@ -64,7 +64,7 @@ export function InboxThread({ chat, divider }: { chat: Chat; divider?: boolean }
     <View>
       <ChatRow chat={chat} divider={divider} />
       {requests.length ? (
-        <View style={{ paddingLeft: ROW_INSET - space.s, paddingRight: space.l, paddingBottom: space.s }}>
+        <View style={{ paddingLeft: space.l - space.s, paddingRight: space.l, paddingBottom: space.s }}>
           <Button
             kind="ghost"
             title={

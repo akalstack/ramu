@@ -481,7 +481,7 @@ type AgentEventBody =
   | { kind: 'file-restore'; userSeq: number; fileCount: number }
   /** Another thread (`taskId`) edited `path` in this checkout during the same turn; each keeps only what it wrote. */
   | { kind: 'checkout-clash'; path: string; taskId: string }
-  /** A command held until another thread's (`taskId`) command in this checkout finished; `null` when it went ahead. */
+  /** Recorded by hosts up to 1.1.0-beta.10, which made commands wait for another thread's; no longer shown. */
   | { kind: 'command-wait'; taskId: string | null }
   /** Recorded on a helper's session when it runs a custom agent, so its read-only choice holds across restarts. */
   | { kind: 'custom-agent'; name: string; readOnly: boolean }

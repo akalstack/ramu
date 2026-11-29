@@ -11,8 +11,8 @@ import { useHostSelection } from '../workspace/HostSelection'
 import { FeedSection } from '../HomeSection'
 import { t, useLanguage } from '../i18n'
 import { timeAgo } from '../Menu'
-import { StateDot, StatusMark } from '../sidebar/projects/TaskStateIcon'
-import { statusTone, threadStatus } from '@ramu/shared/chat/threadStatus'
+import { StateAge, StateDot, StatusMark } from '../sidebar/projects/TaskStateIcon'
+import { threadStatus } from '@ramu/shared/chat/threadStatus'
 import { savedInboxTab, saveInboxTab } from './navigation'
 import { LearningReviewList } from './LearningReviews'
 import { useLearningReviews } from '../learning/learningQueries'
@@ -57,20 +57,21 @@ export function HostsInbox() {
           <HostProvider key={JSON.stringify([chat.computerId, chat.id])} hostId={chat.computerId}>
             <InboxRow
               label={task?.title}
-              mark={
-                task && status ? (
-                  <InboxMark tone={statusTone(status)}>
-                    <StatusMark task={task} status={status} />
-                  </InboxMark>
-                ) : (
-                  <InboxMark tone="ok">
-                    <Check />
-                  </InboxMark>
-                )
-              }
               title={task?.title}
               meta={[blocker, where(chat.computerId, chat.taskId)].filter(Boolean).join(' · ')}
-              at={chat.lastActiveAt}
+              trailing={
+                <StateAge
+                  status={status}
+                  mark={
+                    task && status ? (
+                      <StatusMark task={task} status={status} />
+                    ) : (
+                      <Check size={14} className="text-muted-foreground" aria-label={t('Finished')} />
+                    )
+                  }
+                  at={chat.lastActiveAt}
+                />
+              }
               disabled={!available(chat.computerId)}
               onOpen={() =>
                 select(chat.computerId, {

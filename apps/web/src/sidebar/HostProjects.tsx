@@ -519,7 +519,7 @@ function OtherHostProject({
           </span>
         </div>
       </div>
-      {open && <ThreadPreviewList preview={preview} />}
+      {open && <ThreadPreviewList nested preview={preview} />}
       {deploying && <LiveAppDialog project={project} repos={repos} onClose={() => setDeploying(false)} />}
       {settingUpCi && <CiSetupDialog project={project} repos={repos} onClose={() => setSettingUpCi(false)} />}
     </section>
@@ -841,7 +841,7 @@ function SharedProjectRow({ group, sources }: { group: SharedProject; sources: H
         <div className="task-list flex flex-col gap-0.5">
           {rows.slice(0, preferences.recentChats).map(({ task, source }) => (
             <HostScope key={`${source.host}:${task.id}`} host={source.host} store={source.store}>
-              <TaskRow task={task} />
+              <TaskRow task={task} nested />
             </HostScope>
           ))}
         </div>

@@ -51,32 +51,6 @@ export function alwaysAskHooks(): NonNullable<Options['hooks']> {
   }
 }
 
-/**
- * Holds each command that can write until no other thread's command runs in the checkout this chat shares, so whatever
- * it writes belongs to one thread. A command that only reads has nothing to tell apart and never waits. It never
- * decides the call: a hold that fails lets the command go ahead.
- */
-export function commandTurnHooks(
-  turn: (toolUseId: string, signal: AbortSignal) => Promise<void>,
-): NonNullable<Options['hooks']> {
-  return {
-    PreToolUse: [
-      {
-        matcher: 'Bash',
-        hooks: [
-          async (input, toolUseId, { signal }) => {
-            if (input.hook_event_name !== 'PreToolUse') return {}
-            const id = toolUseId ?? input.tool_use_id
-            const command = (input.tool_input as { command?: unknown } | undefined)?.command
-            if (id && !(typeof command === 'string' && readsOnly(command))) await turn(id, signal).catch(() => {})
-            return {}
-          },
-        ],
-      },
-    ],
-  }
-}
-
 /** Several hook sets as one: each event keeps every set's matchers. */
 export function claudeHooks(...sets: (Options['hooks'] | undefined)[]): Options['hooks'] {
   const merged: NonNullable<Options['hooks']> = {}

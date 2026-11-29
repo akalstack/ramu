@@ -299,7 +299,6 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
     else if (e.kind === 'tool-suggestion') items.push({ kind: 'tool-suggestion', id, cardId: e.cardId })
     else if (e.kind === 'continued') items.push({ kind: 'continued', id, event: e })
     else if (e.kind === 'checkout-clash') items.push({ kind: 'checkout-clash', id, path: e.path, taskId: e.taskId })
-    else if (e.kind === 'command-wait' && e.taskId) items.push({ kind: 'command-wait', id, taskId: e.taskId })
     // A block can open empty as a reply starts; an empty row would blink in and out at the end of the chat.
     else if (e.kind === 'text') {
       if (e.text.trim()) items.push({ kind: 'text', id, text: e.text })

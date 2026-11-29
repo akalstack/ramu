@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { Clock, GitFork } from 'lucide-react-native'
+import { GitFork } from 'lucide-react-native'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import type { Chat } from '../runtime/types'
@@ -64,24 +64,6 @@ export function CheckoutClashCard({ path, taskId, chat }: { path: string; taskId
           {error}
         </T>
       ) : null}
-    </View>
-  )
-}
-
-/** A command held until another thread's command in this checkout finished, so each one's writes stay its own. */
-export function CommandWaitNote({ taskId, chat }: { taskId: string; chat: Chat }) {
-  const { c } = useTheme()
-  const say = useSay()
-  const store = useStore()
-  const title =
-    store.chats.find((other) => other.computerId === chat.computerId && other.taskId === taskId)?.title ??
-    say('Another thread')
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, paddingVertical: space.xs }}>
-      <Clock size={14} color={c.muted} />
-      <T size={font.caption} tone="muted" style={{ flex: 1 }}>
-        {say('Held a command until “{0}” finished its own, so each thread’s changes stay apart.', { 0: title })}
-      </T>
     </View>
   )
 }
