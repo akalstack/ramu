@@ -8221,6 +8221,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Open {0} larger': 'Buka {0} lebih besar',
   'Opens the image full screen': 'Membuka gambar layar penuh',
   'Save to Photos': 'Simpan ke Foto',
+  'Saved to Photos': 'Tersimpan di Foto',
+  'Sharing is not available on this device.': 'Berbagi tidak tersedia di perangkat ini.',
   'Allow Ramu to add photos in Settings to save images.':
     'Izinkan Ramu menambahkan foto di Pengaturan untuk menyimpan gambar.',
   Before: 'Sebelum',

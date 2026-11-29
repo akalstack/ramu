@@ -1,3 +1,4 @@
+import { copyText, failed } from '../runtime/feedback'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { projectIdentity, useHostIdentities } from '../runtime/identities'
 import { threadStatus, titleSourceNote } from '@ramu/shared/chat/threadStatus'
@@ -7,7 +8,6 @@ import { translate } from '@ramu/shared/i18n'
 import { readRemovalCommands, removalReview } from '@ramu/shared/chat/taskRemoval'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, TextInput, View } from 'react-native'
-import * as Clipboard from 'expo-clipboard'
 import {
   Archive,
   ArchiveRestore,
@@ -322,7 +322,7 @@ export function ChatActionsSheet({
       label: say('Copy thread ID'),
       onPress: () => {
         onClose()
-        void Clipboard.setStringAsync(chat.taskId)
+        void copyText(chat.taskId)
       },
     },
     {
@@ -601,7 +601,7 @@ export function ProjectActionsSheet({
             onPress: () => {
               if (!writable()) return
               onClose()
-              void store.invoke(project.computerId, 'identities.pin', raw, entry.id).catch(() => {})
+              void store.invoke(project.computerId, 'identities.pin', raw, entry.id).catch(failed)
             },
           }))
       : []),
@@ -637,7 +637,7 @@ export function ProjectActionsSheet({
       viewer: true,
       onPress: () => {
         onClose()
-        if (project.root) void Clipboard.setStringAsync(project.root)
+        if (project.root) void copyText(project.root)
       },
     },
     {

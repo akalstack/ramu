@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Alert, Share, View } from 'react-native'
+import { Alert, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { SvgXml } from 'react-native-svg'
 import QRCode from 'qrcode'
@@ -8,6 +8,7 @@ import { osLine } from '@ramu/shared/deviceOs'
 import { deviceLimited, type DevicePermission } from '@ramu/shared/devicePermissions'
 import { countdown, defaultPairUrl, pairQrText } from '@ramu/shared/pairingOffer'
 import type { NetworkStatus, PairingOffer } from '@ramu/shared/types'
+import { shareContent } from '../runtime/feedback'
 import { DeviceIcon } from '../components/DeviceIcon'
 import { PermissionNeeded } from '../components/DevicePermissions'
 import { Header, PageScrollView as ScrollView, Screen } from '../components/Screen'
@@ -410,7 +411,7 @@ function PairCode({ hostId, name, onDone }: { hostId: string; name?: string; onD
         </T>
         <View style={{ flexDirection: 'row', gap: space.s, justifyContent: 'center' }}>
           {link ? (
-            <Button kind="secondary" title={say('Share link')} onPress={() => void Share.share({ message: link })} />
+            <Button kind="secondary" title={say('Share link')} onPress={() => void shareContent({ message: link })} />
           ) : null}
           <Button kind="ghost" title={say('Close')} onPress={onDone} />
         </View>

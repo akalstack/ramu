@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Alert, Linking, View } from 'react-native'
+import { Alert, View } from 'react-native'
 import type { RamuMethods } from '@ramu/shared/api'
 import {
   queuePlace,
@@ -10,6 +10,7 @@ import {
   type TestPlatform,
 } from '@ramu/shared/testDevices'
 import { appControlHelp, runtimeHelp } from '@ramu/shared/computerStatus'
+import { openLink } from '../runtime/feedback'
 import { font, space } from '../theme'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
@@ -152,7 +153,7 @@ function Readiness({ title, value }: { title: string; value: PlatformReadiness }
               {say(entry.name)}: {entry.fix}
             </T>
             {fix?.kind === 'link' ? (
-              <Button kind="ghost" title={say(fix.label)} onPress={() => void Linking.openURL(fix.url)} />
+              <Button kind="ghost" title={say(fix.label)} onPress={() => void openLink(fix.url)} />
             ) : null}
           </View>
         )

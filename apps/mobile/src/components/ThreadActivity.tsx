@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { DEFAULT_GOAL_PREFERENCES } from '@ramu/shared/types'
 import { ScrollView, View } from 'react-native'
 import { helperActive } from '@ramu/shared/chat/helperPresentation'
+import { failed } from '../runtime/feedback'
 import { mobileThreadActivity } from '../runtime/threadActivity'
 import { goalActivityLabel, type ActivityKind } from '@ramu/shared/chat/threadActivity'
 import type { Chat } from '../runtime/types'
@@ -342,7 +343,7 @@ export function ThreadActivity({
             running={chat.status === 'running'}
             onResumeQueue={
               online && chat.sessionId
-                ? () => void store.invoke(chat.computerId, 'agent.resumeQueue', chat.sessionId!).catch(() => {})
+                ? () => void store.invoke(chat.computerId, 'agent.resumeQueue', chat.sessionId!).catch(failed)
                 : undefined
             }
           />

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Alert, Linking, Pressable, View } from 'react-native'
+import { Alert, Pressable, View } from 'react-native'
 import type { AgentProvider, HostUpdateResult } from '@ramu/shared/types'
 import { hostUpdateSummary, hoursUntil, type HostUpdateSummary, type WaitingUpdate } from '@ramu/shared/updates'
 import { providerName } from '@ramu/shared/providers/providers'
+import { openLink } from '../runtime/feedback'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import { useSay } from '../i18n'
@@ -34,9 +35,7 @@ export function HostUpdates({ hostId, name, running }: { hostId: string; name: s
   if (!summary) return null
   const report = (result: HostUpdateResult) =>
     Alert.alert(name, result.message, [
-      ...(result.notesUrl
-        ? [{ text: say('Open release'), onPress: () => void Linking.openURL(result.notesUrl!) }]
-        : []),
+      ...(result.notesUrl ? [{ text: say('Open release'), onPress: () => void openLink(result.notesUrl!) }] : []),
       { text: say('OK') },
     ])
   const updateRamu = () =>

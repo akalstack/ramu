@@ -2,7 +2,7 @@ import { joinedText, LiveTextEditor, syncLiveText } from '@ramu/shared/liveText'
 import { deckText, slideWords } from '@ramu/shared/deckText'
 import { caretAfter, changedAt, headingAt } from '@ramu/shared/editingPart'
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ComponentRef } from 'react'
-import { Alert, Image, PanResponder, Pressable, Share, Text, TextInput, View, useWindowDimensions } from 'react-native'
+import { Alert, Image, PanResponder, Pressable, Text, TextInput, View, useWindowDimensions } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, MoreHorizontal } from 'lucide-react-native'
 import type { Slide } from '@ramu/shared/artifactSource'
@@ -17,6 +17,7 @@ import {
   dashboardRangeLabel,
   dashboardRefreshLabel,
 } from '@ramu/shared/dashboardControls'
+import { shareContent } from '../../../runtime/feedback'
 import { SheetGroup, SheetOption } from '../../../components/SheetOptions'
 import {
   interactiveHtml,
@@ -1090,7 +1091,7 @@ export default function PageScreen() {
             <Row
               onPress={() =>
                 afterMenu(() => {
-                  void Share.share({
+                  void shareContent({
                     title: page?.title,
                     message: `${page?.title ?? ''} ${artifactLink({ computerId, artifactId, ...(shared ? { share: shared.token } : {}) })}`,
                     url: artifactLink({ computerId, artifactId, ...(shared ? { share: shared.token } : {}) }),

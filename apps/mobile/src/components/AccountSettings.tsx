@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Alert, Image, Linking, View } from 'react-native'
+import { ActivityIndicator, Alert, Image, View } from 'react-native'
 import * as Device from 'expo-device'
 import { KeyRound } from 'lucide-react-native'
 import type { AccountUser, ListedHostInfo } from '@ramu/shared/account'
 import { translate } from '@ramu/shared/i18n'
+import { openLink } from '../runtime/feedback'
 import * as account from '../runtime/account'
 import { secureRandom } from '../runtime/secureRandom'
 import { useStore } from '../runtime/store'
@@ -167,7 +168,7 @@ export function AccountSettings({ onConnected }: { onConnected?: () => void } = 
               title={t('Code: {code}', { code: signIn.userCode })}
               help={t('Sign in with GitHub, Google or a passkey, check the code matches and choose Approve.')}
             />
-            <Button title={t('Open')} onPress={() => void Linking.openURL(signIn.url)} />
+            <Button title={t('Open')} onPress={() => void openLink(signIn.url)} />
           </Row>
         ) : (
           <Row style={{ paddingVertical: space.m }}>
@@ -180,7 +181,7 @@ export function AccountSettings({ onConnected }: { onConnected?: () => void } = 
                 void act(async () => {
                   const started = await account.startSignIn()
                   setSignIn({ userCode: started.userCode, url: started.url })
-                  void Linking.openURL(started.url)
+                  void openLink(started.url)
                   const signed = await started.wait()
                   setSignIn(null)
                   if (!signed) throw new Error(t('The sign-in expired or was denied. Try again.'))

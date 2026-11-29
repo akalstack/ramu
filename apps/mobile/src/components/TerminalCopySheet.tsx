@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Platform, ScrollView, TextInput, View, useWindowDimensions, type ScrollViewInstance } from 'react-native'
-import * as Clipboard from 'expo-clipboard'
 import { Monitor, SquareTerminal, TextSelect } from 'lucide-react-native'
+import { copyText } from '../runtime/feedback'
 import { terminalBlockSummary, type TerminalCopyChoices } from '../runtime/terminalCopy'
-import { showError, showToast } from '../runtime/toast'
 import { font, radius, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { SheetGroup, SheetOption } from './SheetOptions'
@@ -26,10 +25,7 @@ export function TerminalCopySheet({ choices, onClose }: { choices: TerminalCopyC
   }, [choices])
   const copy = (text: string) => {
     onClose()
-    Clipboard.setStringAsync(text).then(
-      () => showToast(say('Copied')),
-      (error: unknown) => showError(error instanceof Error ? error.message : String(error)),
-    )
+    void copyText(text)
   }
   const recent = choices?.recent ?? ''
   const picked = recent.slice(range.start, range.end)

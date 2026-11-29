@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, View } from 'react-native'
-import * as Clipboard from 'expo-clipboard'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { ArrowUp, ChevronRight, Copy, Folder } from 'lucide-react-native'
 import type { DirEntry } from '@ramu/shared/types'
 import { HOST_FILES_REPO } from '@ramu/shared/workspace/fileLinks'
+import { copyText } from '../runtime/feedback'
 import { FileIcon } from '../components/FileIcon'
 import { Header, HeaderButton, PageLegendList, Screen } from '../components/Screen'
 import { Row, T } from '../components/ui'
@@ -60,7 +60,7 @@ export default function HostFiles() {
             icon={Copy}
             label={say('Copy path')}
             systemIcon="doc.on.doc"
-            onPress={() => void Clipboard.setStringAsync(absolute)}
+            onPress={() => void copyText(absolute)}
           />
         }
       />

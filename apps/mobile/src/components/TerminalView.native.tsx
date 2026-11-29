@@ -1,6 +1,7 @@
 import { terminalOutputUpdate, type TerminalOutputState } from '@ramu/shared/workspace/terminalOutput'
 import { useEffect, useRef, useState } from 'react'
 import { AppState, View } from 'react-native'
+import { copyText } from '../runtime/feedback'
 import { tap } from './ui'
 import { TerminalGestureOverlay, readGesture, type GestureDisplay } from './TerminalGestureOverlay'
 import { WebView } from 'react-native-webview'
@@ -9,9 +10,7 @@ import type { TerminalViewProps } from './TerminalView'
 import { terminalLinkMessage } from '../runtime/terminalLinkMessage'
 import { terminalCopyMessage } from '../runtime/terminalCopy'
 import { terminalSelectionMessage, type TerminalSelectionState } from '../runtime/terminalSelection'
-import { showError, showToast } from '../runtime/toast'
 import { TerminalSelection } from './TerminalSelection'
-import * as Clipboard from 'expo-clipboard'
 import { useSay } from '../i18n'
 
 export default function TerminalView({
@@ -167,10 +166,7 @@ export default function TerminalView({
         onMove={(handle, x, y) => send({ kind: 'selection-move', handle, x, y })}
         onCopy={(text) => {
           send({ kind: 'selection-clear' })
-          Clipboard.setStringAsync(text).then(
-            () => showToast(say('Copied')),
-            (error: unknown) => showError(error instanceof Error ? error.message : String(error)),
-          )
+          void copyText(text)
         }}
         onSelectAll={() => send({ kind: 'selection-all' })}
         onSelectBlock={() => send({ kind: 'selection-block' })}

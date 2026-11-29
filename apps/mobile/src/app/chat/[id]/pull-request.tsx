@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { copyText, openLink as openOutside, shareContent } from '../../../runtime/feedback'
 import { ThreadReply } from '../../../components/ThreadReply'
 import { CommentAvatar } from '../../../components/CommentAvatar'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { PullRequestTimeline } from '../../../components/PullRequestTimeline'
 import { PullRequestFilesList } from '../../../components/PullRequestFilesList'
 import { PullRequestMarkdown } from '../../../components/PullRequestMarkdown'
-import { ActivityIndicator, Alert, Linking, RefreshControl, Share, View, type ScrollViewInstance } from 'react-native'
-import * as Clipboard from 'expo-clipboard'
+import { ActivityIndicator, Alert, RefreshControl, View, type ScrollViewInstance } from 'react-native'
 import { diffAnchorFile, forgeRepoOf, parseForgeLink, sameForgeRepo } from '@ramu/shared/forgeLinks'
 import { ReferenceContext, type ReferenceActions } from '../../../components/Markdown'
 import { useLocalSearchParams, useRouter } from 'expo-router'
@@ -501,7 +501,7 @@ export default function PullRequestScreen() {
   // Links in the description, comments and threads open what they point at here when the app has it: this pull
   // request's files, another pull request it lists, or a file or folder in this repository's checkout.
   const openLink = (href: string) => {
-    const browser = () => void Linking.openURL(href).catch(() => {})
+    const browser = () => void openOutside(href)
     const link = pr ? parseForgeLink(href, { url: pr.url, ref: pr.headBranch }) : null
     const own = pr ? forgeRepoOf(pr.url) : null
     if (!pr || !link || !own) return browser()
@@ -665,7 +665,7 @@ export default function PullRequestScreen() {
           icon: ExternalLink,
           symbol: 'safari',
           section: 'link',
-          run: () => void Linking.openURL(pr.url).catch(() => {}),
+          run: () => void openOutside(pr.url),
         },
         {
           key: 'copy',
@@ -673,7 +673,7 @@ export default function PullRequestScreen() {
           icon: Copy,
           symbol: 'link',
           section: 'link',
-          run: () => void Clipboard.setStringAsync(pr.url),
+          run: () => void copyText(pr.url),
         },
         {
           key: 'share',
@@ -681,7 +681,7 @@ export default function PullRequestScreen() {
           icon: ShareIcon,
           symbol: 'square.and.arrow.up',
           section: 'link',
-          run: () => void Share.share({ url: pr.url, message: `${pr.title}\n${pr.url}` }).catch(() => {}),
+          run: () => void shareContent({ url: pr.url, message: `${pr.title}\n${pr.url}` }),
         },
         open && canWrite
           ? {
@@ -825,7 +825,7 @@ export default function PullRequestScreen() {
                     onRow={(key) =>
                       // Failing checks open on the service, where each check's log is.
                       key === 'checks' && pr.checks && pr.checks !== 'success'
-                        ? () => void Linking.openURL(service === 'github' ? `${pr.url}/checks` : pr.url).catch(() => {})
+                        ? () => void openOutside(service === 'github' ? `${pr.url}/checks` : pr.url)
                         : key === 'merge' && pr.mergeable === 'conflicts'
                           ? () => setTab('files')
                           : undefined

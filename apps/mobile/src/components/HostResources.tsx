@@ -17,6 +17,7 @@ import {
 } from '@ramu/shared/resources'
 import type { ThreadServer } from '@ramu/shared/servers'
 import { stopIdleThreads } from '@ramu/shared/chat/threadActions'
+import { failed } from '../runtime/feedback'
 import { showError } from '../runtime/toast'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
@@ -263,7 +264,7 @@ function DaemonsLine({ hostId, daemons }: { hostId: string; daemons: ThreadServe
         accessibilityLabel={say('Stop build daemons')}
         onPress={() => {
           for (const daemon of daemons)
-            void invoke(hostId, 'servers.stop', daemon.taskId, daemon.pid, daemon.port).catch(() => {})
+            void invoke(hostId, 'servers.stop', daemon.taskId, daemon.pid, daemon.port).catch(failed)
         }}
       />
     </View>
@@ -287,7 +288,7 @@ function ServerLine({ hostId, server }: { hostId: string; server: ThreadServer }
         kind="ghost"
         title={say('Stop')}
         accessibilityLabel={say('Stop {0}', { 0: `localhost:${server.port}` })}
-        onPress={() => void invoke(hostId, 'servers.stop', server.taskId, server.pid, server.port).catch(() => {})}
+        onPress={() => void invoke(hostId, 'servers.stop', server.taskId, server.pid, server.port).catch(failed)}
       />
     </View>
   )
@@ -309,7 +310,7 @@ function ItemRow({ hostId, thread, item }: { hostId: string; thread: ThreadResou
         accessibilityLabel={say('Stop {0}', { 0: name })}
         onPress={() => {
           const [method, ...args] = stopItemCall(thread.taskId, item)
-          void invoke(hostId, method, ...args).catch(() => {})
+          void invoke(hostId, method, ...args).catch(failed)
         }}
       />
     </View>

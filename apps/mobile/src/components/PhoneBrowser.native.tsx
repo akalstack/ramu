@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react'
-import { ActivityIndicator, Linking, Platform, TextInput, View } from 'react-native'
+import { ActivityIndicator, Platform, TextInput, View } from 'react-native'
 import { WebView } from 'react-native-webview'
 import { ChevronLeft, ExternalLink, Monitor, RotateCw } from 'lucide-react-native'
 import { translate } from '@ramu/shared/i18n'
 import { addressFrom } from '@ramu/shared/browserLinks'
+import { openLink } from '../runtime/feedback'
 import { useStore } from '../runtime/store'
 import { font, radius, space, useTheme } from '../theme'
 import { Button, T } from './ui'
@@ -118,7 +119,7 @@ export default function PhoneBrowser({ url, forward, searchTemplate, onClose, on
             title={t('Open in browser')}
             icon={ExternalLink}
             kind="secondary"
-            onPress={() => void Linking.openURL(page.url)}
+            onPress={() => void openLink(page.url)}
           />
         </View>
       ) : (

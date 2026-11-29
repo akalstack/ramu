@@ -1,10 +1,10 @@
+import { copyText } from '../runtime/feedback'
 import { BottomSearch } from '../components/BottomSearch'
 import { ExplorerContentSearch } from '../components/ExplorerContentSearch'
 import { FileIcon } from '../components/FileIcon'
 import { translate } from '@ramu/shared/i18n'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, Pressable, TextInput, View } from 'react-native'
-import * as Clipboard from 'expo-clipboard'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import {
   ChevronDown,
@@ -962,7 +962,7 @@ export default function Explorer() {
                         store.computers.find((pc) => pc.id === scope.host)?.name ?? '',
                       )}
                       onPress={() => {
-                        void Clipboard.setStringAsync(acting.entry.path)
+                        void copyText(acting.entry.path)
                         closeActions()
                       }}
                     />
@@ -972,7 +972,7 @@ export default function Explorer() {
                       icon={FileText}
                       title={t.explorerCopyContents}
                       disabled={acted}
-                      onPress={() => void withContents((text) => Clipboard.setStringAsync(text))}
+                      onPress={() => void withContents((text) => copyText(text))}
                     />
                   )}
                   {available.includes('share') && (

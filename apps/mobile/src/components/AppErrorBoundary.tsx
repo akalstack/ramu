@@ -1,7 +1,7 @@
 import { View } from 'react-native'
-import * as Clipboard from 'expo-clipboard'
 import type { ErrorBoundaryProps } from 'expo-router'
 import { translate } from '@ramu/shared/i18n'
+import { copyText } from '../runtime/feedback'
 import { space, ThemeProvider, useTheme } from '../theme'
 import { Button, T } from './ui'
 
@@ -37,7 +37,7 @@ function Fallback({ error, retry }: ErrorBoundaryProps) {
       <Button
         kind="secondary"
         title={say('Copy details')}
-        onPress={() => void Clipboard.setStringAsync(`${error.name}: ${error.message}\n${error.stack ?? ''}`)}
+        onPress={() => void copyText(`${error.name}: ${error.message}\n${error.stack ?? ''}`)}
       />
     </View>
   )

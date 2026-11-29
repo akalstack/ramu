@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { openLink } from '../../runtime/feedback'
 import { PluginSettings } from '../../components/PluginSettings'
 import { AccountSettings } from '../../components/AccountSettings'
 import { IdentitySettings } from '../../components/IdentitySettings'
@@ -6,7 +7,7 @@ import { AbilitySummary } from '../../components/AbilitySummary'
 import { HostAddressSheet } from '../../components/HostAddressSheet'
 import { HostNames } from '../../components/HostNames'
 import { hostOfUrl, networkName } from '@ramu/shared/networkLabel'
-import { Alert, Linking, Platform, View } from 'react-native'
+import { Alert, Platform, View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import Constants from 'expo-constants'
 import { Check, ChevronRight, ExternalLink, Plus, RefreshCw } from 'lucide-react-native'
@@ -409,7 +410,7 @@ function About() {
         {links.map((link, index) => (
           <View key={link.title}>
             {index ? <Divider inset={space.l} /> : null}
-            <Row onPress={() => void Linking.openURL(link.url)}>
+            <Row onPress={() => void openLink(link.url)}>
               <RowLabel title={say(link.title)} help={say(link.help)} />
               <ExternalLink size={16} color={c.muted} />
             </Row>

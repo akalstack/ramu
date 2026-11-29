@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 import { Pressable, View } from 'react-native'
-import * as Clipboard from 'expo-clipboard'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
   ArrowLeft,
@@ -23,6 +22,7 @@ import {
   type ReadinessTone,
 } from '@ramu/shared/pullRequestReadiness'
 import type { PullRequestNextStep } from '@ramu/shared/pullRequests'
+import { copyText } from '../runtime/feedback'
 import { font, radius, space, useTheme } from '../theme'
 import { ago, useSay } from '../i18n'
 import { Card, Divider, T, tap } from './ui'
@@ -44,7 +44,7 @@ function BranchName({ name }: { name: string }) {
       hitSlop={8}
       onPress={() => {
         tap()
-        void Clipboard.setStringAsync(name)
+        void copyText(name)
       }}
       style={({ pressed }) => ({ flexShrink: 1, opacity: pressed ? 0.6 : 1 })}
     >

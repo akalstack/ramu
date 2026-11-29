@@ -23,8 +23,10 @@ import {
 } from '../runtime/imageGallery'
 import { font, space } from '../theme'
 import { saveImage, shareImage } from './imageActions'
-import { showError } from '../runtime/toast'
+import { failed } from '../runtime/feedback'
+import { showToast } from '../runtime/toast'
 import { T, succeeded, tap } from './ui'
+import { UndoToast } from './UndoToast'
 
 /** Eases to a stop without going past it: the viewer moves but never bounces. */
 const SETTLE = { duration: 200, easing: Easing.out(Easing.cubic) }
@@ -59,11 +61,14 @@ export function ImageViewer({
     if (!current || busy) return
     setBusy(true)
     try {
-      if (action === 'share') await shareImage(current.uri)
-      else if ((await saveImage(current.uri)) === 'saved') succeeded()
-      else showError(say('Allow Ramu to add photos in Settings to save images.'))
+      if (action === 'share') {
+        if (!(await shareImage(current.uri))) failed(say('Sharing is not available on this device.'))
+      } else if ((await saveImage(current.uri)) === 'saved') {
+        succeeded()
+        showToast(say('Saved to Photos'), undefined, { success: true })
+      } else failed(say('Allow Ramu to add photos in Settings to save images.'))
     } catch (error) {
-      showError(error instanceof Error ? error.message : String(error))
+      failed(error)
     } finally {
       setBusy(false)
     }
@@ -170,6 +175,8 @@ export function ImageViewer({
             </Reanimated.View>
           </>
         ) : null}
+        {/* A modal covers the app's own toasts, so what a save or share says is drawn in here too. */}
+        <UndoToast />
       </GestureHandlerRootView>
     </Modal>
   )

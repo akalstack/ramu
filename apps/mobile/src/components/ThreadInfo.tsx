@@ -1,4 +1,3 @@
-import * as Clipboard from 'expo-clipboard'
 import {
   Bot,
   CalendarClock,
@@ -12,6 +11,7 @@ import {
   type LucideIcon,
 } from 'lucide-react-native'
 import { View } from 'react-native'
+import { copyText } from '../runtime/feedback'
 import { useSay } from '../i18n'
 import { threadStatus } from '@ramu/shared/chat/threadStatus'
 import { useStore } from '../runtime/store'
@@ -120,7 +120,7 @@ export function ThreadInfoSheet({
           title={say('Copy thread ID')}
           onPress={() => {
             onClose()
-            void Clipboard.setStringAsync(chat.taskId)
+            void copyText(chat.taskId)
           }}
         />
       </SheetGroup>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Alert, Pressable, Share, TextInput, View } from 'react-native'
+import { Alert, Pressable, TextInput, View } from 'react-native'
 import {
   artifactLink,
   declaredCapabilities,
@@ -8,6 +8,7 @@ import {
   type ArtifactShare,
   type PublicArtifactStatus,
 } from '@ramu/shared/artifacts'
+import { shareContent } from '../runtime/feedback'
 import { font, radius, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { useSay } from '../i18n'
@@ -163,7 +164,7 @@ export function ArtifactSettings({
             <Button
               kind="ghost"
               title={say('Share link')}
-              onPress={() => void Share.share({ title: page.title, message: status.url!, url: status.url! })}
+              onPress={() => void shareContent({ title: page.title, message: status.url!, url: status.url! })}
             />
           ) : null}
         </View>
@@ -229,7 +230,7 @@ export function ArtifactSettings({
               <TextAction
                 label={say('Share link')}
                 onPress={() =>
-                  void Share.share({ title: page.title, message: shareLink(share), url: shareLink(share) })
+                  void shareContent({ title: page.title, message: shareLink(share), url: shareLink(share) })
                 }
               />
               <TextAction

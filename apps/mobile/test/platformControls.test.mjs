@@ -13,6 +13,7 @@ import * as terminalExit from '../../../packages/shared/src/terminalExit.ts'
 import * as asideMarks from '../../../packages/shared/src/chat/asideMark.ts'
 import * as sentRow from '../src/runtime/sentRow.ts'
 import * as pickedFiles from '../src/runtime/pickedFiles.ts'
+import * as modelPick from '../src/runtime/modelPick.ts'
 import * as threadOpening from '../src/runtime/threadOpening.ts'
 import * as threadsSync from '../src/runtime/threadsSync.ts'
 import * as sideChat from '../src/runtime/sideChat.ts'
@@ -132,6 +133,7 @@ function load(file, os, overrides = {}, globals = {}) {
     // A phone: no list beside the thread, so rows push the thread and headers stay native.
     './screenCovered': { ScreenCovered: 'ScreenCovered', useScreenCovered: () => false },
     '../runtime/pickedFiles': pickedFiles,
+    '../runtime/modelPick': modelPick,
     './paneContext': {
       useThreadPicker: () => null,
       useInDetailPane: () => false,
@@ -262,6 +264,9 @@ function load(file, os, overrides = {}, globals = {}) {
       if (id === '@ramu/shared/browserLinks') return browserLinks
       if (id === '@ramu/shared/browserBridge') return browserBridge
       if (id === '@ramu/shared/chat/toolActivity') return toolActivity
+      if (id.endsWith('/runtime/feedback')) return load('runtime/feedback.ts', os, overrides, globals)
+      // The toasts themselves have no React Native in them, so a screen that shows one needs no stand-in.
+      if (id === './toast' || id.endsWith('/runtime/toast')) return load('runtime/toast.ts', os, {}, globals)
       if (id.endsWith('/attachmentPreviews')) return load('runtime/attachmentPreviews.ts', os, {}, globals)
       // The wording has its own tests in the shared package; here a row only needs words to draw.
       if (id === '@ramu/shared/chat/toolSummary')
@@ -307,6 +312,7 @@ function load(file, os, overrides = {}, globals = {}) {
       // The next-message route asks the host; the composer tests run without one.
       if (id.endsWith('/ProviderRouteChip'))
         return { ProviderRouteChip: 'ProviderRouteChip', useNextRoute: () => ({ chip: null, reload() {} }) }
+      if (id.endsWith('/UsageLimitChip')) return { UsageLimitChip: 'UsageLimitChip', useNearLimit: () => null }
       if (id.endsWith('/Screen'))
         return new Proxy(
           { useScrolledUnderBar: () => ({ scrolled: false, onScroll() {} }) },
@@ -2551,6 +2557,84 @@ test('returning from Explorer updates only the mounted composer’s context, and
     ['later.ts'],
   )
   assert.equal(store.drafts['a:chat:task:attachments'], '[]')
+  hooks.dispose()
+})
+
+test('tapping a model selects it without an effort, and closing the picker applies it once', async () => {
+  const hooks = hookHarness()
+  const model = (id, name, efforts, isDefault = false) => ({
+    id,
+    name,
+    efforts,
+    isDefault,
+    defaultEffort: efforts.length ? 'medium' : null,
+  })
+  const store = {
+    selected: 'a',
+    appPreferences: {},
+    modelPrefs: {},
+    isOnline: () => true,
+    catalogs: {
+      a: [
+        {
+          provider: 'claude-code',
+          models: [
+            model('opus', 'Opus', ['low', 'medium', 'xhigh'], true),
+            model('sonnet', 'Sonnet', ['low', 'medium']),
+            model('haiku', 'Haiku', []),
+          ],
+        },
+      ],
+    },
+  }
+  const { ModelChip } = load('components/Composer.tsx', 'android', {
+    react: hooks.react,
+    './ui': new Proxy({}, { get: (_, key) => (key === 'tap' ? () => {} : String(key)) }),
+    '../runtime/store': { useStore: () => store },
+    '../i18n': { useT: () => ({}), useSay: () => (text) => text },
+    '../runtime/types': { providerNames: { 'claude-code': 'Claude Code' } },
+    '@ramu/shared/providers/modelVisibility': { isModelListed: () => true },
+    '@ramu/shared/providers/modelTags': { modelTags: () => ({}) },
+    '@ramu/shared/providers/modelLabel': {
+      modelLabel: ({ name }) => ({ name, route: null }),
+      modelSearchText: ({ name }) => name,
+    },
+    '@ramu/shared/providers/routing': { choosesSpeed: () => false },
+    '@ramu/shared/providers/providers': { effortName: (effort) => effort },
+  })
+  const applied = []
+  const value = { provider: 'claude-code', model: 'opus', effort: 'xhigh', settings: { accountId: 'second' } }
+  const render = () =>
+    nodes(hooks.render(() => ModelChip({ value, computerId: 'a', onChange: (next) => applied.push(next) })))
+  const rows = (tree) => tree.filter((node) => node.props?.accessibilityRole === 'radio')
+  const checked = (tree) => rows(tree).findIndex((row) => row.props.accessibilityState.checked)
+  const efforts = (tree) => tree.filter((node) => node.type === 'Chip').map((chip) => chip.props.label)
+  const sheet = (tree) => tree.find((node) => node.type === 'Sheet')
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 5))
+
+  let tree = render()
+  assert.equal(checked(tree), 0)
+  assert.deepEqual(efforts(tree), ['low', 'medium · default', 'xhigh'])
+
+  rows(tree)[1].props.onPress()
+  tree = render()
+  assert.equal(checked(tree), 1, 'the tapped model is selected at once and keeps its place')
+  assert.deepEqual(efforts(tree), ['low', 'medium · default'], 'efforts show once, under the selected model')
+  assert.deepEqual(applied, [], 'nothing applies while the picker is open')
+
+  // iOS reports a sheet's closing a second time, after its animation.
+  sheet(tree).props.onClose()
+  sheet(tree).props.onClose()
+  await settled()
+  sheet(tree).props.onClose()
+  await settled()
+  assert.equal(applied.length, 1)
+  assert.deepEqual([applied[0].model, applied[0].effort, applied[0].settings.accountId], ['sonnet', 'medium', 'second'])
+
+  // Opened and closed, or put back to what it was: nothing changes.
+  sheet(render()).props.onClose()
+  await settled()
+  assert.equal(applied.length, 1)
   hooks.dispose()
 })
 
@@ -10584,4 +10668,110 @@ test('a section with panels of its own does not say its host offers no settings 
   assert.equal(HostGroups({ section: 'agent-setup', host, name: 'Mac', withPanels: true }), null)
   // A section with nothing else on it still says why it is empty.
   assert.ok(text(HostGroups({ section: 'computer', host, name: 'Mac' })).includes('offers no settings here'))
+})
+
+test('copying, opening a link and sharing say when they worked or failed', async () => {
+  const toasts = []
+  let works = true
+  const answer = async () => {
+    if (!works) throw 'No app can do this'
+  }
+  const { copyText, openLink, shareContent } = load('runtime/feedback.ts', 'ios', {
+    'expo-clipboard': { setStringAsync: answer },
+    'react-native': { Linking: { openURL: answer }, Share: { share: answer } },
+    './toast': {
+      showToast: (message, _action, options) => toasts.push([message, options.success]),
+      showError: (message, options) => toasts.push([message, options.again]),
+    },
+  })
+  await copyText('hello')
+  await openLink('https://example.com')
+  await shareContent({ message: 'hello' })
+  // Opening a link and the share sheet show their own result.
+  assert.deepEqual(toasts, [['copied', true]])
+  toasts.length = 0
+  works = false
+  await copyText('hello')
+  await openLink('nothing:')
+  await shareContent({ message: 'hello' })
+  assert.deepEqual(toasts, [
+    ['No app can do this', true],
+    ['linkNotOpened', true],
+    ['No app can do this', true],
+  ])
+})
+
+test('the image viewer says an image was saved, or why not, above the image', async () => {
+  const toasts = []
+  let saved = 'saved'
+  const { ImageViewer } = load('components/ImageViewer.tsx', 'ios', {
+    react: hookHarness().react,
+    './ui': { T: 'T', tap() {}, succeeded() {} },
+    './UndoToast': { UndoToast: 'UndoToast' },
+    './imageActions': { saveImage: async () => saved, shareImage: async () => false },
+    '../i18n': { useSay: () => (text) => text },
+    '../runtime/toast': { showToast: (message) => toasts.push(message) },
+    '../runtime/feedback': { failed: (error) => toasts.push(`failed: ${error}`) },
+    'react-native-reanimated': {
+      default: { View: 'AnimatedView' },
+      Easing: { out: (easing) => easing },
+      useSharedValue: (value) => ({ value }),
+      useAnimatedStyle: () => ({}),
+    },
+    'react-native-gesture-handler': { GestureHandlerRootView: 'GestureHandlerRootView' },
+    'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
+    '../runtime/imageGallery': {},
+  })
+  const press = async (label) => {
+    const tree = nodes(hookHarness().render(() => ImageViewer({ images: [{ uri: 'a' }], index: 0, onClose() {} })))
+    assert.ok(tree.some((node) => node.type === 'UndoToast'))
+    tree.find((node) => node.props?.label === label).props.onPress()
+    await settle()
+  }
+  await press('Save to Photos')
+  saved = 'denied'
+  await press('Save to Photos')
+  await press('Share')
+  assert.deepEqual(toasts, [
+    'Saved to Photos',
+    'failed: Allow Ramu to add photos in Settings to save images.',
+    'failed: Sharing is not available on this device.',
+  ])
+})
+
+test('a thread near its usage limit warns above the message box only while limits are shown and the host answers', () => {
+  const reading = { provider: 'claude-code', window: 'five_hour', usedPercent: 91, status: 'ok' }
+  const asked = []
+  const near = ({ preferences = { showUsageLimits: true }, online = true, enabled = true, peak = reading } = {}) => {
+    const { useNearLimit } = load('components/UsageLimitChip.tsx', 'ios', {
+      '../runtime/store': {
+        useStore: () => ({ appPreferences: { a: preferences }, catalogs: {}, isOnline: () => online }),
+      },
+      '../runtime/useAccountUsage': {
+        useAccountUsage: (_host, on) => {
+          asked.push(on)
+          return [reading]
+        },
+      },
+      '@ramu/shared/providers/routing': {
+        ownPeak: (_usage, own) => {
+          assert.equal(own.accountId, 'second')
+          return peak
+        },
+        nearLimit: ({ usedPercent }) => usedPercent >= 80,
+      },
+    })
+    return useNearLimit(
+      'a',
+      { provider: 'claude-code', model: 'opus', effort: '', settings: { accountId: 'second' } },
+      enabled,
+    )
+  }
+  assert.equal(near(), reading)
+  assert.equal(near({ peak: { ...reading, usedPercent: 40 } }), null)
+  asked.length = 0
+  assert.equal(near({ preferences: { showUsageLimits: false } }), null)
+  assert.equal(near({ preferences: undefined, online: false }), null)
+  assert.equal(near({ enabled: false }), null)
+  assert.deepEqual(asked, [false, false, false], 'usage is not read when nothing would show it')
 })

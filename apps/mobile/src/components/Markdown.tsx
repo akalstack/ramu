@@ -1,5 +1,6 @@
 import { createContext, memo, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Image, Linking, ScrollView, StyleSheet, Text, View, type TextStyle } from 'react-native'
+import { Image, ScrollView, StyleSheet, Text, View, type TextStyle } from 'react-native'
+import { openLink } from '../runtime/feedback'
 import { ReferenceBadge } from './ReferenceChip'
 export { ReferenceBadge } from './ReferenceChip'
 import { CodeBlock } from './Code'
@@ -33,7 +34,7 @@ export interface ReferenceActions {
 }
 export const ReferenceContext = createContext<ReferenceActions>({
   openFile: () => {},
-  openUrl: (url) => void Linking.openURL(url).catch(() => {}),
+  openUrl: (url) => void openLink(url),
 })
 
 /**

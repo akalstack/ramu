@@ -24,3 +24,12 @@ test('an error that keeps coming back is shown once, while a different one still
   assert.notEqual(toast.currentToast().id, first)
   assert.equal(toast.currentToast().message, 'Could not reach the host')
 })
+
+test('an error that answers a tap shows every time, however recent the last one', () => {
+  const toast = load()
+  toast.showError('Allow Ramu to add photos', { again: true })
+  const first = toast.currentToast().id
+  toast.dismissToast()
+  toast.showError('Allow Ramu to add photos', { again: true })
+  assert.notEqual(toast.currentToast().id, first)
+})

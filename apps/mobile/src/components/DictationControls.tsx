@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Linking, Pressable, View } from 'react-native'
 import { Pressable as GesturePressable } from 'react-native-gesture-handler'
-import * as Clipboard from 'expo-clipboard'
 import { Check, Mic, X } from 'lucide-react-native'
 import {
   DICTATION_MAX_MS,
@@ -12,6 +11,7 @@ import {
   type DictationState,
 } from '@ramu/shared/voice/dictation'
 import { formatElapsed } from '@ramu/shared/voice/settings'
+import { copyText } from '../runtime/feedback'
 import { fill, useT, type Strings } from '../i18n'
 import { font, radius, space, useTheme } from '../theme'
 import { useReducedMotion } from './Motion'
@@ -225,7 +225,7 @@ export function DictationStatus({
         </T>
         <View style={{ flexDirection: 'row', gap: space.s }}>
           <ActionPill label={t.dictateInsert} onPress={onInsert} strong />
-          <ActionPill label={t.dictateCopy} onPress={() => void Clipboard.setStringAsync(state.text)} />
+          <ActionPill label={t.dictateCopy} onPress={() => void copyText(state.text)} />
           <ActionPill label={t.dictateDiscard} onPress={onDismiss} />
         </View>
       </View>

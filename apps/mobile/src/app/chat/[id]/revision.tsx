@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Alert, Pressable, View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import * as Clipboard from 'expo-clipboard'
 import { ArchiveRestore, ChevronRight, Copy, Download, FileDiff, ListTree, Trash2 } from 'lucide-react-native'
 import type { GitCommitFile } from '@ramu/shared/types'
+import { copyText } from '../../../runtime/feedback'
 import { font, space, useTheme } from '../../../theme'
 import { ago, useSay } from '../../../i18n'
 import { useChat, useStore } from '../../../runtime/store'
@@ -105,7 +105,7 @@ export default function Revision() {
           <HeaderButton
             icon={Copy}
             label={say(revision.stash ? 'Copy stash name' : 'Copy commit hash')}
-            onPress={() => void Clipboard.setStringAsync(revision.stash ? (params.ref ?? revision.oid) : revision.oid)}
+            onPress={() => void copyText(revision.stash ? (params.ref ?? revision.oid) : revision.oid)}
           />
         }
       />

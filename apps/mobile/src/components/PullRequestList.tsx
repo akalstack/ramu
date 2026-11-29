@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Linking, RefreshControl, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
-import * as Clipboard from 'expo-clipboard'
 import { Copy, ExternalLink, FolderGit2, GitPullRequest, Layers, MessageSquare } from 'lucide-react-native'
 import type { ForgeService, RepositoryPullRequests } from '@ramu/shared/types'
 import {
@@ -20,6 +19,7 @@ import {
 } from '@ramu/shared/pullRequests'
 import { needsAccess } from '@ramu/shared/pullRequestAccess'
 import { shortHostName } from '@ramu/shared/hostLabel'
+import { copyText } from '../runtime/feedback'
 import { space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
@@ -412,7 +412,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
               icon={Copy}
               title={say('Copy link')}
               onPress={() => {
-                void Clipboard.setStringAsync(menu.pr.url)
+                void copyText(menu.pr.url)
                 setMenu(null)
               }}
             />

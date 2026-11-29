@@ -1,6 +1,7 @@
-import { Linking, View } from 'react-native'
+import { View } from 'react-native'
 import { ExternalLink } from 'lucide-react-native'
 import { translate } from '@ramu/shared/i18n'
+import { openLink } from '../runtime/feedback'
 import { useStore } from '../runtime/store'
 import { space } from '../theme'
 import { Button, T } from './ui'
@@ -31,12 +32,7 @@ export default function PhoneBrowser({ url, onClose }: PhoneBrowserProps) {
       />
       <View style={{ padding: space.l, gap: space.m }}>
         <T tone="muted">{t('Open this page in the mobile app to load it on this device.')}</T>
-        <Button
-          title={t('Open in browser')}
-          icon={ExternalLink}
-          kind="secondary"
-          onPress={() => void Linking.openURL(url)}
-        />
+        <Button title={t('Open in browser')} icon={ExternalLink} kind="secondary" onPress={() => void openLink(url)} />
       </View>
     </View>
   )

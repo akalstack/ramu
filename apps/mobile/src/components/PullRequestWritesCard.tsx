@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Linking, Pressable, TextInput, View } from 'react-native'
+import { Pressable, TextInput, View } from 'react-native'
 import { GitPullRequest, Undo2 } from 'lucide-react-native'
 import type { PullRequestWriteCard, PullRequestWriteItem } from '@ramu/shared/types'
 import { FORGE_NAMES } from '@ramu/shared/pullRequests'
@@ -9,6 +9,7 @@ import {
   pullRequestWriteDetail,
   pullRequestWriteTitle,
 } from '@ramu/shared/pullRequestWriteText'
+import { openLink } from '../runtime/feedback'
 import { font, radius, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
@@ -101,7 +102,7 @@ export function PullRequestWritesCard({ computerId, cardId }: { computerId: stri
     <Card style={{ marginVertical: space.s, padding: space.m, gap: space.s }}>
       <Pressable
         accessibilityRole="link"
-        onPress={() => void Linking.openURL(card.url)}
+        onPress={() => void openLink(card.url)}
         style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}
       >
         <GitPullRequest size={16} color={c.text} />

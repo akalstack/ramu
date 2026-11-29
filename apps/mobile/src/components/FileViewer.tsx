@@ -1,10 +1,10 @@
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { HOST_FILES_REPO, hostFilesBinding } from '@ramu/shared/workspace/fileLinks'
 import { ActivityIndicator, Alert, Image, Linking, ScrollView, TextInput, View } from 'react-native'
-import * as Clipboard from 'expo-clipboard'
 import { SvgXml } from 'react-native-svg'
 import { Check, Copy, FileQuestion, FolderSearch, Pencil, X } from 'lucide-react-native'
 import { useFocusEffect, useRouter } from 'expo-router'
+import { copyText } from '../runtime/feedback'
 import { useT, useSay } from '../i18n'
 import { useWorkspaces } from '../runtime/useWorkspaces'
 import { ExplorerDraftError, type NewComposerOrigin } from '../runtime/composerDrafts'
@@ -576,7 +576,7 @@ export function FileViewer({
                 icon={Copy}
                 label={t.copyPath}
                 systemIcon="doc.on.doc"
-                onPress={() => void Clipboard.setStringAsync(path)}
+                onPress={() => void copyText(path)}
               />
             </>
           )

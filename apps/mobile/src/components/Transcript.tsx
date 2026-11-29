@@ -1,4 +1,5 @@
 import { MEDIA_SERVICE_NAMES } from '@ramu/shared/types/media'
+import { copyText, openLink } from '../runtime/feedback'
 import { hasScheme } from '../runtime/transcript'
 import { commandLine } from '@ramu/shared/chat/commandLine'
 import { ImagePreview } from './ImagePreview'
@@ -32,18 +33,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react'
-import {
-  ActionSheetIOS,
-  Alert,
-  Image,
-  Keyboard,
-  Linking,
-  Platform,
-  Pressable,
-  StyleSheet,
-  TextInput,
-  View,
-} from 'react-native'
+import { ActionSheetIOS, Alert, Image, Keyboard, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native'
 import * as Clipboard from 'expo-clipboard'
 import type { AgentQuestion, Attachment } from '@ramu/shared/types'
 import { useFocusEffect, useRouter } from 'expo-router'
@@ -165,7 +155,7 @@ export function ChatReferences({ chat, children }: { chat: Chat; children: React
         return file ? (await store.invoke(computerId, 'files.media', taskId, file.repoId, file.path)).url : null
       },
       openFile: (href: string) => void latest.current.files.openLink(href),
-      openUrl: (url: string) => void Linking.openURL(url).catch(() => {}),
+      openUrl: (url: string) => void openLink(url),
       openSkill: (name: string) => {
         if (!taskId) return
         const { store, files } = latest.current
@@ -246,7 +236,7 @@ export function MessageActions({
   const open = () => {
     if (!text.trim()) return
     const actions: [string, () => void][] = [
-      [say('Copy'), () => void Clipboard.setStringAsync(text)],
+      [say('Copy'), () => void copyText(text)],
       ...(menu
         ? ([
             [say('Quote in reply'), () => menu.quote(text)],
@@ -2874,7 +2864,7 @@ function ElicitationCard({ item, chatId }: { item: Extract<TranscriptItem, { kin
           title={say('Open request')}
           onPress={() => {
             const url = item.request.url!
-            if (/^https?:\/\//i.test(url)) void Linking.openURL(url)
+            if (/^https?:\/\//i.test(url)) void openLink(url)
           }}
         />
       ) : null}
@@ -2937,7 +2927,7 @@ function SecretCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: 's
         <Button
           kind="secondary"
           title={say('Open {0}', { 0: new URL(item.request.url).host })}
-          onPress={() => void Linking.openURL(item.request.url!)}
+          onPress={() => void openLink(item.request.url!)}
         />
       ) : null}
       <TextInput
