@@ -13,7 +13,7 @@ import { LegendList, type LegendListRef, type MaintainScrollAtEndOptions } from 
 import { t as translate, useLanguage } from '../../../i18n'
 import { scrollMotion } from '../../../workspace/panelMotion'
 import { NEAR_BOTTOM_PX } from '../constants'
-import { awayFromEnd, gestured, newFollowIntent, pressed, scrolled } from '../lib/followIntent'
+import { awayFromEnd, gestured, newFollowIntent, pressed, scrolled, wentToEnd } from '../lib/followIntent'
 import { rowType, transcriptOpening, type TranscriptAnchor, type TranscriptRow } from '../lib/transcriptRows'
 import { PANEL_TRANSCRIPT_CLASS, TRANSCRIPT_COLUMN_CLASS, TRANSCRIPT_VIEWPORT_CLASS } from '../styles'
 import { ScrollToLatestButton } from './ScrollToLatestButton'
@@ -165,7 +165,7 @@ export function TranscriptList({
   }, [following])
 
   const toEnd = (behavior: ScrollBehavior) => {
-    intent.current.released = false
+    wentToEnd(intent.current)
     setFollowing(true)
     setAway(false)
     void list.current?.scrollToEnd({ animated: behavior === 'smooth' })

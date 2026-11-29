@@ -1,5 +1,12 @@
 import { expect, it } from 'vitest'
-import { gestured, INPUT_SCROLL_MS, newFollowIntent, pressed, scrolled } from '../src/views/agent/lib/followIntent'
+import {
+  gestured,
+  INPUT_SCROLL_MS,
+  newFollowIntent,
+  pressed,
+  scrolled,
+  wentToEnd,
+} from '../src/views/agent/lib/followIntent'
 
 it('does not take an upward move nobody made for the reader letting go', () => {
   const intent = newFollowIntent(1000)
@@ -31,6 +38,23 @@ it('keeps following when Send shrinks the message box and the view moves up but 
   pressed(intent, 0, 'down')
   pressed(intent, 50, 'up')
   scrolled(intent, 940, 0, 70)
+  expect(intent.released).toBe(false)
+})
+
+it('keeps following when a click on Send, while the agent works, moves the view off the end for a moment', () => {
+  const intent = newFollowIntent(4286)
+  pressed(intent, 5000, 'down')
+  pressed(intent, 5010, 'up')
+  wentToEnd(intent)
+  scrolled(intent, 4199, 160, 5020)
+  expect(intent.released).toBe(false)
+  // What the reader does next is still theirs.
+  scrolled(intent, 4387, 0, 5040)
+  pressed(intent, 5100, 'down')
+  scrolled(intent, 4300, 87, 5110)
+  expect(intent.released).toBe(true)
+  // Going back to the end follows again.
+  wentToEnd(intent)
   expect(intent.released).toBe(false)
 })
 

@@ -36,6 +36,16 @@ export function pressed(intent: FollowIntent, now: number, pointer?: 'down' | 'u
   if (pointer) intent.pointerDown = pointer === 'down'
 }
 
+/**
+ * The reader asked for the end, by sending or with the way back to it. The press that asked is spent: the view moves
+ * up for a moment as a sent message's row comes in, and read as that press's doing, Send left its message off screen.
+ */
+export function wentToEnd(intent: FollowIntent) {
+  intent.released = false
+  intent.pointerDown = false
+  intent.inputAt = -Infinity
+}
+
 /** The transcript moved. `gap` is what is left below the view. */
 export function scrolled(intent: FollowIntent, top: number, gap: number, now: number) {
   const up = top < intent.lastTop - MOVED_PX
