@@ -112,6 +112,7 @@ const ACCESS_MODES = [
     icon: LockOpen,
   },
 ] as const
+import { useKeyboardHeight } from './Keyboard'
 import { ProviderIcon } from './Logos'
 import { FileIcon } from './FileIcon'
 import { useOpenFile } from '../runtime/openFile'
@@ -2356,7 +2357,9 @@ function ChoiceBar({
   const say = useSay()
   // A model with no default effort of its own can leave it to the provider.
   const efforts = model ? [...(model.defaultEffort ? [] : ['']), ...model.efforts] : []
-  const choosable = !fromStep && efforts.length > 1
+  // While searching, a small phone's keyboard leaves little room: the list gets it, and the rest is back afterwards.
+  const typing = useKeyboardHeight().height > 0
+  const choosable = !typing && !fromStep && efforts.length > 1
   const name = `${label} ${effort ? say(effortName(effort)) : ''}`.trim()
   return (
     <View
@@ -2416,7 +2419,7 @@ function ChoiceBar({
         </ScrollView>
       ) : null}
       {/* Here rather than above the list, which would move under a tap as models with and without it are selected. */}
-      <FastRow value={value} model={model} onChange={onChange} />
+      {typing ? null : <FastRow value={value} model={model} onChange={onChange} />}
       <Button
         title={same ? say('In use now') : say('Use {0}', { 0: name })}
         kind={same ? 'secondary' : 'primary'}

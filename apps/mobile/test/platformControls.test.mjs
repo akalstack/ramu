@@ -2569,6 +2569,7 @@ for (const os of ['ios', 'android']) {
     const { ModelChip } = load('components/Composer.tsx', os, {
       react: hooks.react,
       './ui': new Proxy({}, { get: (_, key) => (key === 'tap' ? () => {} : String(key)) }),
+      './Keyboard': { useKeyboardHeight: () => ({ height: keyboard }) },
       './AccountRows': { AccountRow: 'AccountRow', AccountRows: 'AccountRows' },
       '../runtime/store': { useStore: () => store },
       '../runtime/useModelFlow': { useModelFlow: () => ({ effective: { value: flow } }) },
@@ -2589,6 +2590,7 @@ for (const os of ['ios', 'android']) {
       '@ramu/shared/providers/routing': { choosesSpeed: () => speeds },
       '@ramu/shared/providers/providers': { effortName: (effort) => effort },
     })
+    let keyboard = 0
     const applied = []
     const value = { provider: 'claude-code', model: 'opus', effort: 'xhigh', settings: { accountId: 'second' } }
     // The parts of the picker's own page, each drawn as the screen would draw it.
@@ -2605,6 +2607,7 @@ for (const os of ['ios', 'android']) {
       value,
       render,
       at,
+      type: (height) => (keyboard = height),
       open: () =>
         render()
           .find((node) => String(node.props?.accessibilityLabel).startsWith('Model:'))
@@ -2721,6 +2724,13 @@ for (const os of ['ios', 'android']) {
     fast().props.onPress()
     assert.equal(fast().props.accessibilityState.checked, true)
     assert.equal(view.button().props.title, 'Use Opus xhigh')
+    // While searching, the keyboard leaves room for the list and the button alone.
+    view.type(300)
+    assert.equal(fast(), undefined)
+    assert.deepEqual(view.efforts(), [])
+    assert.equal(view.button().props.title, 'Use Opus xhigh')
+    view.type(0)
+    assert.equal(fast().props.accessibilityState.checked, true)
     assert.deepEqual(view.applied, [])
     view.button().props.onPress()
     await view.settled()
