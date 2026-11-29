@@ -1,4 +1,5 @@
-// A Design drawn on the host: named frames at their true size side by side on a canvas that scrolls sideways, each with its own markup and styles.
+// A Design drawn on the host: named frames at their true size side by side, each with its own markup and styles. Where
+// it is shown, a frame wider than the room is scaled down to fit (see `interactiveHtml`).
 // A frame's styles are scoped to it with @scope, so one frame cannot restyle another; content that spills past a
 // frame's edges is clipped and reported by the preview's fit check.
 import { ARTIFACT_SOURCE_FILES } from '@ramu/shared/artifacts'

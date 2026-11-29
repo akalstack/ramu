@@ -1,6 +1,9 @@
+import { interactiveHtml } from '@ramu/shared/interactive'
+import { chromium } from 'playwright-core'
 import { expect, it, vi } from 'vitest'
 import { designTokenCss, parseArtifactSource } from '@ramu/shared/artifactSource'
 import { openDb } from '../src/db'
+import { interactiveBrowserPath } from '../src/interactive/browser'
 import { InteractiveStore, withDesignTokens } from '../src/interactive/store'
 import { renderDesign } from '../src/interactive/design'
 
@@ -125,3 +128,52 @@ it('keeps a design system’s own fonts as data it carries with it, and its spac
     }),
   ).toThrow()
 })
+
+it.skipIf(!interactiveBrowserPath())(
+  'fits frames to a phone without changing their layout, shows one at full size on request, and exports them whole',
+  async () => {
+    const source = design([
+      { name: 'Desktop', width: 1440, height: 900, html: '<h1>Plans</h1>' },
+      { name: 'Small', width: 240, height: 200, html: '<p>Hi</p>' },
+    ])
+    if (source.kind !== 'design') throw new Error('not a design')
+    // The stored document, as published before frames fitted.
+    const { html } = renderDesign(source, 'Pricing')
+    const browser = await chromium.launch({ executablePath: interactiveBrowserPath()!, headless: true })
+    try {
+      const page = await browser.newPage({ viewport: { width: 330, height: 740 } })
+      const measure = () =>
+        page.evaluate(() => {
+          const canvas = document.querySelector<HTMLElement>('.ramu-canvas')!
+          const [wide, small] = [...document.querySelectorAll<HTMLElement>('[data-ramu-frame]')]
+          return {
+            scrolls: canvas.scrollWidth > canvas.clientWidth + 1,
+            room: canvas.clientWidth,
+            wide: Math.round(wide!.getBoundingClientRect().width),
+            layout: wide!.offsetWidth,
+            small: small!.style.transform,
+            buttons: [...document.querySelectorAll('button')].map((button) => !button.hidden),
+            gap: Math.round(small!.getBoundingClientRect().top - wide!.getBoundingClientRect().bottom),
+          }
+        })
+      await page.setContent(interactiveHtml(html, 'shown'))
+      const fitted = await measure()
+      expect(fitted).toMatchObject({ scrolls: false, layout: 1440, small: '', buttons: [true, false] })
+      expect(fitted.wide).toBe(fitted.room)
+      expect(fitted.gap).toBeLessThan(100)
+      await page.getByRole('button', { name: '100% · Desktop' }).click()
+      expect(await measure()).toMatchObject({ scrolls: true, small: '', buttons: [true, false] })
+      await page.getByRole('button', { name: '100% · Desktop' }).click()
+      expect(await measure()).toEqual(fitted)
+      await page.setViewportSize({ width: 1600, height: 900 })
+      await expect.poll(measure).toMatchObject({ scrolls: false, buttons: [false, false] })
+      await page.setViewportSize({ width: 330, height: 740 })
+      await page.setContent(interactiveHtml(html, 'export'))
+      expect(await page.locator('button').count()).toBe(0)
+      expect((await page.locator('[data-ramu-frame]').first().boundingBox())!.width).toBeGreaterThanOrEqual(1440)
+    } finally {
+      await browser.close()
+    }
+  },
+  30_000,
+)

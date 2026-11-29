@@ -203,6 +203,11 @@ export async function previewInteractive(
       )
     }
     await measure()
+    // The page itself, not a table or diagram that scrolls within its own box.
+    if (layouts[0]!.overflow && errors.length < 20)
+      errors.push(
+        `The page is ${layouts[0]!.scrollWidth} pixels wide on a ${layouts[0]!.width}-pixel phone, so it scrolls sideways. Let it wrap or shrink to fit, or scroll a wide table or diagram inside its own box.`,
+      )
     const height = await page.evaluate<number>('Math.min(2000, Math.max(120, document.documentElement.scrollHeight))')
     const screenshot = `data:image/png;base64,${(await page.screenshot({ timeout: 3000 })).toString('base64')}`
     // Report actual overflow at both widths; this is browser evidence, not native-device validation.
