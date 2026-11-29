@@ -1,3 +1,4 @@
+import { REQUEST_KINDS } from '../src/agent/sessionStore'
 import { mkdtempSync, readFileSync, statSync, utimesSync, existsSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -15,7 +16,7 @@ function setup() {
   const events: AgentEvent[] = []
   const host = {
     get: () => ({ state }),
-    events: () => events,
+    requestEvents: () => events.filter((event) => REQUEST_KINDS.includes(event.kind)),
     record: (_id: string, event: AgentEvent) => events.push(event),
     setState: (_id: string, next: AgentSessionState) => {
       state = next

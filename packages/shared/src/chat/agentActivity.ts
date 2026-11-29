@@ -13,7 +13,7 @@ export function agentActivityLabel(state: AgentSessionState | undefined): 'Start
 }
 
 /** What the agent shows as work, so a result followed by it means the agent picked the work up again by itself. */
-const OUTPUT = new Set<AgentEvent['kind']>(['thinking', 'text', 'content', 'tool-use'])
+export const TURN_OUTPUT_KINDS: readonly AgentEvent['kind'][] = ['thinking', 'text', 'content', 'tool-use']
 
 /**
  * When the stretch of work now running began, so its timer agrees with the turn the transcript draws. A message
@@ -29,7 +29,7 @@ export function turnStartedAt(events: readonly AgentEvent[]): number | null {
     if (event.agentId) continue
     if (event.kind === 'user' && !event.steered) return event.at ?? resumed
     if (event.kind === 'result' && resumed !== null) return lateSteerAt(events, index) ?? resumed
-    if (OUTPUT.has(event.kind) && event.at !== undefined) resumed = event.at
+    if (TURN_OUTPUT_KINDS.includes(event.kind) && event.at !== undefined) resumed = event.at
   }
   return resumed
 }

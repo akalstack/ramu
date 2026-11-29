@@ -6,6 +6,17 @@ import { resultStopped } from './turnResult'
 export const NEXT_MESSAGE_MAX = 3
 const MAX_LENGTH = 160
 
+/** The only events `nextMessagePoint` reads. */
+export const NEXT_MESSAGE_KINDS: readonly AgentEvent['kind'][] = [
+  'queue',
+  'question',
+  'permission-request',
+  'request-resolved',
+  'user',
+  'result',
+  'error',
+]
+
 /**
  * Whether the thread is at a point where predicting the person's next message helps: the last turn finished cleanly and
  * nothing is waiting on them or already queued. `at` is the turn's position, so one prediction serves every device.

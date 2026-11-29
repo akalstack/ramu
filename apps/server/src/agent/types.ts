@@ -24,6 +24,8 @@ export interface ChildRun {
   readOnly?: boolean
   lastText: string
   toolUses: number
+  /** The calls counted in `toolUses`, read from the parent's transcript once. */
+  seenTools?: Set<string>
   startedAt: number
 }
 export interface SubagentInput {

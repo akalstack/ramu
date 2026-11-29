@@ -1013,7 +1013,7 @@ export class ReviewService {
   async chatUndoApply(token: string, fileIds: string[]): Promise<void> {
     const covers = this.chatUndoCovers(token),
       plan = this.chatUndoPlans.get(token)!
-    if (this.agents.events(plan.sessionId).length !== plan.lastSeq)
+    if (this.agents.eventCount(plan.sessionId) !== plan.lastSeq)
       throw new Error('The thread changed after this preview. Preview again before restoring files.')
     await this.agents.withWorkspaceReservation(covers, async () => {
       for (const reviewId of plan.reviewIds) await this.requireOriginalCheckout(reviewId)

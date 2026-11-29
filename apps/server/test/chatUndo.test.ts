@@ -42,6 +42,7 @@ beforeEach(async () => {
   const agents = {
     get: () => ({ taskId, cwd, covers: [cwd], additionalDirs: [], settings: DEFAULT_AGENT_SETTINGS }),
     events,
+    eventCount: () => events().length,
     writing: () => false,
     rootOf: (id: string) => id,
     withWorkspaceReservation: async (_covers: string[], action: () => Promise<unknown>) => action(),

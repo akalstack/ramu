@@ -241,6 +241,9 @@ export class AgentService {
       },
       emit: (...a) => parts.store.emit(...a),
       events: (...a) => this.events(...a),
+      eventsOfKinds: (...a) => parts.store.eventsOfKinds(...a),
+      requestEvents: (...a) => parts.store.requestEvents(...a),
+      eventCount: (...a) => parts.store.eventCount(...a),
       latestEvent: (...a) => parts.store.latestEvent(...a),
       fail: (...a) => parts.process.fail(...a),
       fallback: (...a) => parts.router.fallback(...a),
@@ -453,7 +456,7 @@ export class AgentService {
 
   interactivePublished(sessionId: string, reference: import('@ramu/shared/interactive').InteractiveReference): void {
     if (
-      this.events(sessionId).some(
+      this.eventsOfKinds(sessionId, ['interactive']).some(
         (event) =>
           event.kind === 'interactive' &&
           event.reference.id === reference.id &&
@@ -533,7 +536,7 @@ export class AgentService {
   recordBackgroundTerminalStop(taskId: string, terminalId: string, command: string): void {
     for (const session of this.list(taskId)) {
       if (
-        this.events(session.id).some(
+        this.eventsOfKinds(session.id, ['background-terminal-stop']).some(
           (event) => event.kind === 'background-terminal-stop' && event.terminalId === terminalId,
         )
       )
@@ -879,6 +882,18 @@ export class AgentService {
     return this.parts.store.changes(...args)
   }
 
+  eventsOfKinds(...args: Parameters<SessionStore['eventsOfKinds']>) {
+    return this.parts.store.eventsOfKinds(...args)
+  }
+
+  eventCount(...args: Parameters<SessionStore['eventCount']>) {
+    return this.parts.store.eventCount(...args)
+  }
+
+  turnStartedAt(...args: Parameters<SessionStore['turnStartedAt']>) {
+    return this.parts.store.turnStartedAt(...args)
+  }
+
   events(...args: Parameters<SessionStore['events']>) {
     return this.parts.store.events(...args)
   }
@@ -998,7 +1013,7 @@ export class AgentService {
         servers,
       }
     }
-    const init = this.events(id).findLast((event) => event.kind === 'init')
+    const init = this.parts.store.latestEvent(id, 'init')
     return {
       supported: true,
       live: false,
@@ -1164,7 +1179,7 @@ export class AgentService {
 
   /** ramu_agent_status: the caller's own helpers, or one of them. */
   helperStatus(parentId: string, agentId?: string) {
-    const helpers = latestTasks(this.events(parentId)).filter(
+    const helpers = latestTasks(this.eventsOfKinds(parentId, ['agent'])).filter(
       (task) => task.taskType === 'ramu_agent' && (!agentId || task.agentId === agentId),
     )
     if (agentId && !helpers.length) throw new Error('That is not one of your helpers.')

@@ -38,7 +38,10 @@ export interface SessionRecorderHost
     Pick<GoalManager, 'getGoal' | 'saveGoal' | 'scheduleGoal'>,
     Pick<SessionRegistry, 'draining' | 'finalizing' | 'live' | 'pendingEditors' | 'runners'>,
     Pick<UserRequests, 'notifyWaiters' | 'applySavedPermission'>,
-    Pick<SessionStore, 'emit' | 'events' | 'get' | 'hasRunningTasks' | 'latestEvent' | 'helperSummary' | 'list'>,
+    Pick<
+      SessionStore,
+      'emit' | 'events' | 'get' | 'hasRunningTasks' | 'latestEvent' | 'helperSummary' | 'list' | 'requestEvents'
+    >,
     Pick<SubagentRunner, 'children' | 'mirrorChild' | 'settleChild'>,
     Pick<AgentTasks, 'updateTask'>,
     Pick<FallbackRouter, 'applyWaiting'> {
@@ -188,7 +191,7 @@ export class SessionRecorder {
     if (
       recorded.kind === 'question' &&
       recorded.responseMode === 'message' &&
-      this.host.events(id).some((e) => e.kind === 'question' && e.requestId === questionRequestId)
+      this.host.requestEvents(id).some((e) => e.kind === 'question' && e.requestId === questionRequestId)
     )
       return
     if (recorded.kind === 'permission-request') {

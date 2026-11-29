@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { resolveWorkModel, withWorkModel } from '@ramu/shared/providers/workModel'
 import type { AppPreferences, ModelPreferences } from '@ramu/shared/types'
 import {
+  NEXT_MESSAGE_KINDS,
   nextMessagePoint,
   nextMessagePrompt,
   parseNextMessages,
@@ -66,7 +67,7 @@ export const registerNextMessageHandlers: RegisterHandlers = ({ workspace, agent
         const session = agents.get(sessionId)
         const preferences = workspace.getAppState<Partial<AppPreferences>>('app-preferences', {})
         if (preferences.suggestNextMessage === false || session.parentId) return []
-        const point = nextMessagePoint(agents.events(sessionId), session.state)
+        const point = nextMessagePoint(agents.eventsOfKinds(sessionId, NEXT_MESSAGE_KINDS), session.state)
         if (!point) {
           made.delete(sessionId)
           return []
@@ -77,7 +78,8 @@ export const registerNextMessageHandlers: RegisterHandlers = ({ workspace, agent
         made.set(sessionId, { at: point.at, answer })
         const suggestions = await answer
         // The person may have sent something while it was being made; an answer for an older point is dropped.
-        return nextMessagePoint(agents.events(sessionId), agents.get(sessionId).state)?.at === point.at
+        return nextMessagePoint(agents.eventsOfKinds(sessionId, NEXT_MESSAGE_KINDS), agents.get(sessionId).state)
+          ?.at === point.at
           ? suggestions
           : []
       },

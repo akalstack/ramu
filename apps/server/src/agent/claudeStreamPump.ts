@@ -27,7 +27,7 @@ export interface ClaudeStreamPumpHost
     Pick<SessionRecorder, 'record' | 'setState' | 'turnResult'>,
     Pick<SessionRegistry, 'live'>,
     Pick<FallbackRouter, 'fallback'>,
-    Pick<SessionStore, 'events' | 'get'>,
+    Pick<SessionStore, 'get' | 'eventsOfKinds'>,
     Pick<AgentTasks, 'settleTasks' | 'updateTask'> {
   /** Whether the service is going down, so a process it ends is left for restart recovery. */
   shutdown(): boolean
@@ -309,7 +309,8 @@ export class ClaudeStreamPump {
     const tagged = msg as { agent_id?: string }
     return (
       tagged.agent_id ??
-      latestTasks(this.host.events(id)).find((task) => task.toolUseId === msg.parent_tool_use_id)?.agentId ??
+      latestTasks(this.host.eventsOfKinds(id, ['agent'])).find((task) => task.toolUseId === msg.parent_tool_use_id)
+        ?.agentId ??
       subagentOf(msg)
     )
   }

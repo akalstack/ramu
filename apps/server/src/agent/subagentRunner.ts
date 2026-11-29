@@ -59,7 +59,7 @@ export interface SubagentRunnerHost
     >,
     Pick<FallbackRouterHost, 'apiKeyLogins'>,
     Pick<ProviderWaits, 'autoResumeOf' | 'providerWait'>,
-    Pick<SessionStore, 'createSession' | 'events' | 'get' | 'task'>,
+    Pick<SessionStore, 'createSession' | 'events' | 'get' | 'task' | 'eventsOfKinds' | 'latestEvent'>,
     Pick<AgentTasks, 'updateTask'> {
   catalog(refresh?: boolean): Promise<ProviderCatalog[]>
   isolationRoot(): AgentService['isolationRoot']
@@ -117,7 +117,7 @@ export class SubagentRunner {
         : state === 'failed'
           ? 'failed'
           : 'stopped'
-    const error = this.host.events(id).findLast((e) => e.kind === 'error')
+    const error = this.host.latestEvent(id, 'error')
     const failure = error?.kind === 'error' ? error.message : ''
     const report = run.lastText || failure || (status === 'stopped' ? 'Stopped before it finished.' : '')
     const finish = (note: string) => {
@@ -558,10 +558,14 @@ export class SubagentRunner {
         this.host.record(parent, { kind: 'error', message: e.message, agentId: id })
         break
       case 'tool-use':
-        if (
-          !this.host.events(parent).some((old) => old.kind === 'tool-use' && old.toolUseId === `${id}:${e.toolUseId}`)
+        // A call is sent again as it goes on, also after a restart, and counts once.
+        run.seenTools ??= new Set(
+          this.host
+            .eventsOfKinds(parent, ['tool-use'])
+            .flatMap((old) => (old.kind === 'tool-use' ? [old.toolUseId] : [])),
         )
-          run.toolUses++
+        if (!run.seenTools.has(`${id}:${e.toolUseId}`)) run.toolUses++
+        run.seenTools.add(`${id}:${e.toolUseId}`)
         this.host.record(parent, { ...e, toolUseId: `${id}:${e.toolUseId}`, agentId: id })
         this.host.updateTask(parent, id, { lastTool: e.name, toolUses: run.toolUses })
         break

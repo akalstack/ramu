@@ -42,7 +42,7 @@ export interface UserRequestsHost
     Pick<MessageDispatcher, 'canSteer' | 'dispatchSteering' | 'updateQueue' | 'wakeWorkspaceQueue' | 'workspaceQueue'>,
     Pick<SessionRecorder, 'record' | 'setState'>,
     Pick<SessionRegistry, 'live' | 'runners'>,
-    Pick<SessionStore, 'events' | 'get' | 'queued'> {
+    Pick<SessionStore, 'get' | 'queued' | 'requestEvents'> {
   preferences(): AppPreferences | undefined
   launchSettings(id: string): { asyncQuestions: boolean }
   shutdown(): AgentService['shutdown']
@@ -263,7 +263,7 @@ export class UserRequests {
     if (known?.parentId === id) return known
     // Reconstruct forwarding after reconnect/restart using the durable server-authored origin.
     const event = this.host
-      .events(id)
+      .requestEvents(id)
       .findLast(
         (e) =>
           (e.kind === 'permission-request' || e.kind === 'question' || e.kind === 'elicitation') &&
@@ -278,7 +278,7 @@ export class UserRequests {
   }
 
   questionStatus(id: string, requestId: string): QuestionState & { request: QuestionRequest } {
-    const events = this.host.events(id)
+    const events = this.host.requestEvents(id)
     const request = events.find((e): e is QuestionRequest => e.kind === 'question' && e.requestId === requestId)
     if (!request) throw new Error('This question does not belong to this thread.')
     return { request, ...questionState(events, requestId) }
@@ -347,7 +347,7 @@ export class UserRequests {
   }
 
   hasBlockingQuestions(id: string): boolean {
-    const events = this.host.events(id)
+    const events = this.host.requestEvents(id)
     const outcomes = requestOutcomes(events)
     return events.some((e) => {
       if (e.kind === 'secret-request') return !outcomes.has(e.requestId)
@@ -405,7 +405,7 @@ export class UserRequests {
 
   private permissionRequest(id: string, requestId: string) {
     const event = this.host
-      .events(id)
+      .requestEvents(id)
       .findLast((event) => event.kind === 'permission-request' && event.requestId === requestId)
     if (!event || event.kind !== 'permission-request')
       throw new Error('This permission request does not belong to this thread.')
@@ -417,7 +417,7 @@ export class UserRequests {
       (request.approvalSessionId && request.approvalSessionId !== id) ||
       this.host.shutdown() ||
       (!request.approvalKey && !request.productionDeploy) ||
-      requestOutcomes(this.host.events(id)).get(request.requestId)
+      requestOutcomes(this.host.requestEvents(id)).get(request.requestId)
     )
       return
     const session = this.host.get(id)
@@ -470,7 +470,7 @@ export class UserRequests {
     const request = this.permissionRequest(id, requestId)
     if (request.approvalSessionId && request.approvalSessionId !== id)
       return this.replyPermission(request.approvalSessionId, requestId, allow, message, scope, pattern)
-    if (requestOutcomes(this.host.events(id)).get(requestId))
+    if (requestOutcomes(this.host.requestEvents(id)).get(requestId))
       throw new Error('This permission request is already closed.')
     if (
       scope !== 'once' &&
@@ -556,13 +556,13 @@ export class UserRequests {
     const request = this.permissionRequest(id, requestId)
     if (request.approvalSessionId && request.approvalSessionId !== id)
       return this.forgetPermission(request.approvalSessionId, requestId, scope)
-    const outcome = requestOutcomes(this.host.events(id)).get(requestId)
+    const outcome = requestOutcomes(this.host.requestEvents(id)).get(requestId)
     if (!request.approvalKey || outcome !== `allowed-${scope}`)
       throw new Error('This request has no saved approval in that scope.')
     const session = this.host.get(id)
     const approvals = new PermissionApprovals(this.db)
     const resolution = this.host
-      .events(id)
+      .requestEvents(id)
       .findLast((event) => event.kind === 'request-resolved' && event.requestId === requestId)
     if (resolution?.kind === 'request-resolved' && resolution.savedApprovalId)
       approvals.remove(resolution.savedApprovalId)
@@ -577,7 +577,7 @@ export class UserRequests {
   }
 
   private pendingElicitation(id: string, requestId: string) {
-    const events = this.host.events(id)
+    const events = this.host.requestEvents(id)
     const request = events.find((event) => event.kind === 'elicitation' && event.requestId === requestId)
     if (!request || request.kind !== 'elicitation')
       throw new Error('This input request does not belong to this thread.')

@@ -83,7 +83,18 @@ export interface SessionProcessHost
     >,
     Pick<UserRequests, 'cancelWaiters' | 'hasBlockingQuestions' | 'questionStatus'>,
     Pick<FallbackRouter, 'fallback' | 'retryQuietly' | 'subagentSettings'>,
-    Pick<SessionStore, 'emit' | 'events' | 'get' | 'hasRunningTasks' | 'isRecoveryPending' | 'queued' | 'task'>,
+    Pick<
+      SessionStore,
+      | 'emit'
+      | 'events'
+      | 'get'
+      | 'hasRunningTasks'
+      | 'isRecoveryPending'
+      | 'queued'
+      | 'task'
+      | 'eventCount'
+      | 'requestEvents'
+    >,
     Pick<SubagentRunner, 'children' | 'nativeSubagentsOff' | 'subagentHooks' | 'cancelPendingStarts'>,
     Pick<AgentTasks, 'settleTasks' | 'stopAwaiting' | 'updateTask'> {
   learningInstructions(): AgentService['learningInstructions']
@@ -227,7 +238,7 @@ export class SessionProcess {
         s.provider,
         s.settings.accountId,
         s.providerSessionId,
-        this.host.events(id).length,
+        this.host.eventCount(id),
         this.host.context(id)?.max ?? null,
         s.settings.model,
         this.host.context(id)?.used ?? null,
@@ -626,7 +637,7 @@ export class SessionProcess {
 
   halt(id: string): void {
     this.host.cancelWaiters(id)
-    const events = this.host.events(id)
+    const events = this.host.requestEvents(id)
     const outcomes = requestOutcomes(events)
     // Runner callbacks are ignored after detaching it below. Persist cancellation here so its prompts cannot survive it.
     for (const event of events)

@@ -1,3 +1,4 @@
+import { TURN_OUTPUT_KINDS } from '@ramu/shared/chat/agentActivity'
 import { coversPath } from './covers'
 import { providerAccountId } from '../providers/providerBinaries'
 import { supportsProviderAccounts } from '@ramu/shared/providers/providers'
@@ -30,6 +31,15 @@ export interface SessionStoreHost {
 
 /** The most serialized transcript rows `changes` replays before it sends a snapshot instead. */
 export const MAX_CHANGE_BYTES = 4_000_000
+
+export const REQUEST_KINDS: readonly AgentEvent['kind'][] = [
+  'question',
+  'question-state',
+  'permission-request',
+  'elicitation',
+  'secret-request',
+  'request-resolved',
+]
 
 /** Reads and writes a session's rows and event log. Holds no session state beyond the event revision counter. */
 export class SessionStore {
@@ -368,6 +378,64 @@ export class SessionStore {
       .prepare(`SELECT event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = ? ORDER BY seq`)
       .all(id, kind) as { event: string }[]
     return rows.map((row) => JSON.parse(row.event) as Extract<AgentEvent, { kind: K }>)
+  }
+
+  /**
+   * Every event of these kinds in order, read by the kind index. A long transcript takes tens of milliseconds to read
+   * and parse whole, in which the host answers nobody, so anything done often reads only what it uses.
+   */
+  eventsOfKinds(id: string, kinds: readonly AgentEvent['kind'][]): AgentEvent[] {
+    const query = this.db.prepare(
+      "SELECT seq, event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = ?",
+    )
+    return kinds
+      .flatMap((kind) => query.all(id, kind) as { seq: number; event: string }[])
+      .sort((a, b) => a.seq - b.seq)
+      .map((row) => JSON.parse(row.event) as AgentEvent)
+  }
+
+  /** Everything asked of the person in this session and what became of it. */
+  requestEvents(id: string): AgentEvent[] {
+    return this.eventsOfKinds(id, REQUEST_KINDS)
+  }
+
+  eventCount(id: string): number {
+    return (
+      this.db.prepare('SELECT count(*) AS count FROM agent_events WHERE session_id = ?').get(id) as { count: number }
+    ).count
+  }
+
+  /** When the stretch of work now running began: `turnStartedAt` over the transcript, found by its turns' edges alone. */
+  turnStartedAt(id: string): number | null {
+    type Edge = { seq: number; at: number | null; steered: number | null }
+    const find = (kind: AgentEvent['kind'], which: string, order: 'ASC' | 'DESC', from: number) =>
+      this.db
+        .prepare(
+          `SELECT seq, json_extract(event, '$.at') AS at, json_extract(event, '$.steered') AS steered FROM agent_events
+           WHERE session_id = ? AND json_extract(event, '$.kind') = ? AND seq ${order === 'ASC' ? '>' : '<'} ?
+           AND json_extract(event, '$.agentId') IS NULL ${which} ORDER BY seq ${order} LIMIT 1`,
+        )
+        .get(id, kind, from) as Edge | undefined
+    const resumedAfter = (seq: number) =>
+      TURN_OUTPUT_KINDS.map((kind) => find(kind, "AND json_extract(event, '$.at') IS NOT NULL", 'ASC', seq))
+        .filter((edge) => edge !== undefined)
+        .sort((a, b) => a.seq - b.seq)[0]?.at ?? null
+    let before = Number.MAX_SAFE_INTEGER
+    for (;;) {
+      const user = find('user', "AND json_extract(event, '$.steered') IS NULL", 'DESC', before)
+      const result = find('result', '', 'DESC', before)
+      if (!result || (user && user.seq > result.seq)) return user?.at ?? resumedAfter(user?.seq ?? 0)
+      const resumed = resumedAfter(result.seq)
+      if (resumed !== null) {
+        const asked = find('user', "AND json_extract(event, '$.joined') IS NULL", 'DESC', result.seq)
+        const ran = Math.max(
+          find('tool-use', '', 'DESC', result.seq)?.seq ?? 0,
+          find('result', '', 'DESC', result.seq)?.seq ?? 0,
+        )
+        return (asked?.steered && asked.seq > ran ? asked.at : null) ?? resumed
+      }
+      before = result.seq
+    }
   }
 
   queued(id: string): QueuedMessage[] {

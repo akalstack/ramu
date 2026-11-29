@@ -22,7 +22,7 @@ beforeEach(() => {
     workspace: { getAppState: () => preferences },
     agents: {
       get: () => ({ id: 's', state, cwd: '/nowhere', settings: { provider: 'codex', model: 'm' } }),
-      events: () => events,
+      eventsOfKinds: (_id: string, kinds: string[]) => events.filter((event) => kinds.includes(event.kind)),
       getGoal: () => ({ objective: 'Ship the dark theme', status: 'active' }),
       forkAnswer: fork,
       analyze,

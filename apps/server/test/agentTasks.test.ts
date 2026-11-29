@@ -1,3 +1,4 @@
+import { REQUEST_KINDS } from '../src/agent/sessionStore'
 import { expect, it, vi } from 'vitest'
 import type { AgentEvent, AgentTask } from '@ramu/shared/types'
 import { AgentTasks, type AgentTasksHost } from '../src/agent/agentTasks'
@@ -110,7 +111,7 @@ it('keeps duplicate native request IDs isolated and restores answer routing from
     }
     const requests = new UserRequests(
       {
-        events: (id: string) => saved[id] ?? [],
+        requestEvents: (id: string) => (saved[id] ?? []).filter((event) => REQUEST_KINDS.includes(event.kind)),
         get: () => ({ taskId: 'no-project', provider: 'codex' }),
         runners: new Map([
           ['a', { replyPermission: a }],

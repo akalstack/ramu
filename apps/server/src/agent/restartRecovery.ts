@@ -24,7 +24,18 @@ export interface RestartRecoveryHost
     Pick<SessionRegistry, 'live' | 'runners'>,
     Pick<UserRequests, 'questionStatus'>,
     Pick<SessionStarter, 'send'>,
-    Pick<SessionStore, 'emit' | 'events' | 'get' | 'hasRunningTasks' | 'isRecoveryPending' | 'queuePaused' | 'queued'>,
+    Pick<
+      SessionStore,
+      | 'emit'
+      | 'events'
+      | 'get'
+      | 'hasRunningTasks'
+      | 'isRecoveryPending'
+      | 'queuePaused'
+      | 'queued'
+      | 'latestEvent'
+      | 'requestEvents'
+    >,
     Pick<AgentTasks, 'settleTasks' | 'updateTask'> {
   helperHistory(): AgentService['helperHistory']
   preferences(): AppPreferences | undefined
@@ -60,15 +71,15 @@ export class RestartRecovery {
     for (const { id } of sessions)
       if (
         !this.host.get(id).parentId &&
-        (this.host.get(id).providerSessionId || this.host.events(id).some((event) => event.kind === 'init')) &&
-        this.host.events(id).some((event) => event.kind === 'agent')
+        (this.host.get(id).providerSessionId || this.host.latestEvent(id, 'init')) &&
+        this.host.latestEvent(id, 'agent')
       )
         this.helperRecoveryPending.add(id)
     for (const { id } of sessions)
-      for (const event of this.host.events(id)) {
+      for (const event of this.host.requestEvents(id)) {
         // A secret card's waiter lived in the old process; nobody can receive an answer now.
         if (event.kind === 'elicitation' || event.kind === 'secret-request') {
-          if (!questionState(this.host.events(id), event.requestId).outcome)
+          if (!questionState(this.host.requestEvents(id), event.requestId).outcome)
             this.host.record(id, { kind: 'request-resolved', requestId: event.requestId, outcome: 'cancelled' })
           continue
         }

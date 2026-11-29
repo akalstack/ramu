@@ -1,3 +1,4 @@
+import { REQUEST_KINDS } from '../src/agent/sessionStore'
 import { expect, it, vi } from 'vitest'
 import { UserRequests, type UserRequestsHost } from '../src/agent/userRequests'
 import type { Db } from '../src/db'
@@ -8,7 +9,7 @@ function setup() {
   const runnerReply = vi.fn()
   const host = {
     get: () => ({ state, settings: { access: 'edits' } }),
-    events: () => events,
+    requestEvents: () => events.filter((event) => REQUEST_KINDS.includes(event.kind)),
     record: (_id: string, event: AgentEvent) => events.push(event),
     setState: (_id: string, next: AgentSessionState) => {
       state = next
