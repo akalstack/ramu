@@ -4,6 +4,10 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AgentService } from '../src/agent'
 import { openDb, type Db } from '../src/db'
+import { registerAgentHandlers } from '../src/ipc/handlers/agent'
+import type { HandlerContext } from '../src/ipc/types'
+import { parseToolPicture } from '@ramu/shared/chat/toolPictures'
+import { viewerMayInvoke } from '@ramu/shared/viewerAccess'
 import { fakeQuery } from '../src/providers/fakeAgent'
 import { DEFAULT_AGENT_SETTINGS, type AgentEvent } from '@ramu/shared/types'
 
@@ -38,6 +42,49 @@ describe('agent.changes', () => {
       (svc as unknown as { record(id: string, event: AgentEvent): void }).record(session.id, event)
     return { svc, id: session.id, record }
   }
+
+  it("gives each of a tool's pictures only when asked for it, and never another's after a rewind", async () => {
+    const { svc, id, record } = await start()
+    const picture = (letter: string) => letter.repeat(20_000)
+    for (const letter of ['A', 'B'])
+      record({
+        kind: 'tool-result',
+        toolUseId: `call-${letter}`,
+        summary: 'Done',
+        isError: false,
+        content: [{ type: 'image', mimeType: 'image/png', data: picture(letter) }],
+      } as AgentEvent)
+    record({ kind: 'text', text: 'After\n\n', messageId: 'after' } as AgentEvent)
+    const handlers = registerAgentHandlers({ agents: svc } as unknown as HandlerContext)
+    const call = async (method: string, ...args: unknown[]) =>
+      (await handlers[method]!.run(...(handlers[method]!.args.parse(args) as never[]))) as {
+        events: { seq: number; event: AgentEvent }[]
+      }
+    // A released client asks as it always has and is given everything.
+    expect(JSON.stringify(await call('agent.changes', id, 0, 0, true, 0))).toContain(picture('A'))
+    for (const read of [
+      await call('agent.changes', id, 0, 0, true, 0, 'later'),
+      await call('agent.tail', id, 'later'),
+    ]) {
+      expect(JSON.stringify(read)).not.toContain(picture('A'))
+      const references = read.events.flatMap(({ event }) =>
+        event.kind === 'tool-result'
+          ? (event.content ?? []).flatMap((item) => (item.type === 'image' && item.uri ? [item.uri] : []))
+          : [],
+      )
+      const got = await Promise.all(references.map((uri) => call('agent.picture', parseToolPicture(uri))))
+      expect(got).toEqual(['A', 'B'].map((letter) => ({ mimeType: 'image/png', data: picture(letter) })))
+      const held = parseToolPicture(references[1]!)!
+      expect(await call('agent.picture', { ...held, toolUseId: 'call-A' })).toBeNull()
+      expect(await call('agent.picture', { ...held, seq: held.seq + 500 })).toBeNull()
+      expect(await call('agent.picture', { ...held, index: 4 })).toBeNull()
+    }
+    // It shows nothing a reader of the thread could not already see.
+    expect(viewerMayInvoke('agent.picture')).toBe(true)
+    await expect(
+      call('agent.picture', { sessionId: 'missing', seq: 1, index: 0, toolUseId: 'call-A' }),
+    ).rejects.toThrow()
+  })
 
   it('sends a long catch-up in parts to a client that asks, and a snapshot to one that does not', async () => {
     const { svc, id, record } = await start()

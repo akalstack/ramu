@@ -11,6 +11,8 @@ const viewerMethods = new Set([
   'agent.get',
   'agent.events',
   'agent.tail',
+  // A picture of a thread it can already read.
+  'agent.picture',
   'agent.changes',
   'agent.goal',
   'agent.context',

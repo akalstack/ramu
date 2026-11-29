@@ -1,7 +1,8 @@
+import { toolPictureOf, withoutToolPictures, type ToolPicture } from '@ramu/shared/chat/toolPictures'
 import { readFileSync, statSync } from 'node:fs'
 import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
 import { z } from 'zod'
-import type { AgentSettings, FileContext, PermissionScope, SecretAnswer } from '@ramu/shared/types'
+import type { AgentEvent, AgentSettings, FileContext, PermissionScope, SecretAnswer } from '@ramu/shared/types'
 import type { ModelViewerLabels } from '@ramu/shared/interactive'
 import { INLINE_UI_LIMITS, type InlineUiActionEvent } from '@ramu/shared/chat/inlineUi'
 import { MAX_VIDEO_BYTES, attachmentLimit } from '../../attachments'
@@ -36,6 +37,9 @@ function assertOpen(workspace: { getTask(id: string): { status: string } }, task
   if (workspace.getTask(taskId).status === 'archived')
     throw new Error('This thread is archived. Unarchive it to continue.')
 }
+
+const picturesLater = (sessionId: string, events: { seq: number; event: AgentEvent }[]) =>
+  events.map(({ seq, event }) => ({ seq, event: withoutToolPictures(sessionId, seq, event) }))
 
 export const registerAgentHandlers: RegisterHandlers = (ctx) => {
   const { host, workspace, agents, attachmentStore, withContext, rules, getSharedMcp, environment } = ctx
@@ -76,11 +80,51 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
         z.number().int().min(0),
         z.boolean().optional(),
         z.number().int().min(0).optional(),
+        z.literal('later').optional(),
       ]),
-      run: (sessionId: string, cursor: number, knownLastSeq: number, paged?: boolean, snapshotAfter?: number) =>
-        agents.changes(sessionId, cursor, knownLastSeq, undefined, undefined, paged === true, snapshotAfter),
+      run: (
+        sessionId: string,
+        cursor: number,
+        knownLastSeq: number,
+        paged?: boolean,
+        snapshotAfter?: number,
+        pictures?: 'later',
+      ) => {
+        const changes = agents.changes(
+          sessionId,
+          cursor,
+          knownLastSeq,
+          undefined,
+          undefined,
+          paged === true,
+          snapshotAfter,
+        )
+        if (!pictures) return changes
+        return { ...changes, events: picturesLater(sessionId, changes.events) }
+      },
     },
-    'agent.tail': { args: z.tuple([id]), run: (sessionId: string) => agents.tail(sessionId) },
+    'agent.picture': {
+      args: z.tuple([
+        z.object({
+          sessionId: id,
+          seq: z.number().int().min(1),
+          index: z.number().int().min(0).max(1000),
+          toolUseId: z.string().min(1).max(500),
+        }),
+      ]),
+      run: (picture: ToolPicture) => {
+        // Just that one event, read as a thread's are, so it reaches nothing a reader of the thread could not.
+        const { events } = agents.changes(picture.sessionId, 0, 0, 1, undefined, true, picture.seq - 1)
+        return toolPictureOf(events.find((row) => row.seq === picture.seq)?.event, picture)
+      },
+    },
+    'agent.tail': {
+      args: z.tuple([id, z.literal('later').optional()]),
+      run: (sessionId: string, pictures?: 'later') => {
+        const tail = agents.tail(sessionId)
+        return pictures ? { ...tail, events: picturesLater(sessionId, tail.events) } : tail
+      },
+    },
     'agent.events': { args: z.tuple([id]), run: (sessionId: string) => agents.events(sessionId) },
     'agent.searchMessages': {
       args: z.tuple([z.string().max(200)]),

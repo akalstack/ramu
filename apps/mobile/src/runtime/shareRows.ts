@@ -35,3 +35,22 @@ export function shareRows<T extends { id: string }>(previous: readonly T[] | und
   })
   return changed ? shared : (previous as T[])
 }
+
+/** `next` with every field that equals the one `previous` holds kept as that object. Rows are shared by `shareRows`. */
+export function shareFields<T extends object>(previous: T | undefined, next: T): T {
+  if (!previous || previous === next) return next
+  const shared = { ...next }
+  for (const key of Object.keys(next) as (keyof T)[])
+    if (key !== 'items' && same(previous[key], next[key])) shared[key] = previous[key]
+  return shared
+}
+
+/** Whether a row drawn for `a` would look the same for `b`: the same values, read at another time. */
+export function sameThread(a: object, b: object): boolean {
+  if (a === b) return true
+  const left = a as Record<string, unknown>
+  const right = b as Record<string, unknown>
+  for (const key of new Set([...Object.keys(left), ...Object.keys(right)]))
+    if (key !== 'snapshotAt' && !Object.is(left[key], right[key])) return false
+  return true
+}

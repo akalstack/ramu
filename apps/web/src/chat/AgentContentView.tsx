@@ -8,6 +8,7 @@ import { defaultUrlTransform } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { FileText, Image as ImageIcon, SquareTerminal } from 'lucide-react'
 import type { AgentContent } from '@ramu/shared/types'
+import { isToolPicture } from '@ramu/shared/chat/toolPictures'
 import { agentContent, inlineMedia, resourceDownload } from '@ramu/shared/chat/agentContent'
 import { ChatImage, ChatMarkdownImage, useChatImage } from './ChatImage'
 import { monaco } from '../editor/monaco'
@@ -48,7 +49,7 @@ function AgentImage({ content, taskId }: { content: Extract<AgentContent, { type
           <span>{t('Image preview unavailable')}</span>
         </div>
       )}
-      {content.uri && (
+      {content.uri && !isToolPicture(content.uri) && (
         <figcaption className="text-caption text-muted-foreground">
           <ContentLink uri={content.uri} label={content.alt ?? content.uri} taskId={taskId} />
         </figcaption>

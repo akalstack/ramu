@@ -1,3 +1,5 @@
+import { inlineMedia } from '@ramu/shared/chat/agentContent'
+import { parseToolPicture } from '@ramu/shared/chat/toolPictures'
 import { MEDIA_SERVICE_NAMES } from '@ramu/shared/types/media'
 import { copyText, openLink } from '../runtime/feedback'
 import { hasScheme } from '../runtime/transcript'
@@ -150,8 +152,14 @@ export function ChatReferences({ chat, children }: { chat: Chat; children: React
   const actions = useMemo(
     () => ({
       image: async (href: string) => {
-        if (!taskId) return null
         const { store } = latest.current
+        // A picture a tool returned, left out of the thread until its row is opened.
+        const picture = parseToolPicture(href)
+        if (picture) {
+          const image = await store.invoke(computerId, 'agent.picture', picture)
+          return (image && inlineMedia(image.mimeType, image.data, 'image')) ?? null
+        }
+        if (!taskId) return null
         const file = await store.invoke(computerId, 'files.resolveLink', taskId, href)
         return file ? (await store.invoke(computerId, 'files.media', taskId, file.repoId, file.path)).url : null
       },

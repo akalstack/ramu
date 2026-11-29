@@ -87,6 +87,12 @@ function pendingTextBlocks(events: AgentEvent[]): Set<number> {
 }
 
 /**
+ * The row of each call that has its result, which nothing later changes. Most of a long thread is such rows, and reading
+ * their input and output again was most of the work of showing one new line.
+ */
+const settledTools = new WeakMap<AgentEvent, { result: AgentEvent; item: TranscriptItem }>()
+
+/**
  * Sent answers as the note shows them: each question, then every choice it offered with the picked ones marked, so the
  * answer reads in context. A question without choices shows the answer as typed.
  */
@@ -329,6 +335,12 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
       })
     else if (e.kind === 'tool-use') {
       const result = results.get(`:${e.toolUseId}`)
+      const known = settledTools.get(e)
+      if (result && known?.result === result) {
+        items.push(known.item)
+        positions.set(known.item, index)
+        return
+      }
       const failedCall = result ? result.isError : e.status === 'failed'
       // As on desktop, a question, goal, schedule or sub-agent call has its own place in the chat; a failed one stays.
       if (ramuToolHasOwnUi(e) && !failedCall) return
@@ -500,6 +512,10 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         ...(e.requestSource ? { requestSource: e.requestSource } : {}),
       } as TranscriptItem
       positions.set(items[i]!, index)
+    }
+    if (e.kind === 'tool-use') {
+      const result = results.get(`:${e.toolUseId}`)
+      if (result && items.length === before + 1) settledTools.set(e, { result, item: items[before]! })
     }
   })
   // A thread held at a provider's usage limit, as the desktop shows it: only while nothing has happened since.

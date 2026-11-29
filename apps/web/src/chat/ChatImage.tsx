@@ -1,3 +1,5 @@
+import { isToolPicture, parseToolPicture } from '@ramu/shared/chat/toolPictures'
+import { inlineMedia } from '@ramu/shared/chat/agentContent'
 import { useEffect, useState } from 'react'
 import { Image as ImageIcon } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
@@ -6,6 +8,10 @@ import { useHost } from '../workspace/HostProvider'
 import { t, useLanguage } from '../i18n'
 
 const REMOTE = /^(https?:|data:image\/|blob:)/i
+
+/** Only a plain picture type is drawn, as for one that comes with its event. */
+const toolPictureSource = (image: { mimeType: string; data: string } | null) =>
+  (image && inlineMedia(image.mimeType, image.data, 'image')) ?? null
 
 /**
  * What an image in agent output can be drawn from: a web or inline address as is, a workspace path fetched from the
@@ -18,6 +24,16 @@ export function useChatImage(source: string | undefined, taskId?: string): strin
   useEffect(() => {
     if (direct) return
     let active = true
+    if (isToolPicture(source!)) {
+      const picture = parseToolPicture(source!)
+      void (picture ? invoke('agent.picture', picture) : Promise.resolve(null)).then(
+        (image) => active && setResolved({ source, src: toolPictureSource(image) }),
+        () => active && setResolved({ source, src: null }),
+      )
+      return () => {
+        active = false
+      }
+    }
     if (!taskId) {
       setResolved({ source, src: null })
       return

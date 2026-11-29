@@ -32,7 +32,7 @@ import { moveProject } from '../runtime/threadGroups'
 import type { MobileProject } from '../runtime/types'
 import { font, radius, space, useTheme } from '../theme'
 import type { Chat } from '../runtime/types'
-import { useStore } from '../runtime/store'
+import { useLatestStore, useStore, useStoreValue } from '../runtime/store'
 import { showError, showToast } from '../runtime/toast'
 import { VIEW_ONLY_WRITE_NOTICE } from '../runtime/viewerAccess'
 import { useT, useSay } from '../i18n'
@@ -166,10 +166,11 @@ export function offerThreadUndo(store: ReturnType<typeof useStore>, chat: Chat, 
 
 /** One-shot pin/done/archive commands shared by the row's swipe actions. */
 export function useChatCommands(chat: Chat) {
-  const store = useStore()
+  const latest = useLatestStore()
   const say = useSay()
-  const latestStore = useRef(store)
-  latestStore.current = store
+  const viewOnly = useStoreValue(
+    ({ computers }) => computers?.find((host) => host.id === chat.computerId)?.access === 'viewer',
+  )
   const revision = useRef(0)
   const loading = useRef(false)
   useEffect(
@@ -180,37 +181,40 @@ export function useChatCommands(chat: Chat) {
     [chat.computerId, chat.taskId],
   )
   const writable = () =>
-    latestStore.current.isOnline(chat.computerId) &&
-    latestStore.current.computers?.find((host) => host.id === chat.computerId)?.access !== 'viewer'
+    latest().isOnline(chat.computerId) &&
+    latest().computers?.find((host) => host.id === chat.computerId)?.access !== 'viewer'
   // A change shows on the row at once (`shown`); the host's answer and the read after it confirm it, or a refusal reads
   // the thread back as it was.
-  const run = async (fn: () => Promise<unknown>, shown?: Parameters<typeof store.patchChat>[1]) => {
+  const run = async (fn: () => Promise<unknown>, shown?: Parameters<ReturnType<typeof latest>['patchChat']>[1]) => {
     if (!writable()) return
-    if (shown) store.patchChat(chat.id, shown)
+    if (shown) latest().patchChat(chat.id, shown)
     try {
       await fn()
-      await store.refresh(chat.computerId)
+      await latest().refresh(chat.computerId)
     } catch (error) {
-      if (shown) void latestStore.current.refresh(chat.computerId).catch(() => {})
+      if (shown)
+        void latest()
+          .refresh(chat.computerId)
+          .catch(() => {})
       Alert.alert(say('Could not update thread'), error instanceof Error ? error.message : String(error))
     }
   }
   return {
-    viewOnly: store.computers?.find((host) => host.id === chat.computerId)?.access === 'viewer',
+    viewOnly,
     pinned: chat.pinnedAt !== null,
     archived: chat.status === 'archived',
     done: !!chat.doneAt,
     togglePin: () =>
-      run(() => store.invoke(chat.computerId, 'tasks.pin', chat.taskId, chat.pinnedAt === null), {
+      run(() => latest().invoke(chat.computerId, 'tasks.pin', chat.taskId, chat.pinnedAt === null), {
         pinnedAt: chat.pinnedAt === null ? Date.now() : null,
       }),
     toggleDone: async () => {
       if (!writable()) return
-      if (!chat.doneAt && !(await confirmDone(store.invoke, say, [chat]))) return
+      if (!chat.doneAt && !(await confirmDone(latest().invoke, say, [chat]))) return
       await run(
         async () => {
-          await store.invoke(chat.computerId, 'tasks.done', chat.taskId, !chat.doneAt)
-          if (!chat.doneAt) offerThreadUndo(latestStore.current, chat, 'done')
+          await latest().invoke(chat.computerId, 'tasks.done', chat.taskId, !chat.doneAt)
+          if (!chat.doneAt) offerThreadUndo(latest(), chat, 'done')
         },
         { doneAt: chat.doneAt ? null : Date.now() },
       )
@@ -219,8 +223,8 @@ export function useChatCommands(chat: Chat) {
       const archiving = chat.status !== 'archived'
       return run(
         async () => {
-          await store.invoke(chat.computerId, 'tasks.archive', chat.taskId, archiving)
-          if (archiving) offerThreadUndo(latestStore.current, chat, 'archived')
+          await latest().invoke(chat.computerId, 'tasks.archive', chat.taskId, archiving)
+          if (archiving) offerThreadUndo(latest(), chat, 'archived')
         },
         { status: archiving ? 'archived' : 'idle' },
       )
@@ -230,7 +234,7 @@ export function useChatCommands(chat: Chat) {
       if (!writable() || loading.current) return
       loading.current = true
       const mine = revision.current
-      void confirmChatDeletion(store, chat, done, () => revision.current === mine && writable(), presented).finally(
+      void confirmChatDeletion(latest(), chat, done, () => revision.current === mine && writable(), presented).finally(
         () => {
           if (revision.current === mine) loading.current = false
         },

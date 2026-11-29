@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { AgentEvent, AgentSessionInfo, AgentSessionState, QueuedMessage } from '@ramu/shared/types'
-import { changeArgs, pagingOf, readTranscriptChanges } from '@ramu/shared/transcriptChanges'
+import { withoutToolPictures } from '@ramu/shared/chat/toolPictures'
+import { changeArgs, pagingOf, readTranscriptChanges, readTranscriptTail } from '@ramu/shared/transcriptChanges'
 import { cachedDataOn, ipcQueryKeyOn, queryClient } from '../../../dataQueries'
 import { ramu } from '../../../ipc'
 import { ownHostId } from '../../../hosts'
@@ -134,10 +135,12 @@ export function useAgentStream(sessionId: string, visible = true) {
     const refresh = createStreamRefresh(() => refreshEvents())
     const read = async (requestedAt: number) => {
       const result = await readTranscriptChanges(
-        (from, known, paged, after) => invoke('agent.changes', sessionId, from, known, ...changeArgs(paged, after)),
+        (from, known, paged, after, pictures) =>
+          invoke('agent.changes', sessionId, from, known, ...changeArgs(paged, after, pictures)),
         cursor,
         lastSeqOf(stored),
         pagingOf(host),
+        'later',
       )
       if (cancelled) return false
       if (result.reset) {
@@ -156,7 +159,10 @@ export function useAgentStream(sessionId: string, visible = true) {
     // A long thread shows its last turns first; the full read below completes it and carries the cursor.
     let tailShown = false
     const showTail = async () => {
-      const tail = await invoke('agent.tail', sessionId).catch(() => null)
+      const tail = await readTranscriptTail(
+        (pictures) => invoke('agent.tail', sessionId, ...(pictures ? [pictures] : [])),
+        pagingOf(host),
+      ).catch(() => null)
       if (cancelled || !tail || tail.complete || cursor || stored.size) return
       for (const row of tail.events) stored.set(row.seq, { event: row.event, revision: 0 })
       tailShown = true
@@ -206,8 +212,13 @@ export function useAgentStream(sessionId: string, visible = true) {
       live = null
       refreshEvents()
     })
-    const off = on('agent:event', ({ sessionId: eventSessionId, event, seq }) => {
+    const off = on('agent:event', ({ sessionId: eventSessionId, event: received, seq }) => {
       if (eventSessionId !== sessionId) return
+      // As its history is read: the picture is asked for when its row is opened, and not kept until then.
+      const event =
+        seq !== undefined && pagingOf(host).pictures === 'later'
+          ? withoutToolPictures(sessionId, seq, received)
+          : received
       revision++
       if (event.kind === 'state') {
         latestState = event.state

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { readTranscriptChanges, type TranscriptChanges } from '../src/transcriptChanges'
+import { readTranscriptChanges, readTranscriptTail, type TranscriptChanges } from '../src/transcriptChanges'
 
 const row = (seq: number) => ({ seq, event: { kind: 'text', text: String(seq) } as never })
 const answer = (cursor: number, seqs: number[], extra: Partial<TranscriptChanges> = {}): TranscriptChanges => ({
@@ -82,5 +82,40 @@ describe('readTranscriptChanges', () => {
     expect(host).toEqual({ wholeSnapshots: true })
     await readTranscriptChanges(read, 30, 3, host)
     expect(read.mock.calls.at(-1)).toEqual([30, 3, true])
+  })
+})
+
+describe("leaving tools' pictures out", () => {
+  it('asks a host that can, and remembers it', async () => {
+    const host: { pictures?: 'later' | 'inline' } = {}
+    const read = vi.fn().mockResolvedValue(answer(9, [1]))
+    await readTranscriptChanges(read, 5, 9, host, 'later')
+    expect(read.mock.calls).toEqual([[5, 9, true, 0, 'later']])
+    expect(host.pictures).toBe('later')
+    // Having done it before, it fails for another reason now: nothing is read again with its pictures.
+    read.mockReset().mockRejectedValue(new Error('offline'))
+    await expect(readTranscriptTail(read, host)).rejects.toThrow('offline')
+    expect(read).toHaveBeenCalledOnce()
+    expect(host.pictures).toBe('later')
+  })
+
+  it('reads an older host as before, and asks it only once', async () => {
+    const host: { pictures?: 'later' | 'inline' } = {}
+    const read = vi.fn(async (...args: unknown[]) => {
+      if (args.includes('later')) throw new Error('Too many arguments')
+      return answer(9, [1])
+    })
+    await readTranscriptChanges(read, 5, 9, host, 'later')
+    expect(host.pictures).toBe('inline')
+    await readTranscriptChanges(read, 5, 9, host, 'later')
+    await readTranscriptTail(read, host)
+    expect(read.mock.calls.filter((args) => args.includes('later'))).toHaveLength(1)
+  })
+
+  it('does not take a lost connection for an older host', async () => {
+    const host: { pictures?: 'later' | 'inline' } = {}
+    const read = vi.fn().mockRejectedValue(new Error('offline'))
+    await expect(readTranscriptTail(read, host)).rejects.toThrow('offline')
+    expect(host.pictures).toBeUndefined()
   })
 })

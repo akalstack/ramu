@@ -1951,11 +1951,15 @@ export interface RamuMethods extends ArtifactMethods {
   'agent.goal.limit'(sessionId: string, limit: number | null | 'default'): ChatGoal
   'agent.events'(sessionId: string): AgentEvent[]
   /** The end of a transcript, bounded and starting at a turn where one fits, to show a long thread while the rest loads. */
-  'agent.tail'(sessionId: string): { complete: boolean; events: { seq: number; event: AgentEvent }[] }
+  'agent.tail'(
+    sessionId: string,
+    pictures?: 'later',
+  ): { complete: boolean; events: { seq: number; event: AgentEvent }[] }
   /**
    * Only the transcript rows that changed since `cursor` (a prior `cursor` from this call or a snapshot's revision
    * counter); `reset` means a full snapshot. With `paged`, a catch-up too long for one answer comes in parts: `more`
-   * says to ask again from the returned `cursor`.
+   * says to ask again from the returned `cursor`. With `pictures` `later`, each large picture a tool returned is a
+   * reference (see `toolPictures`) that `agent.picture` reads.
    */
   'agent.changes'(
     sessionId: string,
@@ -1963,7 +1967,10 @@ export interface RamuMethods extends ArtifactMethods {
     knownLastSeq: number,
     paged?: boolean,
     snapshotAfter?: number,
+    pictures?: 'later',
   ): TranscriptChanges
+  /** A picture left out of a thread's events; null when its event was rewound or never had it. */
+  'agent.picture'(picture: import('./chat/toolPictures').ToolPicture): { mimeType: string; data: string } | null
   'term.list'(taskId: string): TerminalInfo[]
   /** Runs a command in the workspace's newest idle shell, or a new one, and returns that shell. */
   'term.run'(ctx: string, command: string): TerminalInfo

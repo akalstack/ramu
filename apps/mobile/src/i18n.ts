@@ -1,5 +1,5 @@
 import { translate, type TranslationValues } from '@ramu/shared/i18n'
-import { useOptionalStore, useStore } from './runtime/store'
+import { useAppLanguage } from './runtime/store'
 
 const en = {
   fileNothingStaged: 'Nothing is staged for this file.',
@@ -1099,12 +1099,12 @@ export function fill(text: string, ...values: (string | number)[]): string {
 }
 
 export function useT(): Strings {
-  return useStore().language === 'id' ? id : en
+  return useAppLanguage() === 'id' ? id : en
 }
 
 /** Translates app copy written in English at its call site, using the shared dictionary; English before startup. */
 export function useSay(): (text: string, values?: TranslationValues) => string {
-  const language = useOptionalStore()?.language ?? 'en'
+  const language = useAppLanguage()
   return (text, values) => translate(language, text, values)
 }
 

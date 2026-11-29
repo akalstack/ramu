@@ -45,3 +45,20 @@ test('a change deep inside a row, a removed row or a reorder is never hidden', (
   assert.equal(reordered[0], previous[1])
   assert.notEqual(reordered, previous)
 })
+
+const { shareFields, sameThread } = module.exports
+
+test('a thread read again keeps every value that did not change, so its row is not drawn again', () => {
+  const held = { id: 'a', snapshotAt: 1, title: 'T', helperSummary: { active: 1 }, items: [{ id: 'x' }] }
+  const read = { ...held, snapshotAt: 2, helperSummary: { active: 1 }, items: held.items }
+  const next = shareFields(held, read)
+  assert.equal(next.helperSummary, held.helperSummary)
+  // The newer reading's time is kept: an older reading that arrives late must still lose to it.
+  assert.equal(next.snapshotAt, 2)
+  assert.ok(sameThread(held, next))
+  assert.ok(!sameThread(held, shareFields(held, { ...read, helperSummary: { active: 2 } })))
+  assert.ok(!sameThread(held, { ...next, title: 'New' }))
+  // A field that went away or appeared counts as a change.
+  assert.ok(!sameThread(held, { ...next, pullRequest: { number: 1 } }))
+  assert.equal(shareFields(undefined, read), read)
+})

@@ -18,19 +18,32 @@ type ReadChanges = (
   knownLastSeq: number,
   paged: boolean,
   snapshotAfter?: number,
+  pictures?: 'later',
 ) => Promise<TranscriptChanges>
 
 /** What a client learned about a host: `unpaged` knows no parts at all, `wholeSnapshots` sends a snapshot in one answer. */
 interface HostPaging {
   unpaged?: boolean
   wholeSnapshots?: boolean
+  /** Whether it leaves tools' pictures out when asked (see `toolPictures`); absent until it has answered. */
+  pictures?: 'later' | 'inline'
 }
 
 const hosts = new Map<string, HostPaging>()
 
 /** The optional arguments of `agent.changes` after the cursor, as a reader asks for them; none for an unpaged read. */
-export const changeArgs = (paged: boolean, snapshotAfter?: number): [paged?: true, snapshotAfter?: number] =>
-  !paged ? [] : snapshotAfter === undefined ? [true] : [true, snapshotAfter]
+export const changeArgs = (
+  paged: boolean,
+  snapshotAfter?: number,
+  pictures?: 'later',
+): [paged?: true, snapshotAfter?: number, pictures?: 'later'] =>
+  !paged
+    ? []
+    : snapshotAfter === undefined
+      ? [true]
+      : pictures
+        ? [true, snapshotAfter, pictures]
+        : [true, snapshotAfter]
 
 /** What this client learned about one host's support for parts, kept while the app runs. */
 export function pagingOf(host: string): HostPaging {
@@ -45,13 +58,15 @@ const MAX_PARTS = 500
 /**
  * Reads everything that changed since `cursor`, asking for a long catch-up in parts so no single answer carries a
  * whole transcript. `host.unpaged` remembers a host too old to know about parts, which is then asked the old way.
- * A part that turns into a snapshot (the cursor stopped being usable midway) replaces what was gathered.
+ * A part that turns into a snapshot (the cursor stopped being usable midway) replaces what was gathered. With
+ * `pictures` `later`, a host that can leaves tools' pictures out, and `host.pictures` says which kind it is.
  */
 export async function readTranscriptChanges(
   read: ReadChanges,
   cursor: number,
   knownLastSeq: number,
   host: HostPaging,
+  pictures?: 'later',
 ): Promise<TranscriptChanges> {
   const paged = async (from: number): Promise<TranscriptChanges> => {
     if (host.unpaged) return read(from, knownLastSeq, false)
@@ -67,6 +82,21 @@ export async function readTranscriptChanges(
   }
   const part = async (from: number, after = 0): Promise<TranscriptChanges> => {
     if (host.unpaged || host.wholeSnapshots) return paged(from)
+    if (pictures && host.pictures !== 'inline')
+      try {
+        const result = await read(from, knownLastSeq, true, after, pictures)
+        host.pictures = 'later'
+        return result
+      } catch (error) {
+        // A host that left them out before knows how, so this is a real failure. Otherwise only a plain answer shows
+        // that asking was the reason.
+        if (host.pictures === 'later') throw error
+        const plain = await read(from, knownLastSeq, true, after).catch(() => null)
+        if (plain) {
+          host.pictures = 'inline'
+          return plain
+        }
+      }
     try {
       return await read(from, knownLastSeq, true, after)
     } catch (error) {
@@ -96,4 +126,19 @@ export async function readTranscriptChanges(
     events.push(...result.events)
   }
   return { reset: result.reset, cursor: result.cursor, lastSeq: result.lastSeq, revision: result.revision, events }
+}
+
+/** A thread's last turns, with tools' pictures left out by a host that can, as `readTranscriptChanges` reads them. */
+export async function readTranscriptTail<T>(read: (pictures?: 'later') => Promise<T>, host: HostPaging): Promise<T> {
+  if (host.pictures === 'inline') return read()
+  try {
+    const tail = await read('later')
+    host.pictures = 'later'
+    return tail
+  } catch (error) {
+    if (host.pictures === 'later') throw error
+    const tail = await read()
+    host.pictures = 'inline'
+    return tail
+  }
 }

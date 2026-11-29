@@ -19,7 +19,16 @@ test('the periodic refresh reads only threads that can have changed unseen', () 
 })
 
 test('rebuilds back off with their cost, within bounds', () => {
-  assert.equal(rebuildDelay(0), 50)
-  assert.equal(rebuildDelay(40), 160)
-  assert.equal(rebuildDelay(1000), 500)
+  assert.equal(rebuildDelay(0, true), 50)
+  assert.equal(rebuildDelay(40, true), 160)
+  assert.equal(rebuildDelay(1000, true), 500)
+})
+
+test('a thread that is not open rebuilds rarely, but at once for what its row or the Inbox must show', () => {
+  assert.equal(rebuildDelay(0, false, 'agent'), 2000)
+  assert.equal(rebuildDelay(0, true, 'agent'), 50)
+  for (const kind of ['state', 'permission-request', 'question', 'elicitation', 'secret-request', 'request-resolved'])
+    assert.equal(rebuildDelay(0, false, kind), 50, kind)
+  // A rewind removes what is shown, so it names no event and never waits.
+  assert.equal(rebuildDelay(0, false), 50)
 })

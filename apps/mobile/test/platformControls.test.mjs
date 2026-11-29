@@ -1,6 +1,8 @@
 import { runsBy } from '../src/runtime/groupRuns.ts'
 import * as hostConnection from '../src/runtime/hostConnection.ts'
 import * as toolActivity from '../../../packages/shared/src/chat/toolActivity.ts'
+import * as toolPictures from '../../../packages/shared/src/chat/toolPictures.ts'
+import * as rowSharing from '../src/runtime/shareRows.ts'
 import * as recentThreads from '../src/runtime/recentThreads.ts'
 import * as sendJournal from '../src/runtime/sendJournal.ts'
 import * as profileSave from '../src/runtime/profileSave.ts'
@@ -92,7 +94,21 @@ const threadSelectionStub = {
 const english = (text, values = {}) =>
   text.replace(/\{(\w+)\}/g, (placeholder, key) => (key in values ? String(values[key]) : placeholder))
 
-function load(file, os, overrides = {}, globals = {}) {
+/** A mocked store reads the same through every hook the real one offers. */
+const storeHooks = (mock) =>
+  mock?.useStore
+    ? {
+        useStoreValue: (select) => select(mock.useStore()),
+        useLatestStore: () => () => mock.useStore(),
+        useAppLanguage: () => mock.useStore().language ?? 'en',
+        ...mock,
+      }
+    : mock
+
+function load(file, os, given = {}, globals = {}) {
+  const overrides = Object.fromEntries(
+    Object.entries(given).map(([id, mock]) => [id, id.endsWith('runtime/store') ? storeHooks(mock) : mock]),
+  )
   const module = { exports: {} }
   const native = {
     ...components,
@@ -120,6 +136,9 @@ function load(file, os, overrides = {}, globals = {}) {
     '../runtime/turns': turnsModule,
     '@ramu/shared/chat/helperPresentation': helperPresentation,
     '@ramu/shared/terminalExit': terminalExit,
+    '@ramu/shared/chat/toolPictures': toolPictures,
+    '../runtime/shareRows': rowSharing,
+    '../runtime/useMinute': { useMinute: () => 0 },
     '../../../runtime/sentRow': sentRow,
     '@ramu/shared/chat/asideMark': asideMarks,
     // A thread with no aside yet; the hook itself reads the host, which these screens' tests stand in for.
@@ -3622,7 +3641,7 @@ for (const ambiguous of [false, true]) {
       './workspaces': workspaceChoices,
       './transport': { HostError, SuspendedError: class extends HostError {} },
     })
-    const render = () => hooks.render(() => StoreProvider({ children: null })).props.value
+    const render = () => hooks.render(() => StoreProvider({ children: null })).props.store
     let store = render()
     const stateRef = refs[0]
     const connectionRef = refs[1]
@@ -6751,7 +6770,7 @@ for (const os of ['ios', 'android']) {
       './transport': { HostError, SuspendedError: class extends HostError {} },
       './newChatHost': { newChatHost: () => 'a' },
     })
-    const render = () => hooks.render(() => StoreProvider({ children: null })).props.value
+    const render = () => hooks.render(() => StoreProvider({ children: null })).props.store
     const retained = render(),
       current = refs[0]
     refs[1].current.set('a', {
@@ -6827,7 +6846,7 @@ for (const os of ['ios', 'android']) {
       },
       './transport': { HostError, SuspendedError: class extends HostError {} },
     })
-    const store = hooks.render(() => StoreProvider({ children: null })).props.value
+    const store = hooks.render(() => StoreProvider({ children: null })).props.store
     const current = refs[0]
     refs[1].current.set('a', {
       controller: new AbortController(),
@@ -6916,7 +6935,7 @@ for (const os of ['ios', 'android']) {
         },
       },
     )
-    const store = hooks.render(() => StoreProvider({ children: null })).props.value
+    const store = hooks.render(() => StoreProvider({ children: null })).props.store
     const current = refs[0]
     refs[1].current.set('a', {
       controller: new AbortController(),
@@ -7006,7 +7025,7 @@ for (const os of ['ios', 'android']) {
         },
       },
     )
-    const render = () => hooks.render(() => StoreProvider({ children: null })).props.value
+    const render = () => hooks.render(() => StoreProvider({ children: null })).props.store
     let store = render()
     const current = refs[0]
     let answer = deferred()
@@ -8813,7 +8832,7 @@ function deliveryStoreHarness(client) {
       },
     },
   )
-  const render = () => hooks.render(() => StoreProvider({ children: null })).props.value
+  const render = () => hooks.render(() => StoreProvider({ children: null })).props.store
   render()
   const state = refs[0]
   const connections = refs[1]

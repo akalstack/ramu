@@ -34,7 +34,9 @@ import { ChatActionsSheet, useChatCommands } from './ChatActions'
 import { SwipeRow } from './SwipeRow'
 import { useComputerUse } from '../runtime/computerUse'
 import { Monitor, Smartphone, Target } from 'lucide-react-native'
-import { useStore } from '../runtime/store'
+import { useAppLanguage, useStoreValue } from '../runtime/store'
+import { sameThread } from '../runtime/shareRows'
+import { useMinute } from '../runtime/useMinute'
 import { threadSelection, useThreadSelection } from '../runtime/threadSelection'
 import { PULL_REQUEST_STAGE_TONE, pullRequestStageDetail } from '@ramu/shared/pullRequests'
 import { PullRequestGlyph } from './PullRequestParts'
@@ -59,6 +61,29 @@ const SHORT = {
   finished: ['threadFinished', 'threadFinishedFull'],
 } as const satisfies Record<string, readonly [keyof Strings, keyof Strings]>
 
+type ChatRowProps = {
+  chat: Chat
+  divider?: boolean
+  /** A recurring schedule's older runs folded into this, its newest run. */
+  earlierRuns?: number
+  /** The list offers Select: while selecting, a tap picks the row instead of opening it. */
+  selectable?: boolean
+  /** Listed under its project's header, so its own row leaves the project out. */
+  inProject?: boolean
+  /** Messages waiting to reach the host; `attention` when one was refused or may not have arrived. */
+  queued?: { count: number; attention: boolean }
+}
+
+/** The list makes its rows' props again on every change, so a row compares what it draws, not the objects. */
+const sameRow = (a: ChatRowProps, b: ChatRowProps) =>
+  a.divider === b.divider &&
+  a.earlierRuns === b.earlierRuns &&
+  a.selectable === b.selectable &&
+  a.inProject === b.inProject &&
+  a.queued?.count === b.queued?.count &&
+  a.queued?.attention === b.queued?.attention &&
+  sameThread(a.chat, b.chat)
+
 /**
  * A chat in a full-width list, always three lines: its state mark, title and age; what it is doing when that matters,
  * otherwise the opening of its latest reply; then where it runs (host, project, branch), with its small marks and
@@ -71,18 +96,7 @@ export const ChatRow = memo(function ChatRow({
   earlierRuns,
   inProject,
   queued,
-}: {
-  chat: Chat
-  divider?: boolean
-  /** A recurring schedule's older runs folded into this, its newest run. */
-  earlierRuns?: number
-  /** The list offers Select: while selecting, a tap picks the row instead of opening it. */
-  selectable?: boolean
-  /** Listed under its project's header, so its own row leaves the project out. */
-  inProject?: boolean
-  /** Messages waiting to reach the host; `attention` when one was refused or may not have arrived. */
-  queued?: { count: number; attention: boolean }
-}) {
+}: ChatRowProps) {
   const say = useSay()
   const { c, textSize } = useTheme()
   // At large text a long title takes two lines and the detail line wraps instead of cutting its facts off.
@@ -91,12 +105,15 @@ export const ChatRow = memo(function ChatRow({
   const [menu, setMenu] = useState(false)
   const commands = useChatCommands(chat)
   const strings = useT()
-  const store = useStore()
+  const language = useAppLanguage()
+  useMinute()
   const { screens } = useComputerUse(chat.computerId, chat.taskId)
   // Unread, shared with the desktop: the computer keeps a "finished" notice until the chat is opened on any device.
-  const unread =
-    Boolean(chat.sessionId) &&
-    (store.inbox[chat.computerId] ?? []).some((n) => n.sessionId === chat.sessionId && n.kind === 'done')
+  const unread = useStoreValue(
+    ({ inbox }) =>
+      Boolean(chat.sessionId) &&
+      (inbox[chat.computerId] ?? []).some((n) => n.sessionId === chat.sessionId && n.kind === 'done'),
+  )
   const status = chat.pending
     ? null
     : threadStatus(
@@ -106,7 +123,7 @@ export const ChatRow = memo(function ChatRow({
       )
   // Only a host that cannot be reached marks its rows Offline. One still connecting after the app opens is said once,
   // by the sync pill above the list; every row saying Offline for those seconds read as all of them being down.
-  const hostState = store.computers.find((pc) => pc.id === chat.computerId)?.status
+  const hostState = useStoreValue(({ computers }) => computers.find((pc) => pc.id === chat.computerId)?.status)
   const online = hostState === 'online' || hostState === 'connecting'
   const selection = useThreadSelection()
   // Beside an open thread, a row opens its thread in place of that one, and the open thread's row stays marked.
@@ -132,7 +149,7 @@ export const ChatRow = memo(function ChatRow({
         ? {
             text:
               chat.inputSummary?.requests[0]?.title ||
-              (blocker ? inboxBlockerText(blocker, store.language === 'id' ? 'id' : 'en') : strings[shortKey!]),
+              (blocker ? inboxBlockerText(blocker, language === 'id' ? 'id' : 'en') : strings[shortKey!]),
             tone: 'warn',
           }
         : status.kind === 'failed'
@@ -151,9 +168,12 @@ export const ChatRow = memo(function ChatRow({
   const reply = state ? '' : chat.lastReply || (working && chat.activityLabel ? say(chat.activityLabel) : '')
   // Where it runs: the host when there are several, the project outside its own group, and the branch last, so a long
   // one is cut short before the rest. A host that cannot be reached says so beside its name.
-  const hostName =
-    store.computers.length > 1 ? store.computers.find((pc) => pc.id === chat.computerId)?.name : undefined
-  const projectName = store.projects.find((p) => p.computerId === chat.computerId && p.id === chat.projectId)?.name
+  const hostName = useStoreValue(({ computers }) =>
+    computers.length > 1 ? computers.find((pc) => pc.id === chat.computerId)?.name : undefined,
+  )
+  const projectName = useStoreValue(
+    ({ projects }) => projects.find((p) => p.computerId === chat.computerId && p.id === chat.projectId)?.name,
+  )
   const where = [
     hostName ? shortHostName(hostName) : '',
     online ? '' : strings.offline,
@@ -373,7 +393,7 @@ export const ChatRow = memo(function ChatRow({
       )}
     </>
   )
-})
+}, sameRow)
 
 /** One fact on a thread's detail line: an optional small mark and a word or two. `grow` lets a long one take the spare width. */
 function Fact({

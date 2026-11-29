@@ -1,4 +1,4 @@
-import type { AgentSessionState } from '@ramu/shared/types'
+import type { AgentEvent, AgentSessionState } from '@ramu/shared/types'
 
 /**
  * How much of a host a refresh re-reads. `true` reads every held transcript (a reconnect); `false` only the lists.
@@ -26,5 +26,27 @@ export function readsTranscript(
   return thread.awaitingDelivery || thread.state !== thread.knownState || WORKING.includes(thread.state)
 }
 
-/** Longest a transcript rebuild waits: long enough on a slow phone that rebuilding never takes most of its time. */
-export const rebuildDelay = (lastBuildMs: number) => Math.min(500, Math.max(50, lastBuildMs * 4))
+/** A thread that is not open shows only a summary, which need not follow its every step. */
+const HIDDEN_REBUILD_MS = 2_000
+
+/** What its row, the Inbox or the Live Activity must show at once even so: a request for the person, or its end. */
+const PROMPT_KINDS: ReadonlySet<AgentEvent['kind']> = new Set([
+  'state',
+  'result',
+  'error',
+  'question',
+  'question-state',
+  'permission-request',
+  'request-resolved',
+  'elicitation',
+  'secret-request',
+])
+
+/**
+ * How long a transcript rebuild waits: on a slow phone, long enough that rebuilding never takes most of its time, and
+ * for a thread that is not open, longer still.
+ */
+export function rebuildDelay(lastBuildMs: number, shown: boolean, kind?: AgentEvent['kind']): number {
+  const delay = Math.min(500, Math.max(50, lastBuildMs * 4))
+  return shown || !kind || PROMPT_KINDS.has(kind) ? delay : HIDDEN_REBUILD_MS
+}

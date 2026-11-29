@@ -7,7 +7,8 @@ import {
   restoredStatus,
 } from './hostConnection'
 import type { ThreadListRead } from './threadsSync'
-import { changeArgs, pagingOf, readTranscriptChanges } from '@ramu/shared/transcriptChanges'
+import { withoutToolPictures as withoutPictureData } from '@ramu/shared/chat/toolPictures'
+import { changeArgs, pagingOf, readTranscriptChanges, readTranscriptTail } from '@ramu/shared/transcriptChanges'
 import { relay as relayToHost } from './account'
 import { appForeground } from './chatViewport'
 import { requestPairing } from '@ramu/shared/pairRequest'
@@ -34,12 +35,23 @@ import {
   type ExplorerDestination,
 } from './composerDrafts'
 import { createWorkspaceTask, workspaceCreation } from './workspaces'
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react'
 import { Alert, AppState, NativeModules } from 'react-native'
 import { translate } from '@ramu/shared/i18n'
 import { showError } from './toast'
 import { fetch as nativeFetch } from 'expo/fetch'
-import { shareRows } from './shareRows'
+import { shareFields, shareRows } from './shareRows'
+import { createSource, type Source } from './storeSource'
 import * as Device from 'expo-device'
 import * as Network from 'expo-network'
 import { thisDeviceOs } from './deviceOs'
@@ -667,16 +679,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       id,
       ...registerCategories(ref.current.drafts[PUSH_MUTED_KEY]),
     )
-  const rebuilds = useRef(new Map<string, ReturnType<typeof setTimeout>>())
+  const rebuilds = useRef(new Map<string, { timer: ReturnType<typeof setTimeout>; due: number }>())
   const rebuildCosts = useRef(new Map<string, number>())
   // Publish completed text blocks and coalesce other activity updates, leaving time for native input.
-  const rebuild = (computerId: string, sessionId: string) => {
+  const rebuild = (computerId: string, sessionId: string, kind?: AgentEvent['kind']) => {
     const key = scoped(computerId, sessionId)
-    if (rebuilds.current.has(key)) return
+    const delay = rebuildDelay(rebuildCosts.current.get(key) ?? 0, shownSessions.current.has(key), kind)
+    const due = Date.now() + delay
+    const waiting = rebuilds.current.get(key)
+    if (waiting && waiting.due <= due) return
+    clearTimeout(waiting?.timer)
     const run = () => {
       // The reader is scrolling: wait for the scroll to rest (for a bounded time) so the rebuild does not hitch it.
       if (scrollBusy.holds(SCROLL_HOLD_MS)) {
-        rebuilds.current.set(key, setTimeout(run, SCROLL_RECHECK_MS))
+        rebuilds.current.set(key, {
+          timer: setTimeout(run, SCROLL_RECHECK_MS),
+          due: Date.now() + SCROLL_RECHECK_MS,
+        })
         return
       }
       rebuilds.current.delete(key)
@@ -724,9 +743,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // The message this host's outbox waited on may have just appeared.
       if (ref.current.outbox.some((o) => o.computerId === computerId && o.state === 'waiting')) void flush(computerId)
     }
-    rebuilds.current.set(key, setTimeout(run, rebuildDelay(rebuildCosts.current.get(key) ?? 0)))
+    rebuilds.current.set(key, { timer: setTimeout(run, delay), due })
   }
-  const applyEvent = (computerId: string, payload: PushEvents['agent:event']) => {
+  const applyEvent = (computerId: string, received: PushEvents['agent:event']) => {
+    // As its history is read: a tool's picture is asked for when its row is opened, and not kept until then.
+    const payload =
+      received.seq != null && pagingOf(computerId).pictures === 'later'
+        ? { ...received, event: withoutPictureData(received.sessionId, received.seq, received.event) }
+        : received
     const key = scoped(computerId, payload.sessionId)
     const rows = eventRows.current.get(key)
     if (!rows) return
@@ -739,7 +763,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const updated = updateThreadMetadata(chat, payload.event)
       if (updated !== chat) change((s) => ({ ...s, chats: s.chats.map((entry) => (entry === chat ? updated : entry)) }))
     }
-    if (!previous || !['text', 'thinking'].includes(payload.event.kind)) rebuild(computerId, payload.sessionId)
+    if (!previous || !['text', 'thinking'].includes(payload.event.kind))
+      rebuild(computerId, payload.sessionId, payload.event.kind)
   }
   const receive = (id: string, ...[channel, payload]: PushArgs) => {
     if (channel === 'agent:event') {
@@ -960,16 +985,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
                 // list and a preview per thread, not every transcript on the host.
                 const focused = typeof depth === 'object' && depth.has(task.id)
                 if (!focused && !changeCursors.current.has(key) && !shownSessions.current.has(key)) {
-                  const tail = await read('agent.tail', session.id)
+                  const tail = await readTranscriptTail(
+                    (pictures) => read('agent.tail', session.id, ...(pictures ? [pictures] : [])),
+                    pagingOf(id),
+                  )
                   return { revision: 0, cursor: undefined, events: tail.events }
                 }
                 const held = eventRows.current.get(key)
                 const result = await readTranscriptChanges(
-                  (from, known, paged, after) =>
-                    read('agent.changes', session.id, from, known, ...changeArgs(paged, after)),
+                  (from, known, paged, after, pictures) =>
+                    read('agent.changes', session.id, from, known, ...changeArgs(paged, after, pictures)),
                   held ? (changeCursors.current.get(key) ?? 0) : 0,
                   held ? Math.max(0, ...held.keys()) : 0,
                   pagingOf(id),
+                  'later',
                 )
                 // Rows that arrived live while this read was in flight are in the map now; apply over those.
                 const rows = mergeTranscript(eventRows.current.get(key), result)
@@ -999,6 +1028,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               // The host's own reading, as the desktop uses it: the main session's state and the task's status. Rebuilding
               // them from events disagreed with it, since hosts do not record a state event for every run and finish.
               const sessionState = task.executionState ?? session?.state
+              const items = transcript(
+                events,
+                snapshot.events.map((x) => x.seq),
+                sessionState === 'running' || sessionState === 'starting',
+              )
               chats.push({
                 ...task,
                 id:
@@ -1025,11 +1059,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
                 compacting: sessionState !== 'stopped' && sessionState !== 'failed' && isCompacting(events),
                 commands: runningCommands(events),
                 awaited: awaitedCommands(events),
-                items: transcript(
-                  events,
-                  snapshot.events.map((x) => x.seq),
-                  sessionState === 'running' || sessionState === 'starting',
-                ),
+                items: shareRows(known?.sessionId === session?.id ? known?.items : undefined, items),
                 queue: queue?.kind === 'queue' ? queue.messages : [],
                 queuePaused: queue?.kind === 'queue' ? !!queue.paused : false,
                 goal,
@@ -1060,12 +1090,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           ),
           // A read that finished late never brings back a state the host has since moved past: of two reads of the same
           // thread, the one with the newer `snapshotAt` stays.
-          ...chats.map((next) =>
-            newerTaskSnapshot(
-              s.chats.find((c) => c.computerId === id && c.taskId === next.taskId),
-              next,
-            ),
-          ),
+          ...chats.map((next) => {
+            const held = s.chats.find((c) => c.computerId === id && c.taskId === next.taskId)
+            return shareFields(held, newerTaskSnapshot(held, next))
+          }),
         ],
         catalogs: { ...s.catalogs, [id]: catalogs },
         usage: { ...s.usage, [id]: usage },
@@ -1091,10 +1119,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const cursor = changeCursors.current.get(key)
     if (!held || !cursor) return refresh(id, new Set([taskId]))
     const result = await readTranscriptChanges(
-      (from, known, paged, after) => invoke(id, 'agent.changes', sessionId, from, known, ...changeArgs(paged, after)),
+      (from, known, paged, after, pictures) =>
+        invoke(id, 'agent.changes', sessionId, from, known, ...changeArgs(paged, after, pictures)),
       cursor,
       Math.max(0, ...held.keys()),
       pagingOf(id),
+      'later',
     )
     if (result.reset) return refresh(id, new Set([taskId]))
     changeCursors.current.set(key, result.cursor)
@@ -1858,7 +1888,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       for (const timer of reconnectTimers.current.values()) clearTimeout(timer)
       reconnectTimers.current.clear()
       // eslint-disable-next-line react-hooks/exhaustive-deps -- cleanup must see the latest value, not the one from mount
-      for (const timer of [...changeTimers.current.values(), ...rebuilds.current.values()]) clearTimeout(timer)
+      for (const timer of changeTimers.current.values()) clearTimeout(timer)
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- cleanup must see the latest value, not the one from mount
+      for (const { timer } of rebuilds.current.values()) clearTimeout(timer)
       changeTimers.current.clear()
       rebuilds.current.clear()
       active.current = false
@@ -2309,7 +2341,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // Threads other than the ones on screen arrive in brief, so a thread just asked for is read up to date, from where
       // its last read left off, as the periodic refresh does.
       const shown = (channels.includes('agent:event') && keys?.['agent:event']) || []
-      for (const sessionId of shown) shownSessions.current.add(scoped(id, sessionId))
+      for (const sessionId of shown) {
+        const key = scoped(id, sessionId)
+        shownSessions.current.add(key)
+        // A rebuild put off while the thread was not open is due now.
+        if (rebuilds.current.has(key)) rebuild(id, sessionId)
+      }
       // Without a connection yet, connecting reads every thread on screen.
       if (client && channels.includes('agent:event')) {
         if (!keys?.['agent:event']) void refresh(id, true).catch(report)
@@ -2645,7 +2682,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     dismissError: () => change((s) => ({ ...s, error: null })),
     dismissNotification: (index) => setNotifications((n) => n.filter((_, i) => i !== index)),
   }
-  return <Context.Provider value={store}>{children}</Context.Provider>
+  return <ProvideStore store={store}>{children}</ProvideStore>
 }
 /**
  * Screens that another screen covers still re-rendered on every store change, which while a thread streams is several
@@ -2656,16 +2693,45 @@ export function HoldStore({ hold, children }: { hold: boolean; children: ReactNo
   const store = useStore()
   const held = useRef(store)
   if (!hold) held.current = store
-  return <Context.Provider value={held.current}>{children}</Context.Provider>
+  return <ProvideStore store={held.current}>{children}</ProvideStore>
+}
+const SourceContext = createContext<Source<Store> | null>(null)
+/** Gives the store to everything below: whole for `useStore`, and as a source `useStoreValue` follows one value of. */
+function ProvideStore({ store, children }: { store: Store; children: ReactNode }) {
+  const [source] = useState(() => createSource(store))
+  useLayoutEffect(() => source.set(store), [source, store])
+  return (
+    <SourceContext.Provider value={source}>
+      <Context.Provider value={store}>{children}</Context.Provider>
+    </SourceContext.Provider>
+  )
 }
 export function useStore() {
   const store = useContext(Context)
   if (!store) throw new Error('StoreProvider missing')
   return store
 }
-/** The store when one is mounted; app chrome shown before startup finishes gets `null`. */
-export function useOptionalStore() {
-  return useContext(Context)
+/**
+ * One value of the store, redrawn only when that value changes. Anything drawn many times over (a row, a label) reads
+ * this way: the whole store changes several times a second while a thread works. `select` returns a plain value or an
+ * object the store holds, never a new one.
+ */
+export function useStoreValue<T>(select: (store: Store) => T): T {
+  const source = useContext(SourceContext)
+  if (!source) throw new Error('StoreProvider missing')
+  return useSyncExternalStore(source.subscribe, () => select(source.get()))
+}
+/** The store as it is when called, for what a tap does; it never redraws. */
+export function useLatestStore(): () => Store {
+  const source = useContext(SourceContext)
+  if (!source) throw new Error('StoreProvider missing')
+  return source.get
+}
+const noSource = () => () => {}
+/** The app's language; English for app chrome shown before startup finishes. */
+export function useAppLanguage(): Store['language'] {
+  const source = useContext(SourceContext)
+  return useSyncExternalStore(source?.subscribe ?? noSource, () => source?.get().language ?? 'en')
 }
 /** A thread as this device shows it, with what was just done to its queue. */
 export function useChat(id?: string) {
