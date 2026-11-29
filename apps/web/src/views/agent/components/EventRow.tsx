@@ -1,3 +1,4 @@
+import { RecordingCard } from '../../../chat/RecordingCard'
 import { ThreadMessageCard, ThreadsStartedCard } from './StartedThreads'
 import { CommandNote } from '../../../chat/CommandNote'
 import { RamuEventRow } from './RamuEventRow'
@@ -155,6 +156,8 @@ export function EventRow({
       return <PullRequestWritesCard cardId={e.cardId} />
     case 'test-device-wait':
       return taskId ? <TestDeviceWaitCard taskId={taskId} platform={e.platform} /> : null
+    case 'recording':
+      return <RecordingCard recording={e.recording} />
     case 'settings-change':
       return <SettingsChangeCard cardId={e.cardId} />
     case 'tool-suggestion':

@@ -132,6 +132,12 @@ export type BrowserViewerOperation =
   | { op: 'answerDialog'; tabId: string; dialogId: string; accept: boolean; text?: string }
   | { op: 'disconnect' }
 
+/** A recording's next frame, and the control it was taken under: a new generation means control changed hands. */
+export interface BrowserRecordFrame {
+  frame: BrowserLiveFrame | null
+  generation: number
+}
+
 /** Private local-desktop broker messages. The execution server supplies thread/run identity. */
 export type BrowserBridgeCommand =
   | { kind: 'viewer'; device: string; operation: BrowserViewerOperation }
@@ -151,6 +157,7 @@ export type BrowserBridgeCommand =
   | { kind: 'navigate'; tabId: string; url: string }
   | (Exclude<BrowserPageAction, { kind: 'upload' }> & { tabId: string })
   | { kind: 'screenshot'; tabId: string }
+  | { kind: 'record-frame'; tabId: string; after: number }
   | { kind: 'diagnostics'; tabId: string }
   | { kind: 'dialog'; tabId: string }
   | { kind: 'handle-dialog'; tabId: string; dialogId: string; accept: boolean; promptText?: string }

@@ -503,6 +503,11 @@ export class AgentService {
     this.record(sessionId, { kind: 'test-device-wait', platform })
   }
 
+  /** A finished recording, shown with its video where it ended. */
+  recordingFinished(sessionId: string, recording: import('@ramu/shared/recording').ThreadRecording): void {
+    this.record(sessionId, { kind: 'recording', recording })
+  }
+
   /** A card of pull request writes, shown where the agent asked for them. */
   pullRequestWritesShown(sessionId: string, cardId: string): void {
     this.record(sessionId, { kind: 'pull-request-writes', cardId })

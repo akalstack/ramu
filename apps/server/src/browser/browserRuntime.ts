@@ -18,6 +18,7 @@ import type {
   BrowserPageAction,
   BrowserScreenshot,
   BrowserLiveFrame,
+  BrowserRecordFrame,
   BrowserDiagnostics,
   BrowserDialog,
   BrowserFieldFocus,
@@ -891,6 +892,29 @@ export class BrowserRuntime {
     if (this.tabs.get(id) !== tab) throw new BrowserError('closed', 'That browser tab is closed.')
     this.assertOwner(tab, owner)
     return frame
+  }
+
+  /**
+   * The next live frame for the run that controls the tab. A frame during which control changed, even there and back,
+   * is dropped, so nothing the person did is ever recorded. It reads only: no lease or snapshot changes.
+   */
+  async recordFrameForAgent(
+    id: string,
+    runId: string,
+    owner: Pick<BrowserOwner, 'hostId' | 'threadId'>,
+    after: number,
+  ): Promise<BrowserRecordFrame> {
+    const tab = this.tab(id)
+    this.assertOwner(tab, owner)
+    const { generation } = tab.lease
+    const controls = () => {
+      const { controller, paused, generation: now } = tab.lease
+      return controller.kind === 'agent' && controller.runId === runId && !paused && now === generation
+    }
+    if (!controls()) throw new BrowserError('human-controlled', 'This run does not control that tab.')
+    const frame = await this.nextFrameForViewer(id, owner, after)
+    if (!controls()) throw new BrowserError('human-controlled', 'Control of that tab changed.')
+    return { frame, generation }
   }
 
   dialogForAgent(id: string, owner: Pick<BrowserOwner, 'hostId' | 'threadId'>): BrowserDialog | null {

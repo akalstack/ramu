@@ -8,6 +8,8 @@ import { ComputerActivity, ComputerGrantDialog, useComputerActivity } from '../c
 import { BrowserActivity, useBrowserActivity } from '../chat/BrowserActivity'
 import { ownHostId } from '../hosts'
 import { withQueueActions, type QueueAction } from '@ramu/shared/chat/queueActions'
+import { RecordingNote } from '../chat/RecordingNote'
+import { useRecording } from '../chat/useRecording'
 import { useAutoFloat } from '../liveView/useAutoFloat'
 import { BackgroundTerminalsSection, useBackgroundTerminals } from '../chat/BackgroundTerminals'
 import { ThreadServersSection, useThreadServers } from '../chat/ThreadServers'
@@ -392,6 +394,7 @@ export const AgentView = memo(function AgentView({
   const backgroundTerminals = useBackgroundTerminals(session?.taskId)
   const threadServers = useThreadServers(session?.taskId, visible)
   const computerActivity = useComputerActivity(session && !session.parentId ? session.taskId : undefined, visible)
+  const recording = useRecording(session?.taskId, visible)
   const onThisComputer = host.id === ownHostId()
   useAutoFloat({
     taskId: session && !session.parentId ? session.taskId : undefined,
@@ -1302,6 +1305,7 @@ export const AgentView = memo(function AgentView({
                   </div>
                 )}
                 {hostOffline ||
+                recording ||
                 backgroundTerminals.terminals.length > 0 ||
                 commands.length > 0 ||
                 threadServers.servers.length > 0 ||
@@ -1326,6 +1330,9 @@ export const AgentView = memo(function AgentView({
                       />
                     )}
                     {hostOffline && <HostWaitNote name={hostName} hostId={host.id} />}
+                    {recording && session && (
+                      <RecordingNote taskId={session.taskId} recording={recording} readOnly={viewOnly} />
+                    )}
                     {providerWait && (
                       <ProviderWaitNote retry={limitRetry} autoResume={autoResume} readOnly={viewOnly} />
                     )}

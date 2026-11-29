@@ -19,6 +19,7 @@ import { registerPluginHandlers } from './handlers/plugins'
 import { registerIdentityHandlers } from './handlers/identities'
 import { registerSettingsTransferHandlers } from './handlers/settingsTransfer'
 import { registerToolSyncHandlers } from './handlers/toolSync'
+import { registerRecordingHandlers } from './handlers/recordings'
 import { registerToolAuditHandlers } from './handlers/toolAudit'
 import { registerToolSuggestionHandlers } from './handlers/toolSuggestions'
 import { registerAccountHandlers } from './handlers/account'
@@ -114,6 +115,7 @@ export const registerHandlers = (ctx: HandlerContext): MethodTable => {
     registerIdentityHandlers(ctx),
     registerSettingsTransferHandlers(ctx),
     registerToolSyncHandlers(ctx),
+    registerRecordingHandlers(ctx),
     registerToolAuditHandlers(ctx),
     registerToolSuggestionHandlers(ctx),
     registerAccountHandlers(ctx),

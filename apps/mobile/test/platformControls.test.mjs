@@ -6088,6 +6088,86 @@ test('a thread with a computer and a test device shows one pill each, and each o
   ])
 })
 
+test('a recording shows as it happens and stops just itself, its card says how it went, and older hosts show none', async () => {
+  const shared = await import('../../../packages/shared/src/recording.ts')
+  const calls = []
+  let access = 'owner',
+    current = { id: 'now', kind: 'device', name: 'iPhone 17', startedAt: 1 },
+    changed
+  const store = {
+    language: 'en',
+    isOnline: () => true,
+    get computers() {
+      return [{ id: 'a', access }]
+    },
+    subscribe: (_host, listener) => {
+      changed = listener
+      return () => {}
+    },
+    invoke: async (...args) => {
+      calls.push(args)
+      if (args[1] !== 'recordings.current') return undefined
+      if (current === 'older') throw new Error('Unknown method')
+      return current
+    },
+  }
+  const hooks = hookHarness()
+  const mocks = {
+    react: hooks.react,
+    '@ramu/shared/recording': shared,
+    '../runtime/store': { useStore: () => store },
+    '../i18n': {
+      useSay:
+        () =>
+        (text, values = {}) =>
+          text.replace(/\{(\w+)\}/g, (_match, key) => String(values[key])),
+    },
+    '../runtime/useRecording': load('runtime/useRecording.ts', 'ios', {
+      react: hooks.react,
+      './store': { useStore: () => store },
+    }),
+  }
+  const { RecordingNotice, RecordingCard } = load('components/Recording.tsx', 'ios', mocks)
+  const chat = { computerId: 'a', taskId: 'task' }
+  const render = () => hooks.render(() => RecordingNotice({ chat }))
+  render()
+  await settle()
+  let pill = find(render(), 'ActivityPill')
+  assert.equal(pill.props.label, 'Recording iPhone 17')
+  const stop = () =>
+    nodes(find(render(), 'ActivityPill').props.trailing).find(
+      (node) => node.props?.accessibilityLabel === 'Stop recording',
+    )
+  stop().props.onPress()
+  await settle()
+  assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))), ['a', 'recordings.stop', 'task', 'now'])
+  access = 'viewer'
+  assert.equal(stop(), undefined)
+  // Another thread's recording is not read; this one's end is, and a host without recording shows nothing.
+  const reads = () => calls.filter((call) => call[1] === 'recordings.current').length
+  const before = reads()
+  changed('recording:changed', { taskId: 'another' })
+  assert.equal(reads(), before)
+  current = null
+  changed('recording:changed', { taskId: 'task' })
+  await settle()
+  assert.equal(render(), null)
+  current = 'older'
+  changed('recording:changed', { taskId: 'task' })
+  await settle()
+  assert.equal(render(), null)
+  hooks.dispose()
+
+  const card = RecordingCard({
+    chat,
+    recording: { name: 'iPhone 17', endedBy: 'turned', seconds: 2, frames: 1, peakFps: 1, error: 'No video' },
+  })
+  const texts = nodes(card).map((node) => node.props?.children)
+  assert.ok(texts.includes('Recording of iPhone 17'))
+  assert.ok(texts.includes('No video'))
+  assert.ok(texts.includes('2s · 1 frame · up to 1 frames a second · Stopped when the screen turned'))
+})
+
 test('a test device’s pill names it by its model, never as a computer, and stops it', async () => {
   const hooks = hookHarness()
   const calls = []

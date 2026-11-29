@@ -91,6 +91,7 @@ import { BrowserActivity } from '../../../components/BrowserActivity'
 import { BrowserNotice, useThreadBrowserTabs } from '../../../components/BrowserNotice'
 import { useThreadToolActivity } from '../../../runtime/useThreadToolActivity'
 import { ComputerActivity } from '../../../components/ComputerActivity'
+import { RecordingNotice } from '../../../components/Recording'
 import { ComputerUseNotice } from '../../../components/ComputerUseNotice'
 import { translate } from '@ramu/shared/i18n'
 import { quoteSource } from '@ramu/shared/chat/quoteSource'
@@ -1796,6 +1797,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
                                   onOpen={() => router.push({ pathname: '/chat/[id]/aside', params: { id: chat.id } })}
                                 />
                                 <BrowserNotice chat={chat} tabs={browserTabs.tabs} onOpen={() => setTool('browser')} />
+                                <RecordingNotice chat={chat} />
                                 <ComputerUseNotice chat={chat} onOpen={setTool} />
                               </>
                             }

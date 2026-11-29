@@ -480,6 +480,10 @@ export interface RamuMethods extends ArtifactMethods {
   'testDevices.place'(taskId: string): import('./testDevices').TestDevicePlace
   /** Gives the device a thread holds back to Simlock, which deletes it; a thread in line stops waiting. */
   'testDevices.stop'(taskId: string): void
+  /** The thread's recording under way, or null. */
+  'recordings.current'(taskId: string): import('./recording').ActiveRecording | null
+  /** Ends that recording and keeps what it has; one that already ended is left alone. */
+  'recordings.stop'(taskId: string, recordingId: string): void
   /** The person's choices for test devices on this host: default models, a spare kept ready, how many run, slim. */
   'testDevices.setPreferences'(change: Partial<import('./types').TestDevicePreferences>): void
   /** Installs the pinned Simlock and agent-device and starts the daemon on the host; any full-access device may. */
@@ -2291,6 +2295,8 @@ export type PushEvents = {
   'term:behind': { id: string }
   /** A shell was opened, ended or closed in this workspace (`taskId` is the workspace context). */
   'term:changed': { taskId: string }
+  /** A thread's recording started or ended. */
+  'recording:changed': { taskId: string }
   'notices:changed': import('./chat/notices').InboxNotice[]
   'fs:changed': { cwd: string; path: string }
   /** A pull request of the checkout at `cwd` may have changed (the agent pushed or ran a `gh pr` command): read it again. */

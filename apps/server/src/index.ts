@@ -207,6 +207,8 @@ import { ComputerRouter } from './computer/router'
 import { ComputerService, TEST_DEVICE_GENERATIONS } from './computer/service'
 import { ThreadScreens } from './computer/screens'
 import { deviceRefusal, registerDeviceActionTools } from './testDevice/actionTools'
+import { Recordings, type RecordingSource } from './recording/recorder'
+import { browserSource, deviceSource, FinishedRecordings, registerRecordingTools } from './recording/tools'
 import { testDeviceScreen } from '@ramu/shared/computerStatus'
 import { COMPUTER_GUIDE, registerComputerTools } from './computer/tools'
 import { TerminalService } from './workspace/pty'
@@ -612,6 +614,23 @@ const computer = new ComputerService(new ComputerRouter(new SckDisplayBackend(ne
 /** Threads' own test devices, apart from their computers: control, refusals and Stop on one never touch the other. */
 const testDeviceScreens = new ComputerService(computer.backend, Date.now, TEST_DEVICE_GENERATIONS)
 const screens = new ThreadScreens(computer, testDeviceScreens)
+const recordingAttachments = new AttachmentStore(join(userData, 'attachments'))
+const finishedRecordings = new FinishedRecordings(
+  (name, data) => recordingAttachments.add(name, data),
+  (video) => readFileSync(recordingAttachments.get(video.id).path),
+)
+/** A run's recording is shown in its thread, also when a helper made it. */
+const recordings = new Recordings({
+  changed: (taskId) => send('recording:changed', { taskId }),
+  finished: (ended, result) => {
+    try {
+      const run = agents.get(ended.runId)
+      agents.recordingFinished(run.parentId ?? run.id, finishedRecordings.save(ended, result))
+    } catch {
+      // The thread was deleted meanwhile, and its recording with it.
+    }
+  },
+})
 // With computer use on, the native helpers are ready before the first frame or click needs them.
 if (workspace.getAppState<boolean>('computer:enabled', false) === true) computer.backend.warm?.()
 // Made once plugins and Shared MCP are, below; events from before then suggest nothing.
@@ -660,6 +679,9 @@ const agents = new AgentService(
       } catch {}
       try {
         screens.endRun(agents.get(sessionId).taskId, sessionId)
+      } catch {}
+      try {
+        recordings.endRun(agents.get(sessionId).taskId, sessionId)
       } catch {}
     }
     // A thread keeps its test device across turns; stopping it gives the device back.
@@ -804,7 +826,10 @@ const testDevices = new TestDevices(() => workspace.getAppState<boolean>('test-d
           ramuMessage(what === 'lost' ? 'The test device was given back' : 'The test device restarted'),
         )
     })(),
-  released: (taskId) => testDeviceScreens.end(taskId),
+  released: (taskId) => {
+    recordings.endSource(taskId, 'device')
+    testDeviceScreens.end(taskId)
+  },
 })
 testDevices.start()
 const refreshTestPlatforms = () =>
@@ -1837,6 +1862,7 @@ const dispatcher = createDispatcher(
     hostBrowser,
     computer,
     testDeviceScreens,
+    recordings,
     computerVideo,
     terminals,
     resources,
@@ -2363,6 +2389,11 @@ const mcpHttp = createServer(async (req, res) => {
       () => toolTokens.active(source.id, token),
       (detail, signal) => agents.requestPermission(source.id, 'Ramu integrated browser', detail, signal),
       () => browserAccessEpochs.get(source.id) ?? 0,
+      (run, name, next) =>
+        startRecording(
+          run,
+          browserSource(name, next, () => recordings.endSource(run.taskId, 'browser')),
+        ),
     )
   if (!review)
     registerComputerTools(
@@ -3298,6 +3329,11 @@ process.on('SIGTERM', () => void stop())
 process.on('SIGINT', () => void stop())
 
 /** test_device_* tools for one session. Opening a device follows computer use's approval and then grants it as the thread's computer. */
+async function startRecording(run: AgentSessionInfo, source: RecordingSource) {
+  const { id } = await recordings.start(run.taskId, run.id, source)
+  return { recording: true, recordingId: id, next: 'Act, then call recording_stop. It stops by itself after a minute.' }
+}
+
 function registerTestDeviceTools(
   server: McpServer,
   source: AgentSessionInfo,
@@ -3321,6 +3357,18 @@ function registerTestDeviceTools(
     return session
   }
   registerDeviceActionTools(server, testDeviceScreens, live)
+  registerRecordingTools(server, recordings, finishedRecordings, live, (run) =>
+    startRecording(
+      run,
+      deviceSource(
+        testDeviceScreens,
+        () => testDevices.video(run.taskId),
+        run.taskId,
+        run.id,
+        () => recordings.endSource(run.taskId, 'device'),
+      ),
+    ),
+  )
   const guard = (work: () => Promise<unknown>) => work().then(result, refuse)
   const platform = z.enum(['ios', 'android'])
   server.registerTool(

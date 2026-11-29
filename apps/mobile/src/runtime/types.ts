@@ -111,6 +111,8 @@ export type TranscriptItem = (
   | { kind: 'threads'; id: string; threads: import('@ramu/shared/types').StartedThread[] }
   | { kind: 'pull-request-writes'; id: string; cardId: string }
   | { kind: 'test-device-wait'; id: string; platform: import('@ramu/shared/testDevices').TestPlatform }
+  /** A finished recording of the thread's test device or a browser tab. */
+  | { kind: 'recording'; id: string; recording: import('@ramu/shared/recording').ThreadRecording }
   | { kind: 'settings-change'; id: string; cardId: string }
   /** A tool Ramu suggests from what the thread did. */
   | { kind: 'tool-suggestion'; id: string; cardId: string }

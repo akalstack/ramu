@@ -41,7 +41,8 @@ const SELF_GATED = new Set([
  * Browser and computer handlers enforce their own run-scoped approval; enabling computer use is the grant. Using a test
  * device is the same: it needs the device its own opening approved. Opening one, installing and the rest still ask.
  */
-const OWN_APPROVAL = /^((browser|computer)_|test_device_(observe|tap|type|key|scroll|drag)$)/
+const OWN_APPROVAL =
+  /^((browser|computer)_|test_device_(observe|tap|type|key|scroll|drag|record_start)$|recording_(stop|pictures)$)/
 const gated = (name: string) => SELF_GATED.has(name) || OWN_APPROVAL.test(name)
 
 /** A Ramu tool by its bare name; a deferred call through tool_invoke is judged by the tool it invokes. */

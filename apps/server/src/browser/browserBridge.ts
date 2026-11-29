@@ -19,6 +19,11 @@ export async function executeBrowserBridge(
   const tabId = 'tabId' in command ? command.tabId : null
   if (tabId && !runtime.list(owner).some((tab) => tab.id === tabId))
     throw new Error('That tab belongs to another thread or is closed.')
+  // Recording only watches, so it never takes up a tab the person handed back.
+  if (command.kind === 'record-frame') {
+    if (!Number.isSafeInteger(command.after) || command.after < 0) throw new Error('Invalid browser frame cursor.')
+    return runtime.recordFrameForAgent(command.tabId, runId, owner, command.after)
+  }
   if (tabId) runtime.adoptReleased(tabId, runId, owner)
   switch (command.kind) {
     case 'download-prepare':

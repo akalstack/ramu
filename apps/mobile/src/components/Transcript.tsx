@@ -122,6 +122,7 @@ import { SettingsChangeCard } from './SettingsChangeCard'
 import { ToolSuggestionCard } from './ToolSuggestionCard'
 import { AttachmentTextSheet } from './AttachmentTextSheet'
 import AttachmentVideo from './AttachmentVideo'
+import { RecordingCard } from './Recording'
 import { playableMedia } from '@ramu/shared/playableMedia'
 import { LearningTurnLine } from './LearningReviews'
 
@@ -864,6 +865,8 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
       return <PullRequestWritesCard computerId={chat.computerId} cardId={item.cardId} />
     case 'test-device-wait':
       return <TestDeviceWaitCard computerId={chat.computerId} taskId={chat.taskId} platform={item.platform} />
+    case 'recording':
+      return <RecordingCard recording={item.recording} chat={chat} />
     case 'settings-change':
       return <SettingsChangeCard computerId={chat.computerId} cardId={item.cardId} />
     case 'tool-suggestion':

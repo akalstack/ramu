@@ -448,6 +448,8 @@ type AgentEventBody =
   | { kind: 'tool-suggestion'; cardId: string }
   /** One ability call (an image, a web search, a long read) that Ramu ran on a provider that has the ability. */
   | { kind: 'ability'; call: import('../providers/abilities').AbilityCall }
+  /** A recording of the thread's test device or a browser tab, shown where it ended. */
+  | { kind: 'recording'; recording: import('../recording').ThreadRecording }
   | ({ kind: 'provider-wait' } & ProviderWaitFields)
   /**
    * A settings change held while the provider's own sub-agents or background commands run, since applying it restarts

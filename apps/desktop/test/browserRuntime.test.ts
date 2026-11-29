@@ -927,3 +927,57 @@ it('shows someone watching a page the picture taken while control changed, but n
   })
   await expect(runtime.captureForViewer(tab.id, user)).rejects.toThrow('closed')
 })
+
+describe('recording frames', () => {
+  const owner = { hostId: 'h', threadId: 't' }
+  const frame = { mimeType: 'image/jpeg' as const, data: 'AAAA', width: 2, height: 2, sequence: 1 }
+  const recording = async () => {
+    const { runtime, created } = setup()
+    const tab = await runtime.open({ ...owner, runId: 'run' }, 'https://a.test/')
+    const id = 'tab' in tab ? tab.tab.id : (tab as { id: string }).id
+    let arrive!: () => void
+    created[0]!.page.nextFrame = vi.fn(() => new Promise<typeof frame>((resolve) => (arrive = () => resolve(frame))))
+    const request = (runId = 'run') =>
+      executeBrowserBridge(runtime, 'h', {
+        requestId: 'r',
+        clientId: 'c',
+        threadId: 't',
+        runId,
+        expiresAt: Date.now() + 1000,
+        command: { kind: 'record-frame', tabId: id, after: 0 },
+      })
+    return { runtime, id, request, arrive: () => arrive() }
+  }
+
+  it('gives frames only to the run that controls the tab', async () => {
+    const { request, arrive } = await recording()
+    await expect(request('another')).rejects.toThrow(/does not control/)
+    const next = request()
+    arrive()
+    expect(await next).toMatchObject({ frame, generation: expect.any(Number) })
+  })
+
+  it('drops a frame during which the person took control, even when they gave it straight back', async () => {
+    const taken = await recording()
+    const first = taken.request()
+    taken.runtime.takeControl(taken.id, 'phone')
+    taken.arrive()
+    await expect(first).rejects.toThrow(/Control of that tab changed/)
+    await expect(taken.request()).rejects.toThrow(/does not control/)
+
+    const returned = await recording()
+    const second = returned.request()
+    returned.runtime.takeControl(returned.id, 'phone')
+    returned.runtime.giveToAgent(returned.id, 'phone', 'run')
+    returned.arrive()
+    await expect(second).rejects.toThrow(/Control of that tab changed/)
+  })
+
+  it('never takes up a tab the person handed back', async () => {
+    const { runtime, id, request } = await recording()
+    runtime.takeControl(id, 'phone')
+    runtime.releaseForNextRun(id, 'phone')
+    await expect(request()).rejects.toThrow(/does not control/)
+    expect(runtime.list(owner).find((tab) => tab.id === id)?.controller).not.toBe('agent')
+  })
+})
