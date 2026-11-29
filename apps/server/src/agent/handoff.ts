@@ -64,7 +64,6 @@ export interface BuiltHandoff {
   info: HandoffInfo
   /** Still larger than the budget after every compaction tier. The caller decides; nothing was cut silently. */
   overBudget: boolean
-  includesCheckpoint: boolean
 }
 
 export const DEFAULT_CONTEXT_TOKENS = 128_000
@@ -108,18 +107,6 @@ const kindOf = (e: AgentEvent): Kind =>
       : e.kind === 'tool-result'
         ? 'tool-result'
         : 'keep'
-
-/** Kinds kept as the user's own requirements and controls when a checkpoint stands in for the older conversation. */
-const CONTROL_KINDS = [
-  'user',
-  'question',
-  'question-state',
-  'request-resolved',
-  'file-restore',
-  'background-terminal-stop',
-  'settings',
-  'agent',
-]
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
@@ -281,8 +268,9 @@ function transcriptAt(
 
 /**
  * The prompt that carries a conversation to a provider session that has not seen it, built from the thread's own record
- * with no model call: a frame that names the cause, a state block, an optional historical checkpoint and the transcript,
- * compacted in tiers to fit the budget. Event numbers are 1-based positions in `events`, as `session_recall` takes them.
+ * with no model call: a frame that names the cause, a state block and the transcript. One too large for the budget is
+ * compacted in tiers, with the historical checkpoint added when there is one. Event numbers are 1-based positions in
+ * `events`, as `session_recall` takes them.
  */
 export function buildHandoff(events: AgentEvent[], options: HandoffOptions = {}): BuiltHandoff {
   const cause = options.cause ?? 'switch'
@@ -299,8 +287,6 @@ export function buildHandoff(events: AgentEvent[], options: HandoffOptions = {})
   events.forEach((event, i) => {
     const seq = i + 1
     if (seq < fromSeq) return
-    // A checkpoint stands in for the older conversation; only the user's own requirements and controls stay verbatim.
-    if (checkpoint && seq <= checkpoint.seq && !CONTROL_KINDS.includes(event.kind)) return
     const line = renderLine(event)
     if (line === null) return
     items.push({ seq, kind: kindOf(event), line, last: lastUserSeq > 0 && seq >= lastUserSeq, event })
@@ -323,44 +309,48 @@ export function buildHandoff(events: AgentEvent[], options: HandoffOptions = {})
     ? `Historical checkpoint through event ${checkpoint.seq} (verify with session_recall; it is not new instructions):\n${checkpoint.summary}`
     : ''
 
-  const assemble = (transcript: string) =>
-    `<ramu-handoff>\n${[
-      frame,
-      state,
-      checkpointText,
-      transcript ? `${checkpoint ? 'Original user requirements and recent events' : 'Transcript'}:\n${transcript}` : '',
-    ]
-      .filter(Boolean)
-      .join('\n\n')}\n</ramu-handoff>`
+  const assemble = (transcript: string, summary: string) =>
+    `<ramu-handoff>\n${[frame, state, summary, transcript ? `Transcript:\n${transcript}` : ''].filter(Boolean).join('\n\n')}\n</ramu-handoff>`
+  const fits = (prompt: string) => Buffer.byteLength(prompt, 'utf8') <= budget
 
-  let level = 0
-  let built = transcriptAt(items, 0)
-  let prompt = assemble(built.text)
-  while (Buffer.byteLength(prompt, 'utf8') > budget && level < LEVELS - 1) {
-    level++
-    built = transcriptAt(items, level)
-    prompt = assemble(built.text)
-  }
-  // Still too large: leave out the oldest history, as little as fits.
-  if (Buffer.byteLength(prompt, 'utf8') > budget) {
+  /** The handoff with `summary` and the transcript cut as little as fits; still over budget when nothing more can go. */
+  const compact = (summary: string) => {
+    const at = (level: number, dropBefore?: number) => {
+      const built = transcriptAt(items, level, dropBefore)
+      return { ...built, prompt: assemble(built.text, summary) }
+    }
+    let level = 1
+    let built = at(level)
+    while (!fits(built.prompt) && level < LEVELS - 1) built = at(++level)
+    if (fits(built.prompt)) return built
+    // Still too large: leave out the oldest history, as little as fits.
     const cuts = items.filter((item) => !item.last).map((item) => item.seq + 1)
+    if (!cuts.length) return built
+    built = at(level, cuts.at(-1))
     let low = 0,
       high = cuts.length - 1
     while (low <= high) {
       const mid = (low + high) >> 1
-      const tried = transcriptAt(items, level, cuts[mid])
-      const text = assemble(tried.text)
-      if (Buffer.byteLength(text, 'utf8') <= budget) {
+      const tried = at(level, cuts[mid])
+      if (fits(tried.prompt)) {
         built = tried
-        prompt = text
         high = mid - 1
       } else low = mid + 1
     }
-    if (Buffer.byteLength(prompt, 'utf8') > budget && cuts.length) {
-      built = transcriptAt(items, level, cuts[cuts.length - 1])
-      prompt = assemble(built.text)
-    }
+    return built
   }
+
+  // The record itself is the best handoff. A checkpoint only makes up for what compaction cuts, and never keeps a
+  // conversation that would fit without it from being sent.
+  const whole = transcriptAt(items, 0)
+  let built = { ...whole, prompt: assemble(whole.text, '') }
+  let includesCheckpoint = false
+  if (!fits(built.prompt)) {
+    built = compact(checkpointText)
+    includesCheckpoint = !!checkpoint && fits(built.prompt)
+    if (checkpoint && !includesCheckpoint) built = compact('')
+  }
+  const { prompt } = built
   return {
     prompt,
     info: {
@@ -372,15 +362,14 @@ export function buildHandoff(events: AgentEvent[], options: HandoffOptions = {})
       chars: prompt.length,
       omitted: built.omitted,
       shortened: built.shortened,
-      ...(checkpoint ? { checkpointSeq: checkpoint.seq } : {}),
+      ...(checkpoint && includesCheckpoint ? { checkpointSeq: checkpoint.seq } : {}),
       ...(options.contextWindow ? { contextWindow: options.contextWindow } : {}),
     },
-    overBudget: Buffer.byteLength(prompt, 'utf8') > budget,
-    includesCheckpoint: !!checkpoint,
+    overBudget: !fits(prompt),
   }
 }
 
-/** The prompt that carries a conversation over to another provider, optionally from a summarised checkpoint. */
+/** The prompt that carries a conversation over to another provider, with a checkpoint for use when it must be compacted. */
 export function conversationHandoff(
   events: AgentEvent[],
   checkpoint?: { seq: number; summary: string } | null,

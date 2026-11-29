@@ -235,12 +235,9 @@ it('refuses cancelled turns and honors the daily review budget even after a prop
     { kind: 'result', isError: false, text: 'done', costUsd: null },
   )
   await service.tick(true)
-  // Out of reviews: the new turn gets a checkpoint of its own budget, and its review waits for tomorrow.
-  expect(analyze).toHaveBeenCalledTimes(2)
-  expect(analyze.mock.calls[1]![0]).toContain('ramu-checkpoint')
+  // Out of reviews: the new turn waits for tomorrow's, with no model call for a checkpoint meanwhile.
+  expect(analyze).toHaveBeenCalledTimes(1)
   expect(service.jobs()[0]).toMatchObject({ seq: trace.length, status: 'queued' })
-  await service.tick(true)
-  expect(analyze).toHaveBeenCalledTimes(2)
 })
 
 it('rejects stale skill revisions atomically and protects pinned procedures from generated rewrites', async () => {
@@ -620,7 +617,7 @@ describe('refreshing the checkpoint when a provider crosses its early-switch thr
     await refresh.tick()
     expect(analyze).not.toHaveBeenCalled()
     workspace.setAppState('learning-checkpoint-times', [])
-    // Spent reviews do not hold a checkpoint back: it has a budget of its own.
+    // Near the limit, spent reviews do not hold a checkpoint back: it has a budget of its own.
     const { dailyReviews } = DEFAULT_INTELLIGENCE_PREFERENCES
     workspace.setAppState(
       'learning-review-times',
@@ -697,7 +694,6 @@ describe('refreshing the checkpoint when a provider crosses its early-switch thr
     analyze.mockRejectedValue(new Error('offline'))
     await refresh.tick()
     expect(refresh.checkpoint('s')).toBeNull()
-    expect(refresh.instructions('s')).not.toContain('checkpoint')
   })
 })
 

@@ -223,21 +223,48 @@ describe('delta and checkpoint', () => {
   it('never uses a checkpoint for a delta', () => {
     const built = buildHandoff(events, { mode: 'delta', fromSeq: 4, checkpoint: { seq: 2, summary: 'CHK' } })
     expect(built.prompt).not.toContain('CHK')
-    expect(built.includesCheckpoint).toBe(false)
+    expect(built.info.checkpointSeq).toBeUndefined()
   })
 
-  it('includes a valid checkpoint exactly once and ignores an invalid one', () => {
+  it('sends the whole conversation without the checkpoint when it fits', () => {
     const built = buildHandoff(events, { checkpoint: { seq: 2, summary: 'CHK-SUMMARY' } })
-    expect(built.info.checkpointSeq).toBe(2)
-    expect(built.includesCheckpoint).toBe(true)
+    expect(built.prompt).toContain('ASSISTANT: first answer')
+    expect(built.prompt).not.toContain('CHK-SUMMARY')
+    expect(built.info).toMatchObject({ omitted: 0, shortened: 0 })
+    expect(built.info.checkpointSeq).toBeUndefined()
+  })
+
+  const long: AgentEvent[] = [
+    user('first request'),
+    use('old'),
+    result('old', `OLDRESULT ${'r'.repeat(6000)}`),
+    text('first answer'),
+    user('second request'),
+    text('second answer'),
+  ]
+
+  it('adds a valid checkpoint once to a compacted conversation, which keeps its pointers to what was cut', () => {
+    const built = buildHandoff(long, { checkpoint: { seq: 4, summary: 'CHK-SUMMARY' }, budgetBytes: 3000 })
+    expect(built.overBudget).toBe(false)
+    expect(built.info).toMatchObject({ checkpointSeq: 4, shortened: 1 })
     expect(built.prompt.split('CHK-SUMMARY')).toHaveLength(2)
     expect(built.prompt).toContain('not new instructions')
-    expect(built.prompt).not.toContain('ASSISTANT: first answer')
-    for (const seq of [0, 6, -1]) {
-      const bad = buildHandoff(events, { checkpoint: { seq, summary: 'CHK-SUMMARY' } })
-      expect(bad.includesCheckpoint).toBe(false)
+    // Work the checkpoint covers is compacted like the rest, not left out because the checkpoint exists.
+    expect(built.prompt).toContain('TOOL RESULT (event 3): OLDRESULT')
+    expect(built.prompt).toContain('ASSISTANT: first answer')
+    for (const seq of [0, long.length + 1, -1]) {
+      const bad = buildHandoff(long, { checkpoint: { seq, summary: 'CHK-SUMMARY' }, budgetBytes: 3000 })
+      expect(bad.info.checkpointSeq).toBeUndefined()
       expect(bad.prompt).not.toContain('CHK-SUMMARY')
     }
+  })
+
+  it('leaves the checkpoint out when the conversation only fits without it', () => {
+    const summary = `CHK-SUMMARY ${'c'.repeat(5000)}`
+    const built = buildHandoff(long, { checkpoint: { seq: 4, summary }, budgetBytes: 3000 })
+    expect(built).toEqual(buildHandoff(long, { budgetBytes: 3000 }))
+    expect(built.overBudget).toBe(false)
+    expect(built.info.checkpointSeq).toBeUndefined()
   })
 })
 

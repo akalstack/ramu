@@ -434,8 +434,7 @@ export class SessionProcess {
       return
     }
     const rulesUpdate = this.rulesUpdate(id, s.provider, rulesText, !!resume)
-    // The conversation reaches a provider session that has not seen it: a switch, a lost session, a rewind. Built first so
-    // the checkpoint goes out once, in the handoff, and not again in the session guidance.
+    // The conversation reaches a provider session that has not seen it: a switch, a lost session, a rewind.
     const carried = this.carry(id, resume, !!connection, prompt, attachments)
     if (carried === 'too-large') {
       if (recordUser) this.host.recordSent(id, prompt, attachments, from)
@@ -481,7 +480,7 @@ export class SessionProcess {
         memory: this.host.memoryInstructions()?.(s),
         toolSearch: usesRamuToolSearch(this.host.preferences()?.intelligence?.toolSearch !== false, s),
         nativeToolSearch: nativeToolSearch(s),
-        learning: this.host.learningInstructions()?.(s, { checkpoint: !carried?.built.includesCheckpoint }),
+        learning: this.host.learningInstructions()?.(s),
         rules: rulesText,
         browser: connection.browserInstructions,
         noCredits: this.host.preferences()?.removeAgentCredits !== false,

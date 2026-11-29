@@ -4398,7 +4398,10 @@ it('preserves original user constraints and recent results when using a checkpoi
   expect(handoff).toContain('Also preserve the error code.')
   expect(handoff).toContain('integration test failed')
   expect(handoff).toContain('session_recall')
-  expect(handoff).not.toContain('old output')
+  expect(handoff).toContain('Implementation migrated; verification remains.')
+  // Old output is cut to an excerpt that names its event, even when the checkpoint covers it.
+  expect(handoff).toContain('TOOL RESULT (event 2): old output')
+  expect(handoff).not.toContain('old output'.repeat(20))
 })
 
 it('remembers exact Claude approvals for a project and forgets them from the transcript', async () => {

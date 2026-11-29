@@ -1164,11 +1164,8 @@ const summaries = new SummaryService(db, workspace, agents, memory, learning, (c
 )
 agents.sessionCheckpoint = (id) => learning.checkpoint(id)
 agents.onRewound = (sessionId, seq) => send('agent:rewound', { sessionId, seq })
-agents.learningInstructions = (session, options) =>
-  [
-    summaries.isReviewChat(session.taskId) ? '' : learning.instructions(session.id, options),
-    summaries.instructions(session),
-  ]
+agents.learningInstructions = (session) =>
+  [summaries.isReviewChat(session.taskId) ? '' : learning.instructions(), summaries.instructions(session)]
     .filter(Boolean)
     .join('\n\n')
 const projectOf = (session: AgentSessionInfo) => {

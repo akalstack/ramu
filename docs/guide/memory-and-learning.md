@@ -21,7 +21,7 @@ Reviews waiting for you are also listed at the top of **Inbox → Learned**, on 
 
 ## Session checkpoint
 
-Each thread keeps a short checkpoint of its progress (objective, done, verified, open, next) so another model or host can take it over. The **Checkpoint** chip in the thread header shows it, and **Edit** corrects it. It's saved in both learning modes, without waiting for approval. When the day's reviews are used up, or a provider is close to its limit, Ramu still refreshes checkpoints from a separate budget of their own.
+Each thread keeps a short checkpoint of its progress (objective, done, verified, open, next). When another model takes the thread over and the whole conversation doesn't fit, Ramu shortens the conversation and adds the checkpoint if there's room. It isn't sent when the whole conversation fits or the model resumes its own session. The **Checkpoint** chip in the thread header shows it, and **Edit** corrects it. It's saved in both learning modes, without waiting for approval. Learning reviews write it. When a provider is close to its limit and the thread can switch automatically, Ramu can also refresh it without a review, up to 20 times a day across all threads.
 
 Every proposal is checked for credentials before it can be saved. Model-written learning can be wrong, so your own notes and current instructions always outrank it.
 

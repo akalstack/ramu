@@ -594,24 +594,22 @@ describe('moving a thread into another folder', () => {
   })
 })
 
-describe('the checkpoint is sent once', () => {
-  it('goes out in the handoff and is left out of the session guidance for that launch only', async () => {
+describe('the checkpoint', () => {
+  it('goes out once, with a compacted handoff, and not when the provider resumes its own session', async () => {
     const svc = make()
-    const seen: (boolean | undefined)[] = []
     svc.toolConnection = () => ({ url: 'http://127.0.0.1:1', token: 't' })
     svc.sessionCheckpoint = () => ({ seq: 2, summary: 'CHECKPOINT-MARKER objective and progress' })
-    svc.learningInstructions = (_session, options) => {
-      seen.push(options?.checkpoint)
-      return options?.checkpoint === false ? '' : 'GUIDANCE-WITH CHECKPOINT-MARKER'
-    }
-    const s = svc.start('t', scopeOf(cwd), 'plan it', codex)
+    const attachment = `<ramu-context>\n${'x'.repeat(130_000)}\n</ramu-context>`
+    const s = svc.start('t', scopeOf(cwd), `plan it\n\n${attachment}`, codex)
     await until(() => idle(svc, s.id))
+    await svc.stopAndWait(s.id)
+    const resumed = await say(svc, s.id, 'carry on')
+    expect(resumed.resume).not.toBeNull()
+    expect(resumed.prompt).not.toContain('CHECKPOINT-MARKER')
     await svc.configure(s.id, cursor)
     const sent = await say(svc, s.id, 'go on')
     expect(sent.prompt.split('CHECKPOINT-MARKER')).toHaveLength(2)
-    expect(seen.at(-1)).toBe(false)
-    // An ordinary launch still gets the checkpoint through guidance.
-    expect(seen[0]).toBe(true)
+    expect(settingsEvents(svc, s.id).at(-1)).toMatchObject({ handoffInfo: { checkpointSeq: 2 } })
   })
 })
 

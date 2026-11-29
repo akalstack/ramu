@@ -92,7 +92,7 @@ it('removes disabled tools from new registrations and rejects an earlier search 
   handlers.clear()
   service.register(server, 's')
   expect([...handlers.keys()]).toEqual(['session_recall'])
-  expect(service.instructions('s')).not.toContain('session_search')
+  expect(service.instructions()).not.toContain('session_search')
   workspace.setAppState('app-preferences', { intelligence: { crossThreadRecall: true } })
   handlers.clear()
   service.register(server, 's')
@@ -141,7 +141,7 @@ it('lists no skills in the instructions and registers no skill tools for any pro
   expect(tools).toEqual(['session_search', 'session_recall'])
   for (const each of ['claude-code', 'codex', 'opencode', 'cursor', 'antigravity'] as const) {
     provider = each
-    expect(service.instructions('s')).not.toContain('alpha')
+    expect(service.instructions()).not.toContain('alpha')
     expect(providerAdapter(each).skillsLaunch).toBeDefined()
   }
 })

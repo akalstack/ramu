@@ -155,8 +155,8 @@ export class AgentService {
   setupOmissions: ((session: AgentSessionInfo, settings: AgentSettings) => SetupOmission[]) | undefined
   /** What a helper starts without that its chat has from Shared MCP, in one sentence; null when nothing is left out. */
   helperSetupNote: ((helper: AgentSessionInfo) => string | null) | undefined
-  /** Guidance from the learning job. `checkpoint: false` leaves the progress summary out, when a handoff already carries it. */
-  learningInstructions: ((session: AgentSessionInfo, options?: { checkpoint?: boolean }) => string) | undefined
+  /** Guidance on recalling past threads and on review chats. */
+  learningInstructions: ((session: AgentSessionInfo) => string) | undefined
   sessionCheckpoint: ((id: string) => { seq: number; summary: string } | null) | undefined
   /** Plan usage per provider. Without it (tests) nothing switches early. */
   usage: (Pick<UsageService, 'list' | 'update'> & Partial<Pick<UsageService, 'all'>>) | undefined
