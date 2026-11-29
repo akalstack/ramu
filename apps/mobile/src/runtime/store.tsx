@@ -77,6 +77,7 @@ import {
 } from '../storage'
 import { remainingJournal, restoreOutbox } from './sendJournal'
 import { profileSaveDelay, savedParts } from './profileSave'
+import { hostWatches } from './hostWatches'
 import { nextToSendAcross } from '@ramu/shared/outbox'
 import { mapBounded } from '@ramu/shared/mapBounded'
 import { rebuildDelay, readsTranscript, type RefreshDepth } from './refreshDepth'
@@ -427,6 +428,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     new Map<string, { client: HostClient; controller: AbortController; generation: number; live?: boolean }>(),
   )
   const gate = useRef(connectionGate())
+  const [watches] = useState(hostWatches)
   const generations = useRef(new Map<string, number>())
   const eventRows = useRef(new Map<string, Map<number, AgentEvent>>())
   // The host's change counter for each transcript held in `eventRows`, so a refresh reads only what changed.
@@ -833,6 +835,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return invoke(id, method, ...args)
     }
     buffers.current.set(id, [])
+    const revisions = new Map<string, number>()
+    /** What arrived live meanwhile, but for what the transcripts just read already hold. */
+    const applyHeld = () => {
+      for (const payload of buffers.current.get(id)?.splice(0) ?? [])
+        if (payload.revision == null || payload.revision > (revisions.get(payload.sessionId) ?? 0))
+          applyEvent(id, payload)
+    }
     const promise = (async () => {
       // Catalogs and usage change rarely and usage is pushed, so only a reconnect or a first read asks for them.
       const known = ref.current
@@ -868,7 +877,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           repos: repos.map((r) => r.name),
         }
       })
-      const revisions = new Map<string, number>()
       const chats: Chat[] = []
       // Bound concurrency for large workspaces and many saved computers.
       for (let index = 0; index < tasks.length; index += 6)
@@ -1039,12 +1047,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         usage: { ...s.usage, [id]: usage },
       }))
       markThreadRead(id, 'read')
-      for (const payload of buffers.current.get(id) ?? [])
-        if (payload.revision == null || payload.revision > (revisions.get(payload.sessionId) ?? 0))
-          applyEvent(id, payload)
+      applyHeld()
       void flush(id)
     })().finally(() => {
       if (refreshing.current.get(id) === promise) {
+        // A refresh that failed still held them back; the host will not send them again.
+        applyHeld()
         refreshing.current.delete(id)
         buffers.current.delete(id)
       }
@@ -1651,6 +1659,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           if (!current()) return
           connection.live = true
           backoff = 0
+          // Before anything is read, so nothing falls between the read and the events that follow it.
+          watches.connected(computer.id, (channels, keys) => connection.client.watch(channels, keys))
           // Reachability and history synchronization are separate. A long transcript must not keep the host Connecting.
           status(computer.id, 'online')
           void flush(computer.id)
@@ -2188,12 +2198,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (computer) void connect(computer).catch(report)
     },
     watch: (id, channels, keys) => {
-      const off = connections.current.get(id)?.client.watch(channels, keys)
+      const client = connections.current.get(id)?.client
+      const off = watches.add(id, channels, keys, client && ((wanted, only) => client.watch(wanted, only)))
       // Threads other than the ones on screen arrive in brief, so a thread just asked for is read up to date, from where
       // its last read left off, as the periodic refresh does.
       const shown = (channels.includes('agent:event') && keys?.['agent:event']) || []
       for (const sessionId of shown) shownSessions.current.add(scoped(id, sessionId))
-      if (off && channels.includes('agent:event')) {
+      // Without a connection yet, connecting reads every thread on screen.
+      if (client && channels.includes('agent:event')) {
         if (!keys?.['agent:event']) void refresh(id, true).catch(report)
         for (const sessionId of shown) {
           const chat = ref.current.chats.find((c) => c.computerId === id && c.sessionId === sessionId)
@@ -2210,7 +2222,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }
       }
       return () => {
-        off?.()
+        off()
         for (const sessionId of shown) shownSessions.current.delete(scoped(id, sessionId))
       }
     },

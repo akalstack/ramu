@@ -14,6 +14,7 @@ import * as asideMarks from '../../../packages/shared/src/chat/asideMark.ts'
 import * as sentRow from '../src/runtime/sentRow.ts'
 import * as pickedFiles from '../src/runtime/pickedFiles.ts'
 import * as modelPick from '../src/runtime/modelPick.ts'
+import * as hostWatches from '../src/runtime/hostWatches.ts'
 import * as threadOpening from '../src/runtime/threadOpening.ts'
 import * as threadsSync from '../src/runtime/threadsSync.ts'
 import * as sideChat from '../src/runtime/sideChat.ts'
@@ -274,6 +275,7 @@ function load(file, os, overrides = {}, globals = {}) {
           summarizeTools: (tools) => `${tools.length} calls`,
           toolRowWords: (tool) => ({ verb: '', subject: tool.summary }),
         }
+      if (id === './hostWatches') return hostWatches
       if (id === './sendJournal') return sendJournal
       if (id === './profileSave') return profileSave
       if (id === '@ramu/shared/outbox') return sharedOutbox
@@ -8209,7 +8211,7 @@ for (const os of ['ios', 'android']) {
   })
 }
 
-function deliveryStoreHarness() {
+function deliveryStoreHarness(client) {
   const hooks = hookHarness()
   const refs = []
   const calls = []
@@ -8256,46 +8258,72 @@ function deliveryStoreHarness() {
     if (method === 'agent.start') return { id: 'new-session' }
     return []
   }
-  const { StoreProvider } = load('runtime/store.tsx', 'ios', {
-    './hostConnection': hostConnection,
-    react: {
-      ...hooks.react,
-      createContext: () => ({ Provider: 'Store' }),
-      useEffect() {},
-      useRef(value) {
-        const ref = hooks.react.useRef(value)
-        refs.push(ref)
-        return ref
+  const { StoreProvider } = load(
+    'runtime/store.tsx',
+    'ios',
+    {
+      './hostConnection': hostConnection,
+      react: {
+        ...hooks.react,
+        createContext: () => ({ Provider: 'Store' }),
+        useEffect() {},
+        useRef(value) {
+          const ref = hooks.react.useRef(value)
+          refs.push(ref)
+          return ref
+        },
+      },
+      'react-native': { AppState: { currentState: 'active' } },
+      '../storage': {
+        readLocal: (defaults) => ({ ...defaults, ...initial }),
+        writeLocal: async () => {},
+        readSendJournal: () => [],
+        readDrafts: () => null,
+        writeDrafts: () => {},
+        writeSendJournal() {},
+        readToken: async () => 'token',
+        readRenewedAt: async () => Date.now(),
+        readKeyBound: async () => true,
+      },
+      './refreshDepth': load('runtime/refreshDepth.ts', 'ios'),
+      './newChatHost': { newChatHost: () => 'a' },
+      './workspaces': workspaceChoices,
+      './transport': (() => {
+        class HostError extends Error {}
+        return {
+          HostError,
+          SuspendedError: class extends HostError {},
+          HostClient: client?.(invoke),
+          readConnectionStatus: async () => ({ protocol: 1 }),
+        }
+      })(),
+      ...(client
+        ? { './deviceOs': { thisDeviceOs: () => null }, './deviceKey': { ensurePhoneProver: async () => null } }
+        : {}),
+      './scrollBusy': load('runtime/scrollBusy.ts', 'ios'),
+      './shareRows': load('runtime/shareRows.ts', 'ios'),
+      './transcript': mobileTranscript,
+      '@ramu/shared/chat/agentActivity': {
+        agentActivityLabel: () => null,
+        currentStep: () => null,
+        turnSteps: () => [],
+        turnStartedAt: () => null,
+      },
+      '@ramu/shared/chat/inputSummary': { inputSummary: () => null },
+      '@ramu/shared/chat/compaction': { isCompacting: () => false },
+      '@ramu/shared/chat/helperPresentation': { runningCommands: () => [], awaitedCommands: () => [] },
+      '@ramu/shared/chat/threadStatus': { newerTaskSnapshot: (_, next) => next },
+    },
+    {
+      AbortController,
+      // Reconnects, rebuilds and the hold on a sent message must not keep the tests running.
+      setTimeout: (run, ms) => {
+        const timer = setTimeout(run, ms)
+        if (ms > 1000) timer.unref()
+        return timer
       },
     },
-    'react-native': { AppState: { currentState: 'active' } },
-    '../storage': {
-      readLocal: (defaults) => ({ ...defaults, ...initial }),
-      writeLocal: async () => {},
-      readSendJournal: () => [],
-      readDrafts: () => null,
-      writeDrafts: () => {},
-      writeSendJournal() {},
-    },
-    './refreshDepth': load('runtime/refreshDepth.ts', 'ios'),
-    './newChatHost': { newChatHost: () => 'a' },
-    './workspaces': workspaceChoices,
-    './transport': (() => {
-      class HostError extends Error {}
-      return { HostError, SuspendedError: class extends HostError {} }
-    })(),
-    './transcript': mobileTranscript,
-    '@ramu/shared/chat/agentActivity': {
-      agentActivityLabel: () => null,
-      currentStep: () => null,
-      turnSteps: () => [],
-      turnStartedAt: () => null,
-    },
-    '@ramu/shared/chat/inputSummary': { inputSummary: () => null },
-    '@ramu/shared/chat/compaction': { isCompacting: () => false },
-    '@ramu/shared/chat/helperPresentation': { runningCommands: () => [], awaitedCommands: () => [] },
-    '@ramu/shared/chat/threadStatus': { newerTaskSnapshot: (_, next) => next },
-  })
+  )
   const render = () => hooks.render(() => StoreProvider({ children: null })).props.value
   render()
   const state = refs[0]
@@ -8320,6 +8348,100 @@ function deliveryStoreHarness() {
     dispose: () => hooks.dispose(),
   }
 }
+
+/** The store's own connecting, over a host that can go away and come back, with what each connection is asked for. */
+function reconnectingStore() {
+  const clients = []
+  const fails = { current: null }
+  const h = deliveryStoreHarness(
+    (invoke) =>
+      class {
+        asked = []
+        log = []
+        constructor() {
+          clients.push(this)
+        }
+        currentToken = () => 'token'
+        useToken() {}
+        close() {
+          // As the phone's socket does, a closed connection forgets everything it was asked for.
+          this.asked.length = 0
+          this.end?.()
+        }
+        invoke(method, ...args) {
+          this.log.push(method)
+          return (method === 'projects.list' && fails.current?.()) || invoke(method, ...args)
+        }
+        watch(channels, keys) {
+          const entry = keys?.['agent:event']?.[0]
+          this.log.push(`watch ${entry}`)
+          this.asked.push(entry)
+          return () => {
+            if (this.asked.includes(entry)) this.asked.splice(this.asked.indexOf(entry), 1)
+          }
+        }
+        stream(receive, ready) {
+          this.receive = receive
+          void ready()
+          return new Promise((resolve) => (this.end = resolve))
+        }
+      },
+  )
+  h.release()
+  const settled = async () => {
+    for (let round = 0; round < 6; round++) await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  return { ...h, clients, fails, settled }
+}
+
+test('a thread opened before its host is reached gets its answers live, and again after every reconnect', async () => {
+  const h = reconnectingStore()
+  const store = h.render()
+  const close = store.watch('a', ['agent:event'], { 'agent:event': ['session'] })
+  store.retry('a')
+  await h.settled()
+  assert.deepEqual(h.clients.at(-1).asked, ['session'])
+  // Asked for before its transcript is read, so nothing is missed between the two.
+  const { log } = h.clients.at(-1)
+  assert.ok(log.indexOf('watch session') < log.indexOf('agent.changes'), log.join(', '))
+
+  // Coming back to the app, or another network, closes that connection and opens a new one.
+  store.retry('a')
+  await h.settled()
+  assert.equal(h.clients.length, 2)
+  assert.deepEqual(h.clients[1].asked, ['session'])
+  close()
+  assert.deepEqual(h.clients[1].asked, [])
+  h.state.current.computers = []
+  for (const client of h.clients) client.close()
+  h.dispose()
+})
+
+test('an answer that arrives while a refresh fails still shows', async () => {
+  const h = reconnectingStore()
+  const store = h.render()
+  const close = store.watch('a', ['agent:event'], { 'agent:event': ['session'] })
+  store.retry('a')
+  await h.settled()
+  const read = deferred()
+  h.fails.current = () => read.promise
+  const refreshing = store.refresh('a').catch(() => {})
+  await h.settled()
+  h.clients
+    .at(-1)
+    .receive('agent:event', { sessionId: 'session', seq: 9, revision: 9, event: { kind: 'text', text: 'The answer' } })
+  read.reject(new Error('The host did not answer in time'))
+  await refreshing
+  await new Promise((resolve) => setTimeout(resolve, 120))
+  assert.ok(
+    h.state.current.chats[0].items.some((item) => item.kind === 'text' && item.text === 'The answer'),
+    JSON.stringify(h.state.current.chats[0].items),
+  )
+  close()
+  h.state.current.computers = []
+  for (const client of h.clients) client.close()
+  h.dispose()
+})
 
 test('an acknowledged send never leaves an empty transcript during the host snapshot handoff', async () => {
   const h = deliveryStoreHarness()
