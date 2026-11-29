@@ -30,6 +30,7 @@ import { notifyError } from '../../../chat/Notifications'
 import { SettingsChange, SwitchBackLabel } from './SettingsChange'
 import { AssistantText } from './AssistantText'
 import { TurnDiff } from './TurnDiff'
+import { EarlierWork } from './EarlierWork'
 import { ThinkingRow } from './ThinkingRow'
 import { UserMessage } from './UserMessage'
 import { PlanCard } from './PlanCard'
@@ -52,6 +53,7 @@ export function EventRow({
   event: e,
   sessionId,
   taskId,
+  cwd,
   live,
   generating = false,
   fresh = false,
@@ -73,6 +75,8 @@ export function EventRow({
   event: AgentEvent
   sessionId: string
   taskId?: string
+  /** The agent's working directory, so paths can be shown relative to it. */
+  cwd: string
   live: boolean
   generating?: boolean
   /** Arrived while the chat was open: a reply writes out from its first word, however much came at once. */
@@ -253,6 +257,8 @@ export function EventRow({
       return <TurnDiff diff={e.diff} />
     case 'thinking':
       return <ThinkingRow text={e.text} active={generating} />
+    case 'earlier-work':
+      return <EarlierWork event={e} sessionId={sessionId} taskId={taskId} cwd={cwd} />
     case 'interactive':
       return (
         <InteractiveContent

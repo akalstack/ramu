@@ -126,6 +126,27 @@ it('keeps updates with the message they were sent with, whether it opened the tu
   expect(run([{ kind: 'user', text: 'Go', at: 1000 }, late, report, ...work])).toEqual([['Go'], ['Fix it', 'Report']])
 })
 
+it('takes work left on the host as the work it stands for', () => {
+  const run = (steps: number) => {
+    const events: AgentEvent[] = [
+      { kind: 'user', text: 'Go', at: 1000 },
+      { kind: 'user', text: 'Also this', steered: true, at: 2000 },
+      { kind: 'earlier-work', from: 3, to: 6, steps, at: 2500 },
+      { kind: 'text', text: 'Done.', at: 3000 },
+      result('Done.'),
+      { kind: 'earlier-work', from: 9, to: 12, steps: 2, at: 5000 },
+      result('More.'),
+    ]
+    return toTurns(
+      events.map((event) => ({ kind: 'event' as const, event })),
+      events,
+    ).map((turn) => (turn.user?.kind === 'event' && turn.user.event.kind === 'user' ? turn.user.event.text : null))
+  }
+  // Its calls saw the steered message, which stays in its turn; thoughts alone did not act on it.
+  expect(run(2)).toEqual(['Go', null])
+  expect(run(0)).toEqual(['Go', 'Also this'])
+})
+
 const agent = (agentId: string, patch: Partial<Extract<AgentEvent, { kind: 'agent' }>>): AgentEvent => ({
   kind: 'agent',
   agentId,

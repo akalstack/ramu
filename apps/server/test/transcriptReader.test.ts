@@ -7,8 +7,9 @@ import { DEFAULT_AGENT_SETTINGS, type AgentEvent } from '@ramu/shared/types'
 import { openDb, type Db } from '../src/db'
 import { SessionStore } from '../src/agent/sessionStore'
 import { INSERT_EVENT_SQL, UPDATE_EVENT_SQL } from '../src/agent/eventRevision'
-import { readTranscript, type TranscriptJob, type TranscriptRead } from '../src/agent/transcriptQueries'
+import { readTranscript, withNewer, type TranscriptJob, type TranscriptRead } from '../src/agent/transcriptQueries'
 import { TranscriptReader } from '../src/agent/transcriptReader'
+import { openWork, WHOLE_ROWS, workSpans } from '@ramu/shared/chat/earlierWork'
 
 let built: string
 let script: string
@@ -273,3 +274,130 @@ describe('what changes during a read', () => {
     expect(texts((await store.readAside(whole)).read)).toEqual(['1:One', '2:Two', '3:Three'])
   })
 })
+
+describe('earlier work', () => {
+  /** A small repeatable generator, so a failure names a conversation that fails again. */
+  const random = (seed: number) => () => {
+    seed = (seed * 1_664_525 + 1_013_904_223) % 4_294_967_296
+    return seed / 4_294_967_296
+  }
+  const write = (seed: number, count: number) => {
+    const next = random(seed)
+    const open: string[] = []
+    db.exec('BEGIN')
+    for (let index = 0; index < count; index++) {
+      const pick = next()
+      const helper = next() < 0.08 ? { agentId: 'helper' } : {}
+      if (pick < 0.35) {
+        open.push(`call-${index}`)
+        add({ kind: 'tool-use', toolUseId: `call-${index}`, name: 'Bash', summary: 'ls', ...helper } as AgentEvent)
+      } else if (pick < 0.7 && open.length) {
+        const [toolUseId] = open.splice(Math.floor(next() * open.length), 1)
+        const failed = next() < 0.1
+        add({ kind: 'tool-result', toolUseId, summary: 'x', isError: failed, ...helper } as AgentEvent)
+      } else if (pick < 0.8) add({ kind: 'thinking', text: `Thought ${index}`, ...helper } as AgentEvent)
+      else if (pick < 0.85) add({ kind: 'user', text: `Ask ${index}` } as AgentEvent)
+      else add(text(`Said ${index}`))
+    }
+    db.exec('COMMIT')
+  }
+  /** Reads a thread as a client does, in parts. */
+  const snapshot = (limit: number) => {
+    const held = new Map<number, AgentEvent>()
+    for (let after = 0; ;) {
+      const read = readTranscript(db, {
+        kind: 'changes',
+        sessionId: 's',
+        cursor: 0,
+        knownLastSeq: 0,
+        paged: true,
+        snapshotAfter: after,
+        later: true,
+        limit,
+      })
+      for (const row of read.events) held.set(row.seq, row.event)
+      if (!read.changes!.more) return held
+      after = read.changes!.after!
+    }
+  }
+  const inOrder = (held: Map<number, AgentEvent>) => [...held].sort(([a], [b]) => a - b)
+
+  it('comes back whole and exactly as it was, whatever the parts it was read in', () => {
+    for (const [seed, limit] of [
+      [1, 2000],
+      [2, 300],
+      [3, 97],
+      [4, 41],
+    ] as const) {
+      db.exec('DELETE FROM agent_events')
+      write(seed, 1_500)
+      const all = readTranscript(db, { kind: 'events', sessionId: 's' }).events
+      const held = snapshot(limit)
+      expect(held.size, `conversation ${seed}`).toBeLessThan(all.length)
+      // Everything said, every failure and everything newest is there without asking.
+      for (const { seq, event } of all)
+        if (
+          seq > all.length - WHOLE_ROWS ||
+          event.agentId ||
+          ['text', 'user'].includes(event.kind) ||
+          (event.kind === 'tool-result' && event.isError)
+        )
+          expect(held.get(seq), `row ${seq} of conversation ${seed}`).toEqual(event)
+      for (const span of workSpans(inOrder(held).map(([, event]) => event)))
+        openWork(
+          held,
+          span,
+          readTranscript(db, { kind: 'work', sessionId: 's', ...span, later: true }).events,
+          (event) => event,
+          (row) => row.event,
+        )
+      const shown = inOrder(held)
+      expect(shown.filter(([, event]) => event.kind === 'earlier-work')).toEqual([])
+      // Only output with no call of its own to show may be missing, and no call is.
+      const missing = all.filter(({ seq }) => !held.has(seq))
+      expect(missing.every(({ event }) => event.kind === 'tool-result')).toBe(true)
+      for (const [seq, event] of shown) expect(event).toEqual(all[seq - 1]!.event)
+      const answered = new Set(shown.flatMap(([, event]) => (event.kind === 'tool-result' ? [event.toolUseId] : [])))
+      for (const { event } of all)
+        if (
+          event.kind === 'tool-result' &&
+          shown.some(([, e]) => e.kind === 'tool-use' && e.toolUseId === event.toolUseId)
+        )
+          expect(answered.has(event.toolUseId), event.toolUseId).toBe(true)
+    }
+  })
+
+  it('brings each call its result, though it came after something the agent said', () => {
+    add({ kind: 'tool-use', toolUseId: 'a', name: 'Bash', summary: 'ls' } as AgentEvent)
+    add(text('Meanwhile'))
+    add({ kind: 'tool-result', toolUseId: 'a', summary: 'out', isError: false } as AgentEvent)
+    const read = readTranscript(db, { kind: 'work', sessionId: 's', from: 1, to: 1 })
+    expect(read.events.map((row) => row.seq)).toEqual([1, 3])
+    expect(withNewerIsLeft(read)).toBe(true)
+  })
+
+  it('is left out only of a snapshot for a client that asks, never of what changed or of a short thread', () => {
+    write(7, 1_200)
+    const base = { kind: 'changes', sessionId: 's', cursor: 0, knownLastSeq: 0 } as const
+    const markers = (read: TranscriptRead) => read.events.filter((row) => row.event.kind === 'earlier-work').length
+    expect(markers(readTranscript(db, { ...base, later: true }))).toBeGreaterThan(0)
+    expect(markers(readTranscript(db, base))).toBe(0)
+    expect(markers(readTranscript(db, { ...base, cursor: 1, knownLastSeq: 1, later: true }))).toBe(0)
+    expect(markers(readTranscript(db, { kind: 'tail', sessionId: 's', later: true }))).toBe(0)
+    db.exec('DELETE FROM agent_events')
+    write(7, WHOLE_ROWS)
+    expect(markers(readTranscript(db, { ...base, later: true }))).toBe(0)
+  })
+
+  it('keeps the calls that started helpers', () => {
+    add({ kind: 'tool-use', toolUseId: 'start', name: 'Task', summary: 'Map' } as AgentEvent)
+    add({ kind: 'tool-result', toolUseId: 'start', summary: 'ok', isError: false } as AgentEvent)
+    add({ kind: 'agent', agentId: 'h', name: 'Map', status: 'completed', toolUseId: 'start' } as AgentEvent)
+    write(9, WHOLE_ROWS + 50)
+    expect(snapshot(2000).get(1)).toMatchObject({ toolUseId: 'start' })
+  })
+})
+
+/** A run of earlier work takes nothing written since, beyond newer versions of its own rows. */
+const withNewerIsLeft = (read: TranscriptRead) =>
+  withNewer(read, [{ seq: 99, event: text('Newest') }]).events.length === read.events.length

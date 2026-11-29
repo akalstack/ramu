@@ -95,6 +95,7 @@ function TranscriptBlock({
             event={relativize(b.event, ctx.cwd)}
             taskId={ctx.taskId}
             sessionId={ctx.sessionId}
+            cwd={ctx.cwd}
             live={ctx.live}
             assistantActions={assistantActions}
             generating={

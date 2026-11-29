@@ -134,6 +134,8 @@ export type TranscriptItem = (
   | { kind: 'text'; id: string; text: string }
   /** Reasoning the provider shared: live while it streams, then folded to "Thought" as on the desktop. */
   | { kind: 'thinking'; id: string; text: string }
+  /** Work from earlier in a long thread, read from its host when opened. */
+  | { kind: 'earlier-work'; id: string; from: number; to: number; steps: number }
   | TranscriptTool
   /**
    * Consecutive tools, with the reasoning and finished background commands between them; `entries` keeps arrival

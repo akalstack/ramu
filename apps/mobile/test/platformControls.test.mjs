@@ -304,6 +304,8 @@ function load(file, os, given = {}, globals = {}) {
         return load('../../../packages/shared/src/sync/streamSync.ts', os, {}, globals)
       if (id === '@ramu/shared/transcriptChanges')
         return load('../../../packages/shared/src/transcriptChanges.ts', os, {}, globals)
+      if (id === '@ramu/shared/chat/earlierWork')
+        return load('../../../packages/shared/src/chat/earlierWork.ts', os, {}, globals)
       if (id === '@ramu/shared/doneThreads') return load('../../../packages/shared/src/doneThreads.ts', os, {}, globals)
       if (id === '../../../runtime/recentThreads') return recentThreads
       if (id === '../../../runtime/threadGroups') return threadGroups
@@ -8922,6 +8924,43 @@ test('a thread opened before its host is reached gets its answers live, and agai
   assert.deepEqual(h.clients[1].asked, [])
   h.state.current.computers = []
   for (const client of h.clients) client.close()
+  h.dispose()
+})
+
+test('a search first reads the work a long thread left on its host, and keeps what is live', async () => {
+  const h = reconnectingStore()
+  const store = h.render()
+  const close = store.watch('a', ['agent:event'], { 'agent:event': ['session'] })
+  store.retry('a')
+  await h.settled()
+  const client = h.clients.at(-1)
+  const tell = (seq, event) => client.receive('agent:event', { sessionId: 'session', seq, revision: 20 + seq, event })
+  tell(10.5, { kind: 'earlier-work', from: 11, to: 13, steps: 1 })
+  tell(14, { kind: 'text', text: 'Live reply' })
+  const asked = []
+  const invoke = client.invoke.bind(client)
+  client.invoke = (method, ...args) => {
+    if (method !== 'agent.work') return invoke(method, ...args)
+    asked.push(args)
+    return Promise.resolve([
+      { seq: 11, event: { kind: 'thinking', text: 'Earlier thought' } },
+      { seq: 14, event: { kind: 'text', text: 'Older copy' } },
+    ])
+  }
+  await h.render().loadEarlierWork('a', 'session')
+  assert.deepEqual(asked, [['session', 11, 13]])
+  const events = h.render().eventsOf('a', 'session')
+  assert.ok(events.some((event) => event.text === 'Earlier thought'))
+  assert.ok(events.some((event) => event.text === 'Live reply'))
+  assert.ok(!events.some((event) => event.kind === 'earlier-work' || event.text === 'Older copy'))
+  await new Promise((resolve) => setTimeout(resolve, 120))
+  assert.ok(h.state.current.chats[0].items.some((item) => item.text === 'Earlier thought'))
+  // Nothing is left out any more, so nothing is asked for again.
+  await h.render().loadEarlierWork('a', 'session')
+  assert.equal(asked.length, 1)
+  close()
+  h.state.current.computers = []
+  for (const each of h.clients) each.close()
   h.dispose()
 })
 

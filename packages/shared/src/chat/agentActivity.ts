@@ -29,7 +29,8 @@ export function turnStartedAt(events: readonly AgentEvent[]): number | null {
     if (event.agentId) continue
     if (event.kind === 'user' && !event.steered) return event.at ?? resumed
     if (event.kind === 'result' && resumed !== null) return lateSteerAt(events, index) ?? resumed
-    if (TURN_OUTPUT_KINDS.includes(event.kind) && event.at !== undefined) resumed = event.at
+    if ((TURN_OUTPUT_KINDS.includes(event.kind) || event.kind === 'earlier-work') && event.at !== undefined)
+      resumed = event.at
   }
   return resumed
 }
@@ -41,7 +42,8 @@ function lateSteerAt(events: readonly AgentEvent[], result: number): number | nu
     if (event.agentId) continue
     if (event.kind === 'user' && event.joined) continue
     if (event.kind === 'user') return event.steered ? (event.at ?? null) : null
-    if (event.kind === 'tool-use' || event.kind === 'result') return null
+    if (event.kind === 'tool-use' || event.kind === 'result' || (event.kind === 'earlier-work' && event.steps))
+      return null
   }
   return null
 }

@@ -1,3 +1,4 @@
+import { MAX_WORK_ROWS } from '@ramu/shared/chat/earlierWork'
 import { changesOf, tailOf } from '../../agent/transcriptQueries'
 import { toolPictureOf, toolTextOf, type ToolPicture } from '@ramu/shared/chat/toolPictures'
 import { readFileSync, statSync } from 'node:fs'
@@ -109,6 +110,13 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
         })
         return changesOf(read, revision)
       },
+    },
+    'agent.work': {
+      args: z
+        .tuple([id, z.number().int().min(1), z.number().int().min(1)])
+        .refine(([, from, to]) => to >= from && to - from < MAX_WORK_ROWS, 'Ask for fewer steps at a time.'),
+      run: async (sessionId: string, from: number, to: number) =>
+        (await agents.readAside({ kind: 'work', sessionId, from, to, later: true })).read.events,
     },
     'agent.picture': {
       args: z.tuple([toolReference]),

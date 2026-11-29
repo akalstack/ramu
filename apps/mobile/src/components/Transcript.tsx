@@ -2,7 +2,7 @@ import { inlineMedia } from '@ramu/shared/chat/agentContent'
 import { parseToolPicture } from '@ramu/shared/chat/toolPictures'
 import { MEDIA_SERVICE_NAMES } from '@ramu/shared/types/media'
 import { copyText, openLink } from '../runtime/feedback'
-import { hasScheme } from '../runtime/transcript'
+import { hasScheme, transcript } from '../runtime/transcript'
 import { commandLine } from '@ramu/shared/chat/commandLine'
 import { ImagePreview } from './ImagePreview'
 import { GalleryItem } from './ImageGallery'
@@ -66,6 +66,7 @@ import {
   CircleX,
   AppWindow,
   FolderOpen,
+  ListTree,
   MessageCircleQuestion,
   Pencil,
   Minimize2,
@@ -88,7 +89,7 @@ import { limitWaitOf } from '../runtime/limitTray'
 import { showError } from '../runtime/toast'
 import { accountName } from '@ramu/shared/providers/providers'
 import { providerNames, type Chat, type NoteIcon, type ToolKind, type TranscriptItem } from '../runtime/types'
-import { useStore } from '../runtime/store'
+import { useLatestStore, useStore } from '../runtime/store'
 import { Markdown, ReferenceBadge, ReferenceContext } from './Markdown'
 import { draftChip } from '@ramu/shared/chat/referenceChip'
 import { hasSentContext, sentContext, type SentReviewComment } from '@ramu/shared/chat/sentContext'
@@ -853,6 +854,8 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
       )
     case 'thinking':
       return <ThinkingRow alone text={item.text} live={Boolean(meta?.streaming)} />
+    case 'earlier-work':
+      return <EarlierWork item={item} chat={chat} />
     case 'interactive':
       return item.replacedBy ? (
         <InteractiveVersionRow reference={item.reference} replacedBy={item.replacedBy} chat={chat} />
@@ -3185,6 +3188,94 @@ function RamuEventRow({ from }: { from: Extract<import('@ramu/shared/types').Mes
           </View>
         </Collapse>
       ) : null}
+    </View>
+  )
+}
+
+/**
+ * Work from earlier in a long thread, read from the host when it is opened. Its steps show one under another, so one
+ * tap is enough, as on the desktop.
+ */
+function EarlierWork({ item, chat }: { item: Extract<TranscriptItem, { kind: 'earlier-work' }>; chat: Chat }) {
+  const { c } = useTheme()
+  const say = useSay()
+  const store = useLatestStore()
+  const [open, setOpen] = useState(false)
+  const [work, setWork] = useState<TranscriptItem[] | 'failed' | null>(null)
+  const reading = useRef(false)
+  const read = async () => {
+    if (reading.current || !chat.sessionId) return
+    reading.current = true
+    setWork(null)
+    try {
+      const rows = await store().invoke(chat.computerId, 'agent.work', chat.sessionId, item.from, item.to)
+      setWork(
+        transcript(
+          rows.map((row) => row.event),
+          rows.map((row) => row.seq),
+        ),
+      )
+    } catch {
+      setWork('failed')
+    } finally {
+      reading.current = false
+    }
+  }
+  const title =
+    item.steps > 1
+      ? say('{0} earlier steps', { 0: item.steps })
+      : say(item.steps ? '1 earlier step' : 'Earlier thoughts')
+  return (
+    <View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => {
+          tap()
+          if (!open && !Array.isArray(work)) void read()
+          setOpen(!open)
+        }}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: WORK_ROW }}
+      >
+        <ListTree size={14} color={c.muted} />
+        <T size={font.control} tone="muted" numberOfLines={1} style={{ flex: 1 }}>
+          {title}
+        </T>
+        <Disclosure open={open} color={c.muted} />
+      </Pressable>
+      <Collapse open={open}>
+        <View style={{ gap: space.xs }}>
+          {Array.isArray(work) ? (
+            work.map((step) =>
+              step.kind === 'tool' ? (
+                <ToolRow key={step.id} item={step} />
+              ) : step.kind === 'thinking' ? (
+                <ThinkingRow key={step.id} text={step.text} live={false} />
+              ) : null,
+            )
+          ) : (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: WORK_ROW }}>
+              <T size={font.caption} tone="muted" style={{ flexShrink: 1 }}>
+                {work === 'failed' ? say('These steps could not be loaded.') : say('Loading steps…')}
+              </T>
+              {work === 'failed' ? (
+                <Pressable
+                  accessibilityRole="button"
+                  hitSlop={10}
+                  onPress={() => {
+                    tap()
+                    void read()
+                  }}
+                >
+                  <T size={font.caption} weight="600" tone="accent">
+                    {say('Try again')}
+                  </T>
+                </Pressable>
+              ) : null}
+            </View>
+          )}
+        </View>
+      </Collapse>
     </View>
   )
 }

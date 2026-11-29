@@ -462,6 +462,32 @@ test('updates stay with the message they were sent with, whether it opened the t
   assert.ok(late.indexOf('Fix it') < late.indexOf('Map') && late.indexOf('Map') < late.indexOf('More.'))
 })
 
+test('work left on the host folds into its turn and counts as the work it stands for', () => {
+  const run = (steps) =>
+    foldTurns(
+      transcript([
+        { kind: 'user', text: 'Go', at: 1_000 },
+        { kind: 'user', text: 'Also this', steered: true, at: 2_000 },
+        { kind: 'earlier-work', from: 3, to: 6, steps, at: 2_500 },
+        { kind: 'text', text: 'Done.', at: 3_000 },
+        { kind: 'result', isError: false, text: '', costUsd: null, at: 4_000 },
+        { kind: 'earlier-work', from: 9, to: 12, steps: 2, at: 5_000 },
+        { kind: 'text', text: 'More.', at: 6_000 },
+        { kind: 'result', isError: false, text: '', costUsd: null, at: 7_000 },
+      ]),
+      false,
+      false,
+    )
+  const texts = (rows) => rows.flatMap((r) => (r.kind === 'user' || r.kind === 'text' ? [r.text] : []))
+  assert.deepEqual(texts(run(2)), ['Go', 'Also this', 'Done.', 'More.'])
+  assert.deepEqual(texts(run(0)), ['Go', 'Done.', 'Also this', 'More.'])
+  const folded = run(2).flatMap((r) => (r.kind === 'summary' ? r.items : []))
+  assert.deepEqual(
+    folded.filter((r) => r.kind === 'earlier-work').map((r) => r.steps),
+    [2, 2],
+  )
+})
+
 test('the same error or notice back to back reads once with its count, as on the desktop', () => {
   const items = transcript([
     { kind: 'user', text: 'go', at: 1_000 },

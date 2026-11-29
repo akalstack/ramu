@@ -653,6 +653,14 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
   // light up in it, as a find's match does.
   const [found, setFound] = useState<{ id: string; at: number; mark?: readonly string[] } | null>(null)
   const [finding, setFinding] = useState(false)
+  // Find searches the rows on this phone, so the earlier work a long thread leaves on its host is read first.
+  useEffect(() => {
+    if (!finding || !chat?.sessionId) return
+    void latestStore.current
+      .loadEarlierWork(chat.computerId, chat.sessionId)
+      .catch(() => showError(tr('Earlier steps could not be loaded, so Find may miss some.')))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when Find opens on a thread; it reads the latest store
+  }, [finding, chat?.computerId, chat?.sessionId])
   /** Lands a row at the top of the list, under the header and, while finding, the find bar over it. */
   const toTop = (index: number, underFind: boolean) => {
     // A row not laid out yet can refuse to be scrolled to; the highlight still marks it once it is.

@@ -7,11 +7,15 @@ import { type Turn } from '../types'
 
 /** The agent producing something: after a turn's result this is a new turn, such as a goal continuing on its own. */
 const agentOutput = (block: Block) =>
-  block.kind === 'tools' || ['thinking', 'text', 'content', 'agent'].includes(block.event.kind)
+  block.kind === 'tools' || ['thinking', 'text', 'content', 'agent', 'earlier-work'].includes(block.event.kind)
 
 /** A message steered into a running turn: it continues that turn rather than starting a new one. */
 export const steerBlock = (block: Block) =>
   block.kind === 'event' && block.event.kind === 'user' && !!block.event.steered
+
+/** The agent's calls, here or left on the host until opened. */
+const madeCalls = (block: Block) =>
+  block.kind === 'tools' || (block.event.kind === 'earlier-work' && block.event.steps > 0)
 
 /** An update sent with the message before it, so it belongs wherever that message does. */
 const joinedBlock = (block: Block) => block.kind === 'event' && block.event.kind === 'user' && !!block.event.joined
@@ -24,7 +28,12 @@ const joinedBlock = (block: Block) => block.kind === 'event' && block.event.kind
 function takeLateSteer(turn: Turn): Block[] {
   const at = turn.items.findLastIndex((block) => steerBlock(block) && !joinedBlock(block))
   if (at < 0) return []
-  if (turn.items.slice(at + 1).some((block) => block.kind === 'tools' || block.event.kind === 'agent')) return []
+  if (
+    turn.items
+      .slice(at + 1)
+      .some((block) => madeCalls(block) || (block.kind === 'event' && block.event.kind === 'agent'))
+  )
+    return []
   let end = at + 1
   while (end < turn.items.length && joinedBlock(turn.items[end]!)) end++
   return turn.items.splice(at, end - at)

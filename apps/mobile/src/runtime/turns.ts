@@ -34,12 +34,16 @@ const settled = (item: TranscriptItem) =>
   item.kind === 'text' ||
   (item.kind === 'tool' && item.status === 'completed') ||
   item.kind === 'thinking' ||
+  item.kind === 'earlier-work' ||
   commandFinished(item) ||
   (item.kind === 'plan' && item.entries.every((entry) => entry.status === 'completed')) ||
   (item.kind === 'permission' && item.decision === 'allow') ||
   (item.kind === 'elicitation' && item.outcome !== undefined) ||
   (item.kind === 'secret' && !!item.outcome?.startsWith('saved')) ||
   (item.kind === 'question' && item.answers !== undefined)
+
+/** The agent's calls, here or left on the host until opened. */
+const madeCalls = (item: TranscriptItem) => item.kind === 'tool' || (item.kind === 'earlier-work' && item.steps > 0)
 
 /** An update sent with the message before it: another thread's or Ramu's row, or a helper's report. */
 const joinedTo = (item: TranscriptItem) => (item.kind === 'user' || item.kind === 'report') && !!item.joined
@@ -65,7 +69,8 @@ export function foldTurns(
   // Work after a turn's end opens a turn too: a goal continuing on its own must not fold into the turn that finished.
   let ended = false
   for (const item of items) {
-    const output = item.kind === 'text' || item.kind === 'thinking' || item.kind === 'tool'
+    const output =
+      item.kind === 'text' || item.kind === 'thinking' || item.kind === 'tool' || item.kind === 'earlier-work'
     // A message steered into a running turn continues it: one start, one timer, one "Worked for".
     const opens = item.kind === 'user' && !(item.steered && turns.length)
     if (opens || !turns.length || (ended && output)) {
@@ -76,8 +81,7 @@ export function foldTurns(
       // Updates sent in the same request stay behind it.
       let end = at + 1
       while (end < before.length && joinedTo(before[end]!)) end++
-      const late =
-        at > 0 && !before.slice(at + 1).some((entry) => entry.kind === 'tool') ? before.splice(at, end - at) : []
+      const late = at > 0 && !before.slice(at + 1).some(madeCalls) ? before.splice(at, end - at) : []
       turns.push(late)
       ended = false
     }

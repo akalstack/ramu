@@ -116,6 +116,7 @@ const AGENT_WORK = new Set<AgentEvent['kind']>([
   'thinking',
   'content',
   'tool-use',
+  'earlier-work',
   'error',
   'result',
   'question',

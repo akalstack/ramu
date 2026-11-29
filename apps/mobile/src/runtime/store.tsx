@@ -51,6 +51,7 @@ import { translate } from '@ramu/shared/i18n'
 import { showError } from './toast'
 import { fetch as nativeFetch } from 'expo/fetch'
 import { shareFields, shareRows } from './shareRows'
+import { openWork, workSpans } from '@ramu/shared/chat/earlierWork'
 import { createSource, type Source } from './storeSource'
 import * as Device from 'expo-device'
 import * as Network from 'expo-network'
@@ -349,6 +350,8 @@ interface Store extends State {
   isOnline(id: string): boolean
   /** The thread's events as received, oldest first; a screen of one sub-agent reads its own conversation from them. */
   eventsOf(computerId: string, sessionId: string): AgentEvent[]
+  /** Reads the earlier work a long thread leaves on its host, for a search that must see all of it. */
+  loadEarlierWork(computerId: string, sessionId: string): Promise<void>
   setDraft(key: string, text: string): void
   /**
    * Shows a change to a thread at once (pinned, done, archived, renamed) while the host makes it. The next read from the
@@ -2378,6 +2381,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       [...(eventRows.current.get(scoped(computerId, sessionId))?.entries() ?? [])]
         .sort((a, b) => a[0] - b[0])
         .map((entry) => entry[1]),
+    loadEarlierWork: async (computerId, sessionId) => {
+      const key = scoped(computerId, sessionId)
+      for (const span of workSpans(transcriptRows(eventRows.current.get(key) ?? new Map()).map((row) => row.event))) {
+        const read = await invoke(computerId, 'agent.work', sessionId, span.from, span.to)
+        // Read again: the thread may have been replaced by a refresh meanwhile.
+        const rows = eventRows.current.get(key)
+        if (!rows) return
+        openWork(
+          rows,
+          span,
+          read,
+          (event) => event,
+          (row) => row.event,
+        )
+        rebuild(computerId, sessionId)
+      }
+    },
     send: async (id, text, mode, attachments, context, configure) => {
       const chat = ref.current.chats.find((c) => c.id === id)
       if (!chat) throw new Error('Thread not found')

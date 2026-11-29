@@ -276,8 +276,7 @@ export class SessionStore {
     this.get(id)
     const newer = read && rewinds === this.rewinds ? this.rowsAfter(id, read.head.rev, job.later) : null
     if (!read || !newer) return { read: readTranscript(this.db, job), revision: this.eventRevision }
-    const after = job.kind === 'changes' ? job.snapshotAfter : undefined
-    return { read: withNewer(read, newer, after), revision }
+    return { read: withNewer(read, newer), revision }
   }
 
   /** What changed after `rev`, or null when that is enough to read it all again. */

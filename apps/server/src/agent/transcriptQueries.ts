@@ -2,6 +2,7 @@
 // worker run the same code and cannot answer differently.
 import type { DatabaseSync } from 'node:sqlite'
 import { withoutToolPictures } from '@ramu/shared/chat/toolPictures'
+import { leaveOutWork, WHOLE_ROWS } from '@ramu/shared/chat/earlierWork'
 import type { AgentEvent } from '@ramu/shared/types'
 
 /** The most serialized transcript rows `changes` replays before it sends a snapshot instead. */
@@ -24,6 +25,8 @@ export type TranscriptJob = { sessionId: string; /** Leave out what `toolPicture
     }
   | { kind: 'tail'; maxRows?: number; maxBytes?: number }
   | { kind: 'events' }
+  /** Rows `from` to `to`, and the results of their calls wherever those are. */
+  | { kind: 'work'; from: number; to: number }
 )
 
 export interface TranscriptRead {
@@ -32,6 +35,8 @@ export interface TranscriptRead {
   events: TranscriptRow[]
   /** Only what changed since a cursor, rather than a run of rows in order. */
   delta?: boolean
+  /** Only some rows of the middle. */
+  partial?: boolean
   changes?: { reset: boolean; cursor: number; more?: true; after?: number }
   complete?: boolean
 }
@@ -59,6 +64,10 @@ export function readTranscript(db: DatabaseSync, job: TranscriptJob): Transcript
     ).map(parse)
   if (job.kind === 'events') return { head, events: all() }
   if (job.kind === 'tail') return { head, ...readTail(db, job, all) }
+  if (job.kind === 'work') return { head, partial: true, events: readWork(db, job).map(parse) }
+  /** A snapshot's rows with earlier work left out, for a client that reads it when opened. */
+  const brief = (rows: TranscriptRow[]) =>
+    job.later && head.seq > WHOLE_ROWS ? leaveOutWork(rows, head.seq - WHOLE_ROWS, helperCalls(db, id)) : rows
 
   const { cursor, knownLastSeq, limit = 2000, maxBytes = MAX_CHANGE_BYTES, paged = false, snapshotAfter } = job
   /**
@@ -101,7 +110,7 @@ export function readTranscript(db: DatabaseSync, job: TranscriptJob): Transcript
     )
     return {
       head,
-      events: page.events,
+      events: brief(page.events),
       changes: {
         reset: snapshotAfter === 0,
         cursor: head.rev,
@@ -109,7 +118,41 @@ export function readTranscript(db: DatabaseSync, job: TranscriptJob): Transcript
       },
     }
   }
-  return { head, events: all(), changes: { reset: true, cursor: head.rev } }
+  return { head, events: brief(all()), changes: { reset: true, cursor: head.rev } }
+}
+
+/** The calls that started helpers: a helper's place in the thread is its call's. */
+function helperCalls(db: DatabaseSync, id: string): Set<string> {
+  const rows = db
+    .prepare(
+      "SELECT DISTINCT json_extract(event, '$.toolUseId') AS call FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'agent'",
+    )
+    .all(id) as { call: string | null }[]
+  return new Set(rows.flatMap(({ call }) => (call ? [call] : [])))
+}
+
+function readWork(
+  db: DatabaseSync,
+  { sessionId: id, from, to }: Extract<TranscriptJob, { kind: 'work' }>,
+): { seq: number; event: string }[] {
+  const rows = db
+    .prepare('SELECT seq, event FROM agent_events WHERE session_id = ? AND seq BETWEEN ? AND ? ORDER BY seq')
+    .all(id, from, to) as { seq: number; event: string }[]
+  const open = new Set<string>()
+  for (const row of rows) {
+    const event = JSON.parse(row.event) as AgentEvent
+    if (event.kind === 'tool-use') open.add(event.toolUseId)
+    else if (event.kind === 'tool-result') open.delete(event.toolUseId)
+  }
+  // Calls made together are answered together, so a result can follow the next thing the agent said.
+  const resultOf = db.prepare(
+    "SELECT seq, event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'tool-result' AND seq > ? AND json_extract(event, '$.toolUseId') = ? ORDER BY seq LIMIT 1",
+  )
+  for (const call of open) {
+    const row = resultOf.get(id, to, call) as { seq: number; event: string } | undefined
+    if (row) rows.push(row)
+  }
+  return rows
 }
 
 function readTail(
@@ -164,7 +207,7 @@ export const tailOf = ({ complete, events }: TranscriptRead) => ({ complete: com
  * A read made elsewhere, with what has been written since. Those rows were already announced to clients, so without
  * this an older answer arriving after them would put back what they replaced, or drop what they added.
  */
-export function withNewer(read: TranscriptRead, newer: TranscriptRow[], after = 0): TranscriptRead {
+export function withNewer(read: TranscriptRead, newer: TranscriptRow[]): TranscriptRead {
   if (!newer.length) return read
   const latest = new Map(newer.map((row) => [row.seq, row]))
   const events = read.events.map((row) => {
@@ -172,8 +215,9 @@ export function withNewer(read: TranscriptRead, newer: TranscriptRow[], after = 
     latest.delete(row.seq)
     return found ?? row
   })
-  // A part with more to come leaves the rest to the next one. A run of rows takes only what follows it.
-  const last = Math.max(after, read.events.at(-1)?.seq ?? 0)
-  if (!read.changes?.more) for (const row of latest.values()) if (read.delta || row.seq > last) events.push(row)
+  // A part with more to come leaves the rest to the next one, and a run of earlier work adds nothing after it. Any
+  // other run of rows reached the newest there was, so only what follows that is added.
+  if (!read.changes?.more && !read.partial)
+    for (const row of latest.values()) if (read.delta || row.seq > read.head.seq) events.push(row)
   return { ...read, events, head: { ...read.head, seq: Math.max(read.head.seq, ...newer.map((row) => row.seq)) } }
 }

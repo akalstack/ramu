@@ -557,6 +557,11 @@ type AgentEventBody =
   | { kind: 'context'; used: number; max: number }
   /** Reasoning the provider chose to show: Claude thinking blocks, Codex reasoning summaries. */
   | { kind: 'thinking'; text: string; messageId?: string }
+  /**
+   * Never recorded: stands for the work in rows `from` to `to` of a long thread, which is read when opened (see
+   * `earlierWork`). `steps` counts its calls; with none it is thoughts alone.
+   */
+  | { kind: 'earlier-work'; from: number; to: number; steps: number; endedAt?: number }
   | ({ kind: 'elicitation' } & AgentElicitation)
   | {
       kind: 'question'

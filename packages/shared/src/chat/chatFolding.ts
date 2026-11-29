@@ -60,6 +60,7 @@ export function foldChatTurn(items: ChatBlock[], outcomes: Map<string, string>, 
       event.kind === 'text' ||
       event.kind === 'content' ||
       event.kind === 'thinking' ||
+      event.kind === 'earlier-work' ||
       commandFinished(event) ||
       (event.kind === 'plan' && event.entries.every((entry) => entry.status === 'completed')) ||
       (event.kind === 'agent' &&

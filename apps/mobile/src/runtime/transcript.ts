@@ -302,6 +302,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
     else if (e.kind === 'text') {
       if (e.text.trim()) items.push({ kind: 'text', id, text: e.text })
     } else if (e.kind === 'thinking' && e.text.trim()) items.push({ kind: 'thinking', id, text: e.text })
+    else if (e.kind === 'earlier-work') items.push({ kind: 'earlier-work', id, from: e.from, to: e.to, steps: e.steps })
     else if (e.kind === 'error') items.push({ kind: 'error', id, message: e.message })
     else if (e.kind === 'content') {
       const text = e.content
