@@ -273,7 +273,7 @@ export const ChatRow = memo(function ChatRow({
                 {chat.title}
               </T>
               {/* The mark alone: the thread opens on its notice, with Stop and the screen, when it matters. */}
-              {screens.map(({ runtime }) => {
+              {(online ? screens : []).map(({ runtime }) => {
                 const ScreenIcon = isTestDevice(runtime.id) ? Smartphone : Monitor
                 return (
                   <ScreenIcon

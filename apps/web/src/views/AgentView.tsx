@@ -973,7 +973,7 @@ export const AgentView = memo(function AgentView({
     onReviewAccess: () => setMcpOpen(true),
     // While a usage limit holds the thread, the tray above the composer owns trying again; a second button here would race it.
     onRetry:
-      viewOnly || providerWait
+      viewOnly || providerWait || hostOffline
         ? undefined
         : () => {
             stick.current = true
@@ -1454,15 +1454,24 @@ export const AgentView = memo(function AgentView({
                       attachments={attachments}
                       onAttachmentsChange={setAttachments}
                       stop={{
-                        active: live && busyAgent,
+                        // Unreachable, the host can neither stop nor resume: a message to it can still be written.
+                        active: live && busyAgent && !hostOffline,
                         onStop: () => {
                           setInterrupted(true)
-                          void act(() => invoke('agent.interrupt', view.sessionId))
+                          void act(async () => {
+                            try {
+                              await invoke('agent.interrupt', view.sessionId)
+                            } catch (error) {
+                              // It was not stopped, so the turn does not say so.
+                              setInterrupted(false)
+                              throw error
+                            }
+                          })
                         },
                       }}
                       resume={{
                         ...limitResume(limitView),
-                        active: !busyAgent && !!session && (stopped || limitResume(limitView).active),
+                        active: !busyAgent && !!session && !hostOffline && (stopped || limitResume(limitView).active),
                         onResume: () => {
                           if (limitResume(limitView).active) {
                             stick.current = true

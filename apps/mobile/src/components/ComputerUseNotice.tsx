@@ -47,7 +47,8 @@ function ScreenNotice({
   const { c } = useTheme()
   const [busy, setBusy] = useState(false)
   const online = store.isOnline(chat.computerId)
-  const active = session.controller.kind === 'agent' && !session.paused
+  // Unreachable, the host cannot say its agent still works there, so only the screen is named.
+  const active = online && session.controller.kind === 'agent' && !session.paused
   const words = screenWords(session.runtime.id)
   const device = isTestDevice(session.runtime.id)
   // A test device is named by its model alone; its icon says the rest, and the name keeps its room.

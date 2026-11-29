@@ -6164,6 +6164,30 @@ test('computer-use stop revokes only the displayed thread and refreshes the shar
   hooks.dispose()
 })
 
+test('an unreachable host’s computer is named, never shown as in use, and cannot be stopped from here', async () => {
+  for (const online of [true, false]) {
+    const hooks = hookHarness()
+    const { ComputerUseNotice } = load('components/ComputerUseNotice.tsx', 'ios', {
+      react: hooks.react,
+      '@ramu/shared/computerStatus': await import('../../../packages/shared/src/computerStatus.ts'),
+      '../runtime/store': { useStore: () => ({ language: 'en', isOnline: () => online }) },
+      '../runtime/computerUse': {
+        useComputerUse: () => ({
+          screens: [
+            { target: { name: 'Chrome' }, runtime: { id: 'local' }, controller: { kind: 'agent' }, paused: false },
+          ],
+          refresh: async () => {},
+        }),
+      },
+    })
+    const [notice] = ComputerUseNotice({ chat: { computerId: 'a', taskId: 'one' } })
+    const pill = nodes(hooks.render(() => notice.type(notice.props))).find((node) => node.props?.trailing)
+    assert.equal(pill.props.label, online ? 'Using computer · Chrome' : 'Computer · Chrome')
+    assert.equal(pill.props.trailing.props.disabled, !online)
+    hooks.dispose()
+  }
+})
+
 test('a thread with a computer and a test device shows one pill each, and each opens and stops its own', async () => {
   const hooks = hookHarness()
   const calls = []
