@@ -69,7 +69,8 @@ import { registerAbilityTools } from './agent/abilityTools'
 import { providerLogin } from './providers/abilityChecks'
 import { AttachmentStore } from './attachments'
 import { serveAttachmentStream } from './attachmentStream'
-import { registerInteractiveTools } from './interactive/tools'
+import { ARTIFACT_TOOL_GUIDE, registerInteractiveTools } from './interactive/tools'
+import { BROWSER_SUMMARY, COMPUTER_SUMMARY, registerToolGuides, TEST_DEVICE_SUMMARY } from './agent/toolGuides'
 import { PageStore } from './interactive/pages'
 import { ArtifactExports } from './interactive/exports'
 import { PageAi, webSearch, type PageExternal, type PageExternalTool } from './interactive/pageAi'
@@ -2357,6 +2358,17 @@ const mcpHttp = createServer(async (req, res) => {
       source,
     )
   const server = review ? withoutTools(registry.server) : registry.server
+  if (!review) {
+    const browser = connection!.browser ?? DEFAULT_AGENT_BROWSER_PREFERENCES
+    registerToolGuides(server, {
+      artifacts: ARTIFACT_TOOL_GUIDE,
+      ...((browser.providerOverrides[source.provider] ?? browser.agentBrowser) === 'integrated'
+        ? { browser: INTEGRATED_BROWSER_GUIDE }
+        : {}),
+      computer: COMPUTER_GUIDE,
+      ...(workspace.getAppState<boolean>('test-devices:enabled', false) ? { 'test-device': TEST_DEVICE_GUIDE } : {}),
+    })
+  }
   if (!review)
     registerInteractiveTools(server, interactive, source.id, {
       pages,
@@ -2839,9 +2851,9 @@ agents.toolConnection = (session) => {
       const integrated =
         (browserPreferences?.providerOverrides[session.provider] ?? browserPreferences?.agentBrowser) === 'integrated'
       const parts = [
-        ...(integrated ? [INTEGRATED_BROWSER_GUIDE] : []),
-        COMPUTER_GUIDE,
-        ...(workspace.getAppState<boolean>('test-devices:enabled', false) ? [TEST_DEVICE_GUIDE] : []),
+        ...(integrated ? [BROWSER_SUMMARY] : []),
+        COMPUTER_SUMMARY,
+        ...(workspace.getAppState<boolean>('test-devices:enabled', false) ? [TEST_DEVICE_SUMMARY] : []),
       ]
       return parts.length ? { browserInstructions: parts.join('\n\n') } : {}
     })(),

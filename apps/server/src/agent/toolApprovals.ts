@@ -25,6 +25,8 @@ const SELF_GATED = new Set([
   // Only says which of the thread's own running commands the agent is waiting on; it starts and stops nothing.
   'background_wait',
   'tool_search',
+  // Returns Ramu's own fixed text.
+  'tool_guide',
   'memory_read',
   'session_recall',
   'session_search',

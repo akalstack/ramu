@@ -6171,6 +6171,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Publishing an artifact': 'Menerbitkan artefak',
   'Read an artifact': 'Membaca artefak',
   'Reading an artifact': 'Membaca artefak',
+  'Read a tool guide': 'Membaca panduan alat',
+  'Reading a tool guide': 'Membaca panduan alat',
   'Listed artifact versions': 'Melihat versi artefak',
   'Listing artifact versions': 'Melihat versi artefak',
   'Listed artifacts': 'Melihat artefak',

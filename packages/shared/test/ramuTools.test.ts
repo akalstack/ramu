@@ -252,3 +252,14 @@ it('reads a catalog call as the tool it ran, pull request tools included', () =>
   })
   expect(describeRamuTool(unknown!)).toMatchObject({ done: 'Used', subject: 'brand new tool' })
 })
+
+it('names a guide an agent read, through either route', () => {
+  const direct = ramuTool({ name: 'mcp__ramu__tool_guide', summary: '', input: '{"topic":"test-device"}' })!
+  expect(describeRamuTool(direct)).toMatchObject({ done: 'Read a tool guide', subject: 'test device' })
+  const invoked = ramuTool({
+    name: 'mcp__ramu__tool_invoke',
+    summary: '',
+    input: '{"name":"tool_guide","arguments":{"topic":"browser"}}',
+  })!
+  expect(describeRamuTool(invoked)).toMatchObject({ running: 'Reading a tool guide', subject: 'browser' })
+})

@@ -1065,6 +1065,67 @@ describe('AgentService', () => {
     },
   )
 
+  it.each([
+    ['opencode', true],
+    ['cursor', true],
+    ['codex', false],
+  ] as const)('after a compaction, gives %s its first-message instructions again: %s', async (provider, restored) => {
+    const prompts: string[] = []
+    let send: (event: import('@ramu/shared/types').AgentEvent) => void = () => {}
+    const factory: import('../src/agent/agentRunner').AgentRunnerFactory = (_scope, _settings, emit) => {
+      send = emit
+      const complete = (prompt: string) => {
+        prompts.push(prompt)
+        emit({ kind: 'init', providerSessionId: 'native-1', model: 'm', tools: [], mcpServers: [] } as never)
+        emit({ kind: 'result', text: 'done', isError: false, costUsd: null })
+      }
+      return {
+        setTools: () => {},
+        start: async (prompt) => complete(prompt),
+        send: async (prompt) => complete(prompt),
+        steer: async () => {},
+        interrupt: async () => {},
+        stop: async () => {},
+        replyPermission: () => {},
+        replyQuestion: () => {},
+      }
+    }
+    const svc = new AgentService(db, () => {}, fakeQuery([]), factory)
+    vi.spyOn(svc, 'catalog').mockResolvedValue([])
+    svc.toolConnection = () => ({ url: 'http://127.0.0.1:9/mcp', token: 'test' })
+    let rules = 'RULES: always say hello'
+    svc.rulesInstructions = () => rules
+    const chat = svc.start('t', scopeOf(cwd), 'first', { ...full, provider })
+    await until(() => svc.get(chat.id).state === 'idle')
+    const next = async (text: string) => {
+      const count = prompts.length
+      await svc.send(chat.id, text)
+      await until(() => prompts.length > count && svc.get(chat.id).state === 'idle')
+      return prompts.at(-1)!
+    }
+    expect(await next('before')).not.toContain('<ramu-session-guidance>')
+    // A failed compaction, and one inside a helper, take nothing from this conversation.
+    send({ kind: 'compaction', state: 'failed', compactionId: 'c0' })
+    send({ kind: 'compaction', state: 'completed', compactionId: 'h1', agentId: 'helper' })
+    expect(await next('kept')).not.toContain('<ramu-session-guidance>')
+    send({ kind: 'compaction', state: 'completed', compactionId: 'c1' })
+    rules = 'RULES: always say goodbye'
+    expect(await next('/status')).not.toContain('<ramu-session-guidance>')
+    const after = await next('after')
+    expect(after.includes('<ramu-session-guidance>')).toBe(restored)
+    if (restored) {
+      expect(after).toContain('always say goodbye')
+      expect(after).not.toContain('always say hello')
+      expect(after.trimEnd().endsWith('after')).toBe(true)
+    }
+    // The same compaction reported again, with its token count, is not a second one.
+    send({ kind: 'compaction', state: 'completed', compactionId: 'c1', afterTokens: 100 })
+    expect(await next('again')).not.toContain('<ramu-session-guidance>')
+    send({ kind: 'compaction', state: 'completed', compactionId: 'c2' })
+    expect((await next('second')).includes('<ramu-session-guidance>')).toBe(restored)
+    svc.stopAll()
+  })
+
   it('hands a first-message runtime changed rules with the next message of the same session, and not again', async () => {
     const prompts: string[] = []
     const factory: import('../src/agent/agentRunner').AgentRunnerFactory = (_scope, _settings, emit) => {

@@ -40,7 +40,10 @@ export interface SessionStarterHost
       | 'workspaceReservations'
     >,
     Pick<GoalManager, 'controlGoal' | 'getGoal' | 'goalPreferences'>,
-    Pick<SessionProcess, 'fail' | 'goalPolicySent' | 'launch' | 'refreshProviderTools' | 'rulesUpdate'>,
+    Pick<
+      SessionProcess,
+      'fail' | 'goalPolicySent' | 'launch' | 'refreshProviderTools' | 'restoredGuidance' | 'rulesUpdate'
+    >,
     Pick<ProviderWaits, 'providerWait' | 'scheduleProvider'>,
     Pick<SessionRecorder, 'record' | 'setState'>,
     Pick<SessionRegistry, 'draining' | 'finalizing' | 'live' | 'revisions' | 'runners' | 'transitioning'>,
@@ -239,7 +242,10 @@ export class SessionStarter {
       // An oversize set blocks a launch; a running session just keeps what it has.
     }
     const running = !!this.host.runners.get(id) || !!this.host.live.get(id)
-    const actualText = `${running ? (this.host.rulesUpdate(id, s.provider, rulesText, true) ?? '') : ''}${withGoal}`
+    const rulesUpdate = running ? (this.host.rulesUpdate(id, s.provider, rulesText, true) ?? '') : ''
+    // Restored instructions already hold the current rules, so a changed set is not repeated beside them.
+    const restored = running ? this.host.restoredGuidance(id, text, rulesText) : null
+    const actualText = `${restored ?? rulesUpdate}${withGoal}`
     this.host.attempted.set(id, new Set([stepKey(s.settings)]))
     this.host.attemptedAccounts.delete(id)
     this.host.lowConfidenceRetried.delete(id)

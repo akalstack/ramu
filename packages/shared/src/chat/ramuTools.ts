@@ -27,6 +27,7 @@ const KNOWN = new Set([
   'update_goal',
   'tool_search',
   'tool_invoke',
+  'tool_guide',
   'memory_search',
   'memory_read',
   'memory_save',
@@ -538,6 +539,8 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
       return reply('Looked at your terminals', 'Looking at your terminals', 'terminal')
     case 'terminal_read':
       return reply('Read your terminal', 'Reading your terminal', 'terminal')
+    case 'tool_guide':
+      return reply('Read a tool guide', 'Reading a tool guide', 'book', text(args.topic)?.replace('-', ' '))
     case 'artifact_preview':
       return reply('Previewed an artifact', 'Previewing an artifact', 'sparkles', quote(text(args.title)))
     case 'artifact_publish':

@@ -29,7 +29,7 @@ import { helperRoleReadOnly } from '@ramu/shared/chat/helperRoles'
 import { alwaysAskHooks, claudeHooks, commandTurnHooks, createCanUseTool, readOnlyBashHooks } from './permissions'
 import { ramuFileHooks } from './ramuFiles'
 import { claudeLaunchOptions } from './claudeOptions'
-import { sessionGuidance } from './guidance'
+import { guidanceBlock, sessionGuidance, type GuidanceSections } from './guidance'
 import { nativeToolSearch, tracksBackgroundCommands, usesRamuQuestionTools, usesRamuToolSearch } from './nativeFeatures'
 import { buildHandoff, handoffBudgetBytes, DEFAULT_CONTEXT_TOKENS, type BuiltHandoff } from './handoff'
 import { ProviderSessions, pendingHandoff, planHandoff } from './providerSessions'
@@ -163,9 +163,33 @@ export class SessionProcess {
   /** Sessions whose launch instructions carry the goal policy; the others get it with their first goal turn. */
   readonly goalPolicySent = new Set<string>()
 
+  /** Rebuilds the instructions a running session without a system prompt got in its first message. */
+  private readonly firstMessageGuidance = new Map<string, (goal: string | null, rules: string | undefined) => string>()
+  /** Sessions whose conversation was compacted since they last got those instructions. */
+  private readonly guidanceLost = new Set<string>()
+  /** The last compaction seen; a late token reading reports the same one again. */
+  private readonly lastCompaction = new Map<string, string>()
+
   private readonly codexHookAtLaunch = new Map<string, boolean>()
   /** The settings that shape a running process's tools and instructions; a settings change applies at its next launch. */
   private readonly launchPins = new Map<string, LaunchSettings>()
+
+  /**
+   * The instructions a compaction summarized away, for the next message, with the goal and rules as they are now. Null
+   * when the session still has them. A slash command must stay first in its message, so it leaves them for the next one.
+   */
+  restoredGuidance(id: string, text: string, rules: string | undefined): string | null {
+    const build = this.firstMessageGuidance.get(id)
+    if (!build || !this.guidanceLost.has(id) || text.trimStart().startsWith('/')) return null
+    this.guidanceLost.delete(id)
+    const goal = this.host.getGoal(id)
+    const policy =
+      !this.host.get(id).parentId && (this.launchSettings(id).goalMode !== 'manual' || goal)
+        ? goalInstructions({ ...this.host.goalPreferences(), mode: this.launchSettings(id).goalMode }, goal)
+        : null
+    if (policy) this.goalPolicySent.add(id)
+    return guidanceBlock(build(policy, rules))
+  }
 
   launchSettings(id: string): LaunchSettings {
     return this.launchPins.get(id) ?? this.currentSettings(id)
@@ -441,8 +465,11 @@ export class SessionProcess {
         : null
     if (connection && goalPolicy) this.goalPolicySent.add(id)
     else this.goalPolicySent.delete(id)
+    this.firstMessageGuidance.delete(id)
+    this.guidanceLost.delete(id)
+    this.lastCompaction.delete(id)
     if (connection) {
-      connection.instructions = sessionGuidance({
+      const sections: GuidanceSections = {
         questions: !usesRamuQuestionTools(pins.asyncQuestions, s)
           ? 'native'
           : pins.asyncQuestions
@@ -452,6 +479,7 @@ export class SessionProcess {
         backgroundWait: tracksBackgroundCommands(s) && !connection.restricted,
         advisor: pins.advisor,
         secrets: !s.parentId,
+        pullRequests: !s.parentId && !connection.restricted,
         goal: goalPolicy,
         nativeSubagentNote:
           // Antigravity's sub-agent tool cannot be switched off; Cursor's and OpenCode's are, at launch.
@@ -463,7 +491,10 @@ export class SessionProcess {
         rules: rulesText,
         browser: connection.browserInstructions,
         noCredits: this.host.preferences()?.removeAgentCredits !== false,
-      })
+      }
+      connection.instructions = sessionGuidance(sections)
+      if (s.provider !== 'codex' && s.provider !== 'claude-code')
+        this.firstMessageGuidance.set(id, (goal, rules) => sessionGuidance({ ...sections, goal, rules }))
     }
     if (connection && this.host.nativeSubagentsOff(s)) connection.nativeSubagents = false
     if (connection && s.provider === 'claude-code' && this.host.claudeAdvisorModel(id) === '')
@@ -501,6 +532,10 @@ export class SessionProcess {
             if (event.kind === 'context') {
               this.host.setContext(id, event.used, event.max)
               return
+            }
+            if (event.kind === 'compaction' && event.state === 'completed' && !event.agentId) {
+              if (!event.compactionId || this.lastCompaction.get(id) !== event.compactionId) this.guidanceLost.add(id)
+              if (event.compactionId) this.lastCompaction.set(id, event.compactionId)
             }
             if (event.kind === 'init')
               this.db
@@ -551,9 +586,7 @@ export class SessionProcess {
               runner!.start(
                 s.provider === 'codex' || s.provider === 'claude-code' || !connection?.instructions
                   ? actualPrompt
-                  : // Without a system slot the guidance rides in the first message; it is labeled so a model does not
-                    // read Ramu's standing rules (goals, tools) as something the person asked for.
-                    `<ramu-session-guidance>\nRamu's standing instructions for this session, not the user's request:\n${connection.instructions}\n</ramu-session-guidance>\n\n${actualPrompt}`,
+                  : `${guidanceBlock(connection.instructions)}${actualPrompt}`,
                 resume,
                 attachments,
               ),

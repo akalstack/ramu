@@ -31,6 +31,8 @@ const CORE = new Set([
   'background_wait',
   // Only registered when the chat has Shared MCP tools; an agent that never finds it makes one call per turn.
   'run_script',
+  // The session's instructions are short because this has the rest; an agent that cannot find it would guess.
+  'tool_guide',
   'codex_pre_tool_use',
 ])
 /** The tools an agent must always see, loaded up front where the provider lets Ramu choose (codex_pre_tool_use is a hook). */
