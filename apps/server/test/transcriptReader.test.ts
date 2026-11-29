@@ -296,7 +296,8 @@ describe('earlier work', () => {
         const failed = next() < 0.1
         add({ kind: 'tool-result', toolUseId, summary: 'x', isError: failed, ...helper } as AgentEvent)
       } else if (pick < 0.8) add({ kind: 'thinking', text: `Thought ${index}`, ...helper } as AgentEvent)
-      else if (pick < 0.85) add({ kind: 'user', text: `Ask ${index}` } as AgentEvent)
+      else if (pick < 0.83) add({ kind: 'context', used: index, max: 9_000 } as AgentEvent)
+      else if (pick < 0.86) add({ kind: 'user', text: `Ask ${index}` } as AgentEvent)
       else add(text(`Said ${index}`))
     }
     db.exec('COMMIT')

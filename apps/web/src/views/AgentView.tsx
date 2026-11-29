@@ -188,6 +188,7 @@ export const AgentView = memo(function AgentView({
   const { preferences, save } = useAppSettings()
   const { reviews } = useReviews()
   const {
+    loadEarlierWork,
     session,
     setSession,
     events: sourceEvents,
@@ -265,6 +266,14 @@ export const AgentView = memo(function AgentView({
   const { reach, everything: reaching, pinned } = useTranscriptReach()
   useChatPresentation({ sessionId: view.sessionId, session, events, draft, attachments, stick, anchor })
   const { finding, findRequest, findQuery, openFind, closeFind } = useChatFind(root)
+  // Find searches what is drawn, so the earlier work a long thread leaves on its host is read first, whenever it arrives.
+  const searchesAll = finding && sourceEvents.some((event) => event.kind === 'earlier-work')
+  useEffect(() => {
+    if (searchesAll)
+      void loadEarlierWork().catch(() =>
+        setError(translate('Earlier steps could not be loaded, so Find may miss some.')),
+      )
+  }, [searchesAll, loadEarlierWork, setError])
 
   const outcomes = useMemo(() => outcomesOf(events), [events])
   const questionStates = useMemo(() => questionStatesOf(events), [events])

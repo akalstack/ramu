@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { AgentEvent, AgentSessionInfo, AgentSessionState, QueuedMessage } from '@ramu/shared/types'
+import { openWork, workSpans } from '@ramu/shared/chat/earlierWork'
 import { withoutToolPictures } from '@ramu/shared/chat/toolPictures'
 import { changeArgs, pagingOf, readTranscriptChanges, readTranscriptTail } from '@ramu/shared/transcriptChanges'
 import { cachedDataOn, ipcQueryKeyOn, queryClient } from '../../../dataQueries'
@@ -89,6 +90,7 @@ export function useAgentStream(sessionId: string, visible = true) {
   const [error, setError] = useState<string | null>(null)
 
   const catchUp = useRef<() => void>(() => {})
+  const readEarlier = useRef<() => Promise<void>>(() => Promise.resolve())
   // Another host streams a thread in full only while it is on screen. What a hidden chat missed is read when it returns,
   // after the host has been told, so nothing falls between that read and the stream.
   useEffect(() => {
@@ -194,6 +196,20 @@ export function useAgentStream(sessionId: string, visible = true) {
     setQueuePaused(!!queue?.paused)
     setLiveText(null)
     catchUp.current = () => void hydrate().catch(() => {})
+    readEarlier.current = async () => {
+      for (const span of workSpans(eventsOf(stored))) {
+        const read = await invoke('agent.work', sessionId, span.from, span.to)
+        if (cancelled) return
+        openWork(
+          stored,
+          span,
+          read,
+          (item) => item.event,
+          (row) => ({ event: row.event, revision: 0 }),
+        )
+        refreshEvents()
+      }
+    }
     if (!cached) void showTail()
     void hydrate().catch((e) => {
       if (cancelled) return
@@ -261,7 +277,11 @@ export function useAgentStream(sessionId: string, visible = true) {
     kept.keep(host, sessionId, { session })
   }, [session, sessionId, host])
 
+  /** Reads the earlier work a long thread leaves on its host, for a search that must see all of it. */
+  const loadEarlierWork = useCallback(() => readEarlier.current(), [])
+
   return {
+    loadEarlierWork,
     session,
     setSession,
     events,

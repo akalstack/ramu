@@ -61,6 +61,35 @@ describe('leaving earlier work out', () => {
     }
   })
 
+  it('is not split by bookkeeping that has no row, which stays', () => {
+    const size = { kind: 'context', used: 1, max: 9 } as AgentEvent
+    const rows = rowsOf(
+      call('a'),
+      done('a'),
+      size,
+      call('b'),
+      done('b'),
+      size,
+      size,
+      call('c'),
+      done('c'),
+      size,
+      say('Done'),
+    )
+    const left = leaveOutWork(rows, 20, none)
+    expect(shape(left)).toEqual(['0.5: 3 in 1-9', '3: context', '6: context', '7: context', '10: context', '11: text'])
+    // Put back, everything is where it was.
+    const held = new Map(left.map((row) => [row.seq, row.event]))
+    openWork(
+      held,
+      { from: 1, to: 9 },
+      rows.slice(0, 9),
+      (event) => event,
+      (row) => row.event,
+    )
+    expect([...held].sort(([a], [b]) => a - b)).toEqual(rows.map(({ seq, event }) => [seq, event]))
+  })
+
   it('shows no row for output alone, whose call stands elsewhere', () => {
     const rows = rowsOf(call('a'), call('b'), say('Both running'), done('a'), done('b'), say('Done'))
     expect(shape(leaveOutWork(rows, 6, none))).toEqual(['0.5: 2 in 1-2', '3: text', '6: text'])

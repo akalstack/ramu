@@ -14,6 +14,19 @@ export interface Row {
 
 export type EarlierWork = Extract<AgentEvent, { kind: 'earlier-work' }>
 
+/**
+ * Bookkeeping neither app draws, such as the context size after each call. It stays, and never splits a run: the steps
+ * on both sides of it read as one.
+ */
+const UNSEEN: ReadonlySet<AgentEvent['kind']> = new Set([
+  'context',
+  'usage',
+  'title',
+  'queue',
+  'request-resolved',
+  'question-state',
+])
+
 /** Artifact rows are read from their calls' own input and results, by name even when the catalog made the call. */
 const READ_BY_NAME = /artifact_|tool_invoke/
 
@@ -50,8 +63,11 @@ export function leaveOutWork<T extends Row>(rows: T[], edge: number, keep: Reado
       continue
     }
     let end = start
-    while (end + 1 < rows.length && leaves(rows[end + 1]!)) end++
-    const run = rows.slice(start, end + 1)
+    for (let next = start + 1; next < rows.length; next++)
+      if (leaves(rows[next]!)) end = next
+      else if (!UNSEEN.has(rows[next]!.event.kind)) break
+    const between = rows.slice(start, end + 1)
+    const run = between.filter(leaves)
     const steps = run.filter(
       ({ event }) => event.kind === 'tool-use' && !isAbilityToolCall(event) && !ramuToolHasOwnUi(event),
     ).length
@@ -72,6 +88,7 @@ export function leaveOutWork<T extends Row>(rows: T[], edge: number, keep: Reado
         },
       })
     }
+    shown.push(...between.filter((row) => !leaves(row)))
     start = end
   }
   return shown
