@@ -169,6 +169,9 @@ export function PageKeyboardLegendList<T>({
         {...props}
         {...readable}
         ref={ref}
+        // With no rows the list sends its hints and notices to the very bottom without its end inset, behind the message
+        // box. They start at the top instead; its own padding keeps rows clear of the box.
+        alignItemsAtEnd={!!props.alignItemsAtEnd && !!props.data?.length}
         recycleItems={recycleItems}
         style={[{ backgroundColor: c.window }, props.style]}
       />

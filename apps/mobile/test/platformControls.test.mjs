@@ -9534,6 +9534,16 @@ test('iOS header keeps both toolbar owners stable while actions load, clear and 
   }
 })
 
+test('an empty conversation starts at the top, so its hint is never behind the message box', () => {
+  const { PageKeyboardLegendList } = load('components/Screen.tsx', 'ios', {
+    '@legendapp/list/keyboard': { KeyboardAwareLegendList: 'KeyboardAwareLegendList' },
+  })
+  const aligned = (props) => find(PageKeyboardLegendList(props), 'KeyboardAwareLegendList').props.alignItemsAtEnd
+  assert.equal(aligned({ data: [], alignItemsAtEnd: true }), false)
+  assert.equal(aligned({ data: [{ id: 'question' }], alignItemsAtEnd: true }), true)
+  assert.equal(aligned({ data: [{ id: 'question' }] }), false)
+})
+
 test('side questions use the thread dock and keep their end above it and the keyboard, as the transcript does', async () => {
   const hooks = hookHarness()
   const endInsets = []
