@@ -57,6 +57,7 @@ const render = ({
   isLast = true,
   helpersWorking = false,
   stopped = false,
+  offline = false,
   clock = {} as Partial<Turn>,
 } = {}) => {
   const turn: Turn = { key: 0, user, items: [progress, tools, answer], ended, ...clock }
@@ -74,6 +75,7 @@ const render = ({
     liveText: null,
     live: true,
     working,
+    offline,
     needsInput,
     busyAgent: working || needsInput,
     statusGroup: tools,
@@ -135,6 +137,15 @@ it('says "Worked for" only once the thread has stopped working', () => {
   expect(summary(render({ ended: true, working: true, isLast: false, clock }))).toBe('Worked for {0}')
 })
 
+it('keeps a running turn open without counting while its host is unreachable', () => {
+  const html = render({ working: true, offline: true, clock: { startedAt: 1_000 } })
+  expect(html).toContain('Last known · Working')
+  expect(html).not.toContain('Working for')
+  // Its steps stay in view: the turn did not end, the host is only out of reach.
+  expect(html).toContain('I will check the files.')
+  expect(summary(html)).toBeUndefined()
+})
+
 it('keeps a stopped turn stopped while sub-agents wind down, and one that failed never reads as working', () => {
   expect(summary(render({ ended: true, working: false, helpersWorking: true, stopped: true, clock }))).toBe(
     'Stopped after {0}',
@@ -172,6 +183,7 @@ it('keeps a changes card where its work ended, before a message steered in after
         liveText: null,
         live: true,
         working: false,
+        offline: false,
         needsInput: false,
         busyAgent: false,
         statusGroup: undefined,

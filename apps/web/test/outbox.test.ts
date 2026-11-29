@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { createOutbox, OUTBOX_LIMIT, type OutboxItem } from '../src/composer/outbox'
+import { createOutbox, OUTBOX_LIMIT, waitingMessages, type OutboxItem } from '../src/composer/outbox'
 
 function memory() {
   const data = new Map<string, string>()
@@ -176,4 +176,16 @@ it('keeps equal session IDs on separate hosts and reconnects only the host whose
   } finally {
     vi.unstubAllGlobals()
   }
+})
+
+it("counts a thread's waiting messages, across a restart, and says when one failed", async () => {
+  const { box, store, goOnline } = setup({ fail: (item) => item.text === 'bad' })
+  box.add('a', 'bad', [], [], 'task')
+  box.add('a', 'after', [], [], 'task')
+  box.add('b', 'elsewhere', [], [], 'other')
+  expect(waitingMessages(box.snapshot(), 'task')).toEqual({ count: 2, attention: false })
+  expect(waitingMessages(setup({ store }).box.snapshot(), 'task')).toEqual({ count: 2, attention: false })
+  await goOnline()
+  expect(waitingMessages(box.snapshot(), 'task')).toEqual({ count: 2, attention: true })
+  expect(waitingMessages(box.snapshot(), 'other')).toBeNull()
 })

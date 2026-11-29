@@ -11,6 +11,7 @@ import {
   Archive,
   ArchiveRestore,
   Check,
+  Clock,
   GitBranch,
   GitFork,
   Pencil,
@@ -32,6 +33,7 @@ import { DeleteThreadDialog } from '../../chat/DeleteThreadDialog'
 import { errorText } from '../../workspace/TaskPane'
 import { notifyError } from '../../chat/Notifications'
 import { useRowStore } from '../../workspace/workspace'
+import { useWaitingMessages } from '../../composer/outbox'
 import { FadeText } from '../../FadeText'
 import { useModelSets } from '../../models/ModelSets'
 import { WorkspaceNameDialog } from '../../workspace/WorkspaceNameDialog'
@@ -133,8 +135,23 @@ export function TaskRow({
   const agents = <AgentStack task={task} />
   // Small marks (origin, review, pin, pull request or worktree) sit just before the agents in one icon group at the row's
   // right edge: after the time on a one-line row, under it on the context line of a two-line row.
+  const waiting = useWaitingMessages(task.id, host.id)
+  const waitingLabel =
+    waiting &&
+    t(waiting.count === 1 ? '1 message waiting to send' : '{0} messages waiting to send', { '0': waiting.count })
   const markers = (
     <>
+      {waiting && (
+        <span
+          className={`flex flex-none items-center gap-0.5 text-caption tabular-nums ${waiting.attention ? 'text-warn' : 'text-muted-foreground'}`}
+          title={waitingLabel ?? undefined}
+          role="img"
+          aria-label={waitingLabel ?? undefined}
+        >
+          <Clock size={12} aria-hidden="true" />
+          {waiting.count}
+        </span>
+      )}
       {task.startedFrom && (
         <GitFork
           size={12}

@@ -15,6 +15,7 @@ const state = vi.hoisted(() => ({
   host: { id: 'remote', status: 'connected' as string },
   store: null as Record<string, unknown> | null,
   menu: [] as { key?: string; disabled?: boolean }[],
+  waiting: null as { count: number; attention: boolean } | null,
 }))
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
@@ -37,6 +38,7 @@ vi.mock('../src/workspace/HostSelection', () => ({
   useHostSelection: () => ({ activeHost: 'local', select: state.select }),
 }))
 vi.mock('../src/workspace/workspace', () => ({ useRowStore: () => state.store }))
+vi.mock('../src/composer/outbox', () => ({ useWaitingMessages: () => state.waiting }))
 vi.mock('../src/models/ModelSets', () => ({ useModelSets: () => ({ initialSettings: DEFAULT_AGENT_SETTINGS }) }))
 vi.mock('../src/Menu', () => ({
   useContextMenu: (_name: string, items: typeof state.menu) => {
@@ -86,6 +88,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   state.host = { id: 'remote', status: 'connected' }
   state.store = remoteStore()
+  state.waiting = null
   state.hostInvoke.mockResolvedValue(task)
   state.hostRefresh.mockResolvedValue(undefined)
 })
@@ -203,4 +206,15 @@ it('keeps every icon in one group at the right edge: under the time on two-line 
   )
   expect(line).toMatch(/time<\/span><span class="task-trailing[^"]*">.*<span>agent-icon<\/span><\/span><\/span>$/)
   expect(line.indexOf('time</span>')).toBeLessThan(line.indexOf('task-trailing'))
+})
+
+it('counts the messages waiting for its host, and marks them when one needs attention', () => {
+  const mark = () => renderToStaticMarkup(TaskRow({ task }))
+  expect(mark()).not.toContain('waiting to send')
+  state.waiting = { count: 2, attention: false }
+  expect(mark()).toContain('{0} messages waiting to send')
+  expect(mark()).not.toContain('text-warn')
+  state.waiting = { count: 1, attention: true }
+  expect(mark()).toContain('1 message waiting to send')
+  expect(mark()).toContain('text-warn')
 })

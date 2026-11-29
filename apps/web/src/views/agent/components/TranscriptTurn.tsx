@@ -232,7 +232,10 @@ export function TranscriptTurn({
     isLast && turn.ended && !turn.interrupted && !ctx.stopped && !needsInput && (working || ctx.helpersWorking)
   // A turn still running counts at its top, where its "Worked for" line will be.
   const running = isLast && !finished && working && !needsInput
-  const live = useElapsed(startedAt ?? (turn.user ? blockAt(turn.user) : undefined), resumed || running)
+  const live = useElapsed(
+    startedAt ?? (turn.user ? blockAt(turn.user) : undefined),
+    !ctx.offline && (resumed || running),
+  )
   const endedAt =
     live !== null && startedAt !== undefined
       ? startedAt + live
@@ -257,6 +260,7 @@ export function TranscriptTurn({
       {dateSeparator !== undefined && <TurnDate at={dateSeparator} now={dateNow} />}
       {turn.user && renderBlock(turn.user, isLast && !answer.length && !kept.length && !folded.length)}
       {running && live !== null && <TurnRunning label={translate('Working for {0}', { '0': formatDuration(live) })} />}
+      {running && ctx.offline && <TurnRunning label={`${translate('Last known')} · ${translate('Working')}`} />}
       {/* A stopped turn keeps its duration here. */}
       {/* Not for a turn that has only just been sent: the thread reports itself busy a moment after the message. */}
       {finished && (!turn.ended || turn.interrupted) && !folded.length && (stopped || turn.items.length > 0) && (

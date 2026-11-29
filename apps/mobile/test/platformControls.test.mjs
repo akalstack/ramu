@@ -4874,7 +4874,7 @@ test('the activity sheet and Inbox answer a waiting question in place, without o
   assert.ok(nodes(tree).some((node) => node.type?.name === 'QuestionForm'))
 })
 
-test('mobile grouped tool rows open at once, without a height animation, and preserve every tool', () => {
+test('a tool group and a single tool open with the same animation, and a group keeps every tool', () => {
   const view = chatView()
   const tools = [
     {
@@ -4898,12 +4898,17 @@ test('mobile grouped tool rows open at once, without a height animation, and pre
   ]
   const item = { kind: 'tools', id: 'first', tools, entries: tools }
   let tree = view.block(item)
-  assert.equal(nodes(tree).filter((node) => node.type?.name === 'ToolRow').length, 0)
+  assert.equal(find(tree, 'Collapse').props.open, false)
   find(tree, 'Pressable').props.onPress()
   tree = view.block(item)
-  assert.equal(find(tree, 'Collapse'), undefined)
+  assert.equal(find(tree, 'Collapse').props.open, true)
   assert.equal(nodes(tree).filter((node) => node.type?.name === 'ToolRow').length, 2)
   assert.equal(find(tree, 'Pressable').props.accessibilityState.expanded, true)
+
+  const single = { ...tools[0], id: 'single', detail: 'contents' }
+  assert.equal(find(view.block(single), 'Collapse').props.open, false)
+  find(view.block(single), 'Pressable').props.onPress()
+  assert.equal(find(view.block(single), 'Collapse').props.open, true)
 })
 
 for (const os of ['ios', 'android']) {
@@ -6617,6 +6622,94 @@ for (const os of ['ios', 'android']) {
 }
 
 for (const os of ['ios', 'android']) {
+  test(`${os} a message that cannot go out holds back its own thread only, and nothing is sent twice`, async () => {
+    const hooks = hookHarness(),
+      refs = [],
+      sent = []
+    class HostError extends Error {}
+    const thread = (id) => ({ id: `a:${id}`, computerId: 'a', taskId: id, sessionId: id, items: [], queue: [] })
+    const held = (id, state, extra) => ({
+      id,
+      chatId: 'a:one',
+      computerId: 'a',
+      kind: 'message',
+      text: id,
+      mode: 'queue',
+      state,
+      ...extra,
+    })
+    const initial = {
+      computers: [{ id: 'a', name: 'Host', status: 'online', access: 'owner' }],
+      chats: [thread('one'), thread('two')],
+      projects: [],
+      drafts: {},
+      outbox: [
+        held('for a thread not listed', 'waiting', { chatId: 'a:gone' }),
+        held('in doubt', 'uncertain'),
+        held('behind it', 'waiting'),
+      ],
+    }
+    const { StoreProvider } = load(
+      'runtime/store.tsx',
+      os,
+      {
+        './hostConnection': hostConnection,
+        react: {
+          ...hooks.react,
+          createContext: () => ({ Provider: 'Store' }),
+          useEffect() {},
+          useRef(value) {
+            const ref = hooks.react.useRef(value)
+            refs.push(ref)
+            return ref
+          },
+        },
+        'react-native': { AppState: { currentState: 'active' } },
+        '../storage': {
+          readLocal: (defaults) => ({ ...defaults, ...initial }),
+          writeLocal() {},
+          readSendJournal: () => [],
+          readDrafts: () => null,
+          writeDrafts: () => {},
+          writeSendJournal() {},
+        },
+        './transport': { HostError, SuspendedError: class extends HostError {} },
+      },
+      {
+        // The hold on a sent message is a minute long; it must not keep the test running.
+        setTimeout: (run, ms) => {
+          const timer = setTimeout(run, ms)
+          if (ms > 1000) timer.unref()
+          return timer
+        },
+      },
+    )
+    const store = hooks.render(() => StoreProvider({ children: null })).props.value
+    const current = refs[0]
+    refs[1].current.set('a', {
+      controller: new AbortController(),
+      client: {
+        invoke: async (method, ...args) => {
+          if (method !== 'agent.submit') throw new HostError('No lists in this test')
+          sent.push(args.slice(0, 2).join(': '))
+        },
+      },
+    })
+    current.current.computers[0].status = 'online'
+    const later = () => new Promise((resolve) => setTimeout(resolve, 20))
+    await store.send('a:two', 'other thread', 'queue')
+    await later()
+    assert.deepEqual(sent, ['two: other thread'])
+    // Taking the stuck message away lets the rest of its thread go, once.
+    store.cancelOutbox('in doubt')
+    await later()
+    await store.send('a:two', 'another', 'queue')
+    await later()
+    assert.equal(sent.filter((call) => call === 'one: behind it').length, 1)
+    assert.equal(new Set(sent).size, sent.length, 'nothing is sent twice')
+    assert.equal(current.current.outbox.find((item) => item.chatId === 'a:gone').state, 'waiting')
+    hooks.dispose()
+  })
   test(`${os} a viewer outbox item explains its paused delivery and keeps local cancellation available`, () => {
     const hooks = hookHarness(),
       alerts = []

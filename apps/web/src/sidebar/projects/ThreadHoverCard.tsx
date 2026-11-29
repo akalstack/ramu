@@ -124,7 +124,7 @@ function ThreadCardBody({ task, status, hostName, workspaceName, sharedWorkspace
           {[status.short !== status.full && t(status.full), status.next && t(status.next)].filter(Boolean).join(' · ')}
         </div>
       )}
-      {task.turnStartedAt && <WorkingFor since={task.turnStartedAt} />}
+      {task.turnStartedAt && !offline && <WorkingFor since={task.turnStartedAt} />}
       {titleSourceNote(task.titleSource) && (
         <div className="text-caption text-muted-foreground">{t(titleSourceNote(task.titleSource)!)}</div>
       )}

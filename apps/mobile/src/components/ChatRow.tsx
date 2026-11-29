@@ -277,7 +277,7 @@ export const ChatRow = memo(function ChatRow({
               {chat.pinnedAt !== null ? <Pin size={11} color={c.muted} /> : null}
               {detail ? null : <AgentStack agents={agents} ring={open ? c.accentSoft : c.window} />}
               {/* A thread at work says how long its turn has run; every other row says when it last moved. */}
-              {chat.pending ? null : working ? (
+              {chat.pending ? null : working && online ? (
                 chat.turnStartedAt ? (
                   <RunTime since={chat.turnStartedAt} />
                 ) : null

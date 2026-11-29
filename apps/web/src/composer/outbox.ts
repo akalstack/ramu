@@ -15,6 +15,8 @@ type Store = Pick<Storage, 'getItem' | 'setItem'>
 export interface OutboxItem {
   id: string
   sessionId: string
+  /** Its thread, whose row counts it; absent on one saved by an earlier version. */
+  taskId?: string
   text: string
   attachments: Attachment[]
   context: FileContext[]
@@ -119,9 +121,27 @@ export function createOutbox({
     },
     snapshot: () => items,
     /** Returns false when the chat already holds the limit. */
-    add(sessionId: string, text: string, attachments: Attachment[] = [], context: FileContext[] = []): boolean {
+    add(
+      sessionId: string,
+      text: string,
+      attachments: Attachment[] = [],
+      context: FileContext[] = [],
+      taskId?: string,
+    ): boolean {
       if (items.filter((item) => item.sessionId === sessionId).length >= OUTBOX_LIMIT) return false
-      write([...items, { id: uid(), sessionId, text, attachments, context, createdAt: now(), state: 'waiting' }])
+      write([
+        ...items,
+        {
+          id: uid(),
+          sessionId,
+          ...(taskId ? { taskId } : {}),
+          text,
+          attachments,
+          context,
+          createdAt: now(),
+          state: 'waiting',
+        },
+      ])
       void flush()
       return true
     },
@@ -197,6 +217,21 @@ export function outbox(host = ownHostId()): Outbox {
     () => {},
   )
   return instance
+}
+
+/** How many of a thread's messages wait on this device, and whether one failed; null when none do. */
+export function waitingMessages(
+  items: readonly OutboxItem[],
+  taskId: string,
+): { count: number; attention: boolean } | null {
+  const mine = items.filter((item) => item.taskId === taskId)
+  return mine.length ? { count: mine.length, attention: mine.some((item) => item.state === 'failed') } : null
+}
+
+/** What `waitingMessages` says about one thread, followed as it changes. */
+export function useWaitingMessages(taskId: string, host = ownHostId()) {
+  const box = outbox(host)
+  return waitingMessages(useSyncExternalStore(box.subscribe, box.snapshot), taskId)
 }
 
 export function useOutbox(sessionId: string, host = ownHostId()): OutboxItem[] {

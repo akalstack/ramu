@@ -77,7 +77,7 @@ import {
 } from '../storage'
 import { remainingJournal, restoreOutbox } from './sendJournal'
 import { profileSaveDelay, savedParts } from './profileSave'
-import { nextToSend } from '@ramu/shared/outbox'
+import { nextToSendAcross } from '@ramu/shared/outbox'
 import { mapBounded } from '@ramu/shared/mapBounded'
 import { rebuildDelay, readsTranscript, type RefreshDepth } from './refreshDepth'
 import { renewalDue, renewCredential } from './tokenRenewal'
@@ -1198,12 +1198,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ? reconcileThread(item.computerId, delivered.taskId, sessionId)
         : refresh(item.computerId, true)
     ).catch(report)
-    // Another message for this host takes its history baseline next, so only then wait for the refresh.
-    if (ref.current.outbox.some((o) => o.computerId === item.computerId && o.id !== item.id && o.state !== 'accepted'))
+    // Another message for this thread takes its history baseline next, and a new thread is made against the refreshed
+    // lists, so only those wait for the refresh. Other threads' messages go out at once.
+    if (
+      ref.current.outbox.some(
+        (o) =>
+          o.computerId === item.computerId &&
+          o.id !== item.id &&
+          o.state !== 'accepted' &&
+          (o.chatId === item.chatId || o.kind === 'chat'),
+      )
+    )
       await reconcile
+    else void reconcile.then(() => flush(item.computerId))
   }
   const flush = async (id: string) => {
-    if (flushing.current.has(id) || ref.current.outbox.some((o) => o.computerId === id && holdsQueue(o))) return
+    if (flushing.current.has(id)) return
     flushing.current.add(id)
     try {
       while (
@@ -1212,19 +1222,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         (ref.current.computers.find((c) => c.id === id)?.status === 'online' || connections.current.get(id)?.live) &&
         ref.current.computers.find((c) => c.id === id)?.access !== 'viewer'
       ) {
-        const item = nextToSend(
-          ref.current.outbox,
-          (o) => o.computerId === id,
-          (o) => o.state === 'accepted',
-        )
-        if (!item) break
         // While the first refresh after reconnecting still runs, only a follow-up on a thread this phone already has
         // may go out: a new thread or session is created against the refreshed lists.
-        if (
-          ref.current.computers.find((c) => c.id === id)?.status !== 'online' &&
-          !(item.kind === 'message' && ref.current.chats.find((c) => c.id === item.chatId)?.sessionId)
+        const online = ref.current.computers.find((c) => c.id === id)?.status === 'online'
+        const mine = ref.current.outbox.filter((o) => {
+          // A refresh can briefly leave a thread out: its message waits for it without stopping the others.
+          const chat = o.computerId === id ? ref.current.chats.find((c) => c.id === o.chatId) : undefined
+          return !!chat && (online || (o.kind === 'message' && !!chat.sessionId))
+        })
+        // Each thread keeps its own order: one message in doubt, or not yet in its history, never holds another thread.
+        const item = nextToSendAcross(
+          mine,
+          (o) => o.chatId,
+          (o) => o.state === 'accepted' && !holdsQueue(o),
         )
-          break
+        if (!item) break
         change((s) => ({
           ...s,
           outbox: s.outbox.map((o) =>
@@ -1262,7 +1274,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             break
           }
           await deliver(item)
-          if (ref.current.outbox.some((o) => o.computerId === id && holdsQueue(o))) break
         } catch (error) {
           // Only a confirmed pre-allocation rejection can approve new bases. An unknown outcome
           // keeps its original request and plan until delivery is reconciled.
@@ -1286,7 +1297,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             ),
           }))
           report(error)
-          break
+          // The host answered this one, so it can take the next; with no answer, wait for the connection to settle.
+          if (!(error instanceof HostError && error.refused)) break
         }
       }
     } finally {
@@ -2374,6 +2386,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             ? s.chats.filter((c) => c.id !== item.chatId)
             : s.chats,
       }))
+      // It may have been holding back the rest of its thread.
+      void flush(item.computerId)
       return item.text
     },
     stop: (id) => sessionAction(id, (pc, session) => invoke(pc, 'agent.stop', session)),

@@ -45,6 +45,8 @@ export interface TranscriptContext {
   /** Whether the chat's session can take messages. */
   live: boolean
   working: boolean
+  /** The host is unreachable, so it cannot say the turn still runs: the turn stays open, and nothing counts. */
+  offline: boolean
   needsInput: boolean
   /** Working, or waiting on your input. */
   busyAgent: boolean

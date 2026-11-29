@@ -5,6 +5,7 @@ import type { Task } from '@ramu/shared/types'
 
 type Action = { key?: string; label?: ReactNode; disabled?: boolean; onSelect?: () => void }
 const state = vi.hoisted(() => ({ actions: [] as Action[], calls: [] as unknown[][], activeHost: 'remote' }))
+vi.mock('../src/composer/outbox', () => ({ useWaitingMessages: () => null }))
 vi.mock('../src/workspace/computers', () => ({ useComputers: () => null }))
 vi.mock('../src/workspace/HostProvider', () => ({
   useHost: () => ({

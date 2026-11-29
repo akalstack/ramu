@@ -62,6 +62,7 @@ import { draftKey, draftStore, loadDraft, saveDraft, useDraftPersistence } from 
 import { useHost } from '../workspace/HostProvider'
 import { RunCommandProvider } from '../chat/runCommand'
 import { outbox, useOutbox } from '../composer/outbox'
+import { bridge } from '../ipc'
 import { useHostConnection } from '../workspace/HostProvider'
 import { HostWaitNote, ProviderWaitNote } from '../models/ProviderWait'
 import { ComposerTray } from '../composer/ComposerTray'
@@ -754,7 +755,8 @@ export const AgentView = memo(function AgentView({
       if (hostOffline && attached.length)
         throw new Error(translate('Review comments send once {0} is back. Your message is kept.', { 0: hostName }))
       if (hostOffline) {
-        if (!outbox(host.id).add(view.sessionId, outgoing, submittedFiles, context)) throw outboxFullError(hostName)
+        if (!outbox(host.id).add(view.sessionId, outgoing, submittedFiles, context, session?.taskId))
+          throw outboxFullError(hostName)
         clearContent()
         const consumed = consumeDraft()
         if (!consumed.persisted)
@@ -831,7 +833,19 @@ export const AgentView = memo(function AgentView({
               at === 0 ? files : [],
               at === 0 ? payload.context : [],
             )
-        } else await invoke('agent.submit', view.sessionId, payload.outgoing, payload.mode, files, payload.context)
+        } else
+          // Its own id is its operation key: a host that took it before the reply was lost answers Retry with that
+          // first result instead of taking it again.
+          await bridge.invokeOnce(
+            id,
+            host.id,
+            'agent.submit',
+            view.sessionId,
+            payload.outgoing,
+            payload.mode,
+            files,
+            payload.context,
+          )
         updateSubmission(id, { state: 'sent' })
       } catch (error) {
         updateSubmission(id, { state: 'failed', error: errorText(error) })
@@ -873,6 +887,7 @@ export const AgentView = memo(function AgentView({
     liveText,
     live,
     working,
+    offline: hostOffline,
     needsInput: session?.state === 'needs-input',
     busyAgent,
     statusGroup,
@@ -1010,7 +1025,8 @@ export const AgentView = memo(function AgentView({
         ),
       }
     }),
-    ...(statusLabel && (compacting || !liveGroup) && (!afterResult || stayedBusy)
+    // While the host is unreachable its last word may be old; the note above the message box says it is offline.
+    ...(statusLabel && !hostOffline && (compacting || !liveGroup) && (!afterResult || stayedBusy)
       ? [
           {
             key: 'status:',
@@ -1348,7 +1364,7 @@ export const AgentView = memo(function AgentView({
                 )}
                 {threadArchived && !viewOnly ? (
                   // An archived thread takes no messages; it is unarchived first, which is offered here.
-                  <div className="mx-auto mb-3 flex w-full max-w-(--chat-column-width) items-center gap-3 rounded-(--radius-l) border border-line bg-card px-4 py-3 text-control">
+                  <div className="mx-auto mb-3 flex w-full max-w-(--chat-column-width) items-center gap-3 rounded-(--radius-l) bg-card px-4 py-3 text-control">
                     <Archive size={16} className="text-muted-foreground" />
                     <span className="flex-1 text-soft">{translate('This thread is archived.')}</span>
                     <Button

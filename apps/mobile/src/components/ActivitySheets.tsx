@@ -104,8 +104,11 @@ export function WorkingSheet({ chat, onDone }: { chat: Chat; onDone(): void }) {
   const store = useStore()
   const { c } = useTheme()
   const t = (text: string) => translate(store.language, text)
-  const since = chat.turnStartedAt ?? null
-  const running = chat.status === 'running'
+  const online = store.isOnline(chat.computerId)
+  const since = online ? (chat.turnStartedAt ?? null) : null
+  const working = chat.status === 'running'
+  // Only a reachable host can say the turn still runs, or stop it.
+  const running = working && online
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     if (!running || !since) return
@@ -120,7 +123,7 @@ export function WorkingSheet({ chat, onDone }: { chat: Chat; onDone(): void }) {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
           <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: running ? c.accent : c.muted }} />
           <T weight="600" style={{ flex: 1 }}>
-            {running ? t(step.label) : t('Finished')}
+            {running ? t(step.label) : working ? `${t('Last known')} · ${t(step.label)}` : t('Finished')}
           </T>
           {since ? (
             <T size={font.caption} tone="muted" style={{ fontVariant: ['tabular-nums'] }}>
@@ -145,8 +148,10 @@ export function WorkingSheet({ chat, onDone }: { chat: Chat; onDone(): void }) {
                   <View style={{ width: 18, alignItems: 'center' }}>
                     {entry.done ? (
                       <Check size={15} color={c.ok} />
-                    ) : (
+                    ) : running ? (
                       <ActivityIndicator size="small" color={c.accent} style={{ transform: [{ scale: 0.75 }] }} />
+                    ) : (
+                      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.muted }} />
                     )}
                   </View>
                   <View style={{ flex: 1, gap: 2 }}>
