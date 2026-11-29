@@ -5,6 +5,7 @@ import {
   frame,
   lineLimit,
   minimumScaleFactor,
+  monospacedDigit,
   multilineTextAlignment,
   padding,
 } from '@expo/ui/swift-ui/modifiers'
@@ -67,16 +68,18 @@ function PageRunLayout(props: PageRunActivityProps, environment: LiveActivityEnv
     compactTrailing: (
       <HStack modifiers={[padding({ trailing: 4 })]}>
         {props.phase === 'running' ? (
-          // A running timer takes all the width it is offered: as wide as "59:59", and smaller past an hour.
+          // A running timer takes all the width it is offered: as wide as "9:59", then "59:59" from the first update
+          // near ten minutes, and smaller when it outgrows that.
           <Text
             date={new Date(props.startedAt)}
             dateStyle="timer"
             modifiers={[
-              font({ size: 13, design: 'monospaced' }),
+              font({ size: 12 }),
+              monospacedDigit(),
               multilineTextAlignment('trailing'),
               lineLimit(1),
               minimumScaleFactor(0.65),
-              frame({ width: 41, alignment: 'trailing' }),
+              frame({ width: Date.now() - props.startedAt < 9 * 60_000 ? 29 : 37, alignment: 'trailing' }),
             ]}
           />
         ) : (

@@ -5,6 +5,7 @@ import {
   frame,
   lineLimit,
   minimumScaleFactor,
+  monospacedDigit,
   multilineTextAlignment,
   padding,
   resizable,
@@ -223,18 +224,20 @@ function WorkActivity(props: MobileLiveActivityContent, environment: LiveActivit
             </Text>
           </HStack>
         ) : tone === 'working' && !stale && props.running > 0 ? (
-          // How long the work has gone on, counted by iOS itself; how many threads run is in the expanded view. As wide
-          // as "59:59", so the island stays narrow; past an hour the time shrinks to fit instead of wrapping.
+          // How long the work has gone on, counted by iOS itself; how many threads run is in the expanded view. A
+          // running timer takes all the width it is offered, so it gets only what its digits need: "9:59", then
+          // "59:59" from the first update near ten minutes. A time that outgrows its width shrinks instead of wrapping.
           <Text
             date={new Date(props.startedAt)}
             dateStyle="timer"
             modifiers={[
-              font({ size: 14, weight: 'semibold', design: 'monospaced' }),
+              font({ size: 12, weight: 'semibold' }),
+              monospacedDigit(),
               foregroundStyle(islandAccent),
               multilineTextAlignment('trailing'),
               lineLimit(1),
               minimumScaleFactor(0.65),
-              frame({ width: 44, alignment: 'trailing' }),
+              frame({ width: Date.now() - props.startedAt < 9 * 60_000 ? 29 : 37, alignment: 'trailing' }),
             ]}
           />
         ) : (
