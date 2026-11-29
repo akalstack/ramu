@@ -29,6 +29,9 @@ function useKeyboardHeight(): number {
   return height
 }
 
+/** A phone with a home button has no room below its tab bar, which still reaches this far up. */
+const ABOVE_TAB_BAR = 92
+
 /**
  * The answer to something you did, where your thumb is, as the desktop shows it in one corner: "Marked done · Undo",
  * "Saved", or what failed. Every kind sits near the bottom, above the keyboard when it is open, and can be closed; an
@@ -58,7 +61,7 @@ export function UndoToast() {
         zIndex: 100,
         left: space.m,
         right: space.m,
-        bottom: keyboard ? keyboard + space.s : insets.bottom + 72,
+        bottom: keyboard ? keyboard + space.s : Math.max(insets.bottom + 72, ABOVE_TAB_BAR),
       }}
     >
       <Glass floating radius={radius.l}>

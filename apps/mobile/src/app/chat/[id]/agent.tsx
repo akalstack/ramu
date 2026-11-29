@@ -218,8 +218,13 @@ export default function AgentScreen() {
               endInset.set(event.nativeEvent.layout.height + space.s)
             }}
           >
-            <View style={{ paddingHorizontal: space.s + 2, gap: space.s }}>
-              {viewOnly ? <T tone="muted">{VIEW_ONLY_WRITE_NOTICE[store.language]}</T> : null}
+            {/* The message box keeps its own room at the sides, as in the thread. */}
+            <View style={{ gap: space.s }}>
+              {viewOnly ? (
+                <T tone="muted" style={{ paddingHorizontal: space.s + 2 }}>
+                  {VIEW_ONLY_WRITE_NOTICE[store.language]}
+                </T>
+              ) : null}
               {chat.sessionId && actions.canMessage ? (
                 // The thread's own composer, as the aside's: words only, since they reach the agent through the thread's.
                 <Composer
@@ -234,7 +239,11 @@ export default function AgentScreen() {
                   placeholder={say('Message {0}', { 0: task.name })}
                 />
               ) : (
-                <T tone="muted" size={font.caption} style={{ paddingHorizontal: space.s, paddingBottom: space.s }}>
+                <T
+                  tone="muted"
+                  size={font.caption}
+                  style={{ paddingHorizontal: space.s * 2 + 2, paddingBottom: space.s }}
+                >
                   {!online
                     ? say(command ? 'Reconnect to use command controls.' : 'Reconnect to use agent controls.')
                     : command

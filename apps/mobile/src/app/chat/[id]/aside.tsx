@@ -298,11 +298,17 @@ export default function AsideScreen() {
         />
         <KeyboardLift keyboard={keyboard}>
           <ComposerDock onLayout={(event) => endInset.set(event.nativeEvent.layout.height + space.s)}>
-            <View style={{ paddingHorizontal: space.s + 2, gap: space.s }}>
+            {/* The message box keeps its own room at the sides, as in the thread. */}
+            <View style={{ gap: space.s }}>
               {pendingQuote ? (
                 // The passage the next question is about, removable before sending.
                 <View
-                  style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.s, paddingHorizontal: space.s }}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'flex-start',
+                    gap: space.s,
+                    paddingHorizontal: space.s * 2 + 2,
+                  }}
                 >
                   <View style={{ flex: 1 }}>{quoteBlock(pendingQuote, 3)}</View>
                   <Pressable

@@ -10572,7 +10572,7 @@ test('a choice with an unset option shows it while unset and removes the setting
 })
 
 test('every toast sits near the bottom within reach and can be closed, errors included', () => {
-  const render = (toast) => {
+  const render = (toast, inset = 34) => {
     const { UndoToast } = load('components/UndoToast.tsx', 'ios', {
       react: {
         useEffect(effect) {
@@ -10581,7 +10581,7 @@ test('every toast sits near the bottom within reach and can be closed, errors in
         useState: (initial) => [initial, () => {}],
         useSyncExternalStore: (_subscribe, read) => read(),
       },
-      'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 59, bottom: 34 }) },
+      'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 59, bottom: inset }) },
       '../i18n': { useT: () => ({ dismiss: 'Dismiss' }) },
       '../runtime/toast': {
         TOAST_MS: 6000,
@@ -10601,6 +10601,9 @@ test('every toast sits near the bottom within reach and can be closed, errors in
     .map((node) => node.props?.accessibilityLabel)
     .filter(Boolean)
   assert.ok(labels.includes('Dismiss'), 'an error can be closed')
+
+  // A phone with a home button: still clear of the tab bar, which reaches 83 up its screen.
+  assert.ok(render({ id: 3, message: 'Saved' }, 0).props.style.bottom > 83)
 
   const undo = render({ id: 2, message: 'threadDone', action: { label: 'undo', run() {} } })
   assert.equal(undo.props.pointerEvents, 'box-none')
