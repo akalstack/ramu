@@ -257,6 +257,14 @@ describe('Ramu goals', () => {
     const prompt = goalInstructions(prefs.goals, null)
     expect(prompt).toContain('A greeting, a test message, a question or a single action')
     expect(prompt).not.toContain('even for a small task')
+    expect(prompt).toContain('Never write a quote or a /goal the person did not send')
+  })
+
+  it('keeps a /goal objective in the person’s words and progress out of the objective', () => {
+    const prompt = goalInstructions(prefs.goals, null)
+    expect(prompt).toContain('without calling set_goal again')
+    expect(prompt).toContain('keep progress out of it')
+    expect(prompt).toContain('the next continuation starts from that reason')
   })
 
   it('Stop cancels pending continuation and only the user can resume', async () => {
@@ -521,6 +529,29 @@ describe('Ramu goals', () => {
       (await calls.get('update_goal')!({ status: 'completed', reason: 'Tests pass', evidence })).isError,
     ).toBeUndefined()
     expect((await calls.get('update_goal')!({ status: 'active', reason: 'Restart' })).isError).toBe(true)
+  })
+
+  it('refuses a set_goal reason that cites a /goal the person never sent', async () => {
+    const calls = new Map<string, (args: any) => any>()
+    registerGoalTools(
+      {
+        registerTool: (name: string, _: unknown, call: (args: any) => any) => calls.set(name, call),
+      } as unknown as McpServer,
+      service,
+      id,
+    )
+    const claimed = {
+      objective: 'Set up a second account',
+      continuationReason: 'User requested with /goal: "set it up"',
+    }
+    const refused = await calls.get('set_goal')!(claimed)
+    expect(refused.isError).toBe(true)
+    expect(refused.content[0].text).toContain('sent no /goal')
+    expect(service.getGoal(id)).toBeNull()
+    done()
+    await service.submit(id, '/goal Set up a second account', 'queue', [], undefined, true)
+    await tick()
+    expect((await calls.get('set_goal')!(claimed)).isError).toBeUndefined()
   })
 })
 

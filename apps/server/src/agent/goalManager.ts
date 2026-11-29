@@ -79,6 +79,22 @@ export class GoalManager {
     this.latestGoals.delete(id)
   }
 
+  /**
+   * Why an agent's reason for `set_goal` cannot stand, or null. A reason that cites /goal in a thread where the person
+   * sent none claims an explicit request that never happened; Ramu records a /goal as "Work toward this Ramu goal".
+   */
+  continuationProblem(id: string, reason: string): string | null {
+    if (!/(^|[^\w/])\/goal\b/i.test(reason)) return null
+    const sent = this.db
+      .prepare(
+        "SELECT 1 FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'user' AND json_extract(event, '$.agentId') IS NULL AND (json_extract(event, '$.text') LIKE '%/goal%' OR json_extract(event, '$.text') LIKE 'Work toward this Ramu goal%') LIMIT 1",
+      )
+      .get(id)
+    return sent
+      ? null
+      : 'The person sent no /goal in this thread. Quote their exact words only if they asked for a goal; otherwise do the task directly without one.'
+  }
+
   getGoal(id: string): ChatGoal | null {
     this.host.get(id)
     const row = this.db

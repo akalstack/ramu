@@ -617,6 +617,10 @@ export class AgentService {
     return this.parts.goals.setGoal(...args)
   }
 
+  goalContinuationProblem(...args: Parameters<GoalManager['continuationProblem']>) {
+    return this.parts.goals.continuationProblem(...args)
+  }
+
   setVerify(...args: Parameters<GoalManager['setVerify']>) {
     return this.parts.goals.setVerify(...args)
   }
