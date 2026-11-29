@@ -11,7 +11,7 @@ import {
 import { catalogEntryFor, findSettingsEntries } from '@ramu/shared/settingsCatalog'
 import { SETTINGS_MENU, type SettingsMenuId } from '@ramu/shared/settingsMenu'
 import type { SettingsChangeCard, SettingsChangeRow } from '@ramu/shared/settingsChanges'
-import type { AgentSessionInfo } from '@ramu/shared/types'
+import type { AgentSessionInfo, ProviderCatalog } from '@ramu/shared/types'
 import { applySettingEdits, validateSettingModels } from '../sharedSettings'
 import { appPreferences, appPreferencesSchema } from '../ipc/preferences'
 
@@ -39,18 +39,57 @@ interface Sessions {
 
 const pageLabel = (section: SettingsMenuId) => SETTINGS_MENU.find((entry) => entry.id === section)?.label ?? section
 
-/** A setting's constraints for an agent: its allowed values and limits, without Settings' own annotations. */
-function allowedValues(schema: SettingSchema): SettingSchema {
+/**
+ * Settings that decide how long agents run on their own, which browser and sign-ins they use, or which tools they can
+ * call. An agent may ask, but the person presses Apply in every access mode, Full access included.
+ */
+const ALWAYS_ASKS = /^(?:goals|agentBrowser|abilities\.choices)\./
+const ABILITY = /^abilities\.choices\./
+
+/** A choice of a Shared MCP tool or a paid media service, which only the person makes, sees and clears. */
+const personsRoute = (path: string, value: unknown) =>
+  ABILITY.test(path) && !!value && typeof value === 'object' && !('provider' in value && 'model' in value)
+
+/** A setting's constraints for an agent: the values it may ask for, without Settings' own annotations. */
+function allowedValues(path: string, schema: SettingSchema): SettingSchema {
+  const { anyOf, ...rest } = schema
   return Object.fromEntries(
-    Object.entries(schema).filter(([key]) => !['description', 'title', '$schema', PERSON_ONLY].includes(key)),
+    Object.entries({
+      ...rest,
+      ...(Array.isArray(anyOf)
+        ? {
+            anyOf: ABILITY.test(path)
+              ? (anyOf as SettingSchema[]).filter((option) => option.enum || option.properties?.model)
+              : anyOf,
+          }
+        : {}),
+    }).filter(([key]) => !['description', 'title', '$schema', PERSON_ONLY].includes(key)),
   )
+}
+
+/** Refuses a model this host does not list, so a typo never empties or fills a list; ones already there may stay. */
+function checkListedModels(path: string, before: unknown, value: unknown, catalogs: ProviderCatalog[]): void {
+  const keys = (entry: unknown): unknown[] =>
+    path === 'favoriteModels' && Array.isArray(entry)
+      ? entry
+      : path === 'visibleModels' && entry && typeof entry === 'object'
+        ? Object.entries(entry).flatMap(([provider, ids]) =>
+            Array.isArray(ids) ? (ids.length ? ids.map((id) => `${provider}:${String(id)}`) : [`${provider}:`]) : [],
+          )
+        : []
+  const known = new Set([
+    ...keys(before),
+    ...catalogs.flatMap((catalog) => catalog.models.map((model) => `${model.provider}:${model.id}`)),
+  ])
+  const unknown = keys(value).find((key) => !known.has(key))
+  if (unknown !== undefined) throw new Error(`This host does not list the model “${String(unknown)}”.`)
 }
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 /**
  * What agents ask to change in Ramu's settings. Each request lands in a card in the thread: Full access applies it at
- * once and offers Undo, every other mode waits for the person. A setting marked `PERSON_ONLY` is never changed here.
+ * once and offers Undo, unless a row always asks (`ALWAYS_ASKS`); every other mode waits for the person. A setting marked `PERSON_ONLY` is never changed here.
  * Rows an agent changed keep a mark naming the thread until the person changes them again.
  */
 export class SettingsChanges {
@@ -108,14 +147,15 @@ export class SettingsChanges {
         title: entry.title,
         page: pageLabel(entry.section),
         ...(entry.help ? { help: entry.help } : {}),
-        ...(field
-          ? {
+        ...(!field || personsRoute(field.path, field.value)
+          ? { change: 'yourself' as const }
+          : {
               path: field.path,
               current: field.value ?? null,
-              allowed: allowedValues(field.schema),
+              allowed: allowedValues(field.path, field.schema),
               change: field.agentMayChange ? ('agent' as const) : ('yourself' as const),
-            }
-          : { change: 'yourself' as const }),
+              ...(field.agentMayChange && ALWAYS_ASKS.test(field.path) ? { alwaysAsks: true as const } : {}),
+            }),
         where,
       }
     })
@@ -131,11 +171,13 @@ export class SettingsChanges {
       edits.filter((edit) => !edit.path.startsWith('$')),
     )
     validateSettingModels(edits, snapshot.catalogs ?? [])
+    for (const edit of edits) checkListedModels(edit.path, edit.before, edit.value, snapshot.catalogs ?? [])
   }
 
   /**
    * An agent's request: refused for a setting Settings does not show, one only the person may change, or a value the
-   * setting does not allow. Otherwise a card shows it, applied at once in Full access.
+   * setting does not allow. Otherwise a card shows it, applied at once in Full access
+   * unless a row in it always asks.
    */
   async request(sessionId: string, changes: { path: string; value: unknown }[], reason: string) {
     const session = this.sessions.get(sessionId)
@@ -149,7 +191,7 @@ export class SettingsChanges {
       const field = snapshot.settings.find((setting) => setting.path === change.path)
       if (!entry || !field)
         throw new Error(`There is no setting “${change.path}” you can change. Find the row with settings_find.`)
-      if (!field.agentMayChange)
+      if (!field.agentMayChange || personsRoute(field.path, field.value) || personsRoute(field.path, change.value))
         throw new Error(
           `Only the person can change “${entry.title}”. Ask them to open Settings → ${pageLabel(entry.section)} → ${entry.title}. Nothing was changed.`,
         )
@@ -187,7 +229,8 @@ export class SettingsChanges {
       createdAt: Date.now(),
     })
     this.sessions.settingsChangeShown(sessionId, card.id)
-    const settled = session.settings.access === 'full' ? await this.apply(card.id) : card
+    const atOnce = session.settings.access === 'full' && !rows.some((row) => ALWAYS_ASKS.test(row.path))
+    const settled = atOnce ? await this.apply(card.id) : card
     return {
       state: settled.state,
       cardId: card.id,

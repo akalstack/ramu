@@ -1,5 +1,6 @@
 import type { SettingsMenuId } from './settingsMenu'
 import { APP_AUTO_UPDATE } from './updates'
+import { ABILITIES, ABILITY_LABELS } from './providers/abilities'
 
 /**
  * One row of Settings as search finds it. `path` names the portable setting the row edits (see `portableSettings`),
@@ -726,7 +727,44 @@ export const SETTINGS_VIEWS: { view: 'archived'; title: string; words: string; l
 ]
 
 /** The catalog row that edits `path`, if Settings shows one. */
-export const catalogEntryFor = (path: string) => SETTINGS_CATALOG.find((entry) => entry.path === path)
+/**
+ * Settings an agent can change that share a row or an editor with others in Settings, so people find them by that row.
+ * Agents find them here, each on its own.
+ */
+export const AGENT_SETTINGS: SettingsCatalogEntry[] = [
+  {
+    section: 'models',
+    title: 'Continue after a usage limit resets',
+    path: 'fallback.autoResume',
+    words: 'usage limit reached wait stop resume automatically reset',
+    help: 'Part of "When a usage limit is reached". With defaultAutoFallback off: true waits for this model, false stops and lets the person decide. Set both together.',
+  },
+  {
+    section: 'models',
+    title: 'Favorite models',
+    path: 'favoriteModels',
+    words: 'star pin model picker top',
+    help: 'A list of "provider:model" entries, shown first in the model picker. Send the whole new list.',
+  },
+  {
+    section: 'providers',
+    title: 'Models in the picker',
+    path: 'visibleModels',
+    words: 'show hide list models visible provider',
+    help: 'For each provider, the model IDs shown in model pickers; a provider left out shows all of its models. Send the whole new value.',
+  },
+  ...ABILITIES.map((ability) => ({
+    section: 'models' as const,
+    title: ABILITY_LABELS[ability],
+    path: `abilities.choices.${ability}`,
+    words: `ability abilities provider ${ability.replaceAll('_', ' ')}`,
+    help: 'auto (the default), off, or one provider and model. Only the person can choose a Shared MCP tool or a media service.',
+  })),
+]
+
+const FINDABLE = [...SETTINGS_CATALOG, ...AGENT_SETTINGS]
+/** The row an agent may name by its setting. */
+export const catalogEntryFor = (path: string) => FINDABLE.find((entry) => entry.path === path)
 
 /**
  * Rows matching every word of `query` in their title, words, path or page name, best first: title matches count
@@ -738,7 +776,7 @@ export function findSettingsEntries(query: string, pageLabel: (section: Settings
     .split(/[\s,]+/)
     .filter(Boolean)
   if (!words.length) return []
-  return SETTINGS_CATALOG.map((entry) => {
+  return FINDABLE.map((entry) => {
     const title = entry.title.toLowerCase()
     const haystack = `${title} ${entry.words ?? ''} ${entry.path ?? ''} ${pageLabel(entry.section)}`.toLowerCase()
     if (!words.every((word) => haystack.includes(word))) return null

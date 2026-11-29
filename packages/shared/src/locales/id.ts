@@ -5200,6 +5200,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'This page has no file field.': 'Halaman ini tidak punya kolom untuk file.',
   'The app closed while sending. Check the thread before retrying.':
     'Aplikasi ditutup saat mengirim. Periksa utas sebelum mencoba lagi.',
+  'Continue after a usage limit resets': 'Lanjutkan setelah batas pemakaian direset',
+  'Favorite models': 'Model favorit',
+  'Models in the picker': 'Model di pemilih',
   'Reconnect to see this test device.': 'Hubungkan ulang untuk melihat perangkat uji ini.',
   'This thread has no test device now. Its agent opens one when it needs it.':
     'Utas ini tidak punya perangkat uji sekarang. Agent akan membukanya saat diperlukan.',

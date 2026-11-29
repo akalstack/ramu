@@ -11,8 +11,8 @@ export interface SettingsChangeRow {
 }
 
 /**
- * Settings an agent asked to change in one call. Ask modes wait for the person's Apply; Full access applies at once and
- * offers Undo, which is refused once the person has changed one of the rows since.
+ * Settings an agent asked to change in one call. Ask modes, and settings that always ask, wait for the person's
+ * Apply; otherwise Full access applies at once and offers Undo, which is refused once the person has changed one of the rows since.
  */
 export interface SettingsChangeCard {
   id: string

@@ -64,8 +64,8 @@ export const providerBinaries = z
               .max(21)
               .optional()
               .meta(personOnly),
-            autoUpdate: z.boolean().optional(),
-            enabled: z.boolean().optional(),
+            autoUpdate: z.boolean().optional().meta(personOnly),
+            enabled: z.boolean().optional().meta(personOnly),
             defaultAccountEnabled: z.boolean().optional().meta(personOnly),
           })
           .optional(),
@@ -198,7 +198,10 @@ export const appPreferences = z.object({
   agentBrowser: z
     .object({
       agentBrowser: z.enum(['integrated', 'provider']).default('integrated'),
-      providerOverrides: z.partialRecord(providerId, z.enum(['integrated', 'provider'])).default({}),
+      providerOverrides: z
+        .partialRecord(providerId, z.enum(['integrated', 'provider']))
+        .default({})
+        .meta(personOnly),
       defaultProfileId: z
         .string()
         .regex(/^[a-z0-9][a-z0-9-]{0,63}$/)

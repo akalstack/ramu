@@ -1,6 +1,7 @@
 import { beforeEach, expect, it } from 'vitest'
 import { portableSettings, type SettingEdit, type SettingsSnapshot } from '@ramu/shared/settingsCompatibility'
-import { DEFAULT_APP_PREFERENCES, type AgentSessionInfo } from '@ramu/shared/types'
+import { DEFAULT_APP_PREFERENCES, type AgentSessionInfo, type ProviderCatalog } from '@ramu/shared/types'
+import { AGENT_SETTINGS } from '@ramu/shared/settingsCatalog'
 import { appPreferences, appPreferencesSchema } from '../src/ipc/preferences'
 import { applySettingEdits } from '../src/sharedSettings'
 import { SettingsChanges } from '../src/settings/settingsChanges'
@@ -10,11 +11,17 @@ let state: Map<string, unknown>
 let access: AgentSessionInfo['settings']['access']
 let shown: string[]
 let changes: SettingsChanges
+const catalogs = [
+  {
+    provider: 'codex',
+    models: ['gpt-a', 'gpt-b'].map((id) => ({ provider: 'codex', id, efforts: [], isDefault: id === 'gpt-a' })),
+  },
+] as unknown as ProviderCatalog[]
 
 const snapshot = async (): Promise<SettingsSnapshot> => ({
   protocol: 1,
   preferences: saved,
-  catalogs: [],
+  catalogs,
   settings: portableSettings(appPreferencesSchema, saved as unknown as Record<string, unknown>),
   agentMarks: changes.marks(),
 })
@@ -124,4 +131,86 @@ it('refuses Undo once the person changed the row, leaving their value', async ()
   const card = await changes.undo(shown[0]!)
   expect(card).toMatchObject({ state: 'applied', error: expect.stringMatching(/Open it in Settings/) })
   expect(saved.recentChats).toBe(15)
+})
+
+it('waits for Apply even in Full access for an agent’s own limits, its browser and its tools', async () => {
+  access = 'full'
+  for (const [path, value] of [
+    ['goals.maxTurns', (saved.goals.maxTurns ?? 0) + 1],
+    ['agentBrowser.agentBrowser', 'provider'],
+    ['agentBrowser.defaultProfileId', 'signed-in'],
+    ['abilities.choices.web_search', { provider: 'codex', model: 'gpt-b' }],
+  ] as const) {
+    const before = structuredClone(saved)
+    // A harmless setting beside it never carries it through.
+    const outcome = await changes.request(
+      'session',
+      [
+        { path: 'warnModelChange', value: false },
+        { path, value },
+      ],
+      'x',
+    )
+    expect([path, outcome.state]).toEqual([path, 'waiting'])
+    expect(saved).toEqual(before)
+  }
+  expect((await changes.find('web search'))[0]).toMatchObject({ change: 'agent', alwaysAsks: true })
+  expect((await changes.find('warn model'))[0]).not.toHaveProperty('alwaysAsks')
+  expect((await changes.apply(shown.at(-1)!)).state).toBe('applied')
+  expect(saved.abilities.choices.web_search).toEqual({ provider: 'codex', model: 'gpt-b' })
+  expect((await changes.undo(shown.at(-1)!)).state).toBe('undone')
+  expect(saved.abilities.choices.web_search).toBeUndefined()
+})
+
+it('never sends an ability to a Shared MCP tool or a media service, nor shows or clears the person’s own', async () => {
+  const route = { connectionId: 'private', tool: 'search', arguments: { key: 'secret' } }
+  for (const value of [route, { ...route, provider: 'codex' }, { media: 'elevenlabs' }])
+    await expect(changes.request('session', [{ path: 'abilities.choices.web_search', value }], 'x')).rejects.toThrow(
+      /Only the person/,
+    )
+  expect(JSON.stringify(await changes.find('web search'))).not.toContain('connectionId')
+  await personSaves('abilities.choices.web_search', route)
+  expect(JSON.stringify(await changes.find('web search'))).not.toMatch(/secret|private/)
+  await expect(
+    changes.request('session', [{ path: 'abilities.choices.web_search', value: 'off' }], 'x'),
+  ).rejects.toThrow(/Only the person/)
+  expect(saved.abilities.choices.web_search).toEqual(route)
+  expect(shown).toEqual([])
+})
+
+it('changes the picker’s models and favorites, refusing one this host does not list', async () => {
+  access = 'full'
+  await changes.request(
+    'session',
+    [
+      { path: 'favoriteModels', value: ['codex:gpt-b'] },
+      { path: 'visibleModels', value: { codex: ['gpt-b'] } },
+    ],
+    'x',
+  )
+  expect(saved).toMatchObject({ favoriteModels: ['codex:gpt-b'], visibleModels: { codex: ['gpt-b'] } })
+  for (const [path, value] of [
+    ['favoriteModels', ['codex:typo']],
+    ['visibleModels', { codex: ['typo'] }],
+    ['visibleModels', { codex: [] }],
+    ['visibleModels', { unknown: ['gpt-a'] }],
+  ] as const)
+    await expect(changes.request('session', [{ path, value }], 'x')).rejects.toThrow(/does not list/)
+  await changes.request('session', [{ path: 'fallback.autoResume', value: false }], 'x')
+  expect(saved.fallback.autoResume).toBe(false)
+})
+
+it('lets the host itself keep providers, their updates and browser overrides to the person', async () => {
+  const fields = (await snapshot()).settings
+  for (const path of [
+    'providerBinaries.codex.enabled',
+    'providerBinaries.codex.autoUpdate',
+    'agentBrowser.providerOverrides.codex',
+  ])
+    expect([path, fields.find((field) => field.path === path)?.agentMayChange]).toEqual([path, false])
+})
+
+it('finds every setting kept for agents on this host', async () => {
+  const fields = new Set((await snapshot()).settings.map((field) => field.path))
+  expect(AGENT_SETTINGS.filter((entry) => !fields.has(entry.path!))).toEqual([])
 })
