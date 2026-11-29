@@ -3,6 +3,7 @@ import * as hostConnection from '../src/runtime/hostConnection.ts'
 import * as toolActivity from '../../../packages/shared/src/chat/toolActivity.ts'
 import * as toolPictures from '../../../packages/shared/src/chat/toolPictures.ts'
 import * as rowSharing from '../src/runtime/shareRows.ts'
+import * as threadCopyStorage from '../src/storage/threadCopies.ts'
 import * as recentThreads from '../src/runtime/recentThreads.ts'
 import * as sendJournal from '../src/runtime/sendJournal.ts'
 import * as profileSave from '../src/runtime/profileSave.ts'
@@ -3114,6 +3115,26 @@ for (const scenario of ['offline', 'missing', 'available', 'changed-owner']) {
   })
 }
 
+/** The phone's folders over the test's files: what is in one is every file under its path. */
+const folderOver = (files) =>
+  class Directory {
+    constructor(...parts) {
+      this.path = parts.join('/')
+    }
+    toString() {
+      return this.path
+    }
+    create() {}
+    get exists() {
+      return this.list().length > 0
+    }
+    list() {
+      return [...files.keys()]
+        .filter((path) => path.startsWith(`${this.path}/`))
+        .map((path) => ({ name: path.slice(this.path.length + 1) }))
+    }
+  }
+
 for (const os of ['ios', 'android']) {
   test(`${os} native profile saves commit and Forget removes recovery copies`, async () => {
     const files = new Map()
@@ -3142,10 +3163,12 @@ for (const os of ['ios', 'android']) {
         files.delete(this.path)
       }
     }
-    const previous = { drafts: { 'a:new:p': 'Original draft' }, computers: [{ id: 'a' }] }
+    const previous = { drafts: { 'a:new:p': 'Original draft' }, computers: [{ id: 'a' }], chats: [] }
+    const rowsOf = (chat) => chat.items.filter((row) => row.kind !== 'picture')
     const storage = load('storage/index.ts', os, {
-      'expo-file-system': { File, Paths: { document: 'document' } },
+      'expo-file-system': { File, Directory: folderOver(files), Paths: { document: 'document' } },
       './localCommit': localCommitStorage,
+      './threadCopies': threadCopyStorage,
     })
     storage.saveAppearance('dark')
     assert.equal(storage.readAppearance(), 'dark')
@@ -3155,13 +3178,24 @@ for (const os of ['ios', 'android']) {
     storage.saveSelectedThemeId('theme')
     storage.contentStorage.setItem('test.states', 'state')
     assert.equal(storage.contentStorage.getItem('test.states'), 'state')
-    await storage.writeLocal(previous)
-    const saved = { ...previous, drafts: { ...previous.drafts, 'a:saved-messages': 'Saved library' } }
-    await storage.writeLocal(saved)
-    assert.deepEqual(JSON.parse(JSON.stringify(storage.readLocal({}))), saved)
-    await storage.writeLocal({ computers: [], drafts: {} }, { replaceBackups: true })
-    assert.deepEqual(JSON.parse(JSON.stringify(storage.readLocal({}))), { computers: [], drafts: {} })
-    for (const raw of files.values()) assert.ok(!raw.includes('Original draft') && !raw.includes('Saved library'))
+    await storage.writeLocal(previous, rowsOf)
+    const saved = {
+      ...previous,
+      drafts: { ...previous.drafts, 'a:saved-messages': 'Saved library' },
+      chats: [{ id: 'a:t', items: [{ text: 'Thread words' }, { kind: 'picture' }] }],
+    }
+    await storage.writeLocal(saved, rowsOf)
+    assert.deepEqual(JSON.parse(JSON.stringify(storage.readLocal({}))), {
+      ...saved,
+      chats: [{ id: 'a:t', items: [{ text: 'Thread words' }] }],
+    })
+    // The profile itself holds no rows, so saving it does not write them again.
+    for (const [path, raw] of files) assert.equal(raw.includes('Thread words'), path.includes('.threads/'), path)
+    await storage.writeLocal({ computers: [], drafts: {}, chats: [] }, rowsOf, { replaceBackups: true })
+    assert.deepEqual(JSON.parse(JSON.stringify(storage.readLocal({}))), { computers: [], drafts: {}, chats: [] })
+    for (const raw of files.values())
+      for (const words of ['Original draft', 'Saved library', 'Thread words']) assert.ok(!raw.includes(words), words)
+    assert.ok(![...files.keys()].some((path) => path.includes('.threads/')))
   })
 }
 
@@ -8420,12 +8454,14 @@ test('native profile saves serialize async writes, freeze snapshots, and recover
     }
   }
   const storage = load('storage/index.ts', 'ios', {
-    'expo-file-system': { File, Paths: { document: 'document' } },
+    'expo-file-system': { File, Directory: folderOver(files), Paths: { document: 'document' } },
     './localCommit': localCommitStorage,
+    './threadCopies': threadCopyStorage,
   })
+  const save = (value) => storage.writeLocal({ chats: [], ...value }, (chat) => chat.items)
   const first = { drafts: { text: 'first' } }
-  const saving = storage.writeLocal(first)
-  const newer = storage.writeLocal({ drafts: { text: 'newer' } })
+  const saving = save(first)
+  const newer = save({ drafts: { text: 'newer' } })
   first.drafts.text = 'mutated after save request'
   await settle()
   assert.equal(writes, 1, 'the second commit cannot run while the first native write is pending')
@@ -8434,11 +8470,20 @@ test('native profile saves serialize async writes, freeze snapshots, and recover
   assert.equal(storage.readLocal({}).drafts.text, 'newer')
   assert.ok([...files.values()].some((text) => text.includes('first')))
   fail = true
-  await assert.rejects(storage.writeLocal({ drafts: {} }), /disk unavailable/)
+  await assert.rejects(save({ drafts: {} }), /disk unavailable/)
   assert.equal(storage.readLocal({}).drafts.text, 'newer')
   fail = false
-  await storage.writeLocal({ drafts: { text: 'retry' } })
+  await save({ drafts: { text: 'retry' } })
   assert.equal(storage.readLocal({}).drafts.text, 'retry')
+  // A thread whose own file cannot be written keeps the saved one, words and all.
+  const thread = (text) => ({ chats: [{ id: 't', items: [{ text }] }], drafts: {} })
+  await save(thread('saved words'))
+  fail = true
+  await assert.rejects(save(thread('unsaved words')), /disk unavailable/)
+  assert.equal(storage.readLocal({}).chats[0].items[0].text, 'saved words')
+  fail = false
+  await save(thread('later words'))
+  assert.equal(storage.readLocal({}).chats[0].items[0].text, 'later words')
 })
 
 for (const os of ['ios', 'android']) {

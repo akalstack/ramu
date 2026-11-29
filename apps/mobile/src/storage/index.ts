@@ -1,7 +1,8 @@
 import { Platform } from 'react-native'
 import * as SecureStore from 'expo-secure-store'
-import { File, Paths } from 'expo-file-system'
+import { Directory, File, Paths } from 'expo-file-system'
 import { readLocalCommit, localCommitWriter, type LocalCommitStorage } from './localCommit'
+import { threadCopies } from './threadCopies'
 
 const key = 'ramu.mobile.v1'
 const preferenceKey = 'ramu.mobile.appearance'
@@ -12,6 +13,28 @@ const commits: LocalCommitStorage = {
   },
   write: (slot, text) => new File(Paths.document, `${key}.${slot}.json`).writeSync(text),
 }
+const threadFolder = () => new Directory(Paths.document, `${key}.threads`)
+let copyCount = 0
+const copies = threadCopies(
+  {
+    read: (name) => {
+      const file = new File(threadFolder(), name)
+      return file.exists ? file.textSync() : null
+    },
+    write: async (name, text) => {
+      threadFolder().create({ intermediates: true, idempotent: true })
+      await new File(threadFolder(), name).write(text)
+    },
+    remove: (name) => new File(threadFolder(), name).delete(),
+    list: () =>
+      threadFolder().exists
+        ? threadFolder()
+            .list()
+            .map((entry) => entry.name)
+        : [],
+  },
+  () => `${Date.now().toString(36)}-${(copyCount++).toString(36)}.json`,
+)
 export function readAppearance(): 'system' | 'light' | 'dark' {
   try {
     const value =
@@ -115,7 +138,9 @@ export function readLocal<T>(fallback: T): T {
   try {
     if (Platform.OS !== 'web') {
       const committed = readLocalCommit(commits)
-      return committed ? { ...fallback, ...committed } : fallback
+      if (!committed) return fallback
+      const chats = Array.isArray(committed.chats) ? copies.restore(committed.chats) : committed.chats
+      return { ...fallback, ...committed, ...(chats ? { chats } : {}) }
     }
     const text = localStorage.getItem(key)
     return text ? { ...fallback, ...JSON.parse(text) } : fallback
@@ -138,21 +163,35 @@ const commitProfile = localCommitWriter({
     return file.exists ? file.size : null
   },
 })
-export function writeLocal(value: unknown, options?: { replaceBackups?: boolean }): Promise<void> {
+/** Saves the profile, and the rows of the threads that changed; `rowsOf` gives them as they are to be saved. */
+export function writeLocal<T extends { id: string; items?: readonly unknown[] }>(
+  value: { chats: readonly T[] },
+  rowsOf: (chat: T) => readonly unknown[],
+  options?: { replaceBackups?: boolean },
+): Promise<void> {
   // Freeze the snapshot at enqueue time; the store keeps changing while disk I/O is pending.
   let snapshot: string
+  let plan: ReturnType<typeof copies.plan<T>> | undefined
   try {
-    snapshot = JSON.stringify(value)
+    if (Platform.OS === 'web')
+      snapshot = JSON.stringify({ ...value, chats: value.chats.map((chat) => ({ ...chat, items: rowsOf(chat) })) })
+    else {
+      plan = copies.plan(value.chats, rowsOf)
+      snapshot = JSON.stringify({ ...value, chats: plan.chats })
+    }
   } catch (error) {
     return Promise.reject(error)
   }
   const run = pendingWrite.then(async () => {
-    if (Platform.OS === 'web') {
+    if (!plan) {
       localStorage.setItem(key, snapshot)
       return
     }
-    await commitProfile(snapshot)
-    if (options?.replaceBackups) await commitProfile(snapshot)
+    const save = async () => {
+      await commitProfile(snapshot)
+      if (options?.replaceBackups) await commitProfile(snapshot)
+    }
+    await copies.commit(plan, save, options?.replaceBackups)
   })
   // A failed save is reported to its caller and must not poison later retries.
   pendingWrite = run.catch(() => {})

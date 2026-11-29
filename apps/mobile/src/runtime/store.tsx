@@ -91,7 +91,7 @@ import {
   writeSendJournal,
 } from '../storage'
 import { remainingJournal, restoreOutbox } from './sendJournal'
-import { profileSaveDelay, savedOutbox, savedParts, withoutToolPictures } from './profileSave'
+import { profileSaveDelay, rowsToSave, savedOutbox, savedParts } from './profileSave'
 import { hostWatches } from './hostWatches'
 import { nextToSendAcross } from '@ramu/shared/outbox'
 import { withQueueActions, type QueueAction } from '@ramu/shared/chat/queueActions'
@@ -434,9 +434,9 @@ const settingsFor = (provider: AgentProvider, model: string, effort: string): Ag
   autoFallback: true,
 })
 
-/** Saves the whole profile, without what its hosts give back. */
-const saveProfile = <T extends { chats: Chat[] }>(profile: T, options?: Parameters<typeof writeLocal>[1]) =>
-  writeLocal({ ...profile, chats: withoutToolPictures(profile.chats) }, options)
+/** Saves the profile and the threads that changed, without what their hosts give back. */
+const saveProfile = <T extends { chats: Chat[] }>(profile: T, options?: Parameters<typeof writeLocal>[2]) =>
+  writeLocal(profile, rowsToSave<Chat['items'][number]>, options)
 
 /** Outbox ids handed to the network but not yet recorded in the saved profile; see `sendJournal.ts`. */
 let sendJournal: string[] = []

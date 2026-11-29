@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { profileSaveDelay, savedOutbox, savedParts, withoutToolPictures } from '../src/runtime/profileSave.ts'
+import { profileSaveDelay, savedOutbox, savedParts, rowsToSave } from '../src/runtime/profileSave.ts'
 import { restoreOutbox } from '../src/runtime/sendJournal.ts'
 import { shareRows } from '../src/runtime/shareRows.ts'
 
@@ -47,10 +47,11 @@ test('threads are saved without the pictures tools returned, and nothing else is
     untouched,
     { id: 'c' },
   ]
-  const kept = withoutToolPictures(chats)
-  assert.deepEqual(kept[0].items[0], { kind: 'tool', id: '1', images: [file], detail: 'kept' })
-  assert.equal(kept[0].items[1], chats[0].items[1])
-  assert.equal(kept[1], untouched)
+  const kept = chats.map((chat) => rowsToSave(chat))
+  assert.deepEqual(kept[0][0], { kind: 'tool', id: '1', images: [file], detail: 'kept' })
+  assert.equal(kept[0][1], chats[0].items[1])
+  assert.equal(kept[1][0], untouched.items[0])
+  assert.deepEqual(kept[2], [])
   // The thread on screen keeps its pictures.
   assert.equal(chats[0].items[0].images.length, 2)
 })

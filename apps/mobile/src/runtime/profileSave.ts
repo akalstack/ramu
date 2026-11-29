@@ -25,8 +25,8 @@ export const savedParts = ({ computers, projects, selected, language, outbox }: 
 })
 
 /**
- * How long a pause in changes the profile waits for, in ms. It holds every transcript, so saving it is the phone's
- * heaviest work. Messages on their way have a small file of their own and never cause it; a new thread is saved
+ * How long a pause in changes the profile waits for, in ms. Each thread that changed is saved whole, so saving a long
+ * one is the phone's heaviest work. Messages on their way have a small file of their own and never cause it; a new thread is saved
  * promptly, since nothing else holds it yet. A working thread pauses often (between tools, say) and its host has every
  * word of it, so that alone waits for a longer pause; leaving the app saves at once.
  */
@@ -46,22 +46,15 @@ interface SavedRow {
 }
 
 /**
- * Threads as they are saved: without the pictures tools returned as data. A long thread's screenshots are many times
- * the size of everything else in it, and its host gives them back when the thread is next read.
+ * A thread's rows as they are saved: without the pictures tools returned as data. A long thread's screenshots are many
+ * times the size of everything else in it, and its host gives them back when the thread is next read.
  */
-export function withoutToolPictures<T extends { items?: readonly SavedRow[] }>(chats: readonly T[]): T[] {
+export function rowsToSave<T extends SavedRow>({ items = [] }: { items?: readonly T[] }): readonly T[] {
   const inline = (image: { uri: string }) => image.uri.startsWith('data:')
-  return chats.map((chat) =>
-    chat.items?.some((row) => row.kind === 'tool' && row.images?.some(inline))
-      ? {
-          ...chat,
-          items: chat.items.map((row) =>
-            row.kind === 'tool' && row.images?.some(inline)
-              ? { ...row, images: row.images.filter((image) => !inline(image)) }
-              : row,
-          ),
-        }
-      : chat,
+  return items.map((row) =>
+    row.kind === 'tool' && row.images?.some(inline)
+      ? { ...row, images: row.images.filter((image) => !inline(image)) }
+      : row,
   )
 }
 
