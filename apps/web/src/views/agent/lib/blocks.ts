@@ -123,11 +123,29 @@ function repeatKey(block: Block): string | null {
   return null
 }
 
+/** Each list's positions, found once: every block drawn asks for its own, and a long thread has thousands. */
+const positions = new WeakMap<Block[], { of: Map<object, number>; lastSaid: number }>()
+
+function positionsIn(blocks: Block[]) {
+  const known = positions.get(blocks)
+  if (known) return known
+  const of = new Map<object, number>()
+  let lastSaid = -1
+  blocks.forEach((block, index) => {
+    for (const entry of block.kind === 'tools' ? block.tools : [block]) if (!of.has(entry)) of.set(entry, index)
+    if (block.kind === 'tools' || block.event.kind === 'user' || block.event.kind === 'text') lastSaid = index
+  })
+  const found = { of, lastSaid }
+  positions.set(blocks, found)
+  return found
+}
+
 /** The position of a block in the full list; a tool group is found by its first call. */
 export const blockIndex = (block: Block, blocks: Block[]) =>
-  block.kind === 'tools'
-    ? blocks.findIndex((original) => original.kind === 'tools' && original.tools.includes(block.tools[0]!))
-    : blocks.indexOf(block)
+  positionsIn(blocks).of.get(block.kind === 'tools' ? block.tools[0]! : block) ?? -1
+
+/** Whether a message, reply or tool call comes after this position. */
+export const movedOn = (index: number, blocks: Block[]) => positionsIn(blocks).lastSaid > index
 
 /** When a block happened, if the provider said. */
 export const blockAt = (block: Block): number | undefined =>

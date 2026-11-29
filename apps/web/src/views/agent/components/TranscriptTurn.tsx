@@ -4,7 +4,7 @@ import { formatChatDate } from '@ramu/shared/chat/chatDates'
 import type { ChatGoal } from '@ramu/shared/types'
 import { GoalDone, GoalNote } from '../../../chat/GoalBar'
 import { TurnChanges } from '../../../Changes'
-import { agentOf, blockAt, blockIndex, groupAgentRuns, relativize } from '../lib/blocks'
+import { agentOf, blockAt, blockIndex, groupAgentRuns, movedOn, relativize } from '../lib/blocks'
 import { formatDuration } from '../lib/format'
 import { isLiveText } from '../lib/liveText'
 import type { Turn, TranscriptContext } from '../types'
@@ -19,7 +19,7 @@ import { turnThinking } from '../lib/turnThinking'
 import { useElapsed } from '../hooks/useElapsed'
 import { turnParts } from '../lib/turns'
 import { groupToolThinking, isLiveToolGroup, type ToolEntry } from '../lib/toolThinking'
-import { Fragment, useLayoutEffect, useRef } from 'react'
+import { Fragment, memo, useLayoutEffect, useRef } from 'react'
 import { reducedMotion } from '../../../workspace/panelMotion'
 import { TurnLearning } from '../../../learning/TurnLearning'
 
@@ -118,15 +118,7 @@ function TranscriptBlock({
             onReviewAccess={ctx.onReviewAccess}
             readOnly={ctx.readOnly}
             repeats={b.repeats}
-            onRetry={
-              !ctx.busyAgent &&
-              !ctx.needsInput &&
-              !ctx.blocks
-                .slice(index + 1)
-                .some((later) => later.kind === 'tools' || ['user', 'text'].includes(later.event.kind))
-                ? ctx.onRetry
-                : undefined
-            }
+            onRetry={!ctx.busyAgent && !ctx.needsInput && !movedOn(index, ctx.blocks) ? ctx.onRetry : undefined}
           />
         ))}
     </div>
@@ -153,9 +145,10 @@ export function TurnDate({ at, now }: { at: number; now: number }) {
 
 /**
  * One turn of the transcript: an optional day separator, the user's message, the work the agent did (folded into
- * "Worked for 35s" once it is done), its answer, and the file changes and goals that belong to the turn.
+ * "Worked for 35s" once it is done), its answer, and the file changes and goals that belong to the turn. Drawn again
+ * only when what it is given changes, so typing a message leaves every turn alone.
  */
-export function TranscriptTurn({
+export const TranscriptTurn = memo(function TranscriptTurn({
   turn,
   isLast,
   dateSeparator,
@@ -334,4 +327,4 @@ export function TranscriptTurn({
       ))}
     </div>
   )
-}
+})

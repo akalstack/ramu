@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { toBlocks } from '../src/views/agent/lib/blocks'
+import { blockIndex, movedOn, toBlocks } from '../src/views/agent/lib/blocks'
+import { questionStatesOf } from '../src/views/agent/lib/derive'
+import { questionState } from '@ramu/shared/chat/questions'
 import type { AgentEvent } from '@ramu/shared/types'
 
 describe('transcript blocks', () => {
@@ -103,4 +105,55 @@ describe('transcript blocks', () => {
     ])
     expect(blocks.map((block) => (block.kind === 'event' ? (block.repeats ?? 1) : 0))).toEqual([2, 1, 1])
   })
+})
+
+describe('block positions', () => {
+  const events = [
+    { kind: 'user', text: 'Go' },
+    { kind: 'tool-use', toolUseId: 'a', name: 'Bash', summary: 'ls' },
+    { kind: 'tool-use', toolUseId: 'b', name: 'Bash', summary: 'pwd' },
+    { kind: 'text', text: 'Done' },
+    { kind: 'error', message: 'Failed' },
+  ] as AgentEvent[]
+
+  it('finds each block, and part of a tool group by its first call, as it is in its own list', () => {
+    const blocks = toBlocks(events)
+    expect(blocks.map((block) => blockIndex(block, blocks))).toEqual([0, 1, 2, 3])
+    const group = blocks[1]!
+    expect(group.kind === 'tools' && blockIndex({ kind: 'tools', tools: group.tools.slice(1) }, blocks)).toBe(1)
+    const longer = toBlocks([{ kind: 'user', text: 'Earlier' }, ...events])
+    expect(blockIndex(longer.at(-1)!, longer)).toBe(4)
+    expect(blockIndex(longer[0]!, blocks)).toBe(-1)
+  })
+
+  it('knows whether the work moved on after a block', () => {
+    const blocks = toBlocks(events)
+    expect(blocks.map((_, index) => movedOn(index, blocks))).toEqual([true, true, false, false])
+    expect(movedOn(0, toBlocks([events[4]!]))).toBe(false)
+  })
+})
+
+it('reads every question’s answers in one pass as it would each alone', () => {
+  const events = [
+    { kind: 'question', requestId: 'one', questions: [] },
+    { kind: 'question-state', requestId: 'one', answers: { a: 'Yes' }, drafts: { b: 'Ma' }, waiting: true },
+    { kind: 'elicitation', requestId: 'two' },
+    { kind: 'question-state', requestId: 'one', answers: { b: 'Maybe' }, drafts: {}, reason: 'Late' },
+    { kind: 'question-state', requestId: 'unasked', answers: { a: 'No' } },
+    { kind: 'request-resolved', requestId: 'two', outcome: 'declined' },
+    { kind: 'question', requestId: 'three', questions: [] },
+    { kind: 'request-resolved', requestId: 'one', outcome: 'answered' },
+  ] as unknown as AgentEvent[]
+  const states = questionStatesOf(events)
+  expect([...states.keys()]).toEqual(['one', 'two', 'three'])
+  for (const [id, state] of states) expect(state).toEqual(questionState(events, id))
+  expect(states.get('one')).toMatchObject({
+    answers: { a: 'Yes', b: 'Maybe' },
+    drafts: {},
+    waiting: false,
+    reason: 'Late',
+    outcome: 'answered',
+  })
+  expect(states.get('two')).toMatchObject({ outcome: 'declined', waiting: false })
+  expect(states.get('three')).not.toHaveProperty('outcome')
 })

@@ -29,21 +29,31 @@ export function requestOutcomes(events: AgentEvent[]): Map<string, string> {
   return outcomes
 }
 
-export function questionState(events: AgentEvent[], requestId: string): QuestionState {
-  const state: QuestionState = { answers: Object.create(null), drafts: Object.create(null), waiting: false }
+/** The answer state of each of these requests, read in one pass however many there are. */
+export function questionStates(events: AgentEvent[], requestIds: string[]): Map<string, QuestionState> {
+  const states = new Map<string, QuestionState>()
+  for (const id of requestIds)
+    states.set(id, { answers: Object.create(null), drafts: Object.create(null), waiting: false })
+  if (!states.size) return states
   for (const event of events) {
-    if (event.kind === 'question-state' && event.requestId === requestId) {
+    if (event.kind !== 'question-state' && event.kind !== 'request-resolved') continue
+    const state = states.get(event.requestId)
+    if (!state) continue
+    if (event.kind === 'question-state') {
       Object.assign(state.answers, event.answers)
       if (event.drafts) state.drafts = event.drafts
       if (event.waiting !== undefined) state.waiting = event.waiting
       if (event.reason) state.reason = event.reason
-    } else if (event.kind === 'request-resolved' && event.requestId === requestId) {
+    } else {
       state.outcome = event.outcome
       state.waiting = false
     }
   }
-  return state
+  return states
 }
+
+export const questionState = (events: AgentEvent[], requestId: string): QuestionState =>
+  questionStates(events, [requestId]).get(requestId)!
 
 // Late answers reach the agent as a message; the chat shows only the answers, not the delivery note.
 const ANSWERS = /^Answer to your earlier questions? \(request ([\w-]+)\)\. [^\n]*\n\n([\s\S]*)$/

@@ -1,5 +1,5 @@
 import { needsChatDate } from '@ramu/shared/chat/chatDates'
-import { questionState, requestOutcomes, type QuestionState } from '@ramu/shared/chat/questions'
+import { questionStates, requestOutcomes, type QuestionState } from '@ramu/shared/chat/questions'
 import type { AgentEvent, ChatGoal, QueuedMessage } from '@ramu/shared/types'
 import type { Turn } from '../types'
 import { blockAt } from './blocks'
@@ -9,12 +9,9 @@ export const outcomesOf = requestOutcomes
 
 /** The answer state of every question and elicitation, by request id. */
 export const questionStatesOf = (events: AgentEvent[]): Map<string, QuestionState> =>
-  new Map(
-    events.flatMap((e) =>
-      e.kind === 'question' || e.kind === 'elicitation'
-        ? [[e.requestId, questionState(events, e.requestId)] as const]
-        : [],
-    ),
+  questionStates(
+    events,
+    events.flatMap((e) => (e.kind === 'question' || e.kind === 'elicitation' ? [e.requestId] : [])),
   )
 
 /** What each question request asked, by request id, so a sent answer can show the choices it was picked from. */

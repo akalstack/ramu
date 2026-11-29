@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { AgentEvent, AgentSessionInfo, AgentSessionState, QueuedMessage } from '@ramu/shared/types'
 import { openWork, workSpans } from '@ramu/shared/chat/earlierWork'
@@ -12,7 +12,7 @@ import { useHost } from '../../../workspace/HostProvider'
 import { useHostRuntime } from '../../../workspace/workspace'
 import { heldTranscript, holdTranscript, lastSeqOf } from '../lib/heldTranscripts'
 import { followThread } from '../lib/threadFollow'
-import { createStreamRefresh, streamWait } from '../lib/streamRefresh'
+import { createStreamRefresh, sameRows, streamWait } from '../lib/streamRefresh'
 import { createTranscriptKeeper } from '../lib/keptTranscripts'
 import { storeForHost } from '../../../hostStorage'
 import { keepsOfflineCopy } from '../../../workspace/offlineCopy'
@@ -89,6 +89,14 @@ export function useAgentStream(sessionId: string, visible = true) {
   const [liveText, setLiveText] = useState<AgentEvent | null>(null)
   const [error, setError] = useState<string | null>(null)
 
+  // A hidden thread's streamed rows wait longer; they are put in before it is drawn again.
+  const shown = useRef(visible)
+  const showPending = useRef<() => void>(() => {})
+  useLayoutEffect(() => {
+    shown.current = visible
+    if (visible) showPending.current()
+  }, [visible])
+
   const catchUp = useRef<() => void>(() => {})
   const readEarlier = useRef<() => Promise<void>>(() => Promise.resolve())
   // Another host streams a thread in full only while it is on screen. What a hidden chat missed is read when it returns,
@@ -135,6 +143,9 @@ export function useAgentStream(sessionId: string, visible = true) {
       kept.keep(host, sessionId, { rows: stored })
     }
     const refresh = createStreamRefresh(() => refreshEvents())
+    showPending.current = () => {
+      if (refresh.pending()) refreshEvents()
+    }
     const read = async (requestedAt: number) => {
       const result = await readTranscriptChanges(
         (from, known, paged, after, pictures) =>
@@ -189,8 +200,13 @@ export function useAgentStream(sessionId: string, visible = true) {
         if (announce && --reads === 0 && !cancelled) setSyncing(false)
       }
     }
-    setEvents(cached?.events ?? [])
-    setEventSequences(new Map([...stored].map(([seq, item]) => [item.event, seq])))
+    // A thread opened from what is held here was already drawn with these rows: the same ones are not drawn twice.
+    const seeded = new Map([...stored].map(([seq, item]) => [item.event, seq]))
+    const list = cached?.events ?? []
+    setEvents((current) =>
+      current.length === list.length && current.every((event, index) => event === list[index]) ? current : list,
+    )
+    setEventSequences((current) => (sameRows(current, seeded) ? current : seeded))
     const queue = latestQueue(cached?.events ?? [])
     setQueued(queue?.messages ?? [])
     setQueuePaused(!!queue?.paused)
@@ -254,7 +270,7 @@ export function useAgentStream(sessionId: string, visible = true) {
         stored.set(sameMessage ?? lastSeqOf(stored) + 1, { event, revision })
       }
       // Only what streams is coalesced: a sent message must replace its pending bubble in the same frame.
-      const wait = streamWait(event.kind)
+      const wait = streamWait(event.kind, shown.current)
       if (wait === null) refreshEvents()
       else refresh.within(wait)
       if (event.kind === 'settings')

@@ -4,6 +4,7 @@ import { useHost } from '../../../workspace/HostProvider'
 import { useHostRuntime } from '../../../workspace/workspace'
 import { paneFadeIn } from '../../../workspace/paneMotion'
 import { animatePanelChange } from '../../../workspace/panelMotion'
+import { useHandler } from '../../../lib/steadyProps'
 import type { AsideTarget } from '../types'
 
 /**
@@ -35,8 +36,8 @@ export function useSidePanels({
     dockWasOpen.current = dockOpen
     return dockOpen ? paneFadeIn(dock.current) : undefined
   }, [dockOpen])
-  // One side panel at a time.
-  const setOpenAgent = (value: string | null | ((current: string | null) => string | null)) =>
+  // One side panel at a time. Every turn is given this, so it stays the same function.
+  const setOpenAgent = useHandler((value: string | null | ((current: string | null) => string | null)) =>
     animatePanelChange(
       () => {
         setOpenAsideState(null)
@@ -44,7 +45,8 @@ export function useSidePanels({
       },
       'chat',
       typeof value === 'function' ? () => value(openAgent) !== null : value !== null,
-    )
+    ),
+  )
   const setOpenAside = (value: typeof openAside) =>
     animatePanelChange(
       () => {

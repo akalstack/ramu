@@ -36,6 +36,7 @@ import { SENT_ROW, savedAnchor, turnRowKey, type TranscriptRow } from './agent/l
 import { useSentRows } from './agent/hooks/useSentRows'
 import type { FileContext } from '@ramu/shared/types'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useHandler, useSameFields } from '../lib/steadyProps'
 import type { Attachment, AgentEvent } from '@ramu/shared/types'
 import { agentActivityLabel, turnStartedAt } from '@ramu/shared/chat/agentActivity'
 import { GoalBar } from '../chat/GoalBar'
@@ -941,7 +942,18 @@ export const AgentView = memo(function AgentView({
     })
   }
 
-  const transcript: TranscriptContext = {
+  // The turns get handlers that stay the same, and the same context while nothing in it changed: the draft lives in
+  // this component, and a key typed must not draw every turn again.
+  const onBackground = useHandler(backgroundTool)
+  const onStopTask = useHandler(stopTask)
+  const onOpenQuestion = useHandler(openQuestion)
+  const onReviewAccess = useHandler(() => setMcpOpen(true))
+  const onEditMessage = useHandler(editMessage)
+  const onRetry = useHandler(() => {
+    stick.current = true
+    resume()
+  })
+  const transcript: TranscriptContext = useSameFields<TranscriptContext>({
     sessionId: view.sessionId,
     cwd: session?.cwd ?? '',
     taskId: session?.taskId,
@@ -964,24 +976,18 @@ export const AgentView = memo(function AgentView({
     latestAssistant,
     hasSourceSeq: !!view.sourceSeq,
     eventSequences,
-    onBackground: session?.provider === 'claude-code' && live ? backgroundTool : undefined,
+    onBackground: session?.provider === 'claude-code' && live ? onBackground : undefined,
     claimArrival,
     freshArrival,
     onOpenAgent: setOpenAgent,
-    onStopTask: stopTask,
-    onOpenQuestion: openQuestion,
-    onReviewAccess: () => setMcpOpen(true),
+    onStopTask,
+    onOpenQuestion,
+    onReviewAccess,
     // While a usage limit holds the thread, the tray above the composer owns trying again; a second button here would race it.
-    onRetry:
-      viewOnly || providerWait || hostOffline
-        ? undefined
-        : () => {
-            stick.current = true
-            resume()
-          },
+    onRetry: viewOnly || providerWait || hostOffline ? undefined : onRetry,
     readOnly: viewOnly,
-    onEditMessage: viewOnly ? undefined : editMessage,
-  }
+    onEditMessage: viewOnly ? undefined : onEditMessage,
+  })
 
   // Each row draws itself when the list puts it on the page; the list keeps only the rows near the view there.
   const transcriptRows: TranscriptRow[] = [
