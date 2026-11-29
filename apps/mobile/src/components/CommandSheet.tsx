@@ -1,0 +1,111 @@
+import { useMemo, useState } from 'react'
+import { Alert, View } from 'react-native'
+import { latestTasks } from '@ramu/shared/chat/agentTasks'
+import { commandReadNotice } from '@ramu/shared/chat/commandRead'
+import { helperActions, helperActive } from '@ramu/shared/chat/helperPresentation'
+import { toolInputText } from '@ramu/shared/chat/toolLog'
+import { useSay } from '../i18n'
+import { useStore } from '../runtime/store'
+import type { Chat } from '../runtime/types'
+import { useCommandOutput } from '../runtime/useCommandOutput'
+import { canWriteHost } from '../runtime/viewerAccess'
+import { font, space } from '../theme'
+import { HelperTime } from './Helpers'
+import { LogAction, LogBody, type LogTab } from './ToolLog'
+import { Button, Sheet, T } from './ui'
+
+/** A background command the provider runs: what it has printed, as it prints it, the command itself, and Stop. */
+export function CommandSheet({
+  command,
+  open,
+  onClose,
+  chat,
+}: {
+  /** Its id, and the name the agent gave it. */
+  command: { id: string; name: string }
+  open: boolean
+  onClose: () => void
+  chat: Chat
+}) {
+  const store = useStore()
+  const say = useSay()
+  const [tab, setTab] = useState<LogTab>('output')
+  const { computerId, sessionId } = chat
+  // Read from the thread each time it changes, so the sheet stays open and says so when the command ends.
+  const { task, input } = useMemo(() => {
+    const events = sessionId ? store.eventsOf(computerId, sessionId) : []
+    const task = latestTasks(events).find((entry) => entry.agentId === command.id)
+    const call = task?.toolUseId
+      ? events.find((event) => event.kind === 'tool-use' && event.toolUseId === task.toolUseId)
+      : undefined
+    return {
+      task,
+      input: (call?.kind === 'tool-use' && toolInputText(call.input, true)) || command.name,
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes when the thread changes; the events it reads are current as of that run
+  }, [chat.items, chat.commands, computerId, sessionId, command.id, command.name])
+  const online = store.isOnline(computerId)
+  const running = !!task && helperActive(task)
+  const { read, retry } = useCommandOutput({
+    computerId,
+    sessionId: sessionId ?? undefined,
+    commandId: open ? command.id : null,
+    running,
+    online,
+  })
+  const host = store.computers.find((entry) => entry.id === computerId)
+  const stoppable = !!task && !!sessionId && helperActions(task, online).canStop && canWriteHost(host)
+  const stop = () =>
+    Alert.alert(say('Stop this command?'), say('The main thread keeps going.'), [
+      { text: say('Cancel'), style: 'cancel' },
+      {
+        text: say('Stop'),
+        style: 'destructive',
+        onPress: () =>
+          void store
+            .invoke(computerId, 'agent.stopTask', sessionId!, command.id)
+            .catch((error) => Alert.alert(say('Could not stop'), String(error))),
+      },
+    ])
+  const notice = commandReadNotice(read, running, online)
+  const state = !task
+    ? undefined
+    : running
+      ? say(task.awaited ? 'Agent is waiting' : 'Running')
+      : say({ completed: 'Completed', failed: 'Failed', stopped: 'Stopped', running: 'Running' }[task.status])
+  return (
+    <Sheet open={open} onClose={onClose} title={command.name} presentation="screen" scroll={false}>
+      <LogBody
+        tab={tab}
+        onTab={setTab}
+        input={input}
+        output={read.output ?? ''}
+        complete={read.output !== null}
+        failed={task?.status === 'failed'}
+        follow={running}
+        empty={read.output === null ? '' : say(running ? 'No output to show yet.' : 'No output')}
+        header={
+          task ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+              <T size={font.caption} tone={task.status === 'failed' ? 'bad' : 'muted'}>
+                {online ? state : `${say('Last known')} · ${state}`}
+              </T>
+              <HelperTime task={task} online={online} />
+            </View>
+          ) : null
+        }
+        notice={
+          notice ? (
+            <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: space.m }}>
+              <T size={font.caption} tone="muted" style={{ flex: 1 }}>
+                {say(notice)}
+              </T>
+              {online && read.problem === 'failed' ? <LogAction label={say('Try again')} onPress={retry} /> : null}
+            </View>
+          ) : null
+        }
+        footer={stoppable ? <Button kind="danger" title={say('Stop command')} onPress={stop} /> : null}
+      />
+    </Sheet>
+  )
+}

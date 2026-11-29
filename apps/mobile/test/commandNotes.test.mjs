@@ -2,19 +2,19 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { transcript } from '../src/runtime/transcript.ts'
 
-test('a background command note keeps the whole command to open, as a goal note does', () => {
+test('a background command note keeps the whole command to open, and the id its output is read by', () => {
   const script = 'pnpm -s lapor > /tmp/out.json; python3 -c "\nimport json\nprint(1)\n"'
   const rows = transcript([
-    { kind: 'background-command-end', command: script, failed: false },
-    { kind: 'background-command-end', command: 'make', failed: true },
+    { kind: 'background-command-end', commandId: 'b1', command: script, failed: false },
+    { kind: 'background-command-end', commandId: 'b2', command: 'make', failed: true },
     { kind: 'background-terminal-stop', command: 'pnpm dev' },
   ])
   const notes = rows.filter((item) => item.kind === 'note' && item.command)
   assert.deepEqual(
     notes.map((note) => note.command),
     [
-      { text: script, state: 'finished' },
-      { text: 'make', state: 'failed' },
+      { text: script, state: 'finished', id: 'b1' },
+      { text: 'make', state: 'failed', id: 'b2' },
       { text: 'pnpm dev', state: 'stop' },
     ],
   )

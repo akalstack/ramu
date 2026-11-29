@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { FlatList, Pressable, ScrollView, useWindowDimensions, View } from 'react-native'
 import {
   lineCount,
@@ -128,7 +128,7 @@ export function ToolLogPreview({
   )
 }
 
-/** The whole input and output of a call, one tab each. Only the rows on screen are drawn. */
+/** The whole input and output of a call, one tab each, with what is left on the host read when it opens. */
 export function ToolLogSheet({
   tab,
   onTab,
@@ -151,9 +151,6 @@ export function ToolLogSheet({
   read: (reference: string) => Promise<string | null>
 }) {
   const say = useSay()
-  const { c, textSize } = useTheme()
-  const { width, fontScale } = useWindowDimensions()
-  const [wrap, setWrap] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const references = output.parts.flatMap((part) => (part.more ? [part.more] : [])).join('\n')
   const [loaded, setLoaded] = useState<{ references: string; attempt: number; text: string | null } | null>(null)
@@ -172,9 +169,79 @@ export function ToolLogSheet({
   const answer = loaded?.references === references && loaded.attempt === attempt ? loaded : null
   const start = useMemo(() => toolOutputText(output.parts), [output.parts])
   const complete = !references || typeof answer?.text === 'string'
+  return (
+    <Sheet open={open} onClose={onClose} title={title} presentation="screen" scroll={false}>
+      <LogBody
+        tab={tab ?? 'output'}
+        onTab={onTab}
+        input={input}
+        output={answer?.text ?? start}
+        complete={complete}
+        failed={failed}
+        empty={say('No output')}
+        notice={
+          !complete ? (
+            <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: space.m }}>
+              <T size={font.caption} tone="muted" style={{ flex: 1 }}>
+                {say(answer ? 'The rest of this output could not be loaded.' : 'Loading the rest…')}
+              </T>
+              {answer ? (
+                <LogAction label={say('Try again')} onPress={() => setAttempt((attempts) => attempts + 1)} />
+              ) : null}
+            </View>
+          ) : output.shortened ? (
+            <T size={font.caption} tone="muted">
+              {say('Only a shortened copy of this output was saved.')}
+            </T>
+          ) : null
+        }
+      />
+    </Sheet>
+  )
+}
+
+/** How close to its end a log counts as being read there, so new output keeps it in view. */
+const END_SLACK = 40
+
+/** A call's output and input, one tab each, filling the sheet it is in. Only the rows on screen are drawn. */
+export function LogBody({
+  tab,
+  onTab,
+  input,
+  output,
+  complete,
+  failed,
+  follow = false,
+  empty,
+  header,
+  notice,
+  footer,
+}: {
+  tab: LogTab
+  onTab: (tab: LogTab) => void
+  input?: string
+  output: string
+  /** Everything there is to show is here, so it can be counted and copied as the whole. */
+  complete: boolean
+  failed: boolean
+  /** Output is still arriving: the log opens at its end and stays there until the person scrolls up. */
+  follow?: boolean
+  /** Said in place of an output that is empty. */
+  empty: string
+  header?: ReactNode
+  /** About the output alone, such as what could not be loaded. */
+  notice?: ReactNode
+  footer?: ReactNode
+}) {
+  const say = useSay()
+  const { c, textSize } = useTheme()
+  const { width, fontScale } = useWindowDimensions()
+  const [wrap, setWrap] = useState(false)
+  const list = useRef<FlatList>(null)
+  const atEnd = useRef(true)
   const showing = tab === 'input' && input ? 'input' : 'output'
-  const text = showing === 'input' ? input! : (answer?.text ?? start)
-  const rows = useMemo(() => (open ? logRows(text) : []), [open, text])
+  const text = showing === 'input' ? input! : output
+  const rows = useMemo(() => logRows(text), [text])
   const count = rows.reduce((last, row) => row.line ?? last, 0)
   const whole = showing === 'input' || complete
   const size = font.caption * TEXT_SCALE[textSize] * fontScale
@@ -191,19 +258,30 @@ export function ToolLogSheet({
     [rows, wrap],
   )
   const frame = width - space.l * 2
-  const list = (
+  const following = follow && showing === 'output'
+  const lines = (
     <FlatList
+      ref={list}
       data={rows}
       key={showing}
       keyExtractor={(_row, index) => String(index)}
       initialNumToRender={40}
       windowSize={9}
+      scrollEventThrottle={100}
+      onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
+        atEnd.current = contentOffset.y + layoutMeasurement.height >= contentSize.height - END_SLACK
+      }}
+      onContentSizeChange={() => {
+        if (following && atEnd.current) list.current?.scrollToEnd({ animated: false })
+      }}
       style={{ width: wrap ? undefined : Math.max(frame, Math.ceil(longest * size * 0.66) + gutter + space.l * 2) }}
       contentContainerStyle={{ padding: space.m }}
       ListEmptyComponent={
-        <T size={font.caption} tone="muted">
-          {say('No output')}
-        </T>
+        empty ? (
+          <T size={font.caption} tone="muted">
+            {empty}
+          </T>
+        ) : undefined
       }
       renderItem={({ item }) => (
         <View style={{ flexDirection: 'row', gap: space.m }}>
@@ -230,56 +308,46 @@ export function ToolLogSheet({
     />
   )
   return (
-    <Sheet open={open} onClose={onClose} title={title} presentation="screen" scroll={false}>
-      <View style={{ flex: 1, paddingHorizontal: space.l, paddingTop: space.s, gap: space.m }}>
-        {input ? (
-          <Segmented
-            value={showing}
-            onChange={onTab}
-            options={[
-              { key: 'output', label: say('Output') },
-              { key: 'input', label: say('Input') },
-            ]}
-          />
-        ) : null}
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.l }}>
-          <T size={font.caption} tone="muted" style={{ flex: 1 }}>
-            {whole && count ? say(count === 1 ? '1 line' : '{0} lines', { 0: count }) : ''}
-          </T>
-          <LogAction label={say('Wrap')} selected={wrap} onPress={() => setWrap((on) => !on)} />
-          {/* Copying waits for the whole, so half a log is never pasted as all of it. */}
-          <LogAction label={say('Copy')} disabled={!whole || !text} onPress={() => void copyText(text)} />
-        </View>
-        {showing === 'output' && references && !complete ? (
-          <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: space.m }}>
-            <T size={font.caption} tone="muted" style={{ flex: 1 }}>
-              {say(answer ? 'The rest of this output could not be loaded.' : 'Loading the rest…')}
-            </T>
-            {answer ? (
-              <LogAction label={say('Try again')} onPress={() => setAttempt((attempts) => attempts + 1)} />
-            ) : null}
-          </View>
-        ) : null}
-        {showing === 'output' && output.shortened ? (
-          <T size={font.caption} tone="muted">
-            {say('Only a shortened copy of this output was saved.')}
-          </T>
-        ) : null}
-        <View style={{ flex: 1, backgroundColor: c.code, borderRadius: radius.m, overflow: 'hidden' }}>
-          {wrap ? (
-            list
-          ) : (
-            <ScrollView horizontal key={showing}>
-              {list}
-            </ScrollView>
-          )}
-        </View>
+    <View style={{ flex: 1, paddingHorizontal: space.l, paddingTop: space.s, gap: space.m }}>
+      {header}
+      {input ? (
+        <Segmented
+          value={showing}
+          onChange={(next) => {
+            // Each tab is a list of its own, which opens where a new one does.
+            atEnd.current = true
+            onTab(next)
+          }}
+          options={[
+            { key: 'output', label: say('Output') },
+            { key: 'input', label: say('Input') },
+          ]}
+        />
+      ) : null}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.l }}>
+        <T size={font.caption} tone="muted" style={{ flex: 1 }}>
+          {whole && count ? say(count === 1 ? '1 line' : '{0} lines', { 0: count }) : ''}
+        </T>
+        <LogAction label={say('Wrap')} selected={wrap} onPress={() => setWrap((on) => !on)} />
+        {/* Copying waits for the whole, so half a log is never pasted as all of it. */}
+        <LogAction label={say('Copy')} disabled={!whole || !text} onPress={() => void copyText(text)} />
       </View>
-    </Sheet>
+      {showing === 'output' ? notice : null}
+      <View style={{ flex: 1, backgroundColor: c.code, borderRadius: radius.m, overflow: 'hidden' }}>
+        {wrap ? (
+          lines
+        ) : (
+          <ScrollView horizontal key={showing}>
+            {lines}
+          </ScrollView>
+        )}
+      </View>
+      {footer}
+    </View>
   )
 }
 
-function LogAction({
+export function LogAction({
   label,
   selected,
   disabled = false,

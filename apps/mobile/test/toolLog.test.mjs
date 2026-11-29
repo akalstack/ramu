@@ -35,6 +35,7 @@ function load() {
       if (!same(slots[index]?.deps, deps)) slots[index] = { deps, value: make() }
       return slots[index].value
     },
+    useRef: (current) => (slots[cursor++] ??= { current }),
     useEffect: (effect, deps) => {
       const index = cursor++
       if (same(slots[index]?.deps, deps)) return
@@ -77,6 +78,8 @@ function load() {
   const draw = (Component, props) => {
     cursor = 0
     const tree = Component(props)
+    // The sheet's log is a component of its own, drawn here in its place.
+    if (tree.children[0]?.type === component.LogBody) tree.children[0] = component.LogBody(tree.children[0].props)
     for (const effect of effects.splice(0)) effect()
     return tree
   }
@@ -236,4 +239,36 @@ test('a thread row carries the command as it ran and everything the call saved',
   const row = rows.find((item) => item.kind === 'tool')
   assert.equal(row.input, 'cd app\npnpm test')
   assert.deepEqual(row.output, { parts: [{ text }] })
+})
+
+test('a log still being written opens at its end and follows it, until the person scrolls up', () => {
+  const { LogBody, draw } = load()
+  const props = {
+    tab: 'output',
+    onTab() {},
+    output: 'one\ntwo',
+    complete: true,
+    failed: false,
+    empty: '',
+    follow: true,
+  }
+  const wrapped = (more = {}) => draw((given) => ({ children: [LogBody(given)] }), { ...props, ...more })
+  const list = (more) => one(wrapped(more), 'FlatList')
+  const moved = []
+  const view = list()
+  view.props.ref.current = { scrollToEnd: (options) => moved.push(options.animated) }
+  const at = (y) => ({
+    nativeEvent: { contentOffset: { y }, contentSize: { height: 1000 }, layoutMeasurement: { height: 400 } },
+  })
+  view.props.onContentSizeChange()
+  assert.deepEqual(moved, [false])
+  view.props.onScroll(at(100))
+  list({ output: 'one\ntwo\nthree' }).props.onContentSizeChange()
+  assert.equal(moved.length, 1, 'reading earlier output is not interrupted')
+  view.props.onScroll(at(590))
+  list().props.onContentSizeChange()
+  assert.equal(moved.length, 2)
+  // A finished log opens at its start and stays where it is.
+  list({ follow: false }).props.onContentSizeChange()
+  assert.equal(moved.length, 2)
 })

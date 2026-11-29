@@ -249,7 +249,9 @@ export function ToolGroup({
               if (t.kind === 'thinking')
                 return <ThinkingRow key={`thinking-${index}`} text={t.text} active={t === thought} />
               if (t.kind === 'background-command-end')
-                return <CommandNote key={`command-${index}`} command={t.command} state="finished" />
+                return (
+                  <CommandNote key={`command-${index}`} command={t.command} commandId={t.commandId} state="finished" />
+                )
               const r = results.get(t.toolUseId)
               const { toolRunning, summary, row, sent, details, file, imageTitle, humanTitle, line } = toolRow(
                 t,

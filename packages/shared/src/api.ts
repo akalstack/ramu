@@ -146,6 +146,12 @@ import type {
   HostNameInfo,
 } from './types'
 
+/** The end of a background command's output. `truncated`: there was more before it. */
+export interface CommandOutput {
+  output: string
+  truncated: boolean
+}
+
 export interface TerminalInfo {
   id: string
   taskId: string
@@ -1974,6 +1980,11 @@ export interface RamuMethods extends ArtifactMethods {
   'agent.work'(sessionId: string, from: number, to: number): { seq: number; event: AgentEvent }[]
   /** The whole of a long output left out of a thread's events; null when its event was rewound or never had it. */
   'agent.toolText'(reference: import('./chat/toolPictures').ToolPicture): string | null
+  /**
+   * The end of what a background command the provider runs has printed, while it runs and after. Null when the command
+   * is not this thread's, or its output is no longer on the host.
+   */
+  'agent.commandOutput'(sessionId: string, commandId: string): CommandOutput | null
   /** A picture left out of a thread's events; null when its event was rewound or never had it. */
   'agent.picture'(picture: import('./chat/toolPictures').ToolPicture): { mimeType: string; data: string } | null
   'term.list'(taskId: string): TerminalInfo[]

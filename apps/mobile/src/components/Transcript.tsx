@@ -9,6 +9,7 @@ import { ImagePreview } from './ImagePreview'
 import { GalleryItem } from './ImageGallery'
 import { QuoteSheet } from './QuoteSheet'
 import { ToolLogPreview, ToolLogSheet, type LogTab } from './ToolLog'
+import { CommandSheet } from './CommandSheet'
 import { MessageSelectionMenuContext, TextMarkContext, nativeMarkdown } from './NativeMarkdown'
 import { markSource } from '../runtime/textMark'
 import { ContinuedCard } from './ContinueOnHost'
@@ -927,7 +928,7 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
     case 'tool':
       return <ToolRow item={item} alone live={Boolean(meta?.streaming)} />
     case 'tools':
-      return <ToolGroup item={item} live={Boolean(meta?.streaming)} />
+      return <ToolGroup item={item} chat={chat} live={Boolean(meta?.streaming)} />
     case 'plan':
       return <PlanCard item={item} />
     case 'agents':
@@ -960,7 +961,7 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
       return item.goalNote ? (
         <GoalNote item={item} />
       ) : item.command ? (
-        <CommandNote command={item.command} repeats={item.repeats} />
+        <CommandNote command={item.command} repeats={item.repeats} chat={chat} />
       ) : (
         <NoteRow item={item} chat={chat} />
       )
@@ -1667,7 +1668,15 @@ function toolWords(item: ToolItem, language: Language, running: boolean): { verb
 }
 
 /** `live`: the newest group of a running turn, so its headline names the latest call, as the desktop's does. */
-function ToolGroup({ item, live }: { item: Extract<TranscriptItem, { kind: 'tools' }>; live: boolean }) {
+function ToolGroup({
+  item,
+  chat,
+  live,
+}: {
+  item: Extract<TranscriptItem, { kind: 'tools' }>
+  chat: Chat
+  live: boolean
+}) {
   const { c } = useTheme()
   const language = useAppLanguage()
   const say = useSay()
@@ -1774,7 +1783,7 @@ function ToolGroup({ item, live }: { item: Extract<TranscriptItem, { kind: 'tool
             entry.kind === 'thinking' ? (
               <ThinkingRow key={entry.id} text={entry.text} live={live && index === item.entries.length - 1} />
             ) : entry.kind === 'note' ? (
-              <CommandNote key={entry.id} command={entry.command!} repeats={entry.repeats} />
+              <CommandNote key={entry.id} command={entry.command!} repeats={entry.repeats} chat={chat} />
             ) : (
               <ToolRow key={entry.id} item={entry} />
             ),
@@ -2789,13 +2798,19 @@ function ChangesCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: '
 function CommandNote({
   command,
   repeats,
+  chat,
 }: {
   command: NonNullable<Extract<TranscriptItem, { kind: 'note' }>['command']>
   repeats?: number
+  chat: Chat
 }) {
   const { c } = useTheme()
   const say = useSay()
   const [open, setOpen] = useState(false)
+  const [output, setOutput] = useState(false)
+  // Once opened the sheet stays mounted, so it can leave the screen when it closes.
+  const outputOpened = useRef(false)
+  if (output) outputOpened.current = true
   const Icon = command.state === 'stop' ? OctagonX : SquareTerminal
   const title =
     command.state === 'stop'
@@ -2836,8 +2851,31 @@ function CommandNote({
           <T size={font.caption} mono tone="soft" copyable={command.text}>
             {command.text}
           </T>
+          {command.id ? (
+            <Pressable
+              accessibilityRole="button"
+              hitSlop={8}
+              onPress={() => {
+                tap()
+                setOutput(true)
+              }}
+              style={{ alignSelf: 'flex-start', paddingTop: space.s }}
+            >
+              <T size={font.caption} weight="600" tone="accent">
+                {say('Show output')}
+              </T>
+            </Pressable>
+          ) : null}
         </View>
       </Collapse>
+      {command.id && outputOpened.current ? (
+        <CommandSheet
+          command={{ id: command.id, name: command.text }}
+          open={output}
+          onClose={() => setOutput(false)}
+          chat={chat}
+        />
+      ) : null}
     </View>
   )
 }

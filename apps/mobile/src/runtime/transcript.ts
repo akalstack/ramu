@@ -485,7 +485,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
             0: commandLine(e.command),
           }),
           failed: e.failed,
-          command: { text: e.command, state: e.failed ? 'failed' : 'finished' },
+          command: { text: e.command, state: e.failed ? 'failed' : 'finished', id: e.commandId },
         })
     } else if (e.kind === 'recovery')
       items.push({ kind: 'note', id, icon: 'recovery', ...noteTitle('Resumed after restart') })

@@ -126,6 +126,10 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([toolReference]),
       run: (reference: ToolPicture) => toolTextOf(toolEvent(reference), reference),
     },
+    'agent.commandOutput': {
+      args: z.tuple([id, z.string().min(1).max(64)]),
+      run: (sessionId: string, commandId: string) => agents.commandOutput(sessionId, commandId),
+    },
     'agent.tail': {
       args: z.tuple([id, z.literal('later').optional()]),
       run: async (sessionId: string, pictures?: 'later') =>

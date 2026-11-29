@@ -5,6 +5,7 @@ import type { ToolResult } from '../src/views/agent/types'
 import { ToolGroup } from '../src/views/agent/components/ToolGroup'
 
 vi.mock('../src/i18n', () => ({ useLanguage() {}, t: (text: string) => text }))
+vi.mock('../src/chat/CommandOutput', () => ({ CommandOutput: () => null }))
 vi.mock('../src/chat/AgentContentView', () => ({ AgentContentView: () => null }))
 vi.mock('../src/views/agent/components/RamuToolBody', () => ({ RamuToolBody: () => null }))
 vi.mock('../src/views/agent/components/ThinkingRow', () => ({ ThinkingRow: () => null }))

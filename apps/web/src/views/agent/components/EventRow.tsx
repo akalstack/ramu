@@ -327,7 +327,14 @@ export function EventRow({
     case 'background-terminal-stop':
       return <CommandNote command={e.command} state="stop" repeats={repeats} />
     case 'background-command-end':
-      return <CommandNote command={e.command} state={e.failed ? 'failed' : 'finished'} repeats={repeats} />
+      return (
+        <CommandNote
+          command={e.command}
+          commandId={e.commandId}
+          state={e.failed ? 'failed' : 'finished'}
+          repeats={repeats}
+        />
+      )
     case 'continued':
       return <ContinuedCard event={e} sessionId={sessionId} taskId={taskId} />
     case 'checkout-clash':

@@ -3,6 +3,7 @@ import { helperActions, helperActive, helperStatusLabel } from '@ramu/shared/cha
 import { useHostConnection } from '../../../workspace/HostProvider'
 import { t as translate, useLanguage } from '../../../i18n'
 import { AgentContentView } from '../../../chat/AgentContentView'
+import { CommandOutput } from '../../../chat/CommandOutput'
 import { Button } from '@/components/desktop-button'
 import { ArrowLeft, Bot, Square, X } from 'lucide-react'
 import { visibleText } from '../lib/messages'
@@ -242,7 +243,15 @@ export function AgentTaskPanel({
             },
           ]
         }),
-        ...(!own.length
+        ...(task.taskType === 'local_bash' && task.background
+          ? [
+              {
+                key: 'output:',
+                render: () => <CommandOutput commandId={task.agentId} running={running} />,
+              },
+            ]
+          : []),
+        ...(!own.length && !(task.taskType === 'local_bash' && task.background)
           ? [
               {
                 key: 'empty:',

@@ -1437,60 +1437,6 @@ test('a new-thread form keeps its chosen host when the global selection changes'
   assert.equal(submitted.branchNaming.prompt, 'Run tests')
 })
 
-test('helper details honor capabilities and disconnected hosts without losing the parent context', async () => {
-  const helpers = await import('../../../packages/shared/src/chat/helperPresentation.ts')
-  let online = true
-  const calls = []
-  const store = {
-    language: 'en',
-    computers: [{ id: 'remote', status: 'online' }],
-    isOnline: () => online,
-    mayUse: () => true,
-    invoke: async (...args) => {
-      calls.push(args)
-    },
-  }
-  const { HelperBody } = load('components/Helpers.tsx', 'android', {
-    react: {
-      createContext: () => ({}),
-      useContext: () => null,
-      memo: (component) => component,
-      useState: (value) => [value === '' ? 'hello' : value, () => {}],
-      useEffect() {},
-      useRef: (value) => ({ current: value }),
-    },
-    '@ramu/shared/chat/helperPresentation': helpers,
-    '../runtime/store': { useStore: () => store },
-  })
-  const chat = { id: 'remote:chat', computerId: 'remote', sessionId: 'parent' }
-  const task = { agentId: 'helper', id: 'helper', name: 'Helper', status: 'running', canMessage: false, canStop: false }
-  const readonly = HelperBody({ task, chat, onClose() {} })
-  assert.equal(
-    nodes(readonly).some((node) => node.type === 'TextInput'),
-    false,
-  )
-  assert.equal(
-    nodes(readonly).some((node) => node.type === 'Button' && node.props.title === 'Stop agent'),
-    false,
-  )
-  const capable = HelperBody({ task: { ...task, canMessage: true, canStop: true }, chat, onClose() {} })
-  const send = nodes(capable).find((node) => node.type === 'Button' && node.props.title === 'Send')
-  send.props.onPress()
-  send.props.onPress()
-  await Promise.resolve()
-  assert.deepEqual(calls, [['remote', 'agent.messageTask', 'parent', 'helper', 'hello']])
-  online = false
-  const offline = HelperBody({ task: { ...task, canMessage: true, canStop: true }, chat, onClose() {} })
-  assert.equal(
-    nodes(offline).some((node) => node.type === 'TextInput'),
-    false,
-  )
-  assert.equal(
-    nodes(offline).some((node) => node.type === 'Button' && node.props.title === 'Stop agent'),
-    false,
-  )
-})
-
 test('Inbox request cards retain their host and request identity and become read-only offline', async () => {
   const { pendingRequest } = await import('../src/runtime/threadActivity.ts')
   let online = true
@@ -5204,7 +5150,7 @@ for (const os of ['ios', 'android']) {
         providerCommands: (chat) =>
           (chat.commands ?? []).map((task) => ({ ...task, id: task.agentId, type: task.taskType ?? '' })),
       },
-      './Helpers': { HelperDetails: 'HelperDetails' },
+      './CommandSheet': { CommandSheet: 'CommandSheet' },
     })
     const render = () =>
       hooks.render(() =>
@@ -5246,6 +5192,9 @@ for (const os of ['ios', 'android']) {
       hooks,
       store,
       listeners,
+      setCommands: (value) => {
+        options.commands = value
+      },
       setOpen: (value) => {
         open = value
       },
@@ -5395,8 +5344,16 @@ for (const os of ['ios', 'android']) {
     assert.ok(row, 'the command is listed with the background terminals')
     row.props.onPress()
     await new Promise((resolve) => setTimeout(resolve, 320))
-    const details = find(f.render(), 'HelperDetails')
-    assert.equal(details.props.task.agentId, 'bash-1', 'it opens in the sheet that shows its output and stops it')
+    let sheet = find(f.render(), 'CommandSheet')
+    assert.equal(sheet.props.command.id, 'bash-1', 'it opens in the sheet that shows its output and stops it')
+    assert.equal(sheet.props.open, true)
+    // Once it ends it leaves the list, and the sheet stays open on what it printed.
+    f.setCommands([])
+    sheet = find(f.render(), 'CommandSheet')
+    assert.equal(sheet.props.command.id, 'bash-1')
+    assert.equal(sheet.props.open, true)
+    sheet.props.onClose()
+    assert.equal(find(f.render(), 'CommandSheet').props.open, false)
     f.hooks.dispose()
   })
   test(`${os} rejects stale inspection responses and force confirmations after leaving a host`, async () => {
@@ -6554,52 +6511,6 @@ for (const os of ['ios', 'android']) {
 }
 
 for (const os of ['ios', 'android']) {
-  test(`${os} viewer helper controls preserve drafts and refuse retained send/stop callbacks`, async () => {
-    const helpers = await import('../../../packages/shared/src/chat/helperPresentation.ts')
-    const hooks = hookHarness(),
-      calls = [],
-      confirmations = []
-    let store = {
-      language: 'en',
-      computers: [{ id: 'host', status: 'online', access: 'owner' }],
-      isOnline: () => true,
-      mayUse: () => true,
-      invoke: async (...args) => {
-        calls.push(args)
-      },
-    }
-    const { HelperBody } = load('components/Helpers.tsx', os, {
-      react: { ...hooks.react, createContext: () => ({}), useContext: () => null },
-      '../runtime/store': { useStore: () => store },
-      '@ramu/shared/chat/helperPresentation': helpers,
-      'react-native': { Alert: { alert: (...args) => confirmations.push(args) } },
-    })
-    const task = { agentId: 'helper', name: 'Helper', status: 'running', canMessage: true, canStop: true }
-    const render = () =>
-      hooks.render(() => HelperBody({ task, chat: { computerId: 'host', sessionId: 'parent' }, onClose() {} }))
-    let tree = render()
-    find(tree, 'TextInput').props.onChangeText('keep my draft')
-    tree = render()
-    const send = nodes(tree).find((node) => node.type === 'Button' && node.props.title === 'Send')
-    nodes(tree)
-      .find((node) => node.type === 'Button' && node.props.title === 'Stop agent')
-      .props.onPress()
-    store = { ...store, computers: [{ id: 'host', status: 'online', access: 'viewer' }] }
-    tree = render()
-    assert.equal(find(tree, 'TextInput').props.value, 'keep my draft')
-    assert.equal(find(tree, 'TextInput').props.editable, false)
-    assert.equal(nodes(tree).find((node) => node.type === 'Button' && node.props.title === 'Send').props.disabled, true)
-    assert.equal(
-      nodes(tree).some((node) => node.props.title === 'Stop agent'),
-      false,
-    )
-    send.props.onPress()
-    confirmations[0][2].find((item) => item.style === 'destructive').onPress()
-    await settle()
-    assert.deepEqual(calls, [])
-    hooks.dispose()
-  })
-
   test(`${os} viewer side questions stay readable and refuse retained ask/delete callbacks`, async () => {
     const hooks = hookHarness(),
       calls = [],

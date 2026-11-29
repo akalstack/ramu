@@ -258,7 +258,8 @@ export type TranscriptItem = (
       /** The mark drawn before the title, as the desktop's rows carry one. */
       icon?: NoteIcon
       /** A background command's note: drawn as a goal's note is, its first line in the row and the whole when opened. */
-      command?: { text: string; state: 'finished' | 'failed' | 'stop' }
+      /** `id`: the command the provider ran, whose output the host can still have. */
+      command?: { text: string; state: 'finished' | 'failed' | 'stop'; id?: string }
     }
   /** A finished turn's routine steps folded under "Worked for 12m 48s". */
   | {

@@ -7,7 +7,7 @@ import type { Chat } from '../runtime/types'
 import { useStore } from '../runtime/store'
 import { useOpenTerminalLink } from '../runtime/openFile'
 import { providerCommands } from '../runtime/threadActivity'
-import { HelperDetails } from './Helpers'
+import { CommandSheet } from './CommandSheet'
 import { font, space, useTheme } from '../theme'
 import { Button, Card, Divider, Row, Sheet, T } from './ui'
 import TerminalView from './TerminalView'
@@ -96,9 +96,10 @@ export function BackgroundTerminals({
   const { c } = useTheme()
   const { height } = useWindowDimensions()
   const commands = providerCommands(chat)
-  // A command the provider runs opens in the helper sheet, which shows its output and stops it through the agent.
-  const [commandId, setCommandId] = useState<string | null>(null)
-  const openCommand = commands.find((task) => task.agentId === commandId)
+  // A command the provider runs opens in a sheet of its own, which follows its output and stops it through the agent.
+  // Kept once it ends and leaves the list, so its last output can still be read there.
+  const [command, setCommand] = useState<{ id: string; name: string } | null>(null)
+  const [commandOpen, setCommandOpen] = useState(false)
   const hostId = chat.computerId,
     taskId = chat.taskId,
     scope = `${hostId}:${taskId}`
@@ -459,7 +460,10 @@ export function BackgroundTerminals({
                         onPress: () => {
                           onClose()
                           // iOS presents the next sheet only once this one has gone.
-                          setTimeout(() => setCommandId(task.agentId), 300)
+                          setTimeout(() => {
+                            setCommand({ id: task.agentId, name: task.name })
+                            setCommandOpen(true)
+                          }, 300)
                         },
                       })}
                     </View>
@@ -470,7 +474,15 @@ export function BackgroundTerminals({
           )}
         </View>
       </Sheet>
-      {openCommand ? <HelperDetails task={openCommand} chat={chat} onClose={() => setCommandId(null)} /> : null}
+      {command ? (
+        <CommandSheet
+          key={command.id}
+          command={command}
+          open={commandOpen}
+          onClose={() => setCommandOpen(false)}
+          chat={chat}
+        />
+      ) : null}
     </>
   )
 }

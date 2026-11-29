@@ -1,5 +1,6 @@
 // Structured agent service: the façade over the collaborators in ./agent/. Each owns one slice of the state (sessions,
 // queue, goals, routing, sub-agents, ...); this class builds them, wires their hosts and exposes the public API.
+import { commandOutput } from './agent/commandOutput'
 import { mcpRequest, mcpServerDetails } from './agent/mcpStatus'
 import { latestTasks } from '@ramu/shared/chat/agentTasks'
 import { clipText } from '@ramu/shared/text'
@@ -894,6 +895,11 @@ export class AgentService {
   /** Reads long transcripts on a worker thread from here on. */
   useTranscriptReader(reader: SessionStore['reader']) {
     this.parts.store.reader = reader
+  }
+
+  /** What a background command of this thread has printed. */
+  commandOutput(sessionId: string, commandId: string) {
+    return commandOutput(this.db, sessionId, commandId)
   }
 
   eventsOfKinds(...args: Parameters<SessionStore['eventsOfKinds']>) {
