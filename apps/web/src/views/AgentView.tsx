@@ -152,7 +152,14 @@ import {
   type SubmissionPayload,
 } from './agent/lib/pendingSubmission'
 import { DropOverlay } from '@/components/drop-overlay'
-import { loadFailedSubmissions, saveFailedSubmissions } from './agent/lib/failedSubmissions'
+import {
+  loadUnsentSubmissions,
+  saveUnsentSubmissions,
+  sendUnderway,
+  settleUnsent,
+  trackSend,
+  type SendResult,
+} from './agent/lib/unsentSubmissions'
 
 /** A chat with an agent: its transcript, the message box and the side panels for sub-agents and asides. */
 export const AgentView = memo(function AgentView({
@@ -215,11 +222,11 @@ export const AgentView = memo(function AgentView({
   const [editing, setEditing] = useState<MessageEdit | null>(null)
   // Messages shown the moment they are sent, until the host echoes them; a failed one waits for Retry, Edit or Remove.
   const [submissions, setSubmissions] = useState<Submission[]>(() =>
-    loadFailedSubmissions(draftStore(host.id), view.sessionId),
+    loadUnsentSubmissions(draftStore(host.id), view.sessionId),
   )
-  // A failed send holds the only copy of its text; it is kept so leaving the thread or restarting does not lose it.
+  // A send the host has not taken holds the only copy of its text, so leaving the thread or restarting keeps it.
   useEffect(
-    () => saveFailedSubmissions(draftStore(host.id), view.sessionId, submissions),
+    () => saveUnsentSubmissions(draftStore(host.id), view.sessionId, submissions),
     [submissions, host.id, view.sessionId],
   )
   const echoes = useMemo(() => submissionEchoes(submissions, sourceEvents, queued), [submissions, sourceEvents, queued])
@@ -783,6 +790,9 @@ export const AgentView = memo(function AgentView({
           reviews: attached.map((group) => ({ reviewId: group.review.id, ids: group.ids })),
         },
       }
+      // Kept before the draft is cleared, so there is always a copy.
+      submissionsRef.current = [...submissionsRef.current, item]
+      saveUnsentSubmissions(draftStore(host.id), view.sessionId, submissionsRef.current)
       const consumed = consumeDraft()
       if (!consumed.persisted)
         notifyError(translate('Message sent, but the local draft could not be cleared.'), 'Draft')
@@ -792,7 +802,6 @@ export const AgentView = memo(function AgentView({
       setKeepHistoryFor(null)
       stick.current = true
       scrollToEnd.current?.()
-      submissionsRef.current = [...submissionsRef.current, item]
       setSubmissions(submissionsRef.current)
       deliver(item.id)
     }, true)
@@ -804,28 +813,44 @@ export const AgentView = memo(function AgentView({
   }
   const applySettingsRef = useRef(applyPendingSettings)
   applySettingsRef.current = applyPendingSettings
-  const sending = useRef<Promise<void>>(Promise.resolve())
+  const sending = useRef<Promise<unknown>>(Promise.resolve())
+  // A thread reopened while its messages are still going out follows them, and sends anything new after them.
+  useEffect(() => {
+    const underway = submissionsRef.current.flatMap((item) => {
+      const result = sendUnderway(item.id)
+      return result ? [result.then((end) => updateSubmission(item.id, end))] : []
+    })
+    if (underway.length) sending.current = Promise.allSettled([sending.current, ...underway])
+  }, [])
   /** Sends go out one at a time in the order they were written; one held behind a failed send waits with it. */
   const deliver = (id: string) => {
-    const run = async () => {
+    const finish = (end: SendResult) => {
+      settleUnsent(draftStore(host.id), view.sessionId, id, end)
+      updateSubmission(id, end)
+      return end
+    }
+    const run = async (): Promise<SendResult> => {
       const list = submissionsRef.current
       const index = list.findIndex((entry) => entry.id === id)
       const item = list[index]
-      if (!item || item.state !== 'sending') return
-      if (list.slice(0, index).some((entry) => entry.state === 'failed')) {
-        updateSubmission(id, { state: 'failed', error: translate('The message before it was not sent.') })
-        return
-      }
+      if (!item || item.state !== 'sending') return { state: item?.state ?? 'sent', error: item?.error }
+      if (list.slice(0, index).some((entry) => entry.state === 'failed'))
+        return finish({ state: 'failed', error: translate('The message before it was not sent.') })
       const payload: SubmissionPayload = item.payload
       const files = item.attachments.map((file) => file.id)
       try {
         await applySettingsRef.current()
         // The message queues behind the compaction and goes out once it finishes, as after a typed /compact.
-        if (payload.compactFirst) await invoke('agent.submit', view.sessionId, '/compact', 'queue', [], [])
+        // Each step has its own operation key: a host that took it before the reply was lost answers Retry with that
+        // first result instead of taking it again.
+        if (payload.compactFirst)
+          await bridge.invokeOnce(`${id}-compact`, host.id, 'agent.submit', view.sessionId, '/compact', 'queue', [], [])
         if (payload.reviews.length) {
           // Review comments go out with this message, as one request to the agent.
           for (const [at, group] of payload.reviews.entries())
-            await invoke(
+            await bridge.invokeOnce(
+              `${id}-review-${at}`,
+              host.id,
               'reviews.sendComments',
               group.reviewId,
               group.ids,
@@ -834,8 +859,6 @@ export const AgentView = memo(function AgentView({
               at === 0 ? payload.context : [],
             )
         } else
-          // Its own id is its operation key: a host that took it before the reply was lost answers Retry with that
-          // first result instead of taking it again.
           await bridge.invokeOnce(
             id,
             host.id,
@@ -846,12 +869,12 @@ export const AgentView = memo(function AgentView({
             files,
             payload.context,
           )
-        updateSubmission(id, { state: 'sent' })
+        return finish({ state: 'sent', error: undefined })
       } catch (error) {
-        updateSubmission(id, { state: 'failed', error: errorText(error) })
+        return finish({ state: 'failed', error: errorText(error) })
       }
     }
-    sending.current = sending.current.then(run, run)
+    sending.current = trackSend(id, sending.current.then(run, run))
   }
   const retrySubmission = (id: string) => {
     if (viewOnly) return

@@ -10,6 +10,9 @@ const KEY = 'ramu.outbox'
 /** Per chat. Beyond this the composer refuses, rather than piling up prompts that would all run later. */
 export const OUTBOX_LIMIT = 10
 
+/** A send cut off by closing the app: the host may have taken it. */
+export const CUT_OFF_SEND = 'The app closed while sending. Check the thread before retrying.'
+
 type Store = Pick<Storage, 'getItem' | 'setItem'>
 
 export interface OutboxItem {
@@ -51,11 +54,7 @@ export function createOutbox({
           (item) =>
             item && typeof item.id === 'string' && typeof item.sessionId === 'string' && typeof item.text === 'string',
         )
-        .map((item) =>
-          item.state === 'sending'
-            ? { ...item, state: 'failed', error: 'The app closed while sending. Check the thread before retrying.' }
-            : item,
-        )
+        .map((item) => (item.state === 'sending' ? { ...item, state: 'failed', error: CUT_OFF_SEND } : item))
     } catch {
       return []
     }

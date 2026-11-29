@@ -5,6 +5,7 @@ import { t as translate } from '../../../i18n'
 import { Attachments } from '../../../composer/Attachments'
 import { UserBubble } from './UserMessage'
 import type { Attachment } from '@ramu/shared/types'
+import { unsentReason } from '../lib/messages'
 import type { PendingSubmission as Submission } from '../lib/pendingSubmission'
 import { useSentRise } from '../../../chat/ChatMotion'
 
@@ -29,9 +30,7 @@ export function PendingSubmission({
       {failed && (
         <div className="flex flex-wrap items-center justify-end gap-1 text-control text-muted-foreground" role="alert">
           <CircleAlert size={13} className="flex-none text-bad" aria-hidden="true" />
-          <span className="min-w-0 [overflow-wrap:anywhere]">
-            {submission.error ? translate('Not sent: {0}', { 0: submission.error }) : translate('Not sent')}
-          </span>
+          <span className="min-w-0 [overflow-wrap:anywhere]">{unsentReason(submission.error)}</span>
           <Button variant="ghost" size="xs" onClick={onRetry}>
             {translate('Retry')}
           </Button>

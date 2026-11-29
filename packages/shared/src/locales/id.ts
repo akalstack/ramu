@@ -5198,9 +5198,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Phone layout': 'Tata letak ponsel',
   'Reading the page…': 'Membaca halaman…',
   'This page has no file field.': 'Halaman ini tidak punya kolom untuk file.',
+  'The app closed while sending. Check the thread before retrying.':
+    'Aplikasi ditutup saat mengirim. Periksa utas sebelum mencoba lagi.',
   'Reconnect to see this test device.': 'Hubungkan ulang untuk melihat perangkat uji ini.',
   'This thread has no test device now. Its agent opens one when it needs it.':
-    'Utas ini belum punya perangkat uji sekarang. Agennya akan membukanya saat diperlukan.',
+    'Utas ini tidak punya perangkat uji sekarang. Agent akan membukanya saat diperlukan.',
   'Reconnect to use this computer.': 'Hubungkan ulang untuk menggunakan komputer ini.',
   Tab: 'Tab',
   Tabs: 'Tab',
@@ -5668,8 +5670,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Nonaktif. Agent tidak memakainya, dan pembaruannya tidak diperiksa.',
   'Default shares website sign-ins on the host. Temporary keeps each run separate and is cleared when the run ends.':
     'Bawaan berbagi login situs web di host. Sementara memisahkan setiap proses dan dibersihkan saat proses selesai.',
-  'Not connected. This is the last activity Ramu saw. The agent keeps working on the host.':
-    'Tidak terhubung. Ini aktivitas terakhir yang dilihat Ramu. Agent tetap bekerja di host.',
+  'Not connected. This is the last activity Ramu saw. If the host is still on, its agent keeps working.':
+    'Tidak terhubung. Ini aktivitas terakhir yang dilihat Ramu. Jika host masih menyala, agent tetap bekerja.',
   Path: 'Path',
   Service: 'Layanan',
   'Allow this phone on {0} if it shows this number': 'Izinkan ponsel ini di {0} jika menampilkan angka ini',
