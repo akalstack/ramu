@@ -60,7 +60,7 @@ With a second host, a switcher appears at the top of the sidebar. Each host keep
 - **A new thread** (from Home or a project's New thread) waits too, listed at the top of that host's threads in the sidebar with **Starts when … is back**, and in New thread on that host as its first message, with **Edit** and **Remove**. Its row menu also offers **Start on … instead** for another connected host. When the project was Auto, the host picks it once it is back. Attachments and creating a project need the host.
 - **Once the host is back** waiting threads start one at a time, oldest first, each announced with **Open**, and waiting messages follow in order. A send that fails shows why, with **Retry**. One cut off by closing the app is marked failed rather than sent again, because the host may already have it. What waits is kept on this device, so it survives quitting Ramu and is sent the next time the host is reachable, without opening the thread.
 
-Large pictures a tool returns, such as screenshots, stay on the host until you open their row, so a long thread loads quickly. They need the host online to show.
+Large pictures a tool returns, such as screenshots, and the rest of a long output stay on the host until you open their row, so a long thread loads quickly. They need the host online to show.
 
 A host that just came back reads **Syncing…** in the switcher (**Syncing** on the phone's host list) until this device has read again what changed while it was away, then **Connected**.
 

@@ -79,8 +79,20 @@ describe('agent.changes', () => {
       expect(await call('agent.picture', { ...held, seq: held.seq + 500 })).toBeNull()
       expect(await call('agent.picture', { ...held, index: 4 })).toBeNull()
     }
-    // It shows nothing a reader of the thread could not already see.
-    expect(viewerMayInvoke('agent.picture')).toBe(true)
+    record({
+      kind: 'tool-result',
+      toolUseId: 'call-text',
+      summary: 'Done',
+      isError: false,
+      content: [{ type: 'text', text: 'word '.repeat(2000) }],
+    } as AgentEvent)
+    const last = (await call('agent.tail', id, 'later')).events.at(-1)!.event
+    const output = last.kind === 'tool-result' ? last.content?.[0] : undefined
+    if (output?.type !== 'text') throw new Error('expected text')
+    expect(output.text).toHaveLength(1000)
+    expect(await call('agent.toolText', parseToolPicture(output.more!))).toBe('word '.repeat(2000))
+    // They show nothing a reader of the thread could not already see.
+    expect(viewerMayInvoke('agent.picture') && viewerMayInvoke('agent.toolText')).toBe(true)
     await expect(
       call('agent.picture', { sessionId: 'missing', seq: 1, index: 0, toolUseId: 'call-A' }),
     ).rejects.toThrow()

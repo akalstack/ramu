@@ -410,7 +410,8 @@ export type AgentToolKind =
   'read' | 'edit' | 'delete' | 'move' | 'search' | 'execute' | 'think' | 'fetch' | 'switch_mode' | 'other'
 export type AgentToolStatus = 'pending' | 'in_progress' | 'completed' | 'failed'
 export type AgentContent =
-  | { type: 'text'; text: string }
+  /** `more` names the whole of an output whose start alone is here (see `toolPictures`). */
+  | { type: 'text'; text: string; more?: string }
   | { type: 'image'; mimeType: string; data?: string; uri?: string; alt?: string }
   | { type: 'audio'; mimeType: string; data: string }
   | {

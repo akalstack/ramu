@@ -1,4 +1,4 @@
-import { toolPictureOf, withoutToolPictures, type ToolPicture } from '@ramu/shared/chat/toolPictures'
+import { toolPictureOf, toolTextOf, withoutToolPictures, type ToolPicture } from '@ramu/shared/chat/toolPictures'
 import { readFileSync, statSync } from 'node:fs'
 import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
 import { z } from 'zod'
@@ -41,6 +41,13 @@ function assertOpen(workspace: { getTask(id: string): { status: string } }, task
 const picturesLater = (sessionId: string, events: { seq: number; event: AgentEvent }[]) =>
   events.map(({ seq, event }) => ({ seq, event: withoutToolPictures(sessionId, seq, event) }))
 
+const toolReference = z.object({
+  sessionId: id,
+  seq: z.number().int().min(1),
+  index: z.number().int().min(0).max(1000),
+  toolUseId: z.string().min(1).max(500),
+})
+
 export const registerAgentHandlers: RegisterHandlers = (ctx) => {
   const { host, workspace, agents, attachmentStore, withContext, rules, getSharedMcp, environment } = ctx
   const mentionSources = {
@@ -48,6 +55,9 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
     agents: () => ctx.customAgents?.list() ?? [],
     abilities: async () => (ctx.abilities ? ctx.abilities.mentionModels() : {}),
   }
+  // Just that one event, read as a thread's are, so a reference reaches nothing a reader of the thread could not.
+  const toolEvent = ({ sessionId, seq }: ToolPicture) =>
+    agents.changes(sessionId, 0, 0, 1, undefined, true, seq - 1).events.find((row) => row.seq === seq)?.event
   return {
     'agent.all': { args: z.tuple([]), run: () => agents.all() },
     'agent.list': { args: z.tuple([id]), run: (taskId: string) => agents.list(taskId) },
@@ -104,19 +114,12 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
       },
     },
     'agent.picture': {
-      args: z.tuple([
-        z.object({
-          sessionId: id,
-          seq: z.number().int().min(1),
-          index: z.number().int().min(0).max(1000),
-          toolUseId: z.string().min(1).max(500),
-        }),
-      ]),
-      run: (picture: ToolPicture) => {
-        // Just that one event, read as a thread's are, so it reaches nothing a reader of the thread could not.
-        const { events } = agents.changes(picture.sessionId, 0, 0, 1, undefined, true, picture.seq - 1)
-        return toolPictureOf(events.find((row) => row.seq === picture.seq)?.event, picture)
-      },
+      args: z.tuple([toolReference]),
+      run: (picture: ToolPicture) => toolPictureOf(toolEvent(picture), picture),
+    },
+    'agent.toolText': {
+      args: z.tuple([toolReference]),
+      run: (reference: ToolPicture) => toolTextOf(toolEvent(reference), reference),
     },
     'agent.tail': {
       args: z.tuple([id, z.literal('later').optional()]),

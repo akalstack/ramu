@@ -1958,8 +1958,8 @@ export interface RamuMethods extends ArtifactMethods {
   /**
    * Only the transcript rows that changed since `cursor` (a prior `cursor` from this call or a snapshot's revision
    * counter); `reset` means a full snapshot. With `paged`, a catch-up too long for one answer comes in parts: `more`
-   * says to ask again from the returned `cursor`. With `pictures` `later`, each large picture a tool returned is a
-   * reference (see `toolPictures`) that `agent.picture` reads.
+   * says to ask again from the returned `cursor`. With `pictures` `later`, each large picture or long output a
+   * tool returned is a reference (see `toolPictures`) that `agent.picture` or `agent.toolText` reads.
    */
   'agent.changes'(
     sessionId: string,
@@ -1969,6 +1969,8 @@ export interface RamuMethods extends ArtifactMethods {
     snapshotAfter?: number,
     pictures?: 'later',
   ): TranscriptChanges
+  /** The whole of a long output left out of a thread's events; null when its event was rewound or never had it. */
+  'agent.toolText'(reference: import('./chat/toolPictures').ToolPicture): string | null
   /** A picture left out of a thread's events; null when its event was rewound or never had it. */
   'agent.picture'(picture: import('./chat/toolPictures').ToolPicture): { mimeType: string; data: string } | null
   'term.list'(taskId: string): TerminalInfo[]

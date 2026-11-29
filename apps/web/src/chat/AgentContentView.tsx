@@ -11,6 +11,7 @@ import type { AgentContent } from '@ramu/shared/types'
 import { isToolPicture } from '@ramu/shared/chat/toolPictures'
 import { agentContent, inlineMedia, resourceDownload } from '@ramu/shared/chat/agentContent'
 import { ChatImage, ChatMarkdownImage, useChatImage } from './ChatImage'
+import { FullText } from './FullText'
 import { monaco } from '../editor/monaco'
 import { t, useLanguage } from '../i18n'
 import { editorThemeName } from '../editor/editorTheme'
@@ -108,40 +109,48 @@ export function AgentContentView({
   plainText?: boolean
 }) {
   useLanguage()
+  const drawText = (text: string) =>
+    plainText ? (
+      <pre className="agent-content-text m-0 font-mono whitespace-pre-wrap break-words max-h-64 overflow-auto text-caption">
+        {text}
+      </pre>
+    ) : (
+      // Tool output keeps its line breaks, which Markdown would otherwise join into one paragraph.
+      <MarkdownText
+        density="compact"
+        className="agent-content-text text-soft [&_p]:whitespace-pre-wrap"
+        remarkPlugins={[remarkGfm, remarkChatReferences]}
+        urlTransform={(url) =>
+          url.startsWith(SKILL_REFERENCE_PREFIX) || parseThreadReference(url) || localFileLink(url)
+            ? url
+            : defaultUrlTransform(url)
+        }
+        components={{
+          ...chatMarkdownComponents,
+          a: ({ href, children }) => (
+            <ChatLink href={href} taskId={taskId}>
+              {children}
+            </ChatLink>
+          ),
+          img: ({ src, alt }) => (
+            <ChatMarkdownImage src={typeof src === 'string' ? src : undefined} alt={alt} taskId={taskId} />
+          ),
+        }}
+      >
+        {text}
+      </MarkdownText>
+    )
   return (
     <div className="agent-content flex flex-col gap-3 min-w-0 text-control text-soft">
       {content.map((item, index) => (
         <div key={index} data-content-type={item.type}>
           {item.type === 'text' ? (
-            plainText ? (
-              <pre className="agent-content-text m-0 font-mono whitespace-pre-wrap break-words max-h-64 overflow-auto text-caption">
-                {item.text}
-              </pre>
+            item.more ? (
+              <FullText text={item.text} more={item.more}>
+                {drawText}
+              </FullText>
             ) : (
-              // Tool output keeps its line breaks, which Markdown would otherwise join into one paragraph.
-              <MarkdownText
-                density="compact"
-                className="agent-content-text text-soft [&_p]:whitespace-pre-wrap"
-                remarkPlugins={[remarkGfm, remarkChatReferences]}
-                urlTransform={(url) =>
-                  url.startsWith(SKILL_REFERENCE_PREFIX) || parseThreadReference(url) || localFileLink(url)
-                    ? url
-                    : defaultUrlTransform(url)
-                }
-                components={{
-                  ...chatMarkdownComponents,
-                  a: ({ href, children }) => (
-                    <ChatLink href={href} taskId={taskId}>
-                      {children}
-                    </ChatLink>
-                  ),
-                  img: ({ src, alt }) => (
-                    <ChatMarkdownImage src={typeof src === 'string' ? src : undefined} alt={alt} taskId={taskId} />
-                  ),
-                }}
-              >
-                {item.text}
-              </MarkdownText>
+              drawText(item.text)
             )
           ) : item.type === 'image' ? (
             <AgentImage content={item} taskId={taskId} />

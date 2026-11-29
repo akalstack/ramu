@@ -1,5 +1,11 @@
 import { expect, it } from 'vitest'
-import { isToolPicture, parseToolPicture, toolPictureOf, withoutToolPictures } from '../src/chat/toolPictures'
+import {
+  isToolPicture,
+  parseToolPicture,
+  toolPictureOf,
+  toolTextOf,
+  withoutToolPictures,
+} from '../src/chat/toolPictures'
 import type { AgentEvent } from '../src/types'
 
 const data = 'A'.repeat(10_000)
@@ -30,7 +36,7 @@ it('keeps small pictures, pictures with an address and everything else as they a
   for (const event of [
     result('a', [{ type: 'image', mimeType: 'image/png', data: 'AAAA' }]),
     result('a', [{ type: 'image', mimeType: 'image/png', data, uri: 'https://example.com/a.png' }]),
-    result('a', [{ type: 'text', text: data }]),
+    result('a', [{ type: 'text', text: 'Short' }]),
     { kind: 'text', text: data } as AgentEvent,
   ])
     expect(withoutToolPictures('s', 1, event)).toBe(event)
@@ -54,4 +60,31 @@ it('reads only its own references', () => {
     'ramu-picture/%/1/0/%',
   ])
     expect(parseToolPicture(uri), uri).toBeNull()
+})
+
+it('keeps the start of a long output and gives the whole back', () => {
+  const text = 'line\n'.repeat(1000)
+  const event = result('call', [{ type: 'text', text }])
+  const brief = withoutToolPictures('s', 4, event)
+  const item = brief.kind === 'tool-result' ? brief.content?.[0] : undefined
+  if (item?.type !== 'text') throw new Error('expected text')
+  expect(item.text).toBe(text.slice(0, 1000))
+  const reference = parseToolPicture(item.more!)!
+  expect(toolTextOf(event, reference)).toBe(text)
+  // A picture is not given as text, nor another call's output.
+  expect(toolPictureOf(event, reference)).toBeNull()
+  expect(toolTextOf(result('other', [{ type: 'text', text }]), reference)).toBeNull()
+  expect(toolTextOf(result('call'), reference)).toBeNull()
+  // Read from the host already brief, it is not cut again.
+  expect(withoutToolPictures('s', 4, brief)).toBe(brief)
+})
+
+it('keeps JSON whole, since clients read values out of it, and a call\u2019s own text', () => {
+  const json = JSON.stringify({ errors: Array.from({ length: 500 }, (_, index) => `Problem ${index}`) })
+  for (const text of [json, `\n  ${json}`, `[${json}]`]) {
+    const event = result('a', [{ type: 'text', text }])
+    expect(withoutToolPictures('s', 1, event)).toBe(event)
+  }
+  const call = { kind: 'tool-use', toolUseId: 'a', name: 'X', summary: '', content: [{ type: 'text', text: data }] }
+  expect(withoutToolPictures('s', 1, call as AgentEvent)).toBe(call)
 })

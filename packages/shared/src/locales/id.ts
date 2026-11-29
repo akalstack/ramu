@@ -4168,6 +4168,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Komentar review terkirim saat {0} kembali. Pesanmu tetap disimpan.',
   'Your draft is kept. Saving needs {0} online.': 'Drafmu tetap disimpan. Untuk menyimpan, {0} harus online.',
   'Nothing changed yet.': 'Belum ada perubahan.',
+  'The rest of this output could not be loaded.': 'Sisa output ini tidak bisa dimuat.',
+  'Loading the rest…': 'Memuat sisanya…',
   'Goes with the next message': 'Ikut terkirim bersama pesan berikutnya',
   'Goes with your next message to the agent.': 'Ikut terkirim bersama pesanmu berikutnya ke agent.',
   'Add or cancel your current draft first.': 'Tambahkan atau batalkan draf yang sedang ditulis dulu.',
