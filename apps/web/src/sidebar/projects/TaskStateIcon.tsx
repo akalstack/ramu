@@ -1,27 +1,48 @@
-import { Check } from 'lucide-react'
+import { Check, Target } from 'lucide-react'
 import type { Task } from '@ramu/shared/types'
 import { t, useLanguage } from '../../i18n'
 import { ProviderWaitIcon } from '../../models/ProviderWait'
 import { timeAgo } from '../../Menu'
-import { threadStatus, type ThreadStatus } from '@ramu/shared/chat/threadStatus'
+import { marksGoal, threadStatus, type ThreadStatus } from '@ramu/shared/chat/threadStatus'
 import { useHeld, useSteadyPulse } from '../../lib/steadyActivity'
 
 const STATE_CLASS =
   "task-state [&.dot::before]:[content:''] [&.dot::before]:w-2 [&.dot::before]:h-2 [&.dot::before]:rounded-full [&.dot::before]:[background:var(--muted)] [&.unread::before]:[background:var(--accent)] [&.warn::before]:[background:var(--warn)] [&.bad::before]:[background:var(--bad)] w-3.5 h-3.5 flex-none inline-flex items-center justify-center mr-1"
 
+type Tone = 'accent' | 'warn' | 'bad' | 'quiet'
+const DOT: Record<Tone, string> = { accent: 'dot unread', warn: 'dot warn text-warn', bad: 'dot bad', quiet: 'dot' }
+const GOAL: Record<Tone, string> = {
+  accent: '[color:var(--accent)]',
+  warn: 'text-warn',
+  bad: 'text-bad',
+  quiet: 'text-muted-foreground',
+}
+
 export function StateDot({ kind, label }: { kind: string; label: string }) {
   return <span className={`${STATE_CLASS} ${kind}`} role="img" aria-label={label} title={label} />
 }
 
-/** A thread at work: the accent dot, breathing on a clock every working dot shares, alive without pulling the eye. */
-export function WorkingDot({ label }: { label?: string }) {
-  const ref = useSteadyPulse<HTMLSpanElement>()
+/** A state's mark: the dot, or for a goal the target, in the same place and colour. */
+function StateShape({ tone, goal, label }: { tone: Tone; goal: boolean; label: string }) {
+  if (!goal) return <StateDot kind={DOT[tone]} label={label} />
+  return (
+    <span className={`${STATE_CLASS} ${GOAL[tone]}`} role="img" aria-label={label} title={label}>
+      <Target size={13} strokeWidth={2.2} aria-hidden="true" />
+    </span>
+  )
+}
+
+/** A thread at work: the accent dot, or a goal's target, breathing on a clock every working mark shares. */
+export function WorkingDot({ label, goal = false }: { label?: string; goal?: boolean }) {
+  const ref = useSteadyPulse<HTMLSpanElement>(!goal)
   return (
     <span
       ref={ref}
-      className={`${STATE_CLASS} dot unread`}
+      className={`${STATE_CLASS} ${goal ? GOAL.accent : DOT.accent}`}
       {...(label ? { role: 'img', 'aria-label': label, title: label } : { 'aria-hidden': true })}
-    />
+    >
+      {goal ? <Target size={13} strokeWidth={2.2} aria-hidden="true" /> : null}
+    </span>
   )
 }
 
@@ -32,23 +53,19 @@ const isWorking = (status: ThreadStatus | null) =>
 export function StatusMark({ task, status }: { task: Task; status: ThreadStatus | null }) {
   useLanguage()
   if (!status) return null
-  if (isWorking(status)) return <WorkingDot label={t(status.full)} />
-  if (
-    status.kind === 'approval' ||
-    status.kind === 'input' ||
-    status.kind === 'blocked' ||
-    status.kind === 'turn-limit'
-  )
-    return <StateDot kind="dot warn text-warn" label={t(status.full)} />
-  if (status.kind === 'paused' || status.kind === 'stopped') return <StateDot kind="dot" label={t(status.full)} />
-  if (status.kind === 'limit')
-    return task.waitingUntil ? (
-      <ProviderWaitIcon retryAt={task.waitingUntil} />
-    ) : (
-      <StateDot kind="dot warn text-warn" label={t(status.full)} />
-    )
-  if (status.kind === 'failed') return <StateDot kind="dot bad" label={t(status.full)} />
-  return <StateDot kind="dot unread" label={t(status.full)} />
+  const goal = marksGoal(status, task.goalState)
+  const label = t(status.full)
+  if (isWorking(status)) return <WorkingDot label={label} goal={goal} />
+  if (status.kind === 'limit' && task.waitingUntil) return <ProviderWaitIcon retryAt={task.waitingUntil} />
+  const tone =
+    status.kind === 'finished'
+      ? 'accent'
+      : status.kind === 'paused' || status.kind === 'stopped'
+        ? 'quiet'
+        : status.kind === 'failed'
+          ? 'bad'
+          : 'warn'
+  return <StateShape tone={tone} goal={goal} label={label} />
 }
 
 /** A row's status mark: working, needs input, waiting, failed or unread; null when there is none. */

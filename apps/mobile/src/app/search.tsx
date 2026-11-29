@@ -171,8 +171,7 @@ export default function SearchScreen() {
   ]
   const renderRow = (row: SearchRow) => {
     if (row.kind === 'head') return <Section title={row.title} count={row.count || undefined} />
-    if (row.kind === 'chat')
-      return <ChatRow chat={row.chat} project={label(row.chat.computerId, row.chat.projectId)} divider={row.divider} />
+    if (row.kind === 'chat') return <ChatRow chat={row.chat} divider={row.divider} />
     if (row.kind === 'more')
       return <Button kind="ghost" title={say('Show more messages')} disabled={loadingMore} onPress={moreMessages} />
     const { chat, hit } = row

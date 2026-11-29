@@ -59,20 +59,14 @@ export function TaskRow({
   task,
   projectName,
   hidePin,
-  merged,
   earlierRuns,
-  hideBranch,
   onOpen,
 }: {
   task: Task
   projectName?: string
   hidePin?: boolean
-  /** Rows from several hosts share one list, so each says where it lives. */
-  merged?: boolean
   /** Older quiet runs of the same schedule folded into this row. */
   earlierRuns?: number
-  /** Inside a project's own group the branch line is optional (`threadRowBranches`). */
-  hideBranch?: boolean
   /** Called once the thread opens, so a list shown over the window can get out of the way. */
   onOpen?: () => void
 }) {
@@ -87,11 +81,10 @@ export function TaskRow({
   // An unreachable host still opens from this device's copy, so its thread can be read and answered through the outbox.
   const openable = !unavailable || (!onScreen && canOpenOffline(host.status) && hasOfflineCopy(host.id))
   const computers = useComputers()
+  // With one host its name would be the same on every row.
   const hostName =
-    (projectName || merged) && computers && computers.computers.length > 1
-      ? computers.computers.find((c) => c.id === host.id)?.name
-      : undefined
-  const place = [projectName, hostName].filter(Boolean).join(' · ')
+    computers && computers.computers.length > 1 ? computers.computers.find((c) => c.id === host.id)?.name : undefined
+  const place = [hostName, projectName].filter(Boolean).join(' · ')
   // Threads of the host on screen can be picked together for a bulk action, where the list offers one.
   const bulk = useBulkActionsContext()
   const picked = useThreadSelection()
@@ -121,8 +114,7 @@ export function TaskRow({
   // The list names every thread's branch; an open thread's bindings cover a host whose list does not yet.
   const binding = ws?.bindings[task.id]?.find((entry) => !entry.folderOnly)
   const branch = task.branch ?? binding?.taskBranch ?? binding?.checkedOut ?? null
-  const shownBranch = hideBranch ? null : branch
-  const context = !!place || !!shownBranch
+  const context = !!place || !!branch
   const [deleting, setDeleting] = useState(false)
   const sharedWorktree =
     !!task.workspaceId && (ws?.tasks ?? []).some((t) => t.id !== task.id && t.workspaceId === task.workspaceId)
@@ -181,7 +173,7 @@ export function TaskRow({
         </span>
       ) : (
         task.mode === 'worktree' &&
-        !shownBranch && (
+        !branch && (
           <span title={workspace?.name ?? t('Isolated worktrees')}>
             <GitBranch
               size={12}
@@ -553,11 +545,11 @@ export function TaskRow({
               <span className="task-context flex h-4 min-w-0 items-center gap-1 text-caption text-muted-foreground">
                 <span className="flex min-w-0 flex-1 items-center gap-1">
                   {place && <span className="task-project max-w-[60%] flex-none truncate">{place}</span>}
-                  {place && shownBranch && <span aria-hidden>·</span>}
-                  {shownBranch && (
+                  {place && branch && <span aria-hidden>·</span>}
+                  {branch && (
                     <span
                       className="task-branch flex min-w-0 items-center gap-0.5"
-                      title={task.mode === 'worktree' ? `${shownBranch} · ${t('Isolated worktree')}` : shownBranch}
+                      title={task.mode === 'worktree' ? `${branch} · ${t('Isolated worktree')}` : branch}
                     >
                       <GitBranch
                         size={11}
@@ -565,7 +557,7 @@ export function TaskRow({
                         aria-label={task.mode === 'worktree' ? t('Isolated worktree') : undefined}
                         aria-hidden={task.mode === 'worktree' ? undefined : true}
                       />
-                      <span className="truncate">{shownBranch}</span>
+                      <span className="truncate">{branch}</span>
                     </span>
                   )}
                 </span>

@@ -47,7 +47,6 @@ export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[
     'suggestTools',
     'autoBackgroundSeconds',
     'recentChatMode',
-    'threadRowBranches',
     'recentChats',
     'cleanupArchivedDays',
   ],

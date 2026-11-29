@@ -6,7 +6,7 @@ import { Search, SquarePen } from 'lucide-react-native'
 import { translate } from '@ramu/shared/i18n'
 import { space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
-import { STANDALONE, type Chat } from '../runtime/types'
+import { type Chat } from '../runtime/types'
 import { paneThreads, showsSplit } from '../runtime/splitLayout'
 import { useSay, useT } from '../i18n'
 import { ChatRow } from './ChatRow'
@@ -71,19 +71,8 @@ function ThreadListPane({ openId }: { openId: string }) {
   const router = useRouter()
   const insets = useSafeAreaInsets()
   const store = useStore()
-  const { chats, projects, computers } = store
+  const { chats } = store
   const [limit, setLimit] = useState(PAGE)
-  const multi = computers.length > 1
-  // `project · host`, as the full list labels threads from every project; the host only once there is more than one.
-  const labelOf = (chat: Chat) =>
-    [
-      chat.projectId === STANDALONE
-        ? translate(store.language, 'Standalone')
-        : projects.find((p) => p.computerId === chat.computerId && p.id === chat.projectId)?.name,
-      multi ? computers.find((x) => x.id === chat.computerId)?.name : undefined,
-    ]
-      .filter(Boolean)
-      .join(' · ') || undefined
   const list = useMemo(() => paneThreads(chats, openId, limit), [chats, openId, limit])
   type PaneRow =
     { key: string; kind: 'label'; text: string } | { key: string; kind: 'chat'; chat: Chat; first: boolean }
@@ -117,7 +106,7 @@ function ThreadListPane({ openId }: { openId: string }) {
           item.kind === 'label' ? (
             <SectionLabel>{item.text}</SectionLabel>
           ) : (
-            <ChatRow chat={item.chat} project={labelOf(item.chat)} divider={!item.first} />
+            <ChatRow chat={item.chat} divider={!item.first} />
           )
         }
         ListEmptyComponent={

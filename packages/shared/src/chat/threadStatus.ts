@@ -105,6 +105,13 @@ export function threadStatus(
 }
 
 /**
+ * Whether a status mark takes a goal's shape (a target) rather than the dot. Every status sits in the same place and
+ * keeps its colour; only the shape says a goal is behind it. A finished run is a dot, since its goal is over.
+ */
+export const marksGoal = (status: ThreadStatus, goal?: GoalLike | null): boolean =>
+  !!goal && goal.status !== 'completed' && status.kind !== 'finished'
+
+/**
  * How much a status asks of the person, for marks that carry a tinted background (the Inbox's round marks): amber while
  * it waits on them or on a usage limit, red when it failed, quiet otherwise. The same scale as the sidebar's dots.
  */

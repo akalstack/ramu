@@ -120,12 +120,6 @@ export function ChatsSettings({ draft, onChange, busy }: DraftProps) {
           onChange={(value) => onChange({ ...draft, recentChatMode: value === 'recent' })}
         />
       </SettingsRow>
-      <ToggleRow
-        {...toggleProps}
-        setting="threadRowBranches"
-        title="Show branches in projects"
-        description="Threads under a project get a second line with the branch their work lands on. Recent threads always show it."
-      />
       <EfficiencySettings value={draft.intelligence} onChange={setIntelligence} />
       <SettingsAdvanced>
         <SettingsGroupTitle>{t('Thread history')}</SettingsGroupTitle>

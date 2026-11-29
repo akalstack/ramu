@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  marksGoal,
   newerTaskSnapshot,
   statusTone,
   threadStatus,
@@ -141,4 +142,14 @@ describe('statusTone', () => {
     expect(tones(['failed'])).toEqual(['bad'])
     expect(tones(['working', 'goal', 'verifying', 'paused', 'stopped', 'finished'])).toEqual(Array(6).fill('neutral'))
   })
+})
+
+it('gives every status of an unfinished goal its shape, and a finished run the dot', () => {
+  const goal = { status: 'active' as const }
+  const status = (kind: ThreadStatus['kind']) => ({ kind, short: '', full: '' })
+  for (const kind of ['working', 'goal', 'input', 'failed', 'stopped', 'limit'] as const)
+    expect([kind, marksGoal(status(kind), goal)]).toEqual([kind, true])
+  expect(marksGoal(status('finished'), goal)).toBe(false)
+  expect(marksGoal(status('working'), { status: 'completed' })).toBe(false)
+  expect(marksGoal(status('working'), null)).toBe(false)
 })

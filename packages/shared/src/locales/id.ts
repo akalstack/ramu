@@ -1604,6 +1604,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   Project: 'Proyek',
   Projects: 'Proyek',
   'No project': 'Tanpa proyek',
+  'No replies yet': 'Belum ada balasan',
   'No threads yet': 'Belum ada thread',
   'Agents on all hosts': 'Agent di semua host',
   'Let agents here start threads on every connected host. A host that has not allowed it is asked.':
@@ -7336,9 +7337,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Sidebar shows': 'Sidebar menampilkan',
   'Projects groups threads under their project. Recent threads lists every thread by latest activity.':
     'Proyek mengelompokkan thread di bawah proyeknya. Thread terbaru menampilkan semua thread menurut aktivitas terakhir.',
-  'Show branches in projects': 'Tampilkan branch di proyek',
-  'Threads under a project get a second line with the branch their work lands on. Recent threads always show it.':
-    'Thread di bawah proyek mendapat baris kedua berisi branch tempat pekerjaannya masuk. Thread terbaru selalu menampilkannya.',
   'Choose a browser': 'Pilih browser',
   'Copy sign-ins from a browser on this computer into a new profile, once. Nothing is read until you choose, and that browser is never changed.':
     'Salin login dari browser di komputer ini ke profil baru, sekali saja. Tidak ada yang dibaca sampai kamu memilih, dan browser itu tidak pernah diubah.',

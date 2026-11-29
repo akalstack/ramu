@@ -108,9 +108,7 @@ export function InboxList({ pane }: { pane?: boolean }) {
     <View>
       {list.map((chat, i) => {
         const full = chat as Chat
-        return (
-          <InboxThread key={full.id} chat={full} project={where(full.computerId, full.projectId)} divider={i > 0} />
-        )
+        return <InboxThread key={full.id} chat={full} divider={i > 0} />
       })}
     </View>
   )

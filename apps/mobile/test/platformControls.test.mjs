@@ -5372,6 +5372,7 @@ for (const os of ['ios', 'android']) {
       threadOffline: 'Offline · last-known activity',
       offline: 'Offline',
     }
+    let hosts = []
     const { ChatRow } = load('components/ChatRow.tsx', os, {
       react: { memo: (component) => component, useState: () => [false, () => {}] },
       'expo-router': {
@@ -5381,13 +5382,14 @@ for (const os of ['ios', 'android']) {
           },
         }),
       },
+      '@ramu/shared/hostLabel': { shortHostName: (name) => name },
       '@ramu/shared/chat/threadStatus': status,
       '@ramu/shared/chat/threadProviders': providers,
       '../i18n': { useT: () => strings, ago: () => 'now' },
       '../runtime/store': {
         useStore: () => ({
           isOnline: () => host === 'online',
-          computers: [{ id: 'a', status: host }],
+          computers: [{ id: 'a', name: 'mac-mini', status: host }, ...hosts],
           projects: [{ id: 'p', computerId: 'a', name: 'ramu' }],
           inbox: { a: [{ kind: 'done', sessionId: 's' }] },
         }),
@@ -5408,7 +5410,8 @@ for (const os of ['ios', 'android']) {
       inputSummary: { count: 1, approvals: 1, requests: [] },
     }
     let tree = ChatRow({ chat })
-    assert.equal(find(tree, 'Row').props.accessibilityLabel, 'Build, Approval needed')
+    // Read in the order it is drawn: what it is, what it needs, then where it runs.
+    assert.equal(find(tree, 'Row').props.accessibilityLabel, 'Build, Approval needed, No project')
     // The desktop sidebar's leading mark, named in full; the detail line says what the approval is for.
     assert.ok(
       nodes(tree).some((node) => node.props?.label === 'Approval needed' && node.props.status?.kind === 'approval'),
@@ -5427,12 +5430,12 @@ for (const os of ['ios', 'android']) {
     // Still connecting after the app opens is not offline: the sync pill above the list says it once, not every row.
     host = 'connecting'
     tree = ChatRow({ chat })
-    assert.ok(!nodes(tree).some((node) => node.props?.label === 'Offline'))
+    assert.ok(!nodes(tree).some((node) => /Offline/.test(node.props?.children)))
     host = 'offline'
     tree = ChatRow({ chat })
     assert.match(find(tree, 'Row').props.accessibilityLabel, /Offline · last-known activity/)
-    // Offline is a named fact on the detail line, so the host's state is not mistaken for the thread's.
-    assert.ok(nodes(tree).some((node) => node.props?.label === 'Offline'))
+    // Offline is on the line that says where the thread runs, so the host's state is not mistaken for the thread's.
+    assert.ok(nodes(tree).some((node) => /^Offline · /.test(node.props?.children)))
     // A thread handed from Claude to Codex keeps both agents, the leading one last.
     tree = ChatRow({ chat: { ...chat, providers: ['claude-code', 'codex'] } })
     assert.ok(nodes(tree).some((node) => JSON.stringify(node.props?.agents) === '["claude-code","codex"]'))
@@ -5459,12 +5462,32 @@ for (const os of ['ios', 'android']) {
     const stack = order.find((node) => node.props?.agents)
     assert.deepEqual([...stack.props.agents], ['codex'])
     assert.equal(stack.props.working, undefined)
-    // Outside a project group a third line names the project and branch; inside one it does not.
+    // The third line says where it runs: the project outside its own group, and always the branch.
     const placed = { ...chat, inputSummary: undefined, projectId: 'p', branch: 'main' }
+    const says = (text) => nodes(tree).some((node) => node.props?.children === text)
     tree = ChatRow({ chat: placed })
-    assert.ok(nodes(tree).some((node) => node.props?.children === 'ramu · main'))
+    assert.ok(says('ramu · main'))
     tree = ChatRow({ chat: placed, inProject: true })
-    assert.ok(!nodes(tree).some((node) => node.props?.children === 'ramu · main'))
+    assert.ok(says('main'))
+    // Every row has its three lines, also before the first reply.
+    assert.ok(says('No replies yet'))
+    // With several hosts each row names its own first, and says when it cannot be reached.
+    hosts = [{ id: 'b', name: 'MacBook', status: 'online' }]
+    tree = ChatRow({ chat: placed, inProject: true })
+    assert.ok(says('mac-mini · main'))
+    host = 'offline'
+    tree = ChatRow({ chat: placed })
+    assert.ok(says('mac-mini · Offline · ramu · main'))
+    assert.match(find(tree, 'Row').props.accessibilityLabel, /mac-mini · Offline · ramu · main/)
+    host = 'online'
+    hosts = []
+    // A goal has the same leading mark in its own shape.
+    const marked = (extra) => {
+      tree = ChatRow({ chat: { ...placed, status: 'running', ...extra } })
+      return nodes(tree).find((node) => node.props?.status)?.props.goal
+    }
+    assert.equal(marked({}), false)
+    assert.equal(marked({ goal: { status: 'active' } }), true)
     // Messages waiting to reach the host are counted on the row, marked when one may not have arrived.
     tree = ChatRow({ chat: placed, queued: { count: 2, attention: true } })
     assert.ok(nodes(tree).some((node) => node.props?.tone === 'warn' && node.props.children === '2'))

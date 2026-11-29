@@ -11,7 +11,6 @@ import {
 } from '../../../runtime/threadGroups'
 import { resolveLayered } from '../../../runtime/busyMode'
 import { sharedValue } from '@ramu/shared/sharedFields'
-import { shortHostName } from '@ramu/shared/hostLabel'
 import { collapseScheduleRuns } from '@ramu/shared/chat/scheduleRuns'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
@@ -28,7 +27,6 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import {
   Folder,
   FolderGit2,
-  GitBranch,
   MessagesSquare,
   Search,
   Gauge,
@@ -75,7 +73,7 @@ type Position = { first?: boolean; last?: boolean; gap?: number }
 type HomeRow = { key: string } & Position &
   (
     | { kind: 'label'; text: string; right?: string }
-    | { kind: 'chat'; chat: Chat; project?: string; divider?: boolean; earlierRuns?: number; inProject?: boolean }
+    | { kind: 'chat'; chat: Chat; divider?: boolean; earlierRuns?: number; inProject?: boolean }
     | { kind: 'project'; group: ThreadGroup<Chat, MobileProject>; closed: boolean }
     | { kind: 'done'; count: number; closed: boolean }
     // `group` set: show the rest of one project (or fewer again); unset: more of the flat filtered list.
@@ -179,21 +177,6 @@ export default function Threads() {
   const projectList = projects
     .filter((p) => merged || p.computerId === selected)
     .sort((a, b) => (hostRank.get(a.computerId) ?? 0) - (hostRank.get(b.computerId) ?? 0))
-  const nameOf = (id: string) => projectList.find((p) => p.id === id)?.name
-  const hostName = (id: string) => {
-    const name = computers.find((x) => x.id === id)?.name
-    return name ? shortHostName(name) : undefined
-  }
-  // `project · host`, the same label every list uses; the host only appears once there is more than one.
-  const labelOf = (chat: Chat) =>
-    [
-      chat.projectId === STANDALONE
-        ? undefined
-        : projects.find((p) => p.computerId === chat.computerId && p.id === chat.projectId)?.name,
-      multi ? hostName(chat.computerId) : undefined,
-    ]
-      .filter(Boolean)
-      .join(' · ') || undefined
   const scoped = useMemo(() => chats.filter((x) => merged || x.computerId === selected), [chats, selected, merged])
   const mine = useMemo(() => {
     return scoped
@@ -279,7 +262,6 @@ export default function Threads() {
               key: x.id,
               kind: 'chat',
               chat: x,
-              project: merged ? labelOf(x) : nameOf(x.projectId),
               divider: i > 0,
             }) as HomeRow,
         ),
@@ -299,9 +281,7 @@ export default function Threads() {
         })
         group(
           'recent',
-          recent.threads.map(
-            (chat, i) => ({ key: chat.id, kind: 'chat', chat, project: labelOf(chat), divider: i > 0 }) as HomeRow,
-          ),
+          recent.threads.map((chat, i) => ({ key: chat.id, kind: 'chat', chat, divider: i > 0 }) as HomeRow),
         )
         if (recent.more) group('more', [{ key: 'more', kind: 'more' }])
       }
@@ -362,8 +342,6 @@ export default function Threads() {
                 chat,
                 divider: i > 0,
                 inProject: true,
-                // A group across hosts says on each thread which host it runs on.
-                ...(g.members ? { project: hostName(chat.computerId) } : {}),
                 earlierRuns: expanded.has(g.key) ? undefined : runs.earlierRuns[chat.id],
               }) as HomeRow,
           ),
@@ -383,9 +361,7 @@ export default function Threads() {
         'done',
         [
           { key: 'head', kind: 'done', count: done.length + older, closed } as HomeRow,
-          ...shown.map(
-            (chat, i) => ({ key: chat.id, kind: 'chat', chat, project: labelOf(chat), divider: i > 0 }) as HomeRow,
-          ),
+          ...shown.map((chat, i) => ({ key: chat.id, kind: 'chat', chat, divider: i > 0 }) as HomeRow),
           ...(!closed && done.length > DONE_PAGE
             ? [{ key: 'more', kind: 'more', group: DONE_KEY, hidden: all ? 0 : done.length - DONE_PAGE } as HomeRow]
             : []),
@@ -456,7 +432,6 @@ export default function Threads() {
       row.kind === 'chat' ? (
         <ChatRow
           chat={row.chat}
-          project={row.project}
           divider={row.divider}
           earlierRuns={row.earlierRuns}
           inProject={row.inProject}
@@ -527,24 +502,8 @@ export default function Threads() {
           const p = g.project
           const name =
             p?.name ?? (g.projectId === STANDALONE ? t.standalone : translate(store.language, 'Unknown project'))
-          const host = g.members
-            ? [...new Set(g.members.map((member) => hostName(member.computerId)))].filter(Boolean).join(', ')
-            : merged
-              ? hostName(g.computerId)
-              : undefined
           const identity = p ? projectIdentity(identities, p.id) : null
-          // The branch the project's own checkout has out, said once here instead of on each thread working in it.
-          const branch = scoped.find(
-            (chat) =>
-              chat.computerId === g.computerId &&
-              chat.projectId === g.projectId &&
-              chat.mode !== 'worktree' &&
-              chat.status !== 'archived' &&
-              !!chat.branch,
-          )?.branch
           const detail = [
-            branch,
-            host,
             identity?.name,
             p?.kind === 'workspace' ? translate(store.language, '{count} repos', { count: p.repos.length }) : undefined,
           ]
@@ -592,7 +551,6 @@ export default function Threads() {
                 </View>
                 {detail || closed ? (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                    {branch ? <GitBranch size={11} color={c.muted} /> : null}
                     <T size={font.caption} tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
                       {/* Folded, the subtitle says what is hidden and whether something inside needs you or is working. */}
                       {[

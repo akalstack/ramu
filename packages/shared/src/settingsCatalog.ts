@@ -503,13 +503,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'chats',
-    title: 'Show branches in projects',
-    path: 'threadRowBranches',
-    help: 'Threads under a project get a second line with the branch their work lands on. Recent threads always show it.',
-    words: 'sidebar branch git worktree two line row thread project',
-  },
-  {
-    section: 'chats',
     title: 'Messages while working',
     path: 'busyMessageAction',
     help: 'Steer adds your message after the current tools finish. Queue waits for the whole turn. Cmd/Ctrl+Enter does the other one.',

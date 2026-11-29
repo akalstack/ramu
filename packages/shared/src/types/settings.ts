@@ -120,7 +120,7 @@ export interface AppPreferences extends WorkspaceDefaults {
   appAutoUpdate: boolean
   /** Sidebar chat list: one flat list by recent activity, with project names, instead of groups per project. */
   recentChatMode: boolean
-  /** Thread rows inside a project's group add a second line naming their branch. */
+  /** Kept for released apps, where it adds the branch line that thread rows now always have. */
   threadRowBranches: boolean
   /** Render text with thin grayscale antialiasing instead of the macOS default. */
   fontSmoothing: boolean

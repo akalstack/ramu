@@ -7,7 +7,6 @@ import { TaskRow } from './TaskRow'
 import { projectThreadPreview } from './threadLists'
 import { useWorkspaceOf } from '../../workspace/workspace'
 import { useSidebarExpansion } from './sidebarExpansion'
-import { useAppSettings } from '../../settings/AppSettings'
 
 /** How many threads each group previews when every host shares the sidebar. */
 export const EMBEDDED_THREAD_LIMIT = 5
@@ -40,7 +39,6 @@ export function ThreadPreviewList({
   ref?: Ref<HTMLDivElement>
 }) {
   useLanguage()
-  const { preferences } = useAppSettings()
   return (
     <div ref={ref} className="task-list relative flex flex-col gap-0.5 pt-0.5">
       {preview.tasks.length === 0 && (
@@ -49,12 +47,7 @@ export function ThreadPreviewList({
         </div>
       )}
       {preview.tasks.map((task) => (
-        <TaskRow
-          key={task.id}
-          task={task}
-          hideBranch={!preferences.threadRowBranches}
-          earlierRuns={preview.earlierRuns[task.id]}
-        />
+        <TaskRow key={task.id} task={task} earlierRuns={preview.earlierRuns[task.id]} />
       ))}
       {preview.hasMore && (
         <Button

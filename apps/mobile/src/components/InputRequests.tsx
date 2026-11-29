@@ -56,13 +56,13 @@ export function InputRequests({ chat }: { chat: Chat }) {
     </InlineRequests.Provider>
   )
 }
-export function InboxThread({ chat, project, divider }: { chat: Chat; project?: string; divider?: boolean }) {
+export function InboxThread({ chat, divider }: { chat: Chat; divider?: boolean }) {
   const say = useSay()
   const [open, setOpen] = useState(false)
   const requests = chat.items.filter(pendingRequest)
   return (
     <View>
-      <ChatRow chat={chat} project={project} divider={divider} />
+      <ChatRow chat={chat} divider={divider} />
       {requests.length ? (
         <View style={{ paddingLeft: ROW_INSET - space.s, paddingRight: space.l, paddingBottom: space.s }}>
           <Button

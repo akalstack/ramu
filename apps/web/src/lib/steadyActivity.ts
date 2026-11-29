@@ -20,11 +20,12 @@ export function useHeld(active: boolean): boolean {
 const PULSE: Keyframe[] = [{ opacity: 1 }, { opacity: 0.35 }, { opacity: 1 }]
 
 /**
- * Breathes the element's dot (its ::before) on one shared clock, so every working dot on screen pulses together. A CSS
+ * Breathes the element, or the dot drawn in its ::before, on one shared clock, so every working mark on screen pulses
+ * together. A CSS
  * animation restarts whenever a re-sorting list moves its row, without the row rendering again; an animation started
  * from script stays with the element and is pinned to the document's clock.
  */
-export function useSteadyPulse<T extends Element>() {
+export function useSteadyPulse<T extends Element>(dot = true) {
   const ref = useRef<T>(null)
   useLayoutEffect(() => {
     const element = ref.current
@@ -33,10 +34,10 @@ export function useSteadyPulse<T extends Element>() {
       duration: 1600,
       easing: 'ease-in-out',
       iterations: Infinity,
-      pseudoElement: '::before',
+      ...(dot ? { pseudoElement: '::before' } : {}),
     })
     animation.startTime = 0
     return () => animation.cancel()
-  }, [])
+  }, [dot])
   return ref
 }

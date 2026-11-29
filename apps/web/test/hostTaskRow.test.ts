@@ -6,6 +6,7 @@ import { GitFork } from 'lucide-react'
 import { TaskRow } from '../src/sidebar/projects/TaskRow'
 
 const state = vi.hoisted(() => ({
+  computers: null as null | { computers: { id: string; name: string }[] },
   ownInvoke: vi.fn(),
   hostInvoke: vi.fn(),
   hostRefresh: vi.fn(),
@@ -30,7 +31,7 @@ vi.mock('../src/sidebar/projects/threadSelection', () => ({
 }))
 vi.mock('../src/i18n', () => ({ useLanguage() {}, t: (text: string) => text }))
 vi.mock('../src/ipc', () => ({ invoke: state.ownInvoke, copyText: vi.fn() }))
-vi.mock('../src/workspace/computers', () => ({ useComputers: () => null }))
+vi.mock('../src/workspace/computers', () => ({ useComputers: () => state.computers }))
 vi.mock('../src/workspace/HostProvider', () => ({
   useHost: () => ({ ...state.host, isLocal: state.host.id === 'local', invoke: state.hostInvoke }),
 }))
@@ -85,6 +86,7 @@ const elements = (node: ReactNode): ReactElement<Record<string, unknown>>[] => {
   return [node, ...[node.props.children].flat(Infinity).flatMap((child) => elements(child as ReactNode))]
 }
 beforeEach(() => {
+  state.computers = null
   vi.clearAllMocks()
   state.host = { id: 'remote', status: 'connected' }
   state.store = remoteStore()
@@ -173,8 +175,18 @@ it('adds a context line only when there is a project or branch to name', () => {
   expect(lines(tree)).toHaveLength(1)
   expect(elements(tree).find((node) => node.props.role === 'button')!.props.className).toContain('min-h-11')
   expect(renderToStaticMarkup(tree)).toMatch(/Remote thread.*Shop.*ramu\/fix-login/)
-  // Inside a project's group the branch line is optional.
-  expect(lines(TaskRow({ task: branched, hideBranch: true }))).toHaveLength(0)
+  // Under its project's own header the branch shows too.
+  expect(renderToStaticMarkup(TaskRow({ task: branched }))).toContain('ramu/fix-login')
+})
+
+it('names its host first, only when there is more than one', () => {
+  const branched = { ...task, branch: 'main' }
+  const mine = { id: state.host.id, name: 'mac-mini' }
+  state.computers = { computers: [mine] }
+  expect(renderToStaticMarkup(TaskRow({ task: branched }))).not.toContain('mac-mini')
+  state.computers = { computers: [mine, { id: 'another', name: 'MacBook' }] }
+  expect(renderToStaticMarkup(TaskRow({ task: branched, projectName: 'Shop' }))).toMatch(/mac-mini · Shop.*>main</)
+  expect(renderToStaticMarkup(TaskRow({ task }))).toContain('mac-mini')
 })
 
 it('names the branch an open thread’s bindings report when the host list has none', () => {
