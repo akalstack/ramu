@@ -1,11 +1,17 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Platform, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useSharedValue } from 'react-native-reanimated'
 import { useLocalSearchParams } from 'expo-router'
 import { Square } from 'lucide-react-native'
 import { translate } from '@ramu/shared/i18n'
-import { helperConversation } from '@ramu/shared/chat/agentTasks'
+import {
+  helperConversation,
+  pendingTaskMessage,
+  stillPending,
+  withPendingMessages,
+  type PendingTaskMessage,
+} from '@ramu/shared/chat/agentTasks'
 import { helperActions, helperActive, helperStatusLabel } from '@ramu/shared/chat/helperPresentation'
 import { font, radius, space, useTheme } from '../../../theme'
 import { useChat, useStore } from '../../../runtime/store'
@@ -54,13 +60,20 @@ export default function AgentScreen() {
   const ios = Platform.OS === 'ios'
   const keyboardSlack = ios ? Math.max(0, insets.bottom - space.s) : -space.s
   // The thread's rows are rebuilt whenever its events change, so its own conversation is read again with them.
-  const rows = useMemo<TranscriptItem[]>(
-    () =>
-      chat?.sessionId && task
-        ? transcript(helperConversation(store.eventsOf(chat.computerId, chat.sessionId), task))
-        : [],
+  const conversation = useMemo(
+    () => (chat?.sessionId && task ? helperConversation(store.eventsOf(chat.computerId, chat.sessionId), task) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes when the thread's rows or this helper change; the events it reads are current as of that run
     [chat?.items, chat?.computerId, chat?.sessionId, task?.agentId, task?.status],
+  )
+  // Shown as sent while it is on its way, as the thread's messages are.
+  const [pending, setPending] = useState<PendingTaskMessage[]>([])
+  useEffect(() => {
+    const left = pending.filter((entry) => entry.agentId !== agent || stillPending(conversation, entry))
+    if (left.length < pending.length) setPending(left)
+  }, [conversation, pending, agent])
+  const rows = useMemo<TranscriptItem[]>(
+    () => transcript(withPendingMessages(conversation, pending, agent)),
+    [conversation, pending, agent],
   )
   if (!chat || !task)
     return (
@@ -111,9 +124,12 @@ export default function AgentScreen() {
   const send = async (text: string) => {
     const words = text.trim()
     if (!writable() || !words || !chat.sessionId) return false
+    const message = pendingTaskMessage(conversation, pending, task.agentId, words, Date.now())
+    setPending((current) => [...current, message])
     try {
       await latestStore.current.invoke(chat.computerId, 'agent.messageTask', chat.sessionId, task.agentId, words)
     } catch (error) {
+      setPending((current) => current.filter((entry) => entry !== message))
       Alert.alert(say('Could not send'), error instanceof Error ? error.message : String(error))
       return false
     }

@@ -6,12 +6,15 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { notifyError } from '../chat/Notifications'
 import { formatKeys, type Command as PaletteCommand } from '../commands'
 import { t, useLanguage } from '../i18n'
-import { useHost } from '../workspace/HostProvider'
+import { useHost, useHostConnection } from '../workspace/HostProvider'
 import { highlight } from '../lib/fuzzy'
 import { VirtualList } from '../lib/VirtualList'
 import { useModelSets } from '../models/ModelSets'
 import { errorText } from '../workspace/TaskPane'
 import type { WorkspaceApi } from '../workspace/workspace'
+import { putBackUnsent } from '@ramu/shared/outbox'
+import { draftKey, draftStore, loadDraft, saveDraft } from '../composer/drafts'
+import { sendToThread } from '../composer/sendToThread'
 import { agentSource, chatsSource, commandsSource, filesSource, projectsSource } from './builtinSources'
 import { contentSource } from './contentSource'
 import { createPaletteEngine, type PaletteSnapshot } from './engine'
@@ -50,7 +53,8 @@ export function Palette({
   mode: PaletteMode
   onClose: () => void
 }) {
-  const { invoke } = useHost()
+  const { invoke, id: hostId } = useHost()
+  const { name: hostName } = useHostConnection()
   const language = useLanguage()
   const { initialSettings } = useModelSets()
   const [query, setQuery] = useState(mode === 'commands' ? '>' : '')
@@ -122,12 +126,21 @@ export function Palette({
               ? wsRef.current.binding(taskId, repoId)?.repoName
               : undefined,
         }),
-        agentSource(ws, taskId, initialSettings, invoke),
+        agentSource(ws, taskId, initialSettings, {
+          call: invoke,
+          send: (sessionId, text) => sendToThread(hostId, hostName, sessionId, text, taskId),
+          // The palette is closed by then, so the words wait in the new thread's message box.
+          keep: (projectId, text) => {
+            const key = draftKey.newChat(projectId)
+            const store = draftStore(hostId)
+            saveDraft(key, putBackUnsent(loadDraft(key, store), text), store)
+          },
+        }),
       )
     }
     return list
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `language` re-translates labels.
-  }, [commands, ws, taskId, files, recent, initialSettings, language, invoke])
+  }, [commands, ws, taskId, files, recent, initialSettings, language, invoke, hostId, hostName])
 
   useEffect(() => {
     const created = createPaletteEngine(setSnapshot)

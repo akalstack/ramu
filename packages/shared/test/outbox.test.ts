@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { nextToSend, nextToSendAcross } from '../src/outbox'
+import { nextToSend, nextToSendAcross, putBackUnsent } from '../src/outbox'
 
 const item = (id: string, group: string, state?: string) => ({ id, group, state })
 
@@ -30,4 +30,10 @@ it('picks the oldest sendable entry across groups without letting a held group b
   expect(nextToSendAcross(items.slice(0, 2), group)).toBeUndefined()
   // A failure that does not hold its group back (an independent new thread) lets the next one go.
   expect(nextToSendAcross(items, group, (entry) => entry.state === 'failed')?.id).toBe('a2')
+})
+
+it('puts unsent words back above anything typed since', () => {
+  expect(putBackUnsent('', 'Fix it')).toBe('Fix it')
+  expect(putBackUnsent('  ', 'Fix it')).toBe('Fix it')
+  expect(putBackUnsent('And lint', 'Fix it')).toBe('Fix it\n\nAnd lint')
 })

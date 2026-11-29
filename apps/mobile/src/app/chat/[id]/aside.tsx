@@ -8,7 +8,8 @@ import { useLocalSearchParams } from 'expo-router'
 import { Trash2, X } from 'lucide-react-native'
 import { translate } from '@ramu/shared/i18n'
 import { font, radius, space, useTheme } from '../../../theme'
-import { useChat, useStore } from '../../../runtime/store'
+import { useChat, useLatestStore, useStore } from '../../../runtime/store'
+import { returnUnsent } from '../../../runtime/unsentDraft'
 import { canWriteHost, VIEW_ONLY_WRITE_NOTICE } from '../../../runtime/viewerAccess'
 import {
   questionCount,
@@ -57,7 +58,8 @@ export default function AsideScreen() {
   const [busy, setBusy] = useState(false)
   // Shown as asked while it is on its way, as a thread's messages are.
   const [asking, setAsking] = useState<PendingQuestion | null>(null)
-  const [restore, setRestore] = useState<{ text: string; n: number }>()
+  const currentStore = useLatestStore()
+  const setDraft = store.setDraft
   // A model and login picked here with the thread's own picker; until then the thread's choice (or Settings' model for
   // asides) answers. It lasts while this screen is open, so a follow-up keeps it.
   const [picked, setPicked] = useState<ModelChoice | null>(null)
@@ -77,6 +79,7 @@ export default function AsideScreen() {
   useEffect(() => {
     setAsking((current) => (current && questionCount(sideChat(asides).messages) > current.after ? null : current))
   }, [asides])
+  const boxKey = `${computerId}:aside:${sessionId}`
   const askNow = useRef<(question: string) => Promise<unknown>>(async () => {})
   const asked = useRef(false)
   const ready = !!chat && !!sessionId
@@ -85,9 +88,15 @@ export default function AsideScreen() {
     asked.current = true
     // The thread's message box has already let it go, so a failure leaves it in this one.
     void askNow.current(askParam).then((sent) => {
-      if (sent === false) setRestore((current) => ({ text: askParam, n: (current?.n ?? 0) + 1 }))
+      if (sent === false)
+        returnUnsent(
+          boxKey,
+          { text: askParam, attachments: [], context: [], mentions: [] },
+          () => currentStore().drafts,
+          setDraft,
+        )
     })
-  }, [ready, askParam])
+  }, [ready, askParam, boxKey, currentStore, setDraft])
 
   // While the thread loads, the bar already has its final shape (title, subtitle and Clear), so nothing in it moves or
   // pops in when the side chat arrives.
@@ -310,12 +319,11 @@ export default function AsideScreen() {
               <Composer
                 computerId={chat.computerId}
                 scope={chat.taskId || undefined}
-                draftKey={`${chat.computerId}:aside:${sessionId}`}
+                draftKey={boxKey}
                 running={false}
                 model={picked ?? thread}
                 onModel={setPicked}
                 onSend={(text, _mode, attachments) => ask(text, attachments)}
-                restore={restore}
                 placeholder={say(messages.length ? 'Ask a follow-up' : 'Ask a side question')}
               />
             </View>

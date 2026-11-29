@@ -66,6 +66,7 @@ import { draftKey, draftStore, loadDraft, saveDraft, useDraftPersistence } from 
 import { useHost } from '../workspace/HostProvider'
 import { RunCommandProvider } from '../chat/runCommand'
 import { outbox, useOutbox } from '../composer/outbox'
+import { sendToThread } from '../composer/sendToThread'
 import { bridge } from '../ipc'
 import { useHostConnection } from '../workspace/HostProvider'
 import { HostWaitNote, ProviderWaitNote } from '../models/ProviderWait'
@@ -921,6 +922,25 @@ export const AgentView = memo(function AgentView({
     requestAnimationFrame(() => focusComposer(root.current))
   }
 
+  const resuming = useRef(false)
+  /** One at a time, and offered again when the host did not take it. */
+  const resume = () => {
+    if (resuming.current) return
+    void act(async () => {
+      resuming.current = true
+      const stoppedHere = interrupted
+      setInterrupted(false)
+      try {
+        await invoke('agent.submit', view.sessionId, RESUME_PROMPT, 'steer', [], [])
+      } catch (error) {
+        if (stoppedHere) setInterrupted(true)
+        throw error
+      } finally {
+        resuming.current = false
+      }
+    })
+  }
+
   const transcript: TranscriptContext = {
     sessionId: view.sessionId,
     cwd: session?.cwd ?? '',
@@ -956,9 +976,8 @@ export const AgentView = memo(function AgentView({
       viewOnly || providerWait
         ? undefined
         : () => {
-            setInterrupted(false)
             stick.current = true
-            void act(() => invoke('agent.submit', view.sessionId, RESUME_PROMPT, 'steer', [], []))
+            resume()
           },
     readOnly: viewOnly,
     onEditMessage: viewOnly ? undefined : editMessage,
@@ -1143,7 +1162,9 @@ export const AgentView = memo(function AgentView({
           continuing={continuing}
           onContinue={() => setConfirmContinue(true)}
           onContinueOnHost={setContinueHost}
-          onMakePage={() => void act(() => invoke('agent.submit', view.sessionId, MAKE_PAGE_PROMPT, 'queue', [], []))}
+          onMakePage={() =>
+            void act(async () => sendToThread(host.id, hostName, view.sessionId, MAKE_PAGE_PROMPT, session?.taskId))
+          }
           latestRequest={
             events.findLast(
               (event): event is Extract<typeof event, { kind: 'user' }> =>
@@ -1448,9 +1469,8 @@ export const AgentView = memo(function AgentView({
                             limitRetry.tryNow()
                             return
                           }
-                          setInterrupted(false)
                           stick.current = true
-                          void act(() => invoke('agent.submit', view.sessionId, RESUME_PROMPT, 'steer', [], []))
+                          resume()
                         },
                       }}
                       value={draft}
@@ -1616,7 +1636,10 @@ export const AgentView = memo(function AgentView({
                 onClose={() => setOpenAgent(null)}
                 onStop={stopTask}
                 readOnly={viewOnly}
-                onMessage={(task, text) => act(() => invoke('agent.messageTask', view.sessionId, task.agentId, text))}
+                sessionId={view.sessionId}
+                onMessage={(task, text) =>
+                  act(() => invoke('agent.messageTask', view.sessionId, task.agentId, text), true)
+                }
               />
             )}
           </div>

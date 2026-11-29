@@ -8,7 +8,8 @@ import { notifyError } from '../../../chat/Notifications'
 import { t, useLanguage } from '../../../i18n'
 import { invokeOn } from '../../../ipc'
 import { errorText } from '../../../lib/errors'
-import { useHost } from '../../../workspace/HostProvider'
+import { sendToThread } from '../../../composer/sendToThread'
+import { useHost, useHostConnection } from '../../../workspace/HostProvider'
 import { useHostSelection } from '../../../workspace/HostSelection'
 
 /** Links the original to its continuation. Nothing comes back or gets archived unless the person asks. */
@@ -22,7 +23,8 @@ export function ContinuedCard({
   taskId?: string
 }) {
   useLanguage()
-  const { invoke } = useHost()
+  const { invoke, id } = useHost()
+  const { name } = useHostConnection()
   const { select } = useHostSelection()
   const [busy, setBusy] = useState(false)
   const bringBack = async () => {
@@ -36,7 +38,7 @@ export function ContinuedCard({
       const { events } = await invokeOn(event.hostId, 'agent.tail', session.id)
       const reply = latestReply(events)
       if (!reply) throw new Error(t('That thread has no reply yet.'))
-      await invoke('agent.submit', sessionId, broughtBack(event.host, reply), 'queue')
+      sendToThread(id, name, sessionId, broughtBack(event.host, reply), taskId)
     } catch (error) {
       notifyError(errorText(error))
     } finally {

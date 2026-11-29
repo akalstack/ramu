@@ -2918,6 +2918,10 @@ describe('sub-agents Ramu runs', () => {
     )
     await svc.messageTask(parent.id, started.agentId, 'a.ts')
     expect(await second).toBe('a.ts')
+    // Its conversation shows the answer, as it shows any other message to it.
+    expect(
+      svc.events(parent.id).filter((e) => e.kind === 'user' && e.agentId === started.agentId && e.text === 'a.ts'),
+    ).toHaveLength(1)
     // A finished sub-agent can no longer reach its chat.
     svc.replyPermission(
       parent.id,

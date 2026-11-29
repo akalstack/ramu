@@ -6,10 +6,20 @@ import { AgentContentView } from '../../../chat/AgentContentView'
 import { Button } from '@/components/desktop-button'
 import { ArrowLeft, Bot, Square, X } from 'lucide-react'
 import { visibleText } from '../lib/messages'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { MarkdownText } from '../../../chat/MarkdownText'
 import type { AgentEvent } from '@ramu/shared/types'
-import { effectiveStatus, helperConversation } from '@ramu/shared/chat/agentTasks'
+import {
+  effectiveStatus,
+  helperConversation,
+  pendingTaskMessage,
+  stillPending,
+  withPendingMessages,
+  type PendingTaskMessage,
+} from '@ramu/shared/chat/agentTasks'
+import { usePanelDraft } from '../../../composer/usePanelDraft'
+import { notifyError } from '../../../chat/Notifications'
+import { errorText } from '../../../lib/errors'
 import type { AgentTask } from '@ramu/shared/types'
 import { Composer } from '../../../composer/Composer'
 import { type ToolResult } from '../types'
@@ -87,6 +97,7 @@ export function AgentTaskPanel({
   onClose,
   onStop,
   readOnly = false,
+  sessionId,
   onMessage,
 }: {
   tasks: AgentTask[]
@@ -103,6 +114,8 @@ export function AgentTaskPanel({
   onClose: () => void
   readOnly?: boolean
   onStop: (task: AgentTask) => void
+  sessionId: string
+  /** Rejects when the message was not sent, so it goes back into its box. */
   onMessage: (task: AgentTask, text: string) => Promise<void>
 }) {
   useLanguage()
@@ -116,11 +129,9 @@ export function AgentTaskPanel({
     ? tasks.filter((entry) => selectedIds.includes(entry.agentId))
     : tasks.filter((entry) => entry.taskType !== 'advisor')
   const historical = tasks.filter((entry) => !listed.includes(entry) && entry.taskType !== 'advisor')
-  const [draft, setDraft] = useState('')
-  const [sending, setSending] = useState(false)
-  useEffect(() => {
-    setDraft('')
-  }, [openId])
+  const { draft, setDraft, putBack } = usePanelDraft(`agent:${sessionId}:${openId}`)
+  const [pending, setPending] = useState<PendingTaskMessage[]>([])
+  const sending = useRef(false)
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !event.defaultPrevented) onClose()
@@ -130,10 +141,16 @@ export function AgentTaskPanel({
   }, [onClose])
   // Its own output, plus what you sent it through the main agent.
   const own = useMemo(
-    () => (task ? toBlocks(helperConversation(events, task)) : []),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [events, task?.agentId, task?.address, task?.taskType, task?.toolUseId] by design; the values it reads beyond these are current as of that run
-    [events, task?.agentId, task?.address, task?.taskType, task?.toolUseId],
+    () => (task ? toBlocks(withPendingMessages(helperConversation(events, task), pending, task.agentId)) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [events, pending, task?.agentId, task?.address, task?.taskType, task?.toolUseId] by design; the values it reads beyond these are current as of that run
+    [events, pending, task?.agentId, task?.address, task?.taskType, task?.toolUseId],
   )
+  useEffect(() => {
+    if (!task || !pending.length) return
+    const conversation = helperConversation(events, task)
+    const left = pending.filter((entry) => entry.agentId !== task.agentId || stillPending(conversation, entry))
+    if (left.length < pending.length) setPending(left)
+  }, [events, pending, task])
   const actions = task ? helperActions(task, !offline) : { canStop: false, canMessage: false }
   const status = task ? effectiveStatus(task, live) : 'stopped'
   const running = status === 'running' && live
@@ -260,13 +277,20 @@ export function AgentTaskPanel({
           : []),
       ]
   const send = async () => {
-    if (readOnly || !task || !draft.trim() || sending) return
-    setSending(true)
+    const text = draft.trim()
+    if (readOnly || !task || !text || sending.current) return
+    sending.current = true
+    const message = pendingTaskMessage(helperConversation(events, task), pending, task.agentId, text, Date.now())
+    setPending((current) => [...current, message])
+    setDraft('')
     try {
-      await onMessage(task, draft.trim())
-      setDraft('')
+      await onMessage(task, text)
+    } catch (reason) {
+      setPending((current) => current.filter((entry) => entry !== message))
+      putBack(text)
+      notifyError(errorText(reason), translate('Could not send'))
     } finally {
-      setSending(false)
+      sending.current = false
     }
   }
   return (
@@ -414,7 +438,7 @@ export function AgentTaskPanel({
                 placeholder={translate('Message {0}…', { '0': task.name })}
                 submitLabel={translate('Send to agent')}
                 submitTitle={translate('Send through the main agent')}
-                disabled={readOnly || sending}
+                disabled={readOnly}
               />
             </div>
           ) : (

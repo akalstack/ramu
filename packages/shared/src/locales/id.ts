@@ -7767,6 +7767,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Live workspace': 'Workspace langsung',
   'Attach up to ten files per message.': 'Lampirkan hingga sepuluh file per pesan.',
   'Could not send': 'Tidak bisa mengirim',
+  '{0} Your message is kept in the new thread box.': '{0} Pesan Anda disimpan di kotak thread baru.',
   'Learning started': 'Belajar dimulai',
   'Ramu is reviewing recent threads on the host.': 'Ramu sedang meninjau thread terbaru di host.',
   'Could not start learning': 'Tidak bisa mulai belajar',

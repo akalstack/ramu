@@ -7,7 +7,10 @@ import { InlineUiCard, InlineUiSurface } from '../src/chat/InlineUiCard'
 import { toBlocks } from '../src/views/agent/lib/blocks'
 
 vi.mock('../src/i18n', () => ({ useLanguage: () => 'en', t: (text: string) => text }))
-vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ invoke: vi.fn() }) }))
+vi.mock('../src/workspace/HostProvider', () => ({
+  useHost: () => ({ invoke: vi.fn(), id: 'host' }),
+  useHostConnection: () => ({ offline: false, name: 'Studio' }),
+}))
 vi.mock('../src/workspace/TaskPane', () => ({ errorText: String }))
 vi.mock('../src/ipc', () => ({ invoke: vi.fn() }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))

@@ -298,7 +298,7 @@ export function ContinuedCard({ event, chat }: { event: ContinuedEvent; chat: Ch
       const tail = (await invoke(event.hostId, 'agent.tail', session.id)) as { events: { event: AgentEvent }[] }
       const reply = latestReply(tail.events)
       if (!reply) throw new Error(say('That thread has no reply yet.'))
-      await invoke(chat.computerId, 'agent.submit', chat.sessionId, broughtBack(event.host, reply), 'queue')
+      await store.send(chat.id, broughtBack(event.host, reply), 'queue')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
     }

@@ -69,7 +69,8 @@ import {
 import type { AgentProvider, AgentSettings, ChatGoal, FileContext, QueuedMessage, SkillInfo } from '@ramu/shared/types'
 import { font, radius, space, useTheme } from '../theme'
 import { providerNames } from '../runtime/types'
-import { useStore } from '../runtime/store'
+import { useLatestStore, useStore } from '../runtime/store'
+import { registerBox, returnUnsent, withUnsent, type UnsentDraft } from '../runtime/unsentDraft'
 import { BUSY_MODE_DEVICE_KEY, resolveBusyMode } from '../runtime/busyMode'
 import { sharedValue } from '@ramu/shared/sharedFields'
 import { useModelFlow } from '../runtime/useModelFlow'
@@ -1226,6 +1227,28 @@ export function Composer({
     context: JSON.stringify(context),
     mentions: JSON.stringify(mentions),
   }
+  const latestStore = useLatestStore()
+  const writeBox = (next: UnsentDraft) => {
+    setText(next.text)
+    setAttachments(next.attachments)
+    setContext(next.context)
+    setMentions(next.mentions)
+    if (draftKey) store.setDraft(draftKey, next.text)
+  }
+  const takeBack = useRef((_unsent: UnsentDraft) => {})
+  takeBack.current = (unsent) => {
+    edits.current++
+    writeBox(withUnsent({ text, attachments, context, mentions }, unsent))
+  }
+  const shown = useRef(true)
+  useEffect(() => {
+    shown.current = true
+    const leave = draftKey ? registerBox(draftKey, (unsent) => takeBack.current(unsent)) : undefined
+    return () => {
+      shown.current = false
+      leave?.()
+    }
+  }, [draftKey])
   const submit = async (sendMode: 'queue' | 'steer' = mode) => {
     if (!has || viewOnly || sending.current || uploading || dictating) return
 
@@ -1277,14 +1300,12 @@ export function Composer({
           store.setDraft(`${draftKey}:restored-attachments`, '')
         }
       }
-      // Only into a box still empty: anything typed since stays.
+      // Above anything typed since, and into its own draft when another box, or none, is on screen by now.
       const putBack = () => {
-        if (origin.current !== submittedOwner || edits.current !== editsAtSend) return
-        setText(sentState.text)
-        setAttachments(sentState.attachments)
-        setContext(sentState.context)
-        setMentions(sentState.mentions)
-        if (draftKey) store.setDraft(draftKey, sentState.text)
+        if (shown.current && origin.current === submittedOwner) {
+          if (edits.current === editsAtSend) writeBox(sentState)
+          else takeBack.current(sentState)
+        } else if (submittedOwner) returnUnsent(submittedOwner, sentState, () => latestStore().drafts, store.setDraft)
       }
       clearBox()
       const editsAtSend = edits.current

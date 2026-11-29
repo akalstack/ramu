@@ -1,5 +1,5 @@
 import { isValidElement, type ReactNode } from 'react'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentTask, Aside } from '@ramu/shared/types'
 
 const state = vi.hoisted(() => ({
@@ -8,6 +8,8 @@ const state = vi.hoisted(() => ({
   invoke: vi.fn(),
   runEffects: false,
   effects: [] as (() => unknown)[],
+  saved: new Map<string, string>(),
+  notifyError: vi.fn(),
 }))
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
@@ -15,14 +17,15 @@ vi.mock('react', async (original) => ({
     if (state.runEffects) state.effects.push(run)
   },
   useMemo: (compute: () => unknown) => compute(),
+  useCallback: (run: unknown) => run,
   useRef: () => ({ current: null }),
   useState: (initial: unknown) => {
     const index = state.index++
-    if (!(index in state.values)) state.values[index] = initial
+    if (!(index in state.values)) state.values[index] = typeof initial === 'function' ? initial() : initial
     return [
       state.values[index],
       (next: unknown) => {
-        state.values[index] = next
+        state.values[index] = typeof next === 'function' ? next(state.values[index]) : next
       },
     ]
   },
@@ -33,9 +36,22 @@ vi.mock('../src/i18n', () => ({
     text.replace(/\{(\w+)\}/g, (_, key: string) => String(args[key] ?? '')),
 }))
 vi.mock('../src/workspace/HostProvider', () => ({
-  useHost: () => ({ invoke: state.invoke }),
+  useHost: () => ({ invoke: state.invoke, id: 'host' }),
   useHostConnection: () => ({ offline: false }),
 }))
+vi.mock('../src/hostStorage', () => {
+  const store = {
+    getItem: (key: string) => state.saved.get(key) ?? null,
+    setItem: (key: string, value: string) => void state.saved.set(key, value),
+    removeItem: (key: string) => void state.saved.delete(key),
+    key: (index: number) => [...state.saved.keys()][index] ?? null,
+    get length() {
+      return state.saved.size
+    },
+  }
+  return { ownHostStore: () => store, storeForHost: () => store }
+})
+vi.mock('../src/chat/Notifications', () => ({ notifyError: state.notifyError }))
 vi.mock('../src/workspace/TaskPane', () => ({ errorText: (error: Error) => error.message }))
 vi.mock('../src/workspace/workspace', () => ({ useWorkspace: () => ({ dirty: {} }) }))
 vi.mock('../src/views/agent/hooks/useElapsed', () => ({ useElapsed: () => null }))
@@ -76,6 +92,8 @@ beforeEach(() => {
   state.values = []
   state.runEffects = false
   state.effects = []
+  state.saved.clear()
+  state.notifyError.mockReset()
   state.invoke.mockReset()
   state.invoke.mockResolvedValue({})
 })
@@ -86,6 +104,7 @@ it('retains a helper draft across role changes and blocks form and keyboard subm
   const RenderPanel = (readOnly: boolean) => {
     state.index = 0
     return AgentTaskPanel({
+      sessionId: 's',
       tasks: [task],
       openId: 'a',
       events: [],
@@ -243,6 +262,7 @@ it('lists a sub-agent’s brief, its work and its report as rows of one transcri
   }
   state.index = 0
   const tree = AgentTaskPanel({
+    sessionId: 's',
     tasks: [task],
     openId: 'a',
     events: [],
@@ -256,4 +276,63 @@ it('lists a sub-agent’s brief, its work and its report as rows of one transcri
   })
   const list = nodes(tree).find((props) => props.layout === 'panel')!
   expect((list.rows as { key: string }[]).map((row) => row.key)).toEqual(['prompt:', 'empty:', 'report:'])
+})
+
+afterEach(() => void vi.unstubAllGlobals())
+
+it.each([
+  ['open', true],
+  ['closed', false],
+])('shows a helper message at once, and keeps one that fails with the panel %s', async (_, open) => {
+  const task: AgentTask = { agentId: 'a', name: 'Helper', status: 'running', canStop: true, canMessage: true }
+  let fail = (_reason: Error) => {}
+  const onMessage = vi.fn(
+    () =>
+      new Promise<void>((_resolve, reject) => {
+        fail = reject
+      }),
+  )
+  const render = () => {
+    state.index = 0
+    return AgentTaskPanel({
+      sessionId: 's',
+      tasks: [task],
+      openId: 'a',
+      events: [],
+      results: new Map(),
+      cwd: '',
+      live: true,
+      onSelect: vi.fn(),
+      onClose: vi.fn(),
+      onStop: vi.fn(),
+      onMessage,
+    })
+  }
+  const rows = (tree: ReactNode) =>
+    (nodes(tree).find((props) => props.layout === 'panel')!.rows as { key: string }[]).map((row) => row.key)
+  vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {} })
+  state.runEffects = true
+  ;(box(render()).onChange as (value: string) => void)('Check the tests')
+  state.effects = []
+  const sending = (box(render()).onSubmit as () => Promise<void>)()
+  // The panel's box is the one on screen for this helper.
+  const cleanups = state.effects.splice(0).map((effect) => effect())
+  expect(onMessage).toHaveBeenCalledWith(task, 'Check the tests')
+  expect(box(render()).value).toBe('')
+  expect(rows(render())).toEqual(['user:0'])
+  ;(box(render()).onChange as (value: string) => void)('And lint')
+  render()
+  cleanups.push(...state.effects.splice(0).map((effect) => effect()))
+  if (!open) for (const cleanup of cleanups) if (typeof cleanup === 'function') cleanup()
+  fail(new Error('The host went away.'))
+  await sending
+  expect(state.notifyError).toHaveBeenCalledWith('The host went away.', 'Could not send')
+  if (open) {
+    expect(rows(render())).toEqual(['empty:'])
+    expect(box(render()).value).toBe('Check the tests\n\nAnd lint')
+  } else {
+    state.index = 0
+    state.values = []
+    expect(box(render()).value).toBe('Check the tests\n\nAnd lint')
+  }
 })

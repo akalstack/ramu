@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentEvent, AgentTask } from '../src/types'
-import { helperConversation, isStaleProgress, latestTasks, taskMessagePrompt } from '../src/chat/agentTasks'
+import {
+  helperConversation,
+  isStaleProgress,
+  latestTasks,
+  pendingTaskMessage,
+  stillPending,
+  taskMessagePrompt,
+  withPendingMessages,
+} from '../src/chat/agentTasks'
 
 describe('isStaleProgress', () => {
   it('rejects running progress after a helper ended, unless it resumed later', () => {
@@ -46,5 +54,28 @@ describe('helperConversation', () => {
     const call = { kind: 'tool-use', toolUseId: 't1', name: 'Bash', input: {} } as AgentEvent
     const events = [call, { kind: 'tool-use', toolUseId: 't2', name: 'Bash', input: {} } as AgentEvent]
     expect(helperConversation(events, { agentId: 'b', taskType: 'local_bash', toolUseId: 't1' })).toEqual([call])
+  })
+})
+
+describe('withPendingMessages', () => {
+  const sent = (text: string): AgentEvent => ({ kind: 'user', text })
+  const words = (events: AgentEvent[]) => events.map((event) => (event.kind === 'user' ? event.text : event.kind))
+
+  it('shows a message at once, until the host records its own copy', () => {
+    const message = pendingTaskMessage([sent('Earlier')], [], 'a', 'Go on', 1)
+    expect(words(withPendingMessages([sent('Earlier')], [message], 'a'))).toEqual(['Earlier', 'Go on'])
+    const recorded = [sent('Earlier'), sent('Another'), sent('Go on')]
+    expect(withPendingMessages(recorded, [message], 'a')).toEqual(recorded)
+    expect(stillPending(recorded, message)).toBe(false)
+  })
+
+  it('replaces the same words one copy at a time, and never shows them for another helper', () => {
+    const first = pendingTaskMessage([sent('Go on')], [], 'a', 'Go on', 1)
+    const second = pendingTaskMessage([sent('Go on')], [first], 'a', 'Go on', 2)
+    const pending = [first, second]
+    expect(withPendingMessages([sent('Go on')], pending, 'a')).toHaveLength(3)
+    expect(withPendingMessages([sent('Go on'), sent('Go on')], pending, 'a')).toHaveLength(3)
+    expect(withPendingMessages([sent('Go on'), sent('Go on'), sent('Go on')], pending, 'a')).toHaveLength(3)
+    expect(withPendingMessages([], pending, 'b')).toEqual([])
   })
 })

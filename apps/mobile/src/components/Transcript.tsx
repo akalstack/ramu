@@ -772,6 +772,7 @@ function ErrorCard({ message, last, chat, repeats }: { message: string; last: bo
   const say = useSay()
   const store = useStore()
   const { title, action } = agentErrorView(message)
+  const retrying = useRef(false)
   // While a usage limit holds the thread, the tray above the composer owns trying again.
   const canRetry =
     action === 'retry' &&
@@ -811,10 +812,15 @@ function ErrorCard({ message, last, chat, repeats }: { message: string; last: bo
               accessibilityRole="button"
               hitSlop={8}
               onPress={() => {
+                if (retrying.current) return
+                retrying.current = true
                 tap()
                 void store
                   .invoke(chat.computerId, 'agent.submit', chat.sessionId!, RESUME_PROMPT, 'steer', [], [])
                   .catch((error) => showError(error instanceof Error ? error.message : String(error)))
+                  .finally(() => {
+                    retrying.current = false
+                  })
               }}
               style={{ alignSelf: 'flex-start', paddingVertical: space.s }}
             >

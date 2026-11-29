@@ -4,9 +4,10 @@ import type { Command } from '../commands'
 import { FileIcon } from '../editor/FileIcon'
 import { t } from '../i18n'
 import { invoke } from '../ipc'
+import { errorText } from '../lib/errors'
 import { fuzzy } from '../lib/fuzzy'
 import { titleFrom } from '../NewThread'
-import type { AgentSettings } from '@ramu/shared/types'
+import { NO_PROJECT, type AgentSettings } from '@ramu/shared/types'
 import { isWorkspaceCtx, isWorktreeCtx, type WorkspaceApi } from '../workspace/workspace'
 import { rankTop, type PaletteResult, type PaletteSource } from './sources'
 
@@ -199,7 +200,17 @@ export function agentSource(
   ws: WorkspaceApi,
   taskId: string,
   initialSettings: AgentSettings,
-  call: typeof invoke = invoke,
+  {
+    call,
+    send,
+    keep,
+  }: {
+    call: typeof invoke
+    /** Shows the message in its thread at once and keeps it if it cannot be sent. */
+    send: (sessionId: string, text: string) => void
+    /** Keeps the words of a thread that did not start in its project's new-thread message box. */
+    keep: (projectId: string, text: string) => void
+  },
 ): PaletteSource {
   return {
     id: 'agent',
@@ -211,6 +222,24 @@ export function agentSource(
     limit: 1,
     initialShow: 1,
     query(text) {
+      const start = async () => {
+        if (!isWorkspaceCtx(taskId)) {
+          const session = await call('agent.start', taskId, text, initialSettings)
+          ws.openView(taskId, { kind: 'agent', sessionId: session.id })
+          return
+        }
+        // From a project's workspace view, a message starts a new chat (task) in that project.
+        const task = await call('tasks.create', {
+          projectId: ws.projectOf(taskId)!.id,
+          title: titleFrom(text),
+          mode: isWorktreeCtx(taskId) ? 'worktree' : 'current',
+          workspaceId: isWorktreeCtx(taskId) ? taskId.slice('worktree:'.length) : undefined,
+        })
+        await ws.refresh()
+        ws.openTask(task.id)
+        const session = await call('agent.start', task.id, text, initialSettings)
+        ws.openView(task.id, { kind: 'agent', sessionId: session.id })
+      }
       const state = ws.taskUi[taskId]
       const chat = state?.views.find((view) => view.id === state.activeAgentViewId && view.kind === 'agent')
       return {
@@ -222,23 +251,20 @@ export function agentSource(
             detail: chat ? t('Send to the agent') : t('Start a thread with the agent'),
             run: async () => {
               if (chat?.kind === 'agent') {
-                await call('agent.send', chat.sessionId, text)
+                send(chat.sessionId, text)
                 ws.activateView(taskId, chat.id)
-              } else if (isWorkspaceCtx(taskId)) {
-                // From a project's workspace view, a message starts a new chat (task) in that project.
-                const task = await call('tasks.create', {
-                  projectId: ws.projectOf(taskId)!.id,
-                  title: titleFrom(text),
-                  mode: isWorktreeCtx(taskId) ? 'worktree' : 'current',
-                  workspaceId: isWorktreeCtx(taskId) ? taskId.slice('worktree:'.length) : undefined,
-                })
-                await ws.refresh()
-                ws.openTask(task.id)
-                const session = await call('agent.start', task.id, text, initialSettings)
-                ws.openView(task.id, { kind: 'agent', sessionId: session.id })
-              } else {
-                const session = await call('agent.start', taskId, text, initialSettings)
-                ws.openView(taskId, { kind: 'agent', sessionId: session.id })
+                return
+              }
+              try {
+                await start()
+              } catch (error) {
+                keep(ws.projectOf(taskId)?.id ?? NO_PROJECT, text)
+                throw new Error(
+                  t('{0} Your message is kept in the new thread box.', {
+                    0: errorText(error),
+                  }),
+                  { cause: error },
+                )
               }
             },
           },

@@ -86,6 +86,8 @@ export const RECOVERABLE_MUTATIONS: ReadonlySet<string> = new Set([
   'agent.send',
   'agent.submit',
   'agent.sendQueuedNow',
+  'agent.messageTask',
+  'aside.ask',
 ])
 
 /**

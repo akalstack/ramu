@@ -38,3 +38,6 @@ export function nextToSendAcross<T extends Queued>(
   }
   return undefined
 }
+
+/** Words whose send failed go back above anything typed since, so neither is lost. */
+export const putBackUnsent = (typed: string, unsent: string) => (typed.trim() ? `${unsent}\n\n${typed}` : unsent)

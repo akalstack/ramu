@@ -87,6 +87,47 @@ export function helperConversation(
   )
 }
 
+/** A message to a helper, shown as sent until the host's own copy of it arrives. */
+export interface PendingTaskMessage {
+  agentId: string
+  text: string
+  at: number
+  /** How many messages with the same words came before it, those still on their way included. */
+  after: number
+}
+
+const sameWords = (conversation: readonly AgentEvent[], text: string) =>
+  conversation.filter((event) => event.kind === 'user' && event.text.trim() === text).length
+
+/** Whether the host's own copy has not arrived. Checked as events come, so a later rewind never brings a message back. */
+export const stillPending = (conversation: readonly AgentEvent[], message: PendingTaskMessage) =>
+  sameWords(conversation, message.text) <= message.after
+
+export function pendingTaskMessage(
+  conversation: readonly AgentEvent[],
+  pending: readonly PendingTaskMessage[],
+  agentId: string,
+  text: string,
+  at: number,
+): PendingTaskMessage {
+  const waiting = withPendingMessages(conversation, pending, agentId)
+  return { agentId, text, at, after: sameWords(waiting, text) }
+}
+
+/** One helper's conversation with its messages still on their way at the end. */
+export function withPendingMessages(
+  conversation: readonly AgentEvent[],
+  pending: readonly PendingTaskMessage[],
+  agentId: string,
+): AgentEvent[] {
+  return [
+    ...conversation,
+    ...pending
+      .filter((message) => message.agentId === agentId && stillPending(conversation, message))
+      .map((message): AgentEvent => ({ kind: 'user', text: message.text, at: message.at })),
+  ]
+}
+
 /** Parent turn state cannot settle independently owned helpers. The server records actual stops. */
 export function effectiveStatus(task: AgentTask, _sessionLive: boolean): AgentTaskStatus {
   return task.status

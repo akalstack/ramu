@@ -172,6 +172,8 @@ export class AgentTasks {
       // Straight to the sub-agent; its next report comes back as a message.
       run.report = true
       if (run.asking) {
+        // An answer never becomes a turn of the sub-agent's, so nothing else records it in its conversation.
+        this.host.record(id, { kind: 'user', text: text.trim(), agentId })
         run.asking(text.trim())
         return
       }

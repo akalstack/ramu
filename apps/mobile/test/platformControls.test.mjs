@@ -7,6 +7,7 @@ import * as threadCopyStorage from '../src/storage/threadCopies.ts'
 import * as recentThreads from '../src/runtime/recentThreads.ts'
 import * as sendJournal from '../src/runtime/sendJournal.ts'
 import * as profileSave from '../src/runtime/profileSave.ts'
+import * as agentTasksModule from '../../../packages/shared/src/chat/agentTasks.ts'
 import * as sharedOutbox from '../../../packages/shared/src/outbox.ts'
 import * as goalVerify from '../src/runtime/goalVerify.ts'
 import * as threadGroups from '../src/runtime/threadGroups.ts'
@@ -299,6 +300,7 @@ function load(file, os, given = {}, globals = {}) {
       if (id === './sendJournal') return sendJournal
       if (id === './profileSave') return profileSave
       if (id === '@ramu/shared/outbox') return sharedOutbox
+      if (id.endsWith('runtime/unsentDraft')) return unsentDrafts
       if (id === '@ramu/shared/mapBounded') return { mapBounded: (items, _limit, run) => Promise.all(items.map(run)) }
       if (id === './goalVerify') return goalVerify
       if (id === '@ramu/shared/sync/streamSync')
@@ -1634,6 +1636,9 @@ for (const os of ['ios', 'android']) {
   })
 }
 
+/** Real: one copy for every component, as in the app. */
+const unsentDrafts = load('runtime/unsentDraft.ts', 'ios', { '@ramu/shared/chat/fileContext': fileContextKeys })
+
 function hookHarness() {
   const states = [],
     setters = [],
@@ -2722,6 +2727,69 @@ test('Send clears the message box even when the saved draft no longer matches it
   assert.equal(find(tree, 'TextInput').props.value ?? '', '')
   hooks.dispose()
 })
+
+for (const leaves of [false, true]) {
+  test(`a send that fails ${leaves ? 'after its screen closed is kept in that draft' : 'goes back above what was typed since'}`, async () => {
+    const hooks = hookHarness()
+    const result = deferred()
+    const store = {
+      language: 'en',
+      selected: 'a',
+      computers: [{ id: 'a', status: 'online' }],
+      chats: [],
+      projects: [],
+      drafts: { 'a:agent:s:x': 'Check the tests' },
+      isOnline: () => true,
+      mayUse: () => true,
+      mobileLayers: {},
+      appPreferences: {},
+      setDraft: (key, text) => void (store.drafts[key] = text),
+      clearComposerDraft: () => true,
+      subscribe: () => () => {},
+      watch: () => () => {},
+      invoke: async () => [],
+    }
+    const { Composer } = load('components/Composer.tsx', 'ios', {
+      react: hooks.react,
+      'expo-router': { useFocusEffect() {} },
+      'react-native': { Alert: { alert() {} } },
+      './ui': new Proxy({}, { get: (_, key) => (key === 'tap' ? () => {} : String(key)) }),
+      '@ramu/shared/chat/composerDraft': {
+        composerDraft: (text) => ({ chips: [], segments: [{ kind: 'text', source: text }] }),
+      },
+      '../runtime/store': { useStore: () => store },
+      '../i18n': { useT: () => ({}) },
+      '../runtime/goalVerify': { canEditVerify: () => false },
+      './ComposerSuggest': { useComposerSuggest: () => ({ visible: false }) },
+    })
+    const render = () =>
+      hooks.render(() =>
+        Composer({
+          computerId: 'a',
+          draftKey: 'a:agent:s:x',
+          running: false,
+          textOnly: true,
+          model: { provider: 'claude-code', model: 'opus' },
+          onModel() {},
+          onSend: () => result.promise,
+        }),
+      )
+    let tree = render()
+    nodes(tree)
+      .find((node) => node.type === 'Pressable' && node.props.accessibilityLabel === 'Send')
+      .props.onPress()
+    await settle()
+    tree = render()
+    assert.equal(store.drafts['a:agent:s:x'], '')
+    find(tree, 'TextInput').props.onChangeText('And lint')
+    render()
+    if (leaves) hooks.dispose()
+    result.resolve(false)
+    await settle()
+    assert.equal(store.drafts['a:agent:s:x'], 'Check the tests\n\nAnd lint')
+    if (!leaves) hooks.dispose()
+  })
+}
 
 for (const [initial, path] of [
   ['all', 'README.md'],
@@ -10018,6 +10086,7 @@ test('a side question shows as asked before its host answers, and a failed one c
   const hooks = hookHarness()
   const alerts = []
   const answer = deferred()
+  const drafts = {}
   const { default: AsideScreen } = load('app/chat/[id]/aside.tsx', 'ios', {
     react: hooks.react,
     // Typed as /btw in the thread, so it is asked as the side chat opens.
@@ -10028,7 +10097,8 @@ test('a side question shows as asked before its host answers, and a failed one c
       useChat: () => ({ id: 'chat', computerId: 'host', sessionId: 'session', title: 'Task' }),
       useStore: () => ({
         language: 'en',
-        drafts: {},
+        drafts,
+        setDraft: (key, text) => void (drafts[key] = text),
         computers: [{ id: 'host', status: 'online', access: 'owner' }],
         invoke: async (_host, method) => (method === 'aside.ask' ? answer.promise : []),
       }),
@@ -10056,8 +10126,89 @@ test('a side question shows as asked before its host answers, and a failed one c
   await settle()
   await settle()
   assert.deepEqual([...shown()], [])
-  assert.equal(find(render(), 'Composer').props.restore.text, 'Why this way?')
+  assert.equal(drafts[find(render(), 'Composer').props.draftKey], 'Why this way?')
   assert.match(alerts[0][1], /The host went away\./)
+  hooks.dispose()
+})
+
+test('a message to a helper shows at once, and goes back to its box when the host did not take it', async () => {
+  const hooks = hookHarness()
+  const alerts = []
+  let answer = deferred()
+  let events = []
+  let chat = {
+    id: 'chat',
+    computerId: 'host',
+    sessionId: 'session',
+    title: 'Task',
+    provider: 'claude-code',
+    items: [
+      { kind: 'agents', agents: [{ id: 'a', agentId: 'a', name: 'Helper', status: 'running', canMessage: true }] },
+    ],
+  }
+  const { default: AgentScreen } = load('app/chat/[id]/agent.tsx', 'ios', {
+    react: hooks.react,
+    'expo-router': { useLocalSearchParams: () => ({ id: 'chat', agent: 'a' }) },
+    'react-native': { Alert: { alert: (...args) => alerts.push(args) } },
+    'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 59, bottom: 34 }) },
+    'react-native-reanimated': { useSharedValue: (value) => ({ value, set() {} }) },
+    '@ramu/shared/chat/agentTasks': agentTasksModule,
+    '../../../runtime/transcript': { transcript: (list) => list },
+    '../../../runtime/viewerAccess': { canWriteHost: () => true, VIEW_ONLY_WRITE_NOTICE: {} },
+    '../../../runtime/store': {
+      useChat: () => chat,
+      useStore: () => ({
+        language: 'en',
+        drafts: {},
+        computers: [{ id: 'host', status: 'online', access: 'owner' }],
+        isOnline: () => true,
+        eventsOf: () => events,
+        invoke: () => answer.promise,
+      }),
+    },
+    '../../../components/Keyboard': {
+      useKeyboardHeight: () => ({ height: 0 }),
+      KeyboardLift: 'KeyboardLift',
+      ComposerDock: 'ComposerDock',
+    },
+    '../../../components/Glass': { BottomFade: 'BottomFade' },
+    '../../../components/LoadingDots': { LoadingDots: 'LoadingDots' },
+    '../../../components/Markdown': { Markdown: 'Markdown' },
+    '../../../components/Transcript': { TranscriptItemView: 'TranscriptItemView' },
+    '../../../components/ui': { T: 'T', tap() {} },
+    '../../../components/Composer': { Composer: 'Composer' },
+    '../../../components/Screen': {
+      Screen: 'Screen',
+      Header: 'Header',
+      HeaderButton: 'HeaderButton',
+      PageKeyboardLegendList: 'PageKeyboardLegendList',
+    },
+  })
+  const render = () => hooks.render(() => AgentScreen())
+  const shown = () => [...find(render(), 'PageKeyboardLegendList').props.data].map((row) => row.text)
+  const send = (text) => find(render(), 'Composer').props.onSend(text)
+
+  let sending = send('Check the tests')
+  assert.deepEqual(shown(), ['Check the tests'])
+  answer.reject(new Error('The host went away.'))
+  // Not taken, so the message box puts the words back.
+  assert.equal(await sending, false)
+  assert.deepEqual(shown(), [])
+  assert.match(alerts[0][1], /The host went away\./)
+
+  answer = deferred()
+  sending = send('Check the tests')
+  answer.resolve()
+  assert.notEqual(await sending, false)
+  assert.deepEqual(shown(), ['Check the tests'])
+  // The host's own copy takes its place, and it stays gone when that copy is rewound.
+  events = [{ kind: 'user', agentId: 'a', text: 'Check the tests' }]
+  chat = { ...chat, items: [...chat.items] }
+  assert.deepEqual(shown(), ['Check the tests'])
+  render()
+  events = []
+  chat = { ...chat, items: [...chat.items] }
+  assert.deepEqual(shown(), [])
   hooks.dispose()
 })
 

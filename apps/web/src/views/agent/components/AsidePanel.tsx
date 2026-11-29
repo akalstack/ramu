@@ -12,7 +12,10 @@ import {
   withPendingQuestion,
   type PendingQuestion,
 } from '@ramu/shared/chat/sideChat'
+import { putBackUnsent } from '@ramu/shared/outbox'
 import { Composer } from '../../../composer/Composer'
+import { usePanelDraft } from '../../../composer/usePanelDraft'
+import { notifyError } from '../../../chat/Notifications'
 import { focusComposer } from '../../../composer/ComposerInput'
 import { ModelBar } from '../../../models/ModelBar'
 import { useModelSets } from '../../../models/ModelSets'
@@ -77,7 +80,7 @@ export function AsidePanel({
     setAsking((current) => (current && asked > current.after ? null : current))
   }, [asked])
   const latest = asides.find((entry) => entry.id === continueId)
-  const [draft, setDraft] = useState('')
+  const { draft, setDraft, putBack } = usePanelDraft(`aside:${sessionId}`)
   // The passage the next question is about; it leaves with that question.
   const [passage, setPassage] = useState(open.quote)
   const [error, setError] = useState<string | null>(null)
@@ -126,11 +129,12 @@ export function AsidePanel({
     try {
       await sendQuestion(question, attached)
     } catch (reason) {
-      // Back as it was, except over anything typed since.
+      // Back in the box, above anything typed since.
       setAsking(null)
-      setDraft((current) => current || typed)
+      // Closed by now: the passage is kept with its question, and the failure is said where the person is.
+      if (!putBack(typed, quotedQuestion(typed, passage))) notifyError(errorText(reason), translate('Could not ask'))
       setPassage((current) => current || passage)
-      setFiles((current) => (current.length ? current : attached))
+      setFiles((current) => [...attached, ...current])
       setError(errorText(reason))
     }
   }
@@ -145,9 +149,9 @@ export function AsidePanel({
     handled.current = open
     const question = open.ask
     // One answer at a time: while the last question waits for its own, this one is kept in the box.
-    if (waitingNow.current) setDraft((current) => current || question)
+    if (waitingNow.current) setDraft((current) => putBackUnsent(current, question))
     else void askLatest.current(question, [])
-  }, [open])
+  }, [open, setDraft])
   const sendQuestion = async (question: string, attached: Attachment[]) => {
     // The first question carries its passage natively; later ones continue the same aside with the passage inline.
     await invoke(

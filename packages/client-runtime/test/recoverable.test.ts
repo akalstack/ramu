@@ -1,3 +1,4 @@
+import { RECOVERABLE_MUTATIONS } from '@ramu/contracts'
 import { afterEach, describe, expect, it } from 'vitest'
 import { closeHostSockets, isTransportFailure, runtimeInvokeRecoverable } from '../src'
 import { DROP, socketHost } from './support/socketHost'
@@ -43,6 +44,17 @@ describe('runtimeInvokeRecoverable', () => {
     expect(seen()).toEqual([
       { method: 'agent.submit', key: 'outbox-item-1' },
       { method: 'agent.submit', key: 'outbox-item-1' },
+    ])
+  })
+
+  it('covers what is written to a helper or asked aside', async () => {
+    expect(RECOVERABLE_MUTATIONS.has('aside.ask')).toBe(true)
+    const method = 'agent.messageTask'
+    const { target, seen } = await host({ dropFirst: 1 })
+    await runtimeInvokeRecoverable(target, method, ['s', 'a', 'hi'], { backoffMs: 1, newKey: () => 'operation-key-2' })
+    expect(seen()).toEqual([
+      { method, key: 'operation-key-2' },
+      { method, key: 'operation-key-2' },
     ])
   })
 

@@ -33,7 +33,7 @@ Every enabled account of a provider is tried before another model.
 
 ## Sub-agents
 
-The agent can start helpers for parts of a task. Helper cards show progress. Open one to read, message or stop it: on the desktop it opens beside the thread, as an aside does, and on the phone on its own screen. Stopping the thread stops its helpers.
+The agent can start helpers for parts of a task. Helper cards show progress. Open one to read, message or stop it: on the desktop it opens beside the thread, as an aside does, and on the phone on its own screen. A message to a helper shows as soon as you send it. If it cannot be sent, it goes back into that helper’s message box, above anything you have typed since, even if you have left that helper; each helper keeps its own unsent text. Side questions do the same. Stopping the thread stops its helpers.
 
 - **Helpers use** (Settings → Goals & delegation → Sub-agents) picks their model:
   - **The thread's model** (default) keeps each provider's own helpers.

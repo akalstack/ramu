@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useJsonDraft } from '../composer/useJsonDraft'
+import { sendToThread } from '../composer/sendToThread'
 import {
   Bell,
   Calendar,
@@ -83,7 +84,7 @@ import { Separator } from '@/components/ui/separator'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { invoke as onThisComputer } from '../ipc'
-import { useHost } from '../workspace/HostProvider'
+import { useHost, useHostConnection } from '../workspace/HostProvider'
 import { notifyError } from './Notifications'
 import { errorText } from '../workspace/TaskPane'
 import { t, useLanguage } from '../i18n'
@@ -573,7 +574,8 @@ export function InlineUiCard({
   sessionId: string
   live: boolean
 }) {
-  const { invoke } = useHost()
+  const { invoke, id } = useHost()
+  const { name } = useHostConnection()
   return (
     <InlineUiSurface
       surface={surface}
@@ -589,11 +591,13 @@ export function InlineUiCard({
           <Button
             variant="ghost"
             className="self-start text-caption text-muted-foreground"
-            onClick={() =>
-              void invoke('agent.submit', sessionId, keepCardPrompt(surface.surfaceId), 'queue', [], []).catch(
-                (reason: unknown) => notifyError(errorText(reason)),
-              )
-            }
+            onClick={() => {
+              try {
+                sendToThread(id, name, sessionId, keepCardPrompt(surface.surfaceId))
+              } catch (reason) {
+                notifyError(errorText(reason))
+              }
+            }}
           >
             {t('Keep as artifact')}
           </Button>
