@@ -6,6 +6,8 @@ import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { McpStatusDialog } from './agent/components/McpStatusDialog'
 import { ComputerActivity, ComputerGrantDialog, useComputerActivity } from '../chat/ComputerActivity'
 import { BrowserActivity, useBrowserActivity } from '../chat/BrowserActivity'
+import { ownHostId } from '../hosts'
+import { useAutoFloat } from '../liveView/useAutoFloat'
 import { BackgroundTerminalsSection, useBackgroundTerminals } from '../chat/BackgroundTerminals'
 import { ThreadServersSection, useThreadServers } from '../chat/ThreadServers'
 import { ConfirmStopDialog } from '../chat/ConfirmStopDialog'
@@ -388,6 +390,14 @@ export const AgentView = memo(function AgentView({
   const backgroundTerminals = useBackgroundTerminals(session?.taskId)
   const threadServers = useThreadServers(session?.taskId, visible)
   const computerActivity = useComputerActivity(session && !session.parentId ? session.taskId : undefined, visible)
+  const onThisComputer = host.id === ownHostId()
+  useAutoFloat({
+    taskId: session && !session.parentId ? session.taskId : undefined,
+    sessionId: view.sessionId,
+    events,
+    active: visible && !viewOnly,
+    ownDisplay: onThisComputer && computerActivity.session?.target.kind === 'display',
+  })
   const [stopping, setStopping] = useState<AgentTask | null>(null)
   const runStopTask = (task: AgentTask) => void act(() => invoke('agent.stopTask', view.sessionId, task.agentId))
   // Background commands are processes, so ending one is confirmed; sub-agents stop at once.

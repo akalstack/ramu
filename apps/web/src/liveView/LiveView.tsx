@@ -17,9 +17,18 @@ import { useHostOverviews } from '../workspace/hostOverview'
 import { HostProvider, useHost } from '../workspace/HostProvider'
 import { useHostSelection } from '../workspace/HostSelection'
 import { useAppSettings } from '../settings/AppSettings'
-import { closeLiveView, pinLiveSurface, placeLiveView, setLiveWindow, useLiveViewPin } from './liveViewStore'
+import {
+  closeLiveView,
+  pinLiveSurface,
+  placeLiveView,
+  retireLiveView,
+  setLiveWindow,
+  useLiveViewPin,
+} from './liveViewStore'
 
 const FRAME_MS = 1000
+/** A view that opened by itself stays this long after its thread's work ends or its last surface goes. */
+const RETIRE_MS = 8000
 /** Inside Ramu's window the view keeps clear of its edges and of the title bar. */
 const MARGIN = 16,
   TITLE_BAR = 56,
@@ -123,6 +132,12 @@ function Body({
   const online = host.status === 'connected'
   const state = liveState(task?.status)
   const hostName = computers?.computers.find((entry) => entry.id === host.id)?.name ?? ''
+  const spent = !!pin?.auto && online && ((!!task && state !== 'working' && state !== 'needs-you') || !surface)
+  useEffect(() => {
+    if (!spent) return
+    const timer = setTimeout(retireLiveView, RETIRE_MS)
+    return () => clearTimeout(timer)
+  }, [spent])
   const stopAgent = async () => {
     try {
       const sessions = await host.invoke('agent.list', taskId)

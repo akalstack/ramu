@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { liveMethodAllowed, livePlacement, livePosition, liveState, liveSurface } from '../src/liveView'
+import { liveMethodAllowed, livePlacement, livePosition, liveState, liveSurface, surfaceOfTool } from '../src/liveView'
 
 it('follows computer use, then the first tab, and keeps a pin only while that surface exists', () => {
   const tabs = [
@@ -69,4 +69,27 @@ it('lets the live view window watch and stop, and nothing else', () => {
     'settings.app.set',
   ])
     expect(liveMethodAllowed(method)).toBe(false)
+})
+
+it('knows which calls use a surface, however the provider names them', () => {
+  expect(surfaceOfTool('mcp__ramu__browser_click')).toBe('browser')
+  expect(surfaceOfTool('computer_observe')).toBe('computer')
+  expect(surfaceOfTool('ramu__test_device_tap')).toBe('device')
+  expect(surfaceOfTool('test_device_open')).toBe('device')
+  for (const name of ['browser_status', 'browser_close', 'browser_present', 'computer_status', 'test_device_list'])
+    expect(surfaceOfTool(name)).toBeNull()
+  expect(surfaceOfTool('Bash')).toBeNull()
+})
+
+it('follows what the agent used last, and its own tab, unless the person chose a surface', () => {
+  const tabs = [
+    { id: 'mine', host: true, controller: 'human' as const },
+    { id: 'its', host: true, controller: 'agent' as const },
+  ]
+  const all = { computer: true, device: true, tabs }
+  expect(liveSurface({ used: 'browser' }, all)).toEqual({ kind: 'browser', tabId: 'its', host: true })
+  expect(liveSurface({ used: 'device' }, all)).toEqual({ kind: 'device' })
+  expect(liveSurface({ used: 'computer' }, all)).toEqual({ kind: 'computer' })
+  expect(liveSurface({ used: 'browser', pinned: { kind: 'computer' } }, all)).toEqual({ kind: 'computer' })
+  expect(liveSurface({ used: 'browser' }, { ...all, tabs: [] })).toEqual({ kind: 'computer' })
 })

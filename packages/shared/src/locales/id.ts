@@ -37,8 +37,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Open providers': 'Buka provider',
   Favorites: 'Favorit',
   'Float on desktop': 'Mengambang di desktop',
-  'Browser, Computer and test device trays can float as a small live view in a corner or a window above other apps. Stop stays in reach.':
-    'Panel Browser, Computer, dan perangkat uji bisa mengambang sebagai tampilan langsung kecil di sudut atau jendela di atas aplikasi lain. Tombol Hentikan selalu terjangkau.',
+  'Shows a small live view when the agent uses a browser, computer or test device that is not already on screen. You can also float it yourself, in a corner or a window above other apps. Stop stays in reach.':
+    'Menampilkan tampilan langsung kecil saat agent memakai browser, komputer, atau perangkat uji yang belum terlihat di layar. Kamu juga bisa menampilkannya sendiri, di sudut atau di jendela di atas aplikasi lain. Tombol Hentikan selalu terjangkau.',
   'Test devices': 'Perangkat uji',
   'The test device was given back': 'Perangkat uji dikembalikan',
   'The test device restarted': 'Perangkat uji dimulai ulang',

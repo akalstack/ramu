@@ -3,7 +3,7 @@ import { isDeviceTool } from '@ramu/shared/chat/deviceTools'
 import { useHostRuntime } from '../workspace/workspace'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Ellipsis, Keyboard, Monitor, PictureInPicture2, Smartphone } from 'lucide-react'
-import { floatLiveView } from '../liveView/liveViewStore'
+import { floatLiveView, useSurfaceOnScreen } from '../liveView/liveViewStore'
 import { OPEN_COMPUTER_EVENT } from './openComputer'
 import { useAppSettings } from '../settings/AppSettings'
 import type { ComputerSessionSummary } from '@ramu/shared/api'
@@ -683,6 +683,7 @@ function ScreenActivity({
   const { invoke, id: hostId } = useHost()
   const { viewOnly } = useHostWriteAccess()
   const [viewing, setViewing] = useState(false)
+  useSurfaceOnScreen(hostId, taskId, device ? 'device' : 'computer', viewing)
   const [asked, setAsked] = useState(false)
   const { run: runWork, error, needed } = useComputerRun(reload)
   const run = async (work: () => Promise<unknown>) => {

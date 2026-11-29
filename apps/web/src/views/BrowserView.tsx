@@ -1,3 +1,4 @@
+import { useSurfaceOnScreen } from '../liveView/liveViewStore'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, ArrowUpRight, Hand, Plus, RotateCw } from 'lucide-react'
 import type { BrowserDialog } from '@ramu/shared/browserBridge'
@@ -42,6 +43,7 @@ export function BrowserView(props: {
   visible: boolean
 }) {
   const host = useHost()
+  useSurfaceOnScreen(host.id, props.taskId, 'browser', props.visible)
   const [hosted, setHosted] = useState(!host.isLocal)
   useEffect(() => {
     let active = true

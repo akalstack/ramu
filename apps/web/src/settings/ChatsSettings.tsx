@@ -72,7 +72,7 @@ export function ChatsSettings({ draft, onChange, busy }: DraftProps) {
         {...toggleProps}
         setting="liveViewDesktop"
         title="Float on desktop"
-        description="Browser, Computer and test device trays can float as a small live view in a corner or a window above other apps. Stop stays in reach."
+        description="Shows a small live view when the agent uses a browser, computer or test device that is not already on screen. You can also float it yourself, in a corner or a window above other apps. Stop stays in reach."
       />
       <ToggleRow
         {...toggleProps}
