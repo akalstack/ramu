@@ -18,6 +18,8 @@ export type Turn = {
   ended: boolean
   interrupted?: boolean
   startedAt?: number
+  /** Its start is not loaded yet, so how long it took is not known. */
+  cut?: boolean
   endedAt?: number
 }
 

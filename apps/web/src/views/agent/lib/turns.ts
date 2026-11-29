@@ -71,6 +71,10 @@ export function toTurns(blocks: Block[], events: AgentEvent[]): Turn[] {
       turn.endedAt = block.event.at
     }
   })
+  // A thread opens on its latest events first. It starts with a message, so a first turn without one of its own, or
+  // headed by a message steered into it, began in events still to come.
+  const first = turns[0]
+  if (first && (!first.user || steerBlock(first.user))) first.cut = true
   // Terminal states also end turns without a provider result (interrupts and failures).
   const ends = new Map<AgentEvent | null, number>()
   let user: AgentEvent | null = null

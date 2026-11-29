@@ -108,7 +108,12 @@ export function foldTurns(
       const result = ends.find((item) => item.ended)
       const isLast = index === turns.length - 1
       const finished = Boolean(result) || !isLast || (!live && !waiting)
-      const startedAt = user?.at ?? body.find((item) => item.kind !== 'note' && item.at !== undefined)?.at
+      // A thread opens on its latest events first. It starts with a message, so a first turn without one of its own, or
+      // headed by a message steered into it, began in events still to come: how long it took is not known yet.
+      const cut = index === 0 && (!user || (user.kind === 'user' && !!user.steered))
+      const startedAt = cut
+        ? undefined
+        : (user?.at ?? body.find((item) => item.kind !== 'note' && item.at !== undefined)?.at)
       // A running turn shows its steps as they come; the status line above the composer says it is working.
       // It counts at its top, on the row its "Worked for" summary will take, so nothing moves when the steps fold.
       if (!finished) {

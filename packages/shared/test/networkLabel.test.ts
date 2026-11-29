@@ -43,6 +43,8 @@ it('names the route a host is reached by', () => {
   expect(routeName(null, 'me@studio')).toBe('SSH')
   expect(routeName('http://203.0.113.5:7788')).toBe('Internet')
   expect(routeName(null)).toBeNull()
+  for (const url of ['http://127.0.0.1:7788', 'http://localhost:7788', 'http://[::1]:7788'])
+    expect(routeName(url)).toBeNull()
 })
 
 describe('route speed', () => {

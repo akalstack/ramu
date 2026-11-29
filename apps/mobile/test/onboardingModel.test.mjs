@@ -38,6 +38,9 @@ test('names how the phone reaches the host, Ramu Link by its address', () => {
   assert.equal(connectedRoute('https://ramu-3f9c2a.akalstack.com'), 'link')
   assert.equal(connectedRoute('http://192.168.1.4:7788'), 'LAN')
   assert.equal(connectedRoute('http://100.101.1.2:7788'), 'VPN')
+  // Reached only on this device, so it is not called reachable from anywhere.
+  assert.equal(connectedRoute('http://127.0.0.1:7788'), null)
+  assert.deepEqual(reachPlan('http://127.0.0.1:7788', null, true), { kind: 'on-computer' })
 })
 
 test('offers Ramu Link while a slot is free, and the best other route when it is full', () => {

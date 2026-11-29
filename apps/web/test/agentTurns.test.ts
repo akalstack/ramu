@@ -242,3 +242,15 @@ it('shows a background command ending after the answer as a note in that turn, n
   expect(blocks.at(-1)).toMatchObject({ kind: 'event', event: { kind: 'background-command-end' } })
   expect(toTurns(blocks, events)).toHaveLength(1)
 })
+
+it('marks a first turn whose start is not loaded yet, so it shows no time rather than a wrong one', () => {
+  const cut = (events: AgentEvent[]) =>
+    toTurns(
+      events.map((event) => ({ kind: 'event' as const, event })),
+      events,
+    ).map((turn) => !!turn.cut)
+  const answer: AgentEvent = { kind: 'text', text: 'done', at: 5000 }
+  expect(cut([{ kind: 'user', text: 'go', at: 1000 }, answer, result('')])).toEqual([false])
+  expect(cut([answer, result(''), { kind: 'user', text: 'next', at: 6000 }])).toEqual([true, false])
+  expect(cut([{ kind: 'user', text: 'also', at: 3000, steered: true }, answer, result('')])).toEqual([true])
+})

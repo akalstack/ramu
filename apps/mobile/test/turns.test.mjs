@@ -35,6 +35,20 @@ test('a finished turn folds routine steps under "Worked for" and keeps the answe
   assert.equal(rows[2].text, 'done!')
 })
 
+test('a turn whose start is not loaded yet gives no time rather than a wrong one', () => {
+  const whole = [{ kind: 'user', text: 'first', at: 1 }, ...finished.slice(1)]
+  assert.equal(foldTurns(transcript(whole), false, false)[1].label, 'Worked for 1m 6s')
+  assert.equal(foldTurns(transcript(finished.slice(1)), false, false)[0].label, 'Worked')
+  const steered = [{ kind: 'user', text: 'also this', at: 30_000, steered: true }, ...finished.slice(2)]
+  assert.equal(foldTurns(transcript(steered), false, false)[1].label, 'Worked')
+  // Nor does a running one count from the wrong moment.
+  const running = foldTurns(transcript(finished.slice(1, -1)), true, false)
+  assert.equal(
+    running.some((row) => row.running),
+    false,
+  )
+})
+
 test('a message on its way does not make the finished turn above read as resumed', () => {
   // The thread is busy for the next message before the host has echoed it.
   const resumed = foldTurns(transcript(finished), true, false)

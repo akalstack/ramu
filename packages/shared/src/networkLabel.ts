@@ -2,6 +2,7 @@
 export const VIRTUAL_INTERFACE = /^(bridge|docker|br-|veth|vmnet|vboxnet|virbr|awdl|llw|anpi|ap|gif|stf)\d*/i
 const VPN_INTERFACE = /^(utun|tun|tap|wg|wt|tailscale|zt|nordlynx|netbird)/i
 const MESH_ADDRESS = /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|^fd7a:115c:a1e0:/i
+const LOOPBACK_ADDRESS = /^(localhost|127(\.\d+){3}|::1)$/
 const PRIVATE_ADDRESS = /^10\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\.|^f[cd]/i
 
 export const hostOfUrl = (url: string): string => {
@@ -51,11 +52,15 @@ export function networkName(
   return PRIVATE_ADDRESS.test(address) ? 'Local network' : 'Other network'
 }
 
-/** How a device reaches a host, for a short "via …" label. Pass the label through `t()`. */
+/**
+ * How a device reaches a host, for a short "via …" label. Pass the label through `t()`. Null for this same device,
+ * which is reached through no network.
+ */
 export function routeName(url: string | null, ssh?: string): 'LAN' | 'VPN' | 'SSH' | 'Internet' | null {
   if (ssh) return 'SSH'
   if (!url) return null
   const host = hostOfUrl(url).toLowerCase()
+  if (LOOPBACK_ADDRESS.test(host)) return null
   if (MESH_ADDRESS.test(host) || host.endsWith('.ts.net')) return 'VPN'
   if (PRIVATE_ADDRESS.test(host) || host.endsWith('.local') || /^fe80:/i.test(host)) return 'LAN'
   return 'Internet'

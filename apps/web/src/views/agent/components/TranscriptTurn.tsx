@@ -226,7 +226,7 @@ export function TranscriptTurn({
         renderBlock(item)
       ),
     )
-  const startedAt = turn.startedAt ?? (folded[0] ? blockAt(folded[0]) : undefined)
+  const startedAt = turn.cut ? undefined : (turn.startedAt ?? (folded[0] ? blockAt(folded[0]) : undefined))
   // The result is in, yet the thread is still at work under this turn: sub-agents it started are running, or the agent
   // picked the work up again and has shown nothing new. Its clock keeps running until the thread stops.
   const resumed =
@@ -234,7 +234,7 @@ export function TranscriptTurn({
   // A turn still running counts at its top, where its "Worked for" line will be.
   const running = isLast && !finished && working && !needsInput
   const live = useElapsed(
-    startedAt ?? (turn.user ? blockAt(turn.user) : undefined),
+    startedAt ?? (turn.user && !turn.cut ? blockAt(turn.user) : undefined),
     !ctx.offline && (resumed || running),
   )
   const endedAt =
