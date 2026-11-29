@@ -2,29 +2,6 @@ import { BrowserWindow, screen } from 'electron'
 import { join } from 'node:path'
 import { rememberBounds, savedBounds } from './windowBounds'
 
-/**
- * What the live view window may call. It only watches and stops: thread and host state, frames, and Stop. Anything
- * else, including control, settings and files, stays with the main window.
- */
-const LIVE_METHODS = new Set([
-  'computers.list',
-  'computers.overview',
-  'background.status',
-  'agent.list',
-  'agent.stop',
-  'computer.session',
-  'computer.frame',
-  'computer.stop',
-  'hostBrowser.list',
-  'hostBrowser.frame',
-  'browser.list',
-  'browser.preview',
-  'live.open',
-  'live.close',
-])
-
-export const liveMethodAllowed = (method: string) => LIVE_METHODS.has(method)
-
 /** A small window that stays above other apps and remembers where the person put it on this device. */
 export class LiveWindow {
   private window: BrowserWindow | null = null

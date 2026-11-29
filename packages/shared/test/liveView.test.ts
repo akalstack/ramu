@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { livePlacement, livePosition, liveState, liveSurface } from '../src/liveView'
+import { liveMethodAllowed, livePlacement, livePosition, liveState, liveSurface } from '../src/liveView'
 
 it('follows computer use, then the first tab, and keeps a pin only while that surface exists', () => {
   const tabs = [
@@ -45,4 +45,28 @@ it('shows the test device beside the computer, by itself only when there is no c
   expect(liveSurface({ pinned }, { computer: true, device: true, ...none })).toEqual(pinned)
   // A device that went away gives its place to what is still there.
   expect(liveSurface({ pinned }, { computer: true, device: false, ...none })).toEqual({ kind: 'computer' })
+})
+
+it('lets the live view window watch and stop, and nothing else', () => {
+  // `computer.revoke` is its Stop; the others find the thread's browser tabs.
+  for (const method of [
+    'computer.frame',
+    'computer.revoke',
+    'hostBrowser.status',
+    'browser.activity',
+    'agent.stop',
+    'browser.preview',
+    'live.open',
+  ])
+    expect(liveMethodAllowed(method)).toBe(true)
+  for (const method of [
+    'agent.submit',
+    'computer.grant',
+    'computer.input',
+    'browser.takeControl',
+    'files.write',
+    'live.window',
+    'settings.app.set',
+  ])
+    expect(liveMethodAllowed(method)).toBe(false)
 })

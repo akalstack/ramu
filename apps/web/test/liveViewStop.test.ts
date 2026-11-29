@@ -51,6 +51,7 @@ vi.mock('../src/liveView/liveViewStore', () => ({
     pinned: { kind: 'browser', tabId: 'tab', host: true },
   }),
 }))
+import { liveMethodAllowed } from '@ramu/shared/liveView'
 import { LiveWindowView } from '../src/liveView/LiveView'
 
 type Node = { type?: unknown; props: Record<string, any> }
@@ -92,6 +93,8 @@ beforeEach(() => {
 })
 const answer = (screens: Record<string, unknown>) =>
   state.invoke.mockReset().mockImplementation(async (method, key) => {
+    // The window above other apps may call nothing else, so an unlisted Stop would only show an error there.
+    if (!liveMethodAllowed(method)) throw new Error('That is not available in the live view.')
     if (method === 'computer.session') return screens[key] ?? null
     if (method === 'computer.revoke') return null
   })
@@ -101,6 +104,8 @@ it('ends the access of each screen in use, whichever one is on show', async () =
   const stops = (await menu()).filter((entry) => entry.key.startsWith('stop:'))
   expect(stops.map((entry) => entry.label)).toEqual(['Stop computer use', 'Stop using test device'])
   for (const stop of stops) stop.onSelect()
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(state.notify).not.toHaveBeenCalled()
   expect(state.invoke.mock.calls.filter(([method]) => method === 'computer.revoke')).toEqual([
     ['computer.revoke', 'task'],
     ['computer.revoke', 'test-device:task'],

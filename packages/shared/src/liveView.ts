@@ -69,3 +69,28 @@ export function liveState(status: string | undefined): 'needs-you' | 'working' |
   if (status === 'ready-for-review') return 'finished'
   return 'idle'
 }
+
+/**
+ * What the live view window may call. It only watches and stops: thread and host state, its screens and
+ * tabs, frames, and Stop. Anything else, including control, settings and files, stays with the main window.
+ */
+const LIVE_METHODS = new Set([
+  'computers.list',
+  'computers.overview',
+  'background.status',
+  'agent.list',
+  'agent.stop',
+  'computer.session',
+  'computer.frame',
+  'computer.revoke',
+  'hostBrowser.status',
+  'hostBrowser.list',
+  'hostBrowser.frame',
+  'browser.activity',
+  'browser.list',
+  'browser.preview',
+  'live.open',
+  'live.close',
+])
+
+export const liveMethodAllowed = (method: string) => LIVE_METHODS.has(method)
