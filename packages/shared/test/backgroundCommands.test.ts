@@ -37,7 +37,7 @@ it('says what matters about a command, never which program runs it', () => {
     'Stop requested by you',
   ])
   expect(commandState(only(terminal('t', { state: 'exited', startedBy: 'helper', stoppedBy: 'agent' })))).toEqual([
-    'Completed',
+    'Stopped',
     'Started by a sub-agent',
     'Stop requested by agent',
   ])
