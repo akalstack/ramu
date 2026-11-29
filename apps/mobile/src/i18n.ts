@@ -1104,9 +1104,12 @@ export function useT(): Strings {
 
 /** Translates app copy written in English at its call site, using the shared dictionary; English before startup. */
 export function useSay(): (text: string, values?: TranslationValues) => string {
-  const language = useAppLanguage()
-  return (text, values) => translate(language, text, values)
+  return useAppLanguage() === 'id' ? sayId : sayEn
 }
+
+// The same function for as long as the language is, so what is made from it is not made again on every render.
+const sayEn = (text: string, values?: TranslationValues) => translate('en', text, values)
+const sayId = (text: string, values?: TranslationValues) => translate('id', text, values)
 
 export function ago(at: number): string {
   const s = Math.max(0, Math.round((Date.now() - at) / 1000))

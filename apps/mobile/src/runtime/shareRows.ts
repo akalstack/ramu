@@ -36,6 +36,18 @@ export function shareRows<T extends { id: string }>(previous: readonly T[] | und
   return changed ? shared : (previous as T[])
 }
 
+/**
+ * `rows` with one host's replaced by `next`, or `rows` itself when that host's are the same ones in the same order. A
+ * host's rows go last when they change; unchanged, they stay where they are, so two hosts read in turn change nothing.
+ */
+export function shareHostRows<T extends { id: string; computerId: string }>(rows: T[], host: string, next: T[]): T[] {
+  const held = rows.filter((row) => row.computerId === host)
+  const shared = shareRows(held, next)
+  return shared === held || (!held.length && !next.length)
+    ? rows
+    : [...rows.filter((row) => row.computerId !== host), ...shared]
+}
+
 /** `next` with every field that equals the one `previous` holds kept as that object. Rows are shared by `shareRows`. */
 export function shareFields<T extends object>(previous: T | undefined, next: T): T {
   if (!previous || previous === next) return next

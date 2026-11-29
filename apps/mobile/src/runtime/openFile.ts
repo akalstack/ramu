@@ -3,7 +3,7 @@ import { Alert, Linking } from 'react-native'
 import { useRouter } from 'expo-router'
 import { localFileLink } from '@ramu/shared/workspace/fileLinks'
 import { isTerminalUrl, terminalPathTargets, type TerminalLinkKind } from '@ramu/shared/workspace/terminalLinks'
-import { useStore } from './store'
+import { useLatestStore } from './store'
 import type { Chat } from './types'
 
 export type FileMode = 'file' | 'changes' | 'staged' | 'all'
@@ -19,12 +19,14 @@ export function useOpenLink(
   contextId: string | undefined,
   openFile: (repoId: string, path: string, line?: number) => void,
 ) {
-  const store = useStore()
+  // Read when a link is tapped: every message has this, and following the store would draw each one on any change.
+  const latestStore = useLatestStore()
   const say = useSay()
   const router = useRouter()
   return async (href: string, { quiet = false }: { quiet?: boolean } = {}): Promise<boolean> => {
     const local = localFileLink(href)
     if (!local || !computerId || !contextId) return false
+    const store = latestStore()
     try {
       // Composer mentions carry the repository's name; resolve that prefix to its checkout first.
       const bindings = await store.invoke(computerId, 'tasks.bindings', contextId)

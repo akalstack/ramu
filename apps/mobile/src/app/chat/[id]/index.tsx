@@ -108,7 +108,7 @@ import {
   CancelPendingSettings,
   ChatDateLabel,
   ChatMentions,
-  MessageMenu,
+  MessageMenuProvider,
   TranscriptListRow,
   type ItemMeta,
 } from '../../../components/Transcript'
@@ -1475,8 +1475,8 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
             </View>
           }
         />
-        <MessageMenu.Provider
-          value={{
+        <MessageMenuProvider
+          actions={{
             readOnly: viewOnly,
             goTo: (itemId) => {
               const index = pageRows.findIndex((row) => row.id === itemId)
@@ -2061,7 +2061,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
               </KeyboardLift>
             </CancelPendingSettings.Provider>
           </ChatMentions.Provider>
-        </MessageMenu.Provider>
+        </MessageMenuProvider>
         {!chat.pending ? (
           <ChatActionsSheet
             chat={chat}

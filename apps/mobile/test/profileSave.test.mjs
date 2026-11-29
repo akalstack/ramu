@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { profileSaveDelay, savedOutbox, savedParts, rowsToSave } from '../src/runtime/profileSave.ts'
 import { restoreOutbox } from '../src/runtime/sendJournal.ts'
-import { shareRows } from '../src/runtime/shareRows.ts'
+import { shareHostRows, shareRows } from '../src/runtime/shareRows.ts'
 
 const profile = { computers: [], projects: [], selected: null, language: 'en', outbox: [] }
 const saved = savedParts(profile)
@@ -26,6 +26,18 @@ test('a working thread waits for a longer pause, and a settled one is saved soon
 test('anything else that changed is saved soon while a thread works', () => {
   for (const change of [{ computers: [] }, { projects: [] }, { selected: 'a' }, { language: 'id' }])
     assert.equal(profileSaveDelay(saved, { ...saved, ...change }, true), 1500)
+})
+
+test('the refresh a host asks for after each send does not save the threads sooner while one works', () => {
+  const projects = [
+    { id: 'a:1', computerId: 'a', repos: ['app'] },
+    { id: 'b:1', computerId: 'b', repos: [] },
+  ]
+  const before = savedParts({ ...profile, projects })
+  const refreshed = shareHostRows(projects, 'a', [{ id: 'a:1', computerId: 'a', repos: ['app'] }])
+  assert.equal(profileSaveDelay(before, savedParts({ ...profile, projects: refreshed }), true), 10_000)
+  const renamed = shareHostRows(projects, 'a', [{ id: 'a:1', computerId: 'a', repos: ['app', 'site'] }])
+  assert.equal(profileSaveDelay(before, savedParts({ ...profile, projects: renamed }), true), 1500)
 })
 
 test('what the last save is remembered by leaves the transcripts out', () => {

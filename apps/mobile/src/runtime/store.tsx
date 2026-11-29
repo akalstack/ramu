@@ -50,7 +50,7 @@ import { Alert, AppState, NativeModules } from 'react-native'
 import { translate } from '@ramu/shared/i18n'
 import { showError } from './toast'
 import { fetch as nativeFetch } from 'expo/fetch'
-import { shareFields, shareRows } from './shareRows'
+import { shareFields, shareHostRows, shareRows } from './shareRows'
 import { openWork, workSpans } from '@ramu/shared/chat/earlierWork'
 import { createSource, type Source } from './storeSource'
 import * as Device from 'expo-device'
@@ -96,7 +96,7 @@ import { hostWatches } from './hostWatches'
 import { nextToSendAcross } from '@ramu/shared/outbox'
 import { withQueueActions, type QueueAction } from '@ramu/shared/chat/queueActions'
 import { mapBounded } from '@ramu/shared/mapBounded'
-import { rebuildDelay, readsTranscript, type RefreshDepth } from './refreshDepth'
+import { keepsRepositories, rebuildDelay, readsTranscript, type RefreshDepth } from './refreshDepth'
 import { renewalDue, renewCredential } from './tokenRenewal'
 import { SCROLL_HOLD_MS, SCROLL_RECHECK_MS, scrollBusy } from './scrollBusy'
 import { ensurePhoneProver } from './deviceKey'
@@ -915,11 +915,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (!candidate.parentId && (!held || candidate.createdAt > held.createdAt))
           newestSessions.set(candidate.taskId, candidate)
       }
-      // A project's repositories change only when someone adds or removes one, which a full read catches; the periodic
-      // read keeps the names it already has instead of asking for every project each time.
       const heldRepos = new Map(known.projects.filter((p) => p.computerId === id).map((p) => [p.id, p.repos] as const))
       const projectViews = await mapBounded(projects, 8, async (p) => {
-        const held = depth === 'live' ? heldRepos.get(scoped(id, p.id)) : undefined
+        const held = keepsRepositories(depth) ? heldRepos.get(scoped(id, p.id)) : undefined
         const repos = held ? held.map((name) => ({ name })) : await read('repos.list', p.id)
         return {
           ...p,
@@ -1086,7 +1084,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       change((s) => ({
         ...s,
-        projects: [...s.projects.filter((p) => p.computerId !== id), ...projectViews],
+        // The same projects stay the same list: a new one saved every changed thread a moment after each refresh.
+        projects: shareHostRows(s.projects, id, projectViews),
         chats: [
           ...s.chats.filter(
             (c) => c.computerId !== id || (c.pending && !chats.some((next) => c.taskId && next.taskId === c.taskId)),
@@ -1447,10 +1446,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (result?.state !== 'verified' || !active.current) return
     change((s) => ({
       ...s,
-      computers: s.computers.map((c) =>
-        c.id === id && c.address === computer.address && c.deviceId === computer.deviceId
-          ? { ...c, routes: rememberRoutes(c.address, result.routes, c.routes) }
-          : c,
+      computers: shareRows(
+        s.computers,
+        s.computers.map((c) =>
+          c.id === id && c.address === computer.address && c.deviceId === computer.deviceId
+            ? { ...c, routes: rememberRoutes(c.address, result.routes, c.routes) }
+            : c,
+        ),
       ),
     }))
     void upgradeRoute(id)

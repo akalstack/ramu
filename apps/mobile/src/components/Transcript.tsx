@@ -89,7 +89,7 @@ import { limitWaitOf } from '../runtime/limitTray'
 import { showError } from '../runtime/toast'
 import { accountName } from '@ramu/shared/providers/providers'
 import { providerNames, type Chat, type NoteIcon, type ToolKind, type TranscriptItem } from '../runtime/types'
-import { useLatestStore, useStore } from '../runtime/store'
+import { useAppLanguage, useLatestStore, useStore, useStoreValue } from '../runtime/store'
 import { Markdown, ReferenceBadge, ReferenceContext } from './Markdown'
 import { draftChip } from '@ramu/shared/chat/referenceChip'
 import { hasSentContext, sentContext, type SentReviewComment } from '@ramu/shared/chat/sentContext'
@@ -144,16 +144,16 @@ const BackgroundTool = createContext<((toolUseId: string) => void) | undefined>(
 /** Gives every badge in a chat the chat's file opener. */
 export function ChatReferences({ chat, children }: { chat: Chat; children: ReactNode }) {
   const files = useOpenFile(chat)
-  const store = useStore()
+  const latestStore = useLatestStore()
   // The actions read the latest store and opener when called. Their identity changes only with the chat they act on,
   // so a store update does not redraw every link and badge in every mounted message.
-  const latest = useRef({ files, store })
-  latest.current = { files, store }
+  const latest = useRef(files)
+  latest.current = files
   const { computerId, taskId } = chat
   const actions = useMemo(
     () => ({
       image: async (href: string) => {
-        const { store } = latest.current
+        const store = latestStore()
         // A picture a tool returned, left out of the thread until its row is opened.
         const picture = parseToolPicture(href)
         if (picture) {
@@ -164,11 +164,12 @@ export function ChatReferences({ chat, children }: { chat: Chat; children: React
         const file = await store.invoke(computerId, 'files.resolveLink', taskId, href)
         return file ? (await store.invoke(computerId, 'files.media', taskId, file.repoId, file.path)).url : null
       },
-      openFile: (href: string) => void latest.current.files.openLink(href),
+      openFile: (href: string) => void latest.current.openLink(href),
       openUrl: (url: string) => void openLink(url),
       openSkill: (name: string) => {
         if (!taskId) return
-        const { store, files } = latest.current
+        const store = latestStore()
+        const files = latest.current
         const say = (text: string) => translate(store.language, text)
         void store.invoke(computerId, 'skills.list', taskId).then(
           (skills) => {
@@ -183,23 +184,22 @@ export function ChatReferences({ chat, children }: { chat: Chat; children: React
         )
       },
     }),
-    [computerId, taskId],
+    [computerId, taskId, latestStore],
   )
   const { sessionId } = chat
-  const movable =
-    chat.provider === 'claude-code' &&
-    chat.status === 'running' &&
-    !!sessionId &&
-    store.computers.find((computer) => computer.id === computerId)?.access !== 'viewer'
+  const writable = useStoreValue(
+    (store) => store.computers.find((computer) => computer.id === computerId)?.access !== 'viewer',
+  )
+  const movable = chat.provider === 'claude-code' && chat.status === 'running' && !!sessionId && writable
   const background = useMemo(
     () =>
       movable
         ? (toolUseId: string) =>
-            void latest.current.store
+            void latestStore()
               .invoke(computerId, 'agent.backgroundTool', sessionId!, toolUseId)
               .catch((error) => showError(error instanceof Error ? error.message : String(error)))
         : undefined,
-    [movable, computerId, sessionId],
+    [movable, computerId, sessionId, latestStore],
   )
   return (
     <ReferenceContext.Provider value={actions}>
@@ -209,7 +209,7 @@ export function ChatReferences({ chat, children }: { chat: Chat; children: React
 }
 
 /** What a long-pressed message can do, as the desktop's selection menu: quote it into the message box, or ask an aside about it. */
-export const MessageMenu = createContext<{
+interface MessageMenuActions {
   readOnly?: boolean
   quote(text: string): void
   quoteNew(text: string): void
@@ -217,8 +217,32 @@ export const MessageMenu = createContext<{
   undo(seq: number): void
   aside(text: string, from: 'user' | 'assistant'): void
   /** Scrolls the chat to a row, such as a document's newest version. */
-  goTo?(itemId: string): void
-} | null>(null)
+  goTo(itemId: string): void
+}
+const MessageMenu = createContext<MessageMenuActions | null>(null)
+
+/**
+ * Gives every message what it can do. The chat passes its actions anew on each render; the messages get the same ones
+ * until they may no longer change the thread, so a render of the chat does not draw every message again.
+ */
+export function MessageMenuProvider({ actions, children }: { actions: MessageMenuActions; children: ReactNode }) {
+  const latest = useRef(actions)
+  latest.current = actions
+  const { readOnly } = actions
+  const menu = useMemo<MessageMenuActions>(
+    () => ({
+      readOnly,
+      quote: (text) => latest.current.quote(text),
+      quoteNew: (text) => latest.current.quoteNew(text),
+      edit: (seq, text, files) => latest.current.edit(seq, text, files),
+      undo: (seq) => latest.current.undo(seq),
+      aside: (text, from) => latest.current.aside(text, from),
+      goTo: (itemId) => latest.current.goTo(itemId),
+    }),
+    [readOnly],
+  )
+  return <MessageMenu.Provider value={menu}>{children}</MessageMenu.Provider>
+}
 
 /**
  * Selecting a message's text uses the system's own selection in the native Markdown view, with Quote, New thread, Ask
@@ -243,6 +267,17 @@ export function MessageActions({
   const latestMenu = useRef(menu)
   latestMenu.current = menu
   const openRef = useRef<() => void>(() => {})
+  const canAsk = !!menu && !menu.readOnly
+  // The same menu while what it offers is, so a message's native text is not given new menu items on every render.
+  const selection = useMemo(
+    () => ({
+      quote: (picked: string) => latestMenu.current?.quote(picked),
+      quoteNew: (picked: string) => latestMenu.current?.quoteNew(picked),
+      aside: canAsk ? (picked: string) => latestMenu.current?.aside(picked, from) : undefined,
+      more: () => openRef.current(),
+    }),
+    [canAsk, from],
+  )
   const open = () => {
     if (!text.trim()) return
     const actions: [string, () => void][] = [
@@ -292,22 +327,7 @@ export function MessageActions({
         {children}
       </Pressable>
     )
-  return (
-    <MessageSelectionMenuContext.Provider
-      value={
-        menu
-          ? {
-              quote: (picked) => menu.quote(picked),
-              quoteNew: (picked) => menu.quoteNew(picked),
-              aside: menu.readOnly ? undefined : (picked) => latestMenu.current?.aside(picked, from),
-              more: () => openRef.current(),
-            }
-          : { quote: () => {}, quoteNew: () => {}, more: () => openRef.current() }
-      }
-    >
-      {children}
-    </MessageSelectionMenuContext.Provider>
-  )
+  return <MessageSelectionMenuContext.Provider value={selection}>{children}</MessageSelectionMenuContext.Provider>
 }
 
 /** An image in the chat: fits the column, keeps its aspect ratio, and opens large when tapped. */
@@ -656,7 +676,7 @@ export const MessageFooter = memo(function MessageFooter({
 }) {
   const say = useSay()
   const { c } = useTheme()
-  const store = useStore()
+  const language = useAppLanguage()
   const [copied, setCopied] = useState(false)
   useEffect(() => {
     if (!copied) return
@@ -664,10 +684,10 @@ export const MessageFooter = memo(function MessageFooter({
     return () => clearTimeout(timer)
   }, [copied])
   const time = at
-    ? new Date(at).toLocaleTimeString(store.language === 'id' ? 'id-ID' : 'en-US', {
+    ? new Date(at).toLocaleTimeString(language === 'id' ? 'id-ID' : 'en-US', {
         hour: 'numeric',
         minute: '2-digit',
-        hour12: store.language === 'en',
+        hour12: language === 'en',
       })
     : ''
   return (
@@ -945,7 +965,7 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
 function StartedThreadsCard({ threads, chat }: { threads: import('@ramu/shared/types').StartedThread[]; chat: Chat }) {
   const say = useSay()
   const { c } = useTheme()
-  const store = useStore()
+  const latestStore = useLatestStore()
   const router = useRouter()
   return (
     <Card style={{ marginVertical: space.s, padding: space.m, gap: space.s }}>
@@ -962,7 +982,7 @@ function StartedThreadsCard({ threads, chat }: { threads: import('@ramu/shared/t
                 tap()
                 router.push({
                   pathname: '/chat/[id]',
-                  params: { id: store.resolveChat(chat.computerId, thread.taskId) },
+                  params: { id: latestStore().resolveChat(chat.computerId, thread.taskId) },
                 })
               }
             : undefined
@@ -1013,7 +1033,7 @@ function ThreadMessageCard({
 }) {
   const say = useSay()
   const { c } = useTheme()
-  const store = useStore()
+  const latestStore = useLatestStore()
   const router = useRouter()
   const report = from.kind === 'thread-report'
   const [open, setOpen] = useState(!report)
@@ -1024,7 +1044,10 @@ function ThreadMessageCard({
     from.taskId && !from.host
       ? () => {
           tap()
-          router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(chat.computerId, from.taskId!) } })
+          router.push({
+            pathname: '/chat/[id]',
+            params: { id: latestStore().resolveChat(chat.computerId, from.taskId!) },
+          })
         }
       : undefined
   return (
@@ -1317,7 +1340,7 @@ function TurnSummary({
   const { c } = useTheme()
   const [open, setOpen] = useState(false)
   // Unreachable, the host cannot say the turn still runs, so nothing counts; back online it reads the true time at once.
-  const online = useStore().isOnline(computerId)
+  const online = useStoreValue((store) => store.isOnline(computerId))
   const since = online ? running?.since : undefined
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
@@ -1610,7 +1633,7 @@ function toolWords(item: ToolItem, language: Language, running: boolean): { verb
 /** `live`: the newest group of a running turn, so its headline names the latest call, as the desktop's does. */
 function ToolGroup({ item, live }: { item: Extract<TranscriptItem, { kind: 'tools' }>; live: boolean }) {
   const { c } = useTheme()
-  const { language } = useStore()
+  const language = useAppLanguage()
   const say = useSay()
   const [open, setOpen] = useState(false)
   const { current, running, failed } = toolActivity(item.tools, (tool) =>
@@ -1728,7 +1751,7 @@ function ToolGroup({ item, live }: { item: Extract<TranscriptItem, { kind: 'tool
 
 function PlanCard({ item }: { item: Extract<TranscriptItem, { kind: 'plan' }> }) {
   const { c } = useTheme()
-  const { language } = useStore()
+  const language = useAppLanguage()
   const [open, setOpen] = useState(true)
   const completed = item.entries.filter((entry) => entry.status === 'completed').length
   return (
@@ -1847,7 +1870,7 @@ function ToolRow({
 }) {
   const say = useSay()
   const { c } = useTheme()
-  const { language: storeLanguage } = useStore()
+  const storeLanguage = useAppLanguage()
   const [open, setOpen] = useState(false)
   const [full, setFull] = useState(false)
   const references = useContext(ReferenceContext)
@@ -2057,7 +2080,7 @@ function AgentsGroup({ item, chat }: { item: Extract<TranscriptItem, { kind: 'ag
 
 function QuestionHistory({ item }: { item: QuestionItem }) {
   const { c } = useTheme()
-  const { language } = useStore()
+  const language = useAppLanguage()
   const t = (text: string) => translate(language, text)
   const outcome =
     item.outcome === 'dismissed'
@@ -2086,7 +2109,7 @@ function QuestionHistory({ item }: { item: QuestionItem }) {
 
 function QuestionHistoryEntry({ question, answer }: { question: AgentQuestion; answer?: string }) {
   const { c } = useTheme()
-  const { language } = useStore()
+  const language = useAppLanguage()
   const [open, setOpen] = useState(false)
   const selected = new Set(answer ? (question.multiSelect ? answer.split(', ') : [answer]) : [])
   return (
@@ -2624,7 +2647,7 @@ function FullAccessWhy({ reason }: { reason?: string }) {
 function ChangesCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: 'changes' }>; chatId: string }) {
   const { c } = useTheme()
   const router = useRouter()
-  const { language } = useStore()
+  const language = useAppLanguage()
   const [expanded, setExpanded] = useState(false)
   const say = (text: string, values?: Record<string, string | number>) => translate(language, text, values)
   const open = (fileId?: string) => {
@@ -3148,7 +3171,7 @@ function InteractiveVersionRow({
       replacedBy={replacedBy}
       chat={chat}
       readOnly={menu?.readOnly}
-      onLatest={() => menu?.goTo?.(replacedBy.itemId)}
+      onLatest={() => menu?.goTo(replacedBy.itemId)}
     />
   )
 }

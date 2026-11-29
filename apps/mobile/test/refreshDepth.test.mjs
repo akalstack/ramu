@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { rebuildDelay, readsTranscript } from '../src/runtime/refreshDepth.ts'
+import { keepsRepositories, readsTranscript, rebuildDelay } from '../src/runtime/refreshDepth.ts'
 
 const idle = { taskId: 't', state: 'idle', knownState: 'idle', awaitingDelivery: false }
 
@@ -31,4 +31,12 @@ test('a thread that is not open rebuilds rarely, but at once for what its row or
     assert.equal(rebuildDelay(0, false, kind), 50, kind)
   // A rewind removes what is shown, so it names no event and never waits.
   assert.equal(rebuildDelay(0, false), 50)
+})
+
+test('opening a thread keeps the repositories already known, and a change or a reconnect reads them again', () => {
+  assert.equal(keepsRepositories(new Set(['task'])), true)
+  assert.equal(keepsRepositories('live'), true)
+  // What `workspace:changed` asks for, as when a repository is added, and a reconnect.
+  assert.equal(keepsRepositories(false), false)
+  assert.equal(keepsRepositories(true), false)
 })

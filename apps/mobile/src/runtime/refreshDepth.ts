@@ -6,6 +6,12 @@ import type { AgentEvent, AgentSessionState } from '@ramu/shared/types'
  */
 export type RefreshDepth = boolean | 'live' | ReadonlySet<string>
 
+/**
+ * Whether a refresh keeps the repositories it already has for each project: they change only when someone adds or
+ * removes one, which the host announces and a reconnect reads. Opening a thread asked for every project's first.
+ */
+export const keepsRepositories = (depth: RefreshDepth): boolean => typeof depth !== 'boolean'
+
 const WORKING: readonly (AgentSessionState | undefined)[] = ['starting', 'running', 'needs-input']
 
 /** Whether a thread the phone already holds must read its transcript in this refresh. */

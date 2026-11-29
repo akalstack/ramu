@@ -11,7 +11,7 @@ runInNewContext(
   }).outputText,
   { module, exports: module.exports },
 )
-const { shareRows } = module.exports
+const { shareHostRows, shareRows } = module.exports
 
 test('a rebuilt transcript keeps the objects of rows that did not change', () => {
   const previous = [
@@ -61,4 +61,26 @@ test('a thread read again keeps every value that did not change, so its row is n
   // A field that went away or appeared counts as a change.
   assert.ok(!sameThread(held, { ...next, pullRequest: { number: 1 } }))
   assert.equal(shareFields(undefined, read), read)
+})
+
+test('reading each host again keeps the same list of projects, until one of them changes', () => {
+  const project = (computerId, id, repos = ['app']) => ({ id, computerId, repos })
+  const rows = [project('a', 'a:1'), project('a', 'a:2'), project('b', 'b:1')]
+  // Read one after the other, as two connected hosts are: neither changes the list or moves the other's projects.
+  let list = shareHostRows(rows, 'a', [project('a', 'a:1'), project('a', 'a:2')])
+  assert.equal(list, rows)
+  list = shareHostRows(list, 'b', [project('b', 'b:1')])
+  assert.equal(list, rows)
+  assert.equal(shareHostRows(rows, 'c', []), rows)
+
+  const ids = (next) => Array.from(next, (row) => row.id)
+  const changed = shareHostRows(rows, 'a', [project('a', 'a:1', ['app', 'site']), project('a', 'a:2')])
+  assert.deepEqual(ids(changed), ['b:1', 'a:1', 'a:2'])
+  assert.deepEqual(changed[1].repos, ['app', 'site'])
+  assert.equal(changed[2], rows[1])
+  // Moved, removed, all removed and added are all changes.
+  assert.deepEqual(ids(shareHostRows(rows, 'a', [project('a', 'a:2'), project('a', 'a:1')])), ['b:1', 'a:2', 'a:1'])
+  assert.deepEqual(ids(shareHostRows(rows, 'a', [project('a', 'a:2')])), ['b:1', 'a:2'])
+  assert.deepEqual(ids(shareHostRows(rows, 'b', [])), ['a:1', 'a:2'])
+  assert.deepEqual(ids(shareHostRows(rows, 'c', [project('c', 'c:1')])), ['a:1', 'a:2', 'b:1', 'c:1'])
 })

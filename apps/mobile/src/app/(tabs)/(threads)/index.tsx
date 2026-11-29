@@ -173,10 +173,12 @@ export default function Threads() {
   }
   // In each host's own order, the one the desktop shows, with hosts in the order this phone lists them: a host read
   // again moves to the end of the store's list, which must not move its projects here.
-  const hostRank = new Map(computers.map((computer, index) => [computer.id, index]))
-  const projectList = projects
-    .filter((p) => merged || p.computerId === selected)
-    .sort((a, b) => (hostRank.get(a.computerId) ?? 0) - (hostRank.get(b.computerId) ?? 0))
+  const projectList = useMemo(() => {
+    const hostRank = new Map(computers.map((computer, index) => [computer.id, index]))
+    return projects
+      .filter((p) => merged || p.computerId === selected)
+      .sort((a, b) => (hostRank.get(a.computerId) ?? 0) - (hostRank.get(b.computerId) ?? 0))
+  }, [computers, projects, merged, selected])
   const scoped = useMemo(() => chats.filter((x) => merged || x.computerId === selected), [chats, selected, merged])
   const mine = useMemo(() => {
     return scoped
@@ -226,10 +228,13 @@ export default function Threads() {
             .filter((host) => host.count > 0),
     [filter, merged, store.computers, store.doneRemaining, selected],
   )
-  const pinned = open
-    .filter((x) => x.pinnedAt !== null && filter !== 'archived')
-    .sort((a, b) => b.pinnedAt! - a.pinnedAt!)
-  const unpinned = open.filter((x) => !pinned.includes(x))
+  const { pinned, unpinned } = useMemo(() => {
+    const isPinned = (x: Chat) => x.pinnedAt !== null && filter !== 'archived'
+    return {
+      pinned: open.filter(isPinned).sort((a, b) => b.pinnedAt! - a.pinnedAt!),
+      unpinned: open.filter((x) => !isPinned(x)),
+    }
+  }, [open, filter])
   const live = scoped.filter((x) => x.status !== 'archived')
   const chips: { key: StatusFilter; label: string; count: number }[] = [
     { key: 'all', label: t.homeAll, count: live.length },
