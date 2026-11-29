@@ -5,7 +5,13 @@ import { MessageCircle, MessageSquarePlus, Paperclip, Quote, X, Trash2 } from 'l
 import { useEffect, useRef, useState } from 'react'
 import { DEFAULT_AGENT_SETTINGS, type AgentSettings, type Aside, type Attachment } from '@ramu/shared/types'
 import { asideDraft } from '@ramu/shared/chat/asideDraft'
-import { quotedQuestion, sideChat } from '@ramu/shared/chat/sideChat'
+import {
+  questionCount,
+  quotedQuestion,
+  sideChat,
+  withPendingQuestion,
+  type PendingQuestion,
+} from '@ramu/shared/chat/sideChat'
 import { Composer } from '../../../composer/Composer'
 import { focusComposer } from '../../../composer/ComposerInput'
 import { ModelBar } from '../../../models/ModelBar'
@@ -62,7 +68,14 @@ export function AsidePanel({
 }) {
   useLanguage()
   const { invoke } = useHost()
-  const { messages, continueId, waiting } = sideChat(asides)
+  // Shown as asked while it is on its way, as the thread's messages are.
+  const [asking, setAsking] = useState<PendingQuestion | null>(null)
+  const asked = questionCount(sideChat(asides).messages)
+  const { messages, continueId, waiting } = withPendingQuestion(sideChat(asides), asking)
+  // Let go once the host has it, so deleting the aside never brings it back.
+  useEffect(() => {
+    setAsking((current) => (current && asked > current.after ? null : current))
+  }, [asked])
   const latest = asides.find((entry) => entry.id === continueId)
   const [draft, setDraft] = useState('')
   // The passage the next question is about; it leaves with that question.
@@ -96,11 +109,46 @@ export function AsidePanel({
     const el = body.current
     if (el) el.scrollTop = el.scrollHeight
   }, [messages.length, passage])
-  // The composer shows a failed send itself and keeps the text, as the thread's does.
-  const send = async () => {
-    const question = draft.trim() || (files.length ? translate('What is in the attached files?') : '')
+  const ask = async (typed: string, attached: Attachment[]) => {
+    const question = typed.trim() || (attached.length ? translate('What is in the attached files?') : '')
     if (readOnly || !question || waiting) return
     setError(null)
+    setAsking({
+      text: question,
+      at: Date.now(),
+      after: asked,
+      ...(passage ? { quote: passage } : {}),
+      attachments: attached,
+    })
+    setDraft('')
+    setPassage('')
+    setFiles([])
+    try {
+      await sendQuestion(question, attached)
+    } catch (reason) {
+      // Back as it was, except over anything typed since.
+      setAsking(null)
+      setDraft((current) => current || typed)
+      setPassage((current) => current || passage)
+      setFiles((current) => (current.length ? current : attached))
+      setError(errorText(reason))
+    }
+  }
+  const waitingNow = useRef(waiting)
+  waitingNow.current = waiting
+  const askLatest = useRef(ask)
+  askLatest.current = ask
+  // A question typed as /btw in the thread's message box is asked as the panel opens on it.
+  const handled = useRef<typeof open | null>(null)
+  useEffect(() => {
+    if (!open.ask || handled.current === open) return
+    handled.current = open
+    const question = open.ask
+    // One answer at a time: while the last question waits for its own, this one is kept in the box.
+    if (waitingNow.current) setDraft((current) => current || question)
+    else void askLatest.current(question, [])
+  }, [open])
+  const sendQuestion = async (question: string, attached: Attachment[]) => {
     // The first question carries its passage natively; later ones continue the same aside with the passage inline.
     await invoke(
       'aside.ask',
@@ -121,12 +169,9 @@ export function AsidePanel({
               },
             }
           : {}),
-        ...(files.length ? { attachmentIds: files.map((file) => file.id) } : {}),
+        ...(attached.length ? { attachmentIds: attached.map((file) => file.id) } : {}),
       },
     )
-    setDraft('')
-    setPassage('')
-    setFiles([])
   }
   const clear = () => {
     if (readOnly) return
@@ -282,7 +327,7 @@ export function AsidePanel({
           value={draft}
           scopeId={taskId}
           onChange={setDraft}
-          onSubmit={send}
+          onSubmit={() => ask(draft, files)}
           placeholder={messages.length ? translate('Follow up…') : translate('Ask about this…')}
           submitLabel={translate('Ask aside')}
           disabled={readOnly || waiting}

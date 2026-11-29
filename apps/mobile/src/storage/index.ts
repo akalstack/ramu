@@ -75,6 +75,22 @@ export function readDrafts(): Record<string, string> | null {
 export function writeDrafts(drafts: Record<string, string>) {
   writeSmall(draftsKey, JSON.stringify(drafts))
 }
+const outboxKey = 'ramu.mobile.outbox'
+/**
+ * Waiting messages in their own small file, so sending one never rewrites the profile (every transcript). Null when it
+ * was never saved or cannot be read; the profile's older copy is used then, and the send journal keeps it safe.
+ */
+export function readOutbox<T>(): T[] | null {
+  try {
+    const value: unknown = JSON.parse(readSmall(outboxKey) ?? 'null')
+    return Array.isArray(value) ? (value as T[]) : null
+  } catch {
+    return null
+  }
+}
+export function writeOutbox(outbox: readonly unknown[]) {
+  writeSmall(outboxKey, JSON.stringify(outbox))
+}
 const sendingKey = 'ramu.mobile.sending'
 /** Outbox ids handed to the network but not yet recorded in the saved profile; see `sendJournal.ts`. */
 export function readSendJournal(): string[] {

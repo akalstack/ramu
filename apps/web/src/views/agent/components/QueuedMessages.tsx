@@ -117,6 +117,7 @@ function HostQueuedRow({
   reorderDisabled,
   editing,
   act,
+  onSend,
   onEdit,
 }: {
   message: QueuedMessage
@@ -128,15 +129,17 @@ function HostQueuedRow({
   /** This message is open in the message box, held on the host until it is saved or cancelled. */
   editing: boolean
   act: Act
+  /** Sends a queued message now or steers it; `interrupt` stops the running turn first. */
+  onSend: (messageId: string, interrupt: boolean) => void
   onEdit: () => void
 }) {
   const { invoke } = useHost()
   const relay = parseTaskMessage(message.text)
   const text = relay ? `To ${relay.name}: ${relay.body}` : visibleText(message.text) || 'Attachments'
   // Steering keeps the row until the active tools finish; an idle chat sends it straight away, even with the queue paused.
-  const sendNow = () => void act(() => invoke('agent.sendQueuedNow', sessionId, message.id))
+  const sendNow = () => onSend(message.id, false)
   // Waiting for tools to finish is the wrong call when the turn is heading the wrong way; this stops it instead.
-  const interruptAndSend = () => void act(() => invoke('agent.sendQueuedNow', sessionId, message.id, true))
+  const interruptAndSend = () => onSend(message.id, true)
   const sendTip = !busyAgent
     ? translate('Send now')
     : supportsSteering
@@ -285,6 +288,7 @@ export function QueuedMessages({
   configuring,
   readOnly = false,
   act,
+  onSend,
   onRecall,
   editingId,
   onEdit,
@@ -300,6 +304,8 @@ export function QueuedMessages({
   configuring: boolean
   readOnly?: boolean
   act: Act
+  /** Sends a queued message now or steers it; `interrupt` stops the running turn first. */
+  onSend: (messageId: string, interrupt: boolean) => void
   onRecall: (attachments: Attachment[], text: string) => void
   /** The queued message open in the message box, if any. */
   editingId: string | null
@@ -371,6 +377,7 @@ export function QueuedMessages({
                 reorderDisabled={readOnly || queued.length < 2}
                 editing={editingId === message.id}
                 act={act}
+                onSend={onSend}
                 onEdit={() => onEdit(message)}
               />
             ))}

@@ -594,13 +594,29 @@ export function holdsQueue(item: OutboxItem, now = Date.now()): boolean {
  * stop every later message to that host.
  */
 export function reconcileDelivered(outbox: OutboxItem[], chats: Chat[], now = Date.now()): OutboxItem[] {
-  return outbox.filter((item) => {
+  const kept = outbox.filter((item) => {
     if (item.state !== 'accepted') return true
     if (!holdsQueue(item, now)) return false
     // A refresh can briefly leave the thread out; the hold above still bounds how long that keeps it.
     const chat = chats.find((chat) => chat.id === item.chatId)
     return !chat || !deliveryVisible(item, chat)
   })
+  // Runs on every change to the store: a new list each time made each one look like a message on its way, which saved
+  // every transcript a moment after each live update.
+  return kept.length === outbox.length ? outbox : kept
+}
+
+/**
+ * A tool's returned picture, one object per result. Rebuilding a thread compares each row with the one before it; with
+ * a new address each time, that read every screenshot in the thread, letter by letter, on every live update.
+ */
+const pictures = new WeakMap<object, { uri: string; alt?: string }>()
+const pictureOf = (content: object, make: () => { uri: string; alt?: string }) => {
+  const known = pictures.get(content)
+  if (known) return known
+  const made = make()
+  pictures.set(content, made)
+  return made
 }
 
 const IMAGE_FILE = /\.(png|jpe?g|gif|webp|avif|bmp|svg)$/i
@@ -615,9 +631,14 @@ export function toolImages(
 ): { images?: { uri: string; alt?: string }[] } {
   const images = (content ?? []).flatMap((c) =>
     c.type === 'image' && (c.data || c.uri)
-      ? [{ uri: c.data ? `data:${c.mimeType};base64,${c.data}` : c.uri!, ...(c.alt ? { alt: c.alt } : {}) }]
+      ? [
+          pictureOf(c, () => ({
+            uri: c.data ? `data:${c.mimeType};base64,${c.data}` : c.uri!,
+            ...(c.alt ? { alt: c.alt } : {}),
+          })),
+        ]
       : c.type === 'resource' && c.mimeType?.startsWith('image/') && c.blob
-        ? [{ uri: `data:${c.mimeType};base64,${c.blob}`, alt: c.name }]
+        ? [pictureOf(c, () => ({ uri: `data:${c.mimeType};base64,${c.blob}`, alt: c.name }))]
         : [],
   )
   if (!images.length && file?.verb === 'Read' && IMAGE_FILE.test(file.path))

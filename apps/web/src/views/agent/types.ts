@@ -22,7 +22,13 @@ export type Turn = {
 }
 
 /** The open aside: the passage the next question is about, if any. keepFocus leaves the caret in the chat's composer. */
-export type AsideTarget = { quote: string; from: 'assistant' | 'user'; keepFocus?: boolean }
+export type AsideTarget = {
+  quote: string
+  from: 'assistant' | 'user'
+  keepFocus?: boolean
+  /** A question to ask as it opens. */
+  ask?: string
+}
 
 /** The sent message being edited in place: its sequence number, text and attachments. */
 export type MessageEdit = { seq: number; text: string; files: Attachment[] }

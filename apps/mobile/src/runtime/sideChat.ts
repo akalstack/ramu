@@ -1,1 +1,7 @@
-export { quotedQuestion, sideChat } from '@ramu/shared/chat/sideChat'
+export {
+  questionCount,
+  quotedQuestion,
+  sideChat,
+  withPendingQuestion,
+  type PendingQuestion,
+} from '@ramu/shared/chat/sideChat'

@@ -10,7 +10,13 @@ import { translate } from '@ramu/shared/i18n'
 import { font, radius, space, useTheme } from '../../../theme'
 import { useChat, useStore } from '../../../runtime/store'
 import { canWriteHost, VIEW_ONLY_WRITE_NOTICE } from '../../../runtime/viewerAccess'
-import { quotedQuestion, sideChat } from '../../../runtime/sideChat'
+import {
+  questionCount,
+  quotedQuestion,
+  sideChat,
+  withPendingQuestion,
+  type PendingQuestion,
+} from '../../../runtime/sideChat'
 import { Header, HeaderButton, PageKeyboardLegendList, Screen } from '../../../components/Screen'
 import { ComposerDock, KeyboardLift, useKeyboardHeight } from '../../../components/Keyboard'
 import { Markdown } from '../../../components/Markdown'
@@ -28,10 +34,13 @@ export default function AsideScreen() {
     id,
     quote: quoteParam,
     from,
+    ask: askParam,
   } = useLocalSearchParams<{
     id: string
     quote?: string
     from?: 'user' | 'assistant'
+    /** A question typed as /btw in the thread, asked as this opens. */
+    ask?: string
   }>()
   // Opened from a long-pressed message: the next question is about that passage.
   const [pendingQuote, setPendingQuote] = useState(quoteParam ?? '')
@@ -46,6 +55,9 @@ export default function AsideScreen() {
   const endInset = useSharedValue(96 + space.s)
   const keyboardSlack = Platform.OS === 'ios' ? Math.max(0, insets.bottom - space.s) : -space.s
   const [busy, setBusy] = useState(false)
+  // Shown as asked while it is on its way, as a thread's messages are.
+  const [asking, setAsking] = useState<PendingQuestion | null>(null)
+  const [restore, setRestore] = useState<{ text: string; n: number }>()
   // A model and login picked here with the thread's own picker; until then the thread's choice (or Settings' model for
   // asides) answers. It lasts while this screen is open, so a follow-up keeps it.
   const [picked, setPicked] = useState<ModelChoice | null>(null)
@@ -60,6 +72,22 @@ export default function AsideScreen() {
       store.setDraft(asideSeenKey(computerId, sessionId), String(Date.now()))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [asides] by design; setDraft keeps one identity
   }, [asides, computerId, sessionId])
+
+  // Let go once the host has it, so clearing the side chat never brings it back.
+  useEffect(() => {
+    setAsking((current) => (current && questionCount(sideChat(asides).messages) > current.after ? null : current))
+  }, [asides])
+  const askNow = useRef<(question: string) => Promise<unknown>>(async () => {})
+  const asked = useRef(false)
+  const ready = !!chat && !!sessionId
+  useEffect(() => {
+    if (!ready || !askParam || asked.current) return
+    asked.current = true
+    // The thread's message box has already let it go, so a failure leaves it in this one.
+    void askNow.current(askParam).then((sent) => {
+      if (sent === false) setRestore((current) => ({ text: askParam, n: (current?.n ?? 0) + 1 }))
+    })
+  }, [ready, askParam])
 
   // While the thread loads, the bar already has its final shape (title, subtitle and Clear), so nothing in it moves or
   // pops in when the side chat arrives.
@@ -83,8 +111,7 @@ export default function AsideScreen() {
     )
   const viewOnly = store.computers.find((host) => host.id === chat.computerId)?.access === 'viewer'
   const writable = () => canWriteHost(latestStore.current.computers.find((host) => host.id === chat.computerId))
-  const { messages, continueId, waiting } = sideChat(asides)
-  const latest = asides.find((aside) => aside.id === continueId)
+  const { messages, waiting } = withPendingQuestion(sideChat(asides), asking)
   // The model waiting in the thread's composer for its next message, as the desktop's aside follows the thread's pick.
   const pending = (() => {
     const stored = store.drafts?.[`${chat.computerId}:chat:${chat.taskId || chat.id}:model`]
@@ -106,16 +133,29 @@ export default function AsideScreen() {
     const question = text.trim() || (attachments.length ? say('What is in the attached files?') : '')
     if (!writable() || !question || busy) return false
     setBusy(true)
+    const quote = pendingQuote
+    setPendingQuote('')
+    setAsking({
+      text: question,
+      at: Date.now(),
+      after: questionCount(sideChat(asides).messages),
+      ...(quote ? { quote } : {}),
+    })
     try {
+      // Read again, since a question asked as this opens may come before the side chat has loaded.
+      const known = await load()
+      const chatNow = sideChat(known)
+      const latest = known.find((aside) => aside.id === chatNow.continueId)
+      setAsking((current) => current && { ...current, after: questionCount(chatNow.messages) })
       // The first question carries its quote natively; later ones continue the same aside with the quote inline.
       await store.invoke(
         chat.computerId,
         'aside.ask',
         sessionId,
         latest?.id ?? null,
-        latest ? latest.quote : pendingQuote,
+        latest ? latest.quote : quote,
         latest ? latest.quoteFrom : (from ?? 'assistant'),
-        latest ? quotedQuestion(question, pendingQuote) : question,
+        latest ? quotedQuestion(question, quote) : question,
         undefined,
         {
           ...(chosen
@@ -131,15 +171,18 @@ export default function AsideScreen() {
           ...(attachments.length ? { attachmentIds: attachments } : {}),
         },
       )
-      setPendingQuote('')
-      await load()
+      // The host has it: a failed read only leaves it shown as asked until the next one.
+      await load().catch(() => {})
     } catch (error) {
+      setAsking(null)
+      setPendingQuote((current) => current || quote)
       Alert.alert(say('Could not ask'), error instanceof Error ? error.message : String(error))
       return false
     } finally {
       setBusy(false)
     }
   }
+  askNow.current = ask
   const clear = () => {
     if (!writable() || !asides.length) return
     Alert.alert(say('Clear side chat?'), say('The thread itself is not affected.'), [
@@ -272,6 +315,7 @@ export default function AsideScreen() {
                 model={picked ?? thread}
                 onModel={setPicked}
                 onSend={(text, _mode, attachments) => ask(text, attachments)}
+                restore={restore}
                 placeholder={say(messages.length ? 'Ask a follow-up' : 'Ask a side question')}
               />
             </View>

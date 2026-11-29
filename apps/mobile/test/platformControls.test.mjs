@@ -123,7 +123,7 @@ function load(file, os, overrides = {}, globals = {}) {
     '../../../runtime/sentRow': sentRow,
     '@ramu/shared/chat/asideMark': asideMarks,
     // A thread with no aside yet; the hook itself reads the host, which these screens' tests stand in for.
-    '../../../runtime/useThreadAsides': { useThreadAsides: () => ({ asides: [], load: async () => {} }) },
+    '../../../runtime/useThreadAsides': { useThreadAsides: () => ({ asides: [], load: async () => [] }) },
     '../runtime/threadGroups': threadGroups,
     // A phone-width view: no gutter, content styles pass through.
     './ReadableColumn': {
@@ -3608,6 +3608,8 @@ for (const ambiguous of [false, true]) {
           if (failWrite) throw new Error('Storage full')
           writes.push(JSON.parse(JSON.stringify(value)))
         },
+        readOutbox: () => null,
+        writeOutbox() {},
         readSendJournal: () => [],
         readDrafts: () => null,
         writeDrafts: () => {},
@@ -6636,6 +6638,8 @@ for (const os of ['ios', 'android']) {
       '../storage': {
         readLocal: (defaults) => ({ ...defaults, ...initial }),
         writeLocal() {},
+        readOutbox: () => null,
+        writeOutbox() {},
         readSendJournal: () => [],
         readDrafts: () => null,
         writeDrafts: () => {},
@@ -6711,6 +6715,8 @@ for (const os of ['ios', 'android']) {
       '../storage': {
         readLocal: (defaults) => ({ ...defaults, ...initial }),
         writeLocal() {},
+        readOutbox: () => null,
+        writeOutbox() {},
         readSendJournal: () => [],
         readDrafts: () => null,
         writeDrafts: () => {},
@@ -6789,6 +6795,8 @@ for (const os of ['ios', 'android']) {
         '../storage': {
           readLocal: (defaults) => ({ ...defaults, ...initial }),
           writeLocal() {},
+          readOutbox: () => null,
+          writeOutbox() {},
           readSendJournal: () => [],
           readDrafts: () => null,
           writeDrafts: () => {},
@@ -6829,6 +6837,135 @@ for (const os of ['ios', 'android']) {
     assert.equal(sent.filter((call) => call === 'one: behind it').length, 1)
     assert.equal(new Set(sent).size, sent.length, 'nothing is sent twice')
     assert.equal(current.current.outbox.find((item) => item.chatId === 'a:gone').state, 'waiting')
+    hooks.dispose()
+  })
+  test(`${os} a message shows before its new model reaches the host, goes after it, and never on the old one`, async () => {
+    const hooks = hookHarness(),
+      refs = [],
+      calls = []
+    class HostError extends Error {
+      refused = true
+    }
+    const settings = { provider: 'claude-code', model: 'old', effort: null, accountId: 'work', access: 'edits' }
+    const initial = {
+      computers: [{ id: 'a', name: 'Host', status: 'online', access: 'owner' }],
+      chats: [
+        {
+          id: 'a:one',
+          computerId: 'a',
+          taskId: 'one',
+          sessionId: 'one',
+          items: [],
+          queue: [{ id: 'q', text: 'Later', mode: 'queue' }],
+          provider: 'claude-code',
+          model: 'old',
+          effort: '',
+          settings,
+        },
+      ],
+      projects: [],
+      drafts: {},
+      outbox: [],
+    }
+    const { StoreProvider } = load(
+      'runtime/store.tsx',
+      os,
+      {
+        './hostConnection': hostConnection,
+        react: {
+          ...hooks.react,
+          createContext: () => ({ Provider: 'Store' }),
+          useEffect() {},
+          useRef(value) {
+            const ref = hooks.react.useRef(value)
+            refs.push(ref)
+            return ref
+          },
+        },
+        'react-native': { AppState: { currentState: 'active' } },
+        '../storage': {
+          readLocal: (defaults) => ({ ...defaults, ...initial }),
+          writeLocal() {},
+          readOutbox: () => null,
+          writeOutbox() {},
+          readSendJournal: () => [],
+          readDrafts: () => null,
+          writeDrafts: () => {},
+          writeSendJournal() {},
+        },
+        './transport': { HostError, SuspendedError: class extends HostError {} },
+      },
+      {
+        setTimeout: (run, ms) => {
+          const timer = setTimeout(run, ms)
+          if (ms > 1000) timer.unref()
+          return timer
+        },
+      },
+    )
+    const render = () => hooks.render(() => StoreProvider({ children: null })).props.value
+    let store = render()
+    const current = refs[0]
+    let answer = deferred()
+    refs[1].current.set('a', {
+      controller: new AbortController(),
+      client: {
+        invoke: async (method, ...args) => {
+          if (!method.startsWith('agent.')) throw new HostError('No lists in this test')
+          calls.push([method, ...args])
+          if (method === 'agent.get') return { settings }
+          if (method === 'agent.configure' || method === 'agent.sendQueuedNow') return answer.promise
+        },
+      },
+    })
+    current.current.computers[0].status = 'online'
+    const later = () => new Promise((resolve) => setTimeout(resolve, 20))
+    const configure = { provider: 'codex', model: 'new', effort: 'low' }
+    await store.send('a:one', 'Steer it', 'steer', [], [], configure)
+    assert.equal(calls.length, 0, 'shown before the host is asked for anything')
+    assert.equal(current.current.outbox[0].text, 'Steer it')
+    assert.equal(current.current.chats[0].model, 'new')
+    await later()
+    assert.deepEqual(
+      calls.map(([method]) => method),
+      ['agent.get', 'agent.configure'],
+    )
+    // Switching provider leaves the old one's account behind and keeps the rest.
+    assert.deepEqual(JSON.parse(JSON.stringify(calls[1][2])), {
+      provider: 'codex',
+      model: 'new',
+      effort: 'low',
+      access: 'edits',
+    })
+    answer.resolve()
+    await later()
+    assert.deepEqual(JSON.parse(JSON.stringify(calls[2])).slice(0, 4), ['agent.submit', 'one', 'Steer it', 'steer'])
+    assert.equal(current.current.outbox[0].configure, undefined)
+
+    // A model the host refuses: the message stays, marked, and never goes out on the old one.
+    current.current.outbox = []
+    calls.length = 0
+    answer = deferred()
+    await store.send('a:one', 'Not on the old model', 'steer', [], [], configure)
+    await later()
+    answer.reject(new HostError('That model is gone.'))
+    await later()
+    assert.equal(
+      calls.some(([method]) => method === 'agent.submit'),
+      false,
+    )
+    const kept = current.current.outbox.find((item) => item.text === 'Not on the old model')
+    assert.equal(kept.state, 'refused')
+    assert.match(kept.error, /That model is gone\./)
+
+    // Steering a queued message shows at once, and a refusal puts it back.
+    answer = deferred()
+    store = render()
+    store.steerQueued('a:one', 'q')
+    assert.deepEqual(JSON.parse(JSON.stringify(render().queueActions)), { q: 'steer' })
+    answer.reject(new HostError('It was already sent.'))
+    await later()
+    assert.deepEqual(JSON.parse(JSON.stringify(render().queueActions)), {})
     hooks.dispose()
   })
   test(`${os} a viewer outbox item explains its paused delivery and keeps local cancellation available`, () => {
@@ -8524,6 +8661,8 @@ function deliveryStoreHarness(client) {
       '../storage': {
         readLocal: (defaults) => ({ ...defaults, ...initial }),
         writeLocal: async () => {},
+        readOutbox: () => null,
+        writeOutbox() {},
         readSendJournal: () => [],
         readDrafts: () => null,
         writeDrafts: () => {},
@@ -9666,6 +9805,53 @@ test('side questions use the thread dock and keep their end above it and the key
   tree = render()
   assert.equal(find(tree, 'KeyboardLift').props.keyboard.height, 300)
   await settle()
+  hooks.dispose()
+})
+
+test('a side question shows as asked before its host answers, and a failed one comes back to be sent again', async () => {
+  const hooks = hookHarness()
+  const alerts = []
+  const answer = deferred()
+  const { default: AsideScreen } = load('app/chat/[id]/aside.tsx', 'ios', {
+    react: hooks.react,
+    // Typed as /btw in the thread, so it is asked as the side chat opens.
+    'expo-router': { useLocalSearchParams: () => ({ id: 'chat', ask: 'Why this way?' }) },
+    'react-native': { Alert: { alert: (...args) => alerts.push(args) } },
+    'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 59, bottom: 34 }) },
+    '../../../runtime/store': {
+      useChat: () => ({ id: 'chat', computerId: 'host', sessionId: 'session', title: 'Task' }),
+      useStore: () => ({
+        language: 'en',
+        drafts: {},
+        computers: [{ id: 'host', status: 'online', access: 'owner' }],
+        invoke: async (_host, method) => (method === 'aside.ask' ? answer.promise : []),
+      }),
+    },
+    '../../../components/Keyboard': {
+      useKeyboardHeight: () => ({ height: 0 }),
+      KeyboardLift: 'KeyboardLift',
+      ComposerDock: 'ComposerDock',
+    },
+    '../../../components/ui': { T: 'T', tap() {} },
+    '../../../components/Composer': { Composer: 'Composer' },
+    '../../../components/Screen': {
+      Screen: 'Screen',
+      Header: 'Header',
+      HeaderButton: 'HeaderButton',
+      PageKeyboardLegendList: 'PageKeyboardLegendList',
+    },
+    'react-native-reanimated': { useSharedValue: (value) => ({ value, set() {} }) },
+  })
+  const render = () => hooks.render(() => AsideScreen())
+  render()
+  const shown = () => find(render(), 'PageKeyboardLegendList').props.data.map((message) => message.text)
+  assert.deepEqual([...shown()], ['Why this way?'])
+  answer.reject(new Error('The host went away.'))
+  await settle()
+  await settle()
+  assert.deepEqual([...shown()], [])
+  assert.equal(find(render(), 'Composer').props.restore.text, 'Why this way?')
+  assert.match(alerts[0][1], /The host went away\./)
   hooks.dispose()
 })
 

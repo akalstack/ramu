@@ -7,6 +7,7 @@ import { McpStatusDialog } from './agent/components/McpStatusDialog'
 import { ComputerActivity, ComputerGrantDialog, useComputerActivity } from '../chat/ComputerActivity'
 import { BrowserActivity, useBrowserActivity } from '../chat/BrowserActivity'
 import { ownHostId } from '../hosts'
+import { withQueueActions, type QueueAction } from '@ramu/shared/chat/queueActions'
 import { useAutoFloat } from '../liveView/useAutoFloat'
 import { BackgroundTerminalsSection, useBackgroundTerminals } from '../chat/BackgroundTerminals'
 import { ThreadServersSection, useThreadServers } from '../chat/ThreadServers'
@@ -58,7 +59,6 @@ import { errorText } from '../workspace/TaskPane'
 import { useWorkspace, useWorkspaceActions } from '../workspace/workspace'
 import { QuestionDock } from '../chat/QuestionCard'
 import { parseAnswerMessage } from '@ramu/shared/chat/questions'
-import { sideChat } from '@ramu/shared/chat/sideChat'
 import { notifyError } from '../chat/Notifications'
 import { draftKey, draftStore, loadDraft, saveDraft, useDraftPersistence } from '../composer/drafts'
 import { useHost } from '../workspace/HostProvider'
@@ -240,7 +240,9 @@ export const AgentView = memo(function AgentView({
   }, [shownSubmissions, submissions])
   // Reordering the host's queue waits while a send is on its way, so the new message lands where it was sent.
   const configuring = submissions.some((item) => item.state === 'sending')
-  const { tray: trayQueued, steering } = splitSteering(queued)
+  // Steer and Send now move a queued message into the conversation at once; a refusal puts it back.
+  const [queueActions, setQueueActions] = useState<Readonly<Record<string, QueueAction>>>({})
+  const { tray: trayQueued, steering } = splitSteering(withQueueActions(queued, queueActions))
   // While the thread is still loading its queued copy is not drawn yet, so the copy Home sent stays until the message
   // itself is here: handing over then left the new thread with no message at all for a few frames.
   const landed = openingLanded(sourceEvents, hydrating ? [] : trayQueued)
@@ -398,6 +400,19 @@ export const AgentView = memo(function AgentView({
     active: visible && !viewOnly,
     ownDisplay: onThisComputer && computerActivity.session?.target.kind === 'display',
   })
+  const sendQueued = (messageId: string, interrupt: boolean) =>
+    void act(async () => {
+      setQueueActions((current) => ({ ...current, [messageId]: busyAgent && !interrupt ? 'steer' : 'send' }))
+      try {
+        await invoke('agent.sendQueuedNow', view.sessionId, messageId, ...(interrupt ? ([true] as const) : []))
+      } catch (error) {
+        // Back in the queue, so its copy in the conversation is not held for a message on its way.
+        heldSteers.forget(messageId)
+        throw error
+      } finally {
+        setQueueActions(({ [messageId]: _done, ...rest }) => rest)
+      }
+    })
   const [stopping, setStopping] = useState<AgentTask | null>(null)
   const runStopTask = (task: AgentTask) => void act(() => invoke('agent.stopTask', view.sessionId, task.agentId))
   // Background commands are processes, so ending one is confirmed; sub-agents stop at once.
@@ -716,26 +731,14 @@ export const AgentView = memo(function AgentView({
     }
   }
   /** "/aside question" (or Claude Code's "/btw") asks about the whole chat beside it: the agent keeps working and never sees it. */
-  const askAside = (question: string) =>
-    act(async () => {
-      const submitted = draft
-      // One side chat per thread: a typed /aside continues it.
-      const latest = asides.find((entry) => entry.id === sideChat(asides).continueId)
-      await invoke(
-        'aside.ask',
-        view.sessionId,
-        latest?.id ?? null,
-        latest?.quote ?? '',
-        latest?.quoteFrom ?? 'assistant',
-        question,
-        pendingSettings ?? session?.settings,
-      )
-      const consumed = consumeDraft()
-      if (!consumed.persisted)
-        notifyError(translate('Message sent, but the local draft could not be cleared.'), 'Draft')
-      if (consumed.unchanged) setDraft((current) => (current === submitted ? '' : current))
-      setOpenAside({ quote: '', from: 'assistant', keepFocus: true })
-    }, true)
+  const askAside = (question: string) => {
+    const submitted = draft
+    const consumed = consumeDraft()
+    if (!consumed.persisted) notifyError(translate('Message sent, but the local draft could not be cleared.'), 'Draft')
+    if (consumed.unchanged) setDraft((current) => (current === submitted ? '' : current))
+    // The panel shows it as asked at once, sends it, and keeps it in its own box if that fails.
+    setOpenAside({ quote: '', from: 'assistant', keepFocus: true, ask: question })
+  }
   const send = (mode: 'queue' | 'steer' = action, context: FileContext[] = []) => {
     if (draft.trim() === '/mcp') {
       const submitted = draft
@@ -1378,6 +1381,7 @@ export const AgentView = memo(function AgentView({
                           supportsSteering={supportsSteering}
                           configuring={configuring}
                           act={act}
+                          onSend={sendQueued}
                           onRecall={recallIntoComposer}
                           editingId={queuedEdit.edit?.id ?? null}
                           onEdit={(message) => queuedEdit.start(message, 'queued')}

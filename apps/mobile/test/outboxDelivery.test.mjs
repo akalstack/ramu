@@ -6,6 +6,7 @@ import {
   deliveryVisible,
   holdsQueue,
   reconcileDelivered,
+  toolImages,
 } from '../src/runtime/transcript.ts'
 
 const user = (text, id = 'event-1') => ({ kind: 'user', id, text, at: 1 })
@@ -68,4 +69,26 @@ test('an acknowledged message never holds its host’s queue for good', () => {
   // Its history entry never appeared, or its thread left this phone: after the hold it is dropped.
   assert.deepEqual(reconcileDelivered([item], [chat()], later), [])
   assert.deepEqual(reconcileDelivered([item], [], later), [])
+})
+
+test('an outbox nothing was delivered from stays the same list, so a live update never looks like a send', () => {
+  const outbox = [outgoing(chat()), outgoing(chat(), 'waiting')]
+  assert.equal(reconcileDelivered(outbox, [chat()]), outbox)
+  assert.equal(reconcileDelivered([], []).length, 0)
+  const delivered = reconcileDelivered(outbox, [chat([user('Go')])])
+  assert.deepEqual(
+    delivered.map((item) => item.state),
+    ['waiting'],
+  )
+})
+
+test('a tool’s picture is the same object each time its thread is rebuilt', () => {
+  const content = [
+    { type: 'image', mimeType: 'image/png', data: 'AAAA' },
+    { type: 'resource', mimeType: 'image/jpeg', blob: 'BBBB', name: 'Shot' },
+  ]
+  const first = toolImages(content, null).images
+  const second = toolImages(content, null).images
+  assert.deepEqual(first, [{ uri: 'data:image/png;base64,AAAA' }, { uri: 'data:image/jpeg;base64,BBBB', alt: 'Shot' }])
+  assert.ok(first.every((image, index) => image === second[index]))
 })

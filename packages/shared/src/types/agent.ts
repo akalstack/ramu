@@ -317,6 +317,8 @@ export interface QueuedMessage {
   checkout?: { cwd: string; branch: string }
   /** The person is editing it; it is not sent until they save or remove it. */
   held?: boolean
+  /** Only on the device that just sent it now, until its host answers. */
+  sending?: true
 }
 
 /** When the event was recorded (ms).

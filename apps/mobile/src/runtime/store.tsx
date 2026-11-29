@@ -34,7 +34,7 @@ import {
   type ExplorerDestination,
 } from './composerDrafts'
 import { createWorkspaceTask, workspaceCreation } from './workspaces'
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Alert, AppState, NativeModules } from 'react-native'
 import { translate } from '@ramu/shared/i18n'
 import { showError } from './toast'
@@ -66,6 +66,7 @@ import {
   readKeyBound,
   readRenewedAt,
   readDrafts,
+  readOutbox,
   readSendJournal,
   writeDrafts,
   readToken,
@@ -73,12 +74,14 @@ import {
   saveRenewedAt,
   saveToken,
   writeLocal,
+  writeOutbox,
   writeSendJournal,
 } from '../storage'
 import { remainingJournal, restoreOutbox } from './sendJournal'
-import { profileSaveDelay, savedParts } from './profileSave'
+import { profileSaveDelay, savedOutbox, savedParts, withoutToolPictures } from './profileSave'
 import { hostWatches } from './hostWatches'
 import { nextToSendAcross } from '@ramu/shared/outbox'
+import { withQueueActions, type QueueAction } from '@ramu/shared/chat/queueActions'
 import { mapBounded } from '@ramu/shared/mapBounded'
 import { rebuildDelay, readsTranscript, type RefreshDepth } from './refreshDepth'
 import { renewalDue, renewCredential } from './tokenRenewal'
@@ -162,6 +165,16 @@ export interface OutboxItem {
   /** What those files are, for drawing them before the host has the message. */
   files?: import('@ramu/shared/types').Attachment[]
   context?: FileContext[]
+  /** The model picked for this message: the host takes it first, and without it the message does not go out. */
+  configure?: ModelChange
+}
+
+/** A model choice with the options picked with it. */
+export interface ModelChange {
+  provider: AgentProvider
+  model: string
+  effort: string
+  settings?: Pick<AgentSettings, 'access' | 'accountId' | 'serviceTier' | 'autoFallback'>
 }
 interface State {
   computers: Computer[]
@@ -245,6 +258,8 @@ interface Store extends State {
     mode: 'send' | 'queue' | 'steer',
     attachments?: string[],
     context?: FileContext[],
+    /** A model picked for it: the message shows at once, and the host takes the model before it. */
+    configure?: ModelChange,
   ): Promise<void>
   createChat(input: {
     computerId: string
@@ -307,6 +322,8 @@ interface Store extends State {
   editQueued(id: string, message: string, text: string): void
   /** Sends one queued message now, stopping a running turn first. */
   sendQueuedNow(id: string, message: string): void
+  /** Queued messages just steered or sent here that their host has not answered for yet. */
+  queueActions: Readonly<Record<string, QueueAction>>
   /** Steers one queued message into the running turn once its active tools finish, without stopping it. */
   steerQueued(id: string, message: string): void
   /** Resolves once the computer has applied it (or refused, which restores the old values and reports why). */
@@ -402,10 +419,15 @@ const settingsFor = (provider: AgentProvider, model: string, effort: string): Ag
   autoFallback: true,
 })
 
+/** Saves the whole profile, without what its hosts give back. */
+const saveProfile = <T extends { chats: Chat[] }>(profile: T, options?: Parameters<typeof writeLocal>[1]) =>
+  writeLocal({ ...profile, chats: withoutToolPictures(profile.chats) }, options)
+
 /** Outbox ids handed to the network but not yet recorded in the saved profile; see `sendJournal.ts`. */
 let sendJournal: string[] = []
 
 export function StoreProvider({ children }: { children: ReactNode }) {
+  const [queueActions, setQueueActions] = useState<Readonly<Record<string, QueueAction>>>({})
   const [state, setState] = useState<State>(() => {
     const saved = readLocal(defaults)
     sendJournal = readSendJournal()
@@ -415,7 +437,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       ready: false,
       chats: uniqueById(saved.chats),
       computers: uniqueById(saved.computers).map((c) => ({ ...c, status: restoredStatus(c.status) })),
-      outbox: uniqueById(restoreOutbox(saved.outbox, sendJournal)),
+      outbox: uniqueById(
+        restoreOutbox(savedOutbox(readOutbox<OutboxItem>(), saved.outbox, saved.computers), sendJournal),
+      ),
       // The drafts file is newer than the profile's copy whenever both exist.
       drafts: readDrafts() ?? saved.drafts,
     }
@@ -1076,6 +1100,45 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     changeCursors.current.set(key, result.cursor)
     for (const row of result.events) applyEvent(id, { sessionId, seq: row.seq, event: row.event })
   }
+  /** Only these come from a pick; a full settings object here once carried the old model back in. */
+  const pickedOptions = (extra?: ModelChange['settings']) =>
+    extra
+      ? {
+          access: extra.access,
+          autoFallback: extra.autoFallback,
+          ...(extra.serviceTier ? { serviceTier: extra.serviceTier } : {}),
+          ...(extra.accountId ? { accountId: extra.accountId } : {}),
+        }
+      : {}
+  /** The settings a pick leads to. Switching provider drops the old one's account. */
+  const withModel = (current: AgentSettings, { provider, model, effort, settings }: ModelChange): AgentSettings => ({
+    ...current,
+    ...(provider !== current.provider ? { accountId: undefined } : {}),
+    provider,
+    model,
+    effort: (effort || null) as AgentSettings['effort'],
+    ...pickedOptions(settings),
+  })
+  const configureSession = async (computerId: string, sessionId: string, picked: ModelChange) => {
+    const info = await invoke(computerId, 'agent.get', sessionId)
+    await invoke(computerId, 'agent.configure', sessionId, withModel(info.settings, picked))
+  }
+  /** Shows a pick on its thread before the host has it. */
+  const showModel = (id: string, picked: ModelChange) =>
+    change((s) => ({
+      ...s,
+      chats: s.chats.map((c) =>
+        c.id === id
+          ? {
+              ...c,
+              provider: picked.provider,
+              model: picked.model,
+              effort: picked.effort,
+              settings: c.settings ? withModel(c.settings, picked) : c.settings,
+            }
+          : c,
+      ),
+    }))
   const deliver = async (item: OutboxItem) => {
     const chat = ref.current.chats.find((c) => c.id === item.chatId)
     if (!chat) throw new Error('Thread not found')
@@ -1175,6 +1238,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       )
       sessionId = session.id
     } else {
+      if (item.configure) {
+        await configureSession(item.computerId, sessionId, item.configure).catch((error: unknown) => {
+          // The host kept its model, so the thread shows that again.
+          void refresh(item.computerId, true).catch(() => {})
+          throw error
+        })
+        // A retry of the message never sets the model again, over one picked since.
+        change((s) => ({
+          ...s,
+          outbox: s.outbox.map((o) => (o.id === item.id ? { ...o, configure: undefined } : o)),
+        }))
+      }
       // submit handles idle chats too and preserves attachments; the host decides queue/steer semantics.
       await invoke(
         item.computerId,
@@ -1726,7 +1801,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (!foreground) {
         for (const timer of reconnectTimers.current.values()) clearTimeout(timer)
         reconnectTimers.current.clear()
-        void writeLocal({
+        void saveProfile({
           ...ref.current,
           usage: undefined,
           catalogs: undefined,
@@ -1803,7 +1878,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       () => {
         const outbox = ref.current.outbox
         lastSaved.current = savedParts(ref.current)
-        void writeLocal({
+        void saveProfile({
           computers: ref.current.computers,
           projects: ref.current.projects,
           chats: ref.current.chats,
@@ -1833,13 +1908,28 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
       profileSaveDelay(
         lastSaved.current,
-        state,
+        savedParts(state),
         state.chats.some((chat) => chat.status === 'running'),
       ),
     )
     return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [state.computers, state.projects, state.chats, state.selected, state...] by design; the values it reads beyond these are current as of that run
   }, [state.computers, state.projects, state.chats, state.selected, state.language, state.outbox])
+  // Waiting messages save on their own at once: closing the app right after a send keeps it, and it costs little.
+  useEffect(() => {
+    try {
+      writeOutbox(state.outbox)
+    } catch (error) {
+      report(
+        new Error(
+          translate(ref.current.language, 'Could not save phone data. {0}', {
+            0: error instanceof Error ? error.message : String(error),
+          }),
+        ),
+      )
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the outbox changes; reporting keeps no state
+  }, [state.outbox])
   // Drafts save on their own, small and soon after typing pauses; the profile keeps a copy whenever it saves.
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -1864,6 +1954,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       void fn(chat.computerId, chat.sessionId)
         .then(() => refresh(chat.computerId))
         .catch(report)
+  }
+  /** Moves a queued message into the conversation at once; a refusal puts it back and says why. */
+  const actOnQueued = (id: string, message: string, action: QueueAction) => {
+    const chat = ref.current.chats.find((c) => c.id === id)
+    if (!chat?.sessionId) return
+    setQueueActions((current) => ({ ...current, [message]: action }))
+    void invoke(
+      chat.computerId,
+      'agent.sendQueuedNow',
+      chat.sessionId,
+      message,
+      ...(action === 'send' ? ([true] as const) : []),
+    )
+      .then(() => refresh(chat.computerId, true))
+      .catch(report)
+      .finally(() => setQueueActions(({ [message]: _done, ...rest }) => rest))
   }
   // Screens key effects on these (a card's read, a poll, a subscription). Rebuilt with every store change, which while
   // a thread streams is several times a second, they made those effects fetch and re-subscribe each time, and the phone
@@ -2126,13 +2232,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const saved = ref.current.computers.find((c) => c.id === id)
         if (saved) await connect(saved)
       }
-      await writeLocal({ ...ref.current, usage: undefined, catalogs: undefined, ready: undefined, error: undefined })
+      await saveProfile({ ...ref.current, usage: undefined, catalogs: undefined, ready: undefined, error: undefined })
     },
     rename: async (id, name) => {
       const clean = name.replace(/\s+/g, ' ').trim().slice(0, 60)
       if (!clean) return
       change((s) => ({ ...s, computers: s.computers.map((c) => (c.id === id ? { ...c, name: clean } : c)) }))
-      await writeLocal({ ...ref.current, usage: undefined, catalogs: undefined, ready: undefined, error: undefined })
+      await saveProfile({ ...ref.current, usage: undefined, catalogs: undefined, ready: undefined, error: undefined })
     },
     forget: async (id) => {
       clearTimeout(reconnectTimers.current.get(id))
@@ -2151,7 +2257,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         usage: Object.fromEntries(Object.entries(current.usage).filter(([key]) => key !== id)),
         catalogs: Object.fromEntries(Object.entries(current.catalogs).filter(([key]) => key !== id)),
       }
-      await writeLocal(
+      await saveProfile(
         {
           computers: next.computers,
           projects: next.projects,
@@ -2187,7 +2293,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         catalogs: Object.fromEntries(Object.entries(latest.catalogs).filter(([key]) => key !== id)),
       }))
       // Drain snapshots queued during removal and purge both recovery slots before removing credentials.
-      await writeLocal(
+      await saveProfile(
         { ...ref.current, usage: undefined, catalogs: undefined, ready: undefined, error: undefined },
         { replaceBackups: true },
       )
@@ -2235,7 +2341,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       [...(eventRows.current.get(scoped(computerId, sessionId))?.entries() ?? [])]
         .sort((a, b) => a[0] - b[0])
         .map((entry) => entry[1]),
-    send: async (id, text, mode, attachments, context) => {
+    send: async (id, text, mode, attachments, context, configure) => {
       const chat = ref.current.chats.find((c) => c.id === id)
       if (!chat) throw new Error('Thread not found')
       if (ref.current.computers.find((computer) => computer.id === chat.computerId)?.access === 'viewer')
@@ -2255,7 +2361,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         context,
         state: 'waiting',
         deliveryBaseline: deliveryBaseline(chat, text),
+        ...(configure && chat.sessionId ? { configure } : {}),
       }
+      if (configure && chat.sessionId) showModel(id, configure)
       change((s) => ({ ...s, outbox: [...s.outbox, item] }))
       void flush(chat.computerId)
     },
@@ -2378,7 +2486,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ),
       }
       // Commit approval before changing visible state or retrying. Storage failure leaves review intact.
-      await writeLocal({ ...next, ready: undefined, error: undefined, usage: undefined, catalogs: undefined })
+      await saveProfile({ ...next, ready: undefined, error: undefined, usage: undefined, catalogs: undefined })
       change((latest) => ({
         ...latest,
         outbox: latest.outbox.map((entry) =>
@@ -2425,10 +2533,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       sessionAction(id, (pc, session) => invoke(pc, 'agent.holdQueued', session, message, held)),
     editQueued: (id, message, text) =>
       sessionAction(id, (pc, session) => invoke(pc, 'agent.editQueued', session, message, text)),
-    sendQueuedNow: (id, message) =>
-      sessionAction(id, (pc, session) => invoke(pc, 'agent.sendQueuedNow', session, message, true)),
-    steerQueued: (id, message) =>
-      sessionAction(id, (pc, session) => invoke(pc, 'agent.sendQueuedNow', session, message)),
+    queueActions,
+    sendQueuedNow: (id, message) => actOnQueued(id, message, 'send'),
+    steerQueued: (id, message) => actOnQueued(id, message, 'steer'),
     toggleGoal: (id) =>
       sessionAction(id, (pc, session) =>
         invoke(
@@ -2479,20 +2586,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         })
     },
     setModel: (id, provider, model, effort, extra) => {
-      // Only these come from the caller; a full settings object here once carried the old model back in. The login was
-      // left out, so choosing another account in the model picker did nothing.
-      const options = extra
-        ? {
-            access: extra.access,
-            autoFallback: extra.autoFallback,
-            ...(extra.serviceTier ? { serviceTier: extra.serviceTier } : {}),
-            ...(extra.accountId ? { accountId: extra.accountId } : {}),
-          }
-        : {}
+      const picked: ModelChange = { provider, model, effort, ...(extra ? { settings: extra } : {}) }
       const chat = ref.current.chats.find((c) => c.id === id)
       if (!chat) return Promise.resolve()
       if (!chat.sessionId) {
-        const settings = { ...settingsFor(provider, model, effort), ...options }
+        const settings = { ...settingsFor(provider, model, effort), ...pickedOptions(extra) }
         change((s) => ({
           ...s,
           chats: s.chats.map((c) => (c.id === id ? { ...c, provider, model, effort, settings } : c)),
@@ -2502,40 +2600,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       // Show the choice at once, then let the computer apply it; a refusal puts the old values back and says why.
       const before = { provider: chat.provider, model: chat.model, effort: chat.effort, settings: chat.settings }
-      change((s) => ({
-        ...s,
-        chats: s.chats.map((c) =>
-          c.id === id
-            ? {
-                ...c,
-                provider,
-                model,
-                effort,
-                settings: c.settings
-                  ? {
-                      ...c.settings,
-                      ...(provider !== c.settings.provider ? { accountId: undefined } : {}),
-                      provider,
-                      model,
-                      effort: (effort || null) as AgentSettings['effort'],
-                      ...options,
-                    }
-                  : c.settings,
-              }
-            : c,
-        ),
-      }))
-      return invoke(chat.computerId, 'agent.get', chat.sessionId)
-        .then((info) =>
-          invoke(chat.computerId, 'agent.configure', chat.sessionId!, {
-            ...info.settings,
-            ...(provider !== info.settings.provider ? { accountId: undefined } : {}),
-            provider,
-            model,
-            effort: (effort || null) as AgentSettings['effort'],
-            ...options,
-          }),
-        )
+      showModel(id, picked)
+      return configureSession(chat.computerId, chat.sessionId, picked)
         .then(() => refresh(chat.computerId, true))
         .catch((error) => {
           change((s) => ({ ...s, chats: s.chats.map((c) => (c.id === id ? { ...c, ...before } : c)) }))
@@ -2553,7 +2619,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const originalDrafts = ref.current.drafts
       const next = addExplorerFile(ref.current, input)
       // Persist before navigating. Storage failure leaves the original composer and navigation intact.
-      await writeLocal({
+      await saveProfile({
         computers: ref.current.computers,
         projects: ref.current.projects,
         chats: ref.current.chats,
@@ -2601,8 +2667,15 @@ export function useStore() {
 export function useOptionalStore() {
   return useContext(Context)
 }
+/** A thread as this device shows it, with what was just done to its queue. */
 export function useChat(id?: string) {
-  return useStore().chats.find((c) => c.id === id)
+  const { chats, queueActions } = useStore()
+  const chat = chats.find((c) => c.id === id)
+  return useMemo(() => {
+    if (!chat?.queue) return chat
+    const queue = withQueueActions(chat.queue, queueActions)
+    return queue === chat.queue ? chat : { ...chat, queue }
+  }, [chat, queueActions])
 }
 export function counts(chats: Chat[], computerId: string) {
   const mine = chats.filter((c) => c.computerId === computerId && !c.pending)

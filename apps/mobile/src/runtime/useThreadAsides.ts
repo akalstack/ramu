@@ -7,8 +7,10 @@ export function useThreadAsides(computerId: string | undefined, sessionId: strin
   const store = useStore()
   const [asides, setAsides] = useState<Aside[]>([])
   const load = useCallback(async () => {
-    if (!computerId || !sessionId) return
-    setAsides(await store.invoke(computerId, 'aside.list', sessionId))
+    if (!computerId || !sessionId) return []
+    const read: Aside[] = await store.invoke(computerId, 'aside.list', sessionId)
+    setAsides(read)
+    return read
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [computerId, sessionId] by design; the store's invoke keeps one identity
   }, [computerId, sessionId])
   useEffect(() => {

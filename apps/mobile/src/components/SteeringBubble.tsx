@@ -65,9 +65,11 @@ export function SteeringBubble({
             ? say('Editing in the message box')
             : message.held
               ? say('Held while editing')
-              : say('Steering · sends after the current tool call')}
+              : message.sending
+                ? say('Sending…')
+                : say('Steering · sends after the current tool call')}
         </T>
-        {readOnly || editing || answers ? null : (
+        {readOnly || editing || answers || message.sending ? null : (
           <>
             <IconButton icon={Pencil} label={say('Edit steering message')} size={28} tone="muted" onPress={onEdit} />
             <IconButton

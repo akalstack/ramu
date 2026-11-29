@@ -55,6 +55,7 @@ const render = (readOnly: boolean, editingId: string | null = null) =>
       act: async (work) => {
         await work()
       },
+      onSend: vi.fn(),
       onRecall: vi.fn(),
       editingId,
       onEdit: vi.fn(),

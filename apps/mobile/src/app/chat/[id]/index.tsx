@@ -59,7 +59,6 @@ import { sharedValue } from '@ramu/shared/sharedFields'
 import { foldTurns } from '../../../runtime/turns'
 import { withChangeCards } from '../../../runtime/changeCards'
 import { withLearningLines } from '../../../runtime/learningLines'
-import { sideChat } from '../../../runtime/sideChat'
 import { limitPlaceholderKey, limitTrayModel, limitWaitOf } from '../../../runtime/limitTray'
 import { fill, useT, useSay } from '../../../i18n'
 import { LoadingMark } from '../../../components/AnimatedMark'
@@ -1834,11 +1833,12 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
                       onSend={async (text, mode, attachments, context) => {
                         if (queuedEdit.edit) return queuedEdit.submit(text)
                         if (editing) return submitEdit(text, mode, attachments, context)
-                        if (staged?.chatId === chat.id) {
-                          const m = staged.model
-                          setStaged(null)
-                          await store.setModel(chat.id, m.provider, m.model, m.effort, m.settings)
-                        }
+                        const picked = staged?.chatId === chat.id ? staged.model : undefined
+                        if (picked) setStaged(null)
+                        // A thread with no session yet keeps its pick on this device; a started one's goes with the
+                        // message, which shows at once instead of after the host has changed the model.
+                        if (picked && !chat.sessionId)
+                          await store.setModel(chat.id, picked.provider, picked.model, picked.effort, picked.settings)
                         // As on the desktop, a sent "/mcp" opens this thread's MCP servers instead of reaching the agent.
                         if (text.trim() === '/mcp' && !attachments?.length) {
                           setMcpOpen(true)
@@ -1847,27 +1847,14 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
                         // "/aside question" (or "/btw") asks beside the chat: the agent keeps working and never sees it.
                         const side = /^\/(?:aside|btw)\s+(\S[\s\S]*)$/.exec(text.trim())
                         if (side && !attachments?.length && chat.sessionId)
-                          // One side chat per thread: /btw continues it rather than starting another.
-                          return store
-                            .invoke(chat.computerId, 'aside.list', chat.sessionId)
-                            .then((asides) => {
-                              const latest = asides.find((aside) => aside.id === sideChat(asides).continueId)
-                              return store.invoke(
-                                chat.computerId,
-                                'aside.ask',
-                                chat.sessionId!,
-                                latest?.id ?? null,
-                                latest?.quote ?? '',
-                                latest?.quoteFrom ?? 'assistant',
-                                side[1]!.trim(),
-                              )
-                            })
-                            .then(() => {
-                              router.push({ pathname: '/chat/[id]/aside', params: { id: chat.id } })
-                            })
+                          // The side chat opens at once and asks it there, continuing the thread's one side chat.
+                          return router.push({
+                            pathname: '/chat/[id]/aside',
+                            params: { id: chat.id, ask: side[1]!.trim() },
+                          })
                         followSend()
                         // The message queues behind the compaction and goes out once it finishes, as after a typed /compact.
-                        if (compactFirst) await store.send(chat.id, '/compact', 'queue')
+                        if (compactFirst) await store.send(chat.id, '/compact', 'queue', undefined, undefined, picked)
                         setKeepHistoryFor(null)
                         const terminalKey = terminalDraftKey(composerDraftKey(chat))
                         const excerpts = readTerminalDraft(store.drafts, terminalKey)
@@ -1877,6 +1864,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
                           mode,
                           attachments,
                           context,
+                          compactFirst ? undefined : picked,
                         )
                         if (excerpts.length) store.setDraft(terminalKey, '[]')
                         return sent

@@ -63,9 +63,11 @@ export function SteeringMessage({
               ? translate('Editing in the message box')
               : message.held
                 ? translate('Held while editing')
-                : translate('Steering · sends after the current tool call')}
+                : message.sending
+                  ? translate('Sending…')
+                  : translate('Steering · sends after the current tool call')}
           </span>
-          {!readOnly && !editing && !answers && (
+          {!readOnly && !editing && !answers && !message.sending && (
             <>
               <Button
                 variant="ghost"
