@@ -40,6 +40,8 @@ export function WorkingLine({
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     if (!running || !since) return
+    // Reconnecting shows the real time at once, not the one it stopped at.
+    setNow(Date.now())
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [running, since])

@@ -81,7 +81,9 @@ export function OfflineCard({ chat, onDone }: { chat: Chat; onDone(): void }) {
             icon={WifiOff}
             tone="off"
             title={host}
-            detail={t('Not connected. This is the last activity Ramu saw. The agent keeps working on the host.')}
+            detail={t(
+              'Not connected. This is the last activity Ramu saw. If the host is still on, its agent keeps working.',
+            )}
           />,
         ]}
       </ActivityList>
@@ -112,6 +114,8 @@ export function WorkingSheet({ chat, onDone }: { chat: Chat; onDone(): void }) {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     if (!running || !since) return
+    // Reconnecting shows the real time at once, not the one it stopped at.
+    setNow(Date.now())
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [running, since])

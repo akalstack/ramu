@@ -62,6 +62,8 @@ export function ThreadActivity({
   const store = useStore()
   const say = useSay()
   const online = store.isOnline(chat.computerId)
+  // Opening the app or changing networks reconnects first; only a host that did not answer is offline.
+  const connecting = store.computers?.find((host) => host.id === chat.computerId)?.status === 'connecting'
   const activity = mobileThreadActivity(chat, online)
   const [opened, setOpened] = useState<ActivityKind | 'more' | null>(null)
   // Reached from the "N more" list, so the sheet has a way back to it instead of only closing.
@@ -108,7 +110,7 @@ export function ThreadActivity({
     return inlineStatus ? <View style={{ height: 32, marginTop: space.xs }} /> : null
   const label = (kind: ActivityKind | 'more'): string =>
     ({
-      connection: say('Offline'),
+      connection: connecting ? say('Connecting…') : say('Offline'),
       input: activity.requests.some((r) => r.kind === 'permission')
         ? say('Approval needed')
         : activity.requests.length === 1

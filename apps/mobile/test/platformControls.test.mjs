@@ -5651,6 +5651,76 @@ test('mobile composer tools remain reachable in a horizontal row without a gener
   hooks.dispose()
 })
 
+test('a thread says Connecting while its host is being reached, and Offline only once it did not answer', () => {
+  for (const [status, label] of [
+    ['connecting', 'Connecting…'],
+    ['offline', 'Offline'],
+  ]) {
+    const hooks = hookHarness()
+    const { ThreadActivity } = load('components/ThreadActivity.tsx', 'ios', {
+      react: hooks.react,
+      '../runtime/store': {
+        useStore: () => ({ language: 'en', isOnline: () => false, computers: [{ id: 'a', status }] }),
+      },
+      '@ramu/shared/chat/threadActivity': { goalActivityLabel: () => 'Goal' },
+      '../runtime/threadActivity': {
+        mobileThreadActivity: () => ({
+          model: { primary: 'connection', secondary: [], counts: { active: 0 } },
+          requests: [],
+          groups: [],
+          helpers: [],
+          advisors: [],
+        }),
+      },
+    })
+    const tree = hooks.render(() => ThreadActivity({ chat: { computerId: 'a', queue: [] } }))
+    assert.equal(find(tree, 'ActivityPill').props.label, label)
+    hooks.dispose()
+  }
+})
+
+test('the phone’s working time stops while its host is away and is right at once when it returns', async () => {
+  const elapsedText = (ms) => `${ms / 1000}s`
+  const hooks = hookHarness()
+  const ticks = new Map()
+  let online = true,
+    now = 10_000,
+    timer = 0
+  const { WorkingLine } = load(
+    'components/WorkingLine.tsx',
+    'ios',
+    {
+      react: hooks.react,
+      '@ramu/shared/chat/agentActivity': { elapsedText },
+      '@ramu/shared/chat/helperPresentation': { holdsTurn: () => false },
+      '../runtime/store': { useStore: () => ({ language: 'en', isOnline: () => online }) },
+      '../runtime/threadActivity': { mobileThreadActivity: () => ({ helpers: [] }) },
+      './Motion': { Shimmer: 'Shimmer' },
+    },
+    {
+      Date: { now: () => now },
+      setInterval: (run) => (ticks.set(++timer, run), timer),
+      clearInterval: (id) => ticks.delete(id),
+    },
+  )
+  const chat = { computerId: 'a', status: 'running', turnStartedAt: 1000, activityLabel: 'Working' }
+  const shown = () => {
+    const render = () => hooks.render(() => WorkingLine({ chat, inline: true }))
+    render()
+    return find(render(), 'Shimmer')?.props.children
+  }
+  assert.equal(shown(), `Working for ${elapsedText(9000)}`)
+  assert.equal(ticks.size, 1)
+  online = false
+  assert.equal(shown(), undefined)
+  assert.equal(ticks.size, 0)
+  now = 71_000
+  online = true
+  assert.equal(shown(), `Working for ${elapsedText(70_000)}`)
+  assert.equal(ticks.size, 1)
+  hooks.dispose()
+})
+
 test('each activity keeps its own pill, and only past four does the rest gather under one “N more” pill', () => {
   const hooks = hookHarness()
   const render = (secondary) => {
