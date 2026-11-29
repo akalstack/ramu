@@ -6675,6 +6675,62 @@ for (const os of ['ios', 'android']) {
   })
 }
 
+/** A shared module and what it imports beside it, as they are. */
+function sharedModule(path) {
+  const url = new URL(`../../../packages/shared/src/${path}.ts`, import.meta.url)
+  const module = { exports: {} }
+  runInNewContext(
+    ts.transpileModule(readFileSync(url, 'utf8'), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText,
+    {
+      module,
+      exports: module.exports,
+      URL,
+      require: (id) => sharedModule(id.replace(/^\.\//, `${path.split('/')[0]}/`)),
+    },
+  )
+  return module.exports
+}
+
+for (const os of ['ios', 'android']) {
+  test(`${os} a quote in a sent message opens in full, and leads to where it was said once its sheet has closed`, () => {
+    const hooks = hookHarness(),
+      shown = [],
+      waits = []
+    const menu = { showQuote: (...args) => shown.push(args) }
+    const { UserBubble } = load(
+      'components/Transcript.tsx',
+      os,
+      {
+        react: { ...require('react'), ...hooks.react, useContext: () => menu },
+        './ui': { ...components, tap() {}, SHEET_SETTLE_MS: 400 },
+        './QuoteSheet': { QuoteSheet: 'QuoteSheet' },
+        '@ramu/shared/chat/composerDraft': sharedModule('chat/composerDraft'),
+        '../runtime/prose': { phoneProse: () => ({ size: 16, lineHeight: 24 }) },
+      },
+      { setTimeout: (run, ms) => waits.push([run, ms]) },
+    )
+    const render = (text) => hooks.render(() => UserBubble({ text, chat: { id: 'chat', computerId: 'a' } }))
+    assert.equal(find(render('Nothing quoted'), 'QuoteSheet'), undefined)
+    const text = '> The passage\n> in full\n\nAbout this'
+    const quote = nodes(render(text)).find((node) => node.props?.accessibilityLabel === 'Quote: The passage\nin full')
+    assert.equal(find(render(text), 'QuoteSheet').props.quote, undefined)
+    quote.props.onPress()
+    const sheet = find(render(text), 'QuoteSheet')
+    assert.equal(sheet.props.quote, 'The passage\nin full')
+    assert.equal(sheet.props.onRemove, undefined)
+    sheet.props.onClose()
+    sheet.props.onFind(sheet.props.quote)
+    assert.equal(find(render(text), 'QuoteSheet').props.quote, undefined)
+    assert.deepEqual(shown, [])
+    assert.equal(waits[0][1], 400)
+    waits[0][0]()
+    assert.equal(shown[0][0], 'The passage\nin full')
+    hooks.dispose()
+  })
+}
+
 for (const os of ['ios', 'android']) {
   test(`${os} viewer message menus keep copy/quote and refuse actions from an already open sheet`, () => {
     const calls = [],

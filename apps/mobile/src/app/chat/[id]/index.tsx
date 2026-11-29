@@ -6,6 +6,7 @@ import { goBackOrHome, type ThreadArrival } from '../../../runtime/navigation'
 import { rankHosts } from '@ramu/shared/continuation'
 import { ThreadInfoSheet } from '../../../components/ThreadInfo'
 import { shareRows } from '../../../runtime/shareRows'
+import { quoteRow } from '../../../runtime/quoteRow'
 import { VIEW_ONLY_WRITE_NOTICE } from '../../../runtime/viewerAccess'
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
 import {
@@ -94,7 +95,6 @@ import { ComputerActivity } from '../../../components/ComputerActivity'
 import { RecordingNotice } from '../../../components/Recording'
 import { ComputerUseNotice } from '../../../components/ComputerUseNotice'
 import { translate } from '@ramu/shared/i18n'
-import { quoteSource } from '@ramu/shared/chat/quoteSource'
 import { turnPageStart } from '@ramu/shared/chat/turnPage'
 import { showToast } from '../../../runtime/toast'
 import { Composer, type QueuedEdit } from '../../../components/Composer'
@@ -675,13 +675,8 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
       })
     } catch {}
   }
-  const findQuote = (quote: string) => {
-    const messages = pageRows.flatMap((row, index) =>
-      row.kind === 'text' || row.kind === 'user' || row.kind === 'report'
-        ? [{ id: row.id, index, text: row.kind === 'report' ? row.body : row.text }]
-        : [],
-    )
-    const source = quoteSource(messages, quote)
+  const findQuote = (quote: string, before?: string) => {
+    const source = quoteRow(pageRows, quote, before)
     if (!source) {
       showToast(translate(store.language, 'The quoted message is not in the loaded turns.'))
       return
@@ -1478,6 +1473,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
         <MessageMenuProvider
           actions={{
             readOnly: viewOnly,
+            showQuote: findQuote,
             goTo: (itemId) => {
               const index = pageRows.findIndex((row) => row.id === itemId)
               if (index < 0) return
@@ -1901,7 +1897,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
                       taskId={chat.taskId || undefined}
                       chatId={chat.id}
                       onMcp={() => setMcpOpen(true)}
-                      onFindQuote={findQuote}
+                      onFindQuote={(quote) => findQuote(quote)}
                       helpers={composerMentions}
                       computerId={chat.computerId}
                       draftKey={queuedEdit.draftKey}

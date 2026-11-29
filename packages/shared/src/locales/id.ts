@@ -8562,7 +8562,10 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Unduh pembaruan otomatis, lalu mulai ulang sendiri saat tidak ada yang berjalan dan kamu sedang tidak memakai komputer. Thread tetap berjalan.',
   'Ramu {0} is ready. It installs on its own once nothing is running and you step away, or restart now. Threads keep running.':
     'Ramu {0} siap. Pembaruan terpasang sendiri saat tidak ada yang berjalan dan kamu sedang tidak memakai komputer, atau mulai ulang sekarang. Thread tetap berjalan.',
-  'Puts it in the message box': 'Memasukkannya ke kotak pesan',
+  'Puts it in the message box. Touch and hold to read it in full.':
+    'Memasukkannya ke kotak pesan. Sentuh dan tahan untuk membacanya secara lengkap.',
+  'Suggested message': 'Saran pesan',
+  'Put in message box': 'Masukkan ke kotak pesan',
   'Phones and computers that pair with it, find it nearby or see it on your Ramu account show this name.':
     'Ponsel dan komputer yang dipasangkan dengannya, menemukannya di sekitar, atau melihatnya di akun Ramu kamu menampilkan nama ini.',
   'Rename this host': 'Ganti nama host ini',

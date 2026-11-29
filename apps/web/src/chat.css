@@ -423,6 +423,10 @@
   color: var(--placeholder);
   pointer-events: none;
 }
+/* The first suggestion stands where the placeholder would be. */
+.composer [data-composer-input][data-suggesting]::before {
+  content: none;
+}
 .composer-bar {
   display: flex;
   align-items: center;

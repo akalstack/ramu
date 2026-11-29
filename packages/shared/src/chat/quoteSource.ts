@@ -1,3 +1,12 @@
+import { composerDraft } from './composerDraft'
+
+/** A sent message without the passages it quotes: what its writer said, which is where a quote can come from. */
+export const withoutQuotes = (text: string) =>
+  composerDraft(`${text} `)
+    .segments.flatMap((part) => (part.kind === 'quote' ? [] : [part.source]))
+    .join('')
+    .slice(0, -1)
+
 /**
  * Text as read, for comparing a quote with the message it came from: a quote is copied from rendered text, so Markdown
  * marks, line breaks and case in the source must not stop a match.

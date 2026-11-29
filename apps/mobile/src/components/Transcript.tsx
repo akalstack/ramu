@@ -6,6 +6,7 @@ import { hasScheme, transcript } from '../runtime/transcript'
 import { commandLine } from '@ramu/shared/chat/commandLine'
 import { ImagePreview } from './ImagePreview'
 import { GalleryItem } from './ImageGallery'
+import { QuoteSheet } from './QuoteSheet'
 import { MessageSelectionMenuContext, TextMarkContext, nativeMarkdown } from './NativeMarkdown'
 import { markSource } from '../runtime/textMark'
 import { ContinuedCard } from './ContinueOnHost'
@@ -96,7 +97,7 @@ import { hasSentContext, sentContext, type SentReviewComment } from '@ramu/share
 import { terminalAttachmentLabel } from '@ramu/shared/chat/terminalContext'
 import { composerDraft, type DraftMention } from '@ramu/shared/chat/composerDraft'
 import { useOpenFile } from '../runtime/openFile'
-import { Button, Card, Chip, Sheet, SheetScrollView, T, tap, type Icon } from './ui'
+import { Button, Card, Chip, SHEET_SETTLE_MS, Sheet, SheetScrollView, T, tap, type Icon } from './ui'
 import type { ElicitationField } from '@ramu/shared/types'
 import { ActivityText, Arrive, Breathe, Collapse, Disclosure, Shimmer } from './Motion'
 import { Glow } from './Glow'
@@ -218,6 +219,8 @@ interface MessageMenuActions {
   aside(text: string, from: 'user' | 'assistant'): void
   /** Scrolls the chat to a row, such as a document's newest version. */
   goTo(itemId: string): void
+  /** Leads a quote back to where it was said, before the row that quotes it. */
+  showQuote(quote: string, before?: string): void
 }
 const MessageMenu = createContext<MessageMenuActions | null>(null)
 
@@ -238,6 +241,7 @@ export function MessageMenuProvider({ actions, children }: { actions: MessageMen
       undo: (seq) => latest.current.undo(seq),
       aside: (text, from) => latest.current.aside(text, from),
       goTo: (itemId) => latest.current.goTo(itemId),
+      showQuote: (quote, before) => latest.current.showQuote(quote, before),
     }),
     [readOnly],
   )
@@ -1410,6 +1414,10 @@ export function UserBubble({
   const prose = phoneProse('reply', TEXT_SCALE[textSize], font)
   const say = useSay()
   const [expanded, setExpanded] = useState(false)
+  const [quoteOpen, setQuoteOpen] = useState<string>()
+  const menu = useContext(MessageMenu)
+  // The row this message is; one still on its way has none, and comes after every row.
+  const row = useContext(GalleryItem)
   const actions = useContext(ReferenceContext)
   const segments = composerDraft(text + ' ', useContext(ChatMentions)).segments
   // Quotes stand above the message as their own block, like the desktop's quoted reply; the rest flows as text with badges.
@@ -1475,11 +1483,25 @@ export function UserBubble({
           }}
         >
           {quotes.map((part, index) => (
-            <View key={index} style={{ borderLeftWidth: 2, borderLeftColor: c.lineStrong, paddingLeft: space.s }}>
+            <Pressable
+              key={index}
+              accessibilityRole="button"
+              accessibilityLabel={`${say('Quote')}: ${part.label}`}
+              onPress={() => {
+                tap()
+                setQuoteOpen(part.label)
+              }}
+              style={({ pressed }) => ({
+                borderLeftWidth: 2,
+                borderLeftColor: c.lineStrong,
+                paddingLeft: space.s,
+                opacity: pressed ? 0.6 : 1,
+              })}
+            >
               <T size={font.control} tone="muted" numberOfLines={6}>
                 {part.label}
               </T>
-            </View>
+            </Pressable>
           ))}
           {plain !== null ? (
             <LongMessage
@@ -1498,6 +1520,14 @@ export function UserBubble({
             </T>
           ) : null}
         </View>
+      ) : null}
+      {quotes.length ? (
+        <QuoteSheet
+          quote={quoteOpen}
+          onClose={() => setQuoteOpen(undefined)}
+          // Once the sheet has closed: going there can take this row, and its sheet, off the page.
+          onFind={menu ? (quote) => void setTimeout(() => menu.showQuote(quote, row), SHEET_SETTLE_MS) : undefined}
+        />
       ) : null}
     </View>
   )

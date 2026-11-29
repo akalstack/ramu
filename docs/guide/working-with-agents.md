@@ -10,7 +10,7 @@ Codex models and the Claude models that have fast mode (Opus and Fable) offer **
 
 ## Suggested next message
 
-After a turn ends, the empty message box shows a likely next message in grey, such as "Run the tests" or "Commit this and open a pull request". **Tab** puts it in the box to edit or send. It is never sent by itself. Up to two other suggestions sit above the box as chips. Typing anything, or **Escape**, hides them until the next turn. On the phone all of them are chips above the message box, and tapping one puts it in the box.
+After a turn ends, the empty message box shows a likely next message in grey, such as "Run the tests" or "Commit this and open a pull request". **Tab** puts it in the box to edit or send. It is never sent by itself. Up to two other suggestions sit above the box as chips. A long one ends in “…”; rest the pointer on it to read it in full. Typing anything, or **Escape**, hides them until the next turn. On the phone all of them are chips on one line above the message box. Tap one to put it in the box, or touch and hold it to read it in full first.
 
 - It is asked of the thread's own session, which already has the conversation, so it costs a small cached request. A provider that can't do that gets the end of the conversation read by your maintenance model instead. Either way the request also says what Ramu knows: the thread's goal and whether there are uncommitted changes.
 - It is made only for a thread you have open, once per turn, and the desktop and the phone show the same suggestions.
@@ -138,7 +138,7 @@ On the phone, long-press a thread and choose **Select**, then tap more threads. 
 
 In a thread on the phone, long-press a word to select it and drag the handles to select more, as on the desktop. The menu over the selection copies it, quotes it, starts a thread with it or asks aside about it, and **More** has the whole message's actions.
 
-A quote, a tagged file or another reference in the message box opens when you press it. A quote shows in full with **Show in conversation** (which scrolls to the message it came from and marks it) and **Remove**. A file offers **Open** and **Copy path**. On the phone a quote opens from its chip above the message box, and a tagged file offers **Open** while the cursor is in it.
+A quote, a tagged file or another reference in the message box opens when you press it. A quote shows in full with **Show in conversation** (which scrolls to the message it came from and marks it) and **Remove**. A file offers **Open** and **Copy path**. On the phone a quote opens from its chip above the message box, and a tagged file offers **Open** while the cursor is in it. A quote in a message you sent opens the same way on both, without **Remove**; **Show in conversation** looks before that message.
 
 ## Projects on other hosts
 

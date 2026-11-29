@@ -1,6 +1,7 @@
 import { flushSync } from 'react-dom'
 import { Spinner } from '@/components/ui/spinner'
 import { ComposerInput, type ComposerInputHandle } from './ComposerInput'
+import { SuggestedText } from './SuggestedText'
 import { errorText } from '../lib/errors'
 import { t, useLanguage } from '../i18n'
 import { Button } from '@/components/ui/button'
@@ -115,6 +116,8 @@ export function Composer({
   // A prediction shows only in an empty box; Escape hides this turn's until the next one arrives.
   const [dismissed, setDismissed] = useState<string[] | null>(null)
   const predicted = !value && !disabled && nextMessages?.length && nextMessages !== dismissed ? nextMessages : []
+  // Text being composed (Japanese, say) is in the box before it is in the draft, and nothing may be drawn over it.
+  const [composing, setComposing] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const submissionPending = useRef(false)
   const submissionOrigin = useRef<{ host: string; scope: string | null } | null>(null)
@@ -171,6 +174,8 @@ export function Composer({
       })
     },
   })
+  /** The first suggestion is drawn where the placeholder would be. */
+  const suggesting = predicted.length > 0 && !composing && dictation.snapshot.state.phase !== 'recording'
   const dictating = dictationBusy(dictation.snapshot.state)
   const recording = dictation.snapshot.state.phase === 'recording' || dictation.snapshot.state.phase === 'limit'
   const startDictation = () => {
@@ -476,26 +481,29 @@ export function Composer({
       >
         {suggestions.visible && <ComposerSuggestions suggestions={suggestions} onChoose={choose} />}
         {predicted.length > 1 && (
-          // One line: the suggestions share it and each shortens with an ellipsis, so the composer never grows a row for them.
+          // One line, so the composer never grows a row for them. A short suggestion takes only its own width, and the
+          // long ones share the rest, each ending in "…".
           <div
             role="group"
             aria-label={t('Suggested next messages')}
-            className="m-[0_0_4px] flex min-w-0 flex-nowrap gap-1 overflow-hidden"
+            className="m-[0_0_4px] grid min-w-0 auto-cols-[minmax(0,max-content)] grid-flow-col gap-1 overflow-hidden"
           >
             {predicted.slice(1).map((text) => (
-              <Button
+              <SuggestedText
                 key={text}
-                variant="ghost"
-                size="sm"
-                className="h-6 min-w-0 max-w-full flex-[0_1_auto] rounded-full px-2 text-caption text-muted-foreground"
-                title={text}
-                onClick={() => {
-                  onChange(text)
-                  ref.current?.focus()
-                }}
-              >
-                <span className="truncate">{text}</span>
-              </Button>
+                text={text}
+                trigger={
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-6 min-w-0 max-w-full rounded-full px-2 text-caption text-muted-foreground"
+                    onClick={() => {
+                      onChange(text)
+                      ref.current?.focus()
+                    }}
+                  />
+                }
+              />
             ))}
           </div>
         )}
@@ -594,131 +602,159 @@ export function Composer({
             onOpenSettings={() => void window.ramu.voice?.openSettings()}
           />
         )}
-        <ComposerInput
-          ref={ref}
-          mentions={helpers?.mentions}
-          onOpenFile={threadId ? openFileLink : undefined}
-          onFindQuote={onShowQuote}
-          skills={scope ? skillsOf : undefined}
-          readOnly={dictating || submitting}
-          autoFocus={autoFocus}
-          value={
-            submitting &&
-            submissionOrigin.current?.host === checkpointHost &&
-            submissionOrigin.current?.scope === suggestions.scope
-              ? ''
-              : value
-          }
-          placeholder={
-            dictation.snapshot.state.phase === 'recording'
-              ? t('Listening…')
-              : predicted.length
-                ? `${predicted[0]}  ·  ${t('Tab to use')}`
-                : t(placeholder)
-          }
-          onPaste={(event) => {
-            if (!onAttachmentsChange) return
-            const files = [...event.clipboardData.files]
-            if (files.length) {
+        <div
+          className="relative"
+          onCompositionStart={() => setComposing(true)}
+          onCompositionEnd={() => setComposing(false)}
+        >
+          <ComposerInput
+            ref={ref}
+            mentions={helpers?.mentions}
+            onOpenFile={threadId ? openFileLink : undefined}
+            onFindQuote={onShowQuote}
+            skills={scope ? skillsOf : undefined}
+            readOnly={dictating || submitting}
+            autoFocus={autoFocus}
+            value={
+              submitting &&
+              submissionOrigin.current?.host === checkpointHost &&
+              submissionOrigin.current?.scope === suggestions.scope
+                ? ''
+                : value
+            }
+            data-suggesting={suggesting || undefined}
+            placeholder={
+              dictation.snapshot.state.phase === 'recording'
+                ? t('Listening…')
+                : predicted.length
+                  ? `${predicted[0]}  ·  ${t('Tab to use')}`
+                  : t(placeholder)
+            }
+            onPaste={(event) => {
+              if (!onAttachmentsChange) return
+              const files = [...event.clipboardData.files]
+              if (files.length) {
+                event.preventDefault()
+                void importFiles(files)
+                return
+              }
+              const text = event.clipboardData.getData('text/plain')
+              if (text.length < PASTE_ATTACHMENT_CHARACTERS && text.split(/\r\n|\r|\n/).length < PASTE_ATTACHMENT_LINES)
+                return
               event.preventDefault()
-              void importFiles(files)
-              return
-            }
-            const text = event.clipboardData.getData('text/plain')
-            if (text.length < PASTE_ATTACHMENT_CHARACTERS && text.split(/\r\n|\r|\n/).length < PASTE_ATTACHMENT_LINES)
-              return
-            event.preventDefault()
-            const number = ++pastedCount.current
-            const name = number === 1 ? 'Pasted text.txt' : `Pasted text ${number}.txt`
-            void importFiles([new File([text], name, { type: 'text/plain;charset=utf-8' })]).then((attached) => {
-              if (attached || !ref.current) return
-              // Too big for a message anyway (the attachment error says why): inserting it would only freeze the editor.
-              if (text.length > MAX_MESSAGE_CHARACTERS) return
-              // Preserve the paste if storage fails or the attachment limit is reached.
-              const input = ref.current
-              const position = input.selectionStart + text.length
-              input.setRangeText(text, input.selectionStart, input.selectionEnd, 'end')
-              setCaret(position)
-              requestAnimationFrame(() => {
-                input.focus()
-                input.setSelectionRange(position, position)
+              const number = ++pastedCount.current
+              const name = number === 1 ? 'Pasted text.txt' : `Pasted text ${number}.txt`
+              void importFiles([new File([text], name, { type: 'text/plain;charset=utf-8' })]).then((attached) => {
+                if (attached || !ref.current) return
+                // Too big for a message anyway (the attachment error says why): inserting it would only freeze the editor.
+                if (text.length > MAX_MESSAGE_CHARACTERS) return
+                // Preserve the paste if storage fails or the attachment limit is reached.
+                const input = ref.current
+                const position = input.selectionStart + text.length
+                input.setRangeText(text, input.selectionStart, input.selectionEnd, 'end')
+                setCaret(position)
+                requestAnimationFrame(() => {
+                  input.focus()
+                  input.setSelectionRange(position, position)
+                })
               })
-            })
-          }}
-          aria-autocomplete="list"
-          aria-controls={suggestions.visible ? suggestions.listId : undefined}
-          aria-expanded={suggestions.visible}
-          aria-activedescendant={
-            suggestions.visible && suggestions.choices.length
-              ? `${suggestions.listId}-${suggestions.selected}`
-              : undefined
-          }
-          onClick={() => setCaret(ref.current?.selectionStart ?? value.length)}
-          onKeyUp={() => setCaret(ref.current?.selectionStart ?? value.length)}
-          onChange={(next, position) => {
-            onChange(next)
-            setCaret(position)
-          }}
-          onKeyDown={(e) => {
-            if (suggestions.visible && !e.nativeEvent.isComposing) {
-              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-                e.preventDefault()
-                suggestions.move(e.key === 'ArrowDown' ? 1 : -1)
-                return
-              }
-              if (e.key === 'Escape') {
-                e.preventDefault()
-                suggestions.dismiss()
-                return
-              }
-              if (((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') && suggestions.choices.length) {
-                e.preventDefault()
-                choose(suggestions.selected)
-                return
-              }
+            }}
+            aria-autocomplete="list"
+            aria-controls={suggestions.visible ? suggestions.listId : undefined}
+            aria-expanded={suggestions.visible}
+            aria-activedescendant={
+              suggestions.visible && suggestions.choices.length
+                ? `${suggestions.listId}-${suggestions.selected}`
+                : undefined
             }
-            if (
-              predicted.length &&
-              !e.nativeEvent.isComposing &&
-              !e.shiftKey &&
-              !e.altKey &&
-              !e.metaKey &&
-              !e.ctrlKey
-            ) {
-              if (e.key === 'Tab') {
+            onClick={() => setCaret(ref.current?.selectionStart ?? value.length)}
+            onKeyUp={() => setCaret(ref.current?.selectionStart ?? value.length)}
+            onChange={(next, position) => {
+              onChange(next)
+              setCaret(position)
+            }}
+            onKeyDown={(e) => {
+              if (suggestions.visible && !e.nativeEvent.isComposing) {
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                  e.preventDefault()
+                  suggestions.move(e.key === 'ArrowDown' ? 1 : -1)
+                  return
+                }
+                if (e.key === 'Escape') {
+                  e.preventDefault()
+                  suggestions.dismiss()
+                  return
+                }
+                if (((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') && suggestions.choices.length) {
+                  e.preventDefault()
+                  choose(suggestions.selected)
+                  return
+                }
+              }
+              if (
+                predicted.length &&
+                !e.nativeEvent.isComposing &&
+                !e.shiftKey &&
+                !e.altKey &&
+                !e.metaKey &&
+                !e.ctrlKey
+              ) {
+                if (e.key === 'Tab') {
+                  e.preventDefault()
+                  onChange(predicted[0]!)
+                  return
+                }
+                if (e.key === 'Escape') {
+                  e.preventDefault()
+                  setDismissed(nextMessages ?? null)
+                  return
+                }
+              }
+              if (
+                e.key === 'ArrowUp' &&
+                onArrowUpEmpty &&
+                !value &&
+                !e.shiftKey &&
+                !e.altKey &&
+                !e.metaKey &&
+                !e.ctrlKey &&
+                !e.nativeEvent.isComposing
+              ) {
                 e.preventDefault()
-                onChange(predicted[0]!)
+                onArrowUpEmpty()
                 return
               }
-              if (e.key === 'Escape') {
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault()
-                setDismissed(nextMessages ?? null)
-                return
+                if (recording) dictation.session.stop()
+                else if ((e.metaKey || e.ctrlKey) && onAlternateSubmit) {
+                  if (canAlternate) alternate()
+                } else if (canSend) submit()
               }
-            }
-            if (
-              e.key === 'ArrowUp' &&
-              onArrowUpEmpty &&
-              !value &&
-              !e.shiftKey &&
-              !e.altKey &&
-              !e.metaKey &&
-              !e.ctrlKey &&
-              !e.nativeEvent.isComposing
-            ) {
-              e.preventDefault()
-              onArrowUpEmpty()
-              return
-            }
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault()
-              if (recording) dictation.session.stop()
-              else if ((e.metaKey || e.ctrlKey) && onAlternateSubmit) {
-                if (canAlternate) alternate()
-              } else if (canSend) submit()
-            }
-          }}
-        />
+            }}
+          />
+          {/* In place of the box's own placeholder, so a long one ends in "…" and "Tab to use" stays beside it. */}
+          {suggesting && (
+            <div
+              className="pointer-events-none absolute inset-x-0 top-0 flex min-w-0 pt-[2px] pr-1 text-[length:var(--font-chat)] leading-[1.55] tracking-[-0.006em] text-(--placeholder)"
+              data-suggestion=""
+            >
+              <SuggestedText
+                text={predicted[0]!}
+                trigger={
+                  <span
+                    className="pointer-events-auto min-w-0 cursor-text"
+                    onMouseDown={(event) => {
+                      event.preventDefault()
+                      ref.current?.focus()
+                    }}
+                  />
+                }
+              />
+              <span className="flex-none whitespace-pre">{`  ·  ${t('Tab to use')}`}</span>
+            </div>
+          )}
+        </div>
         <div className="composer-bar">
           {onAttachmentsChange && (
             <Button

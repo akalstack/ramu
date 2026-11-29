@@ -49,7 +49,6 @@ import {
   Play,
   Plus,
   Quote,
-  Search,
   Send,
   ShieldCheck,
   Square,
@@ -118,7 +117,8 @@ import {
 } from '../runtime/useDictation'
 import { ImagePreview } from './ImagePreview'
 import { AttachmentTextSheet } from './AttachmentTextSheet'
-import { NextMessageChips } from './NextMessageChips'
+import { NextMessageChips, SuggestedMessageSheet } from './NextMessageChips'
+import { QuoteSheet } from './QuoteSheet'
 
 export interface ModelChoice {
   provider: AgentProvider
@@ -1076,6 +1076,8 @@ export function Composer({
     (part) => part.kind === 'file' && fieldCaret > part.start && fieldCaret <= part.end,
   )?.target
   const [quoteOpen, setQuoteOpen] = useState<number | null>(null)
+  /** The suggested message shown in full. */
+  const [suggestion, setSuggestion] = useState<string>()
   const openQuote = quoteOpen === null ? undefined : split.quotes[quoteOpen]
   const append = (value: string) => {
     edits.current++
@@ -1492,7 +1494,9 @@ export function Composer({
         </View>
       ) : null}
       {/* Right above the box they fill, under the goal and the thread's tools. */}
-      {!text && nextMessages?.length ? <NextMessageChips messages={nextMessages} onUse={edit} /> : null}
+      {!text && nextMessages?.length ? (
+        <NextMessageChips messages={nextMessages} onUse={edit} onPreview={setSuggestion} />
+      ) : null}
       {suggest.visible ? (
         <SuggestionList choices={suggest.choices} loading={suggest.loading} error={suggest.error} onChoose={pick} />
       ) : null}
@@ -1856,39 +1860,15 @@ export function Composer({
             ))}
         </SheetGroup>
       </Sheet>
-      {/* A quote in full, with the way back to where it was said. */}
-      <Sheet open={!!openQuote} onClose={() => setQuoteOpen(null)} title={say('Quote')}>
-        {openQuote ? (
-          <View style={{ paddingHorizontal: space.l, paddingTop: space.s, gap: space.m }}>
-            <View style={{ borderLeftWidth: 2, borderLeftColor: c.lineStrong, paddingLeft: space.m }}>
-              <T tone="soft" selectable style={{ lineHeight: 21 }}>
-                {openQuote.label}
-              </T>
-            </View>
-          </View>
-        ) : null}
-        <SheetGroup>
-          {onFindQuote ? (
-            <SheetOption
-              icon={Search}
-              title={say('Show in conversation')}
-              onPress={() => {
-                const quote = openQuote?.label
-                setQuoteOpen(null)
-                if (quote) onFindQuote(quote)
-              }}
-            />
-          ) : null}
-          <SheetOption
-            icon={X}
-            title={say('Remove')}
-            onPress={() => {
-              if (quoteOpen !== null) removeQuote(quoteOpen)
-              setQuoteOpen(null)
-            }}
-          />
-        </SheetGroup>
-      </Sheet>
+      <SuggestedMessageSheet message={suggestion} onClose={() => setSuggestion(undefined)} onUse={edit} />
+      <QuoteSheet
+        quote={openQuote?.label}
+        onClose={() => setQuoteOpen(null)}
+        onFind={onFindQuote}
+        onRemove={() => {
+          if (quoteOpen !== null) removeQuote(quoteOpen)
+        }}
+      />
       <Sheet open={menu === 'settings'} onClose={() => setMenu(null)} title={say('Agent settings')}>
         <SheetGroup title={say('Permissions')} footer={say('Applies to this thread from its next step.')}>
           {ACCESS_MODES.map((mode) => (

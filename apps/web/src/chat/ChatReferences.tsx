@@ -1,12 +1,13 @@
-import { createContext, useContext, type ReactNode } from 'react'
+import { createContext, useContext, useMemo, useRef, type ReactNode } from 'react'
 import { defaultUrlTransform, type Components } from 'react-markdown'
 import { chatMarkdownComponents } from './ChatMarkdown'
 import { MarkdownText } from './MarkdownText'
 import { ReferenceChipView } from './ReferenceChipView'
 import { draftChip, fileChip, skillChip } from '@ramu/shared/chat/referenceChip'
 import { parseThreadReference, SKILL_REFERENCE_PREFIX } from '@ramu/shared/chat/chatReferences'
-import { composerDraft, type DraftMention } from '@ramu/shared/chat/composerDraft'
+import { composerDraft, type DraftChip, type DraftMention } from '@ramu/shared/chat/composerDraft'
 import { localFileLink } from '@ramu/shared/workspace/fileLinks'
+import { InlineChip } from '../composer/ComposerInput'
 import { t, useLanguage } from '../i18n'
 import { useOpenFileLink } from '../workspace/useOpenFileLink'
 import { useWorkspace } from '../workspace/workspace'
@@ -83,6 +84,23 @@ export function ChatLink({ href, children, taskId }: { href?: string; children: 
 /** Who a thread's messages can start with, so a sent `@sonnet-5.5` reads as that model, as it did in the composer. */
 export const ChatMentions = createContext<readonly DraftMention[]>([])
 
+/**
+ * Leads a sent message's quote back to where it was said, looking only before the message that holds `from`. Absent
+ * where there is no conversation to look in.
+ */
+export const ShowQuote = createContext<((quote: string, from: Element | null) => void) | undefined>(undefined)
+
+/** A quote in a sent message: it opens in full, with the way back to where it was said, as it does in the message box. */
+function SentQuote({ chip }: { chip: DraftChip }) {
+  const show = useContext(ShowQuote)
+  const here = useRef<HTMLSpanElement>(null)
+  return (
+    <span ref={here} data-sent-quote="">
+      <InlineChip chip={chip} onFind={show && ((quote) => show(quote, here.current))} />
+    </span>
+  )
+}
+
 const CHIP_LINK = 'ramu-chip:'
 
 /**
@@ -90,32 +108,38 @@ const CHIP_LINK = 'ramu-chip:'
  * the message, so a reference inside a list or heading lands where it was written.
  */
 export function ReferenceText({ text, taskId, className }: { text: string; taskId?: string; className?: string }) {
-  const segments = composerDraft(text + ' ', useContext(ChatMentions)).segments
-  const source = segments
-    .map((part, index) => (part.kind === 'text' ? part.source : `[chip](${CHIP_LINK}${index})`))
-    .join('')
-    .slice(0, -1)
-  const components: Components = {
-    ...chatMarkdownComponents,
-    a: ({ href, children }) => {
-      if (!href?.startsWith(CHIP_LINK))
-        return (
-          <ChatLink href={href} taskId={taskId}>
-            {children}
-          </ChatLink>
-        )
-      const part = segments[Number(href.slice(CHIP_LINK.length))]
-      if (!part || part.kind === 'text') return null
-      if (part.kind === 'skill') return <SkillReference name={part.target!} />
-      if (part.kind === 'file')
-        return (
-          <ChatLink href={part.target} taskId={taskId}>
-            {part.label}
-          </ChatLink>
-        )
-      return <ReferenceChipView chip={draftChip(part)} />
-    },
-  }
+  const mentions = useContext(ChatMentions)
+  // The same components while the message is: new ones would be new chips, which closes a quote someone has open.
+  const { source, components } = useMemo(() => {
+    const segments = composerDraft(text + ' ', mentions).segments
+    const components: Components = {
+      ...chatMarkdownComponents,
+      a: ({ href, children }) => {
+        if (!href?.startsWith(CHIP_LINK))
+          return (
+            <ChatLink href={href} taskId={taskId}>
+              {children}
+            </ChatLink>
+          )
+        const part = segments[Number(href.slice(CHIP_LINK.length))]
+        if (!part || part.kind === 'text') return null
+        if (part.kind === 'skill') return <SkillReference name={part.target!} />
+        if (part.kind === 'quote') return <SentQuote chip={part} />
+        if (part.kind === 'file')
+          return (
+            <ChatLink href={part.target} taskId={taskId}>
+              {part.label}
+            </ChatLink>
+          )
+        return <ReferenceChipView chip={draftChip(part)} />
+      },
+    }
+    const source = segments
+      .map((part, index) => (part.kind === 'text' ? part.source : `[chip](${CHIP_LINK}${index})`))
+      .join('')
+      .slice(0, -1)
+    return { source, components }
+  }, [text, mentions, taskId])
   return (
     <MarkdownText
       className={className}
