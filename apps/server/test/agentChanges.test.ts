@@ -34,8 +34,8 @@ const until = async (cond: () => boolean, ms = 5000) => {
 }
 
 describe('agent.changes', () => {
-  const start = async () => {
-    const svc = new AgentService(db, () => {}, fakeQuery)
+  const start = async (emit: ConstructorParameters<typeof AgentService>[1] = () => {}) => {
+    const svc = new AgentService(db, emit, fakeQuery)
     const session = svc.start('t', { cwd, additionalDirs: [], covers: [cwd] }, 'hello', DEFAULT_AGENT_SETTINGS)
     await until(() => svc.get(session.id).state === 'idle')
     const record = (event: AgentEvent) =>
@@ -203,6 +203,49 @@ describe('agent.changes', () => {
     expect(reply()).toMatchObject({ text: 'Thinking out lou' })
     record({ kind: 'text', text: 'Thinking out loud.\n\nMore', messageId: 'r2' } as AgentEvent)
     await until(() => (reply() as { text: string }).text === 'Thinking out loud.\n\nMore')
+  })
+
+  it('keeps a reply that comes whole right after another one', async () => {
+    const { svc, id, record } = await start()
+    const replies = () =>
+      svc
+        .events(id)
+        .flatMap((event) => (event.kind === 'text' && /^[ab]$/.test(event.messageId ?? '') ? event.text : []))
+    record({ kind: 'text', text: 'First reply', messageId: 'a' } as AgentEvent)
+    record({ kind: 'text', text: 'Second reply', messageId: 'b' } as AgentEvent)
+    expect(replies()).toEqual(['First reply'])
+    record({ kind: 'tool-use', toolUseId: 'u0', name: 'Read', input: {} } as AgentEvent)
+    expect(replies()).toEqual(['First reply', 'Second reply'])
+  })
+
+  it('sends a thought a whole block at a time too, and all of it before the reply or tool that follows', async () => {
+    const sent: string[] = []
+    const { svc, id, record } = await start((_session, event) => {
+      if (event.kind === 'thinking' && event.messageId === 't1') sent.push(event.text)
+    })
+    const before = svc.events(id).length
+    const rows = () => svc.events(id).slice(before)
+    const thought = 'First idea.\n\nSecond idea, still go'
+    for (let length = 1; length <= thought.length; length++)
+      record({ kind: 'thinking', text: thought.slice(0, length), messageId: 't1' } as AgentEvent)
+    expect(rows()).toMatchObject([{ kind: 'thinking', text: 'First idea.\n\n' }])
+    expect(sent).toEqual(['First idea.\n\n'])
+    record({ kind: 'text', text: 'The answer.\n\nMo', messageId: 'r3' } as AgentEvent)
+    expect(rows()).toMatchObject([
+      { kind: 'thinking', text: thought },
+      { kind: 'text', text: 'The answer.\n\n' },
+    ])
+    // A last update after it went out whole never takes back what showed.
+    record({ kind: 'thinking', text: `${thought}ing`, messageId: 't1' } as AgentEvent)
+    expect(rows()[0]).toMatchObject({ text: thought })
+    record({ kind: 'thinking', text: 'Another thought', messageId: 't2' } as AgentEvent)
+    record({ kind: 'tool-use', toolUseId: 'u2', name: 'Read', input: {} } as AgentEvent)
+    expect(rows().map((event) => ('text' in event ? event.text : event.kind))).toEqual([
+      `${thought}ing`,
+      'The answer.\n\nMo',
+      'Another thought',
+      'tool-use',
+    ])
   })
 
   it('resets for a cursor from the future or a client holding rows that no longer exist', async () => {

@@ -16,14 +16,14 @@ import type { FallbackRouter } from './fallbackRouter'
 import type { AgentService } from '../agent'
 import type { Db } from '../db'
 
-/** A reply's finished blocks go out at most this often. */
+/** A reply's or thought's finished blocks go out at most this often. */
 const REPLY_STEP_MS = 400
-/** A reply quiet this long mid-block is sent whole. */
+/** One quiet this long mid-block is sent whole. */
 const REPLY_IDLE_MS = 800
 
-/** A reply still being written: its whole text so far, what of it went out and when. */
-interface HeldReply {
-  event: Extract<AgentEvent, { kind: 'text' }>
+/** A reply or thought still being written: its whole text so far, what of it went out and when. */
+interface HeldText {
+  event: Extract<AgentEvent, { kind: 'text' | 'thinking' }>
   replaces?: string
   scan: BlockScan
   sent: string
@@ -65,10 +65,11 @@ export class SessionRecorder {
   private readonly autoBackground = new Map<string, Map<string, NodeJS.Timeout>>()
 
   /**
-   * Replies still being written, by session and message. A reply goes out a whole Markdown block at a time, whatever
-   * pieces its provider streams, so every client shows complete paragraphs, list items, tables and code blocks.
+   * Replies and thoughts still being written, by session and message. Each goes out a whole Markdown block at a time,
+   * whatever pieces its provider streams, so every client shows complete paragraphs, list items, tables and code
+   * blocks, and a long thought is not saved and sent whole many times a second.
    */
-  private readonly unsettled = new Map<string, Map<string, HeldReply>>()
+  private readonly unsettled = new Map<string, Map<string, HeldText>>()
 
   /** When the person last asked each session's turn to stop. */
   private readonly stopsRequested = new Map<string, number>()
@@ -99,17 +100,20 @@ export class SessionRecorder {
   record(id: string, recorded: AgentEvent, replacesMessageId?: string): void {
     if (recorded.kind === 'tool-use' || recorded.kind === 'tool-result')
       this.host.reviewHooks()?.observe?.(id, recorded)
-    if (recorded.kind === 'text' && recorded.messageId) {
-      const held = this.unsettled.get(id) ?? new Map<string, HeldReply>()
-      this.unsettled.set(id, held)
-      // Another reply from the same agent has begun, so the earlier one is finished.
+    if ((recorded.kind === 'text' || recorded.kind === 'thinking') && recorded.messageId) {
+      const held = this.unsettled.get(id) ?? new Map<string, HeldText>()
+      // Another reply from the same agent has begun, so what it wrote before is finished. A new thought ends only the
+      // thought before it.
       for (const [messageId, entry] of held)
         if (
           messageId !== recorded.messageId &&
           messageId !== replacesMessageId &&
+          (recorded.kind === 'text' || entry.event.kind === 'thinking') &&
           (entry.event.agentId ?? '') === (recorded.agentId ?? '')
         )
           this.releaseText(id, messageId)
+      // Set after that, which drops the session's map once it holds nothing.
+      this.unsettled.set(id, held)
       const previous = held.get(recorded.messageId) ?? (replacesMessageId ? held.get(replacesMessageId) : undefined)
       clearTimeout(previous?.timer)
       if (replacesMessageId) held.delete(replacesMessageId)
@@ -117,7 +121,8 @@ export class SessionRecorder {
         event: recorded,
         replaces: replacesMessageId ?? previous?.replaces,
         scan: scanBlocks(previous?.scan ?? EMPTY_BLOCK_SCAN, recorded.text),
-        sent: previous?.sent ?? '',
+        // One updated again after it went out whole must not shrink back to its last finished block.
+        sent: previous?.sent ?? this.recordedText(id, recorded.messageId),
         sentAt: previous?.sentAt ?? Number.NEGATIVE_INFINITY,
       })
       this.deliverText(id, recorded.messageId, false)
@@ -143,8 +148,8 @@ export class SessionRecorder {
   }
 
   /**
-   * Sends a held reply's finished blocks, at most every few hundred milliseconds so a fast stream is not written once
-   * per line. The step that comes due runs on a timer rather than waiting for the provider's next piece, and a reply
+   * Sends held text's finished blocks, at most every few hundred milliseconds so a fast stream is not written once
+   * per line. The step that comes due runs on a timer rather than waiting for the provider's next piece, and text
    * that goes quiet mid-block (the agent thinking before a tool) is sent whole, so what it wrote never looks lost.
    */
   private deliverText(id: string, messageId: string, idle: boolean): void {
@@ -173,7 +178,17 @@ export class SessionRecorder {
     entry.timer = timer
   }
 
-  /** Sends the rest of a reply held back for its block to end: one message, or every reply of the session. */
+  /** What a reply or thought already shows. */
+  private recordedText(id: string, messageId: string): string {
+    const row = this.db
+      .prepare(
+        "SELECT json_extract(event, '$.text') AS text FROM agent_events WHERE session_id = ? AND json_extract(event, '$.messageId') = ? LIMIT 1",
+      )
+      .get(id, messageId) as { text: string | null } | undefined
+    return row?.text ?? ''
+  }
+
+  /** Sends the rest of what is held back for its block to end: one message, or everything of the session. */
   private releaseText(id: string, messageId?: string): void {
     const held = this.unsettled.get(id)
     if (!held) return
