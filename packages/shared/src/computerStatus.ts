@@ -35,8 +35,12 @@ export function appControlHelp(status: Status | null): string {
 const TEST_DEVICE = 'test-device:'
 export const isTestDevice = (runtimeId: string) => runtimeId.startsWith(TEST_DEVICE)
 
-/** How a client names a thread's own test device, beside the computer its bare id names. */
+/** How a client names a thread's own test device, and never its computer. */
 export const testDeviceScreen = (threadId: string) => `${TEST_DEVICE}${threadId}`
+const COMPUTER = 'computer:'
+/** How a client names a thread's computer, and never its test device, even once the computer is gone. */
+export const computerScreen = (threadId: string) => `${COMPUTER}${threadId}`
+export const isComputerScreen = (screen: string) => screen.startsWith(COMPUTER)
 /**
  * A thread's screens as its host reports them, the computer first. `first` is what the bare thread id names: its
  * computer, else its device; `device` is the one beside a computer.
@@ -69,8 +73,13 @@ export async function readThreadScreens(
   }
 }
 
-/** The thread either name belongs to. */
-export const threadOfScreen = (screen: string) => (isTestDevice(screen) ? screen.slice(TEST_DEVICE.length) : screen)
+/** The thread any of its screens' names belongs to. */
+export const threadOfScreen = (screen: string) =>
+  isTestDevice(screen)
+    ? screen.slice(TEST_DEVICE.length)
+    : isComputerScreen(screen)
+      ? screen.slice(COMPUTER.length)
+      : screen
 
 /**
  * What a thread's screen and its controls are called, so a simulated phone is never called a computer. Copy keys are

@@ -4,7 +4,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import type { ComputerBackend } from '@ramu/shared/computerBridge'
 import type { AgentSessionInfo } from '@ramu/shared/types'
-import { testDeviceScreen } from '@ramu/shared/computerStatus'
+import { computerScreen, testDeviceScreen } from '@ramu/shared/computerStatus'
 import { ThreadScreens } from '../src/computer/screens'
 import { ComputerService, TEST_DEVICE_GENERATIONS } from '../src/computer/service'
 import { registerComputerTools } from '../src/computer/tools'
@@ -158,6 +158,27 @@ it('controls each screen on its own, and the person in control of one does not s
   const id = await s.observe('computer_observe')
   expect((await s.call('computer_click', { observationId: id, x: 1, y: 1 })).isError).not.toBe(true)
   expect(s.rpc('computer.giveToAgent', DEVICE)).toMatchObject({ controller: { kind: 'agent', runId: 'run' } })
+})
+
+it('never lets a call about a computer that has ended reach the test device', async () => {
+  const s = await setup()
+  s.openDevice()
+  s.grantComputer()
+  const { screen } = s.rpc('computer.session', 'thread') as { screen: string }
+  expect(screen).toBe(computerScreen('thread'))
+  expect(s.rpc('computer.session', screen)).toMatchObject({ runtime: { id: 'local' } })
+  s.rpc('computer.takeControl', DEVICE)
+  s.computer.revoke('thread')
+
+  // A viewer still open on the computer reads it, closes and is stopped before its next poll.
+  expect(s.rpc('computer.session', screen)).toBeNull()
+  await expect(s.rpc('computer.frame', screen) as Promise<unknown>).rejects.toThrow(/No computer is granted/)
+  for (const action of ['computer.giveToAgent', 'computer.disconnect', 'computer.stop', 'computer.takeControl'])
+    expect(() => s.rpc(action, screen)).toThrow(/No computer is granted/)
+  s.rpc('computer.revoke', screen)
+  expect(s.released).not.toHaveBeenCalled()
+  expect(s.devices.session('thread')!.state.controller.kind).toBe('human')
+  expect(() => s.rpc('computer.session', computerScreen('elsewhere'))).toThrow(/No such thread/)
 })
 
 it('answers released clients with the computer, or the device without one, and refuses a thread that is not there', async () => {

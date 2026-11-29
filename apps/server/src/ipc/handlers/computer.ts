@@ -91,7 +91,7 @@ export const registerComputerHandlers: RegisterHandlers = ({
     return ready()
   }
   const device = () => host.browserDevice?.() ?? 'local'
-  /** Either name of a thread's screen, once its thread exists. */
+  /** Any name of a thread's screen, once its thread exists. */
   const thread = (screen: string) => {
     workspace.getTask(threadOfScreen(screen))
     return screen
