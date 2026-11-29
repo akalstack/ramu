@@ -1815,6 +1815,14 @@ html[data-workspace-hidden] * {
   animation-play-state: paused !important;
 }
 
+/* A full-screen card inside the transcript covers the window only while what holds it lets go (escapeContainers). */
+[data-holds-expanded] {
+  contain: none !important;
+  mask-image: none !important;
+  -webkit-mask-image: none !important;
+  animation: none !important;
+}
+
 /* A virtualized list paints each row inside its own box (LegendList sets contain: paint for speed), which cut a card's
    focus ring, shadow or highlight off at the row's edges. The margin lets them show while keeping the containment. */
 .legend-list-content-container > div > div {

@@ -1,13 +1,14 @@
 import { useOptionalWorkspace } from '../workspace/workspace'
 import { isWorkspaceCtx } from '../workspace/workspaceModel'
 import { ContentFrame } from './ContentFrame'
+import { escapeContainers } from './escapeContainers'
 import { observeContentVisibility } from './contentVisibility'
 import { useContentDocument } from './useContentDocument'
 import { interactiveExport } from '@ramu/shared/interactiveExport'
 import { interactiveVersions, canCopyInteractiveState } from '@ramu/shared/interactiveVersions'
 import { t, useLanguage } from '../i18n'
 import { claimInteractive } from '@ramu/shared/interactiveLease'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { InteractiveDocument, InteractiveReference, InteractiveState } from '@ramu/shared/interactive'
 import { interactiveFollowup, readInteractiveState } from '@ramu/shared/interactive'
 import { interactiveStorage } from '@ramu/shared/interactiveStorage'
@@ -220,6 +221,7 @@ function InteractiveDocumentCard({
     })
   }, [instance])
   useEffect(() => (live ? claimInteractive(() => setEvicted(true), LIVE_LIMIT) : undefined), [live])
+  useLayoutEffect(() => (expanded && root.current ? escapeContainers(root.current) : undefined), [expanded])
   useEffect(() => {
     if (!expanded) return
     const close = (event: KeyboardEvent) => {
