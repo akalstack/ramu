@@ -1,9 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react'
 import { Ellipsis, ExternalLink, Globe, Monitor, PictureInPicture2, Smartphone, X } from 'lucide-react'
-import { isTestDevice, screenWords } from '@ramu/shared/computerStatus'
+import { readThreadScreens, screenWords } from '@ramu/shared/computerStatus'
 import { livePlacement, livePosition, liveState, liveSurface, type LiveSurface } from '@ramu/shared/liveView'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'
-import type { ComputerSessionSummary } from '@ramu/shared/api'
 import { Button } from '@/components/desktop-button'
 import { Checkbox } from '@/components/desktop-checkbox'
 import { Menu, type MenuEntry } from '../Menu'
@@ -27,18 +26,21 @@ const MARGIN = 16,
   NUDGE = 24
 const boundsOf = () => ({ width: window.innerWidth, height: window.innerHeight, margin: MARGIN, top: TITLE_BAR })
 
-/** What the thread has to show: computer use while granted, and its browser tabs. Read only while the view is open. */
+/** What the thread has to show: its computer while granted, its test device, and its browser tabs. Read only while the view is open. */
 function useSurfaces(taskId: string) {
   const { id: hostId, invoke } = useHost()
-  const [computer, setComputer] = useState<ComputerSessionSummary | null>(null)
+  const [screens, setScreens] = useState<Awaited<ReturnType<typeof readThreadScreens>>>({
+    computer: null,
+    device: null,
+  })
   const [tabs, setTabs] = useState<(BrowserTabInfo & { host: boolean })[]>([])
   useEffect(() => {
     let live = true
     const read = async () => {
-      const session = await invoke('computer.session', taskId).catch(() => null)
+      const next = await readThreadScreens(invoke, taskId).catch(() => ({ computer: null, device: null }))
       const browser = await readThreadTabs(invoke, hostId, taskId).catch(() => ({ tabs: [], hostBrowser: false }))
       if (!live) return
-      setComputer(session)
+      setScreens(next)
       setTabs(browser.tabs.map((tab) => ({ ...tab, host: browser.hostBrowser })))
     }
     void read()
@@ -48,11 +50,11 @@ function useSurfaces(taskId: string) {
       clearInterval(timer)
     }
   }, [hostId, invoke, taskId])
-  return { computer, tabs }
+  return { ...screens, tabs }
 }
 
 /** The newest picture of the surface, sized for the view; nothing is read while the window is hidden. */
-function useFrame(taskId: string, surface: LiveSurface | null) {
+function useFrame(taskId: string, surface: LiveSurface | null, screen: string) {
   const { id: hostId, invoke } = useHost()
   const [image, setImage] = useState<string | null>(null)
   const key = surface ? JSON.stringify(surface) : ''
@@ -65,8 +67,8 @@ function useFrame(taskId: string, surface: LiveSurface | null) {
     const read = async () => {
       try {
         if (document.visibilityState === 'visible') {
-          if (surface.kind === 'computer') {
-            const frame = await invoke('computer.frame', taskId, ...(hash ? [hash] : []))
+          if (surface.kind !== 'browser') {
+            const frame = await invoke('computer.frame', screen, ...(hash ? [hash] : []))
             hash = frame.hash
             if (live && !frame.unchanged) setImage(`data:${frame.mimeType};base64,${frame.data}`)
           } else {
@@ -88,7 +90,7 @@ function useFrame(taskId: string, surface: LiveSurface | null) {
       clearTimeout(timer)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the surface it shows
-  }, [hostId, invoke, taskId, key])
+  }, [hostId, invoke, taskId, screen, key])
   return image
 }
 
@@ -113,9 +115,11 @@ function Body({
   const computers = useComputers()
   const overview = useHostOverviews([host.id])[0]?.data
   const task = overview?.tasks.find((entry) => entry.id === taskId)
-  const { computer, tabs } = useSurfaces(taskId)
-  const surface = liveSurface(pin ?? {}, { computer: !!computer, tabs })
-  const image = useFrame(taskId, surface)
+  const { computer, device, tabs } = useSurfaces(taskId)
+  const surface = liveSurface(pin ?? {}, { computer: !!computer, device: !!device, tabs })
+  // The screen on show, named exactly, so its picture is never the thread's other one.
+  const session = surface?.kind === 'computer' ? computer : surface?.kind === 'device' ? device : null
+  const image = useFrame(taskId, surface, session?.screen ?? taskId)
   const online = host.status === 'connected'
   const state = liveState(task?.status)
   const hostName = computers?.computers.find((entry) => entry.id === host.id)?.name ?? ''
@@ -139,17 +143,24 @@ function Body({
             ? t('Finished')
             : t('Idle')
   const surfaces: { key: string; label: string; icon: ReactNode; surface: LiveSurface; selected: boolean }[] = [
-    ...(computer
-      ? [
-          {
-            key: 'computer',
-            label: computer.target.name || t(screenWords(computer.runtime.id).name),
-            icon: isTestDevice(computer.runtime.id) ? <Smartphone size={12} /> : <Monitor size={12} />,
-            surface: { kind: 'computer' } as const,
-            selected: surface?.kind === 'computer',
-          },
-        ]
-      : []),
+    ...(
+      [
+        ['computer', computer],
+        ['device', device],
+      ] as const
+    ).flatMap(([kind, entry]) =>
+      entry
+        ? [
+            {
+              key: kind,
+              label: entry.target.name || t(screenWords(entry.runtime.id).name),
+              icon: kind === 'device' ? <Smartphone size={12} /> : <Monitor size={12} />,
+              surface: { kind },
+              selected: surface?.kind === kind,
+            },
+          ]
+        : [],
+    ),
     ...tabs.map((tab) => ({
       key: tab.id,
       label: tab.title || hostOf(tab.url) || t('Browser'),
@@ -171,17 +182,23 @@ function Body({
           },
         ]
       : []),
-    ...(!viewOnly && computer
-      ? [
-          {
-            key: 'stop-computer',
-            label: t(screenWords(computer.runtime.id).stop),
-            title: t(screenWords(computer.runtime.id).stopHelp),
-            danger: true,
-            onSelect: () => void host.invoke('computer.stop', taskId).catch(() => {}),
-          },
-        ]
-      : []),
+    // Each screen in use keeps its own Stop, whichever one the view shows.
+    ...(viewOnly ? [] : [computer, device]).flatMap((entry) =>
+      entry
+        ? [
+            {
+              key: `stop:${entry.runtime.id}`,
+              label: t(screenWords(entry.runtime.id).stop),
+              title: t(screenWords(entry.runtime.id).stopHelp),
+              danger: true,
+              onSelect: () =>
+                void host
+                  .invoke('computer.revoke', entry.screen ?? taskId)
+                  .catch((error) => notifyError(errorText(error))),
+            },
+          ]
+        : [],
+    ),
   ]
   const tone =
     state === 'needs-you'

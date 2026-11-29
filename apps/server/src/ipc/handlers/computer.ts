@@ -1,9 +1,10 @@
 import { z } from 'zod'
 import type { AppPreferences } from '@ramu/shared/types'
 import { MAX_COMPUTER_TEXT, type ComputerAction } from '@ramu/shared/computerBridge'
-import { isTestDevice } from '@ramu/shared/computerStatus'
+import { testDeviceScreen, threadOfScreen } from '@ramu/shared/computerStatus'
 import { MAIN_DISPLAY } from '../../computer/macos'
 import { ComputerRouter } from '../../computer/router'
+import { ThreadScreens } from '../../computer/screens'
 import { installOcu, ocuUpdateStatus, ocuPermissions, setupOcu } from '../../computer/ocu'
 import { LockedUse } from '../../computer/lockedUse'
 import { id } from '../schemas'
@@ -48,6 +49,7 @@ const lockedUse = new LockedUse()
 export const registerComputerHandlers: RegisterHandlers = ({
   testDevices,
   computer,
+  testDeviceScreens,
   computerVideo: video,
   awake,
   host,
@@ -89,27 +91,29 @@ export const registerComputerHandlers: RegisterHandlers = ({
     return ready()
   }
   const device = () => host.browserDevice?.() ?? 'local'
-  const thread = (threadId: string) => {
-    workspace.getTask(threadId)
-    return threadId
+  /** Either name of a thread's screen, once its thread exists. */
+  const thread = (screen: string) => {
+    workspace.getTask(threadOfScreen(screen))
+    return screen
   }
+  const screens = () => new ThreadScreens(ready(), testDeviceScreens ?? ready())
   const enabled = () => workspace.getAppState<boolean>('computer:enabled', false) === true
-  const viewer = (threadId: string) => {
-    const service = ready()
+  const viewer = (screen: string) => {
+    ready()
     const who = device()
     // The host itself, or a paired owner device: the call already passed this device's Computer use permission.
     if (who !== 'local' && !host.browserGrantEligible?.(who))
       throw new Error('This device was not granted access to this computer.')
-    thread(threadId)
-    const session = service.session(threadId)
+    const session = screens().session(thread(screen))
     if (!session) throw new Error('No computer is granted to this thread.')
     return session
   }
-  const summary = (threadId: string) => {
-    const session = ready().session(threadId)
+  const summary = (name: string) => {
+    const session = screens().session(name)
     if (!session) return null
     const { controller, generation, paused } = session.state
     return {
+      screen: screens().find(name).screen,
       target: session.target,
       controller,
       generation,
@@ -137,10 +141,13 @@ export const registerComputerHandlers: RegisterHandlers = ({
         if (!enabled) await testDevices?.stopAll()
       },
     },
-    /** Gives a thread's device back; its agent is told on its next call that the device is gone. */
+    /** Gives a thread's device back, or ends its wait for one; its agent may not open another in this run. */
     'testDevices.stop': {
       args: z.tuple([z.string().min(1).max(200)]),
-      run: (taskId: string) => testDevices?.releaseThread(taskId),
+      run: (taskId: string) => {
+        testDeviceScreens?.revoke(taskId)
+        return testDevices?.releaseThread(taskId)
+      },
     },
     'testDevices.place': {
       args: z.tuple([z.string().min(1).max(200)]),
@@ -292,27 +299,29 @@ export const registerComputerHandlers: RegisterHandlers = ({
     },
     'computer.revoke': {
       args: z.tuple([id]),
-      run: (threadId: string) => {
-        const service = owner()
-        const held = service.session(thread(threadId))?.runtime.id
+      run: (screen: string) => {
+        owner()
+        const { service, threadId } = screens().find(thread(screen))
         service.revoke(threadId)
         // Stop on a test device gives it back; otherwise it would stay booted with nothing left to show it.
-        if (held && isTestDevice(held)) void testDevices?.releaseThread(threadId)
+        if (service === testDeviceScreens) void testDevices?.releaseThread(threadId)
       },
     },
     'computer.sessions': {
       args: z.tuple([]),
       run: () =>
-        owner()
-          .sessionThreads()
-          .flatMap((threadId) => {
+        [...new Set([...owner().sessionThreads(), ...(testDeviceScreens?.sessionThreads() ?? [])])].flatMap(
+          (threadId) => {
             try {
               thread(threadId)
-              return [{ threadId, ...summary(threadId)! }]
+              const computerToo = ready().session(threadId)
+              const testDevice = computerToo ? summary(testDeviceScreen(threadId)) : null
+              return [{ threadId, ...summary(threadId)!, ...(testDevice ? { testDevice } : {}) }]
             } catch {
               return []
             }
-          }),
+          },
+        ),
     },
     'computer.session': { args: z.tuple([id]), run: (threadId: string) => summary(thread(threadId)) },
     'computer.takeControl': {
@@ -352,7 +361,7 @@ export const registerComputerHandlers: RegisterHandlers = ({
       args: z.tuple([id]),
       run: (threadId: string) => {
         // The run is the thread's live agent session, never a value the caller supplies.
-        const runs = agents.list(threadId)
+        const runs = agents.list(threadOfScreen(threadId))
         const run = runs.findLast((session) => ['starting', 'running'].includes(session.state)) ?? runs.at(-1)
         if (!run) throw new Error('This thread has no agent to give control to.')
         viewer(threadId).giveToAgent(device(), run.id)
@@ -363,7 +372,7 @@ export const registerComputerHandlers: RegisterHandlers = ({
       args: z.tuple([id]),
       run: (threadId: string) => {
         const session = viewer(threadId)
-        for (const run of agents.list(threadId)) session.stop(run.id)
+        for (const run of agents.list(threadOfScreen(threadId))) session.stop(run.id)
         session.controllerDisconnected(device())
         return summary(threadId)
       },
@@ -386,10 +395,12 @@ export const registerComputerHandlers: RegisterHandlers = ({
       run: async (threadId: string, offer: string) => {
         if (!video) throw new Error('Update this host for video.')
         const session = viewer(threadId)
-        // A test device streams its own screen from Simlock; the thread's device is the one it holds.
-        if (isTestDevice(session.runtime.id) && testDevices) {
-          const answer = await video.answer(threadId, device(), offer, testDevices.video(threadId))
-          testDevices.useVideoScale(threadId, answer.scale)
+        // A test device streams its own screen from Simlock; the thread's device is the one it holds. The stream keeps
+        // the device's own name, so it ends with the device rather than carrying on as the thread's computer.
+        const { service, threadId: taskId, screen } = screens().find(threadId)
+        if (service === testDeviceScreens && testDevices) {
+          const answer = await video.answer(screen, device(), offer, testDevices.video(taskId))
+          testDevices.useVideoScale(taskId, answer.scale)
           return answer
         }
         if (session.runtime.id !== 'local') throw new Error('Video is available for this computer. Use image frames.')

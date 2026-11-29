@@ -227,6 +227,8 @@ export interface MobileLiveActivityRegistration {
 }
 
 export interface ComputerSessionSummary {
+  /** This screen's own name, for every call about it. Absent from older hosts, which know it only by its thread. */
+  screen?: string
   target: import('./computerBridge').ComputerTarget
   controller: import('./control/lease').Controller
   generation: number
@@ -521,7 +523,8 @@ export interface RamuMethods extends ArtifactMethods {
   ): ComputerSessionSummary | null
   'computer.revoke'(threadId: string): void
   /** Current per-thread computer access on this host. Owning and paired owner devices only. */
-  'computer.sessions'(): (ComputerSessionSummary & { threadId: string })[]
+  /** One entry per thread: its computer, else its test device. `testDevice` is its device beside a computer. */
+  'computer.sessions'(): (ComputerSessionSummary & { threadId: string; testDevice?: ComputerSessionSummary })[]
   'computer.session'(threadId: string): ComputerSessionSummary | null
   'computer.takeControl'(threadId: string): ComputerSessionSummary | null
   'computer.requestHandoff'(threadId: string): ComputerSessionSummary | null

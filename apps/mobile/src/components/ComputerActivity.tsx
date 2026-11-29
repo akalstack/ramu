@@ -37,6 +37,8 @@ import {
 import { useComputerVideo, webrtc } from './useComputerVideo'
 import {
   isTestDevice,
+  readThreadScreens,
+  testDeviceScreen,
   LOCAL_INPUT_LIMIT,
   screenWords,
   showsLocalInputLimit,
@@ -75,7 +77,7 @@ function ComputerViewer({
   const io = useRef(store)
   io.current = store
   const viewOnly = store.computers?.find((host) => host.id === chat.computerId)?.access === 'viewer'
-  const target = `${chat.computerId}:${chat.taskId}`
+  const target = `${chat.computerId}:${session.screen ?? chat.taskId}`
   const scope = useRef(target)
   scope.current = target
   const writable = useCallback(
@@ -102,12 +104,28 @@ function ComputerViewer({
   const menu = useViewerMenu()
   const [area, setArea] = useState({ width: 0, height: 0 })
   const [current, setCurrent] = useState(session)
-  const taskId = chat.taskId!
+  // Every call names this very screen, so none can reach the thread's other one.
+  const taskId = session.screen ?? chat.taskId!
   const words = screenWords(session.runtime.id)
   const ScreenIcon = isTestDevice(session.runtime.id) ? Smartphone : MonitorIcon
   // The main display and an app's window both stream from the host; an app falls back to snapshots when it is locked.
   const video = useComputerVideo(chat.computerId, taskId, streamsVideo(session.runtime.id), active)
   const live = video.status === 'live'
+  // Once a computer is let go, the thread's plain id can answer with its test device. Never show or control that here.
+  const ended = useRef(onStopped)
+  ended.current = onStopped
+  const device = isTestDevice(session.runtime.id)
+  const follow = useCallback(
+    (next: ComputerSessionSummary | null) => {
+      if (!next || isTestDevice(next.runtime.id) !== device) {
+        ended.current()
+        return false
+      }
+      setCurrent(next)
+      return true
+    },
+    [device],
+  )
   const human = !viewOnly && current.controller.kind === 'human' && current.controlledHere !== false && !current.paused
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => setActive(state === 'active'))
@@ -142,7 +160,7 @@ function ComputerViewer({
         const next = await io.current.invoke(chat.computerId, 'computer.frame', taskId, ...(hash ? [hash] : []))
         hash = next.hash
         const summary = await io.current.invoke(chat.computerId, 'computer.session', taskId)
-        if (!mounted) return
+        if (!mounted || !follow(summary)) return
         setFrame((previous) =>
           next.unchanged
             ? previous && { ...previous, capturedAt: next.capturedAt, generation: next.generation }
@@ -154,10 +172,12 @@ function ComputerViewer({
                 generation: next.generation,
               },
         )
-        if (summary) setCurrent(summary)
         setScreenError('')
       } catch (reason) {
-        if (mounted) setScreenError(reason instanceof Error ? reason.message : String(reason))
+        // A screen that was let go fails to capture, so ask whether it is gone before calling it an error.
+        const summary = await io.current.invoke(chat.computerId, 'computer.session', taskId).catch(() => undefined)
+        if (mounted && (summary === undefined || follow(summary)))
+          setScreenError(reason instanceof Error ? reason.message : String(reason))
       } finally {
         if (mounted) {
           setNow(Date.now())
@@ -170,14 +190,14 @@ function ComputerViewer({
       mounted = false
       clearTimeout(timer)
     }
-  }, [active, live, chat.computerId, taskId, writable])
+  }, [active, live, chat.computerId, taskId, writable, follow])
   // With video there is no frame to carry the control generation, so read the session once a second.
   useEffect(() => {
     if (!live || !active) return
     let mounted = true
     const read = () =>
       void io.current.invoke(chat.computerId, 'computer.session', taskId).then(
-        (next) => mounted && next && setCurrent(next),
+        (next) => void (mounted && follow(next)),
         () => {},
       )
     read()
@@ -186,7 +206,7 @@ function ComputerViewer({
       mounted = false
       clearInterval(timer)
     }
-  }, [live, active, chat.computerId, taskId])
+  }, [live, active, chat.computerId, taskId, follow])
   const stale = !live && !!frame && now - frame.capturedAt > COMPUTER_FRAME_STALE_MS
   const surface = live && video.streamURL && webrtc() ? video : frame
   const act = async (work: () => Promise<unknown>) => {
@@ -588,8 +608,31 @@ function ComputerViewer({
   )
 }
 
-/** Shows only when the host has computer use on and the owner shared this thread's screen with this device. */
-export function ComputerActivity({ chat, open, onClose }: { chat: Chat; open: boolean; onClose(): void }) {
+/** The screen this surface is for, if the thread has it. */
+async function readScreen(
+  invoke: ReturnType<typeof useStore>['invoke'],
+  chat: Chat,
+  device: boolean,
+): Promise<ComputerSessionSummary | null> {
+  const screens = await readThreadScreens((method, screen) => invoke(chat.computerId, method, screen), chat.taskId!)
+  return device ? screens.device : screens.computer
+}
+
+/**
+ * The thread's computer, or with `device` its own test device; each opens its own screen and never the other's. Only
+ * the computer can be shared from here: an agent opens a test device itself.
+ */
+export function ComputerActivity({
+  chat,
+  open,
+  onClose,
+  device = false,
+}: {
+  chat: Chat
+  open: boolean
+  onClose(): void
+  device?: boolean
+}) {
   const store = useStore()
   const t = (key: string) => translate(store.language, key)
   const [session, setSession] = useState<ComputerSessionSummary | null>(null)
@@ -606,16 +649,20 @@ export function ComputerActivity({ chat, open, onClose }: { chat: Chat; open: bo
   const viewOnly = store.computers.find((computer) => computer.id === chat.computerId)?.access === 'viewer'
   useEffect(() => {
     if (!open || !chat.taskId || !online) return
-    if (viewOnly) {
+    // A view-only device only follows, and the agent opens and closes a test device itself, so both keep reading.
+    if (viewOnly || device) {
       let active = true
       const read = () =>
-        io.current.invoke(chat.computerId, 'computer.session', chat.taskId!).then(
+        readScreen(io.current.invoke, chat, device).then(
           (session) => {
-            if (active) setSession(session)
+            if (!active) return
+            setSession(session)
+            setStatus('')
           },
           (reason) => {
             if (active) {
-              setSession(null)
+              // One failed read must not close the viewer and hand back the person's control.
+              if (viewOnly) setSession(null)
               setStatus(reason instanceof Error ? reason.message : String(reason))
             }
           },
@@ -631,7 +678,7 @@ export function ComputerActivity({ chat, open, onClose }: { chat: Chat; open: bo
     setStatus('')
     void Promise.all([
       io.current.invoke(chat.computerId, 'computer.status'),
-      io.current.invoke(chat.computerId, 'computer.session', chat.taskId),
+      readScreen(io.current.invoke, chat, device),
     ])
       .then(([runtime, session]) => {
         if (!active) return
@@ -644,9 +691,10 @@ export function ComputerActivity({ chat, open, onClose }: { chat: Chat; open: bo
     return () => {
       active = false
     }
-  }, [open, chat.computerId, chat.taskId, online, viewOnly, revision])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `chat` changes with every event; its ids name the screen
+  }, [open, chat.computerId, chat.taskId, device, online, viewOnly, revision])
   useEffect(() => {
-    if (!open || !online || viewOnly) return
+    if (!open || !online || viewOnly || device) return
     let active = true
     setApps([])
     void io.current.invoke(chat.computerId, 'computer.apps').then(
@@ -658,8 +706,9 @@ export function ComputerActivity({ chat, open, onClose }: { chat: Chat; open: bo
     return () => {
       active = false
     }
-  }, [open, chat.computerId, online, viewOnly, revision])
+  }, [open, chat.computerId, online, viewOnly, device, revision])
   if (!chat.taskId) return null
+  const words = screenWords(device ? testDeviceScreen(chat.taskId) : 'local')
   const host = store.computers.find((computer) => computer.id === chat.computerId)?.name ?? chat.computerId
   const grant = async (app?: string) => {
     if (busy || io.current.computers.find((host) => host.id === chat.computerId)?.access === 'viewer') return
@@ -696,9 +745,9 @@ export function ComputerActivity({ chat, open, onClose }: { chat: Chat; open: bo
         />
       ) : (
         <View style={{ flex: 1 }}>
-          <ViewerHeader title={t('Computer')} subtitle={host} closeLabel={t('Close computer')} onClose={onClose} />
+          <ViewerHeader title={t(words.name)} subtitle={host} closeLabel={t(words.close)} onClose={onClose} />
           <ScrollView contentContainerStyle={{ padding: space.l, gap: space.m }}>
-            {!viewOnly && (
+            {!viewOnly && !device && (
               <T>
                 {t(
                   'Choose what this thread can view and control. You can take control or stop computer use at any time.',
@@ -708,7 +757,11 @@ export function ComputerActivity({ chat, open, onClose }: { chat: Chat; open: bo
             {viewOnly ? (
               <T tone="muted">{VIEW_ONLY_COMPUTER_NOTICE[store.language]}</T>
             ) : !online ? (
-              <T tone="muted">{t('Reconnect to use this computer.')}</T>
+              <T tone="muted">
+                {device ? t('Reconnect to see this test device.') : t('Reconnect to use this computer.')}
+              </T>
+            ) : device ? (
+              <T tone="muted">{t('This thread has no test device now. Its agent opens one when it needs it.')}</T>
             ) : (
               <>
                 <Button

@@ -37,8 +37,11 @@ const SELF_GATED = new Set([
   // Reaches nothing but Shared MCP calls, each through the gateway, which asks when the tool needs it.
   'run_script',
 ])
-/** Browser and computer handlers enforce their own run-scoped approval; enabling computer use is the grant. */
-const OWN_APPROVAL = /^(browser|computer)_/
+/**
+ * Browser and computer handlers enforce their own run-scoped approval; enabling computer use is the grant. Using a test
+ * device is the same: it needs the device its own opening approved. Opening one, installing and the rest still ask.
+ */
+const OWN_APPROVAL = /^((browser|computer)_|test_device_(observe|tap|type|key|scroll|drag)$)/
 const gated = (name: string) => SELF_GATED.has(name) || OWN_APPROVAL.test(name)
 
 /** A Ramu tool by its bare name; a deferred call through tool_invoke is judged by the tool it invokes. */

@@ -1,13 +1,14 @@
 import { createContext, useContext, useEffect, useRef, useState, useCallback, useMemo, type ReactNode } from 'react'
 import { AppState } from 'react-native'
 import type { ComputerSessionSummary } from '@ramu/shared/api'
+import { threadScreens } from '@ramu/shared/computerStatus'
 import { useStore } from './store'
 
 /** How often hosts are asked for computer sessions while one is on, and while none is. */
 const COMPUTER_SESSION_POLL_MS = 2000
 const COMPUTER_IDLE_POLL_MS = 15_000
 
-type Sessions = Record<string, (ComputerSessionSummary & { threadId: string })[]>
+type Sessions = Record<string, (ComputerSessionSummary & { threadId: string; testDevice?: ComputerSessionSummary })[]>
 const Context = createContext<{ sessions: Sessions; refresh(host: string): Promise<void> } | null>(null)
 
 /** One metadata poll per connected owner host, shared by every visible thread row. Never captures a screen. */
@@ -78,10 +79,12 @@ export function ComputerUseProvider({ children }: { children: ReactNode }) {
   return <Context.Provider value={value}>{children}</Context.Provider>
 }
 
+/** The thread's screens in use: its computer, its own test device, or both. */
 export function useComputerUse(host: string, thread: string) {
   const context = useContext(Context)
+  const session = context?.sessions[host]?.find((entry) => entry.threadId === thread)
   return {
-    session: context?.sessions[host]?.find((session) => session.threadId === thread),
+    screens: threadScreens(session, session?.testDevice),
     refresh: () => context?.refresh(host),
   }
 }

@@ -1271,6 +1271,7 @@ export const AgentView = memo(function AgentView({
                 threadServers.servers.length > 0 ||
                 browserActivity.tabs.length > 0 ||
                 !!computerActivity.session ||
+                !!computerActivity.device ||
                 providerWait ||
                 liveGoal ||
                 trayQueued.length > 0 ||
@@ -1320,9 +1321,7 @@ export const AgentView = memo(function AgentView({
                         />
                       )}
                       {browserActivity.tabs.length > 0 && <BrowserActivity state={browserActivity} />}
-                      {computerActivity.taskId && computerActivity.session && (
-                        <ComputerActivity state={computerActivity} />
-                      )}
+                      <ComputerActivity state={computerActivity} />
                       {threadServers.servers.length > 0 && <ThreadServersSection state={threadServers} />}
                       {(backgroundTerminals.terminals.length > 0 || commands.length > 0) && (
                         <BackgroundTerminalsSection

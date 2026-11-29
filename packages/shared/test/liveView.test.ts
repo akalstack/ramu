@@ -36,3 +36,13 @@ it('keeps a dragged view where it was dropped, inside the window, as the window 
   // A wider window keeps it at the same share of the free space.
   expect(livePlacement(dropped, { ...bounds, width: 1648 }, size).left).toBe(664)
 })
+
+it('shows the test device beside the computer, by itself only when there is no computer', () => {
+  const none = { tabs: [] }
+  expect(liveSurface({}, { computer: true, device: true, ...none })).toEqual({ kind: 'computer' })
+  expect(liveSurface({}, { computer: false, device: true, ...none })).toEqual({ kind: 'device' })
+  const pinned = { kind: 'device' as const }
+  expect(liveSurface({ pinned }, { computer: true, device: true, ...none })).toEqual(pinned)
+  // A device that went away gives its place to what is still there.
+  expect(liveSurface({ pinned }, { computer: true, device: false, ...none })).toEqual({ kind: 'computer' })
+})

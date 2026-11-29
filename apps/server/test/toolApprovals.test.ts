@@ -16,11 +16,21 @@ describe('mcpCallSkipsCard', () => {
       'settings_change',
       'browser_click',
       'computer_observe',
+      'test_device_observe',
+      'test_device_tap',
       'ask_parent',
       'background_wait',
     ])
       expect(mcpCallSkipsCard('edits', 'ramu', tool), tool).toBe(true)
-    for (const tool of ['schedule_create', 'memory_save', 'generate_image'])
+    for (const tool of [
+      'schedule_create',
+      'memory_save',
+      'generate_image',
+      'test_device_open',
+      'test_device_install',
+      'test_device_launch',
+      'test_device_open_link',
+    ])
       expect(mcpCallSkipsCard('edits', 'ramu', tool), tool).toBe(false)
   })
 

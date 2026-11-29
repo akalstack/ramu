@@ -172,7 +172,7 @@ function load(file, os, overrides = {}, globals = {}) {
       BUSY_MODE_DEVICE_KEY: 'pref-device:queueWhileBusy',
       resolveBusyMode: () => ({ mode: 'steer', source: 'default' }),
     },
-    '../runtime/computerUse': { useComputerUse: () => ({ session: undefined, refresh() {} }) },
+    '../runtime/computerUse': { useComputerUse: () => ({ screens: [], refresh() {} }) },
     './AttachmentTextSheet': { AttachmentTextSheet: 'AttachmentTextSheet' },
     // The system paste needs the native module; the composer's other behaviour does not.
     '../runtime/paste': { usePastedFiles() {} },
@@ -5912,27 +5912,26 @@ test('computer-use stop revokes only the displayed thread and refreshes the shar
     },
     '../runtime/computerUse': {
       useComputerUse: () => ({
-        session: { target: { name: 'Chrome' }, runtime: { id: 'local' }, controller: { kind: 'agent' }, paused: false },
+        screens: [
+          { target: { name: 'Chrome' }, runtime: { id: 'local' }, controller: { kind: 'agent' }, paused: false },
+        ],
         refresh: async () => {
           refreshed++
         },
       }),
     },
   })
-  let opened = 0
-  const tree = hooks.render(() =>
-    ComputerUseNotice({
-      chat: { computerId: 'a', taskId: 'one' },
-      onOpen: () => {
-        opened++
-      },
-    }),
-  )
+  const opened = []
+  const [notice] = ComputerUseNotice({
+    chat: { computerId: 'a', taskId: 'one' },
+    onOpen: (screen) => opened.push(screen),
+  })
+  const tree = hooks.render(() => notice.type(notice.props))
   // The pill shows the target and opens the computer; its Stop control sits inside it.
   const pill = nodes(tree).find((node) => node.props?.accessibilityLabel?.startsWith('Open computer'))
   assert.match(pill.props.label, /Chrome/)
   pill.props.onPress()
-  assert.equal(opened, 1)
+  assert.deepEqual(opened, ['computer'])
   nodes(pill.props.trailing)
     .find((node) => node.type === 'Pressable' && node.props.accessibilityLabel === 'Stop computer use')
     .props.onPress({
@@ -5947,6 +5946,53 @@ test('computer-use stop revokes only the displayed thread and refreshes the shar
   hooks.dispose()
 })
 
+test('a thread with a computer and a test device shows one pill each, and each opens and stops its own', async () => {
+  const hooks = hookHarness()
+  const calls = []
+  const opened = []
+  const screen = (id, name, key) => ({
+    target: { name },
+    runtime: { id },
+    controller: { kind: 'agent' },
+    paused: false,
+    screen: key,
+  })
+  const { ComputerUseNotice } = load('components/ComputerUseNotice.tsx', 'ios', {
+    react: hooks.react,
+    '@ramu/shared/computerStatus': await import('../../../packages/shared/src/computerStatus.ts'),
+    '../runtime/store': {
+      useStore: () => ({ language: 'en', isOnline: () => true, invoke: async (...args) => calls.push(args) }),
+    },
+    '../runtime/computerUse': {
+      useComputerUse: () => ({
+        screens: [screen('local', 'Chrome', 'one'), screen('test-device:one', 'iPhone 17', 'test-device:one')],
+        refresh: async () => {},
+      }),
+    },
+  })
+  const notices = ComputerUseNotice({
+    chat: { computerId: 'a', taskId: 'one' },
+    onOpen: (kind) => opened.push(kind),
+  })
+  assert.equal(notices.length, 2)
+  for (const notice of notices) {
+    const each = hookHarness()
+    Object.assign(hooks.react, each.react)
+    const pill = nodes(each.render(() => notice.type(notice.props))).find((node) => node.props?.trailing)
+    pill.props.onPress()
+    nodes(pill.props.trailing)
+      .find((node) => node.props?.accessibilityLabel?.startsWith('Stop'))
+      .props.onPress({ stopPropagation() {} })
+    await settle()
+    each.dispose()
+  }
+  assert.deepEqual(opened, ['computer', 'device'])
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
+    ['a', 'computer.revoke', 'one'],
+    ['a', 'computer.revoke', 'test-device:one'],
+  ])
+})
+
 test('a test device’s pill names it by its model, never as a computer, and stops it', async () => {
   const hooks = hookHarness()
   const calls = []
@@ -5958,17 +6004,20 @@ test('a test device’s pill names it by its model, never as a computer, and sto
     },
     '../runtime/computerUse': {
       useComputerUse: () => ({
-        session: {
-          target: { name: 'iPhone 17 · iOS 27.0' },
-          runtime: { id: 'test-device:one' },
-          controller: { kind: 'agent' },
-          paused: false,
-        },
+        screens: [
+          {
+            target: { name: 'iPhone 17 · iOS 27.0' },
+            runtime: { id: 'test-device:one' },
+            controller: { kind: 'agent' },
+            paused: false,
+          },
+        ],
         refresh: async () => {},
       }),
     },
   })
-  const tree = hooks.render(() => ComputerUseNotice({ chat: { computerId: 'a', taskId: 'one' }, onOpen() {} }))
+  const [notice] = ComputerUseNotice({ chat: { computerId: 'a', taskId: 'one' }, onOpen() {} })
+  const tree = hooks.render(() => notice.type(notice.props))
   const pill = nodes(tree).find((node) => node.props?.trailing)
   assert.equal(pill.props.label, 'Using iPhone 17 · iOS 27.0')
   assert.match(pill.props.accessibilityLabel, /^Open test device/)
@@ -7041,6 +7090,7 @@ for (const os of ['ios', 'android']) {
       {
         react: hooks.react,
         '../runtime/store': { useStore: () => store },
+        '@ramu/shared/computerStatus': await import('../../../packages/shared/src/computerStatus.ts'),
       },
       { setInterval: () => 1, clearInterval() {} },
     )
@@ -7135,6 +7185,133 @@ for (const os of ['ios', 'android']) {
     render()
     child.dispose()
     assert.deepEqual(calls, [])
+  })
+
+  test(`${os} Computer and Test device each open their own screen, on hosts that name them and older ones`, async () => {
+    const screen = (id, key) => ({
+      generation: 1,
+      target: { kind: 'display', id, name: id },
+      runtime: { id },
+      controller: { kind: 'agent' },
+      paused: false,
+      ...(key ? { screen: key } : {}),
+    })
+    const phone = 'test-device:task'
+    for (const [answers, device, expected] of [
+      [{ task: screen('local', 'task'), [phone]: screen(phone, phone) }, false, 'local'],
+      [{ task: screen('local', 'task'), [phone]: screen(phone, phone) }, true, phone],
+      // With no computer the thread's own id answers with its device.
+      [{ task: screen(phone, phone) }, false, undefined],
+      [{ task: screen(phone, phone) }, true, phone],
+      [{ task: screen(phone) }, false, undefined],
+      [{ task: screen(phone) }, true, phone],
+      [{ task: screen('local') }, true, undefined],
+    ]) {
+      const hooks = hookHarness()
+      const store = {
+        language: 'en',
+        computers: [{ id: 'a', name: 'Host', access: 'owner' }],
+        isOnline: () => true,
+        mayUse: () => true,
+        invoke: async (_host, method, key) =>
+          method === 'computer.session'
+            ? (answers[key] ?? null)
+            : method === 'computer.apps'
+              ? []
+              : { enabled: true, runtime: { available: true } },
+      }
+      const { ComputerActivity } = load(
+        'components/ComputerActivity.tsx',
+        os,
+        {
+          react: hooks.react,
+          '../runtime/store': { useStore: () => store },
+          '@ramu/shared/computerStatus': await import('../../../packages/shared/src/computerStatus.ts'),
+        },
+        { setInterval: () => 1, clearInterval() {} },
+      )
+      const render = () =>
+        hooks.render(() =>
+          ComputerActivity({ chat: { computerId: 'a', taskId: 'task' }, open: true, onClose() {}, device }),
+        )
+      render()
+      await settle()
+      const tree = render()
+      const viewer = nodes(tree).find((node) => node.type?.name === 'ComputerViewer')
+      assert.equal(viewer?.props.session.runtime.id, expected)
+      // Only the computer is shared from here; a missing test device never offers the computer instead.
+      if (!viewer)
+        assert.equal(
+          nodes(tree).some((node) => node.props?.title === 'Use main display'),
+          !device,
+        )
+      hooks.dispose()
+    }
+  })
+
+  test(`${os} an open computer viewer closes instead of showing the test device its thread still has`, async () => {
+    const parent = hookHarness(),
+      timers = [],
+      react = { ...parent.react }
+    const computer = {
+      generation: 1,
+      target: { kind: 'display', id: 'display', name: 'Shared display' },
+      runtime: { id: 'local' },
+      controller: { kind: 'agent' },
+      paused: false,
+      screen: 'task',
+    }
+    let answer = computer,
+      captured = 'COMPUTER'
+    const store = {
+      language: 'en',
+      computers: [{ id: 'a', name: 'Host', access: 'owner' }],
+      isOnline: () => true,
+      mayUse: () => true,
+      invoke: async (_host, method) =>
+        method === 'computer.frame'
+          ? { mimeType: 'image/png', data: captured, width: 10, height: 10, capturedAt: Date.now(), generation: 1 }
+          : answer,
+    }
+    const { ComputerActivity } = load(
+      'components/ComputerActivity.tsx',
+      os,
+      {
+        react,
+        '../runtime/store': { useStore: () => store },
+        '@ramu/shared/computerControl': await import('../../../packages/shared/src/computerControl.ts'),
+        '@ramu/shared/computerBridge': { COMPUTER_FRAME_STALE_MS: 5000 },
+        '@ramu/shared/computerStatus': await import('../../../packages/shared/src/computerStatus.ts'),
+        './useComputerVideo': { useComputerVideo: () => ({ status: 'idle' }), webrtc: () => null },
+        'react-native': {
+          AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) },
+          PanResponder: { create: () => ({ panHandlers: {} }) },
+        },
+      },
+      { setTimeout: (run) => timers.push(run), clearTimeout() {}, setInterval: () => 1, clearInterval() {} },
+    )
+    const renderParent = () =>
+      parent.render(() => ComputerActivity({ chat: { computerId: 'a', taskId: 'task' }, open: true, onClose() {} }))
+    renderParent()
+    await settle()
+    const viewer = nodes(renderParent()).find((node) => node.type?.name === 'ComputerViewer')
+    parent.dispose()
+    const child = hookHarness()
+    Object.assign(react, child.react)
+    let stopped = 0
+    const render = () => child.render(() => viewer.type({ ...viewer.props, onStopped: () => stopped++ }))
+    render()
+    await settle()
+    render()
+    assert.equal(stopped, 0)
+    answer = { ...computer, runtime: { id: 'test-device:task' }, screen: 'test-device:task' }
+    captured = 'DEVICE'
+    for (const run of timers.splice(0)) run()
+    await settle()
+    assert.equal(stopped, 1)
+    const shown = JSON.stringify(nodes(render()).map((node) => node.props?.source?.uri ?? ''))
+    assert.ok(!shown.includes('DEVICE'), 'the other screen is never shown')
+    child.dispose()
   })
 
   test(`${os} a failed Take control stays in the computer viewer until it is closed, however often the screen is read`, async () => {

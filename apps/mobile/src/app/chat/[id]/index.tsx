@@ -343,7 +343,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
   const [refresh, setRefresh] = useState(0)
   const [sheet, setSheet] = useState(false)
   const [usageOpen, setUsageOpen] = useState(false)
-  const [tool, setTool] = useState<'browser' | 'computer' | null>(null)
+  const [tool, setTool] = useState<'browser' | 'computer' | 'device' | null>(null)
   // A server from the Servers sheet, opened as a tab in the thread's browser once the viewer is up.
   const [pageToOpen, setPageToOpen] = useState<string | null>(null)
   const [serversFor, setServersFor] = useState<string | null>(null)
@@ -1797,7 +1797,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
                                   onOpen={() => router.push({ pathname: '/chat/[id]/aside', params: { id: chat.id } })}
                                 />
                                 <BrowserNotice chat={chat} tabs={browserTabs.tabs} onOpen={() => setTool('browser')} />
-                                <ComputerUseNotice chat={chat} onOpen={() => setTool('computer')} />
+                                <ComputerUseNotice chat={chat} onOpen={setTool} />
                               </>
                             }
                             actions={[
@@ -2088,6 +2088,13 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
           chat={chat}
           open={tool === 'computer'}
           onClose={() => setTool(null)}
+        />
+        <ComputerActivity
+          key={`device:${chat.computerId}:${chat.taskId}`}
+          chat={chat}
+          open={tool === 'device'}
+          onClose={() => setTool(null)}
+          device
         />
         <Sheet open={sheet} onClose={() => setSheet(false)} title={branch || tr('Source control')}>
           {(

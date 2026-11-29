@@ -157,7 +157,7 @@ function InUse({
           <Button
             variant="ghost"
             size="xs"
-            onClick={() => leave(() => floatLiveView(hostId, taskId, { kind: 'computer' }))}
+            onClick={() => leave(() => floatLiveView(hostId, taskId, { kind: 'device' }))}
           >
             {t('Watch')}
           </Button>

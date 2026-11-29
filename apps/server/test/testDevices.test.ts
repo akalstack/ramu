@@ -551,3 +551,35 @@ it('makes one new operator token when its own was revoked, and leaves a threadâ€
     expect(calls.filter((call) => call[0] === 'token' && call[1] === 'create')).toHaveLength(1)
   })
 })
+
+it('never lists the elements of a screen that changed before its picture', async () => {
+  const named = (label: string) => [{ ref: 'e1', type: 'Button', label, rect: { x: 0, y: 0, width: 400, height: 800 } }]
+  const look = async (pictures: string[], lists: string[], forViewer = false) => {
+    const bytes = vi.fn(async () => Buffer.from(pictures.length > 1 ? pictures.shift()! : pictures[0]!))
+    const read = vi.fn(async () => named(lists.length > 1 ? lists.shift()! : lists[0]!))
+    vi.mocked(session.open).mockResolvedValueOnce({ serial: 'emulator-5554' } as never)
+    vi.mocked(session.snapshot).mockImplementation(read as never)
+    const testDevices = devices({ bytes })
+    await testDevices.open('thread-a', { platform: 'android' })
+    await vi.waitFor(() => expect(read).toHaveBeenCalled())
+    read.mockClear()
+    const backend = testDevices.backend('thread-a')
+    const seen = await backend.capture(testDevices.target('thread-a'), forViewer ? { forViewer: true } : undefined)
+    await testDevices.releaseThread('thread-a')
+    return {
+      picture: Buffer.from(seen.data, 'base64').toString(),
+      text: seen.text ?? '',
+      reads: read.mock.calls.length,
+    }
+  }
+  // At rest, one look is enough. (The first list is the one read while the device opens.)
+  expect(await look(['home'], ['opening', 'Home'])).toMatchObject({ picture: 'home', reads: 1 })
+  // A sheet opened while the elements were read: they are read again, for the picture that came after.
+  const changed = await look(['home', 'sheet', 'sheet'], ['opening', 'Home', 'Pair a host'])
+  expect(changed).toMatchObject({ picture: 'sheet', reads: 2 })
+  expect(changed.text).toContain('Pair a host')
+  expect(changed.text).not.toContain('Home')
+  // A screen that never rests is looked at a limited number of times, and people watching never wait for elements.
+  expect((await look(['1', '2', '3', '4'], ['opening', 'Playing'])).reads).toBe(2)
+  expect((await look(['home'], ['opening', 'Home'], true)).reads).toBe(0)
+})

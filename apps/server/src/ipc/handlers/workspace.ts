@@ -107,6 +107,7 @@ export const registerWorkspaceHandlers: RegisterHandlers = ({
   pullRequestIndex,
   testDevices,
   computer,
+  testDeviceScreens,
   browser,
   hostBrowser,
   reviews,
@@ -185,6 +186,7 @@ export const registerWorkspaceHandlers: RegisterHandlers = ({
     // Servers that outlived the command that started them, and build daemons, would otherwise run until the host stops.
     void servers?.release(taskId).catch(() => 0)
     computer?.revoke(taskId)
+    testDeviceScreens?.revoke(taskId)
     void testDevices?.releaseThread(taskId)
     watchers.release(taskId)
     // The thread's tabs may be in the host's own browser or in the attached desktop's; close them in both.
@@ -213,7 +215,7 @@ export const registerWorkspaceHandlers: RegisterHandlers = ({
     ).size,
     commands: terminals.listBackground(taskId).filter((command) => command.state === 'running').length,
     helpers: agents.list(taskId).filter((session) => session.parentId && WRITING_STATES.includes(session.state)).length,
-    computer: !!computer?.session(taskId),
+    computer: !!(computer?.session(taskId) ?? testDeviceScreens?.session(taskId)),
     browserTabs:
       (hostBrowser?.threadTabs(taskId) ?? 0) +
       (browser?.isReady()

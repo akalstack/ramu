@@ -32,7 +32,45 @@ export function appControlHelp(status: Status | null): string {
 }
 
 /** Whether a thread's screen is a test device (an iPhone simulator or Android emulator), not a computer. */
-export const isTestDevice = (runtimeId: string) => runtimeId.startsWith('test-device:')
+const TEST_DEVICE = 'test-device:'
+export const isTestDevice = (runtimeId: string) => runtimeId.startsWith(TEST_DEVICE)
+
+/** How a client names a thread's own test device, beside the computer its bare id names. */
+export const testDeviceScreen = (threadId: string) => `${TEST_DEVICE}${threadId}`
+/**
+ * A thread's screens as its host reports them, the computer first. `first` is what the bare thread id names: its
+ * computer, else its device; `device` is the one beside a computer.
+ */
+export function threadScreens(
+  first: ComputerSessionSummary | null | undefined,
+  device?: ComputerSessionSummary | null,
+): ComputerSessionSummary[] {
+  if (!first) return device ? [device] : []
+  return device && !isTestDevice(first.runtime.id) ? [first, device] : [first]
+}
+
+type ReadScreen = (method: 'computer.session', screen: string) => Promise<ComputerSessionSummary | null>
+
+/** The thread's computer and its own test device, either of which it may have without the other. */
+export async function readThreadScreens(
+  invoke: ReadScreen,
+  taskId: string,
+): Promise<{ computer: ComputerSessionSummary | null; device: ComputerSessionSummary | null }> {
+  const first = await invoke('computer.session', taskId)
+  // Only a host that names its screens can have a device beside a computer.
+  const beside =
+    first?.screen && !isTestDevice(first.runtime.id)
+      ? await invoke('computer.session', testDeviceScreen(taskId)).catch(() => null)
+      : null
+  const screens = threadScreens(first, beside)
+  return {
+    computer: screens.find((entry) => !isTestDevice(entry.runtime.id)) ?? null,
+    device: screens.find((entry) => isTestDevice(entry.runtime.id)) ?? null,
+  }
+}
+
+/** The thread either name belongs to. */
+export const threadOfScreen = (screen: string) => (isTestDevice(screen) ? screen.slice(TEST_DEVICE.length) : screen)
 
 /**
  * What a thread's screen and its controls are called, so a simulated phone is never called a computer. Copy keys are

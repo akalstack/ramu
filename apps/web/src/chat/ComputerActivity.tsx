@@ -29,6 +29,7 @@ import { ComposerTraySection } from '../composer/ComposerTraySection'
 import { PermissionNeeded } from '../settings/DevicePermissions'
 import { refusedPermission, type DevicePermission } from '@ramu/shared/devicePermissions'
 import {
+  readThreadScreens,
   isTestDevice,
   LOCAL_INPUT_LIMIT,
   screenWords,
@@ -528,7 +529,10 @@ function ScreenThumbnail({
 
 export type ComputerActivityState = {
   taskId: string | undefined
+  /** The computer this thread was granted. */
   session: ComputerSessionSummary | null
+  /** Its own test device, which it can use at the same time. */
+  device: ComputerSessionSummary | null
   keepAwake: boolean
   reload: () => Promise<void>
 }
@@ -537,7 +541,7 @@ export type ComputerActivityState = {
 const COMPUTER_SESSION_POLL_MS = 2000
 const COMPUTER_IDLE_POLL_MS = 15_000
 
-/** The thread's computer session, read while the chat is visible; the tray shows Computer only while one exists. */
+/** The thread's computer and test device, read while the chat is visible; the tray shows each only while it exists. */
 export function useComputerActivity(taskId: string | undefined, visible: boolean): ComputerActivityState {
   const { invoke, id: hostId } = useHost()
   const { viewOnly } = useHostWriteAccess()
@@ -545,22 +549,28 @@ export function useComputerActivity(taskId: string | undefined, visible: boolean
   const current = useRef(scope)
   current.current = scope
   const requests = useRef(0)
-  const [reading, setReading] = useState<{ scope: string; session: ComputerSessionSummary | null; keepAwake: boolean }>(
-    { scope, session: null, keepAwake: true },
-  )
+  const [reading, setReading] = useState<{
+    scope: string
+    session: ComputerSessionSummary | null
+    device: ComputerSessionSummary | null
+    keepAwake: boolean
+  }>({ scope, session: null, device: null, keepAwake: true })
   const load = useCallback(async () => {
     if (!taskId || current.current !== scope) return
     const request = ++requests.current
     const valid = () => current.current === scope && requests.current === request
-    // A test device is a computer session too, and it works without turning computer use on.
-    const session = await invoke('computer.session', taskId).catch(() => null)
+    // A test device works without turning computer use on.
+    const { computer: session, device } = await readThreadScreens(invoke, taskId).catch(() => ({
+      computer: null,
+      device: null,
+    }))
     if (!valid()) return
-    const status = session && !viewOnly ? await invoke('computer.status').catch(() => null) : null
-    if (valid()) setReading({ scope, session, keepAwake: status?.keepAwake ?? true })
+    const status = (session || device) && !viewOnly ? await invoke('computer.status').catch(() => null) : null
+    if (valid()) setReading({ scope, session, device, keepAwake: status?.keepAwake ?? true })
   }, [invoke, taskId, viewOnly, scope])
   const events = useHostRuntime()
   const hasSession = useRef(false)
-  hasSession.current = reading.scope === scope && !!reading.session
+  hasSession.current = reading.scope === scope && !!(reading.session || reading.device)
   useEffect(() => {
     if (!taskId || !visible) return
     let active = true
@@ -592,6 +602,7 @@ export function useComputerActivity(taskId: string | undefined, visible: boolean
   return {
     taskId,
     session: mine && taskId ? reading.session : null,
+    device: mine && taskId ? reading.device : null,
     keepAwake: mine ? reading.keepAwake : true,
     reload: load,
   }
@@ -630,10 +641,44 @@ function ComputerProblem({ needed, error }: { needed: DevicePermission | null; e
   )
 }
 
-/** The tray row for a thread that is using a computer: view it, trade control and end access. */
+/** A tray row for the thread's computer and one for its test device, each with its own control, viewer and Stop. */
 export function ComputerActivity({ state }: { state: ComputerActivityState }) {
+  const { taskId, session, device, keepAwake, reload } = state
+  if (!taskId || (!session && !device)) return null
+  return (
+    <>
+      {[session, device].map(
+        (shown) =>
+          shown && (
+            <ScreenActivity
+              key={shown === device ? 'device' : 'computer'}
+              taskId={taskId}
+              session={shown}
+              keepAwake={keepAwake}
+              reload={reload}
+            />
+          ),
+      )}
+    </>
+  )
+}
+
+/** The row for one screen the thread is using: view it, trade control and end access. */
+function ScreenActivity({
+  taskId,
+  session,
+  keepAwake,
+  reload,
+}: {
+  taskId: string
+  session: ComputerSessionSummary
+  keepAwake: boolean
+  reload: () => Promise<void>
+}) {
   useLanguage()
-  const { taskId, session, keepAwake, reload } = state
+  const device = isTestDevice(session.runtime.id)
+  // Every call names this very screen, so none can reach the thread's other one.
+  const screen = session.screen ?? taskId
   const liveView = useAppSettings().preferences.liveViewDesktop
   const { invoke, id: hostId } = useHost()
   const { viewOnly } = useHostWriteAccess()
@@ -644,22 +689,22 @@ export function ComputerActivity({ state }: { state: ComputerActivityState }) {
     setAsked(false)
     await runWork(work)
   }
-  // The header button and shortcut ask for this thread's computer; with a session they open its viewer.
+  // The header button and shortcut ask for this thread's computer, never its test device; they open its viewer.
   useEffect(() => {
+    if (device) return
     const open = (event: Event) => {
       if ((event as CustomEvent<{ taskId: string }>).detail.taskId === taskId) setViewing(true)
     }
     window.addEventListener(OPEN_COMPUTER_EVENT, open)
     return () => window.removeEventListener(OPEN_COMPUTER_EVENT, open)
-  }, [taskId])
-  if (!taskId || !session) return null
+  }, [taskId, device])
   const words = screenWords(session.runtime.id)
   return (
     <ComposerTraySection
       aria-label={t(words.name)}
       title={t(words.name)}
       live={session.controller.kind === 'agent'}
-      icon={isTestDevice(session.runtime.id) ? <Smartphone /> : <Monitor />}
+      icon={device ? <Smartphone /> : <Monitor />}
       actions={
         liveView ? (
           <Button
@@ -668,7 +713,7 @@ export function ComputerActivity({ state }: { state: ComputerActivityState }) {
             className="icon small-icon"
             aria-label={t('Float')}
             title={t('Float: keep a live view in the corner')}
-            onClick={() => floatLiveView(hostId, taskId, { kind: 'computer' })}
+            onClick={() => floatLiveView(hostId, taskId, { kind: device ? 'device' : 'computer' })}
           >
             <PictureInPicture2 size={14} />
           </Button>
@@ -683,7 +728,7 @@ export function ComputerActivity({ state }: { state: ComputerActivityState }) {
         )}
         <div className="flex items-center gap-3">
           <ScreenThumbnail
-            taskId={taskId}
+            taskId={screen}
             label={t('Open {0}', { 0: session.target.name })}
             live={!viewing}
             onOpen={() => setViewing(true)}
@@ -699,7 +744,7 @@ export function ComputerActivity({ state }: { state: ComputerActivityState }) {
               </Button>
               {!viewOnly &&
                 (session.controller.kind === 'human' ? (
-                  <Button size="sm" onClick={() => void run(() => invoke('computer.giveToAgent', taskId))}>
+                  <Button size="sm" onClick={() => void run(() => invoke('computer.giveToAgent', screen))}>
                     {t('Give back to agent')}
                   </Button>
                 ) : (
@@ -708,7 +753,7 @@ export function ComputerActivity({ state }: { state: ComputerActivityState }) {
                     variant="secondary"
                     onClick={() =>
                       void run(async () => {
-                        if ((await takeOrRequest(invoke, taskId)) === 'asked') setAsked(true)
+                        if ((await takeOrRequest(invoke, screen)) === 'asked') setAsked(true)
                         else setViewing(true)
                       })
                     }
@@ -726,14 +771,14 @@ export function ComputerActivity({ state }: { state: ComputerActivityState }) {
                       key: 'stop-agent',
                       label: t('Stop the agent'),
                       title: t(words.stopAgentHelp),
-                      onSelect: () => void run(() => invoke('computer.stop', taskId)),
+                      onSelect: () => void run(() => invoke('computer.stop', screen)),
                     },
                     {
                       key: 'revoke',
                       label: t(words.stop),
                       title: t(words.stopHelp),
                       danger: true,
-                      onSelect: () => void run(() => invoke('computer.revoke', taskId)),
+                      onSelect: () => void run(() => invoke('computer.revoke', screen)),
                     },
                   ]}
                 />
@@ -741,7 +786,7 @@ export function ComputerActivity({ state }: { state: ComputerActivityState }) {
             </div>
           </div>
         </div>
-        {!viewOnly && <HandoffNotice taskId={taskId} session={session} run={run} />}
+        {!viewOnly && <HandoffNotice taskId={screen} session={session} run={run} />}
         {asked && (
           <span className="text-caption text-muted-foreground">
             {t('Waiting for the device in control to allow it.')}
@@ -760,7 +805,7 @@ export function ComputerActivity({ state }: { state: ComputerActivityState }) {
       </div>
       {viewing && (
         <Viewer
-          taskId={taskId}
+          taskId={screen}
           session={session}
           reload={reload}
           onAsked={() => setAsked(true)}

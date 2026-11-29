@@ -204,7 +204,10 @@ import { SckDisplayBackend } from './computer/sck'
 import { RtcViewers } from './computer/rtc'
 import { VideoFeed } from './computer/video'
 import { ComputerRouter } from './computer/router'
-import { ComputerService } from './computer/service'
+import { ComputerService, TEST_DEVICE_GENERATIONS } from './computer/service'
+import { ThreadScreens } from './computer/screens'
+import { deviceRefusal, registerDeviceActionTools } from './testDevice/actionTools'
+import { testDeviceScreen } from '@ramu/shared/computerStatus'
 import { COMPUTER_GUIDE, registerComputerTools } from './computer/tools'
 import { TerminalService } from './workspace/pty'
 import { createDispatcher } from './ipc'
@@ -587,13 +590,15 @@ const mobilePush = new MobilePush(
 )
 // Video goes to the host itself, or to a paired owner device holding Computer use, as every other computer call does.
 const computerVideo = new RtcViewers(new VideoFeed(), async (threadId, deviceId) => {
-  const session = computer.session(threadId)
+  // The very screen the video started on, never the thread's other one.
+  const session = screens.exact(threadId)
   const allowed =
     !!session &&
     (deviceId === 'local' ||
       (devices.list().some((device) => device.id === deviceId && device.role !== 'viewer') &&
         devices.allows(deviceId, 'computer')))
   // A window's video goes blank behind the lock screen; ending it sends the viewer back to snapshots, which still work.
+  if (allowed && session.runtime.id !== 'local') return true
   if (!allowed || (session.target.kind === 'app' && (await computer.backend.locked?.()))) return false
   // With the login window on the screen, display video would show this session's hidden desktop, which takes no input.
   return session.target.kind !== 'display' || !(await computer.backend.awayFromScreen?.())
@@ -604,6 +609,9 @@ const ocuBackend = new OcuBackend(
   () => workspace.getAppState<boolean>('computer:globalPointer', false) === true,
 )
 const computer = new ComputerService(new ComputerRouter(new SckDisplayBackend(new MacosComputerBackend()), ocuBackend))
+/** Threads' own test devices, apart from their computers: control, refusals and Stop on one never touch the other. */
+const testDeviceScreens = new ComputerService(computer.backend, Date.now, TEST_DEVICE_GENERATIONS)
+const screens = new ThreadScreens(computer, testDeviceScreens)
 // With computer use on, the native helpers are ready before the first frame or click needs them.
 if (workspace.getAppState<boolean>('computer:enabled', false) === true) computer.backend.warm?.()
 // Made once plugins and Shared MCP are, below; events from before then suggest nothing.
@@ -651,7 +659,7 @@ const agents = new AgentService(
         browserBroker.endRun(agents.get(sessionId).taskId, sessionId)
       } catch {}
       try {
-        computer.endRun(agents.get(sessionId).taskId, sessionId)
+        screens.endRun(agents.get(sessionId).taskId, sessionId)
       } catch {}
     }
     // A thread keeps its test device across turns; stopping it gives the device back.
@@ -796,7 +804,7 @@ const testDevices = new TestDevices(() => workspace.getAppState<boolean>('test-d
           ramuMessage(what === 'lost' ? 'The test device was given back' : 'The test device restarted'),
         )
     })(),
-  released: (taskId) => computer.endTestDevice(taskId),
+  released: (taskId) => testDeviceScreens.end(taskId),
 })
 testDevices.start()
 const refreshTestPlatforms = () =>
@@ -1828,6 +1836,7 @@ const dispatcher = createDispatcher(
     browser: browserBroker,
     hostBrowser,
     computer,
+    testDeviceScreens,
     computerVideo,
     terminals,
     resources,
@@ -2375,8 +2384,15 @@ const mcpHttp = createServer(async (req, res) => {
           )
         },
       },
+      testDeviceScreens,
     )
-  if (!review) registerTestDeviceTools(server, source, () => agents.get(source.id))
+  if (!review)
+    registerTestDeviceTools(
+      server,
+      source,
+      () => agents.get(source.id),
+      () => toolTokens.active(source.id, token),
+    )
   if (!review) externalSkills.register(server, agents, source.id)
   if (!review) pullRequestWatches.register(server, source.id)
   if (!review && !source.parentId) registerShipTools(server, ship, source.id)
@@ -3282,7 +3298,12 @@ process.on('SIGTERM', () => void stop())
 process.on('SIGINT', () => void stop())
 
 /** test_device_* tools for one session. Opening a device follows computer use's approval and then grants it as the thread's computer. */
-function registerTestDeviceTools(server: McpServer, source: AgentSessionInfo, current: () => AgentSessionInfo) {
+function registerTestDeviceTools(
+  server: McpServer,
+  source: AgentSessionInfo,
+  current: () => AgentSessionInfo,
+  activeConnection: () => boolean,
+) {
   const result = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] })
   const refuse = (error: unknown) => ({
     isError: true,
@@ -3290,10 +3311,16 @@ function registerTestDeviceTools(server: McpServer, source: AgentSessionInfo, cu
   })
   const live = () => {
     const session = current()
-    if (session.id !== source.id || !['starting', 'running'].includes(session.state))
+    if (
+      !activeConnection() ||
+      session.id !== source.id ||
+      session.taskId !== source.taskId ||
+      !['starting', 'running'].includes(session.state)
+    )
       throw new Error('This run is no longer active.')
     return session
   }
+  registerDeviceActionTools(server, testDeviceScreens, live)
   const guard = (work: () => Promise<unknown>) => work().then(result, refuse)
   const platform = z.enum(['ios', 'android'])
   server.registerTool(
@@ -3323,7 +3350,7 @@ function registerTestDeviceTools(server: McpServer, source: AgentSessionInfo, cu
     'test_device_open',
     {
       description:
-        "Give this thread a fresh test device of its own and make it the thread's computer, so computer_observe and the action tools work on it. Waits in line while the host is full. Name a model and system from test_device_list only when one matters. The first opening may ask the person.",
+        'Give this thread a fresh test device of its own, beside any computer and browser it uses; test_device_observe and the other test_device tools then work on it. Waits in line while the host is full. Name a model and system from test_device_list only when one matters. The first opening may ask the person.',
       inputSchema: {
         platform,
         model: z.string().min(1).max(120).optional(),
@@ -3334,6 +3361,8 @@ function registerTestDeviceTools(server: McpServer, source: AgentSessionInfo, cu
     ({ platform: chosen, model, os, reason }) =>
       guard(async () => {
         const session = live()
+        const refused = deviceRefusal(testDeviceScreens, session.id)
+        if (refused) throw new Error(refused)
         const automatic = !session.parentId && workspace.getAppState<boolean>('test-devices:enabled', false) === true
         const what = model ?? (chosen === 'ios' ? 'an iPhone' : 'an Android phone')
         if (
@@ -3345,24 +3374,31 @@ function registerTestDeviceTools(server: McpServer, source: AgentSessionInfo, cu
           ))
         )
           throw new Error('Test device access was denied for this run. Respect that decision.')
+        // From now, so Stop while it opens counts for this run too.
+        testDeviceScreens.rememberAccessRun(session.taskId, session.id)
         const opened = await testDevices.open(session.taskId, {
           platform: chosen,
           ...(model ? { model } : {}),
           ...(os ? { os } : {}),
         })
-        computer
+        // Stopped while it opened: the device is already on its way back.
+        const stopped = deviceRefusal(testDeviceScreens, session.id)
+        if (stopped) {
+          await testDevices.releaseThread(session.taskId)
+          throw new Error(stopped)
+        }
+        testDeviceScreens
           .grant(
             session.taskId,
             { target: testDevices.target(session.taskId), observe: true, input: true },
             {
-              id: `test-device:${session.taskId}`,
+              id: testDeviceScreen(session.taskId),
               name: opened.name,
               backend: testDevices.backend(session.taskId),
             },
           )
           .open(session.id)
-        computer.rememberAccessRun(session.taskId, session.id)
-        return { opened: true, ...opened, next: 'Call computer_observe to see the screen and its elements.' }
+        return { opened: true, ...opened, next: 'Call test_device_observe to see the screen and its elements.' }
       }),
   )
   server.registerTool(

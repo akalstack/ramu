@@ -76,7 +76,15 @@ const session = {
 const Render = () => {
   state.cursor = 0
   const activity = useComputerActivity('task', true)
-  return { tray: ComputerActivity({ state: activity }), dialog: ComputerGrantDialog({ state: activity }) }
+  const dialog = ComputerGrantDialog({ state: activity })
+  const tray = ComputerActivity({ state: activity })
+  // Each screen is a row of its own; drawn here in place, so a test reads what is on screen.
+  const rows = nodes(tray).flatMap((node) =>
+    typeof node.type === 'function' && node.type.name === 'ScreenActivity'
+      ? [(node.type as (props: Record<string, unknown>) => unknown)(node.props)]
+      : [],
+  )
+  return { tray: tray && { props: { children: rows } }, dialog }
 }
 const RenderActivity = () => Render().tray
 const listeners = () =>
@@ -184,4 +192,65 @@ it('does not offer a grant to a view-only device', async () => {
   const viewOnly = Render()
   expect(viewOnly.tray).toBeNull()
   expect((viewOnly.dialog as Node).props.open).toBe(false)
+})
+
+const device = {
+  ...session,
+  screen: 'test-device:task',
+  target: { kind: 'display', id: 'phone', name: 'iPhone 17' },
+  runtime: { id: 'test-device:task' },
+}
+const onHost = (screens: Record<string, unknown>) =>
+  state.invoke.mockImplementation(async (method, screen) => {
+    if (method === 'computer.session') return screens[screen] ?? null
+    if (method === 'computer.status') return { enabled: true, runtime: { available: true } }
+  })
+
+it('shows the computer and the test device at once, each with a Stop that names only its own screen', async () => {
+  state.viewer = false
+  onHost({ task: { ...session, screen: 'task' }, 'test-device:task': device })
+  Render()
+  await flush()
+  const tree = nodes(Render().tray)
+  expect(tree.filter((node) => node.type === 'section').map((node) => node.props.title)).toEqual([
+    'Computer',
+    'Test device',
+  ])
+  const stops = tree
+    .filter((node) => node.type === 'Menu')
+    .map((node) => node.props.items.find((item: { key: string }) => item.key === 'revoke'))
+  expect(stops.map((item) => item.label)).toEqual(['Stop computer use', 'Stop using test device'])
+  stops[1].onSelect()
+  await flush()
+  expect(state.invoke.mock.calls.filter(([method]) => method === 'computer.revoke')).toEqual([
+    ['computer.revoke', 'test-device:task'],
+  ])
+})
+
+it('opens the computer, never the test device, from the Computer button', async () => {
+  state.viewer = false
+  onHost({ task: device })
+  Render()
+  await flush()
+  Render()
+  await flush()
+  askToOpen()
+  const drawn = Render()
+  // The device keeps its own row; the button offers the computer, which is not shared yet.
+  expect(nodes(drawn.tray).some((node) => typeof node.type === 'function' && node.type.name === 'Viewer')).toBe(false)
+  expect((drawn.dialog as Node).props.open).toBe(true)
+})
+
+it('still reaches a test device on a host that knows it only by its thread', async () => {
+  state.viewer = false
+  onHost({ task: { ...device, screen: undefined } })
+  Render()
+  await flush()
+  expect(state.invoke.mock.calls.filter(([method]) => method === 'computer.session')).toEqual([
+    ['computer.session', 'task'],
+  ])
+  const menu = nodes(Render().tray).find((node) => node.type === 'Menu')!
+  menu.props.items.find((item: { key: string }) => item.key === 'revoke').onSelect()
+  await flush()
+  expect(state.invoke).toHaveBeenCalledWith('computer.revoke', 'task')
 })

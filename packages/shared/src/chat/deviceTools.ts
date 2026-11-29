@@ -1,5 +1,5 @@
 /** Ramu's browser and computer tools, however the provider prefixes them (`mcp__ramu__browser_open`, `browser_open`). */
-const DEVICE_TOOL = /(?:^|__)(?:browser|computer)_[a-z_]+$/
+const DEVICE_TOOL = /(?:^|__)(?:browser|computer|test_device)_[a-z_]+$/
 
 /**
  * Whether a call uses the browser or the computer. A browser opened on a desktop is announced only inside that desktop

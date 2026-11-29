@@ -1,8 +1,15 @@
 import type { ComputerBackend, ComputerGrant } from '@ramu/shared/computerBridge'
-import { isTestDevice } from '@ramu/shared/computerStatus'
 import { EvidenceFiles } from './evidence'
 import { ComputerSession } from './session'
 import { TargetClaims } from './claims'
+
+/**
+ * Generations each session may use. Every session starts past the one before it, so input meant for one screen, however
+ * late it arrives, is never at another's generation.
+ */
+const SESSION_GENERATIONS = 1_000_000
+/** Where the test devices' service starts, between the computers' sessions, so the two never meet either. */
+export const TEST_DEVICE_GENERATIONS = SESSION_GENERATIONS / 2
 
 /** Sessions keyed by thread. A grant is bound to one target; a different target needs a new matching grant. */
 export class ComputerService {
@@ -27,6 +34,7 @@ export class ComputerService {
   constructor(
     readonly backend: ComputerBackend,
     private readonly now: () => number = Date.now,
+    private nextGeneration = 0,
   ) {
     this.claims = new TargetClaims(now)
   }
@@ -48,9 +56,18 @@ export class ComputerService {
   ): ComputerSession {
     this.sessions.get(threadId)?.revoke()
     void this.evidence.clear(threadId)
+    const generation = this.nextGeneration
+    this.nextGeneration += SESSION_GENERATIONS
     const session = runtime
-      ? new ComputerSession(grant, runtime.backend, this.now, { id: runtime.id, name: runtime.name }, this.claims)
-      : new ComputerSession(grant, this.backend, this.now, undefined, this.claims)
+      ? new ComputerSession(
+          grant,
+          runtime.backend,
+          this.now,
+          { id: runtime.id, name: runtime.name },
+          this.claims,
+          generation,
+        )
+      : new ComputerSession(grant, this.backend, this.now, undefined, this.claims, generation)
     this.sessions.set(threadId, session)
     return session
   }
@@ -73,13 +90,11 @@ export class ComputerService {
   }
 
   /**
-   * The thread's test device is gone, so its session ends with it. Unlike `revoke`, nobody refused anything: the agent
-   * may open another. A session on a real computer is left alone.
+   * The thread's screen is gone (its test device was given back), so its session ends with it. Unlike `revoke`, nobody
+   * refused anything: the agent may open another.
    */
-  endTestDevice(threadId: string) {
-    const session = this.sessions.get(threadId)
-    if (!session || !isTestDevice(session.runtime.id)) return
-    session.revoke()
+  end(threadId: string) {
+    this.sessions.get(threadId)?.revoke()
     this.sessions.delete(threadId)
     void this.evidence.clear(threadId)
   }

@@ -1,6 +1,6 @@
-// A live view watches one thread's Browser or Computer from wherever the person puts it. It never opens by itself and adds no authority.
+// A live view watches one thread's Browser, Computer or test device from wherever the person puts it. It never opens by itself and adds no authority.
 
-export type LiveSurface = { kind: 'computer' } | { kind: 'browser'; tabId: string; host: boolean }
+export type LiveSurface = { kind: 'computer' } | { kind: 'device' } | { kind: 'browser'; tabId: string; host: boolean }
 /** Where the view sits: its share of the free space across and down, 0 to 1, so it keeps its place as the window resizes. */
 export type LivePosition = { x: number; y: number }
 
@@ -43,15 +43,20 @@ export function livePosition(left: number, top: number, bounds: LiveBounds, size
   }
 }
 
-/** What the view shows: the pinned surface while it exists, else computer use while active, else the first tab. */
+/**
+ * What the view shows: the pinned surface while it exists, else computer use while active, else the test device, else
+ * the first tab.
+ */
 export function liveSurface(
   pin: Pick<LiveViewPin, 'pinned'>,
-  available: { computer: boolean; tabs: { id: string; host: boolean }[] },
+  available: { computer: boolean; device?: boolean; tabs: { id: string; host: boolean }[] },
 ): LiveSurface | null {
   const pinned = pin.pinned
   if (pinned?.kind === 'computer' && available.computer) return pinned
+  if (pinned?.kind === 'device' && available.device) return pinned
   if (pinned?.kind === 'browser' && available.tabs.some((tab) => tab.id === pinned.tabId)) return pinned
   if (available.computer) return { kind: 'computer' }
+  if (available.device) return { kind: 'device' }
   const tab = available.tabs[0]
   return tab ? { kind: 'browser', tabId: tab.id, host: tab.host } : null
 }

@@ -2,6 +2,7 @@ import { useSay } from '../i18n'
 import { useState } from 'react'
 import { Alert, Pressable, StyleSheet, View } from 'react-native'
 import { Monitor, Smartphone, Square } from 'lucide-react-native'
+import type { ComputerSessionSummary } from '@ramu/shared/api'
 import { isTestDevice, screenWords } from '@ramu/shared/computerStatus'
 import { useComputerUse } from '../runtime/computerUse'
 import { useStore } from '../runtime/store'
@@ -10,14 +11,41 @@ import { font, radius, space, useTheme } from '../theme'
 import { T } from './ui'
 import { ActivityPill } from './ActivityPill'
 
-/** A persistent, per-thread stop control, separate from agent Stop and from horizontally scrolling tools. */
-export function ComputerUseNotice({ chat, onOpen }: { chat: Chat; onOpen?(): void }) {
+/**
+ * Persistent stop controls, one for each screen the thread is using (its computer, its test device), separate from
+ * agent Stop and from horizontally scrolling tools.
+ */
+export function ComputerUseNotice({ chat, onOpen }: { chat: Chat; onOpen?(screen: 'computer' | 'device'): void }) {
+  const { screens, refresh } = useComputerUse(chat.computerId, chat.taskId)
+  return screens.map((session) => {
+    const kind = isTestDevice(session.runtime.id) ? 'device' : 'computer'
+    return (
+      <ScreenNotice
+        key={kind}
+        chat={chat}
+        session={session}
+        refresh={refresh}
+        onOpen={onOpen ? () => onOpen(kind) : undefined}
+      />
+    )
+  })
+}
+
+function ScreenNotice({
+  chat,
+  session,
+  refresh,
+  onOpen,
+}: {
+  chat: Chat
+  session: ComputerSessionSummary
+  refresh(): Promise<void> | undefined
+  onOpen?(): void
+}) {
   const say = useSay()
-  const { session, refresh } = useComputerUse(chat.computerId, chat.taskId)
   const store = useStore()
   const { c } = useTheme()
   const [busy, setBusy] = useState(false)
-  if (!session) return null
   const online = store.isOnline(chat.computerId)
   const active = session.controller.kind === 'agent' && !session.paused
   const words = screenWords(session.runtime.id)
@@ -46,7 +74,7 @@ export function ComputerUseNotice({ chat, onOpen }: { chat: Chat; onOpen?(): voi
             event.stopPropagation()
             setBusy(true)
             void store
-              .invoke(chat.computerId, 'computer.revoke', chat.taskId)
+              .invoke(chat.computerId, 'computer.revoke', session.screen ?? chat.taskId)
               .then(() => refresh())
               .catch((error) =>
                 Alert.alert(say(words.stopFailed), error instanceof Error ? error.message : String(error)),

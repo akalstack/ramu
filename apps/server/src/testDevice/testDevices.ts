@@ -41,8 +41,11 @@ import {
   type SimlockLease,
 } from './simlock'
 
-/** The thread's tools for test devices; computer_observe and the action tools then work on the opened device. */
-export const TEST_DEVICE_GUIDE = `To check an app on an iOS Simulator or Android emulator, call test_device_open with a platform (and a model and system from test_device_list when one matters). The thread gets a fresh device of its own, kept until the thread lets go, and waits in line while the host is full. Build the app with the project's own commands, install it with test_device_install (a path inside the workspace: a .app for iOS, an .apk for Android) and start it with test_device_launch. Then call computer_observe: it lists the screen's elements, each with a ref and its centre. Tap one with computer_click and its element ref (the point is the fallback), type with computer_type, scroll and drag as on a computer, and use computer_key for Enter, Back and Home. test_device_logs reads the app's recent logs and test_device_rotate turns an iPhone. If the device restarts, Ramu tells you; launch the app again.`
+/** How many times an agent's look reads the elements while the screen keeps changing under it. */
+const ELEMENT_READS = 2
+
+/** The thread's tools for test devices, which work beside its computer and browser. */
+export const TEST_DEVICE_GUIDE = `To check an app on an iOS Simulator or Android emulator, call test_device_open with a platform (and a model and system from test_device_list when one matters). The thread gets a fresh device of its own, kept until the thread lets go, and waits in line while the host is full. Build the app with the project's own commands, install it with test_device_install (a path inside the workspace: a .app for iOS, an .apk for Android) and start it with test_device_launch. Then call test_device_observe: it lists the screen's elements, each with a ref and its centre. Tap one with test_device_tap and its element ref (the point is the fallback), type with test_device_type, use test_device_scroll and test_device_drag, and test_device_key for Enter, Back and Home. As on a computer, every action needs the latest observationId of this device, consumes it and returns the next. The device is separate from the computer and the browser: use each with its own tools, at the same time when that helps. If the person takes control, stop acting and wait. If they stop it, do not open another in this turn. test_device_logs reads the app's recent logs and test_device_rotate turns an iPhone. If the device restarts, Ramu tells you; launch the app again.`
 
 /** One thread's device: its agent-device session, the Simlock lease that session holds, and how to reach the device. */
 interface Held {
@@ -782,10 +785,18 @@ export class TestDevices {
       status: () => ({ available: true, computer: { id: `test-device:${taskId}`, name: this.target(taskId).name } }),
       capture: async (_target, options): Promise<ComputerCapture> => {
         const entry = device()
-        const elements: DeviceElement[] = options?.forViewer
-          ? []
-          : await entry.warm.then(() => entry.session.snapshot()).catch(() => [])
-        const bytes = await this.screenshot(entry)
+        let bytes = await this.screenshot(entry)
+        let elements: DeviceElement[] = []
+        // The elements and the picture are read apart, so a screen that changed between them (a sheet opening after a
+        // tap) would list what is no longer there. They go together only when the picture was the same before and
+        // after; a screen that never rests, such as a playing animation, gets its latest pair.
+        for (let read = 0; !options?.forViewer && read < ELEMENT_READS; read++) {
+          elements = await entry.warm.then(() => entry.session.snapshot()).catch(() => [])
+          const after = await this.screenshot(entry)
+          const rested = after.equals(bytes)
+          bytes = after
+          if (rested) break
+        }
         const size = pngSize(bytes) ?? { width: 0, height: 0 }
         const root = screenElement(elements)
         if (root?.rect.width && size.width) {

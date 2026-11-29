@@ -6,7 +6,7 @@ import type {
   ComputerGrant,
   ComputerTarget,
 } from '@ramu/shared/computerBridge'
-import { ComputerService } from '../src/computer/service'
+import { ComputerService, TEST_DEVICE_GENERATIONS } from '../src/computer/service'
 import { ComputerRefusal } from '../src/computer/session'
 
 const target: ComputerTarget = { id: 'calc', kind: 'app', name: 'Calculator' }
@@ -204,16 +204,28 @@ describe('computer session', () => {
     await expect(agent.session.observe('run')).rejects.toThrow(/changed during capture/)
   })
 
-  it('ends only a test device’s session when the device goes, without reading as a refusal', async () => {
-    const { service, backend, session } = setup()
-    service.endTestDevice('thread')
-    expect(service.session('thread')).toBe(session)
-    const device = service.grant('thread', grant(), { id: 'test-device:thread', name: 'iPhone 17', backend })
+  it('ends a test device’s session when the device goes, without reading as a refusal', async () => {
+    const { service, session } = setup()
     service.rememberAccessRun('thread', 'run')
-    service.endTestDevice('thread')
+    service.end('thread')
     expect(service.session('thread')).toBeUndefined()
     expect(service.accessRequest('run')).toBeUndefined()
-    await expect(device.view()).rejects.toThrow(/closed/)
+    await expect(session.view()).rejects.toThrow(/closed/)
+  })
+
+  it('never takes input meant for another of the thread’s screens, or for one it replaced', async () => {
+    const { service, backend, session } = setup()
+    const devices = new ComputerService(backend, Date.now, TEST_DEVICE_GENERATIONS)
+    const device = devices.grant('thread', grant(), { id: 'test-device:thread', name: 'iPhone 17', backend })
+    session.takeControl('phone')
+    device.takeControl('phone')
+    const late = session.state.generation
+    expect(device.state.generation).not.toBe(late)
+    const tap = { kind: 'click' as const, x: 1, y: 1 }
+    await expect(device.humanInput('phone', late, tap)).rejects.toThrow(/Control changed/)
+    const replacement = service.grant('thread', grant())
+    replacement.takeControl('phone')
+    await expect(replacement.humanInput('phone', late, tap)).rejects.toThrow(/Control changed/)
   })
 
   it('replaces an earlier grant for the thread and revokes the old session', async () => {

@@ -5198,6 +5198,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Phone layout': 'Tata letak ponsel',
   'Reading the page…': 'Membaca halaman…',
   'This page has no file field.': 'Halaman ini tidak punya kolom untuk file.',
+  'Reconnect to see this test device.': 'Hubungkan ulang untuk melihat perangkat uji ini.',
+  'This thread has no test device now. Its agent opens one when it needs it.':
+    'Utas ini belum punya perangkat uji sekarang. Agennya akan membukanya saat diperlukan.',
   'Reconnect to use this computer.': 'Hubungkan ulang untuk menggunakan komputer ini.',
   Tab: 'Tab',
   Tabs: 'Tab',

@@ -94,8 +94,7 @@ export const ChatRow = memo(function ChatRow({
   const commands = useChatCommands(chat)
   const strings = useT()
   const store = useStore()
-  const { session: computerUse } = useComputerUse(chat.computerId, chat.taskId)
-  const ScreenIcon = computerUse && isTestDevice(computerUse.runtime.id) ? Smartphone : Monitor
+  const { screens } = useComputerUse(chat.computerId, chat.taskId)
   // Unread, shared with the desktop: the computer keeps a "finished" notice until the chat is opened on any device.
   const unread =
     Boolean(chat.sessionId) &&
@@ -254,13 +253,17 @@ export const ChatRow = memo(function ChatRow({
                 {chat.title}
               </T>
               {/* The mark alone: the thread opens on its notice, with Stop and the screen, when it matters. */}
-              {computerUse ? (
-                <ScreenIcon
-                  size={13}
-                  color={c.warn}
-                  accessibilityLabel={say(screenWords(computerUse.runtime.id).access)}
-                />
-              ) : null}
+              {screens.map(({ runtime }) => {
+                const ScreenIcon = isTestDevice(runtime.id) ? Smartphone : Monitor
+                return (
+                  <ScreenIcon
+                    key={runtime.id}
+                    size={13}
+                    color={c.warn}
+                    accessibilityLabel={say(screenWords(runtime.id).access)}
+                  />
+                )
+              })}
               {/* The same marks as the desktop sidebar: folded schedule runs, who started it, a review, a title on its way. */}
               {earlierRuns ? (
                 <T size={font.caption} tone="muted" accessibilityLabel={say('{0} earlier runs', { 0: earlierRuns })}>

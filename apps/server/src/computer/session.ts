@@ -63,7 +63,7 @@ export interface ComputerObservation extends ComputerFrameMeta {
  * and input go through the backend.
  */
 export class ComputerSession {
-  private lease: LeaseState = initialLease()
+  private lease: LeaseState
   private latest: { id: string; width: number; height: number; capturedAt: number } | null = null
   private sequence = 0
   private queue: Promise<unknown> = Promise.resolve()
@@ -77,7 +77,10 @@ export class ComputerSession {
     readonly runtime: { id: string; name: string } = { id: 'local', name: 'This computer' },
     /** Shared by every thread's session, so two threads never act on the same target at once. */
     private readonly claims?: TargetClaims,
-  ) {}
+    firstGeneration = 0,
+  ) {
+    this.lease = { ...initialLease(), generation: firstGeneration }
+  }
 
   /** Acting needs the target to itself; another thread acting on it just now refuses this one. */
   private claimTarget() {
