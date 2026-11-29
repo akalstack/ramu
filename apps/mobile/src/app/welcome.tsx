@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { BackHandler, Linking, Platform, Pressable, Share, View } from 'react-native'
+import { BackHandler, Platform, Pressable, View } from 'react-native'
 import { useNavigation, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Bell, ChevronLeft, Globe, Monitor, Radar, ScanQrCode, Send, UserRound } from 'lucide-react-native'
 import type { NetworkStatus } from '@ramu/shared/types'
+import { openLink, shareContent } from '../runtime/feedback'
 import { font, radius, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { WELCOME_DISMISSED } from '../runtime/pairingModel'
@@ -87,7 +88,7 @@ export default function Welcome() {
           minHeight: 44 + insets.top,
         }}
       >
-        <View style={{ width: 88, alignItems: 'flex-start' }}>
+        <View style={{ flex: 1, alignItems: 'flex-start' }}>
           {back ? (
             <Pressable
               accessibilityRole="button"
@@ -104,13 +105,14 @@ export default function Welcome() {
           accessible
           accessibilityRole="progressbar"
           accessibilityLabel={fill(t.onboardStepOf, index + 1, ONBOARDING_STEPS.length)}
-          style={{ flex: 1, flexDirection: 'row', justifyContent: 'center', gap: 6 }}
+          style={{ flexDirection: 'row', justifyContent: 'center', gap: 6, marginHorizontal: space.s }}
         >
           {ONBOARDING_STEPS.map((entry, at) => (
             <Dot key={entry} active={at === index} done={at < index} />
           ))}
         </View>
-        <View style={{ width: 88, alignItems: 'flex-end' }}>
+        {/* Both sides share the room evenly, so the dots stay centered whatever this button's words need. */}
+        <View style={{ flex: 1, alignItems: 'flex-end' }}>
           {step !== 'done' ? (
             <Pressable
               accessibilityRole="button"
@@ -118,7 +120,14 @@ export default function Welcome() {
               hitSlop={8}
               style={{ minHeight: 44, justifyContent: 'center' }}
             >
-              <T size={font.control} weight="600" tone="accent">
+              <T
+                size={font.control}
+                weight="600"
+                tone="accent"
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.75}
+              >
                 {paired ? t.onboardSkip : t.welcomeLater}
               </T>
             </Pressable>
@@ -266,9 +275,7 @@ function ConnectStep({ t }: { t: Strings }) {
         <Button
           kind="secondary"
           title={t.onboardSendDownload}
-          onPress={() =>
-            void Share.share({ message: fill(t.onboardShareMessage, DOWNLOAD_URL), url: DOWNLOAD_URL }).catch(() => {})
-          }
+          onPress={() => void shareContent({ message: fill(t.onboardShareMessage, DOWNLOAD_URL), url: DOWNLOAD_URL })}
         />
       </View>
     </StepLayout>
@@ -390,7 +397,7 @@ function ConnectedStep({
             <RequestPermission computerId={computerId} permission="settings" />
           ) : null}
           {(plan.kind === 'full' || plan.kind === 'blocked') && plan.alternative === 'own-relay' ? (
-            <Button kind="secondary" title={t.onboardHowTo} onPress={() => void Linking.openURL(OWN_RELAY_DOCS)} />
+            <Button kind="secondary" title={t.onboardHowTo} onPress={() => void openLink(OWN_RELAY_DOCS)} />
           ) : null}
         </Card>
       ) : null}
