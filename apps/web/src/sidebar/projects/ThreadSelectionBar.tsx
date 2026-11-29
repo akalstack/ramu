@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { finishThreads } from '../../chat/FinishThreadDialog'
 import { Archive, Check, Pin, PinOff, Trash2, X } from 'lucide-react'
 import type { Task } from '@ramu/shared/types'
@@ -116,13 +116,29 @@ export function useBulkThreadActions() {
   }
 }
 
-export type BulkThreadActions = ReturnType<typeof useBulkThreadActions>
+type BulkThreadActions = ReturnType<typeof useBulkThreadActions>
 
 /** Provided by the list that owns the selection bar; rows outside it cannot be selected. */
-export const BulkThreadActionsContext = createContext<BulkThreadActions | null>(null)
+const BulkThreadActionsContext = createContext<BulkThreadActions | null>(null)
 export const useBulkActionsContext = () => useContext(BulkThreadActionsContext)
 
-export function ThreadSelectionBar({ actions }: { actions: BulkThreadActions }) {
+/**
+ * Lets the threads inside be picked together, with one bar for them. A list inside another scope joins it, so the same
+ * selection never gets two bars. The tree keeps its shape when `enabled` changes, so nothing inside is rebuilt.
+ */
+export function ThreadSelectionScope({ enabled = true, children }: { enabled?: boolean; children: ReactNode }) {
+  const outer = useBulkActionsContext()
+  const own = useBulkThreadActions()
+  const owns = enabled && !outer
+  return (
+    <BulkThreadActionsContext.Provider value={owns ? own : outer}>
+      {owns && <ThreadSelectionBar actions={own} />}
+      {children}
+    </BulkThreadActionsContext.Provider>
+  )
+}
+
+function ThreadSelectionBar({ actions }: { actions: BulkThreadActions }) {
   useLanguage()
   const ids = useThreadSelection()
   const computers = useComputers()

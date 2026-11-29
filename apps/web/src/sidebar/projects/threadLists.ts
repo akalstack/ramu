@@ -59,3 +59,25 @@ export function projectThreadPreview(
     earlierRuns: expanded ? {} : earlierRuns,
   }
 }
+
+/**
+ * Every host's threads outside any project as one bounded list, newest first. Each host folds its own schedule runs, so
+ * a run never folds into another host's.
+ */
+export function standaloneThreadPreview<
+  Source extends { tasks: Task[]; activeId?: string | null; unread?: ReadonlySet<string> },
+>(sources: Source[], limit: number, expanded: boolean) {
+  const previews = sources.map((source) => ({
+    source,
+    preview: projectThreadPreview(source.tasks, NO_PROJECT, Infinity, expanded, source.activeId, source.unread),
+  }))
+  const rows = previews
+    .flatMap(({ source, preview }) =>
+      preview.tasks.map((task) => ({ task, source, earlierRuns: preview.earlierRuns[task.id] })),
+    )
+    .sort((a, b) => b.task.lastActiveAt - a.task.lastActiveAt)
+  return {
+    rows: expanded ? rows : rows.filter((row, index) => index < limit || row.task.id === row.source.activeId),
+    hasMore: rows.length > limit || previews.some(({ preview }) => preview.hasMore),
+  }
+}

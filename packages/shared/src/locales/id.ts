@@ -2280,8 +2280,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'One model for all': 'Satu model untuk semua',
   'A project on several hosts': 'Proyek di beberapa host',
   'One group': 'Satu grup',
-  'A repository on several hosts is one project, each thread naming its host.':
-    'Repositori di beberapa host menjadi satu proyek, dan setiap utas menyebut host-nya.',
+  'A repository on several hosts is one project, and standalone threads are one list. Each thread names its host.':
+    'Repositori di beberapa host menjadi satu proyek, dan thread mandiri menjadi satu daftar. Setiap thread menyebut host-nya.',
   'Separate by host': 'Pisahkan per host',
   'On {0} hosts: {1}': 'Di {0} host: {1}',
   'The model every helper runs on.': 'Model yang dipakai setiap helper.',

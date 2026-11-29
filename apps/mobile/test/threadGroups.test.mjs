@@ -26,7 +26,7 @@ test('home groups threads by project in the host’s own order, whatever is newe
     { id: 'a:new', computerId: 'a' },
   ]
   const groups = groupThreads(
-    [thread('o', 'a:old', 1), thread('n', 'a:new', 5), thread('s', 'standalone', 9)],
+    [thread('o', 'a:old', 1), thread('n', 'a:new', 5), thread('s', 'no-project', 9)],
     projects,
     none,
   )
@@ -36,7 +36,7 @@ test('home groups threads by project in the host’s own order, whatever is newe
       ['a:quiet', []],
       ['a:old', ['o']],
       ['a:new', ['n']],
-      ['standalone', ['s']],
+      ['no-project', ['s']],
     ],
   )
   assert.equal(groups[3].project, undefined)
@@ -70,9 +70,9 @@ test('a capped group keeps every running, waiting or failed thread and reports w
   assert.equal(closed.attention, 2)
 })
 
-test('standalone threads and colliding project IDs stay separate per host', () => {
+test('separated by host, standalone threads stay one group per host', () => {
   const groups = groupThreads(
-    [thread('a1', 'standalone', 2, 'idle', 'a'), thread('b1', 'standalone', 1, 'idle', 'b')],
+    [thread('a1', 'no-project', 2, 'idle', 'a'), thread('b1', 'no-project', 1, 'idle', 'b')],
     [],
     none,
   )
@@ -84,6 +84,38 @@ test('standalone threads and colliding project IDs stay separate per host', () =
     ],
   )
   assert.notEqual(groups[0].key, groups[1].key)
+})
+
+test('with hosts merged, every host’s standalone threads are one group, last, that caps, opens and folds as one', () => {
+  const threads = [
+    thread('b1', 'no-project', 9, 'idle', 'b'),
+    thread('a1', 'no-project', 8, 'idle', 'a'),
+    thread('lost', 'a:gone', 7),
+    thread('b2', 'no-project', 6, 'idle', 'b'),
+    thread('a2', 'no-project', 5, 'idle', 'a'),
+    thread('b3', 'no-project', 1, 'running', 'b'),
+  ]
+  const merge = (options = {}) =>
+    groupThreads(threads, [{ id: 'a:p', computerId: 'a' }], { ...none, mergeHosts: true, ...options })
+  const groups = merge()
+  // A project the list does not know comes before them and is never merged with another host's.
+  assert.deepEqual(
+    groups.map((group) => [group.projectId, group.threads.map((x) => x.id), group.hidden]),
+    [
+      ['a:p', [], 0],
+      ['a:gone', ['lost'], 0],
+      ['no-project', ['b1', 'a1', 'b2', 'b3'], 1],
+    ],
+  )
+  const { key } = groups[2]
+  assert.equal(groupKeys([], true)('a', 'no-project'), key)
+  assert.equal(groupKeys([], true)('b', 'no-project'), key)
+  assert.deepEqual(
+    merge({ expanded: new Set([key]) })[2].threads.map((x) => x.id),
+    ['b1', 'a1', 'b2', 'a2', 'b3'],
+  )
+  const closed = merge({ collapsed: new Set([key]) })[2]
+  assert.deepEqual([closed.threads, closed.total, closed.running], [[], 5, 1])
 })
 
 test('threads marked done leave their projects for one Done list, most recently finished first', () => {

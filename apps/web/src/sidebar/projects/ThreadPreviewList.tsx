@@ -49,17 +49,23 @@ export function ThreadPreviewList({
       {preview.tasks.map((task) => (
         <TaskRow key={task.id} task={task} earlierRuns={preview.earlierRuns[task.id]} />
       ))}
-      {preview.hasMore && (
-        <Button
-          variant="tree"
-          aria-expanded={preview.showAll}
-          onClick={preview.toggle}
-          className="h-[30px] min-h-[30px] gap-2 pl-[31px] pr-2 text-body leading-5 hover:bg-accent"
-        >
-          {preview.showAll ? t('Show less') : t('Show more')}
-          <ChevronDown className={`size-3.5 flex-none transition-transform${preview.showAll ? ' rotate-180' : ''}`} />
-        </Button>
-      )}
+      {preview.hasMore && <ShowMoreRow showAll={preview.showAll} onToggle={preview.toggle} />}
     </div>
+  )
+}
+
+/** The foot of a bounded thread list: shows the rest of it, or only its newest threads again. */
+export function ShowMoreRow({ showAll, onToggle }: { showAll: boolean; onToggle: () => void }) {
+  useLanguage()
+  return (
+    <Button
+      variant="tree"
+      aria-expanded={showAll}
+      onClick={onToggle}
+      className="h-[30px] min-h-[30px] gap-2 pl-[31px] pr-2 text-body leading-5 hover:bg-accent"
+    >
+      {showAll ? t('Show less') : t('Show more')}
+      <ChevronDown className={`size-3.5 flex-none transition-transform${showAll ? ' rotate-180' : ''}`} />
+    </Button>
   )
 }

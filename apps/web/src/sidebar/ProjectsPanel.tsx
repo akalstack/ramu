@@ -18,7 +18,7 @@ import { SectionHead } from './projects/SectionHead'
 import { OlderDoneRow } from './projects/OlderDoneRow'
 import { TaskRow } from './projects/TaskRow'
 import { ThreadList, sectionRows } from './projects/ThreadList'
-import { BulkThreadActionsContext, ThreadSelectionBar, useBulkThreadActions } from './projects/ThreadSelectionBar'
+import { ThreadSelectionScope } from './projects/ThreadSelectionBar'
 import { SidebarDisclosureButton } from '@/components/sidebar-disclosure-button'
 import { archivedThreads, openArchivedThreads, sidebarThreads, threadProjectName } from './projects/threadLists'
 import { useSharedSidebarSection, useSidebarExpansion } from './projects/sidebarExpansion'
@@ -30,7 +30,7 @@ export function ProjectsPanel({
   hidden,
 }: {
   embedded?: boolean
-  /** Projects shown once across hosts above, so not again in this host's list. */
+  /** Set when projects and standalone threads are listed once across hosts above: the projects not to list again. */
   hidden?: ReadonlySet<string>
 }) {
   useLanguage()
@@ -60,7 +60,6 @@ export function ProjectsPanel({
   // Recent mode: every chat in one list by activity, each naming its project, under the same identity view as projects.
   const recentMode = preferences.recentChatMode
   const latest = recentMode ? active.filter((t) => !t.pinnedAt).sort((a, b) => b.lastActiveAt - a.lastActiveAt) : []
-  const bulk = useBulkThreadActions()
   const { projects, reorder, folderOver, onDragOver, onDragLeave, onDrop } = useProjectsDragDrop()
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
   const projectIds = projects.map((project) => project.id)
@@ -71,16 +70,15 @@ export function ProjectsPanel({
   }
 
   return (
-    <BulkThreadActionsContext.Provider value={bulk}>
-      <div
-        className={`panel [&_>_.hint]:m-[8px_0_12px] [&_>_.hint]:p-[4px_8px] [&_>_.hint]:leading-[1.55] [&_>_.hint]:[overflow-wrap:anywhere] [&_.scm-empty]:m-[8px_0] [&_.scm-empty]:p-2 [&_.scm-empty]:leading-[1.5] [&_.scm-empty]:[overflow-wrap:anywhere] ${embedded ? 'p-0' : 'p-[2px_8px_16px]'} tasks-panel relative`}
-        onDragOver={onDragOver}
-        onDragLeave={onDragLeave}
-        onDrop={onDrop}
-      >
-        {/* The same drop look as files dragged into a chat. */}
-        {folderOver && <DropOverlay label={t('Drop to add as a project')} />}
-        <ThreadSelectionBar actions={bulk} />
+    <div
+      className={`panel [&_>_.hint]:m-[8px_0_12px] [&_>_.hint]:p-[4px_8px] [&_>_.hint]:leading-[1.55] [&_>_.hint]:[overflow-wrap:anywhere] [&_.scm-empty]:m-[8px_0] [&_.scm-empty]:p-2 [&_.scm-empty]:leading-[1.5] [&_.scm-empty]:[overflow-wrap:anywhere] ${embedded ? 'p-0' : 'p-[2px_8px_16px]'} tasks-panel relative`}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+    >
+      {/* The same drop look as files dragged into a chat. */}
+      {folderOver && <DropOverlay label={t('Drop to add as a project')} />}
+      <ThreadSelectionScope>
         {/* Threads started here while this host was away; each starts there once it is back. */}
         <PendingThreadsSection hostId={host.id} />
         {pinned.length > 0 && (
@@ -166,7 +164,7 @@ export function ProjectsPanel({
             </DndContext>
           )}
         </Collapse>
-        {!recentMode && (!embedded || looseChats.length > 0) && (
+        {!recentMode && !hidden && (!embedded || looseChats.length > 0) && (
           <>
             <SectionHead
               title={t('Threads')}
@@ -224,7 +222,7 @@ export function ProjectsPanel({
             </SidebarDisclosureButton>
           </div>
         )}
-      </div>
-    </BulkThreadActionsContext.Provider>
+      </ThreadSelectionScope>
+    </div>
   )
 }

@@ -112,7 +112,9 @@ export function HostSheet({
           <SheetOption
             icon={FolderGit2}
             title={say('One group')}
-            help={say('A repository on several hosts is one project, each thread naming its host.')}
+            help={say(
+              'A repository on several hosts is one project, and standalone threads are one list. Each thread names its host.',
+            )}
             selected={!byHost.separate}
             onPress={() => choose(() => byHost.onChange(false))}
           />

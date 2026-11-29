@@ -1,3 +1,5 @@
+import { NO_PROJECT } from '@ramu/shared/types/workspace'
+
 /** Threads that need someone, or are still working, are never hidden by a group's cap. */
 const active = (status: string) => status === 'running' || status === 'needs-input' || status === 'failed'
 
@@ -12,12 +14,12 @@ export function splitDone<T extends { doneAt?: number | null }>(threads: readonl
   }
 }
 
-/** Projects are qualified by host: two hosts can both have a standalone bucket or a colliding project ID. */
+/** Projects are qualified by host: two hosts can both have standalone threads or a colliding project ID. */
 export const groupKey = (computerId: string, projectId: string) => `${computerId}\u0000${projectId}`
 
 /**
- * Where each host's project lands: its own key, or with the rest of its repository when hosts merge. Threads of a
- * project the list does not know keep their own key.
+ * Where each host's project lands: its own key, or with the rest of its repository when hosts merge, which also makes
+ * every host's standalone threads one group. Threads of a project the list does not know keep their own key.
  */
 export function groupKeys(
   projects: readonly { id: string; computerId: string; repository?: string }[],
@@ -29,6 +31,7 @@ export function groupKeys(
     keyOf.set(own, mergeHosts && project.repository ? `repository\u0000${project.repository}` : own)
   }
   return (computerId, projectId) => {
+    if (mergeHosts && projectId === NO_PROJECT) return NO_PROJECT
     const own = groupKey(computerId, projectId)
     return keyOf.get(own) ?? own
   }
@@ -113,6 +116,8 @@ export function groupThreads<
     buckets.set(key, bucket)
   }
   // Projects first in the order given; a project the device no longer lists, then standalone threads, follow.
+  const rank = (group: { projectId: string; project?: P }) =>
+    group.project ? 0 : group.projectId === NO_PROJECT ? 2 : 1
   return (
     [...buckets.entries()]
       .map(([key, bucket]) => {
@@ -144,7 +149,7 @@ export function groupThreads<
         }
       })
       // The sort is stable, so listed projects keep the order they were given in.
-      .sort((a, b) => Number(!a.project) - Number(!b.project))
+      .sort((a, b) => rank(a) - rank(b))
   )
 }
 

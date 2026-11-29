@@ -42,9 +42,10 @@ import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { SectionHead } from './projects/SectionHead'
 import { Collapse } from './projects/Collapse'
 import { ICON_BUTTON_CLASS, ROW_ACTIONS_CLASS, pinnedFirst, STICKY_PROJECT_CLASS } from './projects/constants'
-import { mergedThreads, sidebarThreads, threadProjectName } from './projects/threadLists'
+import { ThreadSelectionScope } from './projects/ThreadSelectionBar'
+import { mergedThreads, sidebarThreads, standaloneThreadPreview, threadProjectName } from './projects/threadLists'
 import { useSharedSidebarSection, useSidebarExpansion } from './projects/sidebarExpansion'
-import { EMBEDDED_THREAD_LIMIT, ThreadPreviewList, useThreadPreview } from './projects/ThreadPreviewList'
+import { EMBEDDED_THREAD_LIMIT, ShowMoreRow, ThreadPreviewList, useThreadPreview } from './projects/ThreadPreviewList'
 import { hostRows } from './hostRows'
 import { projectGroups, useSeparateByHost, type SharedProject } from './projectsByHost'
 import { ProjectGroup } from './projects/ProjectGroup'
@@ -84,7 +85,7 @@ export function HostProjects() {
   const grouped = !solo && !state.scope
   const scoped = state.scope ? state.computers.filter((computer) => computer.id === state.scope) : state.computers
   // With every host on screen, projects are one list above the hosts, as on the phone, with a repository several hosts
-  // have listed once; each host keeps its pinned and standalone threads.
+  // have listed once, then every host's standalone threads; each host keeps its pinned threads.
   const byProject = grouped && !separate && !preferences.recentChatMode
   const groups = byProject ? projectGroups(sources) : []
   const hiddenOn = (host: string) =>
@@ -97,22 +98,26 @@ export function HostProjects() {
           : `flex flex-col gap-2 pb-4 pt-1 ${grouped ? 'px-2 [&>section+section]:border-t [&>section+section]:border-border [&>section+section]:pt-2' : ''}`
       }
     >
-      {groups.length > 0 && (
-        <ProjectsAcrossHosts groups={groups} sources={sources} computers={state.computers} activeHost={activeHost} />
-      )}
-      {grouped && preferences.recentChatMode ? (
-        <MergedRecent computers={state.computers} />
-      ) : (
-        scoped.map((computer) => (
-          <HostGroup
-            key={computer.id}
-            computer={computer}
-            current={solo || computer.id === activeHost}
-            grouped={grouped}
-            hidden={byProject ? hiddenOn(computer.id) : undefined}
-          />
-        ))
-      )}
+      {/* Merged lists and the host on screen share one selection, since a thread may be listed in either. */}
+      <ThreadSelectionScope enabled={byProject}>
+        {groups.length > 0 && (
+          <ProjectsAcrossHosts groups={groups} sources={sources} computers={state.computers} activeHost={activeHost} />
+        )}
+        {byProject && <StandaloneAcrossHosts sources={sources} computers={state.computers} activeHost={activeHost} />}
+        {grouped && preferences.recentChatMode ? (
+          <MergedRecent computers={state.computers} />
+        ) : (
+          scoped.map((computer) => (
+            <HostGroup
+              key={computer.id}
+              computer={computer}
+              current={solo || computer.id === activeHost}
+              grouped={grouped}
+              hidden={byProject ? hiddenOn(computer.id) : undefined}
+            />
+          ))
+        )}
+      </ThreadSelectionScope>
       {grouped && <MergedDone computers={state.computers} />}
     </div>
   )
@@ -360,6 +365,7 @@ function OtherHostProjects({
           )}
         </Collapse>
         {!preferences.recentChatMode &&
+          !hidden &&
           section('Threads', 'section:chats', loose, {
             body: <ThreadPreviewList preview={loosePreview} />,
             action: (
@@ -686,6 +692,71 @@ function ProjectsAcrossHosts({
             </HostScope>
           )
         })}
+      </Collapse>
+    </section>
+  )
+}
+
+/** Every host's threads outside any project in one list, each naming its host and acting there. */
+function StandaloneAcrossHosts({
+  sources,
+  computers,
+  activeHost,
+}: {
+  sources: HostThreads[]
+  computers: Computer[]
+  activeHost: string
+}) {
+  const { open, setOpen } = useSharedSidebarSection('section:shared-chats')
+  // Kept the other way round, as each project's Show more is: a list starts bounded, and only a change is stored.
+  const bounded = useSharedSidebarSection('preview:shared-chats')
+  const { select } = useHostSelection()
+  const { preferences } = useAppSettings()
+  const preview = standaloneThreadPreview(
+    sources.map((source) => ({
+      ...source,
+      activeId: source.host === activeHost ? source.store?.ui.activeTaskId : null,
+      unread: source.store?.unread,
+    })),
+    Math.min(preferences.recentChats, EMBEDDED_THREAD_LIMIT),
+    !bounded.open,
+  )
+  if (!preview.rows.length) return null
+  // New thread goes to the host worked on last, passing over one that is away while another can start it now.
+  const recent = preview.rows.flatMap(({ source }) => computers.find((computer) => computer.id === source.host) ?? [])
+  const target =
+    recent.find((computer) => computer.status === 'connected') ??
+    computers.find((computer) => computer.id === activeHost && computer.status === 'connected') ??
+    recent.find((computer) => canOpenOffline(computer.status) && hasOfflineCopy(computer.id))
+  return (
+    <section className="min-w-0">
+      <SectionHead
+        title={t('Threads')}
+        icon={MessageCircle}
+        open={open}
+        onToggle={() => setOpen(!open)}
+        controls="all-hosts-shared-chats"
+      >
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className={ICON_BUTTON_CLASS}
+          disabled={!target}
+          aria-label={t('New thread without a project')}
+          onClick={() => target && select(target.id, { kind: 'new', projectId: NO_PROJECT })}
+        >
+          <Plus size={14} />
+        </Button>
+      </SectionHead>
+      <Collapse open={open} id="all-hosts-shared-chats">
+        <div className="task-list relative flex flex-col gap-0.5 pt-0.5">
+          {preview.rows.map(({ task, source, earlierRuns }) => (
+            <HostScope key={`${source.host}:${task.id}`} host={source.host} store={source.store}>
+              <TaskRow task={task} earlierRuns={earlierRuns} />
+            </HostScope>
+          ))}
+          {preview.hasMore && <ShowMoreRow showAll={!bounded.open} onToggle={() => bounded.setOpen(!bounded.open)} />}
+        </div>
       </Collapse>
     </section>
   )
