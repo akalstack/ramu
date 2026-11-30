@@ -19,7 +19,7 @@ const run = (code, require) => {
 const reader = run(compile('../src/runtime/toolLog.ts'), () => toolLog)
 
 /** The component with its elements as plain objects, over hooks that keep their values between draws. */
-function load() {
+function load(saved = { wrap: false }) {
   let slots = []
   let cursor = 0
   let effects = []
@@ -36,6 +36,7 @@ function load() {
       if (!same(slots[index]?.deps, deps)) slots[index] = { deps, value: make() }
       return slots[index].value
     },
+    useSyncExternalStore: (_subscribe, snapshot) => snapshot(),
     useRef: (current) => (slots[cursor++] ??= { current }),
     useEffect: (effect, deps) => {
       const index = cursor++
@@ -46,6 +47,10 @@ function load() {
       effects.push(() => (slot.cleanup = effect()))
     },
   }
+  const flags = run(compile('../src/runtime/deviceFlag.ts'), () => react)
+  const logWrap = run(compile('../src/runtime/logWrap.ts'), (id) =>
+    id === './deviceFlag' ? flags : { readLogWrap: () => saved.wrap, saveLogWrap: (wrap) => (saved.wrap = wrap) },
+  )
   const copied = []
   const numbers = new Proxy({}, { get: () => 8 })
   const named = (given = {}) => new Proxy(given, { get: (target, name) => (name in target ? target[name] : name) })
@@ -66,6 +71,7 @@ function load() {
               text.replace(/\{(\w+)\}/g, (_all, key) => values[key]),
         },
         '../runtime/feedback': { copyText: async (text) => copied.push(text) },
+        '../runtime/logWrap': logWrap,
         '../runtime/toolLog': reader,
         '../theme': {
           font: numbers,
@@ -85,7 +91,9 @@ function load() {
     for (const effect of effects.splice(0)) effect()
     return tree
   }
-  return { ...component, draw, copied }
+  /** Draws from here on are of something newly opened, which has kept nothing. */
+  const reopen = () => (slots = [])
+  return { ...component, draw, copied, reopen }
 }
 const all = (node, match) =>
   !node || typeof node !== 'object'
@@ -180,6 +188,53 @@ test('Output and Input are tabs of one sheet; input opens whole without the host
   assert.equal(action(tree, 'Wrap').props.selected, true)
   // A call with no input has one thing to show, so no tabs.
   assert.equal(one(draw(ToolLogSheet, sheet({ input: undefined })), 'Segmented'), undefined)
+})
+
+test('Wrap is one choice for every log, and is still on after the app restarts', () => {
+  const saved = { wrap: false }
+  const app = load(saved)
+  const log = (draw, LogBody, props) =>
+    draw((given) => ({ children: [LogBody(given)] }), {
+      tab: 'output',
+      onTab() {},
+      output: 'one',
+      complete: true,
+      failed: false,
+      empty: '',
+      ...props,
+    })
+  const wraps = (tree) => action(tree, 'Wrap').props.selected && !one(tree, 'ScrollView')
+  action(app.draw(app.ToolLogSheet, sheet({ title: 'First tool' })), 'Wrap').props.onPress()
+  assert.equal(saved.wrap, true)
+  // A background command's log, newly opened in the running app, then after a restart.
+  app.reopen()
+  for (const { draw, LogBody } of [app, load(saved)]) {
+    assert.ok(wraps(log(draw, LogBody, { output: 'another log', follow: true })))
+  }
+  const restarted = load(saved)
+  action(restarted.draw(restarted.ToolLogSheet, sheet()), 'Wrap').props.onPress()
+  assert.equal(saved.wrap, false)
+  assert.ok(!wraps(restarted.draw(restarted.ToolLogSheet, sheet())))
+})
+
+test('a shared choice tells everything showing it, until that closes', () => {
+  let subscribe
+  const { deviceFlag } = run(compile('../src/runtime/deviceFlag.ts'), () => ({
+    useSyncExternalStore: (listen, snapshot) => ((subscribe = listen), snapshot()),
+  }))
+  const flag = deviceFlag(
+    () => false,
+    () => {},
+  )
+  assert.equal(flag.use(), false)
+  const told = []
+  const close = subscribe(() => told.push('first'))
+  subscribe(() => told.push('second'))
+  flag.set(true)
+  assert.equal(flag.use(), true)
+  close()
+  flag.set(false)
+  assert.deepEqual(told, ['first', 'second', 'second'])
 })
 
 test('a shortened copy says that it is one', () => {

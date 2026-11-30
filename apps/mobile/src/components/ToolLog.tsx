@@ -11,6 +11,7 @@ import {
 import { extractTerminalLinks, type TerminalLinkKind } from '@ramu/shared/workspace/terminalLinks'
 import { useSay } from '../i18n'
 import { copyText } from '../runtime/feedback'
+import { setLogWrap, useLogWrap } from '../runtime/logWrap'
 import { readToolLog } from '../runtime/toolLog'
 import { font, radius, space, TEXT_SCALE, useTheme } from '../theme'
 import { Segmented, Sheet, T, tap } from './ui'
@@ -241,7 +242,7 @@ export function LogBody({
   const say = useSay()
   const { c, textSize } = useTheme()
   const { width, fontScale } = useWindowDimensions()
-  const [wrap, setWrap] = useState(false)
+  const wrap = useLogWrap()
   const list = useRef<FlatList>(null)
   const atEnd = useRef(true)
   const showing = tab === 'input' && input ? 'input' : 'output'
@@ -341,7 +342,7 @@ export function LogBody({
         <T size={font.caption} tone="muted" style={{ flex: 1 }}>
           {whole && count ? say(count === 1 ? '1 line' : '{0} lines', { 0: count }) : ''}
         </T>
-        <LogAction label={say('Wrap')} selected={wrap} onPress={() => setWrap((on) => !on)} />
+        <LogAction label={say('Wrap')} selected={wrap} onPress={() => setLogWrap(!wrap)} />
         {/* Copying waits for the whole, so half a log is never pasted as all of it. */}
         <LogAction label={say('Copy')} disabled={!whole || !text} onPress={() => void copyText(text)} />
       </View>

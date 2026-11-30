@@ -293,6 +293,19 @@ export function saveUsageReveal(shown: boolean) {
   }
 }
 
+const logWrapKey = 'ramu.mobile.log-wrap'
+/** Whether logs wrap long lines on this phone; they scroll sideways until asked to. */
+export function readLogWrap(): boolean {
+  return readSmall(logWrapKey) === 'on'
+}
+export function saveLogWrap(wrap: boolean) {
+  try {
+    writeSmall(logWrapKey, wrap ? 'on' : 'off')
+  } catch {
+    // The choice still applies until the app closes.
+  }
+}
+
 /** A separate, bounded content cache; never rewrites account/draft storage. */
 export const contentStorage = {
   getItem(key: string): string | null {
