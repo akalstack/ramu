@@ -43,6 +43,19 @@ import { ProjectDeploy } from './ProjectDeploy'
 import { ProjectRoutingSettings } from './ProjectRoutingSettings'
 import { useBulkThreadActions } from './BulkThreadActions'
 
+/**
+ * Whether the thread's host is away, saying so when it is. A change to a thread is made on its host, so a tap on
+ * Pin, Rename, Archive or Delete while the host is offline used to do nothing at all.
+ */
+function hostAway(
+  store: { isOnline(id: string): boolean; language: Parameters<typeof translate>[0] },
+  chat: { computerId: string },
+): boolean {
+  if (store.isOnline(chat.computerId)) return false
+  Alert.alert(translate(store.language, 'This host is offline. Reconnect before taking this action.'))
+  return true
+}
+
 /** Presents one review for the selected host; it never retries a deletion automatically. */
 export async function confirmChatDeletion(
   store: Pick<ReturnType<typeof useStore>, 'invoke' | 'refresh' | 'language' | 'computers' | 'chats'>,
@@ -186,7 +199,7 @@ export function useChatCommands(chat: Chat) {
   // A change shows on the row at once (`shown`); the host's answer and the read after it confirm it, or a refusal reads
   // the thread back as it was.
   const run = async (fn: () => Promise<unknown>, shown?: Parameters<ReturnType<typeof latest>['patchChat']>[1]) => {
-    if (!writable()) return
+    if (hostAway(latest(), chat) || !writable()) return
     if (shown) latest().patchChat(chat.id, shown)
     try {
       await fn()
@@ -231,7 +244,7 @@ export function useChatCommands(chat: Chat) {
     },
     /** Asks first; `done` runs after the chat is gone (a chat screen leaves itself). */
     confirmDelete: (done?: () => void, presented?: () => void) => {
-      if (!writable() || loading.current) return
+      if (hostAway(latest(), chat) || !writable() || loading.current) return
       loading.current = true
       const mine = revision.current
       void confirmChatDeletion(latest(), chat, done, () => revision.current === mine && writable(), presented).finally(
@@ -289,7 +302,7 @@ export function ChatActionsSheet({
   const archived = chat.status === 'archived'
   const pinned = chat.pinnedAt !== null
   const run = async (fn: () => Promise<unknown>, shown?: Parameters<typeof store.patchChat>[1]) => {
-    if (!writable()) return
+    if (hostAway(latestStore.current, chat) || !writable()) return
     onClose()
     if (shown) store.patchChat(chat.id, shown)
     try {
@@ -336,14 +349,14 @@ export function ChatActionsSheet({
       icon: Pencil,
       label: say('Rename'),
       onPress: () => {
-        if (writable()) setRenaming(true)
+        if (!hostAway(latestStore.current, chat) && writable()) setRenaming(true)
       },
     },
     {
       icon: CalendarClock,
       label: say('Schedule a message…'),
       onPress: () => {
-        if (!writable()) return
+        if (hostAway(latestStore.current, chat) || !writable()) return
         onClose()
         router.push({ pathname: '/schedule-edit', params: { computer: chat.computerId, thread: chat.id } })
       },
