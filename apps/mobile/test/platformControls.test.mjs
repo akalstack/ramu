@@ -1800,7 +1800,7 @@ test('usage refresh explains a failure, preserves data and opens the selected ho
   const action = (tree, label) => nodes(tree).find((node) => node.type === 'Chip' && node.props.label === label)
   render()
   await settle()
-  action(render(), 'Refresh Claude usage').props.onPress()
+  action(render(), 'Refresh usage').props.onPress()
   await settle()
   const tree = render()
   assert.equal(logins(tree)[0].props.row.readings[0].usedPercent, 15)
@@ -4253,8 +4253,7 @@ test('usage refresh recovers after transient failure and reconnect without losin
   })
   const render = () => hooks.render(() => PlanUsageSheet({ hosts: ['a'], open: true, onClose() {} }))
   const reading = () => logins(render())[0].props.row.readings[0]
-  const refresh = () =>
-    nodes(render()).find((node) => node.type === 'Chip' && node.props.label === 'Refresh Claude usage')
+  const refresh = () => nodes(render()).find((node) => node.type === 'Chip' && node.props.label === 'Refresh usage')
   const hasError = () => nodes(render()).some((node) => node.props?.tone === 'bad')
   render()
   await settle()

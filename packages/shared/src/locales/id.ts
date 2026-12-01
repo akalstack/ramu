@@ -5829,6 +5829,9 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Mac ini terkunci, jadi layar utamanya tidak bisa dipakai. Izinkan satu aplikasi saja. Dengan “Tetap bekerja saat layar terkunci” menyala, agent bekerja di aplikasi itu di balik layar kunci.',
   'Show threads from': 'Tampilkan thread dari',
   'Show all hosts': 'Tampilkan semua host',
+  'Whole file': 'Seluruh file',
+  'One conflict left. Changes Git merged cleanly are kept.':
+    'Tersisa satu konflik. Perubahan yang digabung Git tanpa konflik tetap disimpan.',
   'Reload from disk': 'Muat ulang dari disk',
   'Usage limits': 'Batas pemakaian',
   'Choose what happens at a usage limit': 'Pilih apa yang terjadi saat batas pemakaian tercapai',
@@ -7976,7 +7979,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Refresh unavailable. Last-known readings remain visible.':
     'Pembaruan tidak tersedia. Data terakhir tetap ditampilkan.',
   'Refreshing…': 'Memuat ulang…',
-  'Refresh Claude usage': 'Perbarui pemakaian Claude',
+  'Refresh usage': 'Perbarui pemakaian',
   'Offline: {0}. Last-known readings are shown.': 'Offline: {0}. Data terakhir yang diketahui ditampilkan.',
   'Models & access settings': 'Pengaturan model & akses',
   'Limit reported': 'Batas dilaporkan',

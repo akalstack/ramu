@@ -262,9 +262,9 @@ export function PlanUsageSheet({
     const own = providerLoginRows(rows, id)
     return own.length ? [{ provider: id, rows: own }] : []
   })
-  // Claude is the provider that can be asked for its usage outside a session; the others report while they run.
+  // Claude and Codex can be asked for their usage outside a session; the others report only while they run.
   const refreshHosts = hosts.filter((id) => store.isOnline(id))
-  const canRefresh = (!provider || provider === 'claude-code') && refreshHosts.length > 0
+  const canRefresh = (!provider || provider === 'claude-code' || provider === 'codex') && refreshHosts.length > 0
   const refresh = async () => {
     if (refreshing.current !== null || !open) return
     const request = generation.current
@@ -317,7 +317,7 @@ export function PlanUsageSheet({
               small
               fill
               icon={RefreshCw}
-              label={busy ? say('Refreshing…') : say('Refresh Claude usage')}
+              label={busy ? say('Refreshing…') : say('Refresh usage')}
               onPress={() => void refresh()}
             />
           ) : null}

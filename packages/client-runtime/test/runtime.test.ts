@@ -34,7 +34,8 @@ it('addresses a named pipe without the slashes a socket file takes, which a URL 
 it('invokes over the service socket on this machine', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'ramu-rt-'))
   dirs.push(dir)
-  const path = join(dir, 's.sock')
+  // The service's own choice of address: a socket file, or a named pipe on Windows, which cannot listen on a file.
+  const path = runtimeSocket(dir)
   const running = await socketHost({ unix: path, answer: (call) => ({ method: call.method, args: call.args.length }) })
   hosts.push(running)
   expect(await runtimeInvoke(path, 'x.y', [undefined, 1])).toEqual({ method: 'x.y', args: 2 })
@@ -44,7 +45,9 @@ it('fails at once with the connection error when nothing listens, so the app can
   const dir = mkdtempSync(join(tmpdir(), 'ramu-rt-'))
   dirs.push(dir)
   const started = Date.now()
-  await expect(runtimeInvoke(join(dir, 'missing.sock'), 'background.status')).rejects.toMatchObject({ code: 'ENOENT' })
+  await expect(runtimeInvoke(runtimeSocket(join(dir, 'missing')), 'background.status')).rejects.toMatchObject({
+    code: 'ENOENT',
+  })
   expect(Date.now() - started).toBeLessThan(2000)
 })
 
