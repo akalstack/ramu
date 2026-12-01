@@ -70,6 +70,44 @@ describe('the running turn clock', () => {
     expect(turnStartedAt([...resumed, { ...done, at: 99_000 }])).toBe(90_000)
   })
 
+  it('keeps one clock across a goal’s turns, back to the message that started it or to where it was held', () => {
+    const goal = (status: 'active' | 'paused', turns: number, at: number): AgentEvent =>
+      ({
+        kind: 'goal',
+        goal: { id: 'g', objective: 'Ship it', status, turns, reason: '', updatedAt: at },
+        at,
+      }) as AgentEvent
+    const work = (at: number): AgentEvent => ({ kind: 'text', text: 'More done.', at })
+    const run = [
+      asked,
+      said,
+      done,
+      goal('active', 1, 9000),
+      work(10_000),
+      done,
+      goal('active', 2, 19_000),
+      work(20_000),
+    ]
+    expect(turnStartedAt(run)).toBe(1000)
+    // Its own result keeps the same clock while sub-agents finish under it.
+    expect(turnStartedAt([...run, done])).toBe(1000)
+    // A goal resumed after a hold starts counting again from there: the wait was not work.
+    expect(
+      turnStartedAt([
+        asked,
+        said,
+        done,
+        goal('paused', 1, 9000),
+        work(50_000),
+        done,
+        goal('active', 2, 59_000),
+        work(60_000),
+      ]),
+    ).toBe(50_000)
+    // Progress saved in the middle of a turn is not a continuation of the one before.
+    expect(turnStartedAt([asked, said, done, work(90_000), goal('active', 2, 91_000)])).toBe(90_000)
+  })
+
   it('starts the work done for a message steered in too late with that message', () => {
     const late: AgentEvent = { kind: 'user', text: 'fix the header', steered: true, at: 3000 }
     const fixing: AgentEvent = { kind: 'text', text: 'Fixing the header.', at: 8000 }

@@ -370,16 +370,36 @@ export class SessionStore {
            AND json_extract(event, '$.agentId') IS NULL ${which} ORDER BY seq ${order} LIMIT 1`,
         )
         .get(id, kind, from) as Edge | undefined
-    const resumedAfter = (seq: number) =>
+    const workAfter = (seq: number) =>
       TURN_OUTPUT_KINDS.map((kind) => find(kind, "AND json_extract(event, '$.at') IS NOT NULL", 'ASC', seq))
         .filter((edge) => edge !== undefined)
-        .sort((a, b) => a.seq - b.seq)[0]?.at ?? null
+        .sort((a, b) => a.seq - b.seq)[0]
+    const resumedAfter = (seq: number) => workAfter(seq)?.at ?? null
+    /** Whether the work after this result was a goal's next turn: the last save of the goal before it is active, with its turn counted. */
+    const goalContinued = (result: number, work: number) => {
+      const goal = this.db
+        .prepare(
+          `SELECT json_extract(event, '$.goal.status') AS status, json_extract(event, '$.goal.turns') AS turns
+           FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'goal' AND seq > ? AND seq < ?
+           AND json_extract(event, '$.agentId') IS NULL ORDER BY seq DESC LIMIT 1`,
+        )
+        .get(id, result, work) as { status: string | null; turns: number | null } | undefined
+      return goal?.status === 'active' && (goal.turns ?? 0) > 0
+    }
     let before = Number.MAX_SAFE_INTEGER
+    // The earliest work found so far of a goal's run of turns, which the clock falls back to when no message heads it.
+    let earliest: number | null = null
     for (;;) {
       const user = find('user', "AND json_extract(event, '$.steered') IS NULL", 'DESC', before)
       const result = find('result', '', 'DESC', before)
-      if (!result || (user && user.seq > result.seq)) return user?.at ?? resumedAfter(user?.seq ?? 0)
-      const resumed = resumedAfter(result.seq)
+      if (!result || (user && user.seq > result.seq)) return user?.at ?? resumedAfter(user?.seq ?? 0) ?? earliest
+      const work = workAfter(result.seq)
+      const resumed = work && work.seq < before ? work.at : null
+      if (work && resumed !== null && goalContinued(result.seq, work.seq)) {
+        earliest = resumed
+        before = result.seq
+        continue
+      }
       if (resumed !== null) {
         const asked = find('user', "AND json_extract(event, '$.joined') IS NULL", 'DESC', result.seq)
         const ran = Math.max(

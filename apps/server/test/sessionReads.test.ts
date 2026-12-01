@@ -33,11 +33,17 @@ function conversation(seed: number): AgentEvent[] {
   return Array.from({ length: Math.floor(next() * 14) }, (_, index) => {
     const at = chance(0.1) ? {} : { at: 1000 + index }
     const helper = chance(0.15) ? { agentId: 'helper' } : {}
-    const kind = ['user', 'text', 'thinking', 'tool-use', 'tool-result', 'result', 'state', 'queue'][
-      Math.floor(next() * 8)
+    const kind = ['user', 'text', 'thinking', 'tool-use', 'tool-result', 'result', 'state', 'queue', 'goal', 'goal'][
+      Math.floor(next() * 10)
     ]
     const steer = kind === 'user' && chance(0.5) ? { steered: true, ...(chance(0.4) ? { joined: true } : {}) } : {}
-    const body = kind === 'queue' ? { messages: [] } : { text: 'x', toolUseId: `t${index}`, state: 'running' }
+    const body =
+      kind === 'queue'
+        ? { messages: [] }
+        : kind === 'goal'
+          ? // A goal's next turn saves it active with the turn counted; held, cleared or not yet continued it is not.
+            { goal: chance(0.15) ? null : { status: chance(0.7) ? 'active' : 'paused', turns: chance(0.7) ? 2 : 0 } }
+          : { text: 'x', toolUseId: `t${index}`, state: 'running' }
     return { kind, ...body, ...steer, ...helper, ...at } as unknown as AgentEvent
   })
 }

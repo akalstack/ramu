@@ -18,21 +18,38 @@ export const TURN_OUTPUT_KINDS: readonly AgentEvent['kind'][] = ['thinking', 'te
 /**
  * When the stretch of work now running began, so its timer agrees with the turn the transcript draws. A message
  * steered in continues its turn. One steered in too late for the answer heads the work done for it, so that work starts
- * with it. Work the agent picks up by itself after a result, such as a sub-agent reporting back or a goal continuing,
- * starts where it resumed. A result with nothing after it leaves the clock on the turn it closed, which sub-agents may
- * still be working under.
+ * with it. Work the agent picks up by itself after a result, such as a sub-agent reporting back, starts where it
+ * resumed. A goal continuing is the exception: its turns are one piece of work the person asked for once, so the clock
+ * runs on from the turn before, back to the message that started it or to where the goal was last held. A result with
+ * nothing after it leaves the clock on the turn it closed, which sub-agents may still be working under.
  */
 export function turnStartedAt(events: readonly AgentEvent[]): number | null {
   let resumed: number | null = null
+  // Where the turns of a goal crossed so far began, for when no message heads them.
+  let earliest: number | null = null
+  // Whether the work found was a goal's next turn: the goal's last save before that work is active, with its turn
+  // counted. Null until a save is met on the way back from the work.
+  let continued: boolean | null = null
   for (let index = events.length - 1; index >= 0; index--) {
     const event = events[index]!
     if (event.agentId) continue
-    if (event.kind === 'user' && !event.steered) return event.at ?? resumed
-    if (event.kind === 'result' && resumed !== null) return lateSteerAt(events, index) ?? resumed
-    if ((TURN_OUTPUT_KINDS.includes(event.kind) || event.kind === 'earlier-work') && event.at !== undefined)
+    if (event.kind === 'user' && !event.steered) return event.at ?? resumed ?? earliest
+    if (event.kind === 'goal') continued ??= event.goal?.status === 'active' && event.goal.turns > 0
+    if (event.kind === 'result' && resumed !== null) {
+      if (!continued) return lateSteerAt(events, index) ?? resumed
+      // The turn before belongs to the same run: look for where it began in turn.
+      earliest = resumed
+      resumed = null
+      continued = null
+      continue
+    }
+    if (TURN_OUTPUT_KINDS.includes(event.kind) && event.at !== undefined) {
       resumed = event.at
+      // A goal saved after this work (its progress, say) is not what started the work.
+      continued = null
+    } else if (event.kind === 'earlier-work' && event.at !== undefined) resumed = event.at
   }
-  return resumed
+  return resumed ?? earliest
 }
 
 /** The steered message a result's answer was written without: nothing the agent ran came between it and the result. */
