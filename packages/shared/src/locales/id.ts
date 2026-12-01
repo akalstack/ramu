@@ -5834,6 +5834,18 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Mac ini terkunci, jadi layar utamanya tidak bisa dipakai. Izinkan satu aplikasi saja. Dengan “Tetap bekerja saat layar terkunci” menyala, agent bekerja di aplikasi itu di balik layar kunci.',
   'Show threads from': 'Tampilkan thread dari',
   'Show all hosts': 'Tampilkan semua host',
+  Attachment: 'Lampiran',
+  '{0}: files must be nonempty and no larger than 10 MB.': '{0}: file tidak boleh kosong dan maksimal 10 MB.',
+  'Could not read {0}': 'Tidak bisa membaca {0}',
+  'Nothing to add: those folders have no files.': 'Tidak ada yang ditambahkan: folder itu tidak berisi file.',
+  'Only {0} files can be added as context per message. {1} left out.':
+    'Hanya {0} file yang bisa ditambahkan sebagai konteks per pesan. {1} tidak disertakan.',
+  'The app closed while starting this thread. Check the host first.':
+    'Aplikasi tertutup saat memulai thread ini. Periksa host terlebih dahulu.',
+  'Too many threads are waiting for this host. Send them first, or remove some.':
+    'Terlalu banyak thread menunggu host ini. Kirim dulu, atau hapus sebagian.',
+  'The worktree could not be set up. Open the thread to retry its setup.':
+    'Worktree tidak bisa disiapkan. Buka thread untuk mencoba lagi penyiapannya.',
   'The selected threads are still working. Stop them, or wait, before marking them done.':
     'Thread yang dipilih masih bekerja. Hentikan dulu, atau tunggu, sebelum menandainya selesai.',
   'Manage worktrees…': 'Kelola worktree…',

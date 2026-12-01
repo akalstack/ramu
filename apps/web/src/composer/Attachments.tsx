@@ -177,11 +177,13 @@ function AttachmentPreview({
       const result = await action()
       if (result !== false) setNotice(message)
     } catch (error) {
-      notifyError(errorText(error), 'Attachment')
+      notifyError(errorText(error), t('Attachment'))
     }
   }
   const menu = (event: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>) =>
-    void attachmentMenu(file, event, false, host.isLocal).catch((error) => notifyError(errorText(error), 'Attachment'))
+    void attachmentMenu(file, event, false, host.isLocal).catch((error) =>
+      notifyError(errorText(error), t('Attachment')),
+    )
   const tool = (label: string, action: () => void, icon: React.ReactNode, disabled = false) => (
     <Button
       variant="ghost"
@@ -285,13 +287,13 @@ function AttachmentPreview({
           )}
           {tool(
             isImage(file) ? 'Copy image' : 'Copy filename',
-            () => void act(() => invoke('attachments.copy', file.id), 'Copied'),
+            () => void act(() => invoke('attachments.copy', file.id), t('Copied')),
             <Copy size={15} />,
             !host.isLocal,
           )}
           {tool(
             'Save attachment as…',
-            () => void act(() => invoke('attachments.save', file.id), 'Saved'),
+            () => void act(() => invoke('attachments.save', file.id), t('Saved')),
             <Download size={15} />,
             !host.isLocal,
           )}
@@ -477,7 +479,7 @@ function AttachmentItem({
         if (action === 'preview') onPreview(opener)
         if (action === 'remove') onRemove?.()
       },
-      (error) => notifyError(errorText(error), 'Attachment'),
+      (error) => notifyError(errorText(error), t('Attachment')),
     )
   }
   const image = isImage(file)

@@ -300,11 +300,11 @@ export function Composer({
           ? await Promise.all(
               files.map(async (file) => {
                 if (!file.size || file.size > 10 * 1024 * 1024)
-                  throw new Error(`${file.name}: files must be nonempty and no larger than 10 MB.`)
+                  throw new Error(t('{0}: files must be nonempty and no larger than 10 MB.', { 0: file.name }))
                 const encoded = await new Promise<string>((resolve, reject) => {
                   const reader = new FileReader()
                   reader.onload = () => resolve(String(reader.result).split(',')[1]!)
-                  reader.onerror = () => reject(new Error(`Could not read ${file.name}`))
+                  reader.onerror = () => reject(new Error(t('Could not read {0}', { 0: file.name })))
                   reader.readAsDataURL(file)
                 })
                 return invoke('attachments.add', file.name, encoded)
@@ -438,13 +438,16 @@ export function Composer({
             picked.push(...all.filter((file) => file.repoId === item.repoId && file.path.startsWith(prefix)))
           }
           if (!picked.length) {
-            setAttachmentError('Nothing to add: those folders have no files.')
+            setAttachmentError(t('Nothing to add: those folders have no files.'))
             return
           }
           const dropped = suggestions.pinMany(picked)
           setAttachmentError(
             dropped
-              ? `Only ${MAX_PINNED_FILES} files can be added as context per message. ${dropped} ${dropped === 1 ? 'was' : 'were'} left out.`
+              ? t('Only {0} files can be added as context per message. {1} left out.', {
+                  0: MAX_PINNED_FILES,
+                  1: dropped,
+                })
               : null,
           )
         } catch (error) {

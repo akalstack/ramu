@@ -79,7 +79,10 @@ function pendingStatus(item: PendingThread, hostName: string) {
   return item.state === 'sending'
     ? t('Starting…')
     : item.state === 'failed'
-      ? (item.error ?? t('Could not start'))
+      ? // Kept as written when it happened, so it is put into the person's language where it is shown.
+        item.error
+        ? t(item.error)
+        : t('Could not start')
       : t('Starts when {0} is back', { '0': hostName })
 }
 
