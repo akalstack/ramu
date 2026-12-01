@@ -21,14 +21,15 @@ export function versionOf(input) {
   return version
 }
 export function collectAssets(source, destination, platform, arch) {
-  if (!['darwin', 'linux'].includes(platform) || !['arm64', 'x64'].includes(arch))
+  if (!['darwin', 'linux', 'win32'].includes(platform) || !['arm64', 'x64'].includes(arch))
     throw new Error('Unsupported release target')
   const files = []
   const visit = (dir) => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const path = join(dir, entry.name)
       if (entry.isDirectory()) visit(path)
-      else if (/\.(zip|dmg|deb|rpm|AppImage)$/.test(entry.name)) files.push(path)
+      // Squirrel writes a .nupkg and a RELEASES index beside its setup program; only the program is an installer.
+      else if (/\.(zip|dmg|deb|rpm|AppImage|exe)$/.test(entry.name)) files.push(path)
     }
   }
   visit(source)

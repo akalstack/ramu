@@ -97,8 +97,33 @@ jobs:
           path: dist/release/*
           if-no-files-found: error
           retention-days: 14
+  # Windows is new: its installer is attached when it builds, and a failure here does not hold back the other systems'
+  # release. It is not signed, so Windows asks before running it.
+  build-windows:
+    needs: validate
+    runs-on: windows-2025
+    continue-on-error: true
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@v6
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm make --arch=x64 --targets=@electron-forge/maker-squirrel
+      - run: pnpm release:assets win32 x64
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installers-win32-x64
+          path: dist/release/*
+          if-no-files-found: error
+          retention-days: 14
   draft:
-    needs: build
+    needs: [build, build-windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
