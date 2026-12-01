@@ -30,3 +30,20 @@ function hostAndPath(url: string): { host: string; path: string } | null {
 export function projectGroupKey(host: string, project: { id: string; repository?: string | null }): string {
   return project.repository ? `repository:${project.repository}` : `host:${host}:${project.id}`
 }
+
+/**
+ * The project on another host that is the same work as `current`: the same repository by its remote, else the one
+ * project there with its name. Undefined when that host has neither, or several projects share the name.
+ */
+export function sameProjectOn<P extends { id: string; name: string; repository?: string | null }>(
+  current: Pick<P, 'name' | 'repository'> | undefined,
+  projects: readonly P[],
+): P | undefined {
+  if (!current) return undefined
+  const byRepository = current.repository
+    ? projects.find((project) => project.repository === current.repository)
+    : undefined
+  if (byRepository) return byRepository
+  const named = projects.filter((project) => project.name === current.name)
+  return named.length === 1 ? named[0] : undefined
+}

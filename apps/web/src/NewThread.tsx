@@ -60,7 +60,8 @@ import { Menu } from './Menu'
 import { Combobox } from '@/components/combobox'
 import { AnimatedMark } from './Brand'
 import { errorText } from './workspace/TaskPane'
-import { useHostRuntime, useWorkspace } from './workspace/workspace'
+import { useHostRuntime, useWorkspace, useWorkspacesOf } from './workspace/workspace'
+import { sameProjectOn } from '@ramu/shared/repositoryIdentity'
 import { HomeFeed } from './Home'
 import { hostStorageFor } from './hostStorage'
 import { draftKey, draftStore, loadDraft, saveDraft, useDraftPersistence } from './composer/drafts'
@@ -98,6 +99,14 @@ import { useProjectParent } from './workspace/ProjectParentField'
 import { hasOfflineCopy } from './workspace/offlineCopy'
 import { threadWorkModel } from '@ramu/shared/providers/workModel'
 import { canOpenOffline } from './workspace/selectionRoute'
+
+/**
+ * The message being written when the person picks another project or host. Each project on each host keeps its own
+ * draft, and switching hosts mounts this screen again, so what is on screen is handed over here.
+ */
+const handover: { message: { text: string; fromKey: string; fromHost: string; at: number } | null } = { message: null }
+/** A handover not picked up this soon was for a switch that did not happen (the host was unreachable). */
+const CARRY_MS = 20_000
 
 /** A task's title is the first line of what you asked for. */
 
@@ -454,11 +463,29 @@ export function NewThread({
   }
 
   useEffect(() => {
-    setPrompt(loadDraft(draftKey.newChat(projectId), draftStore(host.id)))
-    setAttachments([])
+    const moved = handover.message
+    handover.message = null
+    const key = draftKey.newChat(projectId)
+    if (moved && Date.now() - moved.at < CARRY_MS && (moved.fromKey !== key || moved.fromHost !== host.id)) {
+      // The message follows the person to the project or host they picked. It is taken out of the one they left, so
+      // it is not found there later and sent a second time.
+      saveDraft(moved.fromKey, '', draftStore(moved.fromHost))
+      setPrompt(moved.text)
+      // Files were sent to the host they were attached on, so they stay only while the host does.
+      if (moved.fromHost !== host.id) setAttachments([])
+    } else {
+      setPrompt(loadDraft(key, draftStore(host.id)))
+      setAttachments([])
+    }
     setError(null)
     setIssue(null)
   }, [host.id, projectId, ws.composing, ws.composingWorkspace])
+  /** Called as the person picks another project or host for the message they are writing. */
+  const carryMessage = () => {
+    handover.message = prompt.trim()
+      ? { text: prompt, fromKey: draftKey.newChat(projectId), fromHost: host.id, at: Date.now() }
+      : null
+  }
 
   const setChoices = (next: RouteCandidate[] | null) => {
     setChoicesState(next)
@@ -884,6 +911,8 @@ export function NewThread({
     )
   }, [host.id, projectId, activeHost])
   const currentComputer = computers?.computers.find((c) => c.id === activeHost)
+  const hostIds = (computers?.computers ?? []).map((c) => c.id)
+  const hostStores = useWorkspacesOf(hostIds)
   // Switching hosts opens New thread on that host's projects, so the chat starts there.
   const computerItems = (computers?.computers ?? []).map((c) => ({
     key: c.id,
@@ -901,7 +930,17 @@ export function NewThread({
       </span>
     ),
     onSelect: () => {
-      if (c.id !== activeHost) select(c.id, { kind: 'new' })
+      if (c.id === activeHost) return
+      // The same work on the other host: Auto and No project mean the same everywhere, and a project is the one there
+      // with the same repository or name. Without one, that host opens on its own last choice.
+      const there = general
+        ? projectId
+        : sameProjectOn(
+            ws.projects.find((entry) => entry.id === projectId),
+            hostStores[hostIds.indexOf(c.id)]?.projects ?? [],
+          )?.id
+      carryMessage()
+      select(c.id, { kind: 'new', ...(there ? { projectId: there } : {}) })
     },
   }))
   const current = existingWorkspace
@@ -1113,6 +1152,7 @@ export function NewThread({
                     setStartingNew(false)
                     // The pick survives a restart with the draft, until that draft is sent.
                     rememberDraftDestination(id, hostStorageFor(host.id))
+                    carryMessage()
                     onProjectChange(id)
                   }}
                 />

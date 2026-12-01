@@ -1,3 +1,4 @@
+import { sameProjectOn } from '@ramu/shared/repositoryIdentity'
 import { goBackOrHome, type ThreadArrival } from '../runtime/navigation'
 import { ReadableColumn } from '../components/ReadableColumn'
 import { translate } from '@ramu/shared/i18n'
@@ -984,10 +985,25 @@ export default function NewChat({ asTab = false }: { asTab?: boolean } = {}) {
                     projects.filter((project) => project.computerId === computer.id).map((project) => project.id),
                     store.appPreferences[computer.id]?.autoProjectSelection !== false,
                   )
+                  // The same work on the other host: Auto and a new project mean the same everywhere, and a project is
+                  // the one there with the same repository or name. Without one, that host's own last choice stands.
+                  const same =
+                    auto || startingNew
+                      ? undefined
+                      : sameProjectOn(
+                          projects.find((project) => project.computerId === selected && project.id === projectId),
+                          projects.filter((project) => project.computerId === computer.id),
+                        )
                   setHost(computer.id)
-                  setProjectId(choice.projectId)
-                  setAuto(choice.auto)
-                  setStartingNew(choice.startsNew)
+                  if (auto || startingNew) {
+                    setProjectId(null)
+                    setAuto(auto)
+                    setStartingNew(startingNew)
+                  } else {
+                    setProjectId(same?.id ?? choice.projectId)
+                    setAuto(same ? false : choice.auto)
+                    setStartingNew(same ? false : choice.startsNew)
+                  }
                 }
                 setPicker('project')
               }}

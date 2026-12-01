@@ -313,6 +313,8 @@ function load(file, os, given = {}, globals = {}) {
       if (id === '@ramu/shared/chat/earlierWork')
         return load('../../../packages/shared/src/chat/earlierWork.ts', os, {}, globals)
       if (id === '@ramu/shared/doneThreads') return load('../../../packages/shared/src/doneThreads.ts', os, {}, globals)
+      if (id === '@ramu/shared/repositoryIdentity')
+        return load('../../../packages/shared/src/repositoryIdentity.ts', os, {}, globals)
       if (id === '../../../runtime/recentThreads') return recentThreads
       if (id === '../../../runtime/threadGroups') return threadGroups
       if (id === '../../../runtime/threadsSync') return threadsSync

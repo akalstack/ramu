@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { projectGroupKey, repositoryIdentity } from '../src/repositoryIdentity'
+import { projectGroupKey, repositoryIdentity, sameProjectOn } from '../src/repositoryIdentity'
 
 describe('repositoryIdentity', () => {
   it('names one repository the same way however it was cloned', () => {
@@ -27,4 +27,19 @@ describe('projectGroupKey', () => {
     expect(projectGroupKey('a', { id: 'p1' })).not.toBe(projectGroupKey('b', { id: 'p1' }))
     expect(projectGroupKey('a', { id: 'p1', repository: null })).toBe('host:a:p1')
   })
+})
+
+it('finds the same project on another host by its repository, else by a name only one project has', () => {
+  const there = [
+    { id: 'b:ramu', name: 'ramu-fork', repository: 'github.com/akalstack/ramu' },
+    { id: 'b:notes', name: 'notes' },
+    { id: 'b:site-1', name: 'site' },
+    { id: 'b:site-2', name: 'site' },
+  ]
+  expect(sameProjectOn({ name: 'ramu', repository: 'github.com/akalstack/ramu' }, there)?.id).toBe('b:ramu')
+  expect(sameProjectOn({ name: 'notes' }, there)?.id).toBe('b:notes')
+  // Two projects share the name, so neither is picked for the person.
+  expect(sameProjectOn({ name: 'site' }, there)).toBeUndefined()
+  expect(sameProjectOn({ name: 'elsewhere', repository: 'github.com/me/elsewhere' }, there)).toBeUndefined()
+  expect(sameProjectOn(undefined, there)).toBeUndefined()
 })
