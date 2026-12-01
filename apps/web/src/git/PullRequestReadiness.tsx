@@ -3,6 +3,7 @@ import { CircleCheck, CircleDot, CircleX, GitMerge, MessageSquare, Users } from 
 import { Button } from '@/components/desktop-button'
 import type { PullRequestSummary } from '@ramu/shared/types'
 import type { PullRequestNextStep } from '@ramu/shared/pullRequests'
+import { YOU_REVIEWED } from '@ramu/shared/pullRequestReadiness'
 import { cn } from 'cn'
 import { t } from '../i18n'
 
@@ -75,9 +76,12 @@ export function PullRequestReadiness({
         ? { tone: 'warn' as const, text: t('Changes requested') }
         : {
             tone: 'muted' as const,
-            text: pr.requestedReviewers.length
-              ? t('Review requested from {0}', { '0': pr.requestedReviewers.join(', ') })
-              : t('Waiting on review'),
+            text:
+              pr.group !== 'mine' && pr.viewerReview?.current
+                ? t(YOU_REVIEWED[pr.viewerReview.verdict])
+                : pr.requestedReviewers.length
+                  ? t('Review requested from {0}', { '0': pr.requestedReviewers.join(', ') })
+                  : t('Waiting on review'),
           }
   const merge =
     pr.mergeable === 'conflicts'

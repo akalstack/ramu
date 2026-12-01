@@ -57,7 +57,8 @@ export function threadStatus(
         }
   // Independent helper work keeps the thread working after its parent goes idle, even before the stored status catches up.
   if (task.status === 'running' || (task.helperSummary?.active && task.status !== 'needs-input')) {
-    if (goalHold(unfinished) === 'provider-limit') return limit
+    // A hold on the goal does not stop a turn the person started; with only helpers at work, the thread itself waits.
+    if (goalHold(unfinished) === 'provider-limit' && task.status !== 'running') return limit
     if (unfinished?.status === 'active' && unfinished.verifying)
       return { kind: 'verifying', short: 'Verifying', full: 'Verifying goal' }
     return unfinished?.status === 'active'

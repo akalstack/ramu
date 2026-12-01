@@ -85,7 +85,7 @@ import {
 } from 'electron'
 import { copyLinkItems, editMenuItems } from './editMenu'
 import { AttachmentStore } from '@ramu/server/attachments'
-import { attachmentActions } from './attachmentActions'
+import { imageData, saveBytes, saveCopy, saveDownload, suggestedName } from './attachmentActions'
 import { terminalMenu } from './terminalMenu'
 import { createAgentNotifier } from './agentNotifier'
 import { createPairingNotifier } from './pairingNotifier'
@@ -94,6 +94,7 @@ import { createPermissionNotifier } from './permissionNotifier'
 import {
   runtimeInvoke,
   runtimeInvokeRecoverable,
+  toEndpoint,
   runtimePair,
   runtimeRenew,
   deviceProver,
@@ -1175,7 +1176,11 @@ async function main() {
     runtimeNetwork,
     { localClientId: browserClientId },
   )
-  const attachment = attachmentActions(win, new AttachmentStore(join(userData, 'attachments')))
+  const attachments = new AttachmentStore(join(userData, 'attachments'))
+  const chooseSave = async (name: string): Promise<string | null> => {
+    const chosen = await dialog.showSaveDialog(win, { title: t('Save attachment'), defaultPath: name })
+    return chosen.canceled || !chosen.filePath ? null : chosen.filePath
+  }
   const liveWindow = new LiveWindow({
     file: liveWindowFile(userData),
     preload: join(import.meta.dirname, '../preload/index.cjs'),
@@ -1518,23 +1523,42 @@ async function main() {
         throw new Error('Invalid terminal menu request')
       return terminalMenu(win, args[0], { x: point.x, y: point.y }, args[2] ?? '')
     }
-    if (['attachments.menu', 'attachments.save', 'attachments.copy', 'attachments.reveal'].includes(method)) {
+    // Device-local: pictures are copied and files saved on this computer, whichever host they are on.
+    if (method === 'clipboard.writeImage') {
+      const { bytes, extension } = imageData(args[0])
+      if (extension !== 'png') throw new Error('Invalid image')
+      const picture = nativeImage.createFromBuffer(bytes)
+      if (picture.isEmpty()) throw new Error(t('This image could not be copied'))
+      return clipboard.write([
+        new ClipboardItem({ 'image/png': new Blob([new Uint8Array(picture.toPNG())], { type: 'image/png' }) }),
+      ])
+    }
+    if (method === 'attachments.saveImage') {
+      if (typeof args[0] !== 'string') throw new Error('Invalid image')
+      const { bytes, extension } = imageData(args[1])
+      const target = await chooseSave(suggestedName(args[0], extension))
+      if (target) await saveBytes(bytes, target)
+      return !!target
+    }
+    if (method === 'attachments.saveFrom') {
+      const [hostId, id, name] = args
+      if (typeof hostId !== 'string' || typeof id !== 'string' || typeof name !== 'string')
+        throw new Error('Invalid attachment')
+      const endpoint = toEndpoint(computers.endpoint(hostId))
+      const target = await chooseSave(suggestedName(name))
+      if (!target) return false
+      if (endpoint.kind === 'socket') await saveCopy(attachments.get(id).path, target)
+      else {
+        // Asked for once a place is chosen, so its short life is not spent in the dialog.
+        const { path } = (await runOnHost(hostId, 'attachments.download', [id])) as { path: string }
+        await saveDownload(`${endpoint.url.replace(/\/+$/, '')}${path}`, target)
+      }
+      return true
+    }
+    if (method === 'attachments.reveal') {
       if (remote) throw new Error(t('Not available while connected to another host'))
       if (typeof args[0] !== 'string') throw new Error('Invalid attachment')
-      if (method === 'attachments.save') return attachment.save(args[0])
-      if (method === 'attachments.copy') return attachment.copy(args[0])
-      if (method === 'attachments.reveal') return attachment.reveal(args[0])
-      const point = args[2] as { x?: unknown; y?: unknown } | null
-      if (
-        typeof args[1] !== 'boolean' ||
-        !point ||
-        typeof point.x !== 'number' ||
-        typeof point.y !== 'number' ||
-        !Number.isFinite(point.x) ||
-        !Number.isFinite(point.y)
-      )
-        throw new Error('Invalid menu request')
-      return attachment.menu(args[0], args[1], { x: point.x, y: point.y })
+      return shell.showItemInFolder(attachments.get(args[0]).path)
     }
     if (method === 'computers.tasks.invoke') {
       const task = routeTaskCommand(args[0], args[1], args[2], routing(self))

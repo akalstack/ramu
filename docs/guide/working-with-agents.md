@@ -169,6 +169,10 @@ The status bar names the checkout a thread works in: **Current checkout** or **I
 
 Hosts whose platform or description (**Settings → Threads → Describe this host**) the request mentions are listed first.
 
+## Pictures and attachments
+
+Click a picture or an attachment to open it. On the desktop a picture moves as in Figma: scroll or drag to move it, pinch or hold ⌘ (Ctrl on Windows and Linux) and scroll to zoom where the pointer is, and double-click to switch between fitted and actual size. The bar below holds the zoom and rotation; **0** fits it and **1** shows its actual size. **Copy image** puts the picture itself on the clipboard, and **Save as…** saves any attachment, also from another host. **Show in folder** is there for files on this computer. Right-click an attachment for the same actions.
+
 ## Copy and paste in a terminal
 
 Select text with the mouse and press ⌘C on a Mac. On Windows and Linux, Ctrl+C copies while text is selected and interrupts the running command when nothing is, and Ctrl+Shift+C always copies. ⌘V, Ctrl+Shift+V, or Ctrl+V on Windows, pastes. A program that asks for bracketed paste, such as your shell, gets the pasted text as one paste rather than as typed commands. Right-click for **Copy**, **Paste** and **Select all**.

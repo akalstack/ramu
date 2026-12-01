@@ -6,7 +6,7 @@ import type { AttachmentStore } from './attachments'
 export const ATTACHMENT_STREAM_PATH = '/attachments/stream/'
 
 /**
- * Serves a video or audio attachment to a player by its stream token, with byte ranges so the player can seek. Answers
+ * Serves a video or audio attachment to a player, or any attachment to be saved, by its token, with byte ranges so the player can seek. Answers
  * only this path; returns false for any other request so the server goes on to its usual handling.
  */
 export function serveAttachmentStream(
@@ -37,7 +37,11 @@ export function serveAttachmentStream(
   }
   const partial = !!range && (start !== 0 || end !== size - 1 || !!range[1] || !!range[2])
   res.writeHead(partial ? 206 : 200, {
-    'Content-Type': file.mimeType,
+    // A file to be saved is never handed over as something to open: an attached page would run as this host's own.
+    ...(file.download
+      ? { 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment' }
+      : { 'Content-Type': file.mimeType }),
+    'X-Content-Type-Options': 'nosniff',
     'Content-Length': String(end - start + 1),
     'Accept-Ranges': 'bytes',
     'Cache-Control': 'private, max-age=1800',

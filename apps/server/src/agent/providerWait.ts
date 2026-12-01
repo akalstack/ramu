@@ -453,7 +453,6 @@ export class ProviderWaits {
       .filter((reset) => reset > now)
     const retryDelay = Math.min(15 * 60_000, Math.max(60_000, (previous?.retryDelay ?? goal?.retryDelay ?? 30_000) * 2))
     const retryAt = resets.length ? Math.min(...resets) + 1000 : now + retryDelay
-    const automatic = this.autoResumeOf(id)
     // The failed attempt is over; the next one says for itself whose it is.
     this.host.ownRetry(id, false)
     this.host.record(id, {
@@ -467,6 +466,7 @@ export class ProviderWaits {
       ...(reason ? { reason } : {}),
     })
     // Only an active goal, or one already held by a limit, becomes a limit hold: a goal the user paused stays theirs.
+    // Its reason is kept: that is the progress the next continuation starts from.
     if (goal && goalContinues(goal))
       this.host.saveGoal(id, {
         ...goal,
@@ -474,9 +474,6 @@ export class ProviderWaits {
         pausedBy: 'provider-limit',
         retryAt,
         retryDelay,
-        reason: automatic
-          ? 'Waiting for provider availability after a usage limit. Ramu will resume automatically.'
-          : 'Usage limit reached. Auto-resume is off, so resume the goal when you are ready.',
         updatedAt: now,
       })
     this.scheduleProvider(id)

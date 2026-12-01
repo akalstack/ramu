@@ -65,4 +65,4 @@ On the phone, webhook schedules can be renamed, edited, paused and run, and a we
 
 ## Reviews and undo
 
-A changed-files summary opens the recorded diff. Add comments in **Changes** and send them with your next message. **Undo** (or **Edit → Preview restore** on a message) shows the reverse change before applying it. Conflicting files are skipped.
+A changed-files summary opens the recorded diff. Checking **Viewed** on a file folds it and goes to the next one you haven't viewed. Add comments in **Changes** and send them with your next message. **Undo** (or **Edit → Preview restore** on a message) shows the reverse change before applying it. Conflicting files are skipped.

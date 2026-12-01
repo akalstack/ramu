@@ -1942,6 +1942,8 @@ export interface RamuMethods extends ArtifactMethods {
   /** Absolute paths of files copied in the system file manager on this computer; none when it holds text. */
   'clipboard.readFiles'(): string[]
   /** Puts these files of this computer on the clipboard for the file manager to paste. */
+  /** Puts a picture itself on the clipboard, from a PNG `data:` address. */
+  'clipboard.writeImage'(pngDataUrl: string): void
   'clipboard.writeFiles'(paths: string[]): void
   /**
    * The terminal's context menu; `addToChat` puts the selection, or the rows on screen, into the thread's chat. `block`
@@ -2036,14 +2038,17 @@ export interface RamuMethods extends ArtifactMethods {
    * own address, and `local` on this computer's loopback when the caller runs on the host.
    */
   'attachments.stream'(id: string): { path: string; local?: string }
+  /** A short-lived address that serves this one file, of any type, to be saved. */
+  'attachments.download'(id: string): { path: string }
   'attachments.status'(ids: string[]): { id: string; available: boolean }[]
   'attachments.text'(attachmentId: string): string | null
   'attachments.preview'(id: string): string | null
   /** The 3D viewer for a model attachment, as a document for the isolated content frame, with labels in the reader's language. */
   'attachments.modelViewer'(id: string, labels: ModelViewerLabels): string
-  'attachments.menu'(id: string, removable: boolean, point: { x: number; y: number }): 'preview' | 'remove' | null
-  'attachments.save'(id: string): boolean
-  'attachments.copy'(id: string): void
+  /** Saves a host's attachment where the person chooses on this computer; false when they cancel. */
+  'attachments.saveFrom'(hostId: string, id: string, name: string): boolean
+  /** Saves a picture given as a `data:` address, such as one in a reply; false when they cancel. */
+  'attachments.saveImage'(name: string, dataUrl: string): boolean
   'attachments.reveal'(id: string): void
   'agent.start'(
     taskId: string,

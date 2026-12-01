@@ -1,0 +1,234 @@
+import { useEffect, useRef, useState } from 'react'
+import { ChevronDown, Minus, Plus, RotateCw } from 'lucide-react'
+import { Button } from '@/components/desktop-button'
+import { Menu } from '../Menu'
+import { t, useLanguage } from '../i18n'
+import { fitView, keepInFrame, MAX_SCALE, MIN_SCALE, stepScale, zoomTo, type ImageView, type Size } from './imageView'
+
+const TOOL =
+  'ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover'
+/** Scaled up this far, a picture is being looked at by its pixels, so they are drawn sharp. */
+const PIXELS_FROM = 4
+const PAN_STEP = 60
+
+/**
+ * A picture on a canvas that moves as in Figma: scrolling or dragging pans, a pinch or ⌘/Ctrl and scroll zooms where
+ * the pointer is, and the bar at the bottom holds the zoom. It opens fitted and stays so as its frame changes size
+ * until it is moved or zoomed. Give it a `key` per picture, so each opens fitted.
+ */
+export function ImageCanvas({
+  src,
+  alt,
+  onSize,
+  onError,
+  onStep,
+}: {
+  src: string
+  alt: string
+  onSize?: (size: Size) => void
+  onError?: () => void
+  /** The left and right arrows while the picture is fitted, when there are others to go to. */
+  onStep?: (direction: 1 | -1) => void
+}) {
+  useLanguage()
+  const frameRef = useRef<HTMLDivElement>(null)
+  const [frame, setFrame] = useState<Size>({ width: 0, height: 0 })
+  const [natural, setNatural] = useState<Size | null>(null)
+  const [rotation, setRotation] = useState(0)
+  // Null while fitted, which follows the frame.
+  const [moved, setMoved] = useState<ImageView | null>(null)
+  const [dragging, setDragging] = useState(false)
+  const turned = rotation % 180 !== 0
+  const image = natural && (turned ? { width: natural.height, height: natural.width } : natural)
+  const fitted = image && frame.width ? fitView(image, frame) : null
+  const view = moved && image ? keepInFrame(moved, image, frame) : fitted
+
+  useEffect(() => {
+    const element = frameRef.current
+    if (!element) return
+    const observer = new ResizeObserver(() => setFrame({ width: element.clientWidth, height: element.clientHeight }))
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+
+  const change = (next: (view: ImageView) => ImageView) =>
+    setMoved((current) => {
+      const from = current ?? fitted
+      return from && image ? keepInFrame(next(from), image, frame) : current
+    })
+  const zoom = (scale: (current: number) => number, at?: { x: number; y: number }) =>
+    change((current) => zoomTo(current, scale(current.scale), at))
+  const fit = () => setMoved(null)
+  /** A pointer's place from the middle of the frame, where the view is measured from. */
+  const placeOf = (event: { clientX: number; clientY: number }) => {
+    const box = frameRef.current!.getBoundingClientRect()
+    return { x: event.clientX - box.left - box.width / 2, y: event.clientY - box.top - box.height / 2 }
+  }
+
+  const onWheel = (event: WheelEvent) => {
+    event.preventDefault()
+    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? frame.height : 1
+    // A trackpad pinch arrives as a wheel with Ctrl held, in much smaller steps than a mouse wheel.
+    if (event.ctrlKey || event.metaKey) {
+      const delta = Math.max(-60, Math.min(60, event.deltaY * unit))
+      zoom((scale) => scale * Math.exp(-delta * 0.01), placeOf(event))
+    } else
+      change((current) => ({
+        ...current,
+        // Shift turns a mouse's one wheel sideways, where the system has not already.
+        x: current.x - (event.shiftKey && !event.deltaX ? event.deltaY : event.deltaX) * unit,
+        y: current.y - (event.shiftKey && !event.deltaX ? 0 : event.deltaY) * unit,
+      }))
+  }
+  const onKey = (event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
+    if (event.target instanceof Element && event.target.closest('input, textarea, [role="menu"]')) return
+    const pan = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[event.key]
+    // Shift+1 and Shift+0 are Figma's, by key rather than character, since layouts differ in what Shift types.
+    if (event.shiftKey && event.code === 'Digit1') fit()
+    else if (event.shiftKey && event.code === 'Digit0') zoom(() => 1)
+    else if (event.key === '0') fit()
+    else if (event.key === '1') zoom(() => 1)
+    else if (event.key === '+' || event.key === '=') zoom((scale) => stepScale(scale, 1))
+    else if (event.key === '-') zoom((scale) => stepScale(scale, -1))
+    else if (pan && !moved && pan[0]) {
+      if (!onStep) return
+      onStep(event.key === 'ArrowRight' ? 1 : -1)
+    } else if (pan && moved)
+      change((current) => ({ ...current, x: current.x + pan[0]! * PAN_STEP, y: current.y + pan[1]! * PAN_STEP }))
+    else return
+    event.preventDefault()
+  }
+  // Wheel needs a listener that can stop the page from scrolling; both read the current view on each event.
+  const latest = useRef({ onWheel, onKey })
+  latest.current = { onWheel, onKey }
+  useEffect(() => {
+    const element = frameRef.current
+    const wheel = (event: WheelEvent) => latest.current.onWheel(event)
+    const key = (event: KeyboardEvent) => latest.current.onKey(event)
+    element?.addEventListener('wheel', wheel, { passive: false })
+    window.addEventListener('keydown', key)
+    return () => {
+      element?.removeEventListener('wheel', wheel)
+      window.removeEventListener('keydown', key)
+    }
+  }, [])
+
+  const percent = view ? `${Math.round(view.scale * 100)}%` : '…'
+  return (
+    <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-canvas">
+      <div
+        ref={frameRef}
+        role="region"
+        tabIndex={0}
+        aria-label={t(
+          'Image. Scroll or drag to move, pinch or hold Command or Control and scroll to zoom, 0 to fit, 1 for actual size.',
+        )}
+        className={`absolute inset-0 touch-none overflow-hidden outline-none focus-visible:[box-shadow:inset_0_0_0_2px_var(--line-strong)] ${dragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+        onDoubleClick={(event) => (moved ? fit() : zoom(() => 1, placeOf(event)))}
+        onPointerDown={(event) => {
+          if (event.button !== 0 && event.button !== 1) return
+          event.preventDefault()
+          event.currentTarget.focus()
+          event.currentTarget.setPointerCapture(event.pointerId)
+          setDragging(true)
+        }}
+        onPointerMove={(event) => {
+          if (!dragging || (!event.movementX && !event.movementY)) return
+          change((current) => ({ ...current, x: current.x + event.movementX, y: current.y + event.movementY }))
+        }}
+        onPointerUp={() => setDragging(false)}
+        onPointerCancel={() => setDragging(false)}
+      >
+        <img
+          src={src}
+          alt={alt}
+          draggable={false}
+          onLoad={(event) => {
+            // A vector picture may have no size of its own.
+            const size = {
+              width: event.currentTarget.naturalWidth || 1024,
+              height: event.currentTarget.naturalHeight || 1024,
+            }
+            setNatural(size)
+            onSize?.(size)
+          }}
+          onError={onError}
+          className="absolute top-1/2 left-1/2 max-w-none select-none [background:repeating-conic-gradient(var(--fill)_0_25%,transparent_0_50%)_0_0/16px_16px]"
+          style={
+            view && natural
+              ? {
+                  width: natural.width * view.scale,
+                  height: natural.height * view.scale,
+                  transform: `translate(-50%, -50%) translate(${view.x}px, ${view.y}px) rotate(${rotation}deg)`,
+                  imageRendering: view.scale >= PIXELS_FROM ? 'pixelated' : undefined,
+                }
+              : { visibility: 'hidden' }
+          }
+        />
+      </div>
+      <div
+        role="toolbar"
+        aria-label={t('Zoom')}
+        className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-(--radius-m) border border-(--edge) bg-raised p-1 [box-shadow:var(--shadow-float)]"
+      >
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className={TOOL}
+          aria-label={t('Zoom out (-)')}
+          title={t('Zoom out (-)')}
+          disabled={!view || view.scale <= MIN_SCALE}
+          onClick={() => zoom((scale) => stepScale(scale, -1))}
+        >
+          <Minus size={15} />
+        </Button>
+        <Menu
+          label={t('Zoom: {0}', { '0': percent })}
+          disabled={!view}
+          align="start"
+          className={`${TOOL} h-8 min-w-[72px] justify-center gap-1 px-2 text-control font-normal tabular-nums`}
+          icon={
+            <>
+              <span>{percent}</span>
+              <ChevronDown size={12} aria-hidden="true" />
+            </>
+          }
+          items={[
+            { key: 'fit', label: t('Fit image (0)'), onSelect: fit },
+            ...[0.5, 1, 2, 4].map((scale) => ({
+              key: String(scale),
+              label: scale === 1 ? t('Actual size (1)') : `${scale * 100}%`,
+              onSelect: () => zoom(() => scale),
+            })),
+          ]}
+        />
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className={TOOL}
+          aria-label={t('Zoom in (+)')}
+          title={t('Zoom in (+)')}
+          disabled={!view || view.scale >= MAX_SCALE}
+          onClick={() => zoom((scale) => stepScale(scale, 1))}
+        >
+          <Plus size={15} />
+        </Button>
+        <span className="mx-1 h-5 w-px bg-line" aria-hidden="true" />
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className={TOOL}
+          aria-label={t('Rotate clockwise')}
+          title={t('Rotate clockwise')}
+          onClick={() => {
+            setRotation((current) => (current + 90) % 360)
+            fit()
+          }}
+        >
+          <RotateCw size={15} />
+        </Button>
+      </div>
+    </div>
+  )
+}

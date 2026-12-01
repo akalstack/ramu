@@ -1,10 +1,13 @@
 import { isToolPicture, parseToolPicture } from '@ramu/shared/chat/toolPictures'
 import { inlineMedia } from '@ramu/shared/chat/agentContent'
 import { useEffect, useState } from 'react'
-import { Image as ImageIcon } from 'lucide-react'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Copy, Download, Image as ImageIcon } from 'lucide-react'
 import { Button } from '@/components/desktop-button'
+import { invoke } from '../ipc'
 import { useHost } from '../workspace/HostProvider'
+import { copyImage } from './copyImage'
+import { ImageCanvas } from './ImageCanvas'
+import { ViewerAction, ViewerDialog } from './ViewerDialog'
 import { t, useLanguage } from '../i18n'
 
 const REMOTE = /^(https?:|data:image\/|blob:)/i
@@ -70,6 +73,7 @@ export function ChatImage({
 }) {
   useLanguage()
   const [open, setOpen] = useState(false)
+  const [size, setSize] = useState<{ width: number; height: number } | null>(null)
   const label = alt || t('Image')
   return (
     <>
@@ -82,20 +86,28 @@ export function ChatImage({
       >
         <img src={src} alt={label} className={className} onError={onError} />
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent
-          className="w-[min(94vw,_1400px)] sm:max-w-[none]! max-h-[92vh] gap-0 overflow-hidden p-0 [background:var(--raised)]"
-          showCloseButton
-          aria-describedby={undefined}
+      {open && (
+        <ViewerDialog
+          title={label}
+          facts={size ? `${size.width} × ${size.height}` : undefined}
+          fill
+          onClose={() => setOpen(false)}
+          actions={
+            <>
+              <ViewerAction icon={<Copy size={14} />} label={t('Copy image')} run={() => copyImage(src)} />
+              {src.startsWith('data:image/') && (
+                <ViewerAction
+                  icon={<Download size={14} />}
+                  label={t('Save as…')}
+                  run={() => invoke('attachments.saveImage', label, src)}
+                />
+              )}
+            </>
+          }
         >
-          <DialogTitle className="m-0 truncate p-[12px_52px_12px_16px] text-control font-medium [border-bottom:1px_solid_var(--line)]">
-            {label}
-          </DialogTitle>
-          <div className="flex max-h-[calc(92vh_-_48px)] items-center justify-center overflow-auto p-4">
-            <img src={src} alt={label} className="max-h-[calc(92vh_-_80px)] max-w-full object-contain" />
-          </div>
-        </DialogContent>
-      </Dialog>
+          <ImageCanvas src={src} alt={label} onSize={setSize} />
+        </ViewerDialog>
+      )}
     </>
   )
 }

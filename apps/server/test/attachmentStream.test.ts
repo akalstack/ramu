@@ -44,3 +44,16 @@ it('streams only video and audio', () => {
   const notes = store.add('notes.txt', Buffer.from('hello'))
   expect(() => store.streamToken(notes.id)).toThrow('not a video or audio file')
 })
+
+it('serves any attachment to be saved, and never as something a browser would open', async () => {
+  const store = new AttachmentStore(mkdtempSync(join(tmpdir(), 'ramu-stream-')))
+  const page = store.add('page.html', Buffer.from('<script>alert(1)</script>'))
+  const base = await serve(store)
+  const response = await fetch(`${base}${ATTACHMENT_STREAM_PATH}${store.downloadToken(page.id)}`)
+  expect(response.status).toBe(200)
+  expect(response.headers.get('content-type')).toBe('application/octet-stream')
+  expect(response.headers.get('content-disposition')).toBe('attachment')
+  expect(response.headers.get('x-content-type-options')).toBe('nosniff')
+  expect(await response.text()).toBe('<script>alert(1)</script>')
+  expect(() => store.downloadToken('not-an-id')).toThrow('Invalid attachment')
+})

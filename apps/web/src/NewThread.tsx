@@ -566,8 +566,9 @@ export function NewThread({
 
   // `busy` is state and lags a frame; a double Enter must not create two chats.
   const sending = useRef(false)
+  const place = `${host.id}:${projectId}`
   const creationRequest = useRef<{ fingerprint: string; id: string } | null>(null)
-  const send = async (context: FileContext[] = [], picked?: string) => {
+  const send = async (context: FileContext[] = [], picked?: string, loaded = false): Promise<void> => {
     if (sending.current) throw new Error(t('A message is already being sent.'))
     const startsProject = picked === NEW_PROJECT || startingNew
     const chosen = startsProject ? NO_PROJECT : picked
@@ -612,7 +613,19 @@ export function NewThread({
       throw new Error(t('Saved workspace is unavailable. Choose another workspace.'))
     }
     if (!general && !options.data) {
-      throw new Error(options.error ? errorText(options.error) : t('Loading workspace settings…'))
+      if (loaded) throw new Error(t('Could not load where this project works.'))
+      // Sent before the project's settings arrived, or after they failed to: the message waits for them and then goes
+      // out as they say, rather than asking the person to press Send again.
+      sending.current = true
+      try {
+        await options.refetch({ cancelRefetch: false, throwOnError: true })
+        await new Promise((resolve) => requestAnimationFrame(resolve))
+      } finally {
+        sending.current = false
+      }
+      // Another project or host was chosen meanwhile, so this is no longer what was sent.
+      if (latestSend.current.place !== place) return
+      return latestSend.current.send(context, picked, true)
     }
     if (resolution.blocked) {
       throw new Error(resolution.reason ?? t('Workspace unavailable'))
@@ -958,6 +971,9 @@ export function NewThread({
       ? { label: workspaceDraft.choice.name ?? t('Workspace unavailable'), Icon: GitBranch }
       : MODES.find((m) => m.id === mode)!
 
+  const latestSend = useRef({ send, place })
+  latestSend.current = { send, place }
+
   // Once a message is sent, this view is drawn as the thread it starts until that thread opens: the thread's header, its
   // first message and status line where the thread puts them, and the same message box (kept mounted, so a failed start
   // shows its reason there with the draft back in it) moved once to the thread's place.
@@ -1052,26 +1068,32 @@ export function NewThread({
             {t('Saved workspace is unavailable. Choose another workspace.')}
           </p>
         )}
-        {!pending &&
-          !general &&
-          !workspaceId &&
-          (!options.data ||
-            options.data.defaultCheckoutMode === 'worktree' ||
-            resolution.reason ||
-            options.data.configError) && (
-            <p className="m-0 px-3 text-caption leading-[1.45] text-muted-foreground" role="status">
-              {options.data
-                ? [
-                    options.data.defaultCheckoutMode === 'worktree' || resolution.reason
-                      ? `${t('Default')}: ${t(options.data.defaultCheckoutMode === 'worktree' ? 'New worktree' : 'Current checkout')}${resolution.reason ? ` · ${t('Using current checkout')} — ${resolution.reason}` : ''}`
-                      : null,
-                    options.data.configError ? t(options.data.configError) : null,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')
-                : t('Loading workspace settings…')}
-            </p>
-          )}
+        {/* Nothing while they load, and the picker above names the choice: only what went wrong is said. */}
+        {!pending && !general && !workspaceId && options.data && (resolution.reason || options.data.configError) && (
+          <p className="m-0 px-3 text-caption leading-[1.45] text-muted-foreground" role="status">
+            {[
+              resolution.reason ? `${t('Using current checkout')} — ${resolution.reason}` : null,
+              options.data.configError ? t(options.data.configError) : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+        )}
+        {!pending && !general && !queues && !options.data && options.error && (
+          <p className="m-0 px-3 text-caption leading-[1.45] text-warn" role="status">
+            {t('Could not load where this project works.')}{' '}
+            <Button
+              variant="ghost"
+              size="xs"
+              className="-my-1"
+              disabled={options.isFetching}
+              title={errorText(options.error)}
+              onClick={() => void options.refetch()}
+            >
+              {t('Retry')}
+            </Button>
+          </p>
+        )}
         {!pending && busyNote && (
           <p className="m-0 px-3 text-caption leading-[1.45] text-muted-foreground" role="status">
             {t(busyNote.text, busyNote.values)}{' '}

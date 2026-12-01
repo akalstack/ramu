@@ -1,0 +1,42 @@
+import { useEffect, useRef, useState } from 'react'
+import type { CloneStep } from '@ramu/shared/workspace/hostFolders'
+import { useStore } from '../runtime/store'
+
+/** One clone at a time on the host, with its progress as Git reports it and a way to cancel it. */
+export function useClone(computerId: string) {
+  const store = useStore()
+  // The URL being cloned and its progress; the id the host knows the clone by, to read progress and cancel it.
+  const [running, setRunning] = useState<string | null>(null)
+  const [progress, setProgress] = useState<CloneStep | null>(null)
+  const active = useRef<string | null>(null)
+  useEffect(() => () => void (active.current = null), [])
+  const run = async (parent: string, name: string, url: string) => {
+    const id = `clone-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+    active.current = id
+    setRunning(url)
+    setProgress(null)
+    const timer = setInterval(
+      () =>
+        void store.invoke(computerId, 'folders.cloneProgress', id).then(
+          (next) => active.current === id && setProgress(next && { phase: next.phase, percent: next.percent }),
+          () => {},
+        ),
+      800,
+    )
+    try {
+      return await store.invoke(computerId, 'folders.clone', parent, name, url, id)
+    } finally {
+      clearInterval(timer)
+      if (active.current === id) {
+        active.current = null
+        setRunning(null)
+        setProgress(null)
+      }
+    }
+  }
+  const cancel = () => {
+    const id = active.current
+    if (id) void store.invoke(computerId, 'folders.cancelClone', id).catch(() => {})
+  }
+  return { running, progress, run, cancel }
+}

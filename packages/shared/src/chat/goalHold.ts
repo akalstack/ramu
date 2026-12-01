@@ -11,6 +11,18 @@ export function goalHold(goal: Pick<ChatGoal, 'status' | 'pausedBy'> | null | un
   return goal.pausedBy === 'provider-limit' ? 'provider-limit' : 'user'
 }
 
+/**
+ * What older versions wrote over a goal's progress at a usage limit, and left there after the goal continued or was
+ * paused. A hold is told from `pausedBy`, so this text is never a goal's reason.
+ */
+const LEFT_BY_LIMIT: readonly string[] = [
+  'Waiting for provider availability after a usage limit. Ramu will resume automatically.',
+  'Usage limit reached. Auto-resume is off, so resume the goal when you are ready.',
+]
+/** A goal's reason as the person and the agent read it. */
+export const goalReason = (reason: string | undefined): string =>
+  reason && !LEFT_BY_LIMIT.includes(reason) ? reason : ''
+
 /** Held at a provider's usage limit; Ramu continues it when the limit resets. */
 export const isLimitHold = (goal: Pick<ChatGoal, 'status' | 'pausedBy'> | null | undefined) =>
   goalHold(goal) === 'provider-limit'

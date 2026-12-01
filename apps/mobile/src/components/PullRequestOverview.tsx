@@ -14,7 +14,7 @@ import {
   type LucideIcon,
 } from 'lucide-react-native'
 import type { ForgeService, PullRequestStage, PullRequestSummary } from '@ramu/shared/types'
-import { pullRequestGlyph, pullRequestRef, pullRequestWaitingDetail } from '@ramu/shared/pullRequests'
+import { pullRequestGlyph, pullRequestRef, pullRequestWaitingDetail, reviewedByYou } from '@ramu/shared/pullRequests'
 import {
   READINESS_WAITING,
   readinessRows,
@@ -101,7 +101,7 @@ export function PullRequestIdentity({
             <T size={font.caption} tone="bad">{` −${pr.deletions ?? 0}`}</T>
           </T>
         ) : null}
-        {pr.state === 'open' ? <StageText stage={stage} /> : null}
+        {pr.state === 'open' ? <StageText stage={stage} reviewed={reviewedByYou(pr, stage)} /> : null}
       </View>
       <T size={font.heading} weight="700" selectable style={{ lineHeight: 26 }}>
         {pr.title}

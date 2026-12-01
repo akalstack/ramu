@@ -19,7 +19,7 @@ import { transcript } from '../../../runtime/transcript'
 import { canWriteHost, VIEW_ONLY_WRITE_NOTICE } from '../../../runtime/viewerAccess'
 import { Header, HeaderButton, PageKeyboardLegendList, Screen } from '../../../components/Screen'
 import { ComposerDock, KeyboardLift, useKeyboardHeight } from '../../../components/Keyboard'
-import { BottomFade } from '../../../components/Glass'
+import { BottomFade, Glass } from '../../../components/Glass'
 import { Composer } from '../../../components/Composer'
 import { LoadingDots } from '../../../components/LoadingDots'
 import { Markdown } from '../../../components/Markdown'
@@ -220,11 +220,7 @@ export default function AgentScreen() {
           >
             {/* The message box keeps its own room at the sides, as in the thread. */}
             <View style={{ gap: space.s }}>
-              {viewOnly ? (
-                <T tone="muted" style={{ paddingHorizontal: space.s + 2 }}>
-                  {VIEW_ONLY_WRITE_NOTICE[store.language]}
-                </T>
-              ) : null}
+              {viewOnly ? <DockNote>{VIEW_ONLY_WRITE_NOTICE[store.language]}</DockNote> : null}
               {chat.sessionId && actions.canMessage ? (
                 // The thread's own composer, as the aside's: words only, since they reach the agent through the thread's.
                 <Composer
@@ -239,22 +235,29 @@ export default function AgentScreen() {
                   placeholder={say('Message {0}', { 0: task.name })}
                 />
               ) : (
-                <T
-                  tone="muted"
-                  size={font.caption}
-                  style={{ paddingHorizontal: space.s * 2 + 2, paddingBottom: space.s }}
-                >
+                <DockNote>
                   {!online
                     ? say(command ? 'Reconnect to use command controls.' : 'Reconnect to use agent controls.')
                     : command
                       ? say('Background commands do not take messages.')
                       : say('This agent does not support direct messages.')}
-                </T>
+                </DockNote>
               )}
             </View>
           </ComposerDock>
         </KeyboardLift>
       </View>
     </Screen>
+  )
+}
+
+/** A note where the message box would be, on the box's own material so the transcript does not read through it. */
+function DockNote({ children }: { children: string }) {
+  return (
+    <Glass radius={radius.xl} style={{ marginHorizontal: space.s + 2, padding: space.m }}>
+      <T tone="soft" size={font.control}>
+        {children}
+      </T>
+    </Glass>
   )
 }

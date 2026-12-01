@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { pullRequestWaitingDetail } from '@ramu/shared/pullRequests'
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { titleSourceNote } from '@ramu/shared/chat/threadStatus'
-import { Folder, GitBranch } from 'lucide-react'
+import { goalReason, isUserPaused } from '@ramu/shared/chat/goalHold'
+import { statusTone, titleSourceNote } from '@ramu/shared/chat/threadStatus'
+import { GitBranch, Target } from 'lucide-react'
 import { PullRequestIcon, StageChip } from '../../git/PullRequestIcon'
 import { HoverCardContent } from '@/components/ui/hover-card'
 import { Button } from '@/components/desktop-button'
@@ -109,24 +110,57 @@ function ThreadCardBody({ task, status, hostName, workspaceName, sharedWorkspace
   const places = useThreadPlaces(task, !offline)
   const worktree = task.mode === 'worktree'
   const list = places.data ?? []
+  const place = [
+    worktree ? t('Worktree') : t('Current checkout'),
+    worktree ? workspaceName : '',
+    worktree && sharedWorkspace ? t('Shared workspace') : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  const working = status?.kind === 'working' || status?.kind === 'goal' || status?.kind === 'verifying'
+  const helpers = task.helperSummary?.active ? task.helperSummary : null
+  // One line on what is happening. The chip already names the state, so its longer name shows only when it adds a next
+  // step, and a working thread says how long and with what instead.
+  const facts = [
+    !working && status?.next ? t(status.next) : '',
+    helpers && helpersWorking(helpers)
+      ? t(helpersWorking(helpers) === 1 ? '1 helper working' : '{0} helpers working', { 0: helpersWorking(helpers) })
+      : '',
+    // Commands the agent waits on hold the thread too, but are terminals, not helpers.
+    helpers?.commands
+      ? t(helpers.commands === 1 ? '1 command running' : '{0} commands running', { 0: helpers.commands })
+      : '',
+    helpers?.waiting ? t('{0} waiting', { 0: helpers.waiting }) : '',
+    task.unreadAdvice
+      ? t(task.unreadAdvice === 1 ? '1 new advisor note' : '{0} new advisor notes', { 0: task.unreadAdvice })
+      : '',
+  ].filter(Boolean)
+  const since = task.turnStartedAt && !offline ? task.turnStartedAt : null
+  const titleNote = titleSourceNote(task.titleSource)
   return (
     <>
       <div className="flex items-start gap-2">
-        <strong className="flex-1 min-w-0 font-semibold [overflow-wrap:anywhere]">{task.title}</strong>
+        <strong
+          className="line-clamp-2 flex-1 min-w-0 font-semibold [overflow-wrap:anywhere]"
+          title={[task.title, titleNote && t(titleNote)].filter(Boolean).join('\n')}
+        >
+          {task.title}
+        </strong>
         {status && (
-          <span className="flex-none rounded-full bg-fill px-2 text-caption" title={t(status.full)}>
+          <span
+            className={`flex-none rounded-full bg-fill px-2 text-caption ${STATUS_TEXT[statusTone(status)]}`}
+            title={t(status.full)}
+          >
             {t(status.short)}
           </span>
         )}
       </div>
-      {status && (status.short !== status.full || status.next) && (
-        <div className="text-caption text-muted-foreground">
-          {[status.short !== status.full && t(status.full), status.next && t(status.next)].filter(Boolean).join(' · ')}
+      {(since !== null || facts.length > 0) && (
+        <div className="text-caption text-muted-foreground tabular-nums">
+          {since !== null && <WorkingFor since={since} />}
+          {since !== null && facts.length > 0 && ' · '}
+          {facts.join(' · ')}
         </div>
-      )}
-      {task.turnStartedAt && !offline && <WorkingFor since={task.turnStartedAt} />}
-      {titleSourceNote(task.titleSource) && (
-        <div className="text-caption text-muted-foreground">{t(titleSourceNote(task.titleSource)!)}</div>
       )}
       {!!task.inputSummary?.count && (
         <div className="flex flex-col gap-1 text-caption" aria-label={t('Pending requests')}>
@@ -157,70 +191,10 @@ function ThreadCardBody({ task, status, hostName, workspaceName, sharedWorkspace
           ))}
         </div>
       )}
-      {!!task.helperSummary?.active && (
-        <span className="text-caption text-muted-foreground">
-          {/* Commands the agent waits on hold the thread too, but are terminals, not helpers. */}
-          {[
-            helpersWorking(task.helperSummary)
-              ? t(helpersWorking(task.helperSummary) === 1 ? '1 helper working' : '{0} helpers working', {
-                  0: helpersWorking(task.helperSummary),
-                })
-              : '',
-            task.helperSummary.commands
-              ? t(task.helperSummary.commands === 1 ? '1 command running' : '{0} commands running', {
-                  0: task.helperSummary.commands,
-                })
-              : '',
-            task.helperSummary.waiting ? t('{0} waiting', { 0: task.helperSummary.waiting }) : '',
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        </span>
-      )}
-      {!!task.unreadAdvice && (
-        <span className="text-caption text-muted-foreground">
-          {t(task.unreadAdvice === 1 ? '1 new advisor note' : '{0} new advisor notes', { 0: task.unreadAdvice })}
-        </span>
-      )}
-      {task.goalState && (
-        <div className="flex flex-col gap-0.5 text-caption">
-          {task.goalState.sessionId ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-auto min-h-8 w-full justify-start whitespace-normal px-1 text-left text-caption text-soft [overflow-wrap:anywhere]"
-              onClick={(event) => {
-                event.stopPropagation()
-                ws.openTask(task.id)
-                ws.openView(task.id, { kind: 'agent', sessionId: task.goalState!.sessionId! })
-              }}
-            >
-              {t('Goal')}: {task.goalState.objective}
-            </Button>
-          ) : (
-            <span className="text-soft [overflow-wrap:anywhere]">
-              {t('Goal')}: {task.goalState.objective}
-            </span>
-          )}
-          {task.goalState.verifying && <span className="text-muted-foreground">{t('Verifying goal')}</span>}
-          {!task.goalState.verifying && task.goalState.verificationFailed && (
-            <span className="text-warn">{t('Verification failed')}</span>
-          )}
-          {task.goalState.reason && task.goalState.status !== 'active' && (
-            <span className="text-muted-foreground [overflow-wrap:anywhere]">{task.goalState.reason}</span>
-          )}
-        </div>
-      )}
+      {task.goalState && <GoalLine goal={task.goalState} working={working} taskId={task.id} />}
       {hostName && <div className="text-caption text-muted-foreground">{hostName}</div>}
       {offline && <div className="text-caption text-warn">{t('Offline · last-known activity')}</div>}
       <div className="h-px [background:var(--line)]" />
-      <div className="flex items-center gap-2 text-caption text-soft">
-        <Folder size={14} className="flex-none text-muted-foreground" />
-        <span>
-          {worktree ? (workspaceName ? `${t('Worktree')} · ${workspaceName}` : t('Worktree')) : t('Current checkout')}
-          {worktree && sharedWorkspace && ` · ${t('Shared workspace')}`}
-        </span>
-      </div>
       {task.pullRequest && (
         <div className="flex items-center gap-2 text-caption text-soft">
           <PullRequestIcon pr={task.pullRequest} stage={task.pullRequest.stage} size={14} />
@@ -236,34 +210,35 @@ function ThreadCardBody({ task, status, hostName, workspaceName, sharedWorkspace
         </div>
       )}
       {offline ? (
-        <div className="text-caption text-muted-foreground">{t('Branch unavailable while offline')}</div>
+        <PlaceLine place={place}>{t('Branch unavailable while offline')}</PlaceLine>
       ) : places.isPending ? (
-        <div className="text-caption text-muted-foreground">{t('Loading…')}</div>
+        <PlaceLine place={place}>{t('Loading…')}</PlaceLine>
       ) : places.isError ? (
-        <div className="text-caption text-muted-foreground">{t('Location unavailable')}</div>
+        <PlaceLine place={place}>{t('Location unavailable')}</PlaceLine>
       ) : (
-        list.slice(0, MAX_REPOSITORIES).map(({ binding, branch, detached, loading }) => (
-          <div key={binding.repoId} className="flex flex-col gap-0.5 text-caption">
-            <div className="flex items-center gap-2">
-              <GitBranch size={14} className="flex-none text-muted-foreground" />
-              <span className="min-w-0 [overflow-wrap:anywhere]">
-                {list.length > 1 && <span className="text-muted-foreground">{binding.repoName} · </span>}
-                {binding.folderOnly
-                  ? t('Plain folder')
-                  : binding.notGit
-                    ? t('Not a Git repository yet')
-                    : loading && !branch
-                      ? t('Loading…')
-                      : detached
-                        ? t('Detached HEAD')
-                        : (branch ?? t('No commits yet'))}
-              </span>
-            </div>
-            <div className="pl-[22px] text-muted-foreground [overflow-wrap:anywhere]" title={binding.cwd}>
-              {binding.cwd}
+        list.slice(0, MAX_REPOSITORIES).map(({ binding, branch, detached, loading }, index) => (
+          <div key={binding.repoId} className="flex flex-col gap-0.5">
+            <PlaceLine place={index === 0 ? place : ''}>
+              {list.length > 1 && <span className="text-muted-foreground">{binding.repoName} · </span>}
+              {binding.folderOnly
+                ? t('Plain folder')
+                : binding.notGit
+                  ? t('Not a Git repository yet')
+                  : loading && !branch
+                    ? t('Loading…')
+                    : detached
+                      ? t('Detached HEAD')
+                      : (branch ?? t('No commits yet'))}
+            </PlaceLine>
+            {/* The end of a path says which folder it is, so a long one loses its start. */}
+            <div
+              className="truncate pl-[22px] text-left text-caption text-muted-foreground [direction:rtl]"
+              title={binding.cwd}
+            >
+              <bdi>{binding.cwd}</bdi>
             </div>
             {binding.setupState === 'failed' && (
-              <div className="pl-[22px] text-bad">{binding.setupError || t('Workspace setup failed')}</div>
+              <div className="pl-[22px] text-caption text-bad">{binding.setupError || t('Workspace setup failed')}</div>
             )}
           </div>
         ))
@@ -284,9 +259,82 @@ function WorkingFor({ since }: { since: number }) {
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [])
+  return <>{t('Working for {0}', { 0: formatDuration(Math.max(0, now - since)) })}</>
+}
+
+const STATUS_TEXT = { warn: 'text-warn', bad: 'text-bad', neutral: 'text-foreground' }
+
+/** A repository's branch, and where the thread works at the end of the first one. */
+function PlaceLine({ place, children }: { place: string; children: ReactNode }) {
   return (
-    <div className="text-caption text-muted-foreground tabular-nums">
-      {t('Working for {0}', { 0: formatDuration(Math.max(0, now - since)) })}
+    <div className="flex items-center gap-2 text-caption text-soft">
+      <GitBranch size={14} className="flex-none text-muted-foreground" />
+      <span className="min-w-0 flex-1 truncate">{children}</span>
+      {place && (
+        <span className="max-w-[60%] flex-none truncate text-muted-foreground" title={place}>
+          {place}
+        </span>
+      )}
+    </div>
+  )
+}
+
+/**
+ * The thread's goal in two lines at most; pressing it opens the thread that owns it. What stopped it shows only while
+ * it is stopped: beside a working agent it would describe an earlier moment.
+ */
+function GoalLine({
+  goal,
+  working,
+  taskId,
+}: {
+  goal: NonNullable<Task['goalState']>
+  working: boolean
+  taskId: string
+}) {
+  const ws = useWorkspaceActions()
+  const reason = working || goal.status === 'active' || isUserPaused(goal) ? '' : goalReason(goal.reason)
+  const text = (
+    <>
+      <Target size={14} className="mt-0.5 flex-none text-muted-foreground" aria-hidden="true" />
+      <span className="line-clamp-2 min-w-0 flex-1 text-left [overflow-wrap:anywhere]">
+        <span className="sr-only">{t('Goal')}: </span>
+        {goal.objective}
+      </span>
+    </>
+  )
+  return (
+    <div className="flex flex-col gap-0.5 text-caption">
+      {goal.sessionId ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          title={goal.objective}
+          className="-mx-1 h-auto min-h-0 items-start justify-start gap-2 whitespace-normal px-1 py-0.5 text-caption font-normal text-soft"
+          onClick={(event) => {
+            event.stopPropagation()
+            ws.openTask(taskId)
+            ws.openView(taskId, { kind: 'agent', sessionId: goal.sessionId! })
+          }}
+        >
+          {text}
+        </Button>
+      ) : (
+        <div className="flex items-start gap-2 text-soft" title={goal.objective}>
+          {text}
+        </div>
+      )}
+      {/* A paused goal beside a working agent is not what the agent is working on. */}
+      {working && isUserPaused(goal) && <span className="pl-[22px] text-muted-foreground">{t('Goal paused')}</span>}
+      {goal.verifying && <span className="pl-[22px] text-muted-foreground">{t('Verifying goal')}</span>}
+      {!goal.verifying && goal.verificationFailed && (
+        <span className="pl-[22px] text-warn">{t('Verification failed')}</span>
+      )}
+      {reason && (
+        <span className="line-clamp-2 pl-[22px] text-muted-foreground [overflow-wrap:anywhere]" title={reason}>
+          {reason}
+        </span>
+      )}
     </div>
   )
 }

@@ -60,7 +60,7 @@ import {
   type PullRequestNextStep,
   type ReviewThreadFilter,
 } from '@ramu/shared/pullRequests'
-import { READINESS_ACTION, readinessStep } from '@ramu/shared/pullRequestReadiness'
+import { OUTSIDE_REVIEW_NOTE, READINESS_ACTION, readinessStep } from '@ramu/shared/pullRequestReadiness'
 import { font, radius, space, useTheme } from '../../../theme'
 import { useChat, useStore } from '../../../runtime/store'
 import { canWriteHost } from '../../../runtime/viewerAccess'
@@ -73,7 +73,15 @@ import {
   PageScrollView as ScrollView,
   type HeaderMenuAction,
 } from '../../../components/Screen'
-import { folderName, type FoundCheckout } from '@ramu/shared/workspace/hostFolders'
+import {
+  cloneFolderName,
+  cloneProgressText,
+  folderName,
+  freeFolderName,
+  type FoundCheckout,
+} from '@ramu/shared/workspace/hostFolders'
+import { repositoryCloneUrl } from '../../../runtime/cloneRepository'
+import { useClone } from '../../../components/useClone'
 import { pickFolder } from '../../../runtime/folderPick'
 import { confirmDone } from '../../../components/confirmDone'
 import { SheetGroup, SheetOption } from '../../../components/SheetOptions'
@@ -525,6 +533,74 @@ export default function PullRequestScreen() {
       setConnecting(false)
     }
   }
+  const cloneRun = useClone(computerId)
+  /**
+   * Reviews it with an agent though no project holds it: a clone already here, or a new one where the host keeps its
+   * projects, becomes one first. Asked before anything is cloned or added.
+   */
+  const reviewOutside = async () => {
+    if (!outside || !checkouts || connecting) return
+    const existing = checkouts[0]
+    setConnecting(true)
+    try {
+      let folder: { parent: string; name: string } | null = null
+      if (!existing) {
+        const parent = await store.invoke(computerId, 'projects.defaultParent')
+        // A folder not made yet has nothing in it to clash with.
+        const taken = await store.invoke(computerId, 'folders.list', parent).then(
+          (listing) => listing.folders.map((entry) => entry.name),
+          () => [],
+        )
+        folder = { parent, name: freeFolderName(cloneFolderName(outside), taken) }
+      }
+      const agreed = await new Promise<boolean>((resolve) =>
+        Alert.alert(
+          say('Review {0} with an agent?', { 0: outside }),
+          [
+            folder
+              ? say('Clones it into {0}, in a folder named {1}, and adds it as a project.', {
+                  0: folder.parent,
+                  1: folder.name,
+                })
+              : existing?.project
+                ? say('Uses the clone in {0}, in project {1}.', { 0: existing.path, 1: existing.project })
+                : say('Adds the clone in {0} as a project.', { 0: existing?.path ?? '' }),
+            say(OUTSIDE_REVIEW_NOTE),
+          ].join('\n\n'),
+          [
+            { text: say('Cancel'), style: 'cancel', onPress: () => resolve(false) },
+            { text: folder ? say('Clone and review') : say('Add and review'), onPress: () => resolve(true) },
+          ],
+          { cancelable: true, onDismiss: () => resolve(false) },
+        ),
+      )
+      if (!agreed) return
+      let path = existing?.path
+      if (folder) {
+        const found = await store.invoke(computerId, 'forge.searchRepositories', outside).catch(() => [])
+        path = await cloneRun.run(folder.parent, folder.name, repositoryCloneUrl(outside, found, origin))
+      }
+      const connected = await store.invoke(computerId, 'folders.connectCheckout', path!, outside, origin)
+      // Connected either way, so a review that did not start can be tried again from its project.
+      router.setParams({ project: connected.project.id, repoId: connected.repository.id })
+      const started = await openPullRequestThread(store.invoke, {
+        computerId,
+        taskId: `project:${connected.project.id}`,
+        projectId: connected.project.id,
+        repoId: connected.repository.id,
+        url,
+        purpose: 'review',
+        settings: { ...(store.defaults[computerId] ?? DEFAULT_AGENT_SETTINGS), access: 'edits' },
+        say,
+      })
+      await store.refresh(computerId).catch(() => {})
+      openTask(started)
+    } catch (e) {
+      Alert.alert(say('Review with agent'), message(e))
+    } finally {
+      setConnecting(false)
+    }
+  }
   const chooseCheckout = () =>
     void pickFolder(() =>
       router.push({ pathname: '/folders', params: { purpose: 'checkout', computer: computerId } }),
@@ -926,6 +1002,23 @@ export default function PullRequestScreen() {
                             disabled: !!busy,
                             onPress: () => void sendThreadsToAgent(thread.taskId),
                           }
+                        : null,
+                      outside && open && !mine && canWrite && checkouts
+                        ? {
+                            key: 'review-outside',
+                            icon: Bot,
+                            title: cloneRun.running
+                              ? cloneProgressText(cloneRun.progress, say)
+                              : connecting
+                                ? say('Starting…')
+                                : say('Review with agent'),
+                            help: say('Checks it out in a worktree and drafts a review for you to edit and post.'),
+                            disabled: connecting,
+                            onPress: () => void reviewOutside(),
+                          }
+                        : null,
+                      cloneRun.running
+                        ? { key: 'cancel-clone', icon: X, title: say('Cancel clone'), onPress: cloneRun.cancel }
                         : null,
                       ...(outside && canWrite && checkouts
                         ? [

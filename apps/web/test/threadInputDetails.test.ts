@@ -119,13 +119,25 @@ it('distinguishes a pending verification from a failed latest check', () => {
 it('opens the goal-owning session from the card, and stays plain text for hosts that omit it', () => {
   const goalState = { status: 'active' as const, objective: 'Fix build', sessionId: 'main', verifying: true }
   render({ ...task, inputSummary: undefined, goalState })
-  const button = state.buttons.find((button) => String(button.children).includes('Fix build'))!
+  const button = state.buttons.find((button) => (button as { title?: string }).title === 'Fix build')!
   button.onClick!({ stopPropagation() {} } as React.MouseEvent<HTMLButtonElement>)
   expect(state.openTask).toHaveBeenCalledWith('thread')
   expect(state.openView).toHaveBeenCalledWith('thread', { kind: 'agent', sessionId: 'main' })
   state.buttons = []
   render({ ...task, inputSummary: undefined, goalState: { ...goalState, sessionId: undefined } })
-  expect(state.buttons.some((button) => String(button.children).includes('Fix build'))).toBe(false)
+  expect(state.buttons.some((button) => (button as { title?: string }).title === 'Fix build')).toBe(false)
+})
+it('says why a goal stopped only while it is stopped, and never what an old usage limit left behind', () => {
+  const left = 'Waiting for provider availability after a usage limit. Ramu will resume automatically.'
+  const idle = { ...task, status: 'idle' as const, inputSummary: undefined }
+  const blocked = { status: 'blocked' as const, objective: 'Fix build', reason: 'Needs the signing key' }
+  expect(render({ ...idle, goalState: blocked })).toContain('Needs the signing key')
+  expect(render({ ...idle, status: 'running', goalState: blocked })).not.toContain('Needs the signing key')
+  expect(render({ ...idle, goalState: { ...blocked, reason: left } })).not.toContain('Waiting for provider')
+  const paused = { status: 'paused' as const, pausedBy: 'user' as const, objective: 'Fix build', reason: left }
+  const working = render({ ...idle, status: 'running', goalState: paused })
+  expect(working).toContain('Goal paused')
+  expect(working).not.toContain('Waiting for provider')
 })
 it('keeps offline details qualified and cannot fetch another host branch or invent old-host request context', () => {
   state.host = 'host-b'

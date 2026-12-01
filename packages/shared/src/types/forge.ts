@@ -156,6 +156,8 @@ export interface PullRequestSummary {
   approvedBy?: string[]
   /** Reviewers whose latest review requests changes, where the service lists them. */
   changesRequestedBy?: string[]
+  /** The person's own latest sent review, where the service reports it. `current` while nothing was pushed since. */
+  viewerReview?: { verdict: ReviewVerdict; current: boolean }
   /** What it still waits on people for; see `PullRequestWaiting`. */
   waiting?: PullRequestWaiting
   group: PullRequestGroup

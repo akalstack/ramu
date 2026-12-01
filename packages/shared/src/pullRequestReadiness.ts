@@ -12,6 +12,13 @@ export interface ReadinessRow {
   values?: Record<string, string | number>
 }
 
+/** The person reviewed it and it is still not decided. Only an approval or requested changes decide on the service. */
+export const YOU_REVIEWED: Record<ReviewVerdict, string> = {
+  comment: 'You reviewed with comments · still needs an approval',
+  approve: 'You approved · still needs another approval',
+  'request-changes': 'You requested changes',
+}
+
 /**
  * Where an open pull request stands, as GitHub's Overview leads with it: checks, reviews, whether it merges cleanly
  * and what is still unresolved. Copy keys are the desktop's, so both read the same.
@@ -30,14 +37,16 @@ export function readinessRows(pr: PullRequestSummary, openThreads: number): Read
       ? { key: 'review', tone: 'ok', text: 'Approved' }
       : pr.reviewDecision === 'changes-requested'
         ? { key: 'review', tone: 'warn', text: 'Changes requested' }
-        : pr.requestedReviewers.length
-          ? {
-              key: 'review',
-              tone: 'muted',
-              text: 'Review requested from {0}',
-              values: { 0: pr.requestedReviewers.join(', ') },
-            }
-          : { key: 'review', tone: 'muted', text: 'Waiting on review' }
+        : pr.group !== 'mine' && pr.viewerReview?.current
+          ? { key: 'review', tone: 'muted', text: YOU_REVIEWED[pr.viewerReview.verdict] }
+          : pr.requestedReviewers.length
+            ? {
+                key: 'review',
+                tone: 'muted',
+                text: 'Review requested from {0}',
+                values: { 0: pr.requestedReviewers.join(', ') },
+              }
+            : { key: 'review', tone: 'muted', text: 'Waiting on review' }
   const merge: ReadinessRow =
     pr.mergeable === 'conflicts'
       ? { key: 'merge', tone: 'bad', text: 'Has conflicts with its base branch' }
@@ -64,6 +73,13 @@ export const READINESS_ACTION: Partial<Record<PullRequestNextStep, string>> = {
   'mark-ready': 'Ready for review',
   review: 'Review with agent',
 }
+
+/**
+ * Said before a review in a repository new to the host. It starts at Allow edits whatever the default, since the agent
+ * may try the checks of code nobody here has looked at.
+ */
+export const OUTSIDE_REVIEW_NOTE =
+  'The agent reviews it in its own worktree with Allow edits, so it asks before running commands where the provider supports it. Nothing is posted until you send the review.'
 
 /** What a waiting step says instead of offering an action. */
 export const READINESS_WAITING: Partial<Record<PullRequestNextStep, string>> = {

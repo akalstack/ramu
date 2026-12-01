@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { goalContinues, goalHold, goalState, isLimitHold } from '../src/chat/goalHold'
+import { goalContinues, goalHold, goalReason, goalState, isLimitHold } from '../src/chat/goalHold'
 import type { ChatGoal } from '../src/types'
 
 const goal = (patch: Partial<ChatGoal> = {}): ChatGoal => ({
@@ -10,6 +10,12 @@ const goal = (patch: Partial<ChatGoal> = {}): ChatGoal => ({
   reason: '',
   updatedAt: 1,
   ...patch,
+})
+
+it('keeps real progress and drops the limit text older versions left in its place', () => {
+  expect(goalReason('Tests pass; next, the installer.')).toBe('Tests pass; next, the installer.')
+  expect(goalReason('Waiting for provider availability after a usage limit. Ramu will resume automatically.')).toBe('')
+  expect(goalReason(undefined)).toBe('')
 })
 
 it('tells a limit hold from a user pause by who holds the paused goal', () => {

@@ -96,7 +96,16 @@ const STAGE_ICON: Record<PullRequestStage, typeof CircleX> = {
 }
 
 /** The stage as a small tinted pill with its mark, for rows and headers, as the desktop draws it. */
-export function StageText({ stage, size = font.caption }: { stage: PullRequestStage; size?: number }) {
+export function StageText({
+  stage,
+  reviewed = false,
+  size = font.caption,
+}: {
+  stage: PullRequestStage
+  /** The person has reviewed it as it stands (`reviewedByYou`). */
+  reviewed?: boolean
+  size?: number
+}) {
   const say = useSay()
   const { c } = useTheme()
   const tone = PULL_REQUEST_STAGE_TONE[stage]
@@ -127,7 +136,7 @@ export function StageText({ stage, size = font.caption }: { stage: PullRequestSt
     >
       <Icon size={size - 1} color={color} strokeWidth={2.2} />
       <T size={size - 1} weight="600" tone={tone} numberOfLines={1}>
-        {say(PULL_REQUEST_STAGE_LABEL[stage])}
+        {say(reviewed ? 'You reviewed' : PULL_REQUEST_STAGE_LABEL[stage])}
       </T>
     </View>
   )

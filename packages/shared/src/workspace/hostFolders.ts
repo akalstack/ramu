@@ -13,6 +13,14 @@ export interface FoundCheckout {
   project?: string
 }
 
+/** A name for a new clone that no folder beside it has: `site`, then `site-2`. */
+export function freeFolderName(name: string, taken: readonly string[]): string {
+  const used = new Set(taken.map((entry) => entry.toLowerCase()))
+  let free = name
+  for (let n = 2; used.has(free.toLowerCase()); n++) free = `${name}-${n}`
+  return free
+}
+
 /** One folder's contents in the host folder picker. `parent` is null at a browse root. */
 export interface HostFolderListing {
   path: string

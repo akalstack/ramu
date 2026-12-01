@@ -126,7 +126,16 @@ export function PullRequestIcon({
 }
 
 /** The stage as a small tinted pill with its mark, the one place a list row or header says where a pull request stands. */
-export function StageChip({ stage, className }: { stage: PullRequestStage; className?: string }) {
+export function StageChip({
+  stage,
+  reviewed = false,
+  className,
+}: {
+  stage: PullRequestStage
+  /** The person has reviewed it as it stands (`reviewedByYou`). */
+  reviewed?: boolean
+  className?: string
+}) {
   const Icon = STAGE_ICON[stage]
   return (
     <span
@@ -137,7 +146,7 @@ export function StageChip({ stage, className }: { stage: PullRequestStage; class
       )}
     >
       <Icon size={11} strokeWidth={2.2} aria-hidden="true" />
-      {stageLabel(stage)}
+      {reviewed ? t('You reviewed') : stageLabel(stage)}
     </span>
   )
 }

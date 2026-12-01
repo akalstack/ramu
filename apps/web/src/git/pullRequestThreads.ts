@@ -10,7 +10,15 @@ import type { useWorkspace } from '../workspace/workspace'
 export async function openPullRequestThread(
   ws: ReturnType<typeof useWorkspace>,
   invoke: RamuBridge['invoke'],
-  input: { taskId: string; repoId: string; url: string; purpose: 'work' | 'review'; settings: AgentSettings },
+  input: {
+    taskId: string
+    repoId: string
+    url: string
+    purpose: 'work' | 'review'
+    settings: AgentSettings
+    /** Its project, when it was only just added and `ws` does not list it yet. */
+    projectId?: string
+  },
 ): Promise<string> {
   const handoff = await invoke('forge.pullRequestHandoff', input.taskId, input.repoId, input.url, input.purpose)
   if (handoff.existing) {
@@ -18,10 +26,10 @@ export async function openPullRequestThread(
     return handoff.existing.taskId
   }
   if (!handoff.checkout) throw new Error(t('This pull request comes from a fork that cannot be checked out here.'))
-  const project = ws.projectOf(input.taskId)
-  if (!project) throw new Error(t('This checkout is not part of a project.'))
+  const projectId = input.projectId ?? ws.projectOf(input.taskId)?.id
+  if (!projectId) throw new Error(t('This checkout is not part of a project.'))
   const task = await invoke('tasks.create', {
-    projectId: project.id,
+    projectId,
     title: handoff.title,
     mode: 'worktree',
     checkout: handoff.checkout,

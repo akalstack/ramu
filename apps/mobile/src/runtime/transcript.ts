@@ -563,8 +563,10 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         return { ...task, id: task.agentId, type: task.agentType ?? task.taskType ?? '', log }
       }),
     }
+    // Agents from before what is loaded here, or recovered after a restart, stay where they started too, as on the
+    // desktop. At the end they followed every new message down.
     const next = items.findIndex((item) => (positions.get(item) ?? -1) > group.launchIndex)
-    items.splice(group.anchor === null || next < 0 ? items.length : next, 0, row)
+    items.splice(next < 0 ? items.length : next, 0, row)
   }
   const settled = foldSettingsChanges(
     items,

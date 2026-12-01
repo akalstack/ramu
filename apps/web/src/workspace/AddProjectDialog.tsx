@@ -252,7 +252,7 @@ function CloneFromGitHub({
 }
 
 /** The repository's clone address as the host's GitHub account reports it, or its plain GitHub HTTPS address. */
-async function cloneUrlOf(host: string, repository: string) {
+export async function cloneUrlOf(host: string, repository: string) {
   const found = await invokerFor(host)('forge.searchRepositories', repository).catch(() => [])
   const wanted = repository.toLowerCase()
   return (

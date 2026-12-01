@@ -31,6 +31,7 @@ const PR_FRAGMENT = `fragment pr on PullRequest {
   author { login }
   reviewRequests(first: 10) { nodes { requestedReviewer { ... on User { login } ... on Team { slug } } } }
   latestOpinionatedReviews(first: 20) { nodes { state author { login } } }
+  viewerLatestReview { state commit { oid } }
   reviewThreads(first: 100) { nodes { isResolved } }
   commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
 }`
@@ -57,6 +58,7 @@ export interface RawListPullRequest {
   reviewRequests?: { nodes: { requestedReviewer: { login?: string; slug?: string } | null }[] }
   /** Each reviewer's latest review that approves or requests changes. */
   latestOpinionatedReviews?: { nodes: { state: string; author: { login: string } | null }[] }
+  viewerLatestReview?: { state: string; commit: { oid: string } | null } | null
   reviewThreads?: { nodes: { isResolved: boolean }[] }
   commits?: { nodes: { commit: { statusCheckRollup: { state: string } | null } }[] }
 }
@@ -80,6 +82,13 @@ const DECISION: Record<string, PullRequestReviewDecision> = {
   APPROVED: 'approved',
   CHANGES_REQUESTED: 'changes-requested',
   REVIEW_REQUIRED: 'review-required',
+}
+
+/** A pending review is still the person's draft, and a dismissed one no longer counts. */
+const VERDICT: Record<string, ReviewVerdict> = {
+  COMMENTED: 'comment',
+  APPROVED: 'approve',
+  CHANGES_REQUESTED: 'request-changes',
 }
 
 function rollupState(state: string | undefined | null): PullRequestChecksState {
@@ -125,6 +134,7 @@ export function parseListPullRequest(
     (raw.latestOpinionatedReviews?.nodes ?? [])
       .filter((review) => review.state === verdict && review.author)
       .map((review) => review.author!.login)
+  const verdict = VERDICT[raw.viewerLatestReview?.state ?? '']
   return {
     number: raw.number,
     title: raw.title,
@@ -145,6 +155,14 @@ export function parseListPullRequest(
       .filter(Boolean),
     ...(raw.latestOpinionatedReviews
       ? { approvedBy: reviewed('APPROVED'), changesRequestedBy: reviewed('CHANGES_REQUESTED') }
+      : {}),
+    ...(verdict
+      ? {
+          viewerReview: {
+            verdict,
+            current: !!raw.headRefOid && raw.viewerLatestReview?.commit?.oid === raw.headRefOid,
+          },
+        }
       : {}),
     group:
       author && author.toLowerCase() === viewer.toLowerCase()

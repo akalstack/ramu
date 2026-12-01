@@ -20,6 +20,7 @@ import { ReviewFileTree } from './ReviewFileTree'
 import { ReviewToolbar } from './ReviewToolbar'
 import { useReviewBranches } from './useReviewBranches'
 import { useReviewLayout } from './useReviewLayout'
+import { nextUnviewed } from '@ramu/shared/review/nextUnviewed'
 import { useViewedFiles } from './useViewedFiles'
 import { TEXT_BUTTON_CLASS } from './styles'
 import { useHost } from '../workspace/HostProvider'
@@ -188,6 +189,18 @@ export function ChangeReviewTab({
         ?.querySelector<HTMLElement>(`[data-file-id="${fileId}"]`)
         ?.scrollIntoView({ block: 'start', behavior: 'smooth' })
   }
+  const setViewed = (fileId: string, viewed: boolean) => {
+    markViewed(fileId, viewed)
+    const next = viewed ? nextUnviewed(files, viewedFiles, fileId) : null
+    if (!next) return
+    if (oneAtATime) return pickFile(next)
+    window.dispatchEvent(new CustomEvent('ramu:review-file', { detail: { fileId: next } }))
+    // Once the viewed file has folded: before that its height is still in the way. At once rather than gliding, since
+    // the fold has already moved everything below it.
+    requestAnimationFrame(() =>
+      root.current?.querySelector<HTMLElement>(`[data-file-id="${next}"]`)?.scrollIntoView({ block: 'start' }),
+    )
+  }
   const openChat = () => {
     if (review?.sessionId) {
       ws.openTask(review.taskId)
@@ -314,7 +327,7 @@ export function ChangeReviewTab({
                       file={file}
                       review={review}
                       viewed={viewedFiles.has(file.id)}
-                      onViewed={(viewed) => markViewed(file.id, viewed)}
+                      onViewed={(viewed) => setViewed(file.id, viewed)}
                       comments={commentsByFile.get(file.id) ?? []}
                       visible={visible}
                       sideBySide={split}

@@ -30,6 +30,7 @@ import {
   type PullRequestRow,
   type PullRequestSort,
   pullRequestWaitingDetail,
+  reviewedByYou,
 } from '@ramu/shared/pullRequests'
 import { cn } from 'cn'
 import { t, useLanguage } from '../i18n'
@@ -348,7 +349,7 @@ export function PullRequestsPage() {
             )}
           </span>
           {/* Where it stands, always at the line's end so a list of them scans down one column. */}
-          <StageChip stage={entry.stage} />
+          <StageChip stage={entry.stage} reviewed={reviewedByYou(pr, entry.stage)} />
           {manyHosts && (
             <span
               className="inline-flex max-w-[112px] flex-none items-center gap-1"

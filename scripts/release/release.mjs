@@ -63,7 +63,8 @@ export function withCredits(notes, generated, commitAuthors) {
   return credits ? `${notes.trimEnd()}\n\n${credits}\n` : notes
 }
 function ghJson(...args) {
-  return JSON.parse(execFileSync('gh', ['api', ...args], { encoding: 'utf8' }))
+  // A page of releases carries every release's notes and files, which passes Node's default of 1 MB.
+  return JSON.parse(execFileSync('gh', ['api', ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }))
 }
 // Semantic-version order: a prerelease sorts before its release, numeric identifiers compare as numbers.
 export function compareVersions(a, b) {

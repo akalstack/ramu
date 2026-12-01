@@ -44,6 +44,7 @@ import {
   outsideRepository,
   pullRequestMergeOffer,
   pullRequestNextStep,
+  reviewedByYou,
   pullRequestRef,
   pullRequestStage,
   shownReviewThreads,
@@ -69,7 +70,7 @@ import { useModelSets } from '../models/ModelSets'
 import { finishThreads } from '../chat/FinishThreadDialog'
 import { notifyError } from '../chat/Notifications'
 import { errorText } from '../workspace/TaskPane'
-import { useHostRuntime, useWorkspace } from '../workspace/workspace'
+import { projectCtx, useHostRuntime, useWorkspace } from '../workspace/workspace'
 import { useHost } from '../workspace/HostProvider'
 import { queryInvokerFor } from './hostQuery'
 import { PullRequestIcon, StageChip } from './PullRequestIcon'
@@ -380,7 +381,7 @@ export function PullRequestView({
           {/* Who and where on one line, then what it waits on: the order a reviewer reads a pull request in. */}
           <div className="flex flex-col gap-1.5 pl-[28px] text-caption text-muted-foreground">
             <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
-              <StageChip stage={stage} className="px-2 leading-5" />
+              <StageChip stage={stage} reviewed={reviewedByYou(pr, stage)} className="px-2 leading-5" />
               {pr.author && <span className="text-foreground">{pr.author}</span>}
               <span className="inline-flex min-w-0 items-center gap-1">
                 {pr.author ? t('wants to merge') : null}
@@ -450,9 +451,24 @@ export function PullRequestView({
                     repository={outside}
                     origin={forgeRepoOf(view.url)?.host ?? 'github.com'}
                     onConnected={onConnected}
+                    onReview={
+                      open && !mine
+                        ? async ({ projectId, repoId }) => {
+                            await openPullRequestThread(ws, invoke, {
+                              taskId: projectCtx(projectId),
+                              repoId,
+                              url: view.url,
+                              purpose: 'review',
+                              settings: { ...initialSettings, access: 'edits' },
+                              projectId,
+                            })
+                          }
+                        : undefined
+                    }
                   />
                 )}
                 <Button
+                  variant="secondary"
                   size="sm"
                   disabled={addProject.busy}
                   title={t('Clone it into a folder on the host and add it as a project')}

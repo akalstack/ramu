@@ -112,7 +112,7 @@ describe('isHostInvokeAllowed', () => {
     for (const method of [
       'repos.pick',
       'term.menu',
-      'attachments.save',
+      'attachments.saveFrom',
       'background.stop',
       'computers.list',
       'pages.list',

@@ -70,6 +70,10 @@ describe('threadStatus with a goal', () => {
     expect(threadStatus(task({ status: 'ready-for-review' as never }), true, goal('active'))?.kind).toBe('goal')
     expect(threadStatus(task({ status: 'running' }), false, goal('active'))?.kind).toBe('goal')
     expect(threadStatus(task({ status: 'running' }), false, goal('paused', 'user'))?.kind).toBe('working')
+    // A turn started while the goal waits out a limit is work; helpers alone leave the thread waiting.
+    const held = goal('paused', 'provider-limit')
+    expect(threadStatus(task({ status: 'running' }), false, held)?.kind).toBe('working')
+    expect(threadStatus(task({ helperSummary: { active: 1 } as never }), false, held)?.kind).toBe('limit')
   })
 
   it('tells a user pause, a block, a turn cap and a provider hold apart', () => {

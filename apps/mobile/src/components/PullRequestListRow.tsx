@@ -7,6 +7,7 @@ import {
   pullRequestRef,
   type MergedPullRequestRow,
   pullRequestWaitingDetail,
+  reviewedByYou,
 } from '@ramu/shared/pullRequests'
 import { font, radius, space, useTheme } from '../theme'
 import { ago, useSay } from '../i18n'
@@ -111,7 +112,7 @@ export function PullRequestListRow({
           </T>
         ) : null}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, overflow: 'hidden' }}>
-          <StageText stage={row.stage} />
+          <StageText stage={row.stage} reviewed={reviewedByYou(pr, row.stage)} />
           {checksAside ? <ChecksLine checks={pr.checks} compact /> : null}
           {pr.openThreads ? (
             <View

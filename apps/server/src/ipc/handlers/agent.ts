@@ -320,6 +320,13 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
         return { path, ...(port ? { local: `http://127.0.0.1:${port}${path}` } : {}) }
       },
     },
+    // The same kind of address for any file, served only to be saved.
+    'attachments.download': {
+      args: z.tuple([id]),
+      run: (attachmentId: string) => ({
+        path: `${ATTACHMENT_STREAM_PATH}${attachmentStore.downloadToken(attachmentId)}`,
+      }),
+    },
     'attachments.status': {
       args: z.tuple([z.array(id).max(10)]),
       run: (ids: string[]) => attachmentStore.status(ids),

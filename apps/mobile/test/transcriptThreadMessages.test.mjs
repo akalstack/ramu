@@ -23,3 +23,28 @@ test('a tool suggestion draws as its card, read from the host by id like the des
   assert.equal(card.kind, 'tool-suggestion')
   assert.equal(card.cardId, 'card-2')
 })
+
+test('agents stay where they started, also from before what is loaded and when recovered, as new messages arrive', () => {
+  const agent = (agentId, extra = {}) => ({
+    kind: 'agent',
+    agentId,
+    name: agentId,
+    status: 'stopped',
+    taskType: 'local_agent',
+    ...extra,
+  })
+  const kinds = (events) => transcript(events).map((item) => (item.kind === 'text' ? item.text : item.kind))
+  // No message of the person's comes before the first agent: the thread's earlier turns are not loaded.
+  const early = [agent('a'), { kind: 'text', text: 'one', at: 1 }, { kind: 'user', text: 'next', at: 2 }]
+  assert.deepEqual(kinds([...early, { kind: 'text', text: 'two', at: 3 }]), ['agents', 'one', 'user', 'two'])
+  // Recovered after a restart, between two replies.
+  const recovered = [
+    { kind: 'user', text: 'go', at: 1 },
+    { kind: 'text', text: 'before', at: 2 },
+    agent('b', { recovered: true }),
+    { kind: 'text', text: 'after', at: 3 },
+    { kind: 'user', text: 'more', at: 4 },
+    { kind: 'text', text: 'latest', at: 5 },
+  ]
+  assert.deepEqual(kinds(recovered), ['user', 'before', 'agents', 'after', 'user', 'latest'])
+})

@@ -1,6 +1,10 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
+
+vi.mock('../src/ipc', () => ({ invoke: vi.fn() }))
+vi.mock('../src/chat/ImageCanvas', () => ({ ImageCanvas: () => null }))
+vi.mock('../src/chat/ViewerDialog', () => ({ ViewerAction: () => null, ViewerDialog: () => null }))
 import { ChatMarkdownImage } from '../src/chat/ChatImage'
 
 vi.mock('../src/i18n', () => ({

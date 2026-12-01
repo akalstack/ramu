@@ -58,9 +58,8 @@ const NATIVE = new Set([
   'files.reveal',
   'term.menu',
   'attachments.pick',
-  'attachments.menu',
-  'attachments.save',
-  'attachments.copy',
+  'attachments.saveFrom',
+  'attachments.saveImage',
   'attachments.reveal',
 ])
 

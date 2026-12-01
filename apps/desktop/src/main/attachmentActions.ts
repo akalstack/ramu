@@ -1,50 +1,66 @@
-import { t } from './localization'
-import { clipboard, ClipboardItem, dialog, Menu, nativeImage, shell, type BrowserWindow } from 'electron'
-import { copyFile } from 'node:fs/promises'
-import { AttachmentStore } from '@ramu/server/attachments'
+import { randomUUID } from 'node:crypto'
+import { createWriteStream } from 'node:fs'
+import { copyFile, rename, rm, writeFile } from 'node:fs/promises'
+import { basename, join } from 'node:path'
+import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
+import type { ReadableStream } from 'node:stream/web'
 
-export function attachmentActions(win: BrowserWindow, store: AttachmentStore) {
-  const save = async (id: string) => {
-    const file = store.get(id)
-    const result = await dialog.showSaveDialog(win, { title: t('Save attachment'), defaultPath: file.name })
-    if (result.canceled || !result.filePath) return false
-    await copyFile(file.path, result.filePath)
-    return true
+/** The most a picture from the window may hold, as base64: about 75 MB of image. */
+export const MAX_IMAGE_DATA = 100_000_000
+const IMAGE_DATA = /^data:image\/(png|jpeg|gif|webp|bmp|avif|svg\+xml);base64,([A-Za-z0-9+/]+={0,2})$/
+
+/** The bytes and usual extension of a picture given as a `data:` address; throws for anything else. */
+export function imageData(url: unknown): { bytes: Buffer; extension: string } {
+  const match = typeof url === 'string' && url.length <= MAX_IMAGE_DATA ? IMAGE_DATA.exec(url) : null
+  if (!match) throw new Error('Invalid image')
+  const type = match[1]!
+  return {
+    bytes: Buffer.from(match[2]!, 'base64'),
+    extension: type === 'jpeg' ? 'jpg' : type === 'svg+xml' ? 'svg' : type,
   }
-  const copy = async (id: string) => {
-    const file = store.get(id)
-    if (file.mimeType.startsWith('image/')) {
-      const image = nativeImage.createFromPath(file.path)
-      if (image.isEmpty()) throw new Error('This image could not be copied')
-      await clipboard.write([
-        new ClipboardItem({ 'image/png': new Blob([new Uint8Array(image.toPNG())], { type: 'image/png' }) }),
-      ])
-    } else await clipboard.writeText(file.name)
+}
+
+/** A file name to suggest, from one another host or a reply gave: never a path, and never hidden. */
+export function suggestedName(name: string, extension?: string): string {
+  const plain =
+    basename(name.replace(/\\/g, '/'))
+      // eslint-disable-next-line no-control-regex -- strips control characters on purpose
+      .replace(/[\u0000-\u001f\u007f<>:"|?*]/g, '')
+      .replace(/^\.+/, '')
+      .trim()
+      .slice(0, 120) || 'image'
+  return extension && !/\.[a-z0-9]{2,5}$/i.test(plain) ? `${plain}.${extension}` : plain
+}
+
+/**
+ * Writes beside the chosen file and takes its place only once whole, so a download that fails part-way leaves neither
+ * half a file nor a damaged one where an earlier one was.
+ */
+async function whole(target: string, write: (path: string) => Promise<void>): Promise<void> {
+  const partial = join(target, '..', `.${basename(target)}.${randomUUID().slice(0, 8)}.partial`)
+  try {
+    await write(partial)
+    await rename(partial, target)
+  } catch (error) {
+    await rm(partial, { force: true })
+    throw error
   }
-  const reveal = (id: string) => shell.showItemInFolder(store.get(id).path)
-  const menu = (id: string, removable: boolean, point: { x: number; y: number }) => {
-    const file = store.get(id)
-    return new Promise<'preview' | 'remove' | null>((resolve) => {
-      Menu.buildFromTemplate([
-        { label: t('Preview'), click: () => resolve('preview') },
-        {
-          label: file.mimeType.startsWith('image/') ? t('Copy image') : t('Copy filename'),
-          click: () => {
-            void copy(id).catch((error) => dialog.showMessageBox(win, { type: 'error', message: String(error) }))
-          },
-        },
-        {
-          label: t('Save as…'),
-          click: () => {
-            void save(id).catch((error) => dialog.showMessageBox(win, { type: 'error', message: String(error) }))
-          },
-        },
-        { label: process.platform === 'darwin' ? t('Reveal in Finder') : t('Show in folder'), click: () => reveal(id) },
-        ...(removable
-          ? [{ type: 'separator' as const }, { label: t('Remove attachment'), click: () => resolve('remove') }]
-          : []),
-      ]).popup({ window: win, x: Math.round(point.x), y: Math.round(point.y), callback: () => resolve(null) })
-    })
-  }
-  return { save, copy, reveal, menu }
+}
+
+export const saveCopy = (source: string, target: string) => whole(target, (path) => copyFile(source, path))
+export const saveBytes = (bytes: Buffer, target: string) => whole(target, (path) => writeFile(path, bytes))
+
+/** Streams a host's file to disk, so a large video never sits in memory. */
+export async function saveDownload(url: string, target: string, get: typeof fetch = fetch): Promise<void> {
+  const response = await get(url, { redirect: 'error' })
+  if (!response.ok || !response.body) throw new Error(`The host did not send the file (${response.status}).`)
+  const expected = Number(response.headers.get('content-length') ?? NaN)
+  let received = 0
+  await whole(target, async (path) => {
+    const body = Readable.fromWeb(response.body as ReadableStream<Uint8Array>)
+    body.on('data', (chunk: Buffer) => (received += chunk.length))
+    await pipeline(body, createWriteStream(path))
+    if (Number.isFinite(expected) && received !== expected) throw new Error('The download stopped early. Try again.')
+  })
 }

@@ -25,7 +25,7 @@ import { t, useLanguage } from '../i18n'
 import { Dialog, Dropdown, Menu } from '../Menu'
 import { useAppSettings } from '../settings/AppSettings'
 import { resumeTime } from '../models/limitCopy'
-import { goalContinues, goalState, isLimitHold } from '@ramu/shared/chat/goalHold'
+import { goalContinues, goalReason, goalState, isLimitHold } from '@ramu/shared/chat/goalHold'
 import { goalLabel, GOAL_NOTE_LABELS, VERIFY_LIMIT, verifyDraft } from './goalLabels'
 
 const goalIcon = (goal: ChatGoal) => {
@@ -53,9 +53,9 @@ function GoalDetails({ goal, onLimit }: { goal: ChatGoal; onLimit?: (limit: numb
       <p className="goal-objective-full m-0 whitespace-pre-wrap [overflow-wrap:anywhere] select-text text-foreground">
         {goal.objective}
       </p>
-      {goal.reason && (
+      {goalReason(goal.reason) && (
         <p className="goal-reason m-0 text-soft whitespace-pre-wrap [overflow-wrap:anywhere] select-text">
-          {goal.reason}
+          {goalReason(goal.reason)}
         </p>
       )}
       <GoalFacts goal={goal} />

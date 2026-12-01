@@ -497,6 +497,25 @@ export type PullRequestNextStep =
  * changes, conflicts); on someone else's, the review is.
  */
 export function pullRequestNextStep(
+  pr: Pick<PullRequestSummary, 'state' | 'draft' | 'mergeable' | 'checks' | 'viewerReview'>,
+  stage: PullRequestStage,
+  mine: boolean,
+): PullRequestNextStep {
+  const step = nextStep(pr, stage, mine)
+  // Already reviewed as it stands: what comes next is its author's, or another reviewer's.
+  return step === 'review' && pr.viewerReview?.current ? 'wait-review' : step
+}
+
+/**
+ * The person reviewed someone else's pull request as it stands, and it still waits on review: a review sent as a
+ * comment decides nothing, and an approval may not be the only one needed. A push asks for their review again.
+ */
+export const reviewedByYou = (
+  pr: Pick<PullRequestSummary, 'group' | 'viewerReview'>,
+  stage: PullRequestStage,
+): boolean => stage === 'review-required' && pr.group !== 'mine' && !!pr.viewerReview?.current
+
+function nextStep(
   pr: Pick<PullRequestSummary, 'state' | 'draft' | 'mergeable' | 'checks'>,
   stage: PullRequestStage,
   mine: boolean,

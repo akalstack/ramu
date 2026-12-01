@@ -51,7 +51,7 @@ const MAX_UPLOADS = 8
  * Addresses a player streams one video or audio attachment from, by token, until each expires. Shared by every store on
  * the host: the token a call issues is served by the host's HTTP servers.
  */
-const streams = new Map<string, { id: string; until: number }>()
+const streams = new Map<string, { id: string; download: boolean; until: number }>()
 /** How long a player's streaming address works. */
 const STREAM_TTL_MS = 30 * 60_000
 
@@ -188,19 +188,28 @@ export class AttachmentStore {
   streamToken(id: string): string {
     const file = this.get(id)
     if (!playableMedia(file.mimeType)) throw new Error(`${file.name} is not a video or audio file.`)
+    return this.issueToken(id, false)
+  }
+
+  /** A token that serves this one file to be saved, whatever its type, and never to be shown. */
+  downloadToken(id: string): string {
+    return this.issueToken(this.get(id).id, true)
+  }
+
+  private issueToken(id: string, download: boolean): string {
     const now = Date.now()
     for (const [token, entry] of streams) if (entry.until <= now) streams.delete(token)
     const token = randomUUID()
-    streams.set(token, { id, until: now + STREAM_TTL_MS })
+    streams.set(token, { id, download, until: now + STREAM_TTL_MS })
     return token
   }
 
   /** The attachment a stream token names while it is still good, or null. */
-  streamed(token: string): Attachment | null {
+  streamed(token: string): (Attachment & { download: boolean }) | null {
     const entry = streams.get(token)
     if (!entry || entry.until <= Date.now()) return null
     try {
-      return this.get(entry.id)
+      return { ...this.get(entry.id), download: entry.download }
     } catch {
       return null
     }
