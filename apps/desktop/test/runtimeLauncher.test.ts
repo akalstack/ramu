@@ -17,37 +17,41 @@ it('does not snapshot a development Electron on Linux, whose daemon is in the re
   expect(pinnedRuntime('/tmp/ramu-user-data', daemonPath, executable, 'linux')).toEqual({ daemonPath, executable })
 })
 
-it('keeps relative symlinks relative when snapshotting a macOS bundle, so its code signature stays valid', async () => {
-  const { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, readlinkSync, rmSync } = await import('node:fs')
-  const { tmpdir } = await import('node:os')
-  const { join } = await import('node:path')
-  const root = mkdtempSync(join(tmpdir(), 'ramu-pin-'))
-  try {
-    const app = join(root, 'Install', 'Ramu.app')
-    const framework = join(app, 'Contents', 'Frameworks', 'Electron Framework.framework')
-    mkdirSync(join(framework, 'Versions', 'A'), { recursive: true })
-    mkdirSync(join(app, 'Contents', 'MacOS'), { recursive: true })
-    mkdirSync(join(app, 'Contents', 'Resources'), { recursive: true })
-    writeFileSync(join(framework, 'Versions', 'A', 'Electron Framework'), '')
-    symlinkSync('A', join(framework, 'Versions', 'Current'))
-    symlinkSync('Versions/Current/Electron Framework', join(framework, 'Electron Framework'))
-    writeFileSync(join(app, 'Contents', 'MacOS', 'Ramu'), '')
-    writeFileSync(join(app, 'Contents', 'Resources', 'daemon.js'), '')
-    const pinned = pinnedRuntime(
-      join(root, 'data'),
-      join(app, 'Contents', 'Resources', 'daemon.js'),
-      join(app, 'Contents', 'MacOS', 'Ramu'),
-      'darwin',
-    )
-    const copy = pinned.executable.slice(0, pinned.executable.indexOf('/Contents/MacOS/'))
-    expect(copy).not.toBe(app)
-    const copied = join(copy, 'Contents', 'Frameworks', 'Electron Framework.framework')
-    expect(readlinkSync(join(copied, 'Electron Framework'))).toBe('Versions/Current/Electron Framework')
-    expect(readlinkSync(join(copied, 'Versions', 'Current'))).toBe('A')
-  } finally {
-    rmSync(root, { recursive: true, force: true })
-  }
-})
+// A macOS bundle and its framework links; Windows needs a privilege to make a symlink at all.
+it.skipIf(process.platform === 'win32')(
+  'keeps relative symlinks relative when snapshotting a macOS bundle, so its code signature stays valid',
+  async () => {
+    const { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, readlinkSync, rmSync } = await import('node:fs')
+    const { tmpdir } = await import('node:os')
+    const { join } = await import('node:path')
+    const root = mkdtempSync(join(tmpdir(), 'ramu-pin-'))
+    try {
+      const app = join(root, 'Install', 'Ramu.app')
+      const framework = join(app, 'Contents', 'Frameworks', 'Electron Framework.framework')
+      mkdirSync(join(framework, 'Versions', 'A'), { recursive: true })
+      mkdirSync(join(app, 'Contents', 'MacOS'), { recursive: true })
+      mkdirSync(join(app, 'Contents', 'Resources'), { recursive: true })
+      writeFileSync(join(framework, 'Versions', 'A', 'Electron Framework'), '')
+      symlinkSync('A', join(framework, 'Versions', 'Current'))
+      symlinkSync('Versions/Current/Electron Framework', join(framework, 'Electron Framework'))
+      writeFileSync(join(app, 'Contents', 'MacOS', 'Ramu'), '')
+      writeFileSync(join(app, 'Contents', 'Resources', 'daemon.js'), '')
+      const pinned = pinnedRuntime(
+        join(root, 'data'),
+        join(app, 'Contents', 'Resources', 'daemon.js'),
+        join(app, 'Contents', 'MacOS', 'Ramu'),
+        'darwin',
+      )
+      const copy = pinned.executable.slice(0, pinned.executable.indexOf('/Contents/MacOS/'))
+      expect(copy).not.toBe(app)
+      const copied = join(copy, 'Contents', 'Frameworks', 'Electron Framework.framework')
+      expect(readlinkSync(join(copied, 'Electron Framework'))).toBe('Versions/Current/Electron Framework')
+      expect(readlinkSync(join(copied, 'Versions', 'Current'))).toBe('A')
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  },
+)
 
 it('writes a systemd user service that restarts only a crashed service and keeps paths with spaces and % intact', () => {
   const unit = systemdUnit(
@@ -127,36 +131,40 @@ it('waits for a restarting service that stops answering until it lets go of its 
   }
 }, 15_000)
 
-it('stops waiting at once for a socket left by a service that already exited', async () => {
-  const { mkdtempSync, rmSync, existsSync } = await import('node:fs')
-  const { spawn } = await import('node:child_process')
-  const { tmpdir } = await import('node:os')
-  const { join } = await import('node:path')
-  const { closeHostSockets } = await import('@ramu/client-runtime')
-  const { waitForRuntimeExit } = await import('../src/main/runtimeLauncher')
-  const directory = mkdtempSync(join(tmpdir(), 'ramu-restart-stale-'))
-  const socketPath = join(directory, 'left.sock')
-  // Killed outright, the process never removes its socket file.
-  const child = spawn(
-    process.execPath,
-    ['-e', `require('node:net').createServer().listen(${JSON.stringify(socketPath)})`],
-    {
-      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
-    },
-  )
-  while (!existsSync(socketPath)) await new Promise((resolve) => setTimeout(resolve, 20))
-  child.kill('SIGKILL')
-  await new Promise((resolve) => child.once('exit', resolve))
-  const started = Date.now()
-  try {
-    expect(existsSync(socketPath)).toBe(true)
-    await waitForRuntimeExit(socketPath, 10_000)
-    expect(Date.now() - started).toBeLessThan(3000)
-  } finally {
-    closeHostSockets()
-    rmSync(directory, { recursive: true, force: true })
-  }
-})
+// A named pipe goes with the process that made it, so Windows never has a socket left behind to wait on.
+it.skipIf(process.platform === 'win32')(
+  'stops waiting at once for a socket left by a service that already exited',
+  async () => {
+    const { mkdtempSync, rmSync, existsSync } = await import('node:fs')
+    const { spawn } = await import('node:child_process')
+    const { tmpdir } = await import('node:os')
+    const { join } = await import('node:path')
+    const { closeHostSockets } = await import('@ramu/client-runtime')
+    const { waitForRuntimeExit } = await import('../src/main/runtimeLauncher')
+    const directory = mkdtempSync(join(tmpdir(), 'ramu-restart-stale-'))
+    const socketPath = join(directory, 'left.sock')
+    // Killed outright, the process never removes its socket file.
+    const child = spawn(
+      process.execPath,
+      ['-e', `require('node:net').createServer().listen(${JSON.stringify(socketPath)})`],
+      {
+        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+      },
+    )
+    while (!existsSync(socketPath)) await new Promise((resolve) => setTimeout(resolve, 20))
+    child.kill('SIGKILL')
+    await new Promise((resolve) => child.once('exit', resolve))
+    const started = Date.now()
+    try {
+      expect(existsSync(socketPath)).toBe(true)
+      await waitForRuntimeExit(socketPath, 10_000)
+      expect(Date.now() - started).toBeLessThan(3000)
+    } finally {
+      closeHostSockets()
+      rmSync(directory, { recursive: true, force: true })
+    }
+  },
+)
 
 it('reports a service that exits during startup at once instead of waiting out the start timeout', async () => {
   const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs')
