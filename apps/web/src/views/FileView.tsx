@@ -3,7 +3,7 @@ import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { cn } from 'cn'
 import { t, useLanguage } from './../i18n'
 import { Button } from '@/components/desktop-button'
-import { WrapText } from 'lucide-react'
+import { RotateCw, WrapText } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { MarkdownViewControl, initialMarkdownView } from '../editor/MarkdownViewControl'
 import type { AppPreferences } from '@ramu/shared/types'
@@ -21,10 +21,13 @@ import { errorText } from '../workspace/TaskPane'
 import { useHostRuntime, useWorkspace } from '../workspace/workspace'
 import { useHost } from '../workspace/HostProvider'
 import { useOpenFileLink } from '../workspace/useOpenFileLink'
-import type { MarkdownLinkTarget } from '@ramu/shared/workspace/fileLinks'
+import { HOST_FILES_REPO, type MarkdownLinkTarget } from '@ramu/shared/workspace/fileLinks'
 import { MediaFileView, isMedia, isSvg } from './MediaFileView'
 import { deviceStorage } from '../deviceStorage'
 import { editorThemeName } from '../editor/editorTheme'
+
+/** How often a file the host cannot watch is read again while it is on screen. */
+const HOST_FILE_POLL_MS = 2000
 
 /** Word wrap is one choice for every editor, kept across sessions. */
 const WRAP_KEY = 'ramu.word-wrap'
@@ -77,6 +80,8 @@ function TextFileView({
   const selection = useRef(view.selection)
   selection.current = view.selection
   const loadRef = useRef<(() => void) | null>(null)
+  const reloadRef = useRef<(() => Promise<void>) | null>(null)
+  const [reloading, setReloading] = useState(false)
   const loaded = useRef(false)
   const [loadedTick, setLoadedTick] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -265,7 +270,10 @@ function TextFileView({
       const diskHash = disk?.hash ?? ''
       if (diskHash === baseHash.current || (conflictRef.current && conflictRef.current.diskHash === diskHash)) return
       if (!isDirty() && disk) {
+        // A log read at its end keeps showing its end as lines arrive, as `tail -f` does.
+        const atEnd = (editor.getVisibleRanges().at(-1)?.endLineNumber ?? 0) >= model.getLineCount()
         replaceBuffer(disk.content)
+        if (atEnd) editor.revealLine(model.getLineCount())
         baseHash.current = disk.hash
         savedVersion.current = model.getAlternativeVersionId()
         setDirty(view.id, false)
@@ -279,10 +287,16 @@ function TextFileView({
     const visibility = onWorkspaceVisibility(() => {
       if (workspaceVisible()) void readDisk()
     })
+    reloadRef.current = readDisk
+    // A file outside every project (a log in a cache folder, say) has no watcher on the host: the whole disk cannot
+    // be watched. It is read again every few seconds while it is on screen, and only a changed file touches the buffer.
+    const poll = binding.repoId === HOST_FILES_REPO ? window.setInterval(() => void readDisk(), HOST_FILE_POLL_MS) : 0
 
     return () => {
       disposed = true
       loadRef.current = null
+      reloadRef.current = null
+      window.clearInterval(poll)
       off()
       visibility()
       window.removeEventListener('ramu:save-all', saveAll)
@@ -389,6 +403,22 @@ function TextFileView({
             {t('View image')}
           </Button>
         )}
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
+          aria-label={t('Reload from disk')}
+          title={t('Reload from disk')}
+          disabled={reloading}
+          onClick={() => {
+            const reload = reloadRef.current
+            if (!reload) return
+            setReloading(true)
+            void reload().finally(() => setReloading(false))
+          }}
+        >
+          <RotateCw size={14} className={reloading ? 'spin [animation:spin_0.9s_linear_infinite]' : ''} />
+        </Button>
         {(!markdown || mode === 'source') && (
           <Button
             variant="ghost"
