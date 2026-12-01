@@ -1,3 +1,5 @@
+import { errorText } from '../lib/errors'
+import { notifyError } from '../chat/Notifications'
 import { ChevronDown, CloudUpload, GitPullRequest, LoaderCircle } from 'lucide-react'
 import { Button } from '@/components/desktop-button'
 import { formatKeys } from '../commands'
@@ -10,6 +12,9 @@ import { useAnyGitBusy } from './gitBusy'
 import { useGitChangeCount } from './useGitChangeCount'
 import { useAnyPullRequestSupport } from './usePullRequestSupport'
 import { useHost } from '../workspace/HostProvider'
+
+/** The commit and push report their own failures; this is for anything around them, which would otherwise end in silence. */
+const failed = (reason: unknown) => notifyError(errorText(reason), t('Commit & Push'))
 
 /** Source Control's Commit & push for a chat's or project's checkout: shown only while it has changes, same smart commit as the shortcut. */
 export function CommitPushButton({ taskId }: { taskId: string }) {
@@ -38,7 +43,7 @@ export function CommitPushButton({ taskId }: { taskId: string }) {
         className={`${GHOST_TEXT_BUTTON_CLASS} commit-push-chip gap-1.5 rounded-r-none pr-2 text-soft`}
         disabled={busy}
         title={`${t('Commit & Push')} (${formatKeys('mod+alt+p')})`}
-        onClick={() => void commitAndPush(ws, taskId, false, invoke).catch(() => {})}
+        onClick={() => void commitAndPush(ws, taskId, false, invoke).catch(failed)}
       >
         {busy ? (
           <LoaderCircle size={13} className="spin [animation:spin_0.9s_linear_infinite]" />
@@ -66,7 +71,7 @@ export function CommitPushButton({ taskId }: { taskId: string }) {
                 {t('Commit & Push')}
               </>
             ),
-            onSelect: () => void commitAndPush(ws, taskId, false, invoke).catch(() => {}),
+            onSelect: () => void commitAndPush(ws, taskId, false, invoke).catch(failed),
           },
           ...(canCreatePr
             ? [
@@ -78,7 +83,7 @@ export function CommitPushButton({ taskId }: { taskId: string }) {
                       {t('Commit, Push & PR')}
                     </>
                   ),
-                  onSelect: () => void commitAndPush(ws, taskId, true, invoke).catch(() => {}),
+                  onSelect: () => void commitAndPush(ws, taskId, true, invoke).catch(failed),
                 },
               ]
             : []),
