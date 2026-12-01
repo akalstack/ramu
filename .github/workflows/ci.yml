@@ -46,12 +46,12 @@ jobs:
           path: output/desktop-smoke/
           if-no-files-found: ignore
           retention-days: 7
-  # Windows is being brought up: this builds the installer and runs the checks that are about Windows itself. It does
-  # not hold a change back yet, because the whole suite has never run there.
+  # Windows builds its installer and runs the checks that are about Windows itself: the local service over a named
+  # pipe, finding tools, keeping the host awake and the installer's start-up events. The whole suite runs on macOS and
+  # Linux above; it has not been run on Windows.
   windows:
     name: Windows installer
     runs-on: windows-2025
-    continue-on-error: true
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7

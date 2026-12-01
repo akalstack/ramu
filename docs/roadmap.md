@@ -12,7 +12,7 @@ Every change needs focused tests and typechecks for the packages it touches; des
 
 ## To build
 
-- **Windows:** the code for a Windows build is in (the local service over a named pipe, finding provider CLIs, `gh` and ripgrep, keeping the host awake, a Squirrel installer that hands `ramu://` links to the running app), and CI builds the installer in a job that does not hold changes back. Still to do: run the whole check on Windows and make that job required, try the installer on a real machine, add Windows to the release workflow, start the service at login, and try a WSL distribution added as a host on a real machine.
+- **Windows:** CI builds the installer and a release attaches it, and the checks about Windows itself pass there (the local service over a named pipe, finding provider CLIs, `gh` and ripgrep, keeping the host awake, the installer's start-up events). Still to do: try the installer, `ramu://` links and a WSL distribution added as a host on a real machine; run the whole check on Windows; sign the installer; start the service at login.
 
 ## Blocked
 
