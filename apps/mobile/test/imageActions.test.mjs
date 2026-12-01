@@ -8,9 +8,19 @@ import * as imageGallery from '../src/runtime/imageGallery.ts'
 /** The share and save actions over a phone of this kind, with only the modules they may use. */
 function actions(OS, Version, granted = true) {
   const asked = [],
-    saved = []
+    saved = [],
+    copied = []
   const modules = {
-    'expo-file-system': { File: class {}, Paths: {} },
+    'expo-clipboard': { setImageAsync: async (base64) => void copied.push(base64) },
+    'expo-file-system': {
+      File: class {
+        constructor(uri) {
+          this.uri = uri
+        }
+        base64 = async () => `bytes of ${this.uri}`
+      },
+      Paths: {},
+    },
     'expo-sharing': {},
     'react-native': { Platform: { OS, Version } },
     '../runtime/imageGallery': imageGallery,
@@ -32,7 +42,7 @@ function actions(OS, Version, granted = true) {
       return modules[id]
     },
   })
-  return { ...exports, asked, saved }
+  return { ...exports, asked, saved, copied }
 }
 
 test('saving a picture asks an iPhone only to add to Photos, and saves nothing when refused', async () => {
@@ -51,6 +61,13 @@ test('saving a picture asks for nothing from Android 13, and only to write befor
   const older = actions('android', 32)
   assert.equal(await older.saveImage('file:///a.png'), 'saved')
   assert.deepEqual(older.asked, [true])
+})
+
+test('copying a picture puts its own bytes on the clipboard, however it is held', async () => {
+  const phone = actions('ios', '27.0')
+  await phone.copyImage('data:image/png;base64,AAA')
+  await phone.copyImage('file:///a.png')
+  assert.deepEqual(phone.copied, ['AAA', 'bytes of file:///a.png'])
 })
 
 test('the Android app never asks to read the photo, video or audio library', () => {

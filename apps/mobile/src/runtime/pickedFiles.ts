@@ -33,6 +33,9 @@ export function pickedMedia(media: readonly PickedMedia[], now = Date.now()): Pi
   }))
 }
 
+/** Whether a picked file is a picture the phone can show while it uploads. */
+export const isPicture = (file: PickedFile) => /\.(png|jpe?g|gif|webp|heic|heif)$/i.test(file.name)
+
 /** Why some files of several did not attach, each by its name; a lone file needs no name. */
 export function attachmentFailures(failures: readonly { name?: string; message: string }[], chosen: number): string {
   return failures.map(({ name, message }) => (name && chosen > 1 ? `${name}: ${message}` : message)).join('\n')

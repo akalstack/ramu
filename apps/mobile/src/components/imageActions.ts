@@ -1,3 +1,4 @@
+import * as Clipboard from 'expo-clipboard'
 import { File, Paths } from 'expo-file-system'
 // The package's main entry still exports these save calls, but there they only throw; this entry holds the real ones.
 import { requestPermissionsAsync, saveToLibraryAsync } from 'expo-media-library/legacy'
@@ -20,6 +21,13 @@ async function localImage(uri: string): Promise<string> {
     return file.uri
   }
   return (await File.downloadFileAsync(uri, file, { idempotent: true })).uri
+}
+
+/** Puts the picture itself on the clipboard, ready to paste into another app or a message. */
+export async function copyImage(uri: string): Promise<void> {
+  const base64 =
+    imageSource(uri) === 'data' ? uri.slice(uri.indexOf(',') + 1) : await new File(await localImage(uri)).base64()
+  await Clipboard.setImageAsync(base64)
 }
 
 /** Opens the system share sheet with the image, which also offers Save Image and the other apps it can go to. */

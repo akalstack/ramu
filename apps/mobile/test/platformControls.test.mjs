@@ -10500,6 +10500,7 @@ test('a message to a helper shows at once, and goes back to its box when the hos
     'react-native-reanimated': { useSharedValue: (value) => ({ value, set() {} }) },
     '@ramu/shared/chat/agentTasks': agentTasksModule,
     '../../../runtime/transcript': { transcript: (list) => list },
+    '../../../runtime/turns': turnsModule,
     '../../../runtime/viewerAccess': { canWriteHost: () => true, VIEW_ONLY_WRITE_NOTICE: {} },
     '../../../runtime/store': {
       useChat: () => chat,
@@ -10555,6 +10556,20 @@ test('a message to a helper shows at once, and goes back to its box when the hos
   events = []
   chat = { ...chat, items: [...chat.items] }
   assert.deepEqual(shown(), [])
+
+  // Its steps group as the thread's do, and the newest group is live only while it works.
+  events = ['one', 'two'].map((id) => ({ kind: 'tool', id, agentId: 'a' }))
+  chat = { ...chat, items: [...chat.items] }
+  const list = () => find(render(), 'PageKeyboardLegendList').props
+  const { data, extraData, renderItem } = list()
+  assert.deepEqual(
+    [...data].map((row) => [row.kind, row.tools.length]),
+    [['tools', 2]],
+  )
+  assert.equal(extraData, data[0].id)
+  assert.equal(renderItem({ item: data[0] }).props.meta.streaming, true)
+  chat = { ...chat, items: [{ kind: 'agents', agents: [{ ...chat.items[0].agents[0], status: 'completed' }] }] }
+  assert.equal(list().extraData, undefined)
   hooks.dispose()
 })
 
@@ -12065,14 +12080,14 @@ test('copying, opening a link and sharing say when they worked or failed', async
   ])
 })
 
-test('the image viewer says an image was saved, or why not, above the image', async () => {
+test('the image viewer says an image was saved or copied, or why not, above the image', async () => {
   const toasts = []
   let saved = 'saved'
   const { ImageViewer } = load('components/ImageViewer.tsx', 'ios', {
     react: hookHarness().react,
     './ui': { T: 'T', tap() {}, succeeded() {} },
     './UndoToast': { UndoToast: 'UndoToast' },
-    './imageActions': { saveImage: async () => saved, shareImage: async () => false },
+    './imageActions': { saveImage: async () => saved, shareImage: async () => false, copyImage: async () => {} },
     '../i18n': { useSay: () => (text) => text },
     '../runtime/toast': { showToast: (message) => toasts.push(message) },
     '../runtime/feedback': { failed: (error) => toasts.push(`failed: ${error}`) },
@@ -12084,7 +12099,7 @@ test('the image viewer says an image was saved, or why not, above the image', as
     },
     'react-native-gesture-handler': { GestureHandlerRootView: 'GestureHandlerRootView' },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
-    '../runtime/imageGallery': {},
+    '../runtime/imageGallery': { restHeight: (height) => height },
   })
   const press = async (label) => {
     const tree = nodes(hookHarness().render(() => ImageViewer({ images: [{ uri: 'a' }], index: 0, onClose() {} })))
@@ -12096,10 +12111,12 @@ test('the image viewer says an image was saved, or why not, above the image', as
   saved = 'denied'
   await press('Save to Photos')
   await press('Share')
+  await press('Copy image')
   assert.deepEqual(toasts, [
     'Saved to Photos',
     'failed: Allow Ramu to add photos in Settings to save images.',
     'failed: Sharing is not available on this device.',
+    'copied',
   ])
 })
 

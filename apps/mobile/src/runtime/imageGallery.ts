@@ -21,9 +21,34 @@ export function galleryOrder(images: Iterable<GalleryImage>): GalleryImage[] {
 export const DOUBLE_TAP_SCALE = 2.5
 export const MAX_SCALE = 5
 
-export function doubleTapScale(scale: number): number {
+/** `fill` is the zoom at which the image covers the screen's width: a long page zooms straight to a readable size. */
+export function doubleTapScale(scale: number, fill = 1): number {
   'worklet'
-  return scale > 1.01 ? 1 : DOUBLE_TAP_SCALE
+  return scale > 1.01 ? 1 : Math.max(DOUBLE_TAP_SCALE, fill)
+}
+
+/** The closest zoom, which for a long page is still past filling the screen's width. */
+export const maxScale = (fill: number) => Math.max(MAX_SCALE, fill * 2)
+
+/**
+ * The height an image rests in: between the bars, so they never cover it. Both ends leave the same room, which keeps
+ * it centred on the screen. A screen too short for that (a phone on its side) gives it the whole height instead.
+ */
+export function restHeight(height: number, bar: number): number {
+  const between = height - 2 * bar
+  return between >= height * 0.6 ? between : height
+}
+
+/** The most an image is drawn above its resting size for detail, which bounds the memory it takes. */
+const MAX_DETAIL = 4
+
+/**
+ * How many times its resting size an image is drawn while zoomed. A phone decodes a picture only as large as it is
+ * drawn, so zooming that copy would blur a screenshot's text; drawn at its own size it stays sharp.
+ */
+export function detailScale(imagePixels: number, restPixels: number): number {
+  if (!(imagePixels > 0 && restPixels > 0)) return 1
+  return Math.min(MAX_DETAIL, Math.max(1, imagePixels / restPixels))
 }
 
 /**
@@ -41,9 +66,9 @@ export function clamp(value: number, limit: number): number {
 }
 
 /** A pinch stops at fit and at the closest zoom, so there is nothing to spring back from when the fingers lift. */
-export function clampScale(scale: number): number {
+export function clampScale(scale: number, most = MAX_SCALE): number {
   'worklet'
-  return Math.min(MAX_SCALE, Math.max(1, scale))
+  return Math.min(most, Math.max(1, scale))
 }
 
 /** A downward drag far enough, or flicked fast enough, closes the viewer, as in Photos. */

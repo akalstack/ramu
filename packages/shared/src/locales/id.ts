@@ -53,8 +53,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Stop using test device': 'Berhenti memakai perangkat uji',
   'Could not stop using the test device': 'Tidak bisa berhenti memakai perangkat uji',
   'Ends this thread’s access to the test device.': 'Mengakhiri akses thread ini ke perangkat uji.',
-  'Stops the agent’s work in this thread. Access to the test device stays.': 'Menghentikan pekerjaan agen di thread ini. Akses ke perangkat uji tetap ada.',
-  'Click to use your mouse and keyboard on this test device. Click outside to stop.': 'Klik untuk memakai mouse dan keyboard Anda di perangkat uji ini. Klik di luar untuk berhenti.',
+  'Stops the agent’s work in this thread. Access to the test device stays.':
+    'Menghentikan pekerjaan agen di thread ini. Akses ke perangkat uji tetap ada.',
+  'Click to use your mouse and keyboard on this test device. Click outside to stop.':
+    'Klik untuk memakai mouse dan keyboard Anda di perangkat uji ini. Klik di luar untuk berhenti.',
   'Let agents use test devices': 'Izinkan agent memakai perangkat uji',
   'Keep on top of other apps': 'Tetap di atas aplikasi lain',
   'Hide from screen sharing': 'Sembunyikan dari berbagi layar',
@@ -1188,7 +1190,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'When to keep awake': 'Kapan tetap aktif',
   'Plugged in, or while agents work (recommended)': 'Saat terhubung ke listrik, atau saat agen bekerja (disarankan)',
   'Plugged in, or while agents work': 'Saat terhubung ke listrik, atau saat agen bekerja',
-  'On battery, recommended keeps the host awake only while agents work, and a minute after.': 'Saat memakai baterai, pilihan yang disarankan membuat host tetap aktif hanya saat agen bekerja, dan satu menit setelahnya.',
+  'On battery, recommended keeps the host awake only while agents work, and a minute after.':
+    'Saat memakai baterai, pilihan yang disarankan membuat host tetap aktif hanya saat agen bekerja, dan satu menit setelahnya.',
   Updates: 'Pembaruan',
   'Updates come from published GitHub releases.': 'Pembaruan diambil dari rilis GitHub.',
   'Check for updates': 'Periksa pembaruan',
@@ -2374,7 +2377,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Current values': 'Nilai saat ini',
   'Could not read the current values. Try again.': 'Nilai saat ini tidak bisa dibaca. Coba lagi.',
   'Add this content and its current values to your message': 'Tambahkan konten ini dan nilainya saat ini ke pesan Anda',
-  'Document navigation is unavailable. Run it again to load the saved version.': 'Navigasi dokumen tidak tersedia. Jalankan lagi untuk memuat versi tersimpan.',
+  'Document navigation is unavailable. Run it again to load the saved version.':
+    'Navigasi dokumen tidak tersedia. Jalankan lagi untuk memuat versi tersimpan.',
   'Context {0}% full, {1} of {2} tokens used': 'Konteks {0}% penuh, {1} dari {2} token terpakai',
   'Continue on this Mac': 'Lanjutkan di Mac ini',
   Control: 'Kendali',
@@ -3576,13 +3580,17 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Search thread titles and messages…': 'Cari judul dan isi thread…',
   'Copy thread ID': 'Salin ID thread',
   'Agents here on other hosts': 'Agent di sini pada host lain',
-  'Each host allows it for this computer on its own side; turning one on asks it.': 'Setiap host mengizinkannya untuk komputer ini di sisinya sendiri; menyalakannya akan meminta izin ke host itu.',
+  'Each host allows it for this computer on its own side; turning one on asks it.':
+    'Setiap host mengizinkannya untuk komputer ini di sisinya sendiri; menyalakannya akan meminta izin ke host itu.',
   'Other hosts’ agents here': 'Agent host lain di sini',
-  'Whether each computer’s agents may start threads on this one. Threads they start never get more access than you allow, whatever they ask for.': 'Apakah agent tiap komputer boleh memulai thread di komputer ini. Thread yang mereka mulai tidak pernah mendapat akses lebih dari yang kamu izinkan, apa pun yang mereka minta.',
-  'Added with a code: start and follow threads only · last seen {0}': 'Ditambahkan dengan kode: hanya memulai dan mengikuti thread · terakhir terlihat {0}',
+  'Whether each computer’s agents may start threads on this one. Threads they start never get more access than you allow, whatever they ask for.':
+    'Apakah agent tiap komputer boleh memulai thread di komputer ini. Thread yang mereka mulai tidak pernah mendapat akses lebih dari yang kamu izinkan, apa pun yang mereka minta.',
+  'Added with a code: start and follow threads only · last seen {0}':
+    'Ditambahkan dengan kode: hanya memulai dan mengikuti thread · terakhir terlihat {0}',
   'Its agents are linked here': 'Agent-nya sudah terhubung di sini',
   'Its agents are not linked here': 'Agent-nya belum terhubung di sini',
-  'Waiting for {0} to allow it. There, open Settings → Devices & access → Linked hosts and allow this computer.': 'Menunggu {0} mengizinkannya. Di sana, buka Pengaturan → Perangkat & akses → Host tertaut dan izinkan komputer ini.',
+  'Waiting for {0} to allow it. There, open Settings → Devices & access → Linked hosts and allow this computer.':
+    'Menunggu {0} mengizinkannya. Di sana, buka Pengaturan → Perangkat & akses → Host tertaut dan izinkan komputer ini.',
   Created: 'Dibuat',
   'Thread details': 'Detail thread',
   'Thread ID': 'ID thread',
@@ -4146,7 +4154,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Earlier thoughts': 'Pemikiran sebelumnya',
   'These steps could not be loaded.': 'Langkah ini tidak bisa dimuat.',
   'Loading steps…': 'Memuat langkah…',
-  'Earlier steps could not be loaded, so Find may miss some.': 'Langkah sebelumnya tidak bisa dimuat, jadi pencarian mungkin melewatkan sebagian.',
+  'Earlier steps could not be loaded, so Find may miss some.':
+    'Langkah sebelumnya tidak bisa dimuat, jadi pencarian mungkin melewatkan sebagian.',
   'Goes with the next message': 'Ikut terkirim bersama pesan berikutnya',
   'Goes with your next message to the agent.': 'Ikut terkirim bersama pesanmu berikutnya ke agent.',
   'Add or cancel your current draft first.': 'Tambahkan atau batalkan draf yang sedang ditulis dulu.',
@@ -4422,7 +4431,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Background command failed: {0}': 'Perintah latar belakang gagal: {0}',
   'Scheduled message: {0}': 'Pesan terjadwal: {0}',
   'Schedule a message…': 'Jadwalkan pesan…',
-  'Each run sends this message into {0}, with its agent and settings.': 'Setiap jalannya mengirim pesan ini ke {0}, dengan agen dan pengaturannya.',
+  'Each run sends this message into {0}, with its agent and settings.':
+    'Setiap jalannya mengirim pesan ini ke {0}, dengan agen dan pengaturannya.',
   'Start a new thread each run': 'Mulai utas baru setiap jalan',
   'This thread': 'Utas ini',
   'Waiting for the current browser action to finish': 'Menunggu tindakan browser saat ini selesai',
@@ -5323,11 +5333,14 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Show output': 'Tampilkan output',
   'Loading output…': 'Memuat output…',
   'No output to show yet.': 'Belum ada output untuk ditampilkan.',
+  'This image could not be loaded.': 'Gambar ini tidak bisa dimuat.',
   'The output could not be loaded.': 'Output tidak bisa dimuat.',
   'This command’s output is not on the host any more.': 'Output perintah ini sudah tidak ada di host.',
-  'Update Ramu on this host to see this command’s output.': 'Perbarui Ramu di host ini untuk melihat output perintah ini.',
+  'Update Ramu on this host to see this command’s output.':
+    'Perbarui Ramu di host ini untuk melihat output perintah ini.',
   'Reconnect to see the latest output.': 'Hubungkan kembali untuk melihat output terbaru.',
-  'Showing the latest output. Earlier output is left out.': 'Menampilkan output terbaru. Output sebelumnya tidak disertakan.',
+  'Showing the latest output. Earlier output is left out.':
+    'Menampilkan output terbaru. Output sebelumnya tidak disertakan.',
   '1 line': '1 baris',
   '{0} lines': '{0} baris',
   'Only a shortened copy of this output was saved.': 'Hanya salinan singkat output ini yang tersimpan.',
@@ -8557,7 +8570,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Mengklonanya ke {0}, di folder bernama {1}, lalu menambahkannya sebagai proyek.',
   'The agent reviews it in its own worktree with Allow edits, so it asks before running commands where the provider supports it. Nothing is posted until you send the review.':
     'Agen meninjaunya di worktree sendiri dengan Izinkan edit, jadi ia bertanya sebelum menjalankan perintah jika penyedianya mendukung. Tidak ada yang diposting sampai kamu mengirim tinjauannya.',
-  'Image. Scroll or drag to move, pinch or hold Command or Control and scroll to zoom, 0 to fit, 1 for actual size.': 'Gambar. Gulir atau seret untuk menggeser, cubit atau tahan Command atau Control sambil menggulir untuk memperbesar, 0 untuk menyesuaikan, 1 untuk ukuran asli.',
+  'Image. Scroll or drag to move, pinch or hold Command or Control and scroll to zoom, 0 to fit, 1 for actual size.':
+    'Gambar. Gulir atau seret untuk menggeser, cubit atau tahan Command atau Control sambil menggulir untuk memperbesar, 0 untuk menyesuaikan, 1 untuk ukuran asli.',
   'Zoom: {0}': 'Zoom: {0}',
   'Copy text': 'Salin teks',
   'This image could not be copied': 'Gambar ini tidak dapat disalin',

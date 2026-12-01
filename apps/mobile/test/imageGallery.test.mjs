@@ -3,12 +3,15 @@ import assert from 'node:assert/strict'
 import {
   backdropOpacity,
   clampScale,
+  detailScale,
   dismisses,
   doubleTapScale,
   galleryOrder,
   imageExtension,
   imageSource,
+  maxScale,
   panLimit,
+  restHeight,
 } from '../src/runtime/imageGallery.ts'
 
 test('the viewer swipes through a thread’s images in reading order, each once', () => {
@@ -28,6 +31,10 @@ test('the viewer swipes through a thread’s images in reading order, each once'
 test('double tap zooms in from fit and back out once zoomed', () => {
   assert.equal(doubleTapScale(1), 2.5)
   assert.equal(doubleTapScale(3), 1)
+  // A long page goes straight to filling the screen's width, and can still be zoomed past it.
+  assert.equal(doubleTapScale(1, 8), 8)
+  assert.equal(maxScale(8), 16)
+  assert.equal(maxScale(1), 5)
 })
 
 test('a zoomed image pans only as far as it overhangs the screen', () => {
@@ -59,4 +66,17 @@ test('a pinch stops at fit and at the closest zoom instead of going past them', 
   assert.equal(clampScale(0.6), 1)
   assert.equal(clampScale(2.5), 2.5)
   assert.equal(clampScale(6), 5)
+})
+
+test('an image rests between the bars, or takes a screen too short for them', () => {
+  assert.equal(restHeight(874, 111), 652)
+  assert.equal(restHeight(402, 85), 402)
+})
+
+test('a zoomed image is drawn at its own detail, within what the phone can hold', () => {
+  assert.equal(detailScale(1_200, 900), 1_200 / 900)
+  // A picture smaller than its place has no more detail to show.
+  assert.equal(detailScale(300, 900), 1)
+  assert.equal(detailScale(12_000, 900), 4)
+  assert.equal(detailScale(0, 900), 1)
 })

@@ -25,7 +25,13 @@ import {
 import { Pressable as NativePressable } from 'react-native-gesture-handler'
 import { pickModel, sameChoice, withOptions } from '../runtime/modelPick'
 import { attachmentPreview, keepAttachment, keepAttachmentPreview } from '../runtime/attachmentPreviews'
-import { attachmentFailures, photoLibraryOptions, pickedMedia, type PickedFile } from '../runtime/pickedFiles'
+import {
+  attachmentFailures,
+  isPicture,
+  photoLibraryOptions,
+  pickedMedia,
+  type PickedFile,
+} from '../runtime/pickedFiles'
 import { toBase64 } from '@ramu/shared/accountCrypto'
 import { usePastedFiles, type PastedFile } from '../runtime/paste'
 import { MenuView } from '@react-native-menu/menu'
@@ -976,13 +982,17 @@ export function Composer({
   const [skills, setSkills] = useState<SkillInfo[]>([])
   const [filter, setFilter] = useState('')
   const [uploading, setUploading] = useState(false)
+  // Chosen files on their way to the host, shown where each will appear, only in the draft they were chosen for.
+  const [arriving, setArriving] = useState<{ owner: string; files: PickedFile[] }>({ owner: '', files: [] })
   const uploadPending = useRef(false)
   const origin = useRef(draftKey)
   origin.current = draftKey
   const pc = computerId ?? store.selected
   const files = useOpenFile(chatId && taskId ? { id: chatId, computerId: pc, taskId } : undefined)
   const attachmentOwner = useRef('')
-  attachmentOwner.current = JSON.stringify([pc, draftKey])
+  const draftOwner = JSON.stringify([pc, draftKey])
+  attachmentOwner.current = draftOwner
+  const arrivingHere = arriving.owner === draftOwner ? arriving.files : []
   // The Auto-resume choice belongs to the thread's session, so it is offered once the thread has one.
   const limitChat = chatId ? store.chats.find((entry) => entry.id === chatId) : undefined
   const split = useMemo(() => splitQuotes(text), [text])
@@ -1209,8 +1219,10 @@ export function Composer({
         }
         // The file picker has no limit of its own.
         if (files.length > room) failed(say('Attach up to ten files per message.'))
+        const accepted = files.slice(0, room)
+        setArriving({ owner, files: accepted })
         // One that cannot be sent (too large, say) does not stop the others.
-        for (const file of files.slice(0, room)) {
+        for (const file of accepted) {
           if (attachmentOwner.current !== owner) break
           chosen++
           room--
@@ -1222,12 +1234,14 @@ export function Composer({
           } catch (error) {
             failed(error, file.name)
           }
+          setArriving((old) => ({ ...old, files: old.files.filter((entry) => entry !== file) }))
         }
       }
       if (failures.length) Alert.alert(say('Attachment failed'), attachmentFailures(failures, chosen))
     } finally {
       uploadPending.current = false
       setUploading(false)
+      setArriving({ owner: '', files: [] })
     }
   }
   useEffect(() => {
@@ -1463,7 +1477,11 @@ export function Composer({
           running={running}
         />
       )}
-      {attachments.length || context.length || split.quotes.length || uploading || (fileAtCaret && chatId && taskId) ? (
+      {attachments.length ||
+      context.length ||
+      split.quotes.length ||
+      arrivingHere.length ||
+      (fileAtCaret && chatId && taskId) ? (
         <View
           style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: space.m, paddingTop: space.s }}
         >
@@ -1510,29 +1528,9 @@ export function Composer({
               />
             ),
           )}
-          {/* A file on its way to the host holds its place among the attachments, where it will appear: a chip with a
-              spinner, rather than a line of text under the row. */}
-          {uploading ? (
-            <View
-              accessible
-              accessibilityRole="progressbar"
-              accessibilityLabel={say('Uploading to this host…')}
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 6,
-                height: 26,
-                paddingHorizontal: 10,
-                borderRadius: radius.full,
-                backgroundColor: c.fill,
-              }}
-            >
-              <ActivityIndicator size="small" color={c.muted} style={{ transform: [{ scale: 0.7 }] }} />
-              <T size={font.caption + 1} weight="500" tone="muted">
-                {say('Uploading…')}
-              </T>
-            </View>
-          ) : null}
+          {arrivingHere.map((file) => (
+            <ArrivingFile key={file.uri} file={file} />
+          ))}
           {context.map((file) => (
             <ContextChip
               key={`${file.repoId}:${file.path}`}
@@ -2153,6 +2151,59 @@ function AttachmentThumb({ uri, name, remove }: { uri: string; name: string; rem
       >
         <X size={12} color={c.text} strokeWidth={2.4} />
       </Pressable>
+    </View>
+  )
+}
+
+/**
+ * A chosen file on its way to the host, shown as it will look once there, with a spinner: a picture as its own
+ * thumbnail, any other file as its name.
+ */
+function ArrivingFile({ file }: { file: PickedFile }) {
+  const { c } = useTheme()
+  const say = useSay()
+  const picture = isPicture(file)
+  return (
+    <View
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={`${file.name}, ${say('Uploading to this host…')}`}
+      style={
+        picture
+          ? {
+              width: 56,
+              height: 56,
+              borderRadius: radius.row,
+              overflow: 'hidden',
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: c.fill,
+            }
+          : {
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 6,
+              height: 26,
+              maxWidth: 220,
+              paddingHorizontal: 10,
+              borderRadius: radius.full,
+              backgroundColor: c.fill,
+            }
+      }
+    >
+      {picture ? (
+        <Image source={{ uri: file.uri }} style={{ position: 'absolute', width: 56, height: 56, opacity: 0.4 }} />
+      ) : null}
+      <ActivityIndicator
+        size="small"
+        color={picture ? c.text : c.muted}
+        style={{ transform: [{ scale: picture ? 1 : 0.7 }] }}
+      />
+      {picture ? null : (
+        <T size={font.caption + 1} weight="500" tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
+          {file.name}
+        </T>
+      )}
     </View>
   )
 }

@@ -1,5 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { FlatList, Image, Modal, Pressable, StatusBar, useWindowDimensions, View } from 'react-native'
+import {
+  ActivityIndicator,
+  FlatList,
+  Image,
+  Modal,
+  PixelRatio,
+  Pressable,
+  StatusBar,
+  useWindowDimensions,
+  View,
+} from 'react-native'
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler'
 import Reanimated, {
   Easing,
@@ -10,19 +20,22 @@ import Reanimated, {
 } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Download, Share as ShareIcon, X, type LucideIcon } from 'lucide-react-native'
+import { Copy, Download, Share as ShareIcon, X, type LucideIcon } from 'lucide-react-native'
 import { useSay } from '../i18n'
 import {
   backdropOpacity,
   clamp,
   clampScale,
+  detailScale,
   dismisses,
   doubleTapScale,
+  maxScale,
   panLimit,
+  restHeight,
   type GalleryImage,
 } from '../runtime/imageGallery'
 import { font, space } from '../theme'
-import { saveImage, shareImage } from './imageActions'
+import { copyImage, saveImage, shareImage } from './imageActions'
 import { failed } from '../runtime/feedback'
 import { showToast } from '../runtime/toast'
 import { T, succeeded, tap } from './ui'
@@ -31,9 +44,15 @@ import { UndoToast } from './UndoToast'
 /** Eases to a stop without going past it: the viewer moves but never bounces. */
 const SETTLE = { duration: 200, easing: Easing.out(Easing.cubic) }
 
+const TOP_BAR = 52
+const BOTTOM_BAR = 64
+/** Invisible over the black around a picture at rest, and still readable over a zoomed one. */
+const BAR_COLOR = 'rgba(0,0,0,0.78)'
+
 /**
- * A thread's images full screen, as Photos shows them: swipe sideways between them, pinch or double-tap to zoom and drag
- * to look around a zoomed one, swipe down to close, tap to hide the bars, and share or save the one on screen.
+ * A thread's images full screen: each rests between a bar that names it and one with what can be done with it. Swipe
+ * sideways between them, pinch or double-tap to zoom, which clears the bars away, and drag to look around; tap for the
+ * bars, and swipe down to close.
  */
 export function ImageViewer({
   images,
@@ -55,14 +74,28 @@ export function ImageViewer({
   const drag = useSharedValue(0)
   const list = useRef<FlatList>(null)
   const current = images[page] ?? images[0]
+  // Hiding the status bar takes its inset away on some phones; the room for it stays, so the image does not move.
+  const [edges, setEdges] = useState({ width, top: insets.top, bottom: insets.bottom })
+  if (edges.width !== width) setEdges({ width, top: insets.top, bottom: insets.bottom })
+  else if (insets.top > edges.top || insets.bottom > edges.bottom)
+    setEdges({ width, top: Math.max(insets.top, edges.top), bottom: Math.max(insets.bottom, edges.bottom) })
+  const rest = restHeight(height, Math.max(edges.top + TOP_BAR, edges.bottom + BOTTOM_BAR))
+  const zoom = (next: boolean) => {
+    if (next === zoomed) return
+    setZoomed(next)
+    setChrome(!next)
+  }
   const backdrop = useAnimatedStyle(() => ({ opacity: backdropOpacity(drag.value, height) }))
   const bars = useAnimatedStyle(() => ({ opacity: drag.value > 4 ? 0 : 1 }))
-  const run = async (action: 'share' | 'save') => {
+  const run = async (action: 'share' | 'copy' | 'save') => {
     if (!current || busy) return
     setBusy(true)
     try {
       if (action === 'share') {
         if (!(await shareImage(current.uri))) failed(say('Sharing is not available on this device.'))
+      } else if (action === 'copy') {
+        await copyImage(current.uri)
+        showToast('copied', undefined, { success: true })
       } else if ((await saveImage(current.uri)) === 'saved') {
         succeeded()
         showToast(say('Saved to Photos'), undefined, { success: true })
@@ -114,9 +147,10 @@ export function ImageViewer({
               image={item}
               width={width}
               height={height}
+              rest={rest}
               active={at === page}
               drag={drag}
-              onZoom={setZoomed}
+              onZoom={zoom}
               onToggleChrome={() => setChrome((shown) => !shown)}
               onDismiss={onClose}
             />
@@ -128,47 +162,77 @@ export function ImageViewer({
               style={[
                 {
                   position: 'absolute',
-                  top: insets.top + space.xs,
-                  left: space.m,
-                  right: space.m,
+                  top: 0,
+                  left: 0,
+                  right: 0,
                   flexDirection: 'row',
                   alignItems: 'center',
-                  justifyContent: 'space-between',
+                  height: edges.top + TOP_BAR,
+                  paddingTop: edges.top,
+                  paddingLeft: insets.left + space.s,
+                  paddingRight: insets.right + space.s,
+                  backgroundColor: BAR_COLOR,
                 },
                 bars,
               ]}
             >
-              <ChromeButton icon={X} label={say('Close')} onPress={onClose} />
-              {images.length > 1 ? (
-                <T size={font.control} weight="600" style={{ color: '#fff' }}>
-                  {say('{0} of {1}', { 0: page + 1, 1: images.length })}
-                </T>
-              ) : null}
+              <BarButton icon={X} label={say('Close')} onPress={onClose} />
+              <View style={{ flex: 1, alignItems: 'center', paddingHorizontal: space.s }}>
+                {current.alt ? (
+                  <T size={font.control} weight="600" numberOfLines={1} style={{ color: '#fff' }}>
+                    {current.alt}
+                  </T>
+                ) : null}
+                {images.length > 1 ? (
+                  <T
+                    size={current.alt ? font.caption : font.control}
+                    weight={current.alt ? undefined : '600'}
+                    style={{ color: current.alt ? QUIET : '#fff', fontVariant: ['tabular-nums'] }}
+                  >
+                    {say('{0} of {1}', { 0: page + 1, 1: images.length })}
+                  </T>
+                ) : null}
+              </View>
+              {/* As wide as Close, so the name stays centred. */}
               <View style={{ width: 44 }} />
             </Reanimated.View>
             <Reanimated.View
               style={[
                 {
                   position: 'absolute',
-                  bottom: insets.bottom + space.s,
-                  left: space.l,
-                  right: space.l,
+                  bottom: 0,
+                  left: 0,
+                  right: 0,
                   flexDirection: 'row',
                   alignItems: 'center',
-                  justifyContent: 'space-between',
+                  justifyContent: 'space-evenly',
+                  height: edges.bottom + BOTTOM_BAR,
+                  paddingBottom: edges.bottom,
+                  paddingLeft: insets.left,
+                  paddingRight: insets.right,
+                  backgroundColor: BAR_COLOR,
                 },
                 bars,
               ]}
             >
-              <ChromeButton icon={ShareIcon} label={say('Share')} disabled={busy} onPress={() => void run('share')} />
-              {current.alt ? (
-                <T size={font.caption} numberOfLines={2} style={{ color: '#ddd', flex: 1, textAlign: 'center' }}>
-                  {current.alt}
-                </T>
-              ) : null}
-              <ChromeButton
+              <BarButton
+                icon={ShareIcon}
+                label={say('Share')}
+                text={say('Share')}
+                disabled={busy}
+                onPress={() => void run('share')}
+              />
+              <BarButton
+                icon={Copy}
+                label={say('Copy image')}
+                text={say('Copy')}
+                disabled={busy}
+                onPress={() => void run('copy')}
+              />
+              <BarButton
                 icon={Download}
                 label={say('Save to Photos')}
+                text={say('Save')}
                 disabled={busy}
                 onPress={() => void run('save')}
               />
@@ -182,14 +246,20 @@ export function ImageViewer({
   )
 }
 
-function ChromeButton({
+/** The bars are black in both themes, so their quiet text is not the theme's. */
+const QUIET = 'rgba(255,255,255,0.66)'
+
+/** A bar's control; `text` names it under its icon. */
+function BarButton({
   icon: I,
   label,
+  text,
   onPress,
   disabled,
 }: {
   icon: LucideIcon
   label: string
+  text?: string
   onPress(): void
   disabled?: boolean
 }) {
@@ -199,31 +269,36 @@ function ChromeButton({
       accessibilityLabel={label}
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
-      hitSlop={8}
+      hitSlop={4}
       onPress={() => {
         tap()
         onPress()
       }}
       style={({ pressed }) => ({
-        width: 44,
-        height: 44,
-        borderRadius: 22,
+        minWidth: text ? 80 : 44,
+        height: text ? 52 : 44,
+        gap: 4,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: pressed ? 'rgba(255,255,255,0.28)' : 'rgba(40,40,40,0.6)',
-        opacity: disabled ? 0.5 : 1,
+        opacity: disabled ? 0.4 : pressed ? 0.6 : 1,
       })}
     >
-      <I size={20} color="#fff" strokeWidth={1.9} />
+      <I size={22} color="#fff" strokeWidth={1.8} />
+      {text ? (
+        <T size={font.caption} style={{ color: QUIET }}>
+          {text}
+        </T>
+      ) : null}
     </Pressable>
   )
 }
 
-/** One page: the image fitted to the screen, zoomed and moved by its own gestures. */
+/** One page: the image fitted between the bars, zoomed over the whole screen and moved by its own gestures. */
 function ZoomableImage({
   image,
   width,
   height,
+  rest,
   active,
   drag,
   onZoom,
@@ -233,28 +308,35 @@ function ZoomableImage({
   image: Pick<GalleryImage, 'uri' | 'alt'>
   width: number
   height: number
+  /** The height the image fits when it is not zoomed. */
+  rest: number
   active: boolean
   drag: SharedValue<number>
   onZoom(zoomed: boolean): void
   onToggleChrome(): void
   onDismiss(): void
 }) {
-  const [ratio, setRatio] = useState<number | null>(null)
+  const say = useSay()
+  const [size, setSize] = useState<{ width: number; height: number } | null>(null)
+  const [state, setState] = useState<'loading' | 'shown' | 'failed'>('loading')
   useEffect(() => {
+    let alive = true
     Image.getSize(
       image.uri,
       (w, h) => {
-        if (w && h) setRatio(w / h)
+        if (alive && w && h) setSize({ width: w, height: h })
       },
-      () => setRatio(width / height),
+      () => {},
     )
-  }, [image.uri, width, height])
-  // The image's size when it fits the screen; zoom and pan are measured against it.
-  const fit = ratio
-    ? ratio > width / height
-      ? { width, height: width / ratio }
-      : { width: height * ratio, height }
-    : { width, height }
+    return () => {
+      alive = false
+    }
+  }, [image.uri])
+  const ratio = size ? size.width / size.height : width / rest
+  // The image's size at rest; zoom and pan are measured against it.
+  const fit = ratio > width / rest ? { width, height: width / ratio } : { width: rest * ratio, height: rest }
+  const fill = width / fit.width
+  const closest = maxScale(fill)
   const scale = useSharedValue(1)
   const startScale = useSharedValue(1)
   const x = useSharedValue(0)
@@ -262,8 +344,12 @@ function ZoomableImage({
   const startX = useSharedValue(0)
   const startY = useSharedValue(0)
   const [zoomed, setZoomed] = useState(false)
+  // Drawn larger than it rests from the first zoom, and only on this page, so one image at a time takes the memory.
+  const [sharp, setSharp] = useState(false)
+  const detail = sharp && size ? detailScale(size.width, PixelRatio.getPixelSizeForLayoutSize(fit.width)) : 1
   const report = (next: boolean) => {
     setZoomed(next)
+    if (next) setSharp(true)
     onZoom(next)
   }
   // Leaving a page puts its image back to fit, as Photos does.
@@ -273,6 +359,7 @@ function ZoomableImage({
     x.value = 0
     y.value = 0
     setZoomed(false)
+    setSharp(false)
   }, [active, scale, x, y])
   // The image's edges stay at the screen's, so a drag or a pinch never has to bring them back.
   const move = (nextX: number, nextY: number) => {
@@ -287,7 +374,7 @@ function ZoomableImage({
       startY.value = y.value
     })
     .onUpdate((event) => {
-      const next = clampScale(startScale.value * event.scale)
+      const next = clampScale(startScale.value * event.scale, closest)
       // The point between the fingers stays under them while the image grows around it.
       const focusX = event.focalX - width / 2
       const focusY = event.focalY - height / 2
@@ -323,7 +410,7 @@ function ZoomableImage({
   const doubleTap = Gesture.Tap()
     .numberOfTaps(2)
     .onEnd((event) => {
-      const target = doubleTapScale(scale.value)
+      const target = doubleTapScale(scale.value, fill)
       if (target === 1) {
         x.value = withTiming(0, SETTLE)
         y.value = withTiming(0, SETTLE)
@@ -350,15 +437,34 @@ function ZoomableImage({
   return (
     <GestureDetector gesture={gestures}>
       <View style={{ width, height, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-        <Reanimated.View style={[{ width: fit.width, height: fit.height }, moved]}>
+        <Reanimated.View
+          style={[{ width: fit.width, height: fit.height, alignItems: 'center', justifyContent: 'center' }, moved]}
+        >
           <Image
             source={{ uri: image.uri }}
             resizeMode="contain"
             accessibilityLabel={image.alt}
             accessibilityIgnoresInvertColors
-            style={{ width: '100%', height: '100%' }}
+            onLoad={() => setState('shown')}
+            onError={() => setState((now) => (now === 'shown' ? now : 'failed'))}
+            style={{
+              width: fit.width * detail,
+              height: fit.height * detail,
+              transform: [{ scale: 1 / detail }],
+            }}
           />
         </Reanimated.View>
+        {state === 'shown' ? null : (
+          <View pointerEvents="none" style={{ position: 'absolute', padding: space.l }}>
+            {state === 'loading' ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <T size={font.control} style={{ color: QUIET, textAlign: 'center' }}>
+                {say('This image could not be loaded.')}
+              </T>
+            )}
+          </View>
+        )}
       </View>
     </GestureDetector>
   )

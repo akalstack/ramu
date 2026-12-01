@@ -16,6 +16,7 @@ import { helperActions, helperActive, helperStatusLabel } from '@ramu/shared/cha
 import { font, radius, space, useTheme } from '../../../theme'
 import { useChat, useStore } from '../../../runtime/store'
 import { transcript } from '../../../runtime/transcript'
+import { groupTools } from '../../../runtime/turns'
 import { canWriteHost, VIEW_ONLY_WRITE_NOTICE } from '../../../runtime/viewerAccess'
 import { Header, HeaderButton, PageKeyboardLegendList, Screen } from '../../../components/Screen'
 import { ComposerDock, KeyboardLift, useKeyboardHeight } from '../../../components/Keyboard'
@@ -72,7 +73,7 @@ export default function AgentScreen() {
     if (left.length < pending.length) setPending(left)
   }, [conversation, pending, agent])
   const rows = useMemo<TranscriptItem[]>(
-    () => transcript(withPendingMessages(conversation, pending, agent)),
+    () => groupTools(transcript(withPendingMessages(conversation, pending, agent))),
     [conversation, pending, agent],
   )
   if (!chat || !task)
@@ -93,6 +94,9 @@ export default function AgentScreen() {
   const actions = helperActions(task, online)
   const working = online && helperActive(task)
   const command = task.taskType === 'local_bash'
+  // The newest step of a helper at work is live, as in the thread: its group names what it is doing now.
+  const newest = rows.at(-1)
+  const liveRow = working && newest && ['thinking', 'tool', 'tools'].includes(newest.kind) ? newest.id : undefined
   const lastText = rows.findLast((row) => row.kind === 'text')
   const report =
     task.error ??
@@ -155,7 +159,10 @@ export default function AgentScreen() {
         <PageKeyboardLegendList
           data={rows}
           keyExtractor={(item) => item.id}
-          renderItem={({ item }) => <TranscriptItemView item={item} chat={chat} />}
+          extraData={liveRow}
+          renderItem={({ item }) => (
+            <TranscriptItemView item={item} chat={chat} meta={item.id === liveRow ? { streaming: true } : undefined} />
+          )}
           contentInsetEndAdjustment={endInset}
           keyboardOffset={keyboardSlack}
           keyboardLiftBehavior="whenAtEnd"
