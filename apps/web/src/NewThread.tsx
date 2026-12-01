@@ -104,7 +104,11 @@ import { canOpenOffline } from './workspace/selectionRoute'
  * The message being written when the person picks another project or host. Each project on each host keeps its own
  * draft, and switching hosts mounts this screen again, so what is on screen is handed over here.
  */
-const handover: { message: { text: string; fromKey: string; fromHost: string; at: number } | null } = { message: null }
+const handover: {
+  message: { text: string; fromKey: string; fromHost: string; at: number } | null
+  /** Why the thread that was just opened could not start. That thread is deleted and this screen comes back for it. */
+  failure: { text: string; at: number } | null
+} = { message: null, failure: null }
 /** A handover not picked up this soon was for a switch that did not happen (the host was unreachable). */
 const CARRY_MS = 20_000
 
@@ -477,7 +481,11 @@ export function NewThread({
       setPrompt(loadDraft(key, draftStore(host.id)))
       setAttachments([])
     }
-    setError(null)
+    // Coming back from a thread that could not start, the reason comes back too. Without it the thread simply
+    // vanished: the reason was set on this screen just before this reset ran, or on a copy of it that was gone.
+    const failure = handover.failure
+    handover.failure = null
+    setError(failure && Date.now() - failure.at < CARRY_MS ? failure.text : null)
     setIssue(null)
   }, [host.id, projectId, ws.composing, ws.composingWorkspace])
   /** Called as the person picks another project or host for the message they are writing. */
@@ -847,6 +855,7 @@ export function NewThread({
       ws.openView(task.id, { kind: 'agent', sessionId: session.id })
       void ws.refresh()
     } catch (e) {
+      if (opened) handover.failure = { text: errorText(e), at: Date.now() }
       if (created) startingThreads.delete(created)
       // A chat exists only with its first message: don't leave an empty one behind (and a retry a duplicate).
       if (created) {
