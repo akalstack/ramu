@@ -10,7 +10,7 @@ import {
   statSync,
 } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
-import { delimiter, dirname, isAbsolute, join, win32 } from 'node:path'
+import { delimiter, dirname, isAbsolute, join, posix, win32 } from 'node:path'
 import type { AgentProvider } from '@ramu/shared/types'
 import type { ProviderConfiguration } from '@ramu/shared/providers/providers'
 import { supportsProviderAccounts } from '@ramu/shared/providers/providers'
@@ -166,7 +166,7 @@ export function windowsToolDirs(env: NodeJS.ProcessEnv = process.env, home = hom
  * script that only Git Bash can run, so the bare name is never the answer there unless it already names its extension.
  */
 export function executableFiles(dir: string, command: string, platform: NodeJS.Platform = process.platform): string[] {
-  if (platform !== 'win32') return [join(dir, command)]
+  if (platform !== 'win32') return [posix.join(dir, command)]
   const path = dir ? win32.join(dir, command) : command
   return /\.(exe|cmd|bat|com)$/i.test(command) ? [path] : ['.exe', '.cmd', '.bat'].map((ext) => path + ext)
 }
