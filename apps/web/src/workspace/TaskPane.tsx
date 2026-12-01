@@ -379,11 +379,13 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
         )}
         {createPortal(
           <div
-            className="workspace-panel flex h-full min-w-0 min-h-0 overflow-hidden"
+            // Clipped, not hidden: a hidden box can still be scrolled by a focus or scrollIntoView inside it, which now
+            // and then left the pane shifted up a few pixels with the tab strip pressed against its edge.
+            className="workspace-panel flex h-full min-w-0 min-h-0 overflow-clip"
             inert={!editorOpen}
             aria-hidden={!editorOpen}
           >
-            <div className="workspace-main flex flex-1 flex-col min-w-0 min-h-0 overflow-hidden">
+            <div className="workspace-main flex flex-1 flex-col min-w-0 min-h-0 overflow-clip">
               <div
                 className="workspace-tab-toolbar flex items-center flex-none min-w-0 min-h-[40px] gap-1 px-2 py-1.5"
                 style={{ display: editorOpen ? 'flex' : 'none' }}
@@ -615,7 +617,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
 // Views keep a stable DOM host while the independent grid tracks open and close.
 function createPaneHost(className: string) {
   const element = document.createElement('div')
-  element.className = `${className} h-full w-full min-w-0 min-h-0 overflow-hidden`
+  element.className = `${className} h-full w-full min-w-0 min-h-0 overflow-clip`
   return element
 }
 

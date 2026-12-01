@@ -158,7 +158,11 @@ export function WorkspaceSplit({
       data-workspace-split={id}
       data-open={open || undefined}
       data-dragging={dragging || undefined}
-      className={cn('relative grid h-full w-full min-w-0 min-h-0 overflow-hidden', dragging && 'select-none')}
+      className={cn(
+        // Clipped, not hidden, so nothing inside can scroll a pane out of place (see TaskPane).
+        'relative grid h-full w-full min-w-0 min-h-0 overflow-clip',
+        dragging && 'select-none',
+      )}
       style={
         horizontal
           ? { gridTemplateColumns: tracks, gridTemplateRows: 'minmax(0, 1fr)' }
@@ -166,7 +170,7 @@ export function WorkspaceSplit({
       }
     >
       <div
-        className="min-w-0 min-h-0 overflow-hidden"
+        className="min-w-0 min-h-0 overflow-clip"
         inert={collapsed}
         aria-hidden={collapsed || undefined}
         style={{ ...place(3), visibility: collapsed ? 'hidden' : 'visible' }}
@@ -266,7 +270,7 @@ export function WorkspaceSplit({
       <div
         ref={surface}
         data-panel-surface
-        className="min-w-0 min-h-0 overflow-hidden"
+        className="min-w-0 min-h-0 overflow-clip"
         inert={!open}
         aria-hidden={!open}
         style={{ ...place(1), visibility: open ? 'visible' : 'hidden' }}
