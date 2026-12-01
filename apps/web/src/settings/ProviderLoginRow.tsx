@@ -238,7 +238,7 @@ export function ProviderLoginRow({
             onCheckedChange={onToggleAccount}
           />{' '}
         </SettingsField>
-        {row.id !== 'default' && (
+        {
           <>
             <Button
               variant="ghost"
@@ -257,7 +257,9 @@ export function ProviderLoginRow({
                   <AlertDialogTitle>{t('Remove {0}?', { '0': row.name })}</AlertDialogTitle>
                   <AlertDialogDescription>
                     {t(
-                      'It is removed from the list and no longer used. Threads on it need another account. Its sign-in stays on this computer. Choose Save changes to apply.',
+                      row.id === 'default'
+                        ? 'It is removed from the list and no longer used. Threads on it need another account. The CLI stays signed in on this computer, and you can add it back below the list. Choose Save changes to apply.'
+                        : 'It is removed from the list and no longer used. Threads on it need another account. Its sign-in stays on this computer. Choose Save changes to apply.',
                     )}
                   </AlertDialogDescription>
                 </AlertDialogHeader>
@@ -268,7 +270,7 @@ export function ProviderLoginRow({
               </AlertDialogContent>
             </AlertDialog>
           </>
-        )}
+        }
       </span>
     </li>
   )

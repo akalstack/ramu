@@ -43,6 +43,8 @@ export type ProviderConfiguration = Partial<
       accountOrder?: string[]
       /** Off stops the default (system) login from being used. At least one login stays on. Absent means on. */
       defaultAccountEnabled?: boolean
+      /** The default login was taken off the list; it is off as well, and is listed again when the person adds it back. */
+      defaultAccountRemoved?: boolean
       autoUpdate?: boolean
       /** Off hides the provider everywhere and stops Ramu from starting it. Absent means on. */ enabled?: boolean
     }
@@ -113,7 +115,13 @@ export const defaultAccountEnabled = (config: ProviderConfiguration | undefined,
 /** Every login in the order they are tried, disabled ones included, for the arrangement list. */
 export function providerAccountRows(config: ProviderConfiguration | undefined, provider: AgentProvider): string[] {
   const entry = config?.[provider]
-  const known = ['default', ...(entry?.accounts ?? []).map((account) => account.id)]
+  const known = [
+    // Removed only while another login is there to use; a provider is never left with an empty list.
+    ...(entry?.defaultAccountRemoved && entry.defaultAccountEnabled === false && entry.accounts?.length
+      ? []
+      : ['default']),
+    ...(entry?.accounts ?? []).map((account) => account.id),
+  ]
   return [...new Set([...(entry?.accountOrder ?? []), ...providerAccountOrder(config, provider), ...known])].filter(
     (id) => known.includes(id),
   )

@@ -209,9 +209,10 @@ export const registerSettingsHandlers: RegisterHandlers = ({
           edits.filter((edit) => !MODEL_PATHS.includes(edit.path)),
         )
         for (const edit of edits) {
-          const match = /^providerBinaries\.([^.]+)\.(accountId|accounts|accountOrder|defaultAccountEnabled)$/.exec(
-            edit.path,
-          )
+          const match =
+            /^providerBinaries\.([^.]+)\.(accountId|accounts|accountOrder|defaultAccountEnabled|defaultAccountRemoved)$/.exec(
+              edit.path,
+            )
           if (!match) continue
           const config = (
             preferences.providerBinaries as Record<

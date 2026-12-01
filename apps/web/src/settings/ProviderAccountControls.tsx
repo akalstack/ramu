@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Button } from '@/components/desktop-button'
-import { Plus } from 'lucide-react'
+import { Plus, Undo2 } from 'lucide-react'
 import { accountKey } from '@ramu/shared/identities'
 import { providerName } from '@ramu/shared/providers/providers'
 import type { AgentProvider, AppPreferences } from '@ramu/shared/types'
@@ -20,11 +20,13 @@ export function ProviderAddAccount({
   provider,
   preferences,
   onAdd,
+  onRestoreDefault,
 }: {
   provider: AgentProvider
   preferences: ProviderPrefs | undefined
   /** `identityId` is '' for a login every identity may use. */
   onAdd: (identityId: string) => void
+  onRestoreDefault: () => void
 }) {
   const { identities, suggestedFor } = useAccountIdentities()
   // Null follows the suggestion, which is known only once the identities have loaded.
@@ -45,6 +47,18 @@ export function ProviderAddAccount({
         <Plus size={14} />
         {t('Add account')}
       </Button>
+      {preferences?.defaultAccountRemoved && preferences.defaultAccountEnabled === false && (
+        // The CLI's own login is not a new account, so it comes back as itself rather than through Add account.
+        <Button
+          variant="ghost"
+          size="sm"
+          className={`${SECONDARY_BUTTON_CLASS} small text-caption`}
+          onClick={onRestoreDefault}
+        >
+          <Undo2 size={14} />
+          {t(provider === 'antigravity' ? 'Add the default account back' : 'Add the default CLI account back')}
+        </Button>
+      )}
       {identities && (
         <IdentityDropdown
           identities={identities}

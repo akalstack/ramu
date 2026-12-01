@@ -337,6 +337,25 @@ it('reads one provider and its logins without probing the others', async () => {
   expect(Object.keys(status.signIn ?? {}).sort()).toEqual(['default', 'work'])
   for (const [provider, probe] of probes) expect(probe).toHaveBeenCalledTimes(provider === 'codex' ? 1 : 0)
 })
+it('drops what it kept for a login once a terminal sign-in put another account behind it', async () => {
+  for (const provider of AGENT_PROVIDERS) vi.spyOn(providerAdapter(provider), 'probeVersion').mockResolvedValue('1.2.3')
+  const probe = vi
+    .spyOn(providerAdapter('claude-code'), 'signInState')
+    .mockResolvedValue({ signedIn: true, accountKey: 'first', email: 'first@example.com' })
+  create()
+  const changed = vi.fn()
+  service.onLoginChange = changed
+  const config = preferences.providerBinaries
+  expect((await service.status(config))[0]?.signIn?.default?.email).toBe('first@example.com')
+  // The same account seen again is not a change.
+  await service.statusOf('claude-code', config)
+  expect(changed).not.toHaveBeenCalled()
+  probe.mockResolvedValue({ signedIn: true, accountKey: 'second', email: 'second@example.com' })
+  await service.statusOf('claude-code', config)
+  expect(changed).toHaveBeenCalledWith('claude-code', 'default')
+  // The full status read within a minute would otherwise still answer with the first account.
+  expect((await service.status(config))[0]?.signIn?.default?.email).toBe('second@example.com')
+})
 
 describe('waiting a day before an update is offered', () => {
   const calls = () =>

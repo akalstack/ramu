@@ -246,11 +246,13 @@ export function ProviderSettings({
     order: string[],
     accounts = config[provider]?.accounts ?? [],
     defaultOn = config[provider]?.defaultAccountEnabled !== false,
+    defaultRemoved = !defaultOn && !!config[provider]?.defaultAccountRemoved,
   ) =>
     change(provider, {
       accounts,
       accountOrder: order,
       defaultAccountEnabled: defaultOn ? undefined : false,
+      defaultAccountRemoved: defaultRemoved ? true : undefined,
       accountId:
         order.find((id) => (id === 'default' ? defaultOn : accounts.some((a) => a.id === id && a.enabled !== false))) ??
         'default',
@@ -274,8 +276,12 @@ export function ProviderSettings({
       provider,
       providerAccountRows(config, provider).filter((item) => item !== id),
       (config[provider]?.accounts ?? []).filter((account) => account.id !== id),
+      // The default login is the CLI's own, so it cannot be deleted: it is turned off and taken off the list.
+      ...(id === 'default' ? [false, true] : []),
     )
   }
+  const restoreDefault = (provider: AgentProvider) =>
+    arrange(provider, [...providerAccountRows(config, provider), 'default'], undefined, true, false)
   const rename = (provider: AgentProvider, id: string, name: string) =>
     change(provider, {
       accounts: (config[provider]?.accounts ?? []).map((account) => {
@@ -454,6 +460,7 @@ export function ProviderSettings({
               onRename={(id, label) => rename(provider, id, label)}
               onRemove={(id) => remove(provider, id)}
               onAddAccount={(identityId) => add(provider, identityId)}
+              onRestoreDefault={() => restoreDefault(provider)}
               mcpSharing={
                 canShare ? (id) => valueOf(`mcp-sharing:${provider}:${id}`, sharing(provider, id)) : undefined
               }

@@ -61,6 +61,7 @@ export function ProviderCard({
   onRename,
   onRemove,
   onAddAccount,
+  onRestoreDefault,
   mcpSharing,
   onMcpSharing,
   mcpReadiness,
@@ -96,6 +97,8 @@ export function ProviderCard({
   onRemove: (id: string) => void
   /** `identityId` is '' for a login every identity may use. */
   onAddAccount: (identityId: string) => void
+  /** Lists the default login again after it was removed. */
+  onRestoreDefault: () => void
   /** Whether an account shares approved Shared MCP connections; undefined hides the control (not the host's administrator). */
   mcpSharing?: (id: string) => boolean | undefined
   /** Turns sharing on or off for every login of the provider at once. */
@@ -266,7 +269,12 @@ export function ProviderCard({
                 <SettingTitleHosts path={`providerBinaries.${provider}.accountOrder`} />
               </p>
               {subscriptionLogins > 0 && <SubscriptionTermsNote provider={provider} />}
-              <ProviderAddAccount provider={provider} preferences={preferences} onAdd={onAddAccount} />
+              <ProviderAddAccount
+                provider={provider}
+                preferences={preferences}
+                onAdd={onAddAccount}
+                onRestoreDefault={onRestoreDefault}
+              />
             </div>
           )}
         </SettingsRow>

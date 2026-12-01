@@ -67,6 +67,7 @@ export const providerBinaries = z
             autoUpdate: z.boolean().optional().meta(personOnly),
             enabled: z.boolean().optional().meta(personOnly),
             defaultAccountEnabled: z.boolean().optional().meta(personOnly),
+            defaultAccountRemoved: z.boolean().optional().meta(personOnly),
           })
           .optional(),
       ]),

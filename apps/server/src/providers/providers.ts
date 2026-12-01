@@ -223,6 +223,20 @@ export class ProviderService {
     this.plans.set(key, plan)
     if (before && before !== plan) this.onPlanChange?.(provider, accountId)
   }
+  /** Who each login was last seen signed in as, so a sign-in made in a terminal is noticed like one made in Ramu. */
+  private seenLogins = new Map<string, string>()
+  /**
+   * `claude auth login`, `codex login` and the like run in a terminal and tell Ramu nothing. When a check finds another
+   * account behind a login, or finds it signed out or back in, what was kept for the old account is dropped: the cached
+   * status, its email and its usage. Otherwise the row would go back to the old account on the next cached read.
+   */
+  private noteLogin(provider: AgentProvider, accountId: string, state: ProviderSignIn) {
+    const key = `${provider}:${accountId}`,
+      who = state.signedIn ? `in:${state.accountKey ?? state.email ?? ''}:${state.apiKey ? 'key' : ''}` : 'out',
+      before = this.seenLogins.get(key)
+    this.seenLogins.set(key, who)
+    if (before !== undefined && before !== who) this.signedIn(provider, accountId)
+  }
   private logins = new Map<string, { at: number } & AccountLogin>()
   /**
    * Each login's sign-in email and whether it runs on an API key, read at most every ten minutes, for naming logins
@@ -598,6 +612,7 @@ export class ProviderService {
                   ...(state.signedIn && providerApiKey(provider, accountId) ? { apiKey: true } : {}),
                 }
                 this.notePlan(provider, accountId, signIn![accountId]!.plan)
+                this.noteLogin(provider, accountId, signIn![accountId]!)
               } catch {
                 signIn![accountId] = { signedIn: false }
               }

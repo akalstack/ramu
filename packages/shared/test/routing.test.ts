@@ -272,6 +272,15 @@ describe('account rotation', () => {
       providerAccountOrder({ codex: { binary: '', defaultAccountEnabled: false, accounts: [] } }, 'codex'),
     ).toEqual(['default'])
   })
+  it('leaves a removed default login off the list while another login is there', () => {
+    const removed = { binary: '', defaultAccountEnabled: false, defaultAccountRemoved: true }
+    expect(providerAccountRows({ codex: { ...removed, accounts: [{ id: 'a' }] } }, 'codex')).toEqual(['a'])
+    expect(providerAccountRows({ codex: { ...removed, accounts: [] } }, 'codex')).toEqual(['default'])
+    // Turned back on, it is listed again whatever the flag says.
+    expect(
+      providerAccountRows({ codex: { binary: '', defaultAccountRemoved: true, accounts: [{ id: 'a' }] } }, 'codex'),
+    ).toEqual(['default', 'a'])
+  })
   it('names an account by its label, then its sign-in email, then its position', () => {
     const config = { codex: { binary: '', accounts: [{ id: 'a', name: ' Work ' }, { id: 'b' }, { id: 'c' }] } }
     expect(accountDisplayName(config, 'codex', 'a', 'a@x.io').name).toBe('Work')
