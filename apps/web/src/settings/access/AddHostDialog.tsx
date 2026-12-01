@@ -48,6 +48,7 @@ export function AddHostDialog({ link, repair, onClose }: { link?: string; repair
     void invoke('computers.sshHosts').then(setAliases, () => {})
   }, [])
   const ssh = isSshTarget(text, aliases)
+  const wslOffered = aliases.some((alias) => alias.startsWith('wsl:'))
   // A pasted link or address fills the code and name; they stay editable.
   const read = (value: string) => {
     setText(value)
@@ -204,22 +205,26 @@ export function AddHostDialog({ link, repair, onClose }: { link?: string; repair
               />
               {aliases.length > 0 && (
                 <Dropdown
-                  label={t('SSH config aliases')}
+                  label={t(wslOffered ? 'WSL distributions and SSH config aliases' : 'SSH config aliases')}
                   value=""
-                  placeholder={t('Choose from your SSH config')}
+                  placeholder={t(wslOffered ? 'Choose a WSL distribution or SSH host' : 'Choose from your SSH config')}
                   options={aliases.map((alias) => ({ value: alias, label: alias }))}
                   onChange={read}
                   disabled={busy}
                 />
               )}
               <p className="m-0 text-caption text-muted-foreground">
-                {ssh
+                {ssh && text.trim().startsWith('wsl:')
                   ? t(
-                      'Connects over SSH with your keys and ~/.ssh/config. Ramu must already be installed on that host. Ramu starts it there if needed, and no port is opened to the network.',
+                      'Works inside this WSL distribution: its own files, tools and agents. Ramu for Linux must already be installed there. Ramu starts it when needed and keeps the distribution running while you use it.',
                     )
-                  : t(
-                      'On that host, open Devices & access and choose Connect a device. Paste its link, or type its address and code.',
-                    )}
+                  : ssh
+                    ? t(
+                        'Connects over SSH with your keys and ~/.ssh/config. Ramu must already be installed on that host. Ramu starts it there if needed, and no port is opened to the network.',
+                      )
+                    : t(
+                        'On that host, open Devices & access and choose Connect a device. Paste its link, or type its address and code.',
+                      )}
               </p>
               <div className="grid grid-cols-2 gap-2">
                 {!ssh && (

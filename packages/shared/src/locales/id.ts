@@ -3850,11 +3850,16 @@ export const indonesian: Readonly<Record<string, string>> = {
   'It stops working right away and must be paired again to reconnect.':
     'Langsung berhenti berfungsi dan harus dipasangkan lagi agar bisa tersambung.',
   SSH: 'SSH',
+  WSL: 'WSL',
   'Connects over SSH with your keys and ~/.ssh/config. Ramu must already be installed on that host. Ramu starts it there if needed, and no port is opened to the network.':
     'Tersambung lewat SSH dengan kunci dan ~/.ssh/config-mu. Ramu harus sudah terpasang di host itu. Ramu menjalankannya di sana jika perlu, dan tidak ada port yang dibuka ke jaringan.',
   'SSH host': 'Host SSH',
   'user@host or an alias from your SSH config': 'user@host atau alias dari konfigurasi SSH-mu',
   'SSH config aliases': 'Alias konfigurasi SSH',
+  'WSL distributions and SSH config aliases': 'Distribusi WSL dan alias konfigurasi SSH',
+  'Choose a WSL distribution or SSH host': 'Pilih distribusi WSL atau host SSH',
+  'Works inside this WSL distribution: its own files, tools and agents. Ramu for Linux must already be installed there. Ramu starts it when needed and keeps the distribution running while you use it.':
+    'Bekerja di dalam distribusi WSL ini: file, tool, dan agent-nya sendiri. Ramu untuk Linux harus sudah terpasang di sana. Ramu menjalankannya saat diperlukan dan menjaga distribusi tetap berjalan selama Anda memakainya.',
   'Choose from your SSH config': 'Pilih dari konfigurasi SSH-mu',
   'The feature branch is named from your changes. Staged and unstaged changes are kept, and you stay on it.':
     'Nama branch fitur dibuat dari perubahanmu. Perubahan staged dan unstaged tetap ada, dan kamu tetap di branch itu.',

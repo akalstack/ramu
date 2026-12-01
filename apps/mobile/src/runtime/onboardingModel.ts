@@ -42,8 +42,8 @@ export function connectedRoute(address: string): 'link' | 'LAN' | 'VPN' | 'Inter
     // An address that does not parse is named by routeName's own fallback.
   }
   const name = routeName(address)
-  // Without an SSH target routeName never says SSH; the guard keeps the type to what a phone can be connected through.
-  return name === 'SSH' ? null : name
+  // Without an SSH target routeName never says SSH or WSL; the guard keeps the type to what a phone can be connected through.
+  return name === 'SSH' || name === 'WSL' ? null : name
 }
 
 /** What the Connected step offers for reaching the computer away from home. */

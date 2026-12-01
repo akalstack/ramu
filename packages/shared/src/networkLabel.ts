@@ -56,8 +56,8 @@ export function networkName(
  * How a device reaches a host, for a short "via …" label. Pass the label through `t()`. Null for this same device,
  * which is reached through no network.
  */
-export function routeName(url: string | null, ssh?: string): 'LAN' | 'VPN' | 'SSH' | 'Internet' | null {
-  if (ssh) return 'SSH'
+export function routeName(url: string | null, ssh?: string): 'LAN' | 'VPN' | 'SSH' | 'WSL' | 'Internet' | null {
+  if (ssh) return ssh.startsWith('wsl:') ? 'WSL' : 'SSH'
   if (!url) return null
   const host = hostOfUrl(url).toLowerCase()
   if (LOOPBACK_ADDRESS.test(host)) return null

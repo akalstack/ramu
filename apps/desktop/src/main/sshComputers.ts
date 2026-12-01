@@ -40,6 +40,52 @@ export function listSshHosts(home = homedir()): string[] {
   return parseSshConfigHosts([config, ...included].join('\n')).sort((a, b) => a.localeCompare(b))
 }
 
+/**
+ * A WSL distribution is added like an SSH host, written `wsl:Ubuntu`. The Linux service runs inside the distribution
+ * with its own files, tools and agents, and Windows reaches it over localhost, which WSL forwards by itself.
+ */
+export const wslDistro = (target: string): string | null =>
+  /^wsl:[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(target) ? target.slice('wsl:'.length) : null
+
+/** The distributions `wsl.exe --list --quiet` names. It prints UTF-16, which read as UTF-8 leaves a NUL after each letter. */
+export function parseWslList(output: Buffer): string[] {
+  const text = output.includes(0) ? output.toString('utf16le') : output.toString('utf8')
+  return (
+    text
+      .replace(/^\uFEFF/, '')
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      // Docker Desktop keeps its own engine in distributions nobody works in.
+      .filter((name) => !!wslDistro(`wsl:${name}`) && !/^docker-desktop/.test(name))
+  )
+}
+
+const listWslDistros = () =>
+  new Promise<string[]>((resolve) => {
+    if (process.platform !== 'win32') return resolve([])
+    execFile(
+      'wsl.exe',
+      ['--list', '--quiet'],
+      { timeout: 10_000, encoding: 'buffer', windowsHide: true },
+      (error, stdout) => resolve(error ? [] : parseWslList(stdout)),
+    )
+  })
+
+/** How the script reaches the other side: over SSH, or straight into a WSL distribution. */
+export function shellCommand(target: string, mode: string, port: number): { file: string; args: string[] } {
+  const distro = wslDistro(target)
+  const script = ['sh', '-l', '-s', '--', mode, String(port)]
+  return distro
+    ? { file: 'wsl.exe', args: ['--distribution', distro, '--', ...script] }
+    : { file: 'ssh', args: [...OPTIONS, '-T', '--', target, ...script] }
+}
+
+/**
+ * What stands in for the tunnel on WSL: a process that only waits. WSL shuts a distribution down a little after its
+ * last session ends, taking the service with it, so one session is held for as long as the host is in use.
+ */
+export const wslHolderArgs = (distro: string): string[] => ['--distribution', distro, '--exec', 'sleep', 'infinity']
+
 /** Runs on the other computer through `sh -l -s -- <mode> <port> [url]` with no installs: it only finds, starts and asks ramu. */
 export const REMOTE_SCRIPT = `
 mode="$1"; port="$2"
@@ -118,10 +164,11 @@ export function explainSshFailure(target: string, stderr: string): string {
   return text.split(/\r?\n/).filter(Boolean).pop() || `Cannot connect to ${target} over SSH`
 }
 
-type Run = (args: string[], input?: string) => Promise<{ stdout: string; stderr: string; code: number }>
-const runSsh: Run = (args, input) =>
+type Run = (args: string[], input?: string, file?: string) => Promise<{ stdout: string; stderr: string; code: number }>
+const runSsh: Run = (args, input, file = 'ssh') =>
   new Promise((resolve) => {
-    const child = execFile('ssh', args, { timeout: 90_000, maxBuffer: 1_000_000 }, (error, stdout, stderr) =>
+    const options = { timeout: 90_000, maxBuffer: 1_000_000, windowsHide: true }
+    const child = execFile(file, args, options, (error, stdout, stderr) =>
       resolve({ stdout, stderr, code: error ? (typeof error.code === 'number' ? error.code : 255) : 0 }),
     )
     if (input !== undefined) child.stdin?.end(input)
@@ -166,22 +213,28 @@ export class SshComputers {
     private readonly launch: typeof spawn = spawn,
   ) {}
 
+  /** Names that connect without an address: aliases from the SSH config, and on Windows the WSL distributions. */
   async hosts() {
-    return listSshHosts()
+    return [...(await listWslDistros()).map((name) => `wsl:${name}`), ...listSshHosts()]
   }
 
   /** Starts ramu on the other computer if needed and returns what it reported. */
   async provision(target: string, mode: 'pair' | 'ensure'): Promise<RemoteReport> {
     const safe = parseSshTarget(target)
-    const { stdout, stderr, code } = await this.run(
-      [...OPTIONS, '-T', '--', safe, 'sh', '-l', '-s', '--', mode, String(REMOTE_PORT)],
-      REMOTE_SCRIPT,
-    )
-    if (code !== 0 && !stdout.includes('{')) throw new Error(explainSshFailure(safe, stderr))
+    const command = shellCommand(safe, mode, REMOTE_PORT)
+    const { stdout, stderr, code } = await this.run(command.args, REMOTE_SCRIPT, command.file)
+    if (code !== 0 && !stdout.includes('{'))
+      throw new Error(
+        wslDistro(safe)
+          ? `Cannot start ${safe}. Check that the distribution is installed and opens with "wsl -d ${wslDistro(safe)}".`
+          : explainSshFailure(safe, stderr),
+      )
     const report = parseRemoteReport(stdout)
     if (report.state === 'missing')
       throw new Error(
-        `Ramu is not installed on ${safe}, or "ramu" is not on the PATH of a non-interactive SSH login. Install it there and try again.`,
+        wslDistro(safe)
+          ? `Ramu is not installed in ${safe}. Open that distribution, install Ramu for Linux there, and try again.`
+          : `Ramu is not installed on ${safe}, or "ramu" is not on the PATH of a non-interactive SSH login. Install it there and try again.`,
       )
     if (report.state === 'failed')
       throw new Error(
@@ -199,7 +252,9 @@ export class SshComputers {
   /** Opens the tunnel and resolves with its local port once it accepts connections. */
   async open(id: string, target: string, remote: string, preferredPort?: number): Promise<number> {
     this.close(id)
-    const tunnel: Tunnel = { child: null, port: await freePort(preferredPort), stopped: false, failures: 0 }
+    // WSL forwards the distribution's own port to Windows under the same number, so there is no local port to choose.
+    const port = wslDistro(target) ? Number(remote.slice(remote.lastIndexOf(':') + 1)) : await freePort(preferredPort)
+    const tunnel: Tunnel = { child: null, port, stopped: false, failures: 0 }
     this.tunnels.set(id, tunnel)
     try {
       await this.spawnTunnel(tunnel, target, remote)
@@ -266,7 +321,10 @@ export class SshComputers {
     return new Promise((resolve, reject) => {
       let stderr = '',
         ready = false
-      const child = this.launch('ssh', tunnelArgs(target, tunnel.port, remote), { stdio: ['ignore', 'ignore', 'pipe'] })
+      const distro = wslDistro(target)
+      const child = distro
+        ? this.launch('wsl.exe', wslHolderArgs(distro), { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true })
+        : this.launch('ssh', tunnelArgs(target, tunnel.port, remote), { stdio: ['ignore', 'ignore', 'pipe'] })
       tunnel.child = child
       child.stderr?.on('data', (chunk: Buffer) => {
         stderr = (stderr + chunk.toString()).slice(-2000)
@@ -284,7 +342,13 @@ export class SshComputers {
         }
         if (!ready) {
           child.kill()
-          reject(new Error(explainSshFailure(target, stderr) || `The SSH tunnel to ${target} did not open`))
+          reject(
+            new Error(
+              distro
+                ? `${target} is running, but Windows cannot reach it on port ${tunnel.port}. Check that localhost forwarding is on in .wslconfig and that nothing else on Windows uses that port.`
+                : explainSshFailure(target, stderr) || `The SSH tunnel to ${target} did not open`,
+            ),
+          )
         }
       }
       void poll()

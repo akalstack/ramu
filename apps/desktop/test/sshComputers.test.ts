@@ -7,8 +7,12 @@ import {
   listSshHosts,
   parseRemoteReport,
   parseSshConfigHosts,
+  parseWslList,
   remoteForward,
+  shellCommand,
   tunnelArgs,
+  wslDistro,
+  wslHolderArgs,
   SshComputers,
 } from '../src/main/sshComputers'
 import { RemoteServers } from '../src/main/remoteServers'
@@ -92,4 +96,30 @@ it('asks the other host to start ramu and reports why it cannot', async () => {
     ssh({ stdout: '', stderr: 'Host key verification failed.', code: 255 }).tunnels.provision('build', 'pair'),
   ).rejects.toThrow(/not a trusted host/)
   await expect(ssh({ stdout: '' }).tunnels.provision('-oProxyCommand=x', 'pair')).rejects.toThrow(/user@host/)
+})
+
+it('reads the distributions WSL lists, which it prints as UTF-16, and leaves Docker’s own out', () => {
+  expect(
+    parseWslList(Buffer.from('\uFEFFUbuntu\r\nDebian-12\r\ndocker-desktop\r\ndocker-desktop-data\r\n\r\n', 'utf16le')),
+  ).toEqual(['Ubuntu', 'Debian-12'])
+  expect(parseWslList(Buffer.from('Ubuntu\n', 'utf8'))).toEqual(['Ubuntu'])
+})
+
+it('reaches a WSL distribution through wsl.exe and holds one session open in place of a tunnel', () => {
+  expect(wslDistro('wsl:Ubuntu-24.04')).toBe('Ubuntu-24.04')
+  expect(wslDistro('build')).toBeNull()
+  // A name that could read as an option to wsl.exe is not a distribution.
+  expect(wslDistro('wsl:--exec')).toBeNull()
+  expect(shellCommand('wsl:Ubuntu', 'pair', 7788)).toEqual({
+    file: 'wsl.exe',
+    args: ['--distribution', 'Ubuntu', '--', 'sh', '-l', '-s', '--', 'pair', '7788'],
+  })
+  expect(shellCommand('build', 'ensure', 7788).file).toBe('ssh')
+  expect(wslHolderArgs('Ubuntu')).toEqual(['--distribution', 'Ubuntu', '--exec', 'sleep', 'infinity'])
+})
+
+it('says what to do when Ramu is missing inside a WSL distribution', async () => {
+  const wsl = ssh({ stdout: '{"state":"missing"}' })
+  await expect(wsl.tunnels.provision('wsl:Ubuntu', 'pair')).rejects.toThrow(/not installed in wsl:Ubuntu/)
+  expect(wsl.calls[0]).toEqual(expect.arrayContaining(['--distribution', 'Ubuntu']))
 })

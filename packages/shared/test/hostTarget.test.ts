@@ -13,3 +13,8 @@ it('pairs links and addresses with a code', () => {
   expect(isSshTarget('studio', [])).toBe(false)
   expect(isSshTarget('', ['studio'])).toBe(false)
 })
+
+it('connects a WSL distribution this computer lists, though its name reads like a link', () => {
+  expect(isSshTarget('wsl:Ubuntu', ['wsl:Ubuntu'])).toBe(true)
+  expect(isSshTarget('wsl:Ubuntu', [])).toBe(false)
+})
