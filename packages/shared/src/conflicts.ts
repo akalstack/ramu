@@ -90,3 +90,19 @@ export function resolveConflicts(text: string, choices: Map<number, ConflictChoi
   out.push(...all.slice(at))
   return out.join(eol(text))
 }
+
+/**
+ * Which of a side's lines the other side does not have, so the eye goes to what actually differs: two sides of a
+ * conflict are often the same block with a line or two changed. A line both sides have as often as each other is
+ * shared; one this side has more times than the other is its own from the first extra copy on.
+ */
+export function ownLines(lines: readonly string[], other: readonly string[]): boolean[] {
+  const left = new Map<string, number>()
+  for (const line of other) left.set(line, (left.get(line) ?? 0) + 1)
+  return lines.map((line) => {
+    const count = left.get(line) ?? 0
+    if (!count) return true
+    left.set(line, count - 1)
+    return false
+  })
+}

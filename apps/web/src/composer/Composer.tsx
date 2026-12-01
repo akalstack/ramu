@@ -5,7 +5,7 @@ import { SuggestedText } from './SuggestedText'
 import { errorText } from '../lib/errors'
 import { t, useLanguage } from '../i18n'
 import { Button } from '@/components/ui/button'
-import { ArrowUp, CornerDownRight, ListEnd, Paperclip, Play, Square, X } from 'lucide-react'
+import { ArrowUp, CornerDownRight, ListEnd, LoaderCircle, Paperclip, Play, Square, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import type { Attachment, FileContext } from '@ramu/shared/types'
@@ -29,6 +29,9 @@ import { useViewOnly } from './useViewOnly'
 import { DictationStatus, MicButton } from '../voice/DictationControls'
 import { useDictation, useMicControl, useVoiceCapability, useVoiceSettings } from '../voice/useDictation'
 import { dictationBusy } from '@ramu/shared/voice/dictation'
+
+/** A file on its way to the host: shown in the message box before the host has answered with the attachment. */
+type ArrivingFile = { key: string; name: string; preview?: string }
 
 const CHIPS_SHOWN = 4
 // Keep long documents out of the prompt box while leaving ordinary pastes inline.
@@ -122,6 +125,7 @@ export function Composer({
   const submissionPending = useRef(false)
   const submissionOrigin = useRef<{ host: string; scope: string | null } | null>(null)
   const [uploading, setUploading] = useState(false)
+  const [arrivingFiles, setArrivingFiles] = useState<ArrivingFile[]>([])
   const [attachmentError, setAttachmentError] = useState<string | null>(null)
   // Notices about files that did not fit go away on their own.
   useEffect(() => {
@@ -261,6 +265,16 @@ export function Composer({
       })
     pendingUploads.current++
     setUploading(true)
+    // Reading a file and sending it to the host takes a moment, longer for a host elsewhere. Each file shows at once
+    // as being attached, with its picture when it is one, so a drop or paste is seen to have landed.
+    const arriving: ArrivingFile[] = (files ?? [])
+      .filter((file) => file.size > 0)
+      .map((file) => ({
+        key: crypto.randomUUID(),
+        name: file.name,
+        ...(file.type.startsWith('image/') ? { preview: URL.createObjectURL(file) } : {}),
+      }))
+    if (arriving.length) setArrivingFiles((current) => [...current, ...arriving])
     const operation = uploadQueue.current.then(async () => {
       setAttachmentError(null)
       try {
@@ -305,6 +319,10 @@ export function Composer({
         setAttachmentError(error instanceof Error ? error.message : errorText(error))
         return false
       } finally {
+        if (arriving.length) {
+          setArrivingFiles((current) => current.filter((file) => !arriving.includes(file)))
+          for (const file of arriving) if (file.preview) URL.revokeObjectURL(file.preview)
+        }
         if (--pendingUploads.current === 0) setUploading(false)
       }
     })
@@ -564,6 +582,20 @@ export function Composer({
             files={attachments}
             onRemove={(id) => onAttachmentsChange?.(attachments.filter((file) => file.id !== id))}
           />
+        )}
+        {arrivingFiles.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 pt-1" role="status" aria-label={t('Uploading…')}>
+            {arrivingFiles.map((file) => (
+              <span
+                key={file.key}
+                className="inline-flex h-8 max-w-[220px] items-center gap-1.5 rounded-(--radius-s) bg-fill px-2 text-caption text-muted-foreground"
+              >
+                {file.preview && <img src={file.preview} alt="" className="size-5 flex-none rounded-sm object-cover" />}
+                <span className="min-w-0 truncate">{file.name}</span>
+                <LoaderCircle size={13} className="flex-none spin [animation:spin_0.9s_linear_infinite]" aria-hidden />
+              </span>
+            ))}
+          </div>
         )}
         {viewOnly && (
           <div className="text-muted-foreground small text-caption" role="status">

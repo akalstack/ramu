@@ -4,7 +4,7 @@ import { ArrowRight, CircleCheck, FileText, Sparkles } from 'lucide-react'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { ContentSkeleton } from '@/components/content-skeleton'
 import { Button } from '@/components/desktop-button'
-import type { ConflictChoice, ConflictHunk } from '@ramu/shared/conflicts'
+import { ownLines, type ConflictChoice, type ConflictHunk } from '@ramu/shared/conflicts'
 import type { RepositoryBinding, ViewDescriptor } from '@ramu/shared/types'
 import { cn } from 'cn'
 import { t, useLanguage } from '../i18n'
@@ -37,20 +37,26 @@ const REASON: Record<'binary' | 'too-large' | 'deleted', string> = {
 function Side({
   title,
   lines,
+  other,
   tone,
   action,
 }: {
   title: string
   lines: string[]
+  /** The side this one is weighed against: lines only this side has stand out, the ones both have step back. */
+  other?: string[]
   tone: 'current' | 'incoming' | 'base'
   /** The button that keeps this side, beside the code it keeps, so a narrow view needs no reading across. */
   action?: React.ReactNode
 }) {
+  const own = other ? ownLines(lines, other) : null
+  // Marking every line of a side that shares nothing with the other would mark nothing.
+  const marked = own?.some(Boolean) && own.some((mine) => !mine) ? own : null
   return (
     <div className="flex min-w-0 flex-col">
       <div
         className={cn(
-          'flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1 px-2 py-0.5 text-caption font-medium',
+          'flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1 text-caption font-medium',
           tone === 'current' ? 'text-ok' : tone === 'incoming' ? 'text-brand' : 'text-muted-foreground',
         )}
       >
@@ -66,7 +72,27 @@ function Side({
           tone === 'current' ? 'bg-ok/10' : tone === 'incoming' ? 'bg-brand/10' : 'bg-fill',
         )}
       >
-        {lines.length ? lines.join('\n') : <span className="text-muted-foreground">{t('(nothing)')}</span>}
+        {!lines.length ? (
+          <span className="text-muted-foreground">{t('(nothing)')}</span>
+        ) : marked ? (
+          lines.map((line, index) => (
+            <span
+              key={index}
+              className={cn(
+                '-mx-2 block border-l-2 px-2',
+                marked[index]
+                  ? tone === 'current'
+                    ? 'border-ok bg-ok/15'
+                    : 'border-brand bg-brand/15'
+                  : 'border-transparent text-muted-foreground',
+              )}
+            >
+              {line || ' '}
+            </span>
+          ))
+        ) : (
+          lines.join('\n')
+        )}
       </pre>
     </div>
   )
@@ -132,7 +158,8 @@ export function ConflictView({ taskId, view, binding }: { taskId: string; view: 
 
   // A file that is no longer conflicted was resolved here, by an agent or by hand.
   const resolved = file.isError && /no conflict to resolve/i.test(errorText(file.error))
-  const data = file.data
+  // The last reading of a file that has since been resolved is not offered again: nothing in it is left to choose.
+  const data = resolved ? undefined : file.data
   const contextOf = (hunk: ConflictHunk) => {
     const all = data?.text?.split(/\r?\n/) ?? []
     return all.slice(Math.max(0, hunk.line - CONTEXT), hunk.line).filter((line) => !/^[<=>|]{7}/.test(line))
@@ -149,41 +176,50 @@ export function ConflictView({ taskId, view, binding }: { taskId: string; view: 
           <h2 className="m-0 min-w-0 font-mono text-control font-semibold [overflow-wrap:anywhere]">{view.path}</h2>
           {data && (
             <p className="m-0 text-caption text-muted-foreground">
-              {data.hunks.length
-                ? t('{0} conflicts left. Changes Git merged cleanly are kept.', { '0': String(data.hunks.length) })
-                : data.reason
-                  ? t(REASON[data.reason])
-                  : t('No conflict markers are left. Mark it resolved in Source Control when it looks right.')}
+              {data.hunks.length === 1
+                ? t('One conflict left. Changes Git merged cleanly are kept.')
+                : data.hunks.length
+                  ? t('{0} conflicts left. Changes Git merged cleanly are kept.', { '0': String(data.hunks.length) })
+                  : data.reason
+                    ? t(REASON[data.reason])
+                    : t('No conflict markers are left. Mark it resolved in Source Control when it looks right.')}
             </p>
           )}
           {data && (
-            <div className="flex flex-wrap gap-1.5">
-              {sides.map((choice) => (
-                <Button
-                  key={choice}
-                  variant={choice === 'current' ? 'default' : 'secondary'}
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => void choose(choice)}
-                >
-                  {t((data.hunks.length ? FILE_LABEL : CHOICE_LABEL)[choice])}
+            // Keeping one side of the whole file discards the other side's work in every conflict, so none of these
+            // is the suggested button; the choice is made conflict by conflict below, or handed to an agent.
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {data.hunks.length > 1 && <span className="text-caption text-muted-foreground">{t('Whole file')}</span>}
+                {sides.map((choice) => (
+                  <Button
+                    key={choice}
+                    variant="secondary"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => void choose(choice)}
+                  >
+                    {t((data.hunks.length === 1 ? FILE_LABEL : CHOICE_LABEL)[choice])}
+                  </Button>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 @min-[620px]:ml-auto">
+                <Button variant="ghost" size="sm" disabled={busy} onClick={() => void withAi()}>
+                  <Sparkles size={13} />
+                  {t('Resolve with AI')}
                 </Button>
-              ))}
-              <Button variant="ghost" size="sm" disabled={busy} onClick={() => void withAi()}>
-                <Sparkles size={13} />
-                {t('Resolve this file with AI')}
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => ws.openView(taskId, { kind: 'file', repoId: view.repoId, path: view.path })}
-              >
-                <FileText size={13} />
-                {t('Edit in the editor')}
-              </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => ws.openView(taskId, { kind: 'file', repoId: view.repoId, path: view.path })}
+                >
+                  <FileText size={13} />
+                  {t('Edit in the editor')}
+                </Button>
+              </div>
             </div>
           )}
-          {error && <p className="m-0 whitespace-pre-wrap text-caption text-bad">{error}</p>}
+          {error && !resolved && <p className="m-0 whitespace-pre-wrap text-caption text-bad">{error}</p>}
         </header>
 
         {file.isPending && <ContentSkeleton />}
@@ -242,6 +278,7 @@ export function ConflictView({ taskId, view, binding }: { taskId: string; view: 
                   <Side
                     title={hunk.currentLabel ? t('Current · {0}', { '0': hunk.currentLabel }) : t('Current')}
                     lines={hunk.current}
+                    other={hunk.incoming}
                     tone="current"
                     action={
                       <Button
@@ -265,6 +302,7 @@ export function ConflictView({ taskId, view, binding }: { taskId: string; view: 
                   <Side
                     title={hunk.incomingLabel ? t('Incoming · {0}', { '0': hunk.incomingLabel }) : t('Incoming')}
                     lines={hunk.incoming}
+                    other={hunk.current}
                     tone="incoming"
                     action={
                       <Button

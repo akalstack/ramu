@@ -21,13 +21,10 @@ import { errorText } from '../workspace/TaskPane'
 import { useHostRuntime, useWorkspace } from '../workspace/workspace'
 import { useHost } from '../workspace/HostProvider'
 import { useOpenFileLink } from '../workspace/useOpenFileLink'
-import { HOST_FILES_REPO, type MarkdownLinkTarget } from '@ramu/shared/workspace/fileLinks'
+import type { MarkdownLinkTarget } from '@ramu/shared/workspace/fileLinks'
 import { MediaFileView, isMedia, isSvg } from './MediaFileView'
 import { deviceStorage } from '../deviceStorage'
 import { editorThemeName } from '../editor/editorTheme'
-
-/** How often a file the host cannot watch is read again while it is on screen. */
-const HOST_FILE_POLL_MS = 2000
 
 /** Word wrap is one choice for every editor, kept across sessions. */
 const WRAP_KEY = 'ramu.word-wrap'
@@ -288,15 +285,13 @@ function TextFileView({
       if (workspaceVisible()) void readDisk()
     })
     reloadRef.current = readDisk
-    // A file outside every project (a log in a cache folder, say) has no watcher on the host: the whole disk cannot
-    // be watched. It is read again every few seconds while it is on screen, and only a changed file touches the buffer.
-    const poll = binding.repoId === HOST_FILES_REPO ? window.setInterval(() => void readDisk(), HOST_FILE_POLL_MS) : 0
+    // A file outside every project has no watcher on the host (the whole disk cannot be watched), so Reload from disk
+    // is how such a file, a log say, is read again.
 
     return () => {
       disposed = true
       loadRef.current = null
       reloadRef.current = null
-      window.clearInterval(poll)
       off()
       visibility()
       window.removeEventListener('ramu:save-all', saveAll)

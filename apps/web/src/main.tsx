@@ -23,6 +23,7 @@ import { ownHostId } from './hosts'
 import { pruneDrafts } from './composer/drafts'
 import { installAppearance } from './appearance'
 import { installFloatingScrollbars } from './lib/floatingScrollbars'
+import { installSelectionDismiss } from './lib/selectionDismiss'
 import { installTheme } from './theme/themes'
 import { installEditorTheme } from './editor/customEditorTheme'
 import { App } from './App'
@@ -101,6 +102,7 @@ installAppearance()
 installTheme()
 installEditorTheme()
 installFloatingScrollbars()
+installSelectionDismiss()
 
 // A call made in the background to a host that went offline (lost, timed out, never sent) is expected, not a crash:
 // the views show the host as offline and read again on reconnect. Anything else stays an unhandled rejection.

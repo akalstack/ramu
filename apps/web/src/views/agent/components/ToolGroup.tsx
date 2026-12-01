@@ -35,6 +35,9 @@ import {
   TOOL_SUMMARY_CLASS,
 } from '../styles'
 
+/** The small heading over each part of an opened tool: what it was given, and what it gave back. */
+const TOOL_SECTION_LABEL_CLASS = 'text-caption font-medium text-muted-foreground'
+
 const shownHasDiff = (content: ToolUse['content']) => Boolean(content?.some((item) => item.type === 'diff'))
 
 const TOOL_VERB: Record<string, string> = {
@@ -322,28 +325,41 @@ export function ToolGroup({
                             </div>
                           )}
                           {inputText && !imageTitle && !builtDiffs.length && (
-                            <div className="tool-input p-[8px_12px] space-y-1">
-                              <span className="text-caption font-medium text-muted-foreground">
-                                {translate('Input')}
-                              </span>
-                              <pre className="m-0 whitespace-pre-wrap break-words max-h-48 overflow-auto font-mono text-caption text-soft">
+                            <div className="tool-input p-[10px_12px] space-y-1.5">
+                              <span className={TOOL_SECTION_LABEL_CLASS}>{translate('Input')}</span>
+                              <pre className="m-0 whitespace-pre-wrap break-words max-h-48 overflow-auto font-mono text-caption text-foreground">
                                 {toolInputText(t.input, bash) ?? (bash ? `$ ${inputText}` : inputText)}
                               </pre>
                             </div>
                           )}
-                          {details?.length ? (
-                            <div className="tool-rich-content p-[8px_12px]">
-                              <AgentContentView content={details} taskId={taskId} plainText={bash} />
+                          {(details?.length || !images.length) && (
+                            // What was asked and what came back are two parts: a rule and a heading of its own keep a
+                            // long command from running straight into its output.
+                            <div
+                              className={
+                                inputText && !imageTitle && !builtDiffs.length
+                                  ? 'border-t border-border pt-2.5'
+                                  : 'pt-2'
+                              }
+                            >
+                              <span className={`${TOOL_SECTION_LABEL_CLASS} block px-3 ${failed ? 'text-bad' : ''}`}>
+                                {translate('Output')}
+                              </span>
+                              {details?.length ? (
+                                <div className="tool-rich-content p-[6px_12px_8px]">
+                                  <AgentContentView content={details} taskId={taskId} plainText={bash} />
+                                </div>
+                              ) : (
+                                <ShadowPre>
+                                  {r
+                                    ? r.summary || translate('No output')
+                                    : toolRunning
+                                      ? translate('Running…')
+                                      : translate('No output')}
+                                </ShadowPre>
+                              )}
                             </div>
-                          ) : !images.length ? (
-                            <ShadowPre>
-                              {r
-                                ? r.summary || translate('No output')
-                                : toolRunning
-                                  ? translate('Running…')
-                                  : translate('No output')}
-                            </ShadowPre>
-                          ) : null}
+                          )}
                           {t.locations?.length ? (
                             <div className="tool-locations px-3 pb-2 text-caption text-muted-foreground">
                               {t.locations.map((location, i) => (

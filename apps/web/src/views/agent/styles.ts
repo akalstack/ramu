@@ -33,7 +33,7 @@ export const REQUEST_CARD_CLASS = 'card rounded-(--radius-m) bg-fill p-[12px_14p
 
 /** Card holding a tool call body. */
 export const TOOL_CARD_CLASS =
-  'tool-card [&_.tool-output]:m-0 [&_.tool-output]:[border:0] [&_.tool-output]:[border-radius:0] [&_.tool-output]:bg-transparent [&_.tool-output]:p-[8px_12px_10px] [&_.tool-output]:max-h-[260px] [&_.tool-output]:text-caption [&_.tool-output]:whitespace-pre-wrap [&_.tool-output]:[overflow-wrap:anywhere] [&_.tool-output]:text-muted-foreground m-[6px_0_8px] [border:1px_solid_transparent] rounded-(--radius-m) [background:rgb(var(--ink)_/_0.035)] overflow-hidden'
+  'tool-card [&_.tool-output]:m-0 [&_.tool-output]:[border:0] [&_.tool-output]:[border-radius:0] [&_.tool-output]:bg-transparent [&_.tool-output]:p-[6px_12px_10px] [&_.tool-output]:max-h-[260px] [&_.tool-output]:text-caption [&_.tool-output]:whitespace-pre-wrap [&_.tool-output]:[overflow-wrap:anywhere] [&_.tool-output]:text-muted-foreground m-[6px_0_8px] [border:1px_solid_transparent] rounded-(--radius-m) [background:rgb(var(--ink)_/_0.035)] overflow-hidden'
 
 /**
  * The user's bubble (a shadcn Bubble `secondary` supplies the fill); `msg user` keeps selection and quoting working. Its

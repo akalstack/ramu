@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseConflicts, resolveConflicts } from '../src/conflicts'
+import { ownLines, parseConflicts, resolveConflicts } from '../src/conflicts'
 
 const file = [
   'keep 1',
@@ -46,5 +46,15 @@ describe('conflict markers', () => {
     expect(resolveConflicts(crlf, 'current')).toBe('keep 1\r\nmine A\r\nkeep 2\r\nmine B\r\nkeep 3\r\n')
     expect(parseConflicts('<<<<<<< HEAD\nonly one side\n')).toEqual([])
     expect(parseConflicts('a\n=======\nb')).toEqual([])
+  })
+})
+
+describe('ownLines', () => {
+  it('marks the lines only this side has, counting repeats', () => {
+    expect(ownLines(['a', 'b', 'c'], ['a', 'x', 'c'])).toEqual([false, true, false])
+    // The other side has one closing brace, so this side's second one is its own.
+    expect(ownLines(['}', '}'], ['}'])).toEqual([false, true])
+    expect(ownLines([], ['a'])).toEqual([])
+    expect(ownLines(['a'], [])).toEqual([true])
   })
 })
