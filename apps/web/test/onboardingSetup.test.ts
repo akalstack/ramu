@@ -143,15 +143,16 @@ describe('onboarding steps', () => {
 
   it('asks model and effort together, on one step for each provider', () => {
     const steps = setupSteps(['codex', 'claude-code'])
-    expect(kinds(steps).slice(0, 5)).toEqual(['agents', 'mode', 'model:codex', 'model:claude-code', 'tokens'])
-    expect(kinds(setupSteps([])).slice(0, 4)).toEqual(['agents', 'mode', 'model', 'tokens'])
+    // What happens at a usage limit is asked once every provider's model is chosen, since it ranks those models.
+    expect(kinds(steps).slice(0, 6)).toEqual(['agents', 'mode', 'model:codex', 'model:claude-code', 'limits', 'tokens'])
+    expect(kinds(setupSteps([])).slice(0, 5)).toEqual(['agents', 'mode', 'model', 'limits', 'tokens'])
   })
 
   it('lands a step that is gone on the one after it, and an old effort step on its provider', () => {
     const steps = setupSteps(['codex', 'claude-code'])
     expect(steps[stepIndex(steps, 'model:claude-code')]!.id).toBe('model:claude-code')
     expect(steps[stepIndex(steps, 'effort:codex')]!.id).toBe('model:codex')
-    expect(steps[stepIndex(steps, 'model:cursor')]!.id).toBe('tokens')
+    expect(steps[stepIndex(steps, 'model:cursor')]!.id).toBe('limits')
     expect(stepIndex(steps, 'unknown')).toBe(0)
   })
 })

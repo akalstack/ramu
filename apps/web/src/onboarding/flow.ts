@@ -1,7 +1,17 @@
 import type { AgentProvider } from '@ramu/shared/types'
 
 /** The kinds of setup step, in the order setup asks them. */
-export const STEP_KINDS = ['agents', 'mode', 'model', 'tokens', 'access', 'identities', 'reach', 'project'] as const
+export const STEP_KINDS = [
+  'agents',
+  'mode',
+  'model',
+  'limits',
+  'tokens',
+  'access',
+  'identities',
+  'reach',
+  'project',
+] as const
 export type StepKind = (typeof STEP_KINDS)[number]
 
 /** One step of setup; the model step repeats for each provider, so each carries the provider it is for. */

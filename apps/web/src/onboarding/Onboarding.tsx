@@ -1,3 +1,6 @@
+import { LimitChoiceRow } from '../settings/LimitChoiceRow'
+import { FallbackSettings } from '../settings/FallbackSettings'
+import { SETTINGS_FORM_CLASS } from '../settings/constants'
 import { useCallback, useEffect, useState } from 'react'
 import { cn } from 'cn'
 import type { IdentitySnapshot } from '@ramu/shared/identities'
@@ -55,6 +58,11 @@ const TEXT: Record<StepKind, { name: string; title: string; lead: string }> = {
     name: 'Model',
     title: 'Choose your default model',
     lead: 'New threads start on this model and effort. Change them in any thread, or later in Settings.',
+  },
+  limits: {
+    name: 'Usage limits',
+    title: 'Choose what happens at a usage limit',
+    lead: 'A thread that runs out of room can move to another model, wait for this one, or stop for you. Change it later in Settings.',
   },
   tokens: {
     name: 'Agent features',
@@ -124,6 +132,8 @@ export function Onboarding() {
   const [access, setAccess] = useState<AppPreferences['defaultAccess']>(() =>
     app.preferences.defaultAccess === DEFAULT_APP_PREFERENCES.defaultAccess ? 'auto' : app.preferences.defaultAccess,
   )
+  // What a thread does at a usage limit, and the models it moves through. Null until the person changes something.
+  const [limits, setLimits] = useState<AppPreferences | null>(null)
   const [identities, setIdentities] = useState<IdentitySnapshot | null>(null)
   const [identityError, setIdentityError] = useState('')
   const [drafts, setDrafts] = useState<IdentityDrafts | null>(null)
@@ -206,6 +216,15 @@ export function Onboarding() {
       const name = model ? `${modelDisplayName(model.name)} ${effortDisplayName(choice.effort, model.provider)}` : ''
       const updated = (provider === lead ? withDefaultModel : withModelStep)(models.preferences, choice, name.trim())
       if (updated !== models.preferences) await models.save(updated)
+    }
+    if (key === 'limits' && limits) {
+      // Only this step's two settings are written, so a setting changed elsewhere since is not put back.
+      await app.save({
+        ...app.preferences,
+        defaultAutoFallback: limits.defaultAutoFallback,
+        fallback: limits.fallback,
+      })
+      setLimits(null)
     }
     if (key === 'tokens' && !sameChoices(choices, tokenChoicesOf(app.preferences)))
       await app.save(applyTokenChoices(app.preferences, choices))
@@ -426,6 +445,13 @@ export function Onboarding() {
                   <EffortStep model={model} choice={choice} onChoice={setChoice} />
                 </>
               )}
+            </div>
+          )}
+          {key === 'limits' && (
+            // The same controls as Settings › Models, so what is learned here is found again there.
+            <div className={SETTINGS_FORM_CLASS}>
+              <LimitChoiceRow draft={limits ?? app.preferences} onChange={setLimits} busy={busy} />
+              <FallbackSettings value={limits ?? app.preferences} onChange={setLimits} busy={busy} />
             </div>
           )}
           {key === 'tokens' && <TokensStep choices={choices} onChoices={setChoices} />}

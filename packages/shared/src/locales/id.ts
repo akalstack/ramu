@@ -5829,6 +5829,10 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Mac ini terkunci, jadi layar utamanya tidak bisa dipakai. Izinkan satu aplikasi saja. Dengan “Tetap bekerja saat layar terkunci” menyala, agent bekerja di aplikasi itu di balik layar kunci.',
   'Show threads from': 'Tampilkan thread dari',
   'Show all hosts': 'Tampilkan semua host',
+  'Usage limits': 'Batas pemakaian',
+  'Choose what happens at a usage limit': 'Pilih apa yang terjadi saat batas pemakaian tercapai',
+  'A thread that runs out of room can move to another model, wait for this one, or stop for you. Change it later in Settings.':
+    'Thread yang kehabisan kuota bisa pindah ke model lain, menunggu model ini, atau berhenti untuk Anda. Ubah nanti di Pengaturan.',
   'Search worktrees': 'Cari worktree',
   'Search worktrees…': 'Cari worktree…',
   'No matching worktrees': 'Tidak ada worktree yang cocok',
