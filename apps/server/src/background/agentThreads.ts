@@ -999,7 +999,7 @@ export class AgentThreadService {
     const parent = this.workspace.newProjectParent()
     return {
       match,
-      settings: await this.settingsForHost(requested, 'edits', 'edits'),
+      settings: await this.continuationSettings(requested),
       parent,
       // A clone here would be picked by this host's own rules from where it lands and its remote.
       gitEmail: this.gitEmail(
@@ -1008,6 +1008,15 @@ export class AgentThreadService {
           : { folder: join(parent, repo.repoName), remote: repo.remoteUrl },
       ),
     }
+  }
+
+  /**
+   * A continued thread gets this host's own default access, as a thread the person starts here would. They continue it
+   * from an owner device, so it needs no lower ceiling than that, and the other host's access never carries over.
+   */
+  private async continuationSettings(requested: AgentSettings) {
+    const { defaultAccess } = (await this.invoke('settings.app.get', [])) as Pick<AppPreferences, 'defaultAccess'>
+    return this.settingsForHost(requested, defaultAccess, defaultAccess)
   }
 
   /** The Git author email a thread commits as on this host, for a project or for where a clone would land. */
@@ -1288,7 +1297,7 @@ export class AgentThreadService {
 
   /** Starts a thread a person sent here from another host. The start carries a key, so a lost reply finds the same one. */
   async continueHere(start: ContinuationStart): Promise<StartedThread> {
-    const settings = await this.settingsForHost(start.settings, 'edits', 'edits')
+    const settings = await this.continuationSettings(start.settings)
     const project = this.workspace.listProjects().find((entry) => entry.id === start.projectId)
     if (!project) throw new Error('That project is not on this host.')
     const brief = start.note ? `${start.prompt}\n\nThe person added: ${start.note}` : start.prompt

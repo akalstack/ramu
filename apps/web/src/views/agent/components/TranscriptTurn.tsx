@@ -304,11 +304,15 @@ export const TranscriptTurn = memo(function TranscriptTurn({
                 {renderList(part.folded)}
               </TurnSummary>
             )}
-            {renderList(part.kept)}
+            {/* One list, so a reply keeps its place as it becomes the answer when the turn ends. In a list of its own it
+                was mounted again, and its whole Markdown parsed and painted over. */}
+            {[
+              ...renderList(part.kept),
+              ...(index === parts.length - 1 ? answer.map((b) => renderBlock(b, b === ctx.latestAssistant)) : []),
+            ]}
           </Fragment>
         )
       })}
-      {answer.map((b) => renderBlock(b, b === ctx.latestAssistant))}
       {reviews
         ?.filter((review) => reviewPart(review) === parts.length)
         .map((review) => (

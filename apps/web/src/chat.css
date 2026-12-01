@@ -39,6 +39,11 @@
 .chat-tray > * + * {
   border-top: 1px solid var(--line);
 }
+/* Sections with nothing to show draw no chip. Under another row, such as a usage limit, a row without chips goes, and
+   its divider with it; alone, it keeps its place so the conversation above does not move. */
+.chat-tray > * + .composer-tray-stack:not(:has(.composer-tray-chip-trigger)) {
+  display: none;
+}
 
 /* Live work and the queue are one row of chips (see TrayStack), like the project and checkout chips on Home. A chip
    opens its card above the tray, over the conversation, so opening or switching cards never moves what is being read.

@@ -1,6 +1,7 @@
 import { GoalFacts } from './GoalFacts'
 import { useState } from 'react'
 import {
+  ChevronDown,
   ChevronRight,
   CircleAlert,
   CircleCheck,
@@ -18,10 +19,10 @@ import { useTraySection } from '../composer/TrayStack'
 import { Button } from '@/components/desktop-button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
-import { goalTurnLimit, type ChatGoal } from '@ramu/shared/types'
+import { GOAL_LIMIT_CHOICES, goalLimitNotice, goalTurnLimit, type ChatGoal } from '@ramu/shared/types'
 import { type GoalChange, type GoalChangeType } from '@ramu/shared/chat/goalHistory'
 import { t, useLanguage } from '../i18n'
-import { Dialog, Dropdown } from '../Menu'
+import { Dialog, Dropdown, Menu } from '../Menu'
 import { useAppSettings } from '../settings/AppSettings'
 import { resumeTime } from '../models/limitCopy'
 import { goalContinues, goalState, isLimitHold } from '@ramu/shared/chat/goalHold'
@@ -41,9 +42,6 @@ const goalIcon = (goal: ChatGoal) => {
 }
 
 export { GoalFacts } from './GoalFacts'
-
-/** Limits this goal can take instead of Settings', the common ones a person reaches for. */
-const LIMIT_CHOICES = [5, 10, 20, 50, 100]
 
 function GoalDetails({ goal, onLimit }: { goal: ChatGoal; onLimit?: (limit: number | null | 'default') => void }) {
   const { preferences } = useAppSettings()
@@ -77,7 +75,7 @@ function GoalDetails({ goal, onLimit }: { goal: ChatGoal; onLimit?: (limit: numb
                       ? t('Settings default (no limit)')
                       : t('Settings default ({0})', { '0': fallback }),
                 },
-                ...[...new Set([...LIMIT_CHOICES, ...(goal.maxTurns ? [goal.maxTurns] : [])])]
+                ...[...new Set([...GOAL_LIMIT_CHOICES, ...(goal.maxTurns ? [goal.maxTurns] : [])])]
                   .sort((a, b) => a - b)
                   .map((n) => ({ value: String(n), label: t('Limit {0}', { '0': n }) })),
                 { value: 'none', label: t('No limit') },
@@ -155,6 +153,63 @@ export function GoalVerifyEditor({
           : t('Runs in the thread folder, for up to 10 minutes. Only you can set it. Leave blank to remove.')}
       </span>
     </form>
+  )
+}
+
+/**
+ * Above the message box while a goal is stopped at its turn limit, as a usage limit is: the thread looks finished
+ * otherwise, and only the Goal chip's icon said it was not.
+ */
+export function GoalLimitNote({
+  goal,
+  onResume,
+  onLimit,
+  readOnly = false,
+}: {
+  goal: ChatGoal
+  onResume: () => void
+  onLimit: (limit: number | null) => void
+  readOnly?: boolean
+}) {
+  useLanguage()
+  const { preferences } = useAppSettings()
+  const notice = goalLimitNotice(goal, preferences.goals)
+  if (!notice) return null
+  return (
+    <div
+      role="status"
+      title={goal.objective}
+      className="provider-wait flex flex-wrap items-center gap-2 min-h-7 px-1 text-caption"
+    >
+      <CircleAlert size={14} className="flex-none text-warn" aria-hidden="true" />
+      <strong className="flex-none font-medium text-warn">{t('Goal turn limit reached')}</strong>
+      <span className="min-w-48 flex-1 break-words text-muted-foreground">
+        {t('Stopped after {0} automatic turns, before the goal was finished', { '0': notice.turns })}
+      </span>
+      <Button size="xs" className="h-6 min-h-6 flex-none px-2 py-0 text-caption" disabled={readOnly} onClick={onResume}>
+        {t('Continue for {0} more turns', { '0': notice.more })}
+      </Button>
+      <Menu
+        disabled={readOnly}
+        label={t('Raise limit')}
+        className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover flex-none h-6 gap-1 px-1.5 text-caption font-normal"
+        align="end"
+        icon={
+          <>
+            <span>{t('Raise limit')}</span>
+            <ChevronDown size={12} aria-hidden="true" />
+          </>
+        }
+        items={[
+          ...notice.raise.map((limit) => ({
+            key: String(limit),
+            label: t('Limit {0}', { '0': limit }),
+            onSelect: () => onLimit(limit),
+          })),
+          { key: 'none', label: t('No limit'), onSelect: () => onLimit(null) },
+        ]}
+      />
+    </div>
   )
 }
 

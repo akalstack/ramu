@@ -37,6 +37,7 @@ import type { ContinuationRepo, ContinuationStart, ContinuedEvent } from '@ramu/
 import { agentSettings, id, workModel } from '../schemas'
 import type { RegisterHandlers } from '../types'
 import { WRITING_STATES } from '../../agent/constants'
+import { connectCheckout, findCheckouts } from '../../workspace/checkouts'
 import type { ThreadDoneImpact } from '@ramu/shared/chat/threadDone'
 import type { TaskRemovalReview } from '@ramu/shared/chat/taskRemoval'
 
@@ -211,6 +212,7 @@ export const registerWorkspaceHandlers: RegisterHandlers = ({
     ).size,
     commands: terminals.listBackground(taskId).filter((command) => command.state === 'running').length,
     helpers: agents.list(taskId).filter((session) => session.parentId && WRITING_STATES.includes(session.state)).length,
+    turn: agents.list(taskId).some((session) => !session.parentId && WRITING_STATES.includes(session.state)),
     computer: !!(computer?.session(taskId) ?? testDeviceScreens?.session(taskId)),
     browserTabs:
       (hostBrowser?.threadTabs(taskId) ?? 0) +
@@ -425,6 +427,15 @@ export const registerWorkspaceHandlers: RegisterHandlers = ({
     'folders.addProject': {
       args: z.tuple([z.string().max(4096)]),
       run: async (path: string) => workspace.addProjectFromFolder(await hostFolders.inspect(path)),
+    },
+    'folders.findCheckouts': {
+      args: z.tuple([z.string().min(3).max(200), z.string().min(1).max(260)]),
+      run: (repository: string, origin: string) => findCheckouts(workspace, hostFolders, { repository, origin }),
+    },
+    'folders.connectCheckout': {
+      args: z.tuple([z.string().max(4096), z.string().min(3).max(200), z.string().min(1).max(260)]),
+      run: (path: string, repository: string, origin: string) =>
+        connectCheckout(workspace, hostFolders, path, { repository, origin }),
     },
     'folders.clone': {
       args: z.tuple([z.string().max(4096), z.string().max(200), z.string().max(4096), z.string().max(64).optional()]),
@@ -666,11 +677,16 @@ export const registerWorkspaceHandlers: RegisterHandlers = ({
       run: (t: string, pinned: boolean) => workspace.setPinned(t, pinned),
     },
     'tasks.done': {
-      args: z.tuple([id, z.boolean()]),
-      run: (t: string, done: boolean) => {
+      args: z.tuple([id, z.boolean(), z.boolean().optional()]),
+      run: (t: string, done: boolean, stopTurn = false) => {
         const task = workspace.setDone(t, done)
         if (done) {
+          // Holds the queue first, so the turn that stops is not followed by the next queued message.
           agents.holdThread(t)
+          if (stopTurn)
+            for (const session of agents.list(t))
+              if (!session.parentId && WRITING_STATES.includes(session.state))
+                void agents.stopAndWait(session.id).catch(() => {})
           releaseThread(t)
         }
         return task

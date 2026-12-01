@@ -117,6 +117,7 @@ import { ProviderIcon } from './Logos'
 import { FileIcon } from './FileIcon'
 import { useOpenFile } from '../runtime/openFile'
 import { Glass } from './Glass'
+import { GoalLimitTray } from './GoalLimitTray'
 import { AutoResumeRows, LimitTray } from './LimitTray'
 import { AccountRow, AccountRows } from './AccountRows'
 import { canEditVerify } from '../runtime/goalVerify'
@@ -893,8 +894,11 @@ export function Composer({
   activity?: ReactNode
   /** The computer is unreachable: sends go to the outbox. */
   offline?: boolean
-  /** Puts text back into the input (e.g. a cancelled outbox message); `n` changes on every restore. */
-  restore?: { text: string; n: number }
+  /**
+   * Puts text back into the input (e.g. a cancelled outbox message); `n` changes on every restore. `files` go before
+   * those already attached, and an empty list removes them all.
+   */
+  restore?: { text: string; files?: import('@ramu/shared/types').Attachment[]; n: number }
   /** A message being revised: shown as a banner with Cancel; the screen decides what sending does. */
   editing?: { label: string }
   /** The turn was stopped or failed, or the thread is at a usage limit: an empty message box offers to continue or try again. */
@@ -1273,6 +1277,11 @@ export function Composer({
   // must not keep putting back what the person just removed.
   useEffect(() => {
     if (restore) save(restore.text)
+    const files = restore?.files
+    if (files)
+      setAttachments((old) =>
+        files.length ? [...files, ...old.filter((file) => !files.some((entry) => entry.id === file.id))] : [],
+      )
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [restore?.n, restore?.text] by design; `save` writes the current draft
   }, [restore?.n, restore?.text])
   useEffect(() => {
@@ -1434,6 +1443,7 @@ export function Composer({
         </View>
       ) : null}
       {limited && chatId ? <LimitTray chatId={chatId} /> : null}
+      {chatId ? <GoalLimitTray chatId={chatId} readOnly={!!viewOnly} /> : null}
       {activity}
       {!activity && (
         <GoalQueueTray
@@ -1927,7 +1937,8 @@ export function Composer({
       <QuoteSheet
         quote={openQuote?.label}
         onClose={() => setQuoteOpen(null)}
-        onFind={onFindQuote}
+        // Once the sheet has closed, as from a sent message: the scroll is lost while it is still over the conversation.
+        onFind={onFindQuote && ((quote) => void setTimeout(() => onFindQuote(quote), SHEET_SETTLE_MS))}
         onRemove={() => {
           if (quoteOpen !== null) removeQuote(quoteOpen)
         }}

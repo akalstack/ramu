@@ -90,6 +90,33 @@ export function selectComposerInput(root: HTMLElement, start: number, end = star
   selection?.addRange(range)
 }
 
+/**
+ * Keeps the line being written in view once the box scrolls. The browser does this only for its own edits, and this box
+ * redraws its text and sets the caret itself.
+ */
+function revealCaret(root: HTMLElement, caret: number, length: number) {
+  if (root.scrollHeight <= root.clientHeight) return
+  // After a final line break the caret has no box to measure, and the end is where it is.
+  if (caret >= length) {
+    root.scrollTop = root.scrollHeight
+    return
+  }
+  const selection = document.getSelection()
+  if (!selection?.rangeCount) return
+  const range = selection.getRangeAt(0).cloneRange()
+  range.collapse(false)
+  // On an empty line the caret has no box either, so the line break after it stands in.
+  if (!range.getClientRects().length && range.endContainer.nodeType === Node.TEXT_NODE) {
+    const text = range.endContainer as Text
+    if (range.endOffset < text.length) range.setEnd(text, range.endOffset + 1)
+  }
+  const line = range.getClientRects()[0]
+  if (!line) return
+  const box = root.getBoundingClientRect()
+  if (line.top < box.top) root.scrollTop -= box.top - line.top
+  else if (line.bottom > box.bottom) root.scrollTop += line.bottom - box.bottom
+}
+
 export function focusComposer(root: Element | null, caret?: number) {
   const input = root?.querySelector<HTMLElement>('[data-composer-input]')
   input?.focus()
@@ -371,6 +398,7 @@ export const ComposerInput = forwardRef<ComposerInputHandle, Props>(function Com
     if (focused || (autoFocus && (!value || !mounted.current))) {
       element.focus()
       selectComposerInput(element, Math.min(caret, value.length), Math.min(selectionEnd, value.length))
+      revealCaret(element, Math.min(selectionEnd, value.length), value.length)
     }
     mounted.current = true
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [value, mentionKey] by design; the values it reads beyond these are current as of that run

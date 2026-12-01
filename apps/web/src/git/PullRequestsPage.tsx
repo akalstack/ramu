@@ -578,6 +578,7 @@ export function PullRequestsPage() {
               >
                 <PullRequestView
                   askReviewers={asking === selected.pr.url}
+                  onConnected={(place) => setSelected({ ...selected, ...place, outside: false })}
                   taskId={projectCtx(selected.projectId)}
                   view={{
                     kind: 'pull-request',

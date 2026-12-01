@@ -125,8 +125,9 @@ function BriefRowView({ row, divider, where }: { row: BriefRow; divider: boolean
         disabled={off}
         onPress={() =>
           run(async () => {
-            if (!(await confirmDone(store.invoke, say, [{ computerId: hostId, taskId }]))) return
-            await invoke(hostId, 'tasks.done', taskId, true)
+            const finish = await confirmDone(store.invoke, say, [{ computerId: hostId, taskId }])
+            if (!finish) return
+            await invoke(hostId, 'tasks.done', ...finish(taskId))
             await store.refresh(hostId)
           })
         }

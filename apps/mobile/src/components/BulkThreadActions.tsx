@@ -48,10 +48,11 @@ export function useBulkThreadActions() {
     writable: (chats: readonly Chat[]) => chats.length > 0 && chats.every(writable),
     async markDone(chats: readonly Chat[]) {
       const { done, targets } = donePlan(chats.filter(writable))
-      if (done && !(await confirmDone(latest.current.invoke, say, targets))) return
+      const finish = done ? await confirmDone(latest.current.invoke, say, targets) : null
+      if (done && !finish) return
       threadSelection.clear()
       const changed = await each(latest.current, targets, (chat) =>
-        latest.current.invoke(chat.computerId, 'tasks.done', chat.taskId, done),
+        latest.current.invoke(chat.computerId, 'tasks.done', ...(finish?.(chat.taskId) ?? [chat.taskId, false])),
       )
       if (done && changed.length)
         undo(

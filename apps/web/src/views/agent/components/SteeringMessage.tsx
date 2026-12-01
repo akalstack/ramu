@@ -1,5 +1,5 @@
 import { useSentRise } from '../../../chat/ChatMotion'
-import { Pencil, Trash2 } from 'lucide-react'
+import { Pencil, Send, Trash2 } from 'lucide-react'
 import { Message, MessageContent } from '@/components/ui/message'
 import { Button } from '@/components/desktop-button'
 import type { QueuedMessage } from '@ramu/shared/types'
@@ -25,6 +25,7 @@ export function SteeringMessage({
   editing,
   act,
   onEdit,
+  onSendNow,
   onRemoved,
 }: {
   sessionId: string
@@ -34,6 +35,8 @@ export function SteeringMessage({
   editing: boolean
   act: Act
   onEdit: () => void
+  /** Stops the turn, and the tool call it waits on, and sends it as the next one. */
+  onSendNow: () => void
   /** The person removed it: it leaves at once instead of waiting for its message to show in the transcript. */
   onRemoved?: () => void
 }) {
@@ -69,6 +72,18 @@ export function SteeringMessage({
           </span>
           {!readOnly && !editing && !answers && !message.sending && (
             <>
+              {!message.held && (
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  className={ICON_BUTTON_CLASS}
+                  aria-label={translate('Stop turn and send now')}
+                  title={translate('Stop turn and send now')}
+                  onClick={onSendNow}
+                >
+                  <Send size={13} />
+                </Button>
+              )}
               <Button
                 variant="ghost"
                 size="icon-xs"

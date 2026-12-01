@@ -65,7 +65,10 @@ export function LimitTrayRow({
         {title}
       </strong>
       {/* The detail is the when and the how; it wraps rather than truncating, and the actions drop below it only on a narrow pane. */}
-      <span className="min-w-48 flex-1 break-words text-muted-foreground">{detail}</span>
+      <span className="min-w-48 flex-1 break-words text-muted-foreground">
+        {/* The message box says so too, but only until something is typed. */}
+        {detail} · {t('new messages are queued')}
+      </span>
       <Button
         variant={view.primary ? 'default' : 'ghost'}
         size="xs"

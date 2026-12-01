@@ -50,6 +50,8 @@ import {
   type PullRequestNextStep,
   pullRequestWaitingDetail,
 } from '@ramu/shared/pullRequests'
+import { forgeRepoOf } from '@ramu/shared/forgeLinks'
+import { ExistingCheckout } from './ExistingCheckout'
 import { PullRequestReadiness } from './PullRequestReadiness'
 import { forgeBrand } from '@ramu/shared/brands'
 import { BrandIcon } from '@/components/brand-icon'
@@ -64,6 +66,7 @@ import { PullRequestConversation, ReactionMenu } from './PullRequestConversation
 import { t, useLanguage } from '../i18n'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { useModelSets } from '../models/ModelSets'
+import { finishThreads } from '../chat/FinishThreadDialog'
 import { notifyError } from '../chat/Notifications'
 import { errorText } from '../workspace/TaskPane'
 import { useHostRuntime, useWorkspace } from '../workspace/workspace'
@@ -103,11 +106,14 @@ export function PullRequestView({
   taskId,
   view,
   askReviewers = false,
+  onConnected,
 }: {
   taskId: string
   view: View
   /** Opened to ask someone to review it, so the reviewers come up first. */
   askReviewers?: boolean
+  /** An existing clone was connected to a project: the same pull request now belongs to that project's repository. */
+  onConnected?: (place: { projectId: string; repoId: string }) => void
 }) {
   useLanguage()
   const ws = useWorkspace()
@@ -438,15 +444,24 @@ export function PullRequestView({
         <div className="flex flex-wrap items-center gap-1.5">
           <div className="flex flex-wrap items-center gap-1.5">
             {outside ? (
-              <Button
-                size="sm"
-                disabled={addProject.busy}
-                title={t('Clone it into a folder on the host and add it as a project')}
-                onClick={() => void addProject.cloneProject(outside)}
-              >
-                <FolderDown size={13} />
-                {t('Clone {0} as a project', { '0': outside })}
-              </Button>
+              <>
+                {onConnected && (
+                  <ExistingCheckout
+                    repository={outside}
+                    origin={forgeRepoOf(view.url)?.host ?? 'github.com'}
+                    onConnected={onConnected}
+                  />
+                )}
+                <Button
+                  size="sm"
+                  disabled={addProject.busy}
+                  title={t('Clone it into a folder on the host and add it as a project')}
+                  onClick={() => void addProject.cloneProject(outside)}
+                >
+                  <FolderDown size={13} />
+                  {t('Clone {0} as a project', { '0': outside })}
+                </Button>
+              </>
             ) : thread ? (
               <Button size="sm" onClick={() => ws.openTask(thread.taskId)}>
                 <SquareArrowOutUpRight size={13} />
@@ -582,7 +597,7 @@ export function PullRequestView({
                 icon={<Info size={14} />}
                 title={t('Not in a project on this host')}
                 detail={t(
-                  '{0} is in no project on this host. Review, comment and merge here; clone it as a project to work on it in a thread or have an agent review it.',
+                  '{0} is in no project on this host. Review, comment and merge here; clone it as a project, or use a clone you already have, to work on it in a thread or have an agent review it.',
                   { '0': outside },
                 )}
                 wrap
@@ -911,7 +926,7 @@ function MergeDialog({
       // An automatic merge happens later, so its thread stays open until it does.
       if (markDone && threadTaskId && !later)
         // The merge itself went through; only the thread stayed open, which the person is told.
-        await invoke('tasks.done', threadTaskId, true).catch((reason) => notifyError(errorText(reason), t('Mark done')))
+        await finishThreads(invoke, [threadTaskId]).catch((reason) => notifyError(errorText(reason), t('Mark done')))
       onClose(true)
     } catch (e) {
       setError(errorText(e))

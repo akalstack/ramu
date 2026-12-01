@@ -95,7 +95,7 @@ function HelperRow({
   const { label, detail } = helperRole(helper)
   const facts = [
     translate(language, label) + (detail ? ` · ${translate(language, detail)}` : ''),
-    helper.summary ?? helper.lastTool,
+    (helper.status === 'failed' ? helper.error : undefined) ?? helper.summary ?? helper.lastTool,
     time,
   ]
     .filter(Boolean)
@@ -158,12 +158,19 @@ export function Helpers({ item, chat }: { item: Extract<TranscriptItem, { kind: 
   const store = useStore()
   const say = useSay()
   const online = store.isOnline(chat.computerId)
-  const [open, setOpen] = useState(() => item.agents.some(helperActive))
   const openHelper = useOpenHelper(chat)
   const agents = item.agents.map((task) => ({ ...task, agentId: task.agentId ?? task.id }))
   const counts = helperCounts(agents)
+  // As on the desktop: agents at work or one that failed open the group, whenever that happens, and it stays open once
+  // it has been, so rows being read do not fold away. The person's own choice always wins.
+  const [chosen, setChosen] = useState<boolean | null>(null)
+  const [opened, setOpened] = useState(false)
+  const attention = (online && counts.active > 0) || counts.failed > 0
+  if (attention && !opened) setOpened(true)
+  const open = chosen ?? (opened || attention)
   const names = [
     counts.active ? say('{0} active', { 0: counts.active }) : '',
+    counts.waiting ? say('{0} waiting', { 0: counts.waiting }) : '',
     counts.completed ? say('{0} completed', { 0: counts.completed }) : '',
     counts.failed ? say('{0} failed', { 0: counts.failed }) : '',
     counts.stopped ? say('{0} stopped', { 0: counts.stopped }) : '',
@@ -184,7 +191,7 @@ export function Helpers({ item, chat }: { item: Extract<TranscriptItem, { kind: 
         accessibilityState={{ expanded: open }}
         onPress={() => {
           tap()
-          setOpen((value) => !value)
+          setChosen(!open)
         }}
         style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, padding: space.m, minHeight: 44 }}
       >
@@ -199,7 +206,7 @@ export function Helpers({ item, chat }: { item: Extract<TranscriptItem, { kind: 
                 : say('{0} agents', { 0: counts.total })}
             {item.earlier ? ` · ${say('Earlier activity')}` : ''}
           </T>
-          <T size={font.caption} tone="muted">
+          <T size={font.caption} tone={counts.failed ? 'bad' : 'muted'}>
             {!online ? `${say('Last known')} · ` : ''}
             {names}
           </T>

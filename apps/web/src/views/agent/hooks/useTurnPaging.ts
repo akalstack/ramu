@@ -8,7 +8,6 @@ import { scrollMotion } from '../../../workspace/panelMotion'
 import { TURN_PAGE } from '../constants'
 import { sourceEvent } from '../lib/sourceEvent'
 import { turnRowKey } from '../lib/transcriptRows'
-import { releaseFollow } from './useTranscriptScroll'
 import type { TranscriptReach } from './useTranscriptReach'
 import type { AgentViewDesc, Turn } from '../types'
 
@@ -82,7 +81,6 @@ export function useTurnPaging({
         // A nearby message glides into view, as on the phone; a far one jumps, since a long glide over turns not laid
         // out yet lands on estimated heights.
         const viewport = scroller.current
-        releaseFollow(viewport)
         const distance = viewport
           ? Math.abs(node.getBoundingClientRect().top - viewport.getBoundingClientRect().top)
           : 0

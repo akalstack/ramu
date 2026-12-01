@@ -1,4 +1,13 @@
-import { WebContentsView, session, shell, Menu, type BrowserWindow, type Session, type WebContents } from 'electron'
+import {
+  WebContentsView,
+  clipboard,
+  session,
+  shell,
+  Menu,
+  type BrowserWindow,
+  type Session,
+  type WebContents,
+} from 'electron'
 import { browserUserAgent } from '@ramu/shared/browserIdentity'
 import type { GuestFactory, GuestHandlers, GuestPage, PageSnapshot } from './browserRuntime'
 import { BrowserDebugger } from './browserDebugger'
@@ -10,6 +19,7 @@ import type {
 } from '@ramu/shared/browserBridge'
 import { browserGuestScript } from './browserGuestScript'
 import { browserFaviconFrom } from '@ramu/shared/browserLinks'
+import { copyLinkItems } from './editMenu'
 import { t } from './localization'
 
 const PARKED = { x: -20000, y: -20000, width: 1280, height: 800 }
@@ -119,6 +129,7 @@ export class ElectronGuestFactory implements GuestFactory {
             if (humanInput) void shell.openExternal(url.href)
           },
         },
+        ...copyLinkItems(url.href, (link) => clipboard.writeText(link)),
       ]).popup({ window: win })
     })
     // The page is its own native view, so while it has focus the app's shortcuts never reach the renderer. Hand the

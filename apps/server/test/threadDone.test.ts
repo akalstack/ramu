@@ -107,6 +107,15 @@ it('gives back what a thread holds when it is marked done, and leaves other thre
   await until(() => terminals.inspectBackground(task.id, server.id).state !== 'running')
   expect(terminals.inspectBackground(other.id, unrelated.id).state).toBe('running')
 
+  // The agent's own turn is reported, and stops only when the person agreed to it.
+  agents.list.mockReturnValue([{ id: 'main', state: 'running' }])
+  agents.stopAndWait.mockClear()
+  expect(await table['tasks.doneImpact']!.run(task.id)).toMatchObject({ turn: true, helpers: 0 })
+  done.run(...done.args.parse([task.id, true]))
+  expect(agents.stopAndWait).not.toHaveBeenCalled()
+  done.run(...done.args.parse([task.id, true, true]))
+  expect(agents.stopAndWait.mock.calls).toEqual([['main']])
+
   // Reopening gives nothing back by itself: the work starts what it needs again.
   agents.stopAndWait.mockClear()
   done.run(...done.args.parse([task.id, false]))

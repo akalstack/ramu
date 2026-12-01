@@ -303,7 +303,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} has the same name but a different remote.': '{0} bernama sama tetapi remote-nya berbeda.',
   'Use {0}': 'Pakai {0}',
   'Set up on {0}: clones {1} into {2}': 'Siapkan di {0}: clone {1} ke {2}',
-  'Runs {0} with Allow edits': 'Menjalankan {0} dengan Izinkan edit',
+  'Runs {0} with {1}': 'Menjalankan {0} dengan {1}',
   'Add a note': 'Tambahkan catatan',
   Resources: 'Sumber daya',
   'Reading resources…': 'Membaca sumber daya…',
@@ -1324,6 +1324,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Goal paused': 'Goal dijeda',
   'Goal turn limit reached': 'Batas giliran goal tercapai',
   'Pause goal': 'Jeda goal',
+  'Stopped after {0} automatic turns, before the goal was finished':
+    'Berhenti setelah {0} giliran otomatis, sebelum goal selesai',
+  'Continue for {0} more turns': 'Lanjutkan {0} giliran lagi',
+  'Raise limit': 'Naikkan batas',
   'Resume goal': 'Lanjutkan goal',
   'Clear goal': 'Hapus goal',
   'Clear this goal?': 'Hapus goal ini?',
@@ -7346,8 +7350,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Penyedia keluar dari akun. Masuk di Pengaturan › Penyedia, lalu coba lagi.',
   'Clone {0} as a project': 'Clone {0} sebagai proyek',
   'Clone it into a folder on the host and add it as a project': 'Clone ke folder di host dan tambahkan sebagai proyek',
-  '{0} is in no project on this host. Review, comment and merge here; clone it as a project to work on it in a thread or have an agent review it.':
-    '{0} tidak ada di proyek mana pun di host ini. Tinjau, beri komentar, dan gabungkan di sini; clone sebagai proyek untuk mengerjakannya di thread atau meminta agen meninjaunya.',
+  '{0} is in no project on this host. Review, comment and merge here; clone it as a project, or use a clone you already have, to work on it in a thread or have an agent review it.':
+    '{0} tidak ada di proyek mana pun di host ini. Tinjau, beri komentar, dan gabungkan di sini; clone sebagai proyek, atau gunakan klona yang sudah ada, untuk mengerjakannya di thread atau meminta agen meninjaunya.',
   'Add a {0} account': 'Tambah akun {0}',
   'Each account picks its identity where you connect it: Providers, Git, Deploy, Media, MCP, plugins and browser profiles. Every account is for all identities until you put it in one.':
     'Setiap akun memilih identitasnya di tempat kamu menghubungkannya: Penyedia, Git, Deploy, Media, MCP, plugin, dan profil browser. Setiap akun berlaku untuk semua identitas sampai kamu memasukkannya ke satu identitas.',
@@ -8529,6 +8533,19 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Marking this done stops:': 'Menandai ini selesai akan menghentikan:',
   '{0} background commands, with any servers they run':
     '{0} perintah latar belakang, beserta server yang dijalankannya',
+  'queued until {0}': 'antre sampai {0}',
+  'Goal limit': 'Batas goal',
+  'stopped after {0} turns': 'berhenti setelah {0} giliran',
+  'Use an existing clone': 'Gunakan klona yang sudah ada',
+  'Use existing clone in {0}': 'Gunakan klona yang ada di {0}',
+  '{0} · in project {1}': '{0} · di proyek {1}',
+  'Another clone': 'Klona lain',
+  'Already cloned?': 'Sudah diklona?',
+  'Choose its folder…': 'Pilih foldernya…',
+  'Already cloned? Choose its folder…': 'Sudah diklona? Pilih foldernya…',
+  'Choose the clone': 'Pilih klonanya',
+  'new messages are queued': 'pesan baru masuk antrean',
+  'The agent, which is still working': 'Agent, yang masih bekerja',
   '{0} helper agents still working': '{0} agent pembantu yang masih bekerja',
   'Using the computer': 'Penggunaan komputer',
   'Reopening the thread later starts the work again as it needs.':

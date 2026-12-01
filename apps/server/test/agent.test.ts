@@ -1954,6 +1954,7 @@ describe('busy agent messages', () => {
       send,
       steer,
       interrupt,
+      emit: (event: AgentEvent) => emit(event),
       complete: () => emit({ kind: 'result', text: 'done', isError: false, costUsd: null }),
     }
   }
@@ -1992,6 +1993,51 @@ describe('busy agent messages', () => {
     await until(() => send.mock.calls.length === 1)
     expect(send.mock.calls[0]![0]).toContain('use the new file')
     expect(service.queued(session.id)).toEqual([])
+  })
+
+  it('keeps a queued message’s files through an edit unless the edit changes them', async () => {
+    const { service, session } = setup()
+    const file = (id: string) => ({ id, name: `${id}.txt`, mimeType: 'text/plain', size: 1, path: `/tmp/${id}.txt` })
+    await service.submit(session.id, 'read these', 'queue', [file('a'), file('b')], undefined, true)
+    const id = service.queued(session.id)[0]!.id
+    const files = () => service.queued(session.id)[0]!.attachments?.map((entry) => entry.id)
+    service.editQueued(session.id, id, 'read both')
+    expect(files()).toEqual(['a', 'b'])
+    service.editQueued(session.id, id, '', [file('b'), file('c')])
+    expect(files()).toEqual(['b', 'c'])
+    expect(() => service.editQueued(session.id, id, ' ', [])).toThrow('Enter a message')
+    service.editQueued(session.id, id, 'no files', [])
+    expect(files()).toBeUndefined()
+    service.stopAll()
+  })
+
+  it('gives each queued message its own turn when the queue is woken again while one is still starting', async () => {
+    const { service, session, send, complete } = setup()
+    await service.submit(session.id, 'first', 'queue', [], undefined, true)
+    await service.submit(session.id, 'second', 'queue', [], undefined, true)
+    const second = service.queued(session.id)[1]!.id
+    // Reading the files before the turn takes a moment, and the thread is idle until it is done.
+    let ready = () => {}
+    const followup = vi.fn(() => new Promise<void>((resolve) => (ready = resolve)))
+    service.reviewHooks = { begin: async () => 'r', bind: () => {}, abandon: () => {}, followup }
+    complete()
+    await until(() => followup.mock.calls.length === 1)
+    service.holdQueued(session.id, second, true)
+    service.holdQueued(session.id, second, false)
+    await service.submit(session.id, 'third', 'queue', [], undefined, true)
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(followup).toHaveBeenCalledTimes(1)
+    expect(service.queued(session.id).map((message) => message.text)).toEqual(['second', 'third'])
+    ready()
+    await until(() => send.mock.calls.length === 1)
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(send.mock.calls.map(([text]) => text)).toEqual(['first'])
+    complete()
+    await until(() => followup.mock.calls.length === 2)
+    ready()
+    await until(() => send.mock.calls.length === 2)
+    expect(send.mock.calls[1]![0]).toBe('second')
+    service.stopAll()
   })
 
   it('keeps an edited message in its place in the queue', async () => {
@@ -2168,6 +2214,20 @@ describe('busy agent messages', () => {
     complete()
     await until(() => send.mock.calls.length === 2)
     expect(send).toHaveBeenNthCalledWith(2, 'later', [])
+    service.stopAll()
+  })
+
+  it('sends a steer waiting on a tool call at once when asked, stopping the turn that holds it', async () => {
+    const { service, session, steer, send, interrupt, emit } = setup()
+    emit({ kind: 'tool-use', toolUseId: 'long', name: 'Bash', summary: 'a long command' })
+    await service.submit(session.id, 'change direction', 'steer')
+    const [waiting] = service.queued(session.id)
+    expect(waiting).toMatchObject({ text: 'change direction', mode: 'steer' })
+    await service.sendQueuedNow(session.id, waiting!.id, true)
+    expect(interrupt).toHaveBeenCalledTimes(1)
+    expect(send).toHaveBeenCalledExactlyOnceWith('change direction', [])
+    expect(steer).not.toHaveBeenCalled()
+    expect(service.queued(session.id)).toEqual([])
     service.stopAll()
   })
 

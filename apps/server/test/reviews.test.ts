@@ -561,6 +561,12 @@ describe('agent changes and batched feedback', () => {
     ])
     expect(submit).not.toHaveBeenCalled()
   })
+  it('records one run for messages that start a turn together', async () => {
+    await Promise.all([service.beforeFollowup('session'), service.beforeFollowup('session')])
+    expect(db.prepare("SELECT COUNT(*) AS count FROM change_reviews WHERE state='recording'").get()).toEqual({
+      count: 1,
+    })
+  })
   it('preserves event boundaries across follow-ups', async () => {
     db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?,?,?)').run(
       'session',

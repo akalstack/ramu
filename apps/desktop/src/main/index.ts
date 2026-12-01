@@ -83,7 +83,7 @@ import {
   type Session,
   type WebContents,
 } from 'electron'
-import { editMenuItems } from './editMenu'
+import { copyLinkItems, editMenuItems } from './editMenu'
 import { AttachmentStore } from '@ramu/server/attachments'
 import { attachmentActions } from './attachmentActions'
 import { terminalMenu } from './terminalMenu'
@@ -658,7 +658,7 @@ async function main() {
       // This window has the system's own title bar, so the page keeps no room for the macOS window buttons.
       window.webContents.on('dom-ready', () => window.webContents.send('ramu:window-chrome', { controlsInset: 0 }))
       window.webContents.on('context-menu', (_event, params) => {
-        const items = editMenuItems(params)
+        const items = [...copyLinkItems(params.linkURL, (url) => clipboard.writeText(url)), ...editMenuItems(params)]
         if (items.length) Menu.buildFromTemplate(items).popup({ window })
       })
       window.on('closed', () => {
@@ -727,6 +727,7 @@ async function main() {
               if (!win.isDestroyed()) win.webContents.send('browser:open-link', { url: params.linkURL })
             },
           },
+          ...copyLinkItems(params.linkURL, (url) => clipboard.writeText(url)),
           ...(items.length ? [{ type: 'separator' as const }] : []),
         )
       if (items.length)

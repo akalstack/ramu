@@ -1,5 +1,11 @@
 import { desktopLanguage, t } from './localization'
 import type { ContextMenuParams, MenuItemConstructorOptions } from 'electron'
+import { isWebLink } from '@ramu/shared/browserLinks'
+
+/** Copy link for a right-clicked web link, the same in the app, an artifact's own window and the integrated browser. */
+export function copyLinkItems(url: string, copy: (url: string) => void): MenuItemConstructorOptions[] {
+  return isWebLink(url) ? [{ label: t('Copy link'), click: () => copy(url) }] : []
+}
 
 /** Only text editing and selection get native menus; app actions keep their own menus. */
 export function editMenuItems({

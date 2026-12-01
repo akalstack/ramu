@@ -515,7 +515,16 @@ export class ReviewService {
    * A follow-up waits only for what must happen before the agent touches files: reading where the last run left them.
    * That reading is also this run's starting point, and the last run's comparison finishes behind the message.
    */
-  async beforeFollowup(sessionId: string): Promise<void> {
+  beforeFollowup(sessionId: string): Promise<void> {
+    // Messages sent together start one turn, whose changes are recorded once.
+    const starting = this.followups.get(sessionId)
+    if (starting) return starting
+    const followup = this.startFollowup(sessionId).finally(() => this.followups.delete(sessionId))
+    this.followups.set(sessionId, followup)
+    return followup
+  }
+  private readonly followups = new Map<string, Promise<void>>()
+  private async startFollowup(sessionId: string): Promise<void> {
     let known: { roots: ReviewData['roots']; files: SnapshotFile[] } | undefined
     await new Promise<void>((resolve, reject) => {
       this.complete(sessionId, (capture) => {

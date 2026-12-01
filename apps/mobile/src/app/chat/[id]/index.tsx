@@ -317,7 +317,11 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
   }
   // A row opened or closed by hand is what the reader is looking at: it keeps its place, and the list stops following
   // the end until they tap Scroll to latest or scroll back down themselves, so the transcript never glides away from it.
-  const [restore, setRestore] = useState<{ text: string; n: number }>()
+  const [restore, setRestore] = useState<{
+    text: string
+    files?: import('@ramu/shared/types').Attachment[]
+    n: number
+  }>()
   const computer = store.computers.find((x) => x.id === chat?.computerId)
   const viewOnly = computer?.access === 'viewer'
   const viewerNow = () =>
@@ -446,8 +450,8 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
     hold: (id, held) => {
       if (chat) store.holdQueued(chat.id, id, held)
     },
-    save: (id, text) => {
-      if (chat) store.editQueued(chat.id, id, text)
+    save: (id, text, attachments) => {
+      if (chat) store.editQueued(chat.id, id, text, attachments)
     },
   })
   const draftText = (chatDraftKey && store.drafts[chatDraftKey]) || ''
@@ -908,6 +912,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
   ) => {
     requireWriteAccess()
     if (!editing) return
+    // An edit begun before its files showed in the box still carries them itself.
     const keep = editing.files.map((file) => file.id).filter((id) => !attachments?.includes(id))
     setEditing(null)
     followSend()
@@ -1589,8 +1594,9 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
                 })
                 if (done !== 'rewound') return
                 void latestStore.current.refresh(chat.computerId)
-                setEditing({ seq, files })
-                setRestore((r) => ({ text: visibleText(text), n: (r?.n ?? 0) + 1 }))
+                setEditing({ seq, files: [] })
+                // Its files come back in the box with its text, to remove or add to before sending.
+                setRestore((r) => ({ text: visibleText(text), files, n: (r?.n ?? 0) + 1 }))
               } catch (error) {
                 Alert.alert(tr('Edit from here?'), error instanceof Error ? error.message : String(error))
               }
@@ -1839,7 +1845,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
                       model={staged?.chatId === chat.id ? staged.model : currentModel}
                       onModel={changeModel}
                       onSend={async (text, mode, attachments, context) => {
-                        if (queuedEdit.edit) return queuedEdit.submit(text)
+                        if (queuedEdit.edit) return queuedEdit.submit(text, attachments)
                         if (editing) return submitEdit(text, mode, attachments, context)
                         const picked = staged?.chatId === chat.id ? staged.model : undefined
                         if (picked) setStaged(null)
@@ -1979,7 +1985,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
                       onCancelEdit={() => {
                         if (queuedEdit.edit) return queuedEdit.cancel()
                         setEditing(null)
-                        setRestore((r) => ({ text: '', n: (r?.n ?? 0) + 1 }))
+                        setRestore((r) => ({ text: '', files: [], n: (r?.n ?? 0) + 1 }))
                       }}
                       placeholder={
                         offline

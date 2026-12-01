@@ -1,16 +1,13 @@
 import { useState } from 'react'
 import { View } from 'react-native'
 import { Pause, Play, ShieldCheck, X } from 'lucide-react-native'
-import { goalTurnLimit, type ChatGoal } from '@ramu/shared/types'
+import { GOAL_LIMIT_CHOICES, goalTurnLimit, type ChatGoal } from '@ramu/shared/types'
 import { goalContinues, isUserPaused } from '@ramu/shared/chat/goalHold'
 import { font, radius, space, useTheme } from '../theme'
 import { useSay, useT } from '../i18n'
 import { GoalVerifySheet } from './GoalVerifySheet'
 import { Button, T } from './ui'
 import { ChoiceRow } from './SettingRows'
-
-/** Limits a goal can take instead of Settings', the common ones a person reaches for (the desktop offers the same). */
-const LIMIT_CHOICES = [5, 10, 20, 50, 100]
 
 /**
  * A thread's goal in its own sheet: the whole objective to read, where it stands, the command that checks it, and
@@ -85,7 +82,7 @@ export function GoalSheet({
                   ? say('Settings default (no limit)')
                   : say('Settings default ({0})', { 0: defaultLimit }),
             },
-            ...[...new Set([...LIMIT_CHOICES, ...(goal.maxTurns ? [goal.maxTurns] : [])])]
+            ...[...new Set([...GOAL_LIMIT_CHOICES, ...(goal.maxTurns ? [goal.maxTurns] : [])])]
               .sort((a, b) => a - b)
               .map((n) => ({ value: String(n), label: say('Limit {0}', { 0: n }) })),
             { value: 'none', label: say('No limit') },

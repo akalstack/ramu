@@ -7,6 +7,7 @@ import {
   Fragment,
   isValidElement,
   useCallback,
+  useEffect,
   useRef,
   useState,
   type ComponentProps,
@@ -15,6 +16,7 @@ import {
 } from 'react'
 import {
   Alert,
+  Keyboard,
   Platform,
   StyleSheet,
   UIManager,
@@ -99,6 +101,25 @@ function useReadableProps(
     },
   }
 }
+const RESTS = [
+  { top: 0, left: 0, bottom: 0, right: 0 },
+  { top: 0, left: 0, bottom: 0.5, right: 0 },
+] as const
+/**
+ * As the keyboard hides, React Native takes its room away from a scroll view and then sets the position it had, even
+ * one that is now past the end. UIKit leaves that alone, so a short page such as the Inbox stayed scrolled under its
+ * bar until touched. Any change to the inset makes UIKit bring the position back into range, and moves nothing that is
+ * already in it, so each time the keyboard has hidden the bottom inset changes by half a point.
+ */
+function useKeyboardRest() {
+  const [rest, setRest] = useState<0 | 1>(0)
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return
+    const hidden = Keyboard.addListener('keyboardDidHide', () => setRest((current) => (current ? 0 : 1)))
+    return () => hidden.remove()
+  }, [])
+  return RESTS[rest]
+}
 export function PageScrollView({
   ref,
   horizontal,
@@ -106,12 +127,14 @@ export function PageScrollView({
   ...props
 }: ComponentProps<typeof ScrollView> & Readable & { ref?: Ref<import('react-native').ScrollViewInstance> }) {
   const readable = useReadableProps(props, !horizontal && !fullWidth)
+  const keyboardInset = useKeyboardRest()
   // A field inside a page scrolls above the keyboard on iOS (Android resizes the window). Screens that pad their own
   // bottom composer for the keyboard pass `automaticallyAdjustKeyboardInsets={false}`.
   const view = (
     <ScrollView
       automaticallyAdjustKeyboardInsets={!horizontal}
       keyboardShouldPersistTaps="handled"
+      contentInset={horizontal ? undefined : keyboardInset}
       {...props}
       {...readable}
       ref={ref}

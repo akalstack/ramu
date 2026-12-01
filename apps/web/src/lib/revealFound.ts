@@ -20,7 +20,9 @@ export function revealFound(
   const box = target.getBoundingClientRect()
   const view = scroller?.getBoundingClientRect()
   const visible = !!view && box.top >= view.top + 24 && box.bottom <= view.bottom - 24
-  if (visible || !scroller || reducedMotion()) {
+  // A long glide through a virtualized list ends early or off target as rows on the way take their real heights.
+  const far = !!view && Math.abs(box.top - view.top) > view.height * 3
+  if (visible || far || !scroller || reducedMotion()) {
     target.scrollIntoView({ block: 'center' })
     light(target)
     return

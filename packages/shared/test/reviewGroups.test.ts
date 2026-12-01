@@ -53,3 +53,21 @@ it('groups revisions across sessions by thread, keeps latest first, and excludes
   ])
   expect(reviews[0]).toBe(old)
 })
+it('shows one card for a turn recorded twice, keeping the copy a person worked on, and keeps different changes', () => {
+  const run = (id: string, startSeq: number) => ({
+    ...revision(id, 'chat', 1),
+    sessionId: 'session',
+    startSeq,
+    endSeq: 9,
+  })
+  const first = run('first', 2)
+  const copy = run('copy', 4)
+  const turns = [{ key: 1, sequences: [5, 9] }]
+  expect(reviewsByTurn([first, copy], 'session', turns).get(1)).toEqual([first])
+  expect(reviewGroups([first, copy])[0]!.revisions).toHaveLength(1)
+  const undone = { ...copy, undoFileIds: ['file'] }
+  expect(reviewsByTurn([first, undone], 'session', turns).get(1)).toEqual([undone])
+  const other = { ...copy, files: [{ ...copy.files[0]!, path: 'other.txt' }] }
+  expect(reviewsByTurn([first, other], 'session', turns).get(1)).toEqual([first, other])
+  expect(reviewsByTurn([first, { ...copy, endSeq: 8 }], 'session', turns).get(1)).toHaveLength(2)
+})

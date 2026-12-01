@@ -7,6 +7,12 @@ export interface HostFolder {
   repo?: boolean
 }
 
+/** A clone of a wanted repository already on the host. `project` names the project it is in, or would join. */
+export interface FoundCheckout {
+  path: string
+  project?: string
+}
+
 /** One folder's contents in the host folder picker. `parent` is null at a browse root. */
 export interface HostFolderListing {
   path: string

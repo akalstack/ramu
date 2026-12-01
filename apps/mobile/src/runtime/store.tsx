@@ -332,7 +332,7 @@ interface Store extends State {
   /** Holds a waiting steer while the person edits it, or releases it unchanged. */
   holdQueued(id: string, message: string, held: boolean): void
   /** Sends the edited text as a new steer in place of the waiting one. */
-  editQueued(id: string, message: string, text: string): void
+  editQueued(id: string, message: string, text: string, attachments?: string[]): void
   /** Sends one queued message now, stopping a running turn first. */
   sendQueuedNow(id: string, message: string): void
   /** Queued messages just steered or sent here that their host has not answered for yet. */
@@ -2590,8 +2590,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       sessionAction(id, (pc, session) => invoke(pc, 'agent.removeQueued', session, message)),
     holdQueued: (id, message, held) =>
       sessionAction(id, (pc, session) => invoke(pc, 'agent.holdQueued', session, message, held)),
-    editQueued: (id, message, text) =>
-      sessionAction(id, (pc, session) => invoke(pc, 'agent.editQueued', session, message, text)),
+    editQueued: (id, message, text, attachments) =>
+      sessionAction(id, (pc, session) =>
+        // Left out when unchanged, as an older host takes only the text.
+        invoke(pc, 'agent.editQueued', session, message, text, ...(attachments ? ([attachments] as const) : [])),
+      ),
     queueActions,
     sendQueuedNow: (id, message) => actOnQueued(id, message, 'send'),
     steerQueued: (id, message) => actOnQueued(id, message, 'steer'),

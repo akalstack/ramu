@@ -380,8 +380,9 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
       run: (s: string, messageId: string, held: boolean) => agents.holdQueued(s, messageId, held),
     },
     'agent.editQueued': {
-      args: z.tuple([id, id, text]),
-      run: (s: string, messageId: string, t: string) => agents.editQueued(s, messageId, t),
+      args: z.tuple([id, id, text, attachmentIds]),
+      run: (s: string, messageId: string, t: string, files?: string[]) =>
+        agents.editQueued(s, messageId, t, files && attachmentStore.resolve(files)),
     },
     'agent.reorderQueued': {
       args: z.tuple([id, z.array(id).max(1000)]),

@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Pressable, StyleSheet, View } from 'react-native'
-import { ChevronDown, Clock3 } from 'lucide-react-native'
+import { Clock3 } from 'lucide-react-native'
 import { autoResumeOverride } from '@ramu/shared/chat/limitPolicy'
-import { font, radius, space, useTheme } from '../theme'
-import { fill, useT } from '../i18n'
+import { space } from '../theme'
+import { fill, useSay, useT } from '../i18n'
 import { useStore } from '../runtime/store'
 import { autoResumeMenu, limitTrayModel, limitWaitOf } from '../runtime/limitTray'
-import { Sheet, T, tap } from './ui'
+import { ComposerNotice } from './ComposerNotice'
+import { Sheet, T } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
 
 const timeOf = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -37,13 +37,14 @@ export function AutoResumeRows({ chatId, onPicked }: { chatId: string; onPicked?
 }
 
 /**
- * One row above the composer while a thread is held at a usage limit: the cause, when it continues, a Try again /
- * Try anyway / Resume button, and this thread's Auto-resume control. The thread is never failed.
+ * One line above the composer while a thread is held at a usage limit: the cause, when a message sent now goes out, and
+ * a Try again / Try anyway / Resume button. Tapping it explains the wait and holds this thread's Auto-resume choice.
+ * The thread is never failed.
  */
 export function LimitTray({ chatId }: { chatId: string }) {
   const store = useStore()
+  const say = useSay()
   const t = useT()
-  const { c } = useTheme()
   const [open, setOpen] = useState(false)
   const [trying, setTrying] = useState(false)
   const [still, setStill] = useState(false)
@@ -58,10 +59,8 @@ export function LimitTray({ chatId }: { chatId: string }) {
   const time = model.resetAt !== undefined ? timeOf(model.resetAt) : ''
   const detail = fill(t[model.detail], time)
   const button = model.action === 'resume' ? t.resume : model.action === 'try-again' ? t.tryAgain : t.tryAnyway
-  const state = fill(t.autoResumeState, t.autoResumeText[model.autoResumeLabel] ?? model.autoResumeLabel)
   const tryNow = () => {
     if (trying || !store.isOnline(chat.computerId)) return
-    tap()
     setTrying(true)
     void store.retryLimitNow(chat.id).then((result) => {
       setTrying(false)
@@ -69,77 +68,26 @@ export function LimitTray({ chatId }: { chatId: string }) {
       if (result && !result.resumed) setStill(true)
     })
   }
-  const prefs = store.appPreferences[chat.computerId]
   const offline = !store.isOnline(chat.computerId)
+  const sends = model.autoResume.value && time ? say('queued until {0}', { 0: time }) : say('new messages are queued')
   return (
-    <View
-      accessibilityRole="summary"
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: space.s,
-        paddingHorizontal: space.m,
-        paddingVertical: space.s,
-        borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: c.lineStrong,
-      }}
-    >
-      <Clock3 size={15} color={c.warn} strokeWidth={1.9} />
-      {/* What happened, when it continues, and this thread's own Auto-resume choice, stacked so none of it wraps oddly. */}
-      <View style={{ flex: 1, gap: 1 }}>
-        <T
-          size={font.control}
-          weight="600"
-          numberOfLines={1}
-          tone={model.title === 'limitHasReset' ? undefined : 'warn'}
-        >
-          {t[model.title]}
+    <>
+      <ComposerNotice
+        icon={Clock3}
+        title={t[model.title]}
+        detail={sends}
+        warn={model.title !== 'limitHasReset'}
+        action={{ label: button, primary: model.primary, disabled: trying || offline, onPress: tryNow }}
+        onOpen={() => setOpen(true)}
+      />
+      <Sheet open={open} onClose={() => setOpen(false)} title={t[model.title]}>
+        <T tone="muted" style={{ paddingHorizontal: space.l, paddingTop: space.s }}>
+          {`${detail.charAt(0).toUpperCase() + detail.slice(1)} · ${say('new messages are queued')}`}
         </T>
-        <T size={font.caption} tone="muted" numberOfLines={2}>
-          {detail.charAt(0).toUpperCase() + detail.slice(1)}
-        </T>
-        {prefs ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={state}
-            onPress={() => {
-              tap()
-              setOpen(true)
-            }}
-            hitSlop={6}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 2, alignSelf: 'flex-start', paddingTop: 2 }}
-          >
-            <T size={font.caption} tone="soft">
-              {state}
-            </T>
-            <ChevronDown size={12} color={c.muted} />
-          </Pressable>
-        ) : null}
-      </View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={button}
-        disabled={trying || offline}
-        hitSlop={8}
-        onPress={tryNow}
-        style={({ pressed }) => ({
-          height: 30,
-          paddingHorizontal: space.m,
-          justifyContent: 'center',
-          borderRadius: radius.full,
-          backgroundColor: model.primary ? c.primary : pressed ? c.pressed : c.fill,
-          opacity: trying || offline ? 0.5 : 1,
-        })}
-      >
-        <T size={font.caption} weight="600" style={{ color: model.primary ? c.primaryInk : c.text }}>
-          {button}
-        </T>
-      </Pressable>
-      {prefs ? (
-        <Sheet open={open} onClose={() => setOpen(false)} title={t.autoResume}>
+        {store.appPreferences[chat.computerId] ? (
           <AutoResumeRows chatId={chat.id} onPicked={() => setOpen(false)} />
-        </Sheet>
-      ) : null}
-    </View>
+        ) : null}
+      </Sheet>
+    </>
   )
 }

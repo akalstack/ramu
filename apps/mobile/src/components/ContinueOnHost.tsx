@@ -12,6 +12,7 @@ import {
   type ContinuedEvent,
   type TargetPlan,
 } from '@ramu/shared/continuation'
+import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
 import type { AgentEvent, AgentSessionInfo } from '@ramu/shared/types'
 import { correlationId } from '../runtime/correlationId'
 import { useSay } from '../i18n'
@@ -226,7 +227,10 @@ export function ContinueOnHostSheet({
                         </>
                       )}
                       {line(
-                        say('Runs {0} with Allow edits', { 0: plan.settings.model || plan.settings.provider }),
+                        say('Runs {0} with {1}', {
+                          0: plan.settings.model || plan.settings.provider,
+                          1: say(ACCESS_LABELS[plan.settings.access]),
+                        }),
                         'muted',
                       )}
                       {warning(id) ? line(warning(id)!, 'warn') : null}

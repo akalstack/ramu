@@ -48,6 +48,11 @@ export class MessageDispatcher {
 
   /** Sessions with a send in flight that has not reached 'running' yet; later submits must queue behind it. */
   readonly startingSends = new Set<string>()
+  /**
+   * Threads whose queue was woken while a message was starting, with whether that wake resumes a stopped thread. The
+   * wake is kept, since nothing else may wake the queue again.
+   */
+  private readonly wokenWhileStarting = new Map<string, boolean>()
 
   readonly steering = new Set<string>()
 
@@ -103,17 +108,23 @@ export class MessageDispatcher {
     if (!held) this.release(id)
   }
 
-  /** Saving an edit changes the message where it is: it keeps its place in the queue and goes out at its usual moment. */
-  editQueued(id: string, messageId: string, text: string): void {
+  /**
+   * Saving an edit changes the message where it is: it keeps its place in the queue and goes out at its usual moment.
+   * Its files stay as they are unless `attachments` gives the new ones.
+   */
+  editQueued(id: string, messageId: string, text: string, attachments?: Attachment[]): void {
     this.host.get(id)
-    if (!text.trim()) throw new Error('Enter a message, or remove it instead.')
     if (this.sendingMessages.has(messageId)) throw new Error('This message is already being sent.')
     const messages = this.host.queued(id)
-    if (!messages.some((entry) => entry.id === messageId))
-      throw new Error('That message has already been sent or removed.')
+    const message = messages.find((entry) => entry.id === messageId)
+    if (!message) throw new Error('That message has already been sent or removed.')
+    const { attachments: current = [], ...rest } = withHold(message, false)
+    const files = attachments ?? current
+    if (!text.trim() && !files.length) throw new Error('Enter a message, or remove it instead.')
+    const edited = { ...rest, text, ...(files.length ? { attachments: files } : {}) }
     this.updateQueue(
       id,
-      messages.map((entry) => (entry.id === messageId ? { ...withHold(entry, false), text } : entry)),
+      messages.map((entry) => (entry.id === messageId ? edited : entry)),
     )
     this.release(id)
   }
@@ -301,7 +312,9 @@ export class MessageDispatcher {
     // paired host, a terminal, a helper or another agent is never read as one.
     if (fromUser && !from && this.goalCommand(id, text, attachments, reviewId)) return
     if (!text.trim() && !attachments.length) throw new Error('Enter a message or attach a file first.')
-    if (this.host.transitioning.has(id)) throw new Error('Provider switch in progress. Try again in a moment.')
+    // A turn being started holds the same mark while its files are read; a message sent then waits in the queue.
+    if (this.host.transitioning.has(id) && !this.startingSends.has(id))
+      throw new Error('Provider switch in progress. Try again in a moment.')
     const session = this.host.get(id)
     if (update) mode = 'queue'
     const entry = (how: 'queue' | 'steer'): QueuedMessage => ({
@@ -332,6 +345,7 @@ export class MessageDispatcher {
         return await this.sendMessage(id, { text, attachments, reviewId, from })
       } finally {
         this.startingSends.delete(id)
+        this.wakeAfterStart(id)
         // Messages that arrived while this one was starting go out together once the turn is idle.
         if (this.host.queued(id).length) {
           this.workspaceQueue.add(id)
@@ -423,6 +437,12 @@ export class MessageDispatcher {
 
   async dispatchQueued(id: string, resumeStopped = false): Promise<void> {
     if (this.host.shutdown()) return
+    // A thread stays idle while its next turn starts (limits are checked and its files read first), so its state alone would let a second
+    // message out into the same turn.
+    if (this.startingSends.has(id)) {
+      this.wokenWhileStarting.set(id, resumeStopped || !!this.wokenWhileStarting.get(id))
+      return
+    }
     const state = this.host.get(id).state
     if (this.host.providerWait(id)) {
       this.host.scheduleProvider(id)
@@ -462,6 +482,7 @@ export class MessageDispatcher {
       id,
       messages.filter((message) => message.id !== first.id),
     )
+    this.startingSends.add(id)
     try {
       if (first.checkout) await this.validateCheckout(first)
       await this.sendQueued(id, first)
@@ -472,7 +493,22 @@ export class MessageDispatcher {
         first.reviewId || (first.checkout && !first.joins) ? true : this.host.queuePaused(id),
       )
       this.host.record(id, { kind: 'error', message: `Queued message was not sent: ${String(error)}` })
+    } finally {
+      this.startingSends.delete(id)
+      this.wakeAfterStart(id)
     }
+  }
+
+  /** Runs the wake that arrived while a message was starting; a steer sent meanwhile joins the turn that started. */
+  private wakeAfterStart(id: string): void {
+    const resumeStopped = this.wokenWhileStarting.get(id)
+    if (resumeStopped === undefined) return
+    this.wokenWhileStarting.delete(id)
+    if (this.host.shutdown()) return
+    void this.dispatchSteering(id)
+    queueMicrotask(() => {
+      void this.dispatchQueued(id, resumeStopped)
+    })
   }
 
   private updatesFor(id: string, message: { id?: string; text: string }): QueuedMessage[] {

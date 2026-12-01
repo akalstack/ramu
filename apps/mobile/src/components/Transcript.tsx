@@ -17,6 +17,7 @@ import { CheckoutClashCard } from './CheckoutClashCard'
 import { toolActivity } from '@ramu/shared/chat/toolActivity'
 import { summarizeTools, toolRowWords } from '@ramu/shared/chat/toolSummary'
 import { attachmentPreview } from '../runtime/attachmentPreviews'
+import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
 import { GOAL_NOTE_LABELS } from '@ramu/shared/chat/goalHistory'
 import { NEW_THOUGHT, thoughtEnding, thoughtLine, thoughtTitle, tickThought } from '@ramu/shared/chat/thoughtLine'
 import { FileIcon } from './FileIcon'
@@ -1113,7 +1114,6 @@ function ThreadMessageCard({
   )
 }
 
-const ACCESS = { edits: 'Allow edits', auto: 'Auto', full: 'Full access' } as const
 /** A status line with a rule on both sides, like the desktop's separators: "Opus Medium" over "Changed conversation settings". */
 /** The desktop's marks for the same status lines. */
 const NOTE_ICONS: Record<NoteIcon, LucideIcon> = {
@@ -1206,12 +1206,12 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
     const others = (
       before
         ? [
-            ...([[say(ACCESS[before.access]), say(ACCESS[next.access])]] as const)
+            ...([[say(ACCESS_LABELS[before.access]), say(ACCESS_LABELS[next.access])]] as const)
               .filter(([a, b]) => a !== b)
               .map(([a, b]) => `${a} → ${b}`),
             ...(accountChanged ? [`${loginName(before!)} → ${loginName(next)}`] : []),
           ]
-        : [say(ACCESS[next.access])]
+        : [say(ACCESS_LABELS[next.access])]
     ).join(' · ')
     change = (
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 6 }}>

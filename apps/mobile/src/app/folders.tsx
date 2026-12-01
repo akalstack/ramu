@@ -70,12 +70,15 @@ export default function HostFolders() {
     computer?: string
   }>()
   const choosingParent = params.purpose === 'parent'
+  // A clone already on the host, for a pull request: the folder goes back to it, and the host checks what it is.
+  const choosingCheckout = params.purpose === 'checkout'
+  const choosing = choosingParent || choosingCheckout
   const computerId = params.computer ?? store.selected
   const host = store.computers.find((x) => x.id === computerId)
-  const wanted = choosingParent ? undefined : params.clone
+  const wanted = choosing ? undefined : params.clone
   const cloneName = wanted ? cloneFolderName(wanted) : ''
   // Leaving without choosing answers the sheet that asked with no folder.
-  useEffect(() => () => void (choosingParent && finishFolderPick(null)), [choosingParent])
+  useEffect(() => () => void (choosing && finishFolderPick(null)), [choosing])
   const [places, setPlaces] = useState<HostPlace[] | null>(null)
   const [listing, setListing] = useState<HostFolderListing | null>(null)
   const [error, setError] = useState<{ text: string; retry: () => void } | null>(null)
@@ -197,7 +200,7 @@ export default function HostFolders() {
   const cloning = !!cloneRun.running
   const working = busy || cloning
   // A filesystem root or system folder can be walked through, and a new project can go in it, but it is no project.
-  const refused = !choosingParent && !wanted && !!listing?.system
+  const refused = !choosing && !wanted && !!listing?.system
   const goTo = () => {
     const path = typedFolderPath(typing ?? '')
     if (path) open(path)
@@ -267,7 +270,13 @@ export default function HostFolders() {
       <Header
         modal
         title={
-          wanted ? say('Clone {0}', { 0: wanted }) : choosingParent ? say('Choose where to put it') : say('Add project')
+          wanted
+            ? say('Clone {0}', { 0: wanted })
+            : choosingParent
+              ? say('Choose where to put it')
+              : choosingCheckout
+                ? say('Choose the clone')
+                : say('Add project')
         }
         subtitle={host?.name}
       />
@@ -457,7 +466,7 @@ export default function HostFolders() {
                   </View>
                 )}
                 {/* A repository asked for by name clones with the button below, with no search for it. */}
-                {choosingParent || wanted ? null : (
+                {choosing || wanted ? null : (
                   <>
                     <Divider inset={ROW_INSET} />
                     <Row onPress={() => setSearching(true)} disabled={working}>
@@ -519,12 +528,14 @@ export default function HostFolders() {
                     ? say('Add {0}', { 0: existing.name })
                     : choosingParent
                       ? say('Put it here')
-                      : say('Add {0}', { 0: here })
+                      : choosingCheckout
+                        ? say('Use {0}', { 0: here })
+                        : say('Add {0}', { 0: here })
                 }
-                disabled={working || !!opening || (refused && !existing)}
+                disabled={working || !!opening || (refused && !existing) || (choosingCheckout && !listing.repo)}
                 onPress={() => {
                   if (existing) return void addProject(existing.path)
-                  if (!choosingParent) return void addProject(listing.path)
+                  if (!choosing) return void addProject(listing.path)
                   finishFolderPick(listing.path)
                   goBackOrHome(router)
                 }}

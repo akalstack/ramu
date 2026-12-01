@@ -1284,6 +1284,14 @@ export interface RamuMethods extends ArtifactMethods {
   /** Stops a running clone and removes the folder it was filling. */
   'folders.cancelClone'(cloneId: string): boolean
   'folders.addProject'(path: string): { project: Project; repositories: Repository[] }
+  /** Clones of `repository` (`owner/repo`) on `origin` (such as `github.com`) already on the host. */
+  'folders.findCheckouts'(repository: string, origin: string): import('./workspace/hostFolders').FoundCheckout[]
+  /** Connects a clone of that repository to its project, or makes it one. Refused for any other repository. */
+  'folders.connectCheckout'(
+    path: string,
+    repository: string,
+    origin: string,
+  ): { project: Project; repository: Repository }
   'projects.list'(): Project[]
   /**
    * Picks the destination project for a first prompt before any thread exists; ambiguous or unknown asks the person.
@@ -1375,7 +1383,8 @@ export interface RamuMethods extends ArtifactMethods {
   'tasks.generateTitle'(taskId: string, settings: AgentSettings, force?: boolean): Task
   'tasks.archive'(taskId: string, archived: boolean): Task
   'tasks.pin'(taskId: string, pinned: boolean): Task
-  'tasks.done'(taskId: string, done: boolean): Task
+  /** `stopTurn` also stops the turn the thread's agent is working on, which the person agreed to. */
+  'tasks.done'(taskId: string, done: boolean, stopTurn?: boolean): Task
   /** What marking the thread done would stop, so the person can confirm first. */
   'tasks.doneImpact'(taskId: string): ThreadDoneImpact
   'tasks.delete'(
@@ -2069,8 +2078,11 @@ export interface RamuMethods extends ArtifactMethods {
   'agent.resumeQueue'(sessionId: string): void
   /** Holds a queued message while the person edits it, or releases it unchanged. */
   'agent.holdQueued'(sessionId: string, messageId: string, held: boolean): void
-  /** Replaces a queued message's text and releases its hold, so it goes out at its usual moment. */
-  'agent.editQueued'(sessionId: string, messageId: string, text: string): void
+  /**
+   * Replaces a queued message's text, and its files when `attachments` is given, and releases its hold, so it goes out
+   * at its usual moment.
+   */
+  'agent.editQueued'(sessionId: string, messageId: string, text: string, attachments?: string[]): void
   /** `interrupt` stops a running turn first and sends the message as the next one. */
   'agent.sendQueuedNow'(sessionId: string, messageId: string, interrupt?: boolean): void
   'agent.interrupt'(sessionId: string): void

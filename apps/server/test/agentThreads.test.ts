@@ -201,7 +201,7 @@ beforeEach(async () => {
         defaultStepId: 'b',
         sets: [{ id: 's', steps: [{ id: 'b', provider: 'codex', model: 'gpt-5.5', effort: 'high' }] }],
       }
-    if (method === 'settings.app.get') return { defaultAutoFallback: true }
+    if (method === 'settings.app.get') return { defaultAutoFallback: true, defaultAccess: 'auto' }
     if (method === 'agent.start') {
       const [taskId, prompt, settings] = args as [string, string, AgentSettings]
       const info = session(`started-${++started}`, taskId, settings)
@@ -343,6 +343,17 @@ describe('thread_start', () => {
     expect(readFileSync(join(apiRoot, 'schema.ts'), 'utf8')).toContain('dueDate')
     const brief = (events.get('started-1')![0] as { text: string }).text
     expect(brief).toContain('uncommitted changes in api are already applied here')
+  })
+
+  it('gives a thread continued from another host this host’s own default access, whatever it had there', async () => {
+    const asked = { provider: 'codex', model: 'gpt-5.5', effort: null, autoFallback: false } as const
+    for (const access of ['full', 'edits'] as const) {
+      const plan = await service.prepareContinuation(
+        { remoteUrl: 'https://example.com/none.git', repoName: 'none' },
+        { ...asked, access },
+      )
+      expect(plan.settings).toMatchObject({ provider: 'codex', model: 'gpt-5.5', access: 'auto' })
+    }
   })
 
   it('continues a thread in a new worktree with its conversation and every uncommitted change, new files too', async () => {

@@ -1,16 +1,13 @@
 import { t, useLanguage } from '../i18n'
 import { ChevronDown, LockOpen, Pencil, Sparkles } from 'lucide-react'
+import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
 import type { AgentProvider, AgentSettings } from '@ramu/shared/types'
 import { ModelBar } from '../models/ModelBar'
 import { Menu } from '../Menu'
 
 const asksInAuto = (provider?: AgentProvider) => provider === 'antigravity'
 export const accessName = (access: AgentSettings['access'], provider?: AgentProvider) =>
-  t(
-    access === 'auto' && asksInAuto(provider)
-      ? 'Auto (rules)'
-      : { edits: 'Allow edits', auto: 'Auto', full: 'Full access' }[access],
-  )
+  t(access === 'auto' && asksInAuto(provider) ? 'Auto (rules)' : ACCESS_LABELS[access])
 /** Each access mode with what it lets agents do, as the composer's menu and setup offer them. */
 export const accessModes = [
   { key: 'edits', label: 'Allow edits', description: 'File edits go through. Commands still ask first.', Icon: Pencil },

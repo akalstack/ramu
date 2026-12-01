@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { combinedImpact, doneStopsWork, type ThreadDoneImpact } from '@ramu/shared/chat/threadDone'
+import { combinedImpact, doneStopsWork, markDoneArgs, type ThreadDoneImpact } from '@ramu/shared/chat/threadDone'
 import type { ramu } from '../ipc'
 import { Dialog } from '../Menu'
 import { t, useLanguage } from '../i18n'
@@ -33,7 +33,7 @@ export async function finishThreads(invoke: typeof ramu.invoke, taskIds: string[
   )
   const impact = combinedImpact(impacts)
   if (doneStopsWork(impact) && !(await confirmFinish(impact))) return false
-  for (const taskId of taskIds) await invoke('tasks.done', taskId, true)
+  for (const [index, taskId] of taskIds.entries()) await invoke('tasks.done', ...markDoneArgs(taskId, impacts[index]!))
   return true
 }
 
@@ -66,6 +66,7 @@ export function FinishThreadDialog() {
     >
       <p>{t('Marking this done stops:')}</p>
       <ul className="m-0 pl-4 list-disc">
+        {impact.turn && <li>{t('The agent, which is still working')}</li>}
         {impact.commands > 0 && (
           <li>{t('{0} background commands, with any servers they run', { '0': impact.commands })}</li>
         )}

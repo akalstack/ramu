@@ -40,3 +40,7 @@ export const agentReadable = (text: string): string =>
   text
     .replace(/\n*<ramu-context>\n?([\s\S]*?)\n?<\/ramu-context>/g, (_all, context: string) => `\n\n${context.trim()}`)
     .trim()
+
+/** Whether an edit left a message's files as they were, in the same order. */
+export const sameAttachments = (before: readonly { id: string }[], ids: readonly string[]): boolean =>
+  before.length === ids.length && before.every((file, index) => file.id === ids[index])

@@ -42,7 +42,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useHandler, useSameFields } from '../lib/steadyProps'
 import type { Attachment, AgentEvent } from '@ramu/shared/types'
 import { agentActivityLabel, turnStartedAt } from '@ramu/shared/chat/agentActivity'
-import { GoalBar } from '../chat/GoalBar'
+import { GoalBar, GoalLimitNote } from '../chat/GoalBar'
 import { goalChanges } from '@ramu/shared/chat/goalHistory'
 import { AgentControls } from '../chat/AgentControls'
 import { useAppSettings } from '../settings/AppSettings'
@@ -282,7 +282,7 @@ export const AgentView = memo(function AgentView({
   const sentRows = useSentRows(chatKey, echoes, eventSequences)
   const { scroller, attach, stick, anchor } = useTranscriptScroll({ root, chat: chatKey, saved: savedPosition })
   const scrollToEnd = useRef<(() => void) | null>(null)
-  const { reach, everything: reaching, pinned } = useTranscriptReach()
+  const { reach, everything: reaching, pinned } = useTranscriptReach(scroller)
   useChatPresentation({ sessionId: view.sessionId, session, events, draft, attachments, stick, anchor })
   const { finding, findRequest, findQuery, openFind, closeFind } = useChatFind(root)
   // Find searches what is drawn, so the earlier work a long thread leaves on its host is read first, whenever it arrives.
@@ -388,6 +388,7 @@ export const AgentView = memo(function AgentView({
   const eventsWait = useMemo(() => providerWaitState(events), [events])
   const providerWait = threadDoneAt ? null : eventsWait
   // A done thread's goal is paused with it; its bar shows again when the thread is reopened.
+  const doneNote = !!threadDoneAt && !viewOnly && !threadArchived
   const liveGoal = goal && goal.status !== 'completed' && !threadDoneAt ? goal : null
   const reportError = useCallback((reason: unknown) => setError(errorText(reason)), [setError])
   const autoResume = useAutoResume(view.sessionId, session?.settings ?? {}, setSession, reportError)
@@ -749,6 +750,8 @@ export const AgentView = memo(function AgentView({
     queued,
     draft,
     setDraft,
+    attachments,
+    setAttachments,
     act,
     focus: (caret) => focusComposer(root.current, caret),
   })
@@ -1111,6 +1114,7 @@ export const AgentView = memo(function AgentView({
           editing={queuedEdit.edit?.id === message.id}
           act={act}
           onEdit={() => queuedEdit.start(message, 'steer')}
+          onSendNow={() => sendQueued(message.id, true)}
           onRemoved={() => heldSteers.forget(message.id)}
         />
       ),
@@ -1358,7 +1362,7 @@ export const AgentView = memo(function AgentView({
                     }}
                   />
                   {/* Above the tray, which sits on the message box: between the two it was drawn over. */}
-                  {threadDoneAt && !viewOnly && !threadArchived && (
+                  {doneNote && (
                     // A done thread holds automatic turns; sending a message or Reopen continues it.
                     <div className="mx-auto mb-2 flex w-full max-w-(--chat-column-width) items-center gap-2 px-1 text-control text-soft">
                       <CheckCircle2 size={14} className="flex-none text-muted-foreground" />
@@ -1411,6 +1415,18 @@ export const AgentView = memo(function AgentView({
                       )}
                       {providerWait && (
                         <ProviderWaitNote retry={limitRetry} autoResume={autoResume} readOnly={viewOnly} />
+                      )}
+                      {liveGoal && (
+                        <GoalLimitNote
+                          goal={liveGoal}
+                          readOnly={viewOnly}
+                          onResume={() => {
+                            void act(() => invoke('agent.goal.control', view.sessionId, 'resume'))
+                          }}
+                          onLimit={(limit) => {
+                            void act(() => invoke('agent.goal.limit', view.sessionId, limit))
+                          }}
+                        />
                       )}
                       {/* Live work and the queue are chips in one row; what needs the person stays a full row above. The goal
                         leads: it lasts the whole thread, so it keeps its place while servers and terminals come and go. */}
@@ -1473,9 +1489,9 @@ export const AgentView = memo(function AgentView({
                         )}
                       </TrayStack>
                     </ComposerTray>
-                  ) : (
+                  ) : doneNote ? null : (
                     // The tray's row stays reserved while it is empty, so a chip appearing or going never moves the
-                    // conversation above.
+                    // conversation above. A done thread has no work to show there, and its note stands in that room.
                     <ComposerTray className="chat-tray invisible" aria-hidden>
                       <div className="composer-tray-stack">
                         <span className="h-7" />

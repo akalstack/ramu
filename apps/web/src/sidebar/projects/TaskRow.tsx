@@ -367,7 +367,6 @@ export function TaskRow({
                 <Check size={14} /> {done ? t('Reopen') : t('Mark done')}
               </>
             ),
-            disabled: !done && (task.status === 'running' || task.status === 'needs-input'),
             onSelect: () => void (done ? run(() => host.invoke('tasks.done', task.id, false)) : markDone()),
           },
         ]

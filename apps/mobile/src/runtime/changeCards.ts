@@ -1,3 +1,4 @@
+import { distinctReviews } from '@ramu/shared/review/reviewGroups'
 import type { ChangeReview } from '@ramu/shared/types'
 import { lineChanges } from '@ramu/shared/chat/fileTools'
 import type { TranscriptItem } from './types'
@@ -35,9 +36,9 @@ export function withChangeCards(
   reviews: readonly ChangeReview[],
   sessionId: string | null | undefined,
 ): TranscriptItem[] {
-  const ready = reviews
-    .filter((review) => review.sessionId === sessionId && review.state === 'ready' && review.files.length > 0)
-    .sort((a, b) => (a.endSeq ?? 0) - (b.endSeq ?? 0))
+  const ready = distinctReviews(
+    reviews.filter((review) => review.sessionId === sessionId && review.state === 'ready' && review.files.length > 0),
+  ).sort((a, b) => (a.endSeq ?? 0) - (b.endSeq ?? 0))
   if (!ready.length) return items
   const out = [...items]
   for (const review of [...ready].reverse()) {

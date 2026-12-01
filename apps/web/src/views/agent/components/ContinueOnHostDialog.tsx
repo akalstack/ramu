@@ -17,6 +17,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { accessName } from '../../../chat/AgentControls'
 import { t, useLanguage } from '../../../i18n'
 import { invokeOn } from '../../../ipc'
 import { errorText } from '../../../lib/errors'
@@ -275,7 +276,10 @@ export function ContinueOnHostDialog({
                       </p>
                     )}
                     <p className="m-0 text-muted-foreground">
-                      {t('Runs {0} with Allow edits', { 0: plan.settings.model || plan.settings.provider })}
+                      {t('Runs {0} with {1}', {
+                        0: plan.settings.model || plan.settings.provider,
+                        1: accessName(plan.settings.access, plan.settings.provider),
+                      })}
                     </p>
                     <MissingTools used={used} targetId={id} targetName={name(id)} from={here?.name ?? ''} />
                     {warning(id) && (

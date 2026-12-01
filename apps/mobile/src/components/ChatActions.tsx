@@ -223,10 +223,11 @@ export function useChatCommands(chat: Chat) {
       }),
     toggleDone: async () => {
       if (!writable()) return
-      if (!chat.doneAt && !(await confirmDone(latest().invoke, say, [chat]))) return
+      const finish = chat.doneAt ? null : await confirmDone(latest().invoke, say, [chat])
+      if (!chat.doneAt && !finish) return
       await run(
         async () => {
-          await latest().invoke(chat.computerId, 'tasks.done', chat.taskId, !chat.doneAt)
+          await latest().invoke(chat.computerId, 'tasks.done', ...(finish?.(chat.taskId) ?? [chat.taskId, false]))
           if (!chat.doneAt) offerThreadUndo(latest(), chat, 'done')
         },
         { doneAt: chat.doneAt ? null : Date.now() },

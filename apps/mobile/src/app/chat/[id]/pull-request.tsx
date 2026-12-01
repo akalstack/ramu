@@ -18,6 +18,7 @@ import {
   ExternalLink,
   Eye,
   FolderGit2,
+  FolderOpen,
   GitFork,
   GitMerge,
   MessageSquare,
@@ -72,6 +73,9 @@ import {
   PageScrollView as ScrollView,
   type HeaderMenuAction,
 } from '../../../components/Screen'
+import { folderName, type FoundCheckout } from '@ramu/shared/workspace/hostFolders'
+import { pickFolder } from '../../../runtime/folderPick'
+import { confirmDone } from '../../../components/confirmDone'
 import { SheetGroup, SheetOption } from '../../../components/SheetOptions'
 import { Button, Card, Chip, ConnectionDot, Divider, Pill, Segmented, Sheet, T, Toggle } from '../../../components/ui'
 import { BottomSearch } from '../../../components/BottomSearch'
@@ -486,6 +490,45 @@ export default function PullRequestScreen() {
     const forge = forgeRepoOf(url)?.host
     router.push({ pathname: '/folders', params: { clone: outside, ...(forge ? { forge } : {}) } })
   }
+  // A clone of it already on the host is connected instead of cloned again. An older host answers with an error, and
+  // could not connect one chosen by hand either, so neither is offered there.
+  const origin = forgeRepoOf(url)?.host ?? 'github.com'
+  const [checkouts, setCheckouts] = useState<FoundCheckout[] | null>(null)
+  const [connecting, setConnecting] = useState(false)
+  useEffect(() => {
+    setCheckouts(null)
+    if (!outside || !online) return
+    let live = true
+    void store.invoke(computerId, 'folders.findCheckouts', outside, origin).then(
+      (found) => live && setCheckouts(found),
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- follows the host and repository; `store` changes on every update
+  }, [computerId, online, outside, origin])
+  const connectCheckout = async (path: string | null) => {
+    if (!path || !outside || connecting) return
+    setConnecting(true)
+    try {
+      const connected = await store.invoke(computerId, 'folders.connectCheckout', path, outside, origin)
+      await store.refresh(computerId)
+      // The same pull request, now its project's, so it can be worked on.
+      router.replace({
+        pathname: '/pull-request',
+        params: { computer: computerId, project: connected.project.id, repoId: connected.repository.id, url },
+      })
+    } catch (e) {
+      Alert.alert(say('Use an existing clone'), message(e))
+    } finally {
+      setConnecting(false)
+    }
+  }
+  const chooseCheckout = () =>
+    void pickFolder(() =>
+      router.push({ pathname: '/folders', params: { purpose: 'checkout', computer: computerId } }),
+    ).then(connectCheckout)
   /** The Overview's one action, as on the desktop: fixes go to the thread on it, or a new one catches up first. */
   const takeStep = () => {
     if (step === 'merge') setMerging(true)
@@ -772,7 +815,7 @@ export default function PullRequestScreen() {
               {outside && open ? (
                 <PullRequestNote icon={FolderGit2}>
                   {say(
-                    '{0} is in no project on this host. Review, comment and merge here; clone it as a project to work on it in a thread or have an agent review it.',
+                    '{0} is in no project on this host. Review, comment and merge here; clone it as a project, or use a clone you already have, to work on it in a thread or have an agent review it.',
                     { 0: outside },
                   )}
                 </PullRequestNote>
@@ -884,6 +927,27 @@ export default function PullRequestScreen() {
                             onPress: () => void sendThreadsToAgent(thread.taskId),
                           }
                         : null,
+                      ...(outside && canWrite && checkouts
+                        ? [
+                            ...checkouts.map((checkout) => ({
+                              key: `checkout:${checkout.path}`,
+                              icon: FolderGit2,
+                              title: say('Use existing clone in {0}', { 0: folderName(checkout.path) }),
+                              help: checkout.project
+                                ? say('{0} · in project {1}', { 0: checkout.path, 1: checkout.project })
+                                : checkout.path,
+                              disabled: connecting,
+                              onPress: () => void connectCheckout(checkout.path),
+                            })),
+                            {
+                              key: 'choose-checkout',
+                              icon: FolderOpen,
+                              title: say('Already cloned? Choose its folder…'),
+                              disabled: connecting,
+                              onPress: chooseCheckout,
+                            },
+                          ]
+                        : []),
                       outside && canWrite && primary?.key !== 'clone'
                         ? {
                             key: 'clone',
@@ -1316,8 +1380,10 @@ function MergeSheet({
         deleteBranch: deleteBranch && !!options?.canDeleteBranch,
       })
       // An automatic merge happens later, so its thread stays open until it does.
-      if (markDone && threadTaskId && !later)
-        await store.invoke(computerId, 'tasks.done', threadTaskId, true).catch(() => {})
+      if (markDone && threadTaskId && !later) {
+        const finish = await confirmDone(store.invoke, say, [{ computerId, taskId: threadTaskId }])
+        if (finish) await store.invoke(computerId, 'tasks.done', ...finish(threadTaskId)).catch(() => {})
+      }
       onClose(true)
     } catch (e) {
       setError(message(e))

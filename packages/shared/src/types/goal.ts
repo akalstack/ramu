@@ -8,6 +8,23 @@ export const DEFAULT_GOAL_PREFERENCES: GoalPreferences = { mode: 'auto', maxTurn
 export function goalTurnLimit(goal: Pick<ChatGoal, 'maxTurns'>, preferences: Pick<GoalPreferences, 'maxTurns'>) {
   return goal.maxTurns === undefined ? preferences.maxTurns : goal.maxTurns
 }
+/** Limits a goal can take instead of Settings', the common ones a person reaches for. */
+export const GOAL_LIMIT_CHOICES = [5, 10, 20, 50, 100]
+/**
+ * A goal stopped at its turn limit, for the notice above the message box: how far it got, how many turns Resume gives
+ * it, and the limits that would let it carry on. Null in any other state, which has no such notice.
+ */
+export function goalLimitNotice(
+  goal: Pick<ChatGoal, 'status' | 'turns' | 'maxTurns'> | null | undefined,
+  preferences: Pick<GoalPreferences, 'maxTurns'>,
+): { turns: number; more: number; raise: number[] } | null {
+  if (goal?.status !== 'turn-limit') return null
+  return {
+    turns: goal.turns,
+    more: goalTurnLimit(goal, preferences) ?? goal.turns,
+    raise: GOAL_LIMIT_CHOICES.filter((limit) => limit > goal.turns),
+  }
+}
 /** What the agent reports when it declares a goal complete: each check it ran and the files it changed. */
 export interface GoalEvidence {
   checks: { name: string; passed: boolean; output?: string }[]

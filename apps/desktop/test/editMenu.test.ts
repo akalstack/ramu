@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { editMenuItems } from '../src/main/editMenu'
+import { describe, expect, it, vi } from 'vitest'
+import { copyLinkItems, editMenuItems } from '../src/main/editMenu'
 
 const editFlags = {
   canUndo: false,
@@ -11,6 +11,16 @@ const editFlags = {
   canSelectAll: true,
   canEditRichly: false,
 }
+
+it('copies a web link as it is, and offers nothing for what is not one', () => {
+  const copy = vi.fn()
+  const [item] = copyLinkItems('https://example.com/a?b=1#c', copy)
+  expect(item?.label).toBe('Copy link')
+  ;(item!.click as () => void)()
+  expect(copy).toHaveBeenCalledExactlyOnceWith('https://example.com/a?b=1#c')
+  expect(copyLinkItems('', copy)).toEqual([])
+  expect(copyLinkItems('file:///etc/hosts', copy)).toEqual([])
+})
 
 describe('native text context menu', () => {
   it('leaves unselected app surfaces to their own menus', () => {

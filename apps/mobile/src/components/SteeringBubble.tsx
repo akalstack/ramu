@@ -1,5 +1,5 @@
 import { View } from 'react-native'
-import { Pencil, Trash2 } from 'lucide-react-native'
+import { Pencil, Send, Trash2 } from 'lucide-react-native'
 import type { QueuedMessage } from '@ramu/shared/types'
 import { visibleMessage } from '@ramu/shared/chat/visibleMessage'
 import { answerPairs, parseAnswerMessage } from '@ramu/shared/chat/questions'
@@ -29,7 +29,7 @@ export function SteeringBubble({
 }) {
   const { c } = useTheme()
   const say = useSay()
-  const { removeQueued } = useStore()
+  const { removeQueued, sendQueuedNow } = useStore()
   // An answer on its way to the agent reads as the line it becomes once sent, not the delivery note the agent reads.
   // It is not the person's to edit, and removing it would leave the question answered with the agent never told.
   const answers = parseAnswerMessage(message.text)
@@ -71,6 +71,16 @@ export function SteeringBubble({
         </T>
         {readOnly || editing || answers || message.sending ? null : (
           <>
+            {message.held ? null : (
+              // Stops the turn, and the tool call it waits on, and sends it as the next one.
+              <IconButton
+                icon={Send}
+                label={say('Stop turn and send now')}
+                size={28}
+                tone="muted"
+                onPress={() => sendQueuedNow(chatId, message.id)}
+              />
+            )}
             <IconButton icon={Pencil} label={say('Edit steering message')} size={28} tone="muted" onPress={onEdit} />
             <IconButton
               icon={Trash2}
