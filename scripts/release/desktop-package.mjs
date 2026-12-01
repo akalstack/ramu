@@ -74,7 +74,11 @@ function main() {
   const run = (file, args, cwd, env = {}) =>
     execFileSync(file, args, { cwd, stdio: 'inherit', env: { ...process.env, ...env } })
 
-  run('pnpm', ['--filter', '@ramu/desktop', 'build'], root)
+  // Windows installs pnpm and Forge as `.cmd` launchers, which Node starts only through a shell. Their JavaScript
+  // entry points run under this Node on every system, with the arguments passed as they are.
+  const pnpm = process.env.npm_execpath
+  if (pnpm && /\.[cm]?js$/.test(pnpm)) run(process.execPath, [pnpm, '--filter', '@ramu/desktop', 'build'], root)
+  else run(pnpm || 'pnpm', ['--filter', '@ramu/desktop', 'build'], root)
   // Outside the repository, so nothing in the copy is mistaken for workspace source.
   const stageParent = mkdtempSync(join(realpathSync(tmpdir()), 'ramu-package-'))
   const stage = join(stageParent, 'app')
@@ -111,7 +115,8 @@ function main() {
       })
     }
     console.log(`Staged ${packages.length} production packages`)
-    run(join(root, 'node_modules', '.bin', 'electron-forge'), [command, ...rest], stage, { RAMU_REPO_ROOT: root })
+    const forge = join(find(root, '@electron-forge/cli'), 'dist', 'electron-forge.js')
+    run(process.execPath, [forge, command, ...rest], stage, { RAMU_REPO_ROOT: root })
   } finally {
     rmSync(stageParent, { recursive: true, force: true })
   }
