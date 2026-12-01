@@ -74,11 +74,11 @@ export async function commitAndPush(
     return showScm(target ? SEVERAL() : NOTHING())
   }
   const bindings = (ws.bindings[ctx] ?? []).filter((binding) => binding.setupState === 'ready' && !binding.folderOnly)
-  const states = (
-    await Promise.allSettled(
-      bindings.map(async (binding) => ({ binding, status: await hostInvoke('git.status', ctx, binding.repoId) })),
-    )
-  ).flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []))
+  const read = await Promise.allSettled(
+    bindings.map(async (binding) => ({ binding, status: await hostInvoke('git.status', ctx, binding.repoId) })),
+  )
+  const states = read.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []))
+  const unread = read.find((result) => result.status === 'rejected')
   const hasStaged = (state: (typeof states)[number]) =>
     state.status.entries.some((entry) => entry.staged && entry.staged !== 'unmerged')
   const target = pick(
@@ -87,6 +87,8 @@ export async function commitAndPush(
     (state) => state.status.entries.length > 0,
     () => false,
   )
+  // A repository whose status could not be read may be the one with the changes: say why, not that nothing is there.
+  if (!target && unread) return showScm(errorText(unread.reason))
   if (!target || target === 'several') return showScm(target ? SEVERAL() : NOTHING())
   const { binding, status } = target
   if (status.operation || status.entries.some((entry) => entry.staged === 'unmerged' || entry.unstaged === 'unmerged'))

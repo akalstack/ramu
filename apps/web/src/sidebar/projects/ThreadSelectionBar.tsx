@@ -34,8 +34,12 @@ export function useBulkThreadActions() {
     try {
       await animateThreadListChange(async () => {
         if (!canWrite()) return
-        await work()
-        await ws.refresh()
+        try {
+          await work()
+        } finally {
+          // Also after a failure part of the way through, so the rows already changed are not left looking as before.
+          await ws.refresh()
+        }
       })
       return true
     } catch (reason) {
@@ -67,6 +71,9 @@ export function useBulkThreadActions() {
           const eligible = tasks
             .filter((task) => task.status !== 'archived' && !!task.doneAt !== done && (done ? !busy(task) : true))
             .map((task) => task.id)
+          // Nothing selected can be marked done: say so rather than clear the selection as if it had worked.
+          if (done && !eligible.length)
+            throw new Error(t('The selected threads are still working. Stop them, or wait, before marking them done.'))
           // Marking done asks first when it would stop running work; keeping it running changes nothing.
           if (done) {
             if (!(await finishThreads(host.invoke, eligible))) return
@@ -85,7 +92,7 @@ export function useBulkThreadActions() {
     archive(tasks: Task[]) {
       void (async () => {
         const archived: string[] = []
-        const finished = await run(async () => {
+        await run(async () => {
           for (const task of tasks) {
             if (!canWrite()) return
             await host.invoke('tasks.archive', task.id, true)
@@ -94,7 +101,8 @@ export function useBulkThreadActions() {
           }
           threadSelection.clear()
         })
-        if (finished && archived.length)
+        // Offered for whatever was archived, also when a later thread failed: those are gone from the list all the same.
+        if (archived.length)
           offerThreadUndo('archived', archived.length, () =>
             run(async () => {
               for (const id of archived) await host.invoke('tasks.archive', id, false)

@@ -64,6 +64,7 @@ import { PullRequestConversation, ReactionMenu } from './PullRequestConversation
 import { t, useLanguage } from '../i18n'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { useModelSets } from '../models/ModelSets'
+import { notifyError } from '../chat/Notifications'
 import { errorText } from '../workspace/TaskPane'
 import { useHostRuntime, useWorkspace } from '../workspace/workspace'
 import { useHost } from '../workspace/HostProvider'
@@ -908,7 +909,9 @@ function MergeDialog({
         // Remembering the method is a convenience.
       }
       // An automatic merge happens later, so its thread stays open until it does.
-      if (markDone && threadTaskId && !later) await invoke('tasks.done', threadTaskId, true).catch(() => {})
+      if (markDone && threadTaskId && !later)
+        // The merge itself went through; only the thread stayed open, which the person is told.
+        await invoke('tasks.done', threadTaskId, true).catch((reason) => notifyError(errorText(reason), t('Mark done')))
       onClose(true)
     } catch (e) {
       setError(errorText(e))

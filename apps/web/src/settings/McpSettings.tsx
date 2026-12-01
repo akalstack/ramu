@@ -494,6 +494,11 @@ export function McpSettings() {
     size: 20,
   })
   const [signingIn, setSigningIn] = useState<string | null>(null)
+  /** Opens a dialog with the last one's error cleared: they share the line it is shown on. */
+  const open = (show: () => void) => {
+    setError('')
+    show()
+  }
   const epoch = useRef(0)
   useEffect(() => {
     epoch.current++
@@ -585,7 +590,7 @@ export function McpSettings() {
             >
               <RefreshCw size={14} className={query.isFetching ? 'animate-spin' : undefined} />
             </Button>
-            <Button size="sm" disabled={!canAdminister || busy} onClick={() => setEditing('new')}>
+            <Button size="sm" disabled={!canAdminister || busy} onClick={() => open(() => setEditing('new'))}>
               <Plus size={14} />
               {t('Add server')}
             </Button>
@@ -753,7 +758,7 @@ export function McpSettings() {
                     size="sm"
                     variant="ghost"
                     disabled={busy}
-                    onClick={() => setAdding({ connection, identityId: freeFor(connection)[0]!.id })}
+                    onClick={() => open(() => setAdding({ connection, identityId: freeFor(connection)[0]!.id }))}
                   >
                     {t('Add account')}
                   </Button>
@@ -765,7 +770,7 @@ export function McpSettings() {
                     variant="ghost"
                     className="ml-auto"
                     disabled={!canAdminister || busy}
-                    onClick={() => setEditing(connection)}
+                    onClick={() => open(() => setEditing(connection))}
                   >
                     {t('Edit')}
                   </Button>
@@ -808,7 +813,7 @@ export function McpSettings() {
                     variant="ghost"
                     className="hover:text-bad"
                     disabled={!canAdminister || busy}
-                    onClick={() => setRemoving(connection)}
+                    onClick={() => open(() => setRemoving(connection))}
                   >
                     {t('Remove')}
                   </Button>

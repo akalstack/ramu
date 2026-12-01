@@ -176,6 +176,8 @@ function TextFileView({
     const save = async () => {
       if (!canWrite() || saving || !loaded.current || disposed) return
       saving = true
+      // An earlier failed save has nothing to say once another is tried.
+      setError(null)
       normalizeForSave(model, editorConfig)
       const version = model.getAlternativeVersionId()
       const content = model.getValue()
@@ -262,8 +264,11 @@ function TextFileView({
     const readDisk = async () => {
       if (!canWrite() || !loaded.current || !workspaceVisible()) return
       const current = ++diskRequest
-      const disk = await invoke('files.read', taskId, binding.repoId, view.path).catch(() => null)
-      if (!canWrite() || disposed || current !== diskRequest) return
+      // A read that failed because the host dropped is not a deleted file: only the host saying it is gone is.
+      const disk = await invoke('files.read', taskId, binding.repoId, view.path).catch((reason: unknown) =>
+        /ENOENT|no such file|not found|does not exist/i.test(errorText(reason)) ? null : undefined,
+      )
+      if (disk === undefined || !canWrite() || disposed || current !== diskRequest) return
       const diskHash = disk?.hash ?? ''
       if (diskHash === baseHash.current || (conflictRef.current && conflictRef.current.diskHash === diskHash)) return
       if (!isDirty() && disk) {

@@ -5834,6 +5834,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Mac ini terkunci, jadi layar utamanya tidak bisa dipakai. Izinkan satu aplikasi saja. Dengan “Tetap bekerja saat layar terkunci” menyala, agent bekerja di aplikasi itu di balik layar kunci.',
   'Show threads from': 'Tampilkan thread dari',
   'Show all hosts': 'Tampilkan semua host',
+  'The selected threads are still working. Stop them, or wait, before marking them done.':
+    'Thread yang dipilih masih bekerja. Hentikan dulu, atau tunggu, sebelum menandainya selesai.',
   'Manage worktrees…': 'Kelola worktree…',
   'Worktrees in {0}': 'Worktree di {0}',
   'Removing a worktree deletes its files only when nothing in it is uncommitted. Its branch is kept.':
