@@ -356,6 +356,37 @@ it('drops what it kept for a login once a terminal sign-in put another account b
   // The full status read within a minute would otherwise still answer with the first account.
   expect((await service.status(config))[0]?.signIn?.default?.email).toBe('second@example.com')
 })
+it('keeps naming a login for a while when its CLI is too busy to answer, and stops once it stays silent', async () => {
+  for (const provider of AGENT_PROVIDERS) vi.spyOn(providerAdapter(provider), 'probeVersion').mockResolvedValue('1.2.3')
+  for (const provider of AGENT_PROVIDERS)
+    vi.spyOn(providerAdapter(provider), 'signInState').mockResolvedValue({ signedIn: false })
+  const probe = vi
+    .spyOn(providerAdapter('claude-code'), 'signInState')
+    .mockResolvedValue({ signedIn: true, accountKey: 'first', email: 'first@example.com' })
+  create()
+  vi.useFakeTimers({ toFake: ['Date'] })
+  try {
+    expect((await service.accountLogins())['claude-code']?.default?.email).toBe('first@example.com')
+    // The next probe comes back with nothing, as it does when the CLI does not answer in time.
+    probe.mockResolvedValue({ signedIn: false })
+    vi.setSystemTime(Date.now() + 11 * 60_000)
+    expect((await service.accountLogins())['claude-code']?.default?.email).toBe('first@example.com')
+    // It is asked again within the minute rather than in ten, and names itself again once it answers.
+    probe.mockResolvedValue({ signedIn: true, accountKey: 'first', email: 'first@example.com' })
+    const asked = probe.mock.calls.length
+    vi.setSystemTime(Date.now() + 40_000)
+    await service.accountLogins()
+    expect(probe.mock.calls.length).toBe(asked + 1)
+    // An hour of silence is a sign-out.
+    probe.mockResolvedValue({ signedIn: false })
+    vi.setSystemTime(Date.now() + 11 * 60_000)
+    await service.accountLogins()
+    vi.setSystemTime(Date.now() + 61 * 60_000)
+    expect((await service.accountLogins())['claude-code']?.default).toBeUndefined()
+  } finally {
+    vi.useRealTimers()
+  }
+})
 
 describe('waiting a day before an update is offered', () => {
   const calls = () =>

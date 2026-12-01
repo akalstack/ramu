@@ -151,6 +151,17 @@ const windowOrder = (reading: UsageReading) =>
   (reading.scope ? 2 : 0) + (reading.window === 'five_hour' ? 0 : reading.window === 'quota' ? 1.5 : 1)
 
 /** Each provider's sign-in emails by account id, from a host's logins, for matching a login across hosts. */
+/** Each login's own id at its provider, which is how one account signed in on two hosts is listed once. */
+const accountKeysOf = (logins: Record<string, Record<string, AccountLogin>> | undefined) =>
+  Object.fromEntries(
+    Object.entries(logins ?? {}).map(([provider, accounts]) => [
+      provider,
+      Object.fromEntries(
+        Object.entries(accounts).flatMap(([id, login]) => (login.accountKey ? [[id, login.accountKey] as const] : [])),
+      ),
+    ]),
+  )
+
 const emailsOf = (logins: Record<string, Record<string, AccountLogin>> | undefined) =>
   Object.fromEntries(
     Object.entries(logins ?? {}).map(([provider, accounts]) => [
@@ -251,6 +262,7 @@ export function PlanUsageSheet({
       host: name(id),
       readings: (accounts[id] ?? store.usage[id] ?? []).filter((r) => providerEnabled(config(id), r.provider)),
       emails: emailsOf(logins[id]),
+      accountKeys: accountKeysOf(logins[id]),
       config: config(id),
     })),
   ).filter(
@@ -353,11 +365,13 @@ export function PlanUsageSheet({
             <Card style={{ marginHorizontal: space.l }}>
               {section.rows.map((row, index) => {
                 const source = row.namedBy.hostId
+                const login = logins[source]?.[row.provider]?.[row.namedBy.accountId]
                 const title = accountName(
                   config(source),
                   row.provider,
                   row.namedBy.accountId,
-                  logins[source]?.[row.provider]?.[row.namedBy.accountId],
+                  // The host that names it may not know the email another host has for the same account.
+                  login?.email || !row.email ? login : { ...login, email: row.email },
                   say,
                   reveal,
                 )
@@ -434,12 +448,14 @@ function LoginCard({
           ) : null}
           {row.plan ? <Pill>{planName(row.plan)}</Pill> : null}
         </View>
-        {multiHost
-          ? row.where.map((place) => (
+        {multiHost ? (
+          // Every host on one line that wraps, so a login on three hosts is not three rows tall.
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: space.m, rowGap: 2 }}>
+            {row.where.map((place) => (
               <View
                 key={place.hostId}
                 accessibilityLabel={place.inUse ? say('Threads on {0} use this login', { 0: place.host }) : place.host}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, flexShrink: 1 }}
               >
                 <View
                   style={{
@@ -453,8 +469,9 @@ function LoginCard({
                   {place.inUse ? say('{0} · in use', { 0: place.host }) : place.host}
                 </T>
               </View>
-            ))
-          : null}
+            ))}
+          </View>
+        ) : null}
         {row.matchedBy === 'limits' ? (
           <T size={font.caption} tone="muted">
             {say('Matched by its limits')}
@@ -466,9 +483,18 @@ function LoginCard({
           </T>
         ) : null}
       </View>
-      {readings.map((reading) => (
-        <PlanUsageReading key={`${reading.window}:${reading.scope ?? ''}`} reading={reading} compact />
-      ))}
+      {/* Two limits, the short window and the weekly one, sit side by side as on the desktop: both read at a glance
+          and the card is half as tall. More than two, or a wide text size, stack. */}
+      <View style={readings.length === 2 ? { flexDirection: 'row' } : undefined}>
+        {readings.map((reading) => (
+          <View
+            key={`${reading.window}:${reading.scope ?? ''}`}
+            style={readings.length === 2 ? { flex: 1 } : undefined}
+          >
+            <PlanUsageReading reading={reading} compact />
+          </View>
+        ))}
+      </View>
     </View>
   )
 }

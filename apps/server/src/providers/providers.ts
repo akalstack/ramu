@@ -101,6 +101,15 @@ export async function latestProviderRelease(provider: AgentProvider, current: st
 export const signInState = (provider: AgentProvider, binary: string, env: NodeJS.ProcessEnv): Promise<ProviderSignIn> =>
   providerAdapter(provider).signInState(binary, env)
 
+/** Who a login was last seen signed in as, when it was asked (`at`) and when it last answered signed in (`seenAt`). */
+type KnownLogin = { at: number; seenAt?: number } & AccountLogin
+/** How long an answer about a login stands before its CLI is asked again. */
+const LOGIN_FRESH_MS = 10 * 60_000
+/** How soon it is asked again after an answer that named nobody. */
+const LOGIN_RETRY_MS = 30_000
+/** How long the person last seen there is still named after answers that named nobody. */
+const LOGIN_KEPT_MS = 60 * 60_000
+
 export class ProviderService {
   private timer: NodeJS.Timeout | undefined
   private closed = false
@@ -236,8 +245,38 @@ export class ProviderService {
       before = this.seenLogins.get(key)
     this.seenLogins.set(key, who)
     if (before !== undefined && before !== who) this.signedIn(provider, accountId)
+    // The check Settings just made names the login too, so Plan usage does not wait for a probe of its own.
+    if (state.signedIn) this.keepLogin(key, state)
   }
-  private logins = new Map<string, { at: number } & AccountLogin>()
+  private logins = new Map<string, KnownLogin>()
+  /**
+   * Records who a login is from a probe of its CLI. A CLI too busy to answer in time reads as signed out, which on a
+   * host with many agents running happened often enough to turn every login into "Default CLI account" for ten
+   * minutes at a time. So an answer without a sign-in keeps who was last seen there for a while and asks again soon;
+   * a sign-out made in Ramu drops the record at once (`signedIn`).
+   */
+  private keepLogin(
+    key: string,
+    state: ProviderSignIn | undefined,
+    previous?: KnownLogin,
+    now = Date.now(),
+  ): KnownLogin {
+    const [provider, id] = key.split(':') as [AgentProvider, string]
+    const soon = now - LOGIN_FRESH_MS + LOGIN_RETRY_MS
+    const known: KnownLogin = state?.signedIn
+      ? {
+          at: now,
+          seenAt: now,
+          ...(state.email ? { email: state.email } : {}),
+          ...(state.accountKey ? { accountKey: state.accountKey } : {}),
+          ...(state.apiKey || providerApiKey(provider, id) ? { apiKey: true } : {}),
+        }
+      : previous?.seenAt && now - previous.seenAt < LOGIN_KEPT_MS
+        ? { ...previous, at: soon }
+        : { at: soon }
+    this.logins.set(key, known)
+    return known
+  }
   /**
    * Each login's sign-in email and whether it runs on an API key, read at most every ten minutes, for naming logins
    * that have no label. A login with neither is named by its position.
@@ -254,18 +293,11 @@ export class ProviderService {
           ids.map(async (id) => {
             const key = `${provider}:${id}`
             let hit = this.logins.get(key)
-            if (!hit || Date.now() - hit.at > 10 * 60_000) {
+            if (!hit || Date.now() - hit.at > LOGIN_FRESH_MS) {
               const state = await signInState(provider, binary, providerEnvironment(provider, config, id)).catch(
                 () => undefined,
               )
-              const apiKey = !!state?.signedIn && (!!state.apiKey || !!providerApiKey(provider, id))
-              hit = {
-                at: Date.now(),
-                ...(state?.email ? { email: state.email } : {}),
-                ...(state?.accountKey ? { accountKey: state.accountKey } : {}),
-                ...(apiKey ? { apiKey } : {}),
-              }
-              this.logins.set(key, hit)
+              hit = this.keepLogin(key, state, hit)
             }
             if (hit.email || hit.accountKey || hit.apiKey)
               (result[provider] ??= {})[id] = {

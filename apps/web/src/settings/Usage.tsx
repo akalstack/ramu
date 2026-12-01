@@ -518,23 +518,27 @@ function UsageDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (ope
   const known = hosts?.map((entry) =>
     entry.hostId === host.id ? { ...entry, config: preferences.providerBinaries } : entry,
   )
-  // The login marked in use is the one the host being worked on uses.
-  const rows = known ? loginRows(known, host.id) : []
   // "This host" is this computer, whichever host's threads are being worked on; another host goes by its name.
   const own = ownHostId()
+  // Read from this computer's side whichever host is on screen, as Resources is: the same logins, under the same
+  // names and in the same order. The login marked in use is this computer's; each other host says its own beside it.
+  const rows = known ? loginRows(known, own) : []
   const sections = ORDER.flatMap((provider) => {
     // A provider turned off here still shows when another host has it on.
     if (!known?.some((entry) => providerEnabled(entry.config, provider))) return []
     const named: LoginRow[] = providerLoginRows(rows, provider).map((row) => {
       // Named by this host's own label when it is signed in here, otherwise by email or where it is signed in.
       const source = known!.find((entry) => entry.hostId === row.namedBy.hostId)
+      const login = source?.logins[provider]?.[row.namedBy.accountId]
       return {
         ...row,
         name: accountName(
           source?.config,
           provider,
           row.namedBy.accountId,
-          source?.logins[provider]?.[row.namedBy.accountId],
+          // The host that names it may not know the email another host signed in with the same account does, so
+          // the row's own email stands in: the name is then the same whichever host is on screen.
+          login?.email || !row.email ? login : { ...login, email: row.email },
           t,
           reveal,
         ),
