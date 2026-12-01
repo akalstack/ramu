@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, win32 } from 'node:path'
 
 const SYSTEMD_INHIBIT = ['/usr/bin/systemd-inhibit', '/bin/systemd-inhibit'].find((path) => existsSync(path))
 const POWER_SUPPLY = '/sys/class/power_supply'
@@ -35,8 +35,41 @@ export function onMainsPower(root = POWER_SUPPLY): boolean {
 }
 
 /**
- * A daemon-owned idle-sleep lock that survives closing the Electron window. On macOS `caffeinate -w`, on Linux a
- * systemd-inhibit lock held by `tail --pid`; both end on their own if the daemon crashes or is killed.
+ * The process that holds a macOS or Windows host awake while this service lives. macOS: `caffeinate -w`, where `-s` is
+ * honored only on AC power and `-i` prevents idle sleep on either source. Windows has no such command, so PowerShell
+ * holds `SetThreadExecutionState` for as long as this process is there, reading every 30 seconds whether the host is
+ * on AC power when only that is asked. Null where neither exists.
+ */
+export function keepAwakeCommand(
+  platform: NodeJS.Platform,
+  mode: 'plugged-in' | 'always',
+  pid: number,
+  env: NodeJS.ProcessEnv = process.env,
+): { file: string; args: string[] } | null {
+  if (platform === 'darwin')
+    return { file: '/usr/bin/caffeinate', args: [mode === 'plugged-in' ? '-s' : '-i', '-w', String(pid)] }
+  if (platform !== 'win32') return null
+  const awake =
+    mode === 'always' ? '$true' : "[System.Windows.Forms.SystemInformation]::PowerStatus.PowerLineStatus -ne 'Offline'"
+  const script = [
+    'Add-Type -Name Power -Namespace Ramu -MemberDefinition \'[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint flags);\'',
+    'Add-Type -AssemblyName System.Windows.Forms',
+    `while (Get-Process -Id ${Math.trunc(pid)} -ErrorAction SilentlyContinue) {`,
+    // ES_CONTINUOUS with ES_SYSTEM_REQUIRED holds the lock; ES_CONTINUOUS alone lets go of it.
+    `  [void][Ramu.Power]::SetThreadExecutionState($(if (${awake}) { 0x80000001 } else { 0x80000000 }))`,
+    '  Start-Sleep -Seconds 30',
+    '}',
+  ].join('\n')
+  return {
+    file: win32.join(env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+    args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script],
+  }
+}
+
+/**
+ * A daemon-owned idle-sleep lock that survives closing the Electron window. On macOS `caffeinate -w`, on Windows a
+ * PowerShell loop, on Linux a systemd-inhibit lock held by `tail --pid`; each ends on its own if the daemon crashes or
+ * is killed.
  */
 export class KeepAwakeService {
   private child?: ChildProcess
@@ -50,7 +83,8 @@ export class KeepAwakeService {
   private linuxLock: 'sleep' | 'idle' = 'sleep'
   /**
    * Plugged in only, on battery: the host stays awake while agents work, as T3 Code does, and for a minute after, so
-   * a run that a laptop's owner left going is not cut off by idle sleep. On macOS a second assertion, `caffeinate -i`.
+   * a run that a laptop's owner left going is not cut off by idle sleep. On macOS and Windows a second lock, held on
+   * either power source.
    */
   private workChild?: ChildProcess
   private working = false
@@ -65,7 +99,7 @@ export class KeepAwakeService {
     private busy: () => boolean = () => false,
     private now: () => number = Date.now,
   ) {
-    this.supported = platform === 'darwin' || (platform === 'linux' && !!SYSTEMD_INHIBIT)
+    this.supported = platform === 'darwin' || platform === 'win32' || (platform === 'linux' && !!SYSTEMD_INHIBIT)
     this.settingsChanged()
   }
   /** Re-reads whether agents work and holds or lets go of the work lock, keeping it a grace period past the last. */
@@ -80,7 +114,8 @@ export class KeepAwakeService {
   private syncWorkLock() {
     const wanted = this.working && this.mode === 'plugged-in' && this.enabled() && this.supported
     if (wanted && !this.workChild) {
-      const child = spawn('/usr/bin/caffeinate', ['-i', '-w', String(process.pid)], { stdio: 'ignore' })
+      const command = keepAwakeCommand(this.platform, 'always', process.pid)!
+      const child = spawn(command.file, command.args, { stdio: 'ignore', windowsHide: true })
       this.workChild = child
       child.once('error', () => {
         if (this.workChild === child) this.workChild = undefined
@@ -119,8 +154,8 @@ export class KeepAwakeService {
     if (this.child && this.mode === this.when()) return
     this.release()
     this.mode = this.when()
-    // -s is honored only on AC power; -i prevents idle sleep on either source.
-    this.hold('/usr/bin/caffeinate', [this.mode === 'plugged-in' ? '-s' : '-i', '-w', String(process.pid)])
+    const command = keepAwakeCommand(this.platform, this.mode, process.pid)!
+    this.hold(command.file, command.args)
     this.syncWorkLock()
   }
   /** Holds the Linux lock while the chosen power policy allows it and lets go on battery under Plugged in only. */
@@ -142,7 +177,7 @@ export class KeepAwakeService {
   private hold(command: string, args: string[]) {
     this.error = null
     // Its own process group, so releasing it also ends the waiter systemd-inhibit runs.
-    const child = spawn(command, args, { stdio: 'ignore', detached: this.platform === 'linux' })
+    const child = spawn(command, args, { stdio: 'ignore', detached: this.platform === 'linux', windowsHide: true })
     this.child = child
     child.once('error', () => {
       if (this.child === child) {

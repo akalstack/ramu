@@ -10,7 +10,7 @@ import {
   statSync,
 } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
-import { delimiter, dirname, isAbsolute, join } from 'node:path'
+import { delimiter, dirname, isAbsolute, join, win32 } from 'node:path'
 import type { AgentProvider } from '@ramu/shared/types'
 import type { ProviderConfiguration } from '@ramu/shared/providers/providers'
 import { supportsProviderAccounts } from '@ramu/shared/providers/providers'
@@ -133,9 +133,47 @@ const expand = (path: string) => (path.startsWith('~/') ? join(homedir(), path.s
  * Where tools are installed that a desktop app's own PATH leaves out: an app opened from the Dock or a launcher gets the
  * system's bare PATH, without Homebrew or the person's own bin folders, so a tool they just installed would look missing.
  */
+/**
+ * Where Windows installers put command line tools. A running service keeps the PATH it started with, so a tool
+ * installed since (or one whose installer only changed the PATH of new terminals) is looked for in these as well.
+ */
+export function windowsToolDirs(env: NodeJS.ProcessEnv = process.env, home = homedir()): string[] {
+  const roaming = env.APPDATA || win32.join(home, 'AppData', 'Roaming')
+  const local = env.LOCALAPPDATA || win32.join(home, 'AppData', 'Local')
+  const programs = env.ProgramFiles || 'C:\\Program Files'
+  return [
+    // Claude Code's and other native installers.
+    win32.join(home, '.local', 'bin'),
+    // Version managers first, as in a terminal: fnm keeps its default Node in the alias folder itself.
+    win32.join(env.FNM_DIR || win32.join(roaming, 'fnm'), 'aliases', 'default'),
+    ...(env.NVM_SYMLINK ? [env.NVM_SYMLINK] : []),
+    win32.join(home, '.volta', 'bin'),
+    win32.join(roaming, 'npm'),
+    env.PNPM_HOME || win32.join(local, 'pnpm'),
+    win32.join(home, '.bun', 'bin'),
+    win32.join(home, 'scoop', 'shims'),
+    win32.join(local, 'Microsoft', 'WinGet', 'Links'),
+    win32.join(env.ProgramData || 'C:\\ProgramData', 'chocolatey', 'bin'),
+    win32.join(home, '.cargo', 'bin'),
+    win32.join(programs, 'nodejs'),
+    win32.join(programs, 'GitHub CLI'),
+    win32.join(programs, 'Git', 'cmd'),
+  ]
+}
+
+/**
+ * The files a command can be in one folder. Windows starts `name.exe`, and npm leaves `name.cmd` beside a `name` shell
+ * script that only Git Bash can run, so the bare name is never the answer there unless it already names its extension.
+ */
+export function executableFiles(dir: string, command: string, platform: NodeJS.Platform = process.platform): string[] {
+  if (platform !== 'win32') return [join(dir, command)]
+  const path = dir ? win32.join(dir, command) : command
+  return /\.(exe|cmd|bat|com)$/i.test(command) ? [path] : ['.exe', '.cmd', '.bat'].map((ext) => path + ext)
+}
+
 const usualToolDirs = () =>
   process.platform === 'win32'
-    ? []
+    ? windowsToolDirs()
     : [
         // Version managers first: they put their folder ahead of Homebrew's in a shell, so a Node from one is the
         // Node the person's terminal runs. Their per-shell folders never reach an app.
@@ -205,11 +243,9 @@ function nvmDefaultBin(): string[] {
 
 export function findExecutable(command: string): string | null {
   const candidates = isAbsolute(command)
-    ? [command]
+    ? executableFiles('', command)
     : [...new Set([...(process.env.PATH ?? '').split(delimiter).filter(Boolean), ...usualToolDirs()])].flatMap((dir) =>
-        process.platform === 'win32'
-          ? ['', '.exe', '.cmd'].map((ext) => join(dir, command + ext))
-          : [join(dir, command)],
+        executableFiles(dir, command),
       )
   return (
     candidates.find((path) => {
@@ -272,7 +308,15 @@ export function loginShellPath(shell = userShell(), timeoutMs = 5000): Promise<s
  * folder goes last, for when the shell gives no answer. Asks the shell each time, so a tool installed since is found.
  */
 export async function ensureToolsOnPath(readShellPath: () => Promise<string[]> = loginShellPath): Promise<void> {
-  if (process.platform === 'win32') return
+  if (process.platform === 'win32') {
+    // Windows has no login shell to ask. The folders its installers use go last, so what the person's PATH already
+    // names still wins, and a tool that starts another (npx starting node) finds it.
+    const current = (process.env.PATH ?? '').split(delimiter).filter(Boolean)
+    const known = new Set(current.map((dir) => dir.toLowerCase()))
+    const added = windowsToolDirs().filter((dir) => !known.has(dir.toLowerCase()) && existsSync(dir))
+    if (added.length) process.env.PATH = [...current, ...added].join(delimiter)
+    return
+  }
   const shellDirs = await readShellPath()
   const current = (process.env.PATH ?? '').split(delimiter).filter(Boolean)
   const found = [...new Set([...shellDirs, ...current])]
@@ -295,7 +339,7 @@ export function providerBinary(provider: AgentProvider, overrides = configuratio
   return (
     adapter
       .searchDirs(homedir())
-      .flatMap((dir) => names.map((name) => join(dir, name)))
+      .flatMap((dir) => names.flatMap((name) => executableFiles(dir, name)))
       .find((path) => existsSync(path) && usable(path)) ??
     names.map(findExecutable).find(usable) ??
     names[0]!

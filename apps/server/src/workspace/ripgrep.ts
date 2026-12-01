@@ -34,9 +34,10 @@ let cached: Ripgrep | null | undefined
 /** The person's own ripgrep first, then the copy inside their Claude Code, so search works without installing rg. */
 export function ripgrep(): Ripgrep | null {
   if (cached !== undefined) return cached
-  const own = ['rg', '/opt/homebrew/bin/rg', '/usr/local/bin/rg', '/usr/bin/rg']
+  // A launcher such as Scoop's or npm's `.cmd` cannot be started without a shell; only a real program is used.
+  const own = ['rg', ...(process.platform === 'win32' ? [] : ['/usr/bin/rg'])]
     .map(findExecutable)
-    .find((path) => !!path)
+    .find((path) => !!path && !/\.(cmd|bat)$/i.test(path))
   cached = own ? { file: own } : claudeCodeRipgrep()
   return cached
 }

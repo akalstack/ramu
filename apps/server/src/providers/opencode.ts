@@ -1,3 +1,4 @@
+import { runnable } from './windowsCommand'
 import { openCodeRamuName, ramuTool } from '@ramu/shared/chat/ramuTools'
 import { mcpCallSkipsCard, selfGatedRamuTool, type McpCallServer } from '../agent/toolApprovals'
 import { ownedEnvironment, trackProcess } from '../agent/processOwners'
@@ -257,11 +258,13 @@ async function startServer(
   env: NodeJS.ProcessEnv,
 ): Promise<{ child: ChildProcess; url: string; password?: string; output: { last(): string } }> {
   const port = await freePort()
+  const start = runnable(providerBinary('opencode'), ['serve', '--hostname', '127.0.0.1', '--port', String(port)])
   const child = trackProcess(
-    spawn(providerBinary('opencode'), ['serve', '--hostname', '127.0.0.1', '--port', String(port)], {
+    spawn(start.file, start.args, {
       cwd,
       env: ownedEnvironment(env),
       stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
     }),
   )
   const output = recordOutput(child.stderr)

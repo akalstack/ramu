@@ -1,3 +1,4 @@
+import { runnable } from './windowsCommand'
 import type { AntigravitySignIn } from '@ramu/shared/providers/environment'
 import { execFile } from 'node:child_process'
 import { join } from 'node:path'
@@ -15,8 +16,12 @@ export const parseProviderVersion = (output: string): string | null =>
 /** Runs a CLI to completion and returns its combined output. Never rejects. */
 export const runCli = (binary: string, args: string[], env: NodeJS.ProcessEnv): Promise<{ ok: boolean; out: string }> =>
   new Promise((resolve) => {
-    execFile(binary, args, { timeout: 8000, maxBuffer: 64 * 1024, windowsHide: true, env }, (error, stdout, stderr) =>
-      resolve({ ok: !error, out: `${stdout}${stderr}` }),
+    const start = runnable(binary, args)
+    execFile(
+      start.file,
+      start.args,
+      { timeout: 8000, maxBuffer: 64 * 1024, windowsHide: true, env },
+      (error, stdout, stderr) => resolve({ ok: !error, out: `${stdout}${stderr}` }),
     )
   })
 
@@ -198,15 +203,24 @@ export interface ProviderAdapter {
 
 type AdapterDefaults = Pick<ProviderAdapter, 'searchDirs' | 'probeVersion'>
 
-export const defaultSearchDirs = (home: string) => [join(home, '.local/bin'), '/opt/homebrew/bin', '/usr/local/bin']
+/** Where a CLI installs outside PATH: its native installer's `~/.local/bin`, and Homebrew's folders off Windows. */
+export const defaultSearchDirs = (home: string, platform: NodeJS.Platform = process.platform) =>
+  platform === 'win32'
+    ? [join(home, '.local', 'bin')]
+    : [join(home, '.local/bin'), '/opt/homebrew/bin', '/usr/local/bin']
 
 /** `--version` probe shared by every CLI-based provider. */
 export const probeCliVersion = (binary: string, env: NodeJS.ProcessEnv): Promise<string | null> =>
   new Promise((resolve, reject) => {
-    execFile(binary, ['--version'], { timeout: 5000, maxBuffer: 64 * 1024, windowsHide: true, env }, (error, stdout) =>
-      error
-        ? reject(new Error('The binary could not report its version. Check its path and permissions.'))
-        : resolve(parseProviderVersion(stdout)),
+    const start = runnable(binary, ['--version'])
+    execFile(
+      start.file,
+      start.args,
+      { timeout: 5000, maxBuffer: 64 * 1024, windowsHide: true, env },
+      (error, stdout) =>
+        error
+          ? reject(new Error('The binary could not report its version. Check its path and permissions.'))
+          : resolve(parseProviderVersion(stdout)),
     )
   })
 

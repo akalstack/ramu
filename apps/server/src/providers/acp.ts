@@ -1,3 +1,4 @@
+import { runnable } from './windowsCommand'
 import { mcpCallSkipsCard, selfGatedRamuTool, type McpCallServer } from '../agent/toolApprovals'
 import { ownedEnvironment, trackProcess } from '../agent/processOwners'
 import { modelLegacyMetadata } from './modelLifecycle'
@@ -144,7 +145,8 @@ export class AcpRpc {
   ) {
     const env = ownedEnvironment(providerEnvironment(provider, undefined, accountId, cwd))
     const { command, args } = acpCommand(provider, env)
-    this.child = trackProcess(spawn(command, args, { cwd, stdio: 'pipe', env }))
+    const start = runnable(command, args)
+    this.child = trackProcess(spawn(start.file, start.args, { cwd, stdio: 'pipe', env, windowsHide: true }))
     const output = recordOutput(this.child.stderr)
     this.output = output
     this.child.stdin.on('error', () => {})

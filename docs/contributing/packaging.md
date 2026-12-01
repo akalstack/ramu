@@ -1,6 +1,6 @@
 # Packaging
 
-Electron Forge builds the desktop installers. Official releases are built by `.github/workflows/release.yml` for macOS arm64 and x64 and Linux x64 and arm64, each with SHA-256 checksums. Windows is not packaged yet ([roadmap](../roadmap.md#to-build)).
+Electron Forge builds the desktop installers. Official releases are built by `.github/workflows/release.yml` for macOS arm64 and x64 and Linux x64 and arm64, each with SHA-256 checksums. CI builds a Windows x64 Squirrel installer (`Ramu-Setup.exe`) on every push, in a job that does not hold changes back; Windows is not in the release workflow yet ([roadmap](../roadmap.md#to-build)).
 
 ## Build installers
 

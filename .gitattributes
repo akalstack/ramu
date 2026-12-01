@@ -1,0 +1,8 @@
+# Keep LF everywhere, including Windows checkouts, so formatting and hashes match on every platform.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
+*.icns binary
+*.car binary
+*.woff2 binary

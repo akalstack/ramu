@@ -1,3 +1,4 @@
+import { runnable } from '../windowsCommand'
 import { execFile } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -60,9 +61,10 @@ export const codexAdapter = defineAdapter({
   // The app-server reads the key from Codex's own login file, so it is saved there; the key travels on stdin only.
   storeApiKey: ({ binary, env, key }) =>
     new Promise((resolve, reject) => {
+      const start = runnable(binary, key === null ? ['logout'] : ['login', '--with-api-key'])
       const child = execFile(
-        binary,
-        key === null ? ['logout'] : ['login', '--with-api-key'],
+        start.file,
+        start.args,
         { timeout: 20_000, maxBuffer: 64 * 1024, windowsHide: true, env },
         (error) => (error ? reject(new Error('Codex did not accept the API key.')) : resolve()),
       )

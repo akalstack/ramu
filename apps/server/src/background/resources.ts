@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
-import { availableParallelism, totalmem } from 'node:os'
+import { availableParallelism, freemem, totalmem } from 'node:os'
 import { promisify } from 'node:util'
 import {
   attributeProcesses,
@@ -23,6 +23,8 @@ const LOW_CHECK_MS = 60_000
 export async function readHostMemory(platform = process.platform): Promise<HostMemory | null> {
   try {
     if (platform === 'linux') return parseMeminfo(await readFile('/proc/meminfo', 'utf8'))
+    // Windows reports available physical memory directly, its standby cache included.
+    if (platform === 'win32') return { totalBytes: totalmem(), availableBytes: freemem() }
     if (platform === 'darwin') {
       const { stdout } = await run('/usr/bin/vm_stat', [], { timeout: 2000 })
       return parseVmStat(stdout, totalmem())
@@ -33,9 +35,23 @@ export async function readHostMemory(platform = process.platform): Promise<HostM
   return null
 }
 
-export async function readProcesses() {
-  const { stdout } = await run('/bin/ps', ['-axo', 'pid=,ppid=,rss=,pcpu='], { timeout: 3000, maxBuffer: 8_000_000 })
-  return parseProcessTable(stdout)
+/**
+ * Windows has no `ps`: CIM lists each process's id, parent and working set, printed in `ps`'s column order so one
+ * parser reads both. It has no instant CPU share, so CPU reads 0 there.
+ */
+export const WINDOWS_PROCESS_SCRIPT =
+  'Get-CimInstance Win32_Process | ForEach-Object { "{0} {1} {2} 0" -f $_.ProcessId, $_.ParentProcessId, [math]::Round($_.WorkingSetSize / 1024) }'
+
+export async function readProcesses(platform = process.platform, exec = run) {
+  const { stdout } =
+    platform === 'win32'
+      ? await exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_PROCESS_SCRIPT], {
+          timeout: 8000,
+          maxBuffer: 8_000_000,
+          windowsHide: true,
+        })
+      : await exec('/bin/ps', ['-axo', 'pid=,ppid=,rss=,pcpu='], { timeout: 3000, maxBuffer: 8_000_000 })
+  return parseProcessTable(String(stdout))
 }
 
 export interface ResourceSources {

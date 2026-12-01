@@ -87,6 +87,7 @@ export async function ensureRuntime(
   const pinned = pinnedRuntime(userData, daemonPath, executable)
   const child = spawn(pinned.executable, [pinned.daemonPath], {
     detached: true,
+    windowsHide: true,
     stdio: ['ignore', log, log],
     env: {
       ...process.env,

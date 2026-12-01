@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { defineAdapter, npmLatest, runCli, selfUpdate } from '../adapter'
+import { defaultSearchDirs, defineAdapter, npmLatest, runCli, selfUpdate } from '../adapter'
 
 export const opencodeAdapter = defineAdapter({
   id: 'opencode',
@@ -7,7 +7,7 @@ export const opencodeAdapter = defineAdapter({
   selectionTransition: { type: 'restart-and-resume' },
   binaryEnvVar: 'RAMU_OPENCODE_BIN',
   executableNames: () => ['opencode'],
-  searchDirs: (home) => [join(home, '.opencode/bin'), join(home, '.local/bin'), '/opt/homebrew/bin', '/usr/local/bin'],
+  searchDirs: (home) => [join(home, '.opencode', 'bin'), ...defaultSearchDirs(home)],
   accountEnv: (root) => ({
     XDG_DATA_HOME: join(root, 'data'),
     XDG_CONFIG_HOME: join(root, 'config'),

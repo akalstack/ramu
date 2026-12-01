@@ -1,3 +1,5 @@
+import { spawn } from 'node:child_process'
+import { squirrelEvent } from './squirrel'
 import { isThemePreviewDocument, themePreviewResponse, THEME_PREVIEW_CSP } from './themePreview'
 import { PRIVACY_PANES, privacyPaneUrl, type PrivacyPane } from '@ramu/shared/privacyPanes'
 import { INTERACTIVE_CSP } from '@ramu/shared/interactive'
@@ -214,8 +216,12 @@ app.on('open-url', (event, url) => {
 })
 // On Windows and Linux a launcher starts Ramu again with its link: the running Ramu takes the link and the new one
 // quits. macOS hands links to the running app itself.
-const secondCopy = app.isPackaged && process.platform !== 'darwin' && !app.requestSingleInstanceLock()
-if (secondCopy) app.exit(0)
+// Squirrel starts the app during install, update and uninstall only to manage its shortcuts; it must not open then.
+const squirrel = process.platform === 'win32' ? squirrelEvent(process.argv, process.execPath) : null
+if (squirrel?.update)
+  spawn(squirrel.update.file, squirrel.update.args, { detached: true, stdio: 'ignore', windowsHide: true }).unref()
+const secondCopy = !squirrel && app.isPackaged && process.platform !== 'darwin' && !app.requestSingleInstanceLock()
+if (squirrel || secondCopy) app.exit(0)
 app.on('second-instance', (_event, argv) => {
   for (const arg of argv) receivePairLink(arg)
   if (argv.includes('--pairing-request') || !argv.some((arg) => arg.startsWith('ramu://'))) showMainWindow?.()
@@ -1916,8 +1922,9 @@ async function main() {
 
 let shellWindowMade = false
 
-void main().catch((error: unknown) => {
-  console.error('Ramu startup failed:', error)
-  dialog.showErrorBox(t('Could not start Ramu'), error instanceof Error ? error.message : String(error))
-  app.quit()
-})
+if (!squirrel && !secondCopy)
+  void main().catch((error: unknown) => {
+    console.error('Ramu startup failed:', error)
+    dialog.showErrorBox(t('Could not start Ramu'), error instanceof Error ? error.message : String(error))
+    app.quit()
+  })

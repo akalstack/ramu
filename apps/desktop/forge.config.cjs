@@ -90,7 +90,16 @@ module.exports = {
       config: { options: { ...linuxPackage, version: require('./package.json').version.replace('-', '~') } },
     },
     { name: '@reforged/maker-appimage', platforms: ['linux'], config: { options: linuxPackage } },
-    { name: '@electron-forge/maker-squirrel', platforms: ['win32'], config: { name: 'ramu' } },
+    {
+      name: '@electron-forge/maker-squirrel',
+      platforms: ['win32'],
+      config: {
+        name: 'ramu',
+        setupIcon: join(repoRoot, 'assets', 'icon.ico'),
+        setupExe: 'Ramu-Setup.exe',
+        noMsi: true,
+      },
+    },
   ],
   hooks: {
     prePackage: async () => {

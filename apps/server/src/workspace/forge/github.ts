@@ -68,10 +68,8 @@ let ghFound: { at: number; path: string | null } | null = null
 function ghExecutable(): string | null {
   // A path found stays good while the file is there; a missing CLI is looked for again soon, as it may be installed.
   if (ghFound && (ghFound.path ? existsSync(ghFound.path) : Date.now() - ghFound.at < 10_000)) return ghFound.path
-  const path =
-    findExecutable('gh') ??
-    ['/opt/homebrew/bin/gh', '/usr/local/bin/gh', '/usr/bin/gh'].find((candidate) => existsSync(candidate)) ??
-    null
+  // The usual install folders on each system are part of the search itself.
+  const path = findExecutable('gh') ?? (process.platform === 'win32' ? null : (findExecutable('/usr/bin/gh') ?? null))
   ghFound = { at: Date.now(), path }
   return path
 }

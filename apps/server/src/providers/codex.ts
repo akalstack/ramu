@@ -1,3 +1,4 @@
+import { runnable } from './windowsCommand'
 import { exitReason, recordOutput } from './exitReason'
 import { LatestEvery } from './latestEvery'
 import { ownedEnvironment, trackProcess } from '../agent/processOwners'
@@ -65,8 +66,7 @@ export class CodexRpc {
   constructor(connection?: McpConnection, extraConfig: string[] = [], accountId?: string, cwd?: string) {
     this.process = trackProcess(
       spawn(
-        providerBinary('codex'),
-        [
+        ...startOf(providerBinary('codex'), [
           'app-server',
           '--stdio',
           ...extraConfig.flatMap((entry) => ['-c', entry]),
@@ -81,9 +81,10 @@ export class CodexRpc {
                 ...(connection.nativeSubagents === false ? ['-c', 'features.multi_agent=false'] : []),
               ]
             : []),
-        ],
+        ]),
         {
           stdio: 'pipe',
+          windowsHide: true,
           env: ownedEnvironment({
             ...providerEnvironment('codex', undefined, accountId, cwd),
             ...(connection ? { RAMU_MCP_TOKEN: connection.token } : {}),
@@ -209,6 +210,11 @@ export type { AgentRunnerFactory as CodexFactory } from '../agent/agentRunner'
 import type { AgentRunner as CodexRunner, AgentRunnerFactory as CodexFactory } from '../agent/agentRunner'
 import { SessionInUse } from '../agent/agentRunner'
 import { deliverLoopbackCallback, loopbackRedirect } from '../agent/mcpCallback'
+
+const startOf = (file: string, args: string[]) => {
+  const start = runnable(file, args)
+  return [start.file, start.args] as const
+}
 
 export const createCodexRunner: CodexFactory = (scope, settings, emit, readOnly, onTitle) =>
   new CodexSession(scope, settings, emit, readOnly, onTitle)
