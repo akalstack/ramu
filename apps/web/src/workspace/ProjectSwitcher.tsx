@@ -1,6 +1,7 @@
+import { WorktreeManager } from './WorktreeManager'
 import { isGlobalPage } from '@ramu/shared/types'
 import { t, useLanguage } from '../i18n'
-import { Check, ChevronDown, Folder, FolderPlus } from 'lucide-react'
+import { Check, ChevronDown, Folder, FolderPlus, Settings2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Menu, type MenuEntry } from '../Menu'
 import { projectCtx, worktreeCtx, useWorkspace } from './workspace'
@@ -146,6 +147,7 @@ export function CheckoutSwitcher({ taskId, isolated, path }: { taskId: string; i
   const project = ws.projectOf(taskId)
   const label = isolated ? t('Isolated worktree') : t('Current checkout')
   const [query, setQuery] = useState('')
+  const [managing, setManaging] = useState(false)
   // Newest first: the worktree just made is the one most often wanted.
   const worktrees = project
     ? ws.workspaces.filter((entry) => entry.projectId === project.id).sort((a, b) => b.createdAt - a.createdAt)
@@ -188,33 +190,48 @@ export function CheckoutSwitcher({ taskId, isolated, path }: { taskId: string; i
     ...(matching.length
       ? []
       : ([{ key: 'empty', label: t('No matching worktrees'), disabled: true }] satisfies MenuEntry[])),
+    { key: 'separator-manage', separator: true },
+    {
+      key: 'manage',
+      searchChoice: false,
+      label: (
+        <>
+          <Settings2 size={14} />
+          {t('Manage worktrees…')}
+        </>
+      ),
+      onSelect: () => setManaging(true),
+    },
   ]
   return (
-    <Menu
-      label={t('Switch checkout')}
-      onOpen={() => setQuery('')}
-      // A project gathers a worktree for every thread that asked for one, so the list is searched like branches are.
-      header={
-        <div className="sticky top-[-4px] z-2 m-[-4px_-4px_4px] p-2 [border-radius:var(--radius-row)_var(--radius-row)_0_0] [background:color-mix(in_srgb,_var(--raised)_50%,_transparent)] [-webkit-backdrop-filter:blur(20px)] [backdrop-filter:blur(20px)] [&_.search-input_>_input]:h-[30px] [&_.search-input_>_input]:min-h-[30px]">
-          <SearchInput
-            autoFocus
-            aria-label={t('Search worktrees')}
-            placeholder={t('Search worktrees…')}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </div>
-      }
-      className="status-checkout flex-none gap-1 rounded-(--radius-s) border-0 bg-transparent text-caption text-muted-foreground hover:bg-hover hover:text-soft"
-      menuClassName="w-[300px] max-w-[calc(100vw_-_16px)] max-h-[min(420px,_calc(100vh_-_16px))] overflow-y-auto p-1"
-      align="start"
-      icon={
-        <span className="flex items-center gap-1" title={path}>
-          {label}
-          <ChevronDown size={12} aria-hidden />
-        </span>
-      }
-      items={items}
-    />
+    <>
+      <Menu
+        label={t('Switch checkout')}
+        onOpen={() => setQuery('')}
+        // A project gathers a worktree for every thread that asked for one, so the list is searched like branches are.
+        header={
+          <div className="sticky top-[-4px] z-2 m-[-4px_-4px_4px] p-2 [border-radius:var(--radius-row)_var(--radius-row)_0_0] [background:color-mix(in_srgb,_var(--raised)_50%,_transparent)] [-webkit-backdrop-filter:blur(20px)] [backdrop-filter:blur(20px)] [&_.search-input_>_input]:h-[30px] [&_.search-input_>_input]:min-h-[30px]">
+            <SearchInput
+              autoFocus
+              aria-label={t('Search worktrees')}
+              placeholder={t('Search worktrees…')}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          </div>
+        }
+        className="status-checkout flex-none gap-1 rounded-(--radius-s) border-0 bg-transparent text-caption text-muted-foreground hover:bg-hover hover:text-soft"
+        menuClassName="w-[300px] max-w-[calc(100vw_-_16px)] max-h-[min(420px,_calc(100vh_-_16px))] overflow-y-auto p-1"
+        align="start"
+        icon={
+          <span className="flex items-center gap-1" title={path}>
+            {label}
+            <ChevronDown size={12} aria-hidden />
+          </span>
+        }
+        items={items}
+      />
+      {managing && <WorktreeManager project={project} onClose={() => setManaging(false)} />}
+    </>
   )
 }

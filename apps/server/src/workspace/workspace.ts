@@ -394,6 +394,36 @@ export class Workspace {
     return { ...workspace, name: label }
   }
 
+  /**
+   * Removes an isolated workspace no thread uses any more: its worktrees, when they hold no uncommitted changes, and
+   * its record. Branches are kept. One a thread still uses goes with that thread, through `deleteTask`.
+   */
+  async removeUnusedWorkspace(id: string): Promise<void> {
+    this.getWorktreeWorkspace(id)
+    const used = (this.db.prepare('SELECT COUNT(*) AS n FROM tasks WHERE workspace_id = ?').get(id) as { n: number }).n
+    if (used) throw new Error('This isolated workspace is used by threads. Delete those threads to remove it.')
+    const owned = this.listBindings(`${WORKTREE_PREFIX}${id}`).filter(
+      (binding) => binding.mode === 'worktree' && existsSync(binding.cwd),
+    )
+    const dirty: string[] = []
+    for (const binding of owned) if ((await gitCli.status(binding.cwd)).entries.length) dirty.push(binding.repoName)
+    if (dirty.length)
+      throw new Error(
+        `Not removed: ${dirty.join(', ')} ${dirty.length > 1 ? 'have' : 'has'} uncommitted changes in the worktree. Commit or discard them first.`,
+      )
+    for (const binding of owned) await gitCli.worktreeRemove(this.getRepository(binding.repoId).root, binding.cwd)
+    this.db.exec('BEGIN')
+    try {
+      this.db.prepare('DELETE FROM bindings WHERE task_id = ?').run(id)
+      this.db.prepare('DELETE FROM workspaces WHERE id = ?').run(id)
+      this.db.prepare('DELETE FROM app_state WHERE key = ?').run(`ui:worktree:${id}`)
+      this.db.exec('COMMIT')
+    } catch (err) {
+      this.db.exec('ROLLBACK')
+      throw err
+    }
+  }
+
   workspaceIdOf(ctx: string): string | null {
     return isWorktreeCtx(ctx)
       ? this.getWorktreeWorkspace(ctx.slice(WORKTREE_PREFIX.length)).id

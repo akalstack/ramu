@@ -5829,6 +5829,18 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Mac ini terkunci, jadi layar utamanya tidak bisa dipakai. Izinkan satu aplikasi saja. Dengan “Tetap bekerja saat layar terkunci” menyala, agent bekerja di aplikasi itu di balik layar kunci.',
   'Show threads from': 'Tampilkan thread dari',
   'Show all hosts': 'Tampilkan semua host',
+  'Manage worktrees…': 'Kelola worktree…',
+  'Worktrees in {0}': 'Worktree di {0}',
+  'Removing a worktree deletes its files only when nothing in it is uncommitted. Its branch is kept.':
+    'Menghapus worktree hanya menghapus file-nya bila tidak ada perubahan yang belum di-commit. Branch-nya tetap ada.',
+  'No threads': 'Tidak ada thread',
+  '1 thread': '1 thread',
+  '{0} threads': '{0} thread',
+  'Used by {0} threads. Delete them to remove it.': 'Dipakai {0} thread. Hapus thread itu untuk menghapusnya.',
+  'Delete its thread and remove the worktree…': 'Hapus thread-nya dan worktree ini…',
+  'This project has no worktrees.': 'Proyek ini tidak punya worktree.',
+  'This isolated workspace is used by threads. Delete those threads to remove it.':
+    'Workspace terisolasi ini dipakai thread. Hapus thread itu untuk menghapusnya.',
   'Add a folder on {0}…': 'Tambah folder di {0}…',
   'turn {0}': 'giliran {0}',
   'Whole file': 'Seluruh file',

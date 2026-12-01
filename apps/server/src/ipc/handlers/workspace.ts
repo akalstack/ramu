@@ -465,6 +465,21 @@ export const registerWorkspaceHandlers: RegisterHandlers = ({
       run: (workspaceId: string, name: string, before: string) =>
         workspace.renameWorktreeWorkspace(workspaceId, name, before),
     },
+    'workspaces.remove': {
+      args: z.tuple([id]),
+      run: async (workspaceId: string) => {
+        const context = `worktree:${workspaceId}`
+        const covers = workspace.listBindings(context).map((binding) => binding.cwd)
+        await lock.runMany([`remove-workspace:${workspaceId}`, ...covers.map((cwd) => `checkout:${cwd}`)], () =>
+          terminals.withTaskRemoval([context], async () => {
+            await terminals.stopForRemoval(context)
+            terminals.closeTask(context, { keepHistory: true })
+            await workspace.removeUnusedWorkspace(workspaceId)
+            terminals.closeTask(context)
+          }),
+        )
+      },
+    },
     'tasks.list': {
       args: z.union([z.tuple([]), z.tuple([threadListOptions])]),
       run: (options?: ThreadListOptions) => threadSummaries((tasks) => listedThreads(tasks, options)),

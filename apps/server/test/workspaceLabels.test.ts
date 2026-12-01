@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, expect, it } from 'vitest'
@@ -109,4 +109,26 @@ it('keeps workspace label mutations outside viewer access', () => {
   expect(deviceMayInvoke({ role: 'viewer' } as DeviceInfo, 'workspaces.list')).toBe(true)
   expect(deviceMayInvoke({ role: 'viewer' } as DeviceInfo, 'workspaces.rename')).toBe(false)
   expect(deviceMayInvoke({ role: 'owner' } as DeviceInfo, 'workspaces.rename')).toBe(true)
+})
+
+it('removes a worktree no thread uses, and never one that a thread does or that holds uncommitted work', async () => {
+  const f = await fixture()
+  const id = f.first.workspaceId!
+  const cwd = f.workspace.listBindings(f.first.id)[0]!.cwd
+  await expect(f.workspace.removeUnusedWorkspace(id)).rejects.toThrow('used by threads')
+  // The threads go and the files stay, as when a thread is deleted without its worktree.
+  await f.workspace.deleteTask(f.first.id, false)
+  await f.workspace.deleteTask(f.second.id, false)
+  expect(existsSync(cwd)).toBe(true)
+  writeFileSync(join(cwd, 'file.txt'), 'Work nobody committed\n')
+  await expect(f.workspace.removeUnusedWorkspace(id)).rejects.toThrow('uncommitted changes')
+  expect(existsSync(cwd)).toBe(true)
+  f.git('-C', cwd, 'checkout', '--', 'file.txt')
+  const branches = f.git('branch', '--list')
+  await f.workspace.removeUnusedWorkspace(id)
+  expect(existsSync(cwd)).toBe(false)
+  expect(f.workspace.listWorkspaces()).toEqual([])
+  // Only the files go: the branch the worktree was on is still there to check out again.
+  expect(f.git('branch', '--list').replaceAll('+ ', '  ')).toBe(branches.replaceAll('+ ', '  '))
+  await expect(f.workspace.removeUnusedWorkspace(id)).rejects.toThrow('Unknown isolated workspace')
 })

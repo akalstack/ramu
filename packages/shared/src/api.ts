@@ -1315,6 +1315,8 @@ export interface RamuMethods extends ArtifactMethods {
   'repos.pick'(purpose?: 'project' | 'repository'): string | null
   'workspaces.list'(): WorktreeWorkspace[]
   'workspaces.rename'(workspaceId: string, name: string, before: string): WorktreeWorkspace
+  /** Removes a worktree workspace no thread uses: its clean worktrees and its record, keeping the branches. */
+  'workspaces.remove'(workspaceId: string): void
   /** Every thread; with options, open threads, the newest finished ones and those kept, the rest paged by `tasks.olderDone`. */
   'tasks.list'(options?: import('./doneThreads').ThreadListOptions): Task[]
   /** Finished threads after the cursor, newest first, and how many are left after them; `limit` 0 reads only the count. */
