@@ -144,7 +144,7 @@ export class RuntimeSocket {
   start() {
     if (this.closed || this.suspended || this.socket) return
     this.set('connecting')
-    // A local service is reached over its unix socket (`ws+unix:///path.sock`); a remote host over ws(s).
+    // A local service is reached over its unix socket or named pipe (`ws+unix:`); a remote host over ws(s).
     let target: string
     if (this.options.url.startsWith('ws+unix:'))
       target = `${this.options.url}:${SOCKET_PATH}${this.options.onCatchUp ? '?catchup=1' : ''}`

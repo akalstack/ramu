@@ -2872,7 +2872,8 @@ await new Promise<void>((resolve, reject) => {
   runtime.once('error', reject)
   runtime.listen(socketPath, resolve)
 })
-chmodSync(socketPath, 0o600)
+// A named pipe has no file mode: Windows lets only its creator and administrators write to it, and a request is a write.
+if (!isNamedPipe(socketPath)) chmodSync(socketPath, 0o600)
 // A VPN address can be missing at boot (the interface comes up after this service). Keep the local socket and agents
 // running and retry the network listener rather than exiting into a restart loop.
 function listenRemote(server: NonNullable<typeof remote>, attempt = 0) {

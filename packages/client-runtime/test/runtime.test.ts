@@ -2,7 +2,8 @@ import { afterEach, expect, it } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { closeHostSockets, forgetHostSocket, runtimeInvoke, runtimeSocket, subscribeRuntime } from '../src'
+import { closeHostSockets, forgetHostSocket, isNamedPipe, runtimeInvoke, runtimeSocket, subscribeRuntime } from '../src'
+import { localSocketUrl } from '../src/localSocket'
 import { socketHost } from './support/socketHost'
 
 const dirs: string[] = [],
@@ -18,6 +19,16 @@ it('derives a short, stable socket path per profile', () => {
   expect(runtimeSocket('/a')).toBe(runtimeSocket('/a'))
   expect(runtimeSocket('/a')).not.toBe(runtimeSocket('/b'))
   expect(runtimeSocket('/a'.repeat(200)).length).toBeLessThan(100)
+  expect(runtimeSocket('C:\\Users\\me\\AppData\\Roaming\\Ramu', 'win32')).toMatch(/^\\\\\.\\pipe\\ramu-[0-9a-f]{20}$/)
+  expect(runtimeSocket('/a', 'win32')).not.toBe(runtimeSocket('/b', 'win32'))
+})
+
+it('addresses a named pipe without the slashes a socket file takes, which a URL would refuse before a backslash', () => {
+  const pipe = runtimeSocket('C:\\Users\\me\\Ramu', 'win32')
+  expect(isNamedPipe(pipe)).toBe(true)
+  expect(isNamedPipe('/tmp/ramu-501-abc.sock')).toBe(false)
+  expect(localSocketUrl('/tmp/ramu-501-abc.sock')).toBe('ws+unix:///tmp/ramu-501-abc.sock')
+  expect(new URL(`${localSocketUrl(pipe)}:/socket?catchup=1`).pathname).toBe(`${pipe}:/socket`)
 })
 
 it('invokes over the service socket on this machine', async () => {

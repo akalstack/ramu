@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { RuntimeEndpoint } from '@ramu/contracts'
 import { deviceProver } from './deviceProver'
+import { localSocketUrl } from './localSocket'
 import { nodeSocketFactory } from './nodeSocket'
 import { RuntimeSocket, type SocketState } from './socket'
 
@@ -73,7 +74,7 @@ function open(
     ...(presencePort !== undefined ? { presencePort } : {}),
     ...(clientId !== undefined ? { clientId } : {}),
     socket: new RuntimeSocket({
-      url: local ? `ws+unix://${endpoint.path}` : endpoint.url,
+      url: local ? localSocketUrl(endpoint.path) : endpoint.url,
       token: local ? '' : endpoint.token,
       factory: nodeSocketFactory,
       epoch,

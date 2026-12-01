@@ -8,7 +8,7 @@ export const nodeSocketFactory: SocketFactory = (url, headers, handlers) => {
     headers,
     maxPayload: MAX_REQUEST_BYTES,
     handshakeTimeout: 10_000,
-    // Nothing is saved by compressing on this machine's own Unix socket.
+    // Nothing is saved by compressing on this machine's own socket or pipe.
     perMessageDeflate: !url.startsWith('ws+unix:'),
   })
   let status: number | undefined

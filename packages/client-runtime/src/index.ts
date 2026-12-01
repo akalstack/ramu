@@ -2,7 +2,6 @@
 // Used by the Electron main process, the server CLI and, later, remote clients.
 import { request as httpRequest } from 'node:http'
 import { request as httpsRequest } from 'node:https'
-import { tmpdir } from 'node:os'
 import { remoteRequests, WorkLimiter } from './limits'
 import type { RamuMethods } from '@ramu/shared/api'
 
@@ -19,8 +18,8 @@ export { DeviceProver, deviceKey, deviceProver, setDeviceProver, type DeviceKey,
 import { PROOF_HEADER, deviceProver } from './deviceProver'
 export { closeHostSockets, forgetHostSocket, hostSocket, listenToHost } from './hostSocket'
 export type { HostListener } from './hostSocket'
-import { join } from 'node:path'
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
+export { isNamedPipe, runtimeSocket } from './localSocket'
 import {
   AUTH_SCHEME,
   PAIR_PATH,
@@ -36,15 +35,7 @@ import {
 
 export type { RuntimeEndpoint } from '@ramu/contracts'
 
-/** Short per-profile socket path: unix socket paths are limited to about 100 bytes, so it lives in the temp directory. */
-export function runtimeSocket(userData: string): string {
-  return join(
-    tmpdir(),
-    `ramu-${process.getuid?.() ?? 'user'}-${createHash('sha256').update(userData).digest('hex').slice(0, 20)}.sock`,
-  )
-}
-
-/** A bare string is a unix socket path. */
+/** A bare string is the local service's socket: a unix socket path, or a named pipe on Windows. */
 export function toEndpoint(target: string | RuntimeEndpoint): RuntimeEndpoint {
   return typeof target === 'string' ? { kind: 'socket', path: target } : target
 }
