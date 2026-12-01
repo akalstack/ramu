@@ -178,7 +178,7 @@ test('one repository on two hosts is one group, led by the host it was last work
       ['a', ['mine'], 1],
     ],
   )
-  // Separate by host: the same repository is one group per host.
+  // One host's list never merges: the same repository is one group per host.
   assert.equal(groupThreads(threads, projects, none).length, 3)
 })
 
@@ -191,7 +191,7 @@ test('a thread’s group key is its repository’s when hosts merge, so its fold
   const merged = groupKeys(projects, true)
   assert.equal(merged('a', 'a:ramu'), merged('b', 'b:ramu'))
   assert.equal(merged('a', 'a:local'), groupKey('a', 'a:local'))
-  // Separate by host, and a project the list does not know, keep the host's own key.
+  // Unmerged, and a project the list does not know, keep the host's own key.
   assert.equal(groupKeys(projects, false)('b', 'b:ramu'), groupKey('b', 'b:ramu'))
   assert.equal(merged('c', 'gone'), groupKey('c', 'gone'))
   const [group] = groupThreads([thread('t', 'b:ramu', 1, 'idle', 'b')], projects, { ...none, mergeHosts: true })

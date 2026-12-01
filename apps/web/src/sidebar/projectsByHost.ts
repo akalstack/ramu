@@ -1,19 +1,5 @@
-import { useSyncExternalStore } from 'react'
 import { projectGroupKey } from '@ramu/shared/repositoryIdentity'
 import type { Project } from '@ramu/shared/types'
-import { deviceStorage } from '../deviceStorage'
-
-const KEY = 'sidebar:projectsByHost'
-
-/** This device's choice: one repository's projects on several hosts as one group (the default) or one per host. */
-export function useSeparateByHost(): [boolean, (separate: boolean) => void] {
-  const separate = useSyncExternalStore(
-    (listener) => deviceStorage.subscribe((key) => key === KEY && listener()),
-    () => deviceStorage.getItem(KEY) === 'separate',
-  )
-  const set = (next: boolean) => (next ? deviceStorage.setItem(KEY, 'separate') : deviceStorage.removeItem(KEY))
-  return [separate, set]
-}
 
 /** One project as the sidebar lists it across hosts: a repository once however many hosts have it. */
 export interface SharedProject {

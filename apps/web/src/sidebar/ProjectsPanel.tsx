@@ -23,16 +23,9 @@ import { SidebarDisclosureButton } from '@/components/sidebar-disclosure-button'
 import { archivedThreads, openArchivedThreads, sidebarThreads, threadProjectName } from './projects/threadLists'
 import { useSharedSidebarSection, useSidebarExpansion } from './projects/sidebarExpansion'
 import { DropOverlay } from '@/components/drop-overlay'
-import { EMBEDDED_THREAD_LIMIT, ThreadPreviewList, useThreadPreview } from './projects/ThreadPreviewList'
+import { ThreadPreviewList, useThreadPreview } from './projects/ThreadPreviewList'
 
-export function ProjectsPanel({
-  embedded = false,
-  hidden,
-}: {
-  embedded?: boolean
-  /** Set when projects and standalone threads are listed once across hosts above: the projects not to list again. */
-  hidden?: ReadonlySet<string>
-}) {
+export function ProjectsPanel() {
   useLanguage()
   const ws = useWorkspace()
   const addProject = useAddProject()
@@ -45,18 +38,12 @@ export function ProjectsPanel({
   const showDone = doneSection.open
   // Pinned chats from every project gather in one section above the projects.
   const showPinned = tree.isExpanded('section:pinned'),
-    showProjects = embedded || tree.isExpanded('section:projects'),
+    showProjects = tree.isExpanded('section:projects'),
     showChats = tree.isExpanded('section:chats')
   const pinned = active.filter((t) => t.pinnedAt).sort(pinnedFirst)
   const looseChats = active.filter((t) => t.projectId === NO_PROJECT && !t.pinnedAt).sort(pinnedFirst)
   const { preferences } = useAppSettings()
-  const loosePreview = useThreadPreview(
-    host.id,
-    ws.tasks,
-    NO_PROJECT,
-    embedded ? Math.min(preferences.recentChats, EMBEDDED_THREAD_LIMIT) : Infinity,
-    ws.ui.activeTaskId,
-  )
+  const loosePreview = useThreadPreview(host.id, ws.tasks, NO_PROJECT, Infinity, ws.ui.activeTaskId)
   // Recent mode: every chat in one list by activity, each naming its project, under the same identity view as projects.
   const recentMode = preferences.recentChatMode
   const latest = recentMode ? active.filter((t) => !t.pinnedAt).sort((a, b) => b.lastActiveAt - a.lastActiveAt) : []
@@ -71,7 +58,7 @@ export function ProjectsPanel({
 
   return (
     <div
-      className={`panel [&_>_.hint]:m-[8px_0_12px] [&_>_.hint]:p-[4px_8px] [&_>_.hint]:leading-[1.55] [&_>_.hint]:[overflow-wrap:anywhere] [&_.scm-empty]:m-[8px_0] [&_.scm-empty]:p-2 [&_.scm-empty]:leading-[1.5] [&_.scm-empty]:[overflow-wrap:anywhere] ${embedded ? 'p-0' : 'p-[2px_8px_16px]'} tasks-panel relative`}
+      className={`panel [&_>_.hint]:m-[8px_0_12px] [&_>_.hint]:p-[4px_8px] [&_>_.hint]:leading-[1.55] [&_>_.hint]:[overflow-wrap:anywhere] [&_.scm-empty]:m-[8px_0] [&_.scm-empty]:p-2 [&_.scm-empty]:leading-[1.5] [&_.scm-empty]:[overflow-wrap:anywhere] p-[2px_8px_16px] tasks-panel relative`}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}
@@ -102,28 +89,26 @@ export function ProjectsPanel({
             </Collapse>
           </>
         )}
-        {!embedded && (
-          <SectionHead
-            title={recentMode ? t('Recent threads') : t('Projects')}
-            icon={recentMode ? MessageCircle : FolderClosed}
-            open={showProjects}
-            onToggle={() => tree.setExpanded('section:projects', !showProjects)}
-            controls="projects-list"
+        <SectionHead
+          title={recentMode ? t('Recent threads') : t('Projects')}
+          icon={recentMode ? MessageCircle : FolderClosed}
+          open={showProjects}
+          onToggle={() => tree.setExpanded('section:projects', !showProjects)}
+          controls="projects-list"
+        >
+          {identityView.picker}
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            className={ICON_BUTTON_CLASS}
+            aria-label={t('Add project')}
+            title={t('Add project…')}
+            disabled={addProject.busy}
+            onClick={() => void addProject.add()}
           >
-            {identityView.picker}
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              className={ICON_BUTTON_CLASS}
-              aria-label={t('Add project')}
-              title={t('Add project…')}
-              disabled={addProject.busy}
-              onClick={() => void addProject.add()}
-            >
-              <FolderPlus size={14} />
-            </Button>
-          </SectionHead>
-        )}
+            <FolderPlus size={14} />
+          </Button>
+        </SectionHead>
         <Collapse open={showProjects} id="projects-list">
           {recentMode && (
             <ThreadList
@@ -154,17 +139,17 @@ export function ProjectsPanel({
             <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={dropProject}>
               <SortableContext items={projectIds} strategy={verticalListSortingStrategy}>
                 {identityView.arrange(
-                  hidden ? projects.filter((p) => !hidden.has(p.id)) : projects,
+                  projects,
                   (p) => p.id,
                   (p) => (
-                    <ProjectGroup key={p.id} project={p} previewLimit={embedded ? EMBEDDED_THREAD_LIMIT : undefined} />
+                    <ProjectGroup key={p.id} project={p} />
                   ),
                 )}
               </SortableContext>
             </DndContext>
           )}
         </Collapse>
-        {!recentMode && !hidden && (!embedded || looseChats.length > 0) && (
+        {!recentMode && (
           <>
             <SectionHead
               title={t('Threads')}
@@ -188,7 +173,7 @@ export function ProjectsPanel({
             </Collapse>
           </>
         )}
-        {!embedded && done.length > 0 && (
+        {done.length > 0 && (
           <>
             <SectionHead
               title={t('Done')}
@@ -209,7 +194,7 @@ export function ProjectsPanel({
           </>
         )}
         {/* Archived threads are a list, not a setting: their view opens from the foot of the thread lists. */}
-        {!embedded && archivedCount > 0 && (
+        {archivedCount > 0 && (
           <div className="flex min-h-8 items-center px-2 pb-1 pt-3 text-caption font-medium text-muted-foreground">
             <SidebarDisclosureButton
               className="-ml-1 h-6 w-auto min-w-0 shrink gap-1.5 px-1 py-0 text-[length:var(--font-caption)]"

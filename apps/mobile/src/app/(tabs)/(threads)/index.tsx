@@ -91,7 +91,6 @@ const DONE_KEY = 'section:done'
 /** How this phone arranges projects by identity: all (default), grouped, or `only:<id>`. */
 const IDENTITY_VIEW_KEY = 'pref-device:identityView'
 /** This phone's own choice: one repository's projects on several hosts as one group (the default) or one per host. */
-const PROJECTS_BY_HOST_KEY = 'pref-device:projectsByHost'
 
 export default function Threads() {
   const { c } = useTheme()
@@ -104,7 +103,6 @@ export default function Threads() {
   const multi = computers.length > 1
   const [allHosts, setAllHosts] = useState(true)
   const merged = multi && allHosts
-  const separateHosts = store.drafts?.[PROJECTS_BY_HOST_KEY] === 'separate'
   // A message being delivered to a connected computer is in the outbox for a moment; only stuck ones (offline or uncertain) belong here.
   const outbox = allOutbox.filter(
     (o) =>
@@ -306,7 +304,7 @@ export default function Threads() {
     const runs = collapseScheduleRuns(unpinned, (chat) => !!chat.sessionId && unread.has(chat.sessionId))
     const shownRuns = new Set(runs.visible)
     // A merged repository is one group across hosts, so its runs fold and open under that group's key.
-    const keyOf = groupKeys(projectList, merged && !separateHosts)
+    const keyOf = groupKeys(projectList, merged)
     const listed = unpinned.filter(
       (chat) => shownRuns.has(chat) || expanded.has(keyOf(chat.computerId, chat.projectId)),
     )
@@ -322,7 +320,7 @@ export default function Threads() {
       limit: PER_PROJECT,
       expanded,
       collapsed,
-      mergeHosts: merged && !separateHosts,
+      mergeHosts: merged,
     })
       .map((g) =>
         expanded.has(g.key) || collapsed.has(g.key) ? g : { ...g, hidden: g.hidden + (folded.get(g.key) ?? 0) },
@@ -394,7 +392,6 @@ export default function Threads() {
     filter,
     recentMode,
     merged,
-    separateHosts,
     projects,
     identities,
     identityView,
@@ -781,14 +778,7 @@ export default function Threads() {
               style={{ flexGrow: 0 }}
               contentContainerStyle={{ paddingHorizontal: space.l, paddingTop: space.m, gap: space.s }}
             >
-              <HostChip
-                all={merged}
-                onAll={multi ? setAllHosts : undefined}
-                byHost={{
-                  separate: separateHosts,
-                  onChange: (separate) => store.setDraft(PROJECTS_BY_HOST_KEY, separate ? 'separate' : ''),
-                }}
-              />
+              <HostChip all={merged} onAll={multi ? setAllHosts : undefined} />
               {identityList && !recentMode ? (
                 <>
                   <Chip

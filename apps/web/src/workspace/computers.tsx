@@ -1,5 +1,5 @@
-import { useSeparateByHost } from '../sidebar/projectsByHost'
-import { ChevronsUpDown, Network, Settings2 } from 'lucide-react'
+import { ChevronsUpDown, Network, Settings2, X } from 'lucide-react'
+import { Button } from '@/components/desktop-button'
 import { useMemo, useSyncExternalStore, type ReactNode } from 'react'
 import type { Computer, ComputerStatus, Computers } from '@ramu/shared/types'
 import { Menu, type MenuEntry } from '../Menu'
@@ -121,7 +121,6 @@ export function ComputerSwitcher() {
   const state = useComputers()
   const restarting = useRestartingHosts()
   const syncing = useSyncingHosts()
-  const [separate, setSeparate] = useSeparateByHost()
   if (!state || state.computers.length < 2) return null
   const selected = state.computers.find((computer) => computer.id === state.scope)
   const select = (id: string | null) =>
@@ -175,24 +174,6 @@ export function ComputerSwitcher() {
         </>,
       ),
     })),
-    ...(!selected
-      ? ([
-          { key: 'separator-projects', separator: true },
-          { key: 'projects-heading', heading: t('A project on several hosts') },
-          {
-            key: 'projects-together',
-            selected: !separate,
-            label: t('One group'),
-            onSelect: () => setSeparate(false),
-          },
-          {
-            key: 'projects-separate',
-            selected: separate,
-            label: t('Separate by host'),
-            onSelect: () => setSeparate(true),
-          },
-        ] as MenuEntry[])
-      : []),
     { key: 'separator', separator: true },
     {
       key: 'manage',
@@ -206,21 +187,45 @@ export function ComputerSwitcher() {
     },
   ]
   return (
-    <Menu
-      standard
-      label={t('Filter hosts')}
-      align="start"
-      items={items}
-      menuClassName="min-w-[280px]"
-      className="computer-switcher flex w-full min-w-0 items-center justify-start gap-[9px] rounded-(--radius-row) border-0 bg-transparent p-[5px_8px] min-h-8 text-body leading-5 text-soft hover:bg-accent hover:text-foreground aria-expanded:bg-accent [-webkit-app-region:no-drag]"
-      icon={
-        <>
-          <Network size={15} className="flex-none" />
-          <span className="min-w-0 grow truncate text-left">{selected?.name ?? t('All hosts')}</span>
-          {selected && <StatusDot status={selected.status} />}
-          <ChevronsUpDown size={13} className="flex-none text-muted-foreground" />
-        </>
-      }
-    />
+    <div className="flex min-w-0 items-center gap-0.5 [-webkit-app-region:no-drag]">
+      <Menu
+        standard
+        label={t('Filter hosts')}
+        align="start"
+        items={items}
+        menuClassName="min-w-[280px]"
+        className="computer-switcher flex w-full min-w-0 items-center justify-start gap-[9px] rounded-(--radius-row) border-0 bg-transparent p-[5px_8px] min-h-8 text-body leading-5 text-soft hover:bg-accent hover:text-foreground aria-expanded:bg-accent [-webkit-app-region:no-drag]"
+        icon={
+          <>
+            <Network size={15} className="flex-none" />
+            <span className="min-w-0 grow truncate text-left">{selected?.name ?? t('All hosts')}</span>
+            {selected ? (
+              <StatusDot status={selected.status} />
+            ) : (
+              // Every host on one list: say at a glance when one of them is away, since its rows may be out of date.
+              connected < state.computers.length && (
+                <span className="flex-none text-caption tabular-nums text-warn">
+                  {connected}/{state.computers.length}
+                </span>
+              )
+            )}
+            <ChevronsUpDown size={13} className="flex-none text-muted-foreground" />
+          </>
+        }
+      />
+      {selected && (
+        // One click back to every host, without opening the menu again.
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className="flex-none text-muted-foreground"
+          aria-label={t('Show all hosts')}
+          title={t('Show all hosts')}
+          onClick={() => select(null)}
+        >
+          <X size={14} />
+        </Button>
+      )}
+    </div>
   )
 }

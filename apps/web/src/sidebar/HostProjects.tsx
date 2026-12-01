@@ -1,12 +1,9 @@
-import { SidebarDisclosureButton } from '@/components/sidebar-disclosure-button'
 import { useIdentityView } from './identityView'
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { useHeld } from '../lib/steadyActivity'
+import { useEffect, useState } from 'react'
 import {
   CheckCheck,
   MessageCircle,
   Pin,
-  ChevronDown,
   ChevronRight,
   FolderOpen,
   FolderClosed,
@@ -16,13 +13,10 @@ import {
   Rocket,
   CircleCheck,
   SquarePen,
-  Split,
 } from 'lucide-react'
 import { NO_PROJECT, type Computer, type Project, type Task } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
-import { useComputers, StatusDot, activityText, statusText } from '../workspace/computers'
-import { useRestartingHosts } from '../workspace/restartingHosts'
-import { useSyncingHosts } from '../workspace/hostSync'
+import { useComputers, statusText } from '../workspace/computers'
 import { rememberHostRows, useHostOverviews } from '../workspace/hostOverview'
 import { HostScope, useWorkspaceOf, useWorkspacesOf } from '../workspace/workspace'
 import { useHostSelection } from '../workspace/HostSelection'
@@ -34,7 +28,6 @@ import { ProjectsPanel } from './ProjectsPanel'
 import { ThreadList, sectionRows, type ThreadListRow } from './projects/ThreadList'
 import { TaskRow } from './projects/TaskRow'
 import { OlderDoneRow } from './projects/OlderDoneRow'
-import { WorkingDot } from './projects/TaskStateIcon'
 import { LiveAppDialog } from './projects/LiveAppDialog'
 import { CiSetupDialog } from './projects/CiSetup'
 import { useContextMenu, type MenuEntry } from '../Menu'
@@ -47,7 +40,7 @@ import { mergedThreads, sidebarThreads, standaloneThreadPreview, threadProjectNa
 import { useSharedSidebarSection, useSidebarExpansion } from './projects/sidebarExpansion'
 import { EMBEDDED_THREAD_LIMIT, ShowMoreRow, ThreadPreviewList, useThreadPreview } from './projects/ThreadPreviewList'
 import { hostRows } from './hostRows'
-import { projectGroups, useSeparateByHost, type SharedProject } from './projectsByHost'
+import { projectGroups, type SharedProject } from './projectsByHost'
 import { ProjectGroup } from './projects/ProjectGroup'
 import { hasOfflineCopy } from '../workspace/offlineCopy'
 import { PendingThreadsSection } from '../composer/WaitingThreads'
@@ -70,7 +63,6 @@ export function HostProjects() {
   const state = useComputers()
   const { preferences } = useAppSettings()
   const { activeHost } = useHostSelection()
-  const [separate] = useSeparateByHost()
   const sources = useHostThreads(state?.computers ?? [])
   // Relative labels keep aging even when no provider event re-renders the list.
   const [, setTimeTick] = useState(0)
@@ -79,166 +71,52 @@ export function HostProjects() {
     return () => window.clearInterval(timer)
   }, [])
   if (!state) return <ProjectsPanel />
-  // One tree for any number of hosts: a lone host is a group without its header, so adding a second host or forgetting
-  // it adds or drops a group beside this one instead of rebuilding the list (which reset what was open and scrolled).
-  const solo = state.computers.length < 2
-  const grouped = !solo && !state.scope
-  const scoped = state.scope ? state.computers.filter((computer) => computer.id === state.scope) : state.computers
-  // With every host on screen, projects are one list above the hosts, as on the phone, with a repository several hosts
-  // have listed once, then every host's standalone threads; each host keeps its pinned threads.
-  const byProject = grouped && !separate && !preferences.recentChatMode
-  const groups = byProject ? projectGroups(sources) : []
-  const hiddenOn = (host: string) =>
-    new Set(groups.flatMap((group) => group.members.filter((m) => m.host === host).map((m) => m.project.id)))
+  const scoped = state.computers.find((computer) => computer.id === state.scope)
+  // One host, or the filter on one: that host's own list, with everything it can do.
+  if (state.computers.length < 2 || scoped) {
+    const computer = scoped ?? state.computers[0]
+    if (!computer || computer.id === activeHost) return <ProjectsPanel />
+    return <OtherHostProjects computer={computer} />
+  }
+  // Every host: one list by what the work is, never by where it runs. A repository several hosts have is listed once,
+  // and each thread names its host on its own row, so no host needs a section of its own.
   return (
-    <div
-      className={
-        solo
-          ? 'contents'
-          : `flex flex-col gap-2 pb-4 pt-1 ${grouped ? 'px-2 [&>section+section]:border-t [&>section+section]:border-border [&>section+section]:pt-2' : ''}`
-      }
-    >
-      {/* Merged lists and the host on screen share one selection, since a thread may be listed in either. */}
-      <ThreadSelectionScope enabled={byProject}>
-        {groups.length > 0 && (
-          <ProjectsAcrossHosts groups={groups} sources={sources} computers={state.computers} activeHost={activeHost} />
-        )}
-        {byProject && <StandaloneAcrossHosts sources={sources} computers={state.computers} activeHost={activeHost} />}
-        {grouped && preferences.recentChatMode ? (
+    <div className="flex flex-col gap-2 px-2 pb-4 pt-1 [&>section+section]:border-t [&>section+section]:border-border [&>section+section]:pt-2">
+      {/* Merged lists share one selection, since a thread on any host may be picked. */}
+      <ThreadSelectionScope>
+        {/* Threads started here while a host was away; each starts there once it is back. */}
+        {state.computers.map((computer) => (
+          <PendingThreadsSection key={computer.id} hostId={computer.id} />
+        ))}
+        {preferences.recentChatMode ? (
           <MergedRecent computers={state.computers} />
         ) : (
-          scoped.map((computer) => (
-            <HostGroup
-              key={computer.id}
-              computer={computer}
-              current={solo || computer.id === activeHost}
-              grouped={grouped}
-              hidden={byProject ? hiddenOn(computer.id) : undefined}
+          <>
+            <MergedSection
+              computers={state.computers}
+              id="pinned"
+              title={t('Pinned')}
+              icon={Pin}
+              threads={(source) => source.active.filter((task) => task.pinnedAt)}
+              order={pinnedFirst}
             />
-          ))
+            <ProjectsAcrossHosts
+              groups={projectGroups(sources)}
+              sources={sources}
+              computers={state.computers}
+              activeHost={activeHost}
+            />
+            <StandaloneAcrossHosts sources={sources} computers={state.computers} activeHost={activeHost} />
+          </>
         )}
       </ThreadSelectionScope>
-      {grouped && <MergedDone computers={state.computers} />}
+      <MergedDone computers={state.computers} />
     </div>
   )
 }
 
-function HostGroup({
-  computer,
-  current,
-  grouped,
-  hidden,
-}: {
-  computer: Computer
-  current: boolean
-  grouped: boolean
-  hidden?: ReadonlySet<string>
-}) {
-  const tree = useSidebarExpansion(computer.id)
-  const { select } = useHostSelection()
-  const addProject = useAddProject(computer.id)
-  const restarting = useRestartingHosts().has(computer.id)
-  const syncing = useSyncingHosts().has(computer.id)
-  const open = !grouped || tree.isExpanded('host')
-  const available = computer.status === 'connected'
-  // Away, but kept here: its threads open from this device's copy, and new ones wait in the outbox.
-  const openable = available || (canOpenOffline(computer.status) && hasOfflineCopy(computer.id))
-  // The count drops to zero between a turn's steps; keep the last number through that gap.
-  const lastWorking = useRef(0)
-  if (computer.running > 0) lastWorking.current = computer.running
-  const working = useHeld(computer.running > 0) ? lastWorking.current : 0
-  return (
-    <section
-      aria-label={computer.name}
-      // Ungrouped, the host's list lays out as if this wrapper were not there, as it did before groups existed.
-      className={grouped ? 'min-w-0' : 'contents'}
-      style={grouped ? ({ '--sticky-host-height': '2rem' } as CSSProperties) : undefined}
-    >
-      {grouped && (
-        <div className="group/host sticky top-0 z-[6] flex min-h-8 items-center gap-0.5 bg-(--sidebar) px-1">
-          {/* The whole row highlights, under the actions too, edge to edge with the project and thread rows below. */}
-          <span
-            aria-hidden
-            className="pointer-events-none absolute inset-0 rounded-(--radius-s) group-hover/host:bg-accent"
-          />
-          <SidebarDisclosureButton
-            // Room for the actions that appear over the row's end, so the name truncates before them.
-            className="relative min-w-0 flex-1 text-foreground hover:bg-transparent group-hover/host:pr-[52px] group-focus-within/host:pr-[52px]"
-            title={computer.name}
-            aria-expanded={open}
-            onClick={() => tree.setExpanded('host', !open)}
-          >
-            <ChevronDown size={12} className={`flex-none transition-transform ${open ? '' : '-rotate-90'}`} />
-            <span className="inline-flex flex-none items-center" title={activityText(computer, restarting, syncing)}>
-              <StatusDot status={computer.status} />
-            </span>
-            <span className="min-w-0 flex-1 truncate font-medium">{computer.name}</span>
-            {available && computer.needsInput > 0 && (
-              <span
-                className="inline-flex flex-none items-center gap-1 text-caption tabular-nums text-foreground group-hover/host:opacity-0"
-                title={t('{0} waiting', { 0: computer.needsInput })}
-              >
-                <span className="size-1.5 rounded-full bg-warn" />
-                {computer.needsInput}
-              </span>
-            )}
-            {available && working > 0 && (
-              <span
-                className="inline-flex flex-none items-center gap-1 text-caption tabular-nums text-muted-foreground group-hover/host:opacity-0"
-                title={t('{0} working', { 0: working })}
-              >
-                <WorkingDot />
-                {working}
-              </span>
-            )}
-          </SidebarDisclosureButton>
-          {/* Overlays the row's end, so counts sit flush right until the actions are wanted. */}
-          <div className="absolute inset-y-0 right-1 flex items-center gap-0.5 bg-(--sidebar) opacity-0 group-hover/host:bg-transparent group-hover/host:opacity-100 focus-within:opacity-100">
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              className={ICON_BUTTON_CLASS}
-              aria-label={`${t('Add project')} · ${computer.name}`}
-              title={t('Add project…')}
-              disabled={!available || addProject.busy}
-              onClick={() => void addProject.add()}
-            >
-              <FolderPlus size={14} />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              className={ICON_BUTTON_CLASS}
-              disabled={!openable}
-              aria-label={`${t('New thread')} · ${computer.name}`}
-              title={t('New thread')}
-              onClick={() => select(computer.id, { kind: 'new' })}
-            >
-              <Plus size={14} />
-            </Button>
-          </div>
-        </div>
-      )}
-      {open &&
-        (current ? (
-          <ProjectsPanel embedded={grouped} hidden={hidden} />
-        ) : (
-          <OtherHostProjects computer={computer} embedded={grouped} hidden={hidden} />
-        ))}
-    </section>
-  )
-}
-
 /** A host that is not on screen: its rows act on that host's store and open there through the selection. */
-function OtherHostProjects({
-  computer,
-  embedded,
-  hidden,
-}: {
-  computer: Computer
-  embedded: boolean
-  hidden?: ReadonlySet<string>
-}) {
+function OtherHostProjects({ computer }: { computer: Computer }) {
   const tree = useSidebarExpansion(computer.id)
   const identityView = useIdentityView(computer.id)
   const { select } = useHostSelection()
@@ -248,18 +126,13 @@ function OtherHostProjects({
   // Away, but kept here: its threads open from this device's copy, and new ones wait in the outbox.
   const openable = available || (canOpenOffline(computer.status) && hasOfflineCopy(computer.id))
   const all = rows.tasks
-  const projects = hidden ? rows.projects.filter((project) => !hidden.has(project.id)) : rows.projects
+  const projects = rows.projects
   const { active, done } = sidebarThreads(all)
   const pinned = active.filter((task) => task.pinnedAt).sort(pinnedFirst)
   const loose = active.filter((task) => task.projectId === NO_PROJECT && !task.pinnedAt).sort(pinnedFirst)
-  const loosePreview = useThreadPreview(
-    computer.id,
-    all,
-    NO_PROJECT,
-    embedded ? Math.min(preferences.recentChats, EMBEDDED_THREAD_LIMIT) : Infinity,
-  )
+  const loosePreview = useThreadPreview(computer.id, all, NO_PROJECT, Infinity)
   const projectsDomId = `host:${computer.id}:projects`
-  const projectsOpen = embedded || tree.isExpanded('section:projects')
+  const projectsOpen = tree.isExpanded('section:projects')
   const doneSection = useSharedSidebarSection('section:done')
   const section = (
     name: string,
@@ -302,7 +175,7 @@ function OtherHostProjects({
   }
   return (
     <HostScope host={computer.id} store={rows.store}>
-      <div className={embedded ? '' : 'px-2'}>
+      <div className="px-2">
         {!available && (
           <p role="status" className="px-2 py-1 text-caption text-muted-foreground">
             {statusText(computer.status)}
@@ -322,17 +195,15 @@ function OtherHostProjects({
         {/* Threads started here while this host was away; each starts there once it is back. */}
         <PendingThreadsSection hostId={computer.id} />
         {section('Pinned', 'section:pinned', pinned, { hidePin: true })}
-        {!embedded && (
-          <SectionHead
-            title={preferences.recentChatMode ? t('Recent threads') : t('Projects')}
-            icon={preferences.recentChatMode ? MessageCircle : FolderClosed}
-            open={projectsOpen}
-            onToggle={() => tree.setExpanded('section:projects', !projectsOpen)}
-            controls={projectsDomId}
-          >
-            {identityView.picker}
-          </SectionHead>
-        )}
+        <SectionHead
+          title={preferences.recentChatMode ? t('Recent threads') : t('Projects')}
+          icon={preferences.recentChatMode ? MessageCircle : FolderClosed}
+          open={projectsOpen}
+          onToggle={() => tree.setExpanded('section:projects', !projectsOpen)}
+          controls={projectsDomId}
+        >
+          {identityView.picker}
+        </SectionHead>
         <Collapse open={projectsOpen} id={projectsDomId}>
           {preferences.recentChatMode ? (
             <ThreadList
@@ -358,14 +229,13 @@ function OtherHostProjects({
                   tasks={all}
                   available={available}
                   openable={openable}
-                  limit={embedded ? Math.min(preferences.recentChats, EMBEDDED_THREAD_LIMIT) : preferences.recentChats}
+                  limit={preferences.recentChats}
                 />
               ),
             )
           )}
         </Collapse>
         {!preferences.recentChatMode &&
-          !hidden &&
           section('Threads', 'section:chats', loose, {
             body: <ThreadPreviewList preview={loosePreview} />,
             action: (
@@ -381,7 +251,7 @@ function OtherHostProjects({
               </Button>
             ),
           })}
-        {!embedded && section('Done', 'section:done', done)}
+        {section('Done', 'section:done', done)}
         {rows.known && !rows.projects.length && !all.length && (
           <p className="px-2 py-1 text-caption text-muted-foreground">{t('No threads yet')}</p>
         )}
@@ -643,7 +513,11 @@ function ProjectsAcrossHosts({
   activeHost: string
 }) {
   const { open, setOpen } = useSharedSidebarSection('section:shared-projects')
-  const [, setSeparate] = useSeparateByHost()
+  // A new project goes to the host on screen, or to one that is connected when that host is away.
+  const target =
+    computers.find((computer) => computer.id === activeHost && computer.status === 'connected') ??
+    computers.find((computer) => computer.status === 'connected')
+  const addProject = useAddProject(target?.id)
   const { preferences } = useAppSettings()
   const limit = Math.min(preferences.recentChats, EMBEDDED_THREAD_LIMIT)
   return (
@@ -659,14 +533,16 @@ function ProjectsAcrossHosts({
           variant="ghost"
           size="icon-xs"
           className={ICON_BUTTON_CLASS}
-          aria-label={t('Separate by host')}
-          title={t('Separate by host')}
-          onClick={() => setSeparate(true)}
+          aria-label={target ? `${t('Add project')} · ${target.name}` : t('Add project')}
+          title={target ? t('Add project on {0}…', { 0: target.name }) : t('Add project…')}
+          disabled={!target || addProject.busy}
+          onClick={() => void addProject.add()}
         >
-          <Split size={14} />
+          <FolderPlus size={14} />
         </Button>
       </SectionHead>
       <Collapse open={open} id="all-hosts-shared-projects" className="flex flex-col gap-0.5">
+        {!groups.length && <p className="px-2 py-1 text-caption text-muted-foreground">{t('No projects yet')}</p>}
         {groups.map((group) => {
           if (group.members.length > 1) return <SharedProjectRow key={group.key} group={group} sources={sources} />
           const { host, project } = group.members[0]!

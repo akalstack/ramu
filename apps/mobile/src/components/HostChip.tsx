@@ -1,16 +1,14 @@
 import { useState } from 'react'
 import { useRouter } from 'expo-router'
-import { FolderGit2, Network, Plus, Settings } from 'lucide-react-native'
+import { Network, Plus, Settings } from 'lucide-react-native'
 import { counts, useStore } from '../runtime/store'
-import { ago, useSay, useT } from '../i18n'
+import { ago, useT } from '../i18n'
 import { Chip, ConnectionDot, Sheet } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
 
 type AllHosts = {
   all?: boolean
   onAll?: (all: boolean) => void
-  /** In All hosts: whether one repository's projects on several hosts show as one group or one per host. */
-  byHost?: { separate: boolean; onChange: (separate: boolean) => void }
 }
 
 /**
@@ -18,12 +16,12 @@ type AllHosts = {
  * switch hosts or pair another. `onAll` offers All hosts, for a list that can merge every host; without a paired host
  * the chip pairs one.
  */
-export function HostChip({ all = false, onAll, byHost }: AllHosts) {
+export function HostChip({ all = false, onAll }: AllHosts) {
   const [open, setOpen] = useState(false)
   return (
     <>
       <HostChipButton all={all} onAll={onAll} onOpen={() => setOpen(true)} />
-      <HostSheet open={open} onClose={() => setOpen(false)} all={all} onAll={onAll} byHost={byHost} />
+      <HostSheet open={open} onClose={() => setOpen(false)} all={all} onAll={onAll} />
     </>
   )
 }
@@ -59,15 +57,8 @@ export function HostChipButton({
   )
 }
 
-export function HostSheet({
-  open,
-  onClose,
-  all = false,
-  onAll,
-  byHost,
-}: AllHosts & { open: boolean; onClose: () => void }) {
+export function HostSheet({ open, onClose, all = false, onAll }: AllHosts & { open: boolean; onClose: () => void }) {
   const t = useT()
-  const say = useSay()
   const router = useRouter()
   const store = useStore()
   const merged = all && !!onAll
@@ -107,25 +98,6 @@ export function HostSheet({
           )
         })}
       </SheetGroup>
-      {merged && byHost ? (
-        <SheetGroup title={say('A project on several hosts')}>
-          <SheetOption
-            icon={FolderGit2}
-            title={say('One group')}
-            help={say(
-              'A repository on several hosts is one project, and standalone threads are one list. Each thread names its host.',
-            )}
-            selected={!byHost.separate}
-            onPress={() => choose(() => byHost.onChange(false))}
-          />
-          <SheetOption
-            icon={Network}
-            title={say('Separate by host')}
-            selected={byHost.separate}
-            onPress={() => choose(() => byHost.onChange(true))}
-          />
-        </SheetGroup>
-      ) : null}
       <SheetGroup>
         <SheetOption icon={Plus} title={t.pair} onPress={() => choose(() => router.push('/pair'))} />
         <SheetOption icon={Settings} title={t.manageHosts} onPress={() => choose(() => router.push('/computers'))} />

@@ -145,7 +145,11 @@ export function CheckoutSwitcher({ taskId, isolated, path }: { taskId: string; i
   const ws = useWorkspace()
   const project = ws.projectOf(taskId)
   const label = isolated ? t('Isolated worktree') : t('Current checkout')
-  const worktrees = project ? ws.workspaces.filter((entry) => entry.projectId === project.id) : []
+  const [query, setQuery] = useState('')
+  // Newest first: the worktree just made is the one most often wanted.
+  const worktrees = project
+    ? ws.workspaces.filter((entry) => entry.projectId === project.id).sort((a, b) => b.createdAt - a.createdAt)
+    : []
   if (!project || !worktrees.length)
     return (
       <span className="status-checkout flex-none text-muted-foreground p-[0_6px_2px]" title={path}>
@@ -164,11 +168,43 @@ export function CheckoutSwitcher({ taskId, isolated, path }: { taskId: string; i
     selected: context === workspace,
     // The menu marks the selected entry itself.
     label: <span className="min-w-0 flex-1 truncate text-left">{name}</span>,
-    onSelect: () => open(context),
+    onSelect: () => {
+      setQuery('')
+      open(context)
+    },
   })
+  const wanted = query.trim().toLowerCase()
+  const matching = worktrees.filter((entry) => entry.name.toLowerCase().includes(wanted))
+  const items: MenuEntry[] = [
+    // A search is for a worktree; the project's own checkout is always the first row otherwise.
+    ...(wanted
+      ? []
+      : ([
+          choice(projectCtx(project.id), t('Current checkout')),
+          { key: 'separator', separator: true },
+          { key: 'heading', heading: t('Worktrees · {0}', { 0: worktrees.length }) },
+        ] satisfies MenuEntry[])),
+    ...matching.map((entry) => choice(worktreeCtx(entry.id), entry.name)),
+    ...(matching.length
+      ? []
+      : ([{ key: 'empty', label: t('No matching worktrees'), disabled: true }] satisfies MenuEntry[])),
+  ]
   return (
     <Menu
       label={t('Switch checkout')}
+      onOpen={() => setQuery('')}
+      // A project gathers a worktree for every thread that asked for one, so the list is searched like branches are.
+      header={
+        <div className="sticky top-[-4px] z-2 m-[-4px_-4px_4px] p-2 [border-radius:var(--radius-row)_var(--radius-row)_0_0] [background:color-mix(in_srgb,_var(--raised)_50%,_transparent)] [-webkit-backdrop-filter:blur(20px)] [backdrop-filter:blur(20px)] [&_.search-input_>_input]:h-[30px] [&_.search-input_>_input]:min-h-[30px]">
+          <SearchInput
+            autoFocus
+            aria-label={t('Search worktrees')}
+            placeholder={t('Search worktrees…')}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </div>
+      }
       className="status-checkout flex-none gap-1 rounded-(--radius-s) border-0 bg-transparent text-caption text-muted-foreground hover:bg-hover hover:text-soft"
       menuClassName="w-[300px] max-w-[calc(100vw_-_16px)] max-h-[min(420px,_calc(100vh_-_16px))] overflow-y-auto p-1"
       align="start"
@@ -178,11 +214,7 @@ export function CheckoutSwitcher({ taskId, isolated, path }: { taskId: string; i
           <ChevronDown size={12} aria-hidden />
         </span>
       }
-      items={[
-        choice(projectCtx(project.id), t('Current checkout')),
-        { key: 'separator', separator: true },
-        ...worktrees.map((entry) => choice(worktreeCtx(entry.id), entry.name)),
-      ]}
+      items={items}
     />
   )
 }
