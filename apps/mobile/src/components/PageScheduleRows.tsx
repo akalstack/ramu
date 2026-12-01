@@ -14,6 +14,8 @@ export function PageScheduleRows({ hosts }: { hosts: readonly string[] }) {
   const router = useRouter()
   const [pages, setPages] = useState<{ host: string; page: ArtifactInfo }[]>([])
   const key = hosts.join(',')
+  // `invoke` keeps its identity; the store object is new on every change, which would run this again each time.
+  const { invoke } = store
   useEffect(() => {
     let cancelled = false
     void Promise.all(
@@ -21,7 +23,7 @@ export function PageScheduleRows({ hosts }: { hosts: readonly string[] }) {
         .split(',')
         .filter(Boolean)
         .map((host) =>
-          store.invoke(host, 'artifacts.list').then(
+          invoke(host, 'artifacts.list').then(
             (list) => list.map((page) => ({ host, page })),
             () => [],
           ),
@@ -30,7 +32,7 @@ export function PageScheduleRows({ hosts }: { hosts: readonly string[] }) {
     return () => {
       cancelled = true
     }
-  }, [key, store])
+  }, [key, invoke])
   const rows = pages.flatMap(({ host, page }) =>
     (page.capabilities.schedules ?? []).map((schedule, index) => ({ host, page, schedule, index })),
   )

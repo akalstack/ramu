@@ -393,16 +393,41 @@ export default function NewChat({ asTab = false }: { asTab?: boolean } = {}) {
   const hasProjects = list.some((p) => rawId(p.id) !== STANDALONE)
   type Send = Parameters<NonNullable<React.ComponentProps<typeof Composer>['onSend']>>
   /** A project on another online host: the thread starts there, as it would here, and opens. Text only. */
+  /**
+   * A message that waited on "Choose a project" went back into the box while the sheet was open. Once the thread has
+   * started from the sheet it leaves the box, so it is not there to be sent a second time.
+   */
+  const clearChosen = () => {
+    const asked = pending.current?.text
+    pending.current = null
+    const drafts = storeRef.current.drafts
+    if (asked === undefined || (drafts[composerKey] ?? '') !== asked) return
+    storeRef.current.clearComposerDraft(composerKey, {
+      text: asked,
+      attachments: drafts[`${composerKey}:attachments`] ?? '[]',
+      context: drafts[`${composerKey}:context`] ?? '[]',
+      mentions: drafts[`${composerKey}:mentions`] ?? '[]',
+    })
+  }
+  /** A start from the sheet that failed says why before the sheet comes back, instead of only reopening. */
+  const choiceFailed = (error: unknown) => {
+    Alert.alert(say('Could not send'), error instanceof Error ? error.message : String(error))
+    setPicker('choice')
+  }
   const startElsewhere = async (id: string, text: string, settings: AgentSettings) => {
     const target = others.targets.get(id)
     if (!target) throw new Error(say('That host is no longer online.'))
     const started = await storeRef.current.invoke(
       target.computerId,
       'threads.startInProject',
-      { projectId: target.projectId, title: text.trim().split('\n')[0]!.slice(0, 80) || 'New thread', prompt: text },
+      {
+        projectId: target.projectId,
+        title: text.trim().split('\n')[0]!.slice(0, 80) || say('New thread'),
+        prompt: text,
+      },
       settings,
     )
-    if (started.error || !started.taskId) throw new Error(started.error || 'The thread did not start.')
+    if (started.error || !started.taskId) throw new Error(started.error || say('The thread did not start.'))
     setPicker(null)
     const drafts = storeRef.current.drafts
     if ((drafts[composerKey] ?? '') === text) {
@@ -497,7 +522,7 @@ export default function NewChat({ asTab = false }: { asTab?: boolean } = {}) {
           ...asModelChoice(verified),
         })
         setChoices(null)
-        pending.current = null
+        clearChosen()
         storeRef.current.setDraft(routeChoiceKey, '')
         if (storeRef.current.drafts[composerKey] === text) agentDraft.consume()
         openThread(id, 'shown')
@@ -526,7 +551,7 @@ export default function NewChat({ asTab = false }: { asTab?: boolean } = {}) {
         projectFree: false,
         worktreeUnavailable: options.worktreeUnavailable,
       })
-      if (checkout.blocked) throw new Error(checkout.reason ?? 'Worktree unavailable')
+      if (checkout.blocked) throw new Error(checkout.reason ?? say('Worktree unavailable'))
       const intent = {
         strategy: options.branchNaming ?? 'fixed',
         instructions: options.branchInstructions ?? '',
@@ -551,7 +576,7 @@ export default function NewChat({ asTab = false }: { asTab?: boolean } = {}) {
         ...sendModel,
       })
       setChoices(null)
-      pending.current = null
+      clearChosen()
       storeRef.current.setDraft(routeChoiceKey, '')
       if (storeRef.current.drafts[composerKey] === text) agentDraft.consume()
       openThread(id, 'shown')
@@ -672,7 +697,7 @@ export default function NewChat({ asTab = false }: { asTab?: boolean } = {}) {
         }}
       >
         <Monitor size={17} color={c.muted} />
-        <T tone="muted">Add a folder on {pc?.name}…</T>
+        <T tone="muted">{say('Add a folder on {0}…', { 0: pc?.name ?? '' })}</T>
       </Row>
     </>
   )
@@ -904,6 +929,8 @@ export default function NewChat({ asTab = false }: { asTab?: boolean } = {}) {
                 ...(issue ? { issue } : {}),
                 ...sendModel,
               })
+              // The compose tab keeps this screen: the issue belongs to the thread just started, not the next one.
+              setIssue(null)
               if (storeRef.current.drafts[composerKey] === text) agentDraft.consume()
               if (startingNew) {
                 setStartingNew(false)
@@ -993,7 +1020,7 @@ export default function NewChat({ asTab = false }: { asTab?: boolean } = {}) {
                     request.attachments as Send[2],
                     request.context as Send[3],
                     STANDALONE,
-                  ).catch(() => setPicker('choice'))
+                  ).catch(choiceFailed)
               }}
             />
           )}
@@ -1015,7 +1042,7 @@ export default function NewChat({ asTab = false }: { asTab?: boolean } = {}) {
                     request.attachments as Send[2],
                     request.context as Send[3],
                     STANDALONE,
-                  ).catch(() => setPicker('choice'))
+                  ).catch(choiceFailed)
               }}
             />
           )}
@@ -1056,7 +1083,7 @@ export default function NewChat({ asTab = false }: { asTab?: boolean } = {}) {
                       request.attachments as Send[2],
                       request.context as Send[3],
                       choice.projectId,
-                    ).catch(() => setPicker('choice'))
+                    ).catch(choiceFailed)
                 }}
               />
             )

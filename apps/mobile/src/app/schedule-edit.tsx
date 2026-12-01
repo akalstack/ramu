@@ -434,7 +434,8 @@ export default function ScheduleEdit() {
           <Stack.Toolbar.Button
             variant="prominent"
             tintColor={c.primary}
-            disabled={busy || !online || Boolean(problem)}
+            // Save itself says what is missing, so it stays pressable while something is.
+            disabled={busy || !online}
             accessibilityLabel={t.save}
             onPress={() => void save()}
           >
@@ -449,7 +450,7 @@ export default function ScheduleEdit() {
               primary
               title={busy ? '…' : t.save}
               icon={busy ? undefined : Check}
-              disabled={busy || !online || Boolean(problem)}
+              disabled={busy || !online}
               onPress={() => void save()}
             />
           </ReadableColumn>

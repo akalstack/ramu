@@ -158,9 +158,11 @@ export function PullRequestComments({
   const [draft, setDraft] = useState('')
   const [editing, setEditing] = useState<{ id: string; body: string } | null>(null)
   const { write, busy, error } = usePullRequestWrite(computerId, taskId, repoId, url)
+  // `invoke` keeps its identity; the store object is new on every change, which would run this again each time.
+  const { invoke } = store
   const read = useCallback(
     () =>
-      store.invoke(computerId, 'forge.pullRequestConversation', taskId, repoId, url).then(
+      invoke(computerId, 'forge.pullRequestConversation', taskId, repoId, url).then(
         (list) => {
           pullRequestCopy.keep(computerId, 'forge.pullRequestConversation', list, taskId, repoId, url)
           setComments(list)
@@ -168,7 +170,7 @@ export function PullRequestComments({
         },
         (e: unknown) => setReadError(message(e)),
       ),
-    [store, computerId, taskId, repoId, url],
+    [invoke, computerId, taskId, repoId, url],
   )
   useEffect(() => {
     void read()

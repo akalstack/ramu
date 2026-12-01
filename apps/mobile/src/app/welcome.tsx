@@ -343,6 +343,8 @@ function ConnectedStep({
   const [tunnel, setTunnel] = useState<NetworkStatus['tunnel'] | null | undefined>(undefined)
   const [signedIn, setSignedIn] = useState<boolean | null>(null)
   const [turningOn, setTurningOn] = useState(false)
+  // `invoke` keeps its identity; the store object is new on every change, which would run this again each time.
+  const { invoke } = store
   useEffect(() => {
     let live = true
     void account.accountUser().then(
@@ -350,14 +352,14 @@ function ConnectedStep({
       () => live && setSignedIn(false),
     )
     // A host that does not share its tunnel with this phone is set up on the computer.
-    void store.invoke(computerId, 'network.link').then(
+    void invoke(computerId, 'network.link').then(
       (status) => live && setTunnel(status.tunnel ?? null),
       () => live && setTunnel(null),
     )
     return () => {
       live = false
     }
-  }, [computerId, store])
+  }, [computerId, invoke])
   const route = connectedRoute(address)
   const plan: ReachPlan | null = tunnel === undefined ? null : reachPlan(address, tunnel, !!signedIn)
   const turnOn = async () => {

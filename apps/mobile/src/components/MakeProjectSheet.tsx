@@ -41,13 +41,15 @@ export function MakeProjectSheet({
   const [busy, setBusy] = useState(false)
   // The sheet steps aside while the folder browser chooses where the project goes, then comes back as it was.
   const [picking, setPicking] = useState(false)
+  // `invoke` keeps its identity; the store object is new on every change, which would run this again each time.
+  const { invoke } = store
   useEffect(() => {
     if (!open || parent) return
-    void store.invoke(computerId, 'projects.defaultParent').then(
+    void invoke(computerId, 'projects.defaultParent').then(
       (path) => setParent((current) => current ?? { path, chosen: false }),
       () => {},
     )
-  }, [open, parent, computerId, store])
+  }, [open, parent, computerId, invoke])
   const folder = name.trim()
   const valid = mode === 'project' ? !!projectId && isProjectFolder(folder) : PROJECT_NAME.test(folder)
   const changeParent = () => {

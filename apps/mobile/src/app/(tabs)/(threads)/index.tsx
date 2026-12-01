@@ -273,6 +273,29 @@ export default function Threads() {
         ),
       )
     }
+    // Finished threads keep their one section in every arrangement, as the desktop lists them in recent mode too.
+    const pushDone = (gap: number) => {
+      if (done.length) {
+        const closed = collapsed.has(DONE_KEY)
+        const all = expanded.has(DONE_KEY)
+        const shown = closed ? [] : all ? done : done.slice(0, DONE_PAGE)
+        const older = olderDone.reduce((sum, host) => sum + host.count, 0)
+        group(
+          'done',
+          [
+            { key: 'head', kind: 'done', count: done.length + older, closed } as HomeRow,
+            ...shown.map((chat, i) => ({ key: chat.id, kind: 'chat', chat, divider: i > 0, nested: true }) as HomeRow),
+            ...(!closed && done.length > DONE_PAGE
+              ? [{ key: 'more', kind: 'more', group: DONE_KEY, hidden: all ? 0 : done.length - DONE_PAGE } as HomeRow]
+              : []),
+            ...(!closed && older && (all || done.length <= DONE_PAGE)
+              ? [{ key: 'older', kind: 'older', count: older } as HomeRow]
+              : []),
+          ],
+          gap,
+        )
+      }
+    }
     if (filtering || recentMode) {
       // A status filter answers "which threads are …?", and recent mode asks what moved last, so each is one flat list
       // labelled by project.
@@ -291,6 +314,8 @@ export default function Threads() {
         )
         if (recent.more) group('more', [{ key: 'more', kind: 'more' }])
       }
+      // A filter asks about open work only; recent mode still lists what is finished.
+      if (!filtering) pushDone(recent.threads.length ? space.m : 0)
       return out
     }
     // Otherwise each project is its own section, the most recently active first, so its menu and new-thread action are always one tap away.
@@ -359,26 +384,7 @@ export default function Threads() {
         index ? space.m : 0,
       )
     })
-    if (done.length) {
-      const closed = collapsed.has(DONE_KEY)
-      const all = expanded.has(DONE_KEY)
-      const shown = closed ? [] : all ? done : done.slice(0, DONE_PAGE)
-      const older = olderDone.reduce((sum, host) => sum + host.count, 0)
-      group(
-        'done',
-        [
-          { key: 'head', kind: 'done', count: done.length + older, closed } as HomeRow,
-          ...shown.map((chat, i) => ({ key: chat.id, kind: 'chat', chat, divider: i > 0, nested: true }) as HomeRow),
-          ...(!closed && done.length > DONE_PAGE
-            ? [{ key: 'more', kind: 'more', group: DONE_KEY, hidden: all ? 0 : done.length - DONE_PAGE } as HomeRow]
-            : []),
-          ...(!closed && older && (all || done.length <= DONE_PAGE)
-            ? [{ key: 'older', kind: 'older', count: older } as HomeRow]
-            : []),
-        ],
-        groups.length ? space.m : 0,
-      )
-    }
+    pushDone(groups.length ? space.m : 0)
     return out
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [mount only] by design; the values it reads beyond these are current as of that run
   }, [

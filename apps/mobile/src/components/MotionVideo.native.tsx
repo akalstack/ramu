@@ -29,6 +29,9 @@ export default function MotionVideo({ computerId, artifactId, version, title, on
   const { c } = useTheme()
   const say = useSay()
   const [uri, setUri] = useState<string | null>(null)
+  // `invoke` keeps its identity; the store object is new on every change, which would run this again each time.
+  // An export started again on every store change would run many at once on the host while a thread streams.
+  const { invoke } = store
   const failed = useRef(onError)
   useEffect(() => {
     failed.current = onError
@@ -40,8 +43,7 @@ export default function MotionVideo({ computerId, artifactId, version, title, on
       setUri(file.uri)
       return
     }
-    void store
-      .invoke(computerId, 'artifacts.export', artifactId, version, 'mp4')
+    void invoke(computerId, 'artifacts.export', artifactId, version, 'mp4')
       .then(async (exported) => {
         await file.write(exported.content, { encoding: 'base64' })
         if (live) setUri(file.uri)
@@ -50,7 +52,7 @@ export default function MotionVideo({ computerId, artifactId, version, title, on
     return () => {
       live = false
     }
-  }, [store, computerId, artifactId, version])
+  }, [invoke, computerId, artifactId, version])
   if (!uri)
     return (
       <View style={{ aspectRatio: 16 / 9, alignItems: 'center', justifyContent: 'center', gap: 8 }}>

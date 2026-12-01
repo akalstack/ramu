@@ -5829,6 +5829,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Mac ini terkunci, jadi layar utamanya tidak bisa dipakai. Izinkan satu aplikasi saja. Dengan “Tetap bekerja saat layar terkunci” menyala, agent bekerja di aplikasi itu di balik layar kunci.',
   'Show threads from': 'Tampilkan thread dari',
   'Show all hosts': 'Tampilkan semua host',
+  'Add a folder on {0}…': 'Tambah folder di {0}…',
+  'turn {0}': 'giliran {0}',
   'Whole file': 'Seluruh file',
   'One conflict left. Changes Git merged cleanly are kept.':
     'Tersisa satu konflik. Perubahan yang digabung Git tanpa konflik tetap disimpan.',

@@ -270,12 +270,15 @@ export function ChatActionsSheet({
   const titleRequest = useRef(false)
   const [renaming, setRenaming] = useState(false)
   const [title, setTitle] = useState(chat.title)
+  // Set as the sheet opens, not when the title changes under it: a title the host generates while the person types
+  // a new one would otherwise close the form and drop what they typed.
   useEffect(() => {
     if (open) {
       setRenaming(rename)
       setTitle(chat.title)
     }
-  }, [open, rename, chat.title])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [open, rename] by design; the title is read as of that run
+  }, [open, rename])
   const viewOnly = store.computers?.find((host) => host.id === chat.computerId)?.access === 'viewer'
   const writable = () =>
     latestStore.current.isOnline(chat.computerId) &&

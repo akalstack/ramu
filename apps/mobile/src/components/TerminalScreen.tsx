@@ -31,6 +31,8 @@ import { showToast } from '../runtime/toast'
 
 /** The terminal text size this phone remembers, whatever host or thread it shows. */
 const TERMINAL_FONT_DEVICE_KEY = 'pref-device:terminalFontSize'
+/** How many times a failed first read of a terminal is tried again before its live output is shown without it. */
+const HYDRATE_RETRIES = 3
 
 /** Where a shell runs: a chat's checkout, or a whole project's folders (`project:<id>` on the host). */
 export interface TerminalTarget {
@@ -274,14 +276,25 @@ export function TerminalScreen({
             setOutput(snapshot.output)
           } else append({ data: snapshot.output, cursor: snapshot.cursor })
           hydrating = false
+          failures = 0
           if (queued) queued.forEach(append)
           else hydrate(cursor.current)
           setError('')
         })
         .catch((e) => {
-          if (alive) setError(e.message)
+          if (!alive) return
+          setError(e.message)
+          // One failed read must not leave the screen holding back everything the shell prints after it. It is tried
+          // again a few times, and after that the live output is shown as it comes.
+          if (++failures <= HYDRATE_RETRIES) retry = setTimeout(() => alive && hydrate(since), 2000)
+          else {
+            hydrating = false
+            buffer.drain()?.forEach(append)
+          }
         })
     }
+    let failures = 0
+    let retry: ReturnType<typeof setTimeout> | undefined
     const openedAt = Date.now()
     const off = store.subscribe(chat.computerId, (channel, value) => {
       if (channel !== 'term:data' && channel !== 'term:behind' && channel !== 'term:exit') return
@@ -314,6 +327,7 @@ export function TerminalScreen({
     hydrate()
     return () => {
       alive = false
+      clearTimeout(retry)
       off()
       unwatch()
     }

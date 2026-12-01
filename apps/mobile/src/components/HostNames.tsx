@@ -19,18 +19,20 @@ export function HostNames({ computer }: { computer: Computer }) {
   const store = useStore()
   const [info, setInfo] = useState<HostNameInfo | null>(null)
   const online = computer.status === 'online'
+  // `invoke` keeps its identity; the store object is new on every change, which would run this again each time.
+  const { invoke } = store
   useEffect(() => {
     if (!online) return
     let live = true
     // Without an answer the phone's rows stay as they are.
-    void store.invoke(computer.id, 'host.name').then(
+    void invoke(computer.id, 'host.name').then(
       (value) => live && setInfo(value),
       () => {},
     )
     return () => {
       live = false
     }
-  }, [computer.id, online, store])
+  }, [computer.id, online, invoke])
   const renameSelf = async (name: string | null) => {
     try {
       await store.invoke(computer.id, 'device.rename', name)

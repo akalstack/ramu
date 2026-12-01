@@ -189,7 +189,8 @@ export function InboxList({ pane }: { pane?: boolean }) {
       <Pressable
         accessibilityRole="button"
         hitSlop={8}
-        onPress={() => store.computers.forEach((pc) => store.clearNotices(pc.id))}
+        // Only the hosts whose notices are listed: one filtered out keeps its own until it is looked at.
+        onPress={() => new Set(missed.map(({ pc }) => pc.id)).forEach((id) => store.clearNotices(id))}
         style={{ alignSelf: 'flex-end', paddingHorizontal: space.l, paddingTop: space.s }}
       >
         <T size={font.caption} weight="600" tone="accent">

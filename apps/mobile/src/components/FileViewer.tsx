@@ -235,6 +235,9 @@ export function FileViewer({
 
   useEffect(() => {
     if (!computerId || !taskId || !repoId || !path || !online || !binding || binding.setupState !== 'ready') return
+    // A file being edited is not read again when the host comes back. The fresh read would put the disk's new hash
+    // under the edit, and Save would then overwrite a change made on the host without asking.
+    if (draft !== null && file.owner === readIdentity && file.value.kind === 'text') return
     let alive = true
     setFile({ owner: readIdentity, value: { kind: 'loading' } })
     const run = async () => {

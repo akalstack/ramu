@@ -325,6 +325,9 @@ function PairCode({ hostId, name, onDone }: { hostId: string; name?: string; onD
   const [joined, setJoined] = useState<string | null>(null)
   const [now, setNow] = useState(Date.now())
   const [qr, setQr] = useState('')
+  // Why no code could be made, and how often the person asked again.
+  const [failed, setFailed] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
   // One owner per screen, so its next code replaces only its own unused one on the host.
   const owner = useRef(correlationId()).current
   const expired = !!offer && offer.expiresAt <= now
@@ -332,15 +335,16 @@ function PairCode({ hostId, name, onDone }: { hostId: string; name?: string; onD
     if (joined) return
     let live = true
     setOffer(null)
+    setFailed(null)
     void invoke(hostId, 'network.pair', role, owner).then(
       (next) => live && setOffer(next),
-      (cause) => live && showError(message(cause)),
+      (cause) => live && setFailed(message(cause)),
     )
     return () => {
       live = false
     }
     // `expired` asks for a fresh code once the old one runs out.
-  }, [hostId, role, owner, invoke, joined, expired])
+  }, [hostId, role, owner, invoke, joined, expired, attempt])
   const offerId = offer?.offerId
   useEffect(() => {
     if (!offerId) return
@@ -407,8 +411,14 @@ function PairCode({ hostId, name, onDone }: { hostId: string; name?: string; onD
             ? say('Scan it with the other device’s camera, or type the code. A new one replaces it in {0}.', {
                 0: countdown(offer.expiresAt, now),
               })
-            : say('Making a code…')}
+            : failed
+              ? failed
+              : say('Making a code…')}
         </T>
+        {failed && !offer ? (
+          // Without this the screen would wait on "Making a code…" for a code that is not coming.
+          <Button kind="secondary" title={say('Try again')} onPress={() => setAttempt((count) => count + 1)} />
+        ) : null}
         <View style={{ flexDirection: 'row', gap: space.s, justifyContent: 'center' }}>
           {link ? (
             <Button kind="secondary" title={say('Share link')} onPress={() => void shareContent({ message: link })} />
