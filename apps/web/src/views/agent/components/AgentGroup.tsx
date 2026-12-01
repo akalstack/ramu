@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { helperActive } from '@ramu/shared/chat/helperPresentation'
 import { useHostConnection } from '../../../workspace/HostProvider'
 import { Spinner } from '@/components/ui/spinner'
@@ -29,14 +30,21 @@ export function AgentGroup({
 }) {
   useLanguage()
   const { offline } = useHostConnection()
+  const [chosen, setChosen] = useState<boolean | null>(null)
+  const [opened, setOpened] = useState(false)
   const tasks = allTasks.filter((task) => task.taskType !== 'advisor')
   if (!tasks.length) return null
   const statuses = tasks.map((task) => effectiveStatus(task, live))
   const running = !offline && tasks.some(helperActive)
   const failed = statuses.includes('failed')
+  // Agents at work open the group, so what is running is in view, and so does one that failed, which needs a look. It
+  // opens when they start, not only if they were already running when the row was drawn, and it stays open once it
+  // has been, so cards being read do not fold away the moment the last agent finishes. A group that settled without
+  // a failure before it was drawn stays a line. The person's own choice always wins.
+  if ((running || failed) && !opened) setOpened(true)
+  const open = chosen ?? (opened || running || failed)
   return (
-    // Agents still at work open the group, as on the phone, so what is running is in view; a settled group stays a line.
-    <Collapsible className="agent-group text-sm" defaultOpen={running}>
+    <Collapsible className="agent-group text-sm" open={open} onOpenChange={setChosen}>
       <CollapsibleTrigger
         render={
           <Button
