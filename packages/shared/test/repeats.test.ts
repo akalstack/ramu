@@ -1,13 +1,14 @@
 import { expect, it } from 'vitest'
 import { foldRepeats } from '../src/chat/repeats'
 
-type Row = { id: string; text: string; repeats?: number; hidden?: boolean }
+type Row = { id: string; text: string; repeats?: number; hidden?: boolean; own?: boolean }
 const fold = (rows: Row[]) =>
   foldRepeats(
     rows,
     (row) => (row.text === 'answer' ? null : row.text),
     (row, repeats) => ({ ...row, repeats }),
     (row) => row.hidden === true,
+    (row) => row.own === true,
   )
 
 it('keeps the first of a run, counting the rest', () => {
@@ -46,4 +47,16 @@ it('lets bookkeeping that draws nothing sit inside a run without splitting it', 
     { id: 'a', text: 'Overloaded', repeats: 2 },
     { id: 'end', text: '', hidden: true },
   ])
+})
+
+it('joins a retry Ramu made by itself to the run without counting it, and shows it when it is the first', () => {
+  expect(
+    fold([
+      { id: 'a', text: 'Usage limit' },
+      { id: 'b', text: 'Usage limit', own: true },
+      { id: 'c', text: 'Usage limit', own: true },
+      { id: 'd', text: 'Usage limit' },
+    ]),
+  ).toEqual([{ id: 'a', text: 'Usage limit', repeats: 2 }])
+  expect(fold([{ id: 'a', text: 'Usage limit', own: true }])).toEqual([{ id: 'a', text: 'Usage limit', own: true }])
 })

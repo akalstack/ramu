@@ -30,7 +30,7 @@ export interface ProviderWaitsHost
     Pick<MessageDispatcher, 'dispatchQueued' | 'startingSends' | 'workspaceBusy'>,
     Pick<GoalManager, 'getGoal' | 'saveGoal'>,
     Pick<SessionProcess, 'fail' | 'halt'>,
-    Pick<SessionRecorder, 'record' | 'setState'>,
+    Pick<SessionRecorder, 'ownRetry' | 'record' | 'setState'>,
     Pick<SessionRegistry, 'finalizing' | 'transitioning'>,
     Pick<UserRequests, 'hasBlockingQuestions'>,
     Pick<FallbackRouter, 'orderOf' | 'policyOf' | 'routing'>,
@@ -323,6 +323,8 @@ export class ProviderWaits {
         return false
       }
       this.clearProviderWait(id)
+      // Trying again on a timer is Ramu's doing; "Try again" is the person's, and its outcome is theirs to see.
+      this.host.ownRetry(id, !manual)
       const goal = this.host.getGoal(id)
       if (isLimitHold(goal))
         this.host.saveGoal(id, {
@@ -452,6 +454,8 @@ export class ProviderWaits {
     const retryDelay = Math.min(15 * 60_000, Math.max(60_000, (previous?.retryDelay ?? goal?.retryDelay ?? 30_000) * 2))
     const retryAt = resets.length ? Math.min(...resets) + 1000 : now + retryDelay
     const automatic = this.autoResumeOf(id)
+    // The failed attempt is over; the next one says for itself whose it is.
+    this.host.ownRetry(id, false)
     this.host.record(id, {
       kind: 'provider-wait',
       retryAt,

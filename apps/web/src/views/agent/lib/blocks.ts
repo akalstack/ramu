@@ -112,7 +112,13 @@ export function toBlocks(events: AgentEvent[]): Block[] {
         ? { ...last, event: { ...last.event, previous: first.event.previous } }
         : last,
   )
-  return foldRepeats(settled, repeatKey, (block, repeats) => ({ ...block, repeats }) as Block)
+  return foldRepeats(
+    settled,
+    repeatKey,
+    (block, repeats) => ({ ...block, repeats }) as Block,
+    undefined,
+    (block) => block.kind === 'event' && block.event.kind === 'result' && !!block.event.ownRetry,
+  )
 }
 
 /** What makes two notices the same, so a run of them reads once; null for anything that always gets its own row. */

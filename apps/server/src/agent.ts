@@ -313,6 +313,7 @@ export class AgentService {
       queued: (...a) => parts.store.queued(...a),
       threadDone: (...a) => parts.store.threadDone(...a),
       record: (...a) => parts.recorder.record(...a),
+      ownRetry: (...a) => parts.recorder.ownRetry(...a),
       recordSent: (...a) => parts.dispatcher.recordSent(...a),
       refreshAccountUsage: () => this.refreshAccountUsage,
       apiKeyLogins: () => this.apiKeyLogins?.() ?? new Set<string>(),

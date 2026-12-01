@@ -603,6 +603,8 @@ type AgentEventBody =
       isError: boolean
       text: string
       costUsd: number | null
+      /** A failure of a retry Ramu made by itself (a thread waiting at a usage limit), not of something the person sent. */
+      ownRetry?: boolean
       /** Tokens the turn used, where the provider reports them; input includes cached reads. */
       tokens?: { input: number; output: number }
     }

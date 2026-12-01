@@ -71,6 +71,20 @@ export class SessionRecorder {
    */
   private readonly unsettled = new Map<string, Map<string, HeldText>>()
 
+  /**
+   * Sessions whose running turn is a retry Ramu started by itself, with the last error each one showed. Such a retry
+   * that fails the same way says nothing new: the thread already shows the error and that it is waiting, so the error
+   * is not written again and the failed result is marked, instead of the same line counting up with every attempt.
+   */
+  private readonly ownRetries = new Set<string>()
+  private readonly lastErrors = new Map<string, string>()
+
+  /** The turn about to start is Ramu's own retry (true), or the person's or over (false). */
+  ownRetry(id: string, on: boolean): void {
+    if (on) this.ownRetries.add(id)
+    else this.ownRetries.delete(id)
+  }
+
   /** When the person last asked each session's turn to stop. */
   private readonly stopsRequested = new Map<string, number>()
 
@@ -97,7 +111,19 @@ export class SessionRecorder {
     return { result, state: result.isError ? 'failed' : 'idle' }
   }
 
-  record(id: string, recorded: AgentEvent, replacesMessageId?: string): void {
+  record(id: string, event: AgentEvent, replacesMessageId?: string): void {
+    let recorded = event
+    if (recorded.kind === 'error' && !('agentId' in recorded && recorded.agentId)) {
+      const repeated = this.ownRetries.has(id) && this.lastErrors.get(id) === recorded.message
+      this.lastErrors.set(id, recorded.message)
+      if (repeated) return
+    } else if (recorded.kind === 'result' && recorded.isError) {
+      if (this.ownRetries.has(id)) recorded = { ...recorded, ownRetry: true }
+    } else if (recorded.kind === 'text' || recorded.kind === 'tool-use' || recorded.kind === 'result') {
+      // The turn got somewhere, so a failure after this is news again.
+      this.ownRetries.delete(id)
+      this.lastErrors.delete(id)
+    }
     if (recorded.kind === 'tool-use' || recorded.kind === 'tool-result')
       this.host.reviewHooks()?.observe?.(id, recorded)
     if ((recorded.kind === 'text' || recorded.kind === 'thinking') && recorded.messageId) {

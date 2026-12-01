@@ -258,6 +258,28 @@ describe('a thread held at a usage limit', () => {
     await until(() => starts.length === 2 && !!waitOf(svc, s.id) && waitOf(svc, s.id)!.retryAt! > Date.now())
     expect(waitOf(svc, s.id)!.updatedAt).toBeGreaterThan(first.updatedAt)
     expect(failed(svc, s.id)).toBe(false)
+    // The retry was Ramu's own, so its failure is marked and does not count as the limit being hit a second time.
+    const results = svc.events(s.id).filter((e) => e.kind === 'result')
+    expect(results.map((e) => e.kind === 'result' && !!e.ownRetry)).toEqual([false, true])
+  })
+
+  it('writes the same error once while Ramu retries by itself, and again once the person tries', async () => {
+    const svc = make()
+    const s = svc.start('t', scopeOf(cwd), 'task', stay)
+    await until(() => svc.get(s.id).state === 'idle')
+    const recorder = (svc as unknown as { parts: { recorder: { ownRetry(id: string, on: boolean): void } } }).parts
+      .recorder
+    const errors = () => svc.events(s.id).filter((e) => e.kind === 'error').length
+    record(svc, s.id, { kind: 'error', message: 'Rate limit reached' })
+    recorder.ownRetry(s.id, true)
+    record(svc, s.id, { kind: 'error', message: 'Rate limit reached' })
+    expect(errors()).toBe(1)
+    // A different failure is news even on a retry of Ramu's own.
+    record(svc, s.id, { kind: 'error', message: 'Connection reset' })
+    expect(errors()).toBe(2)
+    recorder.ownRetry(s.id, false)
+    record(svc, s.id, { kind: 'error', message: 'Connection reset' })
+    expect(errors()).toBe(3)
   })
 
   it('is cancelled by Stop, and nothing runs afterwards', async () => {
