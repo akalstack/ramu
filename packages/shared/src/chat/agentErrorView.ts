@@ -8,6 +8,11 @@ export interface AgentErrorView {
 const KINDS: [RegExp, AgentErrorView][] = [
   // Ramu's own words when a model, effort or login change was refused: the thread keeps running as it was.
   [/^The model change could not be applied\b/, { title: 'Model not changed', action: 'model' }],
+  // The subscription itself is refused, as when a payment is past due: another login, or an API key, gets the thread going.
+  [
+    /\bpayment is past due\b|\b(subscription|plan) (has )?(expired|lapsed|ended)\b|\bcan't use your \w+ subscription\b/i,
+    { title: 'Subscription needs attention', action: 'providers' },
+  ],
   // Cursor refuses SDK agents for free accounts, even ones running on this computer ("Cloud Agent" is its wording).
   [
     /\bplan_required\b|\bnot available for free (users|plans?)\b|\bupgrade to (pro|a paid plan)\b/i,

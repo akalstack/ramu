@@ -796,12 +796,14 @@ export function Composer({
               variant="ghost"
               size="icon-xs"
               className="icon small-icon hover:bg-fill-hover dark:hover:bg-fill-hover"
-              aria-label={t('Attach files')}
-              title={t('Attach files')}
+              // Files picked in the dialog are copied to the host before they show; until then the button says so.
+              aria-label={uploading ? t('Adding files…') : t('Attach files')}
+              aria-busy={uploading}
+              title={uploading ? t('Adding files…') : t('Attach files')}
               disabled={viewOnly || uploading || attachments.length >= 10}
               onClick={() => void importFiles()}
             >
-              <Paperclip size={15} />
+              {uploading ? <LoaderCircle size={15} className="animate-spin" /> : <Paperclip size={15} />}
             </Button>
           )}
           {controls ? (

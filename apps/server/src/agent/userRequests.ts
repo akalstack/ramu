@@ -29,10 +29,18 @@ export interface SecretRequestInput {
   placeholder?: string
   envName?: string
   url?: string
+  more?: import('@ramu/shared/types').SecretField[]
   timeoutMs: number
 }
+/** A saved value: the file the agent reads it from, and the variable it was also kept as. */
+export interface SavedSecret {
+  label: string
+  file: string
+  savedAs?: string
+}
 export type SecretRequestResult =
-  { status: 'saved'; file: string; savedAs?: string } | { status: 'declined' | 'cancelled' | 'timed_out' }
+  | { status: 'saved'; file: string; savedAs?: string; more?: SavedSecret[] }
+  | { status: 'declined' | 'cancelled' | 'timed_out' }
 
 type SecretEvent = Extract<AgentEvent, { kind: 'secret-request' }>
 
@@ -199,6 +207,7 @@ export class UserRequests {
       ...(input.placeholder ? { placeholder: input.placeholder } : {}),
       ...(input.envName ? { envName: input.envName } : {}),
       ...(input.url ? { url: input.url } : {}),
+      ...(input.more?.length ? { more: input.more } : {}),
     }
     return new Promise((resolve) => {
       const abort = () => finish({ status: 'cancelled' })
@@ -210,7 +219,10 @@ export class UserRequests {
         this.host.record(id, {
           kind: 'request-resolved',
           requestId: request.requestId,
-          outcome: result.status === 'saved' && result.savedAs ? 'saved-env' : result.status,
+          outcome:
+            result.status === 'saved' && (result.savedAs || result.more?.some((value) => value.savedAs))
+              ? 'saved-env'
+              : result.status,
         })
         if (this.host.get(id).state === 'needs-input' && !this.hasBlockingQuestions(id))
           this.host.setState(id, 'running')
@@ -232,25 +244,54 @@ export class UserRequests {
     return waiter.request
   }
 
-  /** Stores the value in an owner-only file and hands the agent its path; null declines. */
+  /**
+   * Stores each value in its own owner-only file and hands the agent their paths, all at once: one value for the card's
+   * first field, then one for each of its `more`. Null declines.
+   */
   async answerSecret(
     id: string,
     requestId: string,
-    answer: { secret: string; savedAs?: string } | null,
+    answer: { secret: string; savedAs?: string }[] | null,
   ): Promise<void> {
     const waiter = this.secretWaiters.get(requestId)
-    this.pendingSecret(id, requestId)
+    const request = this.pendingSecret(id, requestId)
     if (!answer) {
       waiter!.finish({ status: 'declined' })
       return
     }
-    const secret = answer.secret.trim()
-    if (!secret) throw new Error('Enter the secret, or decline.')
+    const fields = [request, ...(request.more ?? [])]
+    if (answer.length !== fields.length)
+      throw new Error(
+        fields.length > 1
+          ? `This card asks for ${fields.length} values. Update Ramu on this device to answer it.`
+          : 'This card asks for one value.',
+      )
+    const values = answer.map((value) => ({ ...value, secret: value.secret.trim() }))
+    if (values.some((value) => !value.secret)) throw new Error('Enter the secret, or decline.')
     if (!this.secretFiles) throw new Error('This host cannot store secrets.')
-    const file = await this.secretFiles.write(secret)
-    // The run may have ended while the file was written; nobody would receive its path.
-    if (!waiter!.finish({ status: 'saved', file, ...(answer.savedAs ? { savedAs: answer.savedAs } : {}) })) {
-      await rm(file, { force: true })
+    const files: string[] = []
+    try {
+      for (const value of values) files.push(await this.secretFiles.write(value.secret))
+    } catch (error) {
+      await Promise.all(files.map((file) => rm(file, { force: true })))
+      throw error
+    }
+    const saved = values.map((value, index) => ({
+      label: fields[index]!.label,
+      file: files[index]!,
+      ...(value.savedAs ? { savedAs: value.savedAs } : {}),
+    }))
+    const [first, ...more] = saved
+    // The run may have ended while the files were written; nobody would receive their paths.
+    if (
+      !waiter!.finish({
+        status: 'saved',
+        file: first!.file,
+        ...(first!.savedAs ? { savedAs: first!.savedAs } : {}),
+        ...(more.length ? { more } : {}),
+      })
+    ) {
+      await Promise.all(files.map((file) => rm(file, { force: true })))
       throw new Error('This secret request is no longer active.')
     }
   }

@@ -7,6 +7,7 @@ import { foregroundCommands } from '@ramu/shared/chat/helperPresentation'
 import { foldSettingsChanges } from '@ramu/shared/chat/settingsChanges'
 import { foldRepeats } from '@ramu/shared/chat/repeats'
 import { latestSurfaces } from '@ramu/shared/chat/inlineUi'
+import { failureEchoes } from '@ramu/shared/chat/turnResult'
 import type { AgentTask } from '@ramu/shared/types'
 
 const SILENT = new Set<AgentEvent['kind']>([
@@ -32,6 +33,7 @@ export function toBlocks(events: AgentEvent[]): Block[] {
   const goalNotes = goalChanges(events)
   const cards = latestSurfaces(events)
   const outcomes = requestOutcomes(events)
+  const echoes = failureEchoes(events)
   const failed = new Set(
     events.flatMap((event) => (event.kind === 'tool-result' && event.isError ? [event.toolUseId] : [])),
   )
@@ -46,6 +48,8 @@ export function toBlocks(events: AgentEvent[]): Block[] {
     if (event.agentId && event.kind !== 'agent') continue
     if (event.kind === 'compaction' && event.state === 'started') continue
     if (event.kind === 'command-wait') continue
+    // The error card that follows says it.
+    if (echoes.has(event)) continue
     if (event.kind === 'background-command-end' && foreground.has(event.commandId)) continue
     // A card shows once, at its newest version, so an agent's update moves it to where the conversation is.
     if (event.kind === 'inline-ui' && (event.surface.deleted || cards.get(event.surface.surfaceId) !== event.surface))

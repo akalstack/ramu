@@ -14,12 +14,12 @@ import { invoke as openOnThisComputer } from '../ipc'
 
 type SecretRequest = Extract<AgentEvent, { kind: 'secret-request' }>
 
-function secretOutcomeLabel(outcome: string | undefined, envName?: string): string {
+function secretOutcomeLabel(outcome: string | undefined, envName: string | undefined, several: boolean): string {
   switch (outcome) {
     case 'saved':
       return t('Saved for this thread')
     case 'saved-env':
-      return t('Saved and kept as {0}', { 0: envName ?? '' })
+      return several ? t('Saved, some kept for later threads') : t('Saved and kept as {0}', { 0: envName ?? '' })
     case 'declined':
       return t('Declined')
     case 'timed_out':
@@ -29,7 +29,8 @@ function secretOutcomeLabel(outcome: string | undefined, envName?: string): stri
   }
 }
 
-/** A masked card for one secret. The value goes straight to the host, which hands the agent only a file path. */
+/**
+ * A masked card for one secret, or several that go together and are saved with one Save. Values go straight to the host, which hands the agent only a file path. */
 export function SecretRequestCard({
   sessionId,
   request,
@@ -45,21 +46,31 @@ export function SecretRequestCard({
   const { invoke, isLocal } = useHost()
   const viewOnly = useViewOnly()
   const inputId = useId()
-  const [secret, setSecret] = useState(''),
-    [remember, setRemember] = useState(false),
+  const fields = [request, ...(request.more ?? [])]
+  const several = fields.length > 1
+  const [secrets, setSecrets] = useState<string[]>(() => fields.map(() => '')),
+    [remember, setRemember] = useState<boolean[]>(() => fields.map(() => false)),
     [busy, setBusy] = useState(false),
     [error, setError] = useState<string | null>(null)
+  const filled = fields.every((_, index) => !!secrets[index]?.trim())
+  const at = <T,>(list: T[], index: number, value: T) => list.map((entry, i) => (i === index ? value : entry))
   const answer = async (save: boolean) => {
     setBusy(true)
     setError(null)
+    const value = (index: number) => ({
+      secret: secrets[index] ?? '',
+      remember: !!remember[index] && !!fields[index]!.envName,
+    })
     try {
       await invoke(
         'agent.answerSecret',
         sessionId,
         request.requestId,
-        save ? { type: 'save', secret, remember: remember && !!request.envName } : { type: 'decline' },
+        save
+          ? { type: 'save', ...value(0), ...(several ? { more: fields.slice(1).map((_, i) => value(i + 1)) } : {}) }
+          : { type: 'decline' },
       )
-      setSecret('')
+      setSecrets(fields.map(() => ''))
     } catch (error) {
       setError(errorText(error))
     } finally {
@@ -75,51 +86,63 @@ export function SecretRequestCard({
           {request.label}
         </strong>
         <span className="text-muted-foreground text-caption">
-          {pending ? t('Waiting for your input') : secretOutcomeLabel(outcome, request.envName)}
+          {pending ? t('Waiting for your input') : secretOutcomeLabel(outcome, request.envName, several)}
         </span>
       </div>
       <p className="whitespace-pre-wrap">{request.reason}</p>
-      {open && request.url && (
-        <Button
-          type="button"
-          variant="secondary"
-          className="self-start bg-fill hover:bg-fill-hover"
-          onClick={() => void openOnThisComputer('app.openExternal', request.url!).catch((e) => setError(errorText(e)))}
-        >
-          <ExternalLink size={13} aria-hidden />
-          {t('Open {0}', { 0: new URL(request.url).host })}
-        </Button>
-      )}
+      {open &&
+        [...new Set(fields.flatMap((field) => (field.url ? [field.url] : [])))].map((url) => (
+          <Button
+            key={url}
+            type="button"
+            variant="secondary"
+            className="self-start bg-fill hover:bg-fill-hover"
+            onClick={() => void openOnThisComputer('app.openExternal', url).catch((e) => setError(errorText(e)))}
+          >
+            <ExternalLink size={13} aria-hidden />
+            {t('Open {0}', { 0: new URL(url).host })}
+          </Button>
+        ))}
       {open && (
         <form
           className="flex flex-col gap-2"
           onSubmit={(event) => {
             event.preventDefault()
-            if (secret.trim() && !busy) void answer(true)
+            if (filled && !busy) void answer(true)
           }}
         >
-          <Input
-            id={inputId}
-            type="password"
-            autoComplete="off"
-            spellCheck={false}
-            aria-label={request.label}
-            placeholder={request.placeholder}
-            value={secret}
-            maxLength={64 * 1024}
-            disabled={busy}
-            onChange={(event) => setSecret(event.target.value)}
-          />
-          {request.envName && isLocal && (
-            <label className="flex items-center gap-2 text-caption">
-              <Checkbox
-                checked={remember}
+          {fields.map((field, index) => (
+            <div key={index} className="flex flex-col gap-1.5">
+              {/* With one value the card's title names it; with several each field says which it is. */}
+              {several && (
+                <label htmlFor={`${inputId}-${index}`} className="text-caption text-soft">
+                  {field.label}
+                </label>
+              )}
+              <Input
+                id={`${inputId}-${index}`}
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                aria-label={field.label}
+                placeholder={field.placeholder}
+                value={secrets[index] ?? ''}
+                maxLength={64 * 1024}
                 disabled={busy}
-                onCheckedChange={(checked) => setRemember(checked === true)}
+                onChange={(event) => setSecrets((list) => at(list, index, event.target.value))}
               />
-              {t('Keep as {0} for later threads', { 0: request.envName })}
-            </label>
-          )}
+              {field.envName && isLocal && (
+                <label className="flex items-center gap-2 text-caption">
+                  <Checkbox
+                    checked={!!remember[index]}
+                    disabled={busy}
+                    onCheckedChange={(checked) => setRemember((list) => at(list, index, checked === true))}
+                  />
+                  {t('Keep as {0} for later threads', { 0: field.envName })}
+                </label>
+              )}
+            </div>
+          ))}
           <p className="text-muted-foreground text-caption">
             {t(
               'The agent gets a private file with the value, never the value itself. The file is deleted after a day.',
@@ -131,8 +154,8 @@ export function SecretRequestCard({
             </p>
           )}
           <div className="flex gap-1.5">
-            <Button type="submit" variant="default" className={PRIMARY_ACTION_CLASS} disabled={busy || !secret.trim()}>
-              {t('Save')}
+            <Button type="submit" variant="default" className={PRIMARY_ACTION_CLASS} disabled={busy || !filled}>
+              {several ? t('Save all') : t('Save')}
             </Button>
             <Button
               type="button"

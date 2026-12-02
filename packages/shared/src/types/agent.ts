@@ -252,8 +252,21 @@ export interface AgentElicitation {
   schema?: Record<string, unknown>
 }
 export type ElicitationAction = 'accept' | 'decline' | 'cancel'
-/** The person's reply to a `secret-request`: the value, optionally kept as its environment variable, or a decline. */
-export type SecretAnswer = { type: 'save'; secret: string; remember?: boolean } | { type: 'decline' }
+/** One value a `secret-request` asks for, beside the first one, which the request itself describes. */
+export interface SecretField {
+  label: string
+  placeholder?: string
+  envName?: string
+  url?: string
+}
+
+/**
+ * The person's reply to a `secret-request`, or a decline. The first value, optionally kept as its environment variable,
+ * then one for each of the request's `more` fields, in order, all saved together.
+ */
+export type SecretAnswer =
+  | { type: 'save'; secret: string; remember?: boolean; more?: { secret: string; remember?: boolean }[] }
+  | { type: 'decline' }
 
 export interface AgentQuestion {
   id?: string
@@ -582,6 +595,8 @@ type AgentEventBody =
       envName?: string
       /** The https page where the person creates or copies the value; the card opens it. */
       url?: string
+      /** Further values asked for on the same card and saved with the first, such as a client secret beside its ID. */
+      more?: SecretField[]
     }
   | {
       kind: 'question-state'

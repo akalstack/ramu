@@ -6,7 +6,6 @@ import { interactiveRevisions, interactiveSuccessor, interactiveUpdates } from '
 import { foregroundCommands, helperGroups } from '@ramu/shared/chat/helperPresentation'
 import { toolKind } from '@ramu/shared/chat/agentTools'
 import { visibleMessage } from '@ramu/shared/chat/visibleMessage'
-import { resultStopped } from '@ramu/shared/chat/turnResult'
 import { describeRamuTool, isAbilityToolCall, ramuTool, ramuToolHasOwnUi } from '@ramu/shared/chat/ramuTools'
 import { fileToolDiffs, fileToolLine } from '@ramu/shared/chat/fileTools'
 import type { Chat, ToolKind, TranscriptItem } from './types'
@@ -27,6 +26,7 @@ import {
 } from '@ramu/shared/chat/questions'
 import { latestSurfaces, parseInlineUiActionMessage } from '@ramu/shared/chat/inlineUi'
 import { GOAL_NOTE_LABELS, goalChanges, goalFactLines } from '@ramu/shared/chat/goalHistory'
+import { failedResult, failureEchoes, resultStopped } from '@ramu/shared/chat/turnResult'
 import { compactionSizes } from '@ramu/shared/chat/compaction'
 import { providerWaitState, type ProviderWaitState } from '@ramu/shared/chat/providerWait'
 import { foldSettingsChanges, settingsReason } from '@ramu/shared/chat/settingsChanges'
@@ -138,6 +138,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
   const updates = interactiveUpdates(events)
   const cards = latestSurfaces(events)
   const lastHeld = events.findLastIndex((e) => e.kind === 'settings-waiting')
+  const echoes = failureEchoes(events)
   // A row is named by its event's sequence number on the host, not its place in the list: when earlier history loads or
   // the list is read again, places shift, and new names made the list forget every row's measured size and jump.
   const eventId = (index: number) => `event-${seqs?.[index] ?? index}`
@@ -301,7 +302,8 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
     else if (e.kind === 'checkout-clash') items.push({ kind: 'checkout-clash', id, path: e.path, taskId: e.taskId })
     // A block can open empty as a reply starts; an empty row would blink in and out at the end of the chat.
     else if (e.kind === 'text') {
-      if (e.text.trim()) items.push({ kind: 'text', id, text: e.text })
+      // A reply that only repeats why the turn failed: the error card below says it.
+      if (e.text.trim() && !echoes.has(e)) items.push({ kind: 'text', id, text: e.text })
     } else if (e.kind === 'thinking' && e.text.trim()) items.push({ kind: 'thinking', id, text: e.text })
     else if (e.kind === 'earlier-work') items.push({ kind: 'earlier-work', id, from: e.from, to: e.to, steps: e.steps })
     else if (e.kind === 'error') items.push({ kind: 'error', id, message: e.message })
@@ -507,8 +509,11 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
                 : noteTitle('Compacted')),
         failed: e.state === 'failed',
       })
-    } else if (e.kind === 'result') items.push({ kind: 'end', id, ended: true, interrupted: resultStopped(e) })
-    else if (e.kind === 'state' && ['idle', 'failed', 'stopped'].includes(e.state))
+    } else if (e.kind === 'result') {
+      // The provider's reason, in the same card as any other error.
+      if (failedResult(e)) items.push({ kind: 'error', id: `${id}-error`, message: e.text })
+      items.push({ kind: 'end', id, ended: true, interrupted: resultStopped(e) })
+    } else if (e.kind === 'state' && ['idle', 'failed', 'stopped'].includes(e.state))
       items.push({ kind: 'end', id, ended: false, interrupted: false })
     // Keep exact event positions even for requests whose IDs are provider-owned.
     for (let i = before; i < items.length; i++) {

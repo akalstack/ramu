@@ -32,6 +32,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'This Cursor login is signed out or expired. Sign in again in Settings → Providers.':
     'Login Cursor ini sudah keluar atau kedaluwarsa. Login lagi di Pengaturan → Provider.',
   'The provider is limiting requests': 'Provider sedang membatasi permintaan',
+  'Subscription needs attention': 'Langganan perlu diurus',
   'Connection problem': 'Masalah koneksi',
   'The agent stopped with an error': 'Agent berhenti karena kesalahan',
   'Open providers': 'Buka provider',
@@ -7478,6 +7479,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'What should change, or what would you like to ask? Markdown works.':
     'Apa yang perlu diubah, atau apa yang ingin kamu tanyakan? Markdown bisa dipakai.',
   'Waiting for you': 'Menunggu kamu',
+  'Save all': 'Simpan semua',
+  'Adding files…': 'Menambahkan file…',
+  'Saved, some kept for later threads': 'Tersimpan, sebagian disimpan untuk thread berikutnya',
   Posted: 'Terkirim',
   'This pull request card is gone.': 'Kartu pull request ini sudah tidak ada.',
   'From line {0}: tap the last line to comment on': 'Dari baris {0}: ketuk baris terakhir yang ingin dikomentari',

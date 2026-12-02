@@ -3037,12 +3037,18 @@ function ElicitationCard({ item, chatId }: { item: Extract<TranscriptItem, { kin
   )
 }
 
-/** One masked secret. Keeping it as an environment variable is offered only on the host itself. */
+/**
+ * One masked secret, or several that go together and are saved with one Save. Keeping one as an environment variable is
+ * offered only on the host itself.
+ */
 function SecretCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: 'secret' }>; chatId: string }) {
   const say = useSay()
   const { c } = useTheme()
   const { answerSecret } = useStore()
-  const [secret, setSecret] = useState('')
+  const fields = [item.request, ...(item.request.more ?? [])]
+  const several = fields.length > 1
+  const [secrets, setSecrets] = useState<string[]>(() => fields.map(() => ''))
+  const filled = fields.every((_, index) => !!secrets[index]?.trim())
   if (item.outcome)
     return (
       <T tone="muted">
@@ -3050,7 +3056,9 @@ function SecretCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: 's
         {item.outcome === 'saved'
           ? say('Saved for this thread')
           : item.outcome === 'saved-env'
-            ? say('Saved and kept as {0}', { 0: item.request.envName ?? '' })
+            ? several
+              ? say('Saved, some kept for later threads')
+              : say('Saved and kept as {0}', { 0: item.request.envName ?? '' })
             : item.outcome === 'declined'
               ? say('Declined')
               : item.outcome === 'timed_out'
@@ -3062,26 +3070,37 @@ function SecretCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: 's
     <Card style={{ padding: space.m, gap: space.m }}>
       <T weight="600">{item.request.label}</T>
       <T>{item.request.reason}</T>
-      {item.request.url ? (
+      {[...new Set(fields.flatMap((field) => (field.url ? [field.url] : [])))].map((url) => (
         <Button
+          key={url}
           kind="secondary"
-          title={say('Open {0}', { 0: new URL(item.request.url).host })}
-          onPress={() => void openLink(item.request.url!)}
+          title={say('Open {0}', { 0: new URL(url).host })}
+          onPress={() => void openLink(url)}
         />
-      ) : null}
-      <TextInput
-        accessibilityLabel={item.request.label}
-        placeholder={item.request.placeholder}
-        placeholderTextColor={c.muted}
-        value={secret}
-        maxLength={64 * 1024}
-        secureTextEntry
-        autoCapitalize="none"
-        autoCorrect={false}
-        textContentType="password"
-        onChangeText={setSecret}
-        style={{ color: c.text, backgroundColor: c.fill, padding: space.m, borderRadius: radius.m }}
-      />
+      ))}
+      {fields.map((field, index) => (
+        <View key={index} style={{ gap: space.xs }}>
+          {/* With one value the card's title names it; with several each field says which it is. */}
+          {several ? (
+            <T size={font.caption} tone="soft">
+              {field.label}
+            </T>
+          ) : null}
+          <TextInput
+            accessibilityLabel={field.label}
+            placeholder={field.placeholder}
+            placeholderTextColor={c.muted}
+            value={secrets[index] ?? ''}
+            maxLength={64 * 1024}
+            secureTextEntry
+            autoCapitalize="none"
+            autoCorrect={false}
+            textContentType="password"
+            onChangeText={(text) => setSecrets((list) => list.map((entry, i) => (i === index ? text : entry)))}
+            style={{ color: c.text, backgroundColor: c.fill, padding: space.m, borderRadius: radius.m }}
+          />
+        </View>
+      ))}
       <T size={font.caption} tone="muted">
         {say('The agent gets a private file with the value, never the value itself. The file is deleted after a day.')}
       </T>
@@ -3092,11 +3111,15 @@ function SecretCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: 's
           onPress={() => answerSecret(chatId, item.id, { type: 'decline' })}
         />
         <Button
-          title={say('Save')}
-          disabled={!secret.trim()}
+          title={several ? say('Save all') : say('Save')}
+          disabled={!filled}
           onPress={() => {
-            answerSecret(chatId, item.id, { type: 'save', secret })
-            setSecret('')
+            answerSecret(chatId, item.id, {
+              type: 'save',
+              secret: secrets[0]!,
+              ...(several ? { more: secrets.slice(1).map((secret) => ({ secret })) } : {}),
+            })
+            setSecrets(fields.map(() => ''))
           }}
         />
       </View>

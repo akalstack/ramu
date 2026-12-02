@@ -24,16 +24,19 @@ export function CommandOutput({
   commandId,
   running = false,
   fill,
+  inTool,
 }: {
   commandId: string
   running?: boolean
   fill?: boolean
+  /** Drawn as a tool row's Output section, inside its card. */
+  inTool?: boolean
 }) {
   const sessionId = useContext(CommandThread)
   const { invoke } = useHost()
   const ask = useCallback(() => invoke('agent.commandOutput', sessionId!, commandId), [invoke, sessionId, commandId])
   if (!sessionId) return null
-  return <LiveOutput id={`${sessionId}:${commandId}`} ask={ask} running={running} fill={fill} />
+  return <LiveOutput id={`${sessionId}:${commandId}`} ask={ask} running={running} fill={fill} inTool={inTool} />
 }
 
 /** What a command Ramu runs has printed, as plain text; only what is new since the last read is asked for. */
@@ -61,12 +64,14 @@ function LiveOutput({
   ask,
   running,
   fill = false,
+  inTool = false,
 }: {
   id: string
   ask: () => Promise<CommandAnswer | null>
   running: boolean
   /** Takes the height it is given, instead of growing to a limit of its own. */
   fill?: boolean
+  inTool?: boolean
 }) {
   useLanguage()
   const { offline } = useHostConnection()
@@ -118,10 +123,15 @@ function LiveOutput({
   }, [read.output])
   const notice = commandReadNotice(read, running, !offline)
   return (
-    <div className={fill ? 'flex min-h-0 flex-1 flex-col gap-1' : 'space-y-1'}>
-      <span className="text-caption font-medium text-muted-foreground">{t('Output')}</span>
+    <div className={fill ? 'flex min-h-0 flex-1 flex-col gap-1' : inTool ? 'pt-2.5' : 'space-y-1'}>
+      <span className={`text-caption font-medium text-muted-foreground ${inTool ? 'block px-3' : ''}`}>
+        {t('Output')}
+      </span>
       {notice && (
-        <div className="flex items-center gap-2 text-caption text-muted-foreground" role="status">
+        <div
+          className={`flex items-center gap-2 text-caption text-muted-foreground ${inTool ? 'px-3 pt-1' : ''}`}
+          role="status"
+        >
           {t(notice)}
           {!offline && read.problem === 'failed' && (
             <Button variant="link" size="xs" onClick={() => setAttempt((count) => count + 1)}>
@@ -138,7 +148,11 @@ function LiveOutput({
           onScroll={({ currentTarget: element }) => {
             atEnd.current = element.scrollTop + element.clientHeight >= element.scrollHeight - END_SLACK
           }}
-          className={`m-0 ${fill ? 'min-h-24 flex-1' : 'max-h-80'} overflow-auto whitespace-pre-wrap break-words rounded-(--radius-s) bg-(--code-bg) p-[8px_12px] font-mono text-caption text-soft`}
+          className={
+            inTool
+              ? 'tool-output m-0 max-h-[260px] overflow-auto whitespace-pre-wrap break-words p-[6px_12px_10px] font-mono text-caption text-muted-foreground'
+              : `m-0 ${fill ? 'min-h-24 flex-1' : 'max-h-80'} overflow-auto whitespace-pre-wrap break-words rounded-(--radius-s) bg-(--code-bg) p-[8px_12px] font-mono text-caption text-soft`
+          }
         >
           {read.output || t(running ? 'No output to show yet.' : 'No output')}
         </pre>

@@ -63,3 +63,17 @@ test('only a command that ran in the background says it finished, in threads an 
     ],
   )
 })
+
+test('a turn that failed shows its reason once, as an error card, not as a reply too', () => {
+  const reason = "Claude Code can't use your Claude subscription, usually because a payment is past due"
+  const rows = transcript([
+    { kind: 'user', text: 'Go' },
+    { kind: 'text', text: reason },
+    { kind: 'result', isError: true, text: reason, costUsd: null },
+  ])
+  assert.deepEqual(
+    rows.map((row) => row.kind),
+    ['user', 'error', 'end'],
+  )
+  assert.equal(rows[1].message, reason)
+})

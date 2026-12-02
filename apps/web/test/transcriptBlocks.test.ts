@@ -5,6 +5,16 @@ import { questionState } from '@ramu/shared/chat/questions'
 import type { AgentEvent } from '@ramu/shared/types'
 
 describe('transcript blocks', () => {
+  it('shows the reason a turn failed once, in its error card, not as a reply too', () => {
+    const reason = "Claude Code can't use your Claude subscription, usually because a payment is past due"
+    const blocks = toBlocks([
+      { kind: 'user', text: 'Go' },
+      { kind: 'text', text: reason },
+      { kind: 'result', isError: true, text: reason, costUsd: null },
+    ] as AgentEvent[])
+    expect(blocks.map((block) => (block.kind === 'event' ? block.event.kind : block.kind))).toEqual(['user', 'result'])
+  })
+
   it('keeps the same error from each automatic try at a limit as one card', () => {
     const tryAgain = (n: number): AgentEvent[] => [
       { kind: 'error', message: 'Claude usage limit reached.', at: n } as AgentEvent,

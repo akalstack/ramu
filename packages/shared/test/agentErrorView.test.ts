@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { agentErrorView } from '../src/chat/agentErrorView'
+import { failedResult, failureEchoes } from '../src/chat/turnResult'
 
 it('offers the step that fixes a known error', () => {
   expect(agentErrorView("The 'gpt-6.1-sol' model is not supported when using Codex with a ChatGPT account.")).toEqual({
@@ -34,4 +35,24 @@ it('reads a refused model change as such, whatever the reason inside it says', (
     title: 'Model not changed',
     action: 'model',
   })
+})
+
+const REFUSED =
+  "Claude Code can't use your Claude subscription, usually because a payment is past due · Pay or renew at https://claude.ai/settings/billing"
+
+it('sends a refused subscription to the logins, not to a retry', () => {
+  expect(agentErrorView(REFUSED)).toEqual({ title: 'Subscription needs attention', action: 'providers' })
+})
+
+it('finds a reply that only repeats why its turn failed, and no other', () => {
+  const echo = { kind: 'text', text: REFUSED } as const
+  const kept = { kind: 'text', text: 'Done.' } as const
+  const fail = { kind: 'result', isError: true, text: REFUSED, costUsd: null } as const
+  expect([...failureEchoes([echo, fail])]).toEqual([echo])
+  expect(failureEchoes([kept, fail]).size).toBe(0)
+  // A message from the person in between: the reply belonged to an earlier turn.
+  expect(failureEchoes([echo, { kind: 'user', text: 'Go' }, fail]).size).toBe(0)
+  expect(failedResult(fail)).toBe(true)
+  expect(failedResult({ ...fail, isError: false })).toBe(false)
+  expect(failedResult({ ...fail, text: 'interrupted' })).toBe(false)
 })

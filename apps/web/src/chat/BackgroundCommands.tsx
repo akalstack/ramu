@@ -66,18 +66,21 @@ export function useBackgroundTerminals(taskId: string | undefined) {
   // Opens the terminal view for this command, with its colours; closing that view later leaves the command running.
   const open = (terminal: BackgroundTerminalInfo) => {
     if (!taskId) return
-    const shown = ws.taskUi[taskId]?.views.find(
+    // Terminal tabs belong to the thread's workspace, which several threads can share.
+    const shown = ws.taskUi[ws.workspaceOf(taskId)]?.views.find(
       (view) =>
         view.kind === 'terminal' &&
         (view.backgroundId === terminal.id || runtime.terminals.shellOf(view.id) === terminal.id),
     )
-    if (shown) ws.activateView(taskId, shown.id)
-    else
-      ws.openView(taskId, {
-        kind: 'terminal',
-        backgroundId: terminal.id,
-        ...(terminal.repoId ? { repoId: terminal.repoId } : {}),
-      })
+    // A tab opened before it named its thread could not find the command; it is replaced.
+    if (shown?.kind === 'terminal' && shown.backgroundId && !shown.backgroundTaskId) ws.closeView(taskId, shown.id)
+    else if (shown) return ws.activateView(taskId, shown.id)
+    ws.openView(taskId, {
+      kind: 'terminal',
+      backgroundId: terminal.id,
+      backgroundTaskId: taskId,
+      ...(terminal.repoId ? { repoId: terminal.repoId } : {}),
+    })
   }
   return { all, running: all.filter(isLiveTerminal), stale, error, stop, open }
 }

@@ -659,7 +659,7 @@ function StandaloneAcrossHosts({
         </Button>
       </SectionHead>
       <Collapse open={open} id="all-hosts-shared-chats">
-        <div className="task-list relative flex flex-col gap-0.5 pt-0.5">
+        <div className="task-list relative flex flex-col gap-0.5 pt-1.5">
           {preview.rows.map(({ task, source, earlierRuns }) => (
             <HostScope key={`${source.host}:${task.id}`} host={source.host} store={source.store}>
               <TaskRow task={task} earlierRuns={earlierRuns} />
@@ -754,7 +754,7 @@ function SharedProjectRow({ group, sources }: { group: SharedProject; sources: H
         </div>
       </div>
       {open && (
-        <div className="task-list flex flex-col gap-0.5">
+        <div className="task-list flex flex-col gap-0.5 pt-1.5">
           {rows.slice(0, preferences.recentChats).map(({ task, source }) => (
             <HostScope key={`${source.host}:${task.id}`} host={source.host} store={source.store}>
               <TaskRow task={task} nested />

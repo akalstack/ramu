@@ -58,6 +58,8 @@ export type ViewDescriptor =
       command?: string
       runAt?: number
       backgroundId?: string
+      /** The thread that owns `backgroundId`: the panel shows the workspace's terminals, but a command is its thread's. */
+      backgroundTaskId?: string
     }
 
 export interface TaskUiState {

@@ -11,9 +11,8 @@ const NOTES = {
   timed_out: 'No answer in time. Do not ask in chat; ask again only if it is still needed.',
 } as const
 
-const secretRequestSchema = {
-  label: z.string().trim().min(1).max(100).describe("Card title, such as 'Vercel token'."),
-  reason: z.string().trim().min(1).max(2000).describe('What it is for and where the user gets it.'),
+const fieldSchema = {
+  label: z.string().trim().min(1).max(100).describe("The value's name, such as 'Vercel token'."),
   placeholder: z.string().trim().min(1).max(200).optional(),
   url: z
     .string()
@@ -33,6 +32,18 @@ const secretRequestSchema = {
     .describe(
       'The environment variable a CLI reads this from, such as VERCEL_TOKEN. The card offers to keep it for later threads, so the user is not asked again.',
     ),
+}
+
+const secretRequestSchema = {
+  ...fieldSchema,
+  reason: z.string().trim().min(1).max(2000).describe('What it is for and where the user gets it.'),
+  more: z
+    .array(z.object(fieldSchema))
+    .max(9)
+    .optional()
+    .describe(
+      'Further values needed together on the same card, such as a client secret beside its client ID. The user fills them all and saves them at once.',
+    ),
   timeoutMs: z
     .number()
     .int()
@@ -41,20 +52,31 @@ const secretRequestSchema = {
     .default(10 * 60 * 1000),
 }
 
-/** `request_secret`: one secret per card, delivered as a file so the value stays out of the transcript and model context. */
+/** `request_secret`: one card for one secret or several that go together, each delivered as a file so the value stays out of the transcript and model context. */
 export function registerSecretTools(server: McpServer, agents: AgentService, sessionId: string) {
   const reply = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] })
   server.registerTool(
     'request_secret',
     {
       description:
-        'Ask the user for one secret only they can give (API token, password, PIN, pairing code) on a masked card in the thread, never in chat. One value per call; pass url when a page gives the value. Waits for the answer and returns an owner-only file path; you never see the value. Not for access you already have: check the environment variable first.',
+        'Ask the user for a secret only they can give (API token, password, PIN, pairing code) on a masked card in the thread, never in chat. Ask for values needed together (a client ID and its secret, a key for each service of one setup) on one card with `more`; the user saves them all at once. Pass url when a page gives a value. Waits for the answer and returns an owner-only file path for each value; you never see them. Not for access you already have: check the environment variables first.',
       inputSchema: secretRequestSchema,
     },
     async ({ timeoutMs, ...input }, extra) => {
       try {
         const result = await agents.requestSecret(sessionId, { ...input, timeoutMs }, extra.signal)
         if (result.status !== 'saved') return reply({ status: result.status, note: NOTES[result.status] })
+        if (result.more?.length) {
+          const files = [{ label: input.label, file: result.file, savedAs: result.savedAs }, ...result.more]
+          const kept = files.flatMap((entry) => (entry.savedAs ? [entry.savedAs] : []))
+          return reply({
+            status: 'saved',
+            files: files.map(({ label, file }) => ({ label, file })),
+            note: kept.length
+              ? `${FILE_NOTE} The user also kept ${kept.join(', ')}, set in later threads' environments.`
+              : FILE_NOTE,
+          })
+        }
         return reply({
           status: 'saved',
           file: result.file,

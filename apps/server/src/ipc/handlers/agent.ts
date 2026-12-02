@@ -590,6 +590,18 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
               .max(64 * 1024)
               .refine((value) => value.trim().length > 0),
             remember: z.boolean().optional(),
+            more: z
+              .array(
+                z.object({
+                  secret: z
+                    .string()
+                    .max(64 * 1024)
+                    .refine((value) => value.trim().length > 0),
+                  remember: z.boolean().optional(),
+                }),
+              )
+              .max(9)
+              .optional(),
           }),
           z.object({ type: z.literal('decline') }),
         ]),
@@ -597,10 +609,24 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
       run: async (s: string, r: string, answer: SecretAnswer) => {
         const request = agents.pendingSecret(s, r)
         if (answer.type === 'decline') return agents.answerSecret(s, r, null)
-        const secret = answer.secret.trim()
-        let savedAs: string | undefined
-        if (answer.remember) {
-          if (!request.envName) throw new Error('This request has no environment variable to keep.')
+        const fields = [request, ...(request.more ?? [])]
+        const values = [{ secret: answer.secret, remember: answer.remember }, ...(answer.more ?? [])].map((value) => ({
+          secret: value.secret.trim(),
+          remember: !!value.remember,
+        }))
+        if (values.length !== fields.length)
+          throw new Error(
+            fields.length > 1
+              ? `This card asks for ${fields.length} values. Update Ramu on this device to answer it.`
+              : 'This card asks for one value.',
+          )
+        const kept = values.flatMap((value, index) => {
+          if (!value.remember) return []
+          const name = fields[index]!.envName
+          if (!name) throw new Error('This request has no environment variable to keep.')
+          return [{ key: name, value: value.secret }]
+        })
+        if (kept.length) {
           // Like API keys, kept variables are entered only on the host running Ramu.
           if (host.canAdministerIntegrations?.() !== true) throw new Error(ADMINISTER_REFUSAL)
           const status = environment.status(true)
@@ -610,13 +636,19 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
           await environment.save({
             ...current,
             global: [
-              ...(current.global ?? []).filter((entry) => entry.key !== request.envName),
-              { key: request.envName, value: secret },
+              ...(current.global ?? []).filter((entry) => !kept.some((keep) => keep.key === entry.key)),
+              ...kept,
             ],
           })
-          savedAs = request.envName
         }
-        return agents.answerSecret(s, r, { secret, ...(savedAs ? { savedAs } : {}) })
+        return agents.answerSecret(
+          s,
+          r,
+          values.map((value, index) => ({
+            secret: value.secret,
+            ...(value.remember ? { savedAs: fields[index]!.envName! } : {}),
+          })),
+        )
       },
     },
   }

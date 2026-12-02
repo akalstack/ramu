@@ -43,7 +43,7 @@ export function ThreadPreviewList({
 }) {
   useLanguage()
   return (
-    <div ref={ref} className="task-list relative flex flex-col gap-0.5 pt-0.5">
+    <div ref={ref} className="task-list relative flex flex-col gap-0.5 pt-1.5">
       {preview.tasks.length === 0 && (
         <div
           className={`muted text-muted-foreground small text-caption empty-tasks py-1 pr-2.5 ${nested ? 'pl-[31px]' : 'pl-2'}`}

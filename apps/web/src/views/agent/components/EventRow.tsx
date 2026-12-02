@@ -15,6 +15,7 @@ import { ToolSuggestionCard } from './ToolSuggestionCard'
 import { InteractiveContent } from '../../../interactive/InteractiveContent'
 import { t as translate, useLanguage } from '../../../i18n'
 import { AgentContentView } from '../../../chat/AgentContentView'
+import { failedResult } from '@ramu/shared/chat/turnResult'
 import { compactionLabel, compactionCounts, compactionSizes } from '@ramu/shared/chat/compaction'
 import { settingsReason } from '@ramu/shared/chat/settingsChanges'
 import { Button } from '@/components/desktop-button'
@@ -317,6 +318,8 @@ export function EventRow({
         />
       )
     case 'result':
+      // The provider's reason, with the step that fixes it, in the same card as any other error.
+      if (failedResult(e)) return <ErrorNote message={e.text} onRetry={onRetry} repeats={repeats} />
       return e.isError ? (
         <div className={`${TURN_END_CLASS} error text-bad`}>
           <CircleAlert size={13} />

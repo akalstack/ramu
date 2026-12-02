@@ -56,7 +56,7 @@ it('hands the agent an owner-only file and keeps the value out of every event', 
     url: 'https://vercel.com/account/tokens',
   })
   expect(inputSummary(s.events, 'session')?.requests[0]).toMatchObject({ kind: 'question', title: 'Vercel token' })
-  await s.requests.answerSecret('session', s.card().requestId, { secret: '  tok_123\n', savedAs: 'VERCEL_TOKEN' })
+  await s.requests.answerSecret('session', s.card().requestId, [{ secret: '  tok_123\n', savedAs: 'VERCEL_TOKEN' }])
   const result = await waiting
   expect(result).toMatchObject({ status: 'saved', savedAs: 'VERCEL_TOKEN' })
   const file = (result as { file: string }).file
@@ -66,7 +66,7 @@ it('hands the agent an owner-only file and keeps the value out of every event', 
   expect(JSON.stringify(s.events)).not.toContain('tok_123')
   expect(s.outcome()).toMatchObject({ outcome: 'saved-env' })
   expect(s.state()).toBe('running')
-  await expect(s.requests.answerSecret('session', s.card().requestId, { secret: 'again' })).rejects.toThrow(
+  await expect(s.requests.answerSecret('session', s.card().requestId, [{ secret: 'again' }])).rejects.toThrow(
     'no longer active',
   )
 })
@@ -99,10 +99,36 @@ it('refuses another thread and an empty value', async () => {
   const s = setup()
   void s.ask()
   expect(() => s.requests.pendingSecret('other', s.card().requestId)).toThrow('no longer active')
-  await expect(s.requests.answerSecret('session', s.card().requestId, { secret: '   ' })).rejects.toThrow(
+  await expect(s.requests.answerSecret('session', s.card().requestId, [{ secret: '   ' }])).rejects.toThrow(
     'Enter the secret',
   )
   s.requests.cancelWaiters('session')
+})
+
+it('asks for several values on one card and saves them together, each in its own file', async () => {
+  const s = setup()
+  const waiting = s.requests.requestSecret('session', {
+    label: 'Client ID',
+    reason: 'To sign in to the API',
+    more: [{ label: 'Client secret', envName: 'API_SECRET' }],
+    timeoutMs: 60_000,
+  })
+  expect(s.card().more).toEqual([{ label: 'Client secret', envName: 'API_SECRET' }])
+  // A device that answers only the first value is told to update, and nothing is saved.
+  await expect(s.requests.answerSecret('session', s.card().requestId, [{ secret: 'id' }])).rejects.toThrow(
+    'asks for 2 values',
+  )
+  expect(existsSync(s.requests.secretFiles!.directory)).toBe(false)
+  await s.requests.answerSecret('session', s.card().requestId, [
+    { secret: 'id_1' },
+    { secret: 'sec_2', savedAs: 'API_SECRET' },
+  ])
+  const result = (await waiting) as Extract<Awaited<typeof waiting>, { status: 'saved' }>
+  expect(readFileSync(result.file, 'utf8')).toBe('id_1')
+  expect(result.more).toMatchObject([{ label: 'Client secret', savedAs: 'API_SECRET' }])
+  expect(readFileSync(result.more![0]!.file, 'utf8')).toBe('sec_2')
+  expect(s.outcome()).toMatchObject({ outcome: 'saved-env' })
+  expect(JSON.stringify(s.events)).not.toMatch(/id_1|sec_2/)
 })
 
 it('sweeps files older than a day', async () => {

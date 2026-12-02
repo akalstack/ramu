@@ -4,7 +4,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { ChatActivityButton } from './ChatActivity'
 import { t, useLanguage } from '../i18n'
 import { CommandOutput } from './CommandOutput'
-import { TOOL_DISCLOSURE_PANEL_CLASS } from '../views/agent/styles'
+import { TOOL_CARD_CLASS, TOOL_DISCLOSURE_PANEL_CLASS } from '../views/agent/styles'
 import { RepeatCount } from '../views/agent/components/RepeatCount'
 
 /**
@@ -45,14 +45,20 @@ export function CommandNote({
         />
       </CollapsibleTrigger>
       <CollapsibleContent className={TOOL_DISCLOSURE_PANEL_CLASS}>
-        <pre className="m-0 ml-[22px] max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-(--radius-s) bg-(--code-bg) p-[8px_12px] font-mono text-caption text-soft">
-          {command}
-        </pre>
-        {commandId && (
-          <div className="mt-2 ml-[22px]">
-            <CommandOutput commandId={commandId} />
+        {/* As a command's tool row opens: what ran, then what it printed, in one card. */}
+        <div className={TOOL_CARD_CLASS}>
+          <div className="space-y-1.5 p-[10px_12px]">
+            <span className="text-caption font-medium text-muted-foreground">{t('Input')}</span>
+            <pre className="m-0 max-h-48 overflow-auto whitespace-pre-wrap break-words font-mono text-caption text-foreground">
+              {`$ ${command}`}
+            </pre>
           </div>
-        )}
+          {commandId && (
+            <div className="border-t border-border">
+              <CommandOutput commandId={commandId} inTool />
+            </div>
+          )}
+        </div>
       </CollapsibleContent>
     </Collapsible>
   )

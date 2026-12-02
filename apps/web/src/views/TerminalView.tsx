@@ -48,6 +48,7 @@ export function TerminalView({
   actions,
   initialCommand,
   backgroundId,
+  backgroundTaskId,
   run,
   onOutput,
 }: {
@@ -61,6 +62,8 @@ export function TerminalView({
   initialCommand?: string
   /** An inspect-only attachment target; losing it must never create a replacement shell. */
   backgroundId?: string
+  /** The thread that owns `backgroundId`; this view's own task is the workspace the panel belongs to. */
+  backgroundTaskId?: string
   /** Typed into the task's shell once it opens (project actions). */ run?: string
   /** Live output as it arrives, for a caller that watches for something in it (a sign-in link). */
   onOutput?: (data: string) => void
@@ -301,7 +304,9 @@ export function TerminalView({
         try {
           const snap = await invoke('term.snapshot', shell)
           if (!canWrite()) throw new Error(t(VIEW_ONLY_TERMINAL_NOTICE))
-          const info = (await invoke('term.list', taskId)).find((entry) => entry.id === shell)
+          const info = (await invoke('term.list', (backgroundId && backgroundTaskId) || taskId)).find(
+            (entry) => entry.id === shell,
+          )
           // An ended persistent command still shows its final output instead of being replaced by a new shell.
           if (!info || (snap.exited && !info.background)) {
             if (backgroundId)
