@@ -203,6 +203,9 @@ const OWN_UI = new Set([
   'schedule_update',
   'ramu_agent',
   'codex_pre_tool_use',
+  // Keeps the thread shown as working while a command it started runs: that command's row and the thread's state say
+  // so, and a wait that matched nothing changed nothing.
+  'background_wait',
   // Ability calls record their own row, refusals and failures included.
   'generate_image',
   'edit_image',
