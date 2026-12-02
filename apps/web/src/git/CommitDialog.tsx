@@ -166,7 +166,8 @@ function CommitForm({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- read once per opened popup
   }, [request.taskId, request.repoId])
-  const selected = entries.filter((entry) => inScope(entry) && !unticked.has(entry.path))
+  const shown = entries.filter(inScope)
+  const selected = shown.filter((entry) => !unticked.has(entry.path))
   const [message, setMessage] = useState(request.message)
   const canPublish = !!status.branch && !!status.remote && !status.operation
   const prSupported = usePullRequestSupport(request.taskId, request.repoId, status.branch, status.remote)
@@ -261,7 +262,16 @@ function CommitForm({
         </DialogHeader>
 
         <div className="flex flex-none items-center gap-2 px-5 pb-2">
-          <span className={LABEL}>{t('{0} of {1} files', { '0': selected.length, '1': entries.length })}</span>
+          <label className="flex cursor-pointer items-center gap-2 pl-3">
+            <Checkbox
+              aria-label={t('Select all')}
+              disabled={!shown.length}
+              indeterminate={selected.length > 0 && selected.length < shown.length}
+              checked={!!shown.length && selected.length === shown.length}
+              onCheckedChange={(checked) => setUnticked(new Set(checked === true ? [] : shown.map((e) => e.path)))}
+            />
+            <span className={LABEL}>{t('{0} of {1} files', { '0': selected.length, '1': entries.length })}</span>
+          </label>
           <span className="flex-1" />
           {hasStaged && (
             <div role="group" aria-label={t('Files to commit')} className={SEGMENTS}>
@@ -289,7 +299,7 @@ function CommitForm({
           className="mx-5 m-0 min-h-[60px] flex-1 list-none overflow-auto rounded-(--radius-m) bg-fill p-1"
           aria-label={t('Files to commit')}
         >
-          {entries.filter(inScope).map((entry) => {
+          {shown.map((entry) => {
             const change = entry.unstaged ?? entry.staged
             const slash = entry.path.lastIndexOf('/')
             return (

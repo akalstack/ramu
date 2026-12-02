@@ -19,7 +19,7 @@ vi.mock('react', async (original) => ({
     return [
       values[index],
       (value: unknown) => {
-        values[index] = value
+        values[index] = typeof value === 'function' ? (value as (current: unknown) => unknown)(values[index]) : value
       },
     ]
   },
@@ -54,14 +54,14 @@ const status = {
   entries: [{ path: 'file.ts', staged: 'modified', unstaged: null }],
 } as GitStatus
 
-async function open(pullRequest: boolean) {
+async function open(pullRequest: boolean, files: GitStatus = status) {
   state.cursor = 0
   CommitDialog()
   const result = chooseCommit({
     taskId: 'task',
     repoId: 'repo',
     repoName: 'Project',
-    status,
+    status: files,
     action: 'push',
     message: 'Fix',
     pullRequest,
@@ -123,4 +123,32 @@ it('keeps an ordinary push free of a PR when support finishes loading', async ()
   state.support = true
   ;(submit(render()).props.onClick as () => void)()
   expect(await result).toMatchObject({ pullRequest: false, action: 'push' })
+})
+
+it("ticks every file, including another thread's, with Select all", async () => {
+  state.invoke.mockImplementation((method: string) =>
+    Promise.resolve(method === 'git.otherThreadPaths' ? ['theirs.ts'] : { branch: 'main', defaultBranch: 'main' }),
+  )
+  const files = {
+    ...status,
+    entries: [
+      { path: 'mine.ts', staged: null, unstaged: 'modified' },
+      { path: 'theirs.ts', staged: null, unstaged: 'modified' },
+    ],
+  } as GitStatus
+  const { render, result } = await open(false, files)
+  const selectAll = () => render().find((node) => node.props['aria-label'] === 'Select all')!
+  expect(selectAll().props).toMatchObject({ checked: false, indeterminate: true })
+  ;(selectAll().props.onCheckedChange as (checked: boolean) => void)(true)
+  expect(selectAll().props).toMatchObject({ checked: true, indeterminate: false })
+  ;(submit(render()).props.onClick as () => void)()
+  expect(await result).toMatchObject({ paths: ['mine.ts', 'theirs.ts'] })
+})
+
+it('unticks every file with Select all and blocks the commit', async () => {
+  const { render } = await open(false)
+  const selectAll = () => render().find((node) => node.props['aria-label'] === 'Select all')!
+  ;(selectAll().props.onCheckedChange as (checked: boolean) => void)(false)
+  expect(selectAll().props.checked).toBe(false)
+  expect(submit(render()).props.disabled).toBe(true)
 })
