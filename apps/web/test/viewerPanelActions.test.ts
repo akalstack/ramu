@@ -10,6 +10,7 @@ const state = vi.hoisted(() => ({
   effects: [] as (() => unknown)[],
   saved: new Map<string, string>(),
   notifyError: vi.fn(),
+  offline: false,
 }))
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
@@ -37,7 +38,7 @@ vi.mock('../src/i18n', () => ({
 }))
 vi.mock('../src/workspace/HostProvider', () => ({
   useHost: () => ({ invoke: state.invoke, id: 'host' }),
-  useHostConnection: () => ({ offline: false }),
+  useHostConnection: () => ({ offline: state.offline }),
 }))
 vi.mock('../src/hostStorage', () => {
   const store = {
@@ -61,6 +62,7 @@ vi.mock('../src/views/agent/components/AssistantText', () => ({ AssistantText: (
 vi.mock('../src/views/agent/components/UserMessage', () => ({ UserBubble: () => null }))
 vi.mock('../src/views/agent/components/ToolGroup', () => ({ ToolGroup: () => null }))
 vi.mock('../src/views/agent/components/TurnDiff', () => ({ TurnDiff: () => null }))
+vi.mock('../src/views/agent/components/TranscriptTurn', () => ({ TranscriptTurn: () => null }))
 vi.mock('../src/chat/AgentContentView', () => ({ AgentContentView: () => null }))
 vi.mock('../src/chat/MarkdownText', () => ({ MarkdownText: () => null }))
 vi.mock('../src/models/ModelSets', () => ({
@@ -70,6 +72,7 @@ vi.mock('../src/models/ModelSets', () => ({
 vi.mock('../src/composer/Composer', () => ({ Composer: () => null }))
 vi.mock('../src/models/ModelBar', () => ({ ModelBar: () => null }))
 vi.mock('../src/composer/ComposerInput', () => ({ focusComposer() {} }))
+vi.mock('../src/ipc', () => ({ invoke: state.invoke }))
 vi.mock('../src/settings/AppSettings', () => ({ useAppSettings: () => ({ preferences: { asideModel: null } }) }))
 vi.mock('../src/models/AccountPicker', () => ({ useLoginChoices: () => null }))
 vi.mock('../src/chat/AgentControls', () => ({ providerName: (name: string) => name }))
@@ -77,6 +80,8 @@ vi.mock('../src/components/app-toaster', () => ({ notify: { add: vi.fn() } }))
 const { AgentTaskPanel } = await import('../src/views/agent/components/AgentTaskPanel')
 const { AsidePanel } = await import('../src/views/agent/components/AsidePanel')
 const { EditFromHereDialog } = await import('../src/views/agent/components/EditFromHereDialog')
+const { taskMeta } = await import('../src/views/agent/components/TaskStatus')
+const { AgentsSection } = await import('../src/views/agent/components/AgentsSection')
 function nodes(tree: ReactNode): Record<string, unknown>[] {
   if (Array.isArray(tree)) return tree.flatMap(nodes)
   if (!isValidElement<{ children?: ReactNode }>(tree)) return []
@@ -94,6 +99,7 @@ beforeEach(() => {
   state.effects = []
   state.saved.clear()
   state.notifyError.mockReset()
+  state.offline = false
   state.invoke.mockReset()
   state.invoke.mockResolvedValue({})
 })
@@ -250,7 +256,7 @@ it('does not fetch a revert plan or rewind when a viewer reaches an already-open
   expect(state.invoke).not.toHaveBeenCalled()
 })
 
-it('lists a sub-agent’s brief, its work and its report as rows of one transcript list', () => {
+it('draws a sub-agent as one of the thread’s turns: its brief as the message, its report as the answer', () => {
   const task: AgentTask = {
     agentId: 'a',
     name: 'Helper',
@@ -275,7 +281,17 @@ it('lists a sub-agent’s brief, its work and its report as rows of one transcri
     onMessage: vi.fn(),
   })
   const list = nodes(tree).find((props) => props.layout === 'panel')!
-  expect((list.rows as { key: string }[]).map((row) => row.key)).toEqual(['prompt:', 'empty:', 'report:'])
+  const rows = list.rows as { key: string; render: () => { props: Record<string, unknown> } }[]
+  expect(rows.map((row) => row.key)).toEqual(['turn:0'])
+  const turn = rows[0]!.render().props.turn as { user: { event: { text: string } }; items: { event: unknown }[] }
+  expect(turn.user.event.text).toBe('Check the tests')
+  expect(turn.items.map((block) => block.event)).toMatchObject([
+    { kind: 'text', text: 'All green' },
+    { kind: 'result', isError: false },
+  ])
+  // Beside its state: no tool or token counts, as the thread's own turns show none.
+  const reported = { ...task, background: true, toolUses: 15, tokens: 61_800, durationMs: 86_000 }
+  expect(taskMeta(reported, 'completed')).toBe('Background · 1m 26s')
 })
 
 afterEach(() => void vi.unstubAllGlobals())
@@ -319,7 +335,7 @@ it.each([
   const cleanups = state.effects.splice(0).map((effect) => effect())
   expect(onMessage).toHaveBeenCalledWith(task, 'Check the tests')
   expect(box(render()).value).toBe('')
-  expect(rows(render())).toEqual(['user:0'])
+  expect(rows(render())).toEqual(['turn:0'])
   ;(box(render()).onChange as (value: string) => void)('And lint')
   render()
   cleanups.push(...state.effects.splice(0).map((effect) => effect()))
@@ -335,4 +351,91 @@ it.each([
     state.values = []
     expect(box(render()).value).toBe('Check the tests\n\nAnd lint')
   }
+})
+
+it('puts a notice with the next step in the message box’s place when a helper takes no messages', async () => {
+  const panel = (task: AgentTask, onClose = vi.fn()) => {
+    state.index = 0
+    state.values = []
+    return AgentTaskPanel({
+      sessionId: 's',
+      tasks: [task],
+      openId: task.agentId,
+      events: [],
+      results: new Map(),
+      cwd: '',
+      live: true,
+      onSelect: vi.fn(),
+      onClose,
+      onStop: vi.fn(),
+      onMessage: vi.fn(),
+    })
+  }
+  // The notice draws itself, so it is drawn here from the element the panel puts in the message box's place.
+  const drawn = (tree: ReactNode): ReactNode => {
+    if (Array.isArray(tree)) return tree.map(drawn).find(Boolean)
+    if (!isValidElement<{ children?: ReactNode; onOpenMain?: unknown }>(tree)) return null
+    if (tree.props.onOpenMain) return (tree.type as (props: unknown) => ReactNode)(tree.props)
+    return drawn(tree.props.children)
+  }
+  const notice = (tree: ReactNode) => {
+    const status = nodes(drawn(tree)).find((props) => props.role === 'status')!
+    const parts = nodes(status.children as ReactNode)
+    return {
+      text: parts.map((props) => props.children).find((child) => typeof child === 'string' && child.length > 12),
+      action: parts.find((props) => typeof props.onClick === 'function'),
+    }
+  }
+  vi.stubGlobal('requestAnimationFrame', (run: () => void) => run())
+  // A recovered helper goes on in the main thread: the button closes the panel for the thread's own box.
+  const onClose = vi.fn()
+  const recovered = notice(panel({ agentId: 'a', name: 'Helper', status: 'stopped', recovered: true }, onClose))
+  expect(recovered.text).toBe('This sub-agent’s previous process ended. Continue through the main thread.')
+  expect(recovered.action?.children).toBe('Open main thread')
+  ;(recovered.action!.onClick as () => void)()
+  expect(onClose).toHaveBeenCalled()
+  // Offline, one that takes messages offers to reconnect its host.
+  state.offline = true
+  const offline = notice(panel({ agentId: 'a', name: 'Helper', status: 'running', canMessage: true }))
+  expect(offline.text).toBe('Reconnect to message this agent.')
+  ;(offline.action!.onClick as () => void)()
+  expect(state.invoke).toHaveBeenCalledWith('computers.retry', 'host')
+  // An advisor has nothing to do next.
+  state.offline = false
+  expect(
+    notice(panel({ agentId: 'a', name: 'Advice', status: 'completed', taskType: 'advisor' })).action,
+  ).toBeUndefined()
+})
+
+it('lists a long agent history in the tray as the phone does: at work first, five newest finished, the rest folded', () => {
+  const finished = Array.from({ length: 7 }, (_, index): AgentTask => ({
+    agentId: `d${index}`,
+    name: `Done ${index}`,
+    status: 'completed',
+    endedAt: index,
+  }))
+  const agents: AgentTask[] = [...finished, { agentId: 'w', name: 'Working', status: 'running', canStop: true }]
+  const onStop = vi.fn()
+  const draw = () => {
+    state.index = 0
+    return AgentsSection({ agents, onOpen: vi.fn(), onStop })
+  }
+  const tree = draw()
+  // The chip counts the agents at work.
+  expect(nodes(tree)[0]!.chip).toBe('1 running')
+  const names = (node: ReactNode) =>
+    nodes(node)
+      .filter((props) => typeof props.onClick === 'function' && !props['aria-label'] && !('aria-expanded' in props))
+      .map(
+        (props) =>
+          nodes(props.children as ReactNode).find((child) => child.className === 'truncate text-foreground')?.children,
+      )
+  expect(names(tree)).toEqual(['Working', 'Done 6', 'Done 5', 'Done 4', 'Done 3', 'Done 2'])
+  const earlier = nodes(tree).find((props) => 'aria-expanded' in props)!
+  expect(earlier['aria-expanded']).toBe(false)
+  ;(earlier.onClick as () => void)()
+  expect(names(draw()).slice(-2)).toEqual(['Done 1', 'Done 0'])
+  // Only the one at work can be stopped.
+  ;(find(draw(), 'Stop Working').onClick as () => void)()
+  expect(onStop).toHaveBeenCalledWith(agents.at(-1))
 })

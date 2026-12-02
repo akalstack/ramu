@@ -1,5 +1,12 @@
 import { expect, it } from 'vitest'
-import { loginRows, loginsAcrossHosts, loginsWithRoom, peakOf, providerLoginRows } from '../src/usageAcrossHosts'
+import {
+  hostLine,
+  loginRows,
+  loginsAcrossHosts,
+  loginsWithRoom,
+  peakOf,
+  providerLoginRows,
+} from '../src/usageAcrossHosts'
 import type { UsageReading } from '../src/types'
 
 const reading = (accountId: string | undefined, usedPercent: number, updatedAt: number): UsageReading => ({
@@ -38,37 +45,7 @@ it('shows a login used on two hosts once, with its newest reading', () => {
   expect(peakOf(logins[0]!)?.usedPercent).toBe(55)
 })
 
-it('matches a login without an email across hosts by identical limits, and keeps different ones apart', () => {
-  const at = (
-    accountId: string | undefined,
-    window: UsageReading['window'],
-    usedPercent: number,
-    resetsAt: number,
-  ) => ({
-    ...reading(accountId, usedPercent, 1_000),
-    window,
-    resetsAt,
-  })
-  const logins = loginsAcrossHosts([
-    {
-      hostId: 'a',
-      host: 'Mac',
-      readings: [at(undefined, 'five_hour', 30, 5_000_000), at('two', 'five_hour', 80, 9_000_000)],
-      emails: {},
-    },
-    { hostId: 'b', host: 'vps', readings: [at('x', 'five_hour', 31, 5_030_000)], emails: {} },
-  ])
-  expect(logins.map((login) => [login.hosts, login.matchedBy, peakOf(login)?.usedPercent])).toEqual([
-    [['Mac', 'vps'], 'limits', 30],
-    [['Mac'], undefined, 80],
-  ])
-  expect(logins[0]!.places).toEqual([
-    { hostId: 'a', accountId: 'default' },
-    { hostId: 'b', accountId: 'x' },
-  ])
-})
-
-it('joins a host that lacks the email to the emailed login with the same limits, keeping its email', () => {
+it('never merges logins no host can name, even when their limits look the same', () => {
   const at = (accountId: string | undefined, usedPercent: number) => ({
     ...reading(accountId, usedPercent, 1_000),
     window: 'five_hour' as const,
@@ -76,11 +53,11 @@ it('joins a host that lacks the email to the emailed login with the same limits,
   })
   const logins = loginsAcrossHosts([
     { hostId: 'a', host: 'Mac', readings: [at(undefined, 87)], emails: { 'claude-code': { default: 'me@x.io' } } },
-    { hostId: 'b', host: 'mini', readings: [at(undefined, 87), { ...at('team', 0), resetsAt: 1_000 }], emails: {} },
+    { hostId: 'b', host: 'mini', readings: [at(undefined, 87)], emails: {} },
   ])
-  expect(logins.map((login) => [login.email, login.hosts, login.matchedBy])).toEqual([
-    ['me@x.io', ['Mac', 'mini'], 'limits'],
-    [null, ['mini'], undefined],
+  expect(logins.map((login) => [login.email, login.hosts])).toEqual([
+    ['me@x.io', ['Mac']],
+    [null, ['mini']],
   ])
 })
 
@@ -204,7 +181,6 @@ it('matches one login across hosts by the provider account id, and by email for 
   ])
   expect(logins).toHaveLength(1)
   expect(logins[0]).toMatchObject({ accountKey: 'uuid-1', email: 'me@x.io', hosts: ['Mac', 'vps', 'old'] })
-  expect(logins[0]!.matchedBy).toBeUndefined()
 })
 
 it('keeps two people apart when their account ids differ, even with the same limits', () => {
@@ -225,4 +201,13 @@ it('keeps two people apart when their account ids differ, even with the same lim
     },
   ])
   expect(logins).toHaveLength(2)
+})
+
+it('lists every host of a login while there are few, and otherwise the current host first with the rest counted', () => {
+  const place = (hostId: string, inUse = false) => ({ hostId, host: hostId, inUse })
+  expect(hostLine([place('a'), place('b', true)], 'a')).toEqual({ shown: [place('a'), place('b', true)], hidden: [] })
+  const many = [place('a'), place('b', true), place('c'), place('d', true)]
+  expect(hostLine(many, 'c')).toEqual({ shown: [place('c')], hidden: [place('b', true), place('d', true), place('a')] })
+  // Without a current host, a host that uses the login leads.
+  expect(hostLine(many).shown).toEqual([place('b', true)])
 })

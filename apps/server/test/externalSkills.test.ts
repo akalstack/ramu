@@ -96,6 +96,36 @@ it('gives a safety read the instructions and every text file, scripts included',
   expect(files.find((file) => file.path === 'scripts/run.py')!.text).toContain('must never execute')
   expect(() => service.auditFiles({ stageId: preview.id }, 'foreign')).toThrow('expired')
 })
+it('stages an AI-cleaned copy under a new id, which installs with the cleaned files and without the removed ones', async () => {
+  const preview = await stage()
+  const markdown = service.auditFiles({ stageId: preview.id }).files.find((file) => file.path === 'SKILL.md')!.text
+  const cleaned = service.restage(preview.id, {
+    summary: 'Removed the script.',
+    changed: [{ path: 'SKILL.md', text: `${markdown}\nCleaned.` }],
+    removed: ['scripts/run.py'],
+  })
+  expect(cleaned.id).not.toBe(preview.id)
+  expect(cleaned.cleaned).toEqual({
+    summary: 'Removed the script.',
+    changed: ['SKILL.md'],
+    removed: ['scripts/run.py'],
+  })
+  expect(cleaned.files.map((file) => file.path)).not.toContain('scripts/run.py')
+  expect(() => service.auditFiles({ stageId: preview.id })).toThrow('expired')
+  expect(() => service.restage(cleaned.id, { summary: '', changed: [], removed: ['SKILL.md'] })).toThrow(
+    'cannot remove',
+  )
+  expect(() =>
+    service.restage(cleaned.id, {
+      summary: '',
+      changed: [{ path: 'SKILL.md', text: markdown.replace('name: fixture', 'name: other') }],
+      removed: [],
+    }),
+  ).toThrow('renamed')
+  const installed = service.confirm(cleaned.id)
+  expect(installed.installation!.markdown).toContain('Cleaned.')
+  expect(Object.keys(installed.installation!.files)).not.toContain('scripts/run.py')
+})
 it('updates from source with a diff, removes stale references, and rejects stale approvals', async () => {
   const first = service.confirm((await stage()).id)
   expect(first.installation!.files['scripts/run.py']).toBeDefined()

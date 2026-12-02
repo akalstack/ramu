@@ -10,14 +10,15 @@ import { PairingError, type PairingRequests } from './pairingRequests'
 
 /**
  * Everything a paired host may call here: start, check, message and stop the threads it started, list projects to
- * name them by name, and offer its tools for a review here. Nothing that reads files, paths, Git, terminals, settings or
- * other threads, and nothing that installs.
+ * name them by name and models to pick one, and offer its tools for a review here. Nothing that reads files, paths, Git,
+ * terminals, settings, accounts or other threads, and nothing that installs.
  */
 export const HOST_METHODS: ReadonlySet<string> = new Set([
   'hostThreads.start',
   'hostThreads.status',
   'hostThreads.message',
   'hostThreads.projects',
+  'hostThreads.models',
   'hostThreads.stop',
   'hostTools.offer',
 ])
@@ -41,7 +42,7 @@ export function remoteRefusal(
 ): string | null {
   if (!deviceMayInvoke(device, method))
     return device?.kind === 'host'
-      ? 'A paired host may only start, check and message the threads it starts here, and offer its tools.'
+      ? 'A paired host may only start, check and message the threads it starts here, list projects and models, and offer its tools.'
       : method.startsWith('hostThreads.') || method.startsWith('hostTools.')
         ? 'Only a paired host can make this call.'
         : 'This device is a viewer. This action requires full access.'

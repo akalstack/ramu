@@ -96,7 +96,7 @@ interface DraftEntry {
   original: string | null | undefined
   consumed: boolean
 }
-interface DraftConsumption {
+export interface DraftConsumption {
   unchanged: boolean
   persisted: boolean
 }

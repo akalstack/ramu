@@ -1,6 +1,7 @@
 import { Linking, View } from 'react-native'
 import {
   accountDisplayName,
+  unnamedLogin,
   planName,
   providerAccountRows,
   type ProviderAccount,
@@ -53,12 +54,7 @@ export function ProviderLogins({
       {ids.map((id) => {
         const login = status.signIn?.[id]
         const shown = accountDisplayName(config, provider, id, login?.email)
-        const name =
-          shown.fallback === 'default'
-            ? say(provider === 'antigravity' ? 'Default account' : 'Default CLI account')
-            : shown.fallback === 'numbered'
-              ? say('Account {0}', { '0': shown.number })
-              : shown.name
+        const name = shown.name || unnamedLogin(shown, say, login?.apiKey)
         const state = !login
           ? ''
           : !login.signedIn

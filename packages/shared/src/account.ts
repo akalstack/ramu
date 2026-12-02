@@ -106,6 +106,11 @@ export interface AccountStatus {
   listed: boolean
   /** What this host does when a device on the same account asks to pair. */
   trust: AccountTrust
+  /**
+   * Whether another host signed in to the same account may link itself here for its agents without a code, as a host
+   * pairing under the usual limits. Absent from a host too old to offer it.
+   */
+  hostAgents?: boolean
   /** A sign-in waiting for the person to confirm its code. */
   pendingSignIn: AccountSignIn | null
 }

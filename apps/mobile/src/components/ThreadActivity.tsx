@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { DEFAULT_GOAL_PREFERENCES } from '@ramu/shared/types'
 import { ScrollView, View } from 'react-native'
-import { helperActive } from '@ramu/shared/chat/helperPresentation'
+import { helperActive, helperRoster } from '@ramu/shared/chat/helperPresentation'
 import { failed } from '../runtime/feedback'
 import { mobileThreadActivity } from '../runtime/threadActivity'
 import { goalActivityLabel, type ActivityKind } from '@ramu/shared/chat/threadActivity'
@@ -33,7 +33,7 @@ const KIND_ICON: Record<ActivityKind | 'more', Icon> = {
   queue: ListOrdered,
   more: Ellipsis,
 }
-import { HelperOpener, Helpers } from './Helpers'
+import { HelperOpener, HelperRoster, Helpers } from './Helpers'
 import { InputRequests } from './InputRequests'
 import { GoalQueueTray, type QueuedEdit } from './Composer'
 import { confirmClearGoal } from './confirmClearGoal'
@@ -80,6 +80,9 @@ export function ThreadActivity({
     void store.invoke(chat.computerId, 'agent.markAdviceRead', chat.sessionId).catch(() => {})
   }, [opened, online, chat.sessionId, chat.computerId, chat.unreadAdvice, settledAdvice, adviceSeen, store])
   const runningAgents = activity.helpers.filter(helperActive).length
+  // Every sub-agent the thread has had, listed and counted as the desktop's agents chip does.
+  const everyHelper = activity.groups.filter((group) => !group.advisor).flatMap((group) => group.agents)
+  const roster = helperRoster(everyHelper.map((task) => ({ ...task, agentId: task.agentId ?? task.id })))
   /** Whether a sheet still has something to show: answered questions, a cleared goal or finished agents leave none. */
   const present = (kind: ActivityKind | 'more'): boolean =>
     kind === 'working' || kind === 'more'
@@ -120,7 +123,7 @@ export function ThreadActivity({
       working: chat.compacting ? say('Compacting context…') : say('Working'),
       // Fixed names with a count, as the desktop's chips, so the row above the message box holds still as work
       // starts and ends; the sheet each opens says what is going on.
-      helpers: `${say('Agents')} · ${runningAgents}`,
+      helpers: say(roster.chip.text, { 0: roster.chip.count }),
       advisor: unread ? `${say('Advisor')} · ${say('{0} new', { 0: unread })}` : say('Advisor'),
       goal: say(goalActivityLabel(activity.model.goalState)),
       queue: say('{0} queued', { 0: chat.queue.length }),
@@ -246,25 +249,8 @@ export function ThreadActivity({
             }}
           >
             {opened === 'helpers' ? (
-              <View style={{ padding: space.m, gap: space.m }}>
-                {activity.helpers.length ? (
-                  <Helpers item={{ kind: 'agents', id: 'selected-helpers', agents: activity.helpers }} chat={chat} />
-                ) : null}
-                {activity.groups
-                  .filter(
-                    (g) => !g.advisor && g.agents.some((t) => !activity.helpers.some((h) => h.agentId === t.agentId)),
-                  )
-                  .map((group) => (
-                    <Helpers
-                      key={group.id}
-                      item={{
-                        ...group,
-                        earlier: true,
-                        agents: group.agents.filter((t) => !activity.helpers.some((h) => h.agentId === t.agentId)),
-                      }}
-                      chat={chat}
-                    />
-                  ))}
+              <View style={{ padding: space.m }}>
+                <HelperRoster agents={everyHelper} chat={chat} />
               </View>
             ) : null}
             {opened === 'advisor' ? (

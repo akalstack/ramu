@@ -62,7 +62,7 @@ export function HelperIcon({ task }: { task?: Pick<AgentTask, 'taskType' | 'prov
 /** A helper named for its model (Sonnet 5.5 for `sonnet`) need not name the model again. */
 const namesModel = (name: string, model: string) => name.toLowerCase().includes(modelDisplayName(model).toLowerCase())
 
-/** Tool uses, time and tokens, as far as the provider reports them. */
+/** Where and on what it runs, and for how long: no tool or token counts, as the thread's own turns show none. */
 export function taskMeta(task: AgentTask, status: AgentTask['status']): string {
   const duration =
     task.durationMs ??
@@ -75,11 +75,9 @@ export function taskMeta(task: AgentTask, status: AgentTask['status']): string {
       ? `${providerName(task.provider)}${task.model && !namesModel(task.name, task.model) ? ` · ${modelDisplayName(task.model)}` : ''}`
       : undefined,
     task.effort ? effortDisplayName(task.effort, task.provider ?? 'claude-code') : undefined,
-    task.isolated ? 'Own copy' : undefined,
-    task.background ? 'Background' : undefined,
-    task.toolUses ? `${task.toolUses} ${task.toolUses === 1 ? 'tool use' : 'tool uses'}` : undefined,
+    task.isolated ? t('Own copy') : undefined,
+    task.background ? t('Background') : undefined,
     duration ? formatDuration(duration) : undefined,
-    task.tokens ? `${Math.round(task.tokens / 100) / 10}k tokens` : undefined,
   ]
     .filter(Boolean)
     .join(' · ')

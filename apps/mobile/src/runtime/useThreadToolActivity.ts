@@ -1,18 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { useStore } from './store'
+import { useEffect, useMemo, useState } from 'react'
+import { useLatestStore, useStoreValue } from './store'
 import type { Chat } from './types'
 import { deviceToolKey } from './threadActivity'
 
 /** Metadata only: never opens a tab, grants a computer, or starts a terminal. */
 export function useThreadToolActivity(chat: Chat | undefined, visible: boolean) {
-  const store = useStore()
-  const io = useRef(store)
-  io.current = store
+  // Only whether the host is reachable redraws; the store itself is read when asking.
+  const io = useLatestStore()
   const host = chat?.computerId
   const task = chat?.taskId
   const session = chat?.sessionId
   const scope = `${host}:${task}:${session}`
-  const online = !!host && store.isOnline(host)
+  const online = useStoreValue((store) => !!host && store.isOnline(host))
   // The agent's own browser and computer calls, which also say when a desktop's browser changed.
   const items = chat?.items
   const deviceTools = useMemo(() => (items ? deviceToolKey(items) : ''), [items])
@@ -25,16 +24,20 @@ export function useThreadToolActivity(chat: Chat | undefined, visible: boolean) 
       if (loading) return
       loading = true
       const browser = async () => {
-        const status = await io.current.invoke(host, 'hostBrowser.status').catch(() => null)
+        const status = await io()
+          .invoke(host, 'hostBrowser.status')
+          .catch(() => null)
         return status?.engine
-          ? (await io.current.invoke(host, 'hostBrowser.list', task)).length > 0
-          : (await io.current.invoke(host, 'browser.activity', task)).tabs.length > 0
+          ? (await io().invoke(host, 'hostBrowser.list', task)).length > 0
+          : (await io().invoke(host, 'browser.activity', task)).tabs.length > 0
       }
       const results = await Promise.allSettled([
         browser(),
-        io.current.invoke(host, 'computer.session', task).then(Boolean),
-        io.current.invoke(host, 'term.list', task).then((rows) => rows.some((row) => !row.exited && !row.background)),
-        session ? io.current.invoke(host, 'agent.context', session).then(Boolean) : Promise.resolve(false),
+        io().invoke(host, 'computer.session', task).then(Boolean),
+        io()
+          .invoke(host, 'term.list', task)
+          .then((rows) => rows.some((row) => !row.exited && !row.background)),
+        session ? io().invoke(host, 'agent.context', session).then(Boolean) : Promise.resolve(false),
       ])
       loading = false
       if (!active) return
@@ -55,8 +58,8 @@ export function useThreadToolActivity(chat: Chat | undefined, visible: boolean) 
       })
     }
     void load()
-    const unwatch = session ? io.current.watch(host, ['context:changed'], { 'context:changed': [session] }) : () => {}
-    const off = io.current.subscribe(host, (...[channel]) => {
+    const unwatch = session ? io().watch(host, ['context:changed'], { 'context:changed': [session] }) : () => {}
+    const off = io().subscribe(host, (...[channel]) => {
       if (
         [
           'browser:changed',
@@ -75,6 +78,6 @@ export function useThreadToolActivity(chat: Chat | undefined, visible: boolean) 
       off()
       unwatch()
     }
-  }, [host, task, session, scope, online, visible, deviceTools])
+  }, [io, host, task, session, scope, online, visible, deviceTools])
   return reading.scope === scope ? reading : { scope, browser: false, computer: false, terminal: false, usage: false }
 }

@@ -186,6 +186,7 @@ export class ComputerRegistry {
             this.upgradeTimer ??= setInterval(() => this.upgradeConnected(), 60_000)
             this.countSoon(id)
             void this.renewIfDue(id)
+            void this.readName(id, current)
           } else if (!payload.connected) {
             if (!payload.rejected && !payload.paused) this.routeWork('try', id, 60_000, (host) => this.tryRoutes(host))
             this.clearCount(id)
@@ -201,6 +202,40 @@ export class ComputerRegistry {
   }
 
   private followed = new Map<string, string[]>()
+
+  /** Each listed host's name on the Ramu account, by host id, as this device last read the listing. */
+  private listing = new Map<string, string>()
+
+  /**
+   * The hosts this device's Ramu account lists, read again: their names there are the ones saved hosts go by, unless
+   * renamed on this device. An empty listing (signed out) leaves each host its own name.
+   */
+  useListing(hosts: { hostKey: string; name: string }[]) {
+    this.listing = new Map(hosts.map((host) => [host.hostKey, host.name]))
+    let changed = false
+    for (const server of this.deps.servers.list()) changed = this.followName(server.id) || changed
+    if (changed) this.deps.changed()
+  }
+
+  /** A host answered with the name it goes by: a saved host not renamed here takes it, unless the account names it. */
+  sawName(id: string, own: string | undefined) {
+    if (id !== LOCAL && this.followName(id, own)) this.deps.changed()
+  }
+
+  private followName(id: string, own?: string): boolean {
+    const saved = this.deps.servers.get(id)
+    if (!saved) return false
+    const listed = saved.hostId ? this.listing.get(saved.hostId) : undefined
+    return this.deps.servers.followName(id, { ...(own ? { own } : {}), ...(listed ? { listed } : {}) })
+  }
+
+  /** Reads what a host that just connected calls itself. A failure waits for the next connection or status read. */
+  private async readName(id: string, endpoint: RuntimeEndpoint) {
+    const status = await this.deps
+      .invoke(endpoint, 'background.status', [], { timeoutMs: 10_000 })
+      .catch(() => undefined)
+    if (status && !this.stopped) this.sawName(id, status.hostname)
+  }
 
   /** Which of a host's threads this window shows. Remembered, so a new connection starts narrowed too. */
   follow(id: string, sessionIds: string[]) {
@@ -479,10 +514,15 @@ export class ComputerRegistry {
         return undefined
       })) as { hostname?: string } | undefined
     // Like Tailscale and NetBird: unless you name it, a computer is called what it calls itself.
-    const saved = this.deps.servers.add(url, label?.trim() || status?.hostname, token, Date.now(), undefined, {
-      deviceId,
-      hostId,
-    })
+    const saved = this.deps.servers.add(
+      url,
+      label?.trim() || status?.hostname,
+      token,
+      Date.now(),
+      undefined,
+      { deviceId, hostId },
+      this.chosenHere(label, status?.hostname, hostId),
+    )
     // Access was granted but never confirmed by a normal request: say so until the host answers, instead of
     // showing a connected host or asking for the spent code again.
     if (!status) this.unverified.add(saved.id)
@@ -499,6 +539,18 @@ export class ComputerRegistry {
     this.connect(saved.id)
     this.deps.changed()
     return this.list(LOCAL).computers.find((computer) => computer.id === saved.id)!
+  }
+
+  /**
+   * Whether a name given at pairing was chosen on this device rather than copied from the host or its account listing.
+   * Unknown while the host has not said its name; its first answer decides.
+   */
+  private chosenHere(label: string | undefined, own: string | undefined, hostId?: string): boolean | undefined {
+    const chosen = label?.trim().toLowerCase()
+    if (!chosen) return false
+    const listed = hostId ? this.listing.get(hostId) : undefined
+    if (listed?.trim().toLowerCase() === chosen) return false
+    return own ? own.trim().toLowerCase() !== chosen : undefined
   }
 
   /** Adds a computer by SSH: provisions it, tunnels to it and pairs through the tunnel. */
@@ -518,6 +570,8 @@ export class ComputerRegistry {
       opened.token,
       Date.now(),
       opened.route,
+      {},
+      this.chosenHere(label, status?.hostname),
     )
     opened.release(saved.id)
     const ids = new Set(this.deps.servers.list().map((server) => server.id))
@@ -682,6 +736,12 @@ export class ComputerRegistry {
     const before = this.deps.servers.get(id)
     const saved = this.deps.servers.update(id, changes)
     if (saved.enabled !== before?.enabled || saved.retryMode !== before?.retryMode) this.connect(id)
+    else if (changes.name === null) {
+      // Back to the host's own name: the account's listing has it at once, a connected host says it.
+      this.followName(id)
+      const endpoint = this.deps.servers.endpoint(id)
+      if (endpoint && this.status(id) === 'connected') void this.readName(id, endpoint)
+    }
     // Handing the route back looks for a faster one now rather than within the minute.
     if (changes.routeMode === 'auto' && before?.routeMode === 'manual') {
       this.routeTimes.delete(`upgrade:${id}`)

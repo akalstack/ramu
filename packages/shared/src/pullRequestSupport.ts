@@ -23,6 +23,7 @@ const ALL: Record<PullRequestCapability, true> = {
   'auto-merge': true,
   'rerun-checks': true,
   'base-branch': true,
+  milestone: true,
 }
 
 /**
@@ -42,8 +43,9 @@ export const PULL_REQUEST_SUPPORT: Record<ForgeService, Record<PullRequestCapabi
     labels: false,
     assignees: false,
     'auto-merge': false,
+    milestone: false,
   },
-  azure: { ...ALL, assignees: false },
+  azure: { ...ALL, assignees: false, milestone: false },
 }
 
 /** The reactions a service offers; Azure DevOps has only likes. */
@@ -76,6 +78,7 @@ const MISSING: Record<PullRequestCapability, string> = {
   'auto-merge': 'merging automatically when checks pass',
   'rerun-checks': 'a way to run checks again',
   'base-branch': 'changing the base branch',
+  milestone: 'milestones',
 }
 
 export const supportsPullRequest = (service: ForgeService, capability: PullRequestCapability) =>

@@ -1,20 +1,22 @@
 import { useEffect, useState } from 'react'
 import { compactBeforeSend, compactBeforeSendFrom } from '@ramu/shared/chat/compaction'
 import type { AgentProvider, ContextUsage } from '@ramu/shared/types'
-import { useStore } from './store'
+import { useLatestStore, useStoreValue } from './store'
 
 /** The longest delay a timer takes; a later expiry is looked at again when this one fires. */
 const MAX_TIMER_MS = 2_147_483_647
 
 /** A thread's latest context reading, kept current while its host is online. */
 export function useContextUsage(computerId: string, sessionId: string | null): ContextUsage | null {
-  const store = useStore()
+  // Only whether the host is reachable redraws; the store itself is read when asking.
+  const latest = useLatestStore()
   const [context, setContext] = useState<ContextUsage | null>(null)
-  const online = !!computerId && store.isOnline(computerId)
+  const online = useStoreValue((store) => !!computerId && store.isOnline(computerId))
   useEffect(() => {
     setContext(null)
     if (!sessionId || !online) return
     let alive = true
+    const store = latest()
     void store.invoke(computerId, 'agent.context', sessionId).then(
       (value) => {
         if (alive) setContext(value)

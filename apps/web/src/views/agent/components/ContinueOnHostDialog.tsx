@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
+import { LoaderCircle, Paperclip } from 'lucide-react'
 import type { PortableTool } from '@ramu/shared/toolSync'
+import type { Attachment } from '@ramu/shared/types'
 import {
   CONTINUE_HOSTS,
   prepareTargets,
@@ -24,6 +26,8 @@ import { errorText } from '../../../lib/errors'
 import { useHost } from '../../../workspace/HostProvider'
 import { useComputers } from '../../../workspace/computers'
 import { pickHostFolder } from '../../../workspace/addProject'
+import { Attachments } from '../../../composer/Attachments'
+import { HostModelBar } from './HostModelBar'
 
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>
 const anyHost = invokeOn as unknown as Invoke
@@ -36,6 +40,28 @@ const problemText = (problem: ContinuationPackage['problem']) =>
       : t('This thread has no conversation to continue yet.')
 
 const ids = () => ({ key: crypto.randomUUID(), cloneId: crypto.randomUUID() })
+
+/** As many files as a message in the composer takes, and as large. */
+const MAX_FILES = 10
+const MAX_BYTES = 10 * 1024 * 1024
+
+const pickFiles = () =>
+  new Promise<File[]>((resolve) => {
+    const picker = document.createElement('input')
+    picker.type = 'file'
+    picker.multiple = true
+    picker.onchange = () => resolve(Array.from(picker.files ?? []))
+    picker.oncancel = () => resolve([])
+    picker.click()
+  })
+
+const base64Of = (file: File) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result).split(',')[1]!)
+    reader.onerror = () => reject(new Error(t('Could not read {0}', { 0: file.name })))
+    reader.readAsDataURL(file)
+  })
 
 /**
  * The plugins and MCP servers this thread used that the other host lacks, before the thread moves there, with one way
@@ -120,6 +146,10 @@ export function ContinueOnHostDialog({
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
+  // Each file shows from this host, as in the composer, and is stored on every host the thread starts on. The copy
+  // here only backs its chip; like a file removed from the composer, it stays with this host's attachments.
+  const [files, setFiles] = useState<{ attachment: Attachment; data: string }[]>([])
+  const [uploading, setUploading] = useState(false)
   const [used, setUsed] = useState<PortableTool[]>([])
   const key = targets.join(',')
 
@@ -167,6 +197,36 @@ export function ContinueOnHostDialog({
     const plan = plans[id]
     return plan && !('error' in plan) && (plan.match?.by !== 'name' || named[id]) && (!warning(id) || acknowledged[id])
   })
+  const attach = async () => {
+    const picked = await pickFiles()
+    if (!picked.length) return
+    setUploading(true)
+    setError(null)
+    try {
+      if (picked.length + files.length > MAX_FILES) throw new Error(t('Attach up to 10 files per message.'))
+      const added = await Promise.all(
+        picked.map(async (file) => {
+          if (!file.size || file.size > MAX_BYTES)
+            throw new Error(t('{0}: files must be nonempty and no larger than 10 MB.', { 0: file.name }))
+          const data = await base64Of(file)
+          return { attachment: await host.invoke('attachments.add', file.name, data), data }
+        }),
+      )
+      setFiles((current) => [...current, ...added])
+    } catch (cause) {
+      setError(errorText(cause))
+    } finally {
+      setUploading(false)
+    }
+  }
+  const setModel = (id: string, settings: TargetPlan['settings']) =>
+    setPlans((current) => {
+      const plan = current[id]
+      // The bar picks a model and effort; the access stays what that host proposed.
+      return plan && !('error' in plan)
+        ? { ...current, [id]: { ...plan, settings: { ...settings, access: plan.settings.access } } }
+        : current
+    })
   const start = async () => {
     if (!pack || !here) return
     setBusy(true)
@@ -176,6 +236,12 @@ export function ContinueOnHostDialog({
         pack,
         from: { hostId: host.id, hostName: here.name, taskId, title: pack.title },
         note,
+        attach: (hostId) =>
+          Promise.all(
+            files.map(
+              async ({ attachment, data }) => (await invokeOn(hostId, 'attachments.add', attachment.name, data)).id,
+            ),
+          ),
         targets: pending.map((id) => {
           if (!keys.has(id)) keys.set(id, ids())
           return { id, name: name(id), plan: plans[id] as TargetPlan, useNamed: !!named[id], ...keys.get(id)! }
@@ -275,12 +341,24 @@ export function ContinueOnHostDialog({
                         </Button>
                       </p>
                     )}
-                    <p className="m-0 text-muted-foreground">
-                      {t('Runs {0} with {1}', {
-                        0: plan.settings.model || plan.settings.provider,
-                        1: accessName(plan.settings.access, plan.settings.provider),
-                      })}
-                    </p>
+                    <HostModelBar
+                      hostId={id}
+                      settings={plan.settings}
+                      onChange={(settings) => setModel(id, settings)}
+                      disabled={busy}
+                      fallback={
+                        <p className="m-0 text-muted-foreground">
+                          {t('Runs {0} with {1}', {
+                            0: plan.settings.model || plan.settings.provider,
+                            1: accessName(plan.settings.access, plan.settings.provider),
+                          })}
+                        </p>
+                      }
+                    >
+                      <span className="text-muted-foreground">
+                        {t('with {0}', { 0: accessName(plan.settings.access, plan.settings.provider) })}
+                      </span>
+                    </HostModelBar>
                     <MissingTools used={used} targetId={id} targetName={name(id)} from={here?.name ?? ''} />
                     {warning(id) && (
                       <p className="m-0 text-warn">
@@ -327,14 +405,36 @@ export function ContinueOnHostDialog({
               })}
           </div>
         )}
-        <Textarea
-          rows={2}
-          maxLength={4000}
-          aria-label={t('Add a note')}
-          placeholder={t('Add a note')}
-          value={note}
-          onChange={(event) => setNote(event.target.value)}
-        />
+        <div className="flex flex-col gap-1.5">
+          <Textarea
+            rows={2}
+            maxLength={4000}
+            aria-label={t('Add a message')}
+            placeholder={t('Add a message')}
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+          />
+          {files.length > 0 && (
+            <Attachments
+              files={files.map((file) => file.attachment)}
+              size="small"
+              names
+              onRemove={(id) => setFiles((current) => current.filter((file) => file.attachment.id !== id))}
+            />
+          )}
+          <div>
+            <Button
+              variant="ghost"
+              size="xs"
+              aria-busy={uploading}
+              disabled={busy || uploading || files.length >= MAX_FILES}
+              onClick={() => void attach()}
+            >
+              {uploading ? <LoaderCircle size={14} className="animate-spin" /> : <Paperclip size={14} />}
+              {uploading ? t('Adding files…') : t('Attach files')}
+            </Button>
+          </div>
+        </div>
         {error && (
           <p role="alert" className="m-0 text-caption text-bad">
             {error}
@@ -345,7 +445,7 @@ export function ContinueOnHostDialog({
             {Object.values(outcomes).includes(null) ? t('Close') : t('Cancel')}
           </Button>
           <Button
-            disabled={!pack || !!pack.problem || pack.running || !ready || !pending.length || busy}
+            disabled={!pack || !!pack.problem || pack.running || !ready || !pending.length || busy || uploading}
             onClick={() => void start()}
           >
             {busy ? t('Starting…') : title}

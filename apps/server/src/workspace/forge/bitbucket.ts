@@ -27,6 +27,7 @@ import type {
   PullRequestReviewDecision,
   PullRequestThreadStatus,
   PullRequestUpdate,
+  PullRequestCandidates,
 } from '@ramu/shared/types'
 import { unsupportedPullRequestText } from '@ramu/shared/pullRequestSupport'
 import { parseGitlabRemote } from '@ramu/shared/forgeHosts'
@@ -1024,12 +1025,17 @@ export async function resolveThread(cwd: string, url: string, threadId: string):
 export async function requestReviews(cwd: string, url: string, reviewers: string[]): Promise<void> {
   if (!reviewers.length) return
   const a = await access(cwd)
-  const [pr, comments] = await Promise.all([readPullRequest(a, url), readComments(a, idOf(url))])
+  const [pr, comments, defaults] = await Promise.all([
+    readPullRequest(a, url),
+    readComments(a, idOf(url)),
+    defaultReviewers(a),
+  ])
   const people = [
     pr.author,
     ...(pr.reviewers ?? []),
     ...(pr.participants ?? []).map((entry) => entry.user),
     ...comments.map((comment) => comment.user),
+    ...defaults,
   ].filter((user): user is RawUser => !!user?.uuid)
   const matches = (user: RawUser, name: string) =>
     [user.username, user.nickname, user.display_name, user.uuid, user.account_id].some(
@@ -1038,7 +1044,9 @@ export async function requestReviews(cwd: string, url: string, reviewers: string
   const wanted = reviewers.map((name) => {
     const user = people.find((person) => matches(person, name))
     if (!user)
-      throw new Error(`${name} has not taken part in this pull request, so Bitbucket cannot be asked for them.`)
+      throw new Error(
+        `${name} has not taken part in this pull request and is no default reviewer, so Bitbucket cannot be asked for them.`,
+      )
     return user.uuid!
   })
   const uuids = [...new Set([...(pr.reviewers ?? []).map((user) => user.uuid).filter(Boolean), ...wanted])]
@@ -1046,6 +1054,71 @@ export async function requestReviews(cwd: string, url: string, reviewers: string
     method: 'PUT',
     body: { title: pr.title, reviewers: uuids.map((uuid) => ({ uuid })) },
   })
+}
+
+/** The repository's default reviewers, its own and its project's; none where the account may not read them. */
+async function defaultReviewers(a: Access): Promise<RawUser[]> {
+  const page = await repoApi<{ values?: { user?: RawUser }[] } | null>(
+    a,
+    '/effective-default-reviewers?pagelen=100',
+  ).catch(() => null)
+  return (page?.values ?? []).flatMap((entry) => (entry.user ? [entry.user] : []))
+}
+
+/**
+ * Who can be asked to review: Bitbucket names people by account id only, so the choice is the default reviewers
+ * (suggested) and everyone who has taken part, the same people `requestReviews` can find. It has no assignees, labels
+ * or milestones.
+ */
+export function parseCandidates(
+  defaults: RawUser[],
+  pr: RawListPullRequest | null,
+  comments: RawComment[],
+): PullRequestCandidates {
+  const author = pr?.author?.uuid
+  const seen = new Set<string>()
+  const people = [
+    ...defaults.map((user) => ({ user, suggested: true })),
+    ...[
+      ...(pr?.reviewers ?? []),
+      ...(pr?.participants ?? []).map((entry) => entry.user),
+      ...comments.map((c) => c.user),
+    ].map((user) => ({ user, suggested: false })),
+  ].flatMap(({ user, suggested }) => {
+    const login = userName(user)
+    if (!user?.uuid || !login || user.uuid === author || isBot(user) || seen.has(user.uuid)) return []
+    seen.add(user.uuid)
+    return [
+      {
+        login,
+        ...(user.display_name && user.display_name !== login ? { name: user.display_name } : {}),
+        ...(user.links?.avatar?.href ? { avatarUrl: user.links.avatar.href } : {}),
+        ...(suggested ? { suggested: true } : {}),
+      },
+    ]
+  })
+  return {
+    reviewers: people,
+    assignees: null,
+    labels: null,
+    milestones: null,
+    current: {
+      reviewers: (pr?.reviewers ?? []).map(userName).filter((name): name is string => !!name),
+      assignees: [],
+      labels: [],
+      milestone: null,
+    },
+  }
+}
+
+export async function pullRequestCandidates(cwd: string, url: string | null): Promise<PullRequestCandidates> {
+  const a = await access(cwd)
+  const [defaults, pr, comments] = await Promise.all([
+    defaultReviewers(a),
+    url ? readPullRequest(a, url) : Promise.resolve(null),
+    url ? readComments(a, idOf(url)) : Promise.resolve([]),
+  ])
+  return parseCandidates(defaults, pr, comments)
 }
 
 type LineDraft = Omit<ReviewCommentDraft, 'id'>
@@ -1161,6 +1234,7 @@ export async function withdrawReview(cwd: string, url: string): Promise<void> {
 export async function updatePullRequest(cwd: string, url: string, update: PullRequestUpdate): Promise<void> {
   if (update.labels) throw unsupported('labels')
   if (update.assignees) throw unsupported('assignees')
+  if (update.milestone !== undefined) throw unsupported('milestone')
   const a = await access(cwd)
   const pr = await readPullRequest(a, url)
   await repoApi(a, `/pullrequests/${pr.id}`, {
@@ -1222,6 +1296,7 @@ registerForgeAdapter({
   submitReview,
   // Every top-level comment, on a file or not, is a thread that `reviewThreads` already returns.
   conversation: async () => [],
+  pullRequestCandidates,
   comment,
   lineComment,
   editComment,

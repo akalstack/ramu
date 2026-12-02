@@ -12,6 +12,14 @@ export const agentsOnEverywhere = (computers: Computer[], hosts: AgentHostSummar
   computers.length > 0 &&
   computers.every((computer) => hosts.some((host) => sameAddress(host.address, computer.url ?? '')))
 
+/**
+ * The agent host a host listed in the Ramu account already is: one linked through the account, or one added with a code
+ * under the same name.
+ */
+export const linkedForListing = (listed: { id: string; name: string }, hosts: AgentHostSummary[]) =>
+  hosts.find((host) => host.listedId === listed.id) ??
+  hosts.find((host) => host.name.toLowerCase() === listed.name.toLowerCase())
+
 /** Agent hosts with no row in the host list, such as one added with `ramu hosts add`, so they stay visible. */
 export const unlistedAgentHosts = (hosts: AgentHostSummary[], computers: Computer[]) =>
   hosts.filter(

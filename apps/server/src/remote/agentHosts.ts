@@ -1,5 +1,7 @@
-import { randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { forgetHostSocket, runtimeInvoke, runtimePair, runtimeRenew } from '@ramu/client-runtime'
+import type { ListedHostInfo } from '@ramu/shared/account'
+import { requestPairing } from '@ramu/shared/pairRequest'
 import type { AgentHostSummary } from '@ramu/shared/types'
 import { HostCredentialStore, type HostCredentialScope } from '../credentials/store'
 import type { Workspace } from '../workspace/workspace'
@@ -18,7 +20,24 @@ interface AgentHost {
   credential: string
   expiresAt: number | null
   addedAt: number
+  /** Names it went by before the host renamed itself, newest first, so an agent naming it the old way still finds it. */
+  formerNames?: string[]
+  /** Its id under Your hosts in the Ramu account, when it was linked through the account rather than with a code. */
+  listedId?: string
 }
+
+/** The Ramu account this host is signed in to: its listed hosts, and pairing messages it carries to one of them. */
+export interface AgentHostAccount {
+  /** Empty while signed out. */
+  hosts(): Promise<ListedHostInfo[]>
+  relay(hostId: string, path: string, body: unknown, signal?: AbortSignal): Promise<{ status: number; body: unknown }>
+}
+
+/** A host that allows it pairs at once; one that waits is an older Ramu asking its person, so this stops waiting. */
+const ACCOUNT_LINK_MS = 60_000
+
+const NAME_MAX = 80
+const FORMER_NAMES_KEPT = 5
 
 interface Index {
   /** Scopes this host's credentials; created once. */
@@ -36,6 +55,7 @@ export class AgentHostService {
   constructor(
     private readonly workspace: Workspace,
     private readonly credentials = new HostCredentialStore(),
+    private readonly account?: AgentHostAccount,
   ) {}
 
   private index(): Index {
@@ -51,24 +71,56 @@ export class AgentHostService {
   }
 
   list(): AgentHostSummary[] {
-    return this.index().hosts.map(({ id, name, address, deviceId, expiresAt, addedAt }) => ({
+    return this.index().hosts.map(({ id, name, address, deviceId, expiresAt, addedAt, listedId }) => ({
       id,
       name,
       address,
       deviceId,
       expiresAt,
       addedAt,
+      ...(listedId ? { listedId } : {}),
     }))
   }
 
-  /** The host a name in an agent's words points at: exact name first, then a unique name that starts with it. */
+  /**
+   * The host a name in an agent's words points at: exact name first, then a name it went by before, then a unique name
+   * that contains it.
+   */
   find(named: string): AgentHostSummary | null {
     const wanted = named.trim().toLowerCase()
-    const hosts = this.list()
+    const hosts = this.index().hosts
+    const summary = (host: AgentHost) => this.list().find((entry) => entry.id === host.id) ?? null
     const exact = hosts.filter((host) => host.name.toLowerCase() === wanted || host.id === named)
-    if (exact.length === 1) return exact[0]!
+    if (exact.length === 1) return summary(exact[0]!)
+    const former = hosts.filter((host) => host.formerNames?.some((name) => name.toLowerCase() === wanted))
+    if (!exact.length && former.length === 1) return summary(former[0]!)
     const partial = hosts.filter((host) => host.name.toLowerCase().includes(wanted))
-    return partial.length === 1 ? partial[0]! : null
+    return partial.length === 1 ? summary(partial[0]!) : null
+  }
+
+  /**
+   * Takes the name a host reports for itself, so it is called here what it is called everywhere. Its previous name is
+   * kept as a former name. A name another added host already has is not taken, so names stay distinct.
+   */
+  private follow(id: string, reported: unknown) {
+    if (typeof reported !== 'string') return
+    const name = reported
+      // eslint-disable-next-line no-control-regex -- strips control characters on purpose
+      .replace(/[\u0000-\u001f\u007f]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, NAME_MAX)
+    const index = this.index()
+    const host = index.hosts.find((entry) => entry.id === id)
+    if (!name || !host || host.name === name) return
+    if (index.hosts.some((entry) => entry.id !== id && entry.name.toLowerCase() === name.toLowerCase())) return
+    const formerNames = [host.name, ...(host.formerNames ?? [])]
+      .filter((former, at, all) => former.toLowerCase() !== name.toLowerCase() && all.indexOf(former) === at)
+      .slice(0, FORMER_NAMES_KEPT)
+    this.workspace.setAppState(KEY, {
+      ...index,
+      hosts: index.hosts.map((entry) => (entry.id === id ? { ...entry, name, formerNames } : entry)),
+    })
   }
 
   async add(address: string, code: string, name?: string): Promise<AgentHostSummary> {
@@ -95,6 +147,104 @@ export class AgentHostService {
     return this.list().find((entry) => entry.id === host.id)!
   }
 
+  /**
+   * The host an agent named: an added one, or else one listed in this host's Ramu account, which is linked through the
+   * account first. That host decides whether it lets this host's agents in; its refusal is passed on as it is.
+   */
+  async resolve(named: string): Promise<AgentHostSummary | null> {
+    const found = this.find(named)
+    if (found || !this.account) return found
+    const listing = await this.account.hosts().catch(() => [])
+    const wanted = named.trim().toLowerCase()
+    const exact = listing.filter((host) => host.name.toLowerCase() === wanted || host.id === named.trim())
+    const partial = listing.filter((host) => host.name.toLowerCase().includes(wanted))
+    const match = exact.length === 1 ? exact[0] : !exact.length && partial.length === 1 ? partial[0] : undefined
+    return match ? this.linkListed(match) : null
+  }
+
+  /** Links a host listed in this host's Ramu account, without a code, if that host lets the account's hosts in. */
+  async addViaAccount(listedId: string): Promise<AgentHostSummary> {
+    if (!this.account) throw new Error('Sign in to the Ramu account first.')
+    const listed = (await this.account.hosts()).find((host) => host.id === listedId)
+    if (!listed) throw new Error('That host is not listed in your Ramu account.')
+    return this.linkListed(listed)
+  }
+
+  /**
+   * Pairs this host there as a `host` device through the account, by the same exchange as a nearby request: the token
+   * is derived on both sides and never crosses the account, and the host's addresses come back sealed to it.
+   */
+  private async linkListed(listed: ListedHostInfo): Promise<AgentHostSummary> {
+    const account = this.account!
+    const linked = this.index().hosts.find((host) => host.listedId === listed.id)
+    if (linked) return this.list().find((entry) => entry.id === linked.id)!
+    const label =
+      listed.name
+        // eslint-disable-next-line no-control-regex -- strips control characters on purpose
+        .replace(/[\u0000-\u001f\u007f]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, NAME_MAX) || 'Ramu host'
+    if (this.list().some((host) => host.name.toLowerCase() === label.toLowerCase()))
+      throw new Error(`A host named ${label} is already added. Forget it first to link it through the account.`)
+    const signal = AbortSignal.timeout(ACCOUNT_LINK_MS)
+    const paired = await requestPairing({
+      post: (path, body, aborted) => account.relay(listed.id, path, body, aborted),
+      name: `${hostDisplayName()} (agents)`,
+      kind: 'host',
+      random: (bytes) => new Uint8Array(randomBytes(bytes)),
+      onCode: () => {},
+      signal,
+    }).catch((error: unknown) => {
+      if (signal.aborted)
+        throw new Error(
+          `${label} did not link in time. It may run an older Ramu: update it, or pair it with \`ramu pair\` there and \`ramu hosts add\` here.`,
+        )
+      throw new Error(`${label} refused the link: ${error instanceof Error ? error.message : String(error)}`)
+    })
+    const addresses = paired.addresses ?? []
+    if (paired.kind !== 'host' || !addresses.length) {
+      // An older host paired this as a device instead. It is not used as one: it removes itself there.
+      if (addresses[0])
+        await runtimeInvoke(
+          { kind: 'http', url: addresses[0], token: paired.token },
+          'network.revoke',
+          [paired.deviceId],
+          { timeoutMs: 10_000 },
+        ).catch(() => {})
+      throw new Error(
+        `${label} runs an older Ramu that cannot link through the account. Update it, or pair it with \`ramu pair\` there and \`ramu hosts add\` here.`,
+      )
+    }
+    let address = addresses[0]!
+    for (const candidate of addresses) {
+      const reachable = await fetch(new URL('/health', candidate), { signal: AbortSignal.timeout(4000) }).then(
+        () => true,
+        () => false,
+      )
+      if (reachable) {
+        address = candidate
+        break
+      }
+    }
+    const index = this.index()
+    const host: AgentHost = {
+      id: randomUUID(),
+      name: label,
+      address,
+      deviceId: paired.deviceId,
+      credential: '',
+      expiresAt: paired.expiresAt ?? null,
+      addedAt: Date.now(),
+      listedId: listed.id,
+    }
+    host.credential = await this.credentials.put(this.scope(index, host), paired.token)
+    // Read again: another host may have been added while this one's token was being stored.
+    const latest = this.index()
+    this.workspace.setAppState(KEY, { ...latest, hosts: [...latest.hosts, host] })
+    return this.list().find((entry) => entry.id === host.id)!
+  }
+
   async forget(id: string): Promise<void> {
     const index = this.index()
     const host = index.hosts.find((entry) => entry.id === id)
@@ -112,10 +262,14 @@ export class AgentHostService {
     const host = index.hosts.find((entry) => entry.id === id)
     if (!host) throw new Error('That host is no longer added for agents.')
     const token = await this.credentials.read(this.scope(index, host), host.credential)
-    return runtimeInvoke({ kind: 'http', url: host.address, token }, method, args, {
+    const answer = await runtimeInvoke({ kind: 'http', url: host.address, token }, method, args, {
       timeoutMs: 30_000,
       ...(operationKey ? { operationKey } : {}),
     })
+    // The host names itself in its project list; an older host does not, and keeps the name it was added under.
+    if (method === 'hostThreads.projects' && answer && typeof answer === 'object')
+      this.follow(id, (answer as { hostName?: unknown }).hostName)
+    return answer
   }
 
   /** Renews tokens that expire soon, so a pairing keeps working while this host runs. Failures retry next time. */

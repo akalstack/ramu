@@ -78,6 +78,8 @@ export interface SkillInstallPreview {
   files: { path: string; bytes: number; script: boolean }[]
   updatingId?: string
   changes: { added: string[]; changed: string[]; removed: string[] }
+  /** Files an AI cleanup rewrote or dropped from what the source gave, so the review shows what is no longer the source's. */
+  cleaned?: { summary: string; changed: string[]; removed: string[] }
 }
 export interface LearningJob {
   sessionTitle?: string

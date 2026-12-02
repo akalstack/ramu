@@ -93,30 +93,33 @@ export function ChatStatus({
   compacting,
   enter = true,
   since,
+  goal = false,
 }: {
   label: string
   compacting?: boolean
   enter?: boolean
   /** When the running turn began: the line reads "Working for 12s" and counts on, as T3 Code's does. */
   since?: number | null
+  /** A goal is active: the time is the goal's, which runs on across its turns. */
+  goal?: boolean
 }) {
   return (
     <div className={WORKING_CLASS} role="status" aria-live="polite" data-compacting={compacting || undefined}>
       <ChatFade identity={label} animate={enter}>
-        <WorkingText>{since ? <WorkingFor since={since} /> : label}</WorkingText>
+        <WorkingText>{since ? <WorkingFor since={since} goal={goal} /> : label}</WorkingText>
       </ChatFade>
     </div>
   )
 }
 
 /** "Working for 12s", counting on once a second. */
-function WorkingFor({ since }: { since: number }) {
+function WorkingFor({ since, goal }: { since: number; goal: boolean }) {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [since])
-  return translate('Working for {0}', { 0: elapsedText(now - since) })
+  return translate(goal ? 'Working on the goal for {0}' : 'Working for {0}', { 0: elapsedText(now - since) })
 }
 
 /**

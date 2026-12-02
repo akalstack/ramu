@@ -1,6 +1,7 @@
 import { keepReading, lastReading } from '../lib/lastReading'
 import {
   activityAcrossHosts,
+  hostLine,
   loginRows,
   loginsWithRoom,
   providerLoginRows,
@@ -363,8 +364,47 @@ function useHostLogins(open: boolean): HostLogins[] | null {
   return hosts
 }
 
+/**
+ * Where a login is signed in: every host while there are few, otherwise this host or the one using it and a count of
+ * the rest, which opens the full list. A login can be signed in on any number of hosts; its row stays the same height.
+ */
+function LoginHosts({ where }: { where: LoginRow['where'] }) {
+  const [expanded, setExpanded] = useState(false)
+  const { shown, hidden } = hostLine(where, ownHostId())
+  const places = expanded ? [...shown, ...hidden] : shown
+  return (
+    <span className="flex min-w-0 flex-col gap-0.5">
+      {places.map((place) => (
+        <span
+          key={place.hostId}
+          className="flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground"
+          title={place.inUse ? t('Threads on {0} use this login', { 0: place.host }) : undefined}
+        >
+          <span
+            aria-hidden
+            className={cn('size-1.5 flex-none rounded-full', place.inUse ? 'bg-brand' : 'bg-foreground/25')}
+          />
+          <span className="truncate">{place.inUse ? t('{0} · in use', { 0: place.host }) : place.host}</span>
+        </span>
+      ))}
+      {hidden.length > 0 && (
+        <Button
+          variant="link"
+          size="xs"
+          className="self-start text-caption text-muted-foreground"
+          aria-expanded={expanded}
+          title={expanded ? undefined : hidden.map((place) => place.host).join(', ')}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? t('Fewer hosts') : t('+{0} hosts', { 0: hidden.length })}
+        </Button>
+      )}
+    </span>
+  )
+}
+
 /** One login seen across hosts, named for the dialog. */
-type LoginRow = Omit<SharedLoginRow, 'where'> & { name: string; where: { host: string; inUse: boolean }[] }
+type LoginRow = SharedLoginRow & { name: string }
 
 /** Where a provider shows plan usage itself, for the providers Ramu learns about only at a limit. */
 const OWN_USAGE_PAGE: Partial<Record<AgentProvider, string>> = { cursor: 'https://cursor.com/dashboard?tab=usage' }
@@ -430,32 +470,7 @@ function ProviderLogins({
                     )}
                   </span>
                 )}
-                {multiHost &&
-                  row.where.map((place) => (
-                    <span
-                      key={place.host}
-                      className="flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground"
-                      title={place.inUse ? t('Threads on {0} use this login', { 0: place.host }) : undefined}
-                    >
-                      <span
-                        aria-hidden
-                        className={cn('size-1.5 flex-none rounded-full', place.inUse ? 'bg-brand' : 'bg-foreground/25')}
-                      />
-                      <span className="truncate">
-                        {place.inUse ? t('{0} · in use', { 0: place.host }) : place.host}
-                      </span>
-                    </span>
-                  ))}
-                {row.matchedBy === 'limits' && (
-                  <span
-                    className="text-caption text-muted-foreground"
-                    title={t(
-                      'Some hosts have no sign-in email. Matched because the limits and reset times are identical.',
-                    )}
-                  >
-                    {t('Matched by its limits')}
-                  </span>
-                )}
+                {multiHost && <LoginHosts where={row.where} />}
                 {readings.length > 0 && Date.now() - row.newest > STALE_MS && (
                   <span className="text-caption text-warn" title={t('Refreshes when this provider next runs.')}>
                     {t('Updated')} {ageText(row.newest)}
@@ -542,10 +557,7 @@ function UsageDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (ope
           t,
           reveal,
         ),
-        where: row.where.map((place) => ({
-          host: place.hostId === own ? t('This host') : place.host,
-          inUse: place.inUse,
-        })),
+        where: row.where.map((place) => (place.hostId === own ? { ...place, host: t('This host') } : place)),
       }
     })
     return named.length ? [{ provider, rows: named }] : []

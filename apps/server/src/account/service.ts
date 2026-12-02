@@ -81,6 +81,13 @@ interface State {
    * longer paired (removed here, from the CLI, or expired), the same asking device asks the person here again.
    */
   accountDevices: Record<string, string>
+  /** Whether hosts signed in to the same account may link themselves here for their agents. Off unless chosen here. */
+  hostAgents: boolean
+  /**
+   * Host pairings made that way: device id to the relay's name for the asking host. Once one is gone, that host is
+   * refused until the person here turns the setting on again.
+   */
+  accountHosts: Record<string, string>
 }
 
 /** The account pairings remembered; the oldest are forgotten first. */
@@ -155,6 +162,8 @@ export class AccountService {
       listedName: saved?.listedName ?? null,
       trust: saved?.trust ?? 'owner',
       accountDevices: saved?.accountDevices ?? {},
+      hostAgents: saved?.hostAgents ?? false,
+      accountHosts: saved?.accountHosts ?? {},
     }
     if (!saved?.slot) this.host.setState(STATE_KEY, state)
     return state
@@ -180,6 +189,7 @@ export class AccountService {
       },
       listed: !!state.listedId,
       trust: state.trust,
+      hostAgents: state.hostAgents,
       pendingSignIn: this.signing?.started ?? null,
     }
   }
@@ -740,6 +750,37 @@ export class AccountService {
     const from = peer.slice('account:'.length)
     const removed = Object.entries(state.accountDevices).some(([id, asker]) => asker === from && !stillPaired(id))
     return removed ? null : state.trust
+  }
+
+  /**
+   * Turns linking by the account's other hosts on or off. Turning it on starts afresh: a host whose earlier link was
+   * removed here may link again. Turning it off leaves existing links, which are removed one by one.
+   */
+  setHostAgents(on: boolean) {
+    this.save(on ? { hostAgents: true, accountHosts: {} } : { hostAgents: false })
+  }
+
+  /**
+   * Why a relayed request from another host may not link itself here for its agents, or null when it may: only while
+   * listed and signed in with the setting on, and never for a host whose earlier link here is gone, so removing it
+   * sticks. The relay's account was already checked against this host's own (`checkRelay`).
+   */
+  hostLinkRefusal(peer: string, stillPaired: (deviceId: string) => boolean): string | null {
+    const state = this.state()
+    if (!peer.startsWith('account:') || !state.listedId || !state.user)
+      return 'That host is not listed in your Ramu account.'
+    if (!state.hostAgents)
+      return 'That host does not let agents on your account’s hosts start threads there. On it, turn on “Let agents on my account’s hosts start threads here” in Settings → Devices & access, or pair it with `ramu pair` there and `ramu hosts add` here.'
+    const from = peer.slice('account:'.length)
+    if (Object.entries(state.accountHosts).some(([id, asker]) => asker === from && !stillPaired(id)))
+      return 'That host removed the earlier link for your host’s agents. To link again, turn “Let agents on my account’s hosts start threads here” off and on there, or pair it with `ramu pair` there and `ramu hosts add` here.'
+    return null
+  }
+
+  /** Remembers which asking host a host pairing made through the account belongs to. */
+  hostLinked(peer: string, deviceId: string) {
+    const entries = Object.entries({ ...this.state().accountHosts, [deviceId]: peer.slice('account:'.length) })
+    this.save({ accountHosts: Object.fromEntries(entries.slice(-ACCOUNT_DEVICES_KEPT)) })
   }
 
   /** The account this host is signed in to, for telling the person here which account paired a device. */

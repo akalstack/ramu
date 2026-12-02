@@ -4,6 +4,7 @@ import { chmodSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync
 import { dirname } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { parseRemoteUrl, type RuntimeEndpoint } from '@ramu/contracts'
+import { followHostName } from '@ramu/shared/hostLabel'
 
 /** A computer reached through an SSH tunnel: `target` is what ssh is given, `remote` the address the tunnel forwards to on that computer. */
 export interface SshRoute {
@@ -13,6 +14,11 @@ export interface SshRoute {
 interface StoredServer {
   id: string
   name: string
+  /**
+   * The person renamed this host on this device, so the name stays theirs. False: it follows the host's own name and
+   * its Ramu account listing. Absent in saves from before this was kept, decided when the host's name is next known.
+   */
+  named?: boolean
   url: string
   pairedAt: number
   token: string
@@ -58,7 +64,8 @@ export interface PairedIdentity {
   hostId?: string
 }
 export interface ComputerUpdate {
-  name?: string
+  /** A name chosen on this device; `null` goes back to the host's own. */
+  name?: string | null
   enabled?: boolean
   retryMode?: 'events' | 'periodic'
   /** `auto` hands the route back to this device, which moves to the fastest that answers. */
@@ -214,6 +221,8 @@ export class RemoteServers {
     now = Date.now(),
     ssh?: SshRoute,
     identity: PairedIdentity = {},
+    /** Whether `name` was chosen on this device; undefined when that is known only once the host answers. */
+    named: boolean | undefined = false,
   ): SavedServer {
     const url = parseRemoteUrl(address),
       file = this.read()
@@ -225,11 +234,14 @@ export class RemoteServers {
       : undefined
     const sameRoute = file.servers.find((s) => (ssh ? s.ssh?.target === ssh.target : s.url === url))
     const previous = sameHost ?? sameRoute
+    // Pairing a renamed host again with no name of its own keeps the name the person gave it.
+    const kept = !name?.trim() && sameHost?.named ? sameHost.name : undefined
     const server: StoredServer = {
       id: sameHost?.id ?? randomUUID().slice(0, 8),
       ...(sameHost?.enabled === false ? { enabled: false } : {}),
       ...(sameHost?.retryMode ? { retryMode: sameHost.retryMode } : {}),
-      name: clean(name, ssh?.target.replace(/^.*@/, '') ?? new URL(url).hostname),
+      name: kept ?? clean(name, ssh?.target.replace(/^.*@/, '') ?? new URL(url).hostname),
+      ...(kept ? { named: true } : named === undefined ? {} : { named: named && !!name?.trim() }),
       url,
       pairedAt: now,
       token: sealed ? this.sealer.seal(token) : token,
@@ -312,6 +324,26 @@ export class RemoteServers {
     this.write(file)
   }
 
+  /**
+   * Brings a saved host's name in line with what the host calls itself (`own`) and its Ramu account listing (`listed`),
+   * unless the person renamed it here. True when the saved name or choice changed.
+   */
+  followName(id: string, seen: { own?: string; listed?: string }): boolean {
+    const file = this.read(),
+      server = file.servers.find((entry) => entry.id === id)
+    if (!server) return false
+    let copies: string[] = []
+    try {
+      copies = [new URL(server.url).hostname, ...(server.ssh ? [server.ssh.target.replace(/^.*@/, '')] : [])]
+    } catch {}
+    const next = followHostName(server, { ...seen, copies })
+    if (next.name === server.name && next.named === server.named) return false
+    server.name = next.name
+    if (next.named !== undefined) server.named = next.named
+    this.write(file)
+    return true
+  }
+
   /** A tunnel that could not reuse its last local port moves to a new one. */
   setUrl(id: string, address: string) {
     const file = this.read(),
@@ -325,9 +357,14 @@ export class RemoteServers {
     const file = this.read(),
       server = file.servers.find((entry) => entry.id === id)
     if (!server) throw new Error('That host is no longer saved')
-    if (changes.name !== undefined) {
+    if (changes.name === null) server.named = false
+    else if (changes.name !== undefined) {
       if (typeof changes.name !== 'string' || !clean(changes.name, '')) throw new Error('Enter a host name')
-      server.name = clean(changes.name, server.name)
+      // Saving the settings with the name untouched is no rename.
+      if (clean(changes.name, server.name) !== server.name) {
+        server.name = clean(changes.name, server.name)
+        server.named = true
+      }
     }
     if (changes.enabled !== undefined) {
       if (typeof changes.enabled !== 'boolean') throw new Error('Invalid connection setting')

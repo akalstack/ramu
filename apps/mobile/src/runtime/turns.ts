@@ -26,6 +26,17 @@ export function endedOnError(items: TranscriptItem[], id: string): boolean {
   return index >= 0 && items.slice(index + 1).every((item) => item.kind === 'end' || item.kind === 'note')
 }
 
+/**
+ * Whether the rows drawn show the thread's running turn. A message sent from here that the host has not echoed yet
+ * makes the thread busy before its turn has rows: until then the turn above it is over, so its answer is not streaming
+ * and keeps its time and Copy, instead of dropping them for a moment and moving the chat.
+ */
+export function rowsShowRun(items: TranscriptItem[], running: boolean, nextSent: boolean): boolean {
+  if (!running || !nextSent) return running
+  const lastUser = items.findLastIndex((item) => item.kind === 'user')
+  return !items.slice(lastUser + 1).some((item) => item.kind === 'end')
+}
+
 /** A background command that ended well is a routine step; one that failed, or a stop asked for, stays in view. */
 const commandFinished = (item: TranscriptItem): item is Extract<TranscriptItem, { kind: 'note' }> =>
   item.kind === 'note' && item.command?.state === 'finished'
@@ -42,8 +53,9 @@ const settled = (item: TranscriptItem) =>
   (item.kind === 'secret' && !!item.outcome?.startsWith('saved')) ||
   (item.kind === 'question' && item.answers !== undefined)
 
-/** The agent's calls, here or left on the host until opened. */
-const madeCalls = (item: TranscriptItem) => item.kind === 'tool' || (item.kind === 'earlier-work' && item.steps > 0)
+/** The agent's calls, here, starting sub-agents (whose card stands for the call) or left on the host until opened. */
+const madeCalls = (item: TranscriptItem) =>
+  item.kind === 'tool' || item.kind === 'agents' || (item.kind === 'earlier-work' && item.steps > 0)
 
 /** An update sent with the message before it: another thread's or Ramu's row, or a helper's report. */
 const joinedTo = (item: TranscriptItem) => (item.kind === 'user' || item.kind === 'report') && !!item.joined
@@ -81,7 +93,9 @@ export function foldTurns(
       // Updates sent in the same request stay behind it.
       let end = at + 1
       while (end < before.length && joinedTo(before[end]!)) end++
-      const late = at > 0 && !before.slice(at + 1).some(madeCalls) ? before.splice(at, end - at) : []
+      // A goal carrying on by itself after the result is its own work, not the turn of a message steered in before it.
+      const carried = before.findLastIndex((entry) => entry.kind === 'end' && !!entry.carried)
+      const late = at > 0 && at > carried && !before.slice(at + 1).some(madeCalls) ? before.splice(at, end - at) : []
       turns.push(late)
       ended = false
     }

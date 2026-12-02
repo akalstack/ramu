@@ -1,13 +1,15 @@
 import { useSay } from '../i18n'
 import { createContext, useCallback, useContext, useState } from 'react'
-import { AppState, Pressable, View } from 'react-native'
+import { Alert, AppState, Pressable, View } from 'react-native'
 import { useFocusEffect, useRouter } from 'expo-router'
-import { Bot, CircleCheck, CircleSlash, CircleX } from 'lucide-react-native'
+import { Bot, ChevronRight, CircleCheck, CircleSlash, CircleX } from 'lucide-react-native'
 import {
+  helperActions,
   helperActive,
   helperCounts,
   helperElapsed,
   helperRole,
+  helperRoster,
   helperStatusLabel,
   REPORT_STATUS,
   sortHelpers,
@@ -221,6 +223,91 @@ export function Helpers({ item, chat }: { item: Extract<TranscriptItem, { kind: 
           </View>
         ))}
       </Collapse>
+    </Card>
+  )
+}
+
+/**
+ * Every sub-agent of a thread, as its agents pill opens them and the desktop's agents card lists them (see
+ * helperRoster): those at work with Stop, then the newest finished, and older ones folded under "Earlier agents", so a
+ * long history stays one short card.
+ */
+export function HelperRoster({ agents, chat }: { agents: Helper[]; chat: Chat }) {
+  const { c } = useTheme()
+  const store = useStore()
+  const say = useSay()
+  const online = store.isOnline(chat.computerId)
+  const viewOnly = store.computers.find((host) => host.id === chat.computerId)?.access === 'viewer'
+  const openHelper = useOpenHelper(chat)
+  const [showEarlier, setShowEarlier] = useState(false)
+  const roster = helperRoster(agents.map((task) => ({ ...task, agentId: task.agentId ?? task.id })))
+  const stop = (task: AgentTask) =>
+    Alert.alert(say('Stop this agent?'), say('The main thread keeps going.'), [
+      { text: say('Cancel'), style: 'cancel' },
+      {
+        text: say('Stop'),
+        style: 'destructive',
+        onPress: () =>
+          chat.sessionId &&
+          void store
+            .invoke(chat.computerId, 'agent.stopTask', chat.sessionId, task.agentId)
+            .catch((error) => Alert.alert(say('Could not stop'), String(error))),
+      },
+    ])
+  const row = (task: AgentTask, index: number) => (
+    <View key={task.agentId}>
+      {index ? <Divider inset={space.m} /> : null}
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <View style={{ flex: 1 }}>
+          <HelperRow helper={task} online={online} onOpen={() => openHelper(task.agentId)} />
+        </View>
+        {helperActions(task, online).canStop && !viewOnly ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={say('Stop {0}', { 0: task.name })}
+            hitSlop={8}
+            onPress={() => {
+              tap()
+              stop(task)
+            }}
+            style={{ paddingHorizontal: space.m, minHeight: 44, justifyContent: 'center' }}
+          >
+            <T size={font.caption} weight="600" tone="soft">
+              {say('Stop')}
+            </T>
+          </Pressable>
+        ) : null}
+      </View>
+    </View>
+  )
+  const shown = [...roster.running, ...roster.recent]
+  return (
+    <Card>
+      {shown.map(row)}
+      {roster.earlier.length ? (
+        <>
+          {shown.length ? <Divider inset={space.m} /> : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showEarlier }}
+            onPress={() => {
+              tap()
+              setShowEarlier((open) => !open)
+            }}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, padding: space.m, minHeight: 44 }}
+          >
+            <ChevronRight
+              size={14}
+              color={c.muted}
+              style={showEarlier ? { transform: [{ rotate: '90deg' }] } : undefined}
+            />
+            <T size={font.control} tone="muted">
+              {say('Earlier agents ({0})', { 0: roster.earlier.length })}
+            </T>
+          </Pressable>
+          {showEarlier ? roster.earlier.map((task) => row(task, 1)) : null}
+        </>
+      ) : null}
     </Card>
   )
 }

@@ -25,37 +25,9 @@ export interface LoginUsage {
   readings: UsageReading[]
   /** The provider's own account id, when a host reported it. */
   accountKey?: string
-  /** Set when a host without its email or account id was matched to it by identical limits. */
-  matchedBy?: 'limits'
 }
 
-/** Two readings of one window agree when they reset at the same moment and, read close together, show the same use. */
-const RESET_SLACK_MS = 90_000
-const READ_TOGETHER_MS = 15 * 60_000
 const windowKey = (reading: UsageReading) => `${reading.window}\0${reading.scope ?? ''}`
-
-/**
- * Whether two logins without an email are one account seen from two hosts: every window both report resets at the same
- * moment, at least one reports a reset, and windows read close together show the same use. Different accounts sharing
- * every reset time and usage is far less likely than the same quota seen twice; a host's own logins never merge.
- */
-function sameLimits(a: LoginUsage, b: LoginUsage): boolean {
-  if (a.places.some((place) => b.places.some((other) => other.hostId === place.hostId))) return false
-  let resets = 0
-  for (const reading of a.readings) {
-    const other = b.readings.find((entry) => windowKey(entry) === windowKey(reading))
-    if (!other) continue
-    if (!reading.resetsAt || !other.resetsAt) return false
-    if (Math.abs(reading.resetsAt - other.resetsAt) > RESET_SLACK_MS) return false
-    if (
-      Math.abs(reading.updatedAt - other.updatedAt) < READ_TOGETHER_MS &&
-      Math.abs(reading.usedPercent - other.usedPercent) > 2
-    )
-      return false
-    resets++
-  }
-  return resets > 0
-}
 
 function combine(into: LoginUsage, from: LoginUsage) {
   for (const host of from.hosts) if (!into.hosts.includes(host)) into.hosts.push(host)
@@ -112,18 +84,9 @@ export function loginsAcrossHosts(hosts: readonly HostUsage[]): LoginUsage[] {
       known.splice(known.indexOf(twin), 1)
     }
   }
-  // A host that knows neither can still be signing in to the same account: match it by its limits, to a known login
-  // first, then to another unknown one. Known logins never merge with each other this way.
-  const merged = known
-  for (const login of logins.values()) {
-    if (login.email || login.accountKey) continue
-    const twin = merged.find((other) => other.provider === login.provider && sameLimits(other, login))
-    if (twin) {
-      combine(twin, login)
-      twin.matchedBy = 'limits'
-    } else merged.push(login)
-  }
-  return merged
+  // A login no host can name stays listed under its own host: its quota cannot be told apart from another login's.
+  for (const login of logins.values()) if (!login.email && !login.accountKey) known.push(login)
+  return known
 }
 
 /** The window that decides how close a login is to its limit. */
@@ -193,6 +156,26 @@ export function providerLoginRows(rows: readonly LoginRow[], provider: AgentProv
         Number(b.where.some((place) => place.inUse)) - Number(a.where.some((place) => place.inUse)) ||
         (peakOf(a)?.usedPercent ?? 0) - (peakOf(b)?.usedPercent ?? 0),
     )
+}
+
+/** A login's line of hosts shows every host up to this many; beyond it, the first one and a count of the rest. */
+export const HOSTS_SHOWN = 2
+
+/**
+ * A login's hosts in the order its line reads them: the host Plan usage is read from first, then hosts whose threads
+ * use it, then the rest in host order. With more than {@link HOSTS_SHOWN}, only the first is shown until asked.
+ */
+export function hostLine<T extends { hostId: string; inUse: boolean }>(
+  where: readonly T[],
+  currentHostId?: string,
+): { shown: T[]; hidden: T[] } {
+  const rank = (place: T) => (place.hostId === currentHostId ? 2 : 0) + (place.inUse ? 1 : 0)
+  const ordered = where
+    .map((place, index) => ({ place, index }))
+    .sort((a, b) => rank(b.place) - rank(a.place) || a.index - b.index)
+    .map(({ place }) => place)
+  const cut = ordered.length > HOSTS_SHOWN ? 1 : ordered.length
+  return { shown: ordered.slice(0, cut), hidden: ordered.slice(cut) }
 }
 
 /** How many logins still have room: none of their windows is at its limit. */

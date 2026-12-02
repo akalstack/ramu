@@ -34,7 +34,7 @@ import {
 import { routeProject } from '../../workspace/projectRouter'
 import type { RoutingCandidate } from '@ramu/shared/workspace/projectRouting'
 import type { ContinuationRepo, ContinuationStart, ContinuedEvent } from '@ramu/shared/continuation'
-import { agentSettings, id, workModel } from '../schemas'
+import { agentSettings, attachmentIds, id, workModel } from '../schemas'
 import type { RegisterHandlers } from '../types'
 import { WRITING_STATES } from '../../agent/constants'
 import { connectCheckout, findCheckouts } from '../../workspace/checkouts'
@@ -353,12 +353,13 @@ export const registerWorkspaceHandlers: RegisterHandlers = ({
       run: (taskId: string) => continuations().continuationPackage(taskId),
     },
     'threads.prepareContinuation': {
+      // The original thread's settings are still accepted from older devices, and ignored: a continued thread proposes
+      // this host's own default model.
       args: z.tuple([
         z.object({ remoteUrl: z.string().min(1).max(2000), repoName: z.string().min(1).max(200) }),
-        agentSettings,
+        agentSettings.optional(),
       ]),
-      run: (repo: Pick<ContinuationRepo, 'remoteUrl' | 'repoName'>, settings: AgentSettings) =>
-        continuations().prepareContinuation(repo, settings),
+      run: (repo: Pick<ContinuationRepo, 'remoteUrl' | 'repoName'>) => continuations().prepareContinuation(repo),
     },
     'threads.continueHere': {
       args: z.tuple([
@@ -375,6 +376,7 @@ export const registerWorkspaceHandlers: RegisterHandlers = ({
           prompt: z.string().min(1).max(100_000),
           note: z.string().max(4000).optional(),
           settings: agentSettings,
+          attachments: attachmentIds,
         }),
       ]),
       run: (start: ContinuationStart) => continuations().continueHere(start),

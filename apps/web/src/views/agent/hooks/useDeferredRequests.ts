@@ -4,31 +4,38 @@ const request = (event: AgentEvent) =>
   ['question', 'permission-request', 'elicitation', 'secret-request'].includes(event.kind) && 'requestId' in event
     ? event.requestId
     : null
-/** New request cards wait for a quiet second; existing requests and all agent output stay live. */
-export function useDeferredRequests(events: AgentEvent[], draft: string): AgentEvent[] {
-  const [allowed, setAllowed] = useState<Set<string>>(
-    () => new Set(events.map(request).filter((id): id is string => !!id)),
-  )
-  const lastDraft = useRef(draft),
-    lastTyped = useRef(0)
+const requestIds = (events: AgentEvent[]) => new Set(events.map(request).filter((id): id is string => !!id))
+const sameIds = (a: Set<string>, b: Set<string>) => a.size === b.size && [...b].every((id) => a.has(id))
+/**
+ * New request cards wait for a quiet second; existing requests and all agent output stay live. Typing is heard through
+ * `subscribeDraft`, so a key typed redraws nothing here unless a card is waiting to show.
+ */
+export function useDeferredRequests(
+  events: AgentEvent[],
+  subscribeDraft: (listener: () => void) => () => void,
+): AgentEvent[] {
+  const [allowed, setAllowed] = useState<Set<string>>(() => requestIds(events))
+  const lastTyped = useRef(0)
   useEffect(() => {
-    if (lastDraft.current !== draft) {
-      lastDraft.current = draft
+    const next = requestIds(events)
+    const waiting = !sameIds(allowed, next)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const schedule = () => {
+      clearTimeout(timer)
+      const remaining = 1000 - (Date.now() - lastTyped.current)
+      if (remaining <= 0) setAllowed(next)
+      else timer = setTimeout(() => setAllowed(next), remaining)
+    }
+    if (waiting) schedule()
+    const unsubscribe = subscribeDraft(() => {
       lastTyped.current = Date.now()
+      if (waiting) schedule()
+    })
+    return () => {
+      unsubscribe()
+      clearTimeout(timer)
     }
-    const reveal = () =>
-      setAllowed((previous) => {
-        const next = new Set(events.map(request).filter((id): id is string => !!id))
-        return previous.size === next.size && [...next].every((id) => previous.has(id)) ? previous : next
-      })
-    const remaining = 1000 - (Date.now() - lastTyped.current)
-    if (remaining <= 0) {
-      reveal()
-      return
-    }
-    const timer = setTimeout(reveal, remaining)
-    return () => clearTimeout(timer)
-  }, [events, draft])
+  }, [events, allowed, subscribeDraft])
   return useMemo(
     () =>
       events.filter((event) => {

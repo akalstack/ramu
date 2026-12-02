@@ -1,5 +1,5 @@
 import { WorktreeManager } from './WorktreeManager'
-import { isGlobalPage } from '@ramu/shared/types'
+import { isGlobalPage, type Project } from '@ramu/shared/types'
 import { t, useLanguage } from '../i18n'
 import { Check, ChevronDown, Folder, FolderPlus, Settings2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
@@ -147,16 +147,26 @@ export function CheckoutSwitcher({ taskId, isolated, path }: { taskId: string; i
   const project = ws.projectOf(taskId)
   const label = isolated ? t('Isolated worktree') : t('Current checkout')
   const [query, setQuery] = useState('')
-  const [managing, setManaging] = useState(false)
+  // The project it was opened for, so deleting the open thread or the last worktree keeps the dialog and its list.
+  const [managing, setManaging] = useState<Project | null>(null)
+  const manager = managing && (
+    <WorktreeManager
+      project={ws.projects.find((entry) => entry.id === managing.id) ?? managing}
+      onClose={() => setManaging(null)}
+    />
+  )
   // Newest first: the worktree just made is the one most often wanted.
   const worktrees = project
     ? ws.workspaces.filter((entry) => entry.projectId === project.id).sort((a, b) => b.createdAt - a.createdAt)
     : []
   if (!project || !worktrees.length)
     return (
-      <span className="status-checkout flex-none text-muted-foreground p-[0_6px_2px]" title={path}>
-        {label}
-      </span>
+      <>
+        <span className="status-checkout flex-none text-muted-foreground p-[0_6px_2px]" title={path}>
+          {label}
+        </span>
+        {manager}
+      </>
     )
   const workspace = ws.workspaceOf(taskId)
   const open = (context: string) => {
@@ -200,7 +210,7 @@ export function CheckoutSwitcher({ taskId, isolated, path }: { taskId: string; i
           {t('Manage worktrees…')}
         </>
       ),
-      onSelect: () => setManaging(true),
+      onSelect: () => setManaging(project),
     },
   ]
   return (
@@ -231,7 +241,7 @@ export function CheckoutSwitcher({ taskId, isolated, path }: { taskId: string; i
         }
         items={items}
       />
-      {managing && <WorktreeManager project={project} onClose={() => setManaging(false)} />}
+      {manager}
     </>
   )
 }

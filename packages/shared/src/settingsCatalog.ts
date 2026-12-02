@@ -389,7 +389,13 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     path: 'defaultTerminalDock',
     help: 'Choose where the terminal panel opens. Checkouts with a saved terminal position keep that choice.',
   },
-  { section: 'editor', title: 'Default terminal tabs', words: 'top right position' },
+  {
+    section: 'editor',
+    title: 'Default terminal tabs',
+    path: 'terminalTabPosition',
+    help: 'Choose where terminal tabs sit: along the top or down the right side. Checkouts with a saved tab position keep that choice.',
+    words: 'terminal tab tabs position top right side horizontal vertical layout',
+  },
   {
     section: 'providers',
     title: 'Provider binaries',
@@ -752,13 +758,6 @@ export const AGENT_SETTINGS: SettingsCatalogEntry[] = [
     path: 'defaultCommitAction',
     help: 'What the commit dialog does first: commit only, commit and push, or commit and sync.',
     words: 'commit push sync dialog button default action',
-  },
-  {
-    section: 'editor',
-    title: 'Terminal tabs',
-    path: 'terminalTabPosition',
-    help: 'Where a thread’s terminal tabs sit: along the top or down the right side.',
-    words: 'terminal tab position top right side layout',
   },
   ...ABILITIES.map((ability) => ({
     section: 'models' as const,

@@ -13,6 +13,7 @@ import { SETTINGS_CARD_LINE, SettingsCard, SettingsCardList, SettingsEmpty, Sett
 import { AgentsOnHost, AgentsPermissionLine, HostCeiling, type PermissionInvoke } from '../DevicePermissions'
 import { useSettingsInvoke } from '../SettingsScope'
 import { AccessSection } from './AccessSection'
+import { AccountHostLinks } from './AccountHostLinks'
 import { RemoveDevice } from './PairedDevices'
 
 /**
@@ -39,7 +40,8 @@ export function LinkedHosts({
   const reachable = agentReachable(computers).flatMap((computer) =>
     computer.url ? [{ ...computer, url: computer.url }] : [],
   )
-  const unlisted = unlistedAgentHosts(hosts ?? [], computers)
+  // A host linked through the Ramu account is listed with the account's hosts instead.
+  const unlisted = unlistedAgentHosts(hosts ?? [], computers).filter((host) => !host.listedId)
   const incoming = status ? agentSenders(status.devices) : []
   const agents = { hosts, refresh, everywhere }
   return (
@@ -109,6 +111,7 @@ export function LinkedHosts({
           </SettingsCardList>
         </>
       )}
+      <AccountHostLinks hosts={hosts} onHosts={setHosts} onForget={setForgetting} />
       {status && onStatus && incoming.length > 0 && <IncomingHosts devices={incoming} onStatus={onStatus} />}
       {forgetting && (
         <ConfirmDialog
@@ -169,7 +172,7 @@ function IncomingHosts({ devices, onStatus }: { devices: NetworkDevice[]; onStat
               title={device.name}
               meta={
                 device.kind === 'host'
-                  ? t('Added with a code: start and follow threads only · last seen {0}', {
+                  ? t('Linked host: starts and follows threads only · last seen {0}', {
                       0: device.lastSeenAt ? timeAgo(device.lastSeenAt) : t('never'),
                     })
                   : device.agentHost

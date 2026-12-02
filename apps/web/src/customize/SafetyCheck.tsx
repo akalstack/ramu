@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { RefreshCw, ShieldAlert, ShieldCheck, ShieldQuestion } from 'lucide-react'
 import type { RamuMethods } from '@ramu/shared/api'
-import type { ToolAudit } from '@ramu/shared/toolAudit'
+import type { ToolAudit, ToolAuditCategory } from '@ramu/shared/toolAudit'
 import { Button } from '@/components/desktop-button'
 import { cn } from 'cn'
 import { t, useLanguage } from '../i18n'
@@ -23,11 +23,33 @@ const VERDICT = {
 
 const SEVERITY = { high: 'text-bad', medium: 'text-warn', low: 'text-muted-foreground' } as const
 
+const CATEGORY: Record<ToolAuditCategory, string> = {
+  telemetry: 'Telemetry',
+  'data-collection': 'Data collection',
+  network: 'Network',
+  secrets: 'Secrets',
+  'remote-code': 'Remote code',
+  persistence: 'Persistence',
+  destructive: 'Destructive',
+  obfuscation: 'Hidden code',
+  injection: 'Prompt injection',
+  overreach: 'Does more than it says',
+}
+
 /**
  * A safety read by the host's model of what a skill, plugin or server tells agents and runs: scripts, commands, tool
  * descriptions. It costs a model call, so it runs when asked; the result stays for the session.
  */
-export function SafetyCheck({ target, disabled }: { target: AuditTarget; disabled?: boolean }) {
+export function SafetyCheck({
+  target,
+  disabled,
+  onResult,
+}: {
+  target: AuditTarget
+  disabled?: boolean
+  /** The check shown, kept or new, so a review can offer to act on what it found. */
+  onResult?: (audit: ToolAudit | null) => void
+}) {
   useLanguage()
   const host = useHost()
   const key = keyOf(host.id, target)
@@ -49,6 +71,7 @@ export function SafetyCheck({ target, disabled }: { target: AuditTarget; disable
     }
   }
   const shown = kept.get(key) ?? null
+  useEffect(() => onResult?.(shown), [shown, onResult])
   const verdict = shown ? VERDICT[shown.verdict] : null
   return (
     <section
@@ -103,6 +126,11 @@ export function SafetyCheck({ target, disabled }: { target: AuditTarget; disable
                     {finding.severity === 'high' ? t('High') : finding.severity === 'medium' ? t('Medium') : t('Low')}
                   </span>
                   <span className="min-w-0 text-muted-foreground">
+                    {finding.category && (
+                      <span className="mr-1 rounded-(--radius-s) bg-hover px-1 text-micro text-soft">
+                        {t(CATEGORY[finding.category])}
+                      </span>
+                    )}
                     {finding.where && <code className="mr-1 font-mono text-micro text-soft">{finding.where}</code>}
                     {finding.issue}
                   </span>

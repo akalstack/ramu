@@ -13,7 +13,7 @@ import {
   type SkillCopyUpdate,
 } from '@ramu/shared/types'
 import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'
-import type { ToolAuditFile } from '@ramu/shared/toolAudit'
+import type { ToolAuditFile, ToolCleanup } from '@ramu/shared/toolAudit'
 import type { LearningService } from './learning'
 import type { Workspace } from '../workspace/workspace'
 import type { AgentService } from '../agent'
@@ -477,6 +477,51 @@ export class ExternalSkills {
     }
     this.learning.write(next)
     return next
+  }
+
+  /**
+   * A staged skill with an AI cleanup applied, staged again under a new id so the person reviews the cleaned copy, and
+   * can check it again, before it is installed. The source's version is dropped; staging again brings it back.
+   */
+  restage(id: string, cleanup: ToolCleanup, owner?: string): SkillInstallPreview {
+    const staged = this.staged.get(id)
+    if (!staged || staged.expires < Date.now() || staged.owner !== owner)
+      throw new Error('This preview expired. Stage the skill again.')
+    const files = { ...staged.files }
+    for (const path of cleanup.removed) {
+      if (path === 'SKILL.md' || !(path in files)) throw new Error(`The cleanup cannot remove ${path}.`)
+      delete files[path]
+    }
+    for (const { path, text } of cleanup.changed) {
+      if (!(path in files) || textOf(files[path]!) === null) throw new Error(`The cleanup cannot change ${path}.`)
+      files[path] = Buffer.from(text, 'utf8').toString('base64')
+    }
+    const markdown = textOf(files['SKILL.md']!) ?? ''
+    const { name, description } = skillMetadata(markdown)
+    if (name !== staged.preview.name) throw new Error('The cleanup renamed the skill. Try again.')
+    const prior = staged.preview.updatingId ? (this.installed(staged.preview.updatingId).installation?.files ?? {}) : {}
+    const preview: SkillInstallPreview = {
+      ...staged.preview,
+      id: randomUUID(),
+      description,
+      markdown,
+      files: staged.preview.files
+        .filter((file) => file.path in files)
+        .map((file) => ({ ...file, bytes: Buffer.from(files[file.path]!, 'base64').length })),
+      changes: {
+        added: Object.keys(files).filter((p) => !(p in prior)),
+        changed: Object.keys(files).filter((p) => p in prior && files[p] !== prior[p]),
+        removed: Object.keys(prior).filter((p) => !(p in files)),
+      },
+      cleaned: {
+        summary: cleanup.summary,
+        changed: cleanup.changed.map((file) => file.path),
+        removed: cleanup.removed,
+      },
+    }
+    this.staged.delete(id)
+    this.staged.set(preview.id, { ...staged, preview, files })
+    return preview
   }
 
   cancel(id: string, owner?: string) {

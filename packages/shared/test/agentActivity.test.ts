@@ -108,6 +108,28 @@ describe('the running turn clock', () => {
     expect(turnStartedAt([asked, said, done, work(90_000), goal('active', 2, 91_000)])).toBe(90_000)
   })
 
+  it('counts a goal from when it began, not from the work before it was set', () => {
+    const goal = (status: 'active' | 'paused', turns: number, at?: number, id = 'g'): AgentEvent =>
+      ({
+        kind: 'goal',
+        goal: { id, objective: 'Ship it', status, turns, reason: '', updatedAt: at ?? 7000 },
+        ...(at === undefined ? {} : { at }),
+      }) as AgentEvent
+    const work = (at: number): AgentEvent => ({ kind: 'text', text: 'More done.', at })
+    // Set by the agent part way through the person's turn: the goal's clock starts there and keeps running across
+    // the continuations, instead of going back to 0 at each one or counting the turn before the goal.
+    const set = [asked, said, goal('active', 0, 3000), done, goal('active', 1, 9000), work(10_000)]
+    expect(turnStartedAt(set)).toBe(3000)
+    expect(turnStartedAt([...set, done, goal('active', 2, 19_000), work(20_000)])).toBe(3000)
+    // A save with no time of its own carries when the goal was saved.
+    expect(turnStartedAt([asked, said, goal('active', 0), done, goal('active', 1, 9000), work(10_000)])).toBe(7000)
+    // Set with /goal, the message that asks for it heads its first turn.
+    expect(turnStartedAt([goal('active', 0, 500), asked, said, done, goal('active', 1, 9000), work(10_000)])).toBe(1000)
+    // A new goal starts its own clock; a goal no longer active leaves the clock to the turn.
+    expect(turnStartedAt([...set, goal('active', 0, 12_000, 'h'), work(13_000)])).toBe(12_000)
+    expect(turnStartedAt([asked, said, goal('active', 0, 3000), goal('paused', 0, 4000)])).toBe(1000)
+  })
+
   it('starts the work done for a message steered in too late with that message', () => {
     const late: AgentEvent = { kind: 'user', text: 'fix the header', steered: true, at: 3000 }
     const fixing: AgentEvent = { kind: 'text', text: 'Fixing the header.', at: 8000 }

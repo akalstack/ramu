@@ -35,3 +35,31 @@ export function failureEchoes(events: readonly AgentEvent[]): Set<AgentEvent> {
   }
   return echoes
 }
+
+/** What the agent shows as work, so a result followed by it means the agent picked the work up again by itself. */
+export const TURN_OUTPUT_KINDS: readonly AgentEvent['kind'][] = ['thinking', 'text', 'content', 'tool-use']
+
+/**
+ * The results after which a goal carried on by itself: the goal's last save between the result and the next work is
+ * active with its turn counted, as `turnStartedAt` reads it. That work is the goal's own next turn, never the turn of a
+ * message steered in before the result, which keeps its place (and its "Continued for") in the turn it arrived in.
+ */
+export function goalCarriedOn(events: readonly AgentEvent[]): Set<AgentEvent> {
+  const carried = new Set<AgentEvent>()
+  let result: AgentEvent | null = null
+  let continued = false
+  for (const event of events) {
+    if (event.agentId) continue
+    if (event.kind === 'result') {
+      result = event
+      continued = false
+    } else if (!result) continue
+    else if (event.kind === 'goal') continued = event.goal?.status === 'active' && event.goal.turns > 0
+    else if (event.kind === 'user' && !event.steered) result = null
+    else if (TURN_OUTPUT_KINDS.includes(event.kind) || event.kind === 'earlier-work') {
+      if (continued) carried.add(result)
+      result = null
+    }
+  }
+  return carried
+}

@@ -70,6 +70,31 @@ export function helperActions(task: AgentTask, connected: boolean) {
     canStop: connected && helperActive(task) && task.canStop === true,
   }
 }
+/** Why a helper's screen has no message box. */
+export type HelperNoticeReason = 'advisor' | 'command' | 'recovered' | 'offline' | 'unsupported'
+
+/**
+ * The notice in a helper's message box slot when it takes no messages, the same on desktop and phone: its reason, its
+ * words, and the next step where there is one (English, for the caller to translate).
+ */
+export function helperMessageNotice(task: Pick<AgentTask, 'taskType' | 'recovered' | 'canMessage'>): {
+  reason: HelperNoticeReason
+  text: string
+  action?: 'Reconnect' | 'Open main thread'
+} {
+  if (task.taskType === 'advisor')
+    return { reason: 'advisor', text: 'The advisor answers the thread’s agent and does not take messages.' }
+  if (task.taskType === 'local_bash') return { reason: 'command', text: 'Background commands do not take messages.' }
+  if (task.recovered)
+    return {
+      reason: 'recovered',
+      text: 'This sub-agent’s previous process ended. Continue through the main thread.',
+      action: 'Open main thread',
+    }
+  // It takes messages, so only the connection is missing.
+  if (task.canMessage) return { reason: 'offline', text: 'Reconnect to message this agent.', action: 'Reconnect' }
+  return { reason: 'unsupported', text: 'This agent does not support direct messages.' }
+}
 export function helperElapsed(task: AgentTask, now: number): number | null {
   if (task.startedAt === undefined) return task.durationMs === undefined ? null : Math.max(0, task.durationMs)
   const end = task.endedAt ?? (task.status === 'running' ? now : undefined)
@@ -125,6 +150,37 @@ export const REPORT_STATUS: Record<string, string> = {
 const rank = (task: AgentTask) =>
   task.waitingFor === 'input' && helperActive(task) ? 0 : helperActive(task) ? 1 : task.status === 'failed' ? 2 : 3
 export const sortHelpers = (tasks: AgentTask[]): AgentTask[] => [...tasks].sort((a, b) => rank(a) - rank(b))
+
+/** How many finished agents the agents card shows before the rest fold under "Earlier agents". */
+export const RECENT_HELPERS = 5
+
+/**
+ * A thread's sub-agents as its agents chip and card list them, the same on desktop and phone, however long the history:
+ * those at work first (one waiting on the person leading), then the most recently finished up to `recent`, and every
+ * older one under "Earlier agents". Advisors and background commands have chips of their own and are left out. The
+ * chip counts the agents at work, or all of them when none is.
+ */
+export function helperRoster(
+  tasks: readonly AgentTask[],
+  recent = RECENT_HELPERS,
+): { running: AgentTask[]; recent: AgentTask[]; earlier: AgentTask[]; chip: { text: string; count: number } } {
+  const helpers = tasks.filter((task) => task.taskType !== 'advisor' && task.taskType !== 'local_bash')
+  const running = sortHelpers(helpers.filter(helperActive))
+  const finished = helpers
+    .filter((task) => !helperActive(task))
+    .map((task, index) => ({ task, index, at: task.endedAt ?? task.startedAt }))
+    // Newest first; without times, the later in the thread the newer.
+    .sort((a, b) => (b.at ?? -Infinity) - (a.at ?? -Infinity) || b.index - a.index)
+    .map((entry) => entry.task)
+  return {
+    running,
+    recent: finished.slice(0, recent),
+    earlier: finished.slice(recent),
+    chip: running.length
+      ? { text: '{0} running', count: running.length }
+      : { text: '{0} agents', count: helpers.length },
+  }
+}
 export const isUserTurn = (event: AgentEvent): boolean =>
   event.kind === 'user' &&
   !event.agentId &&

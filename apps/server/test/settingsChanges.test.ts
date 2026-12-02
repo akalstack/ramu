@@ -214,3 +214,37 @@ it('finds every setting kept for agents on this host', async () => {
   const fields = new Set((await snapshot()).settings.map((field) => field.path))
   expect(AGENT_SETTINGS.filter((entry) => !fields.has(entry.path!))).toEqual([])
 })
+
+it('finds and changes the default commit action and terminal tab position, refusing values they do not allow', async () => {
+  expect((await changes.find('commit action'))[0]).toMatchObject({
+    path: 'defaultCommitAction',
+    change: 'agent',
+    current: 'commit',
+    allowed: { enum: ['commit', 'push', 'sync'] },
+    page: 'Git',
+  })
+  expect((await changes.find('terminal tabs'))[0]).toMatchObject({
+    path: 'terminalTabPosition',
+    change: 'agent',
+    current: 'top',
+    allowed: { enum: ['top', 'right'] },
+    page: 'Editor & Terminal',
+  })
+  await expect(changes.request('session', [{ path: 'defaultCommitAction', value: 'amend' }], 'x')).rejects.toThrow(
+    /Nothing was changed/,
+  )
+  await expect(changes.request('session', [{ path: 'terminalTabPosition', value: 'left' }], 'x')).rejects.toThrow(
+    /Nothing was changed/,
+  )
+  access = 'full'
+  const outcome = await changes.request(
+    'session',
+    [
+      { path: 'defaultCommitAction', value: 'sync' },
+      { path: 'terminalTabPosition', value: 'right' },
+    ],
+    'x',
+  )
+  expect(outcome.state).toBe('applied')
+  expect(saved).toMatchObject({ defaultCommitAction: 'sync', terminalTabPosition: 'right' })
+})

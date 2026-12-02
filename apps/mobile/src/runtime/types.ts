@@ -12,7 +12,12 @@ export interface Computer {
   os: 'macos' | 'linux' | 'windows'
   /** What the host runs on, as it reports itself: its icon and the line under its name. Absent until it first answers. */
   system?: import('@ramu/shared/types').DeviceOs
-  /** Still carrying the placeholder label; the computer's own hostname replaces it on first contact. */
+  /**
+   * The person renamed this host on the phone, so the name stays theirs; false: it takes the host's own name each time
+   * it connects. Absent in older saves, decided on the next connection.
+   */
+  named?: boolean
+  /** Older saves: still carrying the placeholder label, so it follows the host. Read only. */
   auto?: boolean
   status: ComputerStatus
   lastSeen: number
@@ -224,7 +229,14 @@ export type TranscriptItem = (
   /** What a learning review saved or would save from the turn above it, with Apply, Dismiss or Undo. */
   | { kind: 'learning'; id: string; jobId: string; line: import('@ramu/shared/learningReviews').LearningLine }
   /** Turn boundary from a provider result or a terminal state; drives the Worked-for fold and is never drawn. */
-  | { kind: 'end'; id: string; ended: boolean; interrupted: boolean }
+  | {
+      kind: 'end'
+      id: string
+      ended: boolean
+      interrupted: boolean
+      /** A goal carried on by itself after this result: the work after it is the goal's next turn. */
+      carried?: true
+    }
   /** Live "Working for 12s" rule above the steps of the running turn. */
   /** A status line between turns, as on the desktop: settings changed, continued after restart, context compacted. */
   | {

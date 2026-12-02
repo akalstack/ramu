@@ -90,6 +90,7 @@ import { useSay } from '../i18n'
 import { agentErrorView } from '@ramu/shared/chat/agentErrorView'
 import { toolFailure } from '@ramu/shared/chat/toolFailure'
 import { endedOnError, formatDuration } from '../runtime/turns'
+import { sameRowChat } from '../runtime/rowRedraw'
 import { limitWaitOf } from '../runtime/limitTray'
 import { showError } from '../runtime/toast'
 import { accountName } from '@ramu/shared/providers/providers'
@@ -563,18 +564,6 @@ export interface ItemMeta {
   fresh?: boolean
 }
 
-/** What rows read from their chat; any other change to the chat leaves them as drawn. */
-const rowChatKey = (chat: Chat) =>
-  [
-    chat.id,
-    chat.computerId,
-    chat.sessionId,
-    chat.taskId,
-    chat.status,
-    chat.executionState,
-    chat.provider,
-    chat.model,
-  ].join('\u0000')
 interface RowProps {
   item: TranscriptItem
   chat: Chat
@@ -588,8 +577,6 @@ interface RowProps {
   /** The words that led here. A message highlights them in place; the whole row lights up only when it cannot. */
   mark?: readonly string[]
 }
-/** Rows that read the rest of the chat: an error offers Retry only while it ended the thread; helper cards read it whole. */
-const READS_ITEMS = new Set<TranscriptItem['kind']>(['error', 'agents'])
 
 /**
  * A chat list row. It re-renders only when its own row, its place in the thread or what rows read from the chat
@@ -637,8 +624,7 @@ function sameRow(previous: RowProps, next: RowProps): boolean {
     previous.visibility === next.visibility &&
     previous.found === next.found &&
     previous.mark === next.mark &&
-    (previous.chat === next.chat ||
-      (!READS_ITEMS.has(next.item.kind) && rowChatKey(previous.chat) === rowChatKey(next.chat)))
+    sameRowChat(previous.chat, next.chat, next.item.kind)
   )
 }
 
@@ -2244,6 +2230,9 @@ function useQuestionAnswer(item: QuestionItem, chatId: string) {
     other,
     started: item.questions.some(answered),
     ready: item.questions.every(answered),
+    /** Separate questions can go back in one message with only the ones answered so far; related ones never can. */
+    partial:
+      item.grouping === 'independent' && !item.questions.every(answered) ? item.questions.filter(answered).length : 0,
     pick(q: AgentQuestion, label: string) {
       const selected = picked[key(q)]?.includes(label) ?? false
       setOther((old) => ({ ...old, [key(q)]: '' }))
@@ -2265,7 +2254,7 @@ function useQuestionAnswer(item: QuestionItem, chatId: string) {
     },
     answered,
     submit() {
-      store.answer(chatId, item.id, Object.fromEntries(item.questions.map((q) => [key(q), value(q)])))
+      store.answer(chatId, item.id, Object.fromEntries(item.questions.filter(answered).map((q) => [key(q), value(q)])))
     },
     /** Questions the agent marked as separate can each be sent on their own, as on the desktop. */
     sendOne(q: AgentQuestion) {
@@ -2469,8 +2458,8 @@ function QuestionActions({ state, onDone }: { state: QuestionAnswer; onDone?: ()
         }}
       />
       <Button
-        title={say('Submit')}
-        disabled={!state.ready}
+        title={state.partial > 1 ? say('Send {0} answers', { 0: state.partial }) : say('Submit')}
+        disabled={!state.ready && state.partial < 2}
         onPress={() => {
           state.submit()
           onDone?.()

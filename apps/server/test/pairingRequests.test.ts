@@ -254,3 +254,61 @@ it('refuses a relayed request while no other device can reach this host, so no p
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+it('links a host on the same account for its agents only while allowed here, as a host pairing under the usual ceiling', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ramu-pair-host-'))
+  try {
+    const devices = new DeviceStore(join(dir, 'devices.json'))
+    let allowed = false
+    const joined: string[] = []
+    const pairing = new PairingRequests({
+      devices,
+      hostId: 'host-1',
+      accepting: (peer) => peer.startsWith('account:'),
+      addresses: () => ['https://home.example.ts.net'],
+      // Letting the account's devices in says nothing about other hosts' agents.
+      autoApprove: () => 'owner',
+      hostLinkRefusal: () => (allowed ? null : 'Turn on “Let agents on my account’s hosts start threads here”.'),
+      joined: (device, peer) => joined.push(`${device.kind}:${peer}`),
+    })
+    const relay = (peer: string) => async (path: string, body: unknown) => {
+      try {
+        if (path === PAIR_REQUEST_PATH) return { status: 200, body: pairing.begin(peer, body) }
+        if (path === PAIR_REVEAL_PATH) {
+          pairing.reveal(peer, body)
+          return { status: 200, body: { ok: true } }
+        }
+        return { status: 200, body: await pairing.wait(peer, body, AbortSignal.timeout(200)) }
+      } catch (error) {
+        return { status: (error as { status?: number }).status ?? 400, body: { error: (error as Error).message } }
+      }
+    }
+    const link = (peer: string) =>
+      requestPairing({
+        post: relay(peer),
+        name: 'Studio (agents)',
+        kind: 'host',
+        random,
+        onCode: () => {},
+        signal: AbortSignal.timeout(2_000),
+      })
+
+    await expect(link('account:studio')).rejects.toThrow(/Let agents on my account’s hosts start threads here/)
+    // A nearby device can never ask for a host pairing, whatever is allowed.
+    allowed = true
+    await expect(link('192.168.1.50')).rejects.toThrow(/ramu pair/)
+    expect(devices.list()).toEqual([])
+
+    const result = await link('account:studio')
+    expect(result).toMatchObject({ kind: 'host', role: 'owner', addresses: ['https://home.example.ts.net'] })
+    expect(joined).toEqual(['host:account:studio'])
+    const [device] = devices.list()
+    // A host pairing: no device permissions, Allow edits at most, and active on its own (no device's Agents to follow).
+    expect(device).toMatchObject({ kind: 'host', maxAccess: 'edits', name: 'Studio (agents)' })
+    expect(device!.permissions).toBeUndefined()
+    expect(devices.hostPairingActive(device!)).toBe(true)
+    expect(devices.authenticate(`${AUTH_SCHEME} ${result.token}`)?.id).toBe(device!.id)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

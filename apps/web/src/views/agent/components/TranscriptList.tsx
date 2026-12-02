@@ -32,11 +32,11 @@ const ESTIMATED_ROW_PX = 160
 const FOOTER = <div aria-hidden className="h-7" />
 /**
  * How the list sits in its place: the thread's centred reading column, or a sub-agent's conversation in the narrow
- * panel beside it, whose rows sit closer together.
+ * panel beside it. Both are turns spaced alike.
  */
 const LAYOUT = {
-  thread: { viewport: TRANSCRIPT_VIEWPORT_CLASS, column: TRANSCRIPT_COLUMN_CLASS, gap: 'pt-3.5' },
-  panel: { viewport: PANEL_TRANSCRIPT_CLASS, column: 'min-w-0', gap: 'pt-2.5' },
+  thread: { viewport: TRANSCRIPT_VIEWPORT_CLASS, column: TRANSCRIPT_COLUMN_CLASS },
+  panel: { viewport: PANEL_TRANSCRIPT_CLASS, column: 'min-w-0' },
 }
 
 const editable = (target: EventTarget | null) =>
@@ -239,7 +239,7 @@ export function TranscriptList({
         // The space between rows: the list places rows itself, so a CSS gap would not reach them, and its own gap
         // leaves one more below the last row.
         renderItem={({ item, index }) => (
-          <div data-transcript-row={item.key} className={index ? `min-w-0 ${place.gap}` : 'min-w-0'}>
+          <div data-transcript-row={item.key} className={index ? 'min-w-0 pt-3.5' : 'min-w-0'}>
             {item.render()}
           </div>
         )}
@@ -258,7 +258,7 @@ export function TranscriptList({
         tabIndex={0}
         aria-label={translate('Conversation')}
         // Hidden until it has landed where it opens, so the jump there is never seen.
-        className={`size-full min-h-0 min-w-0 scroll-fade-b overscroll-contain contain-content ${place.viewport} ${ready ? '' : 'invisible'}`}
+        className={`size-full min-h-0 min-w-0 overscroll-contain contain-content ${place.viewport} ${ready ? '' : 'invisible'}`}
       />
       <ScrollToLatestButton working={working} active={away} onClick={() => toEnd(scrollMotion())} />
     </>

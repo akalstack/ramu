@@ -32,6 +32,8 @@ interface Request {
   hostKey: string
   expiresAt: number
   state: 'committed' | 'revealed' | 'approved' | 'denied'
+  /** Another host asking for a host pairing for its agents, which only the account relays. */
+  kind?: 'host'
   code?: string
   token?: string
   macKey?: Uint8Array
@@ -70,6 +72,11 @@ export class PairingRequests {
       addresses?: () => string[]
       /** The access to pair a request from `peer` with straight away, or null to ask the person here. */
       autoApprove?: (peer: string) => DeviceRole | null
+      /**
+       * Why a host on the same Ramu account may not link itself here for its agents, or null to pair it straight away
+       * as a host pairing. Asked only for relayed (`account:`) requests; without it, every such request is refused.
+       */
+      hostLinkRefusal?: (peer: string) => string | null
       /** A device this host paired on its own, so the person here hears of it. */
       joined?: (device: DeviceInfo, peer: string) => void
       changed?: () => void
@@ -97,9 +104,18 @@ export class PairingRequests {
 
   begin(peer: string, body: unknown): PairRequestAnswer {
     this.sweep()
-    const input = body as { name?: unknown; commit?: unknown } | null
+    const input = body as { name?: unknown; commit?: unknown; kind?: unknown } | null
     if (typeof input?.commit !== 'string' || !/^[0-9a-f]{64}$/.test(input.commit))
       throw new PairingError(400, 'Invalid pairing request')
+    if (input.kind !== undefined && input.kind !== 'host') throw new PairingError(400, 'Invalid pairing request')
+    const kind = input.kind === 'host' ? ('host' as const) : undefined
+    // A host pairing by request is only for a host the account vouches is the same person's; it is never asked for.
+    if (kind) {
+      const refused = peer.startsWith('account:')
+        ? this.hostLinkRefusal(peer)
+        : 'Pair another host with a code from `ramu pair` on this host and `ramu hosts add` on that one.'
+      if (refused) throw new PairingError(403, refused)
+    }
     const accepting = this.options.accepting?.(peer) ?? this.options.devices.offers(this.now()).length > 0
     if (!accepting)
       throw new PairingError(
@@ -131,6 +147,7 @@ export class PairingRequests {
       hostKey: keys.publicKey,
       expiresAt: this.now() + PAIR_REQUEST_TTL_MS,
       state: 'committed',
+      ...(kind ? { kind } : {}),
     }
     this.requests.set(request.id, request)
     return { requestId: request.id, hostKey: keys.publicKey, hostId: this.options.hostId, expiresAt: request.expiresAt }
@@ -157,6 +174,17 @@ export class PairingRequests {
     request.code = secrets.code
     request.token = secrets.token
     request.macKey = secrets.macKey
+    // Checked again here: the person may have turned it off, or removed this host's earlier link, since it asked.
+    if (request.kind === 'host') {
+      const refused = this.hostLinkRefusal(peer)
+      if (refused) {
+        this.requests.delete(request.id)
+        throw new PairingError(403, refused)
+      }
+      const device = this.approve(request.id, 'owner')
+      this.options.joined?.(device, peer)
+      return
+    }
     // The same exchange as one a person approves, so the device still checks the host's answer and addresses.
     const role = this.options.autoApprove?.(peer) ?? null
     if (role) {
@@ -164,6 +192,12 @@ export class PairingRequests {
       return
     }
     this.options.changed?.()
+  }
+
+  private hostLinkRefusal(peer: string): string | null {
+    return this.options.hostLinkRefusal
+      ? this.options.hostLinkRefusal(peer)
+      : 'This host does not let other hosts link themselves for their agents.'
   }
 
   /** Requests waiting for a person at the host. */
@@ -194,13 +228,20 @@ export class PairingRequests {
     if (!request || request.state !== 'revealed') throw new Error('That request expired. Ask the device to try again.')
     const now = this.now()
     const { offerId } = this.options.devices.createCode(now, access, `request:${id}`)
-    const device = this.options.devices.redeemOffer(offerId, request.name || undefined, request.token!, now)
+    const device = this.options.devices.redeemOffer(
+      offerId,
+      request.name || undefined,
+      request.token!,
+      now,
+      request.kind,
+    )
     if (!device) throw new Error('That request expired. Ask the device to try again.')
     const fields = {
       deviceId: device.id,
       role: device.role ?? ('owner' as const),
       hostId: this.options.hostId,
       expiresAt: device.expiresAt,
+      ...(device.kind === 'host' ? { kind: device.kind } : {}),
     }
     request.state = 'approved'
     const relayed = request.peer.startsWith('account:') && this.options.addresses

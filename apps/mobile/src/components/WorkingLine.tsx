@@ -4,7 +4,7 @@ import { ChevronRight } from 'lucide-react-native'
 import { translate } from '@ramu/shared/i18n'
 import { elapsedText } from '@ramu/shared/chat/agentActivity'
 import { holdsTurn } from '@ramu/shared/chat/helperPresentation'
-import { useStore } from '../runtime/store'
+import { useAppLanguage, useStoreValue } from '../runtime/store'
 import type { Chat } from '../runtime/types'
 import { font, radius, space, useTheme } from '../theme'
 import { T, tap } from './ui'
@@ -31,20 +31,24 @@ export function WorkingLine({
   timed?: boolean
   onPress?(): void
 }) {
-  const store = useStore()
+  // The language and whether the host is reachable, not the whole store: a keystroke or another thread leaves it alone.
+  const language = useAppLanguage()
   const { c } = useTheme()
-  const t = (text: string) => translate(store.language, text)
-  const online = store.isOnline(chat.computerId)
+  const t = (text: string) => translate(language, text)
+  const online = useStoreValue((store) => store.isOnline(chat.computerId))
   const running = chat.status === 'running' && online
   const since = chat.turnStartedAt ?? null
+  // Inline, the line says the time only while it counts and no step names what the agent does; otherwise a tick a
+  // second would draw the same words again.
+  const counts = !inline || (timed && !chat.compacting && (chat.activityLabel ?? 'Working') === 'Working')
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
-    if (!running || !since) return
+    if (!running || !since || !counts) return
     // Reconnecting shows the real time at once, not the one it stopped at.
     setNow(Date.now())
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
-  }, [running, since])
+  }, [running, since, counts])
   // The lead finished its turn but sub-agents it started, or commands it said it is waiting on, are still at work: the
   // thread is waiting on them, not done, as T3 Code shows it. Other background commands such as a dev server are not
   // waited on; their own pill shows them.
@@ -57,9 +61,9 @@ export function WorkingLine({
       <View accessibilityRole="text" accessibilityLiveRegion="polite" style={{ height: 24, justifyContent: 'center' }}>
         <Shimmer size={font.control}>
           {waitingOn.length === 1
-            ? translate(store.language, 'Waiting on {0}', { 0: waitingOn[0]!.name })
+            ? translate(language, 'Waiting on {0}', { 0: waitingOn[0]!.name })
             : translate(
-                store.language,
+                language,
                 agentsAtWork.length === waitingOn.length ? 'Waiting on {0} agents' : 'Waiting on {0} tasks',
                 { 0: String(waitingOn.length) },
               )}
@@ -86,8 +90,10 @@ export function WorkingLine({
         style={{ height: 24, justifyContent: 'center' }}
       >
         <Shimmer size={font.control}>
-          {timed && running && !chat.compacting && since && (chat.activityLabel ?? 'Working') === 'Working'
-            ? translate(store.language, 'Working for {0}', { 0: elapsedText(now - since) })
+          {counts && running && since
+            ? translate(language, chat.goal?.status === 'active' ? 'Working on the goal for {0}' : 'Working for {0}', {
+                0: elapsedText(now - since),
+              })
             : t(running ? (chat.compacting ? 'Compacting context…' : (chat.activityLabel ?? 'Working')) : 'Sending…')}
         </Shimmer>
       </View>
@@ -145,10 +151,9 @@ export function WorkingLine({
  * comes and goes.
  */
 export function SyncLine({ what = 'messages' }: { what?: 'messages' | 'threads' }) {
-  const store = useStore()
+  const language = useAppLanguage()
   const { c } = useTheme()
-  const label =
-    what === 'threads' ? translate(store.language, 'Syncing threads…') : translate(store.language, 'Syncing messages…')
+  const label = what === 'threads' ? translate(language, 'Syncing threads…') : translate(language, 'Syncing messages…')
   return (
     <View pointerEvents="none" style={{ alignItems: 'center' }}>
       {/* The composer's glass, so it reads as part of the controls floating over the conversation. */}

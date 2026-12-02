@@ -1,7 +1,7 @@
 import type { AgentEvent } from '@ramu/shared/types'
 import { type ChatBlock as Block } from '@ramu/shared/chat/chatFolding'
 import { awaitedCommands, turnWorkEnd } from '@ramu/shared/chat/helperPresentation'
-import { resultStopped } from '@ramu/shared/chat/turnResult'
+import { goalCarriedOn, resultStopped } from '@ramu/shared/chat/turnResult'
 import { blockAt } from './blocks'
 import { type Turn } from '../types'
 
@@ -25,9 +25,11 @@ const joinedBlock = (block: Block) => block.kind === 'event' && block.event.kind
  * without it and the provider ran it as the next turn. Taken out of the turn it arrived in, with any updates sent in
  * the same request.
  */
-function takeLateSteer(turn: Turn): Block[] {
+function takeLateSteer(turn: Turn, carried: Set<AgentEvent>): Block[] {
   const at = turn.items.findLastIndex((block) => steerBlock(block) && !joinedBlock(block))
   if (at < 0) return []
+  // A goal carrying on by itself after the result is its own work, not the turn of a message steered in before it.
+  if (at < turn.items.findLastIndex((block) => block.kind === 'event' && carried.has(block.event))) return []
   if (
     turn.items
       .slice(at + 1)
@@ -46,6 +48,7 @@ function takeLateSteer(turn: Turn): Block[] {
  */
 export function toTurns(blocks: Block[], events: AgentEvent[]): Turn[] {
   const turns: Turn[] = []
+  const carried = goalCarriedOn(events)
   blocks.forEach((block, index) => {
     if (block.kind === 'event' && block.event.kind === 'user' && !(block.event.steered && turns.length)) {
       turns.push({ key: index, user: block, items: [], ended: false, startedAt: block.event.at })
@@ -53,7 +56,7 @@ export function toTurns(blocks: Block[], events: AgentEvent[]): Turn[] {
     }
     let turn = turns.at(-1)
     if (!turn || (turn.ended && agentOutput(block))) {
-      const [late = null, ...joined] = turn ? takeLateSteer(turn) : []
+      const [late = null, ...joined] = turn ? takeLateSteer(turn, carried) : []
       const at = late ? blockAt(late) : blockAt(block)
       turn = {
         key: turn ? index : -1,

@@ -21,6 +21,7 @@ import type {
   PullRequestReaction,
   PullRequestThreadStatus,
   PullRequestUpdate,
+  PullRequestCandidates,
 } from '@ramu/shared/types'
 
 /** The hosting services with an adapter. */
@@ -90,6 +91,11 @@ export interface ForgeAdapter {
   /** Takes back the account's own approval or change request. */
   withdrawReview(cwd: string, url: string): Promise<void>
   updatePullRequest(cwd: string, url: string, update: PullRequestUpdate): Promise<void>
+  /**
+   * Who can review or be assigned, the labels and open milestones, and what `url` has now (nothing for null, a pull
+   * request not opened yet). A list is null where the service has no such thing.
+   */
+  pullRequestCandidates(cwd: string, url: string | null): Promise<PullRequestCandidates>
   /** Runs the failed checks of the head commit again; returns how many runs were started. */
   rerunChecks(cwd: string, url: string): Promise<number>
   listIssues(cwd: string, search: string): Promise<IssueSummary[]>

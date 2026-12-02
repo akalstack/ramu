@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { ArrowUpRight } from 'lucide-react-native'
+import { ArrowUpRight, X } from 'lucide-react-native'
 import {
   broughtBack,
   CONTINUE_HOSTS,
@@ -20,8 +20,14 @@ import { useStore } from '../runtime/store'
 import type { Chat } from '../runtime/types'
 import { font, space, useTheme } from '../theme'
 import { TextField } from './ScheduleFields'
-import { Button, SHEET_SETTLE_MS, Sheet, T } from './ui'
+import { Button, IconButton, SHEET_SETTLE_MS, Sheet, T } from './ui'
 import { pickFolder } from '../runtime/folderPick'
+import { ModelChip, pickFiles, uploadFile, type AttachmentSource } from './Composer'
+import { choiceOf, withPickedModel } from '../runtime/modelPick'
+import type { PickedFile } from '../runtime/pickedFiles'
+
+/** As many files as a message in the composer takes. */
+const MAX_FILES = 10
 
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>
 
@@ -52,7 +58,12 @@ export function ContinueOnHostSheet({
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
-  // The sheet steps aside while the folder browser chooses where a clone goes, then comes back as it was.
+  // Files stay on this phone until the thread starts; each host it starts on then gets its own copy.
+  const [files, setFiles] = useState<PickedFile[]>([])
+  // The host whose models the picker shows, and whether it is open.
+  const [modelHost, setModelHost] = useState<string | null>(null)
+  const [choosingModel, setChoosingModel] = useState(false)
+  // The sheet steps aside while the folder browser, a file picker or the model picker is up, then comes back as it was.
   const [picking, setPicking] = useState(false)
   if (targetId && !targets.length) setTargets([targetId])
   const key = targets.join(',')
@@ -77,6 +88,8 @@ export function ContinueOnHostSheet({
     setPack(null)
     setPlans({})
     setOutcomes({})
+    setFiles([])
+    setNote('')
     onClose()
   }
   const name = (id: string) => available.find((pc) => pc.id === id)?.name ?? ''
@@ -106,6 +119,11 @@ export function ContinueOnHostSheet({
         pack,
         from: { hostId: here.id, hostName: here.name, taskId: chat.taskId, title: pack.title },
         note,
+        attach: async (hostId) => {
+          const ids: string[] = []
+          for (const file of files) ids.push((await uploadFile(store, hostId, file)).id)
+          return ids
+        },
         targets: pending.map((id) => {
           if (!keys.has(id)) keys.set(id, { key: correlationId(), cloneId: correlationId() })
           return { id, name: name(id), plan: plans[id] as TargetPlan, useNamed: !!named[id], ...keys.get(id)! }
@@ -131,6 +149,26 @@ export function ContinueOnHostSheet({
       })
     }, SHEET_SETTLE_MS)
   }
+  const attach = (kind: AttachmentSource) => {
+    setPicking(true)
+    setTimeout(() => {
+      void pickFiles(store, chat.computerId, kind, MAX_FILES - files.length)
+        .then(
+          (picked) => {
+            if (picked.length + files.length > MAX_FILES) setError(say('Attach up to ten files per message.'))
+            setFiles((current) => [...current, ...picked].slice(0, MAX_FILES))
+          },
+          (cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause)),
+        )
+        .finally(() => setPicking(false))
+    }, SHEET_SETTLE_MS)
+  }
+  const chooseModel = (id: string) => {
+    setModelHost(id)
+    setPicking(true)
+    setTimeout(() => setChoosingModel(true), SHEET_SETTLE_MS)
+  }
+  const modelPlan = modelHost ? plans[modelHost] : undefined
   const line = (text: string, tone?: 'bad' | 'warn' | 'muted') => (
     <T key={text} size={font.control} tone={tone}>
       {text}
@@ -141,145 +179,202 @@ export function ContinueOnHostSheet({
       ? say('Continue on {0} hosts', { 0: targets.length })
       : say('Continue on {0}', { 0: name(targets[0] ?? '') })
   return (
-    <Sheet open={!!targetId && !picking} onClose={() => !busy && !picking && close()} title={title}>
-      <View style={{ padding: space.l, gap: space.s }}>
-        <T size={font.caption} tone="muted">
-          {say(
-            'The conversation travels with secrets removed, and can quote code and uncommitted content. Files stay here, and that host may use a different provider account.',
-          )}
-        </T>
-        {!pack && !error ? line(say('Loading…')) : null}
-        {pack?.problem === 'no-remote'
-          ? line(
-              say(
-                'This project has no Git remote, so another host has nothing to start from. Add a remote and push first.',
-              ),
-              'bad',
-            )
-          : null}
-        {pack?.problem === 'several-repositories'
-          ? line(
-              say('A multi-repository workspace must already exist on that host. This one has no match there yet.'),
-              'bad',
-            )
-          : null}
-        {pack?.problem === 'no-agent' ? line(say('This thread has no conversation to continue yet.'), 'bad') : null}
-        {pack?.running ? line(say('Stop this thread first. A running agent cannot move.'), 'bad') : null}
-        {repo
-          ? line(
-              repo.pushed
-                ? say('Starts from {0} at {1}', { 0: repo.branch, 1: repo.commit.slice(0, 7) })
-                : say('{0} is not pushed, so that host starts from its default branch', { 0: repo.branch }),
-            )
-          : null}
-        {repo && (repo.dirtyFiles || repo.unpushed)
-          ? line(
-              say('Left behind: {0} changed files and {1} unpushed commits. Commit and push first to bring them.', {
-                0: repo.dirtyFiles,
-                1: repo.unpushed,
-              }),
-              'warn',
-            )
-          : null}
-        {pack?.queued ? line(say('{0} queued messages stay here', { 0: pack.queued })) : null}
-        {repo
-          ? targets.map((id) => {
-              const plan = plans[id]
-              const outcome = outcomes[id]
-              return (
-                <View key={id} style={{ gap: space.xs, paddingTop: space.s }}>
-                  <T weight="600">{name(id)}</T>
-                  {outcome === null ? (
-                    line(say('Started'), 'muted')
-                  ) : !plan ? (
-                    line(say('Loading…'), 'muted')
-                  ) : 'error' in plan ? (
-                    line(plan.error, 'bad')
-                  ) : (
-                    <>
-                      {plan.match?.by === 'name' && !named[id] ? (
-                        <>
-                          {line(say('{0} has the same name but a different remote.', { 0: plan.match.name }))}
-                          <Button
-                            kind="secondary"
-                            title={say('Use {0}', { 0: plan.match.name })}
-                            onPress={() => setNamed({ ...named, [id]: true })}
-                          />
-                        </>
-                      ) : plan.match ? (
-                        line(say('Project: {0}', { 0: plan.match.name }))
-                      ) : (
-                        <>
-                          {line(
-                            say('Set up on {0}: clones {1} into {2}', {
-                              0: name(id),
-                              1: repo.repoName,
-                              2: plan.parent,
-                            }),
-                          )}
-                          <Button
-                            kind="secondary"
-                            title={say('Change…')}
-                            accessibilityLabel={say('Change where the project goes')}
-                            disabled={busy}
-                            onPress={() => changeParent(id, plan)}
-                          />
-                        </>
-                      )}
-                      {line(
-                        say('Runs {0} with {1}', {
-                          0: plan.settings.model || plan.settings.provider,
-                          1: say(ACCESS_LABELS[plan.settings.access]),
-                        }),
-                        'muted',
-                      )}
-                      {warning(id) ? line(warning(id)!, 'warn') : null}
-                      {warning(id) && !acknowledged[id] ? (
-                        <Button
-                          kind="secondary"
-                          title={say('Continue anyway')}
-                          onPress={() => setAcknowledged({ ...acknowledged, [id]: true })}
-                        />
-                      ) : null}
-                      {outcome ? line(outcome, 'bad') : null}
-                    </>
-                  )}
-                </View>
+    <>
+      <Sheet open={!!targetId && !picking} onClose={() => !busy && !picking && close()} title={title}>
+        <View style={{ padding: space.l, gap: space.s }}>
+          <T size={font.caption} tone="muted">
+            {say(
+              'The conversation travels with secrets removed, and can quote code and uncommitted content. Files stay here, and that host may use a different provider account.',
+            )}
+          </T>
+          {!pack && !error ? line(say('Loading…')) : null}
+          {pack?.problem === 'no-remote'
+            ? line(
+                say(
+                  'This project has no Git remote, so another host has nothing to start from. Add a remote and push first.',
+                ),
+                'bad',
               )
-            })
-          : null}
-        {available.length > 1 ? (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s, alignItems: 'center' }}>
-            <T size={font.caption} tone="muted">
-              {say('Hosts')}
-            </T>
-            {/* Every other host, the one the menu suggested first among them: pick another, or add more. */}
-            {[...available]
-              .sort((a, b) => Number(b.id === targetId) - Number(a.id === targetId))
-              .map((pc) => {
-                const on = targets.includes(pc.id)
+            : null}
+          {pack?.problem === 'several-repositories'
+            ? line(
+                say('A multi-repository workspace must already exist on that host. This one has no match there yet.'),
+                'bad',
+              )
+            : null}
+          {pack?.problem === 'no-agent' ? line(say('This thread has no conversation to continue yet.'), 'bad') : null}
+          {pack?.running ? line(say('Stop this thread first. A running agent cannot move.'), 'bad') : null}
+          {repo
+            ? line(
+                repo.pushed
+                  ? say('Starts from {0} at {1}', { 0: repo.branch, 1: repo.commit.slice(0, 7) })
+                  : say('{0} is not pushed, so that host starts from its default branch', { 0: repo.branch }),
+              )
+            : null}
+          {repo && (repo.dirtyFiles || repo.unpushed)
+            ? line(
+                say('Left behind: {0} changed files and {1} unpushed commits. Commit and push first to bring them.', {
+                  0: repo.dirtyFiles,
+                  1: repo.unpushed,
+                }),
+                'warn',
+              )
+            : null}
+          {pack?.queued ? line(say('{0} queued messages stay here', { 0: pack.queued })) : null}
+          {repo
+            ? targets.map((id) => {
+                const plan = plans[id]
+                const outcome = outcomes[id]
                 return (
-                  <Button
-                    key={pc.id}
-                    kind={on ? 'secondary' : 'ghost'}
-                    title={pc.name}
-                    disabled={busy || (!on && targets.length >= CONTINUE_HOSTS)}
-                    onPress={() => setTargets(on ? targets.filter((other) => other !== pc.id) : [...targets, pc.id])}
-                  />
+                  <View key={id} style={{ gap: space.xs, paddingTop: space.s }}>
+                    <T weight="600">{name(id)}</T>
+                    {outcome === null ? (
+                      line(say('Started'), 'muted')
+                    ) : !plan ? (
+                      line(say('Loading…'), 'muted')
+                    ) : 'error' in plan ? (
+                      line(plan.error, 'bad')
+                    ) : (
+                      <>
+                        {plan.match?.by === 'name' && !named[id] ? (
+                          <>
+                            {line(say('{0} has the same name but a different remote.', { 0: plan.match.name }))}
+                            <Button
+                              kind="secondary"
+                              title={say('Use {0}', { 0: plan.match.name })}
+                              onPress={() => setNamed({ ...named, [id]: true })}
+                            />
+                          </>
+                        ) : plan.match ? (
+                          line(say('Project: {0}', { 0: plan.match.name }))
+                        ) : (
+                          <>
+                            {line(
+                              say('Set up on {0}: clones {1} into {2}', {
+                                0: name(id),
+                                1: repo.repoName,
+                                2: plan.parent,
+                              }),
+                            )}
+                            <Button
+                              kind="secondary"
+                              title={say('Change…')}
+                              accessibilityLabel={say('Change where the project goes')}
+                              disabled={busy}
+                              onPress={() => changeParent(id, plan)}
+                            />
+                          </>
+                        )}
+                        {line(
+                          say('Runs {0} with {1}', {
+                            0: plan.settings.model || plan.settings.provider,
+                            1: say(ACCESS_LABELS[plan.settings.access]),
+                          }),
+                          'muted',
+                        )}
+                        {/* That host's own models, from its catalog; a host this phone has not read yet keeps its default. */}
+                        {store.catalogs[id]?.length ? (
+                          <Button
+                            kind="secondary"
+                            title={say('Change model')}
+                            disabled={busy}
+                            onPress={() => chooseModel(id)}
+                          />
+                        ) : null}
+                        {warning(id) ? line(warning(id)!, 'warn') : null}
+                        {warning(id) && !acknowledged[id] ? (
+                          <Button
+                            kind="secondary"
+                            title={say('Continue anyway')}
+                            onPress={() => setAcknowledged({ ...acknowledged, [id]: true })}
+                          />
+                        ) : null}
+                        {outcome ? line(outcome, 'bad') : null}
+                      </>
+                    )}
+                  </View>
                 )
-              })}
+              })
+            : null}
+          {available.length > 1 ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s, alignItems: 'center' }}>
+              <T size={font.caption} tone="muted">
+                {say('Hosts')}
+              </T>
+              {/* Every other host, the one the menu suggested first among them: pick another, or add more. */}
+              {[...available]
+                .sort((a, b) => Number(b.id === targetId) - Number(a.id === targetId))
+                .map((pc) => {
+                  const on = targets.includes(pc.id)
+                  return (
+                    <Button
+                      key={pc.id}
+                      kind={on ? 'secondary' : 'ghost'}
+                      title={pc.name}
+                      disabled={busy || (!on && targets.length >= CONTINUE_HOSTS)}
+                      onPress={() => setTargets(on ? targets.filter((other) => other !== pc.id) : [...targets, pc.id])}
+                    />
+                  )
+                })}
+            </View>
+          ) : null}
+          <TextField placeholder={say('Add a message')} value={note} onChangeText={setNote} />
+          {files.map((file, index) => (
+            <View key={`${file.uri}:${index}`} style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+              <T size={font.control} numberOfLines={1} style={{ flex: 1 }}>
+                {file.name}
+              </T>
+              <IconButton
+                icon={X}
+                label={say('Remove {0}', { 0: file.name })}
+                onPress={() => setFiles((current) => current.filter((_, at) => at !== index))}
+              />
+            </View>
+          ))}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
+            <Button
+              kind="ghost"
+              title={say('Attach a file')}
+              disabled={busy || files.length >= MAX_FILES}
+              onPress={() => attach('document')}
+            />
+            <Button
+              kind="ghost"
+              title={say('Choose a photo')}
+              disabled={busy || files.length >= MAX_FILES}
+              onPress={() => attach('photos')}
+            />
           </View>
-        ) : null}
-        <TextField placeholder={say('Add a note')} value={note} onChangeText={setNote} />
-        {error ? line(error, 'bad') : null}
-        <Button
-          title={busy ? say('Starting…') : title}
-          disabled={!pack || !!pack.problem || pack.running || !ready || !pending.length || busy}
-          onPress={() => void start()}
+          {error ? line(error, 'bad') : null}
+          <Button
+            title={busy ? say('Starting…') : title}
+            disabled={!pack || !!pack.problem || pack.running || !ready || !pending.length || busy}
+            onPress={() => void start()}
+          />
+          <Button kind="ghost" title={say('Cancel')} disabled={busy} onPress={close} />
+        </View>
+      </Sheet>
+      {modelHost && modelPlan && !('error' in modelPlan) ? (
+        <ModelChip
+          value={choiceOf(modelPlan.settings)}
+          computerId={modelHost}
+          logins={false}
+          open={choosingModel}
+          onChange={(choice) =>
+            setPlans((current) => {
+              const plan = current[modelHost]
+              return plan && !('error' in plan)
+                ? { ...current, [modelHost]: { ...plan, settings: withPickedModel(plan.settings, choice) } }
+                : current
+            })
+          }
+          onClose={() => {
+            setChoosingModel(false)
+            setTimeout(() => setPicking(false), SHEET_SETTLE_MS)
+          }}
         />
-        <Button kind="ghost" title={say('Cancel')} disabled={busy} onPress={close} />
-      </View>
-    </Sheet>
+      ) : null}
+    </>
   )
 }
 

@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import { MoreHorizontal, Plus } from 'lucide-react'
-import type { Computer, Computers as ComputerList, DeviceOs } from '@ramu/shared/types'
+import type { Computer, Computers as ComputerList, DeviceOs, HostNameInfo } from '@ramu/shared/types'
 import { osLine } from '@ramu/shared/deviceOs'
+import { looksAutoNamed } from '@ramu/shared/hostLabel'
 import { Button } from '@/components/desktop-button'
+import { InlineAction } from '@/components/inline-action'
 import { DeviceIcon } from '@/components/device-icon'
 import { Dialog as ConfirmDialog, Menu } from '../../Menu'
 import { invoke, invokeOn, invokeUncachedOn } from '../../ipc'
@@ -50,6 +52,11 @@ export function HostsYouUse({ state }: { state: ComputerList }) {
   const [forgetting, setForgetting] = useState<string | null>(null)
   const [inviting, setInviting] = useState<Computer | null>(null)
   const [renaming, setRenaming] = useState<{ computer: Computer; name: string; original: string | null } | null>(null)
+  // What this host calls itself, read again after a rename, to suggest a name when nobody chose one.
+  const [ownName, setOwnName] = useState<HostNameInfo | null>(null)
+  useEffect(() => {
+    if (!renaming) void invoke('host.name').then(setOwnName, () => {})
+  }, [renaming])
   // This computer is renamed on its own service, for every device and host that sees it; another host is renamed
   // here only, with its own chosen name one click away.
   const rename = async (computer: Computer) => {
@@ -231,6 +238,16 @@ export function HostsYouUse({ state }: { state: ComputerList }) {
             {/* Under the name: Ramu's version and updates, then what this device may do there, set apart by a rule. */}
             <div className="ml-[44px] flex flex-col gap-1 empty:hidden">
               <HostUpdateLine computer={computer} />
+              {computer.local && ownName && !ownName.custom && looksAutoNamed(ownName.name) && (
+                <p role="status" className="m-[6px_0_0] text-caption text-muted-foreground">
+                  {t('Your other devices and your Ramu account see this host as {0}, a name its system made up.', {
+                    0: ownName.name,
+                  })}{' '}
+                  <InlineAction disabled={busy} onClick={() => void rename(computer)}>
+                    {t('Give it a name')}
+                  </InlineAction>
+                </p>
+              )}
               {computer.grantedUnreachable && (
                 <p role="status" className="m-[6px_0_0] text-caption text-muted-foreground">
                   {t(
@@ -270,16 +287,14 @@ export function HostsYouUse({ state }: { state: ComputerList }) {
               ? t(
                   'Phones and computers that pair with it, find it nearby or see it on your Ramu account show this name.',
                 )
-              : t('Saved on this device. The host keeps its own name.')
+              : t('Shown on this device only. Without a name of your own, it goes by the host’s name.')
           }
           name={renaming.name}
           original={renaming.original}
           onSave={(name) =>
             renaming.computer.local
               ? invoke('network.renameHost', name)
-              : invoke('computers.update', renaming.computer.id, {
-                  name: name ?? renaming.original ?? renaming.computer.name,
-                })
+              : invoke('computers.update', renaming.computer.id, { name })
           }
           onClose={() => setRenaming(null)}
         />

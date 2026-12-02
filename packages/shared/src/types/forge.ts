@@ -93,6 +93,11 @@ export interface PullRequestInput {
   draft: boolean
   /** Required on the base branch: the branch created at HEAD to hold the commits. */
   branch?: string
+  /** Asked once it is open, where the service has them; see `PullRequestCandidates`. */
+  reviewers?: string[]
+  assignees?: string[]
+  labels?: string[]
+  milestone?: string
 }
 
 /**
@@ -368,6 +373,7 @@ export type PullRequestCapability =
   | 'auto-merge'
   | 'rerun-checks'
   | 'base-branch'
+  | 'milestone'
 
 /** Reactions by meaning; each service maps them to its own names, and Azure DevOps has only `thumbs-up` (a like). */
 export type PullRequestReaction =
@@ -383,12 +389,59 @@ export interface PullRequestUpdate {
   base?: string
   labels?: { add: string[]; remove: string[] }
   assignees?: { add: string[]; remove: string[] }
+  /** A milestone's id from `PullRequestCandidates.milestones`, or null to take it off. */
+  milestone?: string | null
+}
+
+/** Someone a pull request's reviewers or assignees are chosen from. */
+export interface PullRequestPerson {
+  /** The name the service's writes take: a login, or `org/team` for a GitHub team. */
+  login: string
+  /** A display name, where the service gives one that differs from the login. */
+  name?: string
+  avatarUrl?: string
+  /** Suggested by the service for this pull request, from code owners or who changed these files before. */
+  suggested?: boolean
+  team?: boolean
+}
+
+export interface PullRequestLabelOption {
+  name: string
+  /** Six hex digits, without `#`, where the service colours its labels. */
+  color?: string
+  description?: string
+}
+
+export interface PullRequestMilestoneOption {
+  id: string
+  title: string
+  /** When it is due, where it has a date. */
+  dueOn?: number
+}
+
+/**
+ * What a pull request's reviewers, assignees, labels and milestone are chosen from, read from the hosting service, and
+ * what is chosen now. A list is null where the service has no such thing; people lists may be partial, so a name typed
+ * by hand is still taken.
+ */
+export interface PullRequestCandidates {
+  reviewers: PullRequestPerson[]
+  assignees: PullRequestPerson[] | null
+  labels: PullRequestLabelOption[] | null
+  milestones: PullRequestMilestoneOption[] | null
+  /** Empty for a pull request not opened yet. */
+  current: { reviewers: string[]; assignees: string[]; labels: string[]; milestone: string | null }
 }
 
 /** A conversation comment, on no file, with what the account may do to it. */
 export interface PullRequestConversationComment extends PullRequestComment {
   /** Written by the account in use, so it may edit or delete it. */
   own: boolean
+  /**
+   * The `threadId` a `reply` write answers it with. A service that threads no replies under it (GitHub) answers with
+   * a new comment quoting it. Absent from hosts that cannot reply to it.
+   */
+  threadId?: string
 }
 
 export type ReviewVerdict = 'comment' | 'approve' | 'request-changes'

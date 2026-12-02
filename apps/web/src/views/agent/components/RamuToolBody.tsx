@@ -45,7 +45,7 @@ export function RamuToolBody({
           }
         >
           <span className={TOOL_SECTION_LABEL_CLASS}>{translate('Input')}</span>
-          <pre className="m-0 whitespace-pre-wrap break-words max-h-48 overflow-auto font-mono text-caption text-foreground">
+          <pre className="m-0 whitespace-pre-wrap break-words max-h-48 overflow-auto scroll-fade-y font-mono text-caption text-foreground">
             {inputText}
           </pre>
         </div>

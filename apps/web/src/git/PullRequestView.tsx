@@ -59,7 +59,6 @@ import { BrandIcon } from '@/components/brand-icon'
 import { cn } from 'cn'
 import { Dialog, Dropdown, Menu, timeAgo, type MenuEntry } from '../Menu'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
-import { Input } from '@/components/desktop-input'
 import { SearchField } from '@/components/search-field'
 import { supportsPullRequest } from '@ramu/shared/pullRequestSupport'
 import type { ForgeService, PullRequestWrite } from '@ramu/shared/types'
@@ -79,6 +78,8 @@ import { openPullRequestThread } from './pullRequestThreads'
 import { ReviewThread } from './ReviewThread'
 import { useAddProject } from '../workspace/addProject'
 import { PullRequestNotice, RawError, readFailureText } from './PullRequestNotice'
+import { PullRequestPeople } from './PullRequestPickers'
+import type { PullRequestPickerKind } from '@ramu/shared/pullRequestPickers'
 
 type View = Extract<ViewDescriptor, { kind: 'pull-request' }>
 
@@ -126,7 +127,7 @@ export function PullRequestView({
   const [error, setError] = useState<string | null>(null)
   const [merging, setMerging] = useState(false)
   const [closing, setClosing] = useState(false)
-  const [people, setPeople] = useState<'reviewers' | 'labels' | 'assignees' | null>(askReviewers ? 'reviewers' : null)
+  const [people, setPeople] = useState<PullRequestPickerKind | null>(askReviewers ? 'reviewers' : null)
   const [tab, setTab] = useState<'overview' | 'files'>('overview')
   const [threadFilter, setThreadFilter] = useState<'open' | 'resolved' | 'all'>('open')
   const [threadOrder, setThreadOrder] = useState<'newest' | 'oldest'>('newest')
@@ -585,9 +586,19 @@ export function PullRequestView({
             )}
           </div>
         </div>
+        {/* Who reviews it, who owns it and how it is filed, changed in place as on the service's own page. */}
+        <PullRequestPeople
+          taskId={taskId}
+          repoId={view.repoId}
+          url={view.url}
+          canWrite={open}
+          opening={people}
+          onOpened={() => setPeople(null)}
+          onChanged={() => void refresh()}
+        />
         {(error || notice || (outside && open) || (pr.fork && !mine && open && !outside)) && (
           <div className="flex flex-col gap-1">
-            {error && !people && (
+            {error && (
               <PullRequestNotice
                 tone="bad"
                 icon={<CircleX size={14} />}
@@ -814,23 +825,6 @@ export function PullRequestView({
           }}
         />
       )}
-      {people && (
-        <PeopleDialog
-          kind={people}
-          current={people === 'reviewers' ? pr.requestedReviewers : people === 'labels' ? (pr.labels ?? []) : []}
-          busy={busy === people}
-          error={error}
-          onCancel={() => setPeople(null)}
-          onSave={(add, remove) =>
-            void write(
-              people,
-              people === 'reviewers'
-                ? { kind: 'reviewers', add, remove }
-                : { kind: 'update', update: { [people]: { add, remove } } },
-            ).then((done) => done && setPeople(null))
-          }
-        />
-      )}
       {closing && (
         <Dialog
           title={t('Close pull request #{0}?', { '0': String(pr.number) })}
@@ -1025,7 +1019,7 @@ function moreActions({
   pr: PullRequestSummary
   onDraft: () => void
   onRerun: () => void
-  onPeople: (kind: 'reviewers' | 'labels' | 'assignees') => void
+  onPeople: (kind: PullRequestPickerKind) => void
 }): MenuEntry[] {
   return [
     ...(supportsPullRequest(service, 'reviewers')
@@ -1037,6 +1031,9 @@ function moreActions({
     ...(supportsPullRequest(service, 'assignees')
       ? [{ key: 'assignees', label: t('Assignees…'), onSelect: () => onPeople('assignees') }]
       : []),
+    ...(supportsPullRequest(service, 'milestone')
+      ? [{ key: 'milestone', label: t('Milestone…'), onSelect: () => onPeople('milestone') }]
+      : []),
     ...(supportsPullRequest(service, 'rerun-checks') && pr.checks === 'failure'
       ? [{ key: 'rerun', label: t('Re-run failed checks'), onSelect: onRerun }]
       : []),
@@ -1044,59 +1041,4 @@ function moreActions({
       ? [{ key: 'draft', label: t('Back to draft'), onSelect: onDraft }]
       : []),
   ]
-}
-
-const PEOPLE_TEXT = {
-  reviewers: { title: 'Reviewers', placeholder: 'Logins, separated by commas' },
-  labels: { title: 'Labels', placeholder: 'Labels, separated by commas' },
-  assignees: { title: 'Assignees', placeholder: 'Logins, separated by commas' },
-} as const
-
-/** Reviewers, labels or assignees as one editable list; saving sends only what changed. */
-function PeopleDialog({
-  kind,
-  current,
-  busy,
-  error,
-  onSave,
-  onCancel,
-}: {
-  kind: 'reviewers' | 'labels' | 'assignees'
-  current: string[]
-  busy: boolean
-  error: string | null
-  onSave: (add: string[], remove: string[]) => void
-  onCancel: () => void
-}) {
-  const [value, setValue] = useState(current.join(', '))
-  const next = [
-    ...new Set(
-      value
-        .split(',')
-        .map((entry) => entry.trim())
-        .filter(Boolean),
-    ),
-  ]
-  const add = next.filter((entry) => !current.includes(entry))
-  const remove = current.filter((entry) => !next.includes(entry))
-  const text = PEOPLE_TEXT[kind]
-  return (
-    <Dialog
-      title={t(text.title)}
-      confirmLabel={t('Save')}
-      confirmDisabled={!add.length && !remove.length}
-      busy={busy}
-      error={error}
-      onConfirm={() => onSave(add, remove)}
-      onCancel={onCancel}
-    >
-      <Input
-        autoFocus
-        value={value}
-        aria-label={t(text.title)}
-        placeholder={t(text.placeholder)}
-        onChange={(event) => setValue(event.target.value)}
-      />
-    </Dialog>
-  )
 }

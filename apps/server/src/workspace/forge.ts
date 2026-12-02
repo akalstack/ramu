@@ -17,6 +17,7 @@ import type {
   PullRequestReaction,
   PullRequestThreadStatus,
   PullRequestUpdate,
+  PullRequestCandidates,
 } from '@ramu/shared/types'
 import { forgeAdapter } from './forge/adapter'
 import { adapterFor, adapterForOrigin } from './forge/route'
@@ -47,12 +48,60 @@ const changing = async <T>(cwd: string, change: Promise<T>): Promise<T> => {
     return await change
   } finally {
     statuses.forget(cwd)
+    candidates.delete(cwd)
   }
+}
+
+/** How long a checkout's people, labels and milestones are kept, so opening a picker twice asks the service once. */
+const CANDIDATES_TTL = 60_000
+const candidates = new Map<string, Map<string, { at: number; value: Promise<PullRequestCandidates> }>>()
+/**
+ * Who can review or be assigned, the labels and open milestones, and what `url` has now. Kept a minute per checkout
+ * and pull request; any change through this module, or `force`, reads again. A failed read is never kept.
+ */
+export async function pullRequestCandidates(cwd: string, url: string | null, force = false) {
+  const kept = candidates.get(cwd) ?? new Map<string, { at: number; value: Promise<PullRequestCandidates> }>()
+  candidates.set(cwd, kept)
+  const key = url ?? ''
+  const found = kept.get(key)
+  if (found && !force && Date.now() - found.at < CANDIDATES_TTL) return found.value
+  const value = adapterFor(cwd).then((adapter) => adapter.pullRequestCandidates(cwd, url))
+  kept.set(key, { at: Date.now(), value })
+  value.catch(() => {
+    if (kept.get(key)?.value === value) kept.delete(key)
+  })
+  return value
 }
 export const pullRequestDraft = async (cwd: string, issue: IssueLink | null) =>
   (await adapterFor(cwd)).pullRequestDraft(cwd, issue)
-export const createPullRequest = async (cwd: string, input: PullRequestInput) =>
-  changing(cwd, (await adapterFor(cwd)).createPullRequest(cwd, input))
+/**
+ * Opens a pull request, then asks its reviewers and sets its assignees, labels and milestone where given. The pull
+ * request stands even when one of those is refused; the refusal is returned for the person to see.
+ */
+export async function createPullRequest(
+  cwd: string,
+  input: PullRequestInput,
+): Promise<ForgeStatus & { setupError?: string }> {
+  const { reviewers, assignees, labels, milestone, ...open } = input
+  const status = await changing(cwd, (await adapterFor(cwd)).createPullRequest(cwd, open))
+  const url = status.pullRequest?.url
+  if (!url) return status
+  const update: PullRequestUpdate = {
+    ...(labels?.length ? { labels: { add: labels, remove: [] } } : {}),
+    ...(assignees?.length ? { assignees: { add: assignees, remove: [] } } : {}),
+    ...(milestone ? { milestone } : {}),
+  }
+  const errors: string[] = []
+  if (reviewers?.length)
+    await requestReviews(cwd, url, reviewers).catch((e: unknown) =>
+      errors.push(String(e instanceof Error ? e.message : e)),
+    )
+  if (Object.keys(update).length)
+    await updatePullRequest(cwd, url, update).catch((e: unknown) =>
+      errors.push(String(e instanceof Error ? e.message : e)),
+    )
+  return errors.length ? { ...status, setupError: errors.join('\n') } : status
+}
 /**
  * The prompt that hands a pull request's failing checks or open review threads to an agent. Review threads read the
  * same on every service, so their prompt is built here from the shared shape.

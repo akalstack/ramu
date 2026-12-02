@@ -55,6 +55,14 @@ export const registerAccountHandlers: RegisterHandlers = (ctx) => {
       run: (listed: boolean, chosen?: AccountTrust) => admin().setListed(listed, chosen),
     },
     'account.setTrust': { args: z.tuple([trust]), run: (chosen: AccountTrust) => admin().setTrust(chosen) },
+    // Letting other hosts' agents start threads here is chosen at this host only, like a host pairing's code.
+    'account.setHostAgents': {
+      args: z.tuple([z.boolean()]),
+      run: (on: boolean) => {
+        if (ctx.host.callerIsLocal?.() !== true) throw new Error('Change this on the host itself.')
+        service().setHostAgents(on)
+      },
+    },
     'account.hosts': { args: z.tuple([]), run: () => service().hosts() },
     'account.relay': {
       args: z.tuple([id, z.enum(['/pair/request', '/pair/reveal', '/pair/wait']), z.unknown()]),

@@ -26,12 +26,15 @@ export function ModelBar({
   onChange,
   disabled,
   running = false,
+  settingsHost,
 }: {
   settings: AgentSettings
   current?: AgentSettings
   onChange: (settings: AgentSettings) => void
   disabled: boolean
   running?: boolean
+  /** The host whose Settings › Model sets the settings button opens, for a bar on another host's models. */
+  settingsHost?: string
 }) {
   useLanguage()
   const { preferences, catalogs, save } = useModelSets()
@@ -370,7 +373,9 @@ export function ModelBar({
                     title={t('Model set settings')}
                     onClick={() =>
                       window.dispatchEvent(
-                        new CustomEvent('ramu:settings', { detail: { section: 'models', target: 'Model sets' } }),
+                        new CustomEvent('ramu:settings', {
+                          detail: { section: 'models', target: 'Model sets', host: settingsHost },
+                        }),
                       )
                     }
                   >

@@ -603,9 +603,16 @@ export class DeviceStore {
    * Spends an unused offer for a device that paired by request, whose token both sides derived from their key exchange.
    * The same single write as `redeem`, so a code and a request can never both use one offer.
    */
-  redeemOffer(offerId: string, name: string | undefined, token: string, now = Date.now()): DeviceInfo | null {
+  redeemOffer(
+    offerId: string,
+    name: string | undefined,
+    token: string,
+    now = Date.now(),
+    kind?: 'host',
+  ): DeviceInfo | null {
     if (!/^[0-9a-f]{64}$/.test(token)) throw new Error('Invalid device token')
-    return this.spend((p) => p.id === offerId, name, token, now)
+    if (kind !== undefined && kind !== 'host') throw new Error('Invalid device kind')
+    return this.spend((p) => p.id === offerId, name, token, now, kind)
   }
 
   private spend(

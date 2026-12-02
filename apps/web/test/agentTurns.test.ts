@@ -103,6 +103,36 @@ it('puts a message steered in too late for its turn at the head of the work done
   expect(turns[1]!.startedAt).toBe(2000)
 })
 
+it('leaves a steered message in its turn when a goal carries on by itself after the answer', () => {
+  const goal = (turns: number, at: number): AgentEvent =>
+    ({
+      kind: 'goal',
+      goal: { id: 'g', objective: 'Ship it', status: 'active', turns, reason: '', updatedAt: at },
+      at,
+    }) as AgentEvent
+  const steered: AgentEvent[] = [
+    { kind: 'user', text: 'go', at: 1000 },
+    { kind: 'user', text: 'also add tests', steered: true, at: 2000 },
+    { kind: 'thinking', text: 'Adding them too', at: 2500 },
+    { kind: 'text', text: 'Done.', at: 3000 },
+    { ...result('Done.'), at: 4000 },
+  ]
+  const said = (turn: ReturnType<typeof toTurns>[number]) =>
+    turn.user?.kind === 'event' && turn.user.event.kind === 'user' ? turn.user.event.text : null
+  const read = (events: AgentEvent[]) =>
+    toTurns(
+      events.map((event) => ({ kind: 'event' as const, event })),
+      events,
+    )
+  // The goal's next turn is its own work: the steer keeps its part, and its "Continued for", in the turn above.
+  const carried = read([...steered, goal(1, 5000), { kind: 'text', text: 'Next step.', at: 6000 }])
+  expect(carried.map(said)).toEqual(['go', null])
+  expect(turnParts(carried[0]!.items).map((part) => part.steer !== null)).toEqual([false, true])
+  expect(carried[1]!.startedAt).toBe(6000)
+  // Without a goal the provider ran the late message as its next turn, which it heads.
+  expect(read([...steered, { kind: 'text', text: 'Next step.', at: 6000 }]).map(said)).toEqual(['go', 'also add tests'])
+})
+
 it('keeps updates with the message they were sent with, whether it opened the turn or came in late', () => {
   const report: AgentEvent = { kind: 'user', text: 'Report', steered: true, joined: true, at: 2100 }
   const run = (events: AgentEvent[]) =>

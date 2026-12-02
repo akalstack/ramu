@@ -694,6 +694,14 @@ kbd {
   @apply z-1001;
   @apply [animation-duration:140ms];
 }
+/* Every dialog shares one layer, so a dialog opened from another would leave the one beneath it above the dim and
+   clickable. It waits, dimmed, until the one on top closes. */
+[data-slot='dialog-content'][data-nested-dialog-open] {
+  @apply pointer-events-none;
+}
+[data-slot='dialog-content'][data-nested-dialog-open]::after {
+  @apply pointer-events-none absolute inset-0 content-[''] [border-radius:inherit] [background:rgba(0,_0,_0,_0.45)];
+}
 [data-slot='dialog-title'] {
   @apply m-[0_0_10px];
   @apply text-heading;

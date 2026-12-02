@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, TextInput, View } from 'react-native'
+import { ActivityIndicator, Alert, TextInput, View } from 'react-native'
 import type { PullRequestInput } from '@ramu/shared/types'
 import { font, radius, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
-import { Button, Sheet, T, Toggle } from './ui'
+import { Button, Card, Divider, Sheet, T, Toggle } from './ui'
+import { PICKER_KINDS, PickerOptions, PickerRow, pickerText, usePullRequestCandidates } from './PullRequestPickers'
+import { currentPick, offersPick, type PullRequestPickerKind } from '@ramu/shared/pullRequestPickers'
 
 /**
  * Opens a pull request from the phone, as the desktop's Create pull request does: the title and description are drafted
@@ -32,11 +34,24 @@ export function CreatePullRequest({
   const [input, setInput] = useState<PullRequestInput | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // What the pull request asks for once open; each field is picked one level down in this same sheet.
+  const [picks, setPicks] = useState<{
+    reviewers: string[]
+    assignees: string[]
+    labels: string[]
+    milestone: string | null
+  }>({ reviewers: [], assignees: [], labels: [], milestone: null })
+  const [picking, setPicking] = useState<PullRequestPickerKind | null>(null)
+  const [query, setQuery] = useState('')
+  const { candidates } = usePullRequestCandidates(open ? computerId : '', taskId, repoId, null)
+  const offered = candidates ? { ...candidates, current: picks } : null
   useEffect(() => {
     if (!open) return
     let cancelled = false
     setInput(null)
     setError(null)
+    setPicks({ reviewers: [], assignees: [], labels: [], milestone: null })
+    setPicking(null)
     store.invoke(computerId, 'forge.pullRequestDraft', taskId, repoId).then(
       (draft) => {
         if (!cancelled)
@@ -62,7 +77,16 @@ export function CreatePullRequest({
     setBusy(true)
     setError(null)
     try {
-      await store.invoke(computerId, 'forge.createPullRequest', taskId, repoId, input)
+      const status = await store.invoke(computerId, 'forge.createPullRequest', taskId, repoId, {
+        ...input,
+        ...(picks.reviewers.length ? { reviewers: picks.reviewers } : {}),
+        ...(picks.assignees.length ? { assignees: picks.assignees } : {}),
+        ...(picks.labels.length ? { labels: picks.labels } : {}),
+        ...(picks.milestone ? { milestone: picks.milestone } : {}),
+      })
+      // The pull request is open either way; what the service refused can be set again from its page.
+      if (status.setupError)
+        Alert.alert(say('Pull request created'), say('The pull request is open, but: {0}', { 0: status.setupError }))
       onCreated()
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason))
@@ -77,6 +101,33 @@ export function CreatePullRequest({
     borderRadius: radius.m,
     backgroundColor: c.raised2,
   }
+  if (picking && offered)
+    return (
+      <Sheet
+        open={open}
+        onClose={onClose}
+        onBack={() => {
+          setPicking(null)
+          setQuery('')
+        }}
+        title={say(pickerText(picking).title)}
+        search={{ value: query, onChangeText: setQuery, placeholder: say(pickerText(picking).search) }}
+      >
+        <PickerOptions
+          computerId={computerId}
+          kind={picking}
+          candidates={offered}
+          chosen={currentPick(picking, offered)}
+          query={query}
+          onChange={(next) =>
+            setPicks((current) =>
+              picking === 'milestone' ? { ...current, milestone: next[0] ?? null } : { ...current, [picking]: next },
+            )
+          }
+          onPicked={() => setPicking(null)}
+        />
+      </Sheet>
+    )
   return (
     <Sheet open={open} onClose={onClose} title={say('Create pull request')}>
       <View style={{ padding: space.l, gap: space.m }}>
@@ -139,6 +190,22 @@ export function CreatePullRequest({
                 style={[field, { minHeight: 160, textAlignVertical: 'top' }]}
               />
             </View>
+            {offered ? (
+              <Card>
+                {PICKER_KINDS.filter((kind) => offersPick(kind, offered)).map((kind, index) => (
+                  <View key={kind}>
+                    {index ? <Divider inset={space.l + 29} /> : null}
+                    <PickerRow
+                      computerId={computerId}
+                      kind={kind}
+                      candidates={offered}
+                      disabled={busy}
+                      onPress={() => setPicking(kind)}
+                    />
+                  </View>
+                ))}
+              </Card>
+            ) : null}
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
               <T style={{ flex: 1 }}>{say('Open as draft')}</T>
               <Toggle

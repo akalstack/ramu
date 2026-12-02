@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { pickModel, sameChoice, withOptions } from '../src/runtime/modelPick.ts'
+import { choiceOf, pickModel, sameChoice, withOptions, withPickedModel } from '../src/runtime/modelPick.ts'
 
 const value = {
   provider: 'claude-code',
@@ -54,4 +54,31 @@ test('closing applies only a real change', () => {
   assert.equal(sameChoice({ ...value, settings: undefined }, withOptions({ ...value, settings: undefined }, {})), true)
   assert.equal(sameChoice(value, { ...value, effort: 'low' }), false)
   assert.equal(sameChoice(value, withOptions(value, { accountId: 'first' })), false)
+})
+
+test('a model picked for another host keeps the access that host proposed and sends no login', () => {
+  const proposed = {
+    provider: 'codex',
+    model: 'gpt-5.5',
+    effort: 'high',
+    access: 'edits',
+    autoFallback: true,
+    serviceTier: 'standard',
+  }
+  assert.deepEqual(choiceOf(proposed), {
+    provider: 'codex',
+    model: 'gpt-5.5',
+    effort: 'high',
+    settings: { access: 'edits', autoFallback: true, serviceTier: 'standard' },
+  })
+  const picked = withPickedModel(proposed, { ...value, settings: { ...value.settings, access: 'full' } })
+  assert.deepEqual(picked, {
+    provider: 'claude-code',
+    model: 'opus',
+    effort: 'max',
+    access: 'edits',
+    autoFallback: true,
+    serviceTier: 'fast',
+  })
+  assert.equal(withPickedModel(proposed, { provider: 'codex', model: 'gpt-5.4', effort: '' }).effort, null)
 })

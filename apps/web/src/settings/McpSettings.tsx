@@ -6,7 +6,13 @@ import { namesPrivateHost, serverNameFromUrl } from '@ramu/shared/mcp'
 import { Globe, KeyRound, Plus, RefreshCw, SquareTerminal } from 'lucide-react'
 import { ChoiceChip, ChoiceChips } from '@/components/choice-group'
 import { ExpandRow } from '@/components/expand-row'
-import { AGENT_PROVIDERS, providerName, providerAccountRows } from '@ramu/shared/providers/providers'
+import {
+  AGENT_PROVIDERS,
+  accountDisplayName,
+  providerName,
+  providerAccountRows,
+  unnamedLogin,
+} from '@ramu/shared/providers/providers'
 import { mcpLogins } from '@ramu/shared/toolSync'
 import { ProviderIcon } from '../models/ProviderIcon'
 import { Button } from '@/components/desktop-button'
@@ -993,15 +999,10 @@ export function McpSettings() {
                 label={t('Provider account')}
                 value={review.selection.accountId}
                 options={providerAccountRows(preferences.providerBinaries, review.selection.provider).map(
-                  (accountId) => ({
-                    value: accountId,
-                    label:
-                      accountId === 'default'
-                        ? t('Default account')
-                        : preferences.providerBinaries[review.selection.provider]?.accounts?.find(
-                            (account) => account.id === accountId,
-                          )?.name || accountId,
-                  }),
+                  (accountId) => {
+                    const shown = accountDisplayName(preferences.providerBinaries, review.selection.provider, accountId)
+                    return { value: accountId, label: shown.name || unnamedLogin(shown, t) }
+                  },
                 )}
                 onChange={(accountId) => {
                   if (!busy) check(review.connection, review.selection.provider, accountId)

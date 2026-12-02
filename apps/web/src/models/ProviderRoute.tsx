@@ -2,7 +2,7 @@ import { t, useLanguage } from '../i18n'
 import { ArrowRight, Gauge } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { AgentSessionInfo, AgentSettings, FallbackStep, NextMessageRoute } from '@ramu/shared/types'
-import { providerName, accountDisplayName } from '@ramu/shared/providers/providers'
+import { providerName, accountDisplayName, unnamedLogin } from '@ramu/shared/providers/providers'
 import { useAppSettings } from '../settings/AppSettings'
 import { useHost } from '../workspace/HostProvider'
 import { Menu, type MenuEntry } from '../Menu'
@@ -141,7 +141,7 @@ export function ProviderRouteChip({
     const name = model ? modelDisplayName(model.name) : providerName(step.provider)
     if (step.accountId === undefined) return name
     const account = accountDisplayName(preferences.providerBinaries, step.provider, step.accountId)
-    return `${name} · ${account.name || (account.fallback === 'default' ? t('Default account') : t('Account {0}', { '0': account.number }))}`
+    return `${name} · ${account.name || unnamedLogin(account, t)}`
   }
   // Held at a limit: other providers that are not known to be limited, to continue on right now with the conversation handed over.
   const continueItems = (): MenuEntry[] => {

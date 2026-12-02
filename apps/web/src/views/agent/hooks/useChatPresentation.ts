@@ -33,7 +33,8 @@ export function useChatPresentation({
   sessionId: string
   session: AgentSessionInfo | null
   events: AgentEvent[]
-  draft: string
+  /** Read as the chat closes: the text is held outside React state, so a key typed does not redraw the chat. */
+  draft: () => string
   attachments: Attachment[]
   stick: RefObject<boolean>
   anchor: RefObject<TranscriptAnchor | undefined>
@@ -46,7 +47,7 @@ export function useChatPresentation({
     return () => {
       const current = latestChat.current
       chatPresentation.set(JSON.stringify([host, sessionId]), {
-        draft: current.draft,
+        draft: current.draft(),
         attachments: current.attachments,
         // eslint-disable-next-line react-hooks/exhaustive-deps -- cleanup must see the latest value, not the one from mount
         stick: stick.current,

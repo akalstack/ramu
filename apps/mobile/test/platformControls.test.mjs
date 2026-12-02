@@ -100,19 +100,25 @@ const english = (text, values = {}) =>
   text.replace(/\{(\w+)\}/g, (placeholder, key) => (key in values ? String(values[key]) : placeholder))
 
 /** A mocked store reads the same through every hook the real one offers. */
-const storeHooks = (mock) =>
-  mock?.useStore
+const storeHooks = (mock) => {
+  // One getter, as the real store's is: effects that depend on it run once.
+  const latest = () => mock.useStore()
+  return mock?.useStore
     ? {
         useStoreValue: (select) => select(mock.useStore()),
-        useLatestStore: () => () => mock.useStore(),
+        useLatestStore: () => latest,
         useAppLanguage: () => mock.useStore().language ?? 'en',
         ...mock,
       }
     : mock
+}
 
 function load(file, os, given = {}, globals = {}) {
   const overrides = Object.fromEntries(
-    Object.entries(given).map(([id, mock]) => [id, id.endsWith('runtime/store') ? storeHooks(mock) : mock]),
+    Object.entries(given).map(([id, mock]) => [
+      id,
+      id.endsWith('runtime/store') || id === './store' ? storeHooks(mock) : mock,
+    ]),
   )
   const module = { exports: {} }
   const native = {
@@ -308,6 +314,8 @@ function load(file, os, given = {}, globals = {}) {
       if (id.endsWith('runtime/unsentDraft')) return unsentDrafts
       if (id === '@ramu/shared/mapBounded') return { mapBounded: (items, _limit, run) => Promise.all(items.map(run)) }
       if (id === './goalVerify') return goalVerify
+      if (id === './hostName') return load('runtime/hostName.ts', os, {}, globals)
+      if (id === '@ramu/shared/hostLabel') return load('../../../packages/shared/src/hostLabel.ts', os, {}, globals)
       if (id === '@ramu/shared/sync/streamSync')
         return load('../../../packages/shared/src/sync/streamSync.ts', os, {}, globals)
       if (id === '@ramu/shared/transcriptChanges')
@@ -6089,7 +6097,7 @@ test('each activity keeps its own pill, and only past four does the rest gather 
     const { ThreadActivity } = load('components/ThreadActivity.tsx', 'ios', {
       react: hooks.react,
       '../runtime/store': { useStore: () => ({ language: 'en', isOnline: () => true }) },
-      '@ramu/shared/chat/helperPresentation': { helperActive: () => false },
+      '@ramu/shared/chat/helperPresentation': { ...helperPresentation, helperActive: () => false },
       '@ramu/shared/chat/threadActivity': { goalActivityLabel: () => 'Goal' },
       '../runtime/threadActivity': {
         mobileThreadActivity: () => ({
@@ -6117,6 +6125,75 @@ test('each activity keeps its own pill, and only past four does the rest gather 
   hooks.dispose()
 })
 
+test('the agents pill counts agents at work and its card lists a long history as the desktop does', () => {
+  const hooks = hookHarness()
+  const alerts = []
+  const stopped = []
+  const finished = Array.from({ length: 7 }, (_, index) => ({
+    id: `d${index}`,
+    name: `Done ${index}`,
+    status: 'completed',
+    endedAt: index,
+  }))
+  const working = { id: 'w', name: 'Working', status: 'running', canStop: true }
+  const chat = { id: 'chat', computerId: 'a', sessionId: 's', queue: [] }
+  const store = {
+    language: 'en',
+    isOnline: () => true,
+    computers: [{ id: 'a', status: 'online', access: 'owner' }],
+    invoke: async (...args) => void stopped.push(args),
+  }
+  const { ThreadActivity } = load('components/ThreadActivity.tsx', 'ios', {
+    react: hooks.react,
+    '../runtime/store': { useStore: () => store },
+    '@ramu/shared/chat/threadActivity': { goalActivityLabel: () => 'Goal' },
+    '../runtime/threadActivity': {
+      mobileThreadActivity: () => ({
+        model: { primary: 'helpers', secondary: [], counts: { active: 1 } },
+        requests: [],
+        groups: [{ kind: 'agents', id: 'g', agents: [...finished, working] }],
+        helpers: [working],
+        advisors: [],
+      }),
+    },
+  })
+  let tree = hooks.render(() => ThreadActivity({ chat }))
+  const pill = find(tree, 'ActivityPill')
+  // The pill counts the agents at work, in the desktop chip's words.
+  assert.equal(pill.props.label, '1 running')
+  pill.props.onPress()
+  tree = hooks.render(() => ThreadActivity({ chat }))
+  const listed = nodes(tree).find((node) => node.props?.agents && node.props.chat === chat).props.agents
+  assert.equal(listed.length, 8)
+  // The card itself: at work first with Stop, the five newest finished, the rest folded under Earlier agents.
+  hooks.dispose()
+  const card = hookHarness()
+  const { HelperRoster } = load('components/Helpers.tsx', 'ios', {
+    react: { ...card.react, createContext: require('react').createContext, useContext: () => null },
+    './ui': { Card: 'Card', Divider: 'Divider', T: 'T', tap() {} },
+    '../runtime/store': { useStore: () => store },
+    'react-native': { Alert: { alert: (...args) => alerts.push(args) } },
+  })
+  const draw = () => card.render(() => HelperRoster({ agents: listed, chat }))
+  const names = (node) =>
+    nodes(node)
+      .filter((child) => child.props?.helper)
+      .map((child) => child.props.helper.name)
+  let roster = draw()
+  assert.deepEqual(names(roster), ['Working', 'Done 6', 'Done 5', 'Done 4', 'Done 3', 'Done 2'])
+  const earlier = nodes(roster).find((node) => node.props?.accessibilityState?.expanded === false)
+  assert.ok(nodes(earlier).some((node) => node.props?.children === 'Earlier agents (2)'))
+  earlier.props.onPress()
+  roster = draw()
+  assert.deepEqual(names(roster).slice(-2), ['Done 1', 'Done 0'])
+  nodes(roster)
+    .find((node) => node.props?.accessibilityLabel === 'Stop Working')
+    .props.onPress()
+  alerts[0][2].find((button) => button.style === 'destructive').onPress()
+  assert.deepEqual(stopped, [['a', 'agent.stopTask', 's', 'w']])
+  card.dispose()
+})
+
 test('an activity sheet closes by itself once its last item is gone, such as a cleared goal', () => {
   const hooks = hookHarness()
   let secondary = ['goal', 'queue']
@@ -6125,7 +6202,7 @@ test('an activity sheet closes by itself once its last item is gone, such as a c
     '../runtime/store': {
       useStore: () => ({ language: 'en', isOnline: () => true, appPreferences: { a: { goals: { maxTurns: 10 } } } }),
     },
-    '@ramu/shared/chat/helperPresentation': { helperActive: () => false },
+    '@ramu/shared/chat/helperPresentation': { ...helperPresentation, helperActive: () => false },
     '@ramu/shared/chat/threadActivity': { goalActivityLabel: () => 'Goal' },
     './GoalSheet': { GoalSheet: 'GoalSheet' },
     '../runtime/threadActivity': {
@@ -6833,7 +6910,8 @@ for (const os of ['ios', 'android']) {
     assert.ok(
       list.props.data
         .flatMap((item, index) => nodes(list.props.renderItem({ item, index })))
-        .some((node) => node.props.children === 'existing question'),
+        // In the thread's own message bubble.
+        .some((node) => node.props.text === 'existing question'),
     )
     await find(tree, 'Composer').props.onSend('unsent follow-up', 'send', [])
     confirmations[0][2].find((item) => item.style === 'destructive').onPress()
@@ -8995,8 +9073,8 @@ test('plan usage lists each login once with its windows and hides names until sh
   assert.deepEqual(
     cards.map((card) => [card.props.title, card.props.row.inUse]),
     [
-      ['Account 1 · API key', true],
-      ['Default CLI account', false],
+      ['m•••@w•••.com · API key', true],
+      ['Main login', false],
     ],
     'the login threads use comes first, and its email stays hidden while sharing a screen',
   )
@@ -10526,6 +10604,20 @@ test('a side question shows as asked before its host answers, and a failed one c
   hooks.dispose()
 })
 
+/** A helper's events as transcript rows: each its own row, and its end the turn's end, as the phone's transcript reads them. */
+const helperRows = (events) =>
+  events.map((event, index) =>
+    event.kind === 'result'
+      ? {
+          kind: 'end',
+          id: `end-${index}`,
+          at: event.at,
+          ended: true,
+          interrupted: event.isError || event.text === 'interrupted',
+        }
+      : { id: `event-${index}`, ...event },
+  )
+
 test('a message to a helper shows at once, and goes back to its box when the host did not take it', async () => {
   const hooks = hookHarness()
   const alerts = []
@@ -10548,7 +10640,7 @@ test('a message to a helper shows at once, and goes back to its box when the hos
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 59, bottom: 34 }) },
     'react-native-reanimated': { useSharedValue: (value) => ({ value, set() {} }) },
     '@ramu/shared/chat/agentTasks': agentTasksModule,
-    '../../../runtime/transcript': { transcript: (list) => list },
+    '../../../runtime/transcript': { transcript: helperRows },
     '../../../runtime/turns': turnsModule,
     '../../../runtime/viewerAccess': { canWriteHost: () => true, VIEW_ONLY_WRITE_NOTICE: {} },
     '../../../runtime/store': {
@@ -10568,8 +10660,6 @@ test('a message to a helper shows at once, and goes back to its box when the hos
       ComposerDock: 'ComposerDock',
     },
     '../../../components/Glass': { BottomFade: 'BottomFade' },
-    '../../../components/LoadingDots': { LoadingDots: 'LoadingDots' },
-    '../../../components/Markdown': { Markdown: 'Markdown' },
     '../../../components/Transcript': { TranscriptItemView: 'TranscriptItemView' },
     '../../../components/ui': { T: 'T', tap() {} },
     '../../../components/Composer': { Composer: 'Composer' },
@@ -10581,7 +10671,8 @@ test('a message to a helper shows at once, and goes back to its box when the hos
     },
   })
   const render = () => hooks.render(() => AgentScreen())
-  const shown = () => [...find(render(), 'PageKeyboardLegendList').props.data].map((row) => row.text)
+  const shown = () =>
+    [...find(render(), 'PageKeyboardLegendList').props.data].filter((row) => row.kind === 'user').map((row) => row.text)
   const send = (text) => find(render(), 'Composer').props.onSend(text)
 
   let sending = send('Check the tests')
@@ -10619,6 +10710,175 @@ test('a message to a helper shows at once, and goes back to its box when the hos
   assert.equal(renderItem({ item: data[0] }).props.meta.streaming, true)
   chat = { ...chat, items: [{ kind: 'agents', agents: [{ ...chat.items[0].agents[0], status: 'completed' }] }] }
   assert.equal(list().extraData, undefined)
+  hooks.dispose()
+})
+
+test('a helper reads as a thread: its task as the first message, its work folded once done, no counts or dots', () => {
+  const hooks = hookHarness()
+  const helper = {
+    id: 'a',
+    agentId: 'a',
+    name: 'Scout',
+    status: 'running',
+    prompt: 'Find the flaky test',
+    summary: 'It was the clock.',
+    model: 'sonnet',
+    toolUses: 13,
+    tokens: 55067,
+    startedAt: 1_000,
+    endedAt: 61_000,
+  }
+  let chat = {
+    id: 'chat',
+    computerId: 'host',
+    sessionId: 'session',
+    title: 'Task',
+    items: [{ kind: 'agents', agents: [helper] }],
+  }
+  const events = [{ kind: 'tool', id: 'read', status: 'completed', agentId: 'a', at: 2_000 }]
+  const { default: AgentScreen } = load('app/chat/[id]/agent.tsx', 'ios', {
+    react: hooks.react,
+    'expo-router': { useLocalSearchParams: () => ({ id: 'chat', agent: 'a' }) },
+    'react-native-reanimated': { useSharedValue: (value) => ({ value, set() {} }) },
+    '@ramu/shared/chat/agentTasks': agentTasksModule,
+    '@ramu/shared/providers/modelLabel': { modelDisplayName: (name) => name },
+    '../../../runtime/transcript': { transcript: helperRows },
+    '../../../runtime/turns': turnsModule,
+    '../../../runtime/viewerAccess': { canWriteHost: () => true, VIEW_ONLY_WRITE_NOTICE: {} },
+    '../../../runtime/store': {
+      useChat: () => chat,
+      useStore: () => ({
+        language: 'en',
+        drafts: {},
+        computers: [{ id: 'host', status: 'online', access: 'owner' }],
+        isOnline: () => true,
+        eventsOf: () => events,
+        invoke: async () => {},
+      }),
+    },
+    '../../../components/Keyboard': {
+      useKeyboardHeight: () => ({ height: 0 }),
+      KeyboardLift: 'KeyboardLift',
+      ComposerDock: 'ComposerDock',
+    },
+    '../../../components/Glass': { BottomFade: 'BottomFade' },
+    '../../../components/Transcript': { TranscriptItemView: 'TranscriptItemView' },
+    '../../../components/ui': { T: 'T', tap() {} },
+    '../../../components/Composer': { Composer: 'Composer' },
+    '../../../components/Screen': {
+      Screen: 'Screen',
+      Header: 'Header',
+      HeaderButton: 'HeaderButton',
+      PageKeyboardLegendList: 'PageKeyboardLegendList',
+    },
+  })
+  const render = () => hooks.render(() => AgentScreen())
+  const texts = (tree) => nodes(tree).flatMap((node) => [node.props.children, node.props.subtitle].flat())
+  let tree = render()
+  // At work: its task is the message that opens the turn, which counts its time as the thread's does.
+  let list = find(tree, 'PageKeyboardLegendList').props
+  assert.deepEqual(
+    [...list.data].map((row) => [row.kind, row.text ?? row.label]),
+    [
+      ['user', 'Find the flaky test'],
+      ['summary', 'Working'],
+      ['tool', undefined],
+    ],
+  )
+  assert.equal(find(tree, 'Header').props.subtitle, 'Working · sonnet')
+  // No loading dots, tool count or token count anywhere on the screen.
+  assert.ok(!nodes(tree).some((node) => node.type === 'LoadingDots'))
+  assert.ok(!texts(tree).some((text) => typeof text === 'string' && /tokens|tools/.test(text)))
+  // Done: its work folds into "Worked for" and its report is the answer, with the reply's time and Copy under it.
+  chat = { ...chat, items: [{ kind: 'agents', agents: [{ ...helper, status: 'completed' }] }] }
+  tree = render()
+  list = find(tree, 'PageKeyboardLegendList').props
+  assert.deepEqual(
+    [...list.data].map((row) => [row.kind, row.text ?? row.label]),
+    [
+      ['user', 'Find the flaky test'],
+      ['summary', 'Worked for 1m 0s'],
+      ['text', 'It was the clock.'],
+    ],
+  )
+  const answer = list.data.find((row) => row.kind === 'text')
+  assert.equal(list.renderItem({ item: answer }).props.meta.footer, true)
+  assert.ok(!texts(tree).some((text) => typeof text === 'string' && /tokens|tools/.test(text)))
+  hooks.dispose()
+})
+
+test('a helper that takes no messages says why in the message box’s place, with the next step', () => {
+  const hooks = hookHarness()
+  const retried = []
+  const went = []
+  let online = true
+  let helper = { id: 'a', agentId: 'a', name: 'Scout', status: 'stopped', recovered: true }
+  const chat = () => ({
+    id: 'chat',
+    computerId: 'host',
+    sessionId: 'session',
+    title: 'Task',
+    items: [{ kind: 'agents', agents: [helper] }],
+  })
+  const { default: AgentScreen } = load('app/chat/[id]/agent.tsx', 'ios', {
+    react: hooks.react,
+    'expo-router': {
+      useLocalSearchParams: () => ({ id: 'chat', agent: 'a' }),
+      useRouter: () => ({ canGoBack: () => true, back: () => went.push('back'), replace() {} }),
+    },
+    'react-native-reanimated': { useSharedValue: (value) => ({ value, set() {} }) },
+    '@ramu/shared/chat/agentTasks': agentTasksModule,
+    '../../../runtime/transcript': { transcript: helperRows },
+    '../../../runtime/turns': turnsModule,
+    '../../../runtime/viewerAccess': { canWriteHost: () => true, VIEW_ONLY_WRITE_NOTICE: {} },
+    '../../../runtime/store': {
+      useChat: () => chat(),
+      useStore: () => ({
+        language: 'en',
+        drafts: {},
+        computers: [{ id: 'host', status: online ? 'online' : 'offline', access: 'owner' }],
+        isOnline: () => online,
+        eventsOf: () => [],
+        retry: (id) => retried.push(id),
+        invoke: async () => {},
+      }),
+    },
+    '../../../components/Keyboard': {
+      useKeyboardHeight: () => ({ height: 0 }),
+      KeyboardLift: 'KeyboardLift',
+      ComposerDock: 'ComposerDock',
+    },
+    '../../../components/Glass': { BottomFade: 'BottomFade', Glass: 'Glass' },
+    '../../../components/Transcript': { TranscriptItemView: 'TranscriptItemView' },
+    '../../../components/ui': { T: 'T', Button: 'Button', tap() {} },
+    '../../../components/Composer': { Composer: 'Composer' },
+    '../../../components/Screen': {
+      Screen: 'Screen',
+      Header: 'Header',
+      HeaderButton: 'HeaderButton',
+      PageKeyboardLegendList: 'PageKeyboardLegendList',
+    },
+  })
+  const note = () => nodes(hooks.render(() => AgentScreen())).find((node) => node.props?.icon && 'action' in node.props)
+  // Its process ended: it goes on in the main thread, which the button goes back to.
+  let shown = note()
+  assert.equal(shown.props.children, 'This sub-agent’s previous process ended. Continue through the main thread.')
+  assert.equal(shown.props.action.label, 'Open main thread')
+  shown.props.action.onPress()
+  assert.deepEqual(went, ['back'])
+  // Offline, one that takes messages offers to reconnect, as the desktop does.
+  helper = { ...helper, status: 'running', recovered: false, canMessage: true }
+  online = false
+  shown = note()
+  assert.equal(shown.props.children, 'Reconnect to message this agent.')
+  shown.props.action.onPress()
+  assert.deepEqual(retried, ['host'])
+  // An advisor has no next step.
+  helper = { ...helper, taskType: 'advisor', canMessage: false }
+  online = true
+  shown = note()
+  assert.equal(shown.props.children, 'The advisor answers the thread’s agent and does not take messages.')
+  assert.equal(shown.props.action, undefined)
   hooks.dispose()
 })
 

@@ -361,6 +361,30 @@ export class SessionStore {
 
   /** When the stretch of work now running began: `turnStartedAt` over the transcript, found by its turns' edges alone. */
   turnStartedAt(id: string): number | null {
+    const start = this.workStartedAt(id)
+    const goal = this.activeGoalStartedAt(id)
+    return start !== null && goal !== null && goal > start ? goal : start
+  }
+
+  /** When the goal now active began, as `turnStartedAt` reads it, so its clock skips the work before it was set. */
+  private activeGoalStartedAt(id: string): number | null {
+    const goal = (order: 'ASC' | 'DESC', which: string, ...values: string[]) =>
+      this.db
+        .prepare(
+          `SELECT json_extract(event, '$.goal.status') AS status, json_extract(event, '$.goal.id') AS goalId,
+           json_extract(event, '$.goal.turns') AS turns, COALESCE(json_extract(event, '$.at'), json_extract(event, '$.goal.updatedAt')) AS at FROM agent_events
+           WHERE session_id = ? AND json_extract(event, '$.kind') = 'goal' AND json_extract(event, '$.agentId') IS NULL
+           ${which} ORDER BY seq ${order} LIMIT 1`,
+        )
+        .get(id, ...values) as
+        { status: string | null; goalId: unknown; turns: number | null; at: number | null } | undefined
+    const latest = goal('DESC', '')
+    if (latest?.status !== 'active' || typeof latest.goalId !== 'string' || !latest.goalId) return null
+    const first = goal('ASC', "AND json_extract(event, '$.goal.id') = ?", latest.goalId)
+    return first?.turns === 0 ? first.at : null
+  }
+
+  private workStartedAt(id: string): number | null {
     type Edge = { seq: number; at: number | null; steered: number | null }
     const find = (kind: AgentEvent['kind'], which: string, order: 'ASC' | 'DESC', from: number) =>
       this.db

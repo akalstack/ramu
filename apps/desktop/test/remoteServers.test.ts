@@ -139,3 +139,63 @@ it('does not merge hosts with different ids, and a tunnel is never merged with a
   expect(tunnel.id).not.toBe(a.id)
   expect(servers.list()).toHaveLength(3)
 })
+
+it('follows the host’s own name until the person renames it on this device', () => {
+  const { servers } = store()
+  const { id } = servers.add('10.0.0.2:7788', 'ip-172-31-5-9', 'a')
+  expect(servers.followName(id, { own: 'Build box' })).toBe(true)
+  expect(servers.get(id)!.name).toBe('Build box')
+  // The account's listing names it first.
+  servers.followName(id, { own: 'Build box', listed: 'Builder' })
+  expect(servers.get(id)!.name).toBe('Builder')
+  // Saving settings with the name untouched is no rename.
+  servers.update(id, { name: 'Builder', enabled: true })
+  expect(servers.followName(id, { own: 'Renamed' })).toBe(true)
+  servers.update(id, { name: 'Mine' })
+  expect(servers.followName(id, { own: 'Again', listed: 'Again' })).toBe(false)
+  expect(servers.get(id)!.name).toBe('Mine')
+  servers.update(id, { name: null })
+  servers.followName(id, { own: 'Again' })
+  expect(servers.get(id)!.name).toBe('Again')
+})
+
+it('keeps a name chosen at pairing, and decides an unknown one when the host answers', () => {
+  const { servers } = store()
+  const chosen = servers.add('10.0.0.2:7788', 'Desk', 'a', 1, undefined, {}, true)
+  servers.followName(chosen.id, { own: 'studio' })
+  expect(servers.get(chosen.id)!.name).toBe('Desk')
+  const unknown = servers.add('10.0.0.3:7788', 'studio', 'b', 1, undefined, {}, undefined)
+  servers.followName(unknown.id, { own: 'studio' })
+  servers.followName(unknown.id, { own: 'Studio Max' })
+  expect(servers.get(unknown.id)!.name).toBe('Studio Max')
+})
+
+it('reads hosts saved before names were followed: copied names follow, renamed ones stay', () => {
+  const { path, servers } = store(none)
+  const saved = (id: string, name: string, url: string) => ({ id, name, url, pairedAt: 1, token: 't', sealed: false })
+  writeFileSync(
+    path,
+    JSON.stringify({
+      servers: [
+        saved('copied', 'studio', 'http://10.0.0.2:7788'),
+        saved('address', '10.0.0.3', 'http://10.0.0.3:7788'),
+        saved('generated', 'ip-172-31-5-9', 'http://10.0.0.4:7788'),
+        saved('renamed', 'My server', 'http://10.0.0.5:7788'),
+      ],
+    }),
+  )
+  // What pairing copied is the host's own name at its first answer here; it follows the host from then on.
+  servers.followName('copied', { own: 'studio' })
+  for (const id of ['copied', 'address', 'generated', 'renamed']) servers.followName(id, { own: 'Build box' })
+  expect(servers.list().map((server) => server.name)).toEqual(['Build box', 'Build box', 'Build box', 'My server'])
+  const again = new RemoteServers(path, none)
+  again.followName('renamed', { own: 'Other', listed: 'Other' })
+  expect(again.get('renamed')!.name).toBe('My server')
+  const file = JSON.parse(readFileSync(path, 'utf8')) as { servers: { id: string; named?: boolean }[] }
+  expect(Object.fromEntries(file.servers.map((server) => [server.id, server.named]))).toEqual({
+    copied: false,
+    address: false,
+    generated: false,
+    renamed: true,
+  })
+})

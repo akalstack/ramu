@@ -286,6 +286,8 @@ export interface AgentHostSummary {
   deviceId: string
   expiresAt: number | null
   addedAt: number
+  /** Its id under Your hosts in the Ramu account, when it was linked through the account. */
+  listedId?: string
 }
 
 /** What a host is called: the person's choice, or the computer's own name (`systemName`) when `custom` is false. */

@@ -100,7 +100,7 @@ export function CommandPanel({
           <pre
             tabIndex={0}
             aria-label={t('Input')}
-            className="m-0 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-(--radius-s) bg-(--code-bg) p-[8px_12px] font-mono text-caption text-soft"
+            className="m-0 max-h-40 overflow-auto scroll-fade-y whitespace-pre-wrap break-words rounded-(--radius-s) bg-(--code-bg) p-[8px_12px] font-mono text-caption text-soft"
           >
             {input}
           </pre>

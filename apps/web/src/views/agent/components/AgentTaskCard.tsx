@@ -42,7 +42,7 @@ export function AgentTaskCard({
         : undefined
   return (
     <div
-      className={`agent-task-card [&.running]:[border-color:var(--line-strong)] [&:has(.agent-task-stop)_.agent-task-open]:pr-[44px] relative flex items-stretch [border:1px_solid_transparent] rounded-(--radius-m) bg-raised ${status}`}
+      className={`agent-task-card [&:has(.agent-task-stop)_.agent-task-open]:pr-[44px] relative flex items-stretch [border:1px_solid_transparent] rounded-(--radius-m) bg-raised ${status}`}
     >
       <Button
         variant="secondary"

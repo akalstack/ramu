@@ -112,6 +112,8 @@ export function DeleteThreadDialog({
       {viewOnly && <p role="status">{t(VIEW_ONLY_WRITE_NOTICE)}</p>}
       {host.status !== 'connected' && <p role="status">{t('Reconnect to this host before deleting the thread.')}</p>}
       {reading.status === 'loading' && <p role="status">{t('Checking background commands…')}</p>}
+      {/* Stopping agents and deleting a worktree's files can take a while; the dimmed button alone reads as stuck. */}
+      {busy && <p role="status">{t('Removing…')}</p>}
       {reading.status === 'error' && (
         <Button
           variant="outline"

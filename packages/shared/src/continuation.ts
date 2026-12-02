@@ -45,6 +45,8 @@ export interface ContinuationStart {
   prompt: string
   note?: string
   settings: AgentSettings
+  /** Files the person attached for the first message, already stored on the target host by `attachments.add`. */
+  attachments?: string[]
 }
 
 export interface ContinuedEvent {
@@ -175,6 +177,7 @@ export const CONTINUE_HOSTS = 4
 
 export interface TargetPlan {
   match: ContinuationMatch | null
+  /** That host's own default model, or the one the person picked from its models; that host checks it again. */
   settings: AgentSettings
   parent: string
   /** The Git author email the thread would commit as on the target, by its own identities. */
@@ -192,6 +195,7 @@ export async function prepareTargets(
     targets.map(async (id): Promise<[string, TargetPlan | { error: string }]> => {
       if (!pack.repo) return [id, { match: null, settings: pack.settings, parent: '' }]
       try {
+        // Older hosts still require the original's settings; newer ones ignore them and propose their own default.
         return [id, (await invoke(id, 'threads.prepareContinuation', pack.repo, pack.settings)) as TargetPlan]
       } catch (error) {
         return [id, { error: error instanceof Error ? error.message : String(error) }]
@@ -209,6 +213,8 @@ export async function startTargets(
     from: ContinuationStart['from']
     targets: readonly { id: string; name: string; plan: TargetPlan; useNamed: boolean; key: string; cloneId: string }[]
     note: string
+    /** Stores the files the person attached on one target host, the way their device uploads, and names their ids. */
+    attach?: (hostId: string) => Promise<string[]>
   },
 ): Promise<Record<string, string | null>> {
   const repo = input.pack.repo
@@ -220,6 +226,8 @@ export async function startTargets(
         const existing = match && (match.by === 'remote' || target.useNamed) ? match.projectId : null
         const projectId =
           existing ?? (await cloneForContinuation(invoke, target.id, repo, target.plan.parent, target.cloneId)).id
+        // Attachments live on the host that runs the thread, so each target stores its own copy.
+        const attachments = (await input.attach?.(target.id)) ?? []
         await continueOnHost(
           invoke,
           { id: target.id, name: target.name },
@@ -231,6 +239,7 @@ export async function startTargets(
             prompt: input.pack.prompt,
             ...(input.note.trim() ? { note: input.note.trim() } : {}),
             settings: target.plan.settings,
+            ...(attachments.length ? { attachments } : {}),
           },
         )
         return [target.id, null]

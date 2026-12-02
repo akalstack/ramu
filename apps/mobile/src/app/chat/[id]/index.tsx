@@ -53,12 +53,12 @@ import { ChatFindBar, FIND_BAR_HEIGHT } from '../../../components/ChatFindBar'
 import { quoteNeedles } from '../../../runtime/textMark'
 import { MAKE_PAGE_PROMPT } from '@ramu/shared/artifacts'
 import { useAutomation } from '../../../runtime/automation'
-import { scoped, useChat, useStore, type OutboxItem } from '../../../runtime/store'
+import { useChat, useLatestStore, useStoreFields, type OutboxItem } from '../../../runtime/store'
 import { scrollBusy } from '../../../runtime/scrollBusy'
 import { useDelayedStatus } from '../../../runtime/useDelayedStatus'
 import { MODEL_WARNING_DEVICE_KEY, resolveModelChangeWarning } from '../../../runtime/busyMode'
 import { sharedValue } from '@ramu/shared/sharedFields'
-import { foldTurns } from '../../../runtime/turns'
+import { foldTurns, rowsShowRun } from '../../../runtime/turns'
 import { withChangeCards } from '../../../runtime/changeCards'
 import { withLearningLines } from '../../../runtime/learningLines'
 import { limitPlaceholderKey, limitTrayModel, limitWaitOf } from '../../../runtime/limitTray'
@@ -133,6 +133,7 @@ import { TerminalExcerpts } from '../../../components/TerminalExcerpts'
 import { moveQueued } from '../../../runtime/queueOrder'
 import { showError } from '../../../runtime/toast'
 import { composerDraftKey } from '../../../runtime/composerDrafts'
+import { chatScreenFields } from '../../../runtime/storeFields'
 import { messageWithTerminal, readTerminalDraft, terminalDraftKey } from '../../../runtime/terminalChat'
 
 /** Turns drawn at a time; a chat can have hundreds. */
@@ -198,9 +199,20 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
   )
   const { c } = useTheme()
   const t = useT()
-  const store = useStore()
-  const latestStore = useRef(store)
-  latestStore.current = store
+  const latest = useLatestStore()
+  // The store as it is now, for what this screen does when tapped. What it shows of the store is read in `shown` below,
+  // which alone redraws it: another thread streaming, or a keystroke in the message box, leaves it as drawn.
+  const store = latest()
+  const latestStore = useMemo(
+    () => ({
+      get current() {
+        return latest()
+      },
+    }),
+    [latest],
+  )
+  const terminalKey = chat ? terminalDraftKey(composerDraftKey(chat)) : ''
+  const shown = useStoreFields((s) => chatScreenFields(s, chat, terminalKey))
   const router = useRouter()
   const insets = useSafeAreaInsets()
   const scroll = useRef<LegendListRef>(null)
@@ -210,6 +222,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
   const steeringShown = useRef<QueuedMessage[]>([])
   // The keys the list showed last render, so a row that replaces others can keep one of their keys.
   const shownKeys = useRef<string[]>([])
+  const shownRows = useRef<ListRow[]>([])
   const rowKey = (item: ListRow) => aliases.current.get(item.id) ?? item.id
   const [contentScreenFocused, setContentScreenFocused] = useState(false)
   const toolActivity = useThreadToolActivity(chat, contentScreenFocused)
@@ -323,7 +336,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
     files?: import('@ramu/shared/types').Attachment[]
     n: number
   }>()
-  const computer = store.computers.find((x) => x.id === chat?.computerId)
+  const computer = shown.computers.find((x) => x.id === chat?.computerId)
   const viewOnly = computer?.access === 'viewer'
   const viewerNow = () =>
     latestStore.current.computers.find((host) => host.id === chat?.computerId)?.access === 'viewer'
@@ -361,7 +374,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
     if (next === null) dismissLiveUse(itemsRef.current, liveUse.current)
     setToolState(next)
   }, [])
-  const liveViewOn = chat ? store.appPreferences[chat.computerId]?.liveViewDesktop !== false : false
+  const liveViewOn = chat ? shown.preferences?.liveViewDesktop !== false : false
   useEffect(() => {
     if (!chat) return
     if (liveUse.current.thread !== chat.id) liveUse.current = { seen: null, dismissedAfter: 0, thread: chat.id }
@@ -413,9 +426,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
       return () => setFocused(false)
     }, []),
   )
-  const hasNotice = Boolean(
-    chat?.sessionId && (store.inbox[chat.computerId] ?? []).some((n) => n.sessionId === chat.sessionId),
-  )
+  const hasNotice = Boolean(chat?.sessionId && (shown.inbox ?? []).some((n) => n.sessionId === chat.sessionId))
   useThreadViewing(store.invoke, chat?.computerId, chat?.sessionId, focused)
   useEffect(() => {
     if (focused && hasNotice && chat) store.acknowledge(chat.id)
@@ -443,7 +454,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- asks again on [nextKey]; the store's invoke is stable for a host
   }, [nextKey])
   const hostId = chat?.computerId
-  const catalogs = hostId ? store.catalogs[hostId] : undefined
+  const catalogs = hostId ? shown.catalogs : undefined
   // A device that may only view sends nothing, so it is offered no one to mention either.
   const models = useMemo(
     () => (viewer ? [] : (catalogs ?? []).flatMap((catalog) => catalog.models)),
@@ -474,14 +485,13 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
       if (chat) store.editQueued(chat.id, id, text, attachments)
     },
   })
-  const draftText = (chatDraftKey && store.drafts[chatDraftKey]) || ''
   const composerMentions = useMemo(
     () => ({ models, agents, abilities: abilityModels, mentions: draftMentions(models, agents, abilityModels) }),
     [models, agents, abilityModels],
   )
   // Editing a sent message keeps its place with the draft text: leaving the chat or restarting does not drop it.
   const editDraftKey = chat ? `${chat.computerId}:chat:${chat.taskId || chat.id}:editing` : null
-  const storedEdit = editDraftKey ? store.drafts[editDraftKey] : undefined
+  const storedEdit = editDraftKey ? shown.storedEdit : undefined
   const editing = useMemo(() => {
     if (!storedEdit) return null
     try {
@@ -496,7 +506,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
   }
   // A model chosen for the next send is a draft like the message text: it survives leaving the chat and restarting.
   const modelDraftKey = chat ? `${chat.computerId}:chat:${chat.taskId || chat.id}:model` : null
-  const storedModel = modelDraftKey ? store.drafts[modelDraftKey] : undefined
+  const storedModel = modelDraftKey ? shown.storedModel : undefined
   const staged = useMemo(() => {
     if (!chat || !storedModel) return null
     try {
@@ -525,7 +535,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
       : null
   const routeOnline = routeHost ? store.isOnline(routeHost) : false
   // Usage moving (a limit lifting or hitting) changes where it starts, so the line is read again with it.
-  const routeUsage = routeHost ? JSON.stringify(store.usage[routeHost] ?? null) : ''
+  const routeUsage = routeHost ? JSON.stringify(shown.usage ?? null) : ''
   useEffect(() => {
     setStartSwitch(null)
     // A view-only pairing cannot ask; it never sends a first message either.
@@ -592,7 +602,8 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
   const previousRows = useRef<TranscriptItem[]>([])
   const learningJobs = useAutomation().of(chat?.computerId ?? '').learning?.jobs
   // A message this phone sent that the host has not echoed yet already starts the next turn.
-  const nextSent = !!chat && store.outbox.some((item) => item.chatId === chat.id && !deliveryVisible(item, chat))
+  const nextSent = !!chat && shown.outbox.some((item) => item.chatId === chat.id && !deliveryVisible(item, chat))
+  const rowsRunning = rowsShowRun(chat?.items ?? [], chat?.status === 'running', nextSent)
   const rows = useMemo(() => {
     const next = shareRows(
       previousRows.current,
@@ -602,7 +613,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
             chat?.items ?? [],
             chat?.status === 'running',
             chat?.status === 'needs-input',
-            (text, values) => translate(store.language, text, values),
+            (text, values) => translate(shown.language, text, values),
             chat?.awaited,
             nextSent,
           ),
@@ -615,7 +626,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
     )
     previousRows.current = next
     return next
-  }, [chat?.items, chat?.status, chat?.awaited, chat?.sessionId, nextSent, reviews, learningJobs, store.language])
+  }, [chat?.items, chat?.status, chat?.awaited, chat?.sessionId, nextSent, reviews, learningJobs, shown.language])
   const arrivalReady = useRef(false)
   const arrivalChat = useRef(id)
   if (arrivalChat.current !== id) {
@@ -702,7 +713,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
   const findQuote = (quote: string, before?: string) => {
     const source = quoteRow(pageRows, quote, before)
     if (!source) {
-      showToast(translate(store.language, 'The quoted message is not in the loaded turns.'))
+      showToast(translate(shown.language, 'The quoted message is not in the loaded turns.'))
       return
     }
     toTop(source.index, finding)
@@ -723,14 +734,14 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
     for (const row of pageRows) {
       if (row.kind !== 'user') continue
       const at = row.at || undefined
-      if (needsChatDate(at, previous)) map.set(row.id, { date: formatChatDate(at!, Date.now(), store.language) })
+      if (needsChatDate(at, previous)) map.set(row.id, { date: formatChatDate(at!, Date.now(), shown.language) })
       if (at) previous = at
     }
     // From the end, one pass: a reply is its turn's last when the next user or reply row after it is a user's. As in
     // T3 Code, a turn still running has none: its time and Copy appear once it ends, not under each reply as the
     // next step arrives, which grew and shrank the rows while the agent worked.
     let nextIsUser = true
-    const settled = chat?.status === 'running' ? pageRows.findLastIndex((row) => row.kind === 'user') : pageRows.length
+    const settled = rowsRunning ? pageRows.findLastIndex((row) => row.kind === 'user') : pageRows.length
     for (let index = Math.min(settled, pageRows.length) - 1; index >= 0; index--) {
       const row = pageRows[index]!
       if (row.kind === 'user') nextIsUser = true
@@ -740,7 +751,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
       }
     }
     return map
-  }, [pageRows, store.language, chat?.status])
+  }, [pageRows, shown.language, rowsRunning])
   /**
    * What each row reads from the screen rather than from its own data. The list redraws a row only when its data or
    * this changes, so without it a tool group stayed live (shimmering) after newer rows arrived below it, and a reply kept
@@ -750,11 +761,11 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
   const rowContext = useMemo(
     () =>
       [
-        chat?.status === 'running' ? rows.at(-1)?.id : '',
+        rowsRunning ? rows.at(-1)?.id : '',
         found ? `${found.id}:${found.at}` : '',
         [...itemMeta].map(([id, meta]) => `${id}:${meta.date ?? ''}:${meta.footer ? 1 : 0}`).join(','),
       ].join('|'),
-    [itemMeta, found, chat?.status, rows],
+    [itemMeta, found, rowsRunning, rows],
   )
   // New rows fade in on their own (`fresh` below). A screen-wide layout animation is not used here: it left the list's
   // row positions behind their measured sizes, drawing a tall message over the reply under it.
@@ -778,6 +789,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
         // Inside the rise, as the host's copy carries its label, so the row keeps one shape when the copy arrives.
         // A new thread's first message left New thread's message box as this screen opened, so it rises from it here.
         <SentArrive
+          key="sending"
           identity={key}
           start={
             fresh && (item.outbox.createdAt >= openedAt.current || (arrival === 'rise' && item.outbox.kind === 'chat'))
@@ -799,14 +811,16 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
         footer={itemMeta.get(item.id)?.footer}
         // The newest row of a running turn is live: reasoning streams, a tool keeps the height of the group it may become,
         // a group's headline follows its latest call, and a reply fades in block by block.
-        streaming={['thinking', 'text', 'tool', 'tools'].includes(item.kind) && running && item === rows.at(-1)}
+        streaming={['thinking', 'text', 'tool', 'tools'].includes(item.kind) && rowsRunning && item === rows.at(-1)}
         fresh={fresh && item.kind !== 'user'}
         visibility={rowVisibility}
       />
     )
-    // The host's copy of a message sent from here keeps its row's key, and finishes the rise the sent one began.
+    // The host's copy of a message sent from here keeps its row's key, and finishes the rise the sent one began. The
+    // list keeps the row's view, so without its own key the rise would carry on as the same instance and never hold the
+    // bubble's height while the copy's text is measured again.
     return item.kind === 'user' && key.startsWith('pending:') ? (
-      <SentArrive identity={key} start={false}>
+      <SentArrive key="sent" identity={key} start={false}>
         {row}
       </SentArrive>
     ) : (
@@ -838,12 +852,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
   const syncShown =
     useDelayedStatus(
       chat?.id ?? '',
-      chat?.sessionId &&
-        chat.items?.length &&
-        store.isOnline(chat.computerId) &&
-        store.syncing.has(scoped(chat.computerId, chat.sessionId))
-        ? 'syncing'
-        : null,
+      chat?.sessionId && chat.items?.length && store.isOnline(chat.computerId) && shown.syncing ? 'syncing' : null,
     ) !== null
   if (!chat)
     return (
@@ -855,7 +864,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
   const branch = live?.branch ?? chat.branch
   const identity = projectIdentity(hostIdentities, chat?.projectId)
   const project =
-    chat.projectId === STANDALONE ? tr('Standalone') : store.projects.find((p) => p.id === chat.projectId)?.name
+    chat.projectId === STANDALONE ? tr('Standalone') : shown.projects.find((p) => p.id === chat.projectId)?.name
   const running = chat.status === 'running'
   // As on the desktop, once the running turn has a tool row its headline says what the agent is doing, so the status
   // line under it stays quiet instead of flashing Working between one step and the next.
@@ -864,7 +873,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
   const turnCounts = rows.some((row) => row.kind === 'summary' && !!row.running)
   // The newest row says what the agent is doing and keeps a line of its own for it (a live tool group, or a thought), so
   // the end of the chat needs no status line too: both left two empty lines under a running step.
-  const lastShowsWork = running && ['thinking', 'tool', 'tools'].includes(rows.at(-1)?.kind ?? '')
+  const lastShowsWork = rowsRunning && ['thinking', 'tool', 'tools'].includes(rows.at(-1)?.kind ?? '')
   // Stopped by you or failed since the last message: the empty send button becomes Continue.
   const lastUser = chat.items.findLastIndex((item) => item.kind === 'user')
   const stopped =
@@ -872,15 +881,11 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
     (chat.status === 'failed' || chat.items.slice(lastUser + 1).some((item) => item.kind === 'end' && item.interrupted))
   // Held at a usage limit: the tray, queue label and play button follow limitTrayModel, never a failed turn.
   const limitWait = limitWaitOf(chat.items, chat.doneAt)
-  const limit = limitWait
-    ? limitTrayModel(limitWait, chat.settings, store.appPreferences[chat.computerId]?.fallback)
-    : null
+  const limit = limitWait ? limitTrayModel(limitWait, chat.settings, shown.preferences?.fallback) : null
   const currentModel = { provider: chat.provider, model: chat.model, effort: chat.effort, settings: chat.settings }
   // Commands, edits and a model change waiting to apply do not continue this conversation as it is.
   const compactOffer =
-    compactTokens !== null && !editing && staged?.chatId !== chat.id && !draftText.trim().startsWith('/')
-      ? compactTokens
-      : null
+    compactTokens !== null && !editing && staged?.chatId !== chat.id && !shown.command ? compactTokens : null
   const compactFirst = compactOffer !== null && keepHistoryFor !== chat.id
   const applyModel = (m: import('../../../components/Composer').ModelChoice) => {
     // As on the desktop: while the agent works, or is held at a usage limit (a change made to get unblocked, which the
@@ -899,9 +904,9 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
       !switching ||
       !started ||
       !resolveModelChangeWarning(
-        store.drafts?.[MODEL_WARNING_DEVICE_KEY],
-        sharedValue(store.mobileLayers?.[chat.computerId], 'modelChangeWarning'),
-        store.appPreferences[chat.computerId]?.warnModelChange,
+        latest().drafts?.[MODEL_WARNING_DEVICE_KEY],
+        sharedValue(latest().mobileLayers?.[chat.computerId], 'modelChangeWarning'),
+        latest().appPreferences[chat.computerId]?.warnModelChange,
       ).warn
     )
       return applyModel(m)
@@ -940,7 +945,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
   }
   const offline = !store.isOnline(chat.computerId)
   // Keep the submitted text visible while the host accepts it.
-  const pending = store.outbox.filter((o) => o.chatId === chat.id && !deliveryVisible(o, chat))
+  const pending = shown.outbox.filter((o) => o.chatId === chat.id && !deliveryVisible(o, chat))
   // A message on its way is a row of the list, as T3 Code does it, not a footer: the list follows it in like any row,
   // and when the host's copy arrives that row keeps the same key. The list then sees one row whose size it already
   // knows, instead of a bubble removed from the footer and a new row it must measure, which moved the chat up and down.
@@ -983,15 +988,18 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
   const opening = pageRows.some((row) => row.kind === 'user')
     ? []
     : (chat.queue ?? []).filter((message) => message.mode !== 'steer')
+  // The rows on their way are built anew on every render; the same list while none of them changed keeps the list from
+  // taking each store update (another thread streaming) as new data and drawing those rows again.
   const listRows: ListRow[] =
     pending.length || steering.length || opening.length
-      ? [
+      ? shareRows(shownRows.current, [
           ...pageRows,
           ...opening.map((message) => ({ kind: 'opening' as const, id: `opening:${message.id}`, message })),
           ...steering.map((message) => ({ kind: 'steering' as const, id: `steering:${message.id}`, message })),
           ...pending.map((outbox) => ({ kind: 'pending' as const, id: `pending:${outbox.id}`, outbox })),
-        ]
+        ])
       : pageRows
+  shownRows.current = listRows
   shownKeys.current = listRows.map(rowKey)
   // A message on its way carries the day label its own row will have (the rule `itemMeta` follows), so the host's copy
   // lands where it was drawn instead of a label appearing above it and pushing it down.
@@ -1001,7 +1009,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
     firstPending && needsChatDate(firstPending.createdAt, lastUserAt?.kind === 'user' ? lastUserAt.at : undefined)
       ? {
           id: `pending:${firstPending.id}`,
-          date: formatChatDate(firstPending.createdAt, Date.now(), store.language),
+          date: formatChatDate(firstPending.createdAt, Date.now(), shown.language),
         }
       : undefined
   const editPending = (text: string) => setRestore((r) => ({ text, n: (r?.n ?? 0) + 1 }))
@@ -1070,7 +1078,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
                   store.invoke,
                   { computerId: chat.computerId, taskId: chat.taskId, repoId: live.repoId },
                   'push',
-                  store.appPreferences[chat.computerId]?.defaultCommitBranch,
+                  latest().appPreferences[chat.computerId]?.defaultCommitBranch,
                   tr,
                 ),
               )
@@ -1104,18 +1112,18 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
   // Thread actions that belong to this screen sit above the shared ones (pin, rename, archive…) in the same sheet: the
   // workspace's own tools first, then Continue and Tools, each one row that opens its list, so new hosts and tools
   // never lengthen the menu.
-  const say_ = (text: string) => translate(store.language, text)
+  const say_ = (text: string) => translate(shown.language, text)
   const hostName = computer?.name ?? tr('Host unavailable')
   const hostStatus =
     computer?.status === 'online' ? tr('Online') : computer?.status === 'connecting' ? tr('Connecting…') : tr('Offline')
-  const severalHosts = store.computers.length > 1
+  const severalHosts = shown.computers.length > 1
   const submenus: Record<string, import('../../../components/Screen').HeaderMenuAction['submenu']> = {
     continue: { title: tr('Continue'), icon: 'arrow.triangle.branch' },
     more: { title: tr('Tools'), icon: 'wrench.and.screwdriver' },
   }
   const lastRequest = chat.items.findLast((item) => item.kind === 'user')
   const otherHosts = rankHosts(
-    store.computers.filter((pc) => pc.id !== chat.computerId && pc.status === 'online'),
+    shown.computers.filter((pc) => pc.id !== chat.computerId && pc.status === 'online'),
     lastRequest?.kind === 'user' ? lastRequest.text : '',
   )
   const chatExtras: {
@@ -1291,10 +1299,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
   ]
 
   return (
-    <RunCommandProvider
-      chat={chat}
-      enabled={computer?.access !== 'viewer' && store.mayUse(chat.computerId, 'terminal')}
-    >
+    <RunCommandProvider chat={chat} enabled={computer?.access !== 'viewer' && shown.terminal}>
       <Screen covered={!contentScreenFocused}>
         <Header
           align="left"
@@ -1510,7 +1515,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
             // Quote: "> line" blocks appended to the draft, as the desktop's Quote does.
             quote: (text) => {
               const key = `${chat.computerId}:chat:${chat.taskId || chat.id}`
-              const current = store.drafts[key] ?? ''
+              const current = latest().drafts[key] ?? ''
               const quoted = text
                 .trim()
                 .split('\n')
@@ -1684,7 +1689,8 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
                     </View>
                   }
                   data={listRows}
-                  extraData={rowContext}
+                  // The rows on their way also read these from the screen.
+                  extraData={`${rowContext}|${viewOnly || offline}|${queuedEdit.edit?.id ?? ''}|${pendingDate?.id ?? ''}:${pendingDate?.date ?? ''}|${computer?.name ?? ''}`}
                   viewabilityConfig={contentViewability}
                   onViewableItemsChanged={contentViewabilityChanged}
                   // Earlier turns arrive above what you are reading, and rows above grow as they are measured; neither moves it.
@@ -1894,8 +1900,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
                         // The message queues behind the compaction and goes out once it finishes, as after a typed /compact.
                         if (compactFirst) await store.send(chat.id, '/compact', 'queue', undefined, undefined, picked)
                         setKeepHistoryFor(null)
-                        const terminalKey = terminalDraftKey(composerDraftKey(chat))
-                        const excerpts = readTerminalDraft(store.drafts, terminalKey)
+                        const excerpts = readTerminalDraft(latest().drafts, terminalKey)
                         const sent = await store.send(
                           chat.id,
                           messageWithTerminal(text, excerpts),
@@ -1908,11 +1913,11 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
                         return sent
                       }}
                       extraContent={
-                        readTerminalDraft(store.drafts, terminalDraftKey(composerDraftKey(chat))).length > 0
+                        readTerminalDraft({ [terminalKey]: shown.terminalDraft ?? '' }, terminalKey).length > 0
                       }
                       header={
-                        readTerminalDraft(store.drafts, terminalDraftKey(composerDraftKey(chat))).length ? (
-                          <TerminalExcerpts draftKey={terminalDraftKey(composerDraftKey(chat))} />
+                        readTerminalDraft({ [terminalKey]: shown.terminalDraft ?? '' }, terminalKey).length ? (
+                          <TerminalExcerpts draftKey={terminalKey} />
                         ) : undefined
                       }
                       compaction={

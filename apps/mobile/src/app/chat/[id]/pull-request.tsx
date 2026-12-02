@@ -19,10 +19,12 @@ import {
   Eye,
   FolderGit2,
   FolderOpen,
+  Flag,
   GitFork,
   GitMerge,
   MessageSquare,
   MessagesSquare,
+  Monitor,
   PencilLine,
   RefreshCcw,
   RotateCcw,
@@ -99,11 +101,15 @@ import {
 import { readReviewDraft, reviewDraftKey, writeReviewDraft } from '../../../runtime/pullRequestReviewDraft'
 import { FinishReviewSheet, LineCommentSheet, type PendingComment } from '../../../components/PullRequestReview'
 import { ReviewDrafts } from '../../../components/ReviewDrafts'
-import { PeopleSheet, PullRequestComments, ReactionRow } from '../../../components/PullRequestComments'
+import { PullRequestComments, ReactionRow } from '../../../components/PullRequestComments'
+import { PullRequestPeopleCard } from '../../../components/PullRequestPickers'
+import type { PullRequestPickerKind } from '@ramu/shared/pullRequestPickers'
 import { supportsPullRequest } from '@ramu/shared/pullRequestSupport'
 import type { ForgeService, PullRequestWrite, ReviewVerdict } from '@ramu/shared/types'
 import { pullRequestHostChoices } from '../../../runtime/pullRequestHosts'
 import { pullRequestCopy } from '../../../runtime/pullRequestCopy'
+import { BrandIcon } from '../../../components/Logos'
+import { forgeBrand } from '@ramu/shared/brands'
 import { PageLoader } from '../../../components/PageLoader'
 
 const METHOD_LABEL: Record<MergeMethod, string> = {
@@ -122,6 +128,14 @@ const STEP_ICON: Partial<Record<PullRequestNextStep, LucideIcon>> = {
   'mark-ready': CircleCheck,
   review: Bot,
 }
+
+/** The menu's way into each picker on the Overview. */
+const PEOPLE_MENU = {
+  reviewers: { label: 'Reviewers…', icon: Users, symbol: 'person.2' },
+  labels: { label: 'Labels…', icon: Tag, symbol: 'tag' },
+  assignees: { label: 'Assignees…', icon: UserPlus, symbol: 'person.badge.plus' },
+  milestone: { label: 'Milestone…', icon: Flag, symbol: 'flag' },
+} as const satisfies Record<PullRequestPickerKind, { label: string; icon: LucideIcon; symbol: string }>
 
 /** One entry of the pull request's menu: the native header menu on iOS, a sheet elsewhere. */
 interface MenuEntry {
@@ -225,10 +239,9 @@ export default function PullRequestScreen() {
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [merging, setMerging] = useState(false)
-  const [people, setPeople] = useState<'reviewers' | 'labels' | 'assignees' | null>(
-    params.ask === 'reviewers' ? 'reviewers' : null,
-  )
+  const [people, setPeople] = useState<PullRequestPickerKind | null>(params.ask === 'reviewers' ? 'reviewers' : null)
   const [revision, setRevision] = useState(0)
+  const clearPeople = useCallback(() => setPeople(null), [])
   const [notice, setNotice] = useState<string | null>(null)
   const [more, setMore] = useState(false)
   const [threadFilter, setThreadFilter] = useState<ReviewThreadFilter>('open')
@@ -759,16 +772,17 @@ export default function PullRequestScreen() {
                 run: () => void act({ kind: 'draft' }),
               }
             : null,
-          ...(['reviewers', 'labels', 'assignees'] as const)
+          ...(['reviewers', 'labels', 'assignees', 'milestone'] as const)
             .filter((kind) => supportsPullRequest(service, kind))
             .map((kind): MenuEntry => ({
               key: kind,
-              label: say(kind === 'reviewers' ? 'Reviewers…' : kind === 'labels' ? 'Labels…' : 'Assignees…'),
-              icon: kind === 'reviewers' ? Users : kind === 'labels' ? Tag : UserPlus,
-              symbol: kind === 'reviewers' ? 'person.2' : kind === 'labels' ? 'tag' : 'person.badge.plus',
+              label: say(PEOPLE_MENU[kind].label),
+              icon: PEOPLE_MENU[kind].icon,
+              symbol: PEOPLE_MENU[kind].symbol,
               section: 'people',
               run: () => {
                 setError(null)
+                setTab('overview')
                 setPeople(kind)
               },
             })),
@@ -871,11 +885,24 @@ export default function PullRequestScreen() {
           {pr && stage ? (
             <>
               <PullRequestIdentity pr={pr} service={service} stage={stage} />
-              {store.computers.length > 1 ? (
-                // Which host it is read from and worked on; with its repository on several, it moves to another one.
-                <View style={{ flexDirection: 'row' }}>
+              {/* Where it lives: the hosting service's mark and name, then, with several hosts, the host its thread and
+                  checkout are on, marked as thread and pull request rows mark a host. With its repository on several
+                  hosts, the chip moves it to another one. */}
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s }}>
+                <View
+                  accessible
+                  accessibilityLabel={say('On {0}', { 0: FORGE_NAMES[service] })}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}
+                >
+                  <BrandIcon brand={forgeBrand(service)} size={13} />
+                  <T size={font.caption} tone="muted">
+                    {FORGE_NAMES[service]}
+                  </T>
+                </View>
+                {store.computers.length > 1 ? (
                   <Chip
                     small
+                    icon={Monitor}
                     status={computer?.status}
                     label={say('On {0}', { 0: computer?.name ?? computerId })}
                     accessibilityLabel={say('Host for this pull request')}
@@ -883,8 +910,8 @@ export default function PullRequestScreen() {
                     chevron={hostChoices.length > 1}
                     onPress={() => hostChoices.length > 1 && setChoosingHost(true)}
                   />
-                </View>
-              ) : null}
+                ) : null}
+              </View>
               {!online ? (
                 <PullRequestNote>{say('Showing what this phone last read of this pull request.')}</PullRequestNote>
               ) : null}
@@ -1074,6 +1101,17 @@ export default function PullRequestScreen() {
                       )}
                     </T>
                   ) : null}
+                  {/* Who reviews it, who owns it and how it is filed, each changed from a searchable sheet. */}
+                  <PullRequestPeopleCard
+                    computerId={computerId}
+                    taskId={taskId}
+                    repoId={repoId}
+                    url={url}
+                    canWrite={canWrite && open}
+                    opening={people}
+                    onOpened={clearPeople}
+                    onChanged={() => void read(true)}
+                  />
                   {batch ? (
                     <ReviewDrafts
                       key={`${batch.id}:${batch.kind === 'review' ? `${batch.body.length}:${batch.comments.length}` : batch.drafts.map((draft) => `${draft.threadId}${draft.reply.length}${draft.postedId ?? ''}`).join()}`}
@@ -1154,7 +1192,10 @@ export default function PullRequestScreen() {
                             <T size={font.caption} tone="muted" mono numberOfLines={1} style={{ flex: 1 }}>
                               {entry.path
                                 ? `${entry.path}${entry.line ? `:${entry.line}` : ''}`
-                                : say('Review comment')}
+                                : // GitHub's review summaries; other services thread their general comments here.
+                                  entry.id.startsWith('review:')
+                                  ? say('Review comment')
+                                  : say('Comment')}
                             </T>
                             {entry.outdated ? <Pill>{say('Outdated')}</Pill> : null}
                             {entry.resolved ? <Pill>{say('Resolved')}</Pill> : null}
@@ -1390,23 +1431,6 @@ export default function PullRequestScreen() {
             </SheetGroup>
           ))}
         </Sheet>
-      ) : null}
-      {people && pr ? (
-        <PeopleSheet
-          kind={people}
-          current={people === 'reviewers' ? pr.requestedReviewers : people === 'labels' ? (pr.labels ?? []) : []}
-          busy={busy === people}
-          error={error}
-          onClose={() => setPeople(null)}
-          onSave={(add, remove) =>
-            void write(
-              people,
-              people === 'reviewers'
-                ? { kind: 'reviewers', add, remove }
-                : { kind: 'update', update: { [people]: { add, remove } } },
-            ).then((done) => done && setPeople(null))
-          }
-        />
       ) : null}
       <BottomSearch
         placement="header"

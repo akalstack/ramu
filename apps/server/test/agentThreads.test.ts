@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AgentEvent, AgentSessionInfo, AgentSettings, MessageOrigin } from '@ramu/shared/types'
+import type { AgentEvent, AgentSessionInfo, AgentSettings, MessageOrigin, ProviderCatalog } from '@ramu/shared/types'
+import { modelHandle } from '@ramu/shared/chat/helperMentions'
 import { DEFAULT_AGENT_SETTINGS, NO_PROJECT } from '@ramu/shared/types'
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
@@ -53,6 +54,32 @@ let hostCalls: { id: string; method: string; args: unknown[]; key?: string }[]
 let helperCards: Record<string, unknown>[]
 let interrupted: string[]
 let hostFails: Error | null
+let startedWith: unknown[] | undefined
+const opus = {
+  provider: 'claude-code',
+  id: 'opus',
+  name: 'Opus 5.5',
+  efforts: ['low', 'medium', 'high'],
+  defaultEffort: 'medium',
+  isDefault: true,
+} as const
+const catalogs = [
+  {
+    provider: 'codex',
+    models: [
+      {
+        provider: 'codex',
+        id: 'gpt-5.5',
+        name: 'GPT-5.5',
+        efforts: ['low', 'high'],
+        defaultEffort: 'high',
+        isDefault: true,
+      },
+    ],
+  },
+  // A provider's error may name a login; another host must never see it.
+  { provider: 'claude-code', error: 'Signed out of me@example.com', models: [{ ...opus, efforts: [...opus.efforts] }] },
+] as ProviderCatalog[]
 let remoteStatus: Record<string, unknown> = { state: 'running', threadId: 'far-1', title: 'Remote', project: 'jobs' }
 
 type Project = Awaited<ReturnType<Workspace['addProjectFromFolder']>>['project']
@@ -167,6 +194,7 @@ beforeEach(async () => {
     getGoal: () => null,
     queued: () => [],
     continuationPrompt: (id: string) => `Transcript of ${id}`,
+    catalog: async () => catalogs,
     relocate: vi.fn(async (id: string, scope: { cwd: string }) => {
       sessions.set(id, { ...sessions.get(id)!, cwd: scope.cwd })
     }),
@@ -204,6 +232,7 @@ beforeEach(async () => {
     if (method === 'settings.app.get') return { defaultAutoFallback: true, defaultAccess: 'auto' }
     if (method === 'agent.start') {
       const [taskId, prompt, settings] = args as [string, string, AgentSettings]
+      startedWith = args.slice(3)
       const info = session(`started-${++started}`, taskId, settings)
       events.set(info.id, [{ kind: 'user', text: prompt } as AgentEvent])
       return info
@@ -215,12 +244,30 @@ beforeEach(async () => {
   const hosts = {
     list: () => [{ id: 'h1', name: 'vps', address: 'http://vps', deviceId: 'd1', expiresAt: null, addedAt: 1 }],
     find: (named: string) => (named === 'vps' ? hosts.list()[0]! : null),
+    resolve: async (named: string) => hosts.find(named),
     renew: async () => {},
     invoke: async (id: string, method: string, args: unknown[], key?: string) => {
       hostCalls.push({ id, method, args, key })
       if (hostFails) throw hostFails
-      if (method === 'hostThreads.start')
-        return [{ taskId: 'far-1', title: (args[0] as RemoteRequest).thread.title ?? 'Remote', projectName: 'jobs' }]
+      if (method === 'hostThreads.start') {
+        const asked = args[0] as RemoteRequest
+        return [
+          {
+            taskId: 'far-1',
+            title: asked.thread.title ?? 'Remote',
+            projectName: 'jobs',
+            ...(asked.model === 'nope' ? { note: '"nope" is not a model on that host. It runs gpt-5.5 instead.' } : {}),
+          },
+        ]
+      }
+      if (method === 'hostThreads.models')
+        return {
+          platform: 'linux',
+          arch: 'x64',
+          providers: [
+            { provider: 'codex', models: [{ handle: 'gpt-5.5', name: 'GPT-5.5', efforts: ['high'] }], more: 0 },
+          ],
+        }
       if (method === 'hostThreads.status') return [remoteStatus]
       if (method === 'hostThreads.stop') return { stopped: true }
       if (method === 'hostThreads.projects')
@@ -345,15 +392,36 @@ describe('thread_start', () => {
     expect(brief).toContain('uncommitted changes in api are already applied here')
   })
 
-  it('gives a thread continued from another host this host’s own default access, whatever it had there', async () => {
-    const asked = { provider: 'codex', model: 'gpt-5.5', effort: null, autoFallback: false } as const
-    for (const access of ['full', 'edits'] as const) {
-      const plan = await service.prepareContinuation(
-        { remoteUrl: 'https://example.com/none.git', repoName: 'none' },
-        { ...asked, access },
-      )
-      expect(plan.settings).toMatchObject({ provider: 'codex', model: 'gpt-5.5', access: 'auto' })
-    }
+  it('proposes this host’s own default model and access for a thread continued from another host', async () => {
+    const plan = await service.prepareContinuation({ remoteUrl: 'https://example.com/none.git', repoName: 'none' })
+    expect(plan.settings).toMatchObject({ provider: 'codex', model: 'gpt-5.5', effort: 'high', access: 'auto' })
+  })
+
+  it('continues on the model the person picked there with their attachments, and checks the pick again', async () => {
+    const start = (settings: AgentSettings, attachments?: string[]) =>
+      service.continueHere({
+        key: crypto.randomUUID(),
+        from: { hostId: 'laptop', hostName: 'Laptop', taskId: 'orig', title: 'Fix the API' },
+        projectId: api.id,
+        branch: '',
+        prompt: 'Transcript',
+        note: 'Look at the screenshot',
+        settings,
+        ...(attachments ? { attachments } : {}),
+      })
+    await start({ ...DEFAULT_AGENT_SETTINGS, provider: 'claude-code', model: 'opus', effort: 'low', access: 'full' }, [
+      'att-1',
+    ])
+    expect(sessions.get('started-1')!.settings).toMatchObject({
+      provider: 'claude-code',
+      model: 'opus',
+      effort: 'low',
+      access: 'auto',
+    })
+    expect(startedWith).toEqual([['att-1']])
+    await start({ ...DEFAULT_AGENT_SETTINGS, provider: 'cursor', model: 'x' })
+    expect(sessions.get('started-2')!.settings).toMatchObject({ provider: 'codex', model: 'gpt-5.5' })
+    expect(startedWith).toEqual([])
   })
 
   it('continues a thread in a new worktree with its conversation and every uncommitted change, new files too', async () => {
@@ -721,6 +789,33 @@ describe('threads another host asks for', () => {
     expect(sessions.get('started-1')!.settings).toMatchObject({ provider: 'codex', model: 'gpt-5.5', access: 'edits' })
   })
 
+  it('runs the model the asking agent picked by handle and effort from this host’s own', async () => {
+    const [started] = await service.startForHost(device, request({ model: modelHandle(opus), effort: 'low' }))
+    expect(started!.note).toBeUndefined()
+    expect(sessions.get('started-1')!.settings).toMatchObject({ provider: 'claude-code', model: 'opus', effort: 'low' })
+  })
+
+  it('says what it runs instead when the picked model or effort is not here', async () => {
+    const [missing] = await service.startForHost(
+      device,
+      request({ model: 'nope', settings: { ...DEFAULT_AGENT_SETTINGS, provider: 'cursor' } }),
+    )
+    expect(sessions.get('started-1')!.settings).toMatchObject({ provider: 'codex', model: 'gpt-5.5' })
+    expect(missing!.note).toContain('"nope" is not a model on that host (it has gpt-5.5, opus-5.5)')
+    expect(missing!.note).toContain('It runs gpt-5.5 at high effort instead.')
+    const [effort] = await service.startForHost(device, request({ model: 'gpt-5.5', effort: 'max' }))
+    expect(sessions.get('started-2')!.settings).toMatchObject({ model: 'gpt-5.5', effort: 'high' })
+    expect(effort!.note).toContain('Effort max is not available')
+  })
+
+  it('lists its models to a paired host without any login detail', async () => {
+    const listing = await service.modelsForHost(device)
+    expect(listing.providers.map((entry) => entry.provider)).toEqual(['codex', 'claude-code'])
+    expect(listing.providers[1]).toMatchObject({ unavailable: 'Not usable on that host now.' })
+    expect(JSON.stringify(listing)).not.toContain('example.com')
+    await expect(service.modelsForHost({ id: 'p', role: 'owner' } as DeviceInfo)).rejects.toThrow(/Only a paired host/)
+  })
+
   it('refuses a request that is too deep, from a phone, or over the pairing’s hourly limit', async () => {
     await expect(service.startForHost(device, request({ depth: 3 }))).rejects.toThrow(/deep/)
     await expect(service.startForHost({ id: 'p', role: 'owner' } as DeviceInfo, request())).rejects.toThrow(
@@ -792,6 +887,34 @@ describe('threads this host’s agents start on another host', () => {
     const status = await tools('caller').call('thread_status', { threadId: out.started[0].threadId })
     expect(status[0]).toMatchObject({ host: 'vps', state: 'completed' })
     remoteStatus = { state: 'running', threadId: 'far-1', title: 'Remote', project: 'jobs' }
+  })
+
+  it('sends the model the agent picked there, shows it on the approval, and passes back what that host ran', async () => {
+    await callerIn(api)
+    approvals.push(true)
+    const out = await tools('caller').call('thread_start', {
+      host: 'vps',
+      model: 'nope',
+      effort: 'high',
+      threads: [{ prompt: 'Backfill dueDate', project: 'jobs' }],
+    })
+    expect(permissionDetails[0]).toContain('Model on vps: nope (high)')
+    expect(hostCalls.find((call) => call.method === 'hostThreads.start')!.args[0]).toMatchObject({
+      model: 'nope',
+      effort: 'high',
+    })
+    expect(out.started[0].note).toContain('It runs gpt-5.5 instead')
+    await expect(
+      tools('caller').call('thread_start', { model: 'gpt-5.5', threads: [{ prompt: 'x' }] }),
+    ).rejects.toThrow(/another host/)
+  })
+
+  it('lists another host’s models for agent_models with host', async () => {
+    await expect(service.modelsOn('vps')).resolves.toMatchObject({
+      host: 'vps',
+      providers: [{ provider: 'codex', models: [{ handle: 'gpt-5.5' }] }],
+    })
+    await expect(service.modelsOn('nas')).rejects.toThrow(/not a host/)
   })
 
   it('keeps a start for a host that is offline, starts it when it returns, and gives up after a day', async () => {
@@ -878,7 +1001,9 @@ describe('helpers on another host', () => {
       prompt: 'Backfill dueDate on the jobs table',
       host: 'vps',
       project: 'jobs',
+      model: 'gpt-5.5',
     })
+    expect(hostCalls.find((call) => call.method === 'hostThreads.start')!.args[0]).toMatchObject({ model: 'gpt-5.5' })
     expect(permissionDetails[0]).toContain('jobs on vps')
     const agentsSeen = (service as unknown as { agents: AgentService }).agents
     expect(vi.mocked(agentsSeen.requestPermission).mock.calls[0]![1]).toBe('starting a helper on vps')

@@ -49,7 +49,7 @@ export function CommandNote({
         <div className={TOOL_CARD_CLASS}>
           <div className="space-y-1.5 p-[10px_12px]">
             <span className="text-caption font-medium text-muted-foreground">{t('Input')}</span>
-            <pre className="m-0 max-h-48 overflow-auto whitespace-pre-wrap break-words font-mono text-caption text-foreground">
+            <pre className="m-0 max-h-48 overflow-auto scroll-fade-y whitespace-pre-wrap break-words font-mono text-caption text-foreground">
               {`$ ${command}`}
             </pre>
           </div>

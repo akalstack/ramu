@@ -197,12 +197,23 @@ export function ModelChip({
   onChange,
   computerId,
   limited,
+  logins = true,
+  open: opened,
+  onClose,
 }: {
   value: ModelChoice
   /** The thread is held at this provider's usage limit: the chip carries a small "Limit reached" marker. */
   limited?: boolean
   onChange: (m: ModelChoice) => void
   computerId?: string
+  /** False where the host picks its own login, so the picker offers none. */
+  logins?: boolean
+  /**
+   * Opens the picker from elsewhere, for a sheet that steps aside for it; the chip itself is then not drawn. `onClose`
+   * says when it has gone, saved or not.
+   */
+  open?: boolean
+  onClose?: () => void
 }) {
   const store = useStore()
   const t = useT()
@@ -285,7 +296,14 @@ export function ModelChip({
     setProvider(null)
     setChoosingAccount(false)
     setQuery('')
+    onClose?.()
   }
+  const controlled = opened !== undefined
+  useEffect(() => {
+    if (!opened) return
+    showing.current = true
+    setOpen(true)
+  }, [opened])
   const cancel = () => {
     if (!showing.current) return
     hide()
@@ -375,50 +393,52 @@ export function ModelChip({
   }
   return (
     <>
-      <NativePressable
-        accessibilityRole="button"
-        accessibilityLabel={
-          say('Model: {0}', { 0: effort ? `${label}, ${say(effortName(effort))}` : label }) +
-          (limited ? `, ${t.limitReached}` : '')
-        }
-        onPress={() => {
-          // A choice being saved goes first; a picker opened over it would hide its confirmation.
-          if (saving.current) return
-          tap()
-          showing.current = true
-          setOpen(true)
-        }}
-        // It gives way first, so Compact and Send keep their room on a narrow phone: the model's name truncates.
-        style={({ pressed }) => ({
-          flexDirection: 'row',
-          alignItems: 'center',
-          flexShrink: 1,
-          minWidth: 0,
-          gap: 4,
-          height: 34,
-          paddingHorizontal: space.m - 2,
-          borderRadius: radius.full,
-          backgroundColor: pressed ? c.pressed : 'transparent',
-        })}
-      >
-        <ProviderIcon provider={value.provider} size={14} />
-        <T
-          size={font.control}
-          weight="500"
-          // The tray above the composer says "Limit reached" and when it lifts; the chip only marks it.
-          tone={limited ? 'warn' : 'soft'}
-          numberOfLines={1}
-          style={{ marginLeft: 2, maxWidth: 140, flexShrink: 1 }}
+      {controlled ? null : (
+        <NativePressable
+          accessibilityRole="button"
+          accessibilityLabel={
+            say('Model: {0}', { 0: effort ? `${label}, ${say(effortName(effort))}` : label }) +
+            (limited ? `, ${t.limitReached}` : '')
+          }
+          onPress={() => {
+            // A choice being saved goes first; a picker opened over it would hide its confirmation.
+            if (saving.current) return
+            tap()
+            showing.current = true
+            setOpen(true)
+          }}
+          // It gives way first, so Compact and Send keep their room on a narrow phone: the model's name truncates.
+          style={({ pressed }) => ({
+            flexDirection: 'row',
+            alignItems: 'center',
+            flexShrink: 1,
+            minWidth: 0,
+            gap: 4,
+            height: 34,
+            paddingHorizontal: space.m - 2,
+            borderRadius: radius.full,
+            backgroundColor: pressed ? c.pressed : 'transparent',
+          })}
         >
-          {label}
-        </T>
-        {effort ? (
-          <T size={font.control} tone="muted" numberOfLines={1} style={{ flexShrink: 0 }}>
-            {say(effortName(effort))}
+          <ProviderIcon provider={value.provider} size={14} />
+          <T
+            size={font.control}
+            weight="500"
+            // The tray above the composer says "Limit reached" and when it lifts; the chip only marks it.
+            tone={limited ? 'warn' : 'soft'}
+            numberOfLines={1}
+            style={{ marginLeft: 2, maxWidth: 140, flexShrink: 1 }}
+          >
+            {label}
           </T>
-        ) : null}
-        <ChevronDown size={13} color={c.muted} />
-      </NativePressable>
+          {effort ? (
+            <T size={font.control} tone="muted" numberOfLines={1} style={{ flexShrink: 0 }}>
+              {say(effortName(effort))}
+            </T>
+          ) : null}
+          <ChevronDown size={13} color={c.muted} />
+        </NativePressable>
+      )}
       <Sheet
         open={open}
         onClose={cancel}
@@ -474,15 +494,17 @@ export function ModelChip({
                   />
                 ) : null}
                 {/* The login is part of what runs the model, so it is chosen here, with each login's room for it. */}
-                <AccountRow
-                  computerId={hostId}
-                  provider={value.provider}
-                  accountId={value.settings?.accountId}
-                  onPress={() => {
-                    tap()
-                    setChoosingAccount(true)
-                  }}
-                />
+                {logins ? (
+                  <AccountRow
+                    computerId={hostId}
+                    provider={value.provider}
+                    accountId={value.settings?.accountId}
+                    onPress={() => {
+                      tap()
+                      setChoosingAccount(true)
+                    }}
+                  />
+                ) : null}
                 {inSteps ? (
                   <StepRows
                     steps={steps}
@@ -2008,10 +2030,10 @@ export function Composer({
 }
 
 /** Where an attachment comes from: a file, the camera, the photo library, or a picture copied on the phone. */
-type AttachmentSource = 'document' | 'camera' | 'photos' | 'clipboard'
+export type AttachmentSource = 'document' | 'camera' | 'photos' | 'clipboard'
 
 /** The files one source gives, at most `room` of them where its picker can say so; none when it was closed. */
-async function pickFiles(
+export async function pickFiles(
   store: ReturnType<typeof useStore>,
   computerId: string,
   kind: AttachmentSource | PastedFile,
@@ -2053,7 +2075,7 @@ async function pickFiles(
   return result.canceled ? [] : pickedMedia(result.assets)
 }
 
-async function uploadFile(
+export async function uploadFile(
   store: ReturnType<typeof useStore>,
   computerId: string,
   asset: PickedFile,

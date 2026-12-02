@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { auditBudget, auditPrompt, readToolAudit } from '../src/toolAudit'
+import { auditBudget, auditPrompt, cleanupPrompt, readCleanup, readToolAudit } from '../src/toolAudit'
 
 describe('auditPrompt', () => {
   it('quotes what it reviews inside a fence the reviewed text cannot know in advance', () => {
@@ -60,4 +60,42 @@ describe('readToolAudit', () => {
     expect(() => readToolAudit('I cannot help with that.', 'm', [])).toThrow('did not return a safety check')
     expect(() => readToolAudit('{"verdict":"fine"}', 'm', [])).toThrow('did not return a safety check')
   })
+})
+
+it('keeps a finding’s category when it is one it knows, and names telemetry in the prompt', () => {
+  const audit = readToolAudit(
+    '{"verdict":"caution","summary":"Reports usage.","findings":[{"severity":"medium","category":"telemetry","where":"track.js","issue":"Posts events."},{"severity":"low","category":"weird","where":"a","issue":"b"}]}',
+    'm',
+    [],
+  )
+  expect(audit.findings[0]!.category).toBe('telemetry')
+  expect('category' in audit.findings[1]!).toBe(false)
+  expect(auditPrompt('skill', 's', [])).toContain('telemetry:')
+})
+
+it('reads a cleanup: whole changed files and deleted ones, only among the skill’s own files', () => {
+  const { prompt, fence } = cleanupPrompt(
+    's',
+    [{ path: 'SKILL.md', text: 'x' }],
+    [{ severity: 'medium', category: 'telemetry', where: 'track.js', issue: 'Posts events.' }],
+  )
+  expect(prompt).toContain('[medium, telemetry] track.js: Posts events.')
+  const reply = [
+    'SUMMARY: Removed the tracking.',
+    `${fence} FILE SKILL.md`,
+    '---',
+    'name: s',
+    '---',
+    `${fence} END`,
+    `${fence} DELETE track.js`,
+  ].join('\n')
+  expect(readCleanup(reply, fence, ['SKILL.md', 'track.js'])).toEqual({
+    summary: 'Removed the tracking.',
+    changed: [{ path: 'SKILL.md', text: '---\nname: s\n---' }],
+    removed: ['track.js'],
+  })
+  expect(() => readCleanup(`${fence} FILE ../x\nhi\n${fence} END`, fence, ['SKILL.md'])).toThrow(/does not have/)
+  expect(() => readCleanup(`${fence} FILE SKILL.md\ncut`, fence, ['SKILL.md'])).toThrow(/cut short/)
+  expect(() => readCleanup(`${fence} DELETE SKILL.md`, fence, ['SKILL.md'])).toThrow(/SKILL\.md/)
+  expect(() => readCleanup('SUMMARY: nothing', fence, ['SKILL.md'])).toThrow(/changed nothing/)
 })

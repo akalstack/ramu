@@ -195,6 +195,8 @@ function QuestionForm({
       }
     })
   const canSendAll = !busy && unanswered.every(filled)
+  // Separate questions can still go back in one message: every answer filled in so far, sent at once.
+  const ready = together ? [] : unanswered.filter(filled)
   /** Enter moves on: next question, or send when everything this request needs is filled in. */
   const advance = () => {
     if (!together && !answered && value.trim()) return void send([key])
@@ -329,11 +331,22 @@ function QuestionForm({
         {!together && !answered && (
           <Button
             variant="secondary"
-            className={last ? PRIMARY_ACTION_CLASS : ''}
+            className={last && ready.length < 2 ? PRIMARY_ACTION_CLASS : ''}
             disabled={busy || !value.trim()}
             onClick={() => void send([key])}
           >
             {t('Send answer')}
+          </Button>
+        )}
+        {last && ready.length > 1 && (
+          <Button
+            variant="default"
+            className={PRIMARY_ACTION_CLASS}
+            disabled={busy}
+            title={t('Send every answer filled in so far as one message')}
+            onClick={() => void send(ready.map(questionKey))}
+          >
+            {t('Send {0} answers', { 0: ready.length })}
           </Button>
         )}
         {!last && (

@@ -48,92 +48,92 @@ export function WorktreeManager({ project, onClose }: { project: Project; onClos
     }
   }
   return (
-    <>
-      <Dialog
-        title={t('Worktrees in {0}', { 0: project.name })}
-        confirmLabel={t('Done')}
-        cancellable={false}
-        error={error}
-        onConfirm={onClose}
-        onCancel={onClose}
-      >
-        <p>{t('Removing a worktree deletes its files only when nothing in it is uncommitted. Its branch is kept.')}</p>
-        <SearchInput
-          autoFocus
-          aria-label={t('Search worktrees')}
-          placeholder={t('Search worktrees…')}
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-        <ul className="m-0 mt-2 flex max-h-[min(360px,50vh)] list-none flex-col gap-0.5 overflow-y-auto p-0">
-          {worktrees.map((worktree) => {
-            const threads = threadsOf(worktree.id)
-            const only = threads.length === 1 ? threads[0]! : null
-            return (
-              <li
-                key={worktree.id}
-                className="flex min-h-11 items-center gap-2 rounded-(--radius-s) px-2 py-1 hover:bg-hover"
+    <Dialog
+      title={t('Worktrees in {0}', { 0: project.name })}
+      confirmLabel={t('Done')}
+      cancellable={false}
+      error={error}
+      onConfirm={onClose}
+      onCancel={onClose}
+    >
+      <p>{t('Removing a worktree deletes its files only when nothing in it is uncommitted. Its branch is kept.')}</p>
+      <SearchInput
+        autoFocus
+        aria-label={t('Search worktrees')}
+        placeholder={t('Search worktrees…')}
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+      />
+      <ul className="m-0 mt-2 flex max-h-[min(360px,50vh)] list-none flex-col gap-0.5 overflow-y-auto p-0">
+        {worktrees.map((worktree) => {
+          const threads = threadsOf(worktree.id)
+          const only = threads.length === 1 ? threads[0]! : null
+          return (
+            <li
+              key={worktree.id}
+              className="flex min-h-11 items-center gap-2 rounded-(--radius-s) px-2 py-1 hover:bg-hover"
+            >
+              <Button
+                variant="ghost"
+                className="h-auto min-w-0 flex-1 flex-col items-start gap-0 bg-transparent p-0 text-left font-normal hover:bg-transparent"
+                title={t('Open {0}', { 0: worktree.name })}
+                onClick={() => {
+                  ws.openTask(threads[0]?.id ?? worktreeCtx(worktree.id))
+                  onClose()
+                }}
               >
-                <Button
-                  variant="ghost"
-                  className="h-auto min-w-0 flex-1 flex-col items-start gap-0 bg-transparent p-0 text-left font-normal hover:bg-transparent"
-                  title={t('Open {0}', { 0: worktree.name })}
-                  onClick={() => {
-                    ws.openTask(threads[0]?.id ?? worktreeCtx(worktree.id))
-                    onClose()
-                  }}
-                >
-                  <span className="w-full truncate text-control">{worktree.name}</span>
-                  <span className="w-full truncate text-caption text-muted-foreground">
-                    {[
-                      threads.length === 0
-                        ? t('No threads')
-                        : threads.length === 1
-                          ? t('1 thread')
-                          : t('{0} threads', { 0: threads.length }),
-                      timeAgo(worktree.createdAt),
-                    ].join(' · ')}
-                  </span>
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="size-7 flex-none text-muted-foreground"
-                  aria-label={t('Rename {0}', { 0: worktree.name })}
-                  title={t('Rename')}
-                  disabled={!online}
-                  onClick={() => setRenaming(worktree)}
-                >
-                  <Pencil size={13} />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="size-7 flex-none text-muted-foreground"
-                  aria-label={t('Remove {0}', { 0: worktree.name })}
-                  // A worktree several threads share goes when the last of them does, so none loses its files unasked.
-                  title={
-                    threads.length > 1
-                      ? t('Used by {0} threads. Delete them to remove it.', { 0: threads.length })
-                      : only
-                        ? t('Delete its thread and remove the worktree…')
-                        : t('Remove')
-                  }
-                  disabled={!online || threads.length > 1 || busy === worktree.id}
-                  onClick={() => (only ? setDeleting(only) : void remove(worktree))}
-                >
-                  <Trash2 size={14} />
-                </Button>
-              </li>
-            )
-          })}
-          {!worktrees.length && (
-            <li className="px-2 py-3 text-caption text-muted-foreground">
-              {t(wanted ? 'No matching worktrees' : 'This project has no worktrees.')}
+                <span className="w-full truncate text-control">{worktree.name}</span>
+                <span className="w-full truncate text-caption text-muted-foreground">
+                  {[
+                    threads.length === 0
+                      ? t('No threads')
+                      : threads.length === 1
+                        ? t('1 thread')
+                        : t('{0} threads', { 0: threads.length }),
+                    timeAgo(worktree.createdAt),
+                  ].join(' · ')}
+                </span>
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="size-7 flex-none text-muted-foreground"
+                aria-label={t('Rename {0}', { 0: worktree.name })}
+                title={t('Rename')}
+                disabled={!online}
+                onClick={() => setRenaming(worktree)}
+              >
+                <Pencil size={13} />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="size-7 flex-none text-muted-foreground"
+                aria-label={t('Remove {0}', { 0: worktree.name })}
+                // A worktree several threads share goes when the last of them does, so none loses its files unasked.
+                title={
+                  threads.length > 1
+                    ? t('Used by {0} threads. Delete them to remove it.', { 0: threads.length })
+                    : only
+                      ? t('Delete its thread and remove the worktree…')
+                      : t('Remove')
+                }
+                disabled={!online || threads.length > 1 || busy === worktree.id}
+                onClick={() => (only ? setDeleting(only) : void remove(worktree))}
+              >
+                <Trash2 size={14} />
+              </Button>
             </li>
-          )}
-        </ul>
-      </Dialog>
+          )
+        })}
+        {!worktrees.length && (
+          <li className="px-2 py-3 text-caption text-muted-foreground">
+            {t(wanted ? 'No matching worktrees' : 'This project has no worktrees.')}
+          </li>
+        )}
+      </ul>
+      {/* Nested so the dialog system stacks them on this one: it stays open and ignores clicks and Escape while
+            one is open, so its Done cannot pull a delete or rename out from under the person mid-request. */}
       {renaming && (
         <WorkspaceNameDialog
           key={renaming.id}
@@ -158,6 +158,6 @@ export function WorktreeManager({ project, onClose }: { project: Project; onClos
           onCancel={() => setDeleting(null)}
         />
       )}
-    </>
+    </Dialog>
   )
 }

@@ -30,6 +30,8 @@ export type PairWaitAnswer =
       hostId: string
       expiresAt: number | null
       mac: string
+      /** A host pairing for the asking host's agents, when that is what it asked for and the host made. */
+      kind?: 'host'
       /**
        * The host's addresses, sealed under a key only this exchange's two sides hold, when the request came through the
        * account service: the device has no address yet, and the service must not learn one.
@@ -103,7 +105,8 @@ export const pairResultMac = (macKey: Uint8Array, result: Omit<Approved, 'state'
       sha256,
       macKey,
       utf8ToBytes(
-        `ramu-pair-result:1:${result.deviceId}:${result.role}:${result.hostId}:${result.expiresAt ?? 'never'}`,
+        // A host pairing is bound too, so nobody relaying the answer can make a device pairing look like one.
+        `ramu-pair-result:1:${result.deviceId}:${result.role}:${result.hostId}:${result.expiresAt ?? 'never'}${result.kind === 'host' ? ':host' : ''}`,
       ),
     ),
   )
@@ -114,6 +117,7 @@ export interface PairByRequestResult {
   hostId: string
   role: 'owner' | 'viewer'
   expiresAt: number | null
+  kind?: 'host'
   /** The host's addresses, when it sent them sealed (a request relayed by the account service). */
   addresses?: string[]
 }
@@ -149,6 +153,8 @@ export async function requestPairing(input: {
   random: (bytes: number) => Uint8Array
   onCode(code: string, expiresAt: number): void
   signal: AbortSignal
+  /** Asks for a host pairing, for this host's agents, which a host makes only for a host on the same Ramu account. */
+  kind?: 'host'
 }): Promise<PairByRequestResult> {
   const keys = pairKeys(input.random)
   const commit = pairCommit(keys.publicKey)
@@ -156,7 +162,11 @@ export async function requestPairing(input: {
     const message = (answer.body as { error?: unknown } | null)?.error
     return new Error(typeof message === 'string' ? message : `The host refused the request (${answer.status}).`)
   }
-  const begun = await input.post(PAIR_REQUEST_PATH, { name: input.name, commit }, input.signal)
+  const begun = await input.post(
+    PAIR_REQUEST_PATH,
+    { name: input.name, commit, ...(input.kind ? { kind: input.kind } : {}) },
+    input.signal,
+  )
   if (begun.status !== 200) throw failure(begun)
   const answer = begun.body as PairRequestAnswer
   if (
@@ -190,6 +200,7 @@ export async function requestPairing(input: {
         role: result.role,
         hostId: result.hostId,
         expiresAt: result.expiresAt,
+        ...(result.kind === 'host' ? { kind: result.kind } : {}),
       }
       // Only the host that ran this exchange can produce the check; a tampered answer is refused.
       if (result.hostId !== answer.hostId || result.mac !== pairResultMac(secrets.macKey, fields))

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BookOpen, ChevronDown, RefreshCw, Sparkle } from 'lucide-react'
 import type { DirectorySkill, ManagedSkill, Project, SkillInstallPreview } from '@ramu/shared/types'
+import type { ToolAudit } from '@ramu/shared/toolAudit'
 import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'
 import { Button } from '@/components/desktop-button'
 import { Badge } from '@/components/ui/badge'
@@ -330,6 +331,7 @@ export function SkillsSection({
             void invoke('skills.cancel', preview.id).catch(() => {})
             setPreview(null)
           }}
+          onCleaned={setPreview}
           onConfirm={(use) =>
             void act('confirm', async () => {
               await invoke('skills.confirm', preview.id, { projectId: use.place || null, providers: use.providers })
@@ -621,16 +623,36 @@ function SkillReview({
   busy,
   onConfirm,
   onCancel,
+  onCleaned,
 }: {
   preview: SkillInstallPreview
   projects: Project[]
   busy: boolean
   onConfirm: (use: UseChoice) => void
   onCancel: () => void
+  /** The cleaned copy, staged under a new id, takes the place of the one under review. */
+  onCleaned: (preview: SkillInstallPreview) => void
 }) {
   useLanguage()
   const { invoke } = useHost()
   const [use, setUse] = useState<UseChoice>({ ...EVERY_USE, place: preview.projectId ?? '' })
+  const [audit, setAudit] = useState<ToolAudit | null>(null)
+  const [cleaning, setCleaning] = useState(false)
+  const [cleanError, setCleanError] = useState<string | null>(null)
+  const findings = audit?.findings ?? []
+  const clean = async () => {
+    setCleaning(true)
+    setCleanError(null)
+    try {
+      const { preview: next } = await invoke('tools.clean', { kind: 'skill', stageId: preview.id }, findings)
+      onCleaned(next)
+    } catch (reason) {
+      setCleanError(errorText(reason))
+    } finally {
+      setCleaning(false)
+    }
+  }
+  const cleaned = preview.cleaned
   const scriptFiles = preview.files.filter((file) => file.script)
   const read = useCallback(
     (path: string) => invoke('skills.fileText', { stageId: preview.id }, path),
@@ -641,8 +663,11 @@ function SkillReview({
       title={
         preview.updatingId ? t('Update {name}', { name: preview.name }) : t('Install {name}', { name: preview.name })
       }
-      confirmLabel={preview.updatingId ? t('Update') : t('Install')}
+      confirmLabel={
+        findings.length && !cleaned ? t('Install as it is') : preview.updatingId ? t('Update') : t('Install')
+      }
       busy={busy}
+      confirmDisabled={cleaning}
       onCancel={onCancel}
       onConfirm={() => onConfirm(use)}
     >
@@ -663,12 +688,62 @@ function SkillReview({
           </p>
         )}
         {!preview.updatingId && <UseFor value={use} onChange={setUse} projects={projects} disabled={busy} />}
-        <SafetyCheck target={{ kind: 'skill', stageId: preview.id }} disabled={busy} />
+        {cleaned && (
+          <section
+            aria-label={t('Cleaned by AI')}
+            className="flex min-w-0 flex-col gap-1 rounded-(--radius-s) bg-fill px-3 py-2.5 text-caption"
+          >
+            <span className="text-control text-foreground">{t('Cleaned by AI')}</span>
+            {cleaned.summary && <span className="text-soft">{cleaned.summary}</span>}
+            <span className="text-muted-foreground">
+              {[
+                cleaned.changed.length ? t('Changed: {0}', { 0: cleaned.changed.join(', ') }) : '',
+                cleaned.removed.length ? t('Removed: {0}', { 0: cleaned.removed.join(', ') }) : '',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+            <span className="text-muted-foreground">
+              {t('This copy is no longer the source’s. Read the changed files, and check it again before installing.')}
+            </span>
+          </section>
+        )}
+        <SafetyCheck target={{ kind: 'skill', stageId: preview.id }} disabled={busy || cleaning} onResult={setAudit} />
+        {findings.length > 0 && (
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <div className="flex min-w-0 items-center justify-between gap-3">
+              <span className="min-w-0 text-caption text-muted-foreground">
+                {t('Install it as it is, or have AI remove what it found and review the cleaned copy first.')}
+              </span>
+              <Button
+                size="sm"
+                variant="secondary"
+                className="flex-none"
+                disabled={busy || cleaning}
+                onClick={() => void clean()}
+              >
+                {cleaning && <RefreshCw size={13} className="animate-spin" aria-hidden />}
+                {cleaning ? t('Removing…') : t('Remove with AI')}
+              </Button>
+            </div>
+            {cleanError && (
+              <p role="alert" className="m-0 text-caption text-bad">
+                {cleanError}
+              </p>
+            )}
+          </div>
+        )}
         <SkillFiles
           markdown={preview.markdown}
           files={preview.files}
           read={read}
-          changed={preview.updatingId ? new Set([...preview.changes.added, ...preview.changes.changed]) : undefined}
+          changed={
+            cleaned
+              ? new Set(cleaned.changed)
+              : preview.updatingId
+                ? new Set([...preview.changes.added, ...preview.changes.changed])
+                : undefined
+          }
         />
         {scriptFiles.length > 0 && (
           <p className="m-0 text-caption text-muted-foreground">

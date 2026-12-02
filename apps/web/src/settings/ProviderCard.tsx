@@ -9,6 +9,7 @@ import { InlineAction } from '@/components/inline-action'
 import { hoursUntil } from '@ramu/shared/updates'
 import {
   accountDisplayName,
+  unnamedLogin,
   providerAccountRows,
   providerName,
   SUBSCRIPTION_TERMS,
@@ -210,18 +211,7 @@ export function ProviderCard({
                     const email = status.signIn?.[id]?.email,
                       shown = accountDisplayName(config, provider, id, email),
                       account = preferences?.accounts?.find((entry) => entry.id === id)
-                    const name =
-                      shown.fallback === 'default'
-                        ? t(
-                            accounts
-                              ? provider === 'antigravity'
-                                ? 'Default account'
-                                : 'Default CLI account'
-                              : 'CLI login',
-                          )
-                        : shown.fallback === 'numbered'
-                          ? t('Account {0}', { '0': shown.number })
-                          : shown.name
+                    const name = shown.name || unnamedLogin(shown, t, status.signIn?.[id]?.apiKey)
                     return (
                       <ProviderLoginRow
                         key={id}

@@ -18,6 +18,8 @@ import type {
   PullRequestReaction,
   PullRequestThreadStatus,
   PullRequestUpdate,
+  PullRequestCandidates,
+  PullRequestPerson,
 } from '@ramu/shared/types'
 import { unsupportedPullRequestText } from '@ramu/shared/pullRequestSupport'
 import { withPullRequestWaiting } from '@ramu/shared/pullRequests'
@@ -654,8 +656,94 @@ const quote = (text: string) =>
     .map((line) => `> ${line}`)
     .join('\n')
 
+/** The thread id a conversation comment is answered under, as GitHub threads no replies to those comments. */
+const COMMENT_THREAD = 'comment:'
+const QUOTE_LENGTH = 120
+const GITHUB_COMMENT_LIMIT = 65_536
+/** A reply opening a Markdown block, which a mention in front of it would break. */
+const BLOCK_START = /^\s*([#>|`~*+-]|\d+[.)]\s)/
+
+/** The comment's first line of prose, without quote marks, code fences or hidden HTML notes, cut short. */
+function firstLine(body: string): string {
+  for (const raw of body.split('\n')) {
+    const line = raw.replace(/^(\s*>)+/, '').trim()
+    if (!line || line.startsWith('```') || line.startsWith('~~~') || line.startsWith('<!--')) continue
+    const flat = line.replace(/\s+/g, ' ')
+    return flat.length > QUOTE_LENGTH ? `${flat.slice(0, QUOTE_LENGTH - 1).trimEnd()}…` : flat
+  }
+  return ''
+}
+
+/**
+ * A reply to a conversation comment, which GitHub cannot thread: a new comment quoting the first line it answers and
+ * mentioning its author. Bots are never mentioned, since a mention is how many take commands, nor is the person
+ * replying. The reply alone goes out when the quote would take it past GitHub's limit.
+ */
+export function conversationReply(
+  comment: { author: string | null; bot: boolean; own: boolean; body: string },
+  reply: string,
+): string {
+  const text = reply.trim()
+  const mention = comment.author && !comment.bot && !comment.own ? `@${comment.author}` : ''
+  const line = firstLine(comment.body)
+  const answer = mention ? (BLOCK_START.test(text) ? `${mention}\n\n${text}` : `${mention} ${text}`) : text
+  const full = `${line ? `> ${line}\n\n` : ''}${answer}`
+  return full.length > GITHUB_COMMENT_LIMIT ? text : full
+}
+
+interface RawIssueComment {
+  node: {
+    body?: string
+    viewerDidAuthor?: boolean
+    author?: RawAuthor | null
+    pullRequest?: { id: string; number: number; repository: { nameWithOwner: string } } | null
+  } | null
+}
+
+/** Answers a conversation comment of this pull request, refusing one from anywhere else. */
+async function replyToComment(cwd: string, url: string, commentId: string, body: string): Promise<string> {
+  const { owner, repo, number } = await pullRequestTarget(cwd, url)
+  const raw = await githubGraphql<RawIssueComment>(
+    cwd,
+    `query($id: ID!) {
+      node(id: $id) {
+        ... on IssueComment {
+          body viewerDidAuthor author { login __typename }
+          pullRequest { id number repository { nameWithOwner } }
+        }
+      }
+    }`,
+    { id: commentId },
+  )
+  const found = raw.node
+  const pr = found?.pullRequest
+  if (
+    !found ||
+    !pr ||
+    pr.number !== number ||
+    pr.repository.nameWithOwner.toLowerCase() !== `${owner}/${repo}`.toLowerCase()
+  )
+    throw new Error(`That comment is not on pull request #${number}.`)
+  const text = conversationReply(
+    {
+      author: found.author?.login ?? null,
+      bot: found.author?.__typename === 'Bot',
+      own: found.viewerDidAuthor === true,
+      body: found.body ?? '',
+    },
+    body,
+  )
+  const result = await githubGraphql<{ addComment: { commentEdge: { node: { id: string } } } }>(
+    cwd,
+    'mutation($id: ID!, $body: String!) { addComment(input: { subjectId: $id, body: $body }) { commentEdge { node { id } } } }',
+    { id: pr.id, body: text },
+  )
+  return result.addComment.commentEdge.node.id
+}
+
 /** Posts one reply and returns the new comment's id. */
 export async function replyToThread(cwd: string, url: string, threadId: string, body: string): Promise<string> {
+  if (threadId.startsWith(COMMENT_THREAD)) return replyToComment(cwd, url, threadId.slice(COMMENT_THREAD.length), body)
   if (threadId.startsWith('review:')) {
     const { pr } = await readThreads(cwd, url)
     const review = pr.reviews.nodes.find((node) => `review:${node.id}` === threadId)
@@ -678,7 +766,7 @@ export async function replyToThread(cwd: string, url: string, threadId: string, 
 }
 
 export async function resolveThread(cwd: string, _url: string, threadId: string): Promise<void> {
-  if (threadId.startsWith('review:')) return
+  if (threadId.startsWith('review:') || threadId.startsWith(COMMENT_THREAD)) return
   await githubGraphql(
     cwd,
     'mutation($id: ID!) { resolveReviewThread(input: { threadId: $id }) { clientMutationId } }',
@@ -774,6 +862,7 @@ export async function conversation(cwd: string, url: string): Promise<PullReques
     body: node.body.trim(),
     createdAt: Date.parse(node.createdAt) || 0,
     own: node.viewerDidAuthor,
+    threadId: `${COMMENT_THREAD}${node.id}`,
   }))
 }
 
@@ -839,6 +928,7 @@ export async function setThreadStatus(
   if (status !== 'resolved' && status !== 'active')
     throw new Error(unsupportedPullRequestText('github', 'thread-status'))
   if (threadId.startsWith('review:')) throw new Error('A review’s summary is not a thread GitHub can resolve.')
+  if (threadId.startsWith(COMMENT_THREAD)) throw new Error('A conversation comment is not a thread GitHub can resolve.')
   if (status === 'resolved') return resolveThread(cwd, url, threadId)
   await githubGraphql(
     cwd,
@@ -934,6 +1024,102 @@ export async function updatePullRequest(cwd: string, url: string, update: PullRe
     await githubRest(cwd, 'POST', `${issue}/assignees`, { assignees: update.assignees.add })
   if (update.assignees?.remove.length)
     await githubRest(cwd, 'DELETE', `${issue}/assignees`, { assignees: update.assignees.remove })
+  if (update.milestone !== undefined) {
+    const milestone = update.milestone === null ? null : Number(update.milestone)
+    if (milestone !== null && !Number.isInteger(milestone)) throw new Error('That is not a GitHub milestone.')
+    await githubRest(cwd, 'PATCH', issue, { milestone })
+  }
+}
+
+interface RawUserNode {
+  login: string
+  name?: string | null
+  avatarUrl?: string
+}
+
+interface RawCandidates {
+  repository: {
+    assignableUsers: { nodes: RawUserNode[] }
+    labels: { nodes: { name: string; color?: string; description?: string | null }[] } | null
+    milestones: { nodes: { number: number; title: string; dueOn?: string | null }[] } | null
+    pullRequest?: {
+      author: { login: string } | null
+      suggestedReviewers: { reviewer: RawUserNode | null }[]
+      reviewRequests: { nodes: { requestedReviewer: { login?: string } | null }[] }
+      assignees: { nodes: { login: string }[] }
+      labels: { nodes: { name: string }[] }
+      milestone: { number: number } | null
+    } | null
+  }
+}
+
+const CANDIDATES_QUERY = `query($owner: String!, $repo: String!, $number: Int!, $open: Boolean!) {
+  repository(owner: $owner, name: $repo) {
+    assignableUsers(first: 100) { nodes { login name avatarUrl } }
+    labels(first: 100, orderBy: { field: NAME, direction: ASC }) { nodes { name color description } }
+    milestones(first: 50, states: [OPEN], orderBy: { field: DUE_DATE, direction: ASC }) { nodes { number title dueOn } }
+    pullRequest(number: $number) @include(if: $open) {
+      author { login }
+      suggestedReviewers { reviewer { login name avatarUrl } }
+      reviewRequests(first: 30) { nodes { requestedReviewer { ... on User { login } } } }
+      assignees(first: 20) { nodes { login } }
+      labels(first: 50) { nodes { name } }
+      milestone { number }
+    }
+  }
+}`
+
+/** People who can be assigned, so asked to review, with GitHub's suggestions first; its labels and open milestones. */
+export function parseCandidates(raw: RawCandidates): PullRequestCandidates {
+  const pr = raw.repository.pullRequest ?? null
+  const author = pr?.author?.login.toLowerCase()
+  const person = (node: RawUserNode, suggested = false): PullRequestPerson => ({
+    login: node.login,
+    ...(node.name ? { name: node.name } : {}),
+    ...(node.avatarUrl ? { avatarUrl: node.avatarUrl } : {}),
+    ...(suggested ? { suggested: true } : {}),
+  })
+  const suggested = (pr?.suggestedReviewers ?? []).flatMap((entry) =>
+    entry.reviewer ? [person(entry.reviewer, true)] : [],
+  )
+  const assignable = raw.repository.assignableUsers.nodes.map((node) => person(node))
+  const seen = new Set(suggested.map((entry) => entry.login.toLowerCase()))
+  return {
+    // GitHub refuses a review request of the author.
+    reviewers: [...suggested, ...assignable.filter((entry) => !seen.has(entry.login.toLowerCase()))].filter(
+      (entry) => entry.login.toLowerCase() !== author,
+    ),
+    assignees: assignable,
+    labels: (raw.repository.labels?.nodes ?? []).map((label) => ({
+      name: label.name,
+      ...(label.color ? { color: label.color } : {}),
+      ...(label.description ? { description: label.description } : {}),
+    })),
+    milestones: (raw.repository.milestones?.nodes ?? []).map((milestone) => {
+      const due = milestone.dueOn ? Date.parse(milestone.dueOn) : NaN
+      return { id: String(milestone.number), title: milestone.title, ...(due ? { dueOn: due } : {}) }
+    }),
+    current: {
+      // Teams are asked through their own list, which these pickers leave alone.
+      reviewers: (pr?.reviewRequests.nodes ?? []).flatMap((node) =>
+        node.requestedReviewer?.login ? [node.requestedReviewer.login] : [],
+      ),
+      assignees: (pr?.assignees.nodes ?? []).map((node) => node.login),
+      labels: (pr?.labels.nodes ?? []).map((node) => node.name),
+      milestone: pr?.milestone ? String(pr.milestone.number) : null,
+    },
+  }
+}
+
+export async function pullRequestCandidates(cwd: string, url: string | null): Promise<PullRequestCandidates> {
+  const target = url ? await pullRequestTarget(cwd, url) : { ...(await repository(cwd)), number: 0 }
+  const raw = await githubGraphql<RawCandidates>(cwd, CANDIDATES_QUERY, {
+    owner: target.owner,
+    repo: target.repo,
+    number: target.number,
+    open: !!url,
+  })
+  return parseCandidates(raw)
 }
 
 const FAILED_RUN = new Set(['failure', 'timed_out', 'cancelled', 'startup_failure'])

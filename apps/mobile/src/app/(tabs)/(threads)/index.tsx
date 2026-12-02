@@ -861,7 +861,9 @@ export default function Threads() {
       {Platform.OS === 'ios' ? null : <TopFade visible={edge.scrolled} />}
       {projectMenu ? <ProjectActionsSheet project={projectMenu} open onClose={() => setProjectMenu(null)} /> : null}
       <Sheet open={resourcesOpen} onClose={() => setResourcesOpen(false)} title={say('Resources')}>
-        {resourcesOpen ? <HostResources host={merged ? null : selected} /> : null}
+        {resourcesOpen ? (
+          <HostResources host={merged ? null : selected} onClose={() => setResourcesOpen(false)} />
+        ) : null}
       </Sheet>
       <PlanUsageSheet
         hosts={merged ? computers.map((host) => host.id) : [selected]}

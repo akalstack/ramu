@@ -1,5 +1,6 @@
 // What a choice in the model picker changes. The picker holds one choice while it is open and saves it with one button,
 // so a model, an effort, a login and a speed picked together are one change with one confirmation.
+import type { AgentSettings } from '@ramu/shared/types'
 import type { ModelChoice } from '../components/Composer'
 
 type Options = NonNullable<ModelChoice['settings']>
@@ -58,4 +59,32 @@ export function sameChoice(a: ModelChoice, b: ModelChoice): boolean {
       settings?.accountId ?? '',
     ])
   return key(a) === key(b)
+}
+
+/** A thread's settings as the picker's choice. */
+export function choiceOf(settings: AgentSettings): ModelChoice {
+  return {
+    provider: settings.provider,
+    model: settings.model,
+    effort: settings.effort ?? '',
+    settings: {
+      access: settings.access,
+      autoFallback: settings.autoFallback,
+      ...(settings.serviceTier ? { serviceTier: settings.serviceTier } : {}),
+    },
+  }
+}
+
+/**
+ * The model, effort and speed picked, on settings another host proposed: its access stays, and no login of this phone's
+ * choosing goes along, since that host runs on its own.
+ */
+export function withPickedModel(settings: AgentSettings, choice: ModelChoice): AgentSettings {
+  return {
+    ...settings,
+    provider: choice.provider,
+    model: choice.model,
+    effort: (choice.effort || null) as AgentSettings['effort'],
+    serviceTier: choice.settings?.serviceTier ?? 'standard',
+  }
 }

@@ -1,0 +1,230 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { runInNewContext } from 'node:vm'
+import ts from 'typescript'
+
+const require = createRequire(import.meta.url)
+const shared = new URL('../../../packages/shared/src/', import.meta.url)
+const loaded = new Map()
+/** A shared module as the app bundles it: TypeScript with extensionless relative imports, so Node cannot load it alone. */
+function sharedModule(url) {
+  const path = url.href.endsWith('.ts') ? url : new URL(`${url.href}.ts`)
+  if (loaded.has(path.href)) return loaded.get(path.href)
+  const module = { exports: {} }
+  loaded.set(path.href, module.exports)
+  runInNewContext(
+    ts.transpileModule(readFileSync(path, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText,
+    { exports: module.exports, require: (id) => sharedModule(new URL(id, path)) },
+  )
+  return module.exports
+}
+const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values?.[key]))
+const MB = 1024 * 1024
+
+/**
+ * Loads the Resources sheet with a fake store and React, then draws it to plain elements. `snapshots` stand in for what
+ * the hosts answered; `open` draws every thread opened.
+ */
+function draw({ computers, chats = [], snapshots = {}, servers = {}, open = false, calls = [], alerts = [] }) {
+  const module = { exports: {} }
+  const source = readFileSync(new URL('../src/components/HostResources.tsx', import.meta.url), 'utf8')
+  const answers = [snapshots, servers]
+  const store = {
+    computers,
+    chats,
+    invoke: async (...args) => {
+      calls.push(args)
+      if (args[1] === 'agent.sessions') return [{ id: `session-of-${args[2]}`, createdAt: 1 }]
+    },
+  }
+  runInNewContext(
+    ts.transpileModule(source, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+    }).outputText,
+    {
+      exports: module.exports,
+      require: (id) => {
+        if (id === 'react/jsx-runtime') return require(id)
+        if (id === 'react')
+          return {
+            // The hook's two readings come first, in order; a thread's `open` is the only other false.
+            useState: (initial) => [
+              typeof initial === 'object' && answers.length ? answers.shift() : initial === false ? open : initial,
+              () => {},
+            ],
+            useEffect() {},
+          }
+        if (id === 'react-native')
+          return { Alert: { alert: (...args) => alerts.push(args) }, Pressable: 'Pressable', View: 'View' }
+        if (id.startsWith('@ramu/shared/')) return sharedModule(new URL(id.slice('@ramu/shared/'.length), shared))
+        if (id === '../runtime/store') return { useStore: () => store }
+        if (id === '../runtime/feedback') return { failed: (error) => assert.fail(String(error)) }
+        if (id === '../theme')
+          return {
+            useTheme: () => ({ c: new Proxy({}, { get: (_, key) => key }) }),
+            radius: {},
+            space: { xs: 4, s: 8, m: 12, l: 16 },
+            font: {},
+          }
+        if (id === '../i18n') return { useSay: () => fill }
+        if (id === './ui') return { IconButton: 'IconButton', Segmented: 'Segmented', T: 'T', tap() {} }
+        if (id === './paneContext') return { useOpenThread: () => (chatId) => calls.push(['open', chatId]) }
+        return new Proxy({}, { get: (_, key) => key })
+      },
+    },
+  )
+  const { HostResources } = module.exports
+  const flat = []
+  const walk = (node) => {
+    if (Array.isArray(node)) return node.forEach(walk)
+    if (!node || typeof node !== 'object') return
+    if (typeof node.type === 'function') return walk(node.type(node.props))
+    flat.push(node)
+    walk(node.props?.children)
+  }
+  const onClose = () => calls.push(['close'])
+  walk(HostResources({ host: computers[0]?.id ?? null, onClose }))
+  const text = (node) =>
+    [node.props?.children]
+      .flat(Infinity)
+      .map((child) => (typeof child === 'string' || typeof child === 'number' ? String(child) : ''))
+      .join('')
+  return { flat, texts: flat.filter((node) => node.type === 'T').map(text), calls, alerts }
+}
+
+const host = { id: 'h1', name: 'Studio', status: 'online', system: { family: 'macos' } }
+const snapshot = {
+  memory: { totalBytes: 16 * 1024 * MB, availableBytes: 8 * 1024 * MB },
+  cores: 8,
+  hostCpu: 300,
+  ramuBytes: 400 * MB,
+  ramuCpu: 20,
+  threads: [
+    {
+      taskId: 't-working',
+      rssBytes: 600 * MB,
+      cpu: 40,
+      items: [{ kind: 'agent', id: 's-working', name: '', rssBytes: 600 * MB }],
+    },
+    {
+      taskId: 't-idle',
+      rssBytes: 359 * MB,
+      cpu: 0,
+      idle: true,
+      items: [
+        { kind: 'agent', id: 's-idle', name: '', rssBytes: 300 * MB },
+        { kind: 'command', id: 'c1', name: 'vite', rssBytes: 59 * MB },
+      ],
+    },
+  ],
+}
+const chats = [
+  { id: 'chat-working', computerId: 'h1', taskId: 't-working', title: 'Fix login', status: 'running' },
+  { id: 'chat-idle', computerId: 'h1', taskId: 't-idle', title: 'Tidy styles', status: 'idle' },
+]
+
+test('one host: its name as other screens show it, the bars, a compact idle action and one Stop per row', () => {
+  const { flat, texts } = draw({ computers: [host], chats, snapshots: { h1: snapshot } })
+  assert.ok(texts.includes('Studio'))
+  assert.ok(!texts.some((text) => text === 'STUDIO'))
+  assert.ok(texts.includes('Ramu total'))
+  assert.ok(texts.includes('Running in threads · 2'))
+  assert.ok(texts.includes('Stop 1 idle agents · 300 MB'))
+  assert.ok(flat.some((node) => node.props?.accessibilityLabel?.startsWith('Memory 8.0 GB of 16 GB')))
+  assert.ok(flat.some((node) => node.props?.accessibilityLabel?.startsWith('CPU 38% of 8 cores')))
+  // No full-width buttons: each thread is one tappable row and one small Stop.
+  assert.equal(flat.filter((node) => node.type === 'Button').length, 0)
+  const stops = flat.filter((node) => node.type === 'IconButton').map((node) => node.props.label)
+  assert.deepEqual(stops, ['Stop everything Fix login left running', 'Stop everything Tidy styles left running'])
+  const rows = flat.filter((node) => node.type === 'Pressable' && node.props.accessibilityState?.expanded === false)
+  assert.deepEqual(
+    rows.map((node) => node.props.accessibilityLabel),
+    ['Fix login, Working, 600 MB, 5% CPU', 'Tidy styles, Idle, 359 MB, 0% CPU'],
+  )
+  assert.ok(!texts.includes('Open thread'))
+})
+
+test('Stop asks first while a turn is in progress, and stops an idle thread at once', async () => {
+  const calls = []
+  const alerts = []
+  const { flat } = draw({ computers: [host], chats, snapshots: { h1: snapshot }, calls, alerts })
+  const [working, idle] = flat.filter((node) => node.type === 'IconButton')
+  working.props.onPress()
+  assert.equal(alerts.length, 1)
+  assert.equal(alerts[0][0], 'Stop Fix login?')
+  assert.equal(calls.length, 0)
+  alerts[0][2].find((button) => button.style === 'destructive').onPress()
+  idle.props.onPress()
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(calls, [
+    ['h1', 'agent.stop', 's-working'],
+    ['h1', 'agent.stop', 's-idle'],
+    ['h1', 'term.background.stop', 't-idle', 'c1'],
+  ])
+})
+
+test('an opened thread lists what it runs, with its servers and daemons, and opens its thread after closing the sheet', () => {
+  const calls = []
+  const server = (pid, port, daemon) => ({
+    taskId: 't-idle',
+    pid,
+    port,
+    host: '127.0.0.1',
+    process: 'node',
+    web: true,
+    owner: { kind: 'command', id: 'c1', name: 'vite' },
+    orphaned: false,
+    daemon,
+  })
+  const { flat, texts } = draw({
+    computers: [host],
+    chats,
+    snapshots: { h1: snapshot },
+    servers: { h1: [server(10, 5173), server(11, 4000, 'Gradle daemon'), server(11, 4001, 'Gradle daemon')] },
+    open: true,
+    calls,
+  })
+  assert.ok(texts.includes('localhost:5173'))
+  assert.ok(texts.includes('Gradle daemon'))
+  assert.ok(texts.some((text) => text.includes('1 server · 1 build daemons')))
+  const labels = flat.filter((node) => node.type === 'IconButton').map((node) => node.props.label)
+  assert.ok(labels.includes('Stop vite'))
+  assert.ok(labels.includes('Stop localhost:5173'))
+  assert.ok(labels.includes('Stop build daemons'))
+  const open = flat.filter((node) => node.props?.accessibilityLabel === 'Open thread')
+  assert.equal(open.length, 2)
+  open[1].props.onPress()
+  assert.deepEqual(calls, [['close'], ['open', 'chat-idle']])
+})
+
+test('several hosts switch with the segmented control, by short name and thread count', () => {
+  const other = { id: 'h2', name: 'build-box.eu-west-1.compute.internal', status: 'online' }
+  const { flat, texts } = draw({
+    computers: [host, other],
+    snapshots: { h1: snapshot, h2: { ...snapshot, threads: [] } },
+  })
+  const tabs = flat.find((node) => node.type === 'Segmented')
+  assert.deepEqual(
+    tabs.props.options.map(({ key, label, count }) => ({ key, label, count })),
+    [
+      { key: 'h1', label: 'Studio', count: 2 },
+      { key: 'h2', label: 'build-box', count: undefined },
+    ],
+  )
+  assert.ok(!texts.includes('Studio'))
+})
+
+test('a thread without a title is named by what it runs, and an empty host says so', () => {
+  const empty = draw({ computers: [host], snapshots: { h1: { ...snapshot, threads: [] } } })
+  assert.ok(empty.texts.includes('No thread is running anything'))
+  assert.ok(empty.texts.includes('Running in threads'))
+  const leftover = draw({ computers: [host], snapshots: { h1: { ...snapshot, threads: [snapshot.threads[1]] } } })
+  assert.ok(leftover.texts.includes('vite'))
+})
+
+test('with no connected host the sheet says the host is offline instead of reading forever', () => {
+  assert.ok(draw({ computers: [{ ...host, status: 'offline' }] }).texts.includes('Host is offline'))
+  assert.ok(draw({ computers: [host] }).texts.includes('Reading resources…'))
+})

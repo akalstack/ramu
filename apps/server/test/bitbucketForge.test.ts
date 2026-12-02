@@ -664,3 +664,41 @@ it('trusts commenters found among the workspace members, as GitHub trusts organi
   expect(colleague!.comments[0]!.trusted).toBe(true)
   expect(stranger!.comments[0]!.trusted).toBe(false)
 })
+
+it('offers default reviewers first and everyone who took part, and asks a default reviewer who has not', async () => {
+  const fake = fakeBitbucket((method, path) => {
+    if (path === '/effective-default-reviewers?pagelen=100')
+      return new Response(
+        JSON.stringify({
+          values: [
+            { user: { uuid: '{dee}', nickname: 'dee', display_name: 'Dee Ray' } },
+            { user: { uuid: '{ana}', nickname: 'ana' } },
+          ],
+        }),
+      )
+    if (path === '/pullrequests/3') return new Response(JSON.stringify(listRow))
+    if (path.startsWith('/pullrequests/3/comments'))
+      return new Response(JSON.stringify({ values: [{ id: 1, user: { uuid: '{cy}', nickname: 'cy' } }] }))
+    return undefined
+  })
+  try {
+    const found = await forgeAdapter('bitbucket').pullRequestCandidates(fake.dir, prUrl)
+    // The author never reviews their own pull request; Bitbucket has no assignees, labels or milestones.
+    expect(found.reviewers).toEqual([
+      { login: 'dee', name: 'Dee Ray', suggested: true },
+      { login: 'bo' },
+      { login: 'cy' },
+    ])
+    expect(found).toMatchObject({ assignees: null, labels: null, milestones: null })
+    expect(found.current.reviewers).toEqual(['bo'])
+    await forgeAdapter('bitbucket').requestReviews(fake.dir, prUrl, ['dee'])
+    expect(fake.calls.at(-1)).toEqual([
+      'PUT',
+      '/pullrequests/3',
+      { title: 'Add search', reviewers: [{ uuid: '{bo}' }, { uuid: '{dee}' }] },
+    ])
+    await expect(updatePullRequest(fake.dir, prUrl, { milestone: '1' })).rejects.toThrow('Bitbucket has no milestones.')
+  } finally {
+    fake.done()
+  }
+})

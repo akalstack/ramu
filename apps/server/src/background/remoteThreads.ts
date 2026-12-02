@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { isTransportFailure } from '@ramu/client-runtime'
 import { clipText } from '@ramu/shared/text'
-import type { AgentSettings, StartedThread, ThreadReportOutcome } from '@ramu/shared/types'
+import type { AgentSettings, ReasoningEffort, StartedThread, ThreadReportOutcome } from '@ramu/shared/types'
 import type { Db } from '../db'
 import type { AgentService } from '../agent'
 import type { AgentHostService } from '../remote/agentHosts'
@@ -26,6 +26,9 @@ export interface RemoteRequest {
   depth: number
   access: AgentSettings['access']
   settings: AgentSettings
+  /** A model handle and effort the agent picked from the other host's models; that host resolves them. */
+  model?: string
+  effort?: ReasoningEffort
   from: { host: string; thread: string; request: string }
 }
 
@@ -129,6 +132,7 @@ export class RemoteThreads {
         host: host.name,
         ...(outcome.pending ? { pending: true } : {}),
         ...(outcome.error ? { error: outcome.error } : {}),
+        ...(outcome.note ? { note: outcome.note } : {}),
       })
     }
     this.changed()
@@ -140,7 +144,9 @@ export class RemoteThreads {
   }
 
   /** One try at starting a waiting thread. The row's id keys the call, so a retry after a lost answer starts it once. */
-  private async attempt(row: Row): Promise<{ title?: string; project?: string; pending?: boolean; error?: string }> {
+  private async attempt(
+    row: Row,
+  ): Promise<{ title?: string; project?: string; pending?: boolean; error?: string; note?: string }> {
     try {
       const [answer] = (await this.hosts.invoke(
         row.host_id,
@@ -152,6 +158,7 @@ export class RemoteThreads {
         title: string
         projectName: string
         error?: string
+        note?: string
       }[]
       if (!answer?.taskId) throw new Error(answer?.error ?? 'The host did not start the thread.')
       this.db
@@ -159,7 +166,13 @@ export class RemoteThreads {
           "UPDATE remote_threads SET state = 'started', remote_task_id = ?, title = ?, request = NULL, error = ? WHERE id = ?",
         )
         .run(answer.taskId, answer.title, answer.error ?? null, row.id)
-      return { title: answer.title, project: answer.projectName, ...(answer.error ? { error: answer.error } : {}) }
+      return {
+        title: answer.title,
+        project: answer.projectName,
+        ...(answer.error ? { error: answer.error } : {}),
+        // The other host's own words, so they are bounded before an agent here reads them.
+        ...(typeof answer.note === 'string' && answer.note ? { note: clipText(answer.note, 600) } : {}),
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       if (revoked(error)) {

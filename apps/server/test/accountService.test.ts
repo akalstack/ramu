@@ -399,6 +399,70 @@ describe('Your hosts on this host', () => {
   })
 })
 
+describe('other hosts on the account linking for their agents', () => {
+  it('is off until chosen here, and a removed link stays removed until the person turns it on again', async () => {
+    const service = fakeService()
+    const { account } = await signedIn(service)
+    const paired = new Set<string>()
+    const stillPaired = (id: string) => paired.has(id)
+    expect((await account.status()).hostAgents).toBe(false)
+    // Not listed: nothing reaches this host through the account.
+    account.setHostAgents(true)
+    expect(account.hostLinkRefusal('account:studio', stillPaired)).toMatch(/not listed/)
+    await account.setListed(true)
+    account.close()
+    expect(account.hostLinkRefusal('account:studio', stillPaired)).toBeNull()
+    // Only relayed requests, which `checkRelay` already checked come from this account.
+    expect(account.hostLinkRefusal('192.168.1.50', stillPaired)).not.toBeNull()
+
+    account.setHostAgents(false)
+    expect((await account.status()).hostAgents).toBe(false)
+    expect(account.hostLinkRefusal('account:studio', stillPaired)).toMatch(
+      /Let agents on my account’s hosts start threads here/,
+    )
+
+    account.setHostAgents(true)
+    account.hostLinked('account:studio', 'device-1')
+    paired.add('device-1')
+    expect(account.hostLinkRefusal('account:studio', stillPaired)).toBeNull()
+    // Removed here (Devices & access or `ramu devices revoke`): that host is refused; others still link.
+    paired.delete('device-1')
+    expect(account.hostLinkRefusal('account:studio', stillPaired)).toMatch(/removed/)
+    expect(account.hostLinkRefusal('account:laptop', stillPaired)).toBeNull()
+    // Turning it on again is the person's fresh choice.
+    account.setHostAgents(false)
+    account.setHostAgents(true)
+    expect(account.hostLinkRefusal('account:studio', stillPaired)).toBeNull()
+    // Linking hosts is apart from connecting devices: a device removed here still asks the person.
+    account.pairedOnItsOwn('account:phone', 'device-2')
+    expect(account.trustFor('account:phone', stillPaired)).toBeNull()
+  })
+
+  it('never passes on a host link request relayed from another account', async () => {
+    const service = fakeService()
+    const seen: string[] = []
+    const { account } = await signedIn(service, 'ada-mac', async (peer) => {
+      seen.push(peer)
+      return { status: 200, body: { ok: true } }
+    })
+    await account.setListed(true)
+    account.close()
+    account.setHostAgents(true)
+    service.relayed.push({
+      id: 'm1',
+      path: '/pair/request',
+      body: { name: 'Stranger (agents)', commit: 'a'.repeat(64), kind: 'host' },
+      from: 'stranger-host',
+      account: 'u2',
+    })
+    await account.checkRelay()
+    expect(seen).toEqual([])
+    expect(service.replies).toEqual([
+      { id: 'm1', reply: { status: 403, body: { error: 'This host is listed under another Ramu account.' } } },
+    ])
+  })
+})
+
 describe('signing in with a code', () => {
   it('finishes once approved, even when the first profile reads fail', async () => {
     vi.useFakeTimers()

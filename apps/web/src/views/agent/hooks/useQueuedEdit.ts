@@ -28,7 +28,8 @@ export function useQueuedEdit({
 }: {
   sessionId: string
   queued: QueuedMessage[]
-  draft: string
+  /** Read when an edit starts or is saved, so the hook's owner need not redraw as the person types. */
+  draft: () => string
   setDraft: (text: string) => void
   attachments: Attachment[]
   setAttachments: (files: Attachment[]) => void
@@ -51,7 +52,7 @@ export function useQueuedEdit({
     if (latest.current) release(latest.current.id)
     const text = visibleText(message.text)
     const files = message.attachments ?? []
-    const aside = latest.current?.aside ?? { text: draft, files: attachments }
+    const aside = latest.current?.aside ?? { text: draft(), files: attachments }
     setEdit({ id: message.id, kind, raw: message.text, files, aside })
     setDraft(text)
     setAttachments(files)
@@ -76,7 +77,7 @@ export function useQueuedEdit({
   const save = (): boolean => {
     const current = latest.current
     if (!current) return false
-    const next = draft.trim()
+    const next = draft().trim()
     if (!next && !attachments.length) return true
     const ids = attachments.map((file) => file.id)
     const sameFiles = sameAttachments(current.files, ids)

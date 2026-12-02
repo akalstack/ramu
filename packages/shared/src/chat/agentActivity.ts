@@ -1,6 +1,9 @@
 import { KIND_VERB, toolKind } from './agentTools'
 import { toolVerb } from './toolStatus'
 import type { AgentEvent, AgentSessionState } from '../types'
+import { TURN_OUTPUT_KINDS } from './turnResult'
+
+export { TURN_OUTPUT_KINDS }
 
 /**
  * The thread's one live status, as T3 Code keeps it: starting, or working. What the agent is doing within the turn is
@@ -12,18 +15,35 @@ export function agentActivityLabel(state: AgentSessionState | undefined): 'Start
   return state === 'running' ? 'Working' : null
 }
 
-/** What the agent shows as work, so a result followed by it means the agent picked the work up again by itself. */
-export const TURN_OUTPUT_KINDS: readonly AgentEvent['kind'][] = ['thinking', 'text', 'content', 'tool-use']
-
 /**
  * When the stretch of work now running began, so its timer agrees with the turn the transcript draws. A message
  * steered in continues its turn. One steered in too late for the answer heads the work done for it, so that work starts
  * with it. Work the agent picks up by itself after a result, such as a sub-agent reporting back, starts where it
  * resumed. A goal continuing is the exception: its turns are one piece of work the person asked for once, so the clock
- * runs on from the turn before, back to the message that started it or to where the goal was last held. A result with
- * nothing after it leaves the clock on the turn it closed, which sub-agents may still be working under.
+ * runs on from the turn before, back to the message that started it or to where the goal was last held, but never
+ * from before the goal began: the work before it was set was not the goal's. A result with nothing after it leaves the
+ * clock on the turn it closed, which sub-agents may still be working under.
  */
 export function turnStartedAt(events: readonly AgentEvent[]): number | null {
+  const start = workStartedAt(events)
+  const goal = activeGoalStartedAt(events)
+  return start !== null && goal !== null && goal > start ? goal : start
+}
+
+/**
+ * When the goal now active began: its first save, made with no turn counted yet, or the time that save carries when the
+ * event has none. Null while no goal is active, or when that save is not among the events read (a thread opens on its
+ * latest events), since a later save says only that the goal began earlier.
+ */
+function activeGoalStartedAt(events: readonly AgentEvent[]): number | null {
+  const latest = events.findLast((event) => !event.agentId && event.kind === 'goal')
+  const id = latest?.kind === 'goal' && latest.goal?.status === 'active' ? latest.goal.id : undefined
+  if (!id) return null
+  const first = events.find((event) => !event.agentId && event.kind === 'goal' && event.goal?.id === id)
+  return first?.kind === 'goal' && first.goal?.turns === 0 ? (first.at ?? first.goal.updatedAt ?? null) : null
+}
+
+function workStartedAt(events: readonly AgentEvent[]): number | null {
   let resumed: number | null = null
   // Where the turns of a goal crossed so far began, for when no message heads them.
   let earliest: number | null = null

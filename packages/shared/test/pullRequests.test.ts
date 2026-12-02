@@ -141,6 +141,14 @@ describe('the Pull requests page', () => {
   it('finds a row by its project or repository', () => {
     expect(rows.filter((row) => matchesPullRequestRow(row, 'shop api'))).toHaveLength(2)
   })
+
+  it('finds a row by a label, a reviewer asked or the branch it merges into', () => {
+    const [row] = pullRequestRows([
+      repo({ pullRequests: [pr({ labels: ['needs-design'], requestedReviewers: ['cy'], baseBranch: 'release' })] }),
+    ])
+    for (const search of ['needs-design', 'cy', 'release']) expect(matchesPullRequestRow(row!, search)).toBe(true)
+    expect(matchesPullRequestRow(row!, 'security')).toBe(false)
+  })
 })
 
 describe('the Pull requests page across hosts', () => {

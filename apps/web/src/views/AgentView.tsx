@@ -60,13 +60,14 @@ import { limitPlaceholder, limitResume } from '../models/limitCopy'
 import { ContextMeter, useContextUsage } from '../settings/Usage'
 import { CompactBeforeSendToggle, useCompactOffer } from '../chat/CompactBeforeSend'
 import { CommentsChip, pendingComments } from '../git/ReviewChip'
-import { Composer } from '../composer/Composer'
 import { errorText } from '../workspace/TaskPane'
-import { useWorkspace, useWorkspaceActions } from '../workspace/workspace'
+import { useWorkspaceActions, useWorkspaceTask } from '../workspace/workspace'
 import { QuestionDock } from '../chat/QuestionCard'
 import { parseAnswerMessage } from '@ramu/shared/chat/questions'
 import { notifyError } from '../chat/Notifications'
-import { draftKey, draftStore, loadDraft, saveDraft, useDraftPersistence } from '../composer/drafts'
+import { draftKey, draftStore, loadDraft, saveDraft } from '../composer/drafts'
+import { createDraftState, useDraftSelector } from '../composer/draftState'
+import { DraftComposer, DraftPersistence, type DrawnDraft } from '../composer/DraftComposer'
 import { useHost } from '../workspace/HostProvider'
 import { RunCommandProvider } from '../chat/runCommand'
 import { outbox, useOutbox } from '../composer/outbox'
@@ -237,11 +238,16 @@ export const AgentView = memo(function AgentView({
     window.addEventListener('ramu:mcp-status', open)
     return () => window.removeEventListener('ramu:mcp-status', open)
   }, [])
-  const [draft, setDraft] = useState(
-    () => savedChat(view.sessionId, host.id)?.draft ?? loadDraft(draftKey.chat(view.sessionId), draftStore(host.id)),
+  // The message box's text lives outside this view's state: a key typed redraws the box, not the thread.
+  const [draft] = useState(() =>
+    createDraftState(
+      savedChat(view.sessionId, host.id)?.draft ?? loadDraft(draftKey.chat(view.sessionId), draftStore(host.id)),
+    ),
   )
-  const events = useDeferredRequests(sourceEvents, draft)
-  const consumeDraft = useDraftPersistence(draftKey.chat(view.sessionId), draft, host.id)
+  const drawnDraft = useRef<DrawnDraft>(null)
+  /** What Send takes: the text as last drawn in the box, and what clears exactly that text from storage. */
+  const takeDraft = () => drawnDraft.current!
+  const events = useDeferredRequests(sourceEvents, draft.subscribe)
   /** The sent message being edited in place. The composer and its draft are left alone. */
   const [editing, setEditing] = useState<MessageEdit | null>(null)
   // Messages shown the moment they are sent, until the host echoes them; a failed one waits for Retry, Edit or Remove.
@@ -283,7 +289,7 @@ export const AgentView = memo(function AgentView({
   const { scroller, attach, stick, anchor } = useTranscriptScroll({ root, chat: chatKey, saved: savedPosition })
   const scrollToEnd = useRef<(() => void) | null>(null)
   const { reach, everything: reaching, pinned } = useTranscriptReach(scroller)
-  useChatPresentation({ sessionId: view.sessionId, session, events, draft, attachments, stick, anchor })
+  useChatPresentation({ sessionId: view.sessionId, session, events, draft: draft.get, attachments, stick, anchor })
   const { finding, findRequest, findQuery, openFind, closeFind } = useChatFind(root)
   // Find searches what is drawn, so the earlier work a long thread leaves on its host is read first, whenever it arrives.
   const searchesAll = finding && sourceEvents.some((event) => event.kind === 'earlier-work')
@@ -379,9 +385,8 @@ export const AgentView = memo(function AgentView({
   }, [view.sessionId, setOpenAgent])
   const goalEvent = events.findLast((event) => event.kind === 'goal')
   const goal = goalEvent?.kind === 'goal' ? goalEvent.goal : null
-  // Read from the live store, so unarchiving brings the composer back at once.
-  const workspace = useWorkspace()
-  const thread = workspace.task(session?.taskId ?? '')
+  // Read from the live store, so unarchiving brings the composer back at once; only this thread changing redraws.
+  const thread = useWorkspaceTask(host.id, session?.taskId ?? '')
   const threadArchived = thread?.status === 'archived'
   const threadDoneAt = thread?.doneAt ?? null
   // A done thread waits on no usage limit: it resumes only when the person reopens it or sends a message.
@@ -621,7 +626,8 @@ export const AgentView = memo(function AgentView({
   // Keep is chosen per thread for one message; the next idle spell offers Compact again.
   const [keepHistoryFor, setKeepHistoryFor] = useState<string | null>(null)
   // Commands do not reach the thread's own conversation, so there is nothing to compact for.
-  const compactOffer = compactTokens !== null && !draft.trim().startsWith('/') ? compactTokens : null
+  const commandTyped = useDraftSelector(draft, (text) => compactTokens !== null && text.trim().startsWith('/'))
+  const compactOffer = compactTokens !== null && !commandTyped ? compactTokens : null
   const compactFirst = compactOffer !== null && keepHistoryFor !== view.sessionId
   const [continueHost, setContinueHost] = useState<string | null>(null)
   const { continuing, confirmContinue, setConfirmContinue, continueInNewChat, canUseWorktree } = useContinueInNewChat({
@@ -677,15 +683,15 @@ export const AgentView = memo(function AgentView({
   /** Adds a Markdown quote to the message box and puts the cursor after it. */
   const quoteIntoDraft = (text: string) => {
     const quoted = quoteLines(text)
-    setDraft((current) => (current.trim() ? `${current.replace(/\s+$/, '')}\n\n${quoted}\n\n` : `${quoted}\n\n`))
+    draft.set((current) => (current.trim() ? `${current.replace(/\s+$/, '')}\n\n${quoted}\n\n` : `${quoted}\n\n`))
     requestAnimationFrame(() => {
       focusComposer(root.current, Number.MAX_SAFE_INTEGER)
     })
   }
-  /** Opens New chat in this chat's project with `draft` already in the box. Nothing is sent. */
-  const draftIntoNewChat = (draft: string) => {
+  /** Opens New chat in this chat's project with `text` already in the box. Nothing is sent. */
+  const draftIntoNewChat = (text: string) => {
     const project = ws.task(session?.taskId ?? '')?.projectId ?? NO_PROJECT
-    saveDraft(draftKey.newChat(project), draft, draftStore(host.id))
+    saveDraft(draftKey.newChat(project), text, draftStore(host.id))
     ws.newTask(project)
   }
   const quoteIntoNewChat = (text: string) => draftIntoNewChat(`${quoteLines(text)}\n\n`)
@@ -743,13 +749,13 @@ export const AgentView = memo(function AgentView({
 
   const recallIntoComposer = (files: Attachment[], text: string) => {
     setAttachments((current) => [...current, ...files.filter((file) => !current.some((entry) => entry.id === file.id))])
-    setDraft((current) => (current ? `${current}\n${text}` : text))
+    draft.set((current) => (current ? `${current}\n${text}` : text))
   }
   const queuedEdit = useQueuedEdit({
     sessionId: view.sessionId,
     queued,
-    draft,
-    setDraft,
+    draft: draft.get,
+    setDraft: draft.set,
     attachments,
     setAttachments,
     act,
@@ -763,7 +769,7 @@ export const AgentView = memo(function AgentView({
   const editRewound = (text: string, files: Attachment[]) => {
     setEditing(null)
     setAttachments((current) => [...files, ...current.filter((file) => !files.some((entry) => entry.id === file.id))])
-    setDraft((current) => (current.trim() ? `${text}\n\n${current}` : text))
+    draft.set((current) => (current.trim() ? `${text}\n\n${current}` : text))
     stick.current = true
     requestAnimationFrame(() => focusComposer(root.current, text.length))
   }
@@ -785,23 +791,23 @@ export const AgentView = memo(function AgentView({
   }
   /** "/aside question" (or Claude Code's "/btw") asks about the whole chat beside it: the agent keeps working and never sees it. */
   const askAside = (question: string) => {
-    const submitted = draft
-    const consumed = consumeDraft()
+    const { text: submitted, consume } = takeDraft()
+    const consumed = consume()
     if (!consumed.persisted) notifyError(translate('Message sent, but the local draft could not be cleared.'), 'Draft')
-    if (consumed.unchanged) setDraft((current) => (current === submitted ? '' : current))
+    if (consumed.unchanged) draft.set((current) => (current === submitted ? '' : current))
     // The panel shows it as asked at once, sends it, and keeps it in its own box if that fails.
     setOpenAside({ quote: '', from: 'assistant', keepFocus: true, ask: question })
   }
   const send = (mode: 'queue' | 'steer' = action, context: FileContext[] = []) => {
-    if (draft.trim() === '/mcp') {
-      const submitted = draft
-      const consumed = consumeDraft()
+    const { text: submitted, consume } = takeDraft()
+    if (submitted.trim() === '/mcp') {
+      const consumed = consume()
       if (!consumed.persisted) notifyError(translate('The local draft could not be cleared.'), 'Draft')
-      if (consumed.unchanged) setDraft((current) => (current === submitted ? '' : current))
+      if (consumed.unchanged) draft.set((current) => (current === submitted ? '' : current))
       setMcpOpen(true)
       return
     }
-    const side = /^\/(?:aside|btw)\s+(\S[\s\S]*)$/.exec(draft.trim())
+    const side = /^\/(?:aside|btw)\s+(\S[\s\S]*)$/.exec(submitted.trim())
     return side && !attachments.length && !attached.length && !contentAttachments.length && !terminalAttachments.length
       ? askAside(side[1]!.trim())
       : sendToAgent(mode, context)
@@ -809,7 +815,7 @@ export const AgentView = memo(function AgentView({
   const sendToAgent = (mode: 'queue' | 'steer', context: FileContext[]) =>
     act(async () => {
       const compacting = compactFirst
-      const submitted = draft
+      const { text: submitted, consume } = takeDraft()
       const submittedFiles = attachments
       const submittedContent = contentAttachments
       const submittedTerminal = terminalAttachments
@@ -831,10 +837,10 @@ export const AgentView = memo(function AgentView({
         if (!outbox(host.id).add(view.sessionId, outgoing, submittedFiles, context, session?.taskId))
           throw outboxFullError(hostName)
         clearContent()
-        const consumed = consumeDraft()
+        const consumed = consume()
         if (!consumed.persisted)
           notifyError(translate('Message queued, but the local draft could not be cleared.'), 'Draft')
-        if (consumed.unchanged) setDraft((current) => (current === submitted ? '' : current))
+        if (consumed.unchanged) draft.set((current) => (current === submitted ? '' : current))
         setAttachments((current) => current.filter((file) => !submittedFiles.some((sent) => sent.id === file.id)))
         stick.current = true
         return
@@ -859,10 +865,10 @@ export const AgentView = memo(function AgentView({
       // Kept before the draft is cleared, so there is always a copy.
       submissionsRef.current = [...submissionsRef.current, item]
       saveUnsentSubmissions(draftStore(host.id), view.sessionId, submissionsRef.current)
-      const consumed = consumeDraft()
+      const consumed = consume()
       if (!consumed.persisted)
         notifyError(translate('Message sent, but the local draft could not be cleared.'), 'Draft')
-      if (consumed.unchanged) setDraft((current) => (current === submitted ? '' : current))
+      if (consumed.unchanged) draft.set((current) => (current === submitted ? '' : current))
       setAttachments((current) => current.filter((file) => !submittedFiles.some((sent) => sent.id === file.id)))
       clearContent()
       setKeepHistoryFor(null)
@@ -981,8 +987,8 @@ export const AgentView = memo(function AgentView({
     })
   }
 
-  // The turns get handlers that stay the same, and the same context while nothing in it changed: the draft lives in
-  // this component, and a key typed must not draw every turn again.
+  // The turns get handlers that stay the same, and the same context while nothing in it changed, so this view drawn
+  // again for something else does not draw every turn again.
   const onBackground = useHandler(backgroundTool)
   const onStopTask = useHandler(runStopTask)
   const onOpenQuestion = useHandler(openQuestion)
@@ -1149,6 +1155,7 @@ export const AgentView = memo(function AgentView({
                 compacting={compacting}
                 // A running turn counts at its own top; this line then only says the agent is at work.
                 since={activityLabel === 'Working' && turns.at(-1)?.ended !== false ? turnStartedAt(events) : null}
+                goal={liveGoal?.status === 'active'}
                 // The starting thread's view drew this line already; it stays rather than fading in again.
                 enter={!openingShown}
               />
@@ -1188,6 +1195,12 @@ export const AgentView = memo(function AgentView({
             )
           }}
         >
+          <DraftPersistence
+            draft={draft}
+            storageKey={draftKey.chat(view.sessionId)}
+            host={host.id}
+            drawn={drawnDraft}
+          />
           {dropping && <DropOverlay label={translate('Drop to add to the message')} />}
           {session?.parentId && <HelperBreadcrumb parentId={session.parentId} />}
           <AgentHeader
@@ -1448,7 +1461,7 @@ export const AgentView = memo(function AgentView({
                         )}
                         {session && trayAgents.length > 0 && (
                           <AgentsSection
-                            agents={trayAgents}
+                            agents={tasks}
                             readOnly={viewOnly}
                             onOpen={(agentId) => setOpenAgent(agentId)}
                             onOpenAll={helperSelection.selected.length > 0 ? () => setOpenAgent('*') : undefined}
@@ -1513,7 +1526,8 @@ export const AgentView = memo(function AgentView({
                     </div>
                   ) : (
                     <>
-                      <Composer
+                      <DraftComposer
+                        draft={draft}
                         attachments={attachments}
                         onAttachmentsChange={setAttachments}
                         stop={{
@@ -1545,7 +1559,6 @@ export const AgentView = memo(function AgentView({
                             resume()
                           },
                         }}
-                        value={draft}
                         nextMessages={nextMessages}
                         allowEmpty={attached.length > 0 || terminalAttachments.length > 0}
                         chips={
@@ -1616,7 +1629,6 @@ export const AgentView = memo(function AgentView({
                             />
                           )
                         }
-                        onChange={setDraft}
                         onShowQuote={showQuote}
                         onArrowUpEmpty={editing || viewOnly ? undefined : editLast}
                         chat
@@ -1711,7 +1723,6 @@ export const AgentView = memo(function AgentView({
               {openAgent && !openCommand && (
                 <AgentTaskPanel
                   tasks={tasks}
-                  selectedIds={helperSelection.selected.map((task) => task.agentId)}
                   openId={openAgent}
                   events={events}
                   results={results}

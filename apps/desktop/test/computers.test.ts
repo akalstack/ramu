@@ -20,6 +20,23 @@ afterEach(() => {
 
 const urlOf = (target: string | RuntimeEndpoint) =>
   typeof target === 'string' ? target : target.kind === 'http' ? target.url : target.path
+/** Calls for one method, apart from the name each host is asked for when it connects. */
+const callsOf = (invoke: ComputerDeps['invoke'], method = 'agent.counts') =>
+  vi.mocked(invoke).mock.calls.filter((call) => call[1] === method)
+/** Holds the first activity count until the test replies; the rest answer at once. */
+function holdFirstCount(invoke: ComputerDeps['invoke']) {
+  let reply!: (counts: { running: number; needsInput: number }) => void
+  const answer = vi.mocked(invoke).getMockImplementation()!
+  let held = false
+  vi.mocked(invoke).mockImplementation(((target: string | RuntimeEndpoint, method: string, ...rest: unknown[]) => {
+    if (method !== 'agent.counts' || held) return (answer as (...args: unknown[]) => unknown)(target, method, ...rest)
+    held = true
+    return new Promise((resolve) => {
+      reply = resolve
+    })
+  }) as unknown as ComputerDeps['invoke'])
+  return (counts: { running: number; needsInput: number }) => reply(counts)
+}
 
 function setup() {
   const dir = mkdtempSync(join(tmpdir(), 'ramu hosts '))
@@ -244,19 +261,13 @@ it('cancels a pending activity refresh when a host is forgotten', async () => {
   streams.get('http://10.0.0.2:7788')!('background:connection', { connected: true })
   registry.forget(saved.id)
   await vi.advanceTimersByTimeAsync(1000)
-  expect(deps.invoke).not.toHaveBeenCalled()
+  expect(callsOf(deps.invoke)).toHaveLength(0)
 })
 
 it('ignores activity replies from a connection that has gone offline', async () => {
   const { servers, streams, deps, registry } = setup()
   const saved = servers.add('10.0.0.2:7788', 'Studio', 'a')
-  let reply!: (counts: { running: number; needsInput: number }) => void
-  vi.mocked(deps.invoke).mockImplementationOnce(
-    () =>
-      new Promise((resolve) => {
-        reply = resolve
-      }),
-  )
+  const reply = holdFirstCount(deps.invoke)
   registry.start()
   const receive = streams.get('http://10.0.0.2:7788')!
   receive('background:connection', { connected: true })
@@ -274,13 +285,7 @@ it('ignores activity replies from a connection that has gone offline', async () 
 it('keeps only one activity request in flight and coalesces further changes', async () => {
   const { servers, streams, deps, registry } = setup()
   const saved = servers.add('10.0.0.2:7788', 'Studio', 'a')
-  let reply!: (counts: { running: number; needsInput: number }) => void
-  vi.mocked(deps.invoke).mockImplementationOnce(
-    () =>
-      new Promise((resolve) => {
-        reply = resolve
-      }),
-  )
+  const reply = holdFirstCount(deps.invoke)
   registry.start()
   const receive = streams.get(saved.url)!
   receive('background:connection', { connected: true })
@@ -289,10 +294,10 @@ it('keeps only one activity request in flight and coalesces further changes', as
     receive('agent:event', { sessionId: 's', event: { kind: 'state', state: 'running' } })
     await vi.advanceTimersByTimeAsync(20)
   }
-  expect(deps.invoke).toHaveBeenCalledTimes(1)
+  expect(callsOf(deps.invoke)).toHaveLength(1)
   reply({ running: 1, needsInput: 0 })
   await vi.advanceTimersByTimeAsync(1000)
-  expect(deps.invoke).toHaveBeenCalledTimes(2)
+  expect(callsOf(deps.invoke)).toHaveLength(2)
   registry.stop()
 })
 
@@ -314,8 +319,8 @@ it('reciprocal A↔B connections stay direct and never echo events or counts bac
   expect(b.registry.list(LOCAL).computers).toHaveLength(2)
   expect(a.delivered.filter(([, channel]) => channel === 'agent:event')).toEqual([[remoteB.id, 'agent:event']])
   expect(b.delivered.filter(([, channel]) => channel === 'agent:event')).toEqual([[remoteA.id, 'agent:event']])
-  expect(a.deps.invoke).toHaveBeenCalledTimes(1)
-  expect(b.deps.invoke).toHaveBeenCalledTimes(1)
+  expect(callsOf(a.deps.invoke)).toHaveLength(1)
+  expect(callsOf(b.deps.invoke)).toHaveLength(1)
   expect(a.deps.invoke).toHaveBeenCalledWith(
     expect.objectContaining({ url: remoteB.url, token: 'a-on-b' }),
     'agent.counts',
@@ -573,4 +578,50 @@ it('renews at once to bind a token to this computer’s key, and asks a host tha
 
 it('waits longer each time no faster route answers, up to ten minutes', () => {
   expect([0, 1, 2, 3, 5, 9].map(upgradeWait)).toEqual([60_000, 60_000, 120_000, 240_000, 600_000, 600_000])
+})
+
+it('takes a host’s own name when it connects, the account’s name over it, and keeps a name given here', async () => {
+  const { servers, streams, registry, deps } = setup()
+  const own = new Map([
+    ['http://10.0.0.2:7788', 'Build box'],
+    ['http://10.0.0.3:7788', 'studio'],
+  ])
+  deps.invoke = vi.fn(async (target: string | RuntimeEndpoint, method: string) =>
+    method === 'background.status'
+      ? { running: true, hostname: own.get(urlOf(target)) }
+      : { running: 0, needsInput: 0 },
+  ) as unknown as ComputerDeps['invoke']
+  const copied = servers.add('10.0.0.2:7788', 'ip-172-31-5-9', 'a', 1, undefined, { hostId: 'host-a' })
+  const chosen = servers.add('10.0.0.3:7788', 'Desk', 'b', 1, undefined, {}, true)
+  registry.start()
+  streams.get('http://10.0.0.2:7788')!('background:connection', { connected: true })
+  streams.get('http://10.0.0.3:7788')!('background:connection', { connected: true })
+  await vi.waitFor(() => expect(servers.get(copied.id)!.name).toBe('Build box'))
+  expect(servers.get(chosen.id)!.name).toBe('Desk')
+  registry.useListing([{ hostKey: 'host-a', name: 'Builder' }])
+  expect(registry.list(LOCAL).computers.find((c) => c.id === copied.id)!.name).toBe('Builder')
+  // A status read the window makes names it too; the listing still comes first.
+  registry.sawName(copied.id, 'Something else')
+  expect(servers.get(copied.id)!.name).toBe('Builder')
+  registry.useListing([])
+  registry.sawName(copied.id, 'Something else')
+  expect(servers.get(copied.id)!.name).toBe('Something else')
+  // Going back to the host's own name drops the one given here.
+  registry.update(chosen.id, { name: null })
+  await vi.waitFor(() => expect(servers.get(chosen.id)!.name).toBe('studio'))
+})
+
+it('a name typed at pairing that differs from the host’s stays; one copied from it follows the host', async () => {
+  const { servers, registry, deps } = setup()
+  let hostname = 'studio'
+  deps.invoke = vi.fn(async (_target: string | RuntimeEndpoint, method: string) =>
+    method === 'background.status' ? { running: true, hostname } : { running: 0, needsInput: 0 },
+  ) as unknown as ComputerDeps['invoke']
+  const typed = await registry.pair('10.0.0.2:7788', 'ABCDE-FGHJK', 'Desk')
+  const copied = await registry.pair('10.0.0.3:7788', 'ABCDE-FGHJK', 'studio')
+  hostname = 'Studio Max'
+  registry.sawName(typed.id, hostname)
+  registry.sawName(copied.id, hostname)
+  expect(servers.get(typed.id)!.name).toBe('Desk')
+  expect(servers.get(copied.id)!.name).toBe('Studio Max')
 })

@@ -228,7 +228,7 @@ import { PullRequestDrafts } from './background/pullRequestDrafts'
 import { PullRequestWrites } from './background/pullRequestWrites'
 import { registerPullRequestTools } from './background/pullRequestTools'
 import { guardForge } from './ipc/identityGuard'
-import { AgentThreadService, hostThreadRequest } from './background/agentThreads'
+import { AgentThreadService, MODEL_CHOICE, hostThreadRequest } from './background/agentThreads'
 import { describeValidationError } from './validation'
 import { RemoteThreads } from './background/remoteThreads'
 import { AgentHostService } from './remote/agentHosts'
@@ -284,13 +284,27 @@ const pairingRequests: PairingRequests = new PairingRequests({
   // The person here can let devices signed in to this host's own Ramu account pair without asking (Settings → Account).
   autoApprove: (peer): DeviceRole | null =>
     account.trustFor(peer, (id: string) => devices.list().some((device) => device.id === id)),
+  // Another host on the same account links itself for its agents only if the person here turned that on.
+  hostLinkRefusal: (peer) =>
+    account.hostLinkRefusal(peer, (id: string) => devices.list().some((device) => device.id === id)),
   joined: (device, peer) => {
-    account.pairedOnItsOwn(peer, device.id)
+    if (device.kind === 'host') account.hostLinked(peer, device.id)
+    else account.pairedOnItsOwn(peer, device.id)
     const email = account.email() ?? ''
-    console.log(`${device.name} connected through the Ramu account ${email} with ${device.role} access.`)
+    console.log(
+      device.kind === 'host'
+        ? `${device.name} linked through the Ramu account ${email}; its agents can start threads here.`
+        : `${device.name} connected through the Ramu account ${email} with ${device.role} access.`,
+    )
     const message = `data: ${JSON.stringify({
       channel: 'pairing:joined',
-      payload: { deviceId: device.id, name: device.name, role: device.role, email },
+      payload: {
+        deviceId: device.id,
+        name: device.name,
+        role: device.role,
+        email,
+        ...(device.kind === 'host' ? { kind: device.kind } : {}),
+      },
     })}\n\n`
     for (const client of hostClients) if (!client.destroyed) writeEvent(client, message)
     syncDiscovery()
@@ -1768,7 +1782,8 @@ agents.setupOmissions = (session, settings) => {
 }
 // Agent-started threads go through the same methods a person's client calls, with the host's own authority. The
 // dispatcher is read only when a thread starts, after it exists.
-const agentHosts = new AgentHostService(workspace)
+// Signed in to the Ramu account, an agent naming a host listed there links it through the account, if that host allows.
+const agentHosts = new AgentHostService(workspace, undefined, account)
 toolDelivery.changed = startToolDelivery({ workspace, plugins, getSharedMcp, learning, identities }, agentHosts, () =>
   send('toolSync:changed', null),
 ).changed
@@ -2205,7 +2220,11 @@ async function performInvoke(
       value = operationKey ? await runOnce(operations, device.id, operationKey, method, args, start) : await start()
     } else if (method === 'hostThreads.status')
       value = agentThreads.statusForHost(device, z.string().max(100).nullish().parse(args?.[0]))
-    else if (method === 'hostThreads.projects') value = agentThreads.projectsForHost(device)
+    // The host's name rides along, so a host that starts threads here calls it what it calls itself.
+    else if (method === 'hostThreads.projects')
+      value = { ...agentThreads.projectsForHost(device), hostName: hostNames.display() }
+    else if (method === 'hostThreads.models')
+      value = await agentThreads.modelsForHost(device, z.string().max(80).nullish().parse(args?.[0]))
     else if (method === 'hostThreads.stop')
       value = await agentThreads.stopForHost(device, z.string().min(1).max(100).parse(args?.[0]))
     else if (method === 'hostThreads.message') {
@@ -2626,21 +2645,31 @@ const mcpHttp = createServer(async (req, res) => {
             .max(100)
             .optional()
             .describe(
-              'Run the helper on another host your agents can use (project_list with host), as a thread there. It always runs in the background; project is then required, and that host decides its model.',
+              "Run the helper on another host your agents can use (project_list with host), as a thread there. It always runs in the background; project is then required. model is then a handle from that host's own models (agent_models with host lists them) and effort its reasoning effort; without model, that host keeps your model when it has it, or uses its own default.",
             ),
           project: z.string().min(1).max(200).optional(),
+          effort: MODEL_CHOICE.effort,
         },
       },
-      async ({ host, project, ...value }, extra) => {
+      async ({ host, project, effort, ...value }, extra) => {
         try {
           if (host)
             return result(
               await agentThreads.startHelperOnHost(
                 source.id,
-                { description: value.description, prompt: value.prompt, name: value.name, host, project },
+                {
+                  description: value.description,
+                  prompt: value.prompt,
+                  name: value.name,
+                  host,
+                  project,
+                  model: value.model,
+                  effort,
+                },
                 extra.signal,
               ),
             )
+          if (effort) throw new Error('effort applies with host. Here, model picks the helper and its effort.')
           return result(await agents.spawnSubagent(source.id, value, extra.signal))
         } catch (error) {
           return {
@@ -2655,10 +2684,19 @@ const mcpHttp = createServer(async (req, res) => {
       'agent_models',
       {
         description:
-          "List this host's providers and their current models with the handles ramu_agent's model takes, at most eight per provider (the default first), and its abilities: which provider can make images, search the web or read very long documents, and the tool that calls each (generate_image, edit_image, web_search, read_long). Check it before planning work that needs one. query narrows models by name, handle or provider. A provider marked unavailable cannot run a helper now.",
-        inputSchema: { query: z.string().max(80).optional() },
+          "List this host's providers and their current models with the handles ramu_agent's model takes, at most eight per provider (the default first), and its abilities: which provider can make images, search the web or read very long documents, and the tool that calls each (generate_image, edit_image, web_search, read_long). Check it before planning work that needs one. query narrows models by name, handle or provider. A provider marked unavailable cannot run a helper now. host lists another host's models instead (without abilities), for model on thread_start or ramu_agent with that host.",
+        inputSchema: { query: z.string().max(80).optional(), host: z.string().min(1).max(100).optional() },
       },
-      async ({ query }) => result(await agents.agentModels(query)),
+      async ({ query, host }) => {
+        try {
+          return result(host ? await agentThreads.modelsOn(host, query) : await agents.agentModels(query))
+        } catch (error) {
+          return {
+            isError: true,
+            content: [{ type: 'text' as const, text: error instanceof Error ? error.message : String(error) }],
+          }
+        }
+      },
     )
     server.registerTool(
       'ramu_agent_status',
@@ -3152,6 +3190,10 @@ async function networkMethod(method: string, args: unknown[]) {
       .tuple([z.string().min(1).max(500), z.string().min(1).max(40), z.string().max(80).optional()])
       .parse(args)
     await agentHosts.add(address, code, name)
+    return agentHosts.list()
+  }
+  if (method === 'network.linkAccountHost') {
+    await agentHosts.addViaAccount(z.uuid().parse(args[0]))
     return agentHosts.list()
   }
   if (method === 'network.forgetAgentHost') {

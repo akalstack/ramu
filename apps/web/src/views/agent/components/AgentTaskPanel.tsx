@@ -1,17 +1,36 @@
 import { VIEW_ONLY_WRITE_NOTICE } from '../../../composer/viewerAccess'
-import { helperActions, helperActive, helperStatusLabel } from '@ramu/shared/chat/helperPresentation'
-import { useHostConnection } from '../../../workspace/HostProvider'
+import {
+  helperActions,
+  helperActive,
+  helperMessageNotice,
+  helperRoster,
+  helperStatusLabel,
+  type HelperNoticeReason,
+} from '@ramu/shared/chat/helperPresentation'
+import { useHost, useHostConnection } from '../../../workspace/HostProvider'
+import { invoke as invokeOwn } from '../../../ipc'
+import { focusComposer } from '../../../composer/ComposerInput'
 import { t as translate, useLanguage } from '../../../i18n'
-import { AgentContentView } from '../../../chat/AgentContentView'
 import { Button } from '@/components/desktop-button'
-import { ArrowLeft, Bot, Square, X } from 'lucide-react'
-import { visibleText } from '../lib/messages'
+import {
+  ArrowLeft,
+  Bot,
+  History,
+  Lightbulb,
+  MessageSquareOff,
+  Square,
+  SquareTerminal,
+  WifiOff,
+  X,
+  type LucideIcon,
+} from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { MarkdownText } from '../../../chat/MarkdownText'
-import type { AgentEvent } from '@ramu/shared/types'
+import type { AgentEvent, AgentQuestion, AgentTask } from '@ramu/shared/types'
+import type { GoalChange } from '@ramu/shared/chat/goalHistory'
 import {
   effectiveStatus,
   helperConversation,
+  helperThread,
   pendingTaskMessage,
   stillPending,
   withPendingMessages,
@@ -20,73 +39,86 @@ import {
 import { usePanelDraft } from '../../../composer/usePanelDraft'
 import { notifyError } from '../../../chat/Notifications'
 import { errorText } from '../../../lib/errors'
-import type { AgentTask } from '@ramu/shared/types'
 import { Composer } from '../../../composer/Composer'
-import { type ToolResult } from '../types'
+import type { QuestionState } from '@ramu/shared/chat/questions'
+import type { InteractiveRevision, InteractiveUpdate } from '@ramu/shared/interactiveRevisions'
+import type { ToolResult, TranscriptContext } from '../types'
 import { toBlocks } from '../lib/blocks'
-import { ToolGroup } from './ToolGroup'
-import { groupToolThinking, isLiveToolGroup } from '../lib/toolThinking'
-import { AssistantText } from './AssistantText'
-import { TurnDiff } from './TurnDiff'
-import { HelperIcon, RoleTag, TASK_STATUS, TaskStatusIcon, taskMeta } from './TaskStatus'
+import { toTurns } from '../lib/turns'
+import { HelperIcon, RoleTag, TaskStatusIcon, taskMeta } from './TaskStatus'
 import { ActivityText } from '../../../chat/ActivityText'
 import { cn } from 'cn'
 import { AgentTaskCard } from './AgentTaskCard'
-import { ThinkingRow } from './ThinkingRow'
+import { TranscriptTurn } from './TranscriptTurn'
 import {
   GHOST_TEXT_BUTTON_CLASS,
   ICON_BUTTON_CLASS,
   PANEL_BODY_CLASS,
   PANEL_HEADER_CLASS,
-  PANEL_LABEL_CLASS,
   PANEL_TITLE_CLASS,
   SIDE_PANEL_CLASS,
 } from '../styles'
-import { Message, MessageContent } from '@/components/ui/message'
-import { ErrorNote } from './ErrorNote'
-import { UserBubble } from './UserMessage'
 import { TranscriptList } from './TranscriptList'
 import type { TranscriptRow } from '../lib/transcriptRows'
 
-/** A brief longer than this many characters or lines opens folded. */
-const LONG_PROMPT = { characters: 320, lines: 4 }
+// A helper's conversation has no questions, goals, documents or saved positions of its own: the thread's carry those.
+const NONE = {
+  outcomes: new Map<string, string>(),
+  questionStates: new Map<string, QuestionState>(),
+  askedQuestions: new Map<string, AgentQuestion[]>(),
+  goalNotes: new Map<AgentEvent, GoalChange>(),
+  eventSequences: new Map<AgentEvent, number>(),
+  interactive: { revisions: new Map<string, InteractiveRevision>(), updates: new Map<string, InteractiveUpdate>() },
+} satisfies Partial<TranscriptContext>
+const nothing = () => {}
+
+const NOTICE_ICONS: Record<HelperNoticeReason, LucideIcon> = {
+  advisor: Lightbulb,
+  command: SquareTerminal,
+  recovered: History,
+  offline: WifiOff,
+  unsupported: MessageSquareOff,
+}
 
 /**
- * What the helper was asked to do. A long brief opens folded to its first lines, so the helper's work is on screen
- * without scrolling past it; Show more opens it in place.
+ * Where the message box would be, in its shape and fill, when the helper takes no messages: why, and the next step
+ * where there is one (reconnect, or go on in the main thread).
  */
-function TaskPrompt({ text }: { text: string }) {
-  const [open, setOpen] = useState(false)
-  const long = text.length > LONG_PROMPT.characters || text.split('\n').length > LONG_PROMPT.lines
+function HelperNotice({ task, onOpenMain }: { task: AgentTask; onOpenMain: () => void }) {
+  const { id: hostId } = useHost()
+  const notice = helperMessageNotice(task)
+  const Icon = NOTICE_ICONS[notice.reason]
   return (
-    <>
+    <div className="flex-none min-w-0 p-[0_10px_10px]">
       <div
-        className={cn(
-          'agent-panel-prompt-text whitespace-pre-wrap [overflow-wrap:anywhere] text-soft text-control leading-[1.5]',
-          long && !open && 'line-clamp-4',
-        )}
+        role="status"
+        className="agent-panel-hint flex min-h-[52px] min-w-0 items-center gap-2.5 rounded-(--radius-xl) bg-raised p-[8px_10px_8px_16px] text-control text-soft"
       >
-        {text}
+        <Icon size={15} aria-hidden="true" className="flex-none text-muted-foreground" />
+        <span className="min-w-0 flex-1">{translate(notice.text)}</span>
+        {notice.action === 'Reconnect' && (
+          <Button
+            variant="secondary"
+            size="sm"
+            className="flex-none"
+            onClick={() => void invokeOwn('computers.retry', hostId).catch((reason) => notifyError(errorText(reason)))}
+          >
+            {translate('Reconnect')}
+          </Button>
+        )}
+        {notice.action === 'Open main thread' && (
+          <Button variant="secondary" size="sm" className="flex-none" onClick={onOpenMain}>
+            {translate('Open main thread')}
+          </Button>
+        )}
       </div>
-      {long && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className={cn(GHOST_TEXT_BUTTON_CLASS, 'ml-[-8px] self-start')}
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-        >
-          {open ? translate('Show less') : translate('Show more')}
-        </Button>
-      )}
-    </>
+    </div>
   )
 }
 
 /** One sub-agent's own conversation beside the chat, or the list of all of them. */
 export function AgentTaskPanel({
   tasks,
-  selectedIds,
   openId,
   events,
   results,
@@ -101,7 +133,6 @@ export function AgentTaskPanel({
   onMessage,
 }: {
   tasks: AgentTask[]
-  selectedIds?: string[]
   openId: string
   events: AgentEvent[]
   results: Map<string, ToolResult>
@@ -120,10 +151,10 @@ export function AgentTaskPanel({
   const { offline } = useHostConnection()
   const task = openId === '*' ? undefined : tasks.find((entry) => entry.agentId === openId)
   const [showHistory, setShowHistory] = useState(false)
-  const listed = selectedIds
-    ? tasks.filter((entry) => selectedIds.includes(entry.agentId))
-    : tasks.filter((entry) => entry.taskType !== 'advisor')
-  const historical = tasks.filter((entry) => !listed.includes(entry) && entry.taskType !== 'advisor')
+  // Listed as the agents chip lists them, so a long history stays short until asked for.
+  const roster = helperRoster(tasks)
+  const listed = [...roster.running, ...roster.recent]
+  const historical = roster.earlier
   const { draft, setDraft, putBack } = usePanelDraft(`agent:${sessionId}:${openId}`)
   const [pending, setPending] = useState<PendingTaskMessage[]>([])
   const sending = useRef(false)
@@ -134,38 +165,75 @@ export function AgentTaskPanel({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
-  // Its own output, plus what you sent it through the main agent.
-  const own = useMemo(
-    () => (task ? toBlocks(withPendingMessages(helperConversation(events, task), pending, task.agentId)) : []),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [events, pending, task?.agentId, task?.address, task?.taskType, task?.toolUseId] by design; the values it reads beyond these are current as of that run
-    [events, pending, task?.agentId, task?.address, task?.taskType, task?.toolUseId],
+  const actions = task ? helperActions(task, !offline) : { canStop: false, canMessage: false }
+  const status = task ? effectiveStatus(task, live) : 'stopped'
+  const running = status === 'running' && live
+  const working = !offline && !!task && helperActive(task)
+  const meta = task ? taskMeta(task, status) : ''
+  // Its own output and what you sent it through the main agent, read as a thread: its task opens it as your message
+  // would, and its end closes the turn, so it is drawn by the thread's own turns.
+  const thread = useMemo(
+    () =>
+      task
+        ? helperThread(withPendingMessages(helperConversation(events, task), pending, task.agentId), task, status)
+        : [],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on the helper's identity and the fields its thread reads; the rest of the task does not change it
+    [
+      events,
+      pending,
+      status,
+      task?.agentId,
+      task?.address,
+      task?.taskType,
+      task?.toolUseId,
+      task?.prompt,
+      task?.summary,
+      task?.error,
+      task?.startedAt,
+      task?.endedAt,
+      task?.durationMs,
+    ],
   )
+  const own = useMemo(() => toBlocks(thread), [thread])
+  const turns = useMemo(() => toTurns(own, thread), [own, thread])
   useEffect(() => {
     if (!task || !pending.length) return
     const conversation = helperConversation(events, task)
     const left = pending.filter((entry) => entry.agentId !== task.agentId || stillPending(conversation, entry))
     if (left.length < pending.length) setPending(left)
   }, [events, pending, task])
-  const actions = task ? helperActions(task, !offline) : { canStop: false, canMessage: false }
-  const status = task ? effectiveStatus(task, live) : 'stopped'
-  const running = status === 'running' && live
-  const work = useMemo(() => groupToolThinking(own), [own])
-  const statusGroup = running ? own.findLast((block) => block.kind === 'tools') : undefined
-  const working = !offline && !!task && helperActive(task)
-  const meta = task ? taskMeta(task, status) : ''
-  const report =
-    task &&
-    status !== 'running' &&
-    (task.error ||
-      (task.summary &&
-        task.summary.toLowerCase() !== TASK_STATUS[status].toLowerCase() &&
-        !own.some(
-          (block) =>
-            block.kind === 'event' && block.event.kind === 'text' && block.event.text.trim() === task.summary!.trim(),
-        )))
-  // Each piece of the conversation is a row of the list, so only those near the view are drawn; it opens at the end
-  // and follows the helper's output while the reader stays there.
-  const prompt = task?.prompt
+  const ctx = useMemo<TranscriptContext>(
+    () => ({
+      ...NONE,
+      sessionId,
+      cwd,
+      taskId,
+      blocks: own,
+      results,
+      liveText: null,
+      live,
+      working: running,
+      offline,
+      needsInput: false,
+      busyAgent: running,
+      // The newest group of a helper at work names what it is doing now, as the thread's does.
+      statusGroup:
+        running && !turns.at(-1)?.ended ? turns.at(-1)?.items.findLast((block) => block.kind === 'tools') : undefined,
+      stopped: status === 'stopped',
+      helpersWorking: false,
+      latestAssistant: own.findLast((block) => block.kind === 'event' && block.event.kind === 'text'),
+      hasSourceSeq: false,
+      onBackground: undefined,
+      onOpenAgent: onSelect,
+      readOnly,
+      onStopTask: onStop,
+      onOpenQuestion: nothing,
+      onReviewAccess: nothing,
+    }),
+    [sessionId, cwd, taskId, own, turns, results, live, running, offline, status, onSelect, readOnly, onStop],
+  )
+  // Each turn is a row of the list, so only those near the view are drawn; it opens at the end and follows the
+  // helper's output while the reader stays there.
   const rows: TranscriptRow[] = !task
     ? []
     : [
@@ -184,59 +252,21 @@ export function AgentTaskPanel({
               },
             ]
           : []),
-        ...(prompt
-          ? [
-              {
-                key: 'prompt:',
-                render: () => (
-                  <div className="agent-panel-prompt p-[10px_12px] [border:1px_solid_transparent] rounded-(--radius-m) bg-raised">
-                    <span className={PANEL_LABEL_CLASS}>{translate('Task')}</span>
-                    <TaskPrompt key={task.agentId} text={prompt} />
-                  </div>
-                ),
-              },
-            ]
-          : []),
-        ...work.flatMap((item): TranscriptRow[] => {
-          if (Array.isArray(item)) return []
-          const block = item.kind === 'work' ? item.block : item
-          const at = own.indexOf(item.kind === 'work' ? item.first : item)
-          return [
-            {
-              key: `${block.kind === 'tools' ? 'tools' : block.event.kind}:${at}`,
-              render: () =>
-                block.kind === 'tools' ? (
-                  // Thoughts between calls fold into the group and the newest group names what it is doing now, as in the chat.
-                  <ToolGroup
-                    tools={block.tools}
-                    entries={item.kind === 'work' ? item.entries : undefined}
-                    results={results}
-                    cwd={cwd}
-                    active={running}
-                    live={isLiveToolGroup(block, statusGroup, own)}
-                    taskId={taskId}
-                  />
-                ) : block.event.kind === 'text' ? (
-                  <AssistantText event={block.event} generating={false} actions={false} taskId={taskId} />
-                ) : block.event.kind === 'content' ? (
-                  <AgentContentView content={block.event.content} taskId={taskId} />
-                ) : block.event.kind === 'turn-diff' ? (
-                  <TurnDiff diff={block.event.diff} />
-                ) : block.event.kind === 'user' ? (
-                  <Message align="end">
-                    <MessageContent className="items-end">
-                      <UserBubble>{visibleText(block.event.text)}</UserBubble>
-                    </MessageContent>
-                  </Message>
-                ) : block.event.kind === 'thinking' ? (
-                  <ThinkingRow text={block.event.text} active={running && block === own.at(-1)} />
-                ) : block.event.kind === 'error' ? (
-                  <ErrorNote message={block.event.message} />
-                ) : null,
-            },
-          ]
-        }),
-        ...(!own.length
+        ...turns.map((turn, index) => ({
+          key: `turn:${turn.key}`,
+          render: () => (
+            <TranscriptTurn
+              turn={turn}
+              isLast={index === turns.length - 1}
+              dateSeparator={undefined}
+              dateNow={0}
+              reviews={undefined}
+              completedGoals={undefined}
+              ctx={ctx}
+            />
+          ),
+        })),
+        ...(!turns.length
           ? [
               {
                 key: 'empty:',
@@ -250,24 +280,17 @@ export function AgentTaskPanel({
               },
             ]
           : []),
-        ...(report
-          ? [
-              {
-                key: 'report:',
-                render: () => (
-                  <div
-                    className={`agent-panel-report [&.error]:[border-color:color-mix(in_srgb,_var(--bad)_40%,_transparent)] p-[10px_12px] [border:1px_solid_transparent] rounded-(--radius-m) bg-raised${task.error ? ' error text-bad' : ''}`}
-                  >
-                    <span className={PANEL_LABEL_CLASS}>{task.error ? translate('Error') : translate('Report')}</span>
-                    <MarkdownText density="compact" className={task.error ? 'text-bad' : undefined}>
-                      {task.error ?? task.summary ?? ''}
-                    </MarkdownText>
-                  </div>
-                ),
-              },
-            ]
-          : []),
       ]
+  const panel = useRef<HTMLElement>(null)
+  // Back to the thread, in its own message box: the nearest one around this panel once the panel has gone.
+  const openMain = () => {
+    let around = panel.current?.parentElement ?? null
+    onClose()
+    requestAnimationFrame(() => {
+      while (around && !around.querySelector('[data-composer-input]')) around = around.parentElement
+      focusComposer(around)
+    })
+  }
   const send = async () => {
     const text = draft.trim()
     if (readOnly || !task || !text || sending.current) return
@@ -287,6 +310,7 @@ export function AgentTaskPanel({
   }
   return (
     <aside
+      ref={panel}
       className={SIDE_PANEL_CLASS}
       aria-label={task ? translate('Agent {0}', { '0': task.name }) : translate('Agents')}
     >
@@ -371,7 +395,7 @@ export function AgentTaskPanel({
                 aria-expanded={showHistory}
                 onClick={() => setShowHistory((value) => !value)}
               >
-                {translate('Earlier activity')} · {historical.length}
+                {translate('Earlier agents ({0})', { 0: historical.length })}
               </Button>
               {showHistory &&
                 historical.map((entry) => (
@@ -434,15 +458,7 @@ export function AgentTaskPanel({
               />
             </div>
           ) : (
-            <p className="agent-panel-hint flex-none m-0 p-[10px_14px_14px] min-w-0 muted text-muted-foreground small text-caption">
-              {task.taskType === 'advisor'
-                ? translate('The advisor answers the thread’s agent and does not take messages.')
-                : task.recovered
-                  ? translate('This sub-agent’s previous process ended. Continue through the main thread.')
-                  : task.canMessage
-                    ? translate('Reconnect to message this agent.')
-                    : translate('This agent does not support direct messages.')}
-            </p>
+            <HelperNotice task={task} onOpenMain={openMain} />
           )}
         </>
       )}

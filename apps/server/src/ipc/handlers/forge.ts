@@ -50,6 +50,10 @@ const pullRequestInput = z.object({
   base: z.string().min(1).max(200),
   draft: z.boolean(),
   branch: z.string().min(1).max(200).optional(),
+  reviewers: z.array(z.string().trim().min(1).max(200)).max(30).optional(),
+  assignees: z.array(z.string().trim().min(1).max(200)).max(30).optional(),
+  labels: z.array(z.string().trim().min(1).max(200)).max(30).optional(),
+  milestone: z.string().trim().min(1).max(100).optional(),
 })
 
 const origin = z.string().min(1).max(260)
@@ -121,6 +125,7 @@ const pullRequestWrite = z.discriminatedUnion('kind', [
       base: z.string().trim().min(1).max(250).optional(),
       labels: z.object({ add: handles, remove: handles }).optional(),
       assignees: z.object({ add: handles, remove: handles }).optional(),
+      milestone: z.string().trim().min(1).max(100).nullable().optional(),
     }),
   }),
   z.object({ kind: z.literal('rerun-checks') }),
@@ -822,6 +827,13 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
         const postedId = await redacted(() => performWrite(cwd, url, write))
         ctx.pullRequestIndex?.invalidate(repoId)
         return postedId ?? null
+      },
+    },
+    'forge.pullRequestCandidates': {
+      args: z.tuple([id, pullRequestRepo, prUrl.nullable(), z.boolean()]),
+      run: async (taskId: string, repoId: string, url: string | null, force: boolean) => {
+        const cwd = await pullRequestCwd(taskId, repoId, url ?? undefined)
+        return redacted(() => forge.pullRequestCandidates(cwd, url, force))
       },
     },
     'forge.pullRequestConversation': {

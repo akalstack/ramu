@@ -1,9 +1,12 @@
 import { z } from 'zod'
 import { resolveWorkModel, withWorkModel } from '@ramu/shared/providers/workModel'
-import { DEFAULT_AGENT_SETTINGS, type ModelPreferences } from '@ramu/shared/types'
+import { DEFAULT_AGENT_SETTINGS, type ModelPreferences, type SkillInstallPreview } from '@ramu/shared/types'
 import {
+  AUDIT_CATEGORIES,
   auditBudget,
   auditPrompt,
+  cleanupPrompt,
+  readCleanup,
   readToolAudit,
   type ToolAudit,
   type ToolAuditFile,
@@ -29,6 +32,13 @@ const target = z.union([
   }),
 ])
 export type ToolAuditTarget = z.infer<typeof target>
+
+const finding = z.object({
+  severity: z.enum(['high', 'medium', 'low']),
+  category: z.enum(AUDIT_CATEGORIES).optional(),
+  where: z.string().max(200),
+  issue: z.string().min(1).max(600),
+})
 
 /**
  * A safety read of a skill, plugin or MCP server by the host's maintenance model, before or after it is installed. The
@@ -96,6 +106,31 @@ export const registerToolAuditHandlers: RegisterHandlers = ({
           defer: false,
         })
         return readToolAudit(reply.message, reply.model, skipped)
+      },
+    },
+    'tools.clean': {
+      args: z.tuple([z.object({ kind: z.literal('skill'), stageId: id }), z.array(finding).min(1).max(20)]),
+      run: async (
+        input: { kind: 'skill'; stageId: string },
+        findings: z.infer<typeof finding>[],
+      ): Promise<{ preview: SkillInstallPreview; model: string }> => {
+        const skills = need(externalSkills)
+        const { name, files } = skills.auditFiles({ stageId: input.stageId })
+        const { files: kept, skipped } = auditBudget(files)
+        // A file the model never saw could still hold what it was asked to remove, so a part-read skill is not cleaned.
+        const whole = new Map(files.map((file) => [file.path, file.text]))
+        if (skipped.length || kept.some((file) => file.text !== whole.get(file.path)))
+          throw new Error(
+            'This skill is too long for AI to clean. Install it as it is, or edit a copy after installing.',
+          )
+        const { prompt, fence } = cleanupPrompt(name, kept, findings)
+        const reply = await agents.analyze(prompt, settings(), 400_000, { timeoutMs: 300_000, defer: false })
+        const cleanup = readCleanup(
+          reply.message,
+          fence,
+          files.map((file) => file.path),
+        )
+        return { preview: skills.restage(input.stageId, cleanup), model: reply.model }
       },
     },
   }

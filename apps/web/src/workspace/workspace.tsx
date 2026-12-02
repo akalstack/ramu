@@ -267,6 +267,14 @@ export function useWorkspaceOf(host: string): WorkspaceApi | null {
   return useSyncExternalStore(subscribePublished, () => published.get(host) ?? null)
 }
 
+/**
+ * One thread of `host`'s store, drawn again only when that thread changes. A view that reads only its own thread this
+ * way is left alone by every other change to the store: another thread streaming, a tab opened, a panel resized.
+ */
+export function useWorkspaceTask(host: string, taskId: string): Task | undefined {
+  return useSyncExternalStore(subscribePublished, () => (taskId ? published.get(host)?.task(taskId) : undefined))
+}
+
 /** `useWorkspaceOf` for a list of hosts (the merged recent list), in the same order. */
 export function useWorkspacesOf(hosts: readonly string[]): (WorkspaceApi | null)[] {
   const key = hosts.join('\n')

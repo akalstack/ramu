@@ -26,7 +26,7 @@ import {
   updatePullRequest,
   withdrawReview,
 } from '../src/workspace/forge/azure'
-import { FILES_PAGE } from '../src/workspace/forge/adapter'
+import { FILES_PAGE, forgeAdapter } from '../src/workspace/forge/adapter'
 import { AzureCredentials, azureCredential } from '../src/workspace/forge/azureCredentials'
 import { BitbucketCredentials } from '../src/workspace/forge/bitbucketCredentials'
 import { HostCredentialStore } from '../src/credentials/store'
@@ -756,6 +756,57 @@ it('sets auto-complete as the viewer and queues only failed build validations ag
       ['PATCH', '/policy/evaluations/e1?api-version=7.1-preview.1', undefined],
       ['PATCH', '/policy/evaluations/e3?api-version=7.1-preview.1', undefined],
     ])
+  } finally {
+    fake.done()
+  }
+})
+
+it('offers the reviewers and the project team, reads the labels, and asks a team member not yet reviewing', async () => {
+  const fake = fakeAzure((method, path) => {
+    if (path === '/_apis/projects/Web%20App') return json({ defaultTeam: { id: 'team-1' } })
+    if (path === '/_apis/projects/Web%20App/teams/team-1/members?$top=200')
+      return json({
+        value: [
+          {
+            identity: { id: 'u-dee', displayName: 'Dee Ray', uniqueName: 'dee@acme.dev', imageUrl: 'https://x/d.png' },
+          },
+          { identity: { id: 'g-1', displayName: 'Web Team', isContainer: true } },
+          { identity: { id: 'u-ana', displayName: 'Ana' } },
+        ],
+      })
+    if (method === 'GET' && path === pr)
+      return json({
+        pullRequestId: 7,
+        title: 'Login',
+        status: 'active',
+        sourceRefName: 'refs/heads/fix/login',
+        targetRefName: 'refs/heads/main',
+        createdBy: { id: 'u-ana', displayName: 'Ana' },
+        reviewers: [{ id: 'u-bo', displayName: 'Bo', vote: 0 }],
+      })
+    if (path === `${pr}/labels`)
+      return json({
+        value: [
+          { name: 'ui', active: true },
+          { name: 'old', active: false },
+        ],
+      })
+    return undefined
+  })
+  try {
+    const found = await forgeAdapter('azure').pullRequestCandidates(fake.dir, prUrl)
+    expect(found.reviewers).toEqual([
+      { login: 'Bo' },
+      { login: 'Dee Ray', name: 'dee@acme.dev', avatarUrl: 'https://x/d.png' },
+    ])
+    expect(found).toMatchObject({ assignees: null, labels: [], milestones: null })
+    expect(found.current).toEqual({ reviewers: ['Bo'], assignees: [], labels: ['ui'], milestone: null })
+    await forgeAdapter('azure').requestReviews(fake.dir, prUrl, ['dee@acme.dev'])
+    expect(fake.calls.at(-1)?.slice(0, 3)).toEqual(['PUT', `${pr}/reviewers/u-dee?api-version=7.1`, { vote: 0 }])
+    await expect(forgeAdapter('azure').requestReviews(fake.dir, prUrl, ['Nobody'])).rejects.toThrow("project's team")
+    await expect(forgeAdapter('azure').updatePullRequest(fake.dir, prUrl, { milestone: '1' })).rejects.toThrow(
+      'Azure DevOps has no milestones.',
+    )
   } finally {
     fake.done()
   }

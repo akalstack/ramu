@@ -14,6 +14,7 @@ import {
 } from '@ramu/shared/providers/providers'
 import {
   activityAcrossHosts,
+  hostLine,
   loginRows,
   loginsWithRoom,
   providerLoginRows,
@@ -415,6 +416,49 @@ export function PlanUsageSheet({
   )
 }
 
+/**
+ * Where a login is signed in, on one line that wraps: every host while there are few, otherwise the one using it and a
+ * count of the rest that opens the full list, so a login on many hosts keeps its card short.
+ */
+function LoginHosts({ where }: { where: LoginRow['where'] }) {
+  const { c } = useTheme()
+  const say = useSay()
+  const [expanded, setExpanded] = useState(false)
+  const { shown, hidden } = hostLine(where)
+  const places = expanded ? [...shown, ...hidden] : shown
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.m, rowGap: 2 }}>
+      {places.map((place) => (
+        <View
+          key={place.hostId}
+          accessibilityLabel={place.inUse ? say('Threads on {0} use this login', { 0: place.host }) : place.host}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, flexShrink: 1 }}
+        >
+          <View
+            style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: place.inUse ? c.primary : c.lineStrong }}
+          />
+          <T size={font.caption} tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
+            {place.inUse ? say('{0} · in use', { 0: place.host }) : place.host}
+          </T>
+        </View>
+      ))}
+      {hidden.length ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded }}
+          accessibilityHint={expanded ? undefined : hidden.map((place) => place.host).join(', ')}
+          hitSlop={8}
+          onPress={() => setExpanded(!expanded)}
+        >
+          <T size={font.caption} tone="accent">
+            {expanded ? say('Fewer hosts') : say('+{0} hosts', { 0: hidden.length })}
+          </T>
+        </Pressable>
+      ) : null}
+    </View>
+  )
+}
+
 /** One login: its name, whether threads use it and its plan, where it is signed in, then each limit window. */
 function LoginCard({
   row,
@@ -448,35 +492,7 @@ function LoginCard({
           ) : null}
           {row.plan ? <Pill>{planName(row.plan)}</Pill> : null}
         </View>
-        {multiHost ? (
-          // Every host on one line that wraps, so a login on three hosts is not three rows tall.
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: space.m, rowGap: 2 }}>
-            {row.where.map((place) => (
-              <View
-                key={place.hostId}
-                accessibilityLabel={place.inUse ? say('Threads on {0} use this login', { 0: place.host }) : place.host}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, flexShrink: 1 }}
-              >
-                <View
-                  style={{
-                    width: 6,
-                    height: 6,
-                    borderRadius: 3,
-                    backgroundColor: place.inUse ? c.primary : c.lineStrong,
-                  }}
-                />
-                <T size={font.caption} tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
-                  {place.inUse ? say('{0} · in use', { 0: place.host }) : place.host}
-                </T>
-              </View>
-            ))}
-          </View>
-        ) : null}
-        {row.matchedBy === 'limits' ? (
-          <T size={font.caption} tone="muted">
-            {say('Matched by its limits')}
-          </T>
-        ) : null}
+        {multiHost ? <LoginHosts where={row.where} /> : null}
         {stale ? (
           <T size={font.caption} tone="warn">
             {say('Updated {0}', { 0: relative(row.newest, say, language === 'id') })}

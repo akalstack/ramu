@@ -30,6 +30,7 @@ import type {
   PullRequestReaction,
   PullRequestThreadStatus,
   PullRequestUpdate,
+  PullRequestCandidates,
 } from '@ramu/shared/types'
 import { unsupportedPullRequestText } from '@ramu/shared/pullRequestSupport'
 import { redactSecrets } from '@ramu/shared/forgeRemote'
@@ -1159,11 +1160,16 @@ export async function requestReviews(cwd: string, url: string, reviewers: string
   if (!reviewers.length) return
   const a = await access(cwd)
   const pr = await readPullRequest(a, url)
+  const named = (entry: RawIdentity, name: string) =>
+    [entry.displayName, entry.uniqueName].some((value) => value?.toLowerCase() === name.toLowerCase())
+  // Someone not yet on it is found in the project's team, the people the reviewer picker lists.
+  const team = reviewers.some((name) => !(pr.reviewers ?? []).some((entry) => named(entry, name)))
+    ? await teamMembers(a)
+    : []
   const found = reviewers.map((name) => {
-    const reviewer = (pr.reviewers ?? []).find((entry) =>
-      [entry.displayName, entry.uniqueName].some((value) => value?.toLowerCase() === name.toLowerCase()),
-    )
-    if (!reviewer?.id) throw new Error(`${name} is not a reviewer of this pull request.`)
+    const reviewer: (RawIdentity & { isRequired?: boolean }) | undefined =
+      (pr.reviewers ?? []).find((entry) => named(entry, name)) ?? team.find((entry) => named(entry, name))
+    if (!reviewer?.id) throw new Error(`${name} is neither a reviewer of this pull request nor on its project's team.`)
     return reviewer
   })
   for (const reviewer of found)
@@ -1171,6 +1177,84 @@ export async function requestReviews(cwd: string, url: string, reviewers: string
       method: 'PUT',
       body: { vote: 0, ...(reviewer.isRequired ? { isRequired: true } : {}) },
     })
+}
+
+/** The people of the project's default team; none where the token may not read teams. */
+async function teamMembers(a: Access): Promise<(RawIdentity & { imageUrl?: string })[]> {
+  const org = `/${q(a.repo.organization)}/_apis/projects/${q(a.repo.project)}`
+  try {
+    const project = await azureApi<{ defaultTeam?: { id?: string } }>(a.credential, org)
+    const team = project.defaultTeam?.id
+    if (!team) return []
+    const page = await azureApi<{ value?: { identity?: RawIdentity & { imageUrl?: string } }[] }>(
+      a.credential,
+      `${org}/teams/${q(team)}/members?$top=200`,
+    )
+    return (page.value ?? []).flatMap((entry) =>
+      entry.identity && !entry.identity.isContainer ? [entry.identity] : [],
+    )
+  } catch {
+    return []
+  }
+}
+
+/**
+ * Reviewers come from the pull request's own reviewers and the project's default team, named as Azure DevOps shows
+ * them. Pull request labels exist but have no list to pick from, so any name is typed; there are no assignees or
+ * milestones.
+ */
+export function parseCandidates(
+  team: (RawIdentity & { imageUrl?: string })[],
+  pr: RawListPullRequest | null,
+  labels: { name: string; active?: boolean }[],
+): PullRequestCandidates {
+  const author = pr?.createdBy?.id
+  const seen = new Set<string>()
+  const reviewers = [...(pr?.reviewers ?? []), ...team].flatMap((identity) => {
+    const login = nameOf(identity)
+    if (!identity.id || !login || identity.isContainer || identity.id === author || seen.has(identity.id)) return []
+    seen.add(identity.id)
+    const image = 'imageUrl' in identity && typeof identity.imageUrl === 'string' ? identity.imageUrl : undefined
+    return [
+      {
+        login,
+        ...(identity.uniqueName && identity.uniqueName !== login ? { name: identity.uniqueName } : {}),
+        ...(image ? { avatarUrl: image } : {}),
+      },
+    ]
+  })
+  return {
+    reviewers,
+    assignees: null,
+    labels: [],
+    milestones: null,
+    current: {
+      reviewers: (pr?.reviewers ?? []).flatMap((entry) => {
+        const name = nameOf(entry)
+        return name && !entry.isContainer ? [name] : []
+      }),
+      assignees: [],
+      labels: labels.filter((label) => label.active !== false).map((label) => label.name),
+      milestone: null,
+    },
+  }
+}
+
+export async function pullRequestCandidates(cwd: string, url: string | null): Promise<PullRequestCandidates> {
+  const a = await access(cwd)
+  const [team, pr, labels] = await Promise.all([
+    teamMembers(a),
+    url ? readPullRequest(a, url) : Promise.resolve(null),
+    url
+      ? repoApi<{ value?: { name: string; active?: boolean }[] }>(a, `/pullrequests/${idOf(url)}/labels`, {
+          preview: true,
+        }).then(
+          (page) => page.value ?? [],
+          () => [],
+        )
+      : Promise.resolve([]),
+  ])
+  return parseCandidates(team, pr, labels)
 }
 
 /** Votes: 10 approves, -5 waits for the author. A plain comment review leaves the vote alone. */
@@ -1306,6 +1390,7 @@ export async function withdrawReview(cwd: string, url: string): Promise<void> {
 /** Title, description and target branch in one request, then each label (Azure DevOps's tags) added or removed. */
 export async function updatePullRequest(cwd: string, url: string, update: PullRequestUpdate): Promise<void> {
   if (update.assignees) throw unsupported('assignees')
+  if (update.milestone !== undefined) throw unsupported('milestone')
   const a = await access(cwd)
   const path = `/pullrequests/${idOf(url)}`
   const body = {
@@ -1356,6 +1441,7 @@ registerForgeAdapter({
   submitReview,
   // Threads on no file are among those `reviewThreads` already returns.
   conversation: async () => [],
+  pullRequestCandidates,
   comment,
   lineComment,
   editComment,

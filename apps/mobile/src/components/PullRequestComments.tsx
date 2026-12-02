@@ -9,7 +9,8 @@ import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { PullRequestMarkdown } from './PullRequestMarkdown'
 import { pullRequestCopy } from '../runtime/pullRequestCopy'
-import { Button, Card, IconButton, Sheet, T } from './ui'
+import { ThreadReply } from './ThreadReply'
+import { Button, Card, IconButton, T } from './ui'
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -127,7 +128,7 @@ export function ReactionRow({
   )
 }
 
-/** Comments on the pull request itself, the person's own deletable, with a box to add one. */
+/** Comments on the pull request itself, the person's own deletable, each answerable, with a box to add one. */
 export function PullRequestComments({
   computerId,
   taskId,
@@ -259,6 +260,17 @@ export function PullRequestComments({
               onReact={(reaction) => void act({ kind: 'react', commentId: comment.id, reaction, remove: false })}
             />
           ) : null}
+          {canWrite && open && comment.threadId && editing?.id !== comment.id ? (
+            // The host says where a reply goes; a service with no threads under these comments quotes it instead.
+            <ThreadReply
+              resolved={false}
+              resolvable={false}
+              disabled={busy}
+              label={say('Reply to this comment')}
+              note={service === 'github' ? say('Posts a new comment that quotes this one.') : undefined}
+              onReply={(body) => act({ kind: 'reply', threadId: comment.threadId!, body })}
+            />
+          ) : null}
         </Card>
       ))}
       {canWrite && open ? (
@@ -282,71 +294,5 @@ export function PullRequestComments({
         </T>
       ) : null}
     </View>
-  )
-}
-
-const PEOPLE_TITLE = { reviewers: 'Reviewers', labels: 'Labels', assignees: 'Assignees' } as const
-
-/** Reviewers, labels or assignees as one comma-separated list; saving sends only what changed. */
-export function PeopleSheet({
-  kind,
-  current,
-  busy,
-  error,
-  onSave,
-  onClose,
-}: {
-  kind: 'reviewers' | 'labels' | 'assignees'
-  current: string[]
-  busy: boolean
-  error: string | null
-  onSave: (add: string[], remove: string[]) => void
-  onClose: () => void
-}) {
-  const say = useSay()
-  const { c } = useTheme()
-  const [value, setValue] = useState(current.join(', '))
-  const next = [
-    ...new Set(
-      value
-        .split(',')
-        .map((entry) => entry.trim())
-        .filter(Boolean),
-    ),
-  ]
-  const add = next.filter((entry) => !current.includes(entry))
-  const remove = current.filter((entry) => !next.includes(entry))
-  return (
-    <Sheet open onClose={() => !busy && onClose()} title={say(PEOPLE_TITLE[kind])}>
-      <View style={{ paddingHorizontal: space.l, gap: space.s }}>
-        <TextInput
-          value={value}
-          onChangeText={setValue}
-          autoCapitalize="none"
-          autoCorrect={false}
-          placeholder={say(kind === 'labels' ? 'Labels, separated by commas' : 'Logins, separated by commas')}
-          placeholderTextColor={c.placeholder}
-          accessibilityLabel={say(PEOPLE_TITLE[kind])}
-          style={{
-            color: c.text,
-            backgroundColor: c.fill,
-            borderRadius: radius.s,
-            paddingHorizontal: space.m,
-            minHeight: 44,
-            fontSize: font.control,
-          }}
-        />
-        {error ? (
-          <T size={font.control} tone="bad">
-            {error}
-          </T>
-        ) : null}
-        <Button
-          title={say('Save')}
-          disabled={busy || (!add.length && !remove.length)}
-          onPress={() => onSave(add, remove)}
-        />
-      </View>
-    </Sheet>
   )
 }

@@ -151,9 +151,36 @@ export interface AccountLogin {
 }
 
 /**
- * A login as people read it: the label given to it, else its sign-in email, else "Default CLI account" or "Account N",
- * with "API key" added for a login that runs on one. `reveal` false leaves labels and emails out, for views that may be
- * on a shared screen. `say` is the app's translator.
+ * An email with all but its first letters hidden, `a•••@g•••.com`: enough to tell two logins apart on a shared screen
+ * without showing whose they are.
+ */
+export function maskEmail(email: string): string {
+  const at = email.lastIndexOf('@')
+  if (at <= 0) return `${email.charAt(0)}•••`
+  const domain = email.slice(at + 1)
+  const dot = domain.lastIndexOf('.')
+  const host = dot > 0 ? domain.slice(0, dot) : domain
+  return `${email.charAt(0)}•••@${host.charAt(0)}•••${dot > 0 ? domain.slice(dot) : ''}`
+}
+
+/**
+ * A login with no label or email to go by: the CLI's own sign-in is the main login, added ones are numbered after it,
+ * and one that runs on an API key is called that.
+ */
+export function unnamedLogin(
+  shown: { fallback?: 'default' | 'numbered'; number?: number },
+  say: (text: string, values?: Record<string, string | number>) => string,
+  apiKey = false,
+): string {
+  return shown.fallback === 'numbered'
+    ? say(apiKey ? 'API key {0}' : 'Login {0}', { '0': shown.number ?? 0 })
+    : say(apiKey ? 'API key' : 'Main login')
+}
+
+/**
+ * A login as people read it: the label given to it, else its sign-in email, else "Main login" or "Login N", with
+ * "API key" added for a login that runs on one. `reveal` false leaves labels out and masks emails, for views that may
+ * be on a shared screen. `say` is the app's translator.
  */
 export function accountName(
   config: ProviderConfiguration | undefined,
@@ -163,22 +190,16 @@ export function accountName(
   say: (text: string, values?: Record<string, string | number>) => string,
   reveal = true,
 ): string {
+  const number = (config?.[provider]?.accounts ?? []).findIndex((account) => account.id === id) + 2
   const shown = reveal
     ? accountDisplayName(config, provider, id, login?.email)
-    : id === 'default'
-      ? { name: '', fallback: 'default' as const }
-      : {
-          name: '',
-          fallback: 'numbered' as const,
-          number: (config?.[provider]?.accounts ?? []).findIndex((account) => account.id === id) + 2,
-        }
-  const name =
-    shown.fallback === 'default'
-      ? say(provider === 'antigravity' ? 'Default account' : 'Default CLI account')
-      : shown.fallback === 'numbered'
-        ? say('Account {0}', { '0': shown.number ?? 0 })
-        : shown.name
-  return login?.apiKey ? `${name} · ${say('API key')}` : name
+    : login?.email
+      ? { name: maskEmail(login.email) }
+      : id === 'default'
+        ? { name: '', fallback: 'default' as const }
+        : { name: '', fallback: 'numbered' as const, number }
+  if (!shown.name) return unnamedLogin(shown, say, login?.apiKey)
+  return login?.apiKey ? `${shown.name} · ${say('API key')}` : shown.name
 }
 
 /** A plan as people read it: the CLIs report `pro` or `max_20x`; tier names such as Antigravity's come titled already. */

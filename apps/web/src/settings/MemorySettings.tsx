@@ -1,6 +1,6 @@
 import { PRIMARY_ACTION_CLASS } from '@/components/button-classes'
 import { ListToolbar, useListView } from './ListView'
-import { useSettingsInvoke } from './SettingsScope'
+import { SettingsScopeContext, useSettingsInvoke } from './SettingsScope'
 import { SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { errorText } from '../lib/errors'
 import { Badge } from '@/components/ui/badge'
@@ -8,15 +8,19 @@ import { Switch } from '@/components/ui/switch'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { Archive, History, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Archive, Copy, History, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { takeLibraryFocus } from '../summaries/libraryFocus'
 import { DateTime } from 'luxon'
 import { t } from '../i18n'
-import { Dropdown } from '../Menu'
-import { ramu } from '../ipc'
+import { Dropdown, Menu } from '../Menu'
+import { invokeOn, invokerFor, ramu } from '../ipc'
 import { notifyError } from '../chat/Notifications'
-import { useWorkspace } from '../workspace/workspace'
+import { notices } from '../chat/notificationCenter'
+import { onHostEvent, useWorkspace } from '../workspace/workspace'
+import { useComputers } from '../workspace/computers'
+import { isPersonal, memoryCopy } from '@ramu/shared/personalMemory'
+import { memoryRows, type HostMemory, type MemoryRow } from './memoryRows'
 import { providerName } from '@ramu/shared/providers/providers'
 import { memorySourceThread } from '@ramu/shared/chat/memorySource'
 import {
@@ -26,7 +30,6 @@ import {
   type MemoryInput,
   type MemoryKind,
   type MemoryPreferences,
-  type MemorySnapshot,
 } from '@ramu/shared/types'
 import { MEMORY_IMPORT_NAMES } from '@ramu/shared/memoryImport'
 import { SettingsEmpty } from './cards'
@@ -85,25 +88,60 @@ export function MemorySettings({
 }
 
 export function MemoryBrowser() {
-  const invoke = useSettingsInvoke()
+  const scopedInvoke = useSettingsInvoke()
+  const scope = useContext(SettingsScopeContext)
+  const computers = useComputers()
   const ws = useWorkspace()
-  const [snapshot, setSnapshot] = useState<MemorySnapshot | null>(null)
+  const currentId = computers?.current ?? ''
+  const reachable = (scope?.targets ?? []).filter((target) => target.snapshot)
+  // Under All hosts with several hosts, each host's notes are read from that host and changed there.
+  const multi = scope?.target === 'all' && reachable.length > 1
+  const hostIds = multi ? reachable.map((target) => target.id || currentId) : [scope?.primaryId || currentId]
+  const hostKey = hostIds.join(',')
+  const callOn = useCallback(
+    (hostId: string) => (multi && hostId ? invokerFor(hostId) : scopedInvoke),
+    [multi, scopedInvoke],
+  )
+  const hostName = (id: string) =>
+    id === currentId ? t('This host') : (computers?.computers.find((computer) => computer.id === id)?.name ?? id)
+  const [hosts, setHosts] = useState<HostMemory[] | null>(null)
   const [history, setHistory] = useState<{
     id: string
+    hostId: string
     entries: Awaited<ReturnType<typeof ramu.invoke<'memory.history'>>>
   } | null>(null)
-  const [scope, setScope] = useState('all')
+  const [scopeFilter, setScope] = useState('all')
+  const [hostFilter, setHostFilter] = useState('all')
   const [status, setStatus] = useState<Memory['status']>('active')
-  const view = useListView(snapshot?.memories ?? [], {
-    text: (m) => `${m.title} ${m.content} ${m.tags.join(' ')}`,
-    match: (m) =>
-      m.status === status && (scope === 'all' || (scope === GLOBAL ? m.projectId === null : m.projectId === scope)),
-    filterKey: `${scope}|${status}`,
+  const rows = useMemo(() => memoryRows(hosts ?? [], currentId, multi), [hosts, currentId, multi])
+  const view = useListView(rows, {
+    text: ({ memory: m }) => `${m.title} ${m.content} ${m.tags.join(' ')}`,
+    match: ({ memory: m, hostId, everywhere }) =>
+      m.status === status &&
+      (!multi || hostFilter === 'all' || hostId === hostFilter || !!everywhere) &&
+      (scopeFilter === 'all' || (scopeFilter === GLOBAL ? m.projectId === null : m.projectId === scopeFilter)),
+    filterKey: `${scopeFilter}|${status}|${multi ? hostFilter : ''}`,
   })
   const { setQuery } = view
-  const [editing, setEditing] = useState<{ id?: string; input: MemoryInput } | null>(null)
+  const [editing, setEditing] = useState<{ id?: string; hostId: string; input: MemoryInput } | null>(null)
   const [importing, setImporting] = useState(false)
-  const reload = useCallback(() => invoke('memory.get').then(setSnapshot), [invoke])
+  const reload = useCallback(
+    () =>
+      Promise.all(
+        hostKey.split(',').map(async (hostId): Promise<HostMemory> => {
+          const call = callOn(hostId)
+          const [snapshot, projects] = await Promise.all([
+            call('memory.get'),
+            call('projects.list').catch(() => ws.projects),
+          ])
+          return { hostId, snapshot, projects: projects.filter((project) => project.id !== NO_PROJECT) }
+        }),
+      ).then(setHosts),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a host's projects are read with its notes; the open window's list is only the fallback
+    [hostKey, callOn],
+  )
+  const snapshot =
+    hosts?.find((host) => host.hostId === (multi ? currentId : hostIds[0]))?.snapshot ?? hosts?.[0]?.snapshot
   // A summary item that was clicked: show just that note, wherever it is.
   const focused = useRef<{ id: string; title: string } | null>(null)
   const [focusedId, setFocusedId] = useState<string | null>(null)
@@ -114,18 +152,19 @@ export function MemoryBrowser() {
       focused.current = item
       setQuery(item.title)
       setScope('all')
+      setHostFilter('all')
     }
     take()
     window.addEventListener('ramu:library-focus', take)
     return () => window.removeEventListener('ramu:library-focus', take)
   }, [setQuery])
   useEffect(() => {
-    const target = focused.current && snapshot?.memories.find((m) => m.id === focused.current!.id)
+    const target = focused.current && rows.find((row) => row.memory.id === focused.current!.id)?.memory
     if (!target) return
     focused.current = null
     setStatus(target.status)
     setFocusedId(target.id)
-  }, [snapshot])
+  }, [rows])
   useEffect(() => {
     if (!focusedId) return
     const card = document.getElementById(`memory-${focusedId}`)
@@ -136,10 +175,11 @@ export function MemoryBrowser() {
   }, [focusedId, status])
   useEffect(() => {
     void reload().catch((e) => notifyError(errorText(e), 'Memory'))
-    return ramu.on('memory:changed', () => {
-      void reload().catch(() => {})
-    })
-  }, [reload])
+    const stops = hostKey
+      .split(',')
+      .map((hostId) => onHostEvent(hostId, 'memory:changed', () => void reload().catch(() => {})))
+    return () => stops.forEach((stop) => stop())
+  }, [reload, hostKey])
   const act = async (fn: () => Promise<unknown>) => {
     try {
       await fn()
@@ -148,9 +188,50 @@ export function MemoryBrowser() {
       notifyError(errorText(e), 'Memory')
     }
   }
-  const projects = ws.projects.filter((p) => p.id !== NO_PROJECT)
-  const projectName = (id: string | null) =>
-    id ? (projects.find((p) => p.id === id)?.name ?? t('Removed project')) : t('All projects')
+  const projectsOf = (hostId: string) =>
+    hosts?.find((host) => host.hostId === hostId)?.projects ?? ws.projects.filter((p) => p.id !== NO_PROJECT)
+  // The scope filter offers every listed host's projects; the same project on two hosts has an id on each.
+  const projects = [
+    ...new Map(
+      (hosts ?? [{ projects: ws.projects.filter((p) => p.id !== NO_PROJECT) }])
+        .flatMap((host) => host.projects)
+        .map((project) => [project.id, project]),
+    ).values(),
+  ]
+  const projectName = (hostId: string, id: string | null) =>
+    id ? (projectsOf(hostId).find((p) => p.id === id)?.name ?? t('Removed project')) : t('All projects')
+  // Where a new note is saved: the host the list is filtered to, otherwise this one.
+  const addHost = multi ? (hostFilter !== 'all' ? hostFilter : currentId) : hostIds[0]!
+  const others = (hostId: string) =>
+    (computers?.computers ?? []).filter((computer) => computer.id !== hostId && computer.status === 'connected')
+  /**
+   * Sends one note to another host under the same id, saying where it came from; a project's note goes to the project
+   * of the same name there. Sending it again later updates that copy.
+   */
+  const copyTo = (row: MemoryRow, target: string) =>
+    act(async () => {
+      const m = row.memory
+      let projectId = m.projectId
+      if (projectId) {
+        const name = projectsOf(row.hostId).find((p) => p.id === projectId)?.name
+        const there = name ? (await invokeOn(target, 'projects.list')).find((p) => p.name === name) : undefined
+        if (!there)
+          throw new Error(
+            t('{0} has no project named {1}. Add it there first.', { 0: hostName(target), 1: name ?? projectId }),
+          )
+        projectId = there.id
+      }
+      const from = computers?.computers.find((computer) => computer.id === row.hostId)?.name ?? hostName(row.hostId)
+      const result = await invokeOn(target, 'memory.adopt', [{ ...memoryCopy(m), projectId }], from)
+      notices.add({
+        id: `memory-copy:${m.id}:${target}`,
+        type: 'info',
+        title:
+          result.added + result.updated
+            ? t('Copied “{0}” to {1}', { 0: m.title, 1: hostName(target) })
+            : t('{0} already has this note or a newer version of it.', { 0: hostName(target) }),
+      })
+    })
   const shown = view.matched
   const paged = view.paged
   const author = (m: Memory) =>
@@ -162,25 +243,39 @@ export function MemoryBrowser() {
   const save = () =>
     editing &&
     act(async () => {
-      await invoke('memory.save', editing.input, editing.id)
+      await callOn(editing.hostId)('memory.save', editing.input, editing.id)
       setEditing(null)
     })
   return (
     <div className="memory-browser flex flex-col gap-2 mt-2">
       <SettingsGroupTitle className="mt-6 mb-1">
         {t('Saved memories')}
-        {snapshot && shown.length > 0 ? ` · ${shown.length}` : ''}
+        {hosts && shown.length > 0 ? ` · ${shown.length}` : ''}
       </SettingsGroupTitle>
       <ListToolbar
         view={view}
         alwaysShow
         label={t('Search memories')}
         filters={[
+          ...(multi
+            ? [
+                {
+                  key: 'host',
+                  label: t('Host'),
+                  value: hostFilter,
+                  options: [
+                    { value: 'all', label: t('All hosts') },
+                    ...hostIds.map((id) => ({ value: id, label: hostName(id) })),
+                  ],
+                  onChange: setHostFilter,
+                },
+              ]
+            : []),
           {
             key: 'scope',
             label: t('Scope'),
             width: 'wide',
-            value: scope,
+            value: scopeFilter,
             options: [
               { value: 'all', label: t('Everything') },
               { value: GLOBAL, label: t('All projects') },
@@ -204,6 +299,8 @@ export function MemoryBrowser() {
             <Button
               variant="secondary"
               className="bg-fill hover:bg-fill-hover flex-none h-8! min-h-8!"
+              disabled={multi}
+              title={multi ? t('Choose one host in the settings header for this action.') : undefined}
               onClick={() => setImporting(true)}
             >
               {t('Import…')}
@@ -211,10 +308,17 @@ export function MemoryBrowser() {
             <Button
               variant="secondary"
               className="bg-fill hover:bg-fill-hover flex-none h-8! min-h-8!"
+              title={multi ? t('Saves on {0}', { 0: hostName(addHost) }) : undefined}
               onClick={() =>
                 setEditing({
+                  hostId: addHost,
                   input: {
-                    projectId: scope !== 'all' && scope !== GLOBAL ? scope : null,
+                    projectId:
+                      scopeFilter !== 'all' &&
+                      scopeFilter !== GLOBAL &&
+                      projectsOf(addHost).some((p) => p.id === scopeFilter)
+                        ? scopeFilter
+                        : null,
                     kind: 'feedback',
                     title: '',
                     content: '',
@@ -230,8 +334,8 @@ export function MemoryBrowser() {
           </>
         }
       />
-      <div className="flex items-center gap-2 small text-caption text-muted-foreground">
-        <span>
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 small text-caption text-muted-foreground">
+        <span className="flex-none">
           {snapshot?.dreaming
             ? t('Cleaning up memory…')
             : snapshot?.dreamedAt
@@ -239,7 +343,11 @@ export function MemoryBrowser() {
               : t('Not cleaned up yet')}
         </span>
         {snapshot?.error && (
-          <span className="text-bad" role="alert">
+          <span
+            className="min-w-0 basis-full text-bad [overflow-wrap:anywhere] line-clamp-3"
+            role="alert"
+            title={snapshot.error}
+          >
             {snapshot.error}
           </span>
         )}
@@ -247,39 +355,49 @@ export function MemoryBrowser() {
       {editing && !editing.id && (
         <MemoryEditor
           value={editing.input}
-          projects={projects}
+          projects={projectsOf(editing.hostId)}
           onChange={(input) => setEditing({ ...editing, input })}
           onSave={() => void save()}
           onCancel={() => setEditing(null)}
         />
       )}
-      {!snapshot && <SettingsEmpty>{t('Loading…')}</SettingsEmpty>}
-      {snapshot && !shown.length && (
+      {!hosts && <SettingsEmpty>{t('Loading…')}</SettingsEmpty>}
+      {hosts && !shown.length && (
         <SettingsEmpty>
           {status === 'archived'
             ? t('No archived memories.')
             : t('No saved memories yet. Agents save them as they work, or you can use Add or Import.')}
         </SettingsEmpty>
       )}
-      {paged.shown.map((m) =>
-        editing?.id === m.id ? (
+      {paged.shown.map((row) => {
+        const m = row.memory
+        const invoke = callOn(row.hostId)
+        const targets = others(row.hostId)
+        return editing?.id === m.id && editing.hostId === row.hostId ? (
           <MemoryEditor
-            key={m.id}
+            key={`${row.hostId}:${m.id}`}
             value={editing.input}
-            projects={projects}
+            projects={projectsOf(editing.hostId)}
             onChange={(input) => setEditing({ ...editing, input })}
             onSave={() => void save()}
             onCancel={() => setEditing(null)}
           />
         ) : (
           <article
-            key={m.id}
+            key={`${row.hostId}:${m.id}`}
             id={`memory-${m.id}`}
             className="memory-card [&.flash]:[animation:settings-flash_1.4s_ease-out] group bg-fill rounded-(--radius-m) px-3 py-2 [border:1px_solid_transparent]"
           >
             <div className="flex min-h-7 items-center gap-2">
               <Badge variant="secondary">{t(KIND_LABELS[m.kind])}</Badge>
-              <span className="muted text-muted-foreground small text-caption">{projectName(m.projectId)}</span>
+              {multi && (
+                <Badge variant="outline" title={row.everywhere ? t('Kept the same on every host') : undefined}>
+                  {row.everywhere ? t('Every host') : hostName(row.hostId)}
+                </Badge>
+              )}
+              <span className="muted text-muted-foreground small text-caption">
+                {projectName(row.hostId, m.projectId)}
+              </span>
               {m.importance >= 4 && (
                 <span className="muted text-muted-foreground small text-caption">
                   {m.importance >= 5 ? t('Essential') : t('Important')}
@@ -288,6 +406,21 @@ export function MemoryBrowser() {
               <span className="grow" />
               {m.status === 'active' ? (
                 <>
+                  {targets.length > 0 && !m.projectId?.startsWith('identity:') && (
+                    <Menu
+                      label={t('Copy to host…')}
+                      icon={<Copy size={12} />}
+                      align="end"
+                      items={[
+                        { key: 'heading', heading: t('Copy to') },
+                        ...targets.map((computer) => ({
+                          key: computer.id,
+                          label: hostName(computer.id),
+                          onSelect: () => void copyTo(row, computer.id),
+                        })),
+                      ]}
+                    />
+                  )}
                   <Button
                     variant="ghost"
                     size="icon-xs"
@@ -296,6 +429,7 @@ export function MemoryBrowser() {
                     onClick={() =>
                       setEditing({
                         id: m.id,
+                        hostId: row.hostId,
                         input: {
                           projectId: m.projectId,
                           kind: m.kind,
@@ -357,28 +491,33 @@ export function MemoryBrowser() {
                     ? m.source.importedFrom === 'file'
                       ? t('Imported')
                       : t('Imported from {0}', { 0: MEMORY_IMPORT_NAMES[m.source.importedFrom] })
-                    : t('Saved by {0}', { 0: author(m) }),
+                    : m.source.copiedFrom
+                      ? t('Copied from {0}', { 0: m.source.copiedFrom })
+                      : t('Saved by {0}', { 0: author(m) }),
+                  ...(isPersonal(m) && others(row.hostId).length > 0 ? [t('Follows you to your hosts')] : []),
                   t('Used {0}×', { 0: m.useCount }),
                   t('Updated {0}', { 0: DateTime.fromMillis(m.updatedAt).toRelative() ?? '' }),
                   ...(m.archivedReason ? [m.archivedReason] : []),
                 ].join(' · ')}
               </span>
               <span className="grow" />
-              <MemorySource memory={m} />
+              {(!multi || row.hostId === currentId) && <MemorySource memory={m} />}
               <Button
                 variant="ghost"
                 size="sm"
                 className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground small text-caption"
                 aria-label={t('Memory history')}
                 onClick={() =>
-                  void act(async () => setHistory({ id: m.id, entries: await invoke('memory.history', m.id) }))
+                  void act(async () =>
+                    setHistory({ id: m.id, hostId: row.hostId, entries: await invoke('memory.history', m.id) }),
+                  )
                 }
               >
                 <History size={12} />
                 {t('History')}
               </Button>
             </div>
-            {history?.id === m.id && (
+            {history?.id === m.id && history.hostId === row.hostId && (
               <div className="flex flex-col gap-2">
                 {history.entries.map((entry, index) => (
                   <details key={index}>
@@ -413,12 +552,12 @@ export function MemoryBrowser() {
               </div>
             )}
           </article>
-        ),
-      )}
+        )
+      })}
       {paged.more}
       {importing && (
         <MemoryImport
-          projects={projects}
+          projects={projectsOf(hostIds[0]!)}
           onClose={() => {
             setImporting(false)
             void act(async () => {})

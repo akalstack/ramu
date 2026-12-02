@@ -87,6 +87,54 @@ export function helperConversation(
   )
 }
 
+/** A report that only names how the helper ended says nothing its state does not. */
+const STATUS_WORD = /^(?:done|completed|failed|stopped)\.?$/i
+
+/**
+ * A helper's conversation as a thread reads: what it was asked opens it as the person's message does, and once it has
+ * ended its report closes it as an answer and its turn ends there, so its work folds into "Worked for" (or "Stopped
+ * after") as a thread's turn does. `status` is how it stands now; anything but running ends the turn.
+ */
+export function helperThread(
+  conversation: readonly AgentEvent[],
+  task: Pick<AgentTask, 'name' | 'prompt' | 'taskType' | 'summary' | 'error' | 'startedAt' | 'endedAt' | 'durationMs'>,
+  status: AgentTaskStatus,
+): AgentEvent[] {
+  const prompt = task.prompt?.trim() ?? ''
+  const firstUser = conversation.find((event) => event.kind === 'user')
+  const asked =
+    prompt &&
+    !(task.taskType === 'local_bash' && prompt === task.name.trim()) &&
+    !(firstUser?.kind === 'user' && firstUser.text.trim() === prompt)
+      ? [{ kind: 'user' as const, text: task.prompt!, ...(task.startedAt !== undefined ? { at: task.startedAt } : {}) }]
+      : []
+  const lastUser = conversation.findLastIndex((event) => event.kind === 'user')
+  const after = conversation.slice(lastUser + 1)
+  if (status === 'running' || after.some((event) => event.kind === 'result')) return [...asked, ...conversation]
+  const at =
+    task.endedAt ??
+    (task.startedAt !== undefined && task.durationMs !== undefined ? task.startedAt + task.durationMs : undefined) ??
+    conversation.findLast((event) => event.at !== undefined)?.at
+  const stamp = at !== undefined ? { at } : {}
+  const summary = task.summary?.trim() ?? ''
+  const reported =
+    status === 'completed' &&
+    summary &&
+    !STATUS_WORD.test(summary) &&
+    !after.some((event) => event.kind === 'text' && event.text.trim() === summary)
+      ? [{ kind: 'text' as const, text: task.summary!, ...stamp }]
+      : []
+  const end: AgentEvent = {
+    kind: 'result',
+    isError: status === 'failed',
+    // A stop reads as one ("Stopped after"), and a failure carries its reason to the thread's error card.
+    text: status === 'completed' ? '' : status === 'failed' ? (task.error ?? '') : 'interrupted',
+    costUsd: null,
+    ...stamp,
+  }
+  return [...asked, ...conversation, ...reported, end]
+}
+
 /** A message to a helper, shown as sent until the host's own copy of it arrives. */
 export interface PendingTaskMessage {
   agentId: string

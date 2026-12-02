@@ -736,4 +736,6 @@ export interface StartedThread {
   pending?: boolean
   /** Set when the thread exists but its agent did not start; the thread stays for a retry. */
   error?: string
+  /** How its start differed from what was asked, such as a model the host did not have and the one it runs instead. */
+  note?: string
 }

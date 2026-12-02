@@ -415,7 +415,7 @@ export function matchesPullRequestRow(row: PullRequestRow, search: string): bool
   const words = search.trim().toLowerCase().replace(/^#/, '').split(/\s+/).filter(Boolean)
   if (!words.length) return true
   const haystack =
-    `${row.pr.number} ${row.pr.title} ${row.pr.author ?? ''} ${row.pr.headBranch} ${row.projectName} ${row.repoName} ${FORGE_NAMES[row.service]}`.toLowerCase()
+    `${row.pr.number} ${row.pr.title} ${row.pr.author ?? ''} ${row.pr.headBranch} ${row.pr.baseBranch} ${row.projectName} ${row.repoName} ${FORGE_NAMES[row.service]} ${(row.pr.labels ?? []).join(' ')} ${row.pr.requestedReviewers.join(' ')}`.toLowerCase()
   return words.every((word) => haystack.includes(word))
 }
 

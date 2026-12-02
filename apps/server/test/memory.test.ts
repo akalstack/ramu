@@ -7,6 +7,7 @@ import { Workspace } from '../src/workspace/workspace'
 import { MemoryService, memoryIndex, rank, registerMemoryTools, staleAt, strength } from '../src/memory/memory'
 import type { AgentService } from '../src/agent'
 import type { AgentSessionInfo, Memory } from '@ramu/shared/types'
+import { memoryCopy } from '@ramu/shared/personalMemory'
 
 const DAY = 86_400_000
 let db: Db, dir: string, ws: Workspace, memory: MemoryService, analyze: ReturnType<typeof vi.fn>
@@ -487,4 +488,53 @@ it('never lets an agent retire a note the user wrote; both stay active', () => {
   expect(memory.get(user.memory.id).status).toBe('active')
   expect(memory.get(newer.memory.id).source.supersedes).toBeUndefined()
   expect(memory.supersede(newer.memory.id, newer.memory.id, agent)).toBe('unchanged')
+})
+
+const copyOf = (m: Memory, extra: Partial<Memory> = {}) => ({
+  ...memoryCopy(m),
+  ...extra,
+})
+
+it('keeps a note another host sent under its id, records where it came from, and takes only newer versions', () => {
+  const sent = {
+    ...memory.save(note('Answer in Indonesian', 'Reply in Indonesian', { kind: 'user' }), { actor: 'user' }).memory,
+  }
+  db.prepare('DELETE FROM memories').run()
+  expect(memory.adopt([copyOf(sent)], 'Studio Mac')).toEqual({ added: 1, updated: 0, kept: 0 })
+  expect(memory.get(sent.id)).toMatchObject({
+    title: 'Answer in Indonesian',
+    updatedAt: sent.updatedAt,
+    source: { actor: 'user', copiedFrom: 'Studio Mac' },
+  })
+  expect(memory.adopt([copyOf(sent, { content: 'Older text', updatedAt: sent.updatedAt - 1 })], 'Laptop')).toEqual({
+    added: 0,
+    updated: 0,
+    kept: 1,
+  })
+  expect(memory.adopt([copyOf(sent, { status: 'archived', updatedAt: sent.updatedAt + 5 })], 'Laptop').updated).toBe(1)
+  expect(memory.get(sent.id)).toMatchObject({ status: 'archived', updatedAt: sent.updatedAt + 5 })
+  expect(memory.history(sent.id)[0]).toMatchObject({ action: 'archive', reason: 'from Laptop' })
+})
+
+it('never adds an archived note from another host, nor one that looks like a credential', () => {
+  const m = memory.save(note('Old', 'Old preference', { kind: 'user' }), { actor: 'user' }).memory
+  db.prepare('DELETE FROM memories').run()
+  expect(memory.adopt([copyOf(m, { status: 'archived' })], 'Laptop').kept).toBe(1)
+  expect(memory.adopt([copyOf(m, { id: 'other', content: 'api_key = abcdef1234567890' })], 'Laptop').kept).toBe(1)
+  expect(memory.snapshot().memories).toEqual([])
+})
+
+it('joins the same personal note written on two hosts under the smaller id', () => {
+  const here = memory.save(note('Style', 'Keep answers short', { kind: 'user' }), { actor: 'user' }).memory
+  expect(memory.adopt([copyOf(here, { id: `~${here.id}` })], 'Laptop')).toMatchObject({ added: 0, kept: 1 })
+  expect(memory.adopt([copyOf(here, { id: '0-first', updatedAt: here.updatedAt + 1 })], 'Laptop')).toMatchObject({
+    updated: 1,
+  })
+  expect(memory.snapshot().memories.map((m) => m.id)).toEqual(['0-first'])
+})
+
+it('restoring a note counts as a change, so other hosts take it', () => {
+  const m = memory.save(note('Tabs', 'Prefer tabs', { kind: 'user' }), { actor: 'user' }).memory
+  const archived = memory.archive(m.id, { actor: 'user' }, 'archived by you')
+  expect(memory.restore(m.id).updatedAt).toBeGreaterThan(archived.updatedAt)
 })

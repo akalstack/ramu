@@ -1,6 +1,10 @@
 import { expect, it } from 'vitest'
 import {
+  cpuBreakdown,
   cpuPercent,
+  resourceThreadName,
+  stopThreadResources,
+  threadServerGroups,
   cpuShare,
   leftoverLabel,
   memorySize,
@@ -176,4 +180,95 @@ it('sums combined Ramu app, service and thread usage consistently with memoryBre
     ramuCpu: 35,
     totalCpu: 155,
   })
+})
+
+it('splits host CPU into threads, Ramu, other apps and idle, never below what Ramu uses', () => {
+  expect(cpuBreakdown(150, 50, 500, 8)).toEqual({
+    capacity: 800,
+    used: 500,
+    threads: 150,
+    ramu: 50,
+    other: 300,
+    idle: 300,
+  })
+  // An older host without a whole-host reading, or one that read lower than Ramu's processes, counts Ramu's share.
+  expect(cpuBreakdown(150, 50, undefined, 1)).toEqual({
+    capacity: 100,
+    used: 200,
+    threads: 150,
+    ramu: 50,
+    other: 0,
+    idle: 0,
+  })
+  expect(cpuBreakdown(10, 0, 5, 0).capacity).toBe(100)
+})
+
+it('keeps openable servers apart from build daemons, one daemon line per process', () => {
+  const server = (pid: number, port: number, daemon?: string) => ({
+    taskId: 't',
+    pid,
+    port,
+    host: '127.0.0.1' as const,
+    process: 'java',
+    web: false,
+    owner: { kind: 'terminal' as const, id: 'x', name: 'zsh' },
+    orphaned: false,
+    daemon,
+  })
+  const groups = threadServerGroups([
+    server(1, 3000),
+    server(2, 4000, 'Gradle daemon'),
+    server(2, 4001, 'Gradle daemon'),
+    server(3, 5000, 'Kotlin daemon'),
+  ])
+  expect(groups.servers.map((entry) => entry.port)).toEqual([3000])
+  expect(groups.daemons.map((entry) => entry.pid)).toEqual([2, 3])
+  expect(groups.daemonNames).toEqual(['Gradle daemon', 'Kotlin daemon'])
+})
+
+it('names a thread by its title, else its project terminal, else what it still runs', () => {
+  const items = [
+    { kind: 'agent' as const, id: 'a', name: '', rssBytes: 1 },
+    { kind: 'terminal' as const, id: 'b', name: 'vite', rssBytes: 1 },
+  ]
+  expect(resourceThreadName('Fix login', { taskId: 't', items })).toEqual({ text: 'Fix login', copy: false })
+  expect(resourceThreadName(undefined, { taskId: 'project:p', items })).toEqual({
+    text: 'Project terminal',
+    copy: true,
+  })
+  expect(resourceThreadName(undefined, { taskId: 't', items })).toEqual({ text: 'vite', copy: false })
+  expect(resourceThreadName(undefined, { taskId: 't', items: items.slice(0, 1) })).toEqual({
+    text: 'Untitled thread',
+    copy: true,
+  })
+})
+
+it('stops every item a thread holds through its own call, and stops at the first refusal', async () => {
+  const calls: unknown[][] = []
+  const thread = {
+    taskId: 't',
+    items: [
+      { kind: 'agent' as const, id: 's1', name: '', rssBytes: 1 },
+      { kind: 'command' as const, id: 'c1', name: 'dev', rssBytes: 1 },
+      { kind: 'device' as const, id: 'd1', name: 'iPhone', rssBytes: 1 },
+    ],
+  }
+  await stopThreadResources(async (...args) => void calls.push(args), 'h', thread)
+  expect(calls).toEqual([
+    ['h', 'agent.stop', 's1'],
+    ['h', 'term.background.stop', 't', 'c1'],
+    ['h', 'testDevices.stop', 'd1'],
+  ])
+  calls.length = 0
+  await expect(
+    stopThreadResources(
+      async (...args) => {
+        calls.push(args)
+        throw new Error('no')
+      },
+      'h',
+      thread,
+    ),
+  ).rejects.toThrow('no')
+  expect(calls).toHaveLength(1)
 })

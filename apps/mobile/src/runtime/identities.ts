@@ -1,32 +1,33 @@
 // A host's identities on the phone, for the chips on project sections and thread headers, the identity picker in a
 // project's actions, and grouping the thread list. Read once per host and again when the host says they changed.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { IdentitySnapshot, ProjectIdentity } from '@ramu/shared/identities'
-import { useStore } from './store'
+import { useLatestStore, useStoreValue } from './store'
 
 export function useHostIdentities(hostId: string | undefined): IdentitySnapshot | null {
-  const store = useStore()
-  const runtime = useRef(store)
-  runtime.current = store
-  const online = hostId ? store.isOnline(hostId) : false
+  // Only whether the host is reachable redraws; the store itself is read when asking.
+  const runtime = useLatestStore()
+  const online = useStoreValue((store) => !!hostId && store.isOnline(hostId))
   const [snapshot, setSnapshot] = useState<IdentitySnapshot | null>(null)
   useEffect(() => {
     if (!hostId || !online) return
     let active = true
     const read = () =>
-      void runtime.current.invoke(hostId, 'identities.get').then(
-        (next) => active && setSnapshot(next),
-        () => active && setSnapshot(null),
-      )
+      void runtime()
+        .invoke(hostId, 'identities.get')
+        .then(
+          (next) => active && setSnapshot(next),
+          () => active && setSnapshot(null),
+        )
     read()
-    const unsubscribe = runtime.current.subscribe(hostId, (...[channel]) => {
+    const unsubscribe = runtime().subscribe(hostId, (...[channel]) => {
       if (channel === 'identities:changed') read()
     })
     return () => {
       active = false
       unsubscribe()
     }
-  }, [hostId, online])
+  }, [runtime, hostId, online])
   return snapshot
 }
 

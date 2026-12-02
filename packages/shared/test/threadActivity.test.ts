@@ -6,6 +6,8 @@ import {
   helperCounts,
   helperElapsed,
   helperGroups,
+  helperMessageNotice,
+  helperRoster,
   helperIdentity,
   helperStatusLabel,
 } from '../src/chat/helperPresentation'
@@ -109,4 +111,45 @@ it('prioritizes delivery, input and provider waits without dropping other action
   expect(
     threadActivity({ ...input, connected: true, requests: [], providerWait: false, helpers: [], queue: 0 }).primary,
   ).toBeNull()
+})
+
+it('says why a helper takes no messages, and offers the next step where there is one', () => {
+  const notice = (extra: Partial<AgentTask>) => helperMessageNotice(task('a', 'completed', extra))
+  expect(notice({ taskType: 'advisor', canMessage: true })).toEqual({
+    reason: 'advisor',
+    text: 'The advisor answers the thread’s agent and does not take messages.',
+  })
+  expect(notice({ taskType: 'local_bash' })).toMatchObject({ reason: 'command' })
+  expect(notice({ taskType: 'local_bash' }).action).toBeUndefined()
+  expect(notice({ recovered: true, canMessage: true })).toMatchObject({
+    reason: 'recovered',
+    action: 'Open main thread',
+  })
+  // One that takes messages lacks only the connection.
+  expect(notice({ canMessage: true })).toEqual({
+    reason: 'offline',
+    text: 'Reconnect to message this agent.',
+    action: 'Reconnect',
+  })
+  expect(notice({})).toEqual({ reason: 'unsupported', text: 'This agent does not support direct messages.' })
+})
+
+it('lists a long agent history as the agents at work, the five newest finished, and the rest as earlier', () => {
+  const finished = Array.from({ length: 8 }, (_, index) => task(`done${index}`, 'completed', { endedAt: index * 10 }))
+  const roster = helperRoster([
+    ...finished,
+    task('busy'),
+    task('asking', 'running', { waitingFor: 'input' }),
+    task('advice', 'running', { taskType: 'advisor' }),
+    task('server', 'running', { taskType: 'local_bash' }),
+  ])
+  // One waiting on the person leads; advisors and background commands have chips of their own.
+  expect(roster.running.map((t) => t.agentId)).toEqual(['asking', 'busy'])
+  expect(roster.recent.map((t) => t.agentId)).toEqual(['done7', 'done6', 'done5', 'done4', 'done3'])
+  expect(roster.earlier.map((t) => t.agentId)).toEqual(['done2', 'done1', 'done0'])
+  // The chip counts the agents at work, and every agent once none is.
+  expect(roster.chip).toEqual({ text: '{0} running', count: 2 })
+  expect(helperRoster(finished).chip).toEqual({ text: '{0} agents', count: 8 })
+  // Without times, the later in the thread the newer.
+  expect(helperRoster([task('a', 'stopped'), task('b', 'failed')], 1).recent.map((t) => t.agentId)).toEqual(['b'])
 })

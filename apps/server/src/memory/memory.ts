@@ -26,6 +26,8 @@ import type { Workspace } from '../workspace/workspace'
 import type { Db } from '../db'
 import { fingerprint, InputGate } from '../background/inputGate'
 import { noteKey } from './memoryImport'
+import { isPersonal } from '@ramu/shared/personalMemory'
+import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'
 import { containsSecret } from './secrets'
 import {
   ARCHIVE_FILE,
@@ -40,11 +42,13 @@ import {
 import {
   DEFAULT_AGENT_SETTINGS,
   DEFAULT_MEMORY_PREFERENCES,
+  MEMORY_IMPORT_TOOLS,
   MEMORY_KINDS,
   NO_PROJECT,
   type AgentSessionInfo,
   type AppPreferences,
   type Memory,
+  type MemoryCopy,
   type MemoryImportTool,
   type MemoryInput,
   type MemoryKind,
@@ -284,6 +288,22 @@ export const memoryInputSchema = z.object({
   tags: z.array(z.string().trim().min(1).max(40)).max(12).default([]),
   importance: z.number().int().min(1).max(5).default(3),
   expiresAt: z.number().int().positive().nullable().default(null),
+})
+export const memoryCopySchema = memoryInputSchema.extend({
+  id: z.string().min(1).max(100),
+  tags: z.array(z.string().trim().min(1).max(40)).max(12),
+  importance: z.number().int().min(1).max(5),
+  expiresAt: z.number().int().positive().nullable(),
+  status: z.enum(['active', 'archived']),
+  archivedReason: z.string().max(500).nullable(),
+  createdAt: z.number().int().positive(),
+  updatedAt: z.number().int().positive(),
+  source: z.object({
+    actor: z.enum(['user', 'agent', 'dream']),
+    provider: z.enum(AGENT_PROVIDERS).optional(),
+    confirmed: z.boolean().optional(),
+    importedFrom: z.enum(MEMORY_IMPORT_TOOLS).optional(),
+  }),
 })
 const dreamSchema = z.object({
   merge: z
@@ -835,6 +855,107 @@ export class MemoryService {
   }
 
   /**
+   * Keeps notes another host sent under their own ids, so the same note is recognised again there and here: a copy the
+   * person chose, or a personal note following them. A note held here changes only for a newer version, and takes its
+   * time, so hosts that agree stop sending. A personal note written on two hosts before they met is one note: the
+   * smaller id is kept on both. An archived note is only applied to a note held here, never added.
+   */
+  adopt(notes: MemoryCopy[], from: string): { added: number; updated: number; kept: number } {
+    let added = 0,
+      updated = 0,
+      kept = 0
+    this.db.exec('BEGIN')
+    try {
+      for (const raw of notes) {
+        const note = memoryCopySchema.parse(raw)
+        const title = cleanLabel(note.title)
+        if (!title || containsSecret(`${title}\n${note.content}`)) {
+          kept++
+          continue
+        }
+        let held = this.find(note.id)
+        if (!held && isPersonal(note)) {
+          const key = noteKey(note.content)
+          const same = this.active(null).find((m) => isPersonal(m) && noteKey(m.content) === key)
+          if (same && same.id < note.id) {
+            kept++
+            continue
+          }
+          if (same) {
+            this.db.prepare('UPDATE memories SET id = ? WHERE id = ?').run(note.id, same.id)
+            this.db.prepare('UPDATE memory_events SET memory_id = ? WHERE memory_id = ?').run(note.id, same.id)
+            this.placed.delete(same.id)
+            held = this.get(note.id)
+          }
+        }
+        if (held) {
+          if (held.updatedAt >= note.updatedAt) {
+            kept++
+            continue
+          }
+          const action = note.status === held.status ? 'update' : note.status === 'archived' ? 'archive' : 'restore'
+          this.record(held, action, { actor: 'user' }, `from ${from}`)
+          this.db
+            .prepare(
+              'UPDATE memories SET project_id = ?, kind = ?, title = ?, content = ?, tags = ?, importance = ?, status = ?, archived_reason = ?, source = ?, expires_at = ?, updated_at = ? WHERE id = ?',
+            )
+            .run(
+              note.projectId,
+              note.kind,
+              title,
+              note.content,
+              JSON.stringify(note.tags),
+              note.importance,
+              note.status,
+              note.status === 'archived' ? (note.archivedReason ?? `archived on ${from}`) : null,
+              JSON.stringify({ ...held.source, confirmed: note.source.confirmed ?? note.source.actor === 'user' }),
+              note.expiresAt,
+              note.updatedAt,
+              note.id,
+            )
+          updated++
+          continue
+        }
+        if (note.status !== 'active') {
+          kept++
+          continue
+        }
+        this.db
+          .prepare(
+            'INSERT INTO memories (id, project_id, kind, title, content, tags, importance, source, created_at, updated_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          )
+          .run(
+            note.id,
+            note.projectId,
+            note.kind,
+            title,
+            note.content,
+            JSON.stringify(note.tags),
+            note.importance,
+            JSON.stringify({ ...note.source, copiedFrom: from }),
+            note.createdAt,
+            note.updatedAt,
+            note.expiresAt,
+          )
+        this.db
+          .prepare('INSERT INTO memory_events (memory_id, action, actor, reason, at) VALUES (?, ?, ?, ?, ?)')
+          .run(note.id, 'add', 'user', `from ${from}`, Date.now())
+        added++
+      }
+      this.db.exec('COMMIT')
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
+    if (added + updated) this.touch()
+    return { added, updated, kept }
+  }
+  private find(id: string): Memory | null {
+    const row = this.db.prepare('SELECT * FROM memories WHERE id = ?').get(id) as Row | undefined
+    return row ? fromRow(row) : null
+  }
+
+  /**
    * Records that `replacement` takes the place of `older`: the older note is archived with a pointer to its
    * replacement and the replacement remembers what it replaced. A note the user wrote or marked essential is never
    * retired by an agent; both stay visible so the conflict is the user's to resolve.
@@ -876,8 +997,10 @@ export class MemoryService {
     this.record(m, 'restore', actor, reason)
     // Restoring counts as use, so the note is not immediately archived as stale again.
     this.db
-      .prepare("UPDATE memories SET status = 'active', archived_reason = NULL, last_used_at = ? WHERE id = ?")
-      .run(Date.now(), id)
+      .prepare(
+        "UPDATE memories SET status = 'active', archived_reason = NULL, last_used_at = ?, updated_at = ? WHERE id = ?",
+      )
+      .run(Date.now(), Math.max(Date.now(), m.updatedAt + 1), id)
     this.touch()
     return this.get(id)
   }

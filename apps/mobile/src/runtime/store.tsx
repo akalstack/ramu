@@ -51,6 +51,7 @@ import { translate } from '@ramu/shared/i18n'
 import { showError } from './toast'
 import { fetch as nativeFetch } from 'expo/fetch'
 import { shareFields, shareHostRows, shareRows } from './shareRows'
+import { sameFields } from './storeFields'
 import { openWork, workSpans } from '@ramu/shared/chat/earlierWork'
 import { createSource, type Source } from './storeSource'
 import * as Device from 'expo-device'
@@ -134,6 +135,7 @@ import { PUSH_MUTED_KEY, registerCategories, type PushCategory, withCategory } f
 import { GOAL_VERIFY_METHOD } from './goalVerify'
 import { mergeTranscript, transcriptRows, updateThreadMetadata, readTranscriptBundle } from './transcriptChanges'
 import { STANDALONE, type Chat, type Computer, type MobileProject } from './types'
+import { followedName } from './hostName'
 import type { Task } from '@ramu/shared/types'
 import { attachmentsOf } from './attachmentPreviews'
 import { settleLater } from './laterStart'
@@ -208,7 +210,7 @@ interface State {
   ready: boolean
   error: string | null
 }
-interface Store extends State {
+export interface Store extends State {
   resolveChat(computerId: string, taskId: string): string
   select(id: string): void
   setLanguage(language: Language): void
@@ -1612,8 +1614,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     })
     const computer: Computer = {
       id,
-      name: name || (known && !known.auto ? known.name : new URL(url).hostname),
-      auto: name ? false : known ? known.auto : true,
+      name: name || (known?.named ? known.name : new URL(url).hostname),
+      // A name given at pairing may be the person's or one copied from the host; the host's first answer decides.
+      ...(name ? {} : known?.named ? { named: true } : { named: false }),
       address: url,
       os: 'linux',
       status: 'connecting',
@@ -1781,7 +1784,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
                 access: info.access ?? c.access,
                 os: info.platform === 'darwin' ? 'macos' : info.platform === 'win32' ? 'windows' : 'linux',
                 ...(info.os ? { system: info.os } : {}),
-                ...(c.auto && info.hostname ? { name: info.hostname, auto: false } : {}),
+                ...followedName(c, info.hostname),
               }
             : c,
         ),
@@ -2324,7 +2327,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     rename: async (id, name) => {
       const clean = name.replace(/\s+/g, ' ').trim().slice(0, 60)
       if (!clean) return
-      change((s) => ({ ...s, computers: s.computers.map((c) => (c.id === id ? { ...c, name: clean } : c)) }))
+      change((s) => ({
+        ...s,
+        computers: s.computers.map((c) => (c.id === id && c.name !== clean ? { ...c, name: clean, named: true } : c)),
+      }))
       await saveProfile({ ...ref.current, usage: undefined, catalogs: undefined, ready: undefined, error: undefined })
     },
     forget: async (id) => {
@@ -2797,6 +2803,23 @@ export function useStoreValue<T>(select: (store: Store) => T): T {
   if (!source) throw new Error('StoreProvider missing')
   return useSyncExternalStore(source.subscribe, () => select(source.get()))
 }
+/**
+ * Several values of the store, redrawn only when one of them changes. `select` returns an object whose fields are plain
+ * values or objects the store holds; while every field is the same, the object from before comes back, so a screen
+ * that reads what it shows this way is not drawn again for changes elsewhere (another thread streaming, a keystroke).
+ */
+export function useStoreFields<T extends object>(select: (store: Store) => T): T {
+  const source = useContext(SourceContext)
+  if (!source) throw new Error('StoreProvider missing')
+  const last = useRef<T | null>(null)
+  return useSyncExternalStore(source.subscribe, () => {
+    const next = select(source.get())
+    const previous = last.current
+    if (previous && sameFields(previous, next)) return previous
+    last.current = next
+    return next
+  })
+}
 /** The store as it is when called, for what a tap does; it never redraws. */
 export function useLatestStore(): () => Store {
   const source = useContext(SourceContext)
@@ -2811,8 +2834,9 @@ export function useAppLanguage(): Store['language'] {
 }
 /** A thread as this device shows it, with what was just done to its queue. */
 export function useChat(id?: string) {
-  const { chats, queueActions } = useStore()
-  const chat = chats.find((c) => c.id === id)
+  // The thread and the queue changes, not the whole store: another thread streaming leaves this one's screen alone.
+  const chat = useStoreValue((store) => store.chats.find((c) => c.id === id))
+  const queueActions = useStoreValue((store) => store.queueActions)
   return useMemo(() => {
     if (!chat?.queue) return chat
     const queue = withQueueActions(chat.queue, queueActions)

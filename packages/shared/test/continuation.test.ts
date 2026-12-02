@@ -129,3 +129,46 @@ it('suggests a host whose description the request names', () => {
     ['a', false],
   ])
 })
+
+it('stores attached files on each target and starts there with the model picked for it', async () => {
+  const invoke = vi.fn(async (hostId: string, _method: string, ..._args: unknown[]) => ({ taskId: `${hostId}-thread` }))
+  const pack = {
+    title: 'Fix',
+    running: false,
+    prompt: 'go',
+    settings: {} as never,
+    queued: 0,
+    repo: { remoteUrl: 'u', repoName: 'app', branch: 'fix', commit: 'abc', dirtyFiles: 0, unpushed: 0, pushed: true },
+    problem: null,
+  }
+  const target = (id: string, model: string) => ({
+    id,
+    name: id,
+    plan: {
+      match: { projectId: 'p', name: 'app', by: 'remote' as const },
+      settings: { provider: 'codex', model, effort: 'high', access: 'edits' } as never,
+      parent: '/',
+    },
+    useNamed: false,
+    key: `${id}-key`,
+    cloneId: `${id}-clone`,
+  })
+  await startTargets(invoke, {
+    pack,
+    from: start.from,
+    targets: [target('mac', 'gpt-5.5'), target('vps', 'gpt-5.4')],
+    note: 'see the log',
+    attach: async (hostId) => [`${hostId}-file`],
+  })
+  const starts = invoke.mock.calls.filter(([, method]) => method === 'threads.continueHere')
+  expect(starts.map(([hostId, , input]) => [hostId, input])).toEqual([
+    [
+      'mac',
+      expect.objectContaining({ attachments: ['mac-file'], settings: expect.objectContaining({ model: 'gpt-5.5' }) }),
+    ],
+    [
+      'vps',
+      expect.objectContaining({ attachments: ['vps-file'], settings: expect.objectContaining({ model: 'gpt-5.4' }) }),
+    ],
+  ])
+})

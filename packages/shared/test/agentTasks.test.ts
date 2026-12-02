@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { AgentEvent, AgentTask } from '../src/types'
 import {
   helperConversation,
+  helperThread,
   isStaleProgress,
   latestTasks,
   pendingTaskMessage,
@@ -54,6 +55,44 @@ describe('helperConversation', () => {
     const call = { kind: 'tool-use', toolUseId: 't1', name: 'Bash', input: {} } as AgentEvent
     const events = [call, { kind: 'tool-use', toolUseId: 't2', name: 'Bash', input: {} } as AgentEvent]
     expect(helperConversation(events, { agentId: 'b', taskType: 'local_bash', toolUseId: 't1' })).toEqual([call])
+  })
+})
+
+describe('helperThread', () => {
+  const task = { name: 'Scout', prompt: 'Find the flaky test', startedAt: 10, endedAt: 70 }
+  const work = [{ kind: 'text', text: 'Looking', at: 20 }] as AgentEvent[]
+
+  it('opens on what the helper was asked, as a thread opens on the person’s message, and keeps a running turn open', () => {
+    expect(helperThread(work, task, 'running')).toEqual([
+      { kind: 'user', text: 'Find the flaky test', at: 10 },
+      ...work,
+    ])
+  })
+
+  it('closes a finished helper’s turn with its report as the answer', () => {
+    expect(helperThread(work, { ...task, summary: 'It was the clock.' }, 'completed').slice(2)).toEqual([
+      { kind: 'text', text: 'It was the clock.', at: 70 },
+      { kind: 'result', isError: false, text: '', costUsd: null, at: 70 },
+    ])
+    // A report its last reply already says, or that only names its state, is not said again.
+    const replied = [...work, { kind: 'text', text: 'It was the clock.' }] as AgentEvent[]
+    expect(helperThread(replied, { ...task, summary: 'It was the clock.' }, 'completed').at(-2)).toEqual(replied.at(-1))
+    expect(helperThread(work, { ...task, summary: 'Completed' }, 'completed').at(-2)).toEqual(work[0])
+  })
+
+  it('ends a stopped helper as a stopped turn and a failed one on its reason', () => {
+    expect(helperThread(work, task, 'stopped').at(-1)).toMatchObject({ kind: 'result', text: 'interrupted' })
+    expect(helperThread(work, { ...task, error: 'Out of credit' }, 'failed').at(-1)).toMatchObject({
+      kind: 'result',
+      isError: true,
+      text: 'Out of credit',
+    })
+  })
+
+  it('does not repeat a prompt its conversation already opens with, nor a command line that is its name', () => {
+    const opened = [{ kind: 'user', text: 'Find the flaky test' }, ...work] as AgentEvent[]
+    expect(helperThread(opened, task, 'running')).toEqual(opened)
+    expect(helperThread([], { name: 'pnpm test', prompt: 'pnpm test', taskType: 'local_bash' }, 'running')).toEqual([])
   })
 })
 

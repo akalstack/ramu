@@ -972,7 +972,11 @@ async function main() {
     })(),
   )
   const accountHosts = new AccountHostConnector({
-    hosts: () => runtimeInvoke(runtime, 'account.hosts'),
+    hosts: async () => {
+      const hosts = await runtimeInvoke(runtime, 'account.hosts')
+      computers.useListing(hosts)
+      return hosts
+    },
     added: {
       has: (id) => added.has(id),
       add: (id) => {
@@ -1214,6 +1218,7 @@ async function main() {
   /** Runs a call on another host's server and nudges overviews when it changed threads or projects. */
   const runOnHost = async (id: string, method: string, args: unknown[], keyed: { operationKey?: string } = {}) => {
     const result = await runtimeInvokeRecoverable(computers.endpoint(id), method, args, keyed)
+    if (method === 'background.status') computers.sawName(id, (result as { hostname?: string }).hostname)
     const channel = activityChannel(method)
     if (channel) observeHostActivity(id, channel, {})
     return result
@@ -1810,6 +1815,7 @@ async function main() {
     }
     if (method === 'background.status') {
       const status = await runtimeInvoke(target, method)
+      if (remote) computers.sawName(settingsComputer, status.hostname)
       return {
         ...status,
         loginEnabled: !remote && loginEnabled(userData),

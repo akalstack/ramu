@@ -35,6 +35,7 @@ import type {
   PullRequestSide,
   PullRequestThreadStatus,
   PullRequestUpdate,
+  PullRequestCandidates,
 } from '@ramu/shared/types'
 import { unsupportedPullRequestText } from '@ramu/shared/pullRequestSupport'
 import { glabHosts, parseGitlabRemote, type GitlabProject } from '@ramu/shared/forgeHosts'
@@ -883,6 +884,8 @@ interface RawOneMergeRequest extends RawListMergeRequest {
   force_remove_source_branch?: boolean | null
   head_pipeline?: { id?: number; status?: string } | null
   assignees?: RawUser[]
+  labels?: string[]
+  milestone?: { id: number } | null
   user?: { can_merge?: boolean }
   diff_refs?: { base_sha: string; start_sha: string; head_sha: string } | null
 }
@@ -1466,7 +1469,64 @@ export async function updatePullRequest(cwd: string, url: string, update: PullRe
     const added = await userIds(a, update.assignees.add, mr.assignees ?? [])
     body.assignee_ids = [...new Set([...without(mr.assignees, update.assignees.remove), ...added])]
   }
+  // GitLab takes 0 for no milestone.
+  if (update.milestone !== undefined) body.milestone_id = update.milestone === null ? 0 : Number(update.milestone)
   if (Object.keys(body).length) await projectApi(a, `/merge_requests/${mr.iid}`, { method: 'PUT', body })
+}
+
+interface RawMember extends RawUser {
+  name?: string
+  state?: string
+}
+
+/**
+ * Active people of the project (direct and inherited members), its labels and active milestones. GitLab suggests no
+ * reviewers here, so none are marked; the author cannot review their own merge request.
+ */
+export function parseCandidates(
+  members: RawMember[],
+  labels: { name: string; color?: string; description?: string | null }[],
+  milestones: { id: number; title: string; due_date?: string | null }[],
+  mr: RawOneMergeRequest | null,
+): PullRequestCandidates {
+  const people = members
+    .filter((member) => (member.state ?? 'active') === 'active' && !member.bot && !isBotName(member.username))
+    .map((member) => ({
+      login: member.username,
+      ...(member.name ? { name: member.name } : {}),
+      ...(member.avatar_url ? { avatarUrl: member.avatar_url } : {}),
+    }))
+  const author = mr?.author?.username.toLowerCase()
+  return {
+    reviewers: people.filter((person) => person.login.toLowerCase() !== author),
+    assignees: people,
+    labels: labels.map((label) => ({
+      name: label.name,
+      ...(label.color ? { color: label.color.replace(/^#/, '') } : {}),
+      ...(label.description ? { description: label.description } : {}),
+    })),
+    milestones: milestones.map((milestone) => {
+      const due = milestone.due_date ? Date.parse(milestone.due_date) : NaN
+      return { id: String(milestone.id), title: milestone.title, ...(due ? { dueOn: due } : {}) }
+    }),
+    current: {
+      reviewers: (mr?.reviewers ?? []).map((user) => user.username),
+      assignees: (mr?.assignees ?? []).map((user) => user.username),
+      labels: mr?.labels ?? [],
+      milestone: mr?.milestone ? String(mr.milestone.id) : null,
+    },
+  }
+}
+
+export async function pullRequestCandidates(cwd: string, url: string | null): Promise<PullRequestCandidates> {
+  const a = await access(cwd)
+  const [members, labels, milestones, mr] = await Promise.all([
+    projectApi<RawMember[]>(a, '/members/all?per_page=100'),
+    projectApi<{ name: string; color?: string; description?: string | null }[]>(a, '/labels?per_page=100'),
+    projectApi<{ id: number; title: string; due_date?: string | null }[]>(a, '/milestones?state=active&per_page=100'),
+    url ? readMergeRequest(a, url) : Promise.resolve(null),
+  ])
+  return parseCandidates(members ?? [], labels ?? [], milestones ?? [], mr)
 }
 
 /** Retries the failed jobs of the head pipeline; nothing runs when it has not failed. */
@@ -1503,6 +1563,7 @@ registerForgeAdapter({
   submitReview,
   // Every note on no file is a discussion that `reviewThreads` already returns.
   conversation: async () => [],
+  pullRequestCandidates,
   comment,
   lineComment,
   editComment,

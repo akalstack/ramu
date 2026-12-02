@@ -2,30 +2,36 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Platform, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useSharedValue } from 'react-native-reanimated'
-import { useLocalSearchParams } from 'expo-router'
-import { Square } from 'lucide-react-native'
+import { useLocalSearchParams, useRouter } from 'expo-router'
+import { History, Lightbulb, MessageSquareOff, Square, SquareTerminal, WifiOff } from 'lucide-react-native'
 import { translate } from '@ramu/shared/i18n'
 import {
   helperConversation,
+  helperThread,
   pendingTaskMessage,
   stillPending,
   withPendingMessages,
   type PendingTaskMessage,
 } from '@ramu/shared/chat/agentTasks'
-import { helperActions, helperActive, helperStatusLabel } from '@ramu/shared/chat/helperPresentation'
+import {
+  helperActions,
+  helperActive,
+  helperMessageNotice,
+  helperStatusLabel,
+  type HelperNoticeReason,
+} from '@ramu/shared/chat/helperPresentation'
+import { modelDisplayName } from '@ramu/shared/providers/modelLabel'
 import { font, radius, space, useTheme } from '../../../theme'
 import { useChat, useStore } from '../../../runtime/store'
 import { transcript } from '../../../runtime/transcript'
-import { groupTools } from '../../../runtime/turns'
+import { foldTurns } from '../../../runtime/turns'
 import { canWriteHost, VIEW_ONLY_WRITE_NOTICE } from '../../../runtime/viewerAccess'
 import { Header, HeaderButton, PageKeyboardLegendList, Screen } from '../../../components/Screen'
 import { ComposerDock, KeyboardLift, useKeyboardHeight } from '../../../components/Keyboard'
 import { BottomFade, Glass } from '../../../components/Glass'
 import { Composer } from '../../../components/Composer'
-import { LoadingDots } from '../../../components/LoadingDots'
-import { Markdown } from '../../../components/Markdown'
 import { TranscriptItemView } from '../../../components/Transcript'
-import { T } from '../../../components/ui'
+import { Button, T, type Icon } from '../../../components/ui'
 import type { Chat, TranscriptItem } from '../../../runtime/types'
 
 /** The newest report of one helper among the thread's agent cards, so the screen follows it as it works. */
@@ -39,16 +45,26 @@ function helperOf(chat: Chat, agentId: string) {
   return undefined
 }
 
+const NOTICE_ICONS: Record<HelperNoticeReason, Icon> = {
+  advisor: Lightbulb,
+  command: SquareTerminal,
+  recovered: History,
+  offline: WifiOff,
+  unsupported: MessageSquareOff,
+}
+
 const RowSeparator = () => <View style={{ height: space.m + 2 }} />
 
 /**
- * One sub-agent on a screen of its own, drawn as a thread is: its task, then its messages, thoughts and tool calls in
- * the thread's own rows, and the thread's message box to talk to it through the main agent. Stop is in the bar.
+ * One sub-agent on a screen of its own, drawn as a thread is: its task as the first message, then its messages, thoughts
+ * and tool calls in the thread's own turns, folding into "Worked for" when it is done, and the thread's message box to
+ * talk to it through the main agent. Stop is in the bar.
  */
 export default function AgentScreen() {
   const { id, agent } = useLocalSearchParams<{ id: string; agent: string }>()
   const chat = useChat(id)
   const store = useStore()
+  const router = useRouter()
   const latestStore = useRef(store)
   latestStore.current = store
   const { c } = useTheme()
@@ -72,9 +88,32 @@ export default function AgentScreen() {
     const left = pending.filter((entry) => entry.agentId !== agent || stillPending(conversation, entry))
     if (left.length < pending.length) setPending(left)
   }, [conversation, pending, agent])
+  // At work until it ends; an unreachable host leaves it as last known, as the thread's turn is.
+  const live = !!task && helperActive(task)
+  const status = !task ? 'stopped' : live ? 'running' : task.status === 'running' ? 'stopped' : task.status
   const rows = useMemo<TranscriptItem[]>(
-    () => groupTools(transcript(withPendingMessages(conversation, pending, agent))),
-    [conversation, pending, agent],
+    () =>
+      task
+        ? foldTurns(
+            transcript(helperThread(withPendingMessages(conversation, pending, agent), task, status)),
+            live,
+            false,
+            (text, values) => translate(store.language, text, values),
+          )
+        : [],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on the fields of the helper its thread reads
+    [
+      conversation,
+      pending,
+      agent,
+      live,
+      status,
+      task?.prompt,
+      task?.summary,
+      task?.error,
+      task?.endedAt,
+      store.language,
+    ],
   )
   if (!chat || !task)
     return (
@@ -94,19 +133,32 @@ export default function AgentScreen() {
   const actions = helperActions(task, online)
   const working = online && helperActive(task)
   const command = task.taskType === 'local_bash'
+  const notice = helperMessageNotice(task)
   // The newest step of a helper at work is live, as in the thread: its group names what it is doing now.
   const newest = rows.at(-1)
-  const liveRow = working && newest && ['thinking', 'tool', 'tools'].includes(newest.kind) ? newest.id : undefined
-  const lastText = rows.findLast((row) => row.kind === 'text')
-  const report =
-    task.error ??
-    (task.summary && lastText?.kind === 'text' && lastText.text.trim() === task.summary.trim() ? null : task.summary)
-  const facts = [
-    task.model,
+  const liveRow =
+    working && newest && ['thinking', 'text', 'tool', 'tools'].includes(newest.kind) ? newest.id : undefined
+  // Time and Copy under each turn's last reply once that turn has ended, as in the thread.
+  const footers = new Set<string>()
+  let nextIsUser = true
+  for (
+    let index = (working ? rows.findLastIndex((row) => row.kind === 'user') : rows.length) - 1;
+    index >= 0;
+    index--
+  ) {
+    const row = rows[index]!
+    if (row.kind === 'user') nextIsUser = true
+    else if (row.kind === 'text') {
+      if (nextIsUser) footers.add(row.id)
+      nextIsUser = false
+    }
+  }
+  // What it runs on, beside its state; no tool or token counts, as the thread's own turns show none.
+  const subtitle = [
+    `${!online ? `${say('Last known')} · ` : ''}${say(helperStatusLabel(task))}`,
+    task.model ? modelDisplayName(task.model) : undefined,
     task.effort,
     task.isolated ? say('Own copy') : undefined,
-    task.toolUses !== undefined ? say('{0} tools', { 0: task.toolUses }) : undefined,
-    task.tokens !== undefined ? say('{0} tokens', { 0: task.tokens }) : undefined,
   ]
     .filter(Boolean)
     .join(' · ')
@@ -142,7 +194,7 @@ export default function AgentScreen() {
     <Screen>
       <Header
         title={task.name}
-        subtitle={`${!online ? `${say('Last known')} · ` : ''}${say(helperStatusLabel(task))}`}
+        subtitle={subtitle}
         right={
           actions.canStop && !viewOnly ? (
             <HeaderButton
@@ -161,7 +213,11 @@ export default function AgentScreen() {
           keyExtractor={(item) => item.id}
           extraData={liveRow}
           renderItem={({ item }) => (
-            <TranscriptItemView item={item} chat={chat} meta={item.id === liveRow ? { streaming: true } : undefined} />
+            <TranscriptItemView
+              item={item}
+              chat={chat}
+              meta={{ streaming: item.id === liveRow, footer: footers.has(item.id) }}
+            />
           )}
           contentInsetEndAdjustment={endInset}
           keyboardOffset={keyboardSlack}
@@ -178,43 +234,18 @@ export default function AgentScreen() {
           style={{ flex: 1 }}
           contentContainerStyle={{ padding: space.l }}
           ListHeaderComponent={
-            <View style={{ gap: space.m, paddingBottom: space.m + 2 }}>
-              {task.recoveryError ? <T tone="muted">{task.recoveryError}</T> : null}
-              {/* What the thread's agent asked of it, where a thread starts with the person's first message. */}
-              {task.prompt && !(command && task.prompt.trim() === task.name.trim()) ? (
-                <View style={{ backgroundColor: c.fill, borderRadius: radius.m, padding: space.m, gap: space.xs }}>
-                  <T size={font.caption} tone="muted" weight="600">
-                    {say('Task')}
-                  </T>
-                  <T copyable={task.prompt} numberOfLines={12}>
-                    {task.prompt}
-                  </T>
-                </View>
-              ) : null}
-            </View>
+            task.recoveryError ? (
+              <T tone="muted" style={{ paddingBottom: space.m + 2 }}>
+                {task.recoveryError}
+              </T>
+            ) : null
           }
-          ListFooterComponent={
-            <View style={{ gap: space.m, paddingTop: rows.length ? space.m + 2 : 0 }}>
-              {!rows.length && !working ? (
-                <T tone="muted">
-                  {command ? say('This command left no output.') : say('This agent left no transcript.')}
-                </T>
-              ) : null}
-              {working ? <LoadingDots color={c.muted} /> : null}
-              {report && !working ? (
-                <View style={{ backgroundColor: c.fill, borderRadius: radius.m, padding: space.m, gap: space.xs }}>
-                  <T size={font.caption} tone={task.error ? 'bad' : 'muted'} weight="600">
-                    {task.error ? say('Error') : say('Report')}
-                  </T>
-                  <Markdown text={report} />
-                </View>
-              ) : null}
-              {facts ? (
-                <T size={font.caption} tone="muted">
-                  {facts}
-                </T>
-              ) : null}
-            </View>
+          ListEmptyComponent={
+            working ? null : (
+              <T tone="muted">
+                {command ? say('This command left no output.') : say('This agent left no transcript.')}
+              </T>
+            )
           }
         />
         <KeyboardLift keyboard={keyboard}>
@@ -242,12 +273,23 @@ export default function AgentScreen() {
                   placeholder={say('Message {0}', { 0: task.name })}
                 />
               ) : (
-                <DockNote>
-                  {!online
-                    ? say(command ? 'Reconnect to use command controls.' : 'Reconnect to use agent controls.')
-                    : command
-                      ? say('Background commands do not take messages.')
-                      : say('This agent does not support direct messages.')}
+                <DockNote
+                  icon={NOTICE_ICONS[notice.reason]}
+                  action={
+                    notice.action === 'Reconnect'
+                      ? { label: say('Reconnect'), onPress: () => store.retry(chat.computerId) }
+                      : notice.action === 'Open main thread'
+                        ? {
+                            label: say('Open main thread'),
+                            onPress: () =>
+                              router.canGoBack()
+                                ? router.back()
+                                : router.replace({ pathname: '/chat/[id]', params: { id: chat.id } }),
+                          }
+                        : undefined
+                  }
+                >
+                  {say(notice.text)}
                 </DockNote>
               )}
             </View>
@@ -258,13 +300,53 @@ export default function AgentScreen() {
   )
 }
 
-/** A note where the message box would be, on the box's own material so the transcript does not read through it. */
-function DockNote({ children }: { children: string }) {
+/**
+ * A note in the message box's place, with its shape and material so the screen's end does not look empty: why there is
+ * no box, and the next step where there is one.
+ */
+function DockNote({
+  children,
+  icon: NoteIcon,
+  action,
+}: {
+  children: string
+  icon?: Icon
+  action?: { label: string; onPress: () => void }
+}) {
+  const { c } = useTheme()
   return (
-    <Glass radius={radius.xl} style={{ marginHorizontal: space.s + 2, padding: space.m }}>
-      <T tone="soft" size={font.control}>
-        {children}
-      </T>
+    <Glass
+      radius={radius.xl}
+      style={{
+        marginHorizontal: space.s + 2,
+        minHeight: 52,
+        paddingVertical: space.s,
+        paddingLeft: space.m + 2,
+        paddingRight: action ? space.s : space.m + 2,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: space.m,
+      }}
+    >
+      <View
+        accessible
+        accessibilityRole="text"
+        accessibilityLiveRegion="polite"
+        style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.s + 2 }}
+      >
+        {NoteIcon ? <NoteIcon size={16} color={c.muted} /> : null}
+        <T tone="soft" size={font.control} style={{ flex: 1 }}>
+          {children}
+        </T>
+      </View>
+      {action ? (
+        <Button
+          kind="secondary"
+          title={action.label}
+          onPress={action.onPress}
+          style={{ minHeight: 34, paddingVertical: space.xs, paddingHorizontal: space.m }}
+        />
+      ) : null}
     </Glass>
   )
 }

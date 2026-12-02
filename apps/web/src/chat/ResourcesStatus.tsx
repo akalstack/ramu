@@ -2,17 +2,19 @@ import { useState } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import { ChevronDown, MemoryStick, Square, X } from 'lucide-react'
 import {
+  cpuBreakdown,
   cpuPercent,
   idleAgents,
   isBusy,
   isLowMemory,
-  isWorkspaceContext,
-  leftoverLabel,
   memoryBreakdown,
   memorySize,
   ramuTotalUsage,
+  resourceThreadName,
   stopItemCall,
+  stopThreadResources,
   threadActivity,
+  threadServerGroups,
   type HostMemory,
   type ResourceItem,
   type ThreadResources,
@@ -204,10 +206,7 @@ function HostMeters({
   hostCpu?: number
   cores: number
 }) {
-  // `ps` reports 100 per busy core; the bar's whole is every core.
-  const capacity = 100 * cores
-  const allCpu = Math.max(hostCpu ?? 0, threadCpu + ramuCpu)
-  const otherCpu = Math.max(0, allCpu - threadCpu - ramuCpu)
+  const cpu = cpuBreakdown(threadCpu, ramuCpu, hostCpu, cores)
   const split = memory ? memoryBreakdown(memory, threadBytes, ramuBytes) : null
   const low = memory ? isLowMemory(memory) : false
   return (
@@ -247,8 +246,8 @@ function HostMeters({
       )}
       <Meter
         title={t('CPU')}
-        total={capacity}
-        headline={cpuPercent(allCpu, cores)}
+        total={cpu.capacity}
+        headline={cpuPercent(cpu.used, cores)}
         detail={cores === 1 ? t('of 1 core') : t('of {0} cores', { 0: cores })}
         parts={[
           {
@@ -262,15 +261,15 @@ function HostMeters({
           {
             key: 'other',
             label: t('Other apps'),
-            value: otherCpu,
-            text: cpuPercent(otherCpu, cores),
+            value: cpu.other,
+            text: cpuPercent(cpu.other, cores),
             className: 'bg-foreground/25',
           },
           {
             key: 'free',
             label: t('Idle'),
-            value: Math.max(0, capacity - allCpu),
-            text: cpuPercent(Math.max(0, capacity - allCpu), cores),
+            value: cpu.idle,
+            text: cpuPercent(cpu.idle, cores),
             className: '',
           },
         ]}
@@ -344,8 +343,7 @@ function ThreadRow({
   onStopped: () => void
 }) {
   // Build daemons only speed up the next build: one line for all of them, apart from the servers the person may open.
-  const daemons = [...new Map(all.filter((server) => server.daemon).map((server) => [server.pid, server])).values()]
-  const servers = all.filter((server) => !server.daemon)
+  const { servers, daemons, daemonNames } = threadServerGroups(all)
   const active = useHost().id
   const { local, open: openServer } = useOpenServer(hostId)
   const stopServer = (server: ThreadServer) =>
@@ -361,10 +359,7 @@ function ThreadRow({
     setConfirming(false)
     setStopping(true)
     try {
-      for (const item of thread.items) {
-        const [method, ...args] = stopItemCall(thread.taskId, item)
-        await anyHost(hostId, method, ...args)
-      }
+      await stopThreadResources(anyHost, hostId, thread)
       onStopped()
     } catch (error) {
       notifyError(errorText(error))
@@ -372,9 +367,8 @@ function ThreadRow({
       setStopping(false)
     }
   }
-  const title =
-    task?.title ??
-    (isWorkspaceContext(thread.taskId) ? t('Project terminal') : (leftoverLabel(thread) ?? t('Untitled thread')))
+  const name = resourceThreadName(task?.title, thread)
+  const title = name.copy ? t(name.text) : name.text
   const parts = thread.items.length + servers.length + (daemons.length ? 1 : 0)
   return (
     <li className="flex flex-col rounded-(--radius-s) bg-fill">
@@ -447,7 +441,7 @@ function ThreadRow({
                 className="min-w-0 flex-1 truncate"
                 title={t('Kept up between builds; Ramu stops them once the thread has rested ten minutes.')}
               >
-                {t('Build daemons')} · {[...new Set(daemons.map((daemon) => daemon.daemon))].join(', ')}
+                {t('Build daemons')} · {daemonNames.join(', ')}
               </span>
               <Button
                 variant="ghost"

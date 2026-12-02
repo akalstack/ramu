@@ -1,0 +1,173 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { AUTH_SCHEME } from '@ramu/contracts'
+import type { ListedHostInfo } from '@ramu/shared/account'
+import { PAIR_REQUEST_PATH, PAIR_REVEAL_PATH } from '@ramu/shared/pairRequest'
+import type { HostCredentialStore } from '../src/credentials/store'
+import type { Workspace } from '../src/workspace/workspace'
+
+const runtime = vi.hoisted(() => ({
+  answer: {} as unknown,
+  runtimeInvoke: vi.fn(async () => runtime.answer),
+  runtimePair: vi.fn(async () => ({ token: 'token', deviceId: 'device-1', expiresAt: null })),
+}))
+vi.mock('@ramu/client-runtime', () => ({
+  runtimeInvoke: runtime.runtimeInvoke,
+  runtimePair: runtime.runtimePair,
+  runtimeRenew: vi.fn(),
+  forgetHostSocket: vi.fn(),
+}))
+const { AgentHostService } = await import('../src/remote/agentHosts')
+const { DeviceStore } = await import('../src/remote/devices')
+const { PairingError, PairingRequests } = await import('../src/remote/pairingRequests')
+
+function service(account?: ConstructorParameters<typeof AgentHostService>[2], stored?: string[]) {
+  const state = new Map<string, unknown>()
+  const workspace = {
+    getAppState: <T>(key: string, fallback: T) => (state.has(key) ? (state.get(key) as T) : fallback),
+    setAppState: (key: string, value: unknown) => void state.set(key, value),
+  } as unknown as Workspace
+  const credentials = {
+    put: async (_scope: unknown, token: string) => {
+      stored?.push(token)
+      return 'ref'
+    },
+    read: async () => 'token',
+    update: async () => {},
+    remove: async () => {},
+  } as unknown as HostCredentialStore
+  return new AgentHostService(workspace, credentials, account)
+}
+
+beforeEach(() => {
+  runtime.answer = {}
+  runtime.runtimeInvoke.mockClear()
+})
+
+it('takes the name a host reports with its projects, and still finds it by the name it was added under', async () => {
+  const hosts = service()
+  const added = await hosts.add('http://10.0.0.2:7788', 'ABCDE-FGHJK', 'ip-172-31-5-9')
+  runtime.answer = { platform: 'linux', arch: 'x64', projects: [], hostName: 'Build box' }
+  await hosts.invoke(added.id, 'hostThreads.projects', [])
+  expect(hosts.list()[0]!.name).toBe('Build box')
+  expect(hosts.find('Build box')?.id).toBe(added.id)
+  expect(hosts.find('ip-172-31-5-9')?.id).toBe(added.id)
+  runtime.answer = { platform: 'linux', arch: 'x64', projects: [], hostName: 'Builder' }
+  await hosts.invoke(added.id, 'hostThreads.projects', [])
+  expect(hosts.find('ip-172-31-5-9')?.id).toBe(added.id)
+  expect(hosts.find('build box')?.id).toBe(added.id)
+})
+
+it('keeps its name when the host does not say one or another added host already has it', async () => {
+  const hosts = service()
+  const studio = await hosts.add('http://10.0.0.2:7788', 'ABCDE-FGHJK', 'Studio')
+  await hosts.add('http://10.0.0.3:7788', 'ABCDE-FGHJK', 'Build box')
+  runtime.answer = { platform: 'linux', arch: 'x64', projects: [] }
+  await hosts.invoke(studio.id, 'hostThreads.projects', [])
+  runtime.answer = { platform: 'linux', arch: 'x64', projects: [], hostName: 'build box' }
+  await hosts.invoke(studio.id, 'hostThreads.projects', [])
+  // Only the project list names the host; other answers never rename it.
+  runtime.answer = [{ hostName: 'Other' }]
+  await hosts.invoke(studio.id, 'hostThreads.status', [])
+  expect(hosts.list().map((host) => host.name)).toEqual(['Studio', 'Build box'])
+})
+
+const dirs: string[] = []
+afterEach(() => {
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+})
+
+/**
+ * Another host listed in the same Ramu account, with its own device list, answering relayed pairing messages as that
+ * host does; `allowed` is its "Let agents on my account's hosts start threads here".
+ */
+function listedHost(allowed: () => boolean) {
+  const dir = mkdtempSync(join(tmpdir(), 'ramu-agent-hosts-'))
+  dirs.push(dir)
+  const devices = new DeviceStore(join(dir, 'devices.json'))
+  const pairing = new PairingRequests({
+    devices,
+    hostId: 'build-host',
+    accepting: (peer) => peer.startsWith('account:'),
+    addresses: () => ['http://127.0.0.1:9'],
+    hostLinkRefusal: () =>
+      allowed() ? null : 'Turn on “Let agents on my account’s hosts start threads here” on that host.',
+  })
+  const listing: ListedHostInfo = {
+    id: '00000000-0000-4000-8000-0000000000b1',
+    name: 'Build box',
+    hostKey: 'build-host',
+    lastSeen: 1,
+    trust: 'ask',
+  }
+  const relayed: string[] = []
+  const account = {
+    hosts: async () => [listing],
+    relay: async (hostId: string, path: string, body: unknown) => {
+      relayed.push(path)
+      expect(hostId).toBe(listing.id)
+      const peer = 'account:this-host'
+      try {
+        if (path === PAIR_REQUEST_PATH) return { status: 200, body: pairing.begin(peer, body) }
+        if (path === PAIR_REVEAL_PATH) {
+          pairing.reveal(peer, body)
+          return { status: 200, body: { ok: true } }
+        }
+        return { status: 200, body: await pairing.wait(peer, body, AbortSignal.timeout(200)) }
+      } catch (error) {
+        return {
+          status: error instanceof PairingError ? error.status : 400,
+          body: { error: error instanceof Error ? error.message : String(error) },
+        }
+      }
+    },
+  }
+  return { devices, listing, account, relayed }
+}
+
+it('links a host from the account listing as a host pairing and keeps its token in the credential store', async () => {
+  const other = listedHost(() => true)
+  const stored: string[] = []
+  const hosts = service(other.account, stored)
+  const linked = await hosts.addViaAccount(other.listing.id)
+  expect(linked).toMatchObject({ name: 'Build box', address: 'http://127.0.0.1:9', listedId: other.listing.id })
+  const [device] = other.devices.list()
+  expect(device).toMatchObject({ kind: 'host', maxAccess: 'edits', id: linked.deviceId })
+  // The token both sides derived is the one kept, and the other host knows this host by it.
+  expect(stored).toHaveLength(1)
+  expect(other.devices.authenticate(`${AUTH_SCHEME} ${stored[0]}`)?.id).toBe(device!.id)
+  // Linking again uses the same link.
+  expect((await hosts.addViaAccount(other.listing.id)).id).toBe(linked.id)
+  expect(other.devices.list()).toHaveLength(1)
+})
+
+it('links a listed host an agent names that is not added yet, and passes on its refusal when it does not allow it', async () => {
+  let allowed = false
+  const other = listedHost(() => allowed)
+  const hosts = service(other.account)
+  // Not in the account at all: nothing to link.
+  expect(await hosts.resolve('Laptop')).toBeNull()
+  expect(other.relayed).toEqual([])
+
+  await expect(hosts.resolve('build box')).rejects.toThrow(
+    /Build box refused the link: .*Let agents on my account’s hosts start threads here/,
+  )
+  expect(hosts.list()).toEqual([])
+  expect(other.devices.list()).toEqual([])
+
+  allowed = true
+  const linked = await hosts.resolve('Build')
+  expect(linked).toMatchObject({ name: 'Build box', listedId: other.listing.id })
+  expect(hosts.find('Build box')?.id).toBe(linked!.id)
+  // Once added, naming it again finds it here without asking the account.
+  other.relayed.length = 0
+  expect((await hosts.resolve('Build box'))?.id).toBe(linked!.id)
+  expect(other.relayed).toEqual([])
+})
+
+it('does not look in the account for a host when signed out', async () => {
+  const hosts = service({ hosts: async () => [], relay: vi.fn() })
+  expect(await hosts.resolve('Build box')).toBeNull()
+})

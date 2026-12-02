@@ -10,6 +10,13 @@ Every new thread starts with your own preferences and corrections, and any note 
 
 **Memory cleanup** runs daily when enough has changed. It merges duplicates, archives outdated notes and renames agent-written notes whose titles don't say when they apply. **Tidy up now** (**Settings → Memory & learning**) runs it and any waiting learning reviews at once.
 
+### On your other hosts
+
+Each host keeps its own notes, since most are about that machine and its projects. With **All hosts** chosen at the top of Settings, the list shows every connected host's notes, each marked with its host (**This host** for this computer), and a **Host** filter narrows it to one. Edits, archiving and restoring apply on the note's host. **Add** saves on the host the list is filtered to, or on this host. **Import…** needs one host chosen.
+
+- **About you** notes (your role, language, style and preferences, for all projects) follow you: while the desktop or phone is connected to several hosts, a note you add, edit, archive or restore on one is changed the same way on the others. When two hosts changed the same note, the latest change wins. Under **All hosts** such a note shows once, marked **Every host**.
+- **Copy to host…** on any other note sends it to one connected host you choose, where it says **Copied from** the host it came from. A project's note goes to the project with the same name on that host. Copying it again later updates that copy. Notes for an identity stay on their host.
+
 ### Import from another tool
 
 **Import…** (**Settings → Memory & learning**, on the desktop) brings in notes you already have elsewhere. No model reads them, and the other tool's files aren't changed.

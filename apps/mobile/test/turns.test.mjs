@@ -670,3 +670,42 @@ test('a background command that ended well joins the tools around it; a failed o
   )
   assert.deepEqual(groupTools([command('finished')]), [command('finished')])
 })
+
+test('a goal carrying on by itself leaves a steered message, and its "Continued for", in the turn it arrived in', () => {
+  const goal = (turns, at) => ({
+    kind: 'goal',
+    goal: { id: 'g', objective: 'Ship it', status: 'active', turns, reason: '', updatedAt: at },
+    at,
+  })
+  const steered = [
+    { kind: 'user', text: 'go', at: 1_000 },
+    ...tool('a', 2_000),
+    { kind: 'user', text: 'also add tests', steered: true, at: 10_000 },
+    { kind: 'thinking', text: 'Adding them too', at: 12_000 },
+    { kind: 'text', text: 'done!', at: 40_000 },
+    { kind: 'result', isError: false, text: '', costUsd: null, at: 41_000 },
+  ]
+  const shape = (rows) => rows.map((r) => (r.kind === 'summary' ? r.label : r.kind === 'user' ? r.text : r.kind))
+  const before = ['go', 'Worked for 40s', 'also add tests', 'Continued for 31s', 'text']
+  assert.deepEqual(shape(foldTurns(transcript(steered), false, false)), before)
+  // The goal saves its next turn, then works on it: the steer stays put, and the goal's work is its own.
+  const carried = [...steered, goal(1, 45_000), ...tool('b', 50_000), { kind: 'text', text: 'more', at: 60_000 }]
+  // The goal's first save reads as "Goal set" where it happened.
+  assert.deepEqual(shape(foldTurns(transcript(carried), true, false)), [...before, 'note', 'Working', 'tool', 'text'])
+  const settled = [...carried, { kind: 'result', isError: false, text: '', costUsd: null, at: 61_000 }]
+  assert.deepEqual(shape(foldTurns(transcript(settled), false, false)), [...before, 'note', 'Worked for 11s', 'text'])
+  // Sub-agents started after the steer acted on it too, as the desktop reads it.
+  const helped = [...steered.slice(0, 4), helper('completed'), ...steered.slice(5), ...tool('b', 50_000)]
+  const kinds = foldTurns(transcript(helped), true, false).map((r) => (r.kind === 'user' ? r.text : r.kind))
+  assert.ok(kinds.indexOf('also add tests') < kinds.indexOf('text'))
+  // Without a goal, work after the answer is the provider running the late message as its next turn, as before.
+  const late = [...steered, ...tool('b', 50_000)]
+  assert.deepEqual(shape(foldTurns(transcript(late), true, false)), [
+    'go',
+    'Worked for 40s',
+    'text',
+    'also add tests',
+    'Working',
+    'tool',
+  ])
+})

@@ -4,6 +4,7 @@ import { translate } from '@ramu/shared/i18n'
 import { providerName } from '@ramu/shared/providers/providers'
 import { setupFromText, setupReachText, type ProjectSetup, type SharedMcpManagement } from '@ramu/shared/mcp'
 import type { Memory } from '@ramu/shared/types'
+import { isPersonal, personalMemoryPlan, type HostMemories } from '@ramu/shared/personalMemory'
 import { matchesWords, searchWords } from '@ramu/shared/listView'
 import { useStore } from '../runtime/store'
 import { font, space, useTheme } from '../theme'
@@ -255,10 +256,33 @@ export function MemoryList({ hostId }: { hostId: string }) {
     .filter((memory) => (memory.status === 'archived') === archived)
     .filter((memory) => matchesWords(`${memory.title} ${memory.content} ${memory.tags.join(' ')}`, words))
     .sort((a, b) => b.importance - a.importance || a.title.localeCompare(b.title))
+  /** A personal note archived or restored here is changed the same way on the person's other hosts that are online. */
+  const spread = async () => {
+    const live = runtime.current
+    const online = live.computers.filter((computer) => live.isOnline(computer.id))
+    if (online.length < 2) return
+    const hosts = (
+      await Promise.all(
+        online.map((computer) =>
+          live.invoke(computer.id, 'memory.get').then(
+            (snapshot): HostMemories => ({ hostId: computer.id, memories: snapshot.memories }),
+            () => null,
+          ),
+        ),
+      )
+    ).filter((entry): entry is HostMemories => !!entry)
+    for (const delivery of personalMemoryPlan(hosts)) {
+      const from = online.find((computer) => computer.id === delivery.from)?.name ?? delivery.from
+      await live.invoke(delivery.to, 'memory.adopt', delivery.notes, from).catch(() => {})
+    }
+  }
   const act = (memory: Memory) => {
     const method = memory.status === 'archived' ? 'memory.restore' : 'memory.archive'
     void runtime.current.invoke(hostId, method, memory.id).then(
-      () => setReload((value) => value + 1),
+      () => {
+        setReload((value) => value + 1)
+        if (isPersonal(memory)) void spread().catch(() => {})
+      },
       (reason: unknown) => Alert.alert(reason instanceof Error ? reason.message : String(reason)),
     )
   }

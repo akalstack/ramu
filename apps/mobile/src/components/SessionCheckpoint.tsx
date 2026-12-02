@@ -4,7 +4,7 @@ import * as Clipboard from 'expo-clipboard'
 import { checkpointMarkdown } from '@ramu/shared/chat/checkpointMarkdown'
 import type { SessionCheckpoint } from '@ramu/shared/types'
 import { useSay } from '../i18n'
-import { useStore } from '../runtime/store'
+import { useLatestStore, useStore } from '../runtime/store'
 import { font, space } from '../theme'
 import { Markdown } from './Markdown'
 import { Button, Sheet, T } from './ui'
@@ -19,9 +19,7 @@ export function useSessionCheckpoint(
   online: boolean,
   turn: number | null,
 ): SessionCheckpoint | null {
-  const store = useStore()
-  const latest = useRef(store)
-  latest.current = store
+  const latest = useLatestStore()
   const generation = useRef(0)
   const [checkpoint, setCheckpoint] = useState<{ key: string; value: SessionCheckpoint | null } | null>(null)
   const key = JSON.stringify([computerId, sessionId])
@@ -29,12 +27,14 @@ export function useSessionCheckpoint(
     // Each read is a new generation, so a slower earlier answer never replaces the newest one.
     const mine = ++generation.current
     if (!sessionId || !online) return
-    void latest.current.invoke(computerId, 'agent.checkpoint', sessionId).then(
-      (value) => mine === generation.current && setCheckpoint({ key, value }),
-      // A failed read keeps what was shown; the next reconnect or turn reads again.
-      () => {},
-    )
-  }, [computerId, sessionId, online, turn, key])
+    void latest()
+      .invoke(computerId, 'agent.checkpoint', sessionId)
+      .then(
+        (value) => mine === generation.current && setCheckpoint({ key, value }),
+        // A failed read keeps what was shown; the next reconnect or turn reads again.
+        () => {},
+      )
+  }, [latest, computerId, sessionId, online, turn, key])
   return sessionId && checkpoint?.key === key ? checkpoint.value : null
 }
 

@@ -50,15 +50,17 @@ export function PairingRequestDialog() {
   // A device signed in to this host's Ramu account paired on its own, as the person chose: say so, with a way back.
   useEffect(
     () =>
-      ramu.on('pairing:joined', ({ deviceId, name, role, email }) =>
+      ramu.on('pairing:joined', ({ deviceId, name, role, email, kind }) =>
         notify.add({
           type: 'info',
           timeout: TOAST_MS.input,
           title: t('{0} connected', { 0: name || t('A device') }),
           description: t(
-            role === 'owner'
-              ? 'Signed in to your Ramu account {0}, so it paired with full access.'
-              : 'Signed in to your Ramu account {0}, so it paired with view-only access.',
+            kind === 'host'
+              ? 'Signed in to your Ramu account {0}, so its agents can start threads here.'
+              : role === 'owner'
+                ? 'Signed in to your Ramu account {0}, so it paired with full access.'
+                : 'Signed in to your Ramu account {0}, so it paired with view-only access.',
             { 0: email },
           ),
           actionProps: {

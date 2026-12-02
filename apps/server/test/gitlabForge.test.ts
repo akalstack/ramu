@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { HostCredentialStore } from '../src/credentials/store'
 import { GitlabCredentials, configureGitlabCredentials } from '../src/workspace/forge/gitlabCredentials'
-import { FILES_PAGE, PATCH_LIMIT } from '../src/workspace/forge/adapter'
+import { FILES_PAGE, PATCH_LIMIT, forgeAdapter } from '../src/workspace/forge/adapter'
 import {
   approvedBySomeone,
   diffLine,
@@ -824,4 +824,47 @@ it('reads what a merge request still needs from GitLab’s own approval rules an
   expect(gitlabMergeRules(0, 0, 'discussions_not_resolved')).toEqual({ approvals: 0, conversations: true })
   // An older GitLab that does not say how many are left leaves the count unknown.
   expect(gitlabMergeRules(undefined, 0, 'not_approved')).toEqual({})
+})
+
+it('lists active people, labels and milestones, keeps the author off reviewers, and sets or clears a milestone', async () => {
+  const fake = fakeGitlab((method, path) => {
+    if (path === '/members/all?per_page=100')
+      return json([
+        { id: 1, username: 'ana', name: 'Ana Lima', avatar_url: 'https://x/a.png' },
+        { id: 2, username: 'bo', name: 'bo' },
+        { id: 3, username: 'gone', state: 'blocked' },
+        { id: 4, username: 'deploy_bot', bot: true },
+      ])
+    if (path === '/labels?per_page=100') return json([{ name: 'bug', color: '#D73A4A', description: 'Broken' }])
+    if (path === '/milestones?state=active&per_page=100') return json([{ id: 77, title: 'v2', due_date: '2026-12-31' }])
+    if (method === 'GET' && path === '/merge_requests/4')
+      return json({
+        iid: 4,
+        title: 'Search',
+        author: { id: 2, username: 'bo' },
+        reviewers: [{ id: 1, username: 'ana' }],
+        assignees: [{ id: 2, username: 'bo' }],
+        labels: ['bug'],
+        milestone: { id: 77 },
+      })
+    return undefined
+  })
+  try {
+    const found = await forgeAdapter('gitlab').pullRequestCandidates(fake.dir, mrUrl)
+    expect(found.reviewers).toEqual([{ login: 'ana', name: 'Ana Lima', avatarUrl: 'https://x/a.png' }])
+    expect(found.assignees?.map((person) => person.login)).toEqual(['ana', 'bo'])
+    expect(found.labels).toEqual([{ name: 'bug', color: 'D73A4A', description: 'Broken' }])
+    expect(found.milestones).toEqual([{ id: '77', title: 'v2', dueOn: Date.parse('2026-12-31') }])
+    expect(found.current).toEqual({ reviewers: ['ana'], assignees: ['bo'], labels: ['bug'], milestone: '77' })
+    // Before a merge request exists there is nothing chosen and no merge request to read.
+    const before = fake.calls.length
+    expect((await forgeAdapter('gitlab').pullRequestCandidates(fake.dir, null)).current.reviewers).toEqual([])
+    expect(fake.calls.slice(before).some((call) => call[1].startsWith('/merge_requests'))).toBe(false)
+    await updatePullRequest(fake.dir, mrUrl, { milestone: '77' })
+    expect(fake.calls.at(-1)).toEqual(['PUT', '/merge_requests/4', { milestone_id: 77 }])
+    await updatePullRequest(fake.dir, mrUrl, { milestone: null })
+    expect(fake.calls.at(-1)).toEqual(['PUT', '/merge_requests/4', { milestone_id: 0 }])
+  } finally {
+    fake.done()
+  }
 })

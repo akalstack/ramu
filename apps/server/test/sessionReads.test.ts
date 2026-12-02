@@ -42,7 +42,11 @@ function conversation(seed: number): AgentEvent[] {
         ? { messages: [] }
         : kind === 'goal'
           ? // A goal's next turn saves it active with the turn counted; held, cleared or not yet continued it is not.
-            { goal: chance(0.15) ? null : { status: chance(0.7) ? 'active' : 'paused', turns: chance(0.7) ? 2 : 0 } }
+            {
+              goal: chance(0.15)
+                ? null
+                : { id: 'g', status: chance(0.7) ? 'active' : 'paused', turns: chance(0.7) ? 2 : 0 },
+            }
           : { text: 'x', toolUseId: `t${index}`, state: 'running' }
     return { kind, ...body, ...steer, ...helper, ...at } as unknown as AgentEvent
   })

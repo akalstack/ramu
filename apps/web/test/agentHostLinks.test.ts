@@ -4,6 +4,7 @@ import {
   agentReachable,
   agentSenders,
   agentsOnEverywhere,
+  linkedForListing,
   sameAddress,
   unlistedAgentHosts,
 } from '../src/settings/agentHostLinks'
@@ -57,4 +58,15 @@ it('lists every computer whose agents could start threads here, allowed yet or n
     device('viewer-mac', { os: { form: 'computer', os: 'macOS' } as unknown as NetworkDevice['os'], role: 'viewer' }),
   ])
   expect(senders.map((entry) => entry.id)).toEqual(['code-added', 'linked-mac', 'asking-mac'])
+})
+
+it('finds a listed host already linked through the account, or added with a code under its name', () => {
+  const hosts = [
+    { id: 'a', name: 'Studio', listedId: 'l-1' },
+    { id: 'b', name: 'Build box' },
+  ] as AgentHostSummary[]
+  // Renamed since it was linked: still the same listing.
+  expect(linkedForListing({ id: 'l-1', name: 'Studio Mac' }, hosts)?.id).toBe('a')
+  expect(linkedForListing({ id: 'l-2', name: 'build box' }, hosts)?.id).toBe('b')
+  expect(linkedForListing({ id: 'l-3', name: 'Laptop' }, hosts)).toBeUndefined()
 })

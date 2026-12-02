@@ -1,5 +1,5 @@
 // What Ramu's work uses on a host. Pure parsing and attribution, so the service stays a thin reader and tests need no `ps`.
-import { processOwners } from './servers'
+import { processOwners, type ThreadServer } from './servers'
 
 export interface HostMemory {
   totalBytes: number
@@ -255,6 +255,75 @@ export function ramuTotalUsage(
     threadCpu,
     ramuCpu,
     totalCpu: threadCpu + ramuCpu,
+  }
+}
+
+export interface CpuBreakdown {
+  /** The bar's whole: 100 per core, since `ps` reports 100 per busy core. */
+  capacity: number
+  /** Everything running on the host, never less than Ramu's own share of it. */
+  used: number
+  threads: number
+  ramu: number
+  /** Other apps and the system. */
+  other: number
+  idle: number
+}
+
+/** The host's CPU split for a bar: Ramu's threads, Ramu itself, everything else, and what is idle. */
+export function cpuBreakdown(threadCpu: number, ramuCpu: number, hostCpu: number | undefined, cores = 1): CpuBreakdown {
+  const capacity = 100 * Math.max(1, cores)
+  const used = Math.max(hostCpu ?? 0, threadCpu + ramuCpu)
+  return {
+    capacity,
+    used,
+    threads: threadCpu,
+    ramu: ramuCpu,
+    other: Math.max(0, used - threadCpu - ramuCpu),
+    idle: Math.max(0, capacity - used),
+  }
+}
+
+/**
+ * A thread's servers split for its row: the ones a person may open, and build daemons, which only speed up the next
+ * build and read as one line (one per process, whatever ports it holds), named by tool.
+ */
+export function threadServerGroups(servers: readonly ThreadServer[]): {
+  servers: ThreadServer[]
+  daemons: ThreadServer[]
+  daemonNames: string[]
+} {
+  const daemons = [...new Map(servers.filter((server) => server.daemon).map((server) => [server.pid, server])).values()]
+  return {
+    servers: servers.filter((server) => !server.daemon),
+    daemons,
+    daemonNames: [...new Set(daemons.map((daemon) => daemon.daemon!))],
+  }
+}
+
+/**
+ * What a row in Resources calls a thread: its title, else copy to translate where it is shown (a project's own
+ * terminals, or a thread with nothing left to name it by), else what it is still running.
+ */
+export function resourceThreadName(
+  title: string | undefined,
+  thread: Pick<ThreadResources, 'taskId' | 'items'>,
+): { text: string; copy: boolean } {
+  if (title) return { text: title, copy: false }
+  if (isWorkspaceContext(thread.taskId)) return { text: 'Project terminal', copy: true }
+  const leftover = leftoverLabel(thread)
+  return leftover ? { text: leftover, copy: false } : { text: 'Untitled thread', copy: true }
+}
+
+/** Stops everything a thread holds, each item through its usual path, one at a time so a refusal stops the rest. */
+export async function stopThreadResources(
+  invoke: (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>,
+  hostId: string,
+  thread: Pick<ThreadResources, 'taskId' | 'items'>,
+) {
+  for (const item of thread.items) {
+    const [method, ...args] = stopItemCall(thread.taskId, item)
+    await invoke(hostId, method, ...args)
   }
 }
 

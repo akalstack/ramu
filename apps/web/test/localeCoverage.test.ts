@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { indonesian } from '@ramu/shared/locales/id'
+import { AGENT_SETTINGS, SETTINGS_CATALOG } from '@ramu/shared/settingsCatalog'
 
 const SRC = join(import.meta.dirname, '../src')
 
@@ -26,5 +27,15 @@ describe('Indonesian catalog coverage', () => {
           missing.add(key)
       }
     expect([...missing].sort()).toEqual([])
+  })
+
+  it('has an entry for every Settings search title and help, and every title a change card shows', () => {
+    // Product names read the same in Indonesian. Agent-only help is read by agents, in English.
+    const names = new Set(['Bitbucket Cloud', 'Azure DevOps', 'Google Gemini', 'ElevenLabs'])
+    const copy = [
+      ...SETTINGS_CATALOG.flatMap((entry) => [entry.title, ...(entry.help ? [entry.help] : [])]),
+      ...AGENT_SETTINGS.map((entry) => entry.title),
+    ]
+    expect(copy.filter((text) => !names.has(text) && !Object.hasOwn(indonesian, text))).toEqual([])
   })
 })

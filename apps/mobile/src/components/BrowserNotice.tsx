@@ -1,24 +1,25 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Globe } from 'lucide-react-native'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'
 import { useSay } from '../i18n'
-import { useStore } from '../runtime/store'
+import { useLatestStore, useStoreValue } from '../runtime/store'
 import type { Chat } from '../runtime/types'
 import { deviceToolKey } from '../runtime/threadActivity'
 import { ActivityPill } from './ActivityPill'
 
 /** This thread's browser tabs, metadata only. One reader feeds the activity pill and the viewer. */
 export function useThreadBrowserTabs(chat: Chat | undefined) {
-  const store = useStore()
-  const io = useRef(store)
-  io.current = store
+  // Only what it shows redraws; the store itself is read when asking.
+  const io = useLatestStore()
   const host = chat?.computerId ?? ''
   const task = chat?.taskId
-  const online = !!host && store.isOnline(host)
+  const online = useStoreValue((store) => !!host && store.isOnline(host))
   // The agent's own browser calls also say when a desktop's browser changed, which only that desktop announces.
   const items = chat?.items
   const deviceTools = useMemo(() => (items ? deviceToolKey(items) : ''), [items])
-  const viewOnly = store.computers?.find((computer) => computer.id === host)?.access === 'viewer'
+  const viewOnly = useStoreValue(
+    (store) => store.computers?.find((computer) => computer.id === host)?.access === 'viewer',
+  )
   const [tabs, setTabs] = useState<BrowserTabInfo[]>([])
   const [viewable, setViewable] = useState(false)
   useEffect(() => {
@@ -26,11 +27,13 @@ export function useThreadBrowserTabs(chat: Chat | undefined) {
     let active = true
     const load = async () => {
       try {
-        const status = await io.current.invoke(host, 'hostBrowser.status').catch(() => null)
+        const status = await io()
+          .invoke(host, 'hostBrowser.status')
+          .catch(() => null)
         const live = !!status?.viewable
         const listed = live
-          ? await io.current.invoke(host, 'hostBrowser.list', task)
-          : (await io.current.invoke(host, 'browser.activity', task)).tabs
+          ? await io().invoke(host, 'hostBrowser.list', task)
+          : (await io().invoke(host, 'browser.activity', task)).tabs
         if (!active) return
         setViewable(live)
         setTabs(listed)
@@ -39,7 +42,7 @@ export function useThreadBrowserTabs(chat: Chat | undefined) {
       }
     }
     void load()
-    const off = io.current.subscribe(host, (...[channel]) => {
+    const off = io().subscribe(host, (...[channel]) => {
       if (['browser:changed', 'hostBrowser:changed', 'browser:present', 'hostBrowser:present'].includes(channel))
         void load()
     })
@@ -48,15 +51,14 @@ export function useThreadBrowserTabs(chat: Chat | undefined) {
       active = false
       off()
     }
-  }, [host, task, online, viewOnly, deviceTools])
+  }, [io, host, task, online, viewOnly, deviceTools])
   return { tabs: viewOnly || !task ? [] : tabs, viewable: viewable && !viewOnly }
 }
 
 /** Sits with the computer-use bar: shows when this thread has browser tabs and opens the live view in one tap. */
 export function BrowserNotice({ chat, tabs, onOpen }: { chat: Chat; tabs: BrowserTabInfo[]; onOpen(): void }) {
-  const store = useStore()
   const say = useSay()
-  const online = store.isOnline(chat.computerId)
+  const online = useStoreValue((store) => store.isOnline(chat.computerId))
   const tab = tabs[0]
   if (!chat.taskId || !tab) return null
   const agent = tabs.some((entry) => entry.controller === 'agent' && !entry.paused)

@@ -157,7 +157,7 @@ function ThreadCardBody({ task, status, hostName, workspaceName, sharedWorkspace
       </div>
       {(since !== null || facts.length > 0) && (
         <div className="text-caption text-muted-foreground tabular-nums">
-          {since !== null && <WorkingFor since={since} />}
+          {since !== null && <WorkingFor since={since} goal={task.goalState?.status === 'active'} />}
           {since !== null && facts.length > 0 && ' · '}
           {facts.join(' · ')}
         </div>
@@ -252,14 +252,19 @@ function ThreadCardBody({ task, status, hostName, workspaceName, sharedWorkspace
   )
 }
 
-/** How long the agent has worked on its current turn, counting up while the card is open. */
-function WorkingFor({ since }: { since: number }) {
+/**
+ * How long the agent has worked on its current turn, counting up while the card is open. While a goal is active it is
+ * the goal's time, which runs on across its turns.
+ */
+function WorkingFor({ since, goal }: { since: number; goal: boolean }) {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [])
-  return <>{t('Working for {0}', { 0: formatDuration(Math.max(0, now - since)) })}</>
+  return (
+    <>{t(goal ? 'Working on the goal for {0}' : 'Working for {0}', { 0: formatDuration(Math.max(0, now - since)) })}</>
+  )
 }
 
 const STATUS_TEXT = { warn: 'text-warn', bad: 'text-bad', neutral: 'text-foreground' }

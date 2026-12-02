@@ -340,7 +340,7 @@ export function ToolGroup({
                           {inputText && !imageTitle && !builtDiffs.length && !readView && (
                             <div className="tool-input p-[10px_12px] space-y-1.5">
                               <span className={TOOL_SECTION_LABEL_CLASS}>{translate('Input')}</span>
-                              <pre className="m-0 whitespace-pre-wrap break-words max-h-48 overflow-auto font-mono text-caption text-foreground">
+                              <pre className="m-0 whitespace-pre-wrap break-words max-h-48 overflow-auto scroll-fade-y font-mono text-caption text-foreground">
                                 {toolInputText(t.input, bash) ?? (bash ? `$ ${inputText}` : inputText)}
                               </pre>
                             </div>

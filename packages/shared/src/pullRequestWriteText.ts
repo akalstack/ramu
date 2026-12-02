@@ -107,6 +107,7 @@ export function pullRequestWriteDetail(write: PullRequestWrite): string | null {
           ...(write.update.labels?.remove ?? []).map((label) => `−${label}`),
           ...(write.update.assignees?.add ?? []).map((name) => `+@${name}`),
           ...(write.update.assignees?.remove ?? []).map((name) => `−@${name}`),
+          write.update.milestone === undefined ? '' : `⚑ ${write.update.milestone ?? '−'}`,
         ]
           .filter(Boolean)
           .join(' ') || null

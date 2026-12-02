@@ -72,3 +72,11 @@ it("lets each page's Reset to defaults reach every setting on that page", () => 
   )
   expect(unreached).toEqual([])
 })
+
+it('puts back the default commit action on Git and the terminal tab position on Editor & Terminal', () => {
+  const current: AppPreferences = { ...changed(), defaultCommitAction: 'push', terminalTabPosition: 'right' }
+  expect(resetSection(current, 'git').defaultCommitAction).toBe(DEFAULT_APP_PREFERENCES.defaultCommitAction)
+  expect(resetSection(current, 'git').terminalTabPosition).toBe('right')
+  expect(resetSection(current, 'editor').terminalTabPosition).toBe(DEFAULT_APP_PREFERENCES.terminalTabPosition)
+  expect(resetSection(current, 'editor').defaultCommitAction).toBe('push')
+})

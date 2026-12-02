@@ -68,6 +68,7 @@ export function capabilityOf(write: PullRequestWrite): PullRequestCapability[] {
         ...(write.update.labels ? (['labels'] as const) : []),
         ...(write.update.assignees ? (['assignees'] as const) : []),
         ...(write.update.base !== undefined ? (['base-branch'] as const) : []),
+        ...(write.update.milestone !== undefined ? (['milestone'] as const) : []),
       ]
     case 'action':
       return write.action.kind === 'draft' ? ['draft'] : write.action.kind === 'auto-merge' ? ['auto-merge'] : []

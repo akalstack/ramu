@@ -871,6 +871,7 @@ export interface RamuMethods extends ArtifactMethods {
   'account.denyKeyRequest'(id: string): void
   'account.setListed'(listed: boolean, trust?: import('./account').AccountTrust): void
   'account.setTrust'(trust: import('./account').AccountTrust): void
+  'account.setHostAgents'(on: boolean): void
   'account.hosts'(): import('./account').ListedHostInfo[]
   'account.relay'(hostId: string, path: string, body: unknown): { status: number; body: unknown }
   'identities.get'(): import('./identities').IdentitySnapshot
@@ -961,6 +962,14 @@ export interface RamuMethods extends ArtifactMethods {
       | { kind: 'plugin'; pluginId: string }
       | { kind: 'mcp'; connectionId: string; tools?: { name: string; description?: string }[] },
   ): import('./toolAudit').ToolAudit
+  /**
+   * Has the maintenance model remove what a safety check found from a staged skill, and stages the cleaned copy under a
+   * new id for review; the old staged id is gone.
+   */
+  'tools.clean'(
+    target: { kind: 'skill'; stageId: string },
+    findings: import('./toolAudit').ToolAuditFinding[],
+  ): { preview: import('./types').SkillInstallPreview; model: string }
   'agent.all'(): AgentSessionInfo[]
   'learning.get'(): import('./types').LearningSnapshot
   'learning.apply'(id: string): void
@@ -1166,6 +1175,7 @@ export interface RamuMethods extends ArtifactMethods {
   /** Pairs this host with another as a host pairing, using a code from `ramu pair` there. */
   'network.addAgentHost'(address: string, code: string, name?: string): import('./types').AgentHostSummary[]
   'network.forgetAgentHost'(id: string): import('./types').AgentHostSummary[]
+  'network.linkAccountHost'(listedId: string): import('./types').AgentHostSummary[]
   /** Computers this app is connected to, all at once. Handled by the desktop app itself. */
   'computers.settings.invoke'(id: string, method: string, args: unknown[]): unknown
   'computers.settings.get'(id: string): SettingsSnapshot
@@ -1229,7 +1239,13 @@ export interface RamuMethods extends ArtifactMethods {
   'computers.reviewAddress'(id: string, url: string, allowPlain?: boolean): ReviewAddressResult
   'computers.update'(
     id: string,
-    changes: { name?: string; enabled?: boolean; retryMode?: 'events' | 'periodic'; routeMode?: 'auto' | 'manual' },
+    /** `name: null` goes back to the host's own name, which then follows the host and its Ramu account listing. */
+    changes: {
+      name?: string | null
+      enabled?: boolean
+      retryMode?: 'events' | 'periodic'
+      routeMode?: 'auto' | 'manual'
+    },
   ): Computers
   /** Renderer acknowledgement after its workspace has been safely persisted. */
   'skills.list'(taskId: string): SkillInfo[]
@@ -1269,6 +1285,11 @@ export interface RamuMethods extends ArtifactMethods {
     id: string,
   ): { action: string; actor: string; reason: string | null; before: Partial<Memory> | null; at: number }[]
   'memory.dream'(): MemorySnapshot
+  /**
+   * Keeps notes another host sent under their own ids: a copy the person chose, or personal notes following them. A note
+   * held here is replaced only by a newer version (`updatedAt`); `from` names the host they came from.
+   */
+  'memory.adopt'(notes: import('./types').MemoryCopy[], from: string): { added: number; updated: number; kept: number }
   /** Other tools whose memories are on this host. */
   'memory.importSources'(): import('./types').MemoryImportSource[]
   /** What one tool, or with `file` the file or folder at `path`, holds that Ramu does not have yet. Saves nothing. */
@@ -1287,9 +1308,10 @@ export interface RamuMethods extends ArtifactMethods {
   /** What Continue on another host shows and sends, read on the thread's own host. */
   'threads.continuationPackage'(taskId: string): import('./continuation').ContinuationPackage
   /** What this host would do with a continued thread: its project, the model it would run, where a clone would go. */
+  /** `settings` is accepted from older devices and ignored: the plan proposes this host's own default model. */
   'threads.prepareContinuation'(
     repo: Pick<import('./continuation').ContinuationRepo, 'remoteUrl' | 'repoName'>,
-    settings: AgentSettings,
+    settings?: AgentSettings,
   ): { match: import('./continuation').ContinuationMatch | null; settings: AgentSettings; parent: string }
   'threads.continueHere'(start: import('./continuation').ContinuationStart): StartedThread
   /** Continue in a new worktree: a linked thread on a new branch with this conversation and the uncommitted changes. */
@@ -1824,7 +1846,12 @@ export interface RamuMethods extends ArtifactMethods {
   'rules.history'(ruleId: string): RuleRevision[]
   'rules.restore'(ruleId: string, revision: number): Rule
   'forge.publishRepository'(taskId: string, repoId: string, input: PublishRepositoryInput): void
-  'forge.createPullRequest'(taskId: string, repoId: string, input: PullRequestInput): ForgeStatus
+  /** `setupError` says which of the reviewers, assignees, labels or milestone asked for the service refused. */
+  'forge.createPullRequest'(
+    taskId: string,
+    repoId: string,
+    input: PullRequestInput,
+  ): ForgeStatus & { setupError?: string }
   /** An opening message that hands failing checks or open review comments to an agent. */
   'forge.pullRequestFeedback'(taskId: string, repoId: string, kind: PullRequestFeedbackKind): string
   /** The repository's pull requests in groups for the account in use; `force` skips the host's short cache. */
@@ -1919,6 +1946,16 @@ export interface RamuMethods extends ArtifactMethods {
     url: string,
     write: import('./types').PullRequestWrite,
   ): string | null
+  /**
+   * What reviewers, assignees, labels and a milestone can be chosen from, with what is chosen now; `url` null for a
+   * pull request not opened yet. Kept briefly on the host; `force` reads the service again.
+   */
+  'forge.pullRequestCandidates'(
+    taskId: string,
+    repoId: string,
+    url: string | null,
+    force: boolean,
+  ): import('./types').PullRequestCandidates
   /** The pull request's conversation comments on no file. */
   'forge.pullRequestConversation'(
     taskId: string,
@@ -2322,7 +2359,7 @@ export type PushEvents = {
   /** Nearby devices waiting for the person at this host to allow them. Sent only to apps on the host itself. */
   'pairing:requests': { requests: NetworkStatus['requests'] }
   /** A device signed in to this host's Ramu account that the host paired on its own. Sent only to apps on the host. */
-  'pairing:joined': { deviceId: string; name: string; role: 'owner' | 'viewer'; email: string }
+  'pairing:joined': { deviceId: string; name: string; role: 'owner' | 'viewer'; email: string; kind?: 'host' }
   'pairBack:invites': { invites: import('./types').PairBackInvite[] }
   /** A paired device changed this host's devices. Sent only to apps on the host itself. */
   'devices:changed': import('./types').DeviceChange

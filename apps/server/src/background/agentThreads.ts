@@ -29,12 +29,14 @@ import {
   type ContinuationStart,
 } from '@ramu/shared/continuation'
 import { routeByName } from '@ramu/shared/workspace/projectRouting'
+import { agentModelList, findModelByHandle, modelHandles } from '@ramu/shared/chat/modelChoice'
 import {
   NO_PROJECT,
   type AppPreferences,
   type AgentSessionInfo,
   type AgentSettings,
   type MessageOrigin,
+  type ReasoningEffort,
   type StartedThread,
   type Task,
   type ThreadReportOutcome,
@@ -77,6 +79,46 @@ const HOST_PROJECTS = z.object({
 })
 
 const hostFacts = () => ({ platform: process.platform, arch: process.arch })
+
+const EFFORT = agentSettings.shape.effort.unwrap()
+/** A model an agent names by handle (agent_models lists them) and its effort, resolved on the host that runs it. */
+export const MODEL_CHOICE = {
+  model: z
+    .string()
+    .min(1)
+    .max(80)
+    .optional()
+    .describe(
+      "With host: a model handle from that host's own models (agent_models with host lists them). Without it, that host keeps this thread's model when it has it, or uses its own default.",
+    ),
+  effort: EFFORT.optional().describe('With host: the reasoning effort for that model there.'),
+}
+
+/** What a paired host answers to `hostThreads.models`, bounded since the other host is not trusted. */
+const HOST_MODELS = z.object({
+  platform: z.string().max(20),
+  arch: z.string().max(20),
+  providers: z
+    .array(
+      z.object({
+        provider: z.string().max(40),
+        unavailable: z.string().max(200).optional(),
+        models: z
+          .array(
+            z.object({
+              handle: z.string().max(120),
+              name: z.string().max(200),
+              efforts: z.array(z.string().max(20)).max(20),
+              contextWindow: z.number().optional(),
+              default: z.literal(true).optional(),
+            }),
+          )
+          .max(50),
+        more: z.number().int().min(0),
+      }),
+    )
+    .max(40),
+})
 
 const REQUEST_ID = z
   .string()
@@ -211,6 +253,9 @@ export const hostThreadRequest = z.object({
   depth: z.number().int(),
   access: z.enum(['edits', 'auto', 'full']),
   settings: agentSettings,
+  /** A model handle and effort the asking agent chose from this host's models; this host resolves them itself. */
+  model: z.string().min(1).max(80).optional(),
+  effort: EFFORT.optional(),
   from: z.object({ host: z.string().min(1).max(200), thread: z.string().max(200), request: z.string().max(4000) }),
 })
 
@@ -248,13 +293,16 @@ export class AgentThreadService {
     return this.workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).agentThreads !== false
   }
 
-  /** The paired host an agent named, or an error that tells the agent how the person adds one. */
-  private hostNamed(named: string) {
+  /**
+   * The paired host an agent named, linking one listed in this host's Ramu account if it allows that, or an error that
+   * tells the agent how the person adds one.
+   */
+  private async hostNamed(named: string) {
     const hosts = this.remote?.hosts.list() ?? []
-    const found = this.remote?.hosts.find(named)
+    const found = await this.remote?.hosts.resolve(named)
     if (found) return found
     throw new Error(
-      `"${named}" is not a host this host's agents can use${hosts.length ? ` (added: ${hosts.map((host) => host.name).join(', ')})` : ''}. To add it, the person runs \`ramu pair\` on that host, then on this host runs \`ramu hosts add <address> <code> --name ${named}\` or uses Settings → Devices & access → Linked hosts. Only the person can add a host.`,
+      `"${named}" is not a host this host's agents can use${hosts.length ? ` (added: ${hosts.map((host) => host.name).join(', ')})` : ''}. To add it, the person runs \`ramu pair\` on that host, then on this host runs \`ramu hosts add <address> <code> --name ${named}\` or uses Settings → Devices & access → Linked hosts. A host listed in the same Ramu account as this one links on its own once the person turns on "Let agents on my account's hosts start threads here" on it. Only the person can add a host.`,
     )
   }
 
@@ -292,7 +340,7 @@ export class AgentThreadService {
       ({ host }) =>
         result(async () => {
           if (host) {
-            const target = this.hostNamed(host)
+            const target = await this.hostNamed(host)
             const answer = HOST_PROJECTS.parse(await this.remote!.hosts.invoke(target.id, 'hostThreads.projects', []))
             return {
               host: target.name,
@@ -382,16 +430,21 @@ export class AgentThreadService {
     server.registerTool(
       'thread_start',
       {
-        description: `Start new threads the person owns, when they ask for separate work: a follow-up here, a change in another project, or several parts in parallel. Each thread appears in the sidebar, keeps working on its own and reports back here when it finishes or needs input. This is not ramu_agent: a helper works for this thread and ends with it. Write each prompt as a complete brief (goal, what to change, what is already known, how to tell it is done) because the new thread has not seen this conversation. project takes a name or id and defaults to this one. checkout: default follows the project's setting; worktree gives a new branch (optional branch name); bringChanges copies this checkout's uncommitted changes into a new worktree of the same project. host starts them on another host your agents can use (see project_list with host); project is then required, and that host decides their model and the most access they get. Up to ${MAX_THREADS_PER_CALL} at once. The person may be asked to approve first; if they decline, do not retry.`,
+        description: `Start new threads the person owns, when they ask for separate work: a follow-up here, a change in another project, or several parts in parallel. Each thread appears in the sidebar, keeps working on its own and reports back here when it finishes or needs input. This is not ramu_agent: a helper works for this thread and ends with it. Write each prompt as a complete brief (goal, what to change, what is already known, how to tell it is done) because the new thread has not seen this conversation. project takes a name or id and defaults to this one. checkout: default follows the project's setting; worktree gives a new branch (optional branch name); bringChanges copies this checkout's uncommitted changes into a new worktree of the same project. host starts them on another host your agents can use (see project_list with host); project is then required, model and effort pick their model from that host's own (agent_models with host lists them; without model, that host keeps this thread's model when it has it, or uses its own default), and that host decides the most access they get. Up to ${MAX_THREADS_PER_CALL} at once. The person may be asked to approve first; if they decline, do not retry.`,
         inputSchema: {
           threads: z.array(thread).min(1).max(MAX_THREADS_PER_CALL),
           access: z.enum(['edits', 'auto', 'full']).optional(),
           host: z.string().max(100).optional(),
+          ...MODEL_CHOICE,
           requestId: REQUEST_ID,
         },
       },
-      ({ threads, access, host, requestId }, extra) =>
+      ({ threads, access, host, model, effort, requestId }, extra) =>
         this.once(sessionId, 'thread_start', requestId, async () => {
+          if ((model || effort) && !host)
+            throw new Error(
+              "model and effort choose a model on another host. A thread started here runs this thread's model.",
+            )
           const caller = this.agents.get(sessionId)
           const settings = { ...caller.settings, ...(access ? { access } : {}) }
           if (ACCESS_RANK[settings.access] > ACCESS_RANK[caller.settings.access])
@@ -412,11 +465,12 @@ export class AgentThreadService {
               sessionId,
               caller,
               callerTask,
-              this.hostNamed(host),
+              await this.hostNamed(host),
               threads,
               settings,
               depth,
               extra.signal,
+              { model, effort },
             )
           const planned = await this.plan(threads, callerTask, settings, extra.signal)
           if (!this.preApproved(caller, planned)) {
@@ -554,6 +608,8 @@ export class AgentThreadService {
     settings: AgentSettings,
     depth: number,
     signal?: AbortSignal,
+    /** The model the agent picked from that host's own; that host resolves it and says when it ran another. */
+    choice: Pick<RemoteRequest, 'model' | 'effort'> = {},
     /** Started as this thread's helper: its card shows in the thread rather than as a started thread. */
     helper?: boolean,
   ) {
@@ -570,6 +626,11 @@ export class AgentThreadService {
           () => [],
         )
       : []
+    const modelLine = choice.model
+      ? `Model on ${host.name}: ${choice.model}${choice.effort ? ` (${choice.effort})` : ''}`
+      : choice.effort
+        ? `Effort on ${host.name}: ${choice.effort}`
+        : ''
     const warnings = [
       ...new Set(
         threads.flatMap((entry) => {
@@ -594,6 +655,7 @@ export class AgentThreadService {
           : `starting ${threads.length} threads on ${host.name}`,
       [
         ...warnings,
+        ...(modelLine ? [modelLine] : []),
         ...threads.map(
           (entry) =>
             `${entry.title?.trim() || titleOf(entry.prompt)} · ${entry.project} on ${host.name}\n${clipText(entry.prompt, 600)}`,
@@ -614,6 +676,8 @@ export class AgentThreadService {
         depth,
         access: settings.access,
         settings,
+        ...(choice.model ? { model: choice.model } : {}),
+        ...(choice.effort ? { effort: choice.effort } : {}),
       })),
       {
         thread: callerTask.title,
@@ -635,7 +699,15 @@ export class AgentThreadService {
    */
   async startHelperOnHost(
     sessionId: string,
-    input: { description: string; prompt: string; name?: string; host: string; project?: string },
+    input: {
+      description: string
+      prompt: string
+      name?: string
+      host: string
+      project?: string
+      model?: string
+      effort?: ReasoningEffort
+    },
     signal?: AbortSignal,
   ): Promise<Record<string, unknown>> {
     if (!this.enabled()) throw new Error(OFF)
@@ -652,7 +724,7 @@ export class AgentThreadService {
       throw new Error(
         `This thread started ${MAX_THREADS_PER_HOUR} threads in the last hour. Ask the person to start more.`,
       )
-    const host = this.hostNamed(input.host)
+    const host = await this.hostNamed(input.host)
     const name = input.name?.trim() || input.description
     const outcome = (await this.startRemote(
       sessionId,
@@ -663,6 +735,7 @@ export class AgentThreadService {
       caller.settings,
       depth,
       signal,
+      { ...(input.model ? { model: input.model } : {}), ...(input.effort ? { effort: input.effort } : {}) },
       true,
     )) as { started: (StartedThread & { threadId: string })[]; declined?: boolean; message?: string }
     if (outcome.declined) return { started: false, message: outcome.message }
@@ -687,7 +760,8 @@ export class AgentThreadService {
       agent: thread.taskId,
       host: host.name,
       project: thread.projectName,
-      note: `It runs on ${host.name}, which decides its model and the most access it gets. Its progress shows in this thread and its report arrives as a message; do not wait for it.`,
+      ...(thread.note ? { modelNote: thread.note } : {}),
+      note: `It runs on ${host.name}, which decides the most access it gets. Its progress shows in this thread and its report arrives as a message; do not wait for it.`,
     }
   }
 
@@ -724,10 +798,21 @@ export class AgentThreadService {
     const named = project.trim().toLowerCase()
     if (!this.workspace.listProjects().some((p) => p.id === project || p.name.toLowerCase() === named))
       throw new Error(`No project here is named "${clipText(project, 80)}".`)
-    const settings = await this.settingsForHost(request.settings, request.access, device.maxAccess ?? 'edits')
+    const asked = await this.modelAsked(request)
+    const settings = await this.settingsForHost(asked.settings, request.access, device.maxAccess ?? 'edits')
     const planned = await this.plan([{ ...request.thread, bringChanges: false }], null, settings)
+    const fellBack =
+      (!!request.model || !!request.effort) &&
+      (asked.settings.provider !== settings.provider || asked.settings.model !== settings.model)
+    const notes = [
+      ...asked.notes,
+      ...(fellBack && !asked.notes.length ? ['That model cannot run on that host now.'] : []),
+    ]
+    const ran = notes.length
+      ? `${notes.join(' ')} It runs ${settings.model || `${settings.provider}'s default model`}${settings.effort ? ` at ${settings.effort} effort` : ''} instead.`
+      : null
     // The asking host keys each start, so a retry after a lost answer, even across a restart, finds the same thread.
-    return this.start(planned, {
+    const started = await this.start(planned, {
       source: null,
       ...(key ? { groupId: `${device.id}:${key}` } : {}),
       // The label shows this host's own name for the pairing; the other host's claim about itself is only context.
@@ -748,6 +833,67 @@ export class AgentThreadService {
         .filter(Boolean)
         .join('\n'),
     })
+    return ran ? started.map((entry) => ({ ...entry, note: ran })) : started
+  }
+
+  /**
+   * The model a paired host's agent picked by handle from this host's own, with its effort. A handle or effort this
+   * host lacks leaves the request as it was, and says so in words for the asking agent, to whom this is "that host".
+   */
+  private async modelAsked(
+    request: Pick<RemoteRequest, 'settings' | 'model' | 'effort'>,
+  ): Promise<{ settings: AgentSettings; notes: string[] }> {
+    if (!request.model && !request.effort) return { settings: request.settings, notes: [] }
+    const models = (await this.agents.catalog()).flatMap((catalog) => catalog.models)
+    const notes: string[] = []
+    let settings = request.settings
+    let model = models.find((entry) => entry.provider === settings.provider && entry.id === settings.model)
+    if (request.model) {
+      const named = findModelByHandle(models, request.model)
+      if (named) {
+        model = named
+        settings = { ...settings, provider: named.provider, model: named.id, effort: named.defaultEffort ?? null }
+      } else
+        notes.push(
+          `"${request.model}" is not a model on that host (it has ${modelHandles(models).slice(0, 30).join(', ') || 'none'}).`,
+        )
+    }
+    if (request.effort) {
+      if (model?.efforts.includes(request.effort)) settings = { ...settings, effort: request.effort }
+      else notes.push(`Effort ${request.effort} is not available for that model on that host.`)
+    }
+    return { settings, notes }
+  }
+
+  /** What a paired host may know about models here to pick one: providers, model handles and efforts, no accounts. */
+  async modelsForHost(device: DeviceInfo, query?: string | null) {
+    if (device.kind !== 'host') throw new Error('Only a paired host can ask this way.')
+    return {
+      ...hostFacts(),
+      providers: agentModelList(await this.agents.catalog(), query ?? '').map(({ unavailable, ...entry }) => ({
+        ...entry,
+        // A provider's error can name a login; the other host learns only that it cannot run now.
+        ...(unavailable ? { unavailable: 'Not usable on that host now.' } : {}),
+      })),
+    }
+  }
+
+  /** agent_models with host: that host's own models, so an agent picks a handle it can run. */
+  async modelsOn(named: string, query?: string) {
+    const host = await this.hostNamed(named)
+    const answer = await this.remote!.hosts.invoke(host.id, 'hostThreads.models', [query ?? null]).catch(
+      (error: unknown) => {
+        throw new Error(
+          `${host.name} did not list its models (${messageOf(error)}). Update Ramu there, or leave out model and that host decides.`,
+        )
+      },
+    )
+    const listing = HOST_MODELS.parse(answer)
+    return {
+      host: host.name,
+      ...listing,
+      note: `Pass a handle as model (and optionally effort) to thread_start or ramu_agent with host "${host.name}".`,
+    }
   }
 
   /** The model the asking host chose when this host has it, otherwise this host's default; never above the ceiling. */
@@ -762,43 +908,48 @@ export class AgentThreadService {
     try {
       await this.agents.validateSettings(settings)
     } catch {
-      const [models, app] = (await Promise.all([
-        this.invoke('settings.models.get', []),
-        this.invoke('settings.app.get', []),
-      ])) as [
-        {
-          sets: {
-            id: string
-            steps: {
-              id: string
-              provider: AgentSettings['provider']
-              model: string
-              effort?: AgentSettings['effort']
-            }[]
-          }[]
-          defaultSetId?: string
-          defaultStepId?: string
-        } | null,
-        { defaultAutoFallback: boolean },
-      ]
-      const step =
-        models?.sets
-          .find((set) => set.id === models.defaultSetId)
-          ?.steps.find((item) => item.id === models.defaultStepId) ?? models?.sets[0]?.steps[0]
-      if (!step) throw new Error('This host has no model to run the thread with.')
-      settings = {
-        provider: step.provider,
-        model: step.model,
-        effort: step.effort ?? null,
-        access,
-        autoFallback: app.defaultAutoFallback,
-        serviceTier: 'standard',
-      }
+      settings = await this.defaultSettings(access)
     }
     const rank = Math.min(ACCESS_RANK[access], ACCESS_RANK[ceiling])
     return {
       ...settings,
       access: (Object.keys(ACCESS_RANK) as AgentSettings['access'][]).find((key) => ACCESS_RANK[key] === rank)!,
+    }
+  }
+
+  /** The model a thread the person starts here gets: the default step of this host's default model set. */
+  private async defaultSettings(access: AgentSettings['access']): Promise<AgentSettings> {
+    const [models, app] = (await Promise.all([
+      this.invoke('settings.models.get', []),
+      this.invoke('settings.app.get', []),
+    ])) as [
+      {
+        sets: {
+          id: string
+          steps: {
+            id: string
+            provider: AgentSettings['provider']
+            model: string
+            effort?: AgentSettings['effort']
+          }[]
+        }[]
+        defaultSetId?: string
+        defaultStepId?: string
+      } | null,
+      { defaultAutoFallback: boolean },
+    ]
+    const step =
+      models?.sets
+        .find((set) => set.id === models.defaultSetId)
+        ?.steps.find((item) => item.id === models.defaultStepId) ?? models?.sets[0]?.steps[0]
+    if (!step) throw new Error('This host has no model to run the thread with.')
+    return {
+      provider: step.provider,
+      model: step.model,
+      effort: step.effort ?? null,
+      access,
+      autoFallback: app.defaultAutoFallback,
+      serviceTier: 'standard',
     }
   }
 
@@ -993,13 +1144,17 @@ export class AgentThreadService {
     return { ...shared, repo: { ...facts, repoName: binding.repoName }, problem: null }
   }
 
-  /** What this host would do with a continued thread: the project it matches, the model it would run, where to clone. */
-  async prepareContinuation(repo: Pick<ContinuationRepo, 'remoteUrl' | 'repoName'>, requested: AgentSettings) {
+  /**
+   * What this host would do with a continued thread: the project it matches, where to clone, and the model it would
+   * run, which is this host's own default as for a thread the person starts here. The person may pick another there.
+   */
+  async prepareContinuation(repo: Pick<ContinuationRepo, 'remoteUrl' | 'repoName'>) {
     const match = matchProject(repo, await this.projectRemotes())
     const parent = this.workspace.newProjectParent()
+    const { defaultAccess } = (await this.invoke('settings.app.get', [])) as Pick<AppPreferences, 'defaultAccess'>
     return {
       match,
-      settings: await this.continuationSettings(requested),
+      settings: await this.defaultSettings(defaultAccess),
       parent,
       // A clone here would be picked by this host's own rules from where it lands and its remote.
       gitEmail: this.gitEmail(
@@ -1310,6 +1465,7 @@ export class AgentThreadService {
           projectName: project.name,
           mode: 'worktree',
           ...(start.branch ? { branch: start.branch, baseBranch: start.branch } : {}),
+          ...(start.attachments?.length ? { attachments: start.attachments } : {}),
         },
       ],
       {

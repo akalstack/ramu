@@ -36,6 +36,8 @@ export interface Memory {
     supersedes?: string
     /** The other tool this note was imported from. */
     importedFrom?: MemoryImportTool
+    /** The host this note was copied or synced from, by the name it had there. */
+    copiedFrom?: string
   }
   createdAt: number
   updatedAt: number
@@ -52,6 +54,25 @@ export interface MemoryInput {
   importance?: number
   expiresAt?: number | null
 }
+/**
+ * A note as another host keeps it, sent here to be kept under the same id: a copy the person chose, or a personal note
+ * following them. The newer `updatedAt` wins.
+ */
+export type MemoryCopy = Pick<
+  Memory,
+  | 'id'
+  | 'projectId'
+  | 'kind'
+  | 'title'
+  | 'content'
+  | 'tags'
+  | 'importance'
+  | 'status'
+  | 'archivedReason'
+  | 'createdAt'
+  | 'updatedAt'
+  | 'expiresAt'
+> & { source: Pick<Memory['source'], 'actor' | 'provider' | 'confirmed' | 'importedFrom'> }
 /** Where memories can be imported from; `file` is a file or folder the person names. */
 export const MEMORY_IMPORT_TOOLS = ['hermes', 'openclaw', 'claude-mem', 'engram', 'basic-memory', 'file'] as const
 export type MemoryImportTool = (typeof MEMORY_IMPORT_TOOLS)[number]

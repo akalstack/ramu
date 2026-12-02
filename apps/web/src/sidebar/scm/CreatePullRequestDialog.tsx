@@ -8,6 +8,8 @@ import { Dialog } from '../../Menu'
 import { t, useLanguage } from '../../i18n'
 import { errorText } from '../../workspace/TaskPane'
 import { useHost } from '../../workspace/HostProvider'
+import { NewPullRequestPicks } from '../../git/PullRequestPickers'
+import { notifyError } from '../../chat/Notifications'
 
 const FIELDS =
   'grid gap-3 mt-1 [&_label]:flex [&_label]:flex-col [&_label]:gap-1.5 [&_label]:text-caption [&_textarea]:resize-y [&_textarea]:leading-[1.5]'
@@ -30,6 +32,12 @@ export function CreatePullRequestDialog({
   const [input, setInput] = useState<PullRequestInput | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [picks, setPicks] = useState<{
+    reviewers: string[]
+    assignees: string[]
+    labels: string[]
+    milestone: string | null
+  }>({ reviewers: [], assignees: [], labels: [], milestone: null })
 
   useEffect(() => {
     let cancelled = false
@@ -59,7 +67,15 @@ export function CreatePullRequestDialog({
     setBusy(true)
     setError(null)
     try {
-      await invoke('forge.createPullRequest', taskId, repoId, input)
+      const status = await invoke('forge.createPullRequest', taskId, repoId, {
+        ...input,
+        ...(picks.reviewers.length ? { reviewers: picks.reviewers } : {}),
+        ...(picks.assignees.length ? { assignees: picks.assignees } : {}),
+        ...(picks.labels.length ? { labels: picks.labels } : {}),
+        ...(picks.milestone ? { milestone: picks.milestone } : {}),
+      })
+      // The pull request is open either way; what the service refused is said, to be set again from its page.
+      if (status.setupError) notifyError(t('The pull request is open, but: {0}', { '0': status.setupError }))
       window.dispatchEvent(new Event('ramu:git-updated'))
       onDone(true)
     } catch (reason) {
@@ -116,6 +132,7 @@ export function CreatePullRequestDialog({
               onChange={(event) => setInput({ ...input, body: event.target.value })}
             />
           </label>
+          <NewPullRequestPicks taskId={taskId} repoId={repoId} value={picks} onChange={setPicks} />
           <label className="flex-row! items-center">
             <Checkbox
               checked={input.draft}

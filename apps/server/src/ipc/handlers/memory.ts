@@ -1,8 +1,15 @@
 import { z } from 'zod'
 import { skillInstallInput } from '../../memory/externalSkills'
-import { MEMORY_IMPORT_TOOLS, type AgentProvider, type MemoryImportTool, type MemoryInput } from '@ramu/shared/types'
+import {
+  MEMORY_IMPORT_TOOLS,
+  type AgentProvider,
+  type MemoryCopy,
+  type MemoryImportTool,
+  type MemoryInput,
+} from '@ramu/shared/types'
+import { MEMORY_COPY_LIMIT } from '@ramu/shared/personalMemory'
 import { discoverSkills } from '../../context'
-import { memoryInputSchema } from '../../memory/memory'
+import { memoryCopySchema, memoryInputSchema } from '../../memory/memory'
 import { importSources, importableSkills, MAX_IMPORT_NOTES, previewImport } from '../../memory/memoryImport'
 import { need } from '../helpers'
 import { id, providerId } from '../schemas'
@@ -164,4 +171,8 @@ export const registerMemoryHandlers: RegisterHandlers = ({
     run: (tool: MemoryImportTool, notes: MemoryInput[]) => need(memory).importNotes(tool, notes),
   },
   'memory.dream': { args: z.tuple([]), run: () => need(memory).dream() },
+  'memory.adopt': {
+    args: z.tuple([z.array(memoryCopySchema).min(1).max(MEMORY_COPY_LIMIT), z.string().trim().min(1).max(200)]),
+    run: (notes: MemoryCopy[], from: string) => need(memory).adopt(notes, from),
+  },
 })

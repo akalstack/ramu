@@ -321,7 +321,7 @@ export const ChatRow = memo(function ChatRow({
               {/* A thread at work says how long its turn has run; every other row says when it last moved. */}
               {chat.pending ? null : working && online ? (
                 chat.turnStartedAt ? (
-                  <RunTime since={chat.turnStartedAt} tone={tone} />
+                  <RunTime since={chat.turnStartedAt} tone={tone} goal={chat.goal?.status === 'active'} />
                 ) : null
               ) : (
                 <T size={font.caption} tone={tone} style={{ fontVariant: ['tabular-nums'] }}>
@@ -394,7 +394,7 @@ export const ChatRow = memo(function ChatRow({
                   {String(queued.count)}
                 </Fact>
               ) : null}
-              <AgentStack agents={agents} ring={open ? c.accentSoft : c.window} />
+              <AgentStack agents={agents} />
             </View>
           </View>
         </Row>
@@ -481,18 +481,30 @@ function StateMark({
  * The thread's agents as the desktop stacks them, oldest first and overlapping, the leading one last, whole and in its
  * colours. A ring in the row's colour separates each from the one it covers.
  */
-function AgentStack({ agents, ring }: { agents: AgentProvider[]; ring: string }) {
+/**
+ * Each mark on its own small round chip, as the desktop sidebar draws them: earlier agents greyed and tucked behind the
+ * one leading now. The chip is the app's raised surface, not a ring in the row's colour, so a pressed or open row never
+ * shows a mismatched circle around a mark.
+ */
+function AgentStack({ agents }: { agents: AgentProvider[] }) {
+  const { c } = useTheme()
   if (!agents.length) return null
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
       {agents.map((provider, index) => (
         <View
           key={provider}
-          style={{ marginLeft: index ? -4 : 0, padding: 1.5, borderRadius: 9, backgroundColor: ring }}
+          style={{
+            marginLeft: index ? -4 : 0,
+            width: 16,
+            height: 16,
+            borderRadius: 8,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: c.raised,
+          }}
         >
-          <View style={{ opacity: index < agents.length - 1 ? 0.4 : 0.75 }}>
-            <ProviderIcon provider={provider} size={12} muted={index < agents.length - 1} />
-          </View>
+          <ProviderIcon provider={provider} size={10} muted={index < agents.length - 1} />
         </View>
       ))}
     </View>
@@ -512,15 +524,28 @@ function until(at: number): string {
 
 /**
  * How long the turn has run, in whole minutes ("4m", "1h 5m"): one update a minute keeps a list of working threads from
- * redrawing every second.
+ * redrawing every second. While a goal is active it is the goal's time, which runs on across its turns.
  */
-function RunTime({ since, tone }: { since: number; tone: 'accent' | 'warn' | 'bad' | 'muted' }) {
+function RunTime({ since, tone, goal }: { since: number; tone: 'accent' | 'warn' | 'bad' | 'muted'; goal: boolean }) {
   const say = useSay()
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000)
-    return () => clearInterval(timer)
-  }, [])
+    // Each minute as it passes since the start, from the start as it is now: a new turn, or a reopened app, reads its
+    // own time at once instead of the last one counted.
+    setNow(Date.now())
+    let timer: ReturnType<typeof setInterval> | undefined
+    const first = setTimeout(
+      () => {
+        setNow(Date.now())
+        timer = setInterval(() => setNow(Date.now()), 60_000)
+      },
+      60_000 - (Math.max(0, Date.now() - since) % 60_000),
+    )
+    return () => {
+      clearTimeout(first)
+      clearInterval(timer)
+    }
+  }, [since])
   const minutes = Math.max(0, Math.floor((now - since) / 60_000))
   const text = minutes < 1 ? '<1m' : minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`
   return (
@@ -528,7 +553,7 @@ function RunTime({ since, tone }: { since: number; tone: 'accent' | 'warn' | 'ba
       size={font.caption}
       tone={tone}
       style={{ fontVariant: ['tabular-nums'] }}
-      accessibilityLabel={say('Working for {0}', { 0: text })}
+      accessibilityLabel={say(goal ? 'Working on the goal for {0}' : 'Working for {0}', { 0: text })}
     >
       {text}
     </T>

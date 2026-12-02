@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { useThreadAsides } from '../../../runtime/useThreadAsides'
 import { asideSeenKey } from '@ramu/shared/chat/asideMark'
-import { ActivityIndicator, Alert, Platform, Pressable, View } from 'react-native'
+import { Alert, Platform, Pressable, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useSharedValue } from 'react-native-reanimated'
 import { useLocalSearchParams } from 'expo-router'
 import { Trash2, X } from 'lucide-react-native'
 import { translate } from '@ramu/shared/i18n'
-import { font, radius, space, useTheme } from '../../../theme'
+import { font, space, useTheme } from '../../../theme'
 import { useChat, useLatestStore, useStore } from '../../../runtime/store'
 import { returnUnsent } from '../../../runtime/unsentDraft'
 import { canWriteHost, VIEW_ONLY_WRITE_NOTICE } from '../../../runtime/viewerAccess'
@@ -21,10 +21,12 @@ import {
 import { Header, HeaderButton, PageKeyboardLegendList, Screen } from '../../../components/Screen'
 import { ComposerDock, KeyboardLift, useKeyboardHeight } from '../../../components/Keyboard'
 import { Markdown } from '../../../components/Markdown'
+import { Shimmer } from '../../../components/Motion'
+import { UserBubble } from '../../../components/Transcript'
 import { T } from '../../../components/ui'
 import { Composer, type ModelChoice } from '../../../components/Composer'
 
-const RowSeparator = () => <View style={{ height: space.m }} />
+const RowSeparator = () => <View style={{ height: space.m + 2 }} />
 
 /**
  * One side chat per thread, like Claude's /btw: ask about the work without interrupting it (the agent never sees these),
@@ -258,20 +260,8 @@ export default function AsideScreen() {
             m.role === 'user' ? (
               <View style={{ gap: space.s, alignItems: 'flex-end' }}>
                 {m.quote ? <View style={{ alignSelf: 'stretch' }}>{quoteBlock(m.quote, 4)}</View> : null}
-                <View
-                  style={{
-                    maxWidth: '86%',
-                    backgroundColor: c.bubble,
-                    borderRadius: radius.l - 2,
-                    borderBottomRightRadius: radius.xs,
-                    paddingHorizontal: space.m + 2,
-                    paddingVertical: space.s + 2,
-                  }}
-                >
-                  <T copyable={m.text} style={{ lineHeight: 21 }}>
-                    {m.text}
-                  </T>
-                </View>
+                {/* The thread's own message bubble, so a side question reads as a message in the thread does. */}
+                <UserBubble text={m.text} chat={chat} />
               </View>
             ) : m.error ? (
               <View style={{ gap: space.xs, alignItems: 'flex-start' }}>
@@ -312,7 +302,7 @@ export default function AsideScreen() {
           ListFooterComponent={
             waiting || viewOnly ? (
               <View style={{ gap: space.m, paddingTop: messages.length ? space.m : 0 }}>
-                {waiting ? <ActivityIndicator style={{ alignSelf: 'flex-start' }} color={c.accent} /> : null}
+                {waiting ? <Shimmer size={font.control}>{say('Thinking aside')}</Shimmer> : null}
                 {viewOnly ? <T tone="muted">{VIEW_ONLY_WRITE_NOTICE[store.language]}</T> : null}
               </View>
             ) : null
