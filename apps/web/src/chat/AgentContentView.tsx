@@ -59,6 +59,9 @@ function AgentImage({ content, taskId }: { content: Extract<AgentContent, { type
   )
 }
 
+const LINE_HEIGHT = 20
+const diffHeight = (lines: number) => Math.min(320, Math.max(100, (lines + 2) * LINE_HEIGHT))
+
 function AgentDiff({ content, taskId }: { content: Extract<AgentContent, { type: 'diff' }>; taskId?: string }) {
   const host = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -68,6 +71,7 @@ function AgentDiff({ content, taskId }: { content: Extract<AgentContent, { type:
       monaco.Uri.from({ scheme: 'inmemory', path: `/${crypto.randomUUID()}/${content.path}` }),
     )
     const modified = monaco.editor.createModel(content.newText, original.getLanguageId())
+    const lines = Math.max(content.newText.split('\n').length, (content.oldText ?? '').split('\n').length)
     const editor = monaco.editor.createDiffEditor(host.current!, {
       theme: editorThemeName(),
       readOnly: true,
@@ -77,7 +81,9 @@ function AgentDiff({ content, taskId }: { content: Extract<AgentContent, { type:
       scrollBeyondLastLine: false,
       fontSize: 12,
       lineNumbersMinChars: 3,
-      scrollbar: { alwaysConsumeMouseWheel: false },
+      // A diff that scrolls keeps the wheel at its ends, so the conversation behind it does not move instead; a short
+      // one that cannot scroll passes it on.
+      scrollbar: { alwaysConsumeMouseWheel: diffHeight(lines) < (lines + 2) * LINE_HEIGHT },
     })
     editor.setModel({ original, modified })
     return () => {
@@ -90,11 +96,7 @@ function AgentDiff({ content, taskId }: { content: Extract<AgentContent, { type:
   return (
     <div className="agent-content-diff space-y-2">
       <ContentLink uri={content.path} label={content.path} taskId={taskId} />
-      <div
-        ref={host}
-        style={{ height: Math.min(320, Math.max(100, (lines + 2) * 20)) }}
-        className="overflow-hidden rounded-(--radius-s)"
-      />
+      <div ref={host} style={{ height: diffHeight(lines) }} className="overflow-hidden rounded-(--radius-s)" />
     </div>
   )
 }
