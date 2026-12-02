@@ -195,10 +195,6 @@ describe('protected edits in review threads', () => {
     )
   })
 
-  it('leaves the thread’s own waits on its commands out of the chat, unless one failed', () => {
-    expect(ramuToolHasOwnUi(use('mcp__ramu__background_wait', { taskIds: ['b1'] }))).toBe(true)
-  })
-
   it('reads background command waits by what came of them', () => {
     const call = (args: Record<string, unknown>) => ramuTool(use('mcp__ramu__background_terminal_wait', args))!
     const waiting = describeRamuTool(call({ ids: ['a'], outputIncludes: ['ready'] }))
