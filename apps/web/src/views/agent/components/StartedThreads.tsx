@@ -1,5 +1,5 @@
 import { ChevronRight, GitFork, MessageSquareShare } from 'lucide-react'
-import type { MessageOrigin, StartedThread, ThreadReportOutcome } from '@ramu/shared/types'
+import type { MessageOrigin, StartedThread, TaskStatus, ThreadReportOutcome } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { MarkdownText } from '../../../chat/MarkdownText'
@@ -48,42 +48,73 @@ export function ThreadOriginChip({ taskId }: { taskId: string | undefined }) {
 export function ThreadsStartedCard({ threads }: { threads: StartedThread[] }) {
   useLanguage()
   const ws = useWorkspace()
+  const title = threads.length === 1 ? t('Started a thread') : t('Started {0} threads', { '0': threads.length })
   return (
-    <div className="m-[12px_0] flex items-start gap-3 rounded-(--radius-m) bg-fill p-[15px]">
-      <GitFork size={16} className="mt-0.5 flex-none" aria-hidden="true" />
-      <div className="min-w-0 flex-1 text-left">
-        <strong>
-          {threads.length === 1 ? t('Started a thread') : t('Started {0} threads', { '0': threads.length })}
-        </strong>
-        <ul className="mt-1 flex flex-col gap-1">
-          {threads.map((thread, index) => (
-            <li key={thread.taskId || index} className="flex min-w-0 items-center gap-2 text-caption">
-              <span className="min-w-0 flex-1 truncate">
-                {thread.title}
-                <span className="text-muted-foreground">
-                  {' · '}
-                  {thread.projectName}
-                  {thread.host ? ` · ${t('on {0}', { '0': thread.host })}` : ''}
-                  {thread.pending ? ` · ${t('Waiting for {0}', { '0': thread.host ?? '' })}` : ''}
+    <div className="m-[12px_0] rounded-(--radius-m) bg-fill p-[10px_8px]" role="group" aria-label={title}>
+      <div className="flex items-center gap-2 px-[7px] pb-1 text-caption text-muted-foreground">
+        <GitFork size={14} className="flex-none" aria-hidden="true" />
+        <span className="font-medium">{title}</span>
+      </div>
+      <ul className="m-0 flex list-none flex-col p-0">
+        {threads.map((thread, index) => {
+          const task = thread.taskId && !thread.host ? ws.tasks.find((each) => each.id === thread.taskId) : undefined
+          const status = task ? STATUS[task.status] : undefined
+          const meta = [
+            thread.projectName,
+            thread.host ? t('on {0}', { '0': thread.host }) : '',
+            thread.pending ? t('Waiting for {0}', { '0': thread.host ?? '' }) : '',
+          ]
+            .filter(Boolean)
+            .join(' · ')
+          const body = (
+            <>
+              <span className="min-w-0 flex-1 text-left">
+                <span className="block truncate text-foreground">{task?.title || thread.title}</span>
+                <span className="block truncate text-caption font-normal text-muted-foreground">
+                  {status && <span className={status.tone}>{t(status.label)} · </span>}
+                  {meta}
                 </span>
-                {thread.error && <span className="block text-bad">{thread.error}</span>}
+                {thread.note && (
+                  <span className="block text-caption font-normal whitespace-normal text-muted-foreground">
+                    {thread.note}
+                  </span>
+                )}
+                {thread.error && (
+                  <span className="block text-caption font-normal whitespace-normal text-bad">{thread.error}</span>
+                )}
               </span>
-              {thread.taskId && !thread.host && ws.tasks.some((task) => task.id === thread.taskId) && (
+              {task && <ChevronRight size={14} className="flex-none text-muted-foreground" aria-hidden="true" />}
+            </>
+          )
+          return (
+            <li key={thread.taskId || index}>
+              {task ? (
                 <Button
                   variant="ghost"
-                  size="sm"
-                  className={GHOST_TEXT_BUTTON_CLASS}
-                  onClick={() => ws.openTask(thread.taskId)}
+                  className="h-auto w-full min-w-0 justify-start gap-2 px-[7px] py-1.5 font-normal"
+                  title={t('Open thread')}
+                  onClick={() => ws.openTask(task.id)}
                 >
-                  {t('Open')}
+                  {body}
                 </Button>
+              ) : (
+                <div className="flex min-w-0 items-center gap-2 px-[7px] py-1.5">{body}</div>
               )}
             </li>
-          ))}
-        </ul>
-      </div>
+          )
+        })}
+      </ul>
     </div>
   )
+}
+
+/** How a started thread is doing now, so the starting thread shows progress without opening each one. */
+const STATUS: Partial<Record<TaskStatus, { label: string; tone: string }>> = {
+  running: { label: 'Working', tone: 'text-foreground' },
+  'needs-input': { label: 'Needs input', tone: 'text-warn' },
+  'ready-for-review': { label: 'Ready for review', tone: 'text-good' },
+  failed: { label: 'Failed', tone: 'text-bad' },
+  archived: { label: 'Archived', tone: '' },
 }
 
 const REPORT_TITLES: Record<ThreadReportOutcome, string> = {

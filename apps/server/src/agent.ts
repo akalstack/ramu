@@ -17,7 +17,7 @@ import {
   type InlineUiActionEvent,
   type InlineUiResult,
 } from '@ramu/shared/chat/inlineUi'
-import { claudeExecutable, providerBinary } from './providers/providerBinaries'
+import { claudeExecutable } from './providers/providerBinaries'
 import { DEFAULT_RUNNERS, sameRunnerForAll } from './providers/runners'
 import type { AgentRunnerFactory, ProviderRunners } from './agent/agentRunner'
 import type { Db } from './db'
