@@ -13,6 +13,7 @@ import { agentContent, inlineMedia, resourceDownload } from '@ramu/shared/chat/a
 import { ChatImage, ChatMarkdownImage, useChatImage } from './ChatImage'
 import { FullText } from './FullText'
 import { monaco } from '../editor/monaco'
+import { wheelLatch } from './wheelLatch'
 import { t, useLanguage } from '../i18n'
 import { editorThemeName } from '../editor/editorTheme'
 
@@ -59,8 +60,7 @@ function AgentImage({ content, taskId }: { content: Extract<AgentContent, { type
   )
 }
 
-const LINE_HEIGHT = 20
-const diffHeight = (lines: number) => Math.min(320, Math.max(100, (lines + 2) * LINE_HEIGHT))
+const diffHeight = (lines: number) => Math.min(320, Math.max(100, (lines + 2) * 20))
 
 function AgentDiff({ content, taskId }: { content: Extract<AgentContent, { type: 'diff' }>; taskId?: string }) {
   const host = useRef<HTMLDivElement>(null)
@@ -71,7 +71,6 @@ function AgentDiff({ content, taskId }: { content: Extract<AgentContent, { type:
       monaco.Uri.from({ scheme: 'inmemory', path: `/${crypto.randomUUID()}/${content.path}` }),
     )
     const modified = monaco.editor.createModel(content.newText, original.getLanguageId())
-    const lines = Math.max(content.newText.split('\n').length, (content.oldText ?? '').split('\n').length)
     const editor = monaco.editor.createDiffEditor(host.current!, {
       theme: editorThemeName(),
       readOnly: true,
@@ -81,12 +80,26 @@ function AgentDiff({ content, taskId }: { content: Extract<AgentContent, { type:
       scrollBeyondLastLine: false,
       fontSize: 12,
       lineNumbersMinChars: 3,
-      // A diff that scrolls keeps the wheel at its ends, so the conversation behind it does not move instead; a short
-      // one that cannot scroll passes it on.
-      scrollbar: { alwaysConsumeMouseWheel: diffHeight(lines) < (lines + 2) * LINE_HEIGHT },
+      // Monaco would hand the wheel on the moment it reaches an end, mid-gesture; the latch below decides instead.
+      scrollbar: { alwaysConsumeMouseWheel: true },
     })
     editor.setModel({ original, modified })
+    const view = editor.getModifiedEditor()
+    const latch = wheelLatch()
+    const canScroll = (deltaY: number) => {
+      const top = view.getScrollTop()
+      const end = view.getScrollHeight() - view.getLayoutInfo().height
+      return deltaY < 0 ? top > 0 : deltaY > 0 ? top < end - 1 : false
+    }
+    // A gesture that started where the diff could not scroll goes to the conversation: Monaco never sees it, so the
+    // browser scrolls the page as usual.
+    const wheel = (event: WheelEvent) => {
+      if (!latch(event, canScroll)) event.stopPropagation()
+    }
+    const node = host.current!
+    node.addEventListener('wheel', wheel, { capture: true, passive: true })
     return () => {
+      node.removeEventListener('wheel', wheel, { capture: true })
       editor.dispose()
       original.dispose()
       modified.dispose()
