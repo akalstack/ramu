@@ -74,11 +74,6 @@ export function ThreadsStartedCard({ threads }: { threads: StartedThread[] }) {
                   {status && <span className={status.tone}>{t(status.label)} · </span>}
                   {meta}
                 </span>
-                {thread.note && (
-                  <span className="block text-caption font-normal whitespace-normal text-muted-foreground">
-                    {thread.note}
-                  </span>
-                )}
                 {thread.error && (
                   <span className="block text-caption font-normal whitespace-normal text-bad">{thread.error}</span>
                 )}

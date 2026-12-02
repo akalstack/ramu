@@ -25,7 +25,6 @@ it('makes a thread on this host one row that opens it and says how it is doing',
           taskId: 'local-1',
           title: 'Release desktop and mobile, publish iOS',
           projectName: 'ramu',
-          note: 'Runs on Opus',
         },
       ],
     }),
@@ -34,7 +33,6 @@ it('makes a thread on this host one row that opens it and says how it is doing',
   expect(html).toContain('<button')
   expect(html).toContain('Working · ')
   expect(html).toContain('ramu')
-  expect(html).toContain('Runs on Opus')
 })
 
 it('lists a thread on another host without an open button, with its host and wait', () => {

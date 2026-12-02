@@ -1002,11 +1002,6 @@ function StartedThreadsCard({ threads, chat }: { threads: import('@ramu/shared/t
                     .filter(Boolean)
                     .join(' · ')}
               </T>
-              {thread.note ? (
-                <T size={font.caption} tone="muted">
-                  {thread.note}
-                </T>
-              ) : null}
             </View>
             {open && <ChevronRight size={16} color={c.muted} />}
           </Pressable>
