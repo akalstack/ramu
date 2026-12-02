@@ -5,6 +5,7 @@ import {
   compactBeforeSendFrom,
   compactionCounts,
   compactionLabel,
+  compactionSizes,
   contextTokensShort,
   isCompacting,
   isTurnFooter,
@@ -65,6 +66,14 @@ it('shows exact counts, supports zero, and marks unavailable counts explicitly',
     'Compacted context · 33.7K tokens after',
   )
 })
+it('shortens both sizes for one line, and gives none unless the provider reported both', () => {
+  const sizes = (beforeTokens?: number, afterTokens?: number) =>
+    compactionSizes({ kind: 'compaction', state: 'completed', beforeTokens, afterTokens })
+  expect(sizes(969_878, 23_487)).toEqual({ before: '970K', after: '23K' })
+  expect(sizes(1_240_000, 0)).toEqual({ before: '1.2M', after: '0' })
+  expect(sizes(212_000)).toBeNull()
+  expect(sizes(NaN, 10)).toBeNull()
+})
 it('does not let a sub-agent hide the main compaction status', () => {
   expect(
     isCompacting([
@@ -78,9 +87,9 @@ it('ends compaction activity for cancellation and future provider statuses', () 
   const started = { kind: 'compaction', state: 'started' } as const
   expect(isCompacting([started, { kind: 'compaction', state: 'cancelled' }])).toBe(false)
   expect(isCompacting([started, { kind: 'compaction', state: 'unknown', providerStatus: '_paused' }])).toBe(false)
-  expect(compactionLabel({ kind: 'compaction', state: 'cancelled' })).toBe('Context compaction cancelled')
+  expect(compactionLabel({ kind: 'compaction', state: 'cancelled' })).toBe('Compaction cancelled')
   expect(compactionLabel({ kind: 'compaction', state: 'unknown', providerStatus: '_paused' })).toBe(
-    'Context compaction · _paused',
+    'Compaction · _paused',
   )
 })
 

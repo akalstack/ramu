@@ -22,19 +22,36 @@ export interface LearningLine {
 const EMPTY: LearningCounts = { notes: 0, newSkills: 0, updatedSkills: 0 }
 const total = (counts: LearningCounts) => counts.notes + counts.newSkills + counts.updatedSkills
 
-/** What a stored proposal would save; unreadable text counts as nothing. */
-function proposed(text: string | null): LearningCounts {
+/** What a review would write, for its details. */
+export interface LearningProposal {
+  memories: { title: string; content: string; reason: string }[]
+  skills: { id?: string; name: string; content: string; reason: string }[]
+  archive: { id: string; absorbedInto: string; reason: string }[]
+}
+
+/** A stored proposal, or null when it cannot be read; missing lists read as empty. */
+export function readLearningProposal(text: string | null): LearningProposal | null {
+  if (!text) return null
   try {
-    const value = JSON.parse(text ?? '') as { memories?: unknown[]; skills?: { id?: string }[]; archive?: unknown[] }
-    const skills = Array.isArray(value.skills) ? value.skills : []
+    const value = JSON.parse(text) as Partial<LearningProposal>
     return {
-      notes: Array.isArray(value.memories) ? value.memories.length : 0,
-      newSkills: skills.filter((skill) => !skill?.id).length,
-      updatedSkills:
-        skills.filter((skill) => skill?.id).length + (Array.isArray(value.archive) ? value.archive.length : 0),
+      memories: Array.isArray(value.memories) ? value.memories : [],
+      skills: Array.isArray(value.skills) ? value.skills : [],
+      archive: Array.isArray(value.archive) ? value.archive : [],
     }
   } catch {
-    return EMPTY
+    return null
+  }
+}
+
+/** What a stored proposal would save; unreadable text counts as nothing. */
+function proposed(text: string | null): LearningCounts {
+  const value = readLearningProposal(text)
+  if (!value) return EMPTY
+  return {
+    notes: value.memories.length,
+    newSkills: value.skills.filter((skill) => !skill?.id).length,
+    updatedSkills: value.skills.filter((skill) => skill?.id).length + value.archive.length,
   }
 }
 

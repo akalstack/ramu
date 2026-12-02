@@ -27,9 +27,9 @@ import {
 } from '@ramu/shared/chat/questions'
 import { latestSurfaces, parseInlineUiActionMessage } from '@ramu/shared/chat/inlineUi'
 import { GOAL_NOTE_LABELS, goalChanges, goalFactLines } from '@ramu/shared/chat/goalHistory'
-import { compactionCounts } from '@ramu/shared/chat/compaction'
+import { compactionSizes } from '@ramu/shared/chat/compaction'
 import { providerWaitState, type ProviderWaitState } from '@ramu/shared/chat/providerWait'
-import { foldSettingsChanges } from '@ramu/shared/chat/settingsChanges'
+import { foldSettingsChanges, settingsReason } from '@ramu/shared/chat/settingsChanges'
 import { foldRepeats } from '@ramu/shared/chat/repeats'
 import type { TranslationValues } from '@ramu/shared/i18n'
 
@@ -196,7 +196,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
                 icon: 'advice',
                 ...(advice.failed
                   ? noteTitle('The advisor could not answer: {0}', { 0: advice.body })
-                  : noteTitle('Advice delivered to the agent')),
+                  : noteTitle('Advice delivered')),
                 detail: advice.advisor,
                 failed: advice.failed,
               }
@@ -450,7 +450,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
           kind: 'note',
           id,
           title: '',
-          detail: 'Applies when the sub-agents and background commands finish',
+          detail: 'Waits for sub-agents and commands',
           detailIsCopy: true,
           settings: e.settings,
           previous: e.previous,
@@ -461,7 +461,9 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         kind: 'note',
         id,
         title: '',
-        detail: e.reason + (e.handoff ? ' · Conversation context handed over' : ''),
+        // A plain change says itself; only a reason or a handoff adds a second line.
+        detail: settingsReason(e.reason) || (e.handoff ? 'Context handoff' : ''),
+        ...(settingsReason(e.reason) ? {} : { detailIsCopy: true as const }),
         settings: e.settings,
         previous: e.previous,
       })
@@ -471,7 +473,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         kind: 'note',
         id,
         icon: 'stop',
-        ...noteTitle('You requested a stop for {0}', { 0: commandLine(e.command) }),
+        ...noteTitle('Stop requested: {0}', { 0: commandLine(e.command) }),
         command: { text: e.command, state: 'stop' },
       })
     else if (e.kind === 'background-command-end') {
@@ -480,7 +482,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
           kind: 'note',
           id,
           icon: 'command',
-          ...noteTitle(e.failed ? 'Background command failed: {0}' : 'Background command finished: {0}', {
+          ...noteTitle(e.failed ? 'Command failed: {0}' : 'Command finished: {0}', {
             0: commandLine(e.command),
           }),
           failed: e.failed,
@@ -489,20 +491,20 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
     } else if (e.kind === 'recovery')
       items.push({ kind: 'note', id, icon: 'recovery', ...noteTitle('Resumed after restart') })
     else if (e.kind === 'compaction' && e.state !== 'started') {
-      const counts = compactionCounts(e)
+      const sizes = compactionSizes(e)
       items.push({
         kind: 'note',
         id,
         icon: 'compaction',
         ...(e.state === 'failed'
-          ? noteTitle('Context compaction failed')
+          ? noteTitle('Compaction failed')
           : e.state === 'cancelled'
-            ? noteTitle('Context compaction cancelled')
+            ? noteTitle('Compaction cancelled')
             : e.state === 'unknown'
-              ? noteTitle('Context compaction · {0}', { 0: e.providerStatus ?? 'Unknown status' })
-              : e.beforeTokens && e.afterTokens
-                ? noteTitle('Context compacted · {0} → {1} tokens', { 0: counts.before, 1: counts.after })
-                : noteTitle('Context compacted')),
+              ? noteTitle('Compaction · {0}', { 0: e.providerStatus ?? 'Unknown status' })
+              : sizes
+                ? noteTitle('Compacted · {0} → {1}', { 0: sizes.before, 1: sizes.after })
+                : noteTitle('Compacted')),
         failed: e.state === 'failed',
       })
     } else if (e.kind === 'result') items.push({ kind: 'end', id, ended: true, interrupted: resultStopped(e) })

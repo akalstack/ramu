@@ -74,6 +74,8 @@ test('opens on the composer with Auto, and on the project picker when Auto canno
   assert.equal(opensOnComposer({ auto: true, offline: false, projects: 2 }), true)
   assert.equal(opensOnComposer({ project: 'a:p', auto: false, offline: true, projects: 0 }), true)
   assert.equal(opensOnComposer({ auto: false, offline: false, projects: 2 }), false)
-  assert.equal(opensOnComposer({ auto: true, offline: true, projects: 2 }), false)
+  // Away, the host chooses the project once it is back, whatever this phone has read of it.
+  assert.equal(opensOnComposer({ auto: true, offline: true, projects: 2 }), true)
+  assert.equal(opensOnComposer({ auto: true, offline: true, projects: 0 }), true)
   assert.equal(opensOnComposer({ auto: true, offline: false, projects: 0 }), false)
 })

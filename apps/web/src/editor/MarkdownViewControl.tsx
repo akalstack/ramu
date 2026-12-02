@@ -1,7 +1,10 @@
 import { Code2, Eye, Pencil } from 'lucide-react'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { SegmentedControl, SegmentedItem } from '@/components/choice-group'
 import { DEFAULT_APP_PREFERENCES, type AppPreferences } from '@ramu/shared/types'
 import { t } from '../i18n'
+
+/** Short enough for the control, with its track, to leave room above and below it in the file's header. */
+const ITEM_CLASS = 'h-6 min-w-7'
 
 type MarkdownView = AppPreferences['defaultMarkdownView']
 
@@ -20,9 +23,9 @@ export function MarkdownViewControl({
   diagram?: boolean
 }) {
   return (
-    <ToggleGroup
+    <SegmentedControl
       size="sm"
-      spacing={0}
+      className="flex-none"
       aria-label={diagram ? t('Diagram view') : t('Markdown view')}
       value={[mode]}
       onValueChange={(values) => {
@@ -30,21 +33,22 @@ export function MarkdownViewControl({
         if (next === 'source' || next === 'edit' || next === 'preview') onChange(next)
       }}
     >
-      <ToggleGroupItem value="source" aria-label={t('Source')} title={t('Source')}>
+      <SegmentedItem value="source" className={ITEM_CLASS} aria-label={t('Source')} title={t('Source')}>
         <Code2 />
-      </ToggleGroupItem>
+      </SegmentedItem>
       {!diagram && (
-        <ToggleGroupItem value="edit" aria-label={t('Edit')} title={t('Edit rendered Markdown')}>
+        <SegmentedItem value="edit" className={ITEM_CLASS} aria-label={t('Edit')} title={t('Edit rendered Markdown')}>
           <Pencil />
-        </ToggleGroupItem>
+        </SegmentedItem>
       )}
-      <ToggleGroupItem
+      <SegmentedItem
         value="preview"
+        className={ITEM_CLASS}
         aria-label={t('Preview')}
         title={diagram ? t('Show diagram') : t('Preview Markdown without editing')}
       >
         <Eye />
-      </ToggleGroupItem>
-    </ToggleGroup>
+      </SegmentedItem>
+    </SegmentedControl>
   )
 }

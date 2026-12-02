@@ -6,6 +6,8 @@ import {
   testDeviceFix,
   testDeviceSummary,
   type PlatformReadiness,
+  type TestDeviceLease,
+  type TestDeviceStartingPoint,
   type TestDeviceStatus,
   type TestPlatform,
 } from '@ramu/shared/testDevices'
@@ -169,29 +171,37 @@ function DeviceRow({
   waiting,
   disabled,
   onStop,
+  onSave,
 }: {
   title: string
   detail: string
   waiting: boolean
   disabled: boolean
   onStop: () => void
+  /** Keeps the device as its project's starting point; absent where it cannot be. */
+  onSave?: () => void
 }) {
   const say = useSay()
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, padding: space.l }}>
-      <View style={{ flex: 1, gap: 2 }}>
-        <T numberOfLines={1}>{title}</T>
-        <T size={font.caption} tone="muted" numberOfLines={1}>
-          {detail}
-        </T>
+    <View style={{ padding: space.l, gap: space.m }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.m }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <T numberOfLines={1}>{title}</T>
+          <T size={font.caption} tone="muted" numberOfLines={1}>
+            {detail}
+          </T>
+        </View>
+        <Button
+          kind="secondary"
+          title={waiting ? say('Stop waiting') : say('Stop')}
+          accessibilityLabel={say('Stop {0}', { 0: title })}
+          disabled={disabled}
+          onPress={onStop}
+        />
       </View>
-      <Button
-        kind="secondary"
-        title={waiting ? say('Stop waiting') : say('Stop')}
-        accessibilityLabel={say('Stop {0}', { 0: title })}
-        disabled={disabled}
-        onPress={onStop}
-      />
+      {onSave ? (
+        <Button kind="secondary" title={say('Save as starting point')} disabled={disabled} onPress={onSave} />
+      ) : null}
     </View>
   )
 }
@@ -256,6 +266,35 @@ export function TestDeviceSettings({ hostId }: { hostId: string }) {
     (platform) => status[platform].ready && status.models[platform].length,
   )
   const stop = (taskId: string) => void act(() => store.invoke(hostId, 'testDevices.stop', taskId))
+  const save = (device: TestDeviceLease) =>
+    Alert.alert(
+      say('Save as starting point'),
+      `${say(
+        'New devices in this project will open as a copy of {0}, with its apps, data and signed-in accounts. Any agent working in this project can use those accounts. It replaces this project’s earlier starting point on this platform.',
+        { 0: device.name },
+      )}\n\n${say('Saving takes the device from its thread, even if it fails. The thread can then open another one.')}`,
+      [
+        { text: say('Cancel'), style: 'cancel' },
+        {
+          text: say('Save'),
+          onPress: () => void act(() => store.invoke(hostId, 'testDevices.saveStartingPoint', device.taskId)),
+        },
+      ],
+    )
+  const remove = (point: TestDeviceStartingPoint) =>
+    Alert.alert(
+      say('Remove this starting point?'),
+      say('Its apps, data and signed-in accounts are deleted. New devices in this project start clean.'),
+      [
+        { text: say('Cancel'), style: 'cancel' },
+        {
+          text: say('Remove'),
+          style: 'destructive',
+          onPress: () =>
+            void act(() => store.invoke(hostId, 'testDevices.removeStartingPoint', point.projectId, point.platform)),
+        },
+      ],
+    )
   return (
     <>
       <Card style={{ marginHorizontal: space.l }}>
@@ -310,6 +349,7 @@ export function TestDeviceSettings({ hostId }: { hostId: string }) {
                   waiting={false}
                   disabled={busy || readOnly}
                   onStop={() => stop(entry.taskId)}
+                  onSave={entry.canSave ? () => save(entry) : undefined}
                 />
               </View>
             ))}
@@ -329,6 +369,41 @@ export function TestDeviceSettings({ hostId }: { hostId: string }) {
               )
             })}
           </Card>
+        </>
+      ) : null}
+      {status.startingPoints?.length ? (
+        <>
+          <SectionLabel>{say('Starting points')}</SectionLabel>
+          <Card style={{ marginHorizontal: space.l }}>
+            {status.startingPoints.map((point, index) => (
+              <View key={`${point.platform}:${point.projectId}`}>
+                {index ? <Divider inset={space.l} /> : null}
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, padding: space.l }}>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <T numberOfLines={1}>{point.projectName ?? say('Removed project')}</T>
+                    <T size={font.caption} tone="muted">
+                      {point.name}
+                    </T>
+                    {point.stale ? (
+                      <T size={font.caption} tone="muted" style={{ lineHeight: 18 }}>
+                        {say('Cannot be used now: {0}. Threads get a new device instead.', { 0: point.stale })}
+                      </T>
+                    ) : null}
+                  </View>
+                  <Button
+                    kind="secondary"
+                    title={say('Remove')}
+                    accessibilityLabel={say('Remove the starting point of {0}', {
+                      0: point.projectName ?? say('Removed project'),
+                    })}
+                    disabled={busy || readOnly}
+                    onPress={() => remove(point)}
+                  />
+                </View>
+              </View>
+            ))}
+          </Card>
+          <Hint>{say('New devices in these projects open as a copy.')}</Hint>
         </>
       ) : null}
       {platforms.length ? (

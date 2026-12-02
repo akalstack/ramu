@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { newChatHost } from '../src/runtime/newChatHost.ts'
+import { newChatHost, openingHost } from '../src/runtime/newChatHost.ts'
 const computers = [
   { id: 'a', status: 'online' },
   { id: 'b', status: 'offline' },
@@ -24,4 +24,15 @@ test('a removed or revoked host never falls back to another paired host', () => 
 test('a project belonging to another host cannot be submitted', () => {
   assert.throws(() => resolve('b', 'a:p'), /project on this host/)
   assert.throws(() => resolve('b', 'deleted'), /project on this host/)
+})
+
+test('New thread opens on the host its project is on, whichever host was last looked at', () => {
+  assert.equal(openingHost({ project: 'b:p' }, projects, 'a'), 'b')
+  assert.equal(openingHost({ project: 'a:p' }, projects, 'a'), 'a')
+  // A link that names the host is followed: a thread in no project has none to tell its host by.
+  assert.equal(openingHost({ computer: 'b', project: 'no-project' }, projects, 'a'), 'b')
+  assert.equal(openingHost({}, projects, 'a'), 'a')
+  assert.equal(openingHost({ project: 'deleted' }, projects, 'a'), 'a')
+  // What it opens on takes the message.
+  assert.equal(resolve(openingHost({ project: 'b:p' }, projects, 'a'), 'b:p'), 'b')
 })

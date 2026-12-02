@@ -15,6 +15,11 @@ export function sameAgentSettings(a: AgentSettings, b: AgentSettings): boolean {
   return norm(a) === norm(b)
 }
 
+/** Reasons the host gives an ordinary change, which the line itself already shows. */
+const PLAIN_REASONS = ['Changed conversation settings', 'Changed settings — continuing the current request']
+/** Why settings changed, when that says more than that they did. */
+export const settingsReason = (reason: string): string => (PLAIN_REASONS.includes(reason) ? '' : reason)
+
 /**
  * Settings changes with nothing said between them read as one: from the first one's earlier settings to the last
  * one's. A change that ends where it began (switching back, trying a login and returning) leaves no line at all, so

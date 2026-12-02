@@ -170,6 +170,20 @@ export const registerComputerHandlers: RegisterHandlers = ({
     },
     // Runs npm on the host and starts a daemon there; viewers cannot call it, and a full-access device such as a paired
     // phone can, as it can open a terminal there.
+    'testDevices.saveStartingPoint': {
+      args: z.tuple([z.string().min(1).max(200)]),
+      run: async (taskId: string) => {
+        if (!testDevices) throw new Error('Test devices are unavailable on this host.')
+        await testDevices.saveStartingPoint(taskId)
+      },
+    },
+    'testDevices.removeStartingPoint': {
+      args: z.tuple([z.string().min(1).max(200), z.enum(['ios', 'android'])]),
+      run: async (projectId: string, platform: 'ios' | 'android') => {
+        if (!testDevices) throw new Error('Test devices are unavailable on this host.')
+        await testDevices.removeStartingPoint(projectId, platform)
+      },
+    },
     'testDevices.setUp': {
       args: z.tuple([]),
       run: async () => {

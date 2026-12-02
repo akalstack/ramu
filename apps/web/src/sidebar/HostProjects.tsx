@@ -1,5 +1,10 @@
 import { useIdentityView } from './identityView'
 import { useEffect, useState } from 'react'
+import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
+import { SortableContext, arrayMove, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { deviceStorage } from '../deviceStorage'
+import { invokeOn } from '../ipc'
+import { useSortableProject } from './projects/sortableProject'
 import {
   CheckCheck,
   MessageCircle,
@@ -40,7 +45,7 @@ import { mergedThreads, sidebarThreads, standaloneThreadPreview, threadProjectNa
 import { useSharedSidebarSection, useSidebarExpansion } from './projects/sidebarExpansion'
 import { EMBEDDED_THREAD_LIMIT, ShowMoreRow, ThreadPreviewList, useThreadPreview } from './projects/ThreadPreviewList'
 import { hostRows } from './hostRows'
-import { projectGroups, type SharedProject } from './projectsByHost'
+import { hostOrders, orderGroups, projectGroups, type SharedProject } from './projectsByHost'
 import { ProjectGroup } from './projects/ProjectGroup'
 import { hasOfflineCopy } from '../workspace/offlineCopy'
 import { PendingThreadsSection } from '../composer/WaitingThreads'
@@ -261,6 +266,7 @@ function OtherHostProjects({ computer }: { computer: Computer }) {
 }
 
 function OtherHostProject({
+  sortId,
   host,
   project,
   tasks: all,
@@ -268,6 +274,8 @@ function OtherHostProject({
   openable,
   limit,
 }: {
+  /** Its place among every host's projects; without it the row stays where its host lists it. */
+  sortId?: string
   host: string
   project: Project
   tasks: Task[]
@@ -324,11 +332,17 @@ function OtherHostProject({
       : []),
   ]
   const contextMenu = useContextMenu(`${project.name} actions`, items)
+  const sortable = useSortableProject(sortId ?? `host:${host}:${project.id}`, !sortId)
   return (
-    <section className="project-group mb-0 [&:has(.task-list)]:mb-2.5 relative">
+    <section
+      ref={sortable.ref}
+      style={sortable.style}
+      className="project-group mb-0 [&:has(.task-list)]:mb-2.5 relative"
+    >
       {contextMenu.menu}
       <div className={STICKY_PROJECT_CLASS}>
         <div
+          {...sortable.listeners}
           role="button"
           tabIndex={openable ? 0 : -1}
           aria-disabled={!openable || undefined}
@@ -520,6 +534,21 @@ function ProjectsAcrossHosts({
   const addProject = useAddProject(target?.id)
   const { preferences } = useAppSettings()
   const limit = Math.min(preferences.recentChats, EMBEDDED_THREAD_LIMIT)
+  const saved = useSavedProjectOrder()
+  const ordered = orderGroups(groups, saved.keys)
+  const keys = ordered.map((group) => group.key)
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
+  const drop = (event: DragEndEvent) => {
+    const from = keys.indexOf(String(event.active.id)),
+      to = event.over ? keys.indexOf(String(event.over.id)) : -1
+    if (from < 0 || to < 0 || from === to) return
+    const next = arrayMove(ordered, from, to)
+    saved.set(next.map((group) => group.key))
+    // Each host keeps the same order, so its own list and the phone agree; one that cannot take it keeps its own.
+    for (const [host, ids] of hostOrders(next))
+      if (computers.some((computer) => computer.id === host && computer.status === 'connected'))
+        void invokeOn(host, 'projects.reorder', ids).catch(() => {})
+  }
   return (
     <section className="min-w-0">
       <SectionHead
@@ -543,31 +572,36 @@ function ProjectsAcrossHosts({
       </SectionHead>
       <Collapse open={open} id="all-hosts-shared-projects" className="flex flex-col gap-0.5">
         {!groups.length && <p className="px-2 py-1 text-caption text-muted-foreground">{t('No projects yet')}</p>}
-        {groups.map((group) => {
-          if (group.members.length > 1) return <SharedProjectRow key={group.key} group={group} sources={sources} />
-          const { host, project } = group.members[0]!
-          const source = sources.find((entry) => entry.host === host)
-          const computer = computers.find((entry) => entry.id === host)
-          if (!source || !computer) return null
-          const available = computer.status === 'connected'
-          return (
-            <HostScope key={group.key} host={host} store={source.store}>
-              {/* The host on screen keeps its full project row: rename, files, terminals and the rest of its menu. */}
-              {host === activeHost ? (
-                <ProjectGroup project={project} previewLimit={EMBEDDED_THREAD_LIMIT} />
-              ) : (
-                <OtherHostProject
-                  host={host}
-                  project={project}
-                  tasks={source.tasks}
-                  available={available}
-                  openable={available || (canOpenOffline(computer.status) && hasOfflineCopy(host))}
-                  limit={limit}
-                />
-              )}
-            </HostScope>
-          )
-        })}
+        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={drop}>
+          <SortableContext items={keys} strategy={verticalListSortingStrategy}>
+            {ordered.map((group) => {
+              if (group.members.length > 1) return <SharedProjectRow key={group.key} group={group} sources={sources} />
+              const { host, project } = group.members[0]!
+              const source = sources.find((entry) => entry.host === host)
+              const computer = computers.find((entry) => entry.id === host)
+              if (!source || !computer) return null
+              const available = computer.status === 'connected'
+              return (
+                <HostScope key={group.key} host={host} store={source.store}>
+                  {/* The host on screen keeps its full project row: rename, files, terminals and the rest of its menu. */}
+                  {host === activeHost ? (
+                    <ProjectGroup project={project} previewLimit={EMBEDDED_THREAD_LIMIT} sortId={group.key} />
+                  ) : (
+                    <OtherHostProject
+                      sortId={group.key}
+                      host={host}
+                      project={project}
+                      tasks={source.tasks}
+                      available={available}
+                      openable={available || (canOpenOffline(computer.status) && hasOfflineCopy(host))}
+                      limit={limit}
+                    />
+                  )}
+                </HostScope>
+              )
+            })}
+          </SortableContext>
+        </DndContext>
       </Collapse>
     </section>
   )
@@ -656,10 +690,16 @@ function SharedProjectRow({ group, sources }: { group: SharedProject; sources: H
     group.members.find(
       (member) => member.host === rows[0]?.source.host && member.project.id === rows[0].task.projectId,
     ) ?? group.members[0]!
+  const sortable = useSortableProject(group.key)
   return (
-    <section className="project-group mb-0 [&:has(.task-list)]:mb-2.5 relative">
+    <section
+      ref={sortable.ref}
+      style={sortable.style}
+      className="project-group mb-0 [&:has(.task-list)]:mb-2.5 relative"
+    >
       <div className={STICKY_PROJECT_CLASS}>
         <div
+          {...sortable.listeners}
           role="button"
           tabIndex={0}
           aria-label={t('Open {0}', { '0': group.name })}
@@ -724,4 +764,27 @@ function SharedProjectRow({ group, sources }: { group: SharedProject; sources: H
       )}
     </section>
   )
+}
+
+const PROJECT_ORDER = 'ramu.sidebar.project-order'
+
+/** The order this device last dropped every host's projects into, kept on the device and shared by its windows. */
+function useSavedProjectOrder() {
+  const read = () => {
+    try {
+      const value: unknown = JSON.parse(deviceStorage.getItem(PROJECT_ORDER) ?? '[]')
+      return Array.isArray(value) ? value.filter((key): key is string => typeof key === 'string') : []
+    } catch {
+      return []
+    }
+  }
+  const [keys, setKeys] = useState(read)
+  useEffect(() => deviceStorage.subscribe((key) => key === PROJECT_ORDER && setKeys(read())), [])
+  return {
+    keys,
+    set: (next: string[]) => {
+      setKeys(next)
+      deviceStorage.setItem(PROJECT_ORDER, JSON.stringify(next))
+    },
+  }
 }

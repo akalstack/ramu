@@ -15,7 +15,8 @@ import { ToolSuggestionCard } from './ToolSuggestionCard'
 import { InteractiveContent } from '../../../interactive/InteractiveContent'
 import { t as translate, useLanguage } from '../../../i18n'
 import { AgentContentView } from '../../../chat/AgentContentView'
-import { compactionLabel, compactionCounts } from '@ramu/shared/chat/compaction'
+import { compactionLabel, compactionCounts, compactionSizes } from '@ramu/shared/chat/compaction'
+import { settingsReason } from '@ramu/shared/chat/settingsChanges'
 import { Button } from '@/components/desktop-button'
 import { ArrowRightLeft, CircleAlert, Minimize2, RotateCcw, Settings2, Undo2 } from 'lucide-react'
 import type { Attachment, AgentEvent, AgentQuestion } from '@ramu/shared/types'
@@ -117,36 +118,31 @@ export function EventRow({
     case 'compaction': {
       if (e.state === 'started') return null
       const counts = compactionCounts(e)
+      const sizes = compactionSizes(e)
+      const known = (count: string) => (count === 'Not reported' ? translate('Not reported') : count)
+      const exact = [
+        translate('{0} → {1} tokens', { '0': known(counts.before), '1': known(counts.after) }),
+        ...(counts.window ? [translate('Context window: {0} tokens', { '0': counts.window })] : []),
+      ].join(' · ')
       return (
         <div
           className="compaction-separator my-4 flex items-center gap-3 text-control text-muted-foreground"
           role="status"
         >
           <span className="h-px min-w-4 flex-1 bg-line" aria-hidden="true" />
-          <span className="inline-flex min-w-0 flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center">
+          <span
+            className="inline-flex min-w-0 flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center tabular-nums"
+            title={e.state === 'completed' ? exact : undefined}
+          >
             <Minimize2 size={14} className="flex-none" aria-hidden="true" />
             {e.state === 'completed'
-              ? translate('Context compacted')
+              ? sizes
+                ? translate('Compacted · {0} → {1}', { 0: sizes.before, 1: sizes.after })
+                : translate('Compacted')
               : e.state === 'unknown'
-                ? translate('Context compaction · {0}', { 0: e.providerStatus ?? 'Unknown status' })
+                ? translate('Compaction · {0}', { 0: e.providerStatus ?? 'Unknown status' })
                 : translate(compactionLabel(e))}
             <RepeatCount count={repeats} />
-            {e.state === 'completed' && (
-              <span
-                className="text-caption tabular-nums"
-                title={counts.window ? translate('Context window: {0} tokens', { '0': counts.window }) : undefined}
-              >
-                {translate('{0} → {1} tokens', {
-                  '0': counts.before === 'Not reported' ? translate('Not reported') : counts.before,
-                  '1': counts.after === 'Not reported' ? translate('Not reported') : counts.after,
-                })}
-              </span>
-            )}
-            {e.state === 'completed' && counts.window && (
-              <span className="text-caption tabular-nums">
-                · {translate('Context window: {0} tokens', { '0': counts.window })}
-              </span>
-            )}
           </span>
           <span className="h-px min-w-4 flex-1 bg-line" aria-hidden="true" />
         </div>
@@ -176,7 +172,11 @@ export function EventRow({
               ) : (
                 <Settings2 size={14} className="flex-none" aria-hidden="true" />
               )}
-              {translate(e.handoff ? 'Context handoff' : 'Settings changed')}
+              {e.handoff ? (
+                translate('Context handoff')
+              ) : (
+                <span className="sr-only">{translate('Settings changed')}</span>
+              )}
               <SettingsChange next={e.settings} previous={e.previous} />
               {e.previous && live && (
                 <Button
@@ -197,7 +197,7 @@ export function EventRow({
                 </Button>
               )}
             </span>
-            {e.reason && e.reason !== 'Changed conversation settings' && <small>{e.reason}</small>}
+            {settingsReason(e.reason) && <small>{settingsReason(e.reason)}</small>}
             {e.handoff && handoffLine(e.handoffInfo, translate) && (
               <small>{handoffLine(e.handoffInfo, translate)}</small>
             )}

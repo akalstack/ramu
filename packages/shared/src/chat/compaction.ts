@@ -7,9 +7,9 @@ const tokens = (value?: number): string | null => {
 }
 export function compactionLabel(event: Compaction): string {
   if (event.state === 'started') return 'Compacting context…'
-  if (event.state === 'failed') return 'Context compaction failed'
-  if (event.state === 'cancelled') return 'Context compaction cancelled'
-  if (event.state === 'unknown') return `Context compaction · ${event.providerStatus ?? 'Unknown status'}`
+  if (event.state === 'failed') return 'Compaction failed'
+  if (event.state === 'cancelled') return 'Compaction cancelled'
+  if (event.state === 'unknown') return `Compaction · ${event.providerStatus ?? 'Unknown status'}`
   const before = tokens(event.beforeTokens),
     after = tokens(event.afterTokens)
   return before && after
@@ -32,7 +32,20 @@ export function isTurnFooter(event: AgentEvent): boolean {
   return event.kind === 'compaction' || (event.kind === 'result' && !event.isError)
 }
 
-/** Exact provider counts for the transcript; missing data stays visibly unknown. */
+/** `970K → 23K`: both sizes, short enough for one line on a phone. Null unless the provider reported both. */
+export function compactionSizes(event: Compaction): { before: string; after: string } | null {
+  const size = (value?: number) =>
+    value === undefined || !Number.isFinite(value) || value < 0
+      ? null
+      : value < 1000
+        ? String(Math.round(value))
+        : contextTokensShort(value)
+  const before = size(event.beforeTokens),
+    after = size(event.afterTokens)
+  return before !== null && after !== null ? { before, after } : null
+}
+
+/** Exact provider counts, for the line's tooltip; missing data stays visibly unknown. */
 export function compactionCounts(event: Compaction): { before: string; after: string; window: string | null } {
   const count = (value?: number) =>
     value !== undefined && Number.isFinite(value) && value >= 0 ? Math.round(value).toLocaleString('en-US') : null

@@ -24,6 +24,7 @@ import { useWorkspaces } from '../runtime/useWorkspaces'
 import { useAgentDraft } from '../runtime/useAgentDraft'
 import { newComposerKey } from '../runtime/composerDrafts'
 import { routingChoiceLabels } from '../runtime/routingChoices'
+import { openingHost } from '../runtime/newChatHost'
 import {
   encodeRouteChoice,
   readRouteChoice,
@@ -129,7 +130,7 @@ export default function NewChat({ asTab = false }: { asTab?: boolean } = {}) {
     provider?: string
     model?: string
   }>()
-  const [selected, setHost] = useState(params.computer ?? store.selected)
+  const [selected, setHost] = useState(() => openingHost(params, projects, store.selected))
   // "Quote in new chat" hands the passage over once: it goes into the box, then leaves the route, so removing it there
   // (or coming back to this tab later) does not bring it back.
   const [quoted, setQuoted] = useState<{ text: string; n: number } | undefined>()
@@ -258,6 +259,14 @@ export default function NewChat({ asTab = false }: { asTab?: boolean } = {}) {
     worktreeUnavailable: workspaceOptions?.worktreeUnavailable,
   })
   const mode = resolution.mode
+  // This phone has not read the host's default, so a thread written while it is away works where the host says then.
+  const defaultUnknown =
+    offline &&
+    projectId !== STANDALONE &&
+    !workspaceId &&
+    manualMode === null &&
+    !workspaceDefaults &&
+    !workspaceOptions
   const busy =
     projectId && projectId !== STANDALONE
       ? checkoutBusyNote(
@@ -461,10 +470,23 @@ export default function NewChat({ asTab = false }: { asTab?: boolean } = {}) {
     if (routingStart.current) return false
     routingStart.current = true
     try {
-      if (offline) {
-        setAuto(false)
-        setPicker('project')
-        throw new Error(say('Choose a project to start while this host is offline.'))
+      // Away, the host chooses once it is back, as a thread waiting on the desktop does. A project picked since is kept.
+      if (offline && !destination) {
+        const verified = await agentDraft.verify()
+        const id = await createChat({
+          computerId: selected,
+          projectId: STANDALONE,
+          later: 'project',
+          text,
+          mode: 'current',
+          workspaceId: undefined,
+          attachments,
+          context,
+          ...asModelChoice(verified),
+        })
+        if (storeRef.current.drafts[composerKey] === text) agentDraft.consume()
+        openThread(id, 'rise')
+        return
       }
       setRouting({ text, status: say('Choosing a project…'), sentAt: Date.now(), attachments })
       const revision = ++routeRevision.current
@@ -884,10 +906,6 @@ export default function NewChat({ asTab = false }: { asTab?: boolean } = {}) {
                 setPicker('project')
                 throw new Error(say('Choose a project first.'))
               }
-              if (offline && projectId !== STANDALONE && !store.appPreferences[selected] && manualMode === null)
-                throw new Error(
-                  say('Connect to this host to load its workspace default, or explicitly choose Current checkout.'),
-                )
               if (workspaceId && !offline && !existingWorkspace) throw new Error(t.workspaceUnavailable)
               if (resolution.blocked) throw new Error(resolution.reason ?? say('Worktree unavailable'))
               if (!offline && !workspaceId && projectId !== STANDALONE && !workspaceOptions && manualMode !== 'current')
@@ -906,6 +924,7 @@ export default function NewChat({ asTab = false }: { asTab?: boolean } = {}) {
               const id = await createChat({
                 computerId: selected,
                 projectId,
+                ...(defaultUnknown ? { later: 'checkout' as const } : {}),
                 // The agent reads this as the request to make a project; the person sees the same words in the thread.
                 text: startingNew ? say('Start a new project: {0}', { 0: text.trim() }) : text,
                 mode,
@@ -1157,10 +1176,12 @@ export default function NewChat({ asTab = false }: { asTab?: boolean } = {}) {
             icon={RotateCcw}
             title={say('Use default')}
             help={
-              (workspaceOptions?.defaultCheckoutMode ?? store.appPreferences[selected]?.defaultCheckoutMode) ===
-              'worktree'
-                ? say('New worktree')
-                : say('Current checkout')
+              defaultUnknown
+                ? say("The host's setting once it is back")
+                : (workspaceOptions?.defaultCheckoutMode ?? store.appPreferences[selected]?.defaultCheckoutMode) ===
+                    'worktree'
+                  ? say('New worktree')
+                  : say('Current checkout')
             }
             selected={!workspaceId && manualMode === null}
             onPress={() => {

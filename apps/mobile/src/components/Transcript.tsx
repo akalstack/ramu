@@ -1114,7 +1114,6 @@ function ThreadMessageCard({
   )
 }
 
-/** A status line with a rule on both sides, like the desktop's separators: "Opus Medium" over "Changed conversation settings". */
 /** The desktop's marks for the same status lines. */
 const NOTE_ICONS: Record<NoteIcon, LucideIcon> = {
   compaction: Minimize2,
@@ -1159,13 +1158,17 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
         }
       : undefined
   const catalogs = store.catalogs[store.selected] ?? []
-  const label = (s: import('@ramu/shared/types').AgentSettings) => {
+  const named = (s: import('@ramu/shared/types').AgentSettings) => {
     const model = catalogs
       .flatMap((p) => p.models)
       .find((m) => m.provider === s.provider && (m.id === s.model || (!s.model && m.isDefault)))
     const name = (model?.name ?? (s.model || providerNames[s.provider])).replace(/^gpt-/i, 'GPT-')
     const effort = s.effort ?? model?.defaultEffort
-    return effort ? `${name} ${effort.charAt(0).toUpperCase()}${effort.slice(1)}` : name
+    return { name, effort: effort ? `${effort.charAt(0).toUpperCase()}${effort.slice(1)}` : '' }
+  }
+  const label = (s: import('@ramu/shared/types').AgentSettings) => {
+    const { name, effort } = named(s)
+    return effort ? `${name} ${effort}` : name
   }
   const loginName = (s: import('@ramu/shared/types').AgentSettings) =>
     accountName(
@@ -1200,6 +1203,11 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
       </View>
     )
     const modelChanged = !!before && (before.provider !== next.provider || label(before) !== label(next))
+    // Only the effort changed: the model is named once, as in "Opus Medium → High".
+    const effortOnly =
+      modelChanged && before && before.provider === next.provider && named(before).name === named(next).name
+        ? named(next).effort
+        : ''
     // The login is part of what runs the model: a switch between two logins of one model says which, by name.
     const accountChanged =
       !!before && before.provider === next.provider && (before.accountId ?? 'default') !== (next.accountId ?? 'default')
@@ -1223,10 +1231,18 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
             </T>
           </>
         ) : null}
-        {model(next)}
+        {effortOnly ? (
+          <T size={font.caption} tone="muted">
+            {effortOnly}
+          </T>
+        ) : modelChanged || !before || !others ? (
+          model(next)
+        ) : (
+          <ProviderIcon provider={next.provider} size={13} />
+        )}
         {others ? (
           <T size={font.caption} tone="muted">
-            · {others}
+            {modelChanged || !before ? `· ${others}` : others}
           </T>
         ) : null}
       </View>
@@ -1234,12 +1250,13 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
   }
   return (
     <View
-      accessible
+      // One element for the screen reader, unless it holds buttons, which that would hide from it.
+      accessible={!undo && !item.pending && !item.held}
       accessibilityRole="text"
       style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, marginVertical: space.s }}
     >
       <View style={{ flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: c.lineStrong }} />
-      <View style={{ maxWidth: '78%', alignItems: 'center', gap: 2 }}>
+      <View style={{ maxWidth: '88%', alignItems: 'center', gap: 2 }}>
         {change ?? (
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s }}>
             {Icon ? <Icon size={13} color={item.failed ? c.bad : c.muted} style={{ flexShrink: 0 }} /> : null}
@@ -1271,7 +1288,7 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
             style={{ marginTop: 2 }}
           >
             <T size={font.caption} weight="600" tone="accent">
-              {item.previous ? say('Cancel · stay on {0}', { 0: label(item.previous) }) : say('Cancel')}
+              {say('Cancel')}
             </T>
           </Pressable>
         ) : null}
@@ -1300,7 +1317,7 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
                 style={{ opacity: undoing ? 0.5 : 1 }}
               >
                 <T size={font.caption} weight="600" tone="accent">
-                  {say('Cancel · stay on {0}', { 0: label(item.previous) })}
+                  {say('Cancel')}
                 </T>
               </Pressable>
             ) : null}
@@ -1309,18 +1326,14 @@ function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' 
         {undo ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={say('Switch back to the previous model and settings')}
+            accessibilityLabel={item.previous ? say('Switch back to {0}', { 0: backTo(item.previous) }) : undefined}
             disabled={undoing}
             onPress={undo}
             hitSlop={8}
             style={{ marginTop: 2, opacity: undoing ? 0.5 : 1 }}
           >
             <T size={font.caption} weight="600" tone="accent">
-              {undoing
-                ? say('Switching back…')
-                : item.previous
-                  ? say('Switch back to {0}', { 0: backTo(item.previous) })
-                  : say('Switch back to previous model')}
+              {undoing ? say('Switching back…') : say('Switch back')}
             </T>
           </Pressable>
         ) : null}
@@ -2814,8 +2827,8 @@ function CommandNote({
     command.state === 'stop'
       ? say('Stop requested')
       : command.state === 'failed'
-        ? say('Background command failed')
-        : say('Background command finished')
+        ? say('Command failed')
+        : say('Command finished')
   return (
     <View style={{ gap: space.s }}>
       <Pressable

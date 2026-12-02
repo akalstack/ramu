@@ -38,6 +38,7 @@ export function createAgentNotifier(options: {
   const live = new Map<string, Notification>()
   let listed = new Set<string>()
   const questionsSeen = new Set<string>()
+  const answered = new Set<string>()
   // A turn that ended while independent helpers still ran is not finished yet; its notice waits for the next idle state.
   const waitingForHelpers = new Set<string>()
   // A reset is announced once per wait: the server stamps `resetNotifiedAt` on the wait, and a restart replays it.
@@ -52,7 +53,13 @@ export function createAgentNotifier(options: {
     if (options.reveal) options.reveal(target)
     else options.send('notify:open', target)
   }
-  const deliver = async (sessionId: string, kind: AgentNotice['kind'], body?: string) => {
+  const closeBanner = (id: string) => {
+    const system = live.get(id)
+    live.delete(id)
+    system?.close()
+  }
+  /** `question` is one the thread can go on working without, which has a banner of its own until it is answered. */
+  const deliver = async (sessionId: string, kind: AgentNotice['kind'], body?: string, question?: string) => {
     try {
       const prefs = options.preferences
         ? await options.preferences()
@@ -88,7 +95,9 @@ export function createAgentNotifier(options: {
       if (!Notification.isSupported()) return
       // The person is on their phone (or another desktop) right now, and that app shows the news itself.
       if ((await options.invoke('notifications.elsewhere').catch(() => false)) === true) return
-      const id = `agent:${notice.sessionId}`
+      // Answered on another device while this was being put together.
+      if (question && answered.has(question)) return
+      const id = question ?? `agent:${notice.sessionId}`
       live.get(id)?.close()
       const system = new Notification({ title: notice.title, body: notice.body, silent: false })
       live.set(id, system)
@@ -155,11 +164,20 @@ export function createAgentNotifier(options: {
       ) {
         questionsSeen.add(event.requestId)
         if (questionsSeen.size > 500) questionsSeen.delete(questionsSeen.values().next().value!)
-        void deliver(sessionId, 'input', 'Has a question. Other work can continue.')
+        void deliver(sessionId, 'input', 'Has a question. Other work can continue.', `question:${event.requestId}`)
+      }
+      // Answered, dismissed or no longer needed, on whichever device.
+      if (event.kind === 'request-resolved' && event.requestId) {
+        const question = `question:${event.requestId}`
+        answered.add(question)
+        if (answered.size > 500) answered.delete(answered.values().next().value!)
+        closeBanner(question)
       }
       if (event.kind !== 'state' || !event.state) return
       const previous = last.get(sessionId)
       last.set(sessionId, event.state)
+      // The thread moved on, so a banner about it is over; some, such as a goal's, have no notice to say so.
+      if (event.state === 'running' || event.state === 'starting') closeBanner(`agent:${sessionId}`)
       // The last helper settled after the parent was already idle: now the thread has finished.
       if (event.state === 'idle' && waitingForHelpers.has(sessionId)) {
         waitingForHelpers.delete(sessionId)

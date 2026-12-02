@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { execFileSync } from 'node:child_process'
 import { TestDevices } from '../src/testDevice/testDevices'
+import { simlockHome } from '../src/testDevice/simlock'
 import { annexB } from '../src/testDevice/deviceVideo'
 
 // Leases real simulators and emulators from Simlock on this machine (set up with Settings → Test devices first).
@@ -90,5 +91,53 @@ describe.skipIf(!live)('test devices on Simlock on this machine', () => {
     expect(frame.width).toBeGreaterThan(600)
     expect(frame.text).toMatch(/@e\d+/)
     await devices.releaseThread('thread-c')
+  }, 900_000)
+
+  it('opens a copy of a saved iPhone with its data, and a new one without it when asked', async () => {
+    const PROJECT = `live-${process.pid}`
+    const project = new TestDevices(() => true, {
+      projectOf: () => PROJECT,
+      notify: (taskId, _what, text) => notes.push({ taskId, text }),
+    })
+    // Simlock keeps its simulators in a set of its own, apart from the person's.
+    const defaults = (taskId: string, ...args: string[]) => {
+      const { address } = (project as unknown as { held: Map<string, { address: string }> }).held.get(taskId)!
+      const set = join(simlockHome(), 'devices/ios')
+      return execFileSync('xcrun', ['simctl', '--set', set, 'spawn', address, 'defaults', ...args], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      }).trim()
+    }
+    try {
+      expect(await project.open('saver', { platform: 'ios' })).not.toHaveProperty('startingPoint')
+      defaults('saver', 'write', 'app.ramu.check', 'mark', '-string', 'kept')
+      expect(defaults('saver', 'read', 'app.ramu.check', 'mark')).toBe('kept')
+      // Preferences reach the disk a moment after they are written.
+      await new Promise((done) => setTimeout(done, 10_000))
+      await project.saveStartingPoint('saver')
+      const { inUse, startingPoints } = await project.status()
+      expect(inUse).toEqual([])
+      expect(startingPoints).toEqual([expect.objectContaining({ projectId: PROJECT, platform: 'ios' })])
+      expect(notes.filter((note) => note.taskId === 'saver')).toHaveLength(1)
+
+      expect(await project.open('next', { platform: 'ios' })).toMatchObject({ startingPoint: 'used' })
+      expect(defaults('next', 'read', 'app.ramu.check', 'mark')).toBe('kept')
+      const frame = await project.backend('next').capture(project.target('next'))
+      expect(frame.width).toBeGreaterThan(600)
+      await project.open('next', { platform: 'ios', fresh: true })
+      expect(() => defaults('next', 'read', 'app.ramu.check', 'mark')).toThrow()
+    } finally {
+      await project.stopAll()
+      // Simlock refuses to remove one while a copy of it is still being deleted.
+      for (let attempt = 0; attempt < 24; attempt++) {
+        const removed = await project.removeStartingPoint(PROJECT, 'ios').then(
+          () => true,
+          () => false,
+        )
+        if (removed) break
+        await new Promise((done) => setTimeout(done, 5_000))
+      }
+    }
+    expect((await project.status()).startingPoints).toEqual([])
   }, 900_000)
 })

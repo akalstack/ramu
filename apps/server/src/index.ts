@@ -591,6 +591,8 @@ const mobilePush = new MobilePush(
   () => devices.list(),
   fetch,
   (sessionId) => schedules.hasSession(sessionId),
+  // Phones compare their pushes again whenever the list arrives.
+  () => send('notices:changed', inbox.list()),
 )
 // Video goes to the host itself, or to a paired owner device holding Computer use, as every other computer call does.
 const computerVideo = new RtcViewers(new VideoFeed(), async (threadId, deviceId) => {
@@ -800,6 +802,15 @@ const terminals = new TerminalService(
 setAcpTerminalService(terminals)
 const customAgents = new CustomAgentStore(workspace)
 const testDevices = new TestDevices(() => workspace.getAppState<boolean>('test-devices:enabled', false) === true, {
+  projectName: (id) => workspace.listProjects().find((project) => project.id === id)?.name ?? null,
+  projectOf: (taskId) => {
+    try {
+      const project = workspace.getTask(taskId).projectId
+      return project && project !== NO_PROJECT ? project : null
+    } catch {
+      return null
+    }
+  },
   defaults: () => {
     const chosen = workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).testDevices
     return {
@@ -917,6 +928,8 @@ const inbox = new NoticeInbox(
       return 'Thread'
     }
   },
+  (ids) => mobilePush.settleNotices(ids),
+  (taskId) => mobilePush.forgetTask(taskId),
 )
 const diagnostics = new LocalDiagnostics(workspace)
 process.on('uncaughtExceptionMonitor', (error) => diagnostics.record('service-crash', error))
@@ -2071,7 +2084,8 @@ async function performInvoke(
     value = { ...hostNames.info(), ...(self ? { device: { name: self.name, renamed: !!self.pairedName } } : {}) }
   } else if (method === 'device.describe') {
     // This computer itself needs no description; a paired device tells what it runs on, bounded and checked.
-    if (device) devices.describe(device.id, deviceOsSchema.parse(args?.[0]))
+    if (device)
+      devices.describe(device.id, deviceOsSchema.parse(args?.[0]), z.string().max(200).optional().parse(args?.[1]))
     value = undefined
   } else if (method === 'device.requestPermission') {
     if (!device) throw new Error('This computer already has every permission.')
@@ -2127,6 +2141,8 @@ async function performInvoke(
     const sessionIds = z.array(z.string().min(1).max(200)).max(20).parse(args?.[0])
     // This host's own desktop reaches it with no device; every other caller is a paired device.
     mobilePush.viewing(deviceId ?? 'local', sessionIds, args?.[1] === true)
+  } else if (method === 'notifications.settled') {
+    value = mobilePush.settled()
   } else if (method === 'notifications.elsewhere') {
     value = mobilePush.presentElsewhere(deviceId ?? 'local')
   } else if (method === 'notifications.unregister') {
@@ -3419,10 +3435,14 @@ function registerTestDeviceTools(
         platform,
         model: z.string().min(1).max(120).optional(),
         os: z.string().min(1).max(40).optional(),
+        fresh: z
+          .boolean()
+          .optional()
+          .describe("A new device even when the project has a starting point, such as to test the app's first run."),
         reason: z.string().max(1000).optional(),
       },
     },
-    ({ platform: chosen, model, os, reason }) =>
+    ({ platform: chosen, model, os, fresh, reason }) =>
       guard(async () => {
         const session = live()
         const refused = deviceRefusal(testDeviceScreens, session.id)
@@ -3434,7 +3454,7 @@ function registerTestDeviceTools(
           !(await agents.requestPermission(
             source.id,
             'Test device',
-            `Allow this thread to start and control ${what} as a test device?${reason ? `\n\n${reason}` : ''}`,
+            `Allow this thread to start and control ${what} as a test device?${fresh ? '' : " It opens as a copy of this project's starting point if one is saved, with any accounts signed in there."}${reason ? `\n\n${reason}` : ''}`,
           ))
         )
           throw new Error('Test device access was denied for this run. Respect that decision.')
@@ -3444,6 +3464,7 @@ function registerTestDeviceTools(
           platform: chosen,
           ...(model ? { model } : {}),
           ...(os ? { os } : {}),
+          ...(fresh ? { fresh } : {}),
         })
         // Stopped while it opened: the device is already on its way back.
         const stopped = deviceRefusal(testDeviceScreens, session.id)

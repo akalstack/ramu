@@ -624,7 +624,7 @@ test('work the agent picked up by itself, as after a background command, is its 
 
 test('status lines carry the mark of what they are about, as the desktop rows do', () => {
   const notes = transcript([
-    { kind: 'compaction', state: 'completed', at: 1_000 },
+    { kind: 'compaction', state: 'completed', beforeTokens: 969_878, afterTokens: 23_487, at: 1_000 },
     { kind: 'recovery', state: 'resumed', at: 2_000 },
     { kind: 'background-terminal-stop', command: 'pnpm dev', at: 3_000 },
     { kind: 'background-command-end', commandId: 'b', command: 'pnpm test', failed: false, at: 4_000 },
@@ -633,11 +633,11 @@ test('status lines carry the mark of what they are about, as the desktop rows do
   assert.deepEqual(
     notes.map((note) => [note.title, note.icon]),
     [
-      ['Context compacted', 'compaction'],
+      ['Compacted · 970K → 23K', 'compaction'],
       ['Resumed after restart', 'recovery'],
-      ['You requested a stop for pnpm dev', 'stop'],
-      ['Background command finished: pnpm test', 'command'],
-      ['Background command failed: pnpm lint', 'command'],
+      ['Stop requested: pnpm dev', 'stop'],
+      ['Command finished: pnpm test', 'command'],
+      ['Command failed: pnpm lint', 'command'],
     ],
   )
 })

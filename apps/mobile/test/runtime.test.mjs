@@ -105,8 +105,8 @@ test('a human background stop remains visible without becoming a message or comp
   const items = transcript([{ kind: 'background-terminal-stop', terminalId: 'command-1', command: 'pnpm dev', seq: 3 }])
   assert.equal(items.length, 1)
   assert.equal(items[0].kind, 'note')
-  assert.equal(items[0].title, 'You requested a stop for pnpm dev')
-  assert.deepEqual(items[0].titleCopy, { text: 'You requested a stop for {0}', values: { 0: 'pnpm dev' } })
+  assert.equal(items[0].title, 'Stop requested: pnpm dev')
+  assert.deepEqual(items[0].titleCopy, { text: 'Stop requested: {0}', values: { 0: 'pnpm dev' } })
 })
 
 test('a call with no result stops reading as running once the agent has written after it or the turn ended', () => {

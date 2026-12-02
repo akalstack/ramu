@@ -23,3 +23,23 @@ export function projectGroups(hosts: { host: string; projects: Project[] }[]): S
     }
   return [...groups.values()]
 }
+
+/**
+ * Groups in the order this device last dropped them into; a project not placed yet keeps its own place after them,
+ * as a new project goes last on its host.
+ */
+export function orderGroups(groups: readonly SharedProject[], saved: readonly string[]): SharedProject[] {
+  const at = new Map(saved.map((key, index) => [key, index]))
+  return groups
+    .map((group, index) => ({ group, rank: at.get(group.key) ?? saved.length + index }))
+    .sort((a, b) => a.rank - b.rank)
+    .map((entry) => entry.group)
+}
+
+/** Each host's own projects in the merged order, so its own list and the phone show them the same way. */
+export function hostOrders(groups: readonly SharedProject[]): Map<string, string[]> {
+  const orders = new Map<string, string[]>()
+  for (const group of groups)
+    for (const { host, project } of group.members) orders.set(host, [...(orders.get(host) ?? []), project.id])
+  return orders
+}

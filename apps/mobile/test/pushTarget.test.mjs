@@ -40,6 +40,24 @@ test('a delivered push leaves once its notice is read elsewhere, but not before 
   assert.deepEqual(readPushes(presented, listed, {}), [])
 })
 
+test('a push is over once the host says so, even if this phone was closed, and never before', () => {
+  const push = (id, key, sentAt) => ({ id, data: { computerId: 'host-a', sessionId: 's1', key, sentAt } })
+  const presented = [
+    push('finished', 'agent:s1', 100),
+    push('again', 'agent:s1', 201),
+    push('answered', 'question:s1:q1', 100),
+    push('open', 'question:s1:q2', 100),
+  ]
+  const settled = { 'host-a': { 'agent:s1': 200, 'question:s1:q1': 150 } }
+  // This phone never listed any of it.
+  assert.deepEqual(readPushes(presented, new Map(), { 'host-a': [] }, settled), ['finished', 'answered'])
+  // Away, or from before it could say: nothing is guessed.
+  assert.deepEqual(readPushes(presented, new Map(), { 'host-a': [] }, { 'host-a': undefined }), [])
+  // The thread's own notice going away says nothing of a question it can go on working without.
+  const listed = new Map([['host-a', new Set(['agent:s1'])]])
+  assert.deepEqual(readPushes(presented, listed, { 'host-a': [] }), ['finished', 'again'])
+})
+
 test("an artifact's notification opens that artifact", () => {
   assert.deepEqual(
     pushTarget({ computerId: 'host-a', kind: 'artifacts', target: 'artifact', artifactId: 'p-1' }, hosts),

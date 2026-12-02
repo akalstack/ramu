@@ -120,7 +120,20 @@ export default function AsideScreen() {
     )
   const viewOnly = store.computers.find((host) => host.id === chat.computerId)?.access === 'viewer'
   const writable = () => canWriteHost(latestStore.current.computers.find((host) => host.id === chat.computerId))
-  const { messages, waiting } = withPendingQuestion(sideChat(asides), asking)
+  const { messages, waiting, continueId } = withPendingQuestion(sideChat(asides), asking)
+  // Only the latest answer can be asked again, as the question it failed on is the one still open.
+  const retry = () => {
+    if (!writable() || !sessionId || !continueId) return
+    void latestStore.current
+      .invoke(chat.computerId, 'aside.retry', sessionId, continueId)
+      .then(load)
+      .catch((error) =>
+        Alert.alert(
+          say('Could not try again'),
+          String(error).includes('Unknown method') ? say('Update this host to try again.') : String(error),
+        ),
+      )
+  }
   // The model waiting in the thread's composer for its next message, as the desktop's aside follows the thread's pick.
   const pending = (() => {
     const stored = store.drafts?.[`${chat.computerId}:chat:${chat.taskId || chat.id}:model`]
@@ -261,7 +274,16 @@ export default function AsideScreen() {
                 </View>
               </View>
             ) : m.error ? (
-              <T tone="bad">{m.text}</T>
+              <View style={{ gap: space.xs, alignItems: 'flex-start' }}>
+                <T tone="bad">{m.text}</T>
+                {!viewOnly && m === messages.at(-1) ? (
+                  <Pressable accessibilityRole="button" hitSlop={8} onPress={retry}>
+                    <T size={font.control} weight="600" tone="accent">
+                      {say('Try again')}
+                    </T>
+                  </Pressable>
+                ) : null}
+              </View>
             ) : (
               <Markdown text={m.text} />
             )

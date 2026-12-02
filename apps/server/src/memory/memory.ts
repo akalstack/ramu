@@ -25,6 +25,7 @@ import type { AgentService } from '../agent'
 import type { Workspace } from '../workspace/workspace'
 import type { Db } from '../db'
 import { fingerprint, InputGate } from '../background/inputGate'
+import { noteKey } from './memoryImport'
 import { containsSecret } from './secrets'
 import {
   ARCHIVE_FILE,
@@ -44,6 +45,7 @@ import {
   type AgentSessionInfo,
   type AppPreferences,
   type Memory,
+  type MemoryImportTool,
   type MemoryInput,
   type MemoryKind,
   type MemoryPreferences,
@@ -767,6 +769,69 @@ export class MemoryService {
       .run(newId, 'add', actorName(actor), now)
     this.touch()
     return { action: 'added', memory: this.get(newId), related }
+  }
+
+  /** The words of every note, archived ones included, so an import does not bring back one the person put away. */
+  contentKeys(): Set<string> {
+    const rows = this.db.prepare('SELECT content FROM memories').all() as { content: string }[]
+    return new Set(rows.map((row) => noteKey(row.content)))
+  }
+
+  /**
+   * Saves notes the person chose from another tool: all of them, or none when one cannot be saved. They are not marked
+   * confirmed, since the person did not write them: they fade when unused, and cleanup may merge them.
+   */
+  importNotes(tool: MemoryImportTool, notes: MemoryInput[]): { added: number; existing: number } {
+    const projects = new Set(this.workspace.listProjects().map((project) => project.id))
+    const known = this.contentKeys()
+    const checked = notes.map((raw) => {
+      const input = memoryInputSchema.parse(raw)
+      const title = cleanLabel(input.title)
+      if (!title) throw new Error("A memory's title can't be empty.")
+      if (input.projectId && !projects.has(input.projectId)) throw new Error('Unknown project.')
+      if (containsSecret(`${title}\n${input.content}`))
+        throw new Error(
+          'This looks like a credential. Memory is shared with every provider and thread; never store secrets in it.',
+        )
+      return { ...input, title }
+    })
+    const actor: Actor = { actor: 'agent', importedFrom: tool }
+    const insert = this.db.prepare(
+      'INSERT INTO memories (id, project_id, kind, title, content, tags, importance, source, created_at, updated_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    )
+    const log = this.db.prepare('INSERT INTO memory_events (memory_id, action, actor, at) VALUES (?, ?, ?, ?)')
+    const now = Date.now()
+    let added = 0
+    this.db.exec('BEGIN')
+    try {
+      for (const note of checked) {
+        const key = noteKey(note.content)
+        if (known.has(key)) continue
+        known.add(key)
+        const id = randomUUID()
+        insert.run(
+          id,
+          note.projectId,
+          note.kind,
+          note.title,
+          note.content,
+          JSON.stringify(note.tags),
+          Math.min(note.importance, AGENT_MAX_IMPORTANCE),
+          JSON.stringify({ ...actor, confirmed: false }),
+          now,
+          now,
+          note.expiresAt,
+        )
+        log.run(id, 'add', actorName(actor), now)
+        added++
+      }
+      this.db.exec('COMMIT')
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
+    if (added) this.touch()
+    return { added, existing: notes.length - added }
   }
 
   /**

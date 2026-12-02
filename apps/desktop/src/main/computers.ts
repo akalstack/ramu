@@ -178,7 +178,7 @@ export class ComputerRegistry {
             const current = this.deps.servers.endpoint(id) ?? endpoint
             void this.deps.follow(current, this.followed.get(id) ?? []).catch(() => {})
             const os = this.deps.thisDevice?.()
-            if (os) void this.deps.invoke(current, 'device.describe', [os]).catch(() => {})
+            if (os) void this.deps.invoke(current, 'device.describe', [os, this.deps.deviceName]).catch(() => {})
             this.routeWork('learn', id, 3_600_000, (host) => this.learnRoutes(host))
             // A new connection, often after a network change, looks for a faster route straight away again.
             this.upgradeMisses.delete(id)

@@ -265,6 +265,26 @@ export class DeviceStore {
     this.write(file)
   }
 
+  /**
+   * Takes the name a device gives itself now in place of the one it paired with, which may have been its network's. A
+   * name someone chose for it stays. Its agents' own entry is named after it, so that follows. Returns whether any changed.
+   */
+  private nameItself(file: { devices: DeviceRecord[] }, record: DeviceRecord, name: string | undefined): boolean {
+    if (!name?.trim() || record.kind === 'host') return false
+    const own = cleanName(name)
+    if (own === 'Unnamed device') return false
+    const change = (entry: DeviceRecord, next: string) => {
+      if ((entry.pairedName ?? entry.name) === next) return false
+      if (entry.pairedName) entry.pairedName = next
+      else entry.name = next
+      return true
+    }
+    const agents = file.devices
+      .filter((entry) => entry.agentsOf === record.id)
+      .map((entry) => change(entry, cleanName(`${own} (agents)`)))
+    return [change(record, own), ...agents].some(Boolean)
+  }
+
   /** Renames a paired device, or with `null` gives it back the name it paired with. */
   rename(id: string, name: string | null): DeviceInfo {
     const file = this.read()
@@ -283,11 +303,19 @@ export class DeviceStore {
     return this.list().find((entry) => entry.id === id)!
   }
 
-  /** What a device says it runs on; written only when it changed, since devices describe themselves on every connect. */
-  describe(id: string, os: import('@ramu/shared/types').DeviceOs): void {
+  /**
+   * What a device says it runs on, and the name it goes by, which an app before this did not send; written only when
+   * something changed, since devices describe themselves on every connect.
+   */
+  describe(id: string, os: import('@ramu/shared/types').DeviceOs, name?: string): void {
     const file = this.read()
     const record = file.devices.find((entry) => entry.id === id)
-    if (!record || JSON.stringify(record.os) === JSON.stringify(os)) return
+    if (!record) return
+    const named = this.nameItself(file, record, name)
+    if (JSON.stringify(record.os) === JSON.stringify(os)) {
+      if (named) this.write(file)
+      return
+    }
     record.os = os
     // Now that the host knows it is a phone or tablet, what it picked up but cannot use is dropped.
     const offered = permissionsFor(os)

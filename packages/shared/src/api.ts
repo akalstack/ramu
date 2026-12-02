@@ -492,6 +492,9 @@ export interface RamuMethods extends ArtifactMethods {
   'recordings.stop'(taskId: string, recordingId: string): void
   /** The person's choices for test devices on this host: default models, a spare kept ready, how many run, slim. */
   'testDevices.setPreferences'(change: Partial<import('./types').TestDevicePreferences>): void
+  /** Keeps the device a thread holds as its project's starting point, and gives it back. */
+  'testDevices.saveStartingPoint'(taskId: string): void
+  'testDevices.removeStartingPoint'(projectId: string, platform: import('./testDevices').TestPlatform): void
   /** Installs the pinned Simlock and agent-device and starts the daemon on the host; any full-access device may. */
   'testDevices.setUp'(): void
   'computer.status'(): {
@@ -750,6 +753,8 @@ export interface RamuMethods extends ArtifactMethods {
   'diagnostics.export'(): string
   'diagnostics.clear'(): void
   'diagnostics.nativeEvent'(kind: 'renderer-crash' | 'desktop-crash'): void
+  /** Skills the person has in other tools on this host, each installed by staging its folder. */
+  'skills.importable'(): import('./types').ImportableSkill[]
   'skills.availability'(): { available: boolean; installUrl: string }
   'skills.find'(query: string): string
   /** Skills in the skills.sh directory matching a query, most installed first. */
@@ -1053,6 +1058,11 @@ export interface RamuMethods extends ArtifactMethods {
   'notifications.viewing'(sessionIds: string[], present?: boolean): void
   /** Whether the person is using Ramu on another device right now, so this one raises no system notification. */
   'notifications.elsewhere'(): boolean
+  /**
+   * Until when what each push was about was dealt with, on any device, by the host's clock: a push whose `sentAt` is
+   * later is still open. Keyed by the push's `key`.
+   */
+  'notifications.settled'(): Record<string, number>
   'liveActivity.status'(): { enabled: boolean }
   'liveActivity.register'(registration: MobileLiveActivityRegistration): { enabled: boolean }
   'liveActivity.unregister'(activityId: string): void
@@ -1140,8 +1150,11 @@ export interface RamuMethods extends ArtifactMethods {
   'network.renameDevice'(deviceId: string, name: string | null): NetworkStatus
   /** Names this host for every device and host that sees it; `null` goes back to the computer's own name. */
   'network.renameHost'(name: string | null): HostNameInfo
-  /** A paired device saying what it runs on, so this host shows the right icon and OS for it. */
-  'device.describe'(os: import('./types').DeviceOs): void
+  /**
+   * A paired device saying what it runs on, so this host shows the right icon and OS for it. A computer also says its
+   * own name, which replaces the one it paired with but never a name someone chose for it.
+   */
+  'device.describe'(os: import('./types').DeviceOs, name?: string): void
   /** Renames the calling device as the host lists it; `null` gives it back the name it paired with. */
   'device.rename'(name: string | null): void
   /** What this host is called, and the computer's own name when the person chose another. */
@@ -1254,6 +1267,15 @@ export interface RamuMethods extends ArtifactMethods {
     id: string,
   ): { action: string; actor: string; reason: string | null; before: Partial<Memory> | null; at: number }[]
   'memory.dream'(): MemorySnapshot
+  /** Other tools whose memories are on this host. */
+  'memory.importSources'(): import('./types').MemoryImportSource[]
+  /** What one tool, or with `file` the file or folder at `path`, holds that Ramu does not have yet. Saves nothing. */
+  'memory.importPreview'(source: {
+    tool: import('./types').MemoryImportTool
+    path?: string
+  }): import('./types').MemoryImportPreview
+  /** Saves the notes chosen from a preview, except any Ramu has since got. */
+  'memory.import'(tool: import('./types').MemoryImportTool, notes: MemoryInput[]): { added: number; existing: number }
   'summaries.get'(): import('./types').SummariesSnapshot
   'summaries.read'(id: string): import('./types').LibrarySummary
   'summaries.dismiss'(id: string): void
@@ -2144,6 +2166,8 @@ export interface RamuMethods extends ArtifactMethods {
     options?: AsideAskOptions,
   ): Aside
   'aside.delete'(sessionId: string, asideId: string): void
+  /** Asks again when the aside's last answer failed, such as at a usage limit; the answer arrives as aside:changed. */
+  'aside.retry'(sessionId: string, asideId: string): Aside
   /**
    * A draft theme from this host's provider for a brief. `seed` is the theme being refined; locked roles come back
    * unchanged. The draft may carry readability issues after the repair rounds; applying it stays a device action.

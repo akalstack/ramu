@@ -19,7 +19,7 @@ test('a background command note keeps the whole command to open, and the id its 
     ],
   )
   // Search and previews still read one line.
-  assert.equal(notes[0].title, 'Background command finished: pnpm -s lapor > /tmp/out.json; python3 -c " …')
+  assert.equal(notes[0].title, 'Command finished: pnpm -s lapor > /tmp/out.json; python3 -c " …')
 })
 
 test('only a command that ran in the background says it finished, in threads an older host recorded too', () => {

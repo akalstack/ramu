@@ -19,7 +19,7 @@ export interface RoutingSelection {
  * the project; Auto cannot route offline or with no projects, so those start on the picker.
  */
 export const opensOnComposer = (state: { project?: string; auto: boolean; offline: boolean; projects: number }) =>
-  !!state.project || (state.auto && !state.offline && state.projects > 0)
+  !!state.project || (state.auto && (state.offline || state.projects > 0))
 
 export function readRoutingSelection(
   drafts: Record<string, string>,

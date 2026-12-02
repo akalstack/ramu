@@ -358,6 +358,25 @@ describe('Your hosts on this host', () => {
     account.close()
   })
 
+  it('tells the account its name on start when it was listed under another, and only then', async () => {
+    const service = fakeService()
+    const { account, state } = await signedIn(service, 'ada-mac')
+    await account.setListed(true)
+    account.close()
+    account.start()
+    account.close()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(service.listed).toHaveLength(1)
+
+    const saved = state.get('account:v1') as object
+    state.set('account:v1', { ...saved, listedName: 'ip-192-168-1-15.compute.internal', trust: 'viewer' })
+    account.start()
+    account.close()
+    await vi.waitFor(() => expect(state.get('account:v1')).toMatchObject({ listedName: 'ada-mac', trust: 'viewer' }))
+    expect(service.listed).toHaveLength(2)
+    expect(service.listed.at(-1)).toMatchObject({ name: 'ada-mac', trust: 'viewer' })
+  })
+
   it('answers only relayed messages from its own account', async () => {
     const service = fakeService()
     const seen: string[] = []

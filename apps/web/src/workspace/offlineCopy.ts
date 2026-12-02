@@ -41,7 +41,21 @@ export function saveOfflineCopy(host: string, copy: OfflineCopy) {
   )
 }
 
-/** The last full read of the host, else its last sidebar overview (projects and threads, no repositories). */
+/** Away hosts the person chose for a new thread that this device never read: they open with nothing listed. */
+const chosenUnread = new Set<string>()
+
+/**
+ * Lets an away host this device holds no copy of open, for a new thread that waits here. Only for a host the person
+ * chose while it was away, so one that is slow to connect still opens with the tabs it was left with.
+ */
+export function openWithoutCopy(host: string) {
+  if (keepsOfflineCopy(host) && !hasOfflineCopy(host)) chosenUnread.add(host)
+}
+
+/**
+ * The last full read of the host, else its last sidebar overview (projects and threads, no repositories), else nothing
+ * listed for one opened without either.
+ */
 export function readOfflineCopy(host: string): OfflineCopy | null {
   if (!keepsOfflineCopy(host)) return null
   try {
@@ -57,7 +71,8 @@ export function readOfflineCopy(host: string): OfflineCopy | null {
     // An unreadable copy falls back to the overview.
   }
   const overview = readLastOverview(host)
-  return overview ? { projects: overview.projects, tasks: overview.tasks, workspaces: [], repos: {} } : null
+  if (overview) return { projects: overview.projects, tasks: overview.tasks, workspaces: [], repos: {} }
+  return chosenUnread.has(host) ? { projects: [], tasks: [], workspaces: [], repos: {} } : null
 }
 
 /** Whether the host can be opened while unreachable. Read once per host: a copy, once made, is kept. */

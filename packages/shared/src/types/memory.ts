@@ -34,6 +34,8 @@ export interface Memory {
     eventSeq?: number
     /** The earlier memory this one replaced; that note is archived as superseded and stays restorable. */
     supersedes?: string
+    /** The other tool this note was imported from. */
+    importedFrom?: MemoryImportTool
   }
   createdAt: number
   updatedAt: number
@@ -49,6 +51,40 @@ export interface MemoryInput {
   tags?: string[]
   importance?: number
   expiresAt?: number | null
+}
+/** Where memories can be imported from; `file` is a file or folder the person names. */
+export const MEMORY_IMPORT_TOOLS = ['hermes', 'openclaw', 'claude-mem', 'engram', 'basic-memory', 'file'] as const
+export type MemoryImportTool = (typeof MEMORY_IMPORT_TOOLS)[number]
+/** A tool whose memories are on the host. */
+export interface MemoryImportSource {
+  tool: MemoryImportTool
+  path: string
+}
+export interface MemoryImportNote {
+  /** The tool's name for the project the note is about; null when it applies everywhere. */
+  group: string | null
+  /** The project here with that name, if there is exactly one. */
+  projectId: string | null
+  kind: MemoryKind
+  title: string
+  content: string
+  tags: string[]
+}
+export interface MemoryImportPreview {
+  notes: MemoryImportNote[]
+  /** Notes Ramu already has, including archived ones. */
+  existing: number
+  /** Notes left out because they look like they hold a credential. */
+  secrets: number
+  /** Notes past the most one import lists; they are listed once these are saved. */
+  more: number
+}
+/** A skill another tool keeps on the host, installed from `path` through the usual review. */
+export interface ImportableSkill {
+  tool: 'hermes' | 'openclaw'
+  name: string
+  description: string
+  path: string
 }
 export interface MemorySnapshot {
   memories: Memory[]

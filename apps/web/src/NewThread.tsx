@@ -96,7 +96,6 @@ import {
   type NewProjectDraft,
 } from './composer/newProjectDraft'
 import { useProjectParent } from './workspace/ProjectParentField'
-import { hasOfflineCopy } from './workspace/offlineCopy'
 import { threadWorkModel } from '@ramu/shared/providers/workModel'
 import { canOpenOffline } from './workspace/selectionRoute'
 
@@ -939,12 +938,8 @@ export function NewThread({
   const computerItems = (computers?.computers ?? []).map((c) => ({
     key: c.id,
     selected: c.id === activeHost,
-    // An away host with a copy here still opens: the new thread waits on this device and starts there once it is back.
-    disabled:
-      !c.local &&
-      c.id !== activeHost &&
-      c.status !== 'connected' &&
-      !(canOpenOffline(c.status) && hasOfflineCopy(c.id)),
+    // An away host still opens: the new thread waits on this device and starts there once it is back.
+    disabled: !c.local && c.id !== activeHost && c.status !== 'connected' && !canOpenOffline(c.status),
     label: (
       <span className="flex min-w-0 grow items-center gap-2">
         <StatusDot status={c.status} />

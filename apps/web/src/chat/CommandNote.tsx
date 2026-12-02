@@ -26,11 +26,7 @@ export function CommandNote({
   useLanguage()
   const Icon = state === 'stop' ? OctagonX : SquareTerminal
   const label =
-    state === 'stop'
-      ? t('Stop requested')
-      : state === 'failed'
-        ? t('Background command failed')
-        : t('Background command finished')
+    state === 'stop' ? t('Stop requested') : state === 'failed' ? t('Command failed') : t('Command finished')
   return (
     <Collapsible className="command-note chat-activity-disclosure" aria-label={label} role="status">
       <CollapsibleTrigger render={<ChatActivityButton />}>

@@ -136,6 +136,7 @@ import { mergeTranscript, transcriptRows, updateThreadMetadata, readTranscriptBu
 import { STANDALONE, type Chat, type Computer, type MobileProject } from './types'
 import type { Task } from '@ramu/shared/types'
 import { attachmentsOf } from './attachmentPreviews'
+import { settleLater } from './laterStart'
 import { DONE_PAGE, doneCursor, isDoneThread, readOlderDone, readThreadList } from '@ramu/shared/doneThreads'
 
 const expoFetch = nativeFetch as unknown as typeof globalThis.fetch
@@ -169,6 +170,11 @@ export interface OutboxItem {
   settings?: AgentSettings
   projectId?: string
   checkout?: 'current' | 'worktree'
+  /**
+   * Written while the host was away, and left for it to decide once it is back: the project (and with it where the
+   * thread works), or only where it works. Gone once decided.
+   */
+  later?: 'project' | 'checkout'
   workspaceId?: string
   branchNaming?: BranchNamingIntent
   branchChoice?: BranchChoice
@@ -282,6 +288,8 @@ interface Store extends State {
     model: string
     effort: string
     mode: 'current' | 'worktree'
+    /** Left for the host to decide once it is back; `mode` and an Auto `projectId` only stand in until then. */
+    later?: OutboxItem['later']
     workspaceId?: string
     branchNaming?: BranchNamingIntent
     branchChoice?: BranchChoice
@@ -574,9 +582,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     loadModels(id)
     loadPermissions(id)
   }
-  const loadModels = (id: string) =>
+  // Hosts whose settings still have to be read: the last read failed, or is still on its way.
+  const settingsDue = useRef(new Set<string>())
+  const settingsReads = useRef(new Map<string, number>())
+  const loadModels = (id: string) => {
+    const turn = (settingsReads.current.get(id) ?? 0) + 1
+    settingsReads.current.set(id, turn)
+    settingsDue.current.add(id)
     void Promise.all([invoke(id, 'settings.models.get'), invoke(id, 'settings.app.get')]).then(
       ([models, app]) => {
+        // A slower, older answer never brings back a login or model choice changed since.
+        if (settingsReads.current.get(id) !== turn) return
+        settingsDue.current.delete(id)
         setAppPreferences((p) => ({ ...p, [id]: app }))
         setModelPrefs((p) => ({ ...p, [id]: models }))
         const step =
@@ -597,6 +614,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
       () => {},
     )
+  }
   const inboxRef = useRef(inbox)
   inboxRef.current = inbox
   const change = (fn: (s: State) => State) => {
@@ -886,6 +904,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (!current()) throw new SuspendedError('Connection suspended during refresh')
       return invoke(id, method, ...args)
     }
+    // Not after the transcripts: one that failed, or a phone put away before they all arrived, left the model picker
+    // without the host's logins. A read that failed is tried again by the periodic refresh.
+    if (depth === true) loadDefaults(id)
+    else if (depth === 'live' && settingsDue.current.has(id)) loadModels(id)
     buffers.current.set(id, [])
     const revisions = new Map<string, number>()
     /** What arrived live meanwhile, but for what the transcripts just read already hold. */
@@ -1070,13 +1092,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             }),
         )
       if (!current()) return
-      // All three are pushed as they change; only a reconnect can have missed anything.
+      // Both are pushed as they change; only a reconnect can have missed anything.
       if (depth === true) {
         void read('activity.status').then(
           (list) => setActivity((a) => ({ ...a, [id]: list })),
           () => {},
         )
-        loadDefaults(id)
         void read('notices.list').then(
           (list) => setInbox((i) => ({ ...i, [id]: list })),
           () => {},
@@ -1171,9 +1192,38 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           : c,
       ),
     }))
-  const deliver = async (item: OutboxItem) => {
-    const chat = ref.current.chats.find((c) => c.id === item.chatId)
+  const deliver = async (waiting: OutboxItem) => {
+    const chat = ref.current.chats.find((c) => c.id === waiting.chatId)
     if (!chat) throw new Error('Thread not found')
+    let item = waiting
+    if (item.kind === 'chat' && item.later && !chat.taskId) {
+      const decided = await settleLater(
+        item,
+        {
+          route: async () => {
+            const outcome = await invoke(
+              item.computerId,
+              'projects.route',
+              item.text,
+              item.settings ?? chat.settings ?? settingsFor(chat.provider, chat.model, chat.effort),
+              {},
+            )
+            return outcome.kind === 'resolved' ? outcome.projectId : null
+          },
+          options: (projectId) => invoke(item.computerId, 'tasks.workspaceOptions', projectId),
+        },
+        { none: STANDALONE, raw, scoped: (id) => scoped(item.computerId, id) },
+      )
+      // Saved before the thread is made, so a retry makes the same one rather than deciding again.
+      item = { ...item, ...decided }
+      change((s) => ({
+        ...s,
+        outbox: s.outbox.map((o) => (o.id === item.id ? { ...o, ...decided } : o)),
+        chats: s.chats.map((c) =>
+          c.id === chat.id ? { ...c, projectId: decided.projectId!, mode: decided.checkout ?? c.mode } : c,
+        ),
+      }))
+    }
     let sessionId = chat.sessionId
     if (item.kind === 'chat') {
       let taskId = chat.taskId
@@ -2471,6 +2521,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         createdAt: Date.now(),
         projectId: input.projectId,
         checkout: input.mode,
+        ...(input.later ? { later: input.later } : {}),
         ...(input.issue ? { issue: input.issue } : {}),
         workspaceId: input.workspaceId,
         branchNaming:

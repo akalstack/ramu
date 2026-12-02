@@ -7,6 +7,7 @@ import {
   testDeviceSummary,
   type PlatformReadiness,
   type TestDeviceLease,
+  type TestDeviceStartingPoint,
   type TestDeviceStatus,
   type TestDeviceWaiting,
   type TestPlatform,
@@ -15,8 +16,8 @@ import { SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/set
 import { Button } from '@/components/desktop-button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Switch } from '@/components/ui/switch'
-import { Dropdown } from '../Menu'
-import { t, useLanguage } from '../i18n'
+import { Dialog, Dropdown } from '../Menu'
+import { formatLocale, t, useLanguage } from '../i18n'
 import { ownHostId } from '../hosts'
 import { invokeOn } from '../ipc'
 import { errorText } from '../lib/errors'
@@ -110,6 +111,7 @@ function InUse({
   readOnly,
   onLeave,
   onStop,
+  onSave,
 }: {
   hostId: string
   taskId: string
@@ -120,6 +122,8 @@ function InUse({
   /** Closes Settings to show the thread; absent while Settings has unsaved changes. */
   onLeave?: () => void
   onStop: () => void
+  /** Keeps the device as its project's starting point; absent where it cannot be. */
+  onSave?: () => void
 }) {
   const ws = useWorkspace()
   const { select } = useHostSelection()
@@ -162,6 +166,11 @@ function InUse({
             {t('Watch')}
           </Button>
         )}
+        {onSave && (
+          <Button variant="ghost" size="xs" disabled={readOnly} onClick={onSave}>
+            {t('Save as starting point')}
+          </Button>
+        )}
         <Button variant="ghost" size="xs" disabled={readOnly} onClick={onStop}>
           {waiting ? t('Stop waiting') : t('Stop')}
         </Button>
@@ -190,6 +199,10 @@ function TestDeviceSettings({
   const [status, setStatus] = useRemembered<TestDeviceStatus | null>(`testDevices.status:${hostId}`, null)
   const [error, setError] = useState<string | null>(null)
   const [settingUp, setSettingUp] = useState(false)
+  const [saving, setSaving] = useState<TestDeviceLease | null>(null)
+  const [removing, setRemoving] = useState<TestDeviceStartingPoint | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState<string | null>(null)
   const load = useCallback(
     () =>
       invokeOn(hostId, 'testDevices.status').then(
@@ -220,6 +233,17 @@ function TestDeviceSettings({
       .then(load, (cause) => setError(t(errorText(cause))))
       .finally(() => setSettingUp(false))
   }
+  /** Runs what a dialog asked about; a failure stays in it, next to what it was for. */
+  const confirm = (work: Promise<unknown>, close: () => void) => {
+    setBusy(true)
+    setFailed(null)
+    void work
+      .then(close, (cause) => setFailed(t(errorText(cause))))
+      .finally(() => {
+        setBusy(false)
+        void load()
+      })
+  }
   const summary = status ? testDeviceSummary(status) : null
   const stop = (taskId: string) => call(invokeOn(hostId, 'testDevices.stop', taskId))
   const lease = (entry: TestDeviceLease) => (
@@ -233,6 +257,14 @@ function TestDeviceSettings({
       readOnly={readOnly}
       onLeave={onLeave}
       onStop={() => stop(entry.taskId)}
+      onSave={
+        entry.canSave
+          ? () => {
+              setFailed(null)
+              setSaving(entry)
+            }
+          : undefined
+      }
     />
   )
   const waiting = (entry: TestDeviceWaiting) => {
@@ -305,6 +337,74 @@ function TestDeviceSettings({
           {status.inUse.map(lease)}
           {status.waiting.map(waiting)}
         </section>
+      )}
+      {!!status?.startingPoints?.length && (
+        <section aria-label={t('Starting points')}>
+          <SettingsGroupTitle>{t('Starting points')}</SettingsGroupTitle>
+          {status.startingPoints.map((point) => (
+            <SettingsRow key={`${point.platform}:${point.projectId}`}>
+              <SettingsLabel
+                title={`${point.projectName ?? t('Removed project')} · ${point.name}`}
+                help={
+                  point.stale
+                    ? t('Cannot be used now: {0}. Threads get a new device instead.', { 0: point.stale })
+                    : t('Saved {0}. New devices in this project open as a copy.', {
+                        0: new Date(point.savedAt).toLocaleDateString(formatLocale()),
+                      })
+                }
+              />
+              <Button
+                variant="ghost"
+                size="xs"
+                disabled={readOnly}
+                aria-label={t('Remove the starting point of {0}', { 0: point.projectName ?? t('Removed project') })}
+                onClick={() => {
+                  setFailed(null)
+                  setRemoving(point)
+                }}
+              >
+                {t('Remove')}
+              </Button>
+            </SettingsRow>
+          ))}
+        </section>
+      )}
+      {saving && (
+        <Dialog
+          title={t('Save as starting point')}
+          confirmLabel={busy ? t('Saving…') : t('Save')}
+          busy={busy}
+          error={failed}
+          onCancel={() => setSaving(null)}
+          onConfirm={() =>
+            confirm(invokeOn(hostId, 'testDevices.saveStartingPoint', saving.taskId), () => setSaving(null))
+          }
+        >
+          <p>
+            {t(
+              'New devices in this project will open as a copy of {0}, with its apps, data and signed-in accounts. Any agent working in this project can use those accounts. It replaces this project’s earlier starting point on this platform.',
+              { 0: saving.name },
+            )}
+          </p>
+          <p>{t('Saving takes the device from its thread, even if it fails. The thread can then open another one.')}</p>
+        </Dialog>
+      )}
+      {removing && (
+        <Dialog
+          title={t('Remove this starting point?')}
+          confirmLabel={t('Remove')}
+          danger
+          busy={busy}
+          error={failed}
+          onCancel={() => setRemoving(null)}
+          onConfirm={() =>
+            confirm(invokeOn(hostId, 'testDevices.removeStartingPoint', removing.projectId, removing.platform), () =>
+              setRemoving(null),
+            )
+          }
+        >
+          <p>{t('Its apps, data and signed-in accounts are deleted. New devices in this project start clean.')}</p>
+        </Dialog>
       )}
       {status && platforms.length > 0 && (
         <section aria-label={t('Defaults')}>

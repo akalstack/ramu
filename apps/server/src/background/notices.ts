@@ -14,6 +14,9 @@ export class NoticeInbox {
   constructor(
     private readonly changed: (items: InboxNotice[]) => void,
     private readonly titleOf: (taskId: string) => string,
+    /** These were read or cleared, on whichever device; not the oldest making room for a new one. */
+    private readonly read: (ids: string[]) => void = () => {},
+    private readonly forgotten: (taskId: string) => void = () => {},
   ) {}
 
   list(): InboxNotice[] {
@@ -71,13 +74,19 @@ export class NoticeInbox {
 
   dismiss(id: string): void {
     if (this.items.some((item) => item.id === id)) this.set(this.items.filter((item) => item.id !== id))
+    // Even one this host lost in a restart: a phone can still be showing its push.
+    this.read([id])
   }
   clear(): void {
-    if (this.items.length) this.set([])
+    const ids = this.items.map((item) => item.id)
+    if (!ids.length) return
+    this.set([])
+    this.read(ids)
   }
   /** A deleted chat leaves no notice behind. */
   forgetTask(taskId: string): void {
     if (this.items.some((item) => item.taskId === taskId)) this.set(this.items.filter((item) => item.taskId !== taskId))
+    this.forgotten(taskId)
   }
   private set(items: InboxNotice[]) {
     this.items = items

@@ -76,6 +76,8 @@ export interface TestDeviceLease {
   /** The model with its system, such as `iPhone 17 · iOS 27.0`. */
   name: string
   since: number
+  /** The device can be saved as its project's starting point. Absent in no project, or from a host that cannot. */
+  canSave?: boolean
 }
 
 /** A thread waiting for a device while the host is full; `position` counts from 1, null while one is being made. */
@@ -95,6 +97,19 @@ export interface TestDeviceModel {
   /** phone, tablet, watch and so on, as the platform's tools say. */
   kind: string
   systems: string[]
+}
+
+/** A project's saved device, which its threads' devices open as a copy of. */
+export interface TestDeviceStartingPoint {
+  projectId: string
+  /** Null when the project was removed. */
+  projectName: string | null
+  platform: TestPlatform
+  /** The model with its system. */
+  name: string
+  savedAt: number
+  /** Why no copy can be made of it now, such as its system being removed. */
+  stale?: string
 }
 
 export interface TestDeviceStatus {
@@ -117,6 +132,8 @@ export interface TestDeviceStatus {
   maxRunning: number | null
   /** iOS Simulators boot slim: quicker and lighter. */
   slim: boolean
+  /** Absent from a host that cannot keep them. */
+  startingPoints?: TestDeviceStartingPoint[]
 }
 
 /** One part of the Test devices status line: an English copy key and its values, translated where it is drawn. */

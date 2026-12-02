@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
 import { squirrelEvent } from './squirrel'
+import { START_SERVICE } from './windowsLogin'
 import { isThemePreviewDocument, themePreviewResponse, THEME_PREVIEW_CSP } from './themePreview'
 import { PRIVACY_PANES, privacyPaneUrl, type PrivacyPane } from '@ramu/shared/privacyPanes'
 import { INTERACTIVE_CSP } from '@ramu/shared/interactive'
@@ -58,7 +59,8 @@ import type { AppUpdateStatus } from '@ramu/shared/updates'
 import { configureDesktopLanguage, desktopLanguage, t } from './localization'
 import { editorMenu, type EditorMenuOptions } from './editorMenu'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { homedir, hostname } from 'node:os'
+import { homedir } from 'node:os'
+import { systemHostName } from '@ramu/server/hostName'
 import { type AppPreferences } from '@ramu/shared/types'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import { FILE_LIST_TYPE, fileListEntry, pathsFromUriList } from './fileClipboard'
@@ -119,7 +121,9 @@ import {
   ensureRuntime,
   waitForRuntimeExit,
   loginService,
+  loginBlocked,
   loginEnabled,
+  forgetWindowsLogin,
   loginPreferred,
   loginSupported,
   keepRunningPreferred,
@@ -221,14 +225,24 @@ app.on('open-url', (event, url) => {
 const squirrel = process.platform === 'win32' ? squirrelEvent(process.argv, process.execPath) : null
 if (squirrel?.update)
   spawn(squirrel.update.file, squirrel.update.args, { detached: true, stdio: 'ignore', windowsHide: true }).unref()
-const secondCopy = !squirrel && app.isPackaged && process.platform !== 'darwin' && !app.requestSingleInstanceLock()
+if (squirrel && process.argv[1] === '--squirrel-uninstall') forgetWindowsLogin(app.getPath('userData'))
+// Windows runs the app this way at sign-in: only the service starts. It is no second copy, which would open a window.
+const serviceOnly = !squirrel && process.platform === 'win32' && process.argv.includes(START_SERVICE)
+const secondCopy =
+  !squirrel && !serviceOnly && app.isPackaged && process.platform !== 'darwin' && !app.requestSingleInstanceLock()
 if (squirrel || secondCopy) app.exit(0)
 app.on('second-instance', (_event, argv) => {
   for (const arg of argv) receivePairLink(arg)
   if (argv.includes('--pairing-request') || !argv.some((arg) => arg.startsWith('ramu://'))) showMainWindow?.()
 })
 for (const arg of process.argv) receivePairLink(arg)
-if (app.isPackaged) app.setAsDefaultProtocolClient('ramu')
+if (app.isPackaged && !serviceOnly) app.setAsDefaultProtocolClient('ramu')
+
+async function startServiceOnly() {
+  const userData = app.getPath('userData')
+  // With this off the service runs only while the app is open.
+  if (keepRunningPreferred(userData)) await ensureRuntime(userData, join(import.meta.dirname, 'daemon.js'))
+}
 
 async function main() {
   await app.whenReady()
@@ -358,7 +372,8 @@ async function main() {
     loginSupported() &&
     keepRunningPreferred(userData) &&
     loginPreferred(userData) === true &&
-    !loginEnabled(userData)
+    !loginEnabled(userData) &&
+    !loginBlocked(userData)
   )
     await setLoginService(true)
   // With Keep running when Ramu closes off, quitting stops the service first, then quits. Quit waits for it, briefly:
@@ -901,7 +916,7 @@ async function main() {
     thisDevice: () => thisDevice,
     servers,
     ssh,
-    deviceName: hostname(),
+    deviceName: systemHostName(),
     localName: () => t('This host'),
     local: runtime,
     follow: (target, sessionIds) =>
@@ -1947,7 +1962,15 @@ async function main() {
 
 let shellWindowMade = false
 
-if (!squirrel && !secondCopy)
+if (serviceOnly)
+  void startServiceOnly().then(
+    () => app.exit(0),
+    (error: unknown) => {
+      console.error('Ramu service startup failed:', error)
+      app.exit(1)
+    },
+  )
+else if (!squirrel && !secondCopy)
   void main().catch((error: unknown) => {
     console.error('Ramu startup failed:', error)
     dialog.showErrorBox(t('Could not start Ramu'), error instanceof Error ? error.message : String(error))

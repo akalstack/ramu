@@ -1337,6 +1337,12 @@ export function Composer({
       leave?.()
     }
   }, [draftKey])
+  // Settles once the emptied box is drawn. Sending empties the box itself at once, so words put back before React has
+  // drawn it empty are no change to React, which then leaves the box blank while the message is still held.
+  const emptied = useRef<(() => void) | null>(null)
+  useEffect(() => {
+    if (!text) emptied.current?.()
+  })
   const submit = async (sendMode: 'queue' | 'steer' = mode) => {
     if (!has || viewOnly || sending.current || uploading || dictating) return
 
@@ -1373,7 +1379,14 @@ export function Composer({
       // fails or is held back (a destination still being chosen). Clearing after the send left the sent text in the box
       // whenever anything about the saved draft had shifted meanwhile.
       const sentState = { text, attachments, context, mentions }
+      let drawnEmpty = Promise.resolve()
       const clearBox = () => {
+        if (text)
+          drawnEmpty = new Promise((done) => {
+            emptied.current = done
+            // Something typed meanwhile is drawn instead, which changes the box just as well.
+            setTimeout(done, 500)
+          })
         textInput.current?.clear()
         setText('')
         setAttachments([])
@@ -1389,7 +1402,9 @@ export function Composer({
         }
       }
       // Above anything typed since, and into its own draft when another box, or none, is on screen by now.
-      const putBack = () => {
+      const putBack = async () => {
+        // Off screen there is no box to wait for, and the words are kept at once.
+        if (shown.current) await drawnEmpty
         if (shown.current && origin.current === submittedOwner) {
           if (edits.current === editsAtSend) writeBox(sentState)
           else takeBack.current(sentState)
@@ -1406,11 +1421,11 @@ export function Composer({
           merged,
         )
       } catch (error) {
-        putBack()
+        await putBack()
         throw error
       }
       // Destination clarification is still composing; the reviewed draft and its attachments come back.
-      if (accepted === false) putBack()
+      if (accepted === false) await putBack()
     } catch (error) {
       Alert.alert(say('Could not send'), error instanceof Error ? error.message : String(error))
     } finally {

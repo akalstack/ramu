@@ -17,6 +17,7 @@ import { join, dirname, relative } from 'node:path'
 import { createHash } from 'node:crypto'
 import { runtimeBuild, runtimeVersion } from '@ramu/server/build'
 import { runtimeInvoke, runtimeSocket, forgetHostSocket } from '@ramu/client-runtime'
+import { loginCommand, setWindowsLogin, windowsLogin } from './windowsLogin'
 
 /** A packaged daemon must not lazy-load code from an app bundle being updated. */
 export function pinnedRuntime(
@@ -168,9 +169,11 @@ function serviceEnvironment(userData: string, daemonPath: string): Record<string
 }
 const systemdUnitDir = () => join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'systemd', 'user')
 const systemctl = (...args: string[]) => execFileSync('systemctl', ['--user', ...args], { stdio: 'ignore' })
-/** Whether this computer can start the service at login: macOS always, Linux with a systemd user session. */
+/** Whether this computer can start the service at login: macOS and Windows always, Linux with a systemd user session. */
 export function loginSupported(): boolean {
   if (process.platform === 'darwin') return true
+  // The startup entry opens the installed app, and cannot name another profile.
+  if (process.platform === 'win32') return !process.defaultApp && !process.env.RAMU_USER_DATA
   if (process.platform !== 'linux') return false
   try {
     systemctl('show-environment')
@@ -242,6 +245,11 @@ function linuxLoginService(userData: string, daemonPath: string, enabled: boolea
 }
 export function loginService(userData: string, daemonPath: string, enabled: boolean): void {
   if (process.platform === 'linux') return linuxLoginService(userData, daemonPath, enabled)
+  if (process.platform === 'win32') {
+    setWindowsLogin(serviceLabel(userData), enabled ? loginCommand(process.execPath) : null)
+    writeFileSync(join(userData, 'background-startup.json'), JSON.stringify(enabled))
+    return
+  }
   if (process.platform !== 'darwin') throw new Error('Starting the service at login is not supported on this system')
   const label = serviceLabel(userData)
   const dir = join(homedir(), 'Library', 'LaunchAgents'),
@@ -320,5 +328,18 @@ export function loginPreferred(userData: string): boolean | null {
 export function loginEnabled(userData: string): boolean {
   const label = serviceLabel(userData)
   if (process.platform === 'linux') return existsSync(join(systemdUnitDir(), `${label}.service`))
+  if (process.platform === 'win32') return windowsLogin(label) === 'on'
   return existsSync(join(homedir(), 'Library', 'LaunchAgents', `${label}.plist`))
+}
+/** Whether the person turned the entry off in Windows itself, which Ramu leaves alone until they turn it on here. */
+export function loginBlocked(userData: string): boolean {
+  return process.platform === 'win32' && windowsLogin(serviceLabel(userData)) === 'blocked'
+}
+/** Takes the startup entry away as the app is uninstalled, so Windows does not look for a missing app at sign-in. */
+export function forgetWindowsLogin(userData: string): void {
+  try {
+    setWindowsLogin(serviceLabel(userData), null)
+  } catch {
+    // Uninstalling goes on without it.
+  }
 }

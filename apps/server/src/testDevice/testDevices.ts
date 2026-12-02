@@ -15,6 +15,7 @@ import {
   testDeviceItemName,
   type PlatformReadiness,
   type TestDeviceLease,
+  type TestDeviceStartingPoint,
   type TestDeviceModel,
   type TestDeviceOrientation,
   type TestDevicePlace,
@@ -28,7 +29,6 @@ import { DeviceVideoFeed } from './deviceVideo'
 import { DeviceInput } from './deviceInput'
 import {
   AGENT_DEVICE_VERSION,
-  installSimlock,
   simlock,
   simlockBytes,
   SimlockHost,
@@ -45,7 +45,7 @@ import {
 const ELEMENT_READS = 2
 
 /** The thread's tools for test devices, which work beside its computer and browser. */
-export const TEST_DEVICE_GUIDE = `To check an app on an iOS Simulator or Android emulator, call test_device_open with a platform (and a model and system from test_device_list when one matters). The thread gets a fresh device of its own, kept until the thread lets go, and waits in line while the host is full. Build the app with the project's own commands, install it with test_device_install (a path inside the workspace: a .app for iOS, an .apk for Android) and start it with test_device_launch. Then call test_device_observe: it lists the screen's elements, each with a ref and its centre. Tap one with test_device_tap and its element ref (the point is the fallback), type with test_device_type, use test_device_scroll and test_device_drag, and test_device_key for Enter, Back and Home. As on a computer, every action needs the latest observationId of this device, consumes it and returns the next. The device is separate from the computer and the browser: use each with its own tools, at the same time when that helps. If the person takes control, stop acting and wait. If they stop it, do not open another in this turn. To see an animation or a quick change, record it: test_device_record_start, act, then recording_stop, and recording_pictures to look closer. test_device_logs reads the app's recent logs and test_device_rotate turns an iPhone. If the device restarts, Ramu tells you; launch the app again.`
+export const TEST_DEVICE_GUIDE = `To check an app on an iOS Simulator or Android emulator, call test_device_open with a platform (and a model and system from test_device_list when one matters). The thread gets a fresh device of its own, kept until the thread lets go, and waits in line while the host is full. Build the app with the project's own commands, install it with test_device_install (a path inside the workspace: a .app for iOS, an .apk for Android) and start it with test_device_launch. Then call test_device_observe: it lists the screen's elements, each with a ref and its centre. Tap one with test_device_tap and its element ref (the point is the fallback), type with test_device_type, use test_device_scroll and test_device_drag, and test_device_key for Enter, Back and Home. As on a computer, every action needs the latest observationId of this device, consumes it and returns the next. The device is separate from the computer and the browser: use each with its own tools, at the same time when that helps. If the person takes control, stop acting and wait. If they stop it, do not open another in this turn. To see an animation or a quick change, record it: test_device_record_start, act, then recording_stop, and recording_pictures to look closer. test_device_logs reads the app's recent logs and test_device_rotate turns an iPhone. If the device restarts, Ramu tells you; launch the app again. When the project has a starting point (a device the person saved, set up and signed in), test_device_open opens a copy of it and says so; pass fresh: true only to test from a new device, such as the app's first run.`
 
 /** One thread's device: its agent-device session, the Simlock lease that session holds, and how to reach the device. */
 interface Held {
@@ -78,6 +78,8 @@ interface Held {
   /** What was opened, so a thread asking for another model or system gets it instead of this one. */
   model: string | null
   os: string | null
+  /** A copy of the project's starting point, so not what a thread asking for a new device wants. */
+  copied: boolean
   /** When an agent or a viewer last used it; a device left alone is given back. */
   lastUse: number
 }
@@ -150,10 +152,38 @@ interface Opening {
 }
 
 /** What a thread asks for: a platform, and optionally a model and system from the catalog. */
+/** What a thread was given: its device, and whether it opened from the project's starting point. */
+export interface Opened {
+  name: string
+  platform: TestPlatform
+  /** `used`, or why the starting point could not be used. */
+  startingPoint?: string
+}
+
 export interface OpenRequest {
   platform: TestPlatform
   model?: string
   os?: string
+  /** A new device even when the thread's project has a starting point. */
+  fresh?: boolean
+}
+
+/**
+ * The name a project's starting point on one platform is saved under: this Ramu's own label, so another profile's are
+ * left alone, then the platform and the project, which a listing reads back. Simlock allows a-z, 0-9, '.', '_' and '-'.
+ */
+export function startingPointName(label: string, projectId: string, platform: TestPlatform): string {
+  const profile = label.replace(/^ramu:/, '')
+  const project = /^[a-z0-9-]{1,36}$/.test(projectId)
+    ? projectId
+    : createHash('sha256').update(projectId).digest('hex').slice(0, 32)
+  return `ramu-${profile}-${platform}-${project}`
+}
+
+/** The project and platform of a starting point this Ramu saved, or null for one it did not. */
+export function startingPointOf(label: string, name: string): { platform: TestPlatform; project: string } | null {
+  const match = new RegExp(`^ramu-${label.replace(/^ramu:/, '')}-(ios|android)-([a-z0-9-]{1,36})$`).exec(name)
+  return match ? { platform: match[1] as TestPlatform, project: match[2]! } : null
 }
 
 type CommandRun = (args: string[]) => Promise<string>
@@ -166,6 +196,8 @@ type CommandRun = (args: string[]) => Promise<string>
 export class TestDevices {
   private held = new Map<string, Held>()
   private opening = new Map<string, Opening>()
+  /** Threads whose device is being saved: its session is still theirs, so another must not open under its name. */
+  private saving = new Set<string>()
   /** Device ids per lease, read when a lease is granted, so a device event finds its thread. */
   private leaseDevice = new Map<string, string>()
   private events: AbortController | null = null
@@ -175,6 +207,9 @@ export class TestDevices {
     private readonly enabled: () => boolean,
     private readonly options: {
       host?: SimlockHost
+      /** The project a thread works in, whose starting point its device opens from. */
+      projectOf?: (taskId: string) => string | null
+      projectName?: (projectId: string) => string | null
       /** The model a thread gets when it names none, as the person chose it. */
       defaults?: () => Partial<Record<TestPlatform, string>>
       /** The person's choices for Simlock: a spare device kept ready, how many may run, slim simulators. */
@@ -284,7 +319,7 @@ export class TestDevices {
   /** Installs the pinned Simlock and agent-device and starts the daemon with Ramu's settings. */
   async setUp() {
     if (this.platform === 'win32') throw new Error('Test devices run on macOS and Linux hosts.')
-    await installSimlock()
+    await this.host.install()
     await this.host.ready()
   }
 
@@ -358,7 +393,12 @@ export class TestDevices {
     if (this.enabled()) await this.syncChoices().catch(() => {})
     const installed = simlockInstalled()
     const catalog = this.catalog()
-    const [ready, { models, phones }, waiting] = await Promise.all([this.readiness(catalog), catalog, this.waiting()])
+    const [ready, { models, phones }, waiting, startingPoints] = await Promise.all([
+      this.readiness(catalog),
+      catalog,
+      this.waiting(),
+      this.startingPoints(),
+    ])
     const chosen = this.options.defaults?.() ?? {}
     // A chosen model that cannot run here any more falls back to the platform's own phone.
     const runnable = (which: TestPlatform, name: string | null | undefined) =>
@@ -378,6 +418,7 @@ export class TestDevices {
         platform: device.platform,
         name: device.name,
         since: device.since,
+        ...(this.options.projectOf?.(device.taskId) ? { canSave: true } : {}),
       })),
       waiting,
       models,
@@ -385,6 +426,7 @@ export class TestDevices {
       keepWarm: this.choices().keepWarm,
       maxRunning: this.choices().maxRunning,
       slim: this.choices().slim,
+      startingPoints,
     }
   }
 
@@ -431,16 +473,19 @@ export class TestDevices {
    * Gives the thread a fresh device of its own, waiting in line while the host is full. A thread holds one device at a
    * time: asking for another platform lets the first one go.
    */
-  async open(taskId: string, request: OpenRequest): Promise<{ name: string; platform: TestPlatform }> {
+  async open(taskId: string, request: OpenRequest): Promise<Opened> {
     if (!this.enabled())
       throw new Error('Test devices are turned off on this host. Turn them on in Settings → Test devices.')
     if (!simlockInstalled()) throw new Error('Test devices are not set up on this host. Ask the person to set them up.')
     const unsupported = this.unsupported(request.platform)
     if (unsupported) throw new Error(unsupported)
     if (this.opening.has(taskId)) throw new Error('This thread is already waiting for a device.')
+    if (this.saving.has(taskId))
+      throw new Error('This thread’s device is being saved as a starting point. Open one once that is done.')
     const existing = this.held.get(taskId)
     if (
       existing?.platform === request.platform &&
+      !(request.fresh && existing.copied) &&
       (!request.model || existing.model === request.model) &&
       (!request.os || existing.os === request.os)
     )
@@ -456,7 +501,7 @@ export class TestDevices {
     }
   }
 
-  private async take(opening: Opening, request: OpenRequest): Promise<{ name: string; platform: TestPlatform }> {
+  private async take(opening: Opening, request: OpenRequest): Promise<Opened> {
     const { taskId } = opening
     const stopped = () => {
       if (opening.cancelled) throw new Error('Opening the test device was stopped.')
@@ -478,11 +523,15 @@ export class TestDevices {
       stopped()
       await session.connect()
       stopped()
-      const model = request.model ?? (await this.status()).defaults[request.platform] ?? undefined
+      const start = request.fresh ? null : await this.startingPointFor(taskId, request)
+      const model = start?.name
+        ? undefined
+        : (request.model ?? (await this.status()).defaults[request.platform] ?? undefined)
       const opened = await session.open({
         platform: request.platform,
+        ...(start?.name ? { baseline: start.name } : {}),
         ...(model ? { model } : {}),
-        ...(request.os ? { os: request.os } : {}),
+        ...(request.os && !start?.name ? { os: request.os } : {}),
       })
       const response = await this.host.request('/v1/leases')
       const leases = response.ok ? ((await response.json()) as { leases: SimlockLease[] }).leases : []
@@ -504,6 +553,7 @@ export class TestDevices {
         model: spec?.model ?? model ?? null,
         os: spec?.osVersion ?? request.os ?? null,
         since: Date.now(),
+        copied: !!start?.name,
         lastUse: Date.now(),
         scale: request.platform === 'ios' ? 3 : 1,
         viewerScale: null,
@@ -526,7 +576,15 @@ export class TestDevices {
       this.leaseDevice.set(lease.id, lease.deviceId)
       void this.findProcess(held)
       this.follow()
-      return { name, platform: request.platform }
+      return {
+        name,
+        platform: request.platform,
+        ...(start?.name
+          ? { startingPoint: 'used' as const }
+          : start?.unavailable
+            ? { startingPoint: start.unavailable }
+            : {}),
+      }
     } catch (error) {
       await session.close()
       await this.host.revokeToken(token.id)
@@ -534,6 +592,82 @@ export class TestDevices {
     } finally {
       clearTimeout(waitingNote)
     }
+  }
+
+  /**
+   * The saved starting point the thread's device opens from: its project's for the platform, unless the thread asked for
+   * a model or system it was not saved on. One that cannot be copied now says why, and a new device opens instead.
+   */
+  private async startingPointFor(
+    taskId: string,
+    request: OpenRequest,
+  ): Promise<{ name?: string; unavailable?: string } | null> {
+    const project = this.options.projectOf?.(taskId)
+    if (!project) return null
+    const name = startingPointName(this.host.label, project, request.platform)
+    const list = await this.host.baselines().catch(() => null)
+    if (!list) return { unavailable: 'The starting point could not be used: Simlock did not list what is saved.' }
+    const saved = list.find((entry) => entry.name === name)
+    if (!saved) return null
+    if ((request.model && request.model !== saved.model) || (request.os && request.os !== saved.osVersion)) return null
+    if (saved.staleReason) return { unavailable: `The starting point could not be used: ${saved.staleReason}.` }
+    return { name }
+  }
+
+  /**
+   * Keeps the thread's device as its project's starting point, so the next thread there opens a copy instead of setting
+   * the app up again. Saving gives the device back: the thread opens a copy if it needs one.
+   */
+  async saveStartingPoint(taskId: string): Promise<void> {
+    const device = this.heldBy(taskId)
+    const project = this.options.projectOf?.(taskId)
+    if (!project) throw new Error('A starting point belongs to a project. This thread is in none.')
+    const tell = (text: string) => this.options.notify?.(taskId, 'lost', `From Ramu, not the person: ${text}`)
+    this.saving.add(taskId)
+    try {
+      // Nothing uses or follows the device from here, so Simlock ending its lease is not also told as a lost device.
+      this.detach(device)
+      await this.host.saveBaseline(
+        device.leaseId,
+        startingPointName(this.host.label, project, device.platform),
+        device.name,
+      )
+      tell(
+        "the person saved the test device as this project's starting point, which gave it back. Open a copy of it with test_device_open if you still need one.",
+      )
+    } catch (error) {
+      tell(
+        'saving the test device as a starting point failed, and the device was given back. Open another with test_device_open if you still need one.',
+      )
+      throw error
+    } finally {
+      await this.giveBack(device)
+      this.saving.delete(taskId)
+    }
+  }
+
+  async removeStartingPoint(projectId: string, platform: TestPlatform): Promise<void> {
+    await this.host.removeBaseline(startingPointName(this.host.label, projectId, platform))
+  }
+
+  /** The starting points this Ramu saved, by project and platform. */
+  async startingPoints(): Promise<TestDeviceStartingPoint[]> {
+    if (!this.enabled() || !simlockInstalled()) return []
+    const saved = await this.host.baselines().catch(() => [])
+    return saved.flatMap((entry) => {
+      const of = startingPointOf(this.host.label, entry.name)
+      if (!of) return []
+      return [
+        {
+          projectId: of.project,
+          projectName: this.options.projectName?.(of.project) ?? null,
+          platform: of.platform,
+          name: `${entry.model} · ${of.platform === 'ios' ? 'iOS' : 'Android'} ${entry.osVersion}`,
+          savedAt: Date.parse(entry.savedAt) || 0,
+          ...(entry.staleReason ? { stale: entry.staleReason } : {}),
+        },
+      ]
+    })
   }
 
   /** The thread's device, or a refusal naming what to do first. */
@@ -559,11 +693,19 @@ export class TestDevices {
   /** Ends everything that uses the device, so no viewer or control stays open on one that is gone. */
   private async letGo(device: Held) {
     if (this.held.get(device.taskId) !== device) return
+    this.detach(device)
+    await this.giveBack(device)
+  }
+
+  private detach(device: Held) {
     this.held.delete(device.taskId)
     this.leaseDevice.delete(device.leaseId)
     this.options.released?.(device.taskId)
     device.video?.stop()
     device.input?.close()
+  }
+
+  private async giveBack(device: Held) {
     await device.session.close()
     await this.host.revokeToken(device.tokenId)
   }

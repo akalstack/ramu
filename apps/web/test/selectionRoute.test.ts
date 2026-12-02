@@ -16,6 +16,15 @@ it('opens a host that is away from its copy on this device, but never one that r
   expect(routeSelection({ host: 'studio', active: 'local', status: null, offlineCopy: true })).toBe('unavailable')
 })
 
+it('opens a host that is away without a copy only for a new thread, and never one that refused this device', () => {
+  const route = (status: 'offline' | 'paused' | 'rejected', newThread: boolean) =>
+    routeSelection({ host: 'studio', active: 'local', status, newThread })
+  expect(route('offline', true)).toBe('switch')
+  expect(route('paused', true)).toBe('switch')
+  expect(route('offline', false)).toBe('unavailable')
+  expect(route('rejected', true)).toBe('unavailable')
+})
+
 it('opens a destination only in the supplied host store, and a host-only selection preserves its tabs', () => {
   const store = {
     tasks: [{ id: 'same' }],

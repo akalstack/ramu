@@ -2,7 +2,13 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { processFor, screenElement, TestDevices } from '../src/testDevice/testDevices'
+import {
+  processFor,
+  screenElement,
+  startingPointName,
+  startingPointOf,
+  TestDevices,
+} from '../src/testDevice/testDevices'
 import { elementsText, parseSnapshot, type AgentDeviceSession } from '../src/testDevice/agentDevice'
 import {
   chosenConfig,
@@ -83,6 +89,11 @@ let requests: { path: string; init?: RequestInit; holder?: string }[]
 beforeEach(() => {
   requests = []
   host = {
+    label: 'ramu:0123456789ab',
+    baselines: vi.fn(async () => []),
+    saveBaseline: vi.fn(async () => {}),
+    removeBaseline: vi.fn(async () => {}),
+    install: vi.fn(async () => {}),
     ready: vi.fn(async () => {}),
     createToken: vi.fn(async () => ({ id: 'tok_a', secret: 'secret-a' })),
     revokeToken: vi.fn(async () => {}),
@@ -582,4 +593,184 @@ it('never lists the elements of a screen that changed before its picture', async
   // A screen that never rests is looked at a limited number of times, and people watching never wait for elements.
   expect((await look(['1', '2', '3', '4'], ['opening', 'Playing'])).reads).toBe(2)
   expect((await look(['home'], ['opening', 'Home'], true)).reads).toBe(0)
+})
+
+const PROJECT = '11111111-1111-4111-8111-111111111111'
+const saved = (patch: object = {}) => ({
+  name: startingPointName('ramu:0123456789ab', PROJECT, 'ios'),
+  version: 1,
+  platform: 'ios' as const,
+  model: 'iPhone 18 Pro',
+  osVersion: '27.0',
+  savedAt: '2026-12-01T15:45:16.478Z',
+  ...patch,
+})
+
+it('names a starting point for one project and profile, within what Simlock allows', () => {
+  for (const platform of ['ios', 'android'] as const) {
+    const name = startingPointName('ramu:0123456789ab', PROJECT, platform)
+    expect(name).toMatch(/^[a-z0-9][a-z0-9._-]{0,63}$/)
+    expect(startingPointOf('ramu:0123456789ab', name)).toEqual({ platform, project: PROJECT })
+    // Another profile's, and one the person saved with Simlock themselves, are not this Ramu's.
+    expect(startingPointOf('ramu:ffffffffffff', name)).toBeNull()
+  }
+  expect(startingPointOf('ramu:0123456789ab', 'checkout')).toBeNull()
+  // Any other id still gives a name Simlock takes, that reads back and can be removed again.
+  const odd = startingPointName('ramu:0123456789ab', `Odd/${'x'.repeat(90)}`, 'android')
+  expect(odd).toMatch(/^[a-z0-9][a-z0-9._-]{0,63}$/)
+  const { project } = startingPointOf('ramu:0123456789ab', odd)!
+  expect(startingPointName('ramu:0123456789ab', project, 'android')).toBe(odd)
+})
+
+it('opens a copy of the project’s starting point, and only that project’s', async () => {
+  vi.mocked(host.baselines).mockResolvedValue([saved()])
+  const testDevices = devices({ projectOf: (taskId) => ({ a: PROJECT, b: 'another-project' })[taskId] ?? null })
+  expect(await testDevices.open('a', { platform: 'ios' })).toMatchObject({ startingPoint: 'used' })
+  expect(session.open).toHaveBeenLastCalledWith({ platform: 'ios', baseline: saved().name })
+  for (const taskId of ['b', 'no-project']) {
+    expect(await testDevices.open(taskId, { platform: 'ios' })).not.toHaveProperty('startingPoint')
+    expect(session.open).toHaveBeenLastCalledWith({ platform: 'ios', model: 'iPhone 17' })
+  }
+})
+
+it('opens a new device when asked for one, or for a model or system the starting point is not on', async () => {
+  vi.mocked(host.baselines).mockResolvedValue([saved()])
+  const opened = async (request: object) => {
+    const testDevices = devices({ projectOf: () => PROJECT })
+    await testDevices.open('a', { platform: 'ios', ...request })
+    return vi.mocked(session.open).mock.calls.at(-1)![0]
+  }
+  expect(await opened({ fresh: true })).toEqual({ platform: 'ios', model: 'iPhone 17' })
+  expect(await opened({ model: 'iPhone 17' })).toEqual({ platform: 'ios', model: 'iPhone 17' })
+  expect(await opened({ os: '26.0' })).toEqual({ platform: 'ios', model: 'iPhone 17', os: '26.0' })
+  expect(await opened({ model: 'iPhone 18 Pro', os: '27.0' })).toEqual({ platform: 'ios', baseline: saved().name })
+
+  // A copy the thread already holds is not a new device.
+  const testDevices = devices({ projectOf: () => PROJECT })
+  await testDevices.open('a', { platform: 'ios' })
+  vi.mocked(session.close).mockClear()
+  await testDevices.open('a', { platform: 'ios', fresh: true })
+  expect(session.close).toHaveBeenCalledTimes(1)
+  expect(session.open).toHaveBeenLastCalledWith({ platform: 'ios', model: 'iPhone 17' })
+})
+
+it('opens a new device and says why when the starting point cannot be used', async () => {
+  vi.mocked(host.baselines).mockResolvedValue([saved({ staleReason: 'iOS 27.0 was removed' })])
+  const testDevices = devices({
+    projectOf: () => PROJECT,
+    projectName: (id) => (id === PROJECT ? 'Shop' : null),
+  })
+  expect((await testDevices.open('a', { platform: 'ios' })).startingPoint).toContain('iOS 27.0 was removed')
+  expect(session.open).toHaveBeenLastCalledWith({ platform: 'ios', model: 'iPhone 17' })
+  expect((await testDevices.status()).startingPoints).toEqual([
+    {
+      projectId: PROJECT,
+      projectName: 'Shop',
+      platform: 'ios',
+      name: 'iPhone 18 Pro · iOS 27.0',
+      savedAt: Date.parse('2026-12-01T15:45:16.478Z'),
+      stale: 'iOS 27.0 was removed',
+    },
+  ])
+  vi.mocked(host.baselines).mockRejectedValue(new Error('restarting'))
+  expect((await testDevices.open('b', { platform: 'ios' })).startingPoint).toContain('did not list')
+  await testDevices.removeStartingPoint(PROJECT, 'ios')
+  expect(host.removeBaseline).toHaveBeenCalledWith(saved().name)
+})
+
+it('saves the device and gives it back, telling the thread once, and opens no other meanwhile', async () => {
+  const notify = vi.fn()
+  const released = vi.fn()
+  let finish: () => void = () => {}
+  vi.mocked(host.saveBaseline).mockImplementationOnce(() => new Promise((done) => (finish = () => done())))
+  const testDevices = devices({ projectOf: () => PROJECT, notify, released })
+  await testDevices.open('a', { platform: 'ios' })
+  const saving = testDevices.saveStartingPoint('a')
+  expect(host.saveBaseline).toHaveBeenCalledWith('lease-1', saved().name, 'iPhone 17 · iOS 27.0')
+  // Its viewer and controls end first, and Simlock ending the lease is not a lost device.
+  expect(released).toHaveBeenCalledWith('a')
+  await testDevices.keep()
+  await expect(testDevices.open('a', { platform: 'ios' })).rejects.toThrow('being saved')
+  expect(session.close).not.toHaveBeenCalled()
+  finish()
+  await saving
+  expect(host.revokeToken).toHaveBeenCalledWith('tok_a')
+  expect(notify.mock.calls.map(([, , text]) => text)).toEqual([expect.stringContaining('saved the test device')])
+  await testDevices.open('a', { platform: 'ios' })
+})
+
+it('gives the device back and never says it was saved when saving fails', async () => {
+  const notify = vi.fn()
+  vi.mocked(host.saveBaseline).mockRejectedValueOnce(new Error('No space left'))
+  const testDevices = devices({ projectOf: () => PROJECT, notify })
+  await testDevices.open('a', { platform: 'ios' })
+  await expect(testDevices.saveStartingPoint('a')).rejects.toThrow('No space left')
+  expect(session.close).toHaveBeenCalled()
+  expect(notify.mock.calls.map(([, , text]) => text)).toEqual([expect.stringContaining('failed')])
+  expect((await testDevices.status()).inUse).toEqual([])
+})
+
+it('keeps a device whose thread is in no project, since it has nowhere to be saved', async () => {
+  const testDevices = devices({ projectOf: () => null })
+  await testDevices.open('a', { platform: 'ios' })
+  await expect(testDevices.saveStartingPoint('a')).rejects.toThrow('belongs to a project')
+  expect(host.saveBaseline).not.toHaveBeenCalled()
+  const { inUse } = await testDevices.status()
+  expect(inUse).toHaveLength(1)
+  expect(inUse[0]).not.toHaveProperty('canSave')
+})
+
+it('moves an earlier Simlock on only while nobody uses a device, installing before it stops', async () => {
+  const real = await vi.importActual<typeof import('../src/testDevice/simlock')>('../src/testDevice/simlock')
+  const tools = mkdtempSync(join(tmpdir(), 'ramu-tools-'))
+  vi.stubEnv('RAMU_TOOLS_DIR', tools)
+  const place = (dir: string) => {
+    for (const file of ['node_modules/simlock/dist/cli/main.js', 'node_modules/.bin/agent-device']) {
+      mkdirSync(join(dir, file, '..'), { recursive: true })
+      writeFileSync(join(dir, file), '')
+    }
+  }
+  place(join(tools, 'simlock-0.5.0'))
+  place(join(tools, 'simlock-0.10.0'))
+  let leases: object[][] = []
+  let offline = false
+  const steps: string[] = []
+  const exec = vi.fn(async (file: string, args: string[]) => {
+    if (args[0] === 'install') {
+      steps.push('install')
+      if (offline) throw new Error('offline')
+      place(real.simlockToolDir())
+      return ''
+    }
+    if (args[1] === '--version') return real.SIMLOCK_VERSION
+    // Asked with the newest earlier release's own command.
+    expect(file).toBe(join(tools, 'simlock-0.10.0/bin/node'))
+    steps.push(args.slice(1, 3).join(' '))
+    return args[1] === 'status' ? JSON.stringify({ leases: leases.shift() ?? [], waiting: [] }) : ''
+  })
+  // npm is found on this machine, so nothing is installed for real: `exec` stands in for it.
+  const install = () => new real.SimlockHost(() => ({}), exec, fetch, 'ramu:mine').install()
+  try {
+    leases = [[{ id: 'someone' }]]
+    await expect(install()).rejects.toThrow('is using a test device')
+    expect(steps.splice(0)).toEqual(['status --json'])
+
+    // Opened while it was installing: the earlier one keeps running, and this can be done again.
+    leases = [[], [{ id: 'someone' }]]
+    await expect(install()).rejects.toThrow('is using a test device')
+    expect(steps.splice(0)).toEqual(['status --json', 'install', 'status --json'])
+    expect(real.simlockInstalled()).toBe(false)
+
+    offline = true
+    await expect(install()).rejects.toThrow('offline')
+    expect(steps.splice(0)).toEqual(['status --json', 'install'])
+
+    offline = false
+    await install()
+    expect(steps.splice(0)).toEqual(['status --json', 'install', 'status --json', 'daemon stop'])
+    expect(real.simlockInstalled()).toBe(true)
+  } finally {
+    vi.unstubAllEnvs()
+    rmSync(tools, { recursive: true, force: true })
+  }
 })

@@ -103,6 +103,7 @@ const viewerMethods = new Set([
   'notifications.unregister',
   'notifications.viewing',
   'notifications.elsewhere',
+  'notifications.settled',
   'liveActivity.status',
   'liveActivity.register',
   'liveActivity.unregister',

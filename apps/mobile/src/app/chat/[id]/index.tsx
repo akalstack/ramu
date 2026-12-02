@@ -1602,7 +1602,11 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
               }
             },
             quoteNew: (text) =>
-              router.push({ pathname: '/new', params: { project: chat.projectId, quote: text.slice(0, 20_000) } }),
+              router.push({
+                pathname: '/new',
+                // Named too, since a thread in no project has none to tell its host by.
+                params: { computer: chat.computerId, project: chat.projectId, quote: text.slice(0, 20_000) },
+              }),
             aside: (text, from) => {
               if (!viewerNow() && chat.sessionId)
                 router.push({

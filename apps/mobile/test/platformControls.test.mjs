@@ -12,6 +12,7 @@ import * as agentTasksModule from '../../../packages/shared/src/chat/agentTasks.
 import * as sharedOutbox from '../../../packages/shared/src/outbox.ts'
 import * as goalVerify from '../src/runtime/goalVerify.ts'
 import * as threadGroups from '../src/runtime/threadGroups.ts'
+import * as newChatHosts from '../src/runtime/newChatHost.ts'
 import * as turnsModule from '../src/runtime/turns.ts'
 import * as helperPresentation from '../../../packages/shared/src/chat/helperPresentation.ts'
 import * as terminalExit from '../../../packages/shared/src/terminalExit.ts'
@@ -159,6 +160,7 @@ function load(file, os, given = {}, globals = {}) {
     './screenCovered': { ScreenCovered: 'ScreenCovered', useScreenCovered: () => false },
     '../runtime/pickedFiles': pickedFiles,
     '../runtime/modelPick': modelPick,
+    '../runtime/newChatHost': newChatHosts,
     './paneContext': {
       useThreadPicker: () => null,
       useInDetailPane: () => false,
@@ -534,9 +536,14 @@ test('a destination clarification keeps the composer draft instead of acknowledg
   button.props.onPress()
   await settle()
   assert.equal(sent, 1)
-  // The box empties as the message goes; a destination still to choose puts the words back for review.
+  // The box empties as the message goes; a destination still to choose puts the words back for review. Held back at
+  // once, they wait until the box is drawn empty: put back sooner, nothing had changed to draw, and it stayed blank.
   assert.equal(cleared, 1)
+  assert.equal(store.drafts['a:new:none'], '')
+  render()
+  await settle()
   assert.equal(store.drafts['a:new:none'], 'Fix login')
+  assert.ok(JSON.stringify(nodes(render()).map((node) => node.props?.children)).includes('Fix login'))
   hooks.dispose()
 })
 
@@ -1222,7 +1229,7 @@ test('scroll-edge support uses the public native registry and safely falls back 
   assert.equal(screen.nativeScrollEdge, false)
 })
 
-test('new thread with Auto moves to the composer once its host connects after the tab mounted', () => {
+test('new thread with Auto opens on the composer while its host is away, and stays there once it connects', () => {
   const hooks = hookHarness()
   let keyboard = 0
   let online = false
@@ -1266,7 +1273,7 @@ test('new thread with Auto moves to the composer once its host connects after th
     },
   })
   const render = () => hooks.render(() => NewChat({ asTab }))
-  assert.equal(find(render(), 'Header').props.title, 'Choose a project')
+  assert.equal(find(render(), 'Header').props.title, 'New thread')
   online = true
   render()
   assert.equal(find(render(), 'Header').props.title, 'New thread')
@@ -5929,6 +5936,7 @@ for (const accepted of [true, false]) {
     assert.equal(nativeClears, 1)
     assert.equal(store.drafts['a:chat:one'], '')
     assert.equal(cleared, 1)
+    render()
     acknowledge(accepted)
     await settle()
     // A send held back (a destination still being chosen) puts the words back in the box and its draft.
@@ -9370,6 +9378,47 @@ test('a search first reads the work a long thread left on its host, and keeps wh
   h.dispose()
 })
 
+test('the model picker gets the host’s logins without waiting for the transcripts, and after a read that failed', async () => {
+  const h = reconnectingStore()
+  const reading = deferred()
+  // The thread lists never finish loading, as on a phone put away too soon.
+  h.fails.current = () => reading.promise
+  h.render().retry('a')
+  await h.settled()
+  assert.deepEqual(h.render().appPreferences.a, {})
+
+  const client = h.clients.at(-1)
+  const invoke = client.invoke.bind(client)
+  const logins = { providerBinaries: { 'claude-code': { accounts: [{ id: 'second' }] } } }
+  let answers = [() => Promise.reject(new Error('Timed out')), () => Promise.resolve(logins)]
+  client.invoke = (method, ...args) => (method === 'settings.app.get' ? answers.shift()() : invoke(method, ...args))
+  client.receive('settings:changed', {})
+  await h.settled()
+  assert.deepEqual(h.render().appPreferences.a, {})
+  h.fails.current = null
+  reading.resolve([])
+  await h.settled()
+  await h.render().refresh('a', 'live')
+  await h.settled()
+  assert.deepEqual(h.render().appPreferences.a, logins)
+  // Once read, the periodic refresh leaves it alone.
+  await h.render().refresh('a', 'live')
+  assert.equal(answers.length, 0)
+
+  // An older, slower answer never replaces a newer one.
+  const slow = deferred()
+  answers = [() => slow.promise, () => Promise.resolve({ newer: true })]
+  client.receive('settings:changed', {})
+  client.receive('settings:changed', {})
+  await h.settled()
+  slow.resolve(logins)
+  await h.settled()
+  assert.deepEqual(h.render().appPreferences.a, { newer: true })
+  h.state.current.computers = []
+  for (const each of h.clients) each.close()
+  h.dispose()
+})
+
 test('an answer that arrives while a refresh fails still shows', async () => {
   const h = reconnectingStore()
   const store = h.render()
@@ -11068,18 +11117,33 @@ test('saved approvals list the host’s Always allow rules and remove one from t
   hooks.dispose()
 })
 
-test('a learned turn offers Undo and says what Undo left because it changed since', async () => {
-  const hooks = hookHarness(),
+test('a learned turn offers Undo, says what Undo left because it changed since, and shows its details', async () => {
+  let harness = hookHarness()
+  const hooks = harness,
     calls = [],
     toasts = []
   const shared = load('../../../packages/shared/src/learningReviews.ts', 'ios')
+  const learning = {
+    skills: [],
+    jobs: [
+      {
+        id: 'j',
+        status: 'applied',
+        sessionTitle: 'Fix the build',
+        changes: { memories: [{ id: 'm', title: 'Build first', action: 'added' }], skills: [] },
+        proposal: JSON.stringify({ memories: [{ title: 'Build first', content: 'Run build.', reason: 'It broke.' }] }),
+      },
+    ],
+  }
   const { LearningTurnLine } = load('components/LearningReviews.tsx', 'ios', {
-    react: hooks.react,
+    // Each component is drawn with its own hooks.
+    react: { useState: (initial) => harness.react.useState(initial) },
     '@ramu/shared/learningReviews': shared,
     '../runtime/learningLines': load('runtime/learningLines.ts', 'ios', { '@ramu/shared/learningReviews': shared }),
     '../runtime/store': { useStore: () => hostStore({}, []) },
     '../runtime/automation': {
       useAutomation: () => ({
+        of: () => ({ learning }),
         actLearning: async (...args) => {
           calls.push(args)
           return 1
@@ -11111,6 +11175,26 @@ test('a learned turn offers Undo and says what Undo left because it changed sinc
   assert.deepEqual(calls, [['host', 'undo', 'j']])
   assert.deepEqual(toasts, ['Undone. 1 item changed since, so it was kept.'])
   hooks.dispose()
+
+  // Details: what it saved, then the note as it was written and why.
+  const link = nodes(tree).find((node) => node.type?.name === 'LearningDetails')
+  harness = hookHarness()
+  const details = () => nodes(harness.render(() => link.type(link.props)))
+  details()
+    .find((node) => node.type === 'Pressable')
+    .props.onPress()
+  const sheet = details().find((node) => node.type === 'Sheet')
+  assert.equal(sheet.props.open, true)
+  assert.equal(sheet.props.title, 'Fix the build')
+  const items = details().filter((node) => node.type?.name === 'LearnedItem')
+  assert.deepEqual(
+    items.map(({ props }) => [props.name, props.text, props.reason]),
+    [
+      ['Build first', undefined, 'Added'],
+      ['Build first', 'Run build.', 'It broke.'],
+    ],
+  )
+  harness.dispose()
 })
 
 test('artifact settings on the phone revoke a share link and close a page opened to anyone', async () => {
@@ -11466,6 +11550,75 @@ for (const access of ['full', 'viewer']) {
     hooks.dispose()
   })
 }
+
+test('a test device becomes a starting point, or one is removed, only after confirming, where the host can', async () => {
+  const hooks = hookHarness(),
+    calls = [],
+    alerts = []
+  const ready = { ready: true, missing: [] }
+  const held = (taskId, extra = {}) => ({ taskId, platform: 'ios', name: `${taskId} phone`, since: 0, ...extra })
+  const store = {
+    ...hostStore(
+      {
+        'testDevices.status': () => ({
+          enabled: true,
+          installed: true,
+          ios: ready,
+          android: ready,
+          // The second is in no project, or on a host from before starting points.
+          inUse: [held('shop', { canSave: true }), held('loose')],
+          waiting: [],
+          models: { ios: [], android: [] },
+          defaults: { ios: null, android: null },
+          startingPoints: [
+            { projectId: 'p1', projectName: null, platform: 'android', name: 'Pixel', savedAt: 0, stale: 'gone' },
+          ],
+        }),
+      },
+      calls,
+    ),
+    computers: [{ id: 'host', access: 'owner' }],
+    chats: [],
+  }
+  const { TestDeviceSettings } = load(
+    'components/ComputerUseSettings.tsx',
+    'ios',
+    {
+      react: hooks.react,
+      'react-native': { Alert: { alert: (...args) => alerts.push(args) } },
+      '../runtime/store': { useStore: () => store },
+      './SettingRows': { ToggleRow: 'ToggleRow', Hint: 'Hint' },
+      './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
+      './ui': proxyUi(),
+      '@ramu/shared/testDevices': await import('../../../packages/shared/src/testDevices.ts'),
+    },
+    { setInterval: () => 0, clearInterval: () => {} },
+  )
+  const render = () => hooks.render(() => TestDeviceSettings({ hostId: 'host' }))
+  render()
+  await settle()
+  calls.length = 0
+  const rows = nodes(render()).filter((node) => node.props?.onStop)
+  assert.deepEqual(
+    rows.map((row) => !!row.props.onSave),
+    [true, false],
+  )
+  rows[0].props.onSave()
+  assert.deepEqual(calls, [])
+  assert.match(alerts[0][1], /signed-in accounts/)
+  alerts[0][2].find((button) => button.text === 'Save').onPress()
+  await settle()
+  assert.deepEqual(calls.splice(0), [['testDevices.saveStartingPoint', 'shop'], ['testDevices.status']])
+
+  nodes(render())
+    .find((node) => node.props?.title === 'Remove')
+    .props.onPress()
+  assert.deepEqual(calls, [])
+  alerts[1][2].find((button) => button.text === 'Remove').onPress()
+  await settle()
+  assert.deepEqual(calls, [['testDevices.removeStartingPoint', 'p1', 'android'], ['testDevices.status']])
+  hooks.dispose()
+})
 
 test('managed skills on the phone pin a skill, and restore an earlier revision only after confirming', async () => {
   const skillControls = await import('../../../packages/shared/src/skillControls.ts')

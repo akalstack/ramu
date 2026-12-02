@@ -69,19 +69,25 @@ export function SettingsChange({ next, previous }: { next: AgentSettings; previo
   ]
     .filter(([before, now]) => before && now && before !== now)
     .map(([before, now]) => `${before} → ${now}`)
+  const before = settingsNames(previous, catalogs),
+    now = settingsNames(next, catalogs)
+  const sameModel = previous.provider === next.provider && before.model === now.model
+  const modelChanged = previous.provider !== next.provider || label(previous) !== label(next)
   return (
     <span className="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
-      {(previous.provider !== next.provider || label(previous) !== label(next)) && (
+      {modelChanged && (
         <>
           {modelLabel(previous)}
           <ArrowRight size={13} aria-label="→" />
-          {modelLabel(next)}
+          {/* Only the effort changed: the model is named once. */}
+          {sameModel && now.effort ? now.effort : modelLabel(next)}
         </>
       )}
-      {previous.provider === next.provider && label(previous) === label(next) && modelLabel(next)}
+      {/* The model is named only when nothing else says what changed. */}
+      {!modelChanged && (changed.length ? <ProviderIcon provider={next.provider} size={13} /> : modelLabel(next))}
       {changed.map((change, index) => (
         <Fragment key={index}>
-          <span aria-hidden="true">·</span>
+          {(modelChanged || index > 0) && <span aria-hidden="true">·</span>}
           <span>{change}</span>
         </Fragment>
       ))}

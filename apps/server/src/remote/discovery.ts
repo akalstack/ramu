@@ -6,13 +6,14 @@ import { createSocket, type Socket } from 'node:dgram'
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { hostname as osHostname, networkInterfaces } from 'node:os'
+import { networkInterfaces } from 'node:os'
 import {
   cleanDiscoveryName,
   DISCOVERY_VERSION,
   usableAddress,
   type DiscoveryAdvert,
 } from '@ramu/shared/discovery/contract'
+import { systemHostName } from './hostName'
 import { MDNS_ADDRESS, MDNS_PORT, decodeMessage, encodeResponse } from '@ramu/shared/discovery/mdns'
 import { VIRTUAL_INTERFACE } from '@ramu/shared/networkLabel'
 import {
@@ -120,7 +121,7 @@ export function readDiscoveryHostId(path: string): string {
   return hostId
 }
 
-export const discoveryName = () => cleanDiscoveryName(osHostname().replace(/\.local$/i, '')) || 'Ramu host'
+export const discoveryName = () => cleanDiscoveryName(systemHostName()) || 'Ramu host'
 
 export class HostAdvertiser {
   private links = new Map<string, { link: MulticastLink; publication: Publication }>()

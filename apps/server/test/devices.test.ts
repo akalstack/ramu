@@ -368,6 +368,36 @@ it('gives a phone or tablet no Agents permission: it only connects to hosts and 
   expect(devices.agentPairingCode(laptop)).toMatch(/^[A-Z2-9]{5}-[A-Z2-9]{5}$/)
 })
 
+it('takes the name a computer gives itself now, for its agents too, and keeps one someone chose', () => {
+  const { devices } = store()
+  const paired = devices.redeem(devices.createCode().code, 'ip-192-168-1-15.compute.internal')!.device.id
+  const mac = { os: 'macos', form: 'computer' } as const
+  const name = () => devices.list().find((entry) => entry.id === paired)!
+  devices.describe(paired, mac)
+  expect(name().name).toBe('ip-192-168-1-15.compute.internal')
+  // The agents of this device pair under its name, on an entry of their own.
+  devices.setPermission(paired, 'agents', { until: null })
+  const agents = devices.redeem(
+    devices.agentPairingCode(paired),
+    'ip-192-168-1-15.compute.internal (agents)',
+    undefined,
+    'host',
+  )!.device.id
+  devices.describe(paired, mac, 'Studio-Mac')
+  expect(name().name).toBe('Studio-Mac')
+  expect(devices.list().find((entry) => entry.id === agents)!.name).toBe('Studio-Mac (agents)')
+
+  devices.rename(paired, 'Work laptop')
+  devices.describe(paired, mac, 'New-Mac')
+  expect(name()).toMatchObject({ name: 'Work laptop', pairedName: 'New-Mac' })
+  expect(devices.rename(paired, null).name).toBe('New-Mac')
+  // Nothing to go by changes nothing, and a linked host never names itself this way.
+  devices.describe(paired, mac, '  ')
+  devices.describe(agents, mac, 'Someone else')
+  expect(devices.list().map((entry) => entry.name)).not.toContain('Someone else')
+  expect(name().name).toBe('New-Mac')
+})
+
 it('renames a paired device and gives it back the name it paired with', () => {
   const { devices } = store()
   const { device } = devices.redeem(devices.createCode().code, 'iPhone')!

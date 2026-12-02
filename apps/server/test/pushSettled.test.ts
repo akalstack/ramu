@@ -1,0 +1,118 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { AgentEvent, AgentSessionInfo } from '@ramu/shared/types'
+import { NoticeInbox } from '../src/background/notices'
+import { MobilePush } from '../src/remote/mobilePush'
+
+let dir: string
+let pushed: { key?: string; sentAt?: number }[]
+let changed: ReturnType<typeof vi.fn<() => void>>
+
+const session = (id: string) => ({ id, taskId: `task-${id}`, parentId: null }) as AgentSessionInfo
+const request = vi.fn(async (_url: unknown, init?: RequestInit) => {
+  pushed.push((JSON.parse(String(init?.body)) as { data: { key?: string; sentAt?: number } }).data)
+  return new Response(JSON.stringify({ data: { status: 'ok' } }))
+})
+const open = () =>
+  new MobilePush(join(dir, 'push.json'), () => [{ id: 'phone' }], request as typeof fetch, undefined, changed)
+const registered = () => {
+  const push = open()
+  push.register('phone', 'ExponentPushToken[abcdefghijklmnop]', 'host')
+  return push
+}
+const question = (requestId: string) =>
+  ({ kind: 'question', requestId, responseMode: 'message', questions: [] }) as unknown as AgentEvent
+const state = (value: string) => ({ kind: 'state', state: value }) as AgentEvent
+const resolved = (requestId: string) =>
+  ({ kind: 'request-resolved', requestId, outcome: 'answered' }) as unknown as AgentEvent
+const sent = async (count: number) => {
+  await vi.waitFor(() => expect(pushed).toHaveLength(count))
+  return pushed.at(-1)! as { key: string; sentAt: number }
+}
+/** As the phone decides it. */
+const over = (push: MobilePush, { key, sentAt }: { key: string; sentAt: number }) =>
+  (push.settled()[key] ?? -1) >= sentAt
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'ramu-push-'))
+  pushed = []
+  changed = vi.fn<() => void>()
+})
+afterEach(() => rmSync(dir, { recursive: true, force: true }))
+
+it('ends a question’s push only when that question is answered, whatever its thread does meanwhile', async () => {
+  const push = registered()
+  push.observe(session('s'), question('q1'))
+  const first = await sent(1)
+  push.observe(session('s'), question('q2'))
+  const second = await sent(2)
+  push.observe(session('s'), state('running'))
+  push.settleNotices(['agent:s'])
+  expect([over(push, first), over(push, second)]).toEqual([false, false])
+  // Another thread's question with the same id is its own.
+  push.observe(session('other'), resolved('q1'))
+  expect(over(push, first)).toBe(false)
+
+  push.observe(session('s'), resolved('q1'))
+  expect([over(push, first), over(push, second)]).toEqual([true, false])
+  expect(changed).toHaveBeenCalledTimes(1)
+})
+
+it('ends a thread’s push once its notice is read or the thread goes on, and a later one is open again', async () => {
+  const push = registered()
+  await push.deliver(session('s'), 'done')
+  const first = await sent(1)
+  expect(over(push, first)).toBe(false)
+  push.settleNotices(['agent:s'])
+  expect(over(push, first)).toBe(true)
+  // Sent in the same millisecond, it still comes after what was dealt with.
+  await push.deliver(session('s'), 'failed')
+  const second = await sent(2)
+  expect([over(push, first), over(push, second)]).toEqual([true, false])
+  push.observe(session('s'), state('running'))
+  expect(over(push, second)).toBe(true)
+  // Nothing left to end tells the phones nothing.
+  changed.mockClear()
+  push.observe(session('s'), state('running'))
+  expect(changed).not.toHaveBeenCalled()
+})
+
+it('remembers through a restart, so a phone that was closed can still tell', async () => {
+  const before = registered()
+  await before.deliver(session('read'), 'done')
+  const read = await sent(1)
+  await before.deliver(session('open'), 'input')
+  const still = await sent(2)
+  before.settleNotices(['agent:read'])
+  const after = open()
+  expect([over(after, read), over(after, still)]).toEqual([true, false])
+  // Restarted, the host has no notice for it, yet reading the thread still ends its push.
+  new NoticeInbox(
+    () => {},
+    () => '',
+    (ids) => after.settleNotices(ids),
+  ).dismiss('agent:open')
+  expect(over(after, still)).toBe(true)
+})
+
+it('ends everything about a deleted thread, and nothing when old notices only make room', async () => {
+  const push = registered()
+  push.observe(session('s'), question('q1'))
+  const asked = await sent(1)
+  await push.deliver(session('s'), 'done')
+  const done = await sent(2)
+  const read = vi.fn()
+  const inbox = new NoticeInbox(
+    () => {},
+    () => '',
+    read,
+    (taskId) => push.forgetTask(taskId),
+  )
+  for (let index = 0; index < 60; index++)
+    inbox.raise({ id: `usage:${index}`, taskId: '', sessionId: '', kind: 'usage', title: '', body: '', at: index })
+  expect(read).not.toHaveBeenCalled()
+  inbox.forgetTask('task-s')
+  expect([over(push, asked), over(push, done)]).toEqual([true, true])
+})

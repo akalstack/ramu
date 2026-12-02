@@ -1,7 +1,7 @@
 import { VIEW_ONLY_WRITE_NOTICE } from '../../../composer/viewerAccess'
 import { t as translate, useLanguage } from '../../../i18n'
 import { Button } from '@/components/desktop-button'
-import { MessageCircle, MessageSquarePlus, Paperclip, Quote, X, Trash2 } from 'lucide-react'
+import { MessageCircle, MessageSquarePlus, Paperclip, Quote, RotateCcw, X, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { DEFAULT_AGENT_SETTINGS, type AgentSettings, type Aside, type Attachment } from '@ramu/shared/types'
 import { asideDraft } from '@ramu/shared/chat/asideDraft'
@@ -183,6 +183,14 @@ export function AsidePanel({
       setError(errorText(e)),
     )
   }
+  // Only the latest answer can be asked again, as the question it failed on is the one still open.
+  const retry = () => {
+    if (readOnly || !continueId) return
+    setError(null)
+    void invoke('aside.retry', sessionId, continueId).catch((e) =>
+      setError(errorText(e).includes('Unknown method') ? translate('Update this host to try again.') : errorText(e)),
+    )
+  }
   const carried = asideDraft(messages)
   return (
     <aside
@@ -260,7 +268,15 @@ export function AsidePanel({
               className={`aside-answer flex flex-col gap-0.5${message.error ? ' error text-bad' : ''}`}
             >
               {message.error ? (
-                <p className="error text-bad small text-caption">{message.text}</p>
+                <div className="flex flex-col items-start gap-1">
+                  <p className="error text-bad small text-caption m-0">{message.text}</p>
+                  {!readOnly && index === messages.length - 1 && (
+                    <Button variant="ghost" size="sm" className={GHOST_TEXT_BUTTON_CLASS} onClick={retry}>
+                      <RotateCcw size={12} />
+                      {translate('Try again')}
+                    </Button>
+                  )}
+                </div>
               ) : (
                 <AssistantText
                   event={{ kind: 'text', text: message.text, at: message.at }}

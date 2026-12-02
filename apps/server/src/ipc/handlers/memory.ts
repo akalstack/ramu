@@ -1,8 +1,9 @@
 import { z } from 'zod'
 import { skillInstallInput } from '../../memory/externalSkills'
-import type { AgentProvider, MemoryInput } from '@ramu/shared/types'
+import { MEMORY_IMPORT_TOOLS, type AgentProvider, type MemoryImportTool, type MemoryInput } from '@ramu/shared/types'
 import { discoverSkills } from '../../context'
 import { memoryInputSchema } from '../../memory/memory'
+import { importSources, importableSkills, MAX_IMPORT_NOTES, previewImport } from '../../memory/memoryImport'
 import { need } from '../helpers'
 import { id, providerId } from '../schemas'
 import { SkillDirectory } from '../../memory/skillDirectory'
@@ -19,6 +20,7 @@ export const registerMemoryHandlers: RegisterHandlers = ({
   managedSkills,
   externalSkills,
 }) => ({
+  'skills.importable': { args: z.tuple([]), run: () => importableSkills() },
   'skills.availability': { args: z.tuple([]), run: () => need(externalSkills).availability() },
   'skills.search': {
     args: z.tuple([z.string().trim().min(2).max(100)]),
@@ -151,5 +153,15 @@ export const registerMemoryHandlers: RegisterHandlers = ({
   'memory.restore': { args: z.tuple([id]), run: (memoryId: string) => need(memory).restore(memoryId) },
   'memory.delete': { args: z.tuple([id]), run: (memoryId: string) => need(memory).delete(memoryId) },
   'memory.history': { args: z.tuple([id]), run: (memoryId: string) => need(memory).history(memoryId) },
+  'memory.importSources': { args: z.tuple([]), run: () => importSources() },
+  'memory.importPreview': {
+    args: z.tuple([z.object({ tool: z.enum(MEMORY_IMPORT_TOOLS), path: z.string().max(4_000).optional() })]),
+    run: (source: { tool: MemoryImportTool; path?: string }) =>
+      previewImport(source, need(memory).contentKeys(), workspace.listProjects()),
+  },
+  'memory.import': {
+    args: z.tuple([z.enum(MEMORY_IMPORT_TOOLS), z.array(memoryInputSchema).min(1).max(MAX_IMPORT_NOTES)]),
+    run: (tool: MemoryImportTool, notes: MemoryInput[]) => need(memory).importNotes(tool, notes),
+  },
   'memory.dream': { args: z.tuple([]), run: () => need(memory).dream() },
 })

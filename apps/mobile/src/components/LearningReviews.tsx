@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import { Sparkles } from 'lucide-react-native'
 import type { LearningJob } from '@ramu/shared/types'
-import { learningLine } from '@ramu/shared/learningReviews'
+import { learningLine, readLearningProposal } from '@ramu/shared/learningReviews'
 import { font, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { useAutomation } from '../runtime/automation'
@@ -11,7 +11,8 @@ import type { TranscriptItem } from '../runtime/types'
 import { ago, useSay } from '../i18n'
 import { showError, showToast } from '../runtime/toast'
 import { useOpenThread } from './paneContext'
-import { Divider, ROW_INSET, Row, T, tap } from './ui'
+import { Markdown } from './Markdown'
+import { Divider, ROW_INSET, Row, SectionLabel, Sheet, T, tap } from './ui'
 
 type Action = 'apply' | 'dismiss' | 'undo'
 
@@ -47,6 +48,120 @@ function useLearningActions(computerId: string) {
     </Pressable>
   )
   return button
+}
+
+/** One note or skill: what it is and its name, its text as the model wrote it, and why. */
+function LearnedItem({ label, name, text, reason }: { label: string; name: string; text?: string; reason?: string }) {
+  return (
+    <View style={{ gap: space.xs, paddingHorizontal: space.l, paddingBottom: space.m }}>
+      <T weight="600">{`${label}: ${name}`}</T>
+      {text ? <Markdown text={text} density="compact" /> : null}
+      {reason ? (
+        <T size={font.caption} tone="muted">
+          {reason}
+        </T>
+      ) : null}
+    </View>
+  )
+}
+
+/**
+ * Details for one review, as on the desktop: what it saved by name, since the notes and skills may have changed since,
+ * then each note and skill as it was written, or as it would be saved. A changed skill shows its current text too.
+ */
+function LearningDetails({ computerId, jobId }: { computerId: string; jobId: string }) {
+  const say = useSay()
+  const learning = useAutomation().of(computerId).learning
+  const [open, setOpen] = useState(false)
+  const job = learning?.jobs.find((entry) => entry.id === jobId)
+  if (!job) return null
+  const skills = learning?.skills ?? []
+  const skillName = (id: string) => skills.find((entry) => entry.id === id)?.name ?? id
+  const proposal = readLearningProposal(job.proposal)
+  const written = proposal ? proposal.memories.length + proposal.skills.length + proposal.archive.length : 0
+  const saved = job.changes ? job.changes.memories.length + job.changes.skills.length : 0
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        hitSlop={8}
+        onPress={() => {
+          tap()
+          setOpen(true)
+        }}
+      >
+        <T size={font.caption} weight="600" tone="soft">
+          {say('Details')}
+        </T>
+      </Pressable>
+      <Sheet open={open} onClose={() => setOpen(false)} title={job.sessionTitle ?? say('What Ramu learned')}>
+        {job.changes && saved ? (
+          <>
+            <SectionLabel>{job.status === 'undone' ? say('Saved, then undone') : say('Saved')}</SectionLabel>
+            {job.changes.memories.map((note) => (
+              <LearnedItem
+                key={`memory-${note.id}`}
+                label={say('Memory')}
+                name={note.title}
+                reason={note.action === 'added' ? say('Added') : say('Updated')}
+              />
+            ))}
+            {job.changes.skills.map((skill) => (
+              <LearnedItem
+                key={`skill-${skill.id}`}
+                label={say('Skill')}
+                name={skill.name}
+                reason={skill.before === null ? say('Added') : say('Updated')}
+              />
+            ))}
+          </>
+        ) : null}
+        {proposal && written ? (
+          <>
+            <SectionLabel>{job.status === 'pending' ? say('Waiting for you') : say('What it wrote')}</SectionLabel>
+            {proposal.memories.map((note, index) => (
+              <LearnedItem
+                key={`memory-${index}`}
+                label={say('Memory')}
+                name={note.title}
+                text={note.content}
+                reason={note.reason}
+              />
+            ))}
+            {proposal.skills.map((skill, index) => {
+              // Only before it is saved is the skill's text now the one this would replace.
+              const before =
+                job.status === 'pending' ? skills.find((entry) => entry.id === skill.id)?.content : undefined
+              return (
+                <View key={`skill-${index}`}>
+                  {before ? <LearnedItem label={say('Earlier revision')} name={skill.name} text={before} /> : null}
+                  <LearnedItem
+                    label={before ? say('Proposed revision') : say('Skill')}
+                    name={skill.name}
+                    text={skill.content}
+                    reason={skill.reason}
+                  />
+                </View>
+              )
+            })}
+            {proposal.archive.map((item) => (
+              <LearnedItem
+                key={item.id}
+                label={say('Archive')}
+                name={`${skillName(item.id)} → ${skillName(item.absorbedInto)}`}
+                reason={item.reason}
+              />
+            ))}
+          </>
+        ) : null}
+        {!saved && !written ? (
+          <T tone="muted" style={{ padding: space.l }}>
+            {say('Nothing to show.')}
+          </T>
+        ) : null}
+      </Sheet>
+    </>
+  )
 }
 
 /**
@@ -102,6 +217,7 @@ export function WaitingReviewRow({
       <View style={{ flexDirection: 'row', gap: space.l, paddingLeft: ROW_INSET, paddingBottom: 11 }}>
         {button('apply', job.id)}
         {button('dismiss', job.id)}
+        <LearningDetails computerId={computerId} jobId={job.id} />
       </View>
     </View>
   )
@@ -130,11 +246,10 @@ export function LearningTurnLine({
             {learningLineText(line, say)}
           </T>
         </View>
-        {actions.length ? (
-          <View style={{ flexDirection: 'row', gap: space.l, marginTop: 2 }}>
-            {actions.map((action) => button(action, jobId))}
-          </View>
-        ) : null}
+        <View style={{ flexDirection: 'row', gap: space.l, marginTop: 2 }}>
+          {actions.map((action) => button(action, jobId))}
+          <LearningDetails computerId={computerId} jobId={jobId} />
+        </View>
       </View>
       <View style={{ flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: c.lineStrong }} />
     </View>

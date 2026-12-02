@@ -28,7 +28,7 @@ export function PendingSettingsChange({
       <span className="min-w-0">
         <span className="inline-flex min-w-0 flex-wrap items-center justify-center gap-x-2 gap-y-1">
           <Icon size={14} className="flex-none" aria-hidden="true" />
-          {translate(handoff ? 'Context handoff' : 'Settings changed')}
+          {handoff ? translate('Context handoff') : <span className="sr-only">{translate('Settings changed')}</span>}
           <SettingsChange next={next} previous={previous} />
           <Button
             variant="ghost"
@@ -46,13 +46,13 @@ export function PendingSettingsChange({
         <small>
           {onApplyNow ? (
             <>
-              {translate('Applies when the sub-agents and background commands finish')}{' '}
+              {translate('Waits for sub-agents and commands')}{' '}
               <Button variant="link" onClick={onApplyNow}>
                 {translate('Change now and stop them')}
               </Button>
             </>
           ) : (
-            translate('Applies when you send your next message')
+            translate('Applies when you send')
           )}
         </small>
       </span>

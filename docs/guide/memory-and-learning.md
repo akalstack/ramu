@@ -10,6 +10,20 @@ Every new thread starts with your own preferences and corrections, and any note 
 
 **Memory cleanup** runs daily when enough has changed. It merges duplicates, archives outdated notes and renames agent-written notes whose titles don't say when they apply. **Tidy up now** (**Settings → Memory & learning**) runs it and any waiting learning reviews at once.
 
+### Import from another tool
+
+**Import…** (**Settings → Memory & learning**, on the desktop) brings in notes you already have elsewhere. No model reads them, and the other tool's files aren't changed.
+
+- **Found on this host** lists Hermes Agent (with its profiles), OpenClaw, claude-mem, Engram and basic-memory when their memories are there. From OpenClaw it reads `USER.md` and `MEMORY.md`, not the daily logs. From claude-mem it reads observations, not session summaries.
+- **A file or folder** takes a path on the host: a Markdown file (one note per heading), a folder of Markdown notes such as a vault, the MCP memory server's `memory.jsonl`, or a claude-mem or Engram database.
+- **Another tool**, such as mem0, Letta or agentmemory: **Add the skill** gives your agents the `import-memories` skill. It turns that tool's memories into a file, which you then open under **A file or folder**. This step uses your model.
+
+You review the notes before anything is saved, grouped by the project they are about. Notes go to the project with the same name here. When none matches, or more than one does, choose **All projects** or a project, or they aren't imported. Notes with the same text as one you already have, even archived, aren't listed again. Notes that look like they hold a credential are left out. One import lists up to 500 notes, and a note longer than 4,000 characters is split.
+
+Imported notes say where they came from. Because you didn't write them in Ramu, they work like notes agents save: cleanup can merge them, and unused ones are archived. Edit one to keep it as yours.
+
+To bring over skills, use **Customize → Skills → Add → From Hermes or OpenClaw…**. It lists your own skills on that host, not the ones that came with Hermes or its hub, and each opens the usual install review.
+
 ## Learning
 
 **Automatic learning** offers **Off**, **Ask me first** and **Save automatically** (default). Once a thread's task is finished (it has been quiet for 15 minutes, or you mark it done), Ramu reviews the whole task and saves memories and reusable skills. A line under the turn it learned from says what it saved, such as "Learned 2 notes · 1 updated skill", with **Undo** and **Details**. Undo takes back exactly what that review saved and leaves alone anything changed since.

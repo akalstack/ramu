@@ -16,7 +16,7 @@ import { t } from '../i18n'
 import { openSummary } from '../summaries/openSummary'
 import { useComputers } from './computers'
 import { applyDestination, needsRefresh, routeSelection } from './selectionRoute'
-import { hasOfflineCopy } from './offlineCopy'
+import { hasOfflineCopy, openWithoutCopy } from './offlineCopy'
 import { publishedStore, requestHostStore, subscribePublished } from './workspace'
 import { stableContext } from '../lib/stableContext'
 
@@ -67,6 +67,7 @@ export function HostSelectionProvider({ children }: { children: (activeHost: str
       ready: !!current.computers,
       status,
       offlineCopy: hasOfflineCopy(host),
+      newThread: destination.kind === 'new',
     })
     if (route === 'pending') {
       early.current = { host, destination }
@@ -82,6 +83,7 @@ export function HostSelectionProvider({ children }: { children: (activeHost: str
       return
     }
     if (route === 'switch') {
+      if (status !== 'connected') openWithoutCopy(host)
       requestHostStore(host)
       // A host that is away is mounted only once it is on screen, where its store loads from this device's copy.
       // Until then the shell keeps showing the host it had.

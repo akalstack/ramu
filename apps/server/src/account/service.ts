@@ -73,6 +73,8 @@ interface State {
   lastBackupAt: number | null
   error: string | null
   listedId: string | null
+  /** The name the account was last told; null when listed by a version that did not keep it. */
+  listedName: string | null
   trust: AccountTrust
   /**
    * Devices this host paired on its own: device id to the relay's name for the asking device. Once that device is no
@@ -150,6 +152,7 @@ export class AccountService {
       lastBackupAt: saved?.lastBackupAt ?? null,
       error: saved?.error ?? null,
       listedId: saved?.listedId ?? null,
+      listedName: saved?.listedName ?? null,
       trust: saved?.trust ?? 'owner',
       accountDevices: saved?.accountDevices ?? {},
     }
@@ -694,18 +697,31 @@ export class AccountService {
     if (listed) {
       if (!state.user) throw new Error('Sign in to the Ramu account first.')
       const next = trust ?? state.trust
+      const name = this.host.hostName().slice(0, 80)
       const { id } = await this.call<{ id: string }>('PUT', '/api/hosts', {
-        name: this.host.hostName().slice(0, 80),
+        name,
         hostKey: this.host.hostId,
         trust: next,
       })
-      this.save({ listedId: id, trust: next })
+      this.save({ listedId: id, listedName: name, trust: next })
       this.startPolling()
     } else {
       if (state.listedId) await this.call('DELETE', `/api/hosts/${state.listedId}`).catch(() => {})
       this.stopPolling()
       this.save({ listedId: null })
     }
+  }
+
+  /** Tells the account this listed host's name now. It never lists a host taken off the list meanwhile. */
+  private async renameListing() {
+    const name = this.host.hostName().slice(0, 80)
+    const { id } = await this.call<{ id: string }>('PUT', '/api/hosts', {
+      name,
+      hostKey: this.host.hostId,
+      trust: this.state().trust,
+    })
+    if (this.state().listedId) this.save({ listedId: id, listedName: name })
+    else await this.call('DELETE', `/api/hosts/${id}`)
   }
 
   /** What this host does when a device on the same account asks; saved, and told to the account while listed. */
@@ -739,7 +755,11 @@ export class AccountService {
 
   /** Checks for relayed pairing requests while it runs, and refreshes who is signed in. */
   start() {
-    if (this.state().listedId && this.state().user) this.startPolling()
+    if (this.state().listedId && this.state().user) {
+      this.startPolling()
+      // Listed under another name, such as one a VPN gave this computer: the account learns the one it has now.
+      if (this.state().listedName !== this.host.hostName().slice(0, 80)) void this.renameListing().catch(() => {})
+    }
     // The name, picture and linked providers can change at the account; offline, the saved ones stay.
     if (this.state().user)
       void this.profile().then(

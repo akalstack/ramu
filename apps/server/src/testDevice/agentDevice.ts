@@ -133,7 +133,7 @@ export class AgentDeviceSession {
    * Takes a device through Simlock and opens the home screen or an app on it. Waits in Simlock's queue when the host is
    * full; the caller reads the queue position meanwhile.
    */
-  open(input: { platform: 'ios' | 'android'; model?: string; os?: string; app?: string }) {
+  open(input: { platform: 'ios' | 'android'; model?: string; os?: string; app?: string; baseline?: string }) {
     return this.command<{
       device_udid?: string
       serial?: string
@@ -147,6 +147,8 @@ export class AgentDeviceSession {
         input.platform,
         ...(input.model ? ['--device', input.model] : []),
         ...(input.os ? ['--os', input.os] : []),
+        // A copy of a saved starting point, whose own model and system come with it.
+        ...(input.baseline ? ['--device-baseline', input.baseline] : []),
         ...(input.app ? ['--relaunch'] : []),
         // agent-device's own request limit is shorter than a cold emulator boot.
         '--timeout',

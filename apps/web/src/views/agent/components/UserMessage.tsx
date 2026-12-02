@@ -171,7 +171,7 @@ export function UserMessage({
         <span className={advice.failed ? 'min-w-0 truncate' : undefined}>
           {advice.failed
             ? translate('The advisor could not answer: {0}', { '0': advice.body })
-            : translate('Advice delivered to the agent')}
+            : translate('Advice delivered')}
         </span>
         {advice.advisor && <span className="chat-activity-meta">{advice.advisor}</span>}
         <ChevronRight size={13} className={CARET_CLASS} />

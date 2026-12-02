@@ -21,6 +21,7 @@
   },
   "exports": {
     "./build": "./src/build.ts",
+    "./hostName": "./src/remote/hostName.ts",
     "./attachments": "./src/attachments.ts",
     "./browserFrames": "./src/browser/browserFrames.ts",
     "./browserRuntime": "./src/browser/browserRuntime.ts",

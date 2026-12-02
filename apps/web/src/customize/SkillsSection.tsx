@@ -12,6 +12,7 @@ import { errorText } from '../lib/errors'
 import { formatLocale, t, useLanguage } from '../i18n'
 import { InstalledSkills } from '../settings/InstalledSkills'
 import { SkillFiles } from './SkillFiles'
+import { SkillsElsewhere } from './SkillsElsewhere'
 import type { WaitingTool } from '@ramu/shared/toolSync'
 import { Advanced, CustomizeHeader, ExtensionGrid, ExtensionItem, Quiet, SectionTitle } from './parts'
 import { AvailableOn, RemoveElsewhere, useRemoveElsewhere, useToolSync, WaitingTools } from './toolSync'
@@ -70,6 +71,7 @@ export function SkillsSection({
   const [openId, setOpenId] = useState<string | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [adding, setAdding] = useState(false)
+  const [elsewhere, setElsewhere] = useState(false)
   const [learnedStatus, setLearnedStatus] = useState<LearnedStatus>('active')
   const { status: sync, reload: reloadSync } = useToolSync()
   const load = useCallback(async () => {
@@ -242,6 +244,7 @@ export function SkillsSection({
                 onSelect: () => setDraft({ name: '', description: '', content: '', projectId: '' }),
               },
               { key: 'source', label: t('From a repository, address or folder…'), onSelect: () => setAdding(true) },
+              { key: 'elsewhere', label: t('From Hermes or OpenClaw…'), onSelect: () => setElsewhere(true) },
             ]}
           />
         }
@@ -390,6 +393,20 @@ export function SkillsSection({
               setDraft(null)
             })
           }
+        />
+      )}
+      {elsewhere && (
+        <SkillsElsewhere
+          have={have}
+          busy={busy}
+          error={error}
+          onChoose={(skill) =>
+            void install(skill.path, skill.path, skill.name).then((done) => done && setElsewhere(false))
+          }
+          onCancel={() => {
+            setElsewhere(false)
+            setError(null)
+          }}
         />
       )}
       {adding && (

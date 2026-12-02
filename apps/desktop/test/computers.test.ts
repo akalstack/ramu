@@ -435,6 +435,8 @@ it('rotates a host token after connecting, once a month, and keeps the old one w
   expect(tokens(follow.mock.calls)).toEqual(['first', 'r'.repeat(64)])
   const describes = vi.mocked(rotated.deps.invoke).mock.calls.filter(([, method]) => method === 'device.describe')
   expect(tokens(describes).at(-1)).toBe('r'.repeat(64))
+  // With this computer's own name, which replaces one the host kept from a pairing over a VPN.
+  expect(describes.at(-1)![2]).toEqual([{ os: 'macos', form: 'computer' }, 'My Mac'])
   registry3.stop()
 
   const declined = setup()

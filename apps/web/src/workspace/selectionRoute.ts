@@ -6,8 +6,8 @@ import type { WorkspaceApi } from './workspace'
 
 /**
  * Selection stays in the shell. A host that is away still opens from this device's copy of it (`offlineCopy`), so its
- * threads can be read and answered through the outbox; one with no copy, or that refused this device, reports an
- * error without changing the active host.
+ * threads can be read and answered through the outbox. With no copy it opens only for a new thread, which waits here
+ * until it is back. One that refused this device reports an error without changing the active host.
  */
 export function routeSelection({
   host,
@@ -15,17 +15,19 @@ export function routeSelection({
   status,
   ready = true,
   offlineCopy = false,
+  newThread = false,
 }: {
   host: string
   active: string
   status: ComputerStatus | null
   ready?: boolean
   offlineCopy?: boolean
+  newThread?: boolean
 }): 'here' | 'switch' | 'unavailable' | 'pending' {
   if (!ready) return 'pending'
   if (host === active) return 'here'
   if (status === 'connected') return 'switch'
-  return offlineCopy && canOpenOffline(status) ? 'switch' : 'unavailable'
+  return (offlineCopy || newThread) && canOpenOffline(status) ? 'switch' : 'unavailable'
 }
 
 /** A host that refused this device is not shown from its copy: what it holds is no longer this device's to read. */

@@ -28,7 +28,9 @@ import {
   type MemoryPreferences,
   type MemorySnapshot,
 } from '@ramu/shared/types'
+import { MEMORY_IMPORT_NAMES } from '@ramu/shared/memoryImport'
 import { SettingsEmpty } from './cards'
+import { MemoryImport } from './MemoryImport'
 
 const KIND_LABELS: Record<MemoryKind, string> = {
   user: 'About you',
@@ -100,6 +102,7 @@ export function MemoryBrowser() {
   })
   const { setQuery } = view
   const [editing, setEditing] = useState<{ id?: string; input: MemoryInput } | null>(null)
+  const [importing, setImporting] = useState(false)
   const reload = useCallback(() => invoke('memory.get').then(setSnapshot), [invoke])
   // A summary item that was clicked: show just that note, wherever it is.
   const focused = useRef<{ id: string; title: string } | null>(null)
@@ -201,6 +204,13 @@ export function MemoryBrowser() {
             <Button
               variant="secondary"
               className="bg-fill hover:bg-fill-hover flex-none h-8! min-h-8!"
+              onClick={() => setImporting(true)}
+            >
+              {t('Import…')}
+            </Button>
+            <Button
+              variant="secondary"
+              className="bg-fill hover:bg-fill-hover flex-none h-8! min-h-8!"
               onClick={() =>
                 setEditing({
                   input: {
@@ -248,7 +258,7 @@ export function MemoryBrowser() {
         <SettingsEmpty>
           {status === 'archived'
             ? t('No archived memories.')
-            : t('No saved memories yet. Agents save them as they work, or you can use Add.')}
+            : t('No saved memories yet. Agents save them as they work, or you can use Add or Import.')}
         </SettingsEmpty>
       )}
       {paged.shown.map((m) =>
@@ -343,7 +353,11 @@ export function MemoryBrowser() {
             <div className="flex items-center gap-2">
               <span className="muted text-muted-foreground small text-caption">
                 {[
-                  t('Saved by {0}', { 0: author(m) }),
+                  m.source.importedFrom
+                    ? m.source.importedFrom === 'file'
+                      ? t('Imported')
+                      : t('Imported from {0}', { 0: MEMORY_IMPORT_NAMES[m.source.importedFrom] })
+                    : t('Saved by {0}', { 0: author(m) }),
                   t('Used {0}×', { 0: m.useCount }),
                   t('Updated {0}', { 0: DateTime.fromMillis(m.updatedAt).toRelative() ?? '' }),
                   ...(m.archivedReason ? [m.archivedReason] : []),
@@ -402,6 +416,15 @@ export function MemoryBrowser() {
         ),
       )}
       {paged.more}
+      {importing && (
+        <MemoryImport
+          projects={projects}
+          onClose={() => {
+            setImporting(false)
+            void act(async () => {})
+          }}
+        />
+      )}
     </div>
   )
 }

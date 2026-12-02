@@ -47,7 +47,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
   # Windows builds its installer and runs the checks that are about Windows itself: the local service over a named
-  # pipe, finding tools, keeping the host awake and the installer's start-up events. The whole suite runs on macOS and
+  # pipe, finding tools, keeping the host awake, starting at sign-in and the installer's start-up events. The whole suite runs on macOS and
   # Linux above; it has not been run on Windows.
   windows:
     name: Windows installer
@@ -64,7 +64,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm --filter @ramu/client-runtime test
       - run: pnpm --filter @ramu/server exec vitest run test/windowsHost.test.ts test/keepAwake.test.ts test/ripgrep.test.ts test/providerBinaries.test.ts
-      - run: pnpm --filter @ramu/desktop exec vitest run test/squirrel.test.ts test/runtimeLauncher.test.ts
+      - run: pnpm --filter @ramu/desktop exec vitest run test/squirrel.test.ts test/runtimeLauncher.test.ts test/windowsLogin.test.ts
       - run: pnpm build
       - run: pnpm make --arch=x64 --targets=@electron-forge/maker-squirrel
       - uses: actions/upload-artifact@v7
@@ -73,3 +73,32 @@ jobs:
           path: dist/make/squirrel.windows/x64/*.exe
           if-no-files-found: error
           retention-days: 7
+  # The whole suite on Windows, to find what still assumes macOS or Linux. Run it by hand (Actions → CI → Run workflow):
+  # it reports every suite, and never fails the run while those tests are being moved over.
+  windows-suite:
+    name: Windows whole suite (report only)
+    if: github.event_name == 'workflow_dispatch'
+    continue-on-error: true
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@v6
+      - run: choco install ripgrep -y --no-progress
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check
+      - if: ${{ !cancelled() }}
+        run: pnpm lint
+      - if: ${{ !cancelled() }}
+        run: pnpm --filter @ramu/shared test
+      - if: ${{ !cancelled() }}
+        run: pnpm --filter @ramu/web test
+      - if: ${{ !cancelled() }}
+        run: pnpm --filter @ramu/desktop test
+      - if: ${{ !cancelled() }}
+        run: pnpm --filter @ramu/server test
+      - if: ${{ !cancelled() }}
+        run: pnpm test:scripts

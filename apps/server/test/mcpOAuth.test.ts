@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs'
 import { afterEach, expect, it, vi } from 'vitest'
 import {
   completeOAuthCallback,
@@ -143,6 +144,23 @@ it('uses a published client metadata document as the client ID only where the se
   const second = await unsupported.sign.begin()
   expect(new URL(second!.url).searchParams.get('client_id')).toBe('ramu-client')
   expect(unsupported.service.requests).toContain('POST https://auth.example/register')
+})
+
+it('is described by the document getramu.dev publishes, which names itself and any port on this computer', () => {
+  const path = new URL('../../site/public/oauth/client.json', import.meta.url)
+  const { client_id, client_uri, logo_uri, redirect_uris, ...published } = JSON.parse(readFileSync(path, 'utf8'))
+  // A service reads the document at its client ID and refuses one that names another.
+  expect(client_id).toBe('https://getramu.dev/oauth/client.json')
+  expect(new URL(client_uri).origin).toBe(new URL(client_id).origin)
+  expect(existsSync(new URL(`../../site/public${new URL(logo_uri).pathname}`, import.meta.url))).toBe(true)
+  const provider = new HostOAuthProvider(
+    { load: async () => ({}), modify: async () => {} },
+    { redirectUrl: 'http://127.0.0.1:49152/callback', state: 'state' },
+  )
+  const { redirect_uris: used, ...metadata } = provider.clientMetadata
+  expect(published).toEqual(metadata)
+  // Each sign-in listens on a port of its own, which a service ignores for a loopback address (RFC 8252).
+  expect(used.map((uri) => String(uri).replace(/:\d+(?=\/)/, ''))).toEqual(redirect_uris)
 })
 
 it('finishes from a redirect to the host’s own address with no listener and nothing pasted, once, by state', async () => {

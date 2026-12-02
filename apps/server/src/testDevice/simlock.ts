@@ -2,8 +2,8 @@
 // Ramu's tools folder, run with Ramu's own Node, and configured for what Ramu relies on. Agents never see either.
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { chmod, mkdir, writeFile } from 'node:fs/promises'
+import { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmod, mkdir, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { defaultUserData } from '../config'
@@ -11,10 +11,11 @@ import { ocuToolsDir } from '../computer/ocu'
 import { ensureToolsOnPath, findExecutable } from '../providers/providerBinaries'
 
 /** The releases Ramu installs and was checked against; the pin moves only after the plan's checks pass again. */
-export const SIMLOCK_VERSION = '0.6.0'
-export const AGENT_DEVICE_VERSION = '0.21.36'
+export const SIMLOCK_VERSION = '0.9.0'
+/** Simlock 0.9.0 speaks agent-device's RPC protocol 3, which 0.21.40 began; they move together. */
+export const AGENT_DEVICE_VERSION = '0.21.41'
 
-/** Simlock 0.6.0's own cap on devices running at once, put back when the person leaves it to the host's memory. */
+/** Simlock's own cap on devices running at once, put back when the person leaves it to the host's memory. */
 export const SIMLOCK_DEFAULT_MAX_RUNNING = 7
 
 /** Simlock's settings for the person's choices on the Test devices page. */
@@ -93,6 +94,21 @@ export function simlockEnvironment(): NodeJS.ProcessEnv {
 }
 
 export const simlockInstalled = () => existsSync(cliMain()) && existsSync(agentDeviceExecutable())
+
+/** The newest earlier release installed here, which **Set up** moves on from. */
+export function earlierSimlock(): string | null {
+  try {
+    return (
+      readdirSync(ocuToolsDir())
+        .filter((name) => /^simlock-\d+\.\d+\.\d+$/.test(name) && name !== `simlock-${SIMLOCK_VERSION}`)
+        .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))
+        .map((name) => join(ocuToolsDir(), name))
+        .find((dir) => existsSync(join(dir, 'node_modules/simlock/dist/cli/main.js'))) ?? null
+    )
+  } catch {
+    return null
+  }
+}
 
 export type Exec = (file: string, args: string[], env?: NodeJS.ProcessEnv) => Promise<string>
 const execute: Exec = (file, args, env) =>
@@ -253,7 +269,7 @@ export class SimlockHost {
     private readonly chosen: () => Record<string, string> = () => ({}),
     private readonly exec: Exec = execute,
     private readonly http: typeof fetch = fetch,
-    private readonly label = tokenLabel(process.env.RAMU_USER_DATA || defaultUserData()),
+    readonly label = tokenLabel(process.env.RAMU_USER_DATA || defaultUserData()),
   ) {}
 
   /** Applies a changed choice: the daemon restarts with it, and leases survive the restart. */
@@ -270,6 +286,40 @@ export class SimlockHost {
       throw error
     })
     return this.preparing
+  }
+
+  /**
+   * Installs the pinned release. One installed earlier moves to it on the same data: only one daemon runs per user and
+   * several Ramus share it, so it is stopped only while no thread of any of them holds or waits for a device, and
+   * only once this release is installed, so a download that fails leaves test devices as they were.
+   */
+  async install(): Promise<void> {
+    const earlier = simlockInstalled() ? null : earlierSimlock()
+    const before = (args: string[]) =>
+      this.exec(join(earlier!, 'bin', 'node'), [join(earlier!, 'node_modules/simlock/dist/cli/main.js'), ...args], {
+        ...simlockEnvironment(),
+        PATH: `${join(earlier!, 'bin')}:${process.env.PATH ?? '/usr/bin:/bin'}`,
+      })
+    const free = async () => {
+      // One that cannot say is not running, so nothing can be using it.
+      const status = await before(['status', '--json']).then(lastJson<SimlockStatus>, () => null)
+      if (status && (status.leases.length || status.waiting.length))
+        throw new Error('A thread is using a test device. Set up again once every device is given back.')
+    }
+    if (earlier) await free()
+    await installSimlock(this.exec)
+    if (earlier) {
+      try {
+        // Asked again, since installing takes long enough for a thread to open one.
+        await free()
+      } catch (error) {
+        // Left as if it were not installed, so this can be done again later.
+        await rm(join(simlockToolDir(), 'node_modules'), { recursive: true, force: true })
+        throw error
+      }
+      await before(['daemon', 'stop']).catch(() => {})
+    }
+    this.preparing = null
   }
 
   private async prepare() {
@@ -334,6 +384,23 @@ export class SimlockHost {
     return parseDoctor(stdout)
   }
 
+  /** Saves the device a lease holds as a starting point under `name`. The lease ends, even when the save fails. */
+  async saveBaseline(leaseId: string, name: string, note: string): Promise<void> {
+    await this.ready()
+    await simlock(['baseline', 'save', name, '--lease', leaseId, `--note=${note.slice(0, 200)}`], this.exec)
+  }
+
+  async baselines(): Promise<SimlockBaseline[]> {
+    await this.ready()
+    return lastJson<{ baselines: SimlockBaseline[] }>(await simlock(['baseline', 'list', '--json'], this.exec))
+      .baselines
+  }
+
+  async removeBaseline(name: string): Promise<void> {
+    await this.ready()
+    await simlock(['baseline', 'remove', name, '--yes'], this.exec)
+  }
+
   /** Leases, waiting requests and capacity, as the daemon reports them. */
   async status(): Promise<SimlockStatus> {
     await this.ready()
@@ -373,6 +440,19 @@ export class SimlockHost {
   }
 }
 
+/** A saved device a lease can be copied from; `staleReason` says why no copy can be made of it now. */
+export interface SimlockBaseline {
+  name: string
+  version: number
+  platform: 'ios' | 'android'
+  model: string
+  osVersion: string
+  savedAt: string
+  note?: string
+  sizeBytes?: number
+  staleReason?: string
+}
+
 export interface SimlockLease {
   id: string
   deviceId: string
@@ -394,7 +474,7 @@ export interface SimlockDevice {
 export interface SimlockStatus {
   devices: SimlockDevice[]
   leases: SimlockLease[]
-  /** Requests not yet holding a device, as Simlock 0.6.0 reports them: `queuePosition` once `stage` is `queued`. */
+  /** Requests not yet holding a device, as Simlock reports them: `queuePosition` once `stage` is `queued`. */
   waiting: {
     requesterId?: string
     spec?: { platform?: string }

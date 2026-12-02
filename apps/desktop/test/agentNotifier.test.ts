@@ -146,6 +146,36 @@ it('closes a system notification once its notice is read on another device', asy
   }
 })
 
+it('keeps a question’s banner until that question is answered, and ends a thread’s once it goes on', async () => {
+  system.supported = true
+  system.shown.length = 0
+  const event = (value: object) => ({ sessionId: 's1', event: value })
+  const asked = (requestId: string) => event({ kind: 'question', responseMode: 'message', requestId })
+  const resolved = (requestId: string) => event({ kind: 'request-resolved', requestId, outcome: 'answered' })
+  try {
+    const { notifier } = setup(null, [], false)
+    notifier.observe('agent:event', event({ kind: 'state', state: 'running' }))
+    notifier.observe('agent:event', asked('q1'))
+    notifier.observe('agent:event', asked('q2'))
+    await flush()
+    notifier.observe('agent:event', event({ kind: 'state', state: 'idle' }))
+    await flush()
+    const closed = () => system.shown.map((banner) => banner.closed)
+    expect(closed()).toEqual([false, false, false])
+    notifier.observe('agent:event', event({ kind: 'state', state: 'running' }))
+    expect(closed()).toEqual([false, false, true])
+    notifier.observe('agent:event', resolved('q1'))
+    expect(closed()).toEqual([true, false, true])
+    // Answered elsewhere before its banner was up: it never shows.
+    notifier.observe('agent:event', asked('q3'))
+    notifier.observe('agent:event', resolved('q3'))
+    await flush()
+    expect(system.shown).toHaveLength(3)
+  } finally {
+    system.supported = false
+  }
+})
+
 it('raises no system notification while the person is using Ramu on their phone', async () => {
   system.supported = true
   system.shown.length = 0

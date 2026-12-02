@@ -149,6 +149,19 @@ export const registerAsideHandlers: RegisterHandlers = ({
         return aside
       },
     },
+    'aside.retry': {
+      args: z.tuple([id, id]),
+      run: (s: string, asideId: string) => {
+        agents.get(s)
+        const existing = asidesOf(s).find((entry) => entry.id === asideId)
+        if (!existing) throw new Error('That aside no longer exists.')
+        if (!existing.messages.at(-1)?.error) throw new Error('This aside has nothing to try again.')
+        const aside: Aside = { ...existing, messages: existing.messages.slice(0, -1) }
+        saveAside(aside)
+        void answerAside(aside, undefined, undefined, aside.messages.at(-1)?.attachments ?? [])
+        return aside
+      },
+    },
     'aside.delete': {
       args: z.tuple([id, id]),
       run: (s: string, asideId: string) => {

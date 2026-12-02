@@ -1,29 +1,9 @@
+import { readLearningProposal, type LearningProposal } from '@ramu/shared/learningReviews'
 import type { LearningJob, ManagedSkill } from '@ramu/shared/types'
 import { MarkdownText } from '../chat/MarkdownText'
 import { Dialog } from '../Menu'
 import { t, useLanguage } from '../i18n'
 import { useLearningSnapshot } from './learningQueries'
-
-type Proposal = {
-  memories: { title: string; content: string; reason: string }[]
-  skills: { id?: string; name: string; content: string; reason: string }[]
-  archive: { id: string; absorbedInto: string; reason: string }[]
-}
-
-/** A stored proposal, or null when it cannot be read; missing lists read as empty. */
-function readProposal(text: string | null): Proposal | null {
-  if (!text) return null
-  try {
-    const value = JSON.parse(text) as Partial<Proposal>
-    return {
-      memories: Array.isArray(value.memories) ? value.memories : [],
-      skills: Array.isArray(value.skills) ? value.skills : [],
-      archive: Array.isArray(value.archive) ? value.archive : [],
-    }
-  } catch {
-    return null
-  }
-}
 
 /** Learned text is Markdown the model wrote; it reads as formatted text, not as raw headings and backticks. */
 function ProposalText({ text }: { text: string }) {
@@ -31,7 +11,7 @@ function ProposalText({ text }: { text: string }) {
 }
 
 /** Each note and skill a review would write, with the skill's earlier text beside it and why it was proposed. */
-function ProposalChanges({ proposal, skills }: { proposal: Proposal; skills: ManagedSkill[] }) {
+function ProposalChanges({ proposal, skills }: { proposal: LearningProposal; skills: ManagedSkill[] }) {
   const skillName = (id: string) => skills.find((entry) => entry.id === id)?.name ?? id
   return (
     <div className="flex flex-col gap-3 text-caption">
@@ -83,7 +63,7 @@ function ProposalChanges({ proposal, skills }: { proposal: Proposal; skills: Man
 export function LearningDetailsDialog({ host, job, onClose }: { host: string; job: LearningJob; onClose: () => void }) {
   useLanguage()
   const skills = useLearningSnapshot(host)?.skills ?? []
-  const proposal = readProposal(job.proposal)
+  const proposal = readLearningProposal(job.proposal)
   const saved = job.changes
   const waiting = job.status === 'pending'
   const hasSaved = !!saved && saved.memories.length + saved.skills.length > 0

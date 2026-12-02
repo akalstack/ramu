@@ -35,8 +35,7 @@ import { projectCtx, useWorkspace } from '../../workspace/workspace'
 import { useAppSettings } from '../../settings/AppSettings'
 import { FadeText } from '../../FadeText'
 import { ICON_BUTTON_CLASS, ROW_ACTIONS_CLASS, ROW_ERROR_CLASS, STICKY_PROJECT_CLASS } from './constants'
-import { useSortable } from '@dnd-kit/sortable'
-import { CSS } from '@dnd-kit/utilities'
+import { useSortableProject } from './sortableProject'
 import { InlineEdit } from './InlineEdit'
 import { ProjectHoverCard } from './ProjectHoverCard'
 import { ProjectRoutingDialog } from './ProjectRoutingDialog'
@@ -49,7 +48,16 @@ import { useHost } from '../../workspace/HostProvider'
 import { refreshIdentities, useIdentities, useProjectIdentity } from '../../workspace/identities'
 import { identityReason, identityTextColor } from '../../settings/IdentityChip'
 
-export function ProjectGroup({ project, previewLimit }: { project: Project; previewLimit?: number }) {
+export function ProjectGroup({
+  project,
+  previewLimit,
+  sortId,
+}: {
+  project: Project
+  previewLimit?: number
+  /** Its place in a list that is not this host's own, such as every host's projects in one list. */
+  sortId?: string
+}) {
   useLanguage()
   const ws = useWorkspace()
   const host = useHost()
@@ -76,10 +84,12 @@ export function ProjectGroup({ project, previewLimit }: { project: Project; prev
   const [settingUpCi, setSettingUpCi] = useState(false)
   const [removing, setRemoving] = useState(false)
   const [removeBusy, setRemoveBusy] = useState(false)
-  const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: project.id,
-    disabled: renaming,
-  })
+  const {
+    listeners,
+    ref: setNodeRef,
+    style: dragStyle,
+    isDragging,
+  } = useSortableProject(sortId ?? project.id, renaming)
   const [error, setError] = useState<string | null>(null)
   const [hover, setHover] = useState(false)
   const active = ws.ui.activeTaskId === projectCtx(project.id) && !ws.composing
@@ -314,16 +324,7 @@ export function ProjectGroup({ project, previewLimit }: { project: Project; prev
   )
 
   return (
-    <section
-      ref={setNodeRef}
-      className="project-group mb-0 [&:has(.task-list)]:mb-2.5 relative"
-      style={{
-        transform: CSS.Translate.toString(transform),
-        transition,
-        opacity: isDragging ? 0.6 : undefined,
-        zIndex: isDragging ? 3 : undefined,
-      }}
-    >
+    <section ref={setNodeRef} className="project-group mb-0 [&:has(.task-list)]:mb-2.5 relative" style={dragStyle}>
       {contextMenu.menu}
       <div className={STICKY_PROJECT_CLASS}>
         <HoverCard open={hover && !renaming && !isDragging} onOpenChange={setHover}>

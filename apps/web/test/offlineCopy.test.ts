@@ -69,3 +69,18 @@ it('falls back to the last sidebar overview for a host whose store was never ope
     repos: {},
   })
 })
+
+it('opens a host never read here with nothing listed, only once it was chosen, and never over a copy', async () => {
+  stubStorage()
+  vi.useFakeTimers()
+  const { openWithoutCopy, readOfflineCopy, saveOfflineCopy } = await import('../src/workspace/offlineCopy')
+  expect(readOfflineCopy('studio')).toBeNull()
+  openWithoutCopy('studio')
+  expect(readOfflineCopy('studio')).toEqual({ projects: [], tasks: [], workspaces: [], repos: {} })
+  expect(readOfflineCopy('laptop')).toBeNull()
+  // What the host says once it is back is what opens from then on.
+  saveOfflineCopy('studio', { projects: [{ id: 'p1' } as never], tasks: [], workspaces: [], repos: {} })
+  vi.advanceTimersByTime(2500)
+  openWithoutCopy('studio')
+  expect(readOfflineCopy('studio')).toMatchObject({ projects: [{ id: 'p1' }] })
+})

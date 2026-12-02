@@ -25,17 +25,27 @@ export function pushTarget(data: unknown, knownComputers: readonly string[]): Pu
  * Delivered pushes whose notice has since been read or cleared, on this phone or the desktop, so they can leave the
  * notification list. A push stands for the host notice `agent:<session>`; only a notice the host has listed before and
  * no longer does counts as read, so a push that arrives ahead of its notice is kept.
+ *
+ * That says nothing of what happened while this phone was closed, or of a question the thread can go on working
+ * without, which has no notice. For those the host says until when what a push was about was dealt with (`settled`,
+ * by its own clock); a push sent later is still open. A host from before that says nothing, and nothing is guessed.
  */
 export function readPushes(
   presented: readonly { id: string; data: unknown }[],
   listed: ReadonlyMap<string, ReadonlySet<string>>,
   current: Readonly<Record<string, readonly { id: string }[] | undefined>>,
+  settled: Readonly<Record<string, Readonly<Record<string, number>> | undefined>> = {},
 ): string[] {
   return presented
     .filter(({ data }) => {
       if (!data || typeof data !== 'object') return false
-      const { computerId, sessionId } = data as Record<string, unknown>
+      const { computerId, sessionId, key, sentAt } = data as Record<string, unknown>
       if (typeof computerId !== 'string' || typeof sessionId !== 'string') return false
+      if (typeof key === 'string' && typeof sentAt === 'number') {
+        if ((settled[computerId]?.[key] ?? -1) >= sentAt) return true
+        // The thread's notice says nothing about a question of its own.
+        if (key !== `agent:${sessionId}`) return false
+      }
       const notice = `agent:${sessionId}`
       const now = current[computerId]
       return !!now && !!listed.get(computerId)?.has(notice) && !now.some((entry) => entry.id === notice)

@@ -11,7 +11,10 @@ import { readPushes } from '../runtime/pushTarget'
  */
 export function InboxBadge() {
   const { inbox } = useAutomation()
-  const notices = useStore().inbox
+  const store = useStore()
+  const notices = store.inbox
+  const invoke = useRef(store.invoke)
+  invoke.current = store.invoke
   const count = inbox.needsYou
   const listed = useRef(new Map<string, Set<string>>())
   useEffect(() => {
@@ -20,14 +23,35 @@ export function InboxBadge() {
   }, [count])
   useEffect(() => {
     if (Platform.OS === 'web' || Constants.appOwnership === 'expo') return
+    const before = new Map([...listed.current].map(([id, seen]) => [id, new Set(seen)]))
+    /** Asks each connected host a delivered push came from; one that is away or older is asked again later. */
+    const settledOn = async (pushes: { data: Record<string, unknown> | null }[]) => {
+      const hosts = new Set(
+        pushes.flatMap(({ data }) =>
+          typeof data?.key === 'string' && typeof data.computerId === 'string' && notices[data.computerId]
+            ? [data.computerId]
+            : [],
+        ),
+      )
+      const answers = await Promise.all(
+        [...hosts].map((host) =>
+          invoke.current(host, 'notifications.settled').then(
+            (settled) => [host, settled] as const,
+            () => [host, undefined] as const,
+          ),
+        ),
+      )
+      return Object.fromEntries(answers)
+    }
     void import('expo-notifications')
       .then(async (notifications) => {
         const presented = await notifications.getPresentedNotificationsAsync()
-        const read = readPushes(
-          presented.map((entry) => ({ id: entry.request.identifier, data: entry.request.content.data })),
-          listed.current,
-          notices,
-        )
+        const pushes = presented.map((entry) => ({
+          id: entry.request.identifier,
+          data: entry.request.content.data as Record<string, unknown> | null,
+        }))
+        // As this effect began: what is listed while the hosts answer is for the next look.
+        const read = readPushes(pushes, before, notices, await settledOn(pushes))
         await Promise.all(read.map((id) => notifications.dismissNotificationAsync(id)))
       })
       .catch(() => {})
