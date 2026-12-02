@@ -5,6 +5,7 @@ import { mapBounded } from '@ramu/shared/mapBounded'
 import { newerTaskSnapshot } from '@ramu/shared/chat/threadStatus'
 import { changesThreadSummary } from '@ramu/shared/chat/inputSummary'
 import { requestBrowserNavigation } from '../views/browserNavigation'
+import { requestBrowserTab } from '../views/browserPane'
 import { closingPanel } from '@ramu/shared/workspace/panelClose'
 import { showChat } from './layoutPrefs'
 import { persistentTaskUi } from '@ramu/shared/workspace/sourceNavigation'
@@ -1068,7 +1069,10 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         const owner = view.kind === 'agent' ? taskId : workspaceOf(taskId)
         if (view.kind === 'agent') updateTaskUi(workspaceOf(taskId), (state) => ({ ...state, activeViewId: null }))
         const key = viewKey(view)
-        const previous = taskUi[owner]?.views.find((v) => viewKey(v) === key)
+        // The workspace has one Browser pane; opening a page or tab shows it there instead of adding another.
+        const previous = taskUi[owner]?.views.find((v) =>
+          view.kind === 'browser' ? v.kind === 'browser' : viewKey(v) === key,
+        )
         // File opens are kept unless explicitly requested as previews (Explorer/search browsing).
         // Reopening never turns a kept tab back into a preview.
         const preview =
@@ -1099,8 +1103,10 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
                       ...(isPreviewable(view) ? { preview } : {}),
                       id: crypto.randomUUID(),
                     } as ViewDescriptor))
-        if (desc.kind === 'browser' && view.kind === 'browser' && view.url && !view.tabId)
-          requestBrowserNavigation(desc.id, taskId, view.url)
+        if (desc.kind === 'browser' && view.kind === 'browser') {
+          if (view.url && !view.tabId) requestBrowserNavigation(desc.id, taskId, view.url)
+          else if (view.tabId && previous) requestBrowserTab(desc.id, view.tabId)
+        }
         if (owner !== taskId && desc.kind !== 'terminal')
           updateTaskUi(taskId, (own) => ({ ...own, activeViewId: desc.id }))
         updateTaskUi(owner, (s) => {

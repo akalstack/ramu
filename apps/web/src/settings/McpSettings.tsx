@@ -7,6 +7,7 @@ import { Globe, KeyRound, Plus, RefreshCw, SquareTerminal } from 'lucide-react'
 import { ChoiceChip, ChoiceChips } from '@/components/choice-group'
 import { ExpandRow } from '@/components/expand-row'
 import { AGENT_PROVIDERS, providerName, providerAccountRows } from '@ramu/shared/providers/providers'
+import { mcpLogins } from '@ramu/shared/toolSync'
 import { ProviderIcon } from '../models/ProviderIcon'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
@@ -480,6 +481,7 @@ export function McpSettings() {
   const [editing, setEditing] = useState<SharedMcpConnection | 'new' | null>(null)
   const [removing, setRemoving] = useState<SharedMcpConnection | null>(null)
   const [approvedTools, setApprovedTools] = useState<string[]>([])
+  const [approveAll, setApproveAll] = useState(true)
   const reviewId = useId()
   const [review, setReview] = useState<{
     inspection: SharedMcpInspection
@@ -494,6 +496,7 @@ export function McpSettings() {
     size: 20,
   })
   const [signingIn, setSigningIn] = useState<string | null>(null)
+  const pendingSignIn = useRef<SharedMcpConnection | null>(null)
   /** Opens a dialog with the last one's error cleared: they share the line it is shown on. */
   const open = (show: () => void) => {
     setError('')
@@ -507,6 +510,7 @@ export function McpSettings() {
     setRemoving(null)
     setAdding(null)
     setSigningIn(null)
+    pendingSignIn.current = null
     setError('')
     setBusy(false)
     return () => {
@@ -515,14 +519,6 @@ export function McpSettings() {
     }
   }, [hostKey])
   const refetch = query.refetch
-  useEffect(
-    () =>
-      on('mcp:changed', () => {
-        setSigningIn(null)
-        void refetch()
-      }),
-    [on, refetch],
-  )
   const act = async (work: () => Promise<unknown>, success?: () => void) => {
     const current = epoch.current
     setBusy(true)
@@ -539,6 +535,33 @@ export function McpSettings() {
       if (current === epoch.current) setBusy(false)
     }
   }
+  useEffect(
+    () =>
+      on('mcp:changed', () => {
+        setSigningIn(null)
+        const pending = pendingSignIn.current
+        if (pending) {
+          pendingSignIn.current = null
+          void (async () => {
+            const refreshed = await invoke('mcp.status').catch(() => null)
+            const entry = refreshed?.connections.find((item) => item.connection.id === pending.id)
+            if (
+              entry &&
+              entry.connection.enabled &&
+              entry.status !== 'sign-in-required' &&
+              entry.status !== 'insufficient-permission'
+            ) {
+              const logins = mcpLogins(preferences, entry.connection)
+              if (logins.length) await invoke('mcp.turnOn', entry.connection.id, logins).catch(() => {})
+            }
+            void refetch()
+          })()
+          return
+        }
+        void refetch()
+      }),
+    [on, refetch, invoke, preferences],
+  )
   const data = query.data
   const canAdminister = data?.canAdminister === true && !viewOnly && (!scope || (scope.ready && !scope.stale))
   const check = (connection: SharedMcpConnection, selectedProvider?: AgentProvider, selectedAccount?: string) => {
@@ -547,6 +570,7 @@ export function McpSettings() {
     const accountId = selectedAccount ?? (preferences.providerBinaries[provider]?.accountId || 'default')
     const selection: SharedMcpSelection = { provider, accountId, projectId: connection.scope.projectIds[0] ?? null }
     const current = epoch.current
+    if (selectedProvider === undefined && selectedAccount === undefined) setApproveAll(true)
     void act(async () => {
       // This records account setup only; connection/tool approval is a separate explicit review below.
       const account = data?.accounts.find((entry) => entry.provider === provider && entry.accountId === accountId)
@@ -559,10 +583,15 @@ export function McpSettings() {
     })
   }
   const save = (definition: Definition) => {
-    void act(
-      () => invoke('mcp.save', definition, editing !== 'new' ? editing?.id : undefined),
-      () => setEditing(null),
-    )
+    const existingId = editing !== 'new' ? editing?.id : undefined
+    void act(async () => {
+      const saved = await invoke('mcp.save', definition, existingId)
+      setEditing(null)
+      if (!existingId) {
+        const logins = mcpLogins(preferences, saved)
+        if (logins.length) await invoke('mcp.turnOn', saved.id, logins).catch(() => {})
+      }
+    })
   }
   const hostName = scope?.available.find((host) => host.id === scope.primaryId)?.name ?? t('This host')
   /** Identities without their own account on this server yet. */
@@ -703,6 +732,30 @@ export function McpSettings() {
                         : 'Connect',
                   )}
                 </Button>
+                {connection.enabled &&
+                  status !== 'sign-in-required' &&
+                  status !== 'insufficient-permission' &&
+                  connection.providers.some((provider) => {
+                    const availability = connectionAvailability(
+                      connection,
+                      status,
+                      data.readiness,
+                      provider,
+                      data.providerManaged,
+                    ).state
+                    return availability === 'approval-needed' || availability === 'not-checked'
+                  }) && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={!canAdminister || busy || !mcpLogins(preferences, connection).length}
+                      onClick={() =>
+                        void act(() => invoke('mcp.turnOn', connection.id, mcpLogins(preferences, connection)))
+                      }
+                    >
+                      {t('Approve all agents')}
+                    </Button>
+                  )}
                 {connection.transport.type === 'http' && (
                   <Button
                     size="sm"
@@ -712,8 +765,12 @@ export function McpSettings() {
                       void act(async () => {
                         const started = await invoke('mcp.signIn', connection.id)
                         if (started) {
+                          pendingSignIn.current = connection
                           setSigningIn(connection.id)
                           await ramu.invoke('app.openExternal', started.url)
+                        } else {
+                          const logins = mcpLogins(preferences, connection)
+                          if (logins.length) await invoke('mcp.turnOn', connection.id, logins).catch(() => {})
                         }
                       })
                     }
@@ -734,6 +791,7 @@ export function McpSettings() {
                       size="sm"
                       variant="ghost"
                       onClick={() => {
+                        pendingSignIn.current = null
                         setSigningIn(null)
                         void invoke('mcp.cancelSignIn', connection.id)
                       }}
@@ -743,8 +801,12 @@ export function McpSettings() {
                     <PasteSignInAddress
                       onSubmit={(address) =>
                         void act(async () => {
-                          if (await invoke('mcp.completeSignIn', connection.id, address)) setSigningIn(null)
-                          else
+                          if (await invoke('mcp.completeSignIn', connection.id, address)) {
+                            pendingSignIn.current = null
+                            setSigningIn(null)
+                            const logins = mcpLogins(preferences, connection)
+                            if (logins.length) await invoke('mcp.turnOn', connection.id, logins).catch(() => {})
+                          } else
                             throw new Error(
                               t('That address did not finish the sign-in. Copy it again after the page fails to load.'),
                             )
@@ -859,8 +921,21 @@ export function McpSettings() {
           confirmDisabled={!approvedTools.length}
           onConfirm={() =>
             void act(
-              () =>
-                invoke('mcp.approve', {
+              () => {
+                if (approveAll) {
+                  const logins = mcpLogins(preferences, review.connection)
+                  const targets = logins.length
+                    ? logins
+                    : [{ provider: review.selection.provider, accountId: review.selection.accountId }]
+                  const choices = Object.fromEntries(
+                    review.inspection.tools.map((tool) => [
+                      tool.name,
+                      approvedTools.includes(tool.name) ? ('ask' as const) : ('off' as const),
+                    ]),
+                  )
+                  return invoke('mcp.turnOn', review.connection.id, targets, choices, 'off')
+                }
+                return invoke('mcp.approve', {
                   connectionId: review.connection.id,
                   revision: review.inspection.revision,
                   catalogRevision: review.inspection.catalogRevision,
@@ -874,7 +949,8 @@ export function McpSettings() {
                       action: 'write' as const,
                       approval: 'always' as const,
                     })),
-                }),
+                })
+              },
               () => setReview(null),
             )
           }
@@ -883,36 +959,56 @@ export function McpSettings() {
           }}
         >
           <p>
-            {review.connection.name} · {providerName(review.selection.provider)} · {review.selection.accountId}
+            {review.connection.name}
+            {!approveAll && ` · ${providerName(review.selection.provider)} · ${review.selection.accountId}`}
           </p>
           <p>{t('Connection host: {host}', { host: hostName })}</p>
-          <Dropdown
-            label={t('Provider')}
-            value={review.selection.provider}
-            options={review.connection.providers.map((provider) => ({
-              value: provider,
-              label: providerName(provider),
-            }))}
-            onChange={(provider) => {
-              if (!busy) check(review.connection, provider as AgentProvider)
-            }}
-          />
-          <Dropdown
-            label={t('Provider account')}
-            value={review.selection.accountId}
-            options={providerAccountRows(preferences.providerBinaries, review.selection.provider).map((accountId) => ({
-              value: accountId,
-              label:
-                accountId === 'default'
-                  ? t('Default account')
-                  : preferences.providerBinaries[review.selection.provider]?.accounts?.find(
-                      (account) => account.id === accountId,
-                    )?.name || accountId,
-            }))}
-            onChange={(accountId) => {
-              if (!busy) check(review.connection, review.selection.provider, accountId)
-            }}
-          />
+          <Field orientation="horizontal">
+            <Checkbox
+              id={`${reviewId}-all`}
+              disabled={busy}
+              checked={approveAll}
+              onCheckedChange={(checked) => setApproveAll(checked === true)}
+            />
+            <FieldLabel htmlFor={`${reviewId}-all`}>{t('Approve for all selected agents and logins')}</FieldLabel>
+          </Field>
+          {approveAll ? (
+            <p className="m-0 text-caption text-muted-foreground">
+              {review.connection.providers.map(providerName).join(', ')}
+            </p>
+          ) : (
+            <>
+              <Dropdown
+                label={t('Provider')}
+                value={review.selection.provider}
+                options={review.connection.providers.map((provider) => ({
+                  value: provider,
+                  label: providerName(provider),
+                }))}
+                onChange={(provider) => {
+                  if (!busy) check(review.connection, provider as AgentProvider)
+                }}
+              />
+              <Dropdown
+                label={t('Provider account')}
+                value={review.selection.accountId}
+                options={providerAccountRows(preferences.providerBinaries, review.selection.provider).map(
+                  (accountId) => ({
+                    value: accountId,
+                    label:
+                      accountId === 'default'
+                        ? t('Default account')
+                        : preferences.providerBinaries[review.selection.provider]?.accounts?.find(
+                            (account) => account.id === accountId,
+                          )?.name || accountId,
+                  }),
+                )}
+                onChange={(accountId) => {
+                  if (!busy) check(review.connection, review.selection.provider, accountId)
+                }}
+              />
+            </>
+          )}
           <p>
             {t(
               'Review the server and its tool schemas. Every tool call still asks for approval. Read-only hints from the server do not grant permission.',

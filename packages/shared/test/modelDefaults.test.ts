@@ -176,6 +176,22 @@ describe('catalog refresh and mixed provider combinations', () => {
     const initial = recommendedSets(catalogs)
     expect(migrateModelDefaults(initial, recommendedSets([]))).toBe(initial)
     expect(migrateModelDefaults(initial, recommendedSets([{ provider: 'codex', models: [] }]))).toBe(initial)
+    const claudeStep = {
+      id: 'claude-opus',
+      name: 'Opus',
+      provider: 'claude-code' as const,
+      model: 'opus',
+      effort: null,
+    }
+    const withClaude = {
+      ...initial,
+      sets: [{ ...initial.sets[0]!, steps: [...initial.sets[0]!.steps, claudeStep] }],
+    }
+    const erroredCatalogs = [
+      ...catalogs,
+      { provider: 'claude-code' as const, models: [], error: 'Subscription expired' },
+    ]
+    expect(migrateModelDefaults(withClaude, recommendedSets(erroredCatalogs), erroredCatalogs)).toBe(withClaude)
   })
   it('keeps long provider model identities intact while bounding persisted step IDs', () => {
     const model = `${'very-long-provider-model-'.repeat(7)}distinct-suffix`

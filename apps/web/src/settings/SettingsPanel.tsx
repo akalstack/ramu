@@ -22,6 +22,7 @@ import { MediaSettings } from './MediaSettings'
 import { CustomAgentSettings } from './CustomAgents'
 import { DevicesAccessSettings } from './access/DevicesAccess'
 import { modelStepName, recommendedSets, useModelSets, ModelSetsOverride } from '../models/ModelSets'
+import { updateCachedModelSets } from '../models/modelSetsCache'
 import { useAppSettings, AppSettingsOverride } from './AppSettings'
 import { SettingsPage, type SettingsSection } from './SettingsPage'
 import { errorText } from '../workspace/TaskPane'
@@ -167,6 +168,8 @@ export function SettingsPanel({
       const saved = await scope.save(appDraft, models, [...paths, ...(modelsChanged ? ['$models'] : [])])
       if (saved) {
         setDraft(models)
+        if (modelsChanged || scope.edited.has('$models'))
+          for (const entry of scope.targets) if (entry.id) updateCachedModelSets(entry.id, models)
         if (scope.targets.some((entry) => entry.id === scope.currentId)) {
           await app.reload()
           // Save is done; the lists catch up behind it. The host already drops its catalog when providers change.

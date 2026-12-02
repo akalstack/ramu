@@ -2134,15 +2134,34 @@ const joinQuotes = (quotes: string[], body: string) => quotes.map((quote) => `${
 function AttachmentThumb({ uri, name, remove }: { uri: string; name: string; remove: () => void }) {
   const { c } = useTheme()
   const say = useSay()
+  const [failed, setFailed] = useState(false)
+  useEffect(() => setFailed(false), [uri])
   return (
     <View style={{ width: 56, height: 56 }}>
       {/* Opens full size before sending, as a picture in the thread does and the desktop's preview. */}
       <ImagePreview uri={uri} alt={name}>
-        <Image
-          source={{ uri }}
-          accessibilityLabel={name}
-          style={{ width: 56, height: 56, borderRadius: radius.row, backgroundColor: c.fill }}
-        />
+        {failed ? (
+          <View
+            accessibilityLabel={name}
+            style={{
+              width: 56,
+              height: 56,
+              borderRadius: radius.row,
+              backgroundColor: c.fill,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <ImageIcon size={20} color={c.muted} />
+          </View>
+        ) : (
+          <Image
+            source={{ uri }}
+            accessibilityLabel={name}
+            onError={() => setFailed(true)}
+            style={{ width: 56, height: 56, borderRadius: radius.row, backgroundColor: c.fill }}
+          />
+        )}
       </ImagePreview>
       <Pressable
         accessibilityRole="button"
@@ -2178,6 +2197,8 @@ function ArrivingFile({ file }: { file: PickedFile }) {
   const { c } = useTheme()
   const say = useSay()
   const picture = isPicture(file)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => setFailed(false), [file.uri])
   return (
     <View
       accessible
@@ -2207,7 +2228,15 @@ function ArrivingFile({ file }: { file: PickedFile }) {
       }
     >
       {picture ? (
-        <Image source={{ uri: file.uri }} style={{ position: 'absolute', width: 56, height: 56, opacity: 0.4 }} />
+        failed ? (
+          <ImageIcon size={20} color={c.muted} style={{ position: 'absolute', opacity: 0.45 }} />
+        ) : (
+          <Image
+            source={{ uri: file.uri }}
+            onError={() => setFailed(true)}
+            style={{ position: 'absolute', width: 56, height: 56, opacity: 0.4 }}
+          />
+        )
       ) : null}
       <ActivityIndicator
         size="small"

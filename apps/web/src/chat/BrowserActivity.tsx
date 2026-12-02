@@ -6,6 +6,8 @@ import type { BrowserTabInfo } from '@ramu/shared/types/browser'
 import { ramu } from '../ipc'
 import { ownHostId } from '../hosts'
 import { isDeviceTool } from '@ramu/shared/chat/deviceTools'
+import { ramuTool } from '@ramu/shared/chat/ramuTools'
+import { Dialog } from '../Menu'
 import { t, useLanguage } from '../i18n'
 import { useHost } from '../workspace/HostProvider'
 import { useWorkspace, useHostRuntime } from '../workspace/workspace'
@@ -82,7 +84,7 @@ export function useBrowserActivity(taskId: string | undefined, visible: boolean)
     // Another host's desktop announces its browser only to itself; the agent's browser calls say when it changed.
     const calls = new Set<string>()
     const offCalls = events.on('agent:event', ({ event }) => {
-      if (event.kind === 'tool-use' && isDeviceTool(event.name)) {
+      if (event.kind === 'tool-use' && isDeviceTool(ramuTool(event)?.name ?? event.name)) {
         calls.add(event.toolUseId)
         void load()
       } else if (event.kind === 'tool-result' && calls.delete(event.toolUseId)) void load()
@@ -122,6 +124,50 @@ const controllerLabel = (tab: BrowserTabInfo) =>
       : tab.controller === 'human'
         ? 'You are in control'
         : 'Open browser'
+
+function CloseBrowserTabButton({
+  tab,
+  disabled,
+  onClose,
+}: {
+  tab: BrowserTabInfo
+  disabled: boolean
+  onClose: (tab: BrowserTabInfo) => void
+}) {
+  useLanguage()
+  const [confirming, setConfirming] = useState(false)
+  return (
+    <>
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        className="icon small-icon shrink-0"
+        aria-label={t('Close tab')}
+        title={t('Close tab')}
+        disabled={disabled}
+        onClick={() => (tab.controller === 'agent' ? setConfirming(true) : onClose(tab))}
+      >
+        <X size={14} />
+      </Button>
+      {confirming && (
+        <Dialog
+          title={t('Close tab while the agent is using it?')}
+          confirmLabel={t('Close tab')}
+          danger
+          onCancel={() => setConfirming(false)}
+          onConfirm={() => {
+            setConfirming(false)
+            onClose(tab)
+          }}
+        >
+          <p className="m-0 text-body text-muted-foreground">
+            {t('The agent is currently using this browser tab. Closing it may interrupt what it is doing.')}
+          </p>
+        </Dialog>
+      )}
+    </>
+  )
+}
 
 export function BrowserActivity({ state }: { state: ReturnType<typeof useBrowserActivity> }) {
   useLanguage()
@@ -184,17 +230,7 @@ export function BrowserActivity({ state }: { state: ReturnType<typeof useBrowser
                 {t(controllerLabel(tab))} · {tab.url}
               </span>
             </RowButton>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              className="icon small-icon shrink-0"
-              aria-label={t('Close tab')}
-              title={t('Close tab')}
-              disabled={state.stale}
-              onClick={() => state.close(tab)}
-            >
-              <X size={14} />
-            </Button>
+            <CloseBrowserTabButton tab={tab} disabled={state.stale} onClose={state.close} />
           </li>
         ))}
       </ul>

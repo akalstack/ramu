@@ -107,6 +107,16 @@ describe('isHostInvokeAllowed', () => {
       'deploy.setLiveAddress',
       'ci.setup',
       'abilities.mentionModels',
+      'toolSuggestions.get',
+      'toolSuggestions.dismiss',
+      'testDevices.status',
+      'ship.project',
+      'recordings.current',
+      'recaps.get',
+      'models.news',
+      'customAgents.list',
+      'rules.list',
+      'onboarding.get',
     ])
       expect(isHostInvokeAllowed(method)).toBe(true)
     for (const method of [
@@ -161,7 +171,19 @@ describe('push event host', () => {
 })
 
 it('routes only the settings reads and writes required by a host workspace', () => {
-  for (const method of ['settings.app.get', 'settings.app.set', 'settings.models.get', 'settings.models.set'])
+  for (const method of [
+    'providers.accountLogins',
+    'settings.app.get',
+    'settings.app.set',
+    'settings.app.snapshot',
+    'settings.app.patch',
+    'settings.changeCard.get',
+    'settings.changeCard.apply',
+    'settings.changeCard.undo',
+    'settings.changeCard.dismiss',
+    'settings.models.get',
+    'settings.models.set',
+  ])
     expect(isHostInvokeAllowed(method)).toBe(true)
   expect(isHostInvokeAllowed('settings.permissions.clear')).toBe(false)
 })

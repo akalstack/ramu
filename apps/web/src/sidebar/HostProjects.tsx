@@ -6,6 +6,7 @@ import { deviceStorage } from '../deviceStorage'
 import { invokeOn } from '../ipc'
 import { useSortableProject } from './projects/sortableProject'
 import {
+  Archive,
   CheckCheck,
   MessageCircle,
   Pin,
@@ -27,6 +28,11 @@ import { HostScope, useWorkspaceOf, useWorkspacesOf } from '../workspace/workspa
 import { useHostSelection } from '../workspace/HostSelection'
 import { useAppSettings } from '../settings/AppSettings'
 import { useAddProject } from '../workspace/addProject'
+import { LOCAL_HOST } from '../hosts'
+import { useFolderDrop } from './projects/dnd'
+import { DropOverlay } from '@/components/drop-overlay'
+import { SidebarDisclosureButton } from '@/components/sidebar-disclosure-button'
+import { archivedThreads, openArchivedThreads } from './projects/threadLists'
 import { t, useLanguage } from '../i18n'
 import { FadeText } from '../FadeText'
 import { ProjectsPanel } from './ProjectsPanel'
@@ -62,6 +68,49 @@ function useHostGroupRows(id: string) {
   return { store, ...hostRows({ store, overview }) }
 }
 
+/** Where Add project adds: the host on screen, or a connected one when that host is away. */
+const addTarget = (computers: Computer[], activeHost: string) =>
+  computers.find((computer) => computer.id === activeHost && computer.status === 'connected') ??
+  computers.find((computer) => computer.status === 'connected')
+
+/** Add project for one host, named in its label when the list shows more than one. */
+function AddProjectButton({ host, name, disabled = false }: { host?: Computer; name?: boolean; disabled?: boolean }) {
+  const addProject = useAddProject(host?.id)
+  return (
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      className={ICON_BUTTON_CLASS}
+      aria-label={host && name ? `${t('Add project')} · ${host.name}` : t('Add project')}
+      title={host && name ? t('Add project on {0}…', { 0: host.name }) : t('Add project…')}
+      disabled={!host || disabled || addProject.busy}
+      onClick={() => void addProject.add()}
+    >
+      <FolderPlus size={14} />
+    </Button>
+  )
+}
+
+/** The first project, with the same button and words as one host's own list. */
+function FirstProject({ host }: { host?: Computer }) {
+  const addProject = useAddProject(host?.id)
+  return (
+    <div className="p-[2px_8px_4px]">
+      <p className="muted text-muted-foreground m-[4px_0_8px] text-control leading-[1.5]">
+        {t('Choose a repository or a folder containing repositories.')}
+      </p>
+      <Button
+        variant="secondary"
+        className="w-full min-h-[30px] justify-start rounded-(--radius-s) bg-fill text-foreground hover:bg-fill-hover"
+        disabled={!host || addProject.busy}
+        onClick={() => void addProject.add()}
+      >
+        <FolderPlus size={14} /> {t(' Add project…')}
+      </Button>
+    </div>
+  )
+}
+
 /** One host filter and one consistent tree, with the host on screen retaining its project management controls. */
 export function HostProjects() {
   useLanguage()
@@ -75,6 +124,10 @@ export function HostProjects() {
     const timer = window.setInterval(() => setTimeTick((tick) => tick + 1), 30_000)
     return () => window.clearInterval(timer)
   }, [])
+  // A folder dropped from this computer's files is on this computer, so it becomes a project here, whichever host is
+  // on screen; Add project picks a folder on any host.
+  const local = state?.computers.find((computer) => computer.id === LOCAL_HOST && computer.status === 'connected')
+  const folders = useFolderDrop(useAddProject(LOCAL_HOST))
   if (!state) return <ProjectsPanel />
   const scoped = state.computers.find((computer) => computer.id === state.scope)
   // One host, or the filter on one: that host's own list, with everything it can do.
@@ -86,7 +139,13 @@ export function HostProjects() {
   // Every host: one list by what the work is, never by where it runs. A repository several hosts have is listed once,
   // and each thread names its host on its own row, so no host needs a section of its own.
   return (
-    <div className="flex flex-col gap-2 px-2 pb-4 pt-1 [&>section+section]:border-t [&>section+section]:border-border [&>section+section]:pt-2">
+    <div
+      className="relative flex min-h-full flex-col gap-2 px-2 pb-4 pt-1 [&>section+section]:border-t [&>section+section]:border-border [&>section+section]:pt-2"
+      onDragOver={local ? folders.onDragOver : undefined}
+      onDragLeave={folders.onDragLeave}
+      onDrop={local ? folders.onDrop : undefined}
+    >
+      {folders.folderOver && <DropOverlay label={t('Drop to add as a project')} />}
       {/* Merged lists share one selection, since a thread on any host may be picked. */}
       <ThreadSelectionScope>
         {/* Threads started here while a host was away; each starts there once it is back. */}
@@ -94,7 +153,7 @@ export function HostProjects() {
           <PendingThreadsSection key={computer.id} hostId={computer.id} />
         ))}
         {preferences.recentChatMode ? (
-          <MergedRecent computers={state.computers} />
+          <MergedRecent computers={state.computers} target={addTarget(state.computers, activeHost)} />
         ) : (
           <>
             <MergedSection
@@ -116,6 +175,26 @@ export function HostProjects() {
         )}
       </ThreadSelectionScope>
       <MergedDone computers={state.computers} />
+      {/* The Archived view lists the host on screen, as in one host's own list. */}
+      <ArchivedLink count={archivedThreads(sources.find((source) => source.host === activeHost)?.tasks ?? []).length} />
+    </div>
+  )
+}
+
+/** The foot of the thread lists, opening the Archived view. Absent while nothing is archived. */
+function ArchivedLink({ count }: { count: number }) {
+  if (!count) return null
+  return (
+    <div className="flex min-h-8 items-center px-2 pb-1 pt-3 text-caption font-medium text-muted-foreground">
+      <SidebarDisclosureButton
+        className="-ml-1 h-6 w-auto min-w-0 shrink gap-1.5 px-1 py-0 text-[length:var(--font-caption)]"
+        aria-haspopup="dialog"
+        onClick={openArchivedThreads}
+      >
+        <Archive size={13} className="flex-none" aria-hidden="true" />
+        <span className="truncate">{t('Archived')}</span>
+        <span className="tabular-nums font-normal">{count}</span>
+      </SidebarDisclosureButton>
     </div>
   )
 }
@@ -208,6 +287,7 @@ function OtherHostProjects({ computer }: { computer: Computer }) {
           controls={projectsDomId}
         >
           {identityView.picker}
+          <AddProjectButton host={computer} disabled={!available} />
         </SectionHead>
         <Collapse open={projectsOpen} id={projectsDomId}>
           {preferences.recentChatMode ? (
@@ -444,13 +524,26 @@ const mergedListRow = ({ task, source }: { task: Task; source: HostThreads }): T
 })
 
 /** Activity mode with every host selected: one list by recency, each row naming its project and host. */
-function MergedRecent({ computers }: { computers: Computer[] }) {
+function MergedRecent({ computers, target }: { computers: Computer[]; target?: Computer }) {
+  const { open, setOpen } = useSharedSidebarSection('section:shared-projects')
   const rows = mergedThreads(useHostThreads(computers), (source) => source.active).sort(
     (a, b) => Number(!!b.task.pinnedAt) - Number(!!a.task.pinnedAt) || b.task.lastActiveAt - a.task.lastActiveAt,
   )
   return (
     <section className="min-w-0">
-      <ThreadList rows={rows.map(mergedListRow)} />
+      {/* As in one host's own list: a heading, with Add project, over the threads by recency. */}
+      <SectionHead
+        title={t('Recent threads')}
+        icon={MessageCircle}
+        open={open}
+        onToggle={() => setOpen(!open)}
+        controls="all-hosts-recent"
+      >
+        <AddProjectButton host={target} name />
+      </SectionHead>
+      <Collapse open={open} id="all-hosts-recent">
+        <ThreadList rows={rows.map(mergedListRow)} />
+      </Collapse>
     </section>
   )
 }
@@ -531,7 +624,6 @@ function ProjectsAcrossHosts({
   const target =
     computers.find((computer) => computer.id === activeHost && computer.status === 'connected') ??
     computers.find((computer) => computer.status === 'connected')
-  const addProject = useAddProject(target?.id)
   const { preferences } = useAppSettings()
   const limit = Math.min(preferences.recentChats, EMBEDDED_THREAD_LIMIT)
   const saved = useSavedProjectOrder()
@@ -558,20 +650,10 @@ function ProjectsAcrossHosts({
         onToggle={() => setOpen(!open)}
         controls="all-hosts-shared-projects"
       >
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className={ICON_BUTTON_CLASS}
-          aria-label={target ? `${t('Add project')} · ${target.name}` : t('Add project')}
-          title={target ? t('Add project on {0}…', { 0: target.name }) : t('Add project…')}
-          disabled={!target || addProject.busy}
-          onClick={() => void addProject.add()}
-        >
-          <FolderPlus size={14} />
-        </Button>
+        <AddProjectButton host={target} name />
       </SectionHead>
       <Collapse open={open} id="all-hosts-shared-projects" className="flex flex-col gap-0.5">
-        {!groups.length && <p className="px-2 py-1 text-caption text-muted-foreground">{t('No projects yet')}</p>}
+        {!groups.length && <FirstProject host={target} />}
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={drop}>
           <SortableContext items={keys} strategy={verticalListSortingStrategy}>
             {ordered.map((group) => {

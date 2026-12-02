@@ -10,6 +10,7 @@ import {
   type RefObject,
 } from 'react'
 import { LegendList, type LegendListRef, type MaintainScrollAtEndOptions } from '@legendapp/list/react'
+import { attachNestedWheelLatch } from '../../../chat/wheelLatch'
 import { t as translate, useLanguage } from '../../../i18n'
 import { scrollMotion } from '../../../workspace/panelMotion'
 import { NEAR_BOTTOM_PX } from '../constants'
@@ -131,6 +132,7 @@ export function TranscriptList({
       if (!editable(event.target)) pressed(state, performance.now())
     }
     const listen = { capture: true, passive: true }
+    const detachLatch = attachNestedWheelLatch(viewport)
     document.addEventListener('wheel', onWheel, listen)
     document.addEventListener('touchmove', onTouch, listen)
     document.addEventListener('scroll', onScroll, listen)
@@ -146,6 +148,7 @@ export function TranscriptList({
       if (!value && !state.released) void list.current?.scrollToEnd({ animated: false })
     })
     return () => {
+      detachLatch()
       document.removeEventListener('wheel', onWheel, listen)
       document.removeEventListener('touchmove', onTouch, listen)
       document.removeEventListener('scroll', onScroll, listen)

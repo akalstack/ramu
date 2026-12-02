@@ -11,6 +11,10 @@ const cache = new Map<string, ModelSetsSnapshot>()
 
 export const cachedModelSets = (host: string): ModelSetsSnapshot | undefined => cache.get(host)
 export const rememberModelSets = (host: string, snapshot: ModelSetsSnapshot) => void cache.set(host, snapshot)
+export const updateCachedModelSets = (host: string, preferences: ModelPreferences) => {
+  const known = cache.get(host)
+  if (known) cache.set(host, { ...known, preferences })
+}
 
 /**
  * Fetches a host's model sets and catalogs ahead of the shell that needs them, so putting that host on screen does not
@@ -26,5 +30,5 @@ export async function warmModelSets(
   const catalogs = available.status === 'fulfilled' ? (available.value as ProviderCatalog[]) : []
   const defaults = recommendedSets(catalogs)
   const value = saved.status === 'fulfilled' && saved.value ? (saved.value as ModelPreferences) : defaults
-  if (!cache.has(host)) cache.set(host, { preferences: migrateModelDefaults(value, defaults), catalogs })
+  if (!cache.has(host)) cache.set(host, { preferences: migrateModelDefaults(value, defaults, catalogs), catalogs })
 }

@@ -47,6 +47,15 @@ const DOMAINS = new Set([
   'deploy',
   'ci',
   'abilities',
+  'toolSuggestions',
+  'testDevices',
+  'ship',
+  'recordings',
+  'recaps',
+  'models',
+  'customAgents',
+  'rules',
+  'onboarding',
   // What a thread's work is listening on and what its host's machine holds: read and stopped on that host, so a
   // thread there shows its Servers and the Resources panel covers it.
   'servers',
@@ -70,6 +79,7 @@ export const isHostInvokeAllowed = (method: unknown): method is string =>
     // Read-only; tells this device its own role on that host.
     'background.status',
     'providers.status',
+    'providers.accountLogins',
     // Keeping that host current: its own Ramu release and its provider CLIs.
     'updates.status',
     'updates.check',
@@ -80,6 +90,12 @@ export const isHostInvokeAllowed = (method: unknown): method is string =>
     'mcp.status',
     'settings.app.get',
     'settings.app.set',
+    'settings.app.snapshot',
+    'settings.app.patch',
+    'settings.changeCard.get',
+    'settings.changeCard.apply',
+    'settings.changeCard.undo',
+    'settings.changeCard.dismiss',
     'settings.models.get',
     'settings.models.set',
   ].includes(method) ||

@@ -5,6 +5,7 @@ import {
   leftoverLabel,
   memorySize,
   memoryBreakdown,
+  ramuTotalUsage,
   attributeProcesses,
   gigabytes,
   isLowMemory,
@@ -132,4 +133,47 @@ it('names what a thread without a title still runs', () => {
   )
   expect(leftoverLabel({ items: ['a', 'b', 'c', 'd'].map((name) => item('command', name)) })).toBe('a, b +2')
   expect(leftoverLabel({ items: [item('agent', 'a')] })).toBeNull()
+})
+
+it('sums combined Ramu app, service and thread usage consistently with memoryBreakdown', () => {
+  expect(
+    ramuTotalUsage({
+      memory: null,
+      threads: [
+        { taskId: 't1', rssBytes: 300, cpu: 40, items: [] },
+        { taskId: 't2', rssBytes: 200, cpu: 15, items: [] },
+      ],
+      ramuBytes: 150,
+      ramuCpu: 10,
+    }),
+  ).toEqual({
+    threadBytes: 500,
+    ramuBytes: 150,
+    totalBytes: 650,
+    rawThreadBytes: 500,
+    rawRamuBytes: 150,
+    threadCpu: 55,
+    ramuCpu: 10,
+    totalCpu: 65,
+  })
+  expect(
+    ramuTotalUsage(
+      {
+        memory: { totalBytes: 16, availableBytes: 6 },
+        threads: [{ taskId: 't1', rssBytes: 8, cpu: 120, items: [] }],
+        ramuBytes: 3,
+        ramuCpu: 10,
+      },
+      { rssBytes: 5, cpu: 25 },
+    ),
+  ).toEqual({
+    threadBytes: 8,
+    ramuBytes: 2,
+    totalBytes: 10,
+    rawThreadBytes: 8,
+    rawRamuBytes: 8,
+    threadCpu: 120,
+    ramuCpu: 35,
+    totalCpu: 155,
+  })
 })

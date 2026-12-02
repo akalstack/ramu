@@ -13,7 +13,7 @@ import {
   AttachmentTitle,
   AttachmentTrigger,
 } from '@/components/ui/attachment'
-import { Box, ChevronLeft, ChevronRight, Copy, Download, File, FolderOpen, X } from 'lucide-react'
+import { Box, ChevronLeft, ChevronRight, Copy, Download, File, FolderOpen, Image as ImageIcon, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { Attachment } from '@ramu/shared/types'
 // Copying, saving and revealing happen on this computer (main process); what is copied or saved comes from the host.
@@ -255,7 +255,9 @@ function AttachmentItem({
   useLanguage()
   const host = useHost()
   const [thumb, setThumb] = useState<string | null>(null)
+  const [broken, setBroken] = useState(false)
   useEffect(() => {
+    setBroken(false)
     let active = true
     if (isImage(file))
       void host.invoke('attachments.preview', file.id).then(
@@ -293,6 +295,7 @@ function AttachmentItem({
     ...(onRemove ? [{ key: 'remove', label: t('Remove attachment'), onSelect: onRemove }] : []),
   ])
   const image = isImage(file)
+  const showThumb = image && Boolean(thumb) && !broken
   const tile = image && size === 'normal'
   return (
     <>
@@ -305,8 +308,16 @@ function AttachmentItem({
         onContextMenu={context.onContextMenu}
         onKeyDown={context.onKeyDown}
       >
-        <AttachmentMedia variant={image ? 'image' : 'icon'} className={tile ? 'rounded-[inherit]' : undefined}>
-          {image && thumb ? <img src={thumb} alt="" /> : isModelFile(file) ? <Box /> : <File />}
+        <AttachmentMedia variant={showThumb ? 'image' : 'icon'} className={tile ? 'rounded-[inherit]' : undefined}>
+          {showThumb ? (
+            <img src={thumb!} alt="" onError={() => setBroken(true)} />
+          ) : image ? (
+            <ImageIcon />
+          ) : isModelFile(file) ? (
+            <Box />
+          ) : (
+            <File />
+          )}
         </AttachmentMedia>
         {(!image || size === 'small' || names) && (
           <AttachmentContent className={tile ? 'px-2 py-1.5' : undefined}>

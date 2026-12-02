@@ -5,7 +5,7 @@ import type { Ability, AbilityRoute, AbilitySource } from '@ramu/shared/provider
 import type { AbilityDeclaration } from '../providers/adapter'
 import { codexAbility } from '../providers/codexAbility'
 import { MAX_ATTACHMENT_BYTES } from '../attachments'
-import { providerEnvironment } from '../providers/providerBinaries'
+import { claudeExecutable, providerEnvironment } from '../providers/providerBinaries'
 import { classifyLimit } from '../providers/limitClassifier'
 import { InputQueue } from './inputQueue'
 import type { QueryFn } from './types'
@@ -75,6 +75,7 @@ async function claudeAbility(
         abortController: abort,
         permissionMode: 'default',
         settings: { advisorModel: '' },
+        pathToClaudeCodeExecutable: claudeExecutable(),
         env: providerEnvironment('claude-code', undefined, route.accountId),
         canUseTool: async (name, toolInput) =>
           name === tool

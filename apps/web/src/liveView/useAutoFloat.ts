@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { surfaceOfTool, type LiveSurfaceKind } from '@ramu/shared/liveView'
+import { ramuTool } from '@ramu/shared/chat/ramuTools'
 import type { AgentEvent } from '@ramu/shared/types'
 import { ownHostId } from '../hosts'
 import { useAppSettings } from '../settings/AppSettings'
@@ -55,7 +56,7 @@ export function useAutoFloat({
     const off = runtime.on('agent:event', ({ sessionId: from, event }) => {
       if (from !== sessionId || event.agentId) return
       if (event.kind === 'tool-use') {
-        const kind = surfaceOfTool(event.name)
+        const kind = surfaceOfTool(ramuTool(event)?.name ?? event.name)
         if (kind) calls.set(event.toolUseId, kind)
       } else if (event.kind === 'tool-result' && !event.running) {
         // Once the call worked there is something to show; a refused or failed one opened nothing.

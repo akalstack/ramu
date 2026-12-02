@@ -1197,6 +1197,8 @@ export interface RamuMethods extends ArtifactMethods {
   'artifactApps.open'(hostId: string, artifactId: string): void
   /** Memory the desktop app's own windows and browser tabs use, in bytes. */
   'computers.appMemory'(): number
+  /** Memory (bytes) and CPU (percent of one core) used by the desktop app's own processes. */
+  'computers.appUsage'(): { rssBytes: number; cpu: number }
   /** The threads this window shows from a host: only they stream in full, and the host's other threads arrive in brief. */
   'computers.threads'(id: string, sessionIds: string[]): void
   'computers.navigate'(id: string, destination: HostDestination): void

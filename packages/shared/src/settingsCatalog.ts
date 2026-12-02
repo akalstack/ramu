@@ -746,6 +746,20 @@ export const AGENT_SETTINGS: SettingsCatalogEntry[] = [
     words: 'show hide list models visible provider',
     help: 'For each provider, the model IDs shown in model pickers; a provider left out shows all of its models. Send the whole new value.',
   },
+  {
+    section: 'git',
+    title: 'Default commit action',
+    path: 'defaultCommitAction',
+    help: 'What the commit dialog does first: commit only, commit and push, or commit and sync.',
+    words: 'commit push sync dialog button default action',
+  },
+  {
+    section: 'editor',
+    title: 'Terminal tabs',
+    path: 'terminalTabPosition',
+    help: 'Where a thread’s terminal tabs sit: along the top or down the right side.',
+    words: 'terminal tab position top right side layout',
+  },
   ...ABILITIES.map((ability) => ({
     section: 'models' as const,
     title: ABILITY_LABELS[ability],

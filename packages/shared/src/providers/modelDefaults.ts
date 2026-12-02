@@ -231,7 +231,11 @@ export function isGeneratedModelSet(set: ModelSet): boolean {
 }
 
 /** Refresh proven generated content, replacing a default that no longer exists. */
-export function migrateModelDefaults(value: ModelPreferences, defaults: ModelPreferences): ModelPreferences {
+export function migrateModelDefaults(
+  value: ModelPreferences,
+  defaults: ModelPreferences,
+  catalogs?: ProviderCatalog[],
+): ModelPreferences {
   const old = value.sets.find((set) => set.id === 'recommended')
   const next = defaults.sets.find((set) => set.id === 'recommended')
   if (!old || !next) return value
@@ -239,6 +243,10 @@ export function migrateModelDefaults(value: ModelPreferences, defaults: ModelPre
   if (!proven) return value
   // An empty/offline catalog is not evidence that previously available providers disappeared.
   if (old.generated && !next.generated) return value
+  // If any provider already in the set failed discovery (e.g. expired subscription or transient CLI error),
+  // keep its existing steps instead of dropping them out of the Default set.
+  if (catalogs?.some((catalog) => catalog.error && old.steps.some((step) => step.provider === catalog.provider)))
+    return value
   const selectedHere = value.defaultSetId === old.id
   const selectedExists = next.steps.some((step) => step.id === value.defaultStepId)
   const defaultStepId = selectedHere && !selectedExists ? defaults.defaultStepId : value.defaultStepId

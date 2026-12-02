@@ -370,7 +370,9 @@ export class HostBrowser implements HostedBrowserBackend {
     return runtime
   }
   closeTab(device: string, thread: string, tabId: string): void {
-    this.controlled(device, thread, tabId).close(tabId)
+    const runtime = this.authorized(device, thread)
+    runtime.closeForViewer(tabId, { hostId: HOST, threadId: thread })
+    this.touch(device)
   }
   history(device: string, thread: string, tabId: string, direction: 'back' | 'forward' | 'reload') {
     return this.controlled(device, thread, tabId)[direction](tabId)

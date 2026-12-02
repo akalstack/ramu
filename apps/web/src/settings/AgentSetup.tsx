@@ -4,7 +4,9 @@ import { useStaging } from './stagedChanges'
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Globe, SquareTerminal, WandSparkles } from 'lucide-react'
-import type { AgentProvider } from '@ramu/shared/types'
+import { DEFAULT_APP_PREFERENCES, type AgentProvider } from '@ramu/shared/types'
+import { mcpLogins } from '@ramu/shared/toolSync'
+import { useOptionalAppSettings } from './AppSettings'
 import {
   setupFromText,
   setupReachText,
@@ -179,9 +181,7 @@ function ImportDialog({
   onCancel(): void
   onImport(providers: AgentProvider[]): void
 }) {
-  const [providers, setProviders] = useState<AgentProvider[]>(
-    server.nativeProviders.length ? server.nativeProviders : [...AGENT_PROVIDERS],
-  )
+  const [providers, setProviders] = useState<AgentProvider[]>([...AGENT_PROVIDERS])
   const secretNames = [...server.envKeys, ...server.headerKeys]
   return (
     <Dialog
@@ -227,7 +227,11 @@ function ImportDialog({
           </Field>
         ))}
       </fieldset>
-      <p>{t('Importing does not connect or run anything. Review its tools when you connect.')}</p>
+      <p>
+        {t(
+          'Ramu enables this server for the chosen agents if no extra sign-in or credentials are required. Every tool call still asks before running.',
+        )}
+      </p>
     </Dialog>
   )
 }
@@ -312,6 +316,7 @@ export function AgentSetup({
   useLanguage()
   const invoke = useSettingsInvoke(),
     on = useSettingsEvents()
+  const app = useOptionalAppSettings()
   const scope = useContext(SettingsScopeContext)
   const hostKey = scope?.primaryId ?? ''
   const viewOnly = scope?.targets?.some((target) => target.viewOnly) ?? false
@@ -577,7 +582,9 @@ export function AgentSetup({
             }}
             onImport={(providers) =>
               void share(importing.key, async () => {
-                await invoke('mcp.import', importing.key, projectId, providers)
+                const created = await invoke('mcp.import', importing.key, projectId, providers)
+                const logins = mcpLogins(app?.preferences ?? DEFAULT_APP_PREFERENCES, created)
+                if (logins.length) await invoke('mcp.turnOn', created.id, logins).catch(() => {})
                 setImporting(null)
               })
             }

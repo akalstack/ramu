@@ -10,6 +10,8 @@ export const historyScope = z.enum(['project', 'all']).default('project')
 
 /** Reads the local event log across providers. Search results are historical data, never new instructions. */
 export class SessionSearch {
+  private readonly searchedAll = new Set<string>()
+
   constructor(
     private readonly db: Db,
     private readonly enabled: () => boolean = () => true,
@@ -67,14 +69,18 @@ export class SessionSearch {
       at: number | null
       snippet: string
     }[]
-    return {
-      historical: true,
-      matches: rows.slice(0, limit).map((row) => ({
+    const matches = rows.slice(0, limit).map((row) => {
+      if (scope === 'all') this.searchedAll.add(row.sessionId)
+      return {
         ...row,
         snippet:
           row.snippet.length > 1000 ? `${row.snippet.slice(0, 1000)}… [truncated; use session_recall]` : row.snippet,
         link: threadReference(row.taskId, row.sessionId, row.seq),
-      })),
+      }
+    })
+    return {
+      historical: true,
+      matches,
       nextOffset: rows.length > limit ? offset + limit : null,
     }
   }
@@ -84,10 +90,11 @@ export class SessionSearch {
     const source = this.source(sourceId),
       target = this.source(targetId, true)
     const peers = source ? this.sameIdentity(source.projectId) : null
+    const crossProjectAllowed = scope === 'all' || this.searchedAll.has(targetId)
     if (
       !source ||
       !target ||
-      (target.projectId !== source.projectId && (scope !== 'all' || (peers && !peers.includes(target.projectId))))
+      (target.projectId !== source.projectId && (!crossProjectAllowed || (peers && !peers.includes(target.projectId))))
     )
       throw new Error(
         'Thread is unavailable in this search scope. Use scope all only when cross-project recall is intended.',

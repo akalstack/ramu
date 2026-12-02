@@ -16,8 +16,8 @@ import {
 } from '@ramu/shared/types'
 import { useAppSettings } from '../settings/AppSettings'
 import { useHost } from '../workspace/HostProvider'
-import { useHostRuntime } from '../workspace/workspace'
-import { cachedModelSets, rememberModelSets } from './modelSetsCache'
+import { cachedModelSets, rememberModelSets, updateCachedModelSets } from './modelSetsCache'
+import { ownHostId } from '../hosts'
 import { stableContext } from '../lib/stableContext'
 
 import { modelDisplayName } from '@ramu/shared/providers/modelLabel'
@@ -57,7 +57,6 @@ const Context = stableContext<{
 
 export function ModelSetsProvider({ children }: { children: ReactNode }) {
   const { id: hostId, invoke } = useHost()
-  const { on } = useHostRuntime()
   const app = useAppSettings()
   // A host's last answer is shown at once while a fresh one loads, so switching hosts never waits on the start screen.
   const [preferences, setPreferences] = useState<ModelPreferences | null>(
@@ -92,7 +91,7 @@ export function ModelSetsProvider({ children }: { children: ReactNode }) {
       if (edit !== edits.current) return
       const defaults = recommendedSets(list)
       const value = saved.status === 'fulfilled' && saved.value ? saved.value : defaults
-      const updated = migrateModelDefaults(value, defaults)
+      const updated = migrateModelDefaults(value, defaults, list)
       setPreferences(updated)
       rememberModelSets(hostId, { preferences: updated, catalogs: list })
       if (updated !== value)
@@ -118,15 +117,16 @@ export function ModelSetsProvider({ children }: { children: ReactNode }) {
   }, [invoke, providerSelection, hostId])
   useEffect(
     () =>
-      on('settings:models', (value) => {
+      globalThis.window?.ramu?.on('settings:models', (value, from) => {
+        const target = from ?? ownHostId()
+        updateCachedModelSets(target, value)
+        if (target !== hostId) return
         edits.current++
         pushed.current = value
         setPreferences(value)
-        const known = cachedModelSets(hostId)
-        if (known) rememberModelSets(hostId, { ...known, preferences: value })
         setError(null)
       }),
-    [on, hostId],
+    [hostId],
   )
   if (!preferences) return <BootScreen />
   const selected =
@@ -179,6 +179,7 @@ export function ModelSetsProvider({ children }: { children: ReactNode }) {
           ) {
             edits.current++
             setPreferences(saved.models)
+            updateCachedModelSets(hostId, saved.models)
             setError(null)
           }
         },
@@ -189,7 +190,10 @@ export function ModelSetsProvider({ children }: { children: ReactNode }) {
           if (request !== requests.current) return
           setCatalogs(list)
           const saved = await invoke('settings.models.get')
-          if (saved && request === requests.current && edit === edits.current) setPreferences(saved)
+          if (saved && request === requests.current && edit === edits.current) {
+            setPreferences(saved)
+            rememberModelSets(hostId, { preferences: saved, catalogs: list })
+          }
         },
       }}
     >

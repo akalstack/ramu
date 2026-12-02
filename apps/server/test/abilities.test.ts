@@ -24,7 +24,8 @@ import {
   videoExtension,
   type AbilityHost,
 } from '../src/agent/abilities'
-import type { AbilityRun } from '../src/agent/abilityRuns'
+import { abilityRunner, type AbilityRun } from '../src/agent/abilityRuns'
+import { configureProviderBinaries } from '../src/providers/providerBinaries'
 import type { AbilityDeclaration } from '../src/providers/adapter'
 import { AttachmentStore } from '../src/attachments'
 import { configuredCodexServers, codexAbilityConfig } from '../src/providers/codexAbility'
@@ -256,6 +257,54 @@ describe('ability checks', () => {
     expect(abilities.checks.list('claude-code').find((check) => check.ability === 'long_context')).toMatchObject({
       ok: false,
       detail: expect.stringContaining('200,000 tokens'),
+    })
+  })
+
+  it('passes pathToClaudeCodeExecutable when running a Claude ability and retries cached missing-binary failures', async () => {
+    const calls: { pathToClaudeCodeExecutable?: string }[] = []
+    configureProviderBinaries({ 'claude-code': { enabled: true, binary: '/custom/claude' } })
+    try {
+      const run = abilityRunner((args) => {
+        calls.push({ pathToClaudeCodeExecutable: args.options?.pathToClaudeCodeExecutable })
+        return (async function* () {
+          yield {
+            type: 'result',
+            subtype: 'success',
+            is_error: false,
+            result: 'https://nodejs.org',
+            usage: { input_tokens: 1, output_tokens: 1 },
+            modelUsage: {},
+          }
+        })() as never
+      })
+      await run(
+        { provider: 'claude-code', model: 'small', accountId: 'default' },
+        { ability: 'web_search', via: { tool: 'WebSearch' } },
+        { ability: 'web_search', prompt: 'Node.js site', images: [] },
+        new AbortController().signal,
+        10_000,
+      )
+      expect(calls[0]?.pathToClaudeCodeExecutable).toBe('/custom/claude')
+    } finally {
+      configureProviderBinaries({})
+    }
+
+    stored.push({
+      ability: 'web_search',
+      provider: 'claude-code',
+      accountId: 'default',
+      version: '2.1.333',
+      login: 'me@example.com|pro|',
+      model: 'small',
+      ok: false,
+      detail:
+        'Not available: Native CLI binary for darwin-arm64 not found. Reinstall @anthropic-ai/claude-agent-sdk without --omit=optional, or set options.pathToClaudeCodeExecutable.',
+    })
+    const probe = vi.fn(working)
+    const abilities = service(probe, 'codex', { codex: '1.0.0', 'claude-code': '2.1.333' })
+    await abilities.refresh()
+    expect(abilities.checks.list('claude-code').find((entry) => entry.ability === 'web_search')).toMatchObject({
+      ok: true,
     })
   })
 

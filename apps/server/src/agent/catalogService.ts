@@ -8,8 +8,12 @@ import { providerName, providerEnabled } from '@ramu/shared/providers/providers'
 import type { AppPreferences, AgentSettings, AgentProvider, ProviderCatalog } from '@ramu/shared/types'
 import { codexModels } from '../providers/codex'
 import type { QueryFn } from './types'
-import { fakeCatalogs, discoverCatalogs } from './catalog'
+import { fakeCatalogs, discoverCatalogs, claudeModels } from './catalog'
 import type { ContextUsageTracker } from './contextUsage'
+import { errorMessage } from './util'
+
+/** How long a catalog with a discovery error stays cached before an automatic retry. */
+const FAILED_DISCOVERY_RETRY_MS = 30_000
 
 /** No signals: one shared empty set, so an unchanged catalog keeps its classified result. */
 const EMPTY: ModelSignals = {}
@@ -32,6 +36,8 @@ export class CatalogService {
   constructor(private readonly host: CatalogServiceHost) {}
 
   private catalogs: Promise<ProviderCatalog[]> | null = null
+  private catalogAttemptAt = 0
+  private catalogHadError = false
   private classified: { raw: ProviderCatalog[]; signals: ModelSignals; result: ProviderCatalog[] } | null = null
 
   providerOff(provider: AgentProvider): boolean {
@@ -39,10 +45,14 @@ export class CatalogService {
   }
 
   discoverCatalog(refresh: boolean): Promise<ProviderCatalog[]> {
-    if (refresh) this.catalogs = null
+    if (refresh || (this.catalogHadError && Date.now() - this.catalogAttemptAt > FAILED_DISCOVERY_RETRY_MS)) {
+      this.catalogs = null
+      this.catalogHadError = false
+    }
     // Signals apply on read, so a fresh download shows up without asking each provider again; the result is reused
     // until the catalog or the signals change.
     const classify = (catalogs: ProviderCatalog[]) => {
+      this.catalogHadError = catalogs.some((catalog) => !!catalog.error && !this.providerOff(catalog.provider))
       const signals = this.host.modelSignals?.() ?? EMPTY
       if (this.classified?.raw !== catalogs || this.classified.signals !== signals) {
         const news = this.host.modelNews?.()
@@ -60,10 +70,14 @@ export class CatalogService {
       return this.classified.result
     }
     if (process.env.RAMU_FAKE_AGENT === '1') return Promise.resolve(classify(fakeCatalogs()))
-    this.catalogs ??= discoverCatalogs({
-      providerOff: (provider) => this.providerOff(provider),
-      providerQuery: (args) => this.host.providerQuery(args),
-    })
+    if (!this.catalogs) {
+      this.catalogAttemptAt = Date.now()
+      this.catalogs = discoverCatalogs({
+        providerOff: (provider) => this.providerOff(provider),
+        providerQuery: (args) => this.host.providerQuery(args),
+        providerConfiguration: () => this.host.preferences()?.providerBinaries,
+      })
+    }
     return this.catalogs.then(classify)
   }
 
@@ -106,18 +120,35 @@ export class CatalogService {
       process.env.RAMU_FAKE_AGENT !== '1' &&
       settings.accountId &&
       settings.accountId !== providerAccountId(settings.provider) &&
-      (settings.provider === 'codex' || settings.provider === 'opencode')
+      (settings.provider === 'codex' || settings.provider === 'opencode' || settings.provider === 'claude-code')
     ) {
-      const models =
-        settings.provider === 'codex'
-          ? await codexModels(settings.accountId)
-          : await acpModels('opencode', settings.accountId)
-      catalog = { provider: settings.provider, models }
+      try {
+        const models =
+          settings.provider === 'codex'
+            ? await codexModels(settings.accountId)
+            : settings.provider === 'opencode'
+              ? await acpModels('opencode', settings.accountId)
+              : await claudeModels(
+                  this.host.providerQuery,
+                  settings.accountId,
+                  this.host.preferences()?.providerBinaries,
+                )
+        catalog = { provider: settings.provider, models }
+      } catch (error) {
+        catalog = { provider: settings.provider, models: [], error: errorMessage(error) }
+      }
     }
     const model = settings.model
       ? catalog?.models.find((m) => m.id === settings.model)
       : (catalog?.models.find((m) => m.isDefault) ?? catalog?.models[0])
-    if (!model) throw new Error(catalog?.error || 'This model is not available')
+    if (!model) {
+      if (catalog?.error) throw new Error(catalog.error)
+      if (settings.model && catalog?.models.length)
+        throw new Error(
+          `Model "${settings.model}" is not available on this ${providerName(settings.provider)} login right now. Check your subscription or switch logins/models.`,
+        )
+      throw new Error('This model is not available')
+    }
     if (
       settings.provider === 'codex' &&
       settings.serviceTier === 'fast' &&

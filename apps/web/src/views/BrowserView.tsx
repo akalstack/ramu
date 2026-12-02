@@ -1,6 +1,7 @@
 import { useSurfaceOnScreen } from '../liveView/liveViewStore'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, ArrowUpRight, Hand, Plus, RotateCw } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ArrowUpRight, Hand, LoaderCircle, Plus, RotateCw } from 'lucide-react'
+import { Dialog } from '../Menu'
 import type { BrowserDialog } from '@ramu/shared/browserBridge'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'
 import type { ViewDescriptor } from '@ramu/shared/types'
@@ -113,6 +114,7 @@ export function LocalBrowserView({
   const [address, setAddress] = useState(view.url ?? '')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [confirmClose, setConfirmClose] = useState<{ doomed: BrowserTabInfo[]; keep?: BrowserTabInfo } | null>(null)
   const area = useRef<HTMLDivElement>(null)
   const pane = useRef<HTMLDivElement>(null)
   const [covered, setCovered] = useState(false)
@@ -251,6 +253,7 @@ export function LocalBrowserView({
     setAddress(view.url ?? '')
     setError(null)
     setBusy(false)
+    setConfirmClose(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [scope] by design; the values it reads beyond these are current as of that run
   }, [scope])
   // Dialogs, menus and popovers draw below the native page, so it steps aside while one reaches into the pane.
@@ -308,7 +311,7 @@ export function LocalBrowserView({
   const call = (method: 'browser.back' | 'browser.forward' | 'browser.reload') =>
     tabId && void run(() => ramu.invoke(method, host, taskId, tabId))
   // Closing a tab keeps the pane while the thread has other tabs; the last one closes the pane too.
-  const closeOther = async (entry: BrowserTabInfo) => {
+  const performCloseOther = async (entry: BrowserTabInfo) => {
     await run(() => ramu.invoke('browser.close', host, taskId, entry.id))
     const rest = threadTabs.filter((candidate) => candidate.id !== entry.id)
     if (entry.id !== tabId) return
@@ -325,22 +328,31 @@ export function LocalBrowserView({
     setAddress(entry.url)
     setError(null)
   }
-  const closeMany = async (doomed: BrowserTabInfo[], keep: BrowserTabInfo) => {
+  const performCloseMany = async (doomed: BrowserTabInfo[], keep: BrowserTabInfo) => {
     await run(async () => {
       for (const entry of doomed) await ramu.invoke('browser.close', host, taskId, entry.id)
     })
     if (doomed.some((entry) => entry.id === tabId)) select(keep)
   }
+  const requestClose = (doomed: BrowserTabInfo[], keep?: BrowserTabInfo) => {
+    if (!doomed.length) return
+    if (doomed.some((entry) => entry.controller === 'agent')) {
+      setConfirmClose({ doomed, keep })
+      return
+    }
+    if (keep) void performCloseMany(doomed, keep)
+    else void performCloseOther(doomed[0]!)
+  }
   const tabActions: BrowserTabActions = {
     select,
-    close: (entry) => void closeOther(entry),
+    close: (entry) => requestClose([entry]),
     closeOthers: (entry) =>
-      void closeMany(
+      requestClose(
         threadTabs.filter((other) => other.id !== entry.id),
         entry,
       ),
     closeToRight: (entry) =>
-      void closeMany(threadTabs.slice(threadTabs.findIndex((other) => other.id === entry.id) + 1), entry),
+      requestClose(threadTabs.slice(threadTabs.findIndex((other) => other.id === entry.id) + 1), entry),
     duplicate: (entry) =>
       void run(() => ramu.invoke('browser.open', host, taskId, entry.url, entry.profileId)).then((opened) => {
         if (opened) select(opened.tab)
@@ -562,12 +574,36 @@ export function LocalBrowserView({
         {tab && covered && (
           <p className="m-0 p-6 text-center text-muted-foreground">{t('The page returns when this dialog closes.')}</p>
         )}
-        {!tab && (
-          <p className="m-0 p-6 text-center text-muted-foreground">
-            {listed ? t('Choose a tab or enter an address to open a page.') : t('Loading…')}
-          </p>
-        )}
+        {!tab &&
+          (!listed || busy ? (
+            <div className="flex items-center justify-center gap-2 p-6 text-muted-foreground">
+              <LoaderCircle size={15} className="spin [animation:spin_0.9s_linear_infinite]" aria-hidden />
+              <span>{busy ? t('Opening page…') : t('Loading…')}</span>
+            </div>
+          ) : (
+            <p className="m-0 p-6 text-center text-muted-foreground">
+              {t('Choose a tab or enter an address to open a page.')}
+            </p>
+          ))}
       </div>
+      {confirmClose && (
+        <Dialog
+          title={t('Close tab while the agent is using it?')}
+          confirmLabel={t('Close tab')}
+          danger
+          onCancel={() => setConfirmClose(null)}
+          onConfirm={() => {
+            const pending = confirmClose
+            setConfirmClose(null)
+            if (pending.keep) void performCloseMany(pending.doomed, pending.keep)
+            else if (pending.doomed[0]) void performCloseOther(pending.doomed[0])
+          }}
+        >
+          <p className="m-0 text-body text-muted-foreground">
+            {t('The agent is currently using this browser tab. Closing it may interrupt what it is doing.')}
+          </p>
+        </Dialog>
+      )}
     </div>
   )
 }

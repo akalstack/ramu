@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Check, Lightbulb } from 'lucide-react'
 import { RECOMMENDED_MCP_SERVERS, recommendedConnection } from '@ramu/shared/mcpCatalog'
@@ -49,27 +49,34 @@ function Suggestion({ view, onChange }: { view: ToolSuggestionView; onChange: ()
   const { preferences } = useAppSettings()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const pendingSignIn = useRef<string | null>(null)
   const { card, status, canTurnOn, canAnswer } = view
   const server =
     card.tool.kind === 'mcp' ? RECOMMENDED_MCP_SERVERS.find((entry) => entry.name === card.tool.name) : null
-  const run = async (work: () => Promise<unknown>) => {
-    setBusy(true)
-    setError(null)
-    try {
-      await work()
-    } catch (reason) {
-      setError(errorText(reason))
-    } finally {
-      setBusy(false)
-      onChange()
-    }
-  }
+  const run = useCallback(
+    async (work: () => Promise<unknown>) => {
+      setBusy(true)
+      setError(null)
+      try {
+        await work()
+      } catch (reason) {
+        setError(errorText(reason))
+      } finally {
+        setBusy(false)
+        onChange()
+      }
+    },
+    [onChange],
+  )
   /** Gives the server to every signed-in login, as Customize does once a server is added. */
-  const giveToAgents = async (connection: Pick<SharedMcpConnection, 'id' | 'providers'>) => {
-    const logins = mcpLogins(preferences, connection)
-    if (!logins.length) throw new Error(t('Sign in to an agent first, then turn this on again.'))
-    await invoke('mcp.turnOn', connection.id, logins)
-  }
+  const giveToAgents = useCallback(
+    async (connection: Pick<SharedMcpConnection, 'id' | 'providers'>) => {
+      const logins = mcpLogins(preferences, connection)
+      if (!logins.length) throw new Error(t('Sign in to an agent first, then turn this on again.'))
+      await invoke('mcp.turnOn', connection.id, logins)
+    },
+    [invoke, preferences],
+  )
   const turnOn = (projectId: string | null) =>
     run(async () => {
       if (card.tool.kind === 'plugin') {
@@ -90,16 +97,33 @@ function Suggestion({ view, onChange }: { view: ToolSuggestionView; onChange: ()
   const signIn = (connectionId: string) =>
     run(async () => {
       const started = await invoke('mcp.signIn', connectionId)
-      if (started) await ramu.invoke('app.openExternal', started.url)
+      if (started) {
+        pendingSignIn.current = connectionId
+        await ramu.invoke('app.openExternal', started.url)
+      } else {
+        const connection = (await invoke('mcp.status')).connections.find(
+          (entry) => entry.connection.id === connectionId,
+        )?.connection
+        if (connection) await giveToAgents(connection).catch(() => {})
+      }
     })
-  const finish = (connectionId: string) =>
-    run(async () => {
-      const connection = (await invoke('mcp.status')).connections.find(
-        (entry) => entry.connection.id === connectionId,
-      )?.connection
-      if (!connection) throw new Error(t('That MCP server is no longer here.'))
-      await giveToAgents(connection)
-    })
+  const finish = useCallback(
+    (connectionId: string) =>
+      run(async () => {
+        const connection = (await invoke('mcp.status')).connections.find(
+          (entry) => entry.connection.id === connectionId,
+        )?.connection
+        if (!connection) throw new Error(t('That MCP server is no longer here.'))
+        await giveToAgents(connection)
+      }),
+    [giveToAgents, invoke, run],
+  )
+  useEffect(() => {
+    if (pendingSignIn.current && status.state === 'added' && status.connectionId === pendingSignIn.current) {
+      pendingSignIn.current = null
+      void finish(status.connectionId)
+    }
+  }, [status, finish])
   const reason = reasonCopy(card.reason)
   // The agent's suggestion says where it thinks the tool belongs; that choice is the card's main button.
   const everywhereFirst = card.reason.kind === 'agent' && card.reason.scope === 'everywhere'

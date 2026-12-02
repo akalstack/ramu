@@ -17,6 +17,7 @@ beforeEach(() => {
     controllerDisconnected: vi.fn(),
     captureForViewer: vi.fn(async () => ({ mimeType: 'image/jpeg', data: 'AAAA', width: 10, height: 10 })),
     takeControl: vi.fn(() => ({ id: 'tab1', controller: 'human' })),
+    closeForViewer: vi.fn(),
     closeAll: vi.fn(),
     endRun: vi.fn(),
   }
@@ -201,6 +202,12 @@ describe('host browser control', () => {
     browser.disconnect('tablet')
     expect(runtime.controllerDisconnected).toHaveBeenCalledWith('tablet')
     expect(browser.grantsList()).toHaveLength(1)
+  })
+
+  it('closes an owned tab without requiring Take control first', () => {
+    browser.grant('phone', 't1')
+    browser.closeTab('phone', 't1', 'tab1')
+    expect(runtime.closeForViewer).toHaveBeenCalledWith('tab1', { hostId: 'execution-host', threadId: 't1' })
   })
 })
 

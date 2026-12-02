@@ -2,7 +2,7 @@ import { BrowserInputQueue, watchBrowserFrames } from '@ramu/shared/browserLiveV
 import { BrowserTabChip, type BrowserTabActions } from './BrowserTabChip'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Keyboard, Plus, RotateCw, Upload } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Keyboard, LoaderCircle, Plus, RotateCw, Upload } from 'lucide-react'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'
 import type {
   BrowserDialog,
@@ -15,7 +15,7 @@ import { BROWSER_INPUT_KEY, browserShortcuts } from '@ramu/shared/browserBridge'
 import type { ViewDescriptor } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
-import { Dropdown, Menu } from '../Menu'
+import { Dialog, Dropdown, Menu } from '../Menu'
 import { useHost } from '../workspace/HostProvider'
 import { useAppSettings } from '../settings/AppSettings'
 import { t } from '../i18n'
@@ -77,6 +77,9 @@ export function HostBrowserView({
   const [foreground, setForeground] = useState(!document.hidden)
   const inputQueue = useRef<BrowserInputQueue | null>(null)
   const [busy, setBusy] = useState(false)
+  const [listed, setListed] = useState(false)
+  const [opening, setOpening] = useState(false)
+  const [confirmClose, setConfirmClose] = useState<BrowserTabInfo[] | null>(null)
   const editing = useRef(false)
   const addressEdited = useRef(false)
   const invokeHost = host.invoke
@@ -99,6 +102,11 @@ export function HostBrowserView({
   const scope = `${host.id}:${taskId}`
   const latest = useRef(scope)
   latest.current = scope
+  useEffect(() => {
+    setListed(false)
+    setOpening(false)
+    setConfirmClose(null)
+  }, [scope])
   const allowed = useCallback(() => latest.current === scope && canWrite(), [scope, canWrite])
   const act = async <T,>(work: () => Promise<T>): Promise<T | undefined> => {
     if (!allowed()) return undefined
@@ -137,6 +145,9 @@ export function HostBrowserView({
         host.invoke('hostBrowser.open', taskId, url, preferences.agentBrowser?.defaultProfileId),
       )
       if (result) {
+        setTabs((currentTabs) =>
+          currentTabs.some((entry) => entry.id === result.tab.id) ? currentTabs : [...currentTabs, result.tab],
+        )
         setSelected(result.tab.id)
         setOwned(result.tab.generation)
         addressEdited.current = false
@@ -167,6 +178,7 @@ export function HostBrowserView({
         const tabs = await host.invoke('hostBrowser.list', taskId)
         if (!active || !allowed()) return
         setTabs(tabs)
+        setListed(true)
         const wanted = takeWantedTab(view.id)
         if (wanted && wanted !== NEW_TAB) setSelected(wanted)
         if (wanted === NEW_TAB) {
@@ -179,16 +191,24 @@ export function HostBrowserView({
         }
         const navigation = takeBrowserNavigation(view.id, taskId)
         if (navigation) {
-          const result = await host.invoke(
-            'hostBrowser.open',
-            taskId,
-            navigation,
-            preferences.agentBrowser?.defaultProfileId,
-          )
-          if (!active || !allowed()) return
-          setSelected(result.tab.id)
-          setAddress(result.tab.url)
-          setOwned(result.tab.generation)
+          setOpening(true)
+          try {
+            const result = await host.invoke(
+              'hostBrowser.open',
+              taskId,
+              navigation,
+              preferences.agentBrowser?.defaultProfileId,
+            )
+            if (!active || !allowed()) return
+            setTabs((currentTabs) =>
+              currentTabs.some((entry) => entry.id === result.tab.id) ? currentTabs : [...currentTabs, result.tab],
+            )
+            setSelected(result.tab.id)
+            setAddress(result.tab.url)
+            setOwned(result.tab.generation)
+          } finally {
+            if (active) setOpening(false)
+          }
         }
         const tab =
           tabs.find((tab) => tab.id === current.current?.id) ??
@@ -293,10 +313,17 @@ export function HostBrowserView({
     setImage(null)
     setOwned(null)
   }
-  const closeTabs = (entries: BrowserTabInfo[]) =>
+  const performCloseTabs = (entries: BrowserTabInfo[]) =>
     void act(async () => {
       for (const entry of entries) await host.invoke('hostBrowser.close', taskId, entry.id)
     })
+  const closeTabs = (entries: BrowserTabInfo[]) => {
+    if (entries.some((entry) => entry.controller === 'agent')) {
+      setConfirmClose(entries)
+      return
+    }
+    performCloseTabs(entries)
+  }
   const tabActions: BrowserTabActions = {
     select: selectTab,
     close: (entry) => closeTabs([entry]),
@@ -610,6 +637,11 @@ export function HostBrowserView({
                 })
               }}
             />
+          ) : !listed || busy || opening || !!tab ? (
+            <div className="flex items-center justify-center gap-2 p-6 text-muted-foreground">
+              <LoaderCircle size={15} className="spin [animation:spin_0.9s_linear_infinite]" aria-hidden />
+              <span>{busy || opening ? t('Opening page…') : tab ? t('Loading the page…') : t('Loading…')}</span>
+            </div>
           ) : (
             <p className="p-6 text-center text-muted-foreground">
               {t('Choose a tab or enter an address to open a page.')}
@@ -617,6 +649,23 @@ export function HostBrowserView({
           )}
         </div>
       </div>
+      {confirmClose && (
+        <Dialog
+          title={t('Close tab while the agent is using it?')}
+          confirmLabel={t('Close tab')}
+          danger
+          onCancel={() => setConfirmClose(null)}
+          onConfirm={() => {
+            const pending = confirmClose
+            setConfirmClose(null)
+            performCloseTabs(pending)
+          }}
+        >
+          <p className="m-0 text-body text-muted-foreground">
+            {t('The agent is currently using this browser tab. Closing it may interrupt what it is doing.')}
+          </p>
+        </Dialog>
+      )}
     </>
   )
 }

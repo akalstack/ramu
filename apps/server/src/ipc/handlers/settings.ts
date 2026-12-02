@@ -272,7 +272,7 @@ export const registerSettingsHandlers: RegisterHandlers = ({
         const saved = workspace.getAppState<ModelPreferences | null>('model-preferences', null)
         const defaults = recommendedSets(catalogs)
         if (!saved) return defaults
-        const updated = migrateModelDefaults(saved, defaults)
+        const updated = migrateModelDefaults(saved, defaults, catalogs)
         if (updated !== saved) {
           workspace.setAppState('model-preferences', updated)
           host.send('settings:models', updated)

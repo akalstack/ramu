@@ -62,6 +62,22 @@ function AgentImage({ content, taskId }: { content: Extract<AgentContent, { type
 
 const diffHeight = (lines: number) => Math.min(320, Math.max(100, (lines + 2) * 20))
 
+function attachMonacoWheelLatch(node: HTMLElement, view: monaco.editor.ICodeEditor) {
+  const latch = wheelLatch()
+  const canScroll = (deltaY: number) => {
+    const top = view.getScrollTop()
+    const end = view.getScrollHeight() - view.getLayoutInfo().height
+    return deltaY < 0 ? top > 0 : deltaY > 0 ? top < end - 1 : false
+  }
+  // A gesture that started where the editor could not scroll goes to the conversation: Monaco never sees it, so the
+  // browser scrolls the page as usual.
+  const wheel = (event: WheelEvent) => {
+    if (!latch(event, canScroll)) event.stopPropagation()
+  }
+  node.addEventListener('wheel', wheel, { capture: true, passive: true })
+  return () => node.removeEventListener('wheel', wheel, { capture: true })
+}
+
 function AgentDiff({ content, taskId }: { content: Extract<AgentContent, { type: 'diff' }>; taskId?: string }) {
   const host = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -84,22 +100,9 @@ function AgentDiff({ content, taskId }: { content: Extract<AgentContent, { type:
       scrollbar: { alwaysConsumeMouseWheel: true },
     })
     editor.setModel({ original, modified })
-    const view = editor.getModifiedEditor()
-    const latch = wheelLatch()
-    const canScroll = (deltaY: number) => {
-      const top = view.getScrollTop()
-      const end = view.getScrollHeight() - view.getLayoutInfo().height
-      return deltaY < 0 ? top > 0 : deltaY > 0 ? top < end - 1 : false
-    }
-    // A gesture that started where the diff could not scroll goes to the conversation: Monaco never sees it, so the
-    // browser scrolls the page as usual.
-    const wheel = (event: WheelEvent) => {
-      if (!latch(event, canScroll)) event.stopPropagation()
-    }
-    const node = host.current!
-    node.addEventListener('wheel', wheel, { capture: true, passive: true })
+    const detach = attachMonacoWheelLatch(host.current!, editor.getModifiedEditor())
     return () => {
-      node.removeEventListener('wheel', wheel, { capture: true })
+      detach()
       editor.dispose()
       original.dispose()
       modified.dispose()
@@ -109,6 +112,58 @@ function AgentDiff({ content, taskId }: { content: Extract<AgentContent, { type:
   return (
     <div className="agent-content-diff space-y-2">
       <ContentLink uri={content.path} label={content.path} taskId={taskId} />
+      <div ref={host} style={{ height: diffHeight(lines) }} className="overflow-hidden rounded-(--radius-s)" />
+    </div>
+  )
+}
+
+/** Syntax-colored read-only file snippet matching AgentDiff's layout and wheel behavior. */
+export function AgentRead({
+  path,
+  text,
+  startLine = 1,
+  range,
+  taskId,
+}: {
+  path: string
+  text: string
+  startLine?: number
+  range?: string
+  taskId?: string
+}) {
+  const host = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const model = monaco.editor.createModel(
+      text,
+      undefined,
+      monaco.Uri.from({ scheme: 'inmemory', path: `/${crypto.randomUUID()}/${path}` }),
+    )
+    const editor = monaco.editor.create(host.current!, {
+      model,
+      theme: editorThemeName(),
+      readOnly: true,
+      automaticLayout: true,
+      minimap: { enabled: false },
+      scrollBeyondLastLine: false,
+      fontSize: 12,
+      lineNumbersMinChars: Math.max(3, String(startLine + text.split('\n').length).length),
+      lineNumbers: (n) => String(startLine + n - 1),
+      scrollbar: { alwaysConsumeMouseWheel: true },
+    })
+    const detach = attachMonacoWheelLatch(host.current!, editor)
+    return () => {
+      detach()
+      editor.dispose()
+      model.dispose()
+    }
+  }, [path, text, startLine])
+  const lines = text.split('\n').length
+  return (
+    <div className="agent-content-diff space-y-2">
+      <div className="flex min-w-0 items-baseline justify-between gap-2 text-control text-soft">
+        <ContentLink uri={path} label={path} taskId={taskId} />
+        {range && <span className="flex-none text-caption text-muted-foreground tabular-nums">{range}</span>}
+      </div>
       <div ref={host} style={{ height: diffHeight(lines) }} className="overflow-hidden rounded-(--radius-s)" />
     </div>
   )

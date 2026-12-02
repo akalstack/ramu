@@ -578,6 +578,14 @@ export class BrowserRuntime {
     this.changed()
   }
 
+  /** Closes an owned tab from a viewer without requiring Take control first. */
+  closeForViewer(id: string, owner: Pick<BrowserOwner, 'hostId' | 'threadId'>): void {
+    const tab = this.tab(id)
+    this.assertOwner(tab, owner)
+    this.destroy(tab)
+    this.changed()
+  }
+
   private destroy(tab: Tab) {
     this.downloads?.revoke(tab.id)
     this.uploads.closeTab(tab.id)

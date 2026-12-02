@@ -10,6 +10,7 @@ import {
   leftoverLabel,
   memoryBreakdown,
   memorySize,
+  ramuTotalUsage,
   stopItemCall,
   threadActivity,
   type HostMemory,
@@ -22,6 +23,7 @@ import { Button } from '@/components/desktop-button'
 import { RowButton } from '@/components/row-button'
 import { Popover, PopoverContent, PopoverHeader, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { Separator } from '@/components/ui/separator'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { notifyError } from './Notifications'
 import { useStatusPanel } from './notificationCenter'
 import { t, useLanguage } from '../i18n'
@@ -66,11 +68,18 @@ function useResources() {
       retry: false,
     })),
   })
-  const appMemory = useQueries({
+  const appUsage = useQueries({
     queries: [
       {
         queryKey: ['resources', 'app'],
-        queryFn: () => ramu.invoke('computers.appMemory'),
+        queryFn: async () => {
+          try {
+            return await ramu.invoke('computers.appUsage')
+          } catch {
+            const rssBytes = await ramu.invoke('computers.appMemory').catch(() => 0)
+            return { rssBytes: typeof rssBytes === 'number' ? rssBytes : 0, cpu: 0 }
+          }
+        },
         refetchInterval: POLL_MS,
         retry: false,
       },
@@ -78,7 +87,7 @@ function useResources() {
   })[0]?.data
   return {
     current: computers?.current,
-    appMemory: typeof appMemory === 'number' ? appMemory : 0,
+    appUsage: appUsage ?? { rssBytes: 0, cpu: 0 },
     snapshots: ids.flatMap((id, index) => {
       const data = queries[index]?.data
       return data
@@ -513,77 +522,114 @@ function StopIdleAgents({
 
 /**
  * Each host's memory and CPU against everything running on it, then what Ramu's threads hold, heaviest first, with
- * Ramu's own share last. A failed reading hides figures, never shows zero.
+ * Ramu's own share last. Multiple connected hosts switch one at a time via tabs so the panel stays compact.
  */
 function ResourcesPanel() {
   useLanguage()
   const resources = useResources()
   const computers = useComputers()
   const overviews = useHostOverviews(resources.snapshots.map((entry) => entry.id))
+  const [selected, setSelected] = useState('')
   const name = (id: string) => computers?.computers.find((computer) => computer.id === id)?.name ?? ''
   if (!resources.snapshots.length)
     return <p className="m-0 px-4 py-4 text-caption text-muted-foreground">{t('Reading resources…')}</p>
-  return (
-    <section className="flex flex-col divide-y divide-line" aria-label={t('Resources')}>
-      {resources.snapshots.map(({ id, data, servers, refetch }, index) => {
-        const ramuBytes = data.ramuBytes + (id === resources.current ? resources.appMemory : 0)
-        const threadBytes = data.threads.reduce((sum, thread) => sum + thread.rssBytes, 0)
-        const threadCpu = data.threads.reduce((sum, thread) => sum + thread.cpu, 0)
-        const cores = Math.max(1, data.cores ?? 1)
-        return (
-          <div key={id} className="flex flex-col gap-4 px-4 py-3.5">
-            {resources.snapshots.length > 1 && (
-              <h3 className="m-0 text-control font-semibold text-foreground">{name(id)}</h3>
-            )}
-            <HostMeters
-              memory={data.memory}
-              threadBytes={threadBytes}
-              ramuBytes={ramuBytes}
-              threadCpu={threadCpu}
-              ramuCpu={data.ramuCpu ?? 0}
-              hostCpu={data.hostCpu}
-              cores={cores}
-            />
-            <div className="flex flex-col gap-1.5">
-              <div className="flex min-h-6 items-center gap-1.5">
-                <h4 className="m-0 flex flex-1 items-baseline gap-1.5 text-caption font-medium text-muted-foreground">
-                  {t('Running in threads')}
-                  {data.threads.length > 0 && <span className="tabular-nums">{data.threads.length}</span>}
-                </h4>
-                <StopIdleAgents hostId={id} threads={data.threads} onStopped={refetch} />
-              </div>
-              {data.threads.length ? (
-                <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
-                  {data.threads.map((thread) => (
-                    <ThreadRow
-                      key={thread.taskId}
-                      hostId={id}
-                      thread={thread}
-                      cores={cores}
-                      task={overviews[index]?.data?.tasks.find((task) => task.id === thread.taskId)}
-                      servers={servers.filter((server) => server.taskId === thread.taskId)}
-                      onStopped={refetch}
-                    />
-                  ))}
-                </ul>
-              ) : (
-                <p className="m-0 rounded-(--radius-s) border border-dashed border-line px-2.5 py-2 text-caption text-muted-foreground">
-                  {t('No thread is running anything')}
-                </p>
-              )}
-              <div className="mt-1 flex min-h-10 items-center gap-2.5 px-2.5">
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="truncate text-control text-soft">{t('Ramu')}</span>
-                  <span className="truncate text-caption text-muted-foreground">
-                    {t('The service, the app and its browser')}
-                  </span>
-                </span>
-                <Figures bytes={ramuBytes} cpu={data.ramuCpu ?? 0} cores={cores} />
-              </div>
-            </div>
+  const activeIndex = Math.max(
+    0,
+    resources.snapshots.findIndex((entry) => entry.id === selected),
+  )
+  const active = resources.snapshots[activeIndex]!
+  const totals = ramuTotalUsage(active.data, active.id === resources.current ? resources.appUsage : undefined)
+  const cores = Math.max(1, active.data.cores ?? 1)
+  const body = (
+    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain max-h-[min(520px,calc(100vh-160px))]">
+      <div key={active.id} className="flex flex-col gap-4 px-4 py-3.5">
+        <div className="flex items-center gap-2.5 rounded-(--radius-s) bg-fill px-3 py-2.5">
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="truncate text-control font-medium text-foreground">{t('Ramu total')}</span>
+            <span className="truncate text-caption text-muted-foreground tabular-nums">
+              {t('Threads {0} · App & service {1}', {
+                0: memorySize(totals.threadBytes),
+                1: memorySize(totals.ramuBytes),
+              })}
+            </span>
+          </span>
+          <span className="flex flex-none flex-col items-end text-caption tabular-nums leading-tight" role="status">
+            <span className="text-control font-semibold text-foreground">{memorySize(totals.totalBytes)}</span>
+            <span className="text-muted-foreground">{t('{0} CPU', { 0: cpuPercent(totals.totalCpu, cores) })}</span>
+          </span>
+        </div>
+        <HostMeters
+          memory={active.data.memory}
+          threadBytes={totals.rawThreadBytes}
+          ramuBytes={totals.rawRamuBytes}
+          threadCpu={totals.threadCpu}
+          ramuCpu={totals.ramuCpu}
+          hostCpu={active.data.hostCpu}
+          cores={cores}
+        />
+        <div className="flex flex-col gap-1.5">
+          <div className="flex min-h-6 items-center gap-1.5">
+            <h4 className="m-0 flex flex-1 items-baseline gap-1.5 text-caption font-medium text-muted-foreground">
+              {t('Running in threads')}
+              {active.data.threads.length > 0 && <span className="tabular-nums">{active.data.threads.length}</span>}
+            </h4>
+            <StopIdleAgents hostId={active.id} threads={active.data.threads} onStopped={active.refetch} />
           </div>
-        )
-      })}
+          {active.data.threads.length ? (
+            <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+              {active.data.threads.map((thread) => (
+                <ThreadRow
+                  key={thread.taskId}
+                  hostId={active.id}
+                  thread={thread}
+                  cores={cores}
+                  task={overviews[activeIndex]?.data?.tasks.find((task) => task.id === thread.taskId)}
+                  servers={active.servers.filter((server) => server.taskId === thread.taskId)}
+                  onStopped={active.refetch}
+                />
+              ))}
+            </ul>
+          ) : (
+            <p className="m-0 rounded-(--radius-s) border border-dashed border-line px-2.5 py-2 text-caption text-muted-foreground">
+              {t('No thread is running anything')}
+            </p>
+          )}
+          <div className="mt-1 flex min-h-10 items-center gap-2.5 px-2.5">
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="truncate text-control text-soft">{t('Ramu')}</span>
+              <span className="truncate text-caption text-muted-foreground">
+                {t('The service, the app and its browser')}
+              </span>
+            </span>
+            <Figures bytes={totals.rawRamuBytes} cpu={totals.ramuCpu} cores={cores} />
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+  return (
+    <section className="flex min-h-0 flex-1 flex-col" aria-label={t('Resources')}>
+      {resources.snapshots.length > 1 ? (
+        <Tabs value={active.id} onValueChange={setSelected} className="min-h-0 flex-1 gap-0">
+          <TabsList
+            variant="line"
+            aria-label={t('Hosts')}
+            className="h-9! w-full flex-none justify-start gap-4 overflow-x-auto border-b border-line px-4 py-0"
+          >
+            {resources.snapshots.map((entry) => (
+              <TabsTrigger key={entry.id} value={entry.id} className="flex-none gap-1.5 px-0.5 text-control">
+                <span>{name(entry.id) || t('This host')}</span>
+                {entry.data.threads.length > 0 && (
+                  <span className="text-caption tabular-nums text-muted-foreground">{entry.data.threads.length}</span>
+                )}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          {body}
+        </Tabs>
+      ) : (
+        body
+      )}
     </section>
   )
 }
@@ -615,9 +661,9 @@ export function ResourcesStatus() {
         side="top"
         align="end"
         sideOffset={8}
-        className="w-[460px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-48px)] overflow-hidden gap-0 p-0 rounded-(--radius-m) border border-edge bg-card text-foreground text-body ring-0 shadow-(--shadow-float)"
+        className="flex flex-col w-[460px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-48px)] overflow-hidden gap-0 p-0 rounded-(--radius-m) border border-edge bg-card text-foreground text-body ring-0 shadow-(--shadow-float)"
       >
-        <PopoverHeader className="flex-row items-center gap-3 px-3.5 py-2.5">
+        <PopoverHeader className="flex-row flex-none items-center gap-3 px-3.5 py-2.5">
           <PopoverTitle className="m-0 flex-1 text-control leading-5 font-semibold">{t('Resources')}</PopoverTitle>
           <Button
             variant="ghost"
@@ -630,9 +676,7 @@ export function ResourcesStatus() {
           </Button>
         </PopoverHeader>
         <Separator />
-        <div className="min-h-0 overflow-y-auto overscroll-contain max-h-[min(560px,calc(100vh-120px))]">
-          {open && <ResourcesPanel />}
-        </div>
+        {open && <ResourcesPanel />}
       </PopoverContent>
     </Popover>
   )

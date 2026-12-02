@@ -210,3 +210,16 @@ it.each(['claude-code', 'codex', 'opencode', 'cursor', 'antigravity'] as const)(
     expect(classifyLimit(new Error('Provider request rejected'), { provider, channel: 'error' })).toBeNull()
   },
 )
+
+it.each(['codex', 'opencode', 'cursor', 'antigravity'] as const)(
+  'treats "quota reached" with a compound reset as a confident limit for %s',
+  (provider) => {
+    const now = Date.now()
+    const match = classifyLimit(
+      'Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 3h51m2s.',
+      { provider, channel: 'error', now },
+    )
+    expect(match).toMatchObject({ confidence: 'high', source: 'provider' })
+    expect(match?.resetsAt).toBe(now + (3 * 3600 + 51 * 60 + 2) * 1000)
+  },
+)

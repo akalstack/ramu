@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Check, X } from 'lucide-react'
+import { Check, CircleAlert, X } from 'lucide-react'
 import {
   ABILITIES,
   ABILITY_LABELS,
@@ -116,9 +116,7 @@ export function AbilitySettings({
     <div className="settings-form flex flex-col gap-0 mt-8">
       <SettingsGroupTitle>{t('Abilities')}</SettingsGroupTitle>
       <p className="muted text-muted-foreground small text-caption m-[0_0_12px] leading-[1.55]">
-        {t(
-          "When a thread's provider cannot do something, like make an image, its agent asks Ramu to run that one step on another signed-in provider that can. Only what the agent passes is sent.",
-        )}
+        {t('Run missing abilities on another signed-in provider or connected tool.')}
         {running ? ` ${t('Checking providers…')}` : ''}
       </p>
       {ABILITIES.map((ability) => {
@@ -156,16 +154,14 @@ export function AbilitySettings({
               <SettingsTitle>{t(ABILITY_LABELS[ability])}</SettingsTitle>
               <span className="muted text-muted-foreground block small text-caption">
                 {checks === null
-                  ? t('Loading…')
+                  ? t('Checking…')
                   : passed.length
-                    ? t('Checked on {0}', {
-                        '0': [...new Set(passed.map((check) => providerName(check.provider)))].join(', '),
-                      })
+                    ? [...new Set(passed.map((check) => providerName(check.provider)))].join(', ')
                     : offered.length
-                      ? t('On your {0} API key', {
+                      ? t('{0} API key', {
                           '0': offered.map((service) => MEDIA_SERVICE_NAMES[service]).join(', '),
                         })
-                      : t('No signed-in provider here offers it.')}
+                      : t('Unavailable')}
               </span>
             </span>
             <Dropdown
@@ -252,10 +248,10 @@ export function AbilitySettings({
           <SettingsTitle>{t('Media')}</SettingsTitle>
           <span className="muted text-muted-foreground block small text-caption">
             {media.length
-              ? t('Video, speech, music and sound effects can also run on your {0} API key.', {
+              ? t('Connected: {0}', {
                   '0': media.map((service) => MEDIA_SERVICE_NAMES[service]).join(', '),
                 })
-              : t('Save an API key for Google Gemini or ElevenLabs to make video, speech, music or sound effects.')}
+              : t('Add a Google Gemini or ElevenLabs API key for video, audio and speech.')}
           </span>
         </span>
         <Button variant="secondary" size="sm" onClick={onOpenMedia}>
@@ -281,52 +277,103 @@ export function ProviderAbilities({ status, onChecked }: { status: ProviderStatu
   }, [invoke, onChecked, status.provider])
   const checks = status.abilities ?? []
   if (!checks.length) return null
+  const currency = new Intl.NumberFormat(formatLocale(), {
+    style: 'currency',
+    currency: 'USD',
+    maximumFractionDigits: 3,
+  })
+  const groupedFailures = new Map<string, string[]>()
+  let failedCount = 0
+  for (const check of checks) {
+    if (check.ok) continue
+    failedCount += 1
+    const detail = check.detail?.trim()
+    if (!detail) continue
+    groupedFailures.set(detail, [...(groupedFailures.get(detail) ?? []), t(ABILITY_LABELS[check.ability])])
+  }
+  const failureEntries = [...groupedFailures.entries()]
   return (
-    <div className="grid gap-1.5">
-      <div className="flex items-center justify-between gap-6">
-        <span className="min-w-0">
-          <strong className="font-medium">{t('Abilities')}</strong>
-          <span className="mt-1 block max-w-[420px] small text-caption leading-[18px] muted text-muted-foreground">
-            {t('Checked with one small request on version {0}.', { '0': checks[0]!.version })}
+    <div className="grid gap-2">
+      <div className="flex items-center justify-between gap-4">
+        <span className="flex min-w-0 items-baseline gap-2">
+          <strong className="text-control font-medium">{t('Abilities')}</strong>
+          <span
+            className="text-caption tabular-nums text-muted-foreground"
+            title={t('Checked with one small request on version {0}.', { '0': checks[0]!.version })}
+          >
+            v{checks[0]!.version}
           </span>
         </span>
         <Button size="sm" variant="ghost" disabled={checking} onClick={recheck}>
           {checking ? t('Checking…') : t('Check again')}
         </Button>
       </div>
-      <ul className="m-0 grid gap-0.5 p-0 list-none small text-caption">
-        {checks.map((check) => (
-          <li key={check.ability} className="flex items-start gap-1.5">
-            {check.ok ? (
-              <Check size={13} className="mt-0.5 flex-none text-ok" aria-hidden />
-            ) : (
-              <X size={13} className="mt-0.5 flex-none text-muted-foreground" aria-hidden />
-            )}
-            <span className={check.ok ? '' : 'muted text-muted-foreground'}>
-              {t(ABILITY_LABELS[check.ability])}
-              {check.ok ? ` · ${t('Available')}` : ` · ${t('Not available')}${check.detail ? `: ${check.detail}` : ''}`}
-              {check.ok && check.score !== undefined
-                ? ` · ${t('{0}% on the sample tasks', { '0': String(Math.round(check.score * 100)) })}`
-                : ''}
-              {check.ok
-                ? ` · ${
-                    !check.apiKey
-                      ? t('Subscription')
-                      : check.typicalCostUsd === undefined
-                        ? t('API key, cost not reported')
-                        : t('About {0} a call', {
-                            '0': new Intl.NumberFormat(formatLocale(), {
-                              style: 'currency',
-                              currency: 'USD',
-                              maximumFractionDigits: 3,
-                            }).format(check.typicalCostUsd),
-                          })
-                  }`
-                : ''}
-            </span>
-          </li>
-        ))}
+      <ul className="m-0 flex flex-wrap gap-1.5 p-0 list-none">
+        {checks.map((check) => {
+          const costText =
+            check.ok && check.apiKey && check.typicalCostUsd !== undefined
+              ? currency.format(check.typicalCostUsd)
+              : null
+          const billingText = !check.ok
+            ? ''
+            : !check.apiKey
+              ? t('Subscription')
+              : costText
+                ? t('About {0} a call', { '0': costText })
+                : t('API key, cost not reported')
+          const hint = check.ok
+            ? [
+                t('Available'),
+                check.score !== undefined
+                  ? t('{0}% on the sample tasks', { '0': String(Math.round(check.score * 100)) })
+                  : '',
+                billingText,
+              ]
+                .filter(Boolean)
+                .join(' · ')
+            : check.detail?.trim()
+              ? `${t('Not available')}: ${check.detail.trim()}`
+              : t('Not available')
+          return (
+            <li
+              key={check.ability}
+              title={hint}
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-caption ${
+                check.ok ? 'bg-fill text-foreground' : 'bg-fill/60 text-muted-foreground'
+              }`}
+            >
+              {check.ok ? (
+                <Check size={12} className="flex-none text-ok" aria-hidden />
+              ) : (
+                <X size={12} className="flex-none text-muted-foreground" aria-hidden />
+              )}
+              <span>{t(ABILITY_LABELS[check.ability])}</span>
+              {costText ? (
+                <span className="text-muted-foreground tabular-nums">~{costText}</span>
+              ) : check.ok && check.score !== undefined && check.score < 1 ? (
+                <span className="text-muted-foreground tabular-nums">{Math.round(check.score * 100)}%</span>
+              ) : null}
+            </li>
+          )
+        })}
       </ul>
+      {failureEntries.length > 0 && (
+        <div
+          role="status"
+          className="flex items-start gap-2 rounded-(--radius-s) bg-(--bad-wash) px-2.5 py-2 text-caption text-soft"
+        >
+          <CircleAlert size={13} className="mt-0.5 flex-none text-bad" aria-hidden />
+          <div className="min-w-0 flex-1 space-y-1 [overflow-wrap:anywhere]">
+            {failureEntries.map(([detail, labels]) => (
+              <p key={detail} className="m-0">
+                {failureEntries.length === 1 && labels.length === failedCount
+                  ? detail
+                  : `${labels.join(', ')}: ${detail}`}
+              </p>
+            ))}
+          </div>
+        </div>
+      )}
       {error && (
         <p className="error m-0 text-bad small text-caption" role="alert">
           {error}

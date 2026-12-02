@@ -112,6 +112,7 @@ export function ModelBar({
       : undefined
   const limit = limited ? [t('Limit reached'), resetText(limited.resetsAt)].filter(Boolean).join(' · ') : null
   const [setId, setSetId] = useState(preferences.defaultSetId)
+  const defaultSetRef = useRef(preferences.defaultSetId)
   // While the slider is held, the bar previews the step under the thumb; the choice is applied when it is released.
   const [drag, setDrag] = useState<AgentSettings | null>(null)
   const shown = drag ?? settings
@@ -123,7 +124,13 @@ export function ModelBar({
       void save({ ...preferences, defaultBarMode: next }).catch((error) => notifyError(errorText(error), 'Model'))
   }
   useEffect(() => {
-    if (!preferences.sets.some((set) => set.id === setId)) setSetId(preferences.defaultSetId)
+    const previousDefault = defaultSetRef.current
+    defaultSetRef.current = preferences.defaultSetId
+    if (
+      !preferences.sets.some((set) => set.id === setId) ||
+      (preferences.defaultSetId !== previousDefault && setId === previousDefault)
+    )
+      setSetId(preferences.defaultSetId)
   }, [preferences, setId])
   const set = preferences.sets.find((entry) => entry.id === setId) ?? preferences.sets[0]!
   const models = catalogs.flatMap((catalog) => catalog.models)

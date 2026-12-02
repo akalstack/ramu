@@ -1,0 +1,60 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { expect, it, vi } from 'vitest'
+import type { RamuToolRow } from '@ramu/shared/chat/ramuTools'
+import type { ToolResult, ToolUse } from '../src/views/agent/types'
+
+vi.mock('../src/i18n', () => ({ useLanguage() {}, t: (text: string) => text }))
+vi.mock('../src/views/agent/hooks/useScrollFade', () => ({ useScrollFade: () => ({ current: null }) }))
+
+import { RamuToolBody } from '../src/views/agent/components/RamuToolBody'
+
+const baseTool: ToolUse = {
+  kind: 'tool-use',
+  toolUseId: 'call-1',
+  name: 'mcp_ramu_tool_invoke',
+  summary: 'Recalled earlier messages',
+  input: '{"name":"session_recall","arguments":{"sessionId":"abc"}}',
+}
+
+const render = (row: RamuToolRow, result?: ToolResult, running = false, tool: ToolUse = baseTool) =>
+  renderToStaticMarkup(createElement(RamuToolBody, { row, tool, result, running }))
+
+it('renders Input and Output sections instead of a Details disclosure', () => {
+  const html = render(
+    { icon: 'book', running: 'Recalling…', done: 'Recalled earlier messages', facts: [] },
+    { kind: 'tool-result', toolUseId: 'call-1', summary: 'Found 3 matching turns', isError: false },
+  )
+  expect(html).not.toContain('<details')
+  expect(html).not.toContain('Details')
+  expect(html).toContain('>Input<')
+  expect(html).toContain('>Output<')
+  expect(html).toContain('session_recall')
+  expect(html).toContain('Found 3 matching turns')
+})
+
+it('shows facts above Input and Output without duplicating failed output', () => {
+  const html = render(
+    {
+      icon: 'wrench',
+      running: 'Suggesting tool…',
+      done: 'Suggested tool',
+      facts: [{ label: 'Why', value: 'Need Jira issues' }],
+    },
+    { kind: 'tool-result', toolUseId: 'call-1', summary: 'Unknown server id', isError: true },
+  )
+  expect(html).not.toContain('<details')
+  expect(html).toContain('Need Jira issues')
+  expect(html).toContain('text-bad')
+  expect(html.split('Unknown server id').length - 1).toBe(1)
+})
+
+it('shows Running… while in progress and formats shell commands', () => {
+  const html = render({ icon: 'terminal', running: 'Running…', done: 'Ran command', facts: [] }, undefined, true, {
+    ...baseTool,
+    input: '{"command":"pnpm test","description":"Run suite"}',
+  })
+  expect(html).toContain('pnpm test')
+  expect(html).not.toContain('Run suite')
+  expect(html).toContain('Running…')
+})

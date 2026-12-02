@@ -305,6 +305,12 @@ it('keeps at most one new skill from a review, alongside updates to existing one
   expect(service.skills().map((skill) => skill.name)).toEqual(['rate-limit-retry'])
 })
 
+it('marks a skill Ramu learned from a thread in the catalog', async () => {
+  await service.tick(true)
+  service.apply(service.jobs()[0]!.id)
+  expect(service.catalog('p')).toEqual([expect.objectContaining({ name: 'rate-limit-retry', learned: true })])
+})
+
 it('keeps an applied job committed if its Markdown export fails, preventing duplicate writes', async () => {
   workspace.setAppState('app-preferences', { intelligence: { ...DEFAULT_INTELLIGENCE_PREFERENCES, learning: 'auto' } })
   writeFileSync(join(root, 'skills'), 'Not a directory')

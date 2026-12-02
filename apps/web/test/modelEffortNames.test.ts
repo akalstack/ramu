@@ -54,7 +54,9 @@ describe('provider effort names', () => {
         }),
       )
       expect(html).toContain('data-selected="true"><span class="grow flex-1 min-w-0 text-left">High')
-      expect(html).not.toContain('Default')
+      // Only the default level carries the chip.
+      expect(html.split('>Default<').length - 1).toBe(1)
+      expect(html).toMatch(/High<\/span><span[^>]*>Default<\/span>/)
       expect(html).not.toContain('Model default')
     },
   )

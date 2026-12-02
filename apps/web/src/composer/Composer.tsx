@@ -5,7 +5,18 @@ import { SuggestedText } from './SuggestedText'
 import { errorText } from '../lib/errors'
 import { t, useLanguage } from '../i18n'
 import { Button } from '@/components/ui/button'
-import { ArrowUp, CornerDownRight, ListEnd, LoaderCircle, Paperclip, Play, Square, X } from 'lucide-react'
+import {
+  ArrowUp,
+  CornerDownRight,
+  File as GenericFileIcon,
+  Image as ImageIcon,
+  ListEnd,
+  LoaderCircle,
+  Paperclip,
+  Play,
+  Square,
+  X,
+} from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import type { Attachment, FileContext } from '@ramu/shared/types'
@@ -31,7 +42,7 @@ import { useDictation, useMicControl, useVoiceCapability, useVoiceSettings } fro
 import { dictationBusy } from '@ramu/shared/voice/dictation'
 
 /** A file on its way to the host: shown in the message box before the host has answered with the attachment. */
-type ArrivingFile = { key: string; name: string; preview?: string }
+type ArrivingFile = { key: string; name: string; isImage: boolean }
 
 const CHIPS_SHOWN = 4
 // Keep long documents out of the prompt box while leaving ordinary pastes inline.
@@ -272,7 +283,7 @@ export function Composer({
       .map((file) => ({
         key: crypto.randomUUID(),
         name: file.name,
-        ...(file.type.startsWith('image/') ? { preview: URL.createObjectURL(file) } : {}),
+        isImage: file.type.startsWith('image/'),
       }))
     if (arriving.length) setArrivingFiles((current) => [...current, ...arriving])
     const operation = uploadQueue.current.then(async () => {
@@ -321,7 +332,6 @@ export function Composer({
       } finally {
         if (arriving.length) {
           setArrivingFiles((current) => current.filter((file) => !arriving.includes(file)))
-          for (const file of arriving) if (file.preview) URL.revokeObjectURL(file.preview)
         }
         if (--pendingUploads.current === 0) setUploading(false)
       }
@@ -593,7 +603,11 @@ export function Composer({
                 key={file.key}
                 className="inline-flex h-8 max-w-[220px] items-center gap-1.5 rounded-(--radius-s) bg-fill px-2 text-caption text-muted-foreground"
               >
-                {file.preview && <img src={file.preview} alt="" className="size-5 flex-none rounded-sm object-cover" />}
+                {file.isImage ? (
+                  <ImageIcon size={14} className="flex-none text-muted-foreground" aria-hidden />
+                ) : (
+                  <GenericFileIcon size={14} className="flex-none text-muted-foreground" aria-hidden />
+                )}
                 <span className="min-w-0 truncate">{file.name}</span>
                 <LoaderCircle size={13} className="flex-none spin [animation:spin_0.9s_linear_infinite]" aria-hidden />
               </span>

@@ -71,16 +71,14 @@ export function AbilitySummary({ hostId }: { hostId: string }) {
                 </View>
                 <T size={font.caption} tone="muted">
                   {checks === null
-                    ? say('Loading…')
+                    ? say('Checking…')
                     : passed.length
-                      ? say('Checked on {0}', {
-                          '0': [...new Set(passed.map((check) => providerName(check.provider)))].join(', '),
-                        })
+                      ? [...new Set(passed.map((check) => providerName(check.provider)))].join(', ')
                       : offered.length
-                        ? say('On your {0} API key', {
+                        ? say('{0} API key', {
                             '0': offered.map((service) => MEDIA_SERVICE_NAMES[service]).join(', '),
                           })
-                        : say('No signed-in provider here offers it.')}
+                        : say('Unavailable')}
                 </T>
               </View>
             </View>

@@ -16,13 +16,21 @@ export function toolKind(tool: AgentToolDetails & { name: string }): AgentToolKi
   if (tool.toolKind) return tool.toolKind
   const name = tool.name.toLowerCase().replace(/[^a-z]/g, '')
   if (/^(bash|shell|execute|execcommand|runcommand|terminal|writestdin)$/.test(name)) return 'execute'
-  if (/^(edit|multiedit|write|notebookedit|applypatch|patchedit|filechange)$/.test(name)) return 'edit'
-  if (/^(read|readfile|viewimage|imageview|openfile)$/.test(name)) return 'read'
-  if (/^(grep|glob|search|websearch|find|listfiles)$/.test(name)) return 'search'
-  if (/^(webfetch|fetch|openpage|browse)$/.test(name)) return 'fetch'
+  if (
+    /^(edit|multiedit|write|notebookedit|applypatch|patchedit|patch|filechange|editfile|writefile|createfile|writetofile|replacefilecontent|multireplacefilecontent)$/.test(
+      name,
+    )
+  )
+    return 'edit'
+  if (/^(read|readfile|viewimage|imageview|openfile|viewfile)$/.test(name)) return 'read'
+  if (
+    /^(grep|grepsearch|glob|search|websearch|searchweb|semsearch|find|findbyname|list|ls|listfiles|listdir)$/.test(name)
+  )
+    return 'search'
+  if (/^(webfetch|fetch|openpage|browse|readurlcontent)$/.test(name)) return 'fetch'
   if (/^(think|thinking|reasoning|plan)$/.test(name)) return 'think'
-  if (/^(delete|removefile)$/.test(name)) return 'delete'
-  if (/^(move|rename)$/.test(name)) return 'move'
+  if (/^(delete|deletefile|removefile|fsremove)$/.test(name)) return 'delete'
+  if (/^(move|movefile|rename|renamefile)$/.test(name)) return 'move'
   if (name === 'switchmode') return 'switch_mode'
   return 'other'
 }

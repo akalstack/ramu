@@ -722,10 +722,3 @@ button.chat-activity-row:hover {
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 0.92em;
 }
-
-/* As in T3 Code: output, code and logs in a conversation keep a scroll that started in them, even at their end; a new
-   one that starts at the end moves the conversation. */
-.agent-view pre,
-.agent-view .tool-output {
-  overscroll-behavior: contain;
-}

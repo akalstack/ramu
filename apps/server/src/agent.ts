@@ -17,8 +17,7 @@ import {
   type InlineUiActionEvent,
   type InlineUiResult,
 } from '@ramu/shared/chat/inlineUi'
-import { providerBinary } from './providers/providerBinaries'
-import { launcherTarget } from './providers/windowsCommand'
+import { claudeExecutable, providerBinary } from './providers/providerBinaries'
 import { DEFAULT_RUNNERS, sameRunnerForAll } from './providers/runners'
 import type { AgentRunnerFactory, ProviderRunners } from './agent/agentRunner'
 import type { Db } from './db'
@@ -66,15 +65,6 @@ import { RestartRecovery } from './agent/restartRecovery'
 import { ContextUsageTracker } from './agent/contextUsage'
 import type { AgentHost, Collaborators } from './agent/hosts'
 import { reportedStop } from '@ramu/shared/chat/turnResult'
-
-/**
- * The Claude Code program the SDK starts. An npm install on Windows leaves a `.cmd` launcher, which the SDK cannot
- * start; the script that launcher names, it can.
- */
-function claudeExecutable(): string {
-  const binary = providerBinary('claude-code')
-  return (process.platform === 'win32' && launcherTarget(binary)) || binary
-}
 
 export type { QueryFn } from './agent/types'
 export { stripRouterLine, cleanTitle, splitBranchLine } from './agent/text'

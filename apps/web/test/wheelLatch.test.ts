@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { wheelLatch } from '../src/chat/wheelLatch'
+import { elementCanScrollY, wheelLatch } from '../src/chat/wheelLatch'
 
 it('keeps a gesture where it started, and lets a new one at the end move the page', () => {
   const latch = wheelLatch()
@@ -15,4 +15,13 @@ it('keeps a gesture where it started, and lets a new one at the end move the pag
   expect(latch({ deltaY: 10, timeStamp: 650 }, can)).toBe(false)
   // Scrolling back up from the end starts inside again.
   expect(latch({ deltaY: -10, timeStamp: 1200 }, can)).toBe(true)
+})
+
+it('treats unscrolling containers as non-scrollable in both directions', () => {
+  expect(elementCanScrollY({ scrollTop: 0, scrollHeight: 120, clientHeight: 120 }, 10)).toBe(false)
+  expect(elementCanScrollY({ scrollTop: 0, scrollHeight: 120, clientHeight: 120 }, -10)).toBe(false)
+  expect(elementCanScrollY({ scrollTop: 0, scrollHeight: 300, clientHeight: 120 }, 10)).toBe(true)
+  expect(elementCanScrollY({ scrollTop: 0, scrollHeight: 300, clientHeight: 120 }, -10)).toBe(false)
+  expect(elementCanScrollY({ scrollTop: 180, scrollHeight: 300, clientHeight: 120 }, 10)).toBe(false)
+  expect(elementCanScrollY({ scrollTop: 180, scrollHeight: 300, clientHeight: 120 }, -10)).toBe(true)
 })

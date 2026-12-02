@@ -194,9 +194,6 @@ const OWN_UI = new Set([
   'close_question',
   'advisor',
   'wait_for_advice',
-  'set_goal',
-  'get_goal',
-  'update_goal',
   // The card itself shows what the call drew.
   'show_ui',
   'schedule_create',
@@ -496,11 +493,17 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
     case 'close_question':
       return reply('Closed a question', 'Closing a question', 'message')
     case 'set_goal':
-      return reply('Set a goal', 'Setting a goal', 'sparkles')
+      return reply('Set a goal', 'Setting a goal', 'sparkles', quote(text(args.objective)), [
+        { label: 'Why', value: text(args.continuationReason) ?? '' },
+      ])
     case 'get_goal':
-      return reply('Checked the goal', 'Checking the goal', 'sparkles')
+      return reply('Checked the goal', 'Checking the goal', 'sparkles', quote(text(data.objective)), [
+        { label: 'Status', value: text(data.status) ?? '' },
+      ])
     case 'update_goal':
-      return reply('Updated the goal', 'Updating the goal', 'sparkles')
+      return reply('Updated the goal', 'Updating the goal', 'sparkles', text(args.status) ?? text(data.status), [
+        { label: 'Why', value: text(args.reason) ?? '' },
+      ])
     case 'schedule_create':
       return reply('Created a schedule', 'Creating a schedule', 'calendar')
     case 'schedule_update':
@@ -585,9 +588,92 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
         ...(text(data.error) ? [{ label: 'Failed', value: clip(text(data.error)!, 160) }] : []),
       ])
     }
-    default:
+    default: {
+      const surface = describeSurfaceTool(call.name, args, data)
+      if (surface) return reply(surface.done, surface.running, surface.icon, surface.subject, surface.facts)
       return reply('Used', 'Using', 'wrench', call.name.replace(/_/g, ' '))
+    }
   }
+}
+
+const SURFACE_TOOLS: Record<string, [done: string, running: string, icon: RamuToolIcon]> = {
+  test_device_list: ['Listed test devices', 'Listing test devices', 'search'],
+  test_device_open: ['Opened test device', 'Opening test device', 'wrench'],
+  test_device_install: ['Installed app on test device', 'Installing app on test device', 'wrench'],
+  test_device_launch: ['Launched app on test device', 'Launching app on test device', 'wrench'],
+  test_device_open_link: ['Opened link on test device', 'Opening link on test device', 'wrench'],
+  test_device_observe: ['Observed test device', 'Observing test device', 'search'],
+  test_device_tap: ['Tapped on test device', 'Tapping on test device', 'wrench'],
+  test_device_type: ['Typed on test device', 'Typing on test device', 'wrench'],
+  test_device_key: ['Pressed key on test device', 'Pressing key on test device', 'wrench'],
+  test_device_scroll: ['Scrolled test device', 'Scrolling test device', 'wrench'],
+  test_device_drag: ['Dragged on test device', 'Dragging on test device', 'wrench'],
+  test_device_rotate: ['Rotated test device', 'Rotating test device', 'wrench'],
+  test_device_logs: ['Read test device logs', 'Reading test device logs', 'book'],
+  test_device_record_start: ['Started recording test device', 'Starting recording test device', 'wrench'],
+  test_device_stop: ['Stopped test device', 'Stopping test device', 'wrench'],
+  browser_status: ['Checked browser status', 'Checking browser status', 'search'],
+  browser_open: ['Opened browser tab', 'Opening browser tab', 'wrench'],
+  browser_navigate: ['Navigated browser', 'Navigating browser', 'wrench'],
+  browser_list: ['Listed browser tabs', 'Listing browser tabs', 'search'],
+  browser_snapshot: ['Read browser page', 'Reading browser page', 'search'],
+  browser_screenshot: ['Captured browser screen', 'Capturing browser screen', 'search'],
+  browser_click: ['Clicked in browser', 'Clicking in browser', 'wrench'],
+  browser_type: ['Typed in browser', 'Typing in browser', 'wrench'],
+  browser_press: ['Pressed key in browser', 'Pressing key in browser', 'wrench'],
+  browser_hover: ['Hovered in browser', 'Hovering in browser', 'wrench'],
+  browser_drag: ['Dragged in browser', 'Dragging in browser', 'wrench'],
+  browser_scroll: ['Scrolled in browser', 'Scrolling in browser', 'wrench'],
+  browser_select: ['Selected option in browser', 'Selecting option in browser', 'wrench'],
+  browser_wait: ['Waited in browser', 'Waiting in browser', 'wrench'],
+  browser_upload: ['Uploaded file in browser', 'Uploading file in browser', 'wrench'],
+  browser_close: ['Closed browser tab', 'Closing browser tab', 'wrench'],
+  browser_present: ['Showed browser tab', 'Showing browser tab', 'wrench'],
+  browser_request_access: ['Requested browser access', 'Requesting browser access', 'message'],
+  browser_downloads: ['Listed browser downloads', 'Listing browser downloads', 'search'],
+  browser_prepare_download: ['Prepared browser download', 'Preparing browser download', 'wrench'],
+  browser_save_download: ['Saved browser download', 'Saving browser download', 'wrench'],
+  browser_cancel_download: ['Cancelled browser download', 'Cancelling browser download', 'wrench'],
+  browser_dialog_status: ['Checked browser dialog', 'Checking browser dialog', 'search'],
+  browser_handle_dialog: ['Handled browser dialog', 'Handling browser dialog', 'wrench'],
+  browser_profiles: ['Listed browser profiles', 'Listing browser profiles', 'search'],
+  browser_set_appearance: ['Changed browser appearance', 'Changing browser appearance', 'wrench'],
+  browser_record_start: ['Started recording browser', 'Starting recording browser', 'wrench'],
+  browser_diagnostics: ['Read browser diagnostics', 'Reading browser diagnostics', 'book'],
+  computer_status: ['Checked computer status', 'Checking computer status', 'search'],
+  computer_open: ['Opened computer screen', 'Opening computer screen', 'wrench'],
+  computer_observe: ['Observed computer screen', 'Observing computer screen', 'search'],
+  computer_click: ['Clicked on computer', 'Clicking on computer', 'wrench'],
+  computer_type: ['Typed on computer', 'Typing on computer', 'wrench'],
+  computer_key: ['Pressed key on computer', 'Pressing key on computer', 'wrench'],
+  computer_scroll: ['Scrolled on computer', 'Scrolling on computer', 'wrench'],
+  computer_drag: ['Dragged on computer', 'Dragging on computer', 'wrench'],
+  computer_close: ['Closed computer control', 'Closing computer control', 'wrench'],
+}
+
+function describeSurfaceTool(
+  name: string,
+  args: Record<string, unknown>,
+  data: Record<string, unknown>,
+): { done: string; running: string; icon: RamuToolIcon; subject?: string; facts?: RamuToolRow['facts'] } | null {
+  const entry = SURFACE_TOOLS[name]
+  if (!entry) return null
+  const [done, running, icon] = entry
+  const subject =
+    text(args.url) ??
+    text(args.bundleId) ??
+    text(args.app) ??
+    text(args.deviceId) ??
+    text(args.platform) ??
+    text(args.key) ??
+    text(args.orientation) ??
+    text(data.url) ??
+    quote(text(args.text))
+  const facts: RamuToolRow['facts'] = [
+    { label: 'Platform', value: text(args.platform) ?? '' },
+    { label: 'Path', value: text(args.path) ?? '' },
+  ]
+  return { done, running, icon, ...(subject ? { subject } : {}), facts }
 }
 
 /** A Shared MCP tool's provider-safe name (`linear-1a2b3c__get_issue`) as a person reads it: `linear: get_issue`. */

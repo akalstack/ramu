@@ -31,10 +31,12 @@ test("Ramu's own tools read as what they did, with their facts, not as raw tool 
 })
 
 test('calls that already have a card in the chat stay out of the tool rows unless they failed', () => {
-  const quiet = transcript([use('g1', 'mcp__ramu__set_goal', { objective: 'Ship it' }), done('g1')])
+  const quiet = transcript([use('q1', 'mcp__ramu__ask_user', { questions: [] }), done('q1')])
   assert.equal(quiet.filter((item) => item.kind === 'tool').length, 0)
-  const failed = transcript([use('g2', 'mcp__ramu__set_goal', { objective: 'Ship it' }), done('g2', true)])
+  const failed = transcript([use('q2', 'mcp__ramu__ask_user', { questions: [] }), done('q2', true)])
   assert.equal(failed.filter((item) => item.kind === 'tool').length, 1)
+  const goal = transcript([use('g1', 'mcp__ramu__set_goal', { objective: 'Ship it' }), done('g1')])
+  assert.equal(goal.filter((item) => item.kind === 'tool').length, 1)
 })
 
 test("a sub-agent's report back is its own card, not text the person typed", () => {

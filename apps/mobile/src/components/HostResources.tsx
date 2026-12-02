@@ -9,6 +9,7 @@ import {
   leftoverLabel,
   memoryBreakdown,
   memorySize,
+  ramuTotalUsage,
   stopItemCall,
   threadActivity,
   type ResourceItem,
@@ -21,9 +22,9 @@ import { failed } from '../runtime/feedback'
 import { showError } from '../runtime/toast'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
-import { font, space, useTheme } from '../theme'
-import { Button, T } from './ui'
-import { Group, Section } from './InboxParts'
+import { font, radius, space, useTheme } from '../theme'
+import { Button, Segmented, T } from './ui'
+import { Chips, Group, Section } from './InboxParts'
 
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>
 const POLL_MS = 5000
@@ -461,59 +462,114 @@ export function HostResources({ host }: { host: string | null }) {
   const store = useStore()
   const { c } = useTheme()
   const snapshots = useSnapshots(host)
+  const [selected, setSelected] = useState('')
+  if (!snapshots.length) {
+    return (
+      <T tone="muted" style={{ paddingHorizontal: space.l, paddingVertical: space.l }}>
+        {say('Reading resources…')}
+      </T>
+    )
+  }
+  const active = snapshots.find((entry) => entry.id === selected) ?? snapshots[0]!
+  const { id, data, servers } = active
+  const cores = Math.max(1, data.cores ?? 1)
+  const totals = ramuTotalUsage(data)
+  const options = snapshots.map((entry) => ({
+    key: entry.id,
+    label: store.computers.find((pc) => pc.id === entry.id)?.name ?? entry.id,
+    count: entry.data.threads.length || undefined,
+  }))
+  const details = (
+    <View style={{ gap: space.m }}>
+      <View
+        style={{
+          marginHorizontal: space.l,
+          padding: space.m,
+          borderRadius: radius.row,
+          backgroundColor: c.fill,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: space.m,
+        }}
+      >
+        <View style={{ flex: 1 }}>
+          <T weight="600">{say('Ramu total')}</T>
+          <T size={font.caption} tone="muted" numberOfLines={1}>
+            {say('Threads {0} · App & service {1}', {
+              0: memorySize(totals.threadBytes),
+              1: memorySize(totals.ramuBytes),
+            })}
+          </T>
+        </View>
+        <View style={{ alignItems: 'flex-end' }}>
+          <T weight="600">{memorySize(totals.totalBytes)}</T>
+          <T size={font.caption} tone="muted">
+            {say('{0} CPU', { 0: cpuPercent(totals.totalCpu, cores) })}
+          </T>
+        </View>
+      </View>
+      <HostMeters data={data} />
+      <StopIdleAgents hostId={id} threads={data.threads} />
+      <Group>
+        {data.threads.map((thread, index) => (
+          <ThreadRow
+            key={thread.taskId}
+            hostId={id}
+            thread={thread}
+            divider={index > 0}
+            cores={cores}
+            servers={servers.filter((server) => server.taskId === thread.taskId)}
+          />
+        ))}
+        {!data.threads.length ? (
+          <T size={font.caption} tone="muted" style={{ padding: space.m }}>
+            {say('No thread is running anything')}
+          </T>
+        ) : null}
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: space.m,
+            padding: space.m,
+            borderTopWidth: 0.5,
+            borderTopColor: c.line,
+          }}
+        >
+          <View style={{ flex: 1 }}>
+            <T tone="soft">{say('Ramu')}</T>
+            <T size={font.caption} tone="muted" numberOfLines={1}>
+              {say('The service, the app and its browser')}
+            </T>
+          </View>
+          <View style={{ alignItems: 'flex-end' }}>
+            <T size={font.caption} tone="soft">
+              {memorySize(data.ramuBytes)}
+            </T>
+            <T size={font.caption} tone="muted">
+              {say('{0} CPU', { 0: cpuPercent(data.ramuCpu ?? 0, cores) })}
+            </T>
+          </View>
+        </View>
+      </Group>
+    </View>
+  )
   return (
     <>
-      {snapshots.map(({ id, data, servers }) => {
-        const cores = Math.max(1, data.cores ?? 1)
-        return (
-          <Section key={id} title={store.computers.find((pc) => pc.id === id)?.name ?? ''}>
-            <HostMeters data={data} />
-            <StopIdleAgents hostId={id} threads={data.threads} />
-            <Group>
-              {data.threads.map((thread, index) => (
-                <ThreadRow
-                  key={thread.taskId}
-                  hostId={id}
-                  thread={thread}
-                  divider={index > 0}
-                  cores={cores}
-                  servers={servers.filter((server) => server.taskId === thread.taskId)}
-                />
-              ))}
-              {!data.threads.length ? (
-                <T size={font.caption} tone="muted" style={{ padding: space.m }}>
-                  {say('No thread is running anything')}
-                </T>
-              ) : null}
-              <View
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: space.m,
-                  padding: space.m,
-                  borderTopWidth: 0.5,
-                  borderTopColor: c.line,
-                }}
-              >
-                <View style={{ flex: 1 }}>
-                  <T tone="soft">{say('Ramu')}</T>
-                  <T size={font.caption} tone="muted" numberOfLines={1}>
-                    {say('The service, the app and its browser')}
-                  </T>
-                </View>
-                <View style={{ alignItems: 'flex-end' }}>
-                  <T size={font.caption} tone="soft">
-                    {memorySize(data.ramuBytes)}
-                  </T>
-                  <T size={font.caption} tone="muted">
-                    {say('{0} CPU', { 0: cpuPercent(data.ramuCpu ?? 0, cores) })}
-                  </T>
-                </View>
-              </View>
-            </Group>
-          </Section>
+      {snapshots.length > 1 ? (
+        snapshots.length <= 3 ? (
+          <View style={{ paddingHorizontal: space.l, paddingTop: space.s, paddingBottom: space.m }}>
+            <Segmented small value={active.id} onChange={setSelected} options={options} />
+          </View>
+        ) : (
+          <Chips value={active.id} onChange={setSelected} options={options} />
         )
-      })}
+      ) : null}
+      {snapshots.length === 1 ? (
+        <Section title={store.computers.find((pc) => pc.id === id)?.name ?? ''}>{details}</Section>
+      ) : (
+        details
+      )}
     </>
   )
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fileToolDiffs, fileToolLine, lineChanges } from '../src/chat/fileTools'
+import { fileToolDiffs, fileToolLine, fileToolRead, lineChanges } from '../src/chat/fileTools'
 
 describe('fileToolLine', () => {
   it('names only the file for a Claude read and leaves counts out', () => {
@@ -38,6 +38,23 @@ describe('fileToolLine', () => {
     expect(
       fileToolLine({ name: 'Write', summary: 'c.md', input: JSON.stringify({ file_path: 'c.md', content: 'a\nb\n' }) }),
     ).toMatchObject({ verb: 'Wrote', name: 'c.md', added: 2 })
+    expect(
+      fileToolLine({
+        name: 'edit',
+        toolKind: 'edit',
+        summary: 'src/opencode.ts',
+        input: JSON.stringify({ filePath: 'src/opencode.ts', oldString: 'a', newString: 'b' }),
+      }),
+    ).toMatchObject({ verb: 'Edited', name: 'opencode.ts', path: 'src/opencode.ts' })
+    expect(
+      fileToolLine({
+        name: 'write_file',
+        toolKind: 'edit',
+        summary: 'src/new.ts',
+        input: JSON.stringify({ TargetFile: 'src/new.ts', Content: 'one\ntwo\nthree\n' }),
+        locations: [{ path: 'src/new.ts' }],
+      }),
+    ).toMatchObject({ verb: 'Wrote', name: 'new.ts', added: 3 })
   })
 
   it('uses ACP and Codex diff content, including the result, and reports further files', () => {
@@ -85,5 +102,38 @@ describe('fileToolDiffs', () => {
       given,
     ])
     expect(fileToolDiffs({ name: 'Read', summary: 'a.ts' })).toEqual([])
+  })
+})
+
+describe('fileToolRead', () => {
+  it('strips Showing lines header and line numbers from Read outputs', () => {
+    expect(
+      fileToolRead(
+        { name: 'read_file', toolKind: 'read', summary: 'a.ts', input: JSON.stringify({ Path: '/repo/a.ts' }) },
+        { summary: 'Showing lines 50-52 of 200\n50: const a = 1\n51:\n52:   const b = 2' },
+      ),
+    ).toEqual({
+      path: '/repo/a.ts',
+      text: 'const a = 1\n\n  const b = 2',
+      startLine: 50,
+      range: '50–52 of 200',
+    })
+  })
+
+  it('strips Claude arrow line numbers and trailing system-reminder', () => {
+    expect(
+      fileToolRead(
+        { name: 'Read', summary: 'b.ts', input: JSON.stringify({ file_path: '/repo/b.ts' }) },
+        { summary: '    10→export const x = 1\n    11→export const y = 2\n<system-reminder>note</system-reminder>' },
+      ),
+    ).toEqual({
+      path: '/repo/b.ts',
+      text: 'export const x = 1\nexport const y = 2',
+      startLine: 10,
+    })
+  })
+
+  it('ignores failed or empty reads', () => {
+    expect(fileToolRead({ name: 'Read', summary: 'missing.ts' }, { isError: true, summary: 'ENOENT' })).toBeNull()
   })
 })

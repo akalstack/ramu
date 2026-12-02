@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Globe, Plus, Puzzle, RefreshCw, SquareTerminal } from 'lucide-react'
 import {
   RECOMMENDED_MCP_SERVERS,
@@ -69,6 +69,7 @@ export function McpSection({ open: requested }: { open?: { id: string } | null }
   const [openId, setOpenId] = useState<string | null>(null)
   const [editing, setEditing] = useState<SharedMcpConnection | 'new' | null>(null)
   const [signingIn, setSigningIn] = useState<string | null>(null)
+  const pendingSignIn = useRef<SharedMcpConnection | null>(null)
   const { status: sync } = useToolSync()
   const [received, setReceived] = useState<WaitingTool | null>(null)
   const [adding, setAdding] = useState<RecommendedMcpServer | null>(null)
@@ -78,16 +79,36 @@ export function McpSection({ open: requested }: { open?: { id: string } | null }
   const load = useCallback(() => {
     void invoke('mcp.status').then(setStatus, (reason) => setError({ id: 'page', text: errorText(reason) }))
   }, [invoke])
+  /** Every signed-in login of each agent the server is offered to. */
+  const loginsFor = useCallback((connection: SharedMcpConnection) => mcpLogins(preferences, connection), [preferences])
   useEffect(() => {
     load()
     void invoke('projects.list').then(setProjects, () => {})
     return on('mcp:changed', () => {
       setSigningIn(null)
+      const pending = pendingSignIn.current
+      if (pending) {
+        pendingSignIn.current = null
+        void (async () => {
+          const refreshed = await invoke('mcp.status').catch(() => null)
+          const entry = refreshed?.connections.find((item) => item.connection.id === pending.id)
+          if (
+            entry &&
+            entry.connection.enabled &&
+            entry.status !== 'sign-in-required' &&
+            entry.status !== 'insufficient-permission' &&
+            !entry.granted?.length
+          ) {
+            const logins = loginsFor(entry.connection)
+            if (logins.length) await invoke('mcp.turnOn', entry.connection.id, logins).catch(() => {})
+          }
+          load()
+        })()
+        return
+      }
       load()
     })
-  }, [load, invoke, on])
-  /** Every signed-in login of each agent the server is offered to. */
-  const loginsFor = (connection: SharedMcpConnection) => mcpLogins(preferences, connection)
+  }, [load, invoke, on, loginsFor])
   const act = async (id: string, work: () => Promise<unknown>) => {
     setBusy(id)
     setError(null)
@@ -107,8 +128,12 @@ export function McpSection({ open: requested }: { open?: { id: string } | null }
     act(connection.id, async () => {
       const started = await invoke('mcp.signIn', connection.id)
       if (started) {
+        pendingSignIn.current = connection
         setSigningIn(connection.id)
         await ramu.invoke('app.openExternal', started.url)
+      } else {
+        const logins = loginsFor(connection)
+        if (logins.length) await invoke('mcp.turnOn', connection.id, logins).catch(() => {})
       }
     })
   const add = (definition: Definition) =>

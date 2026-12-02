@@ -91,20 +91,46 @@ describe('Ramu tool calls', () => {
   })
 
   it('hides only calls that already have a place in the thread', () => {
-    for (const name of [
-      'ask_user',
-      'wait_for_answer',
-      'set_goal',
-      'update_goal',
-      'schedule_create',
-      'ramu_agent',
-      'advisor',
-    ])
+    for (const name of ['ask_user', 'wait_for_answer', 'schedule_create', 'ramu_agent', 'advisor'])
       expect(ramuToolHasOwnUi(use(`mcp__ramu__${name}`)), name).toBe(true)
     expect(ramuToolHasOwnUi(use('mcp__ramu__tool_invoke', { name: 'schedule_create', arguments: {} }))).toBe(true)
-    for (const name of ['memory_save', 'skill_inspect', 'schedule_list', 'tool_search', 'message_parent'])
+    for (const name of [
+      'set_goal',
+      'get_goal',
+      'update_goal',
+      'test_device_open',
+      'memory_save',
+      'skill_inspect',
+      'schedule_list',
+      'tool_search',
+      'message_parent',
+    ])
       expect(ramuToolHasOwnUi(use(`mcp__ramu__${name}`)), name).toBe(false)
     expect(ramuToolHasOwnUi(use('Bash', { command: 'ls' }))).toBe(false)
+  })
+
+  it('describes goal and surface tools cleanly', () => {
+    expect(
+      describeRamuTool({
+        name: 'set_goal',
+        args: { objective: 'Add Windows support', continuationReason: 'Multi-step' },
+      }),
+    ).toMatchObject({
+      done: 'Set a goal',
+      subject: '“Add Windows support”',
+      facts: [{ label: 'Why', value: 'Multi-step' }],
+    })
+    expect(
+      describeRamuTool({ name: 'test_device_open', args: { platform: 'ios', deviceId: 'iPhone 16' } }),
+    ).toMatchObject({
+      done: 'Opened test device',
+      subject: 'iPhone 16',
+      facts: [{ label: 'Platform', value: 'ios' }],
+    })
+    expect(describeRamuTool({ name: 'browser_navigate', args: { url: 'http://localhost:3000' } })).toMatchObject({
+      done: 'Navigated browser',
+      subject: 'http://localhost:3000',
+    })
   })
 
   it('describes calls without raw JSON', () => {

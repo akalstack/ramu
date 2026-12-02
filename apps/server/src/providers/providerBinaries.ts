@@ -18,6 +18,7 @@ import { scopedEnvironment, type ProviderEnvironmentValues } from '@ramu/shared/
 import { managedAntigravityAt } from './adapters/antigravity'
 import { providerAdapter } from './adapters'
 import { userEnvironment } from '../userEnvironment'
+import { launcherTarget } from './windowsCommand'
 
 let configuration: ProviderConfiguration = {}
 let accountsRoot = join(homedir(), '.ramu', 'provider-accounts')
@@ -344,6 +345,12 @@ export function providerBinary(provider: AgentProvider, overrides = configuratio
     names.map(findExecutable).find(usable) ??
     names[0]!
   )
+}
+
+/** Claude Code CLI executable for the Agent SDK, unwrapping npm `.cmd` launchers on Windows. */
+export function claudeExecutable(overrides = configuration): string {
+  const binary = providerBinary('claude-code', overrides)
+  return (process.platform === 'win32' && launcherTarget(binary)) || binary
 }
 export function providerEnvironment(
   provider: AgentProvider,

@@ -145,8 +145,7 @@ async function executeViewer(
       runtime.requireHumanDevice(tabId, device, owner)
       return runtime[operation.direction](tabId)
     case 'close':
-      runtime.requireHumanDevice(tabId, device, owner)
-      return runtime.close(tabId)
+      return runtime.closeForViewer(tabId, owner)
     case 'answerDialog':
       runtime.requireHumanDevice(tabId, device, owner)
       return runtime.handleDialogAsHuman(tabId, operation.dialogId, operation.accept, operation.text, device)

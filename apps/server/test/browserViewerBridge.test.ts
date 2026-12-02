@@ -5,7 +5,13 @@ import type { BrowserViewerOperation } from '@ramu/shared/browserBridge'
 
 const TAB = 'tab-1'
 type Mocked = Record<
-  'requireHumanDevice' | 'adoptReleased' | 'takeControl' | 'navigate' | 'close' | 'controllerDisconnected',
+  | 'requireHumanDevice'
+  | 'adoptReleased'
+  | 'takeControl'
+  | 'navigate'
+  | 'close'
+  | 'closeForViewer'
+  | 'controllerDisconnected',
   Mock
 >
 const runtime = () =>
@@ -19,6 +25,7 @@ const runtime = () =>
     controllerDisconnected: vi.fn(),
     captureForViewer: vi.fn(async () => ({ data: 'x' })),
     close: vi.fn(),
+    closeForViewer: vi.fn(),
   }) as unknown as BrowserRuntime & Mocked
 const run = (r: BrowserRuntime, operation: BrowserViewerOperation) =>
   executeBrowserBridge(r, 'desktop', {
@@ -38,15 +45,15 @@ it('answers a paired device as that device, never adopting a released tab for an
   expect(r.takeControl).toHaveBeenCalledWith(TAB, 'phone')
 })
 
-it('requires this device to hold the tab before navigating, typing or closing', async () => {
+it('requires this device to hold the tab before navigating, while allowing close without taking control', async () => {
   const r = runtime()
   r.requireHumanDevice.mockImplementation(() => {
     throw new Error('Take control first.')
   })
   await expect(run(r, { op: 'navigate', tabId: TAB, url: 'https://a.test' })).rejects.toThrow('Take control')
-  await expect(run(r, { op: 'close', tabId: TAB })).rejects.toThrow('Take control')
   expect(r.navigate).not.toHaveBeenCalled()
-  expect(r.close).not.toHaveBeenCalled()
+  await run(r, { op: 'close', tabId: TAB })
+  expect(r.closeForViewer).toHaveBeenCalledWith(TAB, { hostId: 'desktop', threadId: 'thread' })
 })
 
 it('refuses another thread’s tab and pauses the device’s control on disconnect', async () => {

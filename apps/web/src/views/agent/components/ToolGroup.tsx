@@ -7,9 +7,9 @@ import { useState } from 'react'
 import { t as translate, useLanguage } from '../../../i18n'
 import { isViewImageTool, readImageContent, toolImageName } from '../lib/toolImage'
 import { splitToolContent } from '../lib/toolContent'
-import { AgentContentView } from '../../../chat/AgentContentView'
+import { AgentContentView, AgentRead } from '../../../chat/AgentContentView'
 import { toolKind, KIND_VERB } from '@ramu/shared/chat/agentTools'
-import { fileToolDiffs, fileToolLine } from '@ramu/shared/chat/fileTools'
+import { fileToolDiffs, fileToolLine, fileToolRead } from '@ramu/shared/chat/fileTools'
 import { FileToolCounts } from './FileToolCounts'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Button } from '@/components/desktop-button'
@@ -32,11 +32,9 @@ import {
   TOOL_CARD_CLASS,
   TOOL_DISCLOSURE_PANEL_CLASS,
   TOOL_ICON_CLASS,
+  TOOL_SECTION_LABEL_CLASS,
   TOOL_SUMMARY_CLASS,
 } from '../styles'
-
-/** The small heading over each part of an opened tool: what it was given, and what it gave back. */
-const TOOL_SECTION_LABEL_CLASS = 'text-caption font-medium text-muted-foreground'
 
 const shownHasDiff = (content: ToolUse['content']) => Boolean(content?.some((item) => item.type === 'diff'))
 
@@ -262,6 +260,10 @@ export function ToolGroup({
               const inputText = t.input ?? (humanTitle === summary ? undefined : summary)
               // An opened edit shows its change as a diff, built from the input when the provider sent none.
               const builtDiffs = file && !shownHasDiff(r?.content ?? t.content) ? fileToolDiffs(t, r) : []
+              const readView =
+                file?.verb === 'Read' && !builtDiffs.length && !details?.length && !images.length
+                  ? fileToolRead(t, r)
+                  : null
               const failed = failedResult(t, r)
               const state = failed
                 ? 'Failed'
@@ -316,7 +318,7 @@ export function ToolGroup({
                         </div>
                       )}
                       {row ? (
-                        <RamuToolBody row={row} tool={t} result={r} />
+                        <RamuToolBody row={row} tool={t} result={r} running={toolRunning} />
                       ) : (
                         <>
                           {builtDiffs.length > 0 && (
@@ -324,7 +326,18 @@ export function ToolGroup({
                               <AgentContentView content={builtDiffs} taskId={taskId} />
                             </div>
                           )}
-                          {inputText && !imageTitle && !builtDiffs.length && (
+                          {readView && (
+                            <div className="tool-rich-content p-[8px_12px]">
+                              <AgentRead
+                                path={readView.path}
+                                text={readView.text}
+                                startLine={readView.startLine}
+                                range={readView.range}
+                                taskId={taskId}
+                              />
+                            </div>
+                          )}
+                          {inputText && !imageTitle && !builtDiffs.length && !readView && (
                             <div className="tool-input p-[10px_12px] space-y-1.5">
                               <span className={TOOL_SECTION_LABEL_CLASS}>{translate('Input')}</span>
                               <pre className="m-0 whitespace-pre-wrap break-words max-h-48 overflow-auto font-mono text-caption text-foreground">
@@ -332,7 +345,7 @@ export function ToolGroup({
                               </pre>
                             </div>
                           )}
-                          {(details?.length || !images.length) && (
+                          {!readView && (details?.length || !images.length) && (
                             // What was asked and what came back are two parts: a rule and a heading of its own keep a
                             // long command from running straight into its output.
                             <div

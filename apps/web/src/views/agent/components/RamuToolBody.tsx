@@ -1,25 +1,31 @@
 import { t as translate, useLanguage } from '../../../i18n'
 import { describeRamuTool } from '@ramu/shared/chat/ramuTools'
+import { toolInputText } from '@ramu/shared/chat/toolLog'
+import { ShadowPre } from './ShadowPre'
+import { TOOL_SECTION_LABEL_CLASS } from '../styles'
 import { type ToolResult, type ToolUse } from '../types'
 
-/** A Ramu tool opens to the few facts that matter. The raw request and response stay a click away. */
+/** A Ramu tool opens with the same Input and Output sections as every other tool, with any summary facts above them. */
 export function RamuToolBody({
   row,
   tool,
   result,
+  running = false,
 }: {
   row: ReturnType<typeof describeRamuTool>
   tool: ToolUse
   result: ToolResult | undefined
+  running?: boolean
 }) {
   useLanguage()
   const output = result?.summary?.trim()
   const failed = !!result && (result.isError || result.status === 'failed')
   const shell = row.icon === 'terminal'
+  const inputText = (toolInputText(tool.input, shell) ?? tool.input)?.trim()
   return (
-    <div className="tool-ramu p-[8px_12px] space-y-2">
+    <div className="tool-ramu">
       {row.facts.length > 0 && (
-        <dl className="m-0 space-y-1 text-caption">
+        <dl className="m-0 space-y-1 p-[10px_12px] text-caption">
           {row.facts.map((fact) => (
             <div key={fact.label} className="flex gap-3">
               <dt className="flex-none w-16 text-muted-foreground">{translate(fact.label)}</dt>
@@ -30,20 +36,28 @@ export function RamuToolBody({
           ))}
         </dl>
       )}
-      {failed && output && <p className="m-0 text-caption text-bad whitespace-pre-wrap break-words">{output}</p>}
-      {shell && !failed && output && (
-        <pre className="m-0 max-h-48 overflow-auto whitespace-pre-wrap break-words font-mono text-caption text-muted-foreground">
-          {output}
-        </pre>
-      )}
-      {!shell && (tool.input || output) && (
-        <details className="tool-raw text-caption text-muted-foreground">
-          <summary className="w-fit cursor-pointer select-none hover:text-soft">{translate('Details')}</summary>
-          <pre className="m-0 mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words font-mono text-muted-foreground">
-            {[tool.input, output].filter(Boolean).join('\n\n')}
+      {inputText && (
+        <div
+          className={
+            row.facts.length > 0
+              ? 'tool-input border-t border-border p-[10px_12px] space-y-1.5'
+              : 'tool-input p-[10px_12px] space-y-1.5'
+          }
+        >
+          <span className={TOOL_SECTION_LABEL_CLASS}>{translate('Input')}</span>
+          <pre className="m-0 whitespace-pre-wrap break-words max-h-48 overflow-auto font-mono text-caption text-foreground">
+            {inputText}
           </pre>
-        </details>
+        </div>
       )}
+      <div className={row.facts.length > 0 || inputText ? 'border-t border-border pt-2.5' : 'pt-2'}>
+        <span className={`${TOOL_SECTION_LABEL_CLASS} block px-3 ${failed ? 'text-bad' : ''}`}>
+          {translate('Output')}
+        </span>
+        <ShadowPre>
+          {result ? output || translate('No output') : running ? translate('Running…') : translate('No output')}
+        </ShadowPre>
+      </div>
     </div>
   )
 }

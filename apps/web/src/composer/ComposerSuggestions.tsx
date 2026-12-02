@@ -26,7 +26,7 @@ interface Choice {
   id: string
   label: string
   description: string
-  kind: 'Command' | 'Skill' | 'File' | 'Model' | 'Agent'
+  kind: 'Command' | 'Skill' | 'Learned skill' | 'File' | 'Model' | 'Agent'
   insertion?: string
   file?: { repoId: string; path: string }
   action?: () => void
@@ -301,7 +301,7 @@ export function useComposerSuggestions(
               id: `skill:${s.path}`,
               label: `${mode}${s.name}`,
               description: s.description,
-              kind: 'Skill',
+              kind: s.learned ? 'Learned skill' : 'Skill',
               insertion: `$${s.name} `,
             })),
           ]

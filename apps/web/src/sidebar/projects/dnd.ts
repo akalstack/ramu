@@ -25,6 +25,11 @@ export function useProjectsDragDrop() {
       notifyError(errorText(e), 'Projects')
     }
   }
+  return { projects: ordered.items, reorder, ...useFolderDrop(addProject) }
+}
+
+/** Folders dropped from Finder, added as projects on the host `addProject` adds to. */
+export function useFolderDrop(addProject: ReturnType<typeof useAddProject>) {
   // Finder drops are OS drags, which dnd-kit's pointer sensors never see, so they stay on the native events.
   const [folderOver, setFolderOver] = useState(false)
   const onDragOver = (event: React.DragEvent<HTMLDivElement>) => {
@@ -42,5 +47,5 @@ export function useProjectsDragDrop() {
     setFolderOver(false)
     void addProject.addDropped([...event.dataTransfer.files])
   }
-  return { projects: ordered.items, reorder, folderOver, onDragOver, onDragLeave, onDrop }
+  return { folderOver, onDragOver, onDragLeave, onDrop }
 }

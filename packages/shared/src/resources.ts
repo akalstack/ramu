@@ -223,6 +223,41 @@ export function memoryBreakdown(memory: HostMemory, threadBytes: number, ramuByt
   return { threads, ramu, other: used - threads - ramu, free: memory.totalBytes - used }
 }
 
+export interface RamuTotalUsage {
+  threadBytes: number
+  ramuBytes: number
+  totalBytes: number
+  rawThreadBytes: number
+  rawRamuBytes: number
+  threadCpu: number
+  ramuCpu: number
+  totalCpu: number
+}
+
+/** Combined Ramu usage on a host: its app, service, threads and their servers/tools. */
+export function ramuTotalUsage(
+  snapshot: Pick<ResourceSnapshot, 'memory' | 'threads' | 'ramuBytes' | 'ramuCpu'>,
+  app: { rssBytes?: number; cpu?: number } = {},
+): RamuTotalUsage {
+  const rawThreadBytes = snapshot.threads.reduce((sum, thread) => sum + thread.rssBytes, 0)
+  const threadCpu = snapshot.threads.reduce((sum, thread) => sum + thread.cpu, 0)
+  const rawRamuBytes = snapshot.ramuBytes + (app.rssBytes ?? 0)
+  const ramuCpu = (snapshot.ramuCpu ?? 0) + (app.cpu ?? 0)
+  const split = snapshot.memory ? memoryBreakdown(snapshot.memory, rawThreadBytes, rawRamuBytes) : null
+  const threadBytes = split ? split.threads : rawThreadBytes
+  const ramuBytes = split ? split.ramu : rawRamuBytes
+  return {
+    threadBytes,
+    ramuBytes,
+    totalBytes: threadBytes + ramuBytes,
+    rawThreadBytes,
+    rawRamuBytes,
+    threadCpu,
+    ramuCpu,
+    totalCpu: threadCpu + ramuCpu,
+  }
+}
+
 /** CPU as a share of the whole host (0–1), from a percent of one core summed over processes. */
 export const cpuShare = (cpu: number, cores = 1) => Math.min(1, Math.max(0, cpu / (100 * Math.max(1, cores))))
 

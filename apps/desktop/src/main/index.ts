@@ -1609,6 +1609,13 @@ async function main() {
     if (method === 'computers.appMemory') {
       return app.getAppMetrics().reduce((sum, metric) => sum + metric.memory.workingSetSize * 1024, 0)
     }
+    if (method === 'computers.appUsage') {
+      const metrics = app.getAppMetrics()
+      return {
+        rssBytes: metrics.reduce((sum, metric) => sum + metric.memory.workingSetSize * 1024, 0),
+        cpu: metrics.reduce((sum, metric) => sum + (metric.cpu.percentCPUUsage || 0), 0),
+      }
+    }
     if (method === 'computers.navigate') {
       const [id, destination] = args
       if (typeof id !== 'string' || !isHostDestination(destination)) throw new Error('Invalid host destination')

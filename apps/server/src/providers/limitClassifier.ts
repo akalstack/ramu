@@ -36,22 +36,22 @@ const NOT_A_LIMIT =
 /** Wording each provider is known to use. Derived from strings already in this repo's code and tests; see the fixtures. */
 const PROVIDER_PATTERNS: Record<AgentProvider, RegExp[]> = {
   'claude-code': [/usage_limit_reached|usage limit reached/i, /hit your (?:usage |spend )?limit/i],
-  codex: [/usageLimitExceeded|rateLimitExceeded|usage_limit_reached/i],
+  codex: [/usageLimitExceeded|rateLimitExceeded|usage_limit_reached/i, /quota (?:exceeded|exhausted|reached)/i],
   opencode: [
     /insufficient_quota/i,
     /out of (?:usage|credits?)|credits? (?:are )?(?:exhausted|depleted)/i,
     /hit your .{0,40}(?:usage|spend|limit)/i,
-    /quota (?:exceeded|exhausted)/i,
+    /quota (?:exceeded|exhausted|reached)/i,
   ],
   cursor: [
     /hit your .{0,40}(?:usage|spend|limit)/i,
     /out of (?:usage|credits?)/i,
-    /quota (?:exceeded|exhausted)|exceeded your .{0,20}(?:quota|limit|usage)/i,
+    /quota (?:exceeded|exhausted|reached)|exceeded your .{0,20}(?:quota|limit|usage)/i,
     /resource_exhausted/i,
   ],
   antigravity: [
     /resource_exhausted/i,
-    /quota (?:exceeded|exhausted)|exceeded your .{0,20}(?:quota|limit|usage)/i,
+    /quota (?:exceeded|exhausted|reached)|exceeded your .{0,20}(?:quota|limit|usage)/i,
     /hit your .{0,40}(?:usage|spend|limit)/i,
     /out of (?:usage|credits?)/i,
   ],
@@ -67,7 +67,7 @@ const GENERIC_ERROR =
 
 /** Fallback for ordinary assistant text: deliberately narrow, so an answer about rate limiting is not taken for a notice. */
 const GENERIC_REPLY =
-  /hit your .*(?:usage|spend|limit)|(?:usage|spend|rate).?limit.{0,40}(?:reached|exceeded|hit)|(?:reached|exceeded|hit).{0,40}(?:usage|spend|rate).?limit|out of (?:usage|credits?)|quota (?:exceeded|exhausted)|exceeded your .{0,20}(?:quota|limit|usage)|resource_exhausted|too many requests/i
+  /hit your .*(?:usage|spend|limit)|(?:usage|spend|rate).?limit.{0,40}(?:reached|exceeded|hit)|(?:reached|exceeded|hit).{0,40}(?:usage|spend|rate).?limit|out of (?:usage|credits?)|quota (?:exceeded|exhausted|reached)|exceeded your .{0,20}(?:quota|limit|usage)|resource_exhausted|too many requests/i
 
 const REPLY_MAX_LOW = 500
 /** A reply this long is an answer, not a notice, whatever it says. */
@@ -190,6 +190,10 @@ export function parseResetTime(
   const delay = (/\bquotaResetDelay:(\S+?)(?=[\s\]]|$)/.exec(text) ?? /\bretryDelay:(\S+?)(?=[\s\]]|$)/.exec(text))?.[1]
   const delayMs = delay ? goDurationMs(delay) : undefined
   if (delayMs) return within(now + delayMs, false)
+  // A compound duration such as "Resets in 3h51m2s".
+  const compound = /(?:in|after|wait)\s+((?:\d+(?:\.\d+)?[hms]){2,})\b/i.exec(text)
+  const compoundMs = compound ? goDurationMs(compound[1]!.toLowerCase()) : undefined
+  if (compoundMs) return within(now + compoundMs, false)
   const relative = /(?:in|after|wait)\s+(\d+(?:\.\d+)?)\s*(s|sec|second|m|min|minute|h|hr|hour|d|day)s?\b/i.exec(text)
   if (relative) {
     const ms = Number(relative[1]) * UNIT_MS[relative[2]!.toLowerCase()]!

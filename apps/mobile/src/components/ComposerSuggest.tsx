@@ -17,7 +17,7 @@ export interface Choice {
   id: string
   label: string
   description: string
-  kind: 'Command' | 'Skill' | 'File' | 'Model' | 'Agent'
+  kind: 'Command' | 'Skill' | 'Learned skill' | 'File' | 'Model' | 'Agent'
   insertion?: string
   file?: { repoId: string; path: string }
   run?: () => void
@@ -304,7 +304,7 @@ export function useComposerSuggest({
               id: `skill:${s.path}`,
               label: `${mode}${s.name}`,
               description: s.description,
-              kind: 'Skill',
+              kind: s.learned ? 'Learned skill' : 'Skill',
               insertion: `$${s.name} `,
             })),
           ]
@@ -375,13 +375,18 @@ export function SuggestionList({
               <FileText size={15} color={c.soft} />
             ) : choice.kind === 'Model' || choice.kind === 'Agent' ? (
               <Users size={15} color={c.accent} />
-            ) : choice.kind === 'Skill' ? (
+            ) : choice.kind === 'Skill' || choice.kind === 'Learned skill' ? (
               <Sparkles size={15} color={c.accent} />
             ) : (
               <Command size={15} color={c.soft} />
             )}
             <View style={{ flex: 1 }}>
-              <T size={font.control} weight="500" mono={choice.kind !== 'Skill'} numberOfLines={1}>
+              <T
+                size={font.control}
+                weight="500"
+                mono={choice.kind !== 'Skill' && choice.kind !== 'Learned skill'}
+                numberOfLines={1}
+              >
                 {choice.label}
               </T>
               <T size={font.caption} tone="muted" numberOfLines={1}>

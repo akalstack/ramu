@@ -294,6 +294,8 @@ export interface SkillInfo {
   name: string
   description: string
   path: string
+  /** Written by Ramu from the person's own threads, not installed or authored. */
+  learned?: true
 }
 export interface FileContext {
   repoId: string

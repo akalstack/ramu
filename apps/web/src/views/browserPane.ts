@@ -12,6 +12,11 @@ export const takeWantedTab = (viewId: string): string | undefined => {
   return tab
 }
 const listeners = new Set<() => void>()
+/** Asks the pane to show a tab of this thread (or a fresh one) the next time it looks. */
+export function requestBrowserTab(viewId: string, tab: string) {
+  wanted.set(viewId, tab)
+  for (const listener of listeners) listener()
+}
 export const onWantedTab = (listener: () => void) => {
   listeners.add(listener)
   return () => void listeners.delete(listener)
@@ -28,9 +33,9 @@ export function openBrowser(ws: Workspace, taskId: string, tab?: BrowserTabInfo 
     else ws.openView(taskId, { kind: 'browser' })
     return
   }
-  if (tab) wanted.set(existing.id, tab === NEW_TAB ? NEW_TAB : tab.id)
   ws.activateView(taskId, existing.id)
-  for (const listener of listeners) listener()
+  if (tab) requestBrowserTab(existing.id, tab === NEW_TAB ? NEW_TAB : tab.id)
+  else for (const listener of listeners) listener()
 }
 
 /** A deliberate agent handoff can reveal its page, but cannot take the person to another conversation. */

@@ -21,20 +21,24 @@ export function toolFallbackTitle(tool: ToolUse, running: boolean): string | nul
 export function describeTools(tools: ToolUse[], results: Map<string, ToolResult>, active: boolean, cwd = ''): string {
   return summarizeTools(
     tools.map((tool) => {
+      const result = results.get(tool.toolUseId)
       const call = ramuTool(tool)
-      const row = call ? describeRamuTool(call, results.get(tool.toolUseId)?.summary) : null
-      const subject =
-        fileToolLine(tool, results.get(tool.toolUseId))?.name ??
-        (cwd ? tool.summary.split(`${cwd}/`).join('') : tool.summary)
+      const row = call ? describeRamuTool(call, result?.summary) : null
+      const file = call ? null : fileToolLine(tool, result)
+      const summary =
+        cwd && !tool.summary.trim().startsWith('{') ? tool.summary.split(`${cwd}/`).join('') : tool.summary
+      const subject = file?.name ?? summary
       return {
         subject,
         name: tool.name,
-        running: toolIsRunning(results.get(tool.toolUseId), active),
+        running: toolIsRunning(result, active),
         ...(call && row
           ? { ramu: { key: call.name, done: row.done, running: row.running, subject: row.subject } }
           : {}),
         ...(isViewImageTool(tool.name) ? { image: { name: toolImageName(tool) } } : {}),
         kind: toolKind(tool),
+        ...(file?.verb === 'Wrote' ? { write: true } : {}),
+        ...(tool.input ? { input: tool.input } : {}),
         ...(tool.title ? { title: tool.title } : {}),
       }
     }),

@@ -44,9 +44,11 @@ it('finds prior decisions across providers with project scope and source links',
   expect(result.matches[0]).toMatchObject({ sessionId: 'past', title: 'Authentication fix', provider: 'claude-code' })
   expect(result.matches[0]!.link).toMatch(/^ramu-thread:old\/past\/[12]$/)
   expect(result.nextOffset).toBeNull()
-  expect(search.search('s', 'authentication', 'all', 10, 0).matches).toHaveLength(3)
   expect(() => search.recall('s', 'other', 'project', 1, 5)).toThrow('scope')
+  expect(search.search('s', 'authentication', 'all', 10, 0).matches).toHaveLength(3)
   expect(search.recall('s', 'other', 'all', 1, 5).events).toHaveLength(1)
+  // Once session_search with scope "all" returned a sessionId, recalling that sessionId succeeds even if scope is omitted.
+  expect(search.recall('s', 'other', 'project', 1, 5).events).toHaveLength(1)
 })
 
 it('indexes text content but never reasoning, tools, subagent prose or hidden helper sessions', () => {

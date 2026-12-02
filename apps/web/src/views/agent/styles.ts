@@ -35,6 +35,9 @@ export const REQUEST_CARD_CLASS = 'card rounded-(--radius-m) bg-fill p-[12px_14p
 export const TOOL_CARD_CLASS =
   'tool-card [&_.tool-output]:m-0 [&_.tool-output]:[border:0] [&_.tool-output]:[border-radius:0] [&_.tool-output]:bg-transparent [&_.tool-output]:p-[6px_12px_10px] [&_.tool-output]:max-h-[260px] [&_.tool-output]:text-caption [&_.tool-output]:whitespace-pre-wrap [&_.tool-output]:[overflow-wrap:anywhere] [&_.tool-output]:text-muted-foreground m-[6px_0_8px] [border:1px_solid_transparent] rounded-(--radius-m) [background:rgb(var(--ink)_/_0.035)] overflow-hidden'
 
+/** The small heading over each part of an opened tool: what it was given, and what it gave back. */
+export const TOOL_SECTION_LABEL_CLASS = 'text-caption font-medium text-muted-foreground'
+
 /**
  * The user's bubble (a shadcn Bubble `secondary` supplies the fill); `msg user` keeps selection and quoting working. Its
  * line height is a reply's, as T3 Code sets both.

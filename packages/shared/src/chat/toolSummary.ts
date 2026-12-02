@@ -1,5 +1,5 @@
 import type { AgentToolKind } from '../types'
-import { KIND_LABEL, KIND_VERB } from './agentTools'
+import { KIND_LABEL, KIND_VERB, toolKind } from './agentTools'
 import { mcpToolWords } from './mcpToolWords'
 import { toolVerb } from './toolStatus'
 
@@ -14,10 +14,14 @@ export interface SummaryTool {
   image?: { name?: string }
   /** What the tool does, for one the table does not name. */
   kind?: AgentToolKind
+  /** Whether an edit tool wrote a whole file rather than modifying an existing one. */
+  write?: boolean
   /** The provider's own title for the call. */
   title?: string
   /** What the call acted on (the command, the file's name, the pattern), named when it is the only call of its tool. */
   subject?: string
+  /** Raw tool input when available, used to read a subject if the provider sent JSON. */
+  input?: string
 }
 
 /** A subject short enough to sit beside the group's other parts: its first line, cut at a word near the limit. */
@@ -33,17 +37,152 @@ function shortSubject(subject: string | undefined): string | undefined {
 
 type Say = (text: string, values?: Record<string, string | number>) => string
 
-const VERBS: Record<string, [string, string, string]> = {
-  Bash: ['Ran', 'command', 'commands'],
-  Edit: ['Edited', 'file', 'files'],
-  MultiEdit: ['Edited', 'file', 'files'],
-  Write: ['Wrote', 'file', 'files'],
-  NotebookEdit: ['Edited', 'notebook', 'notebooks'],
-  Read: ['Read', 'file', 'files'],
-  Grep: ['Searched', 'pattern', 'patterns'],
-  Glob: ['Listed', 'pattern', 'patterns'],
-  WebFetch: ['Fetched', 'page', 'pages'],
-  WebSearch: ['Searched the web', '', ''],
+type Category =
+  | 'execute'
+  | 'edit'
+  | 'write'
+  | 'notebook'
+  | 'read'
+  | 'search'
+  | 'list'
+  | 'fetch'
+  | 'websearch'
+  | 'delete'
+  | 'move'
+  | 'think'
+  | 'switch_mode'
+
+const CATEGORY_VERBS: Record<Category, [string, string, string]> = {
+  execute: ['Ran', 'command', 'commands'],
+  edit: ['Edited', 'file', 'files'],
+  write: ['Wrote', 'file', 'files'],
+  notebook: ['Edited', 'notebook', 'notebooks'],
+  read: ['Read', 'file', 'files'],
+  search: ['Searched', 'pattern', 'patterns'],
+  list: ['Listed', 'pattern', 'patterns'],
+  fetch: ['Fetched', 'page', 'pages'],
+  websearch: ['Searched the web', '', ''],
+  delete: ['Deleted', 'file', 'files'],
+  move: ['Moved', 'file', 'files'],
+  think: ['Thought', '', ''],
+  switch_mode: ['Changed mode', '', ''],
+}
+
+const FILE_CATEGORIES = new Set<Category>(['read', 'edit', 'write', 'notebook', 'delete', 'move'])
+
+const FILE_SUBJECT_KEYS = ['file_path', 'filePath', 'path', 'Path', 'notebook_path', 'TargetPath', 'DestinationPath']
+
+const SUBJECT_KEYS: Partial<Record<Category, readonly string[]>> = {
+  execute: ['CommandLine', 'command_line', 'commandLine', 'command'],
+  read: FILE_SUBJECT_KEYS,
+  edit: FILE_SUBJECT_KEYS,
+  write: FILE_SUBJECT_KEYS,
+  notebook: FILE_SUBJECT_KEYS,
+  delete: FILE_SUBJECT_KEYS,
+  move: FILE_SUBJECT_KEYS,
+  search: ['Query', 'query', 'Pattern', 'pattern', 'SearchPath', 'search_path', 'DirectoryPath', 'path'],
+  list: ['Query', 'query', 'Pattern', 'pattern', 'SearchPath', 'search_path', 'DirectoryPath', 'path'],
+  fetch: ['Url', 'url', 'URL', 'uri'],
+}
+
+const STARTS_WITH_VERB: Partial<Record<Category, RegExp>> = {
+  read: /^(?:read|reading|view(?:ed|ing)?)\b/i,
+  edit: /^(?:edit(?:ed|ing)?|replac(?:e|ed|ing)|updat(?:e|ed|ing))\b/i,
+  write: /^(?:wrot(?:e)?|writ(?:e|ing)|creat(?:e|ed|ing))\b/i,
+  notebook: /^(?:edit(?:ed|ing)?)\b/i,
+  search: /^(?:search(?:ed|ing)?|found|grep(?:ped|ping)?)\b/i,
+  list: /^(?:list(?:ed|ing)?|found)\b/i,
+  fetch: /^(?:fetch(?:ed|ing)?|open(?:ed|ing)?|brows(?:e|ed|ing))\b/i,
+  delete: /^(?:delet(?:e|ed|ing)|remov(?:e|ed|ing))\b/i,
+  move: /^(?:mov(?:e|ed|ing)|renam(?:e|ed|ing))\b/i,
+}
+
+const GENERIC_LABELS = new Set([
+  ...Object.values(KIND_LABEL).map((label) => label.toLowerCase()),
+  'run',
+  'execute',
+  'write',
+  'list',
+  'file',
+])
+
+function toolCategory(tool: SummaryTool): Category | null {
+  const name = tool.name.toLowerCase().replace(/[^a-z]/g, '')
+  if (/^(websearch|searchweb)$/.test(name)) return 'websearch'
+  if (name === 'notebookedit') return 'notebook'
+  if (tool.write || /^(write|writefile|createfile|writetofile)$/.test(name)) return 'write'
+  if (/^(glob|list|ls|listfiles|listdir|findbyname)$/.test(name)) return 'list'
+  const kind = tool.kind ?? toolKind({ name: tool.name })
+  return kind === 'other' ? null : kind
+}
+
+function otherToolName(tool: SummaryTool): string {
+  if (!/^(?:other|tool)$/i.test(tool.name.trim())) return tool.name
+  return /^(?:Running|Run)\s+([\w.-]+)\??$/i.exec(tool.title?.trim() ?? '')?.[1] ?? tool.name
+}
+
+function parseObject(raw: string | undefined): Record<string, unknown> | null {
+  if (!raw?.trim().startsWith('{')) return null
+  try {
+    const parsed = JSON.parse(raw) as unknown
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null
+  } catch {
+    return null
+  }
+}
+
+const baseName = (value: string) =>
+  value
+    .replace(/[\\/]+$/, '')
+    .split(/[\\/]/)
+    .pop() || value
+
+function extractedSubject(tool: SummaryTool, category: Category): string | undefined {
+  const trimmed = tool.subject?.trim()
+  if (trimmed && !/^[{[]/.test(trimmed)) return tool.subject
+  const keys = SUBJECT_KEYS[category]
+  if (!keys) return undefined
+  for (const source of [parseObject(tool.input), parseObject(tool.subject)]) {
+    if (!source) continue
+    for (const key of keys) {
+      const value = source[key]
+      if (typeof value === 'string' && value.trim())
+        return FILE_CATEGORIES.has(category) ? baseName(value.trim()) : value.trim()
+    }
+  }
+  return undefined
+}
+
+function cleanTitle(title: string | undefined, toolName: string): string | undefined {
+  const line = shortSubject(title)
+  if (!line) return undefined
+  const lower = line.toLowerCase()
+  if (GENERIC_LABELS.has(lower) || lower === toolName.toLowerCase()) return undefined
+  // Drop runtime placeholders like "Running run_command" or "Run read_file?" while keeping human descriptions ("Run tests").
+  const runMatch = /^(?:Running|Run)\s+([\w.-]+)(\??)$/i.exec(line)
+  if (
+    runMatch &&
+    (Boolean(runMatch[2]) || /[_.-]/.test(runMatch[1]!) || runMatch[1]!.toLowerCase() === toolName.toLowerCase())
+  )
+    return undefined
+  return line
+}
+
+function singleCategorySummary(first: SummaryTool, category: Category, verb: string, unit: string, say: Say): string {
+  const subject = shortSubject(extractedSubject(first, category))
+  const title = cleanTitle(first.title, first.name)
+  if (category === 'execute') {
+    // A lone call the agent gave a reason for reads as that reason ("Typecheck the phone"), not as the raw command.
+    if (title && title !== subject) return title
+    if (subject) return `${verb} ${subject}`
+  } else {
+    if (subject) return `${verb} ${subject}`
+    if (title) {
+      const stripped = FILE_CATEGORIES.has(category) ? title.replace(/^file\s+/i, '').trim() : title
+      if (stripped) return STARTS_WITH_VERB[category]?.test(stripped) ? stripped : `${verb} ${stripped}`
+    }
+  }
+  return say('{verb} {count} {unit}', { verb, count: 1, unit: say(unit) })
 }
 
 /** MCP tools arrive as mcp__server__tool (Antigravity: mcp_server_tool); show the tool's own words. */
@@ -56,7 +195,12 @@ export const toolLabel = (name: string) => mcpToolWords(name, '').verb
  * agent gave for it.
  */
 export function summarizeTools(tools: SummaryTool[], say: Say): string {
-  const keyOf = (tool: SummaryTool) => (tool.ramu ? `ramu:${tool.ramu.key}` : tool.name)
+  const keyOf = (tool: SummaryTool) => {
+    if (tool.ramu) return `ramu:${tool.ramu.key}`
+    if (tool.image) return 'image'
+    const category = toolCategory(tool)
+    return category ? `cat:${category}` : `tool:${otherToolName(tool)}`
+  }
   const counts = new Map<string, number>()
   for (const tool of tools) counts.set(keyOf(tool), (counts.get(keyOf(tool)) ?? 0) + 1)
   return [...counts]
@@ -71,39 +215,34 @@ export function summarizeTools(tools: SummaryTool[], say: Say): string {
         const subject = n === 1 ? first.image.name : undefined
         return `${say(running ? 'Viewing' : 'Viewed')} ${subject ?? say('{count} images', { count: n })}`
       }
-      const verbs = VERBS[key]
-      if (!verbs) {
-        const kind = first.kind ?? 'other'
-        return kind === 'other'
-          ? say('Used {name}{count}', { name: toolLabel(key), count: n > 1 ? ` ×${n}` : '' })
-          : `${say(toolVerb(KIND_VERB[kind], running))} ${n > 1 ? `${n} · ` : ''}${first.title ?? say(KIND_LABEL[kind])}`
-      }
-      // A lone call the agent gave a reason for reads as that reason, as its own row does ("Typecheck the app"), not
-      // as the raw command.
-      const reason = n === 1 ? shortSubject(first.title) : undefined
-      if (reason) return reason
+      const category = toolCategory(first)
+      if (!category)
+        return say('Used {name}{count}', { name: toolLabel(otherToolName(first)), count: n > 1 ? ` ×${n}` : '' })
+      const verbs = CATEGORY_VERBS[category]
       const verb = say(toolVerb(verbs[0], running))
-      const subject = n === 1 && verbs[1] ? shortSubject(first.subject) : undefined
-      if (subject) return `${verb} ${subject}`
-      return verbs[1]
-        ? say('{verb} {count} {unit}', { verb, count: n, unit: say(n === 1 ? verbs[1] : verbs[2]) })
-        : verb
+      if (!verbs[1]) return verb
+      if (n > 1) return say('{verb} {count} {unit}', { verb, count: n, unit: say(verbs[2]) })
+      return singleCategorySummary(first, category, verb, verbs[1], say)
     })
     .join(', ')
 }
 
 /** The past-tense verb for a tool the provider names; any other tool takes its kind's verb. */
-const TOOL_VERB: Record<string, string> = {
-  Bash: 'Ran',
-  Edit: 'Edited',
-  MultiEdit: 'Edited',
-  Write: 'Wrote',
-  NotebookEdit: 'Edited',
-  Read: 'Read',
-  Grep: 'Searched',
-  Glob: 'Listed',
-  WebFetch: 'Fetched',
-  WebSearch: 'Searched',
+function toolRowVerb(name: string, kind: AgentToolKind): string {
+  const normalized = name.toLowerCase().replace(/[^a-z]/g, '')
+  if (/^(bash|shell|execute|execcommand|runcommand|terminal|writestdin)$/.test(normalized)) return 'Ran'
+  if (
+    /^(edit|multiedit|notebookedit|applypatch|patchedit|patch|filechange|editfile|replacefilecontent|multireplacefilecontent)$/.test(
+      normalized,
+    )
+  )
+    return 'Edited'
+  if (/^(write|writefile|createfile|writetofile)$/.test(normalized)) return 'Wrote'
+  if (/^(read|readfile|openfile|viewfile)$/.test(normalized)) return 'Read'
+  if (/^(grep|grepsearch|websearch|searchweb|search|semsearch|find)$/.test(normalized)) return 'Searched'
+  if (/^(glob|list|ls|listfiles|listdir|findbyname)$/.test(normalized)) return 'Listed'
+  if (/^(webfetch|fetch|openpage|browse|readurlcontent)$/.test(normalized)) return 'Fetched'
+  return KIND_VERB[kind]
 }
 
 /**
@@ -150,7 +289,7 @@ export function toolRowWords(
   if (title) return { verb: '', subject: title }
   return (
     fallbackWords(tool, running, say) ?? {
-      verb: say(toolVerb(TOOL_VERB[tool.name] ?? KIND_VERB[kind], running)),
+      verb: say(toolVerb(toolRowVerb(tool.name, kind), running)),
       subject: tool.summary,
     }
   )

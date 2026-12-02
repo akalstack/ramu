@@ -1715,6 +1715,7 @@ function ToolGroup({
             running: tool.status === 'in_progress',
             kind: tool.source.kind,
             subject: tool.file?.name ?? tool.source.summary,
+            ...(tool.file?.verb === 'Wrote' ? { write: true } : {}),
             ...(tool.source.title ? { title: tool.source.title } : {}),
             ...(tool.ramu && tool.source.ramu
               ? {
@@ -2062,7 +2063,7 @@ function ToolRow({
               <DiffLines file={changedFile(diff.path, '', diff.oldText ?? '', diff.newText)} />
             </View>
           ))}
-          {(!diffs.length && !facts.length) || failed ? (
+          {!diffs.length || failed ? (
             <ToolLogPreview
               input={item.input}
               output={output}

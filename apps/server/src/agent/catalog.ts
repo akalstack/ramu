@@ -1,14 +1,15 @@
 import { modelLegacyMetadata } from '../providers/modelLifecycle'
 import { modelContextWindow } from '../providers/modelContext'
 import type { Query } from '@anthropic-ai/claude-agent-sdk'
-import { providerName } from '@ramu/shared/providers/providers'
-import type { AgentProvider, ProviderCatalog } from '@ramu/shared/types'
+import { providerAccountOrder, providerName, type ProviderConfiguration } from '@ramu/shared/providers/providers'
+import type { AgentModel, AgentProvider, ProviderCatalog } from '@ramu/shared/types'
 import { acpModels } from '../providers/acp'
 import { providerAdapter } from '../providers/adapters'
-import { providerEnvironment } from '../providers/providerBinaries'
+import { providerAccountId, providerEnvironment } from '../providers/providerBinaries'
 import { cursorModels } from '../providers/cursor'
 import { codexModels } from '../providers/codex'
 import { InputQueue } from './inputQueue'
+import { ownedEnvironment } from './processOwners'
 import { claudeDefaultEffort } from './settings'
 import type { QueryFn } from './types'
 import { errorMessage, timeout } from './util'
@@ -17,6 +18,7 @@ import { errorMessage, timeout } from './util'
 export interface CatalogSource {
   providerOff(provider: AgentProvider): boolean
   providerQuery: QueryFn
+  providerConfiguration?: () => ProviderConfiguration | undefined
 }
 
 /**
@@ -76,44 +78,68 @@ export function fakeCatalogs(): ProviderCatalog[] {
   ]
 }
 
+/** Reads Claude Code's offered models for one login (using its isolated CLAUDE_CONFIG_DIR when non-default). */
+export async function claudeModels(
+  providerQuery: QueryFn,
+  accountId?: string,
+  config?: ProviderConfiguration,
+): Promise<AgentModel[]> {
+  const input = new InputQueue()
+  let query: Query | undefined
+  try {
+    const env = ownedEnvironment(providerEnvironment('claude-code', config, accountId))
+    query = providerQuery({ prompt: input, options: { permissionMode: 'default', env } })
+    const models = await timeout(
+      query.supportedModels(),
+      20_000,
+      'Claude model discovery timed out. Check the Claude Code installation and login.',
+    )
+    const concreteModels = models.filter(
+      (m) => m.value.toLowerCase() !== 'default' && !/^default\b/i.test(m.displayName),
+    )
+    if (!concreteModels.length)
+      throw new Error('Claude Code returned no models. Check your Claude login or subscription.')
+    return concreteModels.map((m, i) => ({
+      provider: 'claude-code',
+      id: m.value,
+      name: m.displayName,
+      ...modelLegacyMetadata(m),
+      ...(modelContextWindow(m) ? { contextWindow: modelContextWindow(m) } : {}),
+      efforts: m.supportedEffortLevels ?? [],
+      defaultEffort: claudeDefaultEffort(m.supportedEffortLevels ?? []),
+      // Claude's fast mode, offered as the same Standard and Fast choice Codex has.
+      ...(m.supportsFastMode ? { serviceTiers: ['standard', 'fast'] } : {}),
+      isDefault: i === 0,
+    }))
+  } finally {
+    input.close()
+    query?.close()
+  }
+}
+
 /** Asks every enabled provider for its models; a provider that fails is listed with its error. */
-export function discoverCatalogs({ providerOff, providerQuery }: CatalogSource): Promise<ProviderCatalog[]> {
+export function discoverCatalogs({
+  providerOff,
+  providerQuery,
+  providerConfiguration,
+}: CatalogSource): Promise<ProviderCatalog[]> {
   return Promise.all([
     (async (): Promise<ProviderCatalog> => {
       if (providerOff('claude-code')) return { provider: 'claude-code', models: [] }
-      const input = new InputQueue()
-      let query: Query | undefined
-      try {
-        query = providerQuery({ prompt: input, options: { permissionMode: 'default' } })
-        const models = await timeout(
-          query.supportedModels(),
-          20_000,
-          'Claude model discovery timed out. Check the Claude Code installation and login.',
-        )
-        const concreteModels = models.filter(
-          (m) => m.value.toLowerCase() !== 'default' && !/^default\b/i.test(m.displayName),
-        )
-        return {
-          provider: 'claude-code',
-          models: concreteModels.map((m, i) => ({
-            provider: 'claude-code',
-            id: m.value,
-            name: m.displayName,
-            ...modelLegacyMetadata(m),
-            ...(modelContextWindow(m) ? { contextWindow: modelContextWindow(m) } : {}),
-            efforts: m.supportedEffortLevels ?? [],
-            defaultEffort: claudeDefaultEffort(m.supportedEffortLevels ?? []),
-            // Claude's fast mode, offered as the same Standard and Fast choice Codex has.
-            ...(m.supportsFastMode ? { serviceTiers: ['standard', 'fast'] } : {}),
-            isDefault: i === 0,
-          })),
+      const config = providerConfiguration?.()
+      const active = providerAccountId('claude-code')
+      const ordered = providerAccountOrder(config, 'claude-code')
+      const accounts = [active, ...ordered.filter((id) => id !== active)]
+      let lastError: unknown
+      for (const accountId of accounts) {
+        try {
+          const models = await claudeModels(providerQuery, accountId, config)
+          return { provider: 'claude-code', models }
+        } catch (error) {
+          lastError = error
         }
-      } catch (e) {
-        return { provider: 'claude-code', models: [], error: errorMessage(e) }
-      } finally {
-        input.close()
-        query?.close()
       }
+      return { provider: 'claude-code', models: [], error: errorMessage(lastError) }
     })(),
     // Cursor chats run on the SDK, so its catalog is the SDK's; before an SDK sign-in, the CLI's list stands in.
     (providerOff('cursor') ? Promise.resolve([]) : cursorModels().catch(() => acpModels('cursor'))).then(

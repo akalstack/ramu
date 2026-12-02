@@ -68,3 +68,11 @@ it('folds a background command that ended well with the work around it, and keep
   expect(folded.folded).toEqual([commandEnd(false)])
   expect(folded.kept).toEqual([commandEnd(true)])
 })
+it('keeps tool-suggestion cards in view outside the folded work', () => {
+  const suggestion = event({ kind: 'tool-suggestion', cardId: 'card-1' })
+  const work: ChatBlock = { kind: 'tools', tools: [tool('a')] }
+  const folded = foldChatTurn([work, suggestion, answer], new Map(), new Map([['a', result('a')]]))
+  expect(folded.folded).toEqual([work])
+  expect(folded.kept).toEqual([suggestion])
+  expect(folded.answer).toEqual([answer])
+})

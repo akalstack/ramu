@@ -74,6 +74,86 @@ describe('summarizeTools', () => {
       'Viewed 2 images',
     )
   })
+
+  it('summarizes Antigravity groups and lone calls the same way as Claude', () => {
+    expect(
+      summarizeTools(
+        [
+          call('read', { kind: 'read', title: 'File package.json' }),
+          call('read', { kind: 'read', title: 'File tsconfig.json' }),
+          call('read', { kind: 'read', title: 'File schema.sql' }),
+          call('read', { kind: 'read', title: 'File wrangler.toml' }),
+          call('execute', { kind: 'execute', title: 'git worktree list && git status --short && ls migrations/' }),
+          call('execute', { kind: 'execute', title: 'git diff --stat' }),
+          call('execute', { kind: 'execute', title: 'ls -la' }),
+        ],
+        say,
+      ),
+    ).toBe('Read 4 files, Ran 3 commands')
+    expect(
+      summarizeTools(
+        [
+          call('execute', { kind: 'execute', title: 'npx wrangler@4.156.2 d1 migrations apply --help' }),
+          call('execute', { kind: 'execute', title: 'npx wrangler d1 list' }),
+        ],
+        say,
+      ),
+    ).toBe('Ran 2 commands')
+    expect(summarizeTools([call('read', { kind: 'read', title: 'File package.json' })], say)).toBe('Read package.json')
+    expect(
+      summarizeTools([call('read', { kind: 'read', title: 'File package.json', subject: 'package.json' })], say),
+    ).toBe('Read package.json')
+    expect(
+      summarizeTools(
+        [call('execute', { kind: 'execute', title: 'git status', input: '{"CommandLine":"git status"}' })],
+        say,
+      ),
+    ).toBe('Ran git status')
+    expect(
+      summarizeTools(
+        [call('execute', { kind: 'execute', title: 'Git status check', input: '{"CommandLine":"git status"}' })],
+        say,
+      ),
+    ).toBe('Git status check')
+    expect(summarizeTools([call('execute', { kind: 'execute', title: 'Running run_command' })], say)).toBe(
+      'Ran 1 command',
+    )
+    expect(summarizeTools([call('search', { kind: 'search', input: '{"Query":"toolSummary"}' })], say)).toBe(
+      'Searched toolSummary',
+    )
+    expect(summarizeTools([call('other', { kind: 'other', title: 'Running exit_plan_mode' })], say)).toBe(
+      'Used exit_plan_mode',
+    )
+  })
+
+  it('summarizes OpenCode and Cursor tools and groups equivalent categories together', () => {
+    expect(
+      summarizeTools(
+        [
+          call('read', { kind: 'read', subject: 'src/a.ts' }),
+          call('read_file', { kind: 'read', subject: 'src/b.ts' }),
+          call('bash', { kind: 'execute', subject: 'pnpm lint' }),
+          call('shell', { kind: 'execute', subject: 'pnpm test' }),
+          call('Edit', { subject: 'a.ts' }),
+          call('MultiEdit', { subject: 'b.ts' }),
+          call('write', { kind: 'edit', subject: 'new.ts' }),
+          call('grep', { kind: 'search', subject: 'TODO' }),
+          call('glob', { kind: 'search', subject: '**/*.ts' }),
+          call('webFetch', { kind: 'fetch', subject: 'https://example.com' }),
+          call('webSearch', { kind: 'fetch', subject: 'vitest' }),
+        ],
+        say,
+      ),
+    ).toBe(
+      'Read 2 files, Ran 2 commands, Edited 2 files, Wrote new.ts, Searched TODO, Listed **/*.ts, Fetched https://example.com, Searched the web',
+    )
+    expect(summarizeTools([call('delete', { subject: 'a.log' }), call('delete', { subject: 'b.log' })], say)).toBe(
+      'Deleted 2 files',
+    )
+    expect(summarizeTools([call('move', { subject: 'a.ts' }), call('rename', { subject: 'b.ts' })], say)).toBe(
+      'Moved 2 files',
+    )
+  })
 })
 
 describe('toolRowWords', () => {

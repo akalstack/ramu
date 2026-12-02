@@ -122,6 +122,10 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
     </Context.Provider>
   )
 }
+export function useOptionalAppSettings() {
+  return useContext(Context)
+}
+
 export function useAppSettings() {
   const value = useContext(Context)
   if (!value) throw new Error('AppSettingsProvider missing')

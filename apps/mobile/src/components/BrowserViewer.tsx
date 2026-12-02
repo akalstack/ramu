@@ -2,7 +2,7 @@ import { BrowserInputQueue, watchBrowserFrames } from '@ramu/shared/browserLiveV
 import { PermissionNeeded, RequestPermission } from './DevicePermissions'
 import { VIEW_ONLY_BROWSER_NOTICE } from '../runtime/viewerAccess'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AppState, Image, PanResponder, Platform, Pressable, TextInput, View } from 'react-native'
+import { Alert, AppState, Image, PanResponder, Platform, Pressable, TextInput, View } from 'react-native'
 import * as Clipboard from 'expo-clipboard'
 import {
   ChevronLeft,
@@ -574,12 +574,26 @@ export function BrowserViewer({
       icon: X,
       destructive: true,
       disabled: busy || !chat.taskId,
-      onPress: () =>
-        tab &&
-        void act(async () => {
-          await invoke(chat.computerId, 'hostBrowser.close', chat.taskId!, tab.id)
-          selectTab('')
-        }),
+      onPress: () => {
+        if (!tab) return
+        const performClose = () =>
+          void act(async () => {
+            await invoke(chat.computerId, 'hostBrowser.close', chat.taskId!, tab.id)
+            selectTab('')
+          })
+        if (tab.controller === 'agent') {
+          Alert.alert(
+            t('Close tab while the agent is using it?'),
+            t('The agent is currently using this browser tab. Closing it may interrupt what it is doing.'),
+            [
+              { text: t('Cancel'), style: 'cancel' },
+              { text: t('Close tab'), style: 'destructive', onPress: performClose },
+            ],
+          )
+          return
+        }
+        performClose()
+      },
     },
   }
   const menuItems = browserMenu({
@@ -815,7 +829,7 @@ export function BrowserViewer({
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.xl, gap: space.m }}>
             <Globe size={32} color={theme.muted} strokeWidth={1.5} />
             <T tone="muted" style={{ textAlign: 'center' }}>
-              {tab ? t('Loading the page…') : t('Enter an address above to open a page.')}
+              {busy ? t('Opening page…') : tab ? t('Loading the page…') : t('Enter an address above to open a page.')}
             </T>
             <T tone="muted" size={font.caption} style={{ textAlign: 'center' }}>
               {t('Browser runs on the selected execution host. Sign-ins stay there.')}
