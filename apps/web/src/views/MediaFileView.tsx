@@ -6,6 +6,11 @@ import { useHost } from '../workspace/HostProvider'
 import { useHostRuntime } from '../workspace/workspace'
 import { errorText } from '../workspace/TaskPane'
 import { isModelPath, ModelViewer } from '../interactive/ModelViewer'
+import { ImageCanvas } from '../chat/ImageCanvas'
+import { copyImage } from '../chat/copyImage'
+import { ViewerAction } from '../chat/ViewerDialog'
+import { useContextMenu } from '../Menu'
+import { Copy } from 'lucide-react'
 
 const MEDIA = /\.(png|jpe?g|gif|webp|avif|bmp|ico|svg|pdf|mp3|wav|ogg|m4a|flac|mp4|webm|mov|glb|gltf)$/i
 export const isMedia = (path: string) => MEDIA.test(path)
@@ -111,6 +116,11 @@ function MediaPreview({
     }
   }, [taskId, binding.repoId, binding.cwd, view.path, invoke, on])
   const name = view.path.split('/').at(-1) ?? view.path
+  // The same actions as the image viewer, on a right-click of the picture.
+  const imageMenu = useContextMenu(t('Image actions'), [
+    { key: 'copy', label: t('Copy image'), onSelect: () => void (media && copyImage(media.url).catch(() => {})) },
+    ...(onViewSource ? [{ key: 'source', label: t('View source'), onSelect: onViewSource }] : []),
+  ])
   if (error)
     return (
       <p className="m-4 text-bad" role="alert">
@@ -126,31 +136,40 @@ function MediaPreview({
         <span className="tabular-nums">
           {[media.mimeType, size(media.size), dimensions].filter(Boolean).join(' · ')}
         </span>
-        {onViewSource && (
-          <Button variant="ghost" size="sm" className="ml-auto" onClick={onViewSource}>
-            {t('View source')}
-          </Button>
-        )}
+        <span className="ml-auto flex flex-none items-center gap-1">
+          {kind === 'image' && (
+            <ViewerAction icon={<Copy size={14} />} label={t('Copy image')} run={() => copyImage(media.url)} />
+          )}
+          {onViewSource && (
+            <Button variant="ghost" size="sm" onClick={onViewSource}>
+              {t('View source')}
+            </Button>
+          )}
+        </span>
       </div>
-      <div className="flex-1 min-h-0 overflow-auto grid place-items-center p-3 bg-canvas">
-        {kind === 'image' ? (
-          <img
+      {kind === 'image' ? (
+        // The image viewer's own canvas: fit, zoom with the bar or the wheel, rotate, and drag to move a zoomed picture.
+        <div className="relative flex min-h-0 flex-1 flex-col bg-canvas" onContextMenu={imageMenu.onContextMenu}>
+          {imageMenu.menu}
+          <ImageCanvas
+            key={media.url}
             src={media.url}
             alt={name}
-            className="max-w-full max-h-full object-contain [image-rendering:auto] bg-[repeating-conic-gradient(var(--fill)_0%_25%,transparent_0%_50%)] bg-[length:16px_16px]"
-            onLoad={(event) =>
-              setDimensions(`${event.currentTarget.naturalWidth}×${event.currentTarget.naturalHeight}`)
-            }
+            onSize={(natural) => setDimensions(`${natural.width}×${natural.height}`)}
             onError={() => setError(t('This image could not be displayed.'))}
           />
-        ) : kind === 'video' ? (
-          <video controls src={media.url} className="max-w-full max-h-full" aria-label={name} />
-        ) : kind === 'audio' ? (
-          <audio controls src={media.url} className="w-full max-w-xl" aria-label={name} />
-        ) : (
-          <iframe src={media.url} title={name} className="w-full h-full border-0 bg-white" />
-        )}
-      </div>
+        </div>
+      ) : (
+        <div className="flex-1 min-h-0 overflow-auto grid place-items-center p-3 bg-canvas">
+          {kind === 'video' ? (
+            <video controls src={media.url} className="max-w-full max-h-full" aria-label={name} />
+          ) : kind === 'audio' ? (
+            <audio controls src={media.url} className="w-full max-w-xl" aria-label={name} />
+          ) : (
+            <iframe src={media.url} title={name} className="w-full h-full border-0 bg-white" />
+          )}
+        </div>
+      )}
     </div>
   )
 }
