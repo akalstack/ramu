@@ -1,3 +1,4 @@
+import { TOOL_DISCLOSURE_PANEL_CLASS } from '../views/agent/styles'
 import { GoalFacts } from './GoalFacts'
 import { useState } from 'react'
 import {
@@ -366,7 +367,7 @@ export function GoalDone({ goal }: { goal: ChatGoal }) {
           className="caret [&.open]:[transform:rotate(90deg)] [:is(.tool-group,_.tool)_>_[data-slot='collapsible-trigger']:is(:hover,_:focus-visible)_&]:opacity-100 [:is(.tool-group,_.tool)[data-open]_>_[data-slot='collapsible-trigger']_>_&]:[transform:rotate(90deg)] text-muted-foreground flex-none [transition:transform_0.15s_var(--ease)]"
         />
       </CollapsibleTrigger>
-      <CollapsibleContent className="tool-disclosure-panel [&[data-starting-style]]:h-0 [&[data-ending-style]]:h-0 h-[var(--collapsible-panel-height)] overflow-hidden [transition:height_160ms_var(--ease)]">
+      <CollapsibleContent className={TOOL_DISCLOSURE_PANEL_CLASS}>
         <GoalDetails goal={goal} />
       </CollapsibleContent>
     </Collapsible>
@@ -411,7 +412,7 @@ export function GoalNote({ change }: { change: GoalChange }) {
           className="caret flex-none text-muted-foreground [transition:transform_0.15s_var(--ease)] [[data-open]>_[data-slot='collapsible-trigger']_&]:[transform:rotate(90deg)]"
         />
       </CollapsibleTrigger>
-      <CollapsibleContent className="tool-disclosure-panel [&[data-starting-style]]:h-0 [&[data-ending-style]]:h-0 h-[var(--collapsible-panel-height)] overflow-hidden [transition:height_160ms_var(--ease)]">
+      <CollapsibleContent className={TOOL_DISCLOSURE_PANEL_CLASS}>
         <GoalDetails goal={change.goal} />
       </CollapsibleContent>
     </Collapsible>

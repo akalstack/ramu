@@ -239,15 +239,11 @@
   gap: 2px;
   padding-right: 4px;
 }
+/* Fades in at its full height and closes at once: a growing height would resize the transcript on every frame. */
 .composer-tray-panel {
-  height: var(--collapsible-panel-height);
-  overflow: hidden;
-  transition:
-    height 160ms var(--ease),
-    opacity 160ms var(--ease);
+  transition: opacity 120ms var(--ease);
 }
-.composer-tray-panel:is([data-starting-style], [data-ending-style]) {
-  height: 0;
+.composer-tray-panel[data-starting-style] {
   opacity: 0;
 }
 .composer-tray-details {
