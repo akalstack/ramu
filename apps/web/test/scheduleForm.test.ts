@@ -15,9 +15,12 @@ import {
   ruleForKind,
   setWeekday,
   splitList,
+  triggerChoices,
+  triggerValue,
   webhookRule,
 } from '../src/scheduleForm'
 import { WEBHOOK_PRESETS } from '@ramu/shared/webhooks'
+import { forgeRule } from '@ramu/shared/forgeTriggers'
 
 const zone = 'Asia/Jakarta' // UTC+7, no daylight saving
 const now = DateTime.fromISO('2026-10-18T10:00:00', { zone })
@@ -121,8 +124,26 @@ describe('webhook schedules', () => {
   it('save without an upcoming time, and read a typed list', () => {
     const form = { busy: false, previewLoading: false, preview: [], name: 'Fix CI', prompt: 'Fix it' }
     expect(canSaveSchedule(form)).toBe(false)
-    expect(canSaveSchedule({ ...form, webhook: true })).toBe(true)
+    expect(canSaveSchedule({ ...form, untimed: true })).toBe(true)
     expect(splitList(' opened, ,reopened ')).toEqual(['opened', 'reopened'])
+  })
+})
+
+describe('new issue and pull request schedules', () => {
+  it('are offered only for a project with a repository on GitHub, and say why otherwise', () => {
+    const forge = (github: boolean) => triggerChoices(github).filter((choice) => choice.value.startsWith('forge:'))
+    expect(forge(true)).toEqual([
+      { value: 'forge:issue-opened', label: 'When a new issue is opened', disabled: false },
+      { value: 'forge:pull-request-opened', label: 'When a new pull request is opened', disabled: false },
+    ])
+    expect(forge(false).every((choice) => choice.disabled && choice.label.includes('needs a GitHub repository'))).toBe(
+      true,
+    )
+    expect(triggerChoices(false).filter((choice) => !choice.disabled)).toHaveLength(RULE_KINDS.length)
+  })
+  it('pick their own choice back out of a saved rule', () => {
+    expect(triggerValue(forgeRule('pull-request-opened'))).toBe('forge:pull-request-opened')
+    expect(triggerValue({ kind: 'daily', time: '09:00' })).toBe('daily')
   })
 })
 
@@ -156,6 +177,7 @@ describe('describeRule', () => {
     const preset = (source: string) => webhookRule(WEBHOOK_PRESETS.find((entry) => entry.source === source)!)
     expect(line(preset('github'))).toBe('When GitHub sends a request')
     expect(line(preset('generic'))).toBe('When a request arrives')
+    expect(line(forgeRule('issue-opened'))).toBe('When a new issue is opened')
   })
 })
 

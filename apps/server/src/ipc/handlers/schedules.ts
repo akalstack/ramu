@@ -60,6 +60,10 @@ export const registerScheduleHandlers: RegisterHandlers = ({ schedules, workspac
       },
     },
     'schedules.githubRepos': { args: z.tuple([id]), run: (scheduleId: string) => setup.githubRepos(scheduleId) },
+    'schedules.projectGithubRepos': {
+      args: z.tuple([id]),
+      run: (projectId: string) => setup.projectRepos(projectId),
+    },
     'schedules.connectGithub': {
       args: z.tuple([id, id]),
       run: (scheduleId: string, repoId: string) => setup.connectGithub(scheduleId, repoId),

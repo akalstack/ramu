@@ -137,6 +137,15 @@ test('a webhook schedule names its sender and saves without a time', () => {
   assert.equal(validateInput({ ...valid(), rule }), null)
 })
 
+test('a new issue or pull request schedule needs a project and no time', () => {
+  const rule = { kind: 'forge', event: 'pull-request-opened', labels: [], skipOwn: false, skipDrafts: true }
+  assert.equal(describeRule(rule), 'When a new pull request is opened')
+  assert.equal(describeRule({ ...rule, event: 'issue-opened' }, 'id'), 'Saat issue baru dibuka')
+  assert.equal(validateInput({ ...valid(), rule }), 'Choose a project whose repository is on GitHub.')
+  assert.equal(validateInput({ ...valid(), projectId: 'p1', rule }), null)
+  assert.equal(ruleOfKind('forge', { kind: 'daily', time: '09:00' }).event, 'issue-opened')
+})
+
 test('a schedule opened from a thread is named after it and sends each run into it', () => {
   const settings = { provider: 'claude-code', model: 'opus', effort: null, access: 'full', autoFallback: true }
   const input = threadInput(settings, { taskId: 't1', title: 'Release checks', projectId: 'p1', workspaceId: 'w1' })

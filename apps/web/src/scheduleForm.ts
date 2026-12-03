@@ -9,12 +9,46 @@ import {
 } from '@ramu/shared/types'
 import { stepText } from '@ramu/shared/scheduleSteps'
 import { SOURCE_DEFAULTS, WEBHOOK_PRESETS, type WebhookPreset, type WebhookTrigger } from '@ramu/shared/webhooks'
+import { FORGE_EVENTS } from '@ramu/shared/forgeTriggers'
 
 // The pure parts of the schedule editor and list on the Schedules page: defaults, how a rule changes with its kind, and when saving is allowed.
 
 const LOCAL_INPUT = "yyyy-MM-dd'T'HH:mm"
 
 export const RULE_KINDS: ScheduleRule['kind'][] = ['once', 'daily', 'weekly', 'monthly', 'interval', 'webhook']
+
+/**
+ * The trigger picker's value: a rule kind, or `forge:<event>` for the two new-item choices, which share one kind. The
+ * new-item choices are offered only for a project with a repository on GitHub, where there is something to look at.
+ */
+export function triggerChoices(github: boolean): { value: string; label: string; disabled: boolean }[] {
+  return [
+    ...RULE_KINDS.map((value) => ({
+      value,
+      label:
+        value === 'interval'
+          ? 'Every interval'
+          : value === 'webhook'
+            ? 'When a request arrives'
+            : value[0]!.toUpperCase() + value.slice(1),
+      disabled: false,
+    })),
+    ...FORGE_EVENTS.map((event) => ({
+      value: `forge:${event}`,
+      label: github
+        ? FORGE_LABELS[event]
+        : event === 'issue-opened'
+          ? 'When a new issue is opened (needs a GitHub repository)'
+          : 'When a new pull request is opened (needs a GitHub repository)',
+      disabled: !github,
+    })),
+  ]
+}
+const FORGE_LABELS = {
+  'issue-opened': 'When a new issue is opened',
+  'pull-request-opened': 'When a new pull request is opened',
+} as const
+export const triggerValue = (rule: ScheduleRule) => (rule.kind === 'forge' ? `forge:${rule.event}` : rule.kind)
 
 /** A webhook rule as a preset sets it up: its sender's signature and repeat key, its filters and what the agent reads. */
 export function webhookRule(preset: WebhookPreset): WebhookTrigger {
@@ -125,7 +159,7 @@ export function setWeekday(weekdays: number[], day: number, on: boolean): number
 
 /**
  * Saving waits for a name, a prompt and every step's text, and for a valid future time (the host's preview is the
- * check) unless a request starts the schedule.
+ * check) unless a request or a new item starts the schedule.
  */
 export function canSaveSchedule(form: {
   busy: boolean
@@ -134,9 +168,10 @@ export function canSaveSchedule(form: {
   name: string
   prompt: string
   steps?: ScheduleStep[]
-  webhook?: boolean
+  /** Started by requests or new items rather than a clock, so there is no time to check. */
+  untimed?: boolean
 }): boolean {
-  const timed = form.webhook || (!form.previewLoading && form.preview.length > 0)
+  const timed = form.untimed || (!form.previewLoading && form.preview.length > 0)
   const stepsWritten = (form.steps ?? []).every((step) => stepText(step).trim())
   return !form.busy && timed && !!form.name.trim() && !!form.prompt.trim() && stepsWritten
 }
@@ -163,6 +198,8 @@ export function describeRule(rule: ScheduleRule, say: Say, dayName: (day: number
       return rule.source === 'generic'
         ? say('When a request arrives')
         : say('When {0} sends a request', { 0: SOURCE_DEFAULTS[rule.source].label })
+    case 'forge':
+      return say(FORGE_LABELS[rule.event])
     case 'daily':
       return say('Every day at {time}', { time: rule.time })
     case 'monthly':

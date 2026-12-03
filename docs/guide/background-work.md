@@ -75,6 +75,17 @@ A schedule can start from a webhook instead of a clock. Choose **When a request 
 
 On the phone, webhook schedules can be renamed, edited, paused and run, and a webhook schedule's page lists its requests with **Replay** and **Send test**. The trigger, address and secret are set up on a computer.
 
+### When a new issue or pull request is opened
+
+In a project with a repository on GitHub, a schedule can start from new issues or pull requests without a webhook or an address GitHub can reach. Choose **When a new issue is opened** or **When a new pull request is opened** as its frequency on the desktop, or under **Or start from GitHub** on the phone. For a project without a GitHub repository the choices say they need one.
+
+- **How it finds them:** the host looks at the project's GitHub repositories every minute or two, with the account Ramu already uses for each repository. Schedules watching the same repository share one look.
+- **What runs:** each item opened after the schedule is saved starts one run. Items opened before it was saved, or while it was paused, never do. The host remembers how far it has read, so an item never starts a second run, also after a restart. A repository added to the project later starts from the moment it is first read.
+- **Filters:** **Only with one of these labels** takes items carrying any of the labels when the host first sees them; a label added later does not count. **Skip issues I opened** (or pull requests) leaves out items opened by the account Ramu reads the repository with. **Skip draft pull requests** is on by default.
+- **The run:** its thread is titled after the item, and its prompt is the schedule's prompt followed by the item's repository, number, title, link, author, labels and the start of its description, fenced as untrusted data the agent is told not to follow. At most five runs wait behind a running one.
+
+An agent can set one up with `schedule_create`, using the rule `{ kind: 'forge', event: 'issue-opened' }` or `'pull-request-opened'`, with optional `labels`, `skipOwn` and `skipDrafts`.
+
 ## Reviews and undo
 
 A changed-files summary opens the recorded diff. Checking **Viewed** on a file folds it and goes to the next one you haven't viewed. Add comments in **Changes** and send them with your next message. **Undo** (or **Edit → Preview restore** on a message) shows the reverse change before applying it. Conflicting files are skipped.

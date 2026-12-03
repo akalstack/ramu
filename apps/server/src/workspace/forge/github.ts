@@ -1437,3 +1437,60 @@ export async function updateRepoHook(cwd: string, hook: RepoHook, config: RepoHo
 export async function deleteRepoHook(cwd: string, hook: RepoHook): Promise<void> {
   await githubRest(cwd, 'DELETE', `/repos/${hook.owner}/${hook.repo}/hooks/${hook.id}`)
 }
+
+/** An issue or pull request as a schedule started by new ones reads it. */
+export interface OpenedItem {
+  number: number
+  title: string
+  url: string
+  author: string | null
+  body: string
+  labels: string[]
+  draft: boolean
+  createdAt: number
+}
+interface RawOpenedItem {
+  number: number
+  title: string
+  html_url: string
+  user: { login: string } | null
+  body: string | null
+  labels?: ({ name?: string } | string)[]
+  draft?: boolean
+  created_at: string
+  /** Set on the issues list for an entry that is a pull request. */
+  pull_request?: unknown
+}
+/** Enough to catch everything opened between two looks a minute or two apart, in one page. */
+const OPENED_PAGE = 30
+
+/**
+ * The repository's most recently opened issues (without pull requests) or pull requests, newest first, whatever their
+ * state now, so one closed within a minute still counts as opened.
+ */
+export async function listOpened(cwd: string, slug: string, kind: 'issues' | 'pulls'): Promise<OpenedItem[]> {
+  const raw = await githubRest<RawOpenedItem[]>(
+    cwd,
+    'GET',
+    `/repos/${slug}/${kind}?state=all&sort=created&direction=desc&per_page=${OPENED_PAGE}`,
+  )
+  return (raw ?? [])
+    .filter((item) => kind === 'pulls' || item.pull_request === undefined)
+    .map((item) => ({
+      number: item.number,
+      title: item.title,
+      url: item.html_url,
+      author: item.user?.login ?? null,
+      body: item.body ?? '',
+      labels: (item.labels ?? [])
+        .map((label) => (typeof label === 'string' ? label : (label.name ?? '')))
+        .filter(Boolean),
+      draft: item.draft === true,
+      createdAt: Date.parse(item.created_at),
+    }))
+}
+
+/** The login of the account Ramu reads the checkout's repository with. */
+export async function viewerLogin(cwd: string): Promise<string | null> {
+  return (await githubRest<{ login?: string } | null>(cwd, 'GET', '/user'))?.login ?? null
+}

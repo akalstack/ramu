@@ -39,6 +39,7 @@ import * as computerGestures from '../src/runtime/computerGestures.ts'
 import * as sharedViewerAccess from '../../../packages/shared/src/viewerAccess.ts'
 import * as viewerAccess from '../src/runtime/viewerAccess.ts'
 import * as scheduleModel from '../src/runtime/scheduleModel.ts'
+import * as forgeTriggers from '../../../packages/shared/src/forgeTriggers.ts'
 import * as branchActions from '../src/runtime/branchActions.ts'
 import * as navigation from '../src/runtime/navigation.ts'
 import * as usageAcrossHosts from '../../../packages/shared/src/usageAcrossHosts.ts'
@@ -6767,6 +6768,7 @@ for (const os of ['ios', 'android']) {
       '../runtime/store': { useStore: () => store, scoped: (host, id) => `${host}:${id}` },
       '../runtime/automation': { useAutomation: () => ({}) },
       '../runtime/scheduleModel': scheduleModel,
+      '@ramu/shared/forgeTriggers': forgeTriggers,
       '../i18n': { useT: () => ({ newSchedule: 'New schedule', save: 'Save' }) },
       'expo-router': { useLocalSearchParams: () => ({ computer: 'a' }) },
     })

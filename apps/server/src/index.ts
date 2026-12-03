@@ -14,9 +14,11 @@ import {
   forgeRemoteOf,
   forgetPullRequestStatus,
   githubReadToken,
+  listOpened,
   productionAddress,
   publishRepository,
   updateRepoHook,
+  viewerLogin,
 } from './workspace/forge'
 import { terminalThreadRequest } from './background/agentThreads'
 import { NO_PROJECT_GUIDE, projectFactsText } from './workspace/projectCreate'
@@ -219,6 +221,8 @@ import { TerminalService } from './workspace/pty'
 import { createDispatcher } from './ipc'
 import { OperationLog, runOnce } from './ipc/operationLog'
 import { ScheduleService, scheduleSchema } from './background/schedules'
+import { ForgeTriggers } from './background/forgeTriggers'
+import { githubCheckouts } from './background/webhookSetup'
 import { WEBHOOK_PATH, WebhookReceiver, readWebhookBody } from './background/webhookReceiver'
 import { PullRequestWatchService } from './background/pullRequestWatches'
 import { ShipService, registerShipTools } from './background/ship'
@@ -1078,6 +1082,13 @@ const mediaAccounts = new MediaAccounts(
 )
 // Thread rows show their pull request, so a change there refreshes the thread lists.
 const pullRequestIndex = new PullRequestIndex(workspace, agents, () => send('workspace:changed', {}))
+// New issue and pull request schedules read GitHub through the same accounts as everything else; the pull request
+// list already knows who the person is there, so asking GitHub again is only for repositories it has not read.
+const forgeTriggers = new ForgeTriggers(schedules, {
+  repositories: (projectId) => githubCheckouts(workspace, projectId),
+  opened: (repo, event) => listOpened(repo.root, repo.slug, event === 'issue-opened' ? 'issues' : 'pulls'),
+  viewer: async (repo) => pullRequestIndex.viewer(repo.repoId) ?? viewerLogin(repo.root),
+})
 const pullRequestDrafts = new PullRequestDrafts(
   workspace,
   agents,
@@ -1962,6 +1973,7 @@ async function stop(intentional = false, exitCode = 0) {
   tunnels.stop()
   publicPages.close()
   phoneForwards.closeAll()
+  await forgeTriggers.stop()
   await schedules.stop()
   await pullRequestWatches.stop()
   await ship.stop()
@@ -2590,7 +2602,7 @@ const mcpHttp = createServer(async (req, res) => {
         }
   const descriptions = {
     schedule_create:
-      "Create a one-time or repeating agent schedule when the user requests it. Interpret dates using the current time and requested timezone. Ask about ambiguous timing. Defaults to the current thread scope: each run starts a new thread there. Set inThisThread to send the prompt into this thread instead, on each run, with this thread's own agent and settings (for check-ins and follow-ups on this work). Return the saved schedule and next run.",
+      "Create a one-time or repeating agent schedule when the user requests it. Interpret dates using the current time and requested timezone. Ask about ambiguous timing. Defaults to the current thread scope: each run starts a new thread there. Set inThisThread to send the prompt into this thread instead, on each run, with this thread's own agent and settings (for check-ins and follow-ups on this work). To start a run for each new issue or pull request on the project's GitHub repositories, use the rule {kind:'forge', event:'issue-opened' or 'pull-request-opened'}, optionally with labels (any of them), skipOwn and skipDrafts; no webhook is needed. Return the saved schedule and next run.",
     schedule_update: 'Edit an existing schedule using its ID and full replacement configuration.',
   }
   const stepsHelp =
@@ -3460,6 +3472,7 @@ const heartbeat = setInterval(() => {
 const tick = setInterval(() => {
   void agents.resumeInterruptedChats().catch(console.error)
   void schedules.tick().catch(console.error)
+  void forgeTriggers.tick().catch(console.error)
   void pullRequestWatches.tick().catch(console.error)
   void ship.tick().catch(console.error)
   void uptime.tick().catch(console.error)

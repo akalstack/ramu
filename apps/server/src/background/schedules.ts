@@ -9,11 +9,13 @@ import type { AgentService } from '../agent'
 import type { Workspace } from '../workspace/workspace'
 import { endedTurnOutcome, threadOutcome } from './threadOutcome'
 import { redactSecrets } from '../memory/secrets'
+import type { OpenedItem } from '../workspace/forge/github'
 import type { Page } from '@ramu/shared/paging'
 import { pageOf, readCursor } from '../paging'
 import {
   MAX_SCHEDULE_STEPS,
   NO_PROJECT,
+  type ForgeEvent,
   type Schedule,
   type ScheduleInput,
   type ScheduleRule,
@@ -31,6 +33,7 @@ import {
   renderKey,
   sampleRequest,
   webhookPrompt,
+  type RunOrigin,
   type WebhookRequest,
   type WebhookTrigger,
 } from '@ramu/shared/webhooks'
@@ -89,6 +92,13 @@ export const ruleSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('monthly'), time, day: z.number().int().min(1).max(31) }),
   z.object({ kind: z.literal('interval'), minutes: z.number().int().min(5).max(525600), anchor: instant }),
   webhookRuleSchema,
+  z.object({
+    kind: z.literal('forge'),
+    event: z.enum(['issue-opened', 'pull-request-opened']),
+    labels: z.array(z.string().trim().min(1).max(100)).max(20).default([]),
+    skipOwn: z.boolean().default(false),
+    skipDrafts: z.boolean().default(true),
+  }),
 ])
 /** A check's command is the person's own shell text, run the way a goal's `verify:` command runs. */
 const stepSchema = z.discriminatedUnion('kind', [
@@ -116,7 +126,7 @@ export const scheduleSchema = z.object({
 /** Calendar rules preserve wall-clock time. DST gaps shift forward; folds use the earlier instant.
  * Monthly dates absent from a month are skipped, rather than silently moved to another day. */
 export function nextOccurrence(rule: ScheduleRule, timezone: string, after: number): number | null {
-  if (rule.kind === 'webhook') return null
+  if (rule.kind === 'webhook' || rule.kind === 'forge') return null
   if (rule.kind === 'once') {
     const at = DateTime.fromISO(rule.at).toMillis()
     return at > after ? at : null
@@ -162,10 +172,28 @@ interface StoredWebhook {
   webhookSecret?: string | null
   /** A GitHub repository webhook Ramu created for this schedule, kept current when the address changes. */
   githubHook?: import('../workspace/forge/github').RepoHook & { repoId: string }
+  /** A new issue or pull request schedule's place in each repository; see `ForgeSeen`. */
+  forgeSeen?: ForgeSeen
+}
+/**
+ * How far a new issue or pull request schedule has read. Items opened before `since` (when the rule was saved or the
+ * schedule resumed) never start runs; after the first look, `repos` keeps the highest number seen per `owner/repo`, so
+ * an item starts at most one run, also across restarts.
+ */
+export interface ForgeSeen {
+  event: ForgeEvent
+  since: number
+  repos: Record<string, number>
 }
 /** The secret never leaves the host this way; `schedules.webhook` hands it out to someone setting up the sender. */
 const mapSchedule = (r: ScheduleRow): Schedule => {
-  const { webhookToken, webhookSecret, githubHook, ...data } = JSON.parse(r.data) as ScheduleInput & StoredWebhook
+  const {
+    webhookToken,
+    webhookSecret,
+    githubHook,
+    forgeSeen: _forgeSeen,
+    ...data
+  } = JSON.parse(r.data) as ScheduleInput & StoredWebhook
   return {
     ...data,
     ...(webhookToken
@@ -203,6 +231,8 @@ const MAX_WAITING_RUNS = 5
 const REPLAY_WINDOW_MS = 24 * 60 * 60_000
 /** This many failed runs in a row pause a schedule, so a broken task stops spending runs and tokens until someone looks. */
 export const MAX_CONSECUTIVE_FAILURES = 3
+/** How much of an issue's or pull request's description reaches the prompt. */
+const FORGE_BODY_CHARS = 4000
 const RUN_COLUMNS =
   'id, schedule_id AS scheduleId, due_at AS dueAt, task_id AS taskId, session_id AS sessionId, status, attempts, retry_at AS retryAt, error, created_at AS createdAt'
 
@@ -318,6 +348,8 @@ export class ScheduleService {
     if (value.sourceTaskId) this.workspace.getTask(value.sourceTaskId)
     if (value.targetTaskId && this.workspace.getTask(value.targetTaskId).projectId !== value.projectId)
       throw new Error('The thread belongs to another project')
+    if (value.rule.kind === 'forge' && value.projectId === NO_PROJECT)
+      throw new Error('New issue and pull request triggers need a project whose repository is on GitHub.')
     return value
   }
   save(input: ScheduleInput, id?: string, now = Date.now()): Schedule {
@@ -325,7 +357,7 @@ export class ScheduleService {
       old = id ? this.get(id) : null
     const at = nextOccurrence(value.rule, value.timezone, now)
     const webhook = value.rule.kind === 'webhook'
-    if (at === null && !webhook) throw new Error('Choose a future execution time')
+    if (at === null && !webhook && value.rule.kind !== 'forge') throw new Error('Choose a future execution time')
     // An edit keeps the address senders already have; a secret is made once a signature is chosen.
     const stored = old ? this.stored(old.id) : {}
     const keys: StoredWebhook = webhook
@@ -334,7 +366,15 @@ export class ScheduleService {
           webhookSecret:
             value.rule.kind === 'webhook' && value.rule.signature ? (stored.webhookSecret ?? newSecret()) : null,
         }
-      : {}
+      : value.rule.kind === 'forge'
+        ? {
+            // An edit that keeps the event keeps its place; a new event starts from now, so older items never run.
+            forgeSeen:
+              stored.forgeSeen?.event === value.rule.event
+                ? stored.forgeSeen
+                : { event: value.rule.event, since: now, repos: {} },
+          }
+        : {}
     // An edit may be the fix for what failed, so earlier failures stop counting; a pause and its reason stay until resumed.
     const extras = {
       failuresAfter: this.lastRunMark(),
@@ -421,11 +461,15 @@ export class ScheduleService {
   pause(id: string, paused: boolean): Schedule {
     const s = this.get(id)
     const at = paused ? s.nextRunAt : nextOccurrence(s.rule, s.timezone, Date.now())
-    // A webhook schedule has no next time, and resuming makes it listen again rather than complete.
-    const state = paused ? 'paused' : at === null && s.rule.kind !== 'webhook' ? 'completed' : 'active'
+    // A webhook or new-item schedule has no next time, and resuming makes it listen again rather than complete.
+    const untimed = s.rule.kind === 'webhook' || s.rule.kind === 'forge'
+    const state = paused ? 'paused' : at === null && !untimed ? 'completed' : 'active'
     this.db.prepare('UPDATE schedules SET state=?, next_run_at=? WHERE id=?').run(state, at, id)
     // A resume starts the failure count again and drops the reason it was paused for.
     if (!paused) this.patchData(id, { pausedReason: undefined, failuresAfter: this.lastRunMark() })
+    // What was opened while paused stays unread, as a webhook schedule ignores requests while paused.
+    if (!paused && s.rule.kind === 'forge')
+      this.patchData(id, { forgeSeen: { event: s.rule.event, since: Date.now(), repos: {} } })
     if (paused)
       this.db
         .prepare(
@@ -583,14 +627,19 @@ export class ScheduleService {
     now: number,
     requestExcerpt = base.excerpt,
   ): WebhookDelivery {
-    const rule = schedule.rule as WebhookTrigger
-    const coalesceKey = rule.coalesceKey ? renderKey(rule.coalesceKey, request) : null
+    const rule = schedule.rule
+    // A new issue or pull request arrives once, so only webhook requests have a subject to fold together.
+    const coalesceKey = rule.kind === 'webhook' && rule.coalesceKey ? renderKey(rule.coalesceKey, request) : null
+    const coalesceSeconds = rule.kind === 'webhook' ? rule.coalesceSeconds : 0
+    const origin: RunOrigin =
+      rule.kind === 'forge' ? (rule.event === 'issue-opened' ? 'issue' : 'pull-request') : 'webhook'
     const prompt: RunPrompt = {
       prompt: webhookPrompt(
         schedule.prompt,
         base.summary,
         requestExcerpt,
         DateTime.fromMillis(base.receivedAt, { zone: schedule.timezone }).toFormat('LLL d HH:mm'),
+        origin,
       ),
       title: clipText(`${schedule.name} · ${base.summary}`, 200),
       coalesceKey,
@@ -604,7 +653,7 @@ export class ScheduleService {
     if (coalesceKey && outcome === 'started') {
       const same = waiting.find((run) => {
         const queued = this.workspace.getAppState<RunPrompt | null>(promptKey(run.id), null)
-        return queued?.coalesceKey === coalesceKey && now - queued.queuedAt < rule.coalesceSeconds * 1000
+        return queued?.coalesceKey === coalesceKey && now - queued.queuedAt < coalesceSeconds * 1000
       })
       if (same) {
         // The latest request describes the subject best, so the waiting run takes its prompt.
@@ -638,7 +687,8 @@ export class ScheduleService {
   replay(id: string, deliveryId: string, now = Date.now()): WebhookDelivery {
     const schedule = this.get(id)
     const original = this.log(id).find((entry) => entry.id === deliveryId)
-    if (!original || schedule.rule.kind !== 'webhook') throw new Error('That delivery is no longer in the log')
+    if (!original || (schedule.rule.kind !== 'webhook' && schedule.rule.kind !== 'forge'))
+      throw new Error('That delivery is no longer in the log')
     // The log keeps only the excerpt, so the replay runs on what the agent would have read.
     return this.queueFromDelivery(
       schedule,
@@ -648,6 +698,62 @@ export class ScheduleService {
       now,
       original.excerpt,
     )
+  }
+
+  // New issues and pull requests. The host's look at the repositories (`ForgeTriggers`) finds them; what each one does
+  // is decided and logged here, the same way as a webhook request.
+
+  forgeSeen(id: string): ForgeSeen | null {
+    return this.stored(id).forgeSeen ?? null
+  }
+  /** Moves a schedule's place in one repository forward, never back, so a slow look cannot undo a newer one. */
+  markForgeSeen(id: string, slug: string, number: number): void {
+    const seen = this.stored(id).forgeSeen
+    if (!seen || (seen.repos[slug] ?? -1) >= number) return
+    this.patchData(id, { forgeSeen: { ...seen, repos: { ...seen.repos, [slug]: number } } })
+  }
+  /**
+   * One issue or pull request a schedule found opened: logged like a webhook delivery, and run unless `skip` says why
+   * not. An item already in the log never runs again.
+   */
+  forgeOpened(
+    schedule: Schedule,
+    slug: string,
+    item: OpenedItem,
+    skip: string | null,
+    now = Date.now(),
+  ): WebhookDelivery {
+    const rule = schedule.rule
+    if (rule.kind !== 'forge') throw new Error('This schedule does not start from new issues or pull requests')
+    const issue = rule.event === 'issue-opened'
+    const request: WebhookRequest = {
+      headers: {},
+      body: {
+        repository: slug,
+        number: item.number,
+        title: item.title,
+        url: item.url,
+        author: item.author,
+        labels: item.labels,
+        ...(issue ? {} : { draft: item.draft }),
+        body: clipText(item.body, FORGE_BODY_CHARS),
+      },
+    }
+    const base = {
+      id: randomUUID(),
+      scheduleId: schedule.id,
+      receivedAt: now,
+      summary: clipText(`${issue ? 'Issue' : 'Pull request'} ${slug}#${item.number} · ${item.title}`, 200),
+      runId: null,
+      excerpt: excerpt(request, []),
+      replayKey: item.url,
+    }
+    const record = (outcome: WebhookDelivery['outcome'], detail: string) => this.record({ ...base, outcome, detail })
+    if (skip) return record('filtered', skip)
+    if (this.log(schedule.id).some((entry) => entry.replayKey === item.url))
+      return record('duplicate', 'This item already started a run.')
+    if (schedule.state !== 'active') return record('paused', 'The schedule is paused.')
+    return this.queueFromDelivery(schedule, request, base, 'started', now)
   }
 
   sendTest(id: string, now = Date.now()): WebhookDelivery {

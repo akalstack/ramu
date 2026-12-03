@@ -5918,6 +5918,28 @@ export const indonesian: Readonly<Record<string, string>> = {
   Webhook: 'Webhook',
   'What the agent reads from the request': 'Yang dibaca agent dari permintaan',
   'When a request arrives': 'Saat permintaan masuk',
+  'When a new issue is opened': 'Saat issue baru dibuka',
+  'When a new pull request is opened': 'Saat pull request baru dibuka',
+  'When a new issue is opened (needs a GitHub repository)': 'Saat issue baru dibuka (butuh repositori GitHub)',
+  'When a new pull request is opened (needs a GitHub repository)':
+    'Saat pull request baru dibuka (butuh repositori GitHub)',
+  'Work on new issues': 'Kerjakan issue baru',
+  'Review new pull requests': 'Tinjau pull request baru',
+  'On GitHub': 'Di GitHub',
+  'Or start from GitHub': 'Atau mulai dari GitHub',
+  'Ramu looks at {0} every minute or two. Items opened before you save never start a run.':
+    'Ramu memeriksa {0} setiap satu atau dua menit. Item yang dibuka sebelum kamu menyimpan tidak pernah memulai run.',
+  'This project has no repository on GitHub, so nothing can start this schedule.':
+    'Proyek ini tidak punya repositori di GitHub, jadi tidak ada yang bisa memulai jadwal ini.',
+  'Choose a project with a repository on GitHub to start from its new issues or pull requests.':
+    'Pilih proyek dengan repositori di GitHub untuk memulai dari issue atau pull request barunya.',
+  'Only with one of these labels': 'Hanya dengan salah satu label ini',
+  'Any label': 'Label apa saja',
+  'Separate labels with commas. A label added after the item was opened does not count.':
+    'Pisahkan label dengan koma. Label yang ditambahkan setelah item dibuka tidak dihitung.',
+  'Skip issues I opened': 'Lewati issue yang kubuka',
+  'Skip pull requests I opened': 'Lewati pull request yang kubuka',
+  'Skip draft pull requests': 'Lewati pull request draf',
   'Your own filters': 'Filter milikmu',
   is: 'adalah',
   'is not': 'bukan',

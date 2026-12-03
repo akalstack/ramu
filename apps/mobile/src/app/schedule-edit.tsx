@@ -3,13 +3,15 @@ import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, Platform, Pressable, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
-import { Check, Folder, MessagesSquare } from '../icons'
+import { Check, CircleDot, Folder, GitPullRequest, MessagesSquare } from '../icons'
 import type { ScheduleInput } from '@ramu/shared/types'
 import { font, space, useTheme } from '../theme'
 import { scoped, useStore } from '../runtime/store'
 import { STANDALONE } from '../runtime/types'
 import { useAutomation } from '../runtime/automation'
+import { FORGE_EVENTS, FORGE_STARTERS, forgeRule } from '@ramu/shared/forgeTriggers'
 import {
+  FORGE_LABELS,
   NO_PROJECT,
   VIEW_ONLY_SCHEDULE_NOTICE,
   RULE_KINDS,
@@ -29,7 +31,7 @@ import { GlassButton, Header, PageScrollView, Screen } from '../components/Scree
 import { ReadableColumn } from '../components/ReadableColumn'
 import { ModelChip, type ModelChoice } from '../components/Composer'
 import { Field, Stepper, StepsField, TextField, TimeField, WeekdayPicker } from '../components/ScheduleFields'
-import { Row, Segmented, Sheet, T } from '../components/ui'
+import { Row, Segmented, Sheet, T, Toggle } from '../components/ui'
 import { SheetGroup, SheetOption } from '../components/SheetOptions'
 
 const UNITS = [
@@ -88,6 +90,8 @@ export default function ScheduleEdit() {
   const rule = input.rule
   const [unit, setUnit] = useState<Unit>(() => (rule.kind === 'interval' ? unitOf(rule.minutes) : 'hours'))
   const [onceDay, setOnceDay] = useState(() => (rule.kind === 'once' ? new Date(rule.at) : addDays(new Date(), 1)))
+  // Typed as text so a trailing comma survives while the next label is written.
+  const [labelText, setLabelText] = useState(() => (rule.kind === 'forge' ? rule.labels.join(', ') : ''))
   // Opened from a link before the computer has answered: take the schedule in once it arrives.
   const seeded = useRef(Boolean(existing) || !id)
   useEffect(() => {
@@ -96,6 +100,7 @@ export default function ScheduleEdit() {
     setInput({ ...existing })
     if (existing.rule.kind === 'interval') setUnit(unitOf(existing.rule.minutes))
     if (existing.rule.kind === 'once') setOnceDay(new Date(existing.rule.at))
+    if (existing.rule.kind === 'forge') setLabelText(existing.rule.labels.join(', '))
   }, [existing])
   const [projectSheet, setProjectSheet] = useState(false)
   const [preview, setPreview] = useState<number[]>([])
@@ -108,6 +113,28 @@ export default function ScheduleEdit() {
   const projects = store.projects.filter((p) => p.computerId === computerId)
   const lang = store.language
   const patch = (next: Partial<ScheduleInput>) => setInput((current) => ({ ...current, ...next }))
+
+  // The project's GitHub repositories decide whether a new issue or pull request can start the schedule.
+  const [github, setGithub] = useState<{ key: string; slugs: string[] } | null>(null)
+  const githubKey = `${computerId}\n${input.projectId}`
+  useEffect(() => {
+    if (!online || viewOnly || input.projectId === NO_PROJECT) return
+    let alive = true
+    const key = githubKey
+    store.invoke(computerId, 'schedules.projectGithubRepos', input.projectId).then(
+      (repos) => {
+        if (alive) setGithub({ key, slugs: repos.map((repo) => repo.slug) })
+      },
+      () => {
+        if (alive) setGithub({ key, slugs: [] })
+      },
+    )
+    return () => {
+      alive = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [githubKey, online, viewOnly] by design; the store's invoke is a new function each render
+  }, [githubKey, online, viewOnly])
+  const repoSlugs = input.projectId === NO_PROJECT ? [] : github?.key === githubKey ? github.slugs : null
 
   // Which times the rule produces, worked out by the computer so DST and month ends match what will really run.
   const ruleKey = JSON.stringify(rule)
@@ -311,6 +338,76 @@ export default function ScheduleEdit() {
           </Field>
         )}
 
+        {rule.kind !== 'webhook' && !target ? (
+          <Field label={say('Or start from GitHub')}>
+            <SheetGroup
+              footer={
+                repoSlugs === null
+                  ? undefined
+                  : repoSlugs.length
+                    ? say('Ramu looks at {0} every minute or two. Items opened before you save never start a run.', {
+                        0: repoSlugs.join(', '),
+                      })
+                    : say('Choose a project with a repository on GitHub to start from its new issues or pull requests.')
+              }
+            >
+              {FORGE_EVENTS.map((event) => (
+                <SheetOption
+                  key={event}
+                  icon={event === 'issue-opened' ? CircleDot : GitPullRequest}
+                  title={FORGE_LABELS[event][lang]}
+                  selected={rule.kind === 'forge' && rule.event === event}
+                  disabled={!repoSlugs?.length}
+                  onPress={() => {
+                    setLabelText('')
+                    setInput((current) => ({
+                      ...current,
+                      rule: forgeRule(event),
+                      // A starting name and prompt fill only what the person has not written yet.
+                      name: current.name.trim() ? current.name : say(FORGE_STARTERS[event].name),
+                      prompt: current.prompt.trim() ? current.prompt : FORGE_STARTERS[event].prompt,
+                    }))
+                  }}
+                />
+              ))}
+            </SheetGroup>
+          </Field>
+        ) : null}
+        {rule.kind === 'forge' ? (
+          <Field label={say('Only with one of these labels')}>
+            <TextField
+              value={labelText}
+              maxLength={2000}
+              placeholder={say('Any label')}
+              onChangeText={(text) => {
+                setLabelText(text)
+                patch({
+                  rule: {
+                    ...rule,
+                    labels: text
+                      .split(',')
+                      .map((label) => label.trim())
+                      .filter(Boolean)
+                      .slice(0, 20),
+                  },
+                })
+              }}
+            />
+            <ToggleLine
+              label={rule.event === 'issue-opened' ? say('Skip issues I opened') : say('Skip pull requests I opened')}
+              value={rule.skipOwn}
+              onChange={(skipOwn) => patch({ rule: { ...rule, skipOwn } })}
+            />
+            {rule.event === 'pull-request-opened' ? (
+              <ToggleLine
+                label={say('Skip draft pull requests')}
+                value={rule.skipDrafts}
+                onChange={(skipDrafts) => patch({ rule: { ...rule, skipDrafts } })}
+              />
+            ) : null}
+          </Field>
+        ) : null}
+
         {rule.kind === 'weekly' ? (
           <Field label={t.days}>
             <WeekdayPicker
@@ -371,7 +468,7 @@ export default function ScheduleEdit() {
             </View>
           </Field>
         ) : null}
-        {rule.kind !== 'interval' && rule.kind !== 'webhook' ? (
+        {rule.kind !== 'interval' && rule.kind !== 'webhook' && rule.kind !== 'forge' ? (
           <Field label={t.time}>
             <TimeField
               value={rule.kind === 'once' ? hhmm(rule.at) : rule.time}
@@ -384,7 +481,7 @@ export default function ScheduleEdit() {
           </Field>
         ) : null}
 
-        {rule.kind !== 'webhook' ? (
+        {rule.kind !== 'webhook' && rule.kind !== 'forge' ? (
           <Field label={t.missedPolicy}>
             <Segmented
               value={input.missedPolicy}
@@ -397,7 +494,7 @@ export default function ScheduleEdit() {
           </Field>
         ) : null}
 
-        {rule.kind !== 'webhook' ? (
+        {rule.kind !== 'webhook' && rule.kind !== 'forge' ? (
           <Field label={t.upcoming}>
             <View style={{ gap: 4 }}>
               <T tone="soft" weight="500">
@@ -479,6 +576,15 @@ export default function ScheduleEdit() {
         </SheetGroup>
       </Sheet>
     </Screen>
+  )
+}
+
+function ToggleLine({ label, value, onChange }: { label: string; value: boolean; onChange: (value: boolean) => void }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, paddingTop: space.s }}>
+      <T style={{ flex: 1 }}>{label}</T>
+      <Toggle value={value} onValueChange={onChange} accessibilityLabel={label} />
+    </View>
   )
 }
 

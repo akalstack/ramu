@@ -1,6 +1,7 @@
 import type { AgentSettings, Schedule, ScheduleInput, ScheduleRule, ScheduleRun } from '@ramu/shared/types'
 import { SOURCE_DEFAULTS, WEBHOOK_PRESETS } from '@ramu/shared/webhooks'
 import { stepText } from '@ramu/shared/scheduleSteps'
+import { forgeRule } from '@ramu/shared/forgeTriggers'
 
 // Describing, validating and building schedules for the phone. No React Native in here, so it is unit tested.
 
@@ -46,6 +47,13 @@ export const RULE_LABELS: Record<ScheduleRule['kind'], Record<Lang, string>> = {
   interval: { en: 'Every…', id: 'Setiap…' },
   once: { en: 'Once', id: 'Sekali' },
   webhook: { en: 'On request', id: 'Saat ada permintaan' },
+  forge: { en: 'New on GitHub', id: 'Baru di GitHub' },
+}
+
+/** The new issue and pull request triggers, offered beside the clock for a project with a repository on GitHub. */
+export const FORGE_LABELS: Record<'issue-opened' | 'pull-request-opened', Record<Lang, string>> = {
+  'issue-opened': { en: 'When a new issue is opened', id: 'Saat issue baru dibuka' },
+  'pull-request-opened': { en: 'When a new pull request is opened', id: 'Saat pull request baru dibuka' },
 }
 
 export function deviceTimezone(): string {
@@ -132,6 +140,8 @@ export function describeRule(rule: ScheduleRule, lang: Lang = 'en', timezone?: s
           ? `Saat ${sender} mengirim permintaan`
           : `When ${sender} sends a request`
     }
+    case 'forge':
+      return FORGE_LABELS[rule.event][lang]
   }
 }
 
@@ -237,6 +247,8 @@ export function ruleOfKind(kind: ScheduleRule['kind'], previous: ScheduleRule, n
         fields: preset.fields,
       }
     }
+    case 'forge':
+      return forgeRule('issue-opened')
   }
 }
 
@@ -252,7 +264,15 @@ export function validateInput(input: ScheduleInput, now = Date.now(), lang: Lang
   if (!input.name.trim()) return id ? 'Beri nama jadwal ini.' : 'Give the schedule a name.'
   if (!input.prompt.trim()) return id ? 'Tulis apa yang harus dikerjakan agen.' : 'Say what the agent should do.'
   const { rule } = input
-  if (rule.kind !== 'once' && rule.kind !== 'interval' && rule.kind !== 'webhook' && !parseTime(rule.time))
+  if (rule.kind === 'forge' && input.projectId === NO_PROJECT)
+    return id ? 'Pilih proyek yang repositorinya ada di GitHub.' : 'Choose a project whose repository is on GitHub.'
+  if (
+    rule.kind !== 'once' &&
+    rule.kind !== 'interval' &&
+    rule.kind !== 'webhook' &&
+    rule.kind !== 'forge' &&
+    !parseTime(rule.time)
+  )
     return id ? 'Waktu tidak valid.' : 'That is not a valid time.'
   if (rule.kind === 'weekly' && !rule.weekdays.length)
     return id ? 'Pilih minimal satu hari.' : 'Pick at least one weekday.'

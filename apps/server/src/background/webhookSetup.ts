@@ -30,6 +30,23 @@ const realCalls: GithubCalls = {
   remove: deleteRepoHook,
 }
 
+/** A project's repositories whose remote is on GitHub, with their checkouts. */
+export async function githubCheckouts(
+  workspace: Workspace,
+  projectId: string,
+  github: Pick<GithubCalls, 'remoteOf' | 'isGithub'> = realCalls,
+): Promise<{ repoId: string; name: string; slug: string; root: string }[]> {
+  const found = await Promise.all(
+    workspace.listRepositories(projectId).map(async (repo) => {
+      const remote = await github.remoteOf(repo.root).catch(() => null)
+      return remote && (await github.isGithub(remote.origin))
+        ? { repoId: repo.id, name: repo.name, slug: `${remote.owner}/${remote.repo}`, root: repo.root }
+        : null
+    }),
+  )
+  return found.filter((entry) => entry !== null)
+}
+
 export class WebhookSetup {
   constructor(
     private readonly schedules: ScheduleService,
@@ -38,18 +55,13 @@ export class WebhookSetup {
   ) {}
 
   /** The schedule project's repositories hosted on GitHub, to choose where the webhook goes. */
-  async githubRepos(id: string): Promise<{ repoId: string; name: string; slug: string }[]> {
-    const schedule = this.schedules.get(id)
-    const repos = this.workspace.listRepositories(schedule.projectId)
-    const found = await Promise.all(
-      repos.map(async (repo) => {
-        const remote = await this.github.remoteOf(repo.root)
-        return remote && (await this.github.isGithub(remote.origin))
-          ? { repoId: repo.id, name: repo.name, slug: `${remote.owner}/${remote.repo}` }
-          : null
-      }),
-    )
-    return found.filter((entry) => entry !== null)
+  githubRepos(id: string): Promise<{ repoId: string; name: string; slug: string }[]> {
+    return this.projectRepos(this.schedules.get(id).projectId)
+  }
+
+  /** A project's repositories hosted on GitHub, before any schedule exists: what the editor needs to offer GitHub triggers. */
+  async projectRepos(projectId: string): Promise<{ repoId: string; name: string; slug: string }[]> {
+    return (await githubCheckouts(this.workspace, projectId, this.github)).map(({ root: _root, ...repo }) => repo)
   }
 
   /** GitHub must reach the address from the internet: an HTTPS address in front of this host. */

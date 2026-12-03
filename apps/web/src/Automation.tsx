@@ -48,7 +48,6 @@ import { VIEW_ONLY_WRITE_NOTICE } from './composer/viewerAccess'
 import { notifyError } from './chat/Notifications'
 import { TerminalCommandButton, terminalCommandHelp, useTerminalCommand } from './settings/TerminalCommand'
 import {
-  RULE_KINDS,
   byNextRun,
   describeRule,
   canSaveSchedule,
@@ -58,7 +57,13 @@ import {
   onceLocalValue,
   ruleForKind,
   setWeekday,
+  triggerChoices,
+  triggerValue,
 } from './scheduleForm'
+import { ForgeTriggerFields } from './ForgeTriggerFields'
+import { BrandIcon } from '@/components/brand-icon'
+import { FORGE_STARTERS, forgeRule } from '@ramu/shared/forgeTriggers'
+import type { ForgeEvent } from '@ramu/shared/types'
 
 export function formatScheduleTime(at: number | null, zone: string): string {
   return at === null
@@ -448,6 +453,7 @@ function ScheduleCard({
       : (ws.projects.find((p) => p.id === s.projectId)?.name ?? t('Unavailable project'))
   const isolated = s.workspaceId && (ws.workspaces.find((w) => w.id === s.workspaceId)?.name ?? t('Isolated workspace'))
   const webhook = s.rule.kind === 'webhook'
+  const forge = s.rule.kind === 'forge'
   const viewOnly = useViewOnly()
   const [requestsOpen, setRequestsOpen] = useState(false)
   const meta = [
@@ -455,7 +461,7 @@ function ScheduleCard({
     isolated,
     describeRule(s.rule, t, (day) => Info.weekdays('short', { locale: formatLocale() })[day - 1] ?? String(day)),
     // The zone matters only when it is not the one this computer keeps.
-    webhook || s.timezone === systemTimezone() ? null : s.timezone,
+    webhook || forge || s.timezone === systemTimezone() ? null : s.timezone,
   ].filter(Boolean)
   const lastRun = runs[0]
   const idle = s.state !== 'active'
@@ -470,6 +476,8 @@ function ScheduleCard({
           <StateDot kind="dot warn" label={t('needs-input')} />
         ) : webhook ? (
           <Webhook size={14} className="flex-none text-muted-foreground" />
+        ) : forge ? (
+          <BrandIcon brand="github" className="flex-none text-muted-foreground" />
         ) : (
           <CalendarClock size={14} className="flex-none text-muted-foreground" />
         )}
@@ -485,7 +493,13 @@ function ScheduleCard({
         <span className="min-w-0 flex-1" />
         <span className="row-time flex flex-none items-center gap-1.5 text-caption text-muted-foreground">
           {idle ? null : <Clock size={12} />}
-          {webhook ? t('On request') : idle ? null : formatScheduleTime(s.nextRunAt, s.timezone)}
+          {webhook
+            ? t('On request')
+            : forge
+              ? t('On GitHub')
+              : idle
+                ? null
+                : formatScheduleTime(s.nextRunAt, s.timezone)}
         </span>
         <span className="row-actions hidden flex-none items-center gap-0.5">
           <Button
@@ -723,6 +737,27 @@ function ScheduleEditor({
   }, [input.rule, input.timezone])
   const rule = input.rule
   const setRule = (rule: ScheduleRule) => setInput((i) => ({ ...i, rule }))
+  const untimed = rule.kind === 'webhook' || rule.kind === 'forge'
+  // The project's GitHub repositories decide whether the new issue and pull request triggers can find anything.
+  const [githubRepos, setGithubRepos] = useState<{ projectId: string; slugs: string[] } | null>(null)
+  useEffect(() => {
+    if (input.projectId === NO_PROJECT) return
+    let disposed = false
+    const projectId = input.projectId
+    void invokerFor(runsOn)('schedules.projectGithubRepos', projectId).then(
+      (repos) => {
+        if (!disposed) setGithubRepos({ projectId, slugs: repos.map((repo) => repo.slug) })
+      },
+      () => {
+        if (!disposed) setGithubRepos({ projectId, slugs: [] })
+      },
+    )
+    return () => {
+      disposed = true
+    }
+  }, [input.projectId, runsOn])
+  const repoSlugs =
+    input.projectId === NO_PROJECT ? [] : githubRepos?.projectId === input.projectId ? githubRepos.slugs : null
   // A trigger's name and first prompt fill only what the person has not written yet.
   const fillFromPreset = (name: string, prompt: string) =>
     setInput((i) => ({ ...i, name: i.name.trim() ? i.name : name, prompt: i.prompt.trim() ? i.prompt : prompt }))
@@ -866,19 +901,20 @@ function ScheduleEditor({
             {t('Frequency')}
             <Dropdown
               label={t('Frequency')}
-              value={rule.kind}
+              value={triggerValue(rule)}
               onChange={(kind) => {
+                if (kind.startsWith('forge:')) {
+                  const event = kind.slice('forge:'.length) as ForgeEvent
+                  setRule(forgeRule(event))
+                  fillFromPreset(t(FORGE_STARTERS[event].name), FORGE_STARTERS[event].prompt)
+                  return
+                }
                 setRule(ruleForKind(kind as ScheduleRule['kind'], onceLocal, input.timezone))
                 if (kind === 'webhook') fillFromPreset(t(WEBHOOK_PRESETS[0]!.label), WEBHOOK_PRESETS[0]!.prompt)
               }}
-              options={RULE_KINDS.map((value) => ({
-                value,
-                label:
-                  value === 'interval'
-                    ? t('Every interval')
-                    : value === 'webhook'
-                      ? t('When a request arrives')
-                      : t(value[0]!.toUpperCase() + value.slice(1)),
+              options={triggerChoices(repoSlugs === null || repoSlugs.length > 0).map((choice) => ({
+                ...choice,
+                label: t(choice.label),
               }))}
             />
           </label>
@@ -936,6 +972,9 @@ function ScheduleEditor({
           </label>
         )}
         {rule.kind === 'webhook' && <WebhookFields rule={rule} onRule={setRule} onPreset={fillFromPreset} />}
+        {rule.kind === 'forge' && (
+          <ForgeTriggerFields key={rule.event} rule={rule} onRule={setRule} repos={repoSlugs} />
+        )}
         {rule.kind === 'interval' && (
           <label>
             {t('Every how many minutes?')}
@@ -947,7 +986,7 @@ function ScheduleEditor({
             />
           </label>
         )}
-        {rule.kind !== 'webhook' && (
+        {!untimed && (
           <label className="schedule-wide col-span-full">
             {t('If the host is asleep or the service is stopped')}
             <Dropdown
@@ -970,7 +1009,7 @@ function ScheduleEditor({
             />
           </div>
         )}
-        {rule.kind !== 'webhook' && (
+        {!untimed && (
           <div className="schedule-preview grid gap-[7px] [background:var(--field)] rounded-(--radius-s) p-3">
             <strong className="small text-caption">{t('Upcoming runs')}</strong>
             {preview.map((at) => (
@@ -1008,8 +1047,9 @@ function ScheduleEditor({
                 name: input.name,
                 prompt: input.prompt,
                 steps: input.steps,
-                webhook: rule.kind === 'webhook',
-              })
+                untimed,
+              }) ||
+              (rule.kind === 'forge' && !repoSlugs?.length)
             }
             onClick={() => void save()}
           >
@@ -1255,7 +1295,9 @@ export function ScheduleChatCard({ schedule }: { schedule: Schedule }) {
         <span className="muted text-muted-foreground small text-caption block block">
           {schedule.rule.kind === 'webhook'
             ? t('When a request arrives')
-            : `${schedule.rule.kind === 'once' ? t('Runs once') : t(schedule.rule.kind)} · ${schedule.timezone}`}
+            : schedule.rule.kind === 'forge'
+              ? describeRule(schedule.rule, t, String)
+              : `${schedule.rule.kind === 'once' ? t('Runs once') : t(schedule.rule.kind)} · ${schedule.timezone}`}
         </span>
         <span className="small text-caption block block">
           {formatScheduleTime(schedule.nextRunAt, schedule.timezone)}

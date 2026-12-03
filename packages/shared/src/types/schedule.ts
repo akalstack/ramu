@@ -8,6 +8,23 @@ export type ScheduleRule =
   | { kind: 'monthly'; time: string; day: number }
   | { kind: 'interval'; minutes: number; anchor: string }
   | WebhookTrigger
+  | ForgeTrigger
+/** What a `forge` rule starts on: an issue or a pull request opened on the project's GitHub repositories. */
+export type ForgeEvent = 'issue-opened' | 'pull-request-opened'
+/**
+ * The `forge` schedule rule: no clock and no webhook address. The host looks at the project's GitHub repositories every
+ * minute or two and starts a run for each issue or pull request opened since the schedule was saved.
+ */
+export interface ForgeTrigger {
+  kind: 'forge'
+  event: ForgeEvent
+  /** Only items carrying one of these labels when Ramu first sees them; empty takes any. */
+  labels: string[]
+  /** Skips items the account Ramu reads the repository with opened. */
+  skipOwn: boolean
+  /** Skips draft pull requests. */
+  skipDrafts: boolean
+}
 /**
  * What a run does after its prompt, in the same thread, each once the one before has finished: `ask` sends another
  * message as the person's, `check` runs a command in the thread's folder (a failure goes back to the agent to fix, twice

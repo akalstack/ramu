@@ -1278,6 +1278,8 @@ export interface RamuMethods extends ArtifactMethods {
   'schedules.setWebhookSecret'(id: string, secret: string | null): Schedule
   /** The schedule project's repositories on GitHub, to create its webhook on. */
   'schedules.githubRepos'(id: string): { repoId: string; name: string; slug: string }[]
+  /** A project's repositories on GitHub; a schedule there can start from new issues and pull requests. */
+  'schedules.projectGithubRepos'(projectId: string): { repoId: string; name: string; slug: string }[]
   /** Creates the webhook on that repository with the schedule's HTTPS address, secret and events. */
   'schedules.connectGithub'(id: string, repoId: string): Schedule
   /** Daily recaps are gone; apps released with them still ask, and get an empty answer. */
