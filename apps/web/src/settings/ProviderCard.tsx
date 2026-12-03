@@ -356,9 +356,9 @@ export function ProviderCard({
             />
           </span>
           <Button
-            variant={confirmNow ? 'destructive' : 'ghost'}
+            variant={confirmNow ? 'destructive' : 'secondary'}
             size="sm"
-            className="flex-none"
+            className={confirmNow ? 'flex-none' : `flex-none ${SECONDARY_BUTTON_CLASS}`}
             disabled={updating !== null || status.updating}
             onBlur={() => setConfirmNow(false)}
             onClick={() => {
