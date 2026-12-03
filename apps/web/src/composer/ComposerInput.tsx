@@ -403,9 +403,13 @@ export const ComposerInput = forwardRef<ComposerInputHandle, Props>(function Com
     mounted.current = true
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [value, mentionKey] by design; the values it reads beyond these are current as of that run
   }, [value, mentionKey])
+  // What the box shows now. The draft a render last received can trail the keys just typed, and editing that would
+  // drop them or put a new line in the wrong place, so edits start from the text on screen.
+  const live = () => (root.current && !composing.current ? composerInputText(root.current) : current.current)
   const insert = (text: string) => {
-    const position = root.current ? offsets(root.current) : { start: value.length, end: value.length }
-    commit(value.slice(0, position.start) + text + value.slice(position.end), position.start + text.length)
+    const base = live()
+    const position = root.current ? offsets(root.current) : { start: base.length, end: base.length }
+    commit(base.slice(0, position.start) + text + base.slice(position.end), position.start + text.length)
   }
   return (
     <>
@@ -436,13 +440,17 @@ export const ComposerInput = forwardRef<ComposerInputHandle, Props>(function Com
         onKeyDown={(event) => {
           onKeyDown?.(event)
           if (event.defaultPrevented || event.nativeEvent.isComposing) return
-          const position = root.current ? offsets(root.current) : { start: value.length, end: value.length }
+          const text = live()
+          const position = root.current ? offsets(root.current) : { start: text.length, end: text.length }
           if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
             event.preventDefault()
             const stack = event.shiftKey ? history.current.future : history.current.past,
               target = stack.pop()
             if (target) {
-              ;(event.shiftKey ? history.current.past : history.current.future).push({ value, caret: position.start })
+              ;(event.shiftKey ? history.current.past : history.current.future).push({
+                value: text,
+                caret: position.start,
+              })
               pendingCaret.current = target.caret
               internalChange.current = true
               onChange(target.value, target.caret)
@@ -453,7 +461,7 @@ export const ComposerInput = forwardRef<ComposerInputHandle, Props>(function Com
             (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && WRAP[event.key.toLowerCase()]
           if (marker) {
             event.preventDefault()
-            const next = toggleMarkdownWrap(value, position.start, position.end, marker)
+            const next = toggleMarkdownWrap(text, position.start, position.end, marker)
             pendingSelectionEnd.current = next.end
             commit(next.value, next.start)
             return
@@ -464,7 +472,7 @@ export const ComposerInput = forwardRef<ComposerInputHandle, Props>(function Com
             return
           }
           if (position.start === position.end && (event.key === 'Backspace' || event.key === 'Delete')) {
-            const next = deleteDraftAtom(value, position.start, event.key, mentions)
+            const next = deleteDraftAtom(text, position.start, event.key, mentions)
             if (next) {
               event.preventDefault()
               commit(next.value, next.caret)
@@ -482,15 +490,16 @@ export const ComposerInput = forwardRef<ComposerInputHandle, Props>(function Com
           if (root.current) {
             const position = offsets(root.current)
             event.preventDefault()
-            event.clipboardData.setData('text/plain', value.slice(position.start, position.end))
+            event.clipboardData.setData('text/plain', live().slice(position.start, position.end))
           }
         }}
         onCut={(event) => {
           if (root.current) {
             const position = offsets(root.current)
             event.preventDefault()
-            event.clipboardData.setData('text/plain', value.slice(position.start, position.end))
-            commit(value.slice(0, position.start) + value.slice(position.end), position.start)
+            const text = live()
+            event.clipboardData.setData('text/plain', text.slice(position.start, position.end))
+            commit(text.slice(0, position.start) + text.slice(position.end), position.start)
           }
         }}
       />
