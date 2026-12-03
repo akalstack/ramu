@@ -185,6 +185,16 @@ function commandInput(command: BackgroundCommand, events: AgentEvent[]): string 
 }
 
 /** A chat with an agent: its transcript, the message box and the side panels for sub-agents and asides. */
+
+/** Suggestions each thread got for its latest turn, so opening the thread again shows them without asking again. */
+const shownNextMessages = new Map<string, { at: number; list: string[] }>()
+const rememberNextMessages = (sessionId: string, at: number, list: string[]) => {
+  shownNextMessages.delete(sessionId)
+  shownNextMessages.set(sessionId, { at, list })
+  // Only the threads opened lately are kept.
+  if (shownNextMessages.size > 50) shownNextMessages.delete(shownNextMessages.keys().next().value!)
+}
+
 export const AgentView = memo(function AgentView({
   view,
   history,
@@ -482,11 +492,17 @@ export const AgentView = memo(function AgentView({
   )
   const [nextMessages, setNextMessages] = useState<string[]>()
   useEffect(() => {
+    const known = shownNextMessages.get(view.sessionId)
+    // Coming back to a thread shows what it already suggested for this turn at once, without asking the host again.
+    if (nextPoint !== null && known?.at === nextPoint) return setNextMessages(known.list)
     setNextMessages(undefined)
     if (nextPoint === null) return
     let current = true
     void Promise.resolve(invoke('agent.nextMessages', view.sessionId)).then(
-      (list) => current && setNextMessages(list),
+      (list) => {
+        rememberNextMessages(view.sessionId, nextPoint, list)
+        if (current) setNextMessages(list)
+      },
       () => {},
     )
     return () => {

@@ -172,6 +172,16 @@ function keepsSettings(chat: Chat, m: import('../../../components/Composer').Mod
  * On a wide window the thread sits beside the list it was opened from (the thread list, or the Inbox with `from`);
  * another thread picked there replaces this one in place.
  */
+
+/** Suggestions each thread got for its latest turn, so opening the thread again shows them without asking again. */
+const shownNextMessages = new Map<string, string[]>()
+const rememberNextMessages = (key: string, list: string[]) => {
+  shownNextMessages.delete(key)
+  shownNextMessages.set(key, list)
+  // Only the threads opened lately are kept.
+  if (shownNextMessages.size > 50) shownNextMessages.delete(shownNextMessages.keys().next().value!)
+}
+
 export default function ChatScreen() {
   const { id, from, started } = useLocalSearchParams<{ id: string; from?: string; started?: ThreadArrival }>()
   return (
@@ -441,11 +451,17 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
       ? `${chat.sessionId}:${chat.items.length}`
       : null
   useEffect(() => {
+    const known = nextKey ? shownNextMessages.get(nextKey) : undefined
+    // Coming back to a thread shows what it already suggested for this turn at once, without asking the host again.
+    if (known) return setNextMessages(known)
     setNextMessages(undefined)
     if (!nextKey || !chat?.sessionId) return
     let current = true
     void store.invoke(chat.computerId, 'agent.nextMessages', chat.sessionId).then(
-      (list) => current && setNextMessages(list),
+      (list) => {
+        rememberNextMessages(nextKey, list)
+        if (current) setNextMessages(list)
+      },
       () => {},
     )
     return () => {
