@@ -585,20 +585,18 @@ describe('agent.retryLimitNow', () => {
     await until(() => !waitOf(svc, s.id) && svc.get(s.id).state === 'idle' && starts.length === 2)
   })
 
-  it('stays in the wait with the updated reset and no failed turn when the provider is still limited', async () => {
+  it('tries anyway while the readings still say limited, and waits again with the reset when it is', async () => {
     script.limit = true
     const svc = make()
     const resetsAt = Date.now() + 2 * 3_600_000
     withUsage(svc, () => [reading({ resetsAt })])
     const s = svc.start('t', scopeOf(cwd), 'task', stay)
     await until(() => !!waitOf(svc, s.id))
-    const result = await svc.retryLimitNow(s.id)
-    expect(result).toEqual({ resumed: false, retryAt: resetsAt + 1000, guessed: false })
+    // The plan may have been upgraded or the login switched: Try anyway sends rather than trusting the readings.
+    expect((await svc.retryLimitNow(s.id)).resumed).toBe(true)
+    await until(() => starts.length === 2 && !!waitOf(svc, s.id))
     expect(waitOf(svc, s.id)).toMatchObject({ retryAt: resetsAt + 1000, guessed: false })
-    expect(starts).toHaveLength(1)
     expect(failed(svc, s.id)).toBe(false)
-    expect(svc.events(s.id).filter((e) => e.kind === 'error' && !/usage limit/i.test(e.message))).toHaveLength(0)
-    expect(svc.get(s.id).state).toBe('idle')
   })
 
   it('tries for real when the only limit reading is one Ramu inferred from a notice', async () => {

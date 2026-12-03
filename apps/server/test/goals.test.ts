@@ -374,7 +374,7 @@ describe('Ramu goals', () => {
     expect(service.getGoal(id)).toMatchObject({ status: 'active', turns: 12 })
   })
 
-  it('uses a known reset time and detects fresh provider availability without an AI call', async () => {
+  it('waits for a known reset time even when the provider shows room sooner, and tries then', async () => {
     const reset = Date.now() + 3600_000
     readings = [
       {
@@ -404,8 +404,11 @@ describe('Ramu goals', () => {
     expect(service.getGoal(id)?.retryAt).toBe(reset + 1000)
     await tick(1000)
     expect(prompts).toHaveLength(1)
+    // Room shown early is not a reason to go before the reset; Try anyway is for that.
     readings = [{ ...readings[0]!, status: 'ok', usedPercent: 0, updatedAt: Date.now() }]
     await tick(60_000)
+    expect(prompts).toHaveLength(1)
+    await tick(3600_000)
     expect(prompts).toHaveLength(2)
   })
 

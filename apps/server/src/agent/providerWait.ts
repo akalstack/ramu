@@ -292,7 +292,9 @@ export class ProviderWaits {
     if (this.busy(id, session)) return 1000
     const now = Date.now()
     if (wait.retryAt! <= now) return 'go'
-    if (!this.roomSince(session, catalogs, wait)) return Math.min(60_000, wait.retryAt! - now)
+    // A limit that said when it resets is tried again then and not before; Try anyway is there for anyone who wants to
+    // go sooner. Only a wait that had to guess its reset looks early, once a login shows room again.
+    if (!wait.guessed || !this.roomSince(session, catalogs, wait)) return Math.min(60_000, wait.retryAt! - now)
     const tried = this.earlyTries.get(id)
     const count = tried && now - tried.at < EARLY_TRY_MEMORY_MS ? tried.count : 0
     const due = tried && count ? tried.at + earlyTryBackoff(count) : now
@@ -353,9 +355,9 @@ export class ProviderWaits {
   }
 
   /**
-   * "Try again" for a held thread: re-checks usage and sends the continuation only if a reading shows room or the provider
-   * has no usage reading of its own. A reading Ramu inferred from a limit notice proves a limit, never room, so it cannot
-   * block the attempt. Otherwise the thread stays in the wait with the updated reset time and no failed turn.
+   * Try anyway for a held thread: it always tries, since the person may have switched login, upgraded the plan or seen
+   * the provider lift the limit before its readings say so. Usage is read first, so a limit met again keeps the thread
+   * waiting with the newest reset time. Only a thread busy with something else is not sent.
    */
   async retryLimitNow(id: string): Promise<LimitRetryResult> {
     const wait = this.providerWait(id)
@@ -368,54 +370,10 @@ export class ProviderWaits {
     const session = this.host.get(id)
     if (this.providerDispatching.has(id) || this.busy(id, session, true)) return still(wait)
     await this.refreshUsage(session.provider)
-    const catalogs = await this.host.catalog()
     if (this.host.shutdown() || this.providerWait(id)?.updatedAt !== wait.updatedAt) return still(this.providerWait(id))
-    const live = this.host.get(id)
-    const all = this.host.routing(live.settings)?.all ?? []
-    const real = all.filter((reading) => reading.source !== 'notice')
-    const roomOrBlind = this.candidates(live, catalogs).some((step) => {
-      if (
-        !resolveStep({ ...(step as { provider: AgentProvider; model: string }), id: 'retry', effort: null }, catalogs)
-      )
-        return false
-      // No reading of its own: the only way to learn is to try.
-      const own = real.filter((reading) => (reading.accountId ?? 'default') === step.accountId)
-      if (!own.some((reading) => reading.provider === step.provider)) return true
-      return !isOver(peakFor(own, step.provider, step.model), null)
-    })
-    if (roomOrBlind) {
-      const resumed = await this.resume(id, true)
-      // Not sent (the thread was busy): it is still held, so report the wait it is in.
-      return resumed ? { resumed, retryAt: null, guessed: false } : still(this.providerWait(id))
-    }
-    // Still limited: keep the wait with the latest reset the readings give, and keep the timer going.
-    const now = Date.now()
-    const resets = this.candidates(live, catalogs)
-      .map((step) =>
-        peakFor(
-          all.filter((reading) => (reading.accountId ?? 'default') === step.accountId),
-          step.provider,
-          step.model,
-          now,
-        ),
-      )
-      .filter((reading) => isOver(reading, null) && reading?.resetsAt && reading.resetsAt > now)
-      .map((reading) => reading!.resetsAt!)
-    const retryAt = resets.length ? Math.min(...resets) + 1000 : wait.retryAt!
-    const guessed = resets.length ? false : !!wait.guessed
-    this.host.record(id, {
-      kind: 'provider-wait',
-      retryAt,
-      ...(wait.retryDelay ? { retryDelay: wait.retryDelay } : {}),
-      updatedAt: now,
-      guessed,
-      provider: live.provider,
-      accountId: live.settings.accountId ?? 'default',
-    })
-    const goal = this.host.getGoal(id)
-    if (goal && isLimitHold(goal)) this.host.saveGoal(id, { ...goal, retryAt, updatedAt: now })
-    this.scheduleProvider(id, Math.min(60_000, Math.max(1000, retryAt - now)))
-    return { resumed: false, retryAt, guessed }
+    const resumed = await this.resume(id, true)
+    // Not sent (the thread was busy): it is still held, so report the wait it is in.
+    return resumed ? { resumed, retryAt: null, guessed: false } : still(this.providerWait(id))
   }
 
   /** Waits briefly for a current reading of the provider's usage; a slow read never holds up the user. */
