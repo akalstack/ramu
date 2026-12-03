@@ -24,6 +24,7 @@ import type { ElectronCookie } from '@ramu/shared/browserImport'
 import type { BrowserViewport } from '@ramu/shared/types/browser'
 import { browserGuestScript } from '@ramu/shared/browserGuestScript'
 import { HostDownloads } from './hostDownloads'
+import { profileInUse, releaseProfileLock } from './profileLock'
 import { browserFaviconFrom } from '@ramu/shared/browserLinks'
 import { browserUserAgent, browserUserAgentMetadata } from '@ramu/shared/browserIdentity'
 import {
@@ -108,14 +109,25 @@ export class HostGuestFactory implements GuestFactory {
       context = (async () => {
         await Promise.allSettled([...this.closing])
         await mkdir(directory, { recursive: true, mode: 0o700 })
+        const launch = () =>
+          chromium.launchPersistentContext(directory, {
+            executablePath: this.executable,
+            ...LAUNCH,
+            viewport: { width: 1024, height: 768 },
+            acceptDownloads: false,
+            permissions: [],
+          })
         const context = partition.startsWith('ramu-browser-temp:')
           ? await this.temporary(partition)
-          : await chromium.launchPersistentContext(directory, {
-              executablePath: this.executable,
-              ...LAUNCH,
-              viewport: { width: 1024, height: 768 },
-              acceptDownloads: false,
-              permissions: [],
+          : await launch().catch(async (error: unknown) => {
+              if (!profileInUse(error)) throw error
+              // A browser left from an earlier start (a crash, a restart) still holds the profile: free it and retry.
+              const outcome = await releaseProfileLock(directory)
+              if (outcome === 'cleared' || outcome === 'closed') return launch()
+              throw new Error(
+                `Another browser is using this browser profile on the host (${directory}). Close it there, or restart Ramu on the host, then try again.`,
+                { cause: error },
+              )
             })
         try {
           await context.route('**/*', (route) => {
