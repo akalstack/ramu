@@ -2218,10 +2218,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Sakelar di sini membuat pengecualian khusus untuk {project}.',
   'Every project. Choose one to see its own servers and skills, or to make an exception.':
     'Semua proyek. Pilih satu untuk melihat server dan skill miliknya, atau untuk membuat pengecualian.',
-  'Tools agents can call. Sharing a server gives it to every provider and account in every project. New threads pick up changes.':
-    'Alat yang bisa dipanggil agent. Membagikan server memberikannya ke setiap provider dan akun di semua proyek. Thread baru memakai perubahannya.',
-  'Instructions agents can load. Sharing a skill copies it to every provider and account in every project that lacks it. Original files stay unchanged.':
-    'Instruksi yang bisa dimuat agent. Membagikan skill menyalinnya ke setiap provider dan akun di semua proyek yang belum punya. File aslinya tidak berubah.',
   'This project only': 'Hanya proyek ini',
   'Change sharing in Settings → Agent setup on the host.': 'Ubah pembagian di Pengaturan → Pengaturan agent di host.',
   'Ramu connections': 'Koneksi Ramu',
@@ -4869,8 +4865,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'This name is used twice': 'Nama ini dipakai dua kali',
   'Values cannot contain null characters': 'Nilai tidak boleh memuat karakter null',
   'Choose a project to see what its agents get.': 'Pilih proyek untuk melihat apa yang didapat agent-nya.',
-  'Tools agents can call. Sharing a server gives it to every provider and account in this project. New threads pick up changes.':
-    'Alat yang bisa dipanggil agent. Membagikan server memberikannya ke semua provider dan akun di proyek ini. Thread baru memakai perubahan ini.',
   'No MCP servers found yet.': 'Belum ada server MCP yang ditemukan.',
   'Your settings': 'Pengaturanmu',
   'From your own provider files, so every project has them.':
@@ -4879,10 +4873,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'This project': 'Proyek ini',
   'From the project’s repositories and Claude’s per-project list.':
     'Dari repositori proyek dan daftar per proyek milik Claude.',
-  'Instructions agents can load. Sharing a skill copies it to every provider and account in this project that lacks it. Original files stay unchanged.':
-    'Petunjuk yang bisa dimuat agent. Membagikan skill menyalinnya ke semua provider dan akun di proyek ini yang belum memilikinya. File asli tidak diubah.',
   'No skills match your search.': 'Tidak ada skill yang cocok dengan pencarian.',
-  'No skills found yet.': 'Belum ada skill yang ditemukan.',
   'No installed skills yet.': 'Belum ada skill terpasang.',
   'From your own provider folders, so every project has them.':
     'Dari folder provider milikmu, jadi semua proyek memilikinya.',
@@ -5287,8 +5278,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Use both copies': 'Gunakan kedua salinan',
   "Use the provider's copy only": 'Pakai salinan provider saja',
   'Managed by the provider': 'Dikelola provider',
-  'Seen in an earlier thread. Only the provider holds their definitions, so Ramu cannot share them. To share one, add it below as a Ramu MCP server.':
-    'Terlihat di thread sebelumnya. Hanya provider yang menyimpan definisinya, jadi Ramu tidak dapat membagikannya. Untuk membagikannya, tambahkan di bawah sebagai server MCP Ramu.',
   'Native only': 'Hanya bawaan',
   'This provider already has a server with this name that only it manages, and Ramu does not share this one with it.':
     'Provider ini sudah punya server dengan nama ini yang hanya dikelolanya sendiri, dan Ramu tidak membagikan yang ini kepadanya.',
@@ -7779,8 +7768,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Runs {0}': 'Menjalankan {0}',
   'Search your skills and skills.sh': 'Cari skill kamu dan skills.sh',
   'Searching skills.sh…': 'Mencari di skills.sh…',
-  'Servers you add for every agent, with their tools and sign-in, are in Customize → MCP servers.':
-    'Server yang kamu tambahkan untuk setiap agent, beserta alat dan loginnya, ada di Kustomisasi → Server MCP.',
   'Skill name, when the repository has several': 'Nama skill, jika repositori punya beberapa',
   'Skills you write or install, and the skills.sh directory, are in Customize → Skills.':
     'Skill yang kamu tulis atau pasang, serta direktori skills.sh, ada di Kustomisasi → Skill.',
@@ -8582,11 +8569,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Off: Ramu does not start it or show its models': 'Mati: Ramu tidak menjalankannya atau menampilkan modelnya',
   'Start new threads on {0}': 'Mulai thread baru dengan {0}',
   'At least one agent stays on': 'Setidaknya satu agent tetap menyala',
-  'Open Agent setup': 'Buka Pengaturan agent',
-  'Skills from each agent’s own folders, and sharing them with your other agents, are in Settings → Agent setup.':
-    'Skill dari folder milik tiap agent, dan cara membaginya ke agent lain, ada di Pengaturan → Pengaturan agent.',
-  'MCP servers from each agent’s own config, and sharing them with your other agents, are in Settings → Agent setup.':
-    'Server MCP dari konfigurasi milik tiap agent, dan cara membaginya ke agent lain, ada di Pengaturan → Pengaturan agent.',
   'the relay could not set up the tunnel': 'relay tidak bisa menyiapkan tunnel',
   'the Ramu account did not answer': 'akun Ramu tidak menjawab',
   'Same as /aside: ask without interrupting the thread': 'Sama dengan /aside: tanya tanpa mengganggu thread',
@@ -8899,8 +8881,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Tinjau thread yang selesai dan rapikan memori sekarang, tanpa menunggu waktu senggang.',
   'Skills Ramu learned, with their history, are in Customize → Skills.':
     'Skill yang dipelajari Ramu, beserta riwayatnya, ada di Kustomisasi → Skill.',
-  'Skills you write or install, and the ones Ramu learned, are in Customize → Skills.':
-    'Skill yang kamu tulis atau pasang, dan yang dipelajari Ramu, ada di Kustomisasi → Skill.',
   'Tidy up now': 'Rapikan sekarang',
   'Tidying up…': 'Merapikan…',
   'When a thread’s task is finished, save lasting notes and reusable skills. Uses model tokens when idle.':
@@ -9094,7 +9074,21 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} for {1}': '{0} untuk {1}',
   'Don’t ask again for': 'Jangan tanyakan lagi untuk',
   'Blocked by the branch rules': 'Diblokir aturan branch',
-  'From another agent…': 'Dari agent lain…',
-  'No skills of yours to bring over from Hermes, OpenClaw, Claude Code, Codex, Gemini CLI, OpenCode or Cursor. Skills already in Ramu, and ones that came with an agent, are not listed.': 'Tidak ada skill milikmu yang bisa dibawa dari Hermes, OpenClaw, Claude Code, Codex, Gemini CLI, OpenCode, atau Cursor. Skill yang sudah ada di Ramu, dan yang bawaan agent, tidak ditampilkan.',
-  'Skills in your other agents': 'Skill di agent lainmu',
+  'From Hermes or OpenClaw…': 'Dari Hermes atau OpenClaw…',
+  'Skills in Hermes and OpenClaw': 'Skill di Hermes dan OpenClaw',
+  'No skills of yours to bring over. Ones that came with Hermes or its hub are not listed.': 'Tidak ada skill milikmu untuk dibawa. Skill bawaan Hermes atau dari hub-nya tidak ditampilkan.',
+  'expired': 'kedaluwarsa',
+  'expires tomorrow': 'berakhir besok',
+  'expires in {0} days': 'berakhir dalam {0} hari',
+  'expires {0}': 'berakhir {0}',
+  'Remove all…': 'Hapus semua…',
+  'Seen in an earlier thread. Only the provider holds their definitions, so Ramu cannot share them. To share one, add it above as a Ramu MCP server.': 'Terlihat di thread sebelumnya. Hanya provider yang menyimpan definisinya, jadi Ramu tidak bisa membagikannya. Untuk membagikannya, tambahkan di atas sebagai server MCP Ramu.',
+  'Servers each agent declares in its own files and in your projects. Sharing one gives it to every provider and account; new threads pick it up.': 'Server yang dideklarasikan setiap agent di filenya sendiri dan di proyekmu. Membagikannya memberikannya ke setiap provider dan akun; thread baru langsung memakainya.',
+  'Skills in each agent’s own folders and in your projects. Sharing one copies it to every provider and account that lacks it; the original files stay unchanged.': 'Skill di folder milik setiap agent dan di proyekmu. Membagikannya menyalinnya ke setiap provider dan akun yang belum punya; file aslinya tidak berubah.',
+  'In your agents’ config': 'Di konfigurasi agent-mu',
+  'In your agents’ folders': 'Di folder agent-mu',
+  'None of your agents declares an MCP server.': 'Belum ada agent-mu yang mendeklarasikan server MCP.',
+  'None of your agents has skills of its own.': 'Belum ada agent-mu yang punya skill sendiri.',
+  'Previous image': 'Gambar sebelumnya',
+  'Next image': 'Gambar berikutnya',
 }
