@@ -78,3 +78,25 @@ it("turns off Claude's own AskUserQuestion only when Ramu's question tools repla
   expect(options(true).disallowedTools).toEqual(['AskUserQuestion'])
   expect(options(false).disallowedTools).toBeUndefined()
 })
+
+it("turns Claude's own auto memory off while Ramu's memory serves the thread", () => {
+  const withRamu = (memory: Partial<AppPreferences['memory']>) =>
+    claudeLaunchOptions({
+      session: {
+        cwd: '/tmp',
+        additionalDirs: [],
+        covers: [],
+        settings: { access: 'edits' },
+      } as unknown as AgentSessionInfo,
+      connection: { url: 'http://127.0.0.1:1/mcp', token: 't' } as never,
+      advisorModel: undefined,
+      abort: new AbortController(),
+      canUseTool: async () => ({ behavior: 'deny', message: '' }),
+      resume: null,
+      preferences: () => ({ ...DEFAULT_APP_PREFERENCES, memory: { ...DEFAULT_APP_PREFERENCES.memory, ...memory } }),
+      hooks: undefined,
+    }).settings
+  expect(withRamu({})).toMatchObject({ autoMemoryEnabled: false })
+  expect(withRamu({ enabled: false })).not.toHaveProperty('autoMemoryEnabled')
+  expect(launch(undefined).settings).not.toHaveProperty('autoMemoryEnabled')
+})

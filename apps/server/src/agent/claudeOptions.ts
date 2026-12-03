@@ -106,6 +106,9 @@ export function claudeLaunchOptions({
       ...(preferences?.().removeAgentCredits !== false
         ? { attribution: { commit: '', pr: '', sessionUrl: false } }
         : {}),
+      // With Ramu's memory on, Claude's own auto memory would tell the agent to keep notes in a folder only this login
+      // reads, beside Ramu's instructions to save them where every provider and thread finds them.
+      ...(connection && preferences?.().memory?.enabled !== false ? { autoMemoryEnabled: false } : {}),
     },
     ...(s.additionalDirs.length ? { additionalDirectories: s.additionalDirs } : {}),
     abortController: abort,
