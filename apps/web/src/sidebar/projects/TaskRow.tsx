@@ -21,7 +21,7 @@ import {
   Sparkles,
   Trash2,
   X,
-} from 'lucide-react'
+} from '@/icons'
 import { useEffect, useRef, useState } from 'react'
 import type { Task } from '@ramu/shared/types'
 import { t, useLanguage } from '../../i18n'
@@ -352,10 +352,15 @@ export function TaskRow({
         if (!canWrite() || !onScreen || titleRequest.current) return
         titleRequest.current = true
         setNaming(true)
-        void run(() => host.invoke('tasks.generateTitle', task.id, initialSettings, true)).finally(() => {
-          titleRequest.current = false
-          setNaming(false)
-        })
+        // A failed name is a notice, not a line that stays under the thread: the thread itself is fine.
+        void host
+          .invoke('tasks.generateTitle', task.id, initialSettings, true)
+          .then(refresh)
+          .catch((reason: unknown) => notifyError(errorText(reason), t('Rename with AI')))
+          .finally(() => {
+            titleRequest.current = false
+            setNaming(false)
+          })
       },
     },
     ...(!archived

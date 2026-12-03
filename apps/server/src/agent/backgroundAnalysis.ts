@@ -1,6 +1,11 @@
 import { knownProviderAccount, providerAccountId, providerEnvironment } from '../providers/providerBinaries'
 import { nearestEffort } from '@ramu/shared/providers/routing'
-import { supportsProviderAccounts } from '@ramu/shared/providers/providers'
+import {
+  providerAccountOrder,
+  supportsProviderAccounts,
+  type ProviderConfiguration,
+} from '@ramu/shared/providers/providers'
+import type { UsageReading } from '@ramu/shared/types'
 import type { AgentRunner, AgentRunnerFactory } from './agentRunner'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -215,6 +220,12 @@ export class BackgroundAnalysis {
       const early = await this.host.route(settings)
       if (signal?.aborted) throw new Error('Background analysis stopped')
       chosen = early ? this.host.withStep(settings, early.step) : settings
+      // A login already known to be at its limit is skipped before trying it, rather than failing first.
+      const known = this.host.routing(chosen)
+      if (known && atLimit(known.all, chosen.provider, chosen.accountId ?? providerAccountId(chosen.provider))) {
+        const spare = spareLogin(chosen, known.prefs.providerBinaries, known.all, new Set())
+        if (spare) chosen = { ...chosen, accountId: spare }
+      }
       for (;;) {
         if (signal?.aborted) throw new Error('Background analysis stopped')
         tried.add(settingsKey(chosen, await this.host.catalog()))
@@ -338,6 +349,13 @@ export class BackgroundAnalysis {
             chosen = { ...chosen, accountId: account }
             continue
           }
+          // Ramu's own short work (a title, a commit message) carries no conversation, so any other login of the
+          // provider with room will do, a subscription included; a thread itself moves only to an API key.
+          const spare = routing ? spareLogin(chosen, routing.prefs.providerBinaries, routing.all, triedAccounts) : null
+          if (spare) {
+            chosen = { ...chosen, accountId: spare }
+            continue
+          }
           const step = settings.autoFallback
             ? nextStep(this.host.orderOf(catalogs, routing?.prefs), {
                 usage: routing?.usage ?? [],
@@ -404,4 +422,35 @@ export class BackgroundAnalysis {
   cancelAnalyses(): void {
     for (const cancel of this.analysisStops) cancel()
   }
+}
+
+/** A login whose readings say it is at its limit now. */
+function atLimit(usage: readonly UsageReading[], provider: AgentSettings['provider'], accountId: string): boolean {
+  return usage.some(
+    (reading) =>
+      reading.provider === provider &&
+      (reading.accountId ?? 'default') === accountId &&
+      (reading.status === 'limited' || reading.usedPercent >= 100) &&
+      (!reading.resetsAt || reading.resetsAt > Date.now()),
+  )
+}
+
+/** Another login of the provider that is on, known on this host, not tried yet and not at its limit. */
+export function spareLogin(
+  settings: AgentSettings,
+  config: ProviderConfiguration | undefined,
+  usage: readonly UsageReading[],
+  tried: ReadonlySet<string>,
+): string | null {
+  if (!supportsProviderAccounts(settings.provider)) return null
+  const current = settings.accountId ?? 'default'
+  return (
+    providerAccountOrder(config, settings.provider).find(
+      (id) =>
+        id !== current &&
+        !tried.has(accountKey(settings.provider, id)) &&
+        knownProviderAccount(settings.provider, id) &&
+        !atLimit(usage, settings.provider, id),
+    ) ?? null
+  )
 }
