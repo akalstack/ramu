@@ -5,6 +5,7 @@ import { executeBrowserBridge } from '../src/main/browserBridge'
 import {
   BrowserError,
   BrowserRuntime,
+  HUMAN_IDLE_MS,
   MAX_TABS_PER_THREAD,
   allowedGuestUrl,
   type GuestFactory,
@@ -254,6 +255,38 @@ describe('ownership and agent actions', () => {
     expect(runtime.takeControl(tab.id, 'local').controller).toBe('human')
   })
 
+  it('control follows use: the person takes a free tab by using it, and the agent takes it back once they stop', async () => {
+    let now = 1_000_000
+    const { runtime } = setup(
+      ['work'],
+      () => true,
+      () => now,
+    )
+    const { tab } = await runtime.open(user, 'https://a.test')
+    runtime.giveToAgent(tab.id, 'local', 'r1')
+    // The agent is driving: using the tab leaves it with the agent.
+    expect(runtime.claimForHuman(tab.id, 'phone', user)).toBeNull()
+    expect(runtime.list(user)[0]!.controller).toBe('agent')
+    runtime.endRun({ ...user, runId: 'r1' })
+    // Nobody drives it now: the person's first touch takes it, at a new generation that input carries.
+    const taken = runtime.claimForHuman(tab.id, 'phone', user)
+    expect(taken).toBe(runtime.list(user, 'phone')[0]!.generation)
+    expect(runtime.list(user, 'phone')[0]).toMatchObject({ controller: 'human', controlledHere: true })
+    // While they are still using it, the next run waits and is told why.
+    now += 5_000
+    runtime.adoptReleased(tab.id, 'r2', user)
+    const held = runtime.list(user)[0]!
+    expect(held.controller).toBe('human')
+    await expect(runtime.agentAction(tab.id, 'r2', held.generation, user, async () => 1)).rejects.toMatchObject({
+      code: 'human-controlled',
+      message: expect.stringContaining('comes back to you by itself'),
+    })
+    // Left alone long enough, the run takes it back at its next command.
+    now += HUMAN_IDLE_MS
+    runtime.adoptReleased(tab.id, 'r2', user)
+    expect(runtime.list(user)[0]!.controller).toBe('agent')
+  })
+
   it('another device takes the tab at a new generation, and a disconnect pauses it', async () => {
     const { runtime } = setup()
     const { tab } = await runtime.open({ ...user }, 'https://a.test')
@@ -440,6 +473,22 @@ describe('page observations and native input', () => {
     expect(page.setHumanInput).toHaveBeenLastCalledWith(true, true)
     runtime.controllerDisconnected('local')
     expect(page.setHumanInput).toHaveBeenLastCalledWith(false, false)
+  })
+
+  it('lets this computer use a tab nobody drives, and makes it the person’s at their first press', async () => {
+    const { runtime, created } = setup()
+    const { tab } = await runtime.open(run, 'https://a.test')
+    const { page, handlers } = created[0]!
+    runtime.endRun(run)
+    expect(runtime.list(user)[0]!.controller).toBe('none')
+    expect(page.setHumanInput).toHaveBeenLastCalledWith(true, true)
+    handlers.onHumanInput?.()
+    expect(runtime.list(user, 'local')[0]).toMatchObject({ controller: 'human', controlledHere: true })
+    // An agent driving the tab keeps this computer's input out, and a press does not take it.
+    runtime.giveToAgent(tab.id, 'local', 'r2')
+    expect(page.setHumanInput).toHaveBeenLastCalledWith(false, false)
+    handlers.onHumanInput?.()
+    expect(runtime.list(user)[0]!.controller).toBe('agent')
   })
 
   it('preserves snapshots across non-navigating actions and invalidates on document change, navigation, or takeover', async () => {

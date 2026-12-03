@@ -363,8 +363,10 @@ export class HostBrowser implements HostedBrowserBackend {
     this.touch(device)
     return runtime.open({ hostId: HOST, threadId: thread }, url, profileId, { kind: 'human', deviceId: device })
   }
+  /** The person acting on a tab nobody drives takes it in the same step; one an agent is driving stays with it. */
   private controlled(device: string, thread: string, tabId: string) {
     const runtime = this.authorized(device, thread)
+    runtime.claimForHuman(tabId, device, { hostId: HOST, threadId: thread })
     runtime.requireHumanDevice(tabId, device, { hostId: HOST, threadId: thread })
     this.touch(device)
     return runtime
@@ -516,7 +518,9 @@ export class HostBrowser implements HostedBrowserBackend {
   async input(device: string, thread: string, tabId: string, generation: number, input: BrowserHumanInput) {
     const runtime = this.authorized(device, thread)
     this.touch(device)
-    await runtime.inputAsHuman(tabId, device, generation, { hostId: HOST, threadId: thread }, input)
+    // Input on a tab nobody drives takes it, and carries the generation that taking it started.
+    const took = runtime.claimForHuman(tabId, device, { hostId: HOST, threadId: thread })
+    await runtime.inputAsHuman(tabId, device, took ?? generation, { hostId: HOST, threadId: thread }, input)
   }
   async navigate(device: string, thread: string, tabId: string, url: string) {
     return this.controlled(device, thread, tabId).navigate(tabId, url)

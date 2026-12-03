@@ -146,8 +146,13 @@ export class ElectronGuestFactory implements GuestFactory {
       host.webContents.sendInputEvent({ type: 'keyDown', keyCode: input.key, modifiers })
       host.webContents.sendInputEvent({ type: 'keyUp', keyCode: input.key, modifiers })
     })
-    const inputGuard = (event: { preventDefault(): void }) => {
-      if (!localInput) event.preventDefault()
+    const inputGuard = (event: { preventDefault(): void }, input?: { type?: string }) => {
+      if (!localInput) {
+        event.preventDefault()
+        return
+      }
+      // A press takes a tab nobody drives, and keeps one the person holds from going back to an agent mid-use.
+      if (input?.type === 'keyDown' || input?.type === 'mouseDown') handlers.onHumanInput?.()
     }
     contents.on('before-input-event', inputGuard)
     contents.on('before-mouse-event', inputGuard)

@@ -97,6 +97,11 @@ export interface GuestHandlers {
   /** The page asked for a new window. */
   onOpenWindow(url: string): void
   onCrash(): void
+  /**
+   * The person at this computer pressed a key or a mouse button in the page. Their input reaches a tab nobody drives,
+   * and the first press makes it theirs, so using the page needs no Take control step.
+   */
+  onHumanInput?(): void
   /** The main document navigated or replaced its DOM; invalidates element references and refreshes the pane. */
   onDocumentChanged?(): void
   /** Metadata/UI updates (title, favicon, zoom) refresh the pane without invalidating element references. */
@@ -155,6 +160,11 @@ export class BrowserError extends Error {
 }
 
 const RELEASED_RUN = 'released-for-next-run'
+/**
+ * How long a person must have left a tab alone before an agent that needs it takes it back by itself. Shorter would
+ * pull a page from under someone reading it; longer would leave the agent waiting on a page nobody is using.
+ */
+export const HUMAN_IDLE_MS = 15_000
 
 /** The device id of the person at the computer running a native page (the desktop app's own window). */
 export const LOCAL_DEVICE = 'local'
@@ -175,6 +185,8 @@ interface Tab {
   /** The controlling person's own input still running. It never makes the tab look busy to that person. */
   humanInput: Promise<unknown>
   humanPending: number
+  /** When the person last used the tab (input, navigation, taking it); an agent waits this out before taking it back. */
+  humanAt?: number
   released?: boolean
   /** The controlling device asked for its screen size; dropped as soon as that device stops controlling the tab. */
   fit?: { deviceId: string; width: number; height: number }
@@ -235,6 +247,7 @@ export class BrowserRuntime {
       crashed: tab.crashed,
       inputReady: humanInputReady(tab.lease) && !tab.replacing && !tab.respondingDialog,
       paused: tab.lease.paused,
+      ...(this.isFree(tab) ? { free: true } : {}),
       ...(tab.released ? { released: true } : {}),
       ...(tab.fit ? { fitted: true } : {}),
       ...(tab.viewport ? { viewport: tab.viewport } : {}),
@@ -254,7 +267,7 @@ export class BrowserRuntime {
 
   /**
    * Opens a tab for this owner. A profile that is gone falls back to Default (and the caller is told); a user-opened
-   * tab starts human-controlled, an agent-run tab starts with nobody until the person releases it.
+   * tab starts human-controlled, an agent-run tab with the run that opened it.
    */
   async open(
     owner: BrowserOwner,
@@ -281,6 +294,13 @@ export class BrowserRuntime {
     const partition = this.partitionFor(owner, profileId)
     const id = randomUUID()
     const page = this.factory.create(partition, {
+      onHumanInput: () => {
+        const tab = this.tabs.get(id)
+        if (!tab) return
+        const controller = tab.lease.controller
+        if (controller.kind === 'none' && !tab.lease.paused) this.takeControl(id, LOCAL_DEVICE)
+        else if (controller.kind === 'human' && controller.deviceId === LOCAL_DEVICE) tab.humanAt = this.now()
+      },
       onDownload: (item) => {
         const tab = this.tabs.get(id)
         if (!tab || tab.lease.paused || tab.lease.draining) return false
@@ -456,10 +476,28 @@ export class BrowserRuntime {
     tab.lease = { ...tab.lease, observed: false }
   }
 
+  /** Nobody drives the tab and nothing is settling, so a person can use it straight away. */
+  private isFree(tab: Tab): boolean {
+    return (
+      tab.lease.controller.kind === 'none' &&
+      !tab.lease.paused &&
+      !tab.lease.inFlight &&
+      !tab.lease.draining &&
+      !tab.crashed &&
+      !tab.replacing &&
+      !tab.respondingDialog
+    )
+  }
+
   private syncInput(tab: Tab) {
     const ready = !tab.crashed && !tab.replacing && !tab.respondingDialog && humanInputReady(tab.lease)
     const controller = tab.lease.controller
-    tab.page.setHumanInput(ready, ready && controller.kind === 'human' && controller.deviceId === LOCAL_DEVICE)
+    // A tab nobody drives takes this computer's own mouse and keyboard, and the first press makes it the person's.
+    const free = this.isFree(tab)
+    tab.page.setHumanInput(
+      ready || free,
+      free || (ready && controller.kind === 'human' && controller.deviceId === LOCAL_DEVICE),
+    )
     // The agent and other devices always get the default layout back once the fitted device stops controlling.
     if (
       tab.fit &&
@@ -676,14 +714,51 @@ export class BrowserRuntime {
     return this.info(tab)
   }
 
-  /** A run's first command on a tab the person released for it makes the run its controller. */
+  /**
+   * Control follows who is using the tab, with no handover step. A run's command takes a tab nobody drives, and one the
+   * person has left alone for HUMAN_IDLE_MS or whose controlling device went away; while the person is still using it,
+   * the run is refused with a message to wait, so a page never moves under someone typing into it.
+   */
   adoptReleased(id: string, runId: string, owner: Pick<BrowserOwner, 'hostId' | 'threadId'>): void {
     const tab = this.tabs.get(id)
-    // Nobody holds the tab (an earlier run ended, or the person handed it back), so this thread's run may take it.
-    // A tab the person is controlling, or whose controller disconnected, is never taken.
-    if (!tab || tab.lease.controller.kind !== 'none' || tab.lease.paused) return
+    if (!tab) return
     this.assertOwner(tab, owner)
-    this.giveToAgent(id, LOCAL_DEVICE, runId)
+    const controller = tab.lease.controller
+    if (controller.kind === 'none' && !tab.lease.paused) {
+      this.giveToAgent(id, LOCAL_DEVICE, runId)
+      return
+    }
+    if (controller.kind !== 'human' || tab.humanPending > 0) return
+    const idle = tab.lease.paused || this.now() - (tab.humanAt ?? 0) >= HUMAN_IDLE_MS
+    if (!idle) return
+    // The page drops the person's screen size: the agent sees and acts on the page as it is normally laid out.
+    if (tab.fit) {
+      tab.fit = undefined
+      void tab.page.fit?.(null).catch(() => {})
+    }
+    this.giveToAgent(id, controller.deviceId, runId)
+  }
+
+  /**
+   * A person using a tab nobody drives, or one they held from a device that went away, takes it at once, so viewing and
+   * using are the same step. A tab an agent is driving is left to it. Returns the new generation when it took the tab
+   * just now, which the input that took it carries, or null when control did not change.
+   */
+  claimForHuman(id: string, deviceId: string, owner: Pick<BrowserOwner, 'hostId' | 'threadId'>): number | null {
+    const tab = this.tab(id)
+    this.assertOwner(tab, owner)
+    const controller = tab.lease.controller
+    const free = controller.kind === 'none' || (controller.kind === 'human' && tab.lease.paused)
+    const otherDevice =
+      controller.kind === 'human' &&
+      controller.deviceId !== deviceId &&
+      this.now() - (tab.humanAt ?? 0) >= HUMAN_IDLE_MS
+    if (free || otherDevice) {
+      this.takeControl(id, deviceId)
+      return this.tab(id).lease.generation
+    }
+    if (controller.kind === 'human' && controller.deviceId === deviceId) tab.humanAt = this.now()
+    return null
   }
 
   takeControl(id: string, deviceId: string): TabInfo {
@@ -693,6 +768,7 @@ export class BrowserRuntime {
     this.downloads?.revoke(id)
     tab.lease = result.state
     tab.released = false
+    tab.humanAt = this.now()
     this.invalidate(tab)
     this.syncInput(tab)
     this.changed()
@@ -1243,7 +1319,12 @@ export class BrowserRuntime {
     if (tab.crashed) throw new BrowserError('crashed', 'This page stopped working. Reload it.')
     const admitted = admitAgentAction(tab.lease, runId, generation)
     if (!admitted.ok)
-      throw new BrowserError(admitted.refused, `The agent cannot act on this tab (${admitted.refused}).`)
+      throw new BrowserError(
+        admitted.refused,
+        admitted.refused === 'human-controlled'
+          ? `The person is using this tab right now. It comes back to you by itself about ${HUMAN_IDLE_MS / 1000} seconds after they stop: do something else meanwhile, or try again then.`
+          : `The agent cannot act on this tab (${admitted.refused}).`,
+      )
     if (tab.replacing || tab.observing || tab.lease.inFlight || tab.lease.draining || tab.humanPending)
       throw new BrowserError('busy', 'Wait for the current browser operation to finish and inspect again.')
     tab.lease = admitted.state
@@ -1306,6 +1387,7 @@ export class BrowserRuntime {
         throw new BrowserError('busy', 'Wait for the current browser action to finish.')
     }
     admit()
+    tab.humanAt = this.now()
     // The person's input runs in order, after their previous input, and is not counted as agent work: the tab stays
     // ready for them while a click they made is still loading the next page.
     tab.humanPending++

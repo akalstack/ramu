@@ -541,6 +541,20 @@ export function BrowserViewer({
       )
       setOwned(controlled ? null : next.generation)
     })
+  // Control follows use: with the viewer open on a tab nobody drives, this phone takes it at once, so there is no Take
+  // control step. The agent picks it up again by itself once the page has been left alone for a few seconds.
+  const autoTaken = useRef('')
+  const mayDrive = !viewOnly && store.mayUse(chat.computerId, 'browser')
+  useEffect(() => {
+    if (!tab?.free || !mayDrive || !active || !online || !chat.taskId || busy) return
+    const key = `${tab.id}:${tab.generation}`
+    if (autoTaken.current === key) return
+    autoTaken.current = key
+    void io.current.invoke(chat.computerId, 'hostBrowser.take', chat.taskId, tab.id).then(
+      (next) => setOwned(next.generation),
+      () => {},
+    )
+  }, [tab?.id, tab?.generation, tab?.free, mayDrive, active, online, chat.computerId, chat.taskId, busy])
   // Zoom and appearance stay with the tab for everyone who views it; the host answers with the updated tab.
   const adjust = (change: BrowserTabAdjust) =>
     tab &&
@@ -773,7 +787,7 @@ export function BrowserViewer({
           action={
             nextControl && (nextControl === 'release' || browserAllowed)
               ? {
-                  title: nextControl === 'release' ? t('Give back to agent') : t('Take control'),
+                  title: nextControl === 'release' ? t('Let the agent continue') : t('Take over'),
                   disabled: busy || !active,
                   onPress: toggleControl,
                 }
@@ -831,7 +845,7 @@ export function BrowserViewer({
             </View>
           ) : (
             <T tone="muted" size={font.caption}>
-              {t('Take control to respond.')}
+              {t('Take over to respond.')}
             </T>
           )}
         </ViewerBanner>

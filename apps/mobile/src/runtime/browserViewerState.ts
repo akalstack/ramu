@@ -32,10 +32,10 @@ export function controlState(
 export const CONTROL_TEXT: Record<ControlState, string> = {
   offline: 'Offline · showing the last frame',
   backgrounded: 'Paused while Ramu is in the background',
-  disconnected: 'Control disconnected. Take control again to continue.',
-  agent: 'The agent is in control',
+  disconnected: 'Control disconnected. Use the page to continue.',
+  agent: 'The agent is using this page',
   elsewhere: 'Another of your devices has control',
-  viewing: 'Viewing only',
+  viewing: 'Free to use',
   yours: 'You are in control',
   settling: 'Waiting for the current browser action to finish',
 }

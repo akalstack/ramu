@@ -95,6 +95,27 @@ it('takes this computer’s mouse and keyboard only while this computer controls
   expect(event.preventDefault).toHaveBeenCalledTimes(4)
 })
 
+it('reports a press in the page, so a tab nobody drives becomes the person’s, but not a mouse move', () => {
+  const onHumanInput = vi.fn()
+  const page = new ElectronGuestFactory(() => null).create('persist:ramu-browser:default', {
+    onNavigate: () => true,
+    onOpenWindow() {},
+    onCrash() {},
+    onHumanInput,
+  })
+  const event = { preventDefault: vi.fn() }
+  page.setHumanInput(true, true)
+  mock.listeners.get('before-mouse-event')!(event, { type: 'mouseMove' })
+  expect(onHumanInput).not.toHaveBeenCalled()
+  mock.listeners.get('before-mouse-event')!(event, { type: 'mouseDown' })
+  mock.listeners.get('before-input-event')!(event, { type: 'keyDown' })
+  expect(onHumanInput).toHaveBeenCalledTimes(2)
+  // Kept out of the page, a press reports nothing.
+  page.setHumanInput(false)
+  mock.listeners.get('before-mouse-event')!(event, { type: 'mouseDown' })
+  expect(onHumanInput).toHaveBeenCalledTimes(2)
+})
+
 it('executes fixed inspection/action code in a separate world with caller text encoded as data', async () => {
   const page = create()
   mock.execute.mockResolvedValue({ ok: true })

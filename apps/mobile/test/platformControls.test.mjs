@@ -8494,7 +8494,7 @@ for (const os of ['ios', 'android']) {
     for (const node of nodes(tree).filter((node) => node.props.onLayout))
       node.props.onLayout({ nativeEvent: { layout: { width: 200, height: 400 } } })
     tree = render()
-    assert.equal(find(tree, 'ControlStrip').props.action.title, 'Take control')
+    assert.equal(find(tree, 'ControlStrip').props.action.title, 'Take over')
     find(tree, 'ControlStrip').props.action.onPress()
     await settle()
     render()

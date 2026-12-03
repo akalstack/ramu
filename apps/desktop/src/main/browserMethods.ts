@@ -64,6 +64,8 @@ export function browserMethod(runtime: BrowserRuntime, method: string, args: unk
       ]
       owned(hostId, threadId, tabId)
       if (method === 'browser.dialog') return runtime.dialogForAgent(tabId, { hostId, threadId })
+      // Answering a dialog on a tab nobody drives takes it, as using the page does.
+      runtime.claimForHuman(tabId, LOCAL_DEVICE, { hostId, threadId })
       if (
         typeof args[4] !== 'boolean' ||
         (args[5] !== undefined && (typeof args[5] !== 'string' || args[5].length > 20000))
@@ -79,6 +81,7 @@ export function browserMethod(runtime: BrowserRuntime, method: string, args: unk
         text(args[2], 'tab', 100),
       ]
       owned(hostId, threadId, tabId)
+      runtime.claimForHuman(tabId, LOCAL_DEVICE, { hostId, threadId })
       return method === 'browser.changeProfile'
         ? runtime.changeProfile(tabId, text(args[3], 'profile', 64))
         : runtime.navigate(tabId, text(args[3], 'address'))
@@ -101,6 +104,9 @@ export function browserMethod(runtime: BrowserRuntime, method: string, args: unk
         return runtime.giveToAgent(tabId, 'local', activeRunId)
       }
       if (method === 'browser.takeControl') return runtime.takeControl(tabId, LOCAL_DEVICE)
+      // Back, forward and reload on a tab nobody drives take it, as using the page does; close and hide never need it.
+      if (method === 'browser.back' || method === 'browser.forward' || method === 'browser.reload')
+        runtime.claimForHuman(tabId, LOCAL_DEVICE, { hostId, threadId })
       return runtime[method.slice('browser.'.length) as 'back' | 'forward' | 'reload' | 'close' | 'hide'](tabId)
     }
     case 'browser.preview': {

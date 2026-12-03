@@ -23,8 +23,13 @@ export interface BrowserTabInfo {
   url: string
   title: string
   faviconUrl?: string
-  /** Who may drive the page now. The agent acts only after the person releases it. */
+  /**
+   * Who drives the page now. Control follows use: the agent takes a tab when it acts on one nobody is using, and a
+   * person takes a free tab by using it.
+   */
   controller: 'human' | 'agent' | 'none'
+  /** Nobody drives it and nothing is settling: the person can use it straight away, which makes it theirs. */
+  free?: boolean
   generation: number
   /** Human input waits for an old agent action to settle after takeover. */
   inputReady: boolean

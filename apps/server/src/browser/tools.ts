@@ -557,7 +557,7 @@ export function registerBrowserTools(
     'browser_navigate',
     {
       description:
-        'Replace the page in a tab with an HTTP(S) address, in the same tab. The run takes over a tab nobody controls; a tab the person controls must be handed over first. No snapshot is needed first; read the destination before acting.',
+        'Replace the page in a tab with an HTTP(S) address, in the same tab. The run takes over a tab nobody controls, and one the person has stopped using for a few seconds; while they are using it, wait. No snapshot is needed first; read the destination before acting.',
       inputSchema: { tabId: tab, url: z.string().url().max(4000) },
     },
     async (args) => call({ kind: 'navigate', ...(await aim(args)) }),

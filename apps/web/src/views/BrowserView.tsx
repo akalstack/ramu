@@ -24,13 +24,15 @@ import { useWorkspace } from '../workspace/workspace'
 
 /** A person controls the tab from this computer, rather than from another of their devices. */
 const mine = (tab: BrowserTabInfo | null | undefined) => tab?.controller === 'human' && tab.controlledHere !== false
+/** The person can use the page now: it is theirs here, or nobody drives it and using it makes it theirs. */
+const usable = (tab: BrowserTabInfo | null | undefined) => !!tab && (tab.free || (mine(tab) && tab.inputReady))
 const controllerText = (tab: BrowserTabInfo) =>
   tab.controller === 'agent'
-    ? t('The agent is controlling this page')
+    ? t('The agent is using this page. Take over to use it now.')
     : tab.controller === 'human'
       ? mine(tab)
-        ? t('You are in control')
-        : t('Another of your devices has control. Take control to use it here.')
+        ? t('You are using this page. The agent picks it up again when it needs it and you have stopped.')
+        : t('Another of your devices has control. Take over to use it here.')
       : ''
 
 /**
@@ -439,12 +441,12 @@ export function LocalBrowserView({
               aria-label={t('Website prompt answer')}
               value={dialogText}
               maxLength={20000}
-              disabled={dialogBusy || !mine(tab)}
+              disabled={dialogBusy || !(mine(tab) || tab?.free)}
               onChange={(event) => setDialogText(event.target.value)}
             />
           )}
           <div className="flex gap-2">
-            {mine(tab) ? (
+            {mine(tab) || tab?.free ? (
               <>
                 <Button
                   type="button"
@@ -461,7 +463,7 @@ export function LocalBrowserView({
               </>
             ) : (
               <Button type="button" variant="secondary" size="sm" onClick={() => void take()}>
-                {t('Take control')}
+                {t('Take over')}
               </Button>
             )}
           </div>
@@ -471,7 +473,7 @@ export function LocalBrowserView({
         className="flex flex-none items-center gap-1 border-b border-(--line) px-2 py-1.5"
         onSubmit={(event) => {
           event.preventDefault()
-          if (tab && !tab.inputReady) return
+          if (tab && !usable(tab)) return
           void open(address)
         }}
       >
@@ -480,7 +482,7 @@ export function LocalBrowserView({
           variant="ghost"
           size="icon-sm"
           aria-label={t('Back')}
-          disabled={!tabId || busy || !tab?.inputReady}
+          disabled={!tabId || busy || !usable(tab)}
           onClick={() => call('browser.back')}
         >
           <ArrowLeft size={14} />
@@ -490,7 +492,7 @@ export function LocalBrowserView({
           variant="ghost"
           size="icon-sm"
           aria-label={t('Forward')}
-          disabled={!tabId || busy || !tab?.inputReady}
+          disabled={!tabId || busy || !usable(tab)}
           onClick={() => call('browser.forward')}
         >
           <ArrowRight size={14} />
@@ -500,7 +502,7 @@ export function LocalBrowserView({
           variant="ghost"
           size="icon-sm"
           aria-label={t('Reload')}
-          disabled={!tabId || busy || !tab?.inputReady}
+          disabled={!tabId || busy || !usable(tab)}
           onClick={() => call('browser.reload')}
         >
           <RotateCw size={14} />
@@ -508,7 +510,7 @@ export function LocalBrowserView({
         <Input
           aria-label={t('Web address')}
           placeholder={t('Search or enter a web address')}
-          disabled={!!tab && !tab.inputReady}
+          disabled={!!tab && !usable(tab)}
           value={address}
           onFocus={() => {
             editingAddress.current = true
@@ -519,22 +521,17 @@ export function LocalBrowserView({
           onChange={(event) => setAddress(event.target.value)}
           className="min-w-0 flex-1"
         />
-        <BrowserDownloads
-          key={`${host}:${taskId}`}
-          host={host}
-          taskId={taskId}
-          tabId={tabId}
-          human={mine(tab) && !!tab?.inputReady}
-        />
-        {tab && (!mine(tab) || tab.paused) && (
+        <BrowserDownloads key={`${host}:${taskId}`} host={host} taskId={taskId} tabId={tabId} human={usable(tab)} />
+        {/* A free tab needs no step: using it makes it yours. Taking over is for a page the agent or another device holds. */}
+        {tab && !tab.free && (!mine(tab) || tab.paused) && (
           <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => void take()}>
             <Hand size={14} />
-            {t('Take control')}
+            {t('Take over')}
           </Button>
         )}
         {mine(tab) && tab?.inputReady && (
-          <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => void release()}>
-            {t('Give control to agent')}
+          <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void release()}>
+            {t('Let the agent continue')}
           </Button>
         )}
         {tab && (
@@ -549,7 +546,7 @@ export function LocalBrowserView({
           </Button>
         )}
       </form>
-      {(error || listError || tab?.crashed || (tab && (tab.released || controllerText(tab)))) && (
+      {(error || listError || tab?.crashed || (tab && (tab.free || tab.released || controllerText(tab)))) && (
         <p
           className="m-0 px-3 py-1 text-caption text-muted-foreground"
           role={error || listError || tab?.crashed ? 'alert' : 'status'}
@@ -557,16 +554,18 @@ export function LocalBrowserView({
           {error ??
             listError ??
             (tab?.paused
-              ? t('Control disconnected. Take control to continue.')
-              : tab?.released
-                ? t('Handed back. The agent takes over on its next run.')
-                : tab?.crashed
-                  ? t('This page stopped working. Reload it.')
-                  : mine(tab) && !tab?.inputReady
-                    ? t('Waiting for the current browser action to finish')
-                    : tab
-                      ? controllerText(tab)
-                      : '')}
+              ? t('Control disconnected. Use the page to continue.')
+              : tab?.free
+                ? t('Free to use. The agent picks it up again when it needs it.')
+                : tab?.released
+                  ? t('Handed back. The agent takes over on its next run.')
+                  : tab?.crashed
+                    ? t('This page stopped working. Reload it.')
+                    : mine(tab) && !tab?.inputReady
+                      ? t('Waiting for the current browser action to finish')
+                      : tab
+                        ? controllerText(tab)
+                        : '')}
         </p>
       )}
 
