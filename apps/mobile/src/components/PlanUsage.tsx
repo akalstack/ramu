@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ProviderIcon } from './Logos'
 import { Pressable, View } from 'react-native'
-import { Eye, EyeOff, Gauge, RefreshCw, Settings } from '../icons'
+import { ChartColumn, Eye, EyeOff, Gauge, RefreshCw, Settings } from '../icons'
 import Svg, { Circle } from 'react-native-svg'
 import { useRouter } from 'expo-router'
 import type { AgentProvider, UsageReading } from '@ramu/shared/types'
@@ -401,6 +401,14 @@ export function PlanUsageSheet({
       {provider ? null : <WeekActivity hosts={hosts} />}
       <View style={{ paddingTop: space.l }}>
         <SheetGroup>
+          <SheetOption
+            icon={ChartColumn}
+            title={say('Cost & tokens')}
+            onPress={() => {
+              onClose()
+              router.push('/usage')
+            }}
+          />
           <SheetOption
             icon={Settings}
             title={say('Models & access settings')}

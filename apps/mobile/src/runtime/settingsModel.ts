@@ -62,12 +62,15 @@ export const SETTINGS_SECTIONS: { id: SettingsSection; group: SettingsGroup; sco
       scope: 'phone' as const,
       label: entry.label ?? text(SETTINGS_MENU.find((menu) => menu.id === entry.id)!.label),
     })),
-    ...SETTINGS_MENU.filter((entry) => entry.phone && !PHONE_PAGES.includes(entry.id)).map((entry) => ({
-      id: entry.id as SettingsSection,
-      group: entry.group,
-      scope: 'host' as const,
-      label: text(entry.label),
-    })),
+    // Cost & tokens is its own Usage screen, opened from the Inbox and plan usage.
+    ...SETTINGS_MENU.filter((entry) => entry.phone && entry.id !== 'usage' && !PHONE_PAGES.includes(entry.id)).map(
+      (entry) => ({
+        id: entry.id as SettingsSection,
+        group: entry.group,
+        scope: 'host' as const,
+        label: text(entry.label),
+      }),
+    ),
   ]
 
 /** The desktop sections the phone leaves to the host, named once under the menu. */

@@ -2,7 +2,17 @@ import { useCallback, useState } from 'react'
 import { Platform, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { Activity, Bell, CalendarClock, ChevronRight, Inbox as InboxIcon, Loader, Sparkles, X } from '../icons'
+import {
+  Activity,
+  Bell,
+  CalendarClock,
+  ChartColumn,
+  ChevronRight,
+  Inbox as InboxIcon,
+  Loader,
+  Sparkles,
+  X,
+} from '../icons'
 import type { LibrarySummary } from '@ramu/shared/types'
 import { font, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
@@ -335,19 +345,33 @@ export function InboxList({ pane }: { pane?: boolean }) {
         lead={multi ? <HostChip all={allHosts} onAll={setAllHosts} /> : undefined}
       />
       {tab === 'brief' ? (
-        // Schedules open from here, where what they make arrives, rather than taking a tab of their own.
-        <Row
-          accessibilityLabel={t.schedules}
-          onPress={() => {
-            tap()
-            router.push('/schedules')
-          }}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, paddingHorizontal: space.l }}
-        >
-          <CalendarClock size={16} color={c.muted} />
-          <T style={{ flex: 1 }}>{t.schedules}</T>
-          <ChevronRight size={16} color={c.muted} />
-        </Row>
+        // Schedules and Usage open from here, where what they make and spend shows, rather than taking tabs of their own.
+        <>
+          <Row
+            accessibilityLabel={t.schedules}
+            onPress={() => {
+              tap()
+              router.push('/schedules')
+            }}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, paddingHorizontal: space.l }}
+          >
+            <CalendarClock size={16} color={c.muted} />
+            <T style={{ flex: 1 }}>{t.schedules}</T>
+            <ChevronRight size={16} color={c.muted} />
+          </Row>
+          <Row
+            accessibilityLabel={say('Usage')}
+            onPress={() => {
+              tap()
+              router.push('/usage')
+            }}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, paddingHorizontal: space.l }}
+          >
+            <ChartColumn size={16} color={c.muted} />
+            <T style={{ flex: 1 }}>{say('Usage')}</T>
+            <ChevronRight size={16} color={c.muted} />
+          </Row>
+        </>
       ) : null}
       {body}
     </>

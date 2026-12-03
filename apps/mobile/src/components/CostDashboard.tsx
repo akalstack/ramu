@@ -3,10 +3,14 @@ import { View } from 'react-native'
 import type { AgentProvider } from '@ramu/shared/types'
 import { maskEmail, planName, providerName } from '@ramu/shared/providers/providers'
 import {
+  ALL_COSTS,
   convertUsd,
+  costAccounts,
   costSummary,
+  filterCostReports,
   localCurrency,
   modelTitle,
+  type CostFilter,
   type CostReport,
   type CostSummary,
   type ExchangeRates,
@@ -21,7 +25,7 @@ import { Card, Divider, Row, SectionLabel, Segmented, Sheet, T } from './ui'
 import { RowLabel } from './SettingRows'
 import { Hint } from './SettingRows'
 
-const RANGES = ['7', '30', '90'] as const
+const RANGES = ['1', '7', '30', '90'] as const
 type Range = (typeof RANGES)[number]
 
 /** Every online host's report for the same days; a host that could not be read is named, never counted as zero. */
@@ -29,11 +33,16 @@ function useCostReports(days: number) {
   const store = useStore()
   const hosts = store.computers.filter((computer) => computer.status !== 'revoked')
   const key = `${days}|${hosts.map((computer) => `${computer.id}:${store.isOnline(computer.id)}`).join(',')}`
-  const [state, setState] = useState<{ key: string; reports: CostReport[]; missing: string[] } | null>(null)
+  const [state, setState] = useState<{
+    key: string
+    reports: { hostId: string; name: string; report: CostReport }[]
+    missing: string[]
+  } | null>(null)
   useEffect(() => {
     let live = true
     void Promise.all(
       hosts.map(async (computer) => ({
+        hostId: computer.id,
         name: computer.name,
         report: store.isOnline(computer.id)
           ? await (store.invoke(computer.id, 'usage.costs', days) as Promise<CostReport>).catch(() => null)
@@ -43,7 +52,9 @@ function useCostReports(days: number) {
       if (!live) return
       setState({
         key,
-        reports: read.flatMap((entry) => (entry.report ? [entry.report] : [])),
+        reports: read.flatMap((entry) =>
+          entry.report ? [{ hostId: entry.hostId, name: entry.name, report: entry.report }] : [],
+        ),
         missing: read.filter((entry) => !entry.report).map((entry) => entry.name),
       })
     })
@@ -101,7 +112,43 @@ export function CostDashboard() {
   const { c } = useTheme()
   const [range, setRange] = useState<Range>('30')
   const read = useCostReports(Number(range))
-  const summary = useMemo(() => (read ? costSummary(read.reports) : null), [read])
+  const [host, setHost] = useState<string | null>(null)
+  const [chosen, setChosen] = useState<CostFilter>(ALL_COSTS)
+  const [choosing, setChoosing] = useState<'account' | 'host' | null>(null)
+  const hostReports = useMemo(
+    () => (read?.reports ?? []).filter((entry) => !host || entry.hostId === host).map((entry) => entry.report),
+    [read, host],
+  )
+  const accounts = useMemo(() => costAccounts(hostReports), [hostReports])
+  // A login no longer in the period counts everything rather than showing an empty page.
+  const filter =
+    chosen.provider &&
+    accounts.some(
+      (account) =>
+        account.provider === chosen.provider && (chosen.accountId === null || account.accountId === chosen.accountId),
+    )
+      ? chosen
+      : ALL_COSTS
+  const summary = useMemo(
+    () => (read ? costSummary(filterCostReports(hostReports, filter)) : null),
+    [read, hostReports, filter],
+  )
+  const accountLabel = (account: (typeof accounts)[number]) =>
+    [
+      account.name ? maskEmail(account.name) : account.billed ? say('API key') : null,
+      account.plan ? planName(account.plan) : null,
+    ]
+      .filter(Boolean)
+      .join(' · ') || account.accountId
+  const providers = [...new Set(accounts.map((account) => account.provider))]
+  const filterLabel = !filter.provider
+    ? say('All accounts')
+    : filter.accountId === null
+      ? providerName(filter.provider)
+      : `${providerName(filter.provider)} · ${accountLabel(
+          accounts.find((account) => account.provider === filter.provider && account.accountId === filter.accountId)!,
+        )}`
+  const hostChoices = read?.reports ?? []
   const locale = store.language === 'id' ? 'id-ID' : 'en-US'
   const currency = useCurrency(locale)
   const [picking, setPicking] = useState(false)
@@ -122,13 +169,101 @@ export function CostDashboard() {
         <Segmented<Range>
           value={range}
           onChange={setRange}
-          options={RANGES.map((key) => ({ key, label: say('{0} days', { 0: key }) }))}
+          options={RANGES.map((key) => ({ key, label: key === '1' ? say('Today') : say('{0} days', { 0: key }) }))}
         />
       </View>
+      {accounts.length > 1 || hostChoices.length > 1 ? (
+        <Card style={{ marginHorizontal: space.l, marginTop: space.m }}>
+          {accounts.length > 1 ? (
+            <Row onPress={() => setChoosing('account')}>
+              <RowLabel title={say('Account')} help={filterLabel} />
+              <ChevronRight size={16} color={c.muted} />
+            </Row>
+          ) : null}
+          {accounts.length > 1 && hostChoices.length > 1 ? <Divider inset={space.m} /> : null}
+          {hostChoices.length > 1 ? (
+            <Row onPress={() => setChoosing('host')}>
+              <RowLabel
+                title={say('Host')}
+                help={hostChoices.find((entry) => entry.hostId === host)?.name ?? say('All hosts')}
+              />
+              <ChevronRight size={16} color={c.muted} />
+            </Row>
+          ) : null}
+        </Card>
+      ) : null}
+      <Sheet
+        open={choosing !== null}
+        onClose={() => setChoosing(null)}
+        title={choosing === 'host' ? say('Host') : say('Account')}
+      >
+        {choosing === 'host' ? (
+          <SheetGroup>
+            {[{ hostId: null, name: say('All hosts') }, ...hostChoices].map((entry) => (
+              <SheetOption
+                key={entry.hostId ?? 'all'}
+                title={entry.name}
+                selected={host === entry.hostId}
+                onPress={() => {
+                  setHost(entry.hostId)
+                  setChoosing(null)
+                }}
+              />
+            ))}
+          </SheetGroup>
+        ) : (
+          <>
+            <SheetGroup>
+              <SheetOption
+                title={say('All accounts')}
+                selected={!filter.provider}
+                onPress={() => {
+                  setChosen(ALL_COSTS)
+                  setChoosing(null)
+                }}
+              />
+            </SheetGroup>
+            {providers.map((provider) => {
+              const own = accounts.filter((account) => account.provider === provider)
+              return (
+                <SheetGroup key={provider} title={providerName(provider)}>
+                  <SheetOption
+                    title={
+                      own.length > 1 ? say('All {0} accounts', { 0: providerName(provider) }) : providerName(provider)
+                    }
+                    selected={filter.provider === provider && filter.accountId === null}
+                    onPress={() => {
+                      setChosen({ provider, accountId: null })
+                      setChoosing(null)
+                    }}
+                  />
+                  {own.length > 1
+                    ? own.map((account) => (
+                        <SheetOption
+                          key={account.accountId}
+                          title={accountLabel(account)}
+                          selected={filter.provider === provider && filter.accountId === account.accountId}
+                          onPress={() => {
+                            setChosen({ provider, accountId: account.accountId })
+                            setChoosing(null)
+                          }}
+                        />
+                      ))
+                    : null}
+                </SheetGroup>
+              )
+            })}
+          </>
+        )}
+      </Sheet>
       {!summary ? (
         <Hint>{say('Reading usage…')}</Hint>
       ) : !summary.turns ? (
-        <Hint>{say('No finished turns in this period yet. Cost appears once agents run.')}</Hint>
+        <Hint>
+          {filter.provider || host
+            ? say('No finished turns for this choice in this period.')
+            : say('No finished turns in this period yet. Cost appears once agents run.')}
+        </Hint>
       ) : (
         <>
           <Headline summary={summary} money={money} local={currency.local} />

@@ -514,14 +514,13 @@ function ProviderLogins({
 }
 
 /**
- * Plan usage for every login on every connected host, opened from the sidebar meter: one section per provider, one
- * row per login with all its windows, the login this host uses marked, and the week's activity.
+ * Plan usage for every login on every connected host: one section per provider, one row per login with all its
+ * windows, the login this host uses marked. Names stay hidden until asked for, since it may show while sharing a screen.
  */
-function UsageDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  useLanguage()
+export function usePlanLimits(enabled: boolean) {
   const host = useHost()
   const { preferences } = useAppSettings()
-  const hosts = useHostLogins(open)
+  const hosts = useHostLogins(enabled)
   // Labels and emails stay hidden until asked for, since the dialog may be open while sharing a screen.
   const [reveal, setReveal] = useState(() => deviceStorage.getItem(REVEAL_KEY) === 'shown')
   const toggleReveal = () => {
@@ -562,6 +561,58 @@ function UsageDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (ope
     })
     return named.length ? [{ provider, rows: named }] : []
   })
+  return { hosts, sections, multiHost, reveal, toggleReveal }
+}
+
+/** The plan limits `usePlanLimits` read, or what stands in for them while reading or before any provider ran. */
+export function PlanLimitList({ limits }: { limits: ReturnType<typeof usePlanLimits> }) {
+  useLanguage()
+  if (!limits.hosts)
+    return (
+      <p className="m-0 text-caption text-muted-foreground" role="status">
+        {t('Reading usage…')}
+      </p>
+    )
+  if (!limits.sections.length)
+    return (
+      <p className="m-0 text-caption text-muted-foreground">
+        {t('No usage reported yet. It appears once a provider runs.')}
+      </p>
+    )
+  return (
+    <>
+      {limits.sections.map((section) => (
+        <ProviderLogins key={section.provider} {...section} multiHost={limits.multiHost} />
+      ))}
+    </>
+  )
+}
+
+/** The reveal toggle for account names and emails, beside a plan limits list. */
+export function RevealAccounts({ limits }: { limits: ReturnType<typeof usePlanLimits> }) {
+  useLanguage()
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="flex-none text-muted-foreground"
+      aria-pressed={limits.reveal}
+      title={limits.reveal ? t('Hide account names and emails') : t('Show account names and emails')}
+      onClick={limits.toggleReveal}
+    >
+      {limits.reveal ? <EyeOff size={13} /> : <Eye size={13} />}
+      {limits.reveal ? t('Hide accounts') : t('Show accounts')}
+    </Button>
+  )
+}
+
+/**
+ * Plan usage opened from the sidebar meter: every login's limits and the week's activity, with the way to the whole
+ * Usage page.
+ */
+function UsageDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  useLanguage()
+  const limits = usePlanLimits(open)
   const openFallback = () => {
     onOpenChange(false)
     window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'models' } }))
@@ -576,42 +627,33 @@ function UsageDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (ope
               <Gauge size={16} className="text-muted-foreground" />
               {t('Plan usage')}
             </DialogTitle>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="flex-none text-muted-foreground"
-              aria-pressed={reveal}
-              title={reveal ? t('Hide account names and emails') : t('Show account names and emails')}
-              onClick={toggleReveal}
-            >
-              {reveal ? <EyeOff size={13} /> : <Eye size={13} />}
-              {reveal ? t('Hide accounts') : t('Show accounts')}
-            </Button>
+            <RevealAccounts limits={limits} />
           </div>
           <DialogDescription className="text-caption">
-            {multiHost
+            {limits.multiHost
               ? t('Every login on every connected host. A login signed in on several hosts shows once.')
               : t('Every login on this host. At a limit, fallback moves a thread only to a login with an API key.')}
           </DialogDescription>
         </DialogHeader>
         <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto scroll-fade-y px-5 pt-4 pb-5">
-          {!hosts ? (
-            <p className="m-0 text-caption text-muted-foreground" role="status">
-              {t('Reading usage…')}
-            </p>
-          ) : sections.length ? (
-            sections.map((section) => <ProviderLogins key={section.provider} {...section} multiHost={multiHost} />)
-          ) : (
-            <p className="m-0 text-caption text-muted-foreground">
-              {t('No usage reported yet. It appears once a provider runs.')}
-            </p>
-          )}
+          <PlanLimitList limits={limits} />
           <WeekActivity />
         </div>
         <footer className="flex flex-none items-center gap-2 border-t border-line px-5 py-2.5 text-caption text-muted-foreground">
           <span className="min-w-0 flex-1">{t('Fallback continues the thread when a usage limit is reached.')}</span>
           <Button variant="ghost" size="sm" className="flex-none" onClick={openFallback}>
             {t('Fallback settings')}
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="flex-none"
+            onClick={() => {
+              onOpenChange(false)
+              window.dispatchEvent(new CustomEvent('ramu:open-usage'))
+            }}
+          >
+            {t('Cost & tokens')}
           </Button>
         </footer>
       </DialogContent>

@@ -291,7 +291,8 @@ test('the phone menu has every desktop section a phone can use, arranged for a p
   assert.deepEqual(
     SETTINGS_MENU.filter((entry) => entry.phone)
       .map((entry) => entry.id)
-      .filter((id) => !shown.includes(id)),
+      // Cost & tokens is the phone's own Usage screen, not a settings page.
+      .filter((id) => !shown.includes(id) && id !== 'usage'),
     [],
   )
   for (const hidden of ['editor', 'shortcuts', 'environment', 'archived']) assert.equal(sectionById(hidden), undefined)
@@ -303,7 +304,7 @@ test('the phone menu has every desktop section a phone can use, arranged for a p
   )
   assert.deepEqual(byGroup('phone'), ['appearance', 'notifications', 'remote', 'account', 'about'])
   assert.deepEqual(byGroup('Personal'), ['chats'])
-  assert.deepEqual(byGroup('Agents'), ['providers', 'models', 'usage', 'agent-setup', 'plugins', 'workflows', 'memory'])
+  assert.deepEqual(byGroup('Agents'), ['providers', 'models', 'agent-setup', 'plugins', 'workflows', 'memory'])
   assert.deepEqual(byGroup('Agent tools'), ['browser', 'computer', 'devices', 'git'])
   assert.deepEqual(byGroup('Access & host'), ['access', 'identities', 'system'])
   // Host pages keep the desktop's names, so a section reads the same on both.

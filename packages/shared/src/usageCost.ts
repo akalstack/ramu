@@ -265,6 +265,54 @@ export function costSummary(reports: readonly CostReport[]): CostSummary {
   }
 }
 
+/** Which work the page counts: everything, one provider's logins, or one login. */
+export interface CostFilter {
+  provider: AgentProvider | null
+  /** One login of `provider`; null counts all of its logins. */
+  accountId: string | null
+}
+
+export const ALL_COSTS: CostFilter = { provider: null, accountId: null }
+
+/** The reports narrowed to a provider or one of its logins, so totals, plans and tokens add up only that work. */
+export function filterCostReports(reports: readonly CostReport[], filter: CostFilter): CostReport[] {
+  if (!filter.provider) return [...reports]
+  const keep = (entry: { provider: AgentProvider; accountId: string }) =>
+    entry.provider === filter.provider && (filter.accountId === null || entry.accountId === filter.accountId)
+  return reports.map((report) => ({ ...report, rows: report.rows.filter(keep), logins: report.logins.filter(keep) }))
+}
+
+/** A login that did work in the period, with how many turns, for choosing which work to show. */
+export interface CostAccount extends CostLogin {
+  turns: number
+}
+
+/** Every login that did work in the reports, once each across hosts: by provider, then the busiest first. */
+export function costAccounts(reports: readonly CostReport[]): CostAccount[] {
+  const accounts = new Map<string, CostAccount>()
+  for (const report of reports) {
+    for (const login of report.logins) {
+      const key = loginKey(login.provider, login.accountId)
+      const held = accounts.get(key)
+      accounts.set(key, { ...held, ...login, name: login.name ?? held?.name, turns: held?.turns ?? 0 })
+    }
+    for (const row of report.rows) {
+      const key = loginKey(row.provider, row.accountId)
+      const held = accounts.get(key) ?? {
+        provider: row.provider,
+        accountId: row.accountId,
+        billed: row.billed,
+        plan: null,
+        turns: 0,
+      }
+      accounts.set(key, { ...held, turns: held.turns + row.turns })
+    }
+  }
+  return [...accounts.values()]
+    .filter((account) => account.turns > 0)
+    .sort((a, b) => a.provider.localeCompare(b.provider) || b.turns - a.turns)
+}
+
 /**
  * A model id as a readable name when no catalog names it: `claude-opus-5-5` reads "Claude Opus 5.5", `gpt-6-mini`
  * "GPT-6 Mini", and a route in front (`anthropic/…`) is dropped.

@@ -9,7 +9,7 @@ import { HostNames } from '../../components/HostNames'
 import { DeviceIcon } from '../../components/DeviceIcon'
 import { hostOfUrl, networkName } from '@ramu/shared/networkLabel'
 import { Alert, Platform, View } from 'react-native'
-import { useLocalSearchParams, useRouter } from 'expo-router'
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router'
 import Constants from 'expo-constants'
 import { Check, ChevronRight, ExternalLink, Plus, RefreshCw } from '../../icons'
 import { font, space, useTheme, type Appearance, type TextSize } from '../../theme'
@@ -59,7 +59,6 @@ import { ManagedSkills } from '../../components/ManagedSkills'
 import { BrowserDefaultProfile } from '../../components/BrowserDefaultProfile'
 import { ScopeControl } from '../../components/ScopeControl'
 import { PhonePermissions } from '../../components/DevicePermissions'
-import { CostDashboard } from '../../components/CostDashboard'
 
 function AppearancePage() {
   const say = useSay()
@@ -492,7 +491,6 @@ const desktopOnly: Partial<Record<SettingsSection, string>> = {
 
 /** Sections that draw panels of their own beside the host's plain settings (skills and rules, memories, plugins…). */
 const SECTION_PANELS = new Set<string>([
-  'usage',
   'notifications',
   'account',
   'providers',
@@ -517,6 +515,8 @@ export default function SettingsSectionPage() {
   // Without the host's Change settings permission the rows read only, with a request instead of saves it would refuse.
   const locked = !mayUse(selected, 'settings')
   const name = computers.find((computer) => computer.id === selected)?.name
+  // Cost & tokens moved out of Settings; a link to its old page opens Usage.
+  if (param === 'usage') return <Redirect href="/usage" />
   if (!section) return null
   const id = section.id
   const note = desktopOnly[id]
@@ -555,7 +555,6 @@ export default function SettingsSectionPage() {
         ) : null}
         {id === 'providers' ? <MediaStatus key={`MediaStatus:${selected}`} hostId={selected} /> : null}
         {id === 'providers' ? <Usage computer={selected} /> : null}
-        {id === 'usage' ? <CostDashboard /> : null}
         {id === 'chats' ? <BusyBehavior key={`BusyBehavior:${selected}`} host={host} locked={locked} /> : null}
         {id === 'computer' ? <ComputerUseSettings key={`ComputerUseSettings:${selected}`} hostId={selected} /> : null}
         {id === 'devices' ? <TestDeviceSettings key={`TestDeviceSettings:${selected}`} hostId={selected} /> : null}

@@ -74,6 +74,19 @@ Approvals default to **Allow once**. For a command you can save a prefix rule (s
 
 The sidebar footer shows, in one line, how much each provider's current login has used in its tightest window, closest to a limit first. Providers that don't fit show as **+N**, named on hover. With the sidebar hidden, the status bar shows the same as rings. Either opens **Plan usage**: a section per provider with a row for every login on every connected host, showing its windows side by side with reset times, its plan, and the hosts it is signed in on, with a dot on each host whose threads use it. A login signed in on several hosts shows once, matched by the provider's account id or its sign-in email. A login no host can name that way is listed under its own host. With three or more hosts, a login names one host and a **+N hosts** button that lists the rest. Percentages are never added together. Account names stay hidden, and emails show masked (such as `a•••@g•••.com`), until you choose **Show accounts**, which this device remembers. A login with no name or email is the **Main login** (the CLI's own sign-in) or **Login 2**, **Login 3** and so on. Claude and Codex report their own usage. OpenCode, Cursor and Antigravity share usage only with their own apps, so their logins show a limit once one is reached, with its reset time when the provider gives it. Cursor's row links to its usage page. **This week** adds up finished turns, reported cost and tokens across hosts. Hosts whose providers report no cost or tokens are named instead of counted as zero. On the phone, **Plan usage** (from the threads header or a thread's menu) lists the same login cards with the same **Show accounts** toggle, marks hosts that are offline and shows their last-known readings, and offers **Refresh Claude usage**.
 
+## Usage
+
+**Usage** on the sidebar's rail (Cmd/Ctrl+Shift+U, or **Show usage** in the command palette) shows usage across every connected host on one page. **Cost & tokens** in **Plan usage** opens it too. It has two parts:
+
+- **Plan limits now:** the same login cards as **Plan usage**, with **Show accounts**.
+- **Cost & tokens:** what agents' finished turns would cost at each model's public API price, beside what API keys were really billed. It shows how much each subscription saved against its price, the daily cost, the tokens (fresh input, cache reads and writes, output) and the cost by model. Each turn is counted by the model and login it ran on.
+
+Choose **Today**, **7 days**, **30 days** or **90 days**. **Account** narrows every figure to one provider or one of its logins, and with several hosts, **Host** narrows them to one host. The period and filters are remembered on this device, as is the second currency shown beside US dollars.
+
+Turns on a model with no published price count in tokens only, and a host that could not be read is named rather than counted as zero.
+
+On the phone, **Usage** opens from the Inbox's brief, under **Schedules**, and from **Plan usage**. It has the same period, **Account** and **Host** choices.
+
 ## Advisor
 
 **Settings → Goals & delegation → Advisor** lets the agent ask a second model for an opinion. Each consultation sends the thread to that model and uses its tokens. Turn on **Always wait for advice** to pause while it answers.

@@ -4,15 +4,19 @@ import type { AgentProvider, ProviderCatalog } from '@ramu/shared/types'
 import { maskEmail, planName, providerName } from '@ramu/shared/providers/providers'
 import { modelLabel } from '@ramu/shared/providers/modelLabel'
 import {
+  ALL_COSTS,
   convertUsd,
+  costAccounts,
   costSummary,
+  filterCostReports,
   localCurrency,
   modelTitle,
+  type CostFilter,
   type CostReport,
   type CostSummary,
   type ExchangeRates,
 } from '@ramu/shared/usageCost'
-import { ChevronDown } from '@/icons'
+import { ChevronDown, Gauge } from '@/icons'
 import { deviceStorage } from '../deviceStorage'
 import { Menu } from '../Menu'
 import { SegmentedControl, SegmentedItem } from '@/components/choice-group'
@@ -21,8 +25,10 @@ import { t, useLanguage, formatLocale } from '../i18n'
 import { invokeOn } from '../ipc'
 import { ProviderIcon } from '../models/ProviderIcon'
 import { useComputers } from '../workspace/computers'
+import { PlanLimitList, RevealAccounts, usePlanLimits } from '../settings/Usage'
+import { ownHostId } from '../hosts'
 
-const RANGES = [7, 30, 90] as const
+const RANGES = [1, 7, 30, 90] as const
 type Range = (typeof RANGES)[number]
 
 const money = (value: number, small = false, currency = 'USD') =>
@@ -80,7 +86,7 @@ function useCostReports(days: Range) {
   const key = `${days}|${hosts.map((computer) => `${computer.id}:${computer.status}`).join(',')}`
   const [state, setState] = useState<{
     key: string
-    reports: CostReport[]
+    reports: { hostId: string; name: string; report: CostReport }[]
     missing: string[]
     catalogs: ProviderCatalog[]
   } | null>(null)
@@ -88,6 +94,7 @@ function useCostReports(days: Range) {
     let live = true
     void Promise.all(
       hosts.map(async (computer) => ({
+        hostId: computer.id,
         name: computer.name,
         report:
           computer.status === 'connected' ? await invokeOn(computer.id, 'usage.costs', days).catch(() => null) : null,
@@ -100,7 +107,9 @@ function useCostReports(days: Range) {
       if (!live) return
       setState({
         key,
-        reports: read.flatMap((entry) => (entry.report ? [entry.report] : [])),
+        reports: read.flatMap((entry) =>
+          entry.report ? [{ hostId: entry.hostId, name: entry.name, report: entry.report }] : [],
+        ),
         missing: read.filter((entry) => !entry.report).map((entry) => entry.name),
         catalogs: read.flatMap((entry) => entry.catalogs),
       })
@@ -113,17 +122,69 @@ function useCostReports(days: Range) {
   return state?.key === key ? state : null
 }
 
+/** Where this device keeps the page's period and filters. */
+const VIEW_KEY = 'usage-view'
+
+interface UsageView {
+  days: Range
+  filter: CostFilter
+  /** One host's work only; null adds every connected host. */
+  host: string | null
+}
+
+function readView(): UsageView {
+  try {
+    const saved = JSON.parse(deviceStorage.getItem(VIEW_KEY) ?? 'null') as Partial<UsageView> | null
+    return {
+      days: RANGES.find((range) => range === saved?.days) ?? 30,
+      filter: saved?.filter ?? ALL_COSTS,
+      host: saved?.host ?? null,
+    }
+  } catch {
+    return { days: 30, filter: ALL_COSTS, host: null }
+  }
+}
+
 /**
- * What agents' work cost over a period on every connected host: the plans' work valued at API prices beside what
- * API keys were billed, how much each subscription saved, and where the tokens went.
+ * Usage across every connected host, opened from the sidebar: how much of each plan's limits is left now, then what
+ * agents' work cost over a period: the plans' work valued at API prices beside what API keys were billed, how much
+ * each subscription saved, and where the tokens went. The period, account and host narrow every figure below them
+ * and are remembered on this device.
  */
-export function CostSettings() {
+export function CostPage() {
   useLanguage()
-  const [days, setDays] = useState<Range>(30)
+  const [view, setView] = useState(readView)
+  const change = (patch: Partial<UsageView>) =>
+    setView((current) => {
+      const next = { ...current, ...patch }
+      deviceStorage.setItem(VIEW_KEY, JSON.stringify(next))
+      return next
+    })
+  const { days } = view
   const read = useCostReports(days)
   const computers = useComputers()
+  const limits = usePlanLimits(true)
   const currency = useCurrency(computers?.computers.find((computer) => computer.status === 'connected')?.id ?? null)
-  const summary = useMemo(() => (read ? costSummary(read.reports) : null), [read])
+  const hostReports = useMemo(
+    () =>
+      (read?.reports ?? []).filter((entry) => !view.host || entry.hostId === view.host).map((entry) => entry.report),
+    [read, view.host],
+  )
+  const accounts = useMemo(() => costAccounts(hostReports), [hostReports])
+  // A filter for a login no longer in the period counts everything rather than showing an empty page.
+  const filter =
+    view.filter.provider &&
+    accounts.some(
+      (account) =>
+        account.provider === view.filter.provider &&
+        (view.filter.accountId === null || account.accountId === view.filter.accountId),
+    )
+      ? view.filter
+      : ALL_COSTS
+  const summary = useMemo(
+    () => (read ? costSummary(filterCostReports(hostReports, filter)) : null),
+    [read, hostReports, filter],
+  )
   const name = (provider: AgentProvider, model: string) => {
     if (!model) return t('Default model')
     const known = read?.catalogs
@@ -131,50 +192,189 @@ export function CostSettings() {
       ?.models.find((entry) => entry.id === model)
     return known ? modelLabel(known).name : modelTitle(model)
   }
+  const hostChoices = read?.reports ?? []
   return (
-    <div className="flex flex-col gap-7 pb-6">
-      <div className="flex items-center gap-3">
-        <p className="m-0 min-w-0 flex-1 text-caption text-muted-foreground">
-          {t('What agents used on your hosts, what it would cost at API prices, and what API keys were really billed.')}
-        </p>
-        <SegmentedControl
-          size="sm"
-          aria-label={t('Period')}
-          value={[String(days)]}
-          onValueChange={(values) => {
-            const next = RANGES.find((range) => String(range) === values[0])
-            if (next) setDays(next)
-          }}
-        >
-          {RANGES.map((range) => (
-            <SegmentedItem key={range} value={String(range)} className="px-2.5">
-              {t('{0} days', { 0: range })}
-            </SegmentedItem>
-          ))}
-        </SegmentedControl>
-        <CurrencyMenu currency={currency} />
-      </div>
-      {!summary ? (
-        <p className="m-0 text-caption text-muted-foreground" role="status">
-          {t('Reading usage…')}
-        </p>
-      ) : !summary.turns ? (
-        <p className="m-0 text-caption text-muted-foreground">
-          {t('No finished turns in this period yet. Cost appears once agents run.')}
-        </p>
-      ) : (
-        <>
-          <Totals summary={summary} currency={currency} />
-          <DailyCost summary={summary} currency={currency} />
-          <div className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-10 max-[760px]:grid-cols-1">
-            <Plans summary={summary} days={days} currency={currency} />
-            <Tokens summary={summary} />
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto scroll-fade-y">
+      <div className="mx-auto flex w-full max-w-[980px] flex-col gap-8 px-8 pt-5 pb-10">
+        <section aria-label={t('Plan limits')} className="flex flex-col gap-3">
+          <div className="flex items-center gap-3">
+            <h2 className="m-0 flex min-w-0 flex-1 items-center gap-2 text-control font-semibold text-foreground">
+              <Gauge size={15} className="text-muted-foreground" aria-hidden="true" />
+              {t('Plan limits now')}
+            </h2>
+            <RevealAccounts limits={limits} />
           </div>
-          <ByModel summary={summary} name={name} currency={currency} />
-          <Notes summary={summary} missing={read?.missing ?? []} />
-        </>
-      )}
+          <PlanLimitList limits={limits} />
+        </section>
+        <section aria-label={t('Cost & tokens')} className="flex flex-col gap-7">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="m-0 mr-auto text-control font-semibold text-foreground">{t('Cost & tokens')}</h2>
+            <SegmentedControl
+              size="sm"
+              aria-label={t('Period')}
+              value={[String(days)]}
+              onValueChange={(values) => {
+                const next = RANGES.find((range) => String(range) === values[0])
+                if (next) change({ days: next })
+              }}
+            >
+              {RANGES.map((range) => (
+                <SegmentedItem key={range} value={String(range)} className="px-2.5">
+                  {range === 1 ? t('Today') : t('{0} days', { 0: range })}
+                </SegmentedItem>
+              ))}
+            </SegmentedControl>
+            <AccountMenu
+              accounts={accounts}
+              filter={filter}
+              reveal={limits.reveal}
+              onChange={(next) => change({ filter: next })}
+            />
+            {hostChoices.length > 1 && (
+              <FilterMenu
+                label={t('Host')}
+                value={view.host}
+                options={[
+                  { value: null, label: t('All hosts') },
+                  ...hostChoices.map((entry) => ({
+                    value: entry.hostId,
+                    label: entry.hostId === ownHostId() ? t('This computer') : entry.name,
+                  })),
+                ]}
+                onChange={(host) => change({ host })}
+              />
+            )}
+            <CurrencyMenu currency={currency} />
+          </div>
+          <p className="-mt-4 mb-0 text-caption text-muted-foreground">
+            {t('What agents used, what it would cost at API prices, and what API keys were really billed.')}
+          </p>
+          {!summary ? (
+            <p className="m-0 text-caption text-muted-foreground" role="status">
+              {t('Reading usage…')}
+            </p>
+          ) : !summary.turns ? (
+            <p className="m-0 text-caption text-muted-foreground">
+              {filter.provider || view.host
+                ? t('No finished turns for this choice in this period.')
+                : t('No finished turns in this period yet. Cost appears once agents run.')}
+            </p>
+          ) : (
+            <>
+              <Totals summary={summary} currency={currency} />
+              {days > 1 && <DailyCost summary={summary} currency={currency} />}
+              <div className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-10 max-[760px]:grid-cols-1">
+                <Plans summary={summary} days={days} currency={currency} />
+                <Tokens summary={summary} />
+              </div>
+              <ByModel summary={summary} name={name} currency={currency} />
+              <Notes summary={summary} missing={read?.missing ?? []} />
+            </>
+          )}
+        </section>
+      </div>
     </div>
+  )
+}
+
+/** A compact menu that narrows the page: its label says what is chosen. */
+function FilterMenu<V extends string | null>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string
+  value: V
+  options: { value: V; label: string; icon?: React.ReactNode; heading?: string }[]
+  onChange: (value: V) => void
+}) {
+  const chosen = options.find((option) => option.value === value) ?? options[0]!
+  return (
+    <Menu
+      label={label}
+      align="end"
+      className="ghost flex h-7 max-w-[220px] flex-none items-center gap-1 rounded-(--radius-s) bg-fill px-2.5 text-caption text-muted-foreground hover:bg-fill-hover hover:text-foreground"
+      icon={
+        <>
+          {chosen.icon}
+          <span className="truncate">{chosen.label}</span>
+          <ChevronDown size={12} aria-hidden="true" />
+        </>
+      }
+      menuClassName="max-h-[360px] overflow-y-auto"
+      items={options.flatMap((option, index) => [
+        ...(option.heading ? [{ key: `h-${index}`, heading: option.heading }] : []),
+        {
+          key: String(option.value ?? 'all') + index,
+          label: (
+            <span className="flex min-w-0 items-center gap-2">
+              {option.icon}
+              <span className="truncate">{option.label}</span>
+            </span>
+          ),
+          selected: option.value === value,
+          onSelect: () => onChange(option.value),
+        },
+      ])}
+    />
+  )
+}
+
+/**
+ * Which logins the figures count: all of them, every login of one provider, or one login, named by its label or
+ * email (masked unless accounts are shown) and plan.
+ */
+function AccountMenu({
+  accounts,
+  filter,
+  reveal,
+  onChange,
+}: {
+  accounts: ReturnType<typeof costAccounts>
+  filter: CostFilter
+  reveal: boolean
+  onChange: (filter: CostFilter) => void
+}) {
+  const providers = [...new Set(accounts.map((account) => account.provider))]
+  if (!accounts.length) return null
+  const key = (value: CostFilter) => (value.provider ? `${value.provider}|${value.accountId ?? ''}` : 'all')
+  const options: { value: string; label: string; icon?: React.ReactNode; heading?: string }[] = [
+    { value: 'all', label: t('All accounts') },
+  ]
+  for (const provider of providers) {
+    const own = accounts.filter((account) => account.provider === provider)
+    options.push({
+      value: key({ provider, accountId: null }),
+      label: own.length > 1 ? t('All {0} accounts', { 0: providerName(provider) }) : providerName(provider),
+      icon: <ProviderIcon provider={provider} size={13} />,
+      heading: providers.length > 1 || own.length > 1 ? providerName(provider) : undefined,
+    })
+    if (own.length > 1)
+      for (const account of own)
+        options.push({
+          value: key({ provider, accountId: account.accountId }),
+          label:
+            [
+              account.name ? (reveal ? account.name : maskEmail(account.name)) : account.billed ? t('API key') : null,
+              account.plan ? planName(account.plan) : null,
+            ]
+              .filter(Boolean)
+              .join(' · ') || account.accountId,
+          icon: <ProviderIcon provider={provider} size={13} />,
+        })
+  }
+  return (
+    <FilterMenu
+      label={t('Account')}
+      value={key(filter)}
+      options={options}
+      onChange={(value) => {
+        if (value === 'all') return onChange(ALL_COSTS)
+        const [provider, accountId] = value.split('|') as [AgentProvider, string]
+        onChange({ provider, accountId: accountId || null })
+      }}
+    />
   )
 }
 

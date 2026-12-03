@@ -92,7 +92,7 @@ export interface TerminalGroup {
 }
 
 /** The places that fill the main area instead of a thread. */
-export const GLOBAL_PAGES = ['schedules', 'inbox', 'artifacts', 'pulls', 'customize'] as const
+export const GLOBAL_PAGES = ['schedules', 'inbox', 'artifacts', 'pulls', 'customize', 'usage'] as const
 export type GlobalPage = (typeof GLOBAL_PAGES)[number]
 
 export function isGlobalPage(sidebar: string): sidebar is GlobalPage {

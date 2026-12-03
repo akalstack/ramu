@@ -28,6 +28,7 @@ import { Input } from '@/components/ui/input'
 import {
   AppWindow,
   Blocks,
+  ChartColumn,
   CalendarClock,
   Inbox,
   MessagesSquare,
@@ -73,6 +74,7 @@ import { openPublishRepository, PublishRepositoryHost } from './git/PublishRepos
 import { PairingRequestDialog } from './settings/PairingRequestDialog'
 import { PermissionRequestDialog } from './settings/PermissionRequestDialog'
 import { PairBackDialog } from './settings/PairBackDialog'
+import { CostPage } from './usage/CostPage'
 import { IdentityMismatchDialog } from './settings/IdentityMismatchDialog'
 import { Notifications, notifyError } from './chat/Notifications'
 import { SummaryHost } from './summaries/SummaryHost'
@@ -269,6 +271,8 @@ function Shell() {
   useEffect(() => {
     const open = (event: Event) => {
       const detail = (event as CustomEvent<{ section?: SettingsSection; target?: string; host?: string }>).detail
+      // Cost & tokens moved out of Settings to its own page; links to its old place open the page.
+      if (detail?.section === 'usage') return void window.dispatchEvent(new CustomEvent('ramu:open-usage'))
       setSettingsSection(detail?.section ?? 'appearance')
       setSettingsTarget(detail?.target)
       setSettingsHost(detail?.host)
@@ -462,6 +466,14 @@ function Shell() {
     const show = () => ws.setSidebar('artifacts')
     window.addEventListener('ramu:open-page', show)
     return () => window.removeEventListener('ramu:open-page', show)
+  }, [ws])
+  useEffect(() => {
+    const show = () => {
+      setSettingsOpen(false)
+      ws.setSidebar('usage')
+    }
+    window.addEventListener('ramu:open-usage', show)
+    return () => window.removeEventListener('ramu:open-usage', show)
   }, [ws])
   const globalPage = isGlobalPage(ui.sidebar)
   const workspaceTool = ui.sidebar === 'explorer' || ui.sidebar === 'search' || ui.sidebar === 'scm' ? ui.sidebar : null
@@ -694,7 +706,7 @@ function Shell() {
   // With the sidebar hidden, chats that want attention show on its toggle instead.
   /** One page on the sidebar's rail; choosing the page that is open goes back to the threads, except Inbox. */
   const railButton = (
-    page: 'projects' | 'inbox' | 'pulls' | 'schedules' | 'artifacts' | 'customize',
+    page: 'projects' | 'inbox' | 'pulls' | 'schedules' | 'artifacts' | 'customize' | 'usage',
     Icon: typeof Inbox,
     label: string,
     waiting: number,
@@ -782,7 +794,9 @@ function Shell() {
                     ? t('Artifacts')
                     : ui.sidebar === 'customize'
                       ? t('Customize')
-                      : t('Schedules')}
+                      : ui.sidebar === 'usage'
+                        ? t('Usage')
+                        : t('Schedules')}
             </span>
           </header>
         ) : (
@@ -824,6 +838,7 @@ function Shell() {
                 {railButton('pulls', GitPullRequest, t('Pull requests'), pullsWaiting)}
                 {railButton('schedules', CalendarClock, t('Schedules'), 0)}
                 {railButton('artifacts', AppWindow, t('Artifacts'), 0)}
+                {railButton('usage', ChartColumn, t('Usage'), 0, formatKeys('mod+shift+u'))}
                 {railButton('customize', Blocks, t('Customize'), 0)}
                 <ConnectPhoneButton />
                 <AccountMenuButton
@@ -889,6 +904,7 @@ function Shell() {
               {ui.sidebar === 'inbox' && <InboxPage />}
               {ui.sidebar === 'artifacts' && <PagesPage />}
               {ui.sidebar === 'pulls' && <PullRequestsPage />}
+              {ui.sidebar === 'usage' && <CostPage />}
               {ui.sidebar === 'customize' && <CustomizePage initial={customizeTarget} />}
               {ui.sidebar === 'schedules' && (
                 <SchedulesPage

@@ -491,6 +491,13 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       run: () => (shell.showSidebar ? shell.showSidebar('pulls') : ws.setSidebar('pulls')),
     },
     {
+      id: 'view.usage',
+      title: t('Show usage'),
+      category: t('View'),
+      keys: 'mod+shift+u',
+      run: () => (shell.showSidebar ? shell.showSidebar('usage') : ws.setSidebar('usage')),
+    },
+    {
       id: 'view.schedules',
       title: t('Show schedules'),
       category: t('View'),

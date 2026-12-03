@@ -1,7 +1,9 @@
 import { expect, it } from 'vitest'
 import {
   convertUsd,
+  costAccounts,
   costSummary,
+  filterCostReports,
   localCurrency,
   modelTitle,
   planMonthlyPrice,
@@ -115,4 +117,36 @@ it('picks the local currency from the locale, and converts dollars only with a r
   expect(convertUsd(2, 'IDR', rates)).toBe(32_000)
   expect(convertUsd(2, 'USD', null)).toBe(2)
   expect(convertUsd(2, 'EUR', rates)).toBeNull()
+})
+
+it('narrows the figures to one provider or one login, and lists each login once across hosts', () => {
+  const report = (rows: CostRow[]): CostReport => ({
+    since: new Date(2026, 11, 1).getTime(),
+    days: 1,
+    rows,
+    logins: [
+      { provider: 'claude-code', accountId: 'work', billed: false, plan: 'max_20x', name: 'work@example.com' },
+      { provider: 'claude-code', accountId: 'home', billed: false, plan: 'pro' },
+      { provider: 'codex', accountId: 'default', billed: false, plan: 'plus' },
+    ],
+  })
+  const reports = [
+    report([
+      row({ accountId: 'work', turns: 3, estimatedUsd: 3 }),
+      row({ accountId: 'home', turns: 1, estimatedUsd: 1 }),
+    ]),
+    report([
+      row({ provider: 'codex', model: 'gpt-6', turns: 2, estimatedUsd: 2 }),
+      row({ accountId: 'work', turns: 1, estimatedUsd: 1 }),
+    ]),
+  ]
+  expect(costAccounts(reports).map((account) => [account.provider, account.accountId, account.turns])).toEqual([
+    ['claude-code', 'work', 4],
+    ['claude-code', 'home', 1],
+    ['codex', 'default', 2],
+  ])
+  expect(costSummary(filterCostReports(reports, { provider: 'claude-code', accountId: null })).estimatedUsd).toBe(5)
+  const work = costSummary(filterCostReports(reports, { provider: 'claude-code', accountId: 'work' }))
+  expect([work.estimatedUsd, work.turns, work.plans.map((plan) => plan.accountId)]).toEqual([4, 4, ['work']])
+  expect(costSummary(filterCostReports(reports, { provider: null, accountId: null })).turns).toBe(7)
 })

@@ -71,10 +71,13 @@ const SECTION_ICONS: Record<SettingsMenuId, LucideIcon> = {
 
 /** The shared menu (`@ramu/shared/settingsMenu`), which the phone draws too, with the desktop's icons. */
 // Plugins live in Customize on the desktop, beside skills and MCP servers; the phone keeps its own Plugins page.
-export const SETTINGS_SECTIONS = SETTINGS_MENU.filter((entry) => entry.id !== 'plugins').map((entry) => ({
-  ...entry,
-  Icon: SECTION_ICONS[entry.id],
-}))
+// Cost & tokens is its own page on the sidebar's rail, Usage.
+export const SETTINGS_SECTIONS = SETTINGS_MENU.filter((entry) => entry.id !== 'plugins' && entry.id !== 'usage').map(
+  (entry) => ({
+    ...entry,
+    Icon: SECTION_ICONS[entry.id],
+  }),
+)
 export type SettingsSection = SettingsMenuId
 
 function ResultIcon({ result }: { result: SettingsSearchResult }) {
