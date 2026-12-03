@@ -9158,4 +9158,5 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Search folders, or type a path like ~/code': 'Cari folder, atau ketik path seperti ~/code',
   'Searching the host…': 'Mencari di host…',
   'No folders match': 'Tidak ada folder yang cocok',
+  'Rename, files, terminals and the rest of the project’s actions on this host': 'Ganti nama, file, terminal, dan tindakan proyek lainnya di host ini',
 }

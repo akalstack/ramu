@@ -773,24 +773,69 @@ function SharedProjectRow({ group, sources }: { group: SharedProject; sources: H
       (member) => member.host === rows[0]?.source.host && member.project.id === rows[0].task.projectId,
     ) ?? group.members[0]!
   const sortable = useSortableProject(group.key)
+  const computers = useComputers()?.computers ?? []
+  const hostName = (id: string) => computers.find((computer) => computer.id === id)?.name ?? id
+  // The same project on several hosts: each host's own new thread and project page, where its full menu lives.
+  const contextMenu = useContextMenu(`${group.name} actions`, [
+    {
+      key: 'new',
+      label: (
+        <>
+          <Plus size={14} /> {t('New thread')}
+        </>
+      ),
+      onSelect: () => select(lead.host, { kind: 'new', projectId: lead.project.id }),
+    },
+    { key: 'hosts-sep', separator: true },
+    ...group.members.map((member): MenuEntry => ({
+      key: `host:${member.host}`,
+      label: t('On {0}', { 0: hostName(member.host) }),
+      submenu: [
+        {
+          key: 'new',
+          label: t('New thread'),
+          onSelect: () => select(member.host, { kind: 'new', projectId: member.project.id }),
+        },
+        {
+          key: 'open',
+          label: t('Open project'),
+          title: t('Rename, files, terminals and the rest of the project’s actions on this host'),
+          onSelect: () => select(member.host, { kind: 'project', projectId: member.project.id }),
+        },
+      ],
+    })),
+    { key: 'toggle-sep', separator: true },
+    {
+      key: 'toggle',
+      label: (
+        <>
+          <ChevronRight size={14} className={open ? 'rotate-90' : ''} /> {open ? t('Collapse') : t('Expand')}
+        </>
+      ),
+      onSelect: () => setOpen(!open),
+    },
+  ])
   return (
     <section
       ref={sortable.ref}
       style={sortable.style}
       className="project-group mb-0 [&:has(.task-list)]:mb-2.5 relative"
     >
+      {contextMenu.menu}
       <div className={STICKY_PROJECT_CLASS}>
         <div
           {...sortable.listeners}
           role="button"
           tabIndex={0}
           aria-label={t('Open {0}', { '0': group.name })}
+          onContextMenu={contextMenu.onContextMenu}
           className="project-row group/project flex min-h-[30px] items-center gap-2 rounded-(--radius-s) px-2 text-body leading-5 text-soft hover:bg-accent hover:text-foreground"
           onClick={() => {
             setOpen(true)
             select(lead.host, { kind: 'project', projectId: lead.project.id })
           }}
           onKeyDown={(event) => {
+            contextMenu.onKeyDown(event)
             if (event.key === 'Enter') select(lead.host, { kind: 'project', projectId: lead.project.id })
           }}
         >
