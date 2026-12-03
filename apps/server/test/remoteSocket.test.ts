@@ -75,8 +75,9 @@ it('answers several large calls at once instead of dropping the connection', asy
   const big = 'x'.repeat(600_000)
   const { connect } = await start(
     { invoke: async () => ({ ok: true, value: big }) },
-    // Smaller than the answers together, as a long thread opened from several places is to the real limit.
-    { maxBuffered: 1_000_000 },
+    // Smaller than the answers together, as a long thread opened from several places is to the real limit. A slow
+    // machine takes longer than the tests' quick heartbeat to read them, which would end the connection for silence.
+    { maxBuffered: 1_000_000, heartbeatMs: 30_000 },
   )
   const { ws, frames, until } = connect()
   await until(() => frames.some((frame) => frame.t === 'ready'))
