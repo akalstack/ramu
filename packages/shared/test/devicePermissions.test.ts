@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { missingPermissions, mayUse, type DevicePermissionsView } from '../src/devicePermissions'
+import { missingPermissions, mayUse, pairingExpiry, type DevicePermissionsView } from '../src/devicePermissions'
 
 const view = (permissions: Partial<DevicePermissionsView['permissions']>): DevicePermissionsView => ({
   permissions: { computer: null, browser: null, terminal: null, settings: null, agents: null, ...permissions },
@@ -44,4 +44,13 @@ describe('missingPermissions', () => {
     expect(missingPermissions({ role: 'viewer' }, now)).toEqual([])
     expect(missingPermissions({ role: 'owner', kind: 'host', permissions: {} }, now)).toEqual([])
   })
+})
+
+it('says when a pairing ends: soon ones in days, later ones as a date', () => {
+  const now = 1_000_000_000_000
+  const day = 86_400_000
+  expect(pairingExpiry(now - 1, now)).toEqual({ text: 'expired' })
+  expect(pairingExpiry(now + day / 2, now)).toEqual({ text: 'expires tomorrow' })
+  expect(pairingExpiry(now + 5 * day, now)).toEqual({ text: 'expires in {0} days', values: { 0: 5 } })
+  expect(pairingExpiry(now + 40 * day, now)).toEqual({ text: 'expires {0}', date: now + 40 * day })
 })

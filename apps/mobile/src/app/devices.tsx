@@ -5,7 +5,7 @@ import { SvgXml } from 'react-native-svg'
 import QRCode from 'qrcode'
 import { ChevronDown, Link2 } from 'lucide-react-native'
 import { osLine } from '@ramu/shared/deviceOs'
-import { missingPermissions, PERMISSION_LABEL } from '@ramu/shared/devicePermissions'
+import { missingPermissions, pairingExpiry, PERMISSION_LABEL } from '@ramu/shared/devicePermissions'
 import { countdown, defaultPairUrl, pairQrText } from '@ramu/shared/pairingOffer'
 import type { NetworkStatus, PairingOffer } from '@ramu/shared/types'
 import { shareContent } from '../runtime/feedback'
@@ -237,6 +237,13 @@ function DeviceLine({ row, open, onToggle }: { row: DeviceRow; open: boolean; on
           })
         : say('Full access'),
     seen,
+    // When it must pair again, in the row itself, as the desktop shows it.
+    device.expiresAt
+      ? (({ text, values, date }) =>
+          date
+            ? say(text, { 0: new Date(date).toLocaleDateString(undefined, { dateStyle: 'medium' }) })
+            : say(text, values))(pairingExpiry(device.expiresAt, Date.now()))
+      : '',
   ]
     .filter(Boolean)
     .join(' · ')

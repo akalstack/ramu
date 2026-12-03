@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { ChevronDown, MoreHorizontal } from 'lucide-react'
 import type { DeviceChange, NetworkDevice, NetworkStatus } from '@ramu/shared/types'
 import { deviceChangeText } from '@ramu/shared/deviceChanges'
-import { missingPermissions, PERMISSION_LABEL } from '@ramu/shared/devicePermissions'
+import { missingPermissions, pairingExpiry, PERMISSION_LABEL } from '@ramu/shared/devicePermissions'
 import { osLine } from '@ramu/shared/deviceOs'
 import { SettingsAdvanced, SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -46,6 +46,12 @@ function accessSummary(device: NetworkDevice): string {
   return missing.length
     ? t('Full access without {0}', { 0: missing.map((permission) => t(PERMISSION_LABEL[permission])).join(', ') })
     : t('Full access')
+}
+
+/** When a pairing ends, in a few words. */
+function expiryText(expiresAt: number, now: number): string {
+  const { text, values, date } = pairingExpiry(expiresAt, now)
+  return date ? t(text, { 0: new Date(date).toLocaleDateString(undefined, { dateStyle: 'medium' }) }) : t(text, values)
 }
 
 /** Asks before a device stops working here; it pairs again to come back. */
@@ -118,7 +124,8 @@ export function PairedDevices({
         <>
           {others.length > (self ? 0 : 1) && (
             <Button variant="ghost" size="sm" onClick={() => setRemovingOthers(true)}>
-              {t('Remove others')}
+              {/* On the host itself every device listed is another one; from a device in the list, it keeps itself. */}
+              {self ? t('Remove others') : t('Remove all…')}
             </Button>
           )}
           {connect}
@@ -281,6 +288,8 @@ function PairedDeviceRow({
 }) {
   const [open, setOpen] = useState(false)
   const seen = device.lastSeenAt ? timeAgo(device.lastSeenAt) : t('never')
+  // When it must pair again, in the row itself, so an expiring device is seen without opening it.
+  const expiry = device.expiresAt ? expiryText(device.expiresAt, Date.now()) : ''
   const summary = (
     <>
       <span className="flex size-8 flex-none items-center justify-center rounded-(--radius-s) bg-hover text-muted-foreground">
@@ -293,7 +302,7 @@ function PairedDeviceRow({
           </span>
         </span>
         <span className="truncate text-caption text-muted-foreground">
-          {`${deviceSummary(device)} · ${t('last seen {0}', { 0: seen })}`}
+          {[deviceSummary(device), t('last seen {0}', { 0: seen }), expiry].filter(Boolean).join(' · ')}
         </span>
       </span>
     </>
@@ -309,11 +318,16 @@ function PairedDeviceRow({
       ]}
     />
   )
-  const label = t('{0}, {1}, last seen {2}', {
-    0: device.name,
-    1: deviceSummary(device),
-    2: seen,
-  })
+  const label = [
+    t('{0}, {1}, last seen {2}', {
+      0: device.name,
+      1: deviceSummary(device),
+      2: seen,
+    }),
+    expiry,
+  ]
+    .filter(Boolean)
+    .join(', ')
   if (!limits)
     return (
       <SettingsRow className="flex items-center gap-2 p-1.5">

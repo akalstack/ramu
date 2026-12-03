@@ -181,3 +181,18 @@ export const permissionRefusal = (permission: DevicePermission) =>
 /** The permission a refusal names, so the device can offer to request it. */
 export const refusedPermission = (message: string): DevicePermission | null =>
   (REFUSAL.exec(message)?.[1] as DevicePermission | undefined) ?? null
+
+/**
+ * When a pairing ends, as a copy key for the device's row: soon ones as a count of days so they stand out, later ones
+ * as a date the app formats (`date`).
+ */
+export function pairingExpiry(
+  expiresAt: number,
+  now: number,
+): { text: string; values?: Record<string, number>; date?: number } {
+  const days = Math.ceil((expiresAt - now) / 86_400_000)
+  if (days <= 0) return { text: 'expired' }
+  if (days === 1) return { text: 'expires tomorrow' }
+  if (days <= 14) return { text: 'expires in {0} days', values: { 0: days } }
+  return { text: 'expires {0}', date: expiresAt }
+}
