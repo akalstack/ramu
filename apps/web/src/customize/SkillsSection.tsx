@@ -245,7 +245,7 @@ export function SkillsSection({
                 onSelect: () => setDraft({ name: '', description: '', content: '', projectId: '' }),
               },
               { key: 'source', label: t('From a repository, address or folder…'), onSelect: () => setAdding(true) },
-              { key: 'elsewhere', label: t('From another agent…'), onSelect: () => setElsewhere(true) },
+              { key: 'elsewhere', label: t('From Hermes or OpenClaw…'), onSelect: () => setElsewhere(true) },
             ]}
           />
         }

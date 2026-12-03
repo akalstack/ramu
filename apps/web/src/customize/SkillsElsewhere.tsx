@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ChevronRight, RefreshCw } from 'lucide-react'
-import { SKILL_IMPORT_NAMES } from '@ramu/shared/memoryImport'
+import { MEMORY_IMPORT_NAMES } from '@ramu/shared/memoryImport'
 import type { ImportableSkill } from '@ramu/shared/types'
 import { RowButton } from '@/components/row-button'
 import { t, useLanguage } from '../i18n'
@@ -9,7 +9,7 @@ import { Dialog } from '../Menu'
 import { useHost } from '../workspace/HostProvider'
 import { Quiet } from './parts'
 
-/** Skills the person has in other agents on this host; choosing one opens its install review. */
+/** Skills the person has in Hermes or OpenClaw on this host; choosing one opens its install review. */
 export function SkillsElsewhere({
   have,
   busy,
@@ -41,7 +41,7 @@ export function SkillsElsewhere({
   const offered = skills?.filter((skill) => !have.has(skill.name))
   return (
     <Dialog
-      title={t('Skills in your other agents')}
+      title={t('Skills in Hermes and OpenClaw')}
       confirmLabel={t('Done')}
       cancellable={false}
       busy={busy !== null}
@@ -60,7 +60,7 @@ export function SkillsElsewhere({
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate text-foreground">{skill.name}</span>
                 <span className="truncate text-caption text-muted-foreground" title={skill.path}>
-                  {`${SKILL_IMPORT_NAMES[skill.tool]} · ${skill.description}`}
+                  {`${MEMORY_IMPORT_NAMES[skill.tool]} · ${skill.description}`}
                 </span>
               </span>
               {busy === skill.path ? (
@@ -71,11 +71,7 @@ export function SkillsElsewhere({
             </RowButton>
           ))
         ) : (
-          <Quiet>
-            {t(
-              'No skills of yours to bring over from Hermes, OpenClaw, Claude Code, Codex, Gemini CLI, OpenCode or Cursor. Skills already in Ramu, and ones that came with an agent, are not listed.',
-            )}
-          </Quiet>
+          <Quiet>{t('No skills of yours to bring over. Ones that came with Hermes or its hub are not listed.')}</Quiet>
         )}
       </div>
     </Dialog>

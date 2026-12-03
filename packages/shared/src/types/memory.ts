@@ -80,9 +80,6 @@ export const MEMORY_IMPORT_TOOLS = [
   'claude-code',
   'codex',
   'gemini',
-  'opencode',
-  'cursor',
-  'windsurf',
   'claude-mem',
   'engram',
   'basic-memory',
@@ -114,20 +111,8 @@ export interface MemoryImportPreview {
   more: number
 }
 /** A skill another tool keeps on the host, installed from `path` through the usual review. */
-/** Agents whose own skills Ramu can bring over; `agents` is the shared `~/.agents/skills` folder several of them read. */
-export const SKILL_IMPORT_TOOLS = [
-  'hermes',
-  'openclaw',
-  'claude-code',
-  'codex',
-  'gemini',
-  'opencode',
-  'cursor',
-  'agents',
-] as const
-export type SkillImportTool = (typeof SKILL_IMPORT_TOOLS)[number]
 export interface ImportableSkill {
-  tool: SkillImportTool
+  tool: 'hermes' | 'openclaw'
   name: string
   description: string
   path: string
