@@ -346,12 +346,11 @@ function ZoomableImage({
   const startX = useSharedValue(0)
   const startY = useSharedValue(0)
   const [zoomed, setZoomed] = useState(false)
-  // Drawn larger than it rests from the first zoom, and only on this page, so one image at a time takes the memory.
-  const [sharp, setSharp] = useState(false)
-  const detail = sharp && size ? detailScale(size.width, PixelRatio.getPixelSizeForLayoutSize(fit.width)) : 1
+  // The page on screen is drawn at the picture's own size from the start, so a pinch has its pixels to show and never
+  // passes through a blurred copy; pages beside it rest at fit, so one image at a time takes the memory.
+  const detail = active && size ? detailScale(size.width, PixelRatio.getPixelSizeForLayoutSize(fit.width)) : 1
   const report = (next: boolean) => {
     setZoomed(next)
-    if (next) setSharp(true)
     onZoom(next)
   }
   // Leaving a page puts its image back to fit, as Photos does.
@@ -361,7 +360,6 @@ function ZoomableImage({
     x.value = 0
     y.value = 0
     setZoomed(false)
-    setSharp(false)
   }, [active, scale, x, y])
   // The image's edges stay at the screen's, so a drag or a pinch never has to bring them back.
   const move = (nextX: number, nextY: number) => {
