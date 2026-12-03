@@ -1,4 +1,4 @@
-import { knownProviderAccount, providerAccountId } from '../providers/providerBinaries'
+import { knownProviderAccount, providerAccountId, providerEnvironment } from '../providers/providerBinaries'
 import { nearestEffort } from '@ramu/shared/providers/routing'
 import { supportsProviderAccounts } from '@ramu/shared/providers/providers'
 import type { AgentRunner, AgentRunnerFactory } from './agentRunner'
@@ -286,6 +286,8 @@ export class BackgroundAnalysis {
                 // Background analysis never consults Claude Code's own advisor from the user's settings.
                 settings: { advisorModel: '' },
                 canUseTool: async () => ({ behavior: 'deny', message: 'Commit drafts cannot use tools' }),
+                // The chosen login, so moving to another login at a limit really runs there.
+                env: providerEnvironment('claude-code', undefined, chosen.accountId ?? 'default', cwd),
                 ...(chosen.model ? { model: chosen.model } : {}),
                 ...(chosen.effort ? { effort: chosen.effort as Options['effort'] } : {}),
               },

@@ -2,10 +2,10 @@ import { PermissionApprovals } from '../src/agent/permissionApprovals'
 import { ToolTokens } from '../src/agent/toolTokens'
 import { elicitationRequest, elicitationContent } from '../src/agent/elicitation'
 import { AcpResumeUnavailable } from '../src/providers/acp'
-import { configureProviderBinaries } from '../src/providers/providerBinaries'
+import { configureProviderAccounts, configureProviderBinaries } from '../src/providers/providerBinaries'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { query, type Options, type Query, type SDKMessage, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -3314,6 +3314,24 @@ describe('side questions on a fork', () => {
     expect(svc.events(s.id)).toHaveLength(before)
     expect(svc.get(s.id).state).toBe('idle')
     svc.stopAll()
+  })
+  it("forks on the thread's own login, not the default one", async () => {
+    const calls: Options[] = []
+    const svc = service(calls)
+    const root = mkdtempSync(join(tmpdir(), 'ramu-aside-accounts-'))
+    configureProviderAccounts(join(root, 'provider-accounts'))
+    configureProviderBinaries({ 'claude-code': { binary: '', accounts: [{ id: 'work', name: 'Work' }] } })
+    try {
+      const s = svc.start('t', scopeOf(cwd), 'hello', { ...full, model: 'sonnet', accountId: 'work' })
+      await until(() => svc.get(s.id).state === 'idle')
+      await svc.forkAnswer(s.id, '<question>\nwhy?\n</question>')
+      expect(calls.at(-1)!.env?.CLAUDE_CONFIG_DIR).toBe(join(root, 'provider-accounts', 'claude-code', 'work'))
+    } finally {
+      svc.stopAll()
+      configureProviderBinaries({})
+      configureProviderAccounts(join(homedir(), '.ramu', 'provider-accounts'))
+      rmSync(root, { recursive: true, force: true })
+    }
   })
   it('has nothing to fork before the thread has a provider session, or for providers that cannot', async () => {
     const svc = service()

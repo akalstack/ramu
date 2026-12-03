@@ -1,6 +1,7 @@
 import type { Options } from '@anthropic-ai/claude-agent-sdk'
 import type { AgentProvider, AgentSessionInfo } from '@ramu/shared/types'
 import { acpAside } from '../providers/acp'
+import { providerEnvironment } from '../providers/providerBinaries'
 import { codexAside } from '../providers/codex'
 import { claudeReplyText } from './claudeReply'
 import { InputQueue } from './inputQueue'
@@ -83,6 +84,8 @@ export async function answerOnFork(
       abortController: abort,
       permissionMode: 'default',
       canUseTool: async () => ({ behavior: 'deny', message: 'A side question cannot use tools' }),
+      // The thread's own login: its session lives there, and the default login may be the one at its limit.
+      env: providerEnvironment('claude-code', undefined, s.settings.accountId ?? 'default', s.cwd),
       ...(s.settings.model ? { model: s.settings.model } : {}),
       ...(s.settings.effort ? { effort: s.settings.effort as Options['effort'] } : {}),
     },
