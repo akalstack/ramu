@@ -1,5 +1,6 @@
 // Public facts about models that their CLIs do not report: when each was released (models.dev, the catalog OpenCode
-// keeps) and when a provider retires it or calls it deprecated (models.dev and LiteLLM's model list). The host reads
+// keeps), when a provider retires it or calls it deprecated (models.dev and LiteLLM's model list), and its public API
+// price, which values work done on a subscription at what it would cost through an API key. The host reads
 // both at most once a day, keeps only the few fields it uses, and works from its cached copy or without them when the
 // network fails. A daily read asks whether each file changed (ETag, Last-Modified), so an unchanged one costs a short
 // reply rather than megabytes, and one source failing keeps the other. Nothing about the person is sent; these are
@@ -15,6 +16,14 @@ const REFRESH_MS = 24 * 60 * 60_000
 const RETRY_MS = 60 * 60_000
 const MAX_BYTES = 32 * 1024 * 1024
 
+/** A model's public API price, in US dollars per million tokens. */
+export interface ModelPrice {
+  input: number
+  output: number
+  cacheRead?: number
+  cacheWrite?: number
+}
+
 /** What the host knows about one model from outside, by matching key. */
 export interface ModelSignal {
   /** ISO date the model came out. */
@@ -23,6 +32,7 @@ export interface ModelSignal {
   deprecated?: true
   /** ISO date the provider retires it. */
   retires?: string
+  price?: ModelPrice
 }
 export type ModelSignals = Record<string, ModelSignal>
 
@@ -37,6 +47,20 @@ export function signalKey(id: string): string {
     .replace(/^.*\//, '')
     .replace(/[._:]/g, '-')
     .replace(/-\d{8}$/, '')
+}
+
+const perMillion = (value: unknown) =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null
+
+/** A price from its four parts, or nothing when input and output are not both known. */
+function price(input: number | null, output: number | null, cacheRead: number | null, cacheWrite: number | null) {
+  if (input === null || output === null) return undefined
+  return {
+    input,
+    output,
+    ...(cacheRead !== null ? { cacheRead } : {}),
+    ...(cacheWrite !== null ? { cacheWrite } : {}),
+  }
 }
 
 const isoDate = (value: unknown) =>
@@ -59,37 +83,79 @@ export function fromModelsDev(data: unknown): ModelSignals {
   for (const provider of order) {
     for (const [id, raw] of Object.entries(providers[provider]?.models ?? {})) {
       if (!raw || typeof raw !== 'object') continue
-      const model = raw as { release_date?: unknown; status?: unknown }
+      const model = raw as {
+        release_date?: unknown
+        status?: unknown
+        cost?: { input?: unknown; output?: unknown; cache_read?: unknown; cache_write?: unknown }
+      }
       const key = signalKey(id)
       if (signals[key]) continue
       const released = isoDate(model.release_date)
+      const cost = model.cost
+        ? price(
+            perMillion(model.cost.input),
+            perMillion(model.cost.output),
+            perMillion(model.cost.cache_read),
+            perMillion(model.cost.cache_write),
+          )
+        : undefined
       signals[key] = {
         ...(released ? { released } : {}),
         ...(model.status === 'deprecated' ? { deprecated: true as const } : {}),
+        ...(cost ? { price: cost } : {}),
       }
     }
   }
   return signals
 }
 
-/** Retirement dates from LiteLLM's model list, only for rows from the model makers' own APIs. */
+/**
+ * Retirement dates and prices from LiteLLM's model list, only for rows from the model makers' own APIs. Its prices are
+ * per token; they are kept per million, as models.dev gives them.
+ */
 export function fromLiteLlm(data: unknown): ModelSignals {
   const rows = data && typeof data === 'object' ? (data as Record<string, unknown>) : {}
   const signals: ModelSignals = {}
+  const million = (value: unknown) => {
+    const each = perMillion(value)
+    return each === null ? null : Math.round(each * 1e6 * 1e6) / 1e6
+  }
   for (const [id, raw] of Object.entries(rows)) {
     if (!raw || typeof raw !== 'object' || id.includes('/')) continue
-    const row = raw as { litellm_provider?: unknown; deprecation_date?: unknown }
-    const retires = isoDate(row.deprecation_date)
-    if (!retires || typeof row.litellm_provider !== 'string' || !DIRECT.has(row.litellm_provider)) continue
+    const row = raw as {
+      litellm_provider?: unknown
+      deprecation_date?: unknown
+      input_cost_per_token?: unknown
+      output_cost_per_token?: unknown
+      cache_read_input_token_cost?: unknown
+      cache_creation_input_token_cost?: unknown
+    }
+    if (typeof row.litellm_provider !== 'string' || !DIRECT.has(row.litellm_provider)) continue
     const key = signalKey(id)
-    if (!signals[key] || retires < signals[key].retires!) signals[key] = { retires }
+    const retires = isoDate(row.deprecation_date)
+    const cost = price(
+      million(row.input_cost_per_token),
+      million(row.output_cost_per_token),
+      million(row.cache_read_input_token_cost),
+      million(row.cache_creation_input_token_cost),
+    )
+    const signal: ModelSignal = { ...signals[key] }
+    if (retires && (!signal.retires || retires < signal.retires)) signal.retires = retires
+    if (cost && !signal.price) signal.price = cost
+    if (signal.retires || signal.price) signals[key] = signal
   }
   return signals
 }
 
+/** Both sources together: LiteLLM's retirement dates win, and its price fills in only where models.dev has none. */
 export function mergeSignals(dev: ModelSignals, litellm: ModelSignals): ModelSignals {
   const merged: ModelSignals = { ...dev }
-  for (const [key, signal] of Object.entries(litellm)) merged[key] = { ...merged[key], ...signal }
+  for (const [key, { retires, price: cost }] of Object.entries(litellm))
+    merged[key] = {
+      ...merged[key],
+      ...(retires ? { retires } : {}),
+      ...(cost && !merged[key]?.price ? { price: cost } : {}),
+    }
   return merged
 }
 
@@ -123,7 +189,11 @@ interface SourceCache {
 }
 type SourceName = 'dev' | 'litellm'
 
+/** Raised when what is kept from each file changes, so a copy saved by an older Ramu is read again in full. */
+const CACHE_VERSION = 2
+
 interface Cache {
+  version?: number
   fetchedAt: number
   signals: ModelSignals
   sources?: Partial<Record<SourceName, SourceCache>>
@@ -149,7 +219,9 @@ export class ModelSignalSource {
   ) {
     try {
       const saved = JSON.parse(readFileSync(path, 'utf8')) as Cache
-      if (typeof saved.fetchedAt === 'number' && saved.signals && typeof saved.signals === 'object') this.cache = saved
+      if (typeof saved.fetchedAt === 'number' && saved.signals && typeof saved.signals === 'object')
+        // An older copy lacks fields read since: it is used until the full read that replaces it now.
+        this.cache = saved.version === CACHE_VERSION ? saved : { signals: saved.signals, fetchedAt: 0 }
     } catch {
       // Nothing saved yet.
     }
@@ -185,6 +257,7 @@ export class ModelSignalSource {
         if (!Object.keys(sources).length) throw new Error('No model list could be read.')
         // A source that failed keeps its last good copy; the read is tried again within the hour, not tomorrow.
         this.cache = {
+          version: CACHE_VERSION,
           fetchedAt: failed ? (this.cache?.fetchedAt ?? 0) : now,
           signals: mergeSignals(sources.dev?.signals ?? {}, sources.litellm?.signals ?? {}),
           sources,

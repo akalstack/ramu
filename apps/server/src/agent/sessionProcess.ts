@@ -543,7 +543,12 @@ export class SessionProcess {
               const { kind: _, at: __, ...task } = event
               if (this.host.task(id, task.agentId)?.status !== 'stopped') this.host.updateTask(id, task.agentId, task)
             } else if (event.kind === 'result') {
-              const { result, state } = this.host.turnResult(id, event)
+              // The model and login this runner was started with, so cost is counted against what the turn ran on.
+              const { result, state } = this.host.turnResult(id, {
+                ...event,
+                ...(s.settings.model ? { model: s.settings.model } : {}),
+                accountId: s.settings.accountId ?? 'default',
+              })
               this.host.record(id, result)
               if (limit && state === 'failed') void this.host.fallback(id, limit === 'low' ? 'low' : 'high')
               else this.host.setState(id, state)

@@ -2,7 +2,7 @@ import { mcpServerDetails } from './mcpStatus'
 import { toolDescription, toolInput } from '../providers/acpEvents'
 import { agentContent } from '@ramu/shared/chat/agentContent'
 import type { Query, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
-import type { AgentTaskStatus, AgentEvent } from '@ramu/shared/types'
+import type { AgentTaskStatus, AgentEvent, TurnTokens } from '@ramu/shared/types'
 import { claudeReadings, type ClaudeRateLimitInfo } from '../providers/usage'
 import { ClaudeTextStream } from '../providers/claudeTextStream'
 import { latestTasks } from '@ramu/shared/chat/agentTasks'
@@ -291,6 +291,8 @@ export class ClaudeStreamPump {
           text: msg.subtype === 'success' ? msg.result : msg.subtype,
           costUsd: msg.total_cost_usd ?? null,
           ...claudeTokens(msg.usage),
+          ...claudeTurnModel(msg.modelUsage, this.host.get(id).settings.model),
+          accountId: this.host.get(id).settings.accountId ?? 'default',
         })
         this.host.record(id, result)
         const current = this.host.live.get(id)?.query
@@ -369,6 +371,19 @@ export class ClaudeStreamPump {
   }
 }
 
+/**
+ * The model a Claude turn ran on: the one it spent most on when Claude Code reports each model's share (a turn may hand
+ * work to a smaller model), else the thread's chosen model; nothing when that is the provider's default.
+ */
+export function claudeTurnModel(
+  usage: Record<string, { costUSD?: number | null }> | undefined | null,
+  chosen: string,
+): { model?: string } {
+  const top = Object.entries(usage ?? {}).sort(([, a], [, b]) => (b.costUSD ?? 0) - (a.costUSD ?? 0))[0]?.[0]
+  const model = top || chosen
+  return model ? { model } : {}
+}
+
 /** A Claude turn's tokens: everything it read, cached or not, and what it wrote. */
 export function claudeTokens(
   usage:
@@ -379,8 +394,11 @@ export function claudeTokens(
         cache_creation_input_tokens?: number | null
       }
     | undefined,
-): { tokens?: { input: number; output: number } } {
+): { tokens?: TurnTokens } {
   if (!usage || typeof usage.input_tokens !== 'number' || typeof usage.output_tokens !== 'number') return {}
-  const input = usage.input_tokens + (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0)
-  return { tokens: { input, output: usage.output_tokens } }
+  const cacheRead = usage.cache_read_input_tokens ?? 0
+  const cacheWrite = usage.cache_creation_input_tokens ?? 0
+  return {
+    tokens: { input: usage.input_tokens + cacheRead + cacheWrite, output: usage.output_tokens, cacheRead, cacheWrite },
+  }
 }

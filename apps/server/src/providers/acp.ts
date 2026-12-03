@@ -1,3 +1,4 @@
+import type { TurnTokens } from '@ramu/shared/types'
 import { runnable } from './windowsCommand'
 import { mcpCallSkipsCard, selfGatedRamuTool, type McpCallServer } from '../agent/toolApprovals'
 import { ownedEnvironment, trackProcess } from '../agent/processOwners'
@@ -1140,12 +1141,14 @@ class AcpSession implements AgentRunner {
  * A turn's tokens from ACP's prompt response, which runtimes may include as the protocol's (still experimental) `usage`;
  * cached reads count as input, as Ramu records Claude and Codex turns. Absent or malformed usage records nothing.
  */
-export function acpTurnTokens(usage: unknown): { input: number; output: number } | null {
+export function acpTurnTokens(usage: unknown): TurnTokens | null {
   if (!usage || typeof usage !== 'object') return null
-  const { inputTokens, outputTokens, cachedReadTokens } = usage as Record<string, unknown>
+  const { inputTokens, outputTokens, cachedReadTokens, cachedWriteTokens } = usage as Record<string, unknown>
   const count = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null)
   const input = count(inputTokens),
     output = count(outputTokens)
   if (input === null || output === null) return null
-  return { input: input + (count(cachedReadTokens) ?? 0), output }
+  const cacheRead = count(cachedReadTokens) ?? 0
+  const cacheWrite = count(cachedWriteTokens) ?? 0
+  return { input: input + cacheRead + cacheWrite, output, cacheRead, cacheWrite }
 }

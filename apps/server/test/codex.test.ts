@@ -522,10 +522,10 @@ describe('Codex context window', () => {
 })
 
 describe('Codex turn tokens', () => {
-  it("adds each model call's input and output within a turn, ignoring calls without counts", () => {
+  it("adds each model call's input, cached input and output within a turn, ignoring calls without counts", () => {
     const first = codexLast({ last: { inputTokens: 1000, cachedInputTokens: 800, outputTokens: 120 } })
     const second = codexLast({ last: { inputTokens: 1500, outputTokens: 80 } })
-    expect(addTokens(addTokens(null, first), second)).toEqual({ input: 2500, output: 200 })
+    expect(addTokens(addTokens(null, first), second)).toEqual({ input: 2500, output: 200, cacheRead: 800 })
     expect(addTokens({ input: 1, output: 2 }, codexLast({ last: { totalTokens: 9 } }))).toEqual({ input: 1, output: 2 })
     expect(addTokens(null, null)).toBeNull()
   })

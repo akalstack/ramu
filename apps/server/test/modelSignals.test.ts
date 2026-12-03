@@ -51,6 +51,36 @@ it("takes retirement dates only from the makers' own APIs in LiteLLM's list", ()
   expect(signals).toEqual({ 'claude-sonnet-4-5': { retires: '2026-11-30' } })
 })
 
+it("keeps each model's API price per million tokens, models.dev first and LiteLLM where it has none", () => {
+  const dev = fromModelsDev({
+    anthropic: {
+      models: {
+        'claude-opus-5-5': { cost: { input: 5, output: 25, cache_read: 0.5, cache_write: 6.25 } },
+        'claude-haiku-5-5': { cost: { input: 'free' } },
+      },
+    },
+  })
+  expect(dev['claude-opus-5-5']).toEqual({ price: { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 } })
+  expect(dev['claude-haiku-5-5']).toEqual({})
+  const litellm = fromLiteLlm({
+    'claude-opus-5-5': {
+      litellm_provider: 'anthropic',
+      input_cost_per_token: 0.000006,
+      output_cost_per_token: 0.00003,
+    },
+    'gpt-6': {
+      litellm_provider: 'openai',
+      input_cost_per_token: 0.00000125,
+      output_cost_per_token: 0.00001,
+      cache_read_input_token_cost: 0.000000125,
+    },
+  })
+  expect(litellm['gpt-6']).toEqual({ price: { input: 1.25, output: 10, cacheRead: 0.125 } })
+  const merged = mergeSignals(dev, litellm)
+  expect(merged['claude-opus-5-5']!.price!.input).toBe(5)
+  expect(merged['gpt-6']!.price).toEqual({ input: 1.25, output: 10, cacheRead: 0.125 })
+})
+
 it('adds dates to a catalog, marks deprecated or retired models legacy, and leaves the rest to the version rule', () => {
   const model = (id: string, isLegacy?: boolean) => ({
     provider: 'claude-code' as const,

@@ -1,3 +1,4 @@
+import type { TurnTokens } from '@ramu/shared/types'
 import { runnable } from './windowsCommand'
 import { openCodeRamuName, ramuTool } from '@ramu/shared/chat/ramuTools'
 import { mcpCallSkipsCard, selfGatedRamuTool, type McpCallServer } from '../agent/toolApprovals'
@@ -325,7 +326,7 @@ export class OpenCodeSession implements AgentRunner {
   private thinking = new Map<string, string>()
   private tools = 0
   private cost = 0
-  private tokens: { input: number; output: number } | null = null
+  private tokens: TurnTokens | null = null
   private permissions = new Set<string>()
   private forms = new Map<string, Wire>()
   /** `tool.called` carries the input but not the tool's name. */
@@ -737,12 +738,19 @@ export class OpenCodeSession implements AgentRunner {
  * One OpenCode step's tokens from `session.step.ended`, as Ramu records Claude and Codex turns: cached reads count as
  * input and reasoning as output. A step without usable counts adds nothing.
  */
-export function openCodeStepTokens(tokens: unknown): { input: number; output: number } | null {
+export function openCodeStepTokens(tokens: unknown): TurnTokens | null {
   if (!tokens || typeof tokens !== 'object') return null
-  const t = tokens as { input?: unknown; output?: unknown; reasoning?: unknown; cache?: { read?: unknown } }
+  const t = tokens as {
+    input?: unknown
+    output?: unknown
+    reasoning?: unknown
+    cache?: { read?: unknown; write?: unknown }
+  }
   const count = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null)
   const input = count(t.input),
     output = count(t.output)
   if (input === null || output === null) return null
-  return { input: input + (count(t.cache?.read) ?? 0), output: output + (count(t.reasoning) ?? 0) }
+  const cacheRead = count(t.cache?.read) ?? 0
+  const cacheWrite = count(t.cache?.write) ?? 0
+  return { input: input + cacheRead + cacheWrite, output: output + (count(t.reasoning) ?? 0), cacheRead, cacheWrite }
 }

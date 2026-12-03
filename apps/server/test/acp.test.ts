@@ -797,8 +797,15 @@ it("records a turn's tokens when the runtime sends ACP usage, with cached reads 
   expect(acpTurnTokens({ totalTokens: 1500, inputTokens: 1000, outputTokens: 300, cachedReadTokens: 200 })).toEqual({
     input: 1200,
     output: 300,
+    cacheRead: 200,
+    cacheWrite: 0,
   })
-  expect(acpTurnTokens({ inputTokens: 10, outputTokens: 2, cachedReadTokens: null })).toEqual({ input: 10, output: 2 })
+  expect(acpTurnTokens({ inputTokens: 10, outputTokens: 2, cachedReadTokens: null })).toEqual({
+    input: 10,
+    output: 2,
+    cacheRead: 0,
+    cacheWrite: 0,
+  })
   expect(acpTurnTokens(undefined)).toBeNull()
   expect(acpTurnTokens({ inputTokens: -1, outputTokens: 2 })).toBeNull()
   expect(acpTurnTokens({ outputTokens: 2 })).toBeNull()

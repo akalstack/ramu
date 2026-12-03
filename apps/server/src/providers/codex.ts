@@ -1,3 +1,4 @@
+import type { TurnTokens } from '@ramu/shared/types'
 import { runnable } from './windowsCommand'
 import { exitReason, recordOutput } from './exitReason'
 import { LatestEvery } from './latestEvery'
@@ -231,7 +232,7 @@ class CodexSession implements CodexRunner {
   private readonly mcpReturns = new Map<string, URL>()
   private turnId = ''
   /** Tokens the current turn's model calls used so far; null outside a turn or before Codex reports any. */
-  private turnUsage: { input: number; output: number } | null = null
+  private turnUsage: TurnTokens | null = null
   private readonly completedTurns = new Set<string>()
   private readonly compactedItems = new Set<string>()
   private modernCompactionTurn = ''
@@ -1215,10 +1216,13 @@ export function codexContext(usage: Wire | null | undefined): { used: number; ma
 }
 
 /** One model call's input and output tokens; input includes cached reads. */
-export function codexLast(usage: Wire | null | undefined): { input: number; output: number } | null {
+export function codexLast(usage: Wire | null | undefined): TurnTokens | null {
   const input = usage?.last?.inputTokens,
-    output = usage?.last?.outputTokens
-  return typeof input === 'number' && typeof output === 'number' && input >= 0 && output >= 0 ? { input, output } : null
+    output = usage?.last?.outputTokens,
+    cached = usage?.last?.cachedInputTokens
+  if (typeof input !== 'number' || typeof output !== 'number' || input < 0 || output < 0) return null
+  // Codex counts cached input inside inputTokens, as Ramu does.
+  return { input, output, ...(typeof cached === 'number' && cached >= 0 ? { cacheRead: cached } : {}) }
 }
 
 /** Codex's rate-limit windows as usage readings: the 5-hour window and the weekly one, told apart by their length. */

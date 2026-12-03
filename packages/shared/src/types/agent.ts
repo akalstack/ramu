@@ -341,6 +341,17 @@ export interface QueuedMessage {
 
 /** When the event was recorded (ms).
  *  `agentId` marks text and tool events that a sub-agent produced; they belong to that agent's own transcript, not the main one. */
+/**
+ * Tokens a turn used. `input` counts everything read, cached or not; `cacheRead` and `cacheWrite` say how much of it
+ * came from or went into the prompt cache, where the provider reports that, since the two are priced differently.
+ */
+export interface TurnTokens {
+  input: number
+  output: number
+  cacheRead?: number
+  cacheWrite?: number
+}
+
 export type AgentEvent = AgentEventBody & {
   at?: number
   agentId?: string
@@ -626,7 +637,10 @@ type AgentEventBody =
       /** A failure of a retry Ramu made by itself (a thread waiting at a usage limit), not of something the person sent. */
       ownRetry?: boolean
       /** Tokens the turn used, where the provider reports them; input includes cached reads. */
-      tokens?: { input: number; output: number }
+      tokens?: TurnTokens
+      /** The model and login the turn ran on, for counting cost by model and by plan. */
+      model?: string
+      accountId?: string
     }
   | {
       kind: 'compaction'

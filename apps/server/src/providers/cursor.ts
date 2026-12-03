@@ -1,3 +1,4 @@
+import type { TurnTokens } from '@ramu/shared/types'
 import { readFileSync } from 'node:fs'
 import { modelLegacyMetadata } from './modelLifecycle'
 import { modelContextWindow } from './modelContext'
@@ -79,19 +80,27 @@ const modelParameters = new Map<string, { effort?: string; fast: boolean }>()
  * A Cursor turn's tokens, from the SDK's per-turn `usage` message or the run's result, as Ramu records Claude and Codex
  * turns: cached reads count as input and reasoning as output. A turn without usable counts records none.
  */
-export function cursorTurnTokens(usage: unknown): { input: number; output: number } | null {
+export function cursorTurnTokens(usage: unknown): TurnTokens | null {
   if (!usage || typeof usage !== 'object') return null
   const u = usage as {
     inputTokens?: unknown
     outputTokens?: unknown
     cacheReadTokens?: unknown
+    cacheWriteTokens?: unknown
     reasoningTokens?: unknown
   }
   const count = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null)
   const input = count(u.inputTokens),
     output = count(u.outputTokens)
   if (input === null || output === null) return null
-  return { input: input + (count(u.cacheReadTokens) ?? 0), output: output + (count(u.reasoningTokens) ?? 0) }
+  const cacheRead = count(u.cacheReadTokens) ?? 0
+  const cacheWrite = count(u.cacheWriteTokens) ?? 0
+  return {
+    input: input + cacheRead + cacheWrite,
+    output: output + (count(u.reasoningTokens) ?? 0),
+    cacheRead,
+    cacheWrite,
+  }
 }
 
 export function cursorModel(id: string | undefined, effort?: ReasoningEffort | null, fast = false): ModelSelection {
@@ -184,7 +193,7 @@ export class CursorSession implements AgentRunner {
   private segment = 0
   private lastKind: 'text' | 'thinking' | 'tool' | undefined
   private tools = 0
-  private tokens: { input: number; output: number } | null = null
+  private tokens: TurnTokens | null = null
 
   constructor(
     private scope: AgentScope,
