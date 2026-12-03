@@ -46,6 +46,7 @@ import {
   LayoutGrid,
   Monitor,
   Search,
+  Copy,
 } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { buildCommands, formatKeys, useKeybindings } from './commands'
@@ -988,7 +989,11 @@ function TaskHeader({ starting, tools }: { starting: boolean; tools?: ReactNode 
       ? [
           {
             key: 'copy-id',
-            label: t('Copy thread ID'),
+            label: (
+              <>
+                <Copy size={14} /> {t('Copy thread ID')}
+              </>
+            ),
             onSelect: () => void copyText(task.id).catch((reason) => setError(errorText(reason))),
           },
           ...(!viewOnly

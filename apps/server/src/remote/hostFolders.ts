@@ -42,6 +42,26 @@ const LIST_CONCURRENCY = 16
 const ENTRY_MS = 1500
 /** How many project folders the picker's places offer. */
 const MAX_PROJECT_PLACES = 8
+/** A folder search looks this deep below each place, at this many folders at most, and answers with this many. */
+const SEARCH_DEPTH = 4
+const SEARCH_VISITS = 4000
+const SEARCH_RESULTS = 40
+/** Folders a project never sits in, and that are large enough to slow a search down. */
+const SEARCH_SKIP = new Set([
+  'node_modules',
+  'Library',
+  'Applications',
+  'System',
+  'Volumes',
+  'proc',
+  'dev',
+  'vendor',
+  'target',
+  'dist',
+  'build',
+  'Pods',
+  'DerivedData',
+])
 
 /** `~` and `~/…` are the host's home folder, so a typed path can start there. */
 const expandHome = (path: string) => (/^~(?=$|[\\/])/.test(path) ? homedir() + path.slice(1) : path)
@@ -168,6 +188,48 @@ export class HostFolders {
       system: isSystemFolder(actual, process.platform),
       folders: folders.sort((a, b) => a.name.localeCompare(b.name)),
     }
+  }
+  /**
+   * Folders whose name contains `query`, below the host's home and project folders: repositories first, then the
+   * shallowest, so `ramu` finds `~/Projects/ramu` without browsing to it. Bounded in depth, folders looked at and
+   * time; hidden and dependency folders are skipped.
+   */
+  async search(query: string, deadlineMs = 4_000): Promise<HostFolder[]> {
+    const needle = query.trim().toLowerCase()
+    if (!needle) return []
+    const roots = await this.confinement()
+    const starts = (await this.places()).filter((place) => place.kind === 'home' || place.kind === 'project')
+    const queue = starts.map((place) => ({ path: place.path, depth: 0 }))
+    const seen = new Set(queue.map((entry) => entry.path))
+    const found: (HostFolder & { depth: number })[] = []
+    const stopAt = Date.now() + deadlineMs
+    let visits = 0
+    while (queue.length && visits < SEARCH_VISITS && Date.now() < stopAt) {
+      const batch = queue.splice(0, LIST_CONCURRENCY)
+      await Promise.all(
+        batch.map(async ({ path, depth }) => {
+          visits++
+          const entries = await withDeadline(readdir(path, { withFileTypes: true }), this.entryMs).catch(() => [])
+          for (const entry of entries) {
+            if (!entry.isDirectory() || entry.name.startsWith('.') || SEARCH_SKIP.has(entry.name)) continue
+            const child = join(path, entry.name)
+            if (seen.has(child) || (roots && !roots.some((root) => within(root, child)))) continue
+            seen.add(child)
+            if (entry.name.toLowerCase().includes(needle))
+              found.push({ name: entry.name, path: child, repo: await isRepository(child), depth: depth + 1 })
+            if (depth + 1 < SEARCH_DEPTH) queue.push({ path: child, depth: depth + 1 })
+          }
+        }),
+      )
+    }
+    const exact = (folder: HostFolder) => (folder.name.toLowerCase() === needle ? 0 : 1)
+    return found
+      .sort(
+        (a, b) =>
+          Number(b.repo) - Number(a.repo) || exact(a) - exact(b) || a.depth - b.depth || a.name.localeCompare(b.name),
+      )
+      .slice(0, SEARCH_RESULTS)
+      .map(({ name, path, repo }) => ({ name, path, repo }))
   }
   async create(parent: string, name: string) {
     if (!name.trim() || name === '.' || name === '..' || /[\\/\0]/.test(name) || name.length > 200)

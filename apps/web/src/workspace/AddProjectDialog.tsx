@@ -27,6 +27,7 @@ import {
   folderName as name,
   placeLabel,
   typedFolderPath,
+  type HostFolder,
   type HostFolderListing,
   type HostPlace,
 } from '@ramu/shared/workspace/hostFolders'
@@ -38,6 +39,13 @@ import { errorText } from './TaskPane'
 import { useClone } from './useClone'
 import { onFolderPick, onRepoChoice, type FolderPick, type RepoChoice } from './addProject'
 import { BrandIcon } from '@/components/brand-icon'
+import { SearchField } from '@/components/search-field'
+
+/** A path under the host's home folder as `~/…`, shorter to read in a list. */
+function tildePath(path: string, places: HostPlace[] | null) {
+  const home = places?.find((place) => place.kind === 'home')?.path
+  return home && (path === home || path.startsWith(`${home}/`)) ? `~${path.slice(home.length)}` : path
+}
 
 /** Shown when a folder holds several repositories: every one starts ticked, and the user unticks any to leave out. */
 export function AddProjectDialog() {
@@ -285,6 +293,10 @@ function HostFolderDialog() {
   const [naming, setNaming] = useState<string | null>(null)
   // A path being typed in place of the crumbs; null while they show.
   const [typing, setTyping] = useState<string | null>(null)
+  // What the search field holds: a folder name to look for on the host, or a path to go to.
+  const [query, setQuery] = useState('')
+  const [matches, setMatches] = useState<HostFolder[] | null>(null)
+  const searchRun = useRef(0)
   const cloneRun = useClone(request?.host ?? ownHostId())
   const browsing = useRef(0)
   const browse = (path: string, host = request?.host) => {
@@ -313,6 +325,8 @@ function HostFolderDialog() {
         setSearching(false)
         setNaming(null)
         setTyping(null)
+        setQuery('')
+        setMatches(null)
         setError('')
         const start = next.purpose === 'parent' ? next.start : undefined
         // The folders are on the host the project is added to, which may not be the one on screen.
@@ -334,6 +348,23 @@ function HostFolderDialog() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [mount only] by design; the values it reads beyond these are current as of that run
     [],
   )
+  const host = request?.host
+  const lookingFor = query.trim() && !typedFolderPath(query) ? query.trim() : ''
+  useEffect(() => {
+    // Debounced; a slow older search never replaces a newer one.
+    const mine = ++searchRun.current
+    if (!lookingFor || !host) {
+      setMatches(null)
+      return
+    }
+    const timer = setTimeout(() => {
+      invokerFor(host)('folders.search', lookingFor).then(
+        (found) => mine === searchRun.current && setMatches(found),
+        () => mine === searchRun.current && setMatches([]),
+      )
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [host, lookingFor])
   if (!request) return null
   const close = (dir: string | null) => {
     const { resolve } = request
@@ -380,6 +411,13 @@ function HostFolderDialog() {
       : listing
         ? t('Add {0}', { '0': name(listing.path) })
         : t('Add this folder')
+  // Folders here that match come first and at once; the host's wider search follows.
+  const shownMatches = lookingFor
+    ? [
+        ...(listing?.folders.filter((folder) => folder.name.toLowerCase().includes(lookingFor.toLowerCase())) ?? []),
+        ...(matches ?? []),
+      ].filter((folder, index, all) => all.findIndex((other) => other.path === folder.path) === index)
+    : []
   const rowStatus = (path: string) =>
     opening === path ? <Loader2 size={13} className="ml-auto flex-none animate-spin text-muted-foreground" /> : null
   return (
@@ -444,6 +482,28 @@ function HostFolderDialog() {
             </div>
           </div>
         )}
+        {/* Find a folder by name anywhere below home and the projects, or type a path to go straight there. */}
+        <form
+          className="mb-2"
+          onSubmit={(event) => {
+            event.preventDefault()
+            const path = typedFolderPath(query)
+            if (path) {
+              setQuery('')
+              void browse(path)
+            } else if (shownMatches[0]) {
+              setQuery('')
+              void browse(shownMatches[0].path)
+            }
+          }}
+        >
+          <SearchField
+            value={query}
+            onChange={setQuery}
+            label={t('Search folders')}
+            placeholder={t('Search folders, or type a path like ~/code')}
+          />
+        </form>
         {/* Where you are, one click per step back up, or the whole path typed; Locations returns to the host's places. */}
         {typing !== null ? (
           <form
@@ -584,15 +644,19 @@ function HostFolderDialog() {
               <Loader2 size={13} className="animate-spin" /> {t('Loading folders…')}
             </p>
           )}
-          {listing
-            ? listing.folders.map((folder) => (
+          {lookingFor ? (
+            <>
+              {shownMatches.map((folder) => (
                 <RowButton
                   key={folder.path}
                   size="sm"
                   title={folder.path}
                   disabled={busy}
                   aria-label={folder.repo ? `${folder.name}, ${t('Git repository')}` : folder.name}
-                  onClick={() => void browse(folder.path)}
+                  onClick={() => {
+                    setQuery('')
+                    void browse(folder.path)
+                  }}
                 >
                   {folder.repo ? (
                     <FolderGit2 size={15} className="flex-none text-brand" />
@@ -600,31 +664,66 @@ function HostFolderDialog() {
                     <Folder size={15} className="flex-none text-muted-foreground" />
                   )}
                   <span className="overflow-hidden text-ellipsis whitespace-nowrap">{folder.name}</span>
-                  {rowStatus(folder.path)}
+                  {rowStatus(folder.path) ?? (
+                    <span className="ml-auto truncate pl-3 text-caption text-muted-foreground">
+                      {tildePath(folder.path, places)}
+                    </span>
+                  )}
                 </RowButton>
-              ))
-            : places?.map((place, index) => {
-                const Icon = PLACE_ICONS[place.kind]
-                const firstProject = place.kind === 'project' && places[index - 1]?.kind !== 'project'
-                return (
-                  <div key={place.path} className="flex flex-col">
-                    {firstProject && (
-                      <p className="m-[8px_0_2px] p-[0_6px] text-caption font-semibold text-muted-foreground">
-                        {t('Projects')}
-                      </p>
-                    )}
-                    <RowButton size="sm" title={place.path} disabled={busy} onClick={() => void browse(place.path)}>
-                      <Icon size={15} className="flex-none text-muted-foreground" />
-                      <span className="overflow-hidden text-ellipsis whitespace-nowrap">
-                        {placeLabel(place, (text) => t(text))}
-                      </span>
-                      {rowStatus(place.path) ?? (
-                        <span className="ml-auto truncate text-caption text-muted-foreground">{place.path}</span>
-                      )}
-                    </RowButton>
-                  </div>
+              ))}
+              {matches === null ? (
+                <p className="m-0 flex items-center gap-2 p-[2px_6px] text-caption text-muted-foreground">
+                  <Loader2 size={13} className="animate-spin" /> {t('Searching the host…')}
+                </p>
+              ) : (
+                !shownMatches.length && (
+                  <p className="m-0 p-[2px_6px] text-caption text-muted-foreground">{t('No folders match')}</p>
                 )
-              })}
+              )}
+            </>
+          ) : listing ? (
+            listing.folders.map((folder) => (
+              <RowButton
+                key={folder.path}
+                size="sm"
+                title={folder.path}
+                disabled={busy}
+                aria-label={folder.repo ? `${folder.name}, ${t('Git repository')}` : folder.name}
+                onClick={() => void browse(folder.path)}
+              >
+                {folder.repo ? (
+                  <FolderGit2 size={15} className="flex-none text-brand" />
+                ) : (
+                  <Folder size={15} className="flex-none text-muted-foreground" />
+                )}
+                <span className="overflow-hidden text-ellipsis whitespace-nowrap">{folder.name}</span>
+                {rowStatus(folder.path)}
+              </RowButton>
+            ))
+          ) : (
+            places?.map((place, index) => {
+              const Icon = PLACE_ICONS[place.kind]
+              const firstProject = place.kind === 'project' && places[index - 1]?.kind !== 'project'
+              return (
+                <div key={place.path} className="flex flex-col">
+                  {firstProject && (
+                    <p className="m-[8px_0_2px] p-[0_6px] text-caption font-semibold text-muted-foreground">
+                      {t('Projects')}
+                    </p>
+                  )}
+                  <RowButton size="sm" title={place.path} disabled={busy} onClick={() => void browse(place.path)}>
+                    <Icon size={15} className="flex-none text-muted-foreground" />
+                    <span className="overflow-hidden text-ellipsis whitespace-nowrap">
+                      {placeLabel(place, (text) => t(text))}
+                    </span>
+                    {rowStatus(place.path) ?? (
+                      <span className="ml-auto truncate text-caption text-muted-foreground">{place.path}</span>
+                    )}
+                  </RowButton>
+                </div>
+              )
+            })
+          )}
           {listing && !listing.folders.length && (
             <p className="muted text-muted-foreground small text-caption m-0 p-[2px_6px]">{t('No folders here')}</p>
           )}

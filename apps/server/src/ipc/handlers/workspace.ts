@@ -422,6 +422,7 @@ export const registerWorkspaceHandlers: RegisterHandlers = ({
     'projects.defaultParent': { args: z.tuple([]), run: () => workspace.newProjectParent() },
     'folders.places': { args: z.tuple([]), run: () => hostFolders.places() },
     'folders.list': { args: z.tuple([z.string().max(4096)]), run: (path: string) => hostFolders.list(path) },
+    'folders.search': { args: z.tuple([z.string().max(200)]), run: (query: string) => hostFolders.search(query) },
     'folders.create': {
       args: z.tuple([z.string().max(4096), z.string().max(200)]),
       run: (path: string, name: string) => hostFolders.create(path, name),

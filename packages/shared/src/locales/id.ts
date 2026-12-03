@@ -9154,4 +9154,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Names threads. Same as thread uses the thread’s model and account; choose another to keep titles off a busy login.': 'Menamai thread. Sama dengan thread memakai model dan akun thread; pilih yang lain agar judul tidak memakai login yang sibuk.',
   'Name threads automatically': 'Namai thread otomatis',
   'Gives each new thread a short title from its first exchange. Off keeps the first message as the title; Rename with AI still works.': 'Memberi judul pendek untuk tiap thread baru dari percakapan pertamanya. Jika mati, pesan pertama tetap menjadi judul; Ganti nama dengan AI tetap bisa dipakai.',
+  'Search folders': 'Cari folder',
+  'Search folders, or type a path like ~/code': 'Cari folder, atau ketik path seperti ~/code',
+  'Searching the host…': 'Mencari di host…',
+  'No folders match': 'Tidak ada folder yang cocok',
 }

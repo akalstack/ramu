@@ -1322,6 +1322,8 @@ export interface RamuMethods extends ArtifactMethods {
   'folders.places'(): HostPlace[]
   /** One folder's subfolders. `path` is absolute, or starts with `~` for the host's home folder. */
   'folders.list'(path: string): HostFolderListing
+  /** Folders whose name contains the text, below the host's home and project folders, repositories first. */
+  'folders.search'(query: string): import('./workspace/hostFolders').HostFolder[]
   'folders.create'(parent: string, name: string): string
   /** Clones into a new folder. A client-chosen `cloneId` lets progress be read and the clone cancelled. */
   'folders.clone'(parent: string, name: string, url: string, cloneId?: string): string

@@ -12,6 +12,7 @@ import {
   ArchiveRestore,
   Check,
   Clock,
+  Copy,
   GitBranch,
   GitFork,
   Pencil,
@@ -297,7 +298,11 @@ export function TaskRow({
       : []),
     {
       key: 'copy-id',
-      label: t('Copy thread ID'),
+      label: (
+        <>
+          <Copy size={14} /> {t('Copy thread ID')}
+        </>
+      ),
       onSelect: () => void copyText(task.id).catch((reason) => notifyError(errorText(reason), 'Copy thread ID')),
     },
     {
