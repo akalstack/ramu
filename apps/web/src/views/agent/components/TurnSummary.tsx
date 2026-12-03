@@ -4,7 +4,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Marker, MarkerContent, MarkerIcon } from '@/components/ui/marker'
 import { ChevronDown, ChevronRight } from '@/icons'
 import { useState } from 'react'
-import { CARET_CLASS } from '../styles'
+import { CARET_CLASS, TOOL_DISCLOSURE_PANEL_CLASS } from '../styles'
 
 /** "Worked for 35s": the run's steps fold into one line once it is done; the answer stays visible. */
 export function TurnSummary({ label, children }: { label: string; children: React.ReactNode; sourceIndex?: number }) {
@@ -26,7 +26,7 @@ export function TurnSummary({ label, children }: { label: string; children: Reac
           )}
         </MarkerIcon>
       </CollapsibleTrigger>
-      <CollapsibleContent className="turn-summary-panel [&[data-starting-style]]:h-0 [&[data-ending-style]]:h-0 [&[data-starting-style]]:opacity-0 [&[data-ending-style]]:opacity-0 h-[var(--collapsible-panel-height)] overflow-hidden motion-safe:[transition:height_200ms_var(--ease),opacity_160ms_var(--ease)]">
+      <CollapsibleContent className={`turn-summary-panel ${TOOL_DISCLOSURE_PANEL_CLASS}`}>
         <div className="turn-summary-body flex flex-col gap-3 pt-3">{children}</div>
       </CollapsibleContent>
     </Collapsible>

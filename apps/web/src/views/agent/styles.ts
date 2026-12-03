@@ -22,11 +22,12 @@ export const TOOL_SUMMARY_CLASS =
   'tool-summary overflow-hidden text-ellipsis whitespace-nowrap min-w-0 font-sans text-chat text-inherit flex-initial'
 
 /**
- * Collapsible panel in the transcript, the same for one call, a group and a command's note. Only opening and closing
- * move: once open the panel takes its content's own height, so a row a running group gains simply appears.
+ * Collapsible panel in the transcript, the same for one call, a group and a command's note. It opens at its full height
+ * and fades in, and closes at once: the transcript is a virtualized list, so a growing height would make it measure
+ * the row and move every row below it on each frame, which stutters in a long thread.
  */
 export const TOOL_DISCLOSURE_PANEL_CLASS =
-  'tool-disclosure-panel h-[var(--collapsible-panel-height)] overflow-hidden [transition:height_160ms_var(--ease)] [&[data-starting-style]]:h-0 [&[data-ending-style]]:h-0'
+  'tool-disclosure-panel [&[data-starting-style]]:opacity-0 motion-safe:[transition:opacity_120ms_var(--ease)]'
 
 /** A request the agent waits on (an approval, a secret, an MCP form): filled and borderless, as every card is. */
 export const REQUEST_CARD_CLASS = 'card rounded-(--radius-m) bg-fill p-[12px_14px]'
