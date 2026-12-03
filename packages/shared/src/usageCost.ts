@@ -264,3 +264,107 @@ export function costSummary(reports: readonly CostReport[]): CostSummary {
     untokened,
   }
 }
+
+/**
+ * A model id as a readable name when no catalog names it: `claude-opus-5-5` reads "Claude Opus 5.5", `gpt-6-mini`
+ * "GPT-6 Mini", and a route in front (`anthropic/…`) is dropped.
+ */
+export function modelTitle(id: string): string {
+  const parts = id
+    .replace(/^.*\//, '')
+    .replace(/\[[^\]]*\]$/, '')
+    .split(/[-_\s]+/)
+    .filter(Boolean)
+  let out = ''
+  parts.forEach((part, index) => {
+    const number = /^\d+$/.test(part)
+    const previous = parts[index - 1] ?? ''
+    const word = /^gpt$/i.test(part) ? 'GPT' : number ? part : part.charAt(0).toUpperCase() + part.slice(1)
+    if (!index) out = word
+    else if (number && /^\d+$/.test(previous)) out += `.${word}`
+    else if (number && /^gpt$/i.test(previous)) out += `-${word}`
+    else out += ` ${word}`
+  })
+  return out || id
+}
+
+/** What one US dollar is worth in each currency on a day, by ISO code; USD itself is 1. */
+export interface ExchangeRates {
+  date: string
+  rates: Record<string, number>
+}
+
+/** The currency most places use, by region code, for the default; anything else starts in US dollars. */
+const REGION_CURRENCY: Record<string, string> = {
+  ID: 'IDR',
+  US: 'USD',
+  GB: 'GBP',
+  JP: 'JPY',
+  SG: 'SGD',
+  MY: 'MYR',
+  AU: 'AUD',
+  NZ: 'NZD',
+  IN: 'INR',
+  CN: 'CNY',
+  HK: 'HKD',
+  KR: 'KRW',
+  TH: 'THB',
+  PH: 'PHP',
+  BR: 'BRL',
+  CA: 'CAD',
+  MX: 'MXN',
+  CH: 'CHF',
+  SE: 'SEK',
+  NO: 'NOK',
+  DK: 'DKK',
+  PL: 'PLN',
+  CZ: 'CZK',
+  HU: 'HUF',
+  TR: 'TRY',
+  ZA: 'ZAR',
+  IL: 'ILS',
+  RO: 'RON',
+}
+const EURO = [
+  'AT',
+  'BE',
+  'CY',
+  'DE',
+  'EE',
+  'ES',
+  'FI',
+  'FR',
+  'GR',
+  'HR',
+  'IE',
+  'IT',
+  'LT',
+  'LU',
+  'LV',
+  'MT',
+  'NL',
+  'PT',
+  'SI',
+  'SK',
+]
+
+/**
+ * The currency to show beside US dollars for a locale such as `id-ID` or `en-GB`: its region's, or Rupiah for
+ * Indonesian without a region, else US dollars (which shows no second figure).
+ */
+export function localCurrency(locale: string): string {
+  const parts = locale.replace('_', '-').split('-')
+  const region = parts
+    .slice(1)
+    .find((part) => /^[A-Za-z]{2}$/.test(part))
+    ?.toUpperCase()
+  if (region) return EURO.includes(region) ? 'EUR' : (REGION_CURRENCY[region] ?? 'USD')
+  return parts[0]?.toLowerCase() === 'id' ? 'IDR' : 'USD'
+}
+
+/** A dollar amount in another currency, or null when there is no rate for it. */
+export function convertUsd(usd: number, currency: string, rates: ExchangeRates | null): number | null {
+  if (currency === 'USD') return usd
+  const rate = rates?.rates[currency]
+  return rate ? usd * rate : null
+}

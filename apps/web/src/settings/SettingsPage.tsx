@@ -31,7 +31,8 @@ import {
   UsersRound,
   X,
   type LucideIcon,
-} from 'lucide-react'
+  ChartColumn,
+} from '@/icons'
 import { SearchInput } from '../SearchInput'
 import { desktopCustomizeSection, desktopPageLabel, searchSettings, type SettingsSearchResult } from './settingsSearch'
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
@@ -55,6 +56,7 @@ const SECTION_ICONS: Record<SettingsMenuId, LucideIcon> = {
   chats: MessageSquare,
   providers: Cpu,
   models: Layers,
+  usage: ChartColumn,
   'agent-setup': Plug,
   plugins: Puzzle,
   identities: UsersRound,

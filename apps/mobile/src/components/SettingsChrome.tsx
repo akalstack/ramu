@@ -21,6 +21,7 @@ import {
   Smartphone,
   Target,
   type LucideIcon,
+  ChartColumn,
 } from 'lucide-react-native'
 import { radius, useTheme } from '../theme'
 import { Header } from './Screen'
@@ -37,6 +38,7 @@ const icons: Record<SettingsSection, LucideIcon> = {
   chats: MessageSquare,
   providers: Cpu,
   models: Layers,
+  usage: ChartColumn,
   'agent-setup': Plug,
   plugins: Puzzle,
   identities: UsersRound,

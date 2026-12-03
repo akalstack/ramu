@@ -59,6 +59,7 @@ import { ManagedSkills } from '../../components/ManagedSkills'
 import { BrowserDefaultProfile } from '../../components/BrowserDefaultProfile'
 import { ScopeControl } from '../../components/ScopeControl'
 import { PhonePermissions } from '../../components/DevicePermissions'
+import { CostDashboard } from '../../components/CostDashboard'
 
 function AppearancePage() {
   const say = useSay()
@@ -491,6 +492,7 @@ const desktopOnly: Partial<Record<SettingsSection, string>> = {
 
 /** Sections that draw panels of their own beside the host's plain settings (skills and rules, memories, plugins…). */
 const SECTION_PANELS = new Set<string>([
+  'usage',
   'notifications',
   'account',
   'providers',
@@ -553,6 +555,7 @@ export default function SettingsSectionPage() {
         ) : null}
         {id === 'providers' ? <MediaStatus key={`MediaStatus:${selected}`} hostId={selected} /> : null}
         {id === 'providers' ? <Usage computer={selected} /> : null}
+        {id === 'usage' ? <CostDashboard /> : null}
         {id === 'chats' ? <BusyBehavior key={`BusyBehavior:${selected}`} host={host} locked={locked} /> : null}
         {id === 'computer' ? <ComputerUseSettings key={`ComputerUseSettings:${selected}`} hostId={selected} /> : null}
         {id === 'devices' ? <TestDeviceSettings key={`TestDeviceSettings:${selected}`} hostId={selected} /> : null}

@@ -1,0 +1,550 @@
+import { useEffect, useMemo, useState } from 'react'
+import { cn } from 'cn'
+import type { AgentProvider, ProviderCatalog } from '@ramu/shared/types'
+import { maskEmail, planName, providerName } from '@ramu/shared/providers/providers'
+import { modelLabel } from '@ramu/shared/providers/modelLabel'
+import {
+  convertUsd,
+  costSummary,
+  localCurrency,
+  modelTitle,
+  type CostReport,
+  type CostSummary,
+  type ExchangeRates,
+} from '@ramu/shared/usageCost'
+import { ChevronDown } from 'lucide-react'
+import { deviceStorage } from '../deviceStorage'
+import { Menu } from '../Menu'
+import { SegmentedControl, SegmentedItem } from '@/components/choice-group'
+import { SettingsGroupTitle } from '@/components/settings-row'
+import { t, useLanguage, formatLocale } from '../i18n'
+import { invokeOn } from '../ipc'
+import { ProviderIcon } from '../models/ProviderIcon'
+import { useComputers } from '../workspace/computers'
+
+const RANGES = [7, 30, 90] as const
+type Range = (typeof RANGES)[number]
+
+const money = (value: number, small = false, currency = 'USD') =>
+  new Intl.NumberFormat(formatLocale(), {
+    style: 'currency',
+    currency,
+    // Rupiah, yen and the like have no cents worth showing; dollars keep theirs below a thousand.
+    maximumFractionDigits: currency !== 'USD' || (!small && Math.abs(value) >= 1000) ? 0 : 2,
+    ...(currency !== 'USD' && Math.abs(value) >= 100_000 ? { notation: 'compact' as const } : {}),
+  }).format(value)
+
+/** Where this device keeps the currency shown beside US dollars. */
+const CURRENCY_KEY = 'cost-currency'
+
+/**
+ * The second currency, chosen on this device or taken from its locale, and the day's rates from a host. US dollars
+ * show no second figure; a currency without a rate shows none either.
+ */
+function useCurrency(hostId: string | null) {
+  const [currency, setCurrency] = useState(
+    () => deviceStorage.getItem(CURRENCY_KEY) ?? localCurrency(navigator.language || formatLocale()),
+  )
+  const [rates, setRates] = useState<ExchangeRates | null>(null)
+  useEffect(() => {
+    if (!hostId) return
+    let live = true
+    void invokeOn(hostId, 'usage.rates')
+      .catch(() => null)
+      .then((read) => live && setRates(read))
+    return () => {
+      live = false
+    }
+  }, [hostId])
+  const choose = (code: string) => {
+    deviceStorage.setItem(CURRENCY_KEY, code)
+    setCurrency(code)
+  }
+  /** The amount in the chosen currency, or null when that is dollars or has no rate. */
+  const local = (usd: number) => {
+    if (currency === 'USD') return null
+    const value = convertUsd(usd, currency, rates)
+    return value === null ? null : money(value, false, currency)
+  }
+  return { currency, choose, rates, local }
+}
+type Currency = ReturnType<typeof useCurrency>
+const compact = (value: number) =>
+  new Intl.NumberFormat(formatLocale(), { notation: 'compact', maximumFractionDigits: 1 }).format(value)
+const share = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : 0)
+
+/** Every connected host's report for the same days; a host that could not be read is named, never counted as zero. */
+function useCostReports(days: Range) {
+  const computers = useComputers()
+  const hosts = (computers?.computers ?? []).filter((computer) => computer.status !== 'rejected')
+  const key = `${days}|${hosts.map((computer) => `${computer.id}:${computer.status}`).join(',')}`
+  const [state, setState] = useState<{
+    key: string
+    reports: CostReport[]
+    missing: string[]
+    catalogs: ProviderCatalog[]
+  } | null>(null)
+  useEffect(() => {
+    let live = true
+    void Promise.all(
+      hosts.map(async (computer) => ({
+        name: computer.name,
+        report:
+          computer.status === 'connected' ? await invokeOn(computer.id, 'usage.costs', days).catch(() => null) : null,
+        catalogs:
+          computer.status === 'connected'
+            ? await invokeOn(computer.id, 'agent.catalog').catch(() => [] as ProviderCatalog[])
+            : [],
+      })),
+    ).then((read) => {
+      if (!live) return
+      setState({
+        key,
+        reports: read.flatMap((entry) => (entry.report ? [entry.report] : [])),
+        missing: read.filter((entry) => !entry.report).map((entry) => entry.name),
+        catalogs: read.flatMap((entry) => entry.catalogs),
+      })
+    })
+    return () => {
+      live = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the range, the hosts and their connection state
+  }, [key])
+  return state?.key === key ? state : null
+}
+
+/**
+ * What agents' work cost over a period on every connected host: the plans' work valued at API prices beside what
+ * API keys were billed, how much each subscription saved, and where the tokens went.
+ */
+export function CostSettings() {
+  useLanguage()
+  const [days, setDays] = useState<Range>(30)
+  const read = useCostReports(days)
+  const computers = useComputers()
+  const currency = useCurrency(computers?.computers.find((computer) => computer.status === 'connected')?.id ?? null)
+  const summary = useMemo(() => (read ? costSummary(read.reports) : null), [read])
+  const name = (provider: AgentProvider, model: string) => {
+    if (!model) return t('Default model')
+    const known = read?.catalogs
+      .find((catalog) => catalog.provider === provider)
+      ?.models.find((entry) => entry.id === model)
+    return known ? modelLabel(known).name : modelTitle(model)
+  }
+  return (
+    <div className="flex flex-col gap-7 pb-6">
+      <div className="flex items-center gap-3">
+        <p className="m-0 min-w-0 flex-1 text-caption text-muted-foreground">
+          {t('What agents used on your hosts, what it would cost at API prices, and what API keys were really billed.')}
+        </p>
+        <SegmentedControl
+          size="sm"
+          aria-label={t('Period')}
+          value={[String(days)]}
+          onValueChange={(values) => {
+            const next = RANGES.find((range) => String(range) === values[0])
+            if (next) setDays(next)
+          }}
+        >
+          {RANGES.map((range) => (
+            <SegmentedItem key={range} value={String(range)} className="px-2.5">
+              {t('{0} days', { 0: range })}
+            </SegmentedItem>
+          ))}
+        </SegmentedControl>
+        <CurrencyMenu currency={currency} />
+      </div>
+      {!summary ? (
+        <p className="m-0 text-caption text-muted-foreground" role="status">
+          {t('Reading usage…')}
+        </p>
+      ) : !summary.turns ? (
+        <p className="m-0 text-caption text-muted-foreground">
+          {t('No finished turns in this period yet. Cost appears once agents run.')}
+        </p>
+      ) : (
+        <>
+          <Totals summary={summary} currency={currency} />
+          <DailyCost summary={summary} currency={currency} />
+          <div className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-10 max-[760px]:grid-cols-1">
+            <Plans summary={summary} days={days} currency={currency} />
+            <Tokens summary={summary} />
+          </div>
+          <ByModel summary={summary} name={name} currency={currency} />
+          <Notes summary={summary} missing={read?.missing ?? []} />
+        </>
+      )}
+    </div>
+  )
+}
+
+/** The second currency: every currency the rates cover, US dollars first meaning none. */
+function CurrencyMenu({ currency }: { currency: Currency }) {
+  const codes = Object.keys(currency.rates?.rates ?? {})
+    .filter((code) => code !== 'USD')
+    .sort()
+  if (!codes.length) return null
+  const label = currency.currency === 'USD' ? t('USD only') : t('USD + {0}', { 0: currency.currency })
+  return (
+    <Menu
+      label={t('Also show cost in')}
+      align="end"
+      className="ghost flex h-7 flex-none items-center gap-1 rounded-(--radius-s) bg-fill px-2.5 text-caption text-muted-foreground hover:bg-fill-hover hover:text-foreground"
+      icon={
+        <>
+          <span>{label}</span>
+          <ChevronDown size={12} aria-hidden="true" />
+        </>
+      }
+      menuClassName="max-h-[360px] overflow-y-auto"
+      items={[
+        { key: 'heading', heading: t('Also show cost in') },
+        {
+          key: 'USD',
+          label: t('Nothing else'),
+          selected: currency.currency === 'USD',
+          onSelect: () => currency.choose('USD'),
+        },
+        { key: 'sep', separator: true },
+        ...codes.map((code) => ({
+          key: code,
+          label: code,
+          selected: currency.currency === code,
+          onSelect: () => currency.choose(code),
+        })),
+      ]}
+    />
+  )
+}
+
+function Totals({ summary, currency }: { summary: CostSummary; currency: Currency }) {
+  const multiple = summary.plansUsd > 0 ? (summary.savedUsd + summary.plansUsd) / summary.plansUsd : null
+  const cells = [
+    summary.plans.length > 0 && {
+      label: t('Saved with plans'),
+      value: money(summary.savedUsd),
+      tone: summary.savedUsd >= 0 ? 'text-ok' : 'text-warn',
+      extra: multiple !== null ? `${multiple.toFixed(1)}×` : null,
+      foot: t('Plan work at API prices, minus the plans'),
+      local: currency.local(summary.savedUsd),
+    },
+    {
+      label: t('Value at API prices'),
+      value: money(summary.estimatedUsd),
+      foot: t('Estimated from tokens'),
+      local: currency.local(summary.estimatedUsd),
+    },
+    {
+      label: t('Billed to API keys'),
+      value: money(summary.billedUsd),
+      foot: t('Reported by the provider'),
+      local: currency.local(summary.billedUsd),
+    },
+    summary.plans.length > 0 && {
+      label: t('Plans'),
+      value: money(summary.plansUsd),
+      foot: t('{0} subscriptions, for this period', { 0: summary.plans.length }),
+      local: currency.local(summary.plansUsd),
+    },
+  ].filter((cell) => !!cell)
+  return (
+    <div
+      className="grid border-y border-line"
+      style={{ gridTemplateColumns: `repeat(${cells.length}, minmax(0, 1fr))` }}
+    >
+      {cells.map((cell, index) => (
+        <div key={cell.label} className={cn('py-4 pr-5', index > 0 && 'border-l border-line pl-5')}>
+          <div className="text-caption text-muted-foreground">{cell.label}</div>
+          <div className={cn('mt-1 text-[26px] font-semibold tabular-nums tracking-tight', cell.tone)}>
+            {cell.value}
+            {cell.extra && <span className="ml-1.5 text-control font-medium">{cell.extra}</span>}
+          </div>
+          {cell.local && <div className="text-control tabular-nums text-soft">{cell.local}</div>}
+          <div className="text-caption text-muted-foreground">{cell.foot}</div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** A round top for the chart's scale: 1, 2 or 5 times a power of ten above the largest day. */
+function scaleTop(max: number) {
+  if (max <= 0) return 1
+  const power = 10 ** Math.floor(Math.log10(max))
+  return [1, 2, 5, 10].map((step) => step * power).find((top) => top >= max)!
+}
+
+function DailyCost({ summary, currency }: { summary: CostSummary; currency: Currency }) {
+  const [hover, setHover] = useState<number | null>(null)
+  const top = scaleTop(Math.max(...summary.days.map((day) => day.billedUsd + day.estimatedUsd)))
+  const shown = summary.days[hover ?? summary.days.length - 1]
+  const date = (day: string, style: 'short' | 'long') =>
+    new Date(`${day}T12:00:00`).toLocaleDateString(formatLocale(), {
+      ...(style === 'long' ? { weekday: 'short' } : {}),
+      month: 'short',
+      day: 'numeric',
+    })
+  const ticks = [0, Math.floor((summary.days.length - 1) / 2), summary.days.length - 1]
+  return (
+    <section aria-label={t('Daily cost')}>
+      <div className="mb-3 flex items-baseline gap-3">
+        <SettingsGroupTitle className="m-0 text-control text-foreground">{t('Daily cost')}</SettingsGroupTitle>
+        <span className="min-w-0 flex-1 truncate text-caption text-muted-foreground" aria-live="polite">
+          {shown &&
+            `${date(shown.day, 'long')} · ${money(shown.estimatedUsd + shown.billedUsd)}${
+              currency.local(shown.estimatedUsd + shown.billedUsd)
+                ? ` (${currency.local(shown.estimatedUsd + shown.billedUsd)})`
+                : ''
+            } · ${t('{0} estimated, {1} billed, {2} turns', {
+              0: money(shown.estimatedUsd),
+              1: money(shown.billedUsd),
+              2: shown.turns,
+            })}`}
+        </span>
+        <span className="flex flex-none items-center gap-3 text-caption text-muted-foreground">
+          <span className="flex items-center gap-1.5">
+            <i className="size-2 rounded-[2px] bg-foreground" />
+            {t('Billed')}
+          </span>
+          <span className="flex items-center gap-1.5">
+            <i className="size-2 rounded-[2px] bg-brand/60" />
+            {t('Estimated')}
+          </span>
+        </span>
+      </div>
+      <div className="grid grid-cols-[44px_minmax(0,1fr)] gap-2">
+        <div className="flex h-[180px] flex-col justify-between text-right text-[11px] text-muted-foreground tabular-nums">
+          <span className="-mt-1.5">{money(top, true)}</span>
+          <span>{money(top / 2, true)}</span>
+          <span className="-mb-1.5">{money(0, true)}</span>
+        </div>
+        <div
+          className="relative flex h-[180px] items-end gap-[3px] border-b border-line bg-[linear-gradient(to_bottom,var(--line)_1px,transparent_1px)] bg-size-[100%_90px]"
+          onMouseLeave={() => setHover(null)}
+        >
+          {summary.days.map((day, index) => (
+            <button
+              key={day.day}
+              type="button"
+              className="flex h-full min-w-0 flex-1 flex-col justify-end outline-none focus-visible:bg-hover"
+              aria-label={`${date(day.day, 'long')}: ${money(day.estimatedUsd + day.billedUsd)}`}
+              onMouseEnter={() => setHover(index)}
+              onFocus={() => setHover(index)}
+            >
+              <span
+                className={cn(
+                  'block w-full rounded-t-[2px] bg-brand transition-opacity',
+                  hover === index ? 'opacity-100' : 'opacity-60',
+                )}
+                style={{ height: `${(day.estimatedUsd / top) * 100}%` }}
+              />
+              <span className="block w-full bg-foreground" style={{ height: `${(day.billedUsd / top) * 100}%` }} />
+            </button>
+          ))}
+        </div>
+        <span />
+        <div className="flex justify-between text-[11px] text-muted-foreground">
+          {ticks.map((index) => (
+            <span key={index}>{summary.days[index] ? date(summary.days[index].day, 'short') : ''}</span>
+          ))}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function Plans({ summary, days, currency }: { summary: CostSummary; days: number; currency: Currency }) {
+  return (
+    <section aria-label={t('Plans')}>
+      <div className="mb-2 flex items-baseline gap-3">
+        <SettingsGroupTitle className="m-0 text-control text-foreground">{t('Plans')}</SettingsGroupTitle>
+        <span className="text-caption text-muted-foreground">
+          {t('Work at API prices against each plan’s price for {0} days', { 0: days })}
+        </span>
+      </div>
+      {summary.plans.length ? (
+        <>
+          {summary.plans.map((plan) => {
+            const multiple = plan.planUsd > 0 ? plan.valueUsd / plan.planUsd : 0
+            const paid = plan.savedUsd >= 0
+            // The bar runs to the larger of the two; the mark is the plan's price.
+            const end = Math.max(plan.valueUsd, plan.planUsd)
+            return (
+              <div
+                key={`${plan.provider}:${plan.accountId}`}
+                className="grid grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-t border-line py-3 first-of-type:border-t-0"
+              >
+                <ProviderIcon provider={plan.provider} size={15} />
+                <div className="min-w-0">
+                  <div className="truncate text-control">
+                    {providerName(plan.provider)} {planName(plan.plan)}
+                  </div>
+                  <div className="truncate text-caption text-muted-foreground">
+                    {[plan.name ? maskEmail(plan.name) : null, t('{0}/mo', { 0: money(plan.monthlyUsd) })]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </div>
+                </div>
+                <div className="text-right tabular-nums">
+                  <div className="text-control" title={currency.local(plan.valueUsd) ?? undefined}>
+                    {money(plan.valueUsd)}
+                  </div>
+                  <div className={cn('text-caption', paid ? 'text-ok' : 'text-warn')}>
+                    {paid
+                      ? t('Saved {0} · {1}×', { 0: money(plan.savedUsd), 1: multiple.toFixed(1) })
+                      : t('{0} short · {1}×', { 0: money(-plan.savedUsd), 1: multiple.toFixed(1) })}
+                  </div>
+                </div>
+                <div className="relative col-start-2 col-end-4 h-1 rounded-full bg-fill">
+                  <span
+                    className={cn('absolute inset-y-0 left-0 rounded-full', paid ? 'bg-ok' : 'bg-warn')}
+                    style={{ width: `${end > 0 ? (plan.valueUsd / end) * 100 : 0}%` }}
+                  />
+                  <span
+                    className="absolute -inset-y-0.5 w-0.5 bg-foreground"
+                    style={{ left: `calc(${end > 0 ? (plan.planUsd / end) * 100 : 0}% - 1px)` }}
+                    title={t('Plan price')}
+                  />
+                </div>
+              </div>
+            )
+          })}
+          <p className="mt-1 mb-0 text-caption text-muted-foreground">
+            {t('The mark on each line is the plan’s price; past it, the plan has paid for itself.')}
+          </p>
+        </>
+      ) : (
+        <p className="m-0 text-caption text-muted-foreground">
+          {t('No subscription with a known price did work in this period.')}
+        </p>
+      )}
+    </section>
+  )
+}
+
+function Tokens({ summary }: { summary: CostSummary }) {
+  const { input, output, cacheRead, cacheWrite } = summary.tokens
+  const total = input + output + cacheRead + cacheWrite
+  const parts = [
+    { label: t('Cache read'), value: cacheRead, color: 'bg-brand/45' },
+    { label: t('Input'), value: input, color: 'bg-brand' },
+    { label: t('Output'), value: output, color: 'bg-ok' },
+    { label: t('Cache write'), value: cacheWrite, color: 'bg-warn' },
+  ]
+  return (
+    <section aria-label={t('Tokens')}>
+      <div className="mb-3 flex items-baseline gap-3">
+        <SettingsGroupTitle className="m-0 text-control text-foreground">{t('Tokens')}</SettingsGroupTitle>
+        <span className="text-caption text-muted-foreground">
+          {t('{0} in {1} turns', { 0: compact(total), 1: summary.turns })}
+        </span>
+      </div>
+      <div className="mb-3 flex h-2 gap-0.5 overflow-hidden rounded-full">
+        {parts
+          .filter((part) => part.value > 0)
+          .map((part) => (
+            <span key={part.label} className={part.color} style={{ width: `${share(part.value, total)}%` }} />
+          ))}
+      </div>
+      {parts.map((part) => (
+        <div
+          key={part.label}
+          className="grid grid-cols-[12px_minmax(0,1fr)_auto_44px] items-center gap-2 border-t border-line py-2 text-control first:border-t-0"
+        >
+          <i className={cn('size-2 rounded-[2px]', part.color)} />
+          <span>{part.label}</span>
+          <span className="tabular-nums">{compact(part.value)}</span>
+          <span className="text-right text-caption text-muted-foreground">{share(part.value, total)}%</span>
+        </div>
+      ))}
+      {cacheRead > 0 && (
+        <p className="mt-2 mb-0 text-caption text-muted-foreground">
+          {t('Cache reads cost about a tenth of fresh input: most of the tokens, little of the cost.')}
+        </p>
+      )}
+    </section>
+  )
+}
+
+function ByModel({
+  summary,
+  name,
+  currency,
+}: {
+  summary: CostSummary
+  name: (provider: AgentProvider, model: string) => string
+  currency: Currency
+}) {
+  const top = summary.models[0]?.estimatedUsd ?? 0
+  const login = (entry: CostSummary['models'][number]) =>
+    entry.logins
+      .map((each) => (each.billed ? t('API key') : each.plan ? planName(each.plan) : t('Subscription')))
+      .filter((each, index, all) => all.indexOf(each) === index)
+      .join(', ')
+  return (
+    <section aria-label={t('By model')}>
+      <div className="mb-2 flex items-baseline gap-3">
+        <SettingsGroupTitle className="m-0 text-control text-foreground">{t('By model')}</SettingsGroupTitle>
+        <span className="text-caption text-muted-foreground">{t('Sorted by value at API prices')}</span>
+      </div>
+      <table className="w-full border-collapse text-control">
+        <thead>
+          <tr className="border-b border-line text-left text-caption text-muted-foreground">
+            <th className="py-2 pr-3 font-normal">{t('Model')}</th>
+            <th className="py-2 pr-3 font-normal">{t('Login')}</th>
+            <th className="py-2 pr-3 text-right font-normal">{t('Turns')}</th>
+            <th className="py-2 pr-3 text-right font-normal">{t('Tokens')}</th>
+            <th className="py-2 pr-3 text-right font-normal">{t('Estimated')}</th>
+            <th className="py-2 pr-3 text-right font-normal">{t('Billed')}</th>
+            <th className="w-[110px] py-2" />
+          </tr>
+        </thead>
+        <tbody>
+          {summary.models.map((entry) => (
+            <tr key={`${entry.provider}:${entry.model}`} className="border-b border-line last:border-b-0">
+              <td className="py-2.5 pr-3">
+                <span className="flex min-w-0 items-center gap-2">
+                  <ProviderIcon provider={entry.provider} size={13} />
+                  <span className="truncate">{name(entry.provider, entry.model)}</span>
+                </span>
+              </td>
+              <td className="py-2.5 pr-3 text-muted-foreground">{login(entry)}</td>
+              <td className="py-2.5 pr-3 text-right tabular-nums">{entry.turns}</td>
+              <td className="py-2.5 pr-3 text-right tabular-nums">{compact(entry.tokens)}</td>
+              <td
+                className="py-2.5 pr-3 text-right tabular-nums"
+                title={currency.local(entry.estimatedUsd) ?? undefined}
+              >
+                {entry.unpriced === entry.turns ? '—' : money(entry.estimatedUsd)}
+              </td>
+              <td className="py-2.5 pr-3 text-right tabular-nums text-muted-foreground">
+                {entry.billedUsd > 0 ? money(entry.billedUsd) : '—'}
+              </td>
+              <td className="py-2.5">
+                <span className="block h-1 w-full overflow-hidden rounded-full bg-fill">
+                  <span
+                    className="block h-full rounded-full bg-brand"
+                    style={{ width: `${share(entry.estimatedUsd, top)}%` }}
+                  />
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  )
+}
+
+function Notes({ summary, missing }: { summary: CostSummary; missing: string[] }) {
+  const notes = [
+    t('Estimates use each model’s public API prices for input, output and cache, read once a day.'),
+    summary.unpriced > 0 &&
+      t('{0} turns ran on a model with no published price and are counted in tokens only.', {
+        0: summary.unpriced,
+      }),
+    summary.untokened > 0 && t('{0} turns reported no tokens.', { 0: summary.untokened }),
+    missing.length > 0 && t('Not counted: {0}', { 0: missing.join(', ') }),
+  ].filter(Boolean)
+  return <p className="m-0 text-caption leading-relaxed text-muted-foreground">{notes.join(' ')}</p>
+}

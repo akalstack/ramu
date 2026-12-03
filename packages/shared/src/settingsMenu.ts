@@ -17,6 +17,7 @@ export const SETTINGS_MENU = [
   { id: 'shortcuts', label: 'Keyboard shortcuts', group: 'Personal', phone: false },
   { id: 'providers', label: 'Providers', group: 'Agents', phone: true },
   { id: 'models', label: 'Models', group: 'Agents', phone: true },
+  { id: 'usage', label: 'Cost & tokens', group: 'Agents', phone: true },
   { id: 'agent-setup', label: 'Agent setup', group: 'Agents', phone: true },
   { id: 'plugins', label: 'Plugins', group: 'Agents', phone: true },
   { id: 'workflows', label: 'Goals & delegation', group: 'Agents', phone: true },

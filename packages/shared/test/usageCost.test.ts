@@ -1,5 +1,14 @@
 import { expect, it } from 'vitest'
-import { costSummary, planMonthlyPrice, tokenCost, type CostReport, type CostRow } from '../src/usageCost'
+import {
+  convertUsd,
+  costSummary,
+  localCurrency,
+  modelTitle,
+  planMonthlyPrice,
+  tokenCost,
+  type CostReport,
+  type CostRow,
+} from '../src/usageCost'
 
 const row = (patch: Partial<CostRow>): CostRow => ({
   day: '2026-12-01',
@@ -86,4 +95,24 @@ it('sums days, models and tokens, keeps billed apart from plan work, and values 
     { billed: false, plan: 'max_20x' },
     { billed: true, plan: null },
   ])
+})
+
+it('reads a model id as a name when no catalog names it', () => {
+  expect(modelTitle('claude-opus-5-5')).toBe('Claude Opus 5.5')
+  expect(modelTitle('anthropic/claude-fable-5-2')).toBe('Claude Fable 5.2')
+  expect(modelTitle('gpt-6-mini')).toBe('GPT-6 Mini')
+  expect(modelTitle('opus[1m]')).toBe('Opus')
+})
+
+it('picks the local currency from the locale, and converts dollars only with a rate', () => {
+  expect(localCurrency('id-ID')).toBe('IDR')
+  expect(localCurrency('id')).toBe('IDR')
+  expect(localCurrency('en-GB')).toBe('GBP')
+  expect(localCurrency('de-DE')).toBe('EUR')
+  expect(localCurrency('en-US')).toBe('USD')
+  expect(localCurrency('en')).toBe('USD')
+  const rates = { date: '2026-12-02', rates: { USD: 1, IDR: 16_000 } }
+  expect(convertUsd(2, 'IDR', rates)).toBe(32_000)
+  expect(convertUsd(2, 'USD', null)).toBe(2)
+  expect(convertUsd(2, 'EUR', rates)).toBeNull()
 })

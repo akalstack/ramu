@@ -66,6 +66,7 @@ const viewerMethods = new Set([
   'usage.accounts',
   'usage.activity',
   'usage.costs',
+  'usage.rates',
   'aside.list',
   'interactive.get',
   'interactive.list',

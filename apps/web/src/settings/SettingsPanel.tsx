@@ -5,8 +5,9 @@ import { WORK_MODELS_TITLE, WorkModelSettings } from './WorkModels'
 import { SettingsGroupTitle } from '@/components/settings-row'
 import { t, useLanguage } from '../i18n'
 import { ProviderSettings } from './ProviderSettings'
+import { CostSettings } from './CostSettings'
 import { Button } from '@/components/desktop-button'
-import { RotateCcw } from 'lucide-react'
+import { RotateCcw } from '@/icons'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { previewAppearance } from '../appearance'
 import { endTrial } from '../theme/themes'
@@ -342,6 +343,7 @@ export function SettingsPanel({
                     }}
                   />
                 )}
+                {page === 'usage' && <CostSettings />}
                 {page === 'models' && <ProviderFallbackSettings {...draftProps} />}
                 {page === 'models' && <WorkModelSettings draft={appDraft} onChange={setAppDraft} />}
                 {page === 'models' && (

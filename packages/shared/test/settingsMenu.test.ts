@@ -4,14 +4,14 @@ import { HOST_ONLY_SECTIONS, SETTINGS_MENU, SETTINGS_MENU_GROUPS } from '../src/
 const pages = (group: string) => SETTINGS_MENU.filter((entry) => entry.group === group).map((entry) => entry.id)
 
 describe('settings menu', () => {
-  it('has four groups of four to six pages, named for what the person is doing', () => {
+  it('has four groups of four to seven pages, named for what the person is doing', () => {
     expect(SETTINGS_MENU_GROUPS).toEqual(['Personal', 'Agents', 'Agent tools', 'Access & host'])
     for (const group of SETTINGS_MENU_GROUPS) {
       expect(pages(group).length).toBeGreaterThanOrEqual(4)
-      expect(pages(group).length).toBeLessThanOrEqual(6)
+      expect(pages(group).length).toBeLessThanOrEqual(7)
     }
     expect(pages('Personal')).toEqual(['appearance', 'chats', 'editor', 'shortcuts'])
-    expect(pages('Agents')).toEqual(['providers', 'models', 'agent-setup', 'plugins', 'workflows', 'memory'])
+    expect(pages('Agents')).toEqual(['providers', 'models', 'usage', 'agent-setup', 'plugins', 'workflows', 'memory'])
     expect(pages('Agent tools')).toEqual(['browser', 'computer', 'devices', 'git'])
     expect(pages('Access & host')).toEqual(['access', 'identities', 'remote', 'account', 'system', 'about'])
   })

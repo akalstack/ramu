@@ -11,6 +11,8 @@ import { MAX_API_KEY_LENGTH } from '@ramu/shared/providers/apiKeys'
 import { MAX_COST_DAYS } from '@ramu/shared/usageCost'
 import { costReport } from '../../agent/costReport'
 import { signalKey } from '../../providers/modelSignals'
+import { ExchangeRateSource } from '../../providers/exchangeRates'
+import { join } from 'node:path'
 import { MEDIA_SERVICES, type MediaService } from '@ramu/shared/types/media'
 import {
   ANTIGRAVITY_SIGN_IN_METHODS,
@@ -51,6 +53,7 @@ export const registerProviderHandlers: RegisterHandlers = ({
   activity,
   mediaAccounts,
 }) => {
+  const exchangeRates = new ExchangeRateSource(join(host.userData, 'exchange-rates.json'))
   if (abilities) {
     abilities.track = (label, detail, work, cancel) => activity.run(label, detail, work, cancel)
     // Only the login in use: checks kept for a login turned off or removed would show beside it as stale failures.
@@ -235,6 +238,7 @@ export const registerProviderHandlers: RegisterHandlers = ({
         })
       },
     },
+    'usage.rates': { args: z.tuple([]), run: () => exchangeRates.current() },
     'usage.refresh': {
       args: z.tuple([]),
       run: async () => {
