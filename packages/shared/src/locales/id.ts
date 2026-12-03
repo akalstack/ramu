@@ -3294,6 +3294,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Applies to this request only.': 'Hanya berlaku untuk permintaan ini.',
   'Full access still asks before this.': 'Akses penuh tetap meminta izin untuk ini.',
   Allowed: 'Diizinkan',
+  'Everything allowed': 'Semua diizinkan',
+  'Keep each one connected, update it or forget it.': 'Biarkan tiap komputer tetap terhubung, perbarui, atau lupakan.',
   Denied: 'Ditolak',
   Answered: 'Dijawab',
   Cancelled: 'Dibatalkan',

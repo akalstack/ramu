@@ -6,6 +6,7 @@ import { IdentitySettings } from '../../components/IdentitySettings'
 import { AbilitySummary } from '../../components/AbilitySummary'
 import { HostAddressSheet } from '../../components/HostAddressSheet'
 import { HostNames } from '../../components/HostNames'
+import { DeviceIcon } from '../../components/DeviceIcon'
 import { hostOfUrl, networkName } from '@ramu/shared/networkLabel'
 import { Alert, Platform, View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
@@ -299,6 +300,7 @@ function Notifications({ host, name }: { host: ReturnType<typeof useHostSettings
 
 function Computers() {
   const say = useSay()
+  const t = useT()
   const router = useRouter()
   const { c } = useTheme()
   const { computers, selected, select, retry } = useStore()
@@ -310,21 +312,33 @@ function Computers() {
       <Card style={{ marginHorizontal: space.l }}>
         {computers.map((computer, index) => (
           <View key={computer.id}>
-            {index ? <Divider inset={space.l} /> : null}
+            {index ? <Divider inset={space.m + 24 + space.m} /> : null}
             <Row
               accessibilityRole="radio"
               accessibilityState={{ selected: computer.id === selected }}
               onPress={() => select(computer.id)}
             >
-              <T style={{ flex: 1 }}>{computer.name}</T>
-              <ConnectionDot status={computer.status} />
+              <View style={{ width: 24, alignItems: 'center' }}>
+                <DeviceIcon os={computer.system} name={computer.name} />
+              </View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <T numberOfLines={1}>{computer.name}</T>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <ConnectionDot status={computer.status} />
+                  <T size={font.caption} tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
+                    {[t[computer.status], say(networkName(hostOfUrl(computer.address)))].join(' · ')}
+                  </T>
+                </View>
+              </View>
               {computer.id === selected ? <Check size={17} color={c.primary} /> : null}
             </Row>
           </View>
         ))}
-        {computers.length ? <Divider inset={space.l} /> : null}
+        {computers.length ? <Divider inset={space.m + 24 + space.m} /> : null}
         <Row onPress={() => router.push('/pair')}>
-          <Plus size={17} color={c.primary} />
+          <View style={{ width: 24, alignItems: 'center' }}>
+            <Plus size={17} color={c.primary} />
+          </View>
           <T tone="accent">{say('Pair a computer')}</T>
         </Row>
       </Card>
@@ -336,11 +350,6 @@ function Computers() {
           <HostNames key={`HostNames:${pc.id}`} computer={pc} />
           <SectionLabel>{say('Connection')}</SectionLabel>
           <Card style={{ marginHorizontal: space.l }}>
-            <Row style={{ paddingVertical: space.m }} onPress={() => retry(pc.id)}>
-              <RowLabel title={say('Reconnect')} help={pc.error ?? say('Refresh the connection to this host.')} />
-              <RefreshCw size={16} color={c.muted} />
-            </Row>
-            <Divider inset={space.l} />
             <Row onPress={() => setAddressOpen(true)}>
               <RowLabel
                 title={say('Network')}
@@ -348,15 +357,18 @@ function Computers() {
               />
               <ChevronRight size={16} color={c.muted} />
             </Row>
-            <Divider inset={space.l} />
-            <Row onPress={() => router.push('/computers')}>
-              <T style={{ flex: 1 }}>{say('Manage computers')}</T>
-            </Row>
-          </Card>
-          {pc.access !== 'viewer' ? (
-            <>
-              <SectionLabel>{say('Devices on {0}', { 0: pc.name })}</SectionLabel>
-              <Card style={{ marginHorizontal: space.l }}>
+            {pc.status !== 'online' || pc.error ? (
+              <>
+                <Divider inset={space.l} />
+                <Row style={{ paddingVertical: space.m }} onPress={() => retry(pc.id)}>
+                  <RowLabel title={say('Reconnect')} help={pc.error ?? say('Refresh the connection to this host.')} />
+                  <RefreshCw size={16} color={c.muted} />
+                </Row>
+              </>
+            ) : null}
+            {pc.access !== 'viewer' ? (
+              <>
+                <Divider inset={space.l} />
                 <Row onPress={() => router.push('/devices')}>
                   <RowLabel
                     title={say('Devices')}
@@ -364,9 +376,17 @@ function Computers() {
                   />
                   <ChevronRight size={16} color={c.muted} />
                 </Row>
-              </Card>
-            </>
-          ) : null}
+              </>
+            ) : null}
+            <Divider inset={space.l} />
+            <Row onPress={() => router.push('/computers')}>
+              <RowLabel
+                title={say('Manage computers')}
+                help={say('Keep each one connected, update it or forget it.')}
+              />
+              <ChevronRight size={16} color={c.muted} />
+            </Row>
+          </Card>
           {addressOpen ? <HostAddressSheet key={pc.id} computer={pc} onClose={() => setAddressOpen(false)} /> : null}
         </>
       ) : null}

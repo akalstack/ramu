@@ -11973,19 +11973,18 @@ test('managed skills stay off a view-only device, which may not read the learnin
   hooks.dispose()
 })
 
-test('provider switches list every provider, keep the last one on, and save a new entry with its path', () => {
-  const { ProviderSwitches } = load('components/ProviderCompatibility.tsx', 'ios', {
+test('the provider list shows every provider with the last one on locked, and only reported ones before settings load', () => {
+  const { providerRows } = load('components/ProviderCompatibility.tsx', 'ios', {
     '../runtime/store': { useStore: () => ({ language: 'en' }) },
     '../runtime/settingsModel': settingsModel,
     '@ramu/shared/providers/providers': { providerName: (id) => id },
-    './SettingRows': { Hint: 'Hint', ToggleRow: 'ToggleRow' },
+    './SettingRows': { Hint: 'Hint' },
     './ui': proxyUi(),
   })
   const providers = ['claude-code', 'codex', 'opencode', 'cursor', 'antigravity']
   const values = Object.fromEntries(
     providers.filter((provider) => provider !== 'codex').map((p) => [`providerBinaries.${p}.enabled`, false]),
   )
-  const saved = []
   const settings = {
     state: {
       status: 'ready',
@@ -11995,35 +11994,28 @@ test('provider switches list every provider, keep the last one on, and save a ne
       ]),
     },
     read: (path) => values[path],
-    setAll: (edits) => saved.push(edits),
   }
-  const rows = (writable) =>
-    nodes(
-      ProviderSwitches({ settings, statuses: [{ provider: 'codex', installed: true, version: '1.2' }], writable }),
-    ).filter((node) => node.type === 'ToggleRow')
-  const shown = rows(true)
+  const statuses = [
+    { provider: 'codex', installed: true, enabled: true, version: '1.2' },
+    { provider: 'cursor', installed: false, enabled: false },
+  ]
   // Turned-off providers stay listed so they can come back on; the only one on cannot be switched off.
+  assert.deepEqual(JSON.parse(JSON.stringify(providerRows(settings, statuses))), {
+    known: true,
+    rows: [
+      { provider: 'claude-code', enabled: false, locked: false },
+      { provider: 'codex', enabled: true, locked: true },
+      { provider: 'opencode', enabled: false, locked: false },
+      { provider: 'cursor', enabled: false, locked: false },
+      { provider: 'antigravity', enabled: false, locked: false },
+    ],
+  })
   assert.deepEqual(
-    shown.map((row) => [row.props.title, row.props.value, row.props.disabled]),
-    [
-      ['claude-code', false, false],
-      ['codex', true, true],
-      ['opencode', false, false],
-      ['cursor', false, false],
-      ['antigravity', false, false],
-    ],
-  )
-  assert.equal(shown[1].props.help, 'Keep at least one provider turned on')
-  shown[3].props.onChange(true)
-  assert.deepEqual(saved, [
-    [
-      ['providerBinaries.cursor.binary', ''],
-      ['providerBinaries.cursor.enabled', true],
-    ],
-  ])
-  assert.ok(
-    rows(false).every((row) => row.props.disabled),
-    'a device that may not change settings only reads them',
+    JSON.parse(JSON.stringify(providerRows({ state: { status: 'loading' }, read: () => undefined }, statuses))),
+    {
+      known: false,
+      rows: [{ provider: 'codex', enabled: true, locked: false }],
+    },
   )
 })
 

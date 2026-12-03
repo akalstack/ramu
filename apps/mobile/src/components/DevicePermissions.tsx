@@ -34,35 +34,47 @@ const PHONE_PERMISSION_HELP: Record<Exclude<DevicePermission, 'agents'>, string>
 }
 
 /**
- * What this phone may do on a host, with a request for anything missing. A person at the host decides, and the answer
- * shows here as soon as they give it.
+ * What this phone may do on a host, with a request for anything missing. Permissions allowed without a time limit read
+ * as one line; only the ones that are limited, missing, asked for or declined get a row of their own. A person at the
+ * host decides, and the answer shows here as soon as they give it.
  */
 export function PhonePermissions({ computerId }: { computerId: string }) {
   const store = useStore()
   const t = (text: string, values?: Record<string, string>) => translate(store.language, text, values)
   const view = store.permissions[computerId]
-  const host = store.computers.find((computer) => computer.id === computerId)?.name
   if (!view) return null
   const now = Date.now()
   const waiting = view.pending.length > 0
+  const state = PHONE_PERMISSIONS.map((permission) => {
+    const grant = view.permissions[permission]
+    const held = grant && grantActive(grant, now) ? grant : null
+    return { permission, held, plain: !!held && !held.session && held.until === null }
+  })
+  const allowed = state.filter((entry) => entry.plain)
+  const rest = state.filter((entry) => !entry.plain)
+  const names = (list: typeof state) => list.map((entry) => t(PERMISSION_LABEL[entry.permission])).join(', ')
   return (
     <>
-      <SectionLabel>
-        {host ? t('What this phone can do on {0}', { 0: host }) : t('What this phone can do on this host')}
-      </SectionLabel>
+      <SectionLabel>{t('Access')}</SectionLabel>
       <Card style={{ marginHorizontal: space.l }}>
-        {PHONE_PERMISSIONS.map((permission, index) => {
-          const grant = view.permissions[permission]
-          const held = grant && grantActive(grant, now) ? grant : null
+        {allowed.length ? (
+          <Row style={{ paddingVertical: space.m }}>
+            <RowLabel
+              title={allowed.length === state.length ? t('Everything allowed') : t('Allowed')}
+              help={names(allowed)}
+            />
+          </Row>
+        ) : null}
+        {rest.map(({ permission, held }, index) => {
           const asked = view.pending.includes(permission)
           const declined = !held && !!view.blocked?.includes(permission)
           return (
             <View key={permission}>
-              {index ? <Divider inset={space.l} /> : null}
+              {index || allowed.length ? <Divider inset={space.l} /> : null}
               <Row style={{ paddingVertical: space.m }}>
                 <RowLabel
                   title={t(PERMISSION_LABEL[permission])}
-                  description={t(PHONE_PERMISSION_HELP[permission])}
+                  description={held ? undefined : t(PHONE_PERMISSION_HELP[permission])}
                   help={
                     held
                       ? grantText(held, t)
