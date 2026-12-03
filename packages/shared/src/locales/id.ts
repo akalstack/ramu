@@ -9091,4 +9091,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'None of your agents has skills of its own.': 'Belum ada agent-mu yang punya skill sendiri.',
   'Previous image': 'Gambar sebelumnya',
   'Next image': 'Gambar berikutnya',
+  'Copy image address': 'Salin alamat gambar',
+  'Image actions': 'Tindakan gambar',
 }

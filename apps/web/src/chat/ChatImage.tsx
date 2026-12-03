@@ -9,6 +9,7 @@ import { useHost } from '../workspace/HostProvider'
 import { copyImage } from './copyImage'
 import { ImageCanvas } from './ImageCanvas'
 import { ViewerAction, ViewerDialog } from './ViewerDialog'
+import { useContextMenu, type MenuEntry } from '../Menu'
 import { t, useLanguage } from '../i18n'
 
 const REMOTE = /^(https?:|data:image\/|blob:)/i
@@ -103,6 +104,31 @@ export function ChatImage({
   const label = alt || t('Image')
   const shown = gallery ? gallery.images[gallery.index]! : { src, alt: label }
   const count = gallery?.images.length ?? 1
+  const open = () => setGallery(conversationImages(opener.current, { src, alt: label }))
+  // Right-click on the picture, in the thread or the viewer, offers what the viewer's bar does.
+  const imageActions = (image: Shown, opening: boolean): MenuEntry[] => [
+    ...(opening ? [{ key: 'open', label: t('Open larger'), onSelect: open }] : []),
+    { key: 'copy', label: t('Copy image'), onSelect: () => void copyImage(image.src).catch(() => {}) },
+    ...(image.src.startsWith('data:image/')
+      ? [
+          {
+            key: 'save',
+            label: t('Save as…'),
+            onSelect: () => void invoke('attachments.saveImage', image.alt || t('Image'), image.src).catch(() => {}),
+          },
+        ]
+      : /^https?:/i.test(image.src)
+        ? [
+            {
+              key: 'address',
+              label: t('Copy image address'),
+              onSelect: () => void navigator.clipboard.writeText(image.src).catch(() => {}),
+            },
+          ]
+        : []),
+  ]
+  const thumbMenu = useContextMenu(t('Image actions'), imageActions({ src, alt: label }, true))
+  const shownMenu = useContextMenu(t('Image actions'), imageActions(shown, false))
   const step = (direction: 1 | -1) => {
     if (!gallery?.images[gallery.index + direction]) return
     setSize(null)
@@ -116,10 +142,13 @@ export function ChatImage({
         className="h-auto max-w-full cursor-zoom-in rounded-(--radius-s) border-0 p-0 hover:bg-transparent"
         aria-label={t('Open {0} larger', { '0': label })}
         title={t('Open larger')}
-        onClick={() => setGallery(conversationImages(opener.current, { src, alt: label }))}
+        onClick={open}
+        onContextMenu={thumbMenu.onContextMenu}
+        onKeyDown={thumbMenu.onKeyDown}
       >
         <img src={src} alt={label} data-chat-image className={className} onError={onError} />
       </Button>
+      {thumbMenu.menu}
       {gallery && (
         <ViewerDialog
           title={shown.alt || t('Image')}
@@ -142,7 +171,8 @@ export function ChatImage({
             </>
           }
         >
-          <div className="relative flex min-h-0 flex-1 flex-col">
+          <div className="relative flex min-h-0 flex-1 flex-col" onContextMenu={shownMenu.onContextMenu}>
+            {shownMenu.menu}
             <ImageCanvas
               key={`${gallery.index}:${shown.src}`}
               src={shown.src}
