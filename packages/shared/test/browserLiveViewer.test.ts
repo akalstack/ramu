@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { BrowserInputQueue, watchBrowserFrames } from '../src/browserLiveViewer'
+import {
+  BROWSER_INPUT_BUSY,
+  BROWSER_INPUT_REFUSED,
+  BrowserInputQueue,
+  BrowserViewerInput,
+  browserControlNotice,
+  watchBrowserFrames,
+} from '../src/browserLiveViewer'
+import type { BrowserTabInfo } from '../src/types/browser'
 import type { BrowserHumanInput, BrowserLiveFrame } from '../src/browserBridge'
 const flush = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve()
@@ -143,4 +151,88 @@ it('cancels queued input on a control handoff even if an earlier request finishe
   finish()
   await Promise.all([active, queued])
   expect(send).toHaveBeenCalledTimes(1)
+})
+
+it('joins adjacent typing into one input', async () => {
+  let finish!: () => void
+  const sent: BrowserHumanInput[] = []
+  const queue = new BrowserInputQueue(async (input) => {
+    sent.push(input)
+    if (sent.length === 1)
+      await new Promise<void>((resolve) => {
+        finish = resolve
+      })
+  })
+  const typed = ['m', 'a', 'n', 't', 'a', 'p'].map((text) => queue.push({ kind: 'text', text }))
+  finish()
+  await Promise.all(typed)
+  expect(sent).toEqual([
+    { kind: 'text', text: 'm' },
+    { kind: 'text', text: 'antap' },
+  ])
+})
+
+it('sends again after a refusal that ran nothing, while control is still this device’s, and never takes it back', async () => {
+  vi.useRealTimers()
+  const tab = (change: Partial<BrowserTabInfo>) => ({ generation: 3, ...change }) as BrowserTabInfo
+  const sent: [number, BrowserHumanInput][] = []
+  let current = tab({ controlledHere: true, generation: 4 })
+  let resumed = 0
+  const host = {
+    send: async (generation: number, input: BrowserHumanInput) => {
+      if (generation !== current.generation || current.pausedHere) throw new Error(`Error: ${BROWSER_INPUT_REFUSED}`)
+      sent.push([generation, input])
+    },
+    tab: async () => current,
+    resume: async () => {
+      resumed++
+      current = tab({ controlledHere: true, generation: current.generation + 1 })
+      return current
+    },
+  }
+  const viewer = new BrowserViewerInput(3, host, async () => {})
+  await viewer.push({ kind: 'text', text: 'a' })
+  expect(sent).toEqual([[4, { kind: 'text', text: 'a' }]])
+  // A dropped connection paused this device's control: it is taken up again.
+  current = tab({ pausedHere: true, generation: 5 })
+  await viewer.push({ kind: 'text', text: 'b' })
+  expect(resumed).toBe(1)
+  expect(sent.at(-1)).toEqual([6, { kind: 'text', text: 'b' }])
+  // The agent took control: the refusal stands and nothing is taken back.
+  current = tab({ controller: 'agent', controlledHere: false, generation: 7 })
+  const refused = await viewer.push({ kind: 'text', text: 'c' }).catch((error: unknown) => error)
+  expect(browserControlNotice(refused)).toBe(true)
+  expect(resumed).toBe(1)
+  // A busy tab is waited for; a later gesture starts afresh after a failure.
+  current = tab({ controlledHere: true, generation: 7 })
+  viewer.sync(7)
+  let busy = 1
+  host.send = async (generation, input) => {
+    if (busy-- > 0) throw new Error(BROWSER_INPUT_BUSY)
+    sent.push([generation, input])
+  }
+  await viewer.push({ kind: 'key', key: 'Enter' })
+  expect(sent.at(-1)).toEqual([7, { kind: 'key', key: 'Enter' }])
+  expect(browserControlNotice(new Error('Navigation failed'))).toBe(false)
+})
+
+it('takes the next frame without an error when control changes during a frame request', async () => {
+  const errors: string[] = []
+  let calls = 0
+  const stop = watchBrowserFrames({
+    next: async () => {
+      if (++calls === 1) throw new Error('Browser control changed while waiting. Inspect the page again.')
+      return image
+    },
+    fallback: async () => image,
+    show: () => {},
+    ready: () => {},
+    error: (message) => errors.push(message),
+  })
+  await flush()
+  await vi.advanceTimersByTimeAsync(200)
+  await flush()
+  stop()
+  expect(calls).toBeGreaterThanOrEqual(2)
+  expect(errors.filter(Boolean)).toEqual([])
 })

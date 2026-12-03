@@ -26,6 +26,7 @@ import type {
   BrowserPageSnapshot,
   BrowserHumanInput,
 } from '@ramu/shared/browserBridge'
+import { BROWSER_INPUT_BUSY, BROWSER_INPUT_REFUSED } from '@ramu/shared/browserLiveViewer'
 import type { BrowserTabInfo, BrowserViewport } from '@ramu/shared/types/browser'
 import { BrowserUploads } from './browserUploads'
 import { BrowserDownloads, type GuestDownload } from './browserDownloads'
@@ -254,7 +255,12 @@ export class BrowserRuntime {
       ...(tab.zoom && tab.zoom !== 1 ? { zoom: tab.zoom } : {}),
       ...(tab.colorScheme ? { colorScheme: tab.colorScheme } : {}),
       ...(viewer !== undefined
-        ? { controlledHere: controller.kind === 'human' && controller.deviceId === viewer && !tab.lease.paused }
+        ? {
+            controlledHere: controller.kind === 'human' && controller.deviceId === viewer && !tab.lease.paused,
+            ...(controller.kind === 'human' && controller.deviceId === viewer && tab.lease.paused
+              ? { pausedHere: true }
+              : {}),
+          }
         : {}),
     }
   }
@@ -1381,10 +1387,9 @@ export class BrowserRuntime {
     this.assertOwner(tab, owner)
     const admit = () => {
       const admitted = admitHumanInput(tab.lease, deviceId, generation)
-      if (!admitted.ok)
-        throw new BrowserError(admitted.refused, 'Browser control changed. Refresh before sending input.')
+      if (!admitted.ok) throw new BrowserError(admitted.refused, BROWSER_INPUT_REFUSED)
       if (!humanInputReady(tab.lease) || tab.observing || tab.replacing || tab.crashed)
-        throw new BrowserError('busy', 'Wait for the current browser action to finish.')
+        throw new BrowserError('busy', BROWSER_INPUT_BUSY)
     }
     admit()
     tab.humanAt = this.now()

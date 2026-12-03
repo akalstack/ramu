@@ -47,6 +47,8 @@ export interface BrowserTabInfo {
   crashed: boolean
   /** Whether the device that asked is the one in control. Absent when the answer was not for a particular device. */
   controlledHere?: boolean
+  /** The device that asked controls the tab, but its input is paused since it lost its connection for a moment. */
+  pausedHere?: boolean
 }
 
 /** Non-secret metadata only. Website data stays in the owning desktop's Chromium partition. */

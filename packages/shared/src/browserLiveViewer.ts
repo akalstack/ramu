@@ -1,4 +1,25 @@
 import type { BrowserHumanInput, BrowserLiveFrame, BrowserScreenshot } from './browserBridge'
+import type { BrowserTabInfo } from './types/browser'
+
+/** The host refused a person's input before running it: control moved to a new generation or was paused. */
+export const BROWSER_INPUT_REFUSED = 'Browser control changed. Refresh before sending input.'
+/** The host refused a person's input before running it while the agent's last action settles. */
+export const BROWSER_INPUT_BUSY = 'Wait for the current browser action to finish.'
+const QUEUE_CLOSED = 'Browser control changed. Take control again to continue.'
+const QUEUE_FULL = 'Wait for the browser to catch up.'
+
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+/**
+ * Whether an input failed only because control changed or the page was still busy. The viewer's control line already
+ * says who controls the page, so these are not shown as errors.
+ */
+export function browserControlNotice(error: unknown): boolean {
+  const message = messageOf(error)
+  return [BROWSER_INPUT_REFUSED, BROWSER_INPUT_BUSY, QUEUE_CLOSED, QUEUE_FULL, 'Browser control changed.'].some(
+    (notice) => message.includes(notice),
+  )
+}
 
 /** One outstanding frame request: the host keeps the newest frame and slow connections skip older ones. */
 export function watchBrowserFrames(options: {
@@ -44,6 +65,9 @@ export function watchBrowserFrames(options: {
       ) {
         fallback = true
         delay = 750
+      } else if (/Browser control changed|Wait for the current browser (action|operation)/i.test(message)) {
+        // Control changed hands mid-request, or the agent is acting: the next frame comes in the new state.
+        delay = 150
       } else {
         options.ready(false)
         options.error(message)
@@ -76,9 +100,14 @@ export class BrowserInputQueue {
   private closed = false
   constructor(private readonly send: (input: BrowserHumanInput) => Promise<void>) {}
 
+  /** Stopped after a failed input, or closed: it takes nothing more. */
+  get done() {
+    return this.closed
+  }
+
   push(input: BrowserHumanInput): Promise<void> {
-    if (this.closed) return Promise.reject(new Error('Browser control changed. Take control again to continue.'))
-    if (this.queued >= 64) return Promise.reject(new Error('Wait for the browser to catch up.'))
+    if (this.closed) return Promise.reject(new Error(QUEUE_CLOSED))
+    if (this.queued >= 256) return Promise.reject(new Error(QUEUE_FULL))
     this.queued++
     return new Promise<void>((resolve, reject) => {
       const last = this.pending.at(-1)
@@ -94,6 +123,23 @@ export class BrowserInputQueue {
           y: last.input.y + input.y,
           ...((input.at ?? last.input.at) ? { at: input.at ?? last.input.at } : {}),
         }
+        const previousResolve = last.resolve,
+          previousReject = last.reject
+        last.resolve = () => {
+          previousResolve()
+          resolve()
+        }
+        last.reject = (error) => {
+          previousReject(error)
+          reject(error)
+        }
+      } else if (
+        // Typing arrives a key at a time; adjacent text goes as one input, as the host takes it.
+        input.kind === 'text' &&
+        last?.input.kind === 'text' &&
+        last.input.text.length + input.text.length <= 2000
+      ) {
+        last.input = { kind: 'text', text: last.input.text + input.text }
         const previousResolve = last.resolve,
           previousReject = last.reject
         last.resolve = () => {
@@ -130,8 +176,73 @@ export class BrowserInputQueue {
       this.sending = false
     }
   }
-  close(error = new Error('Browser control changed. Take control again to continue.')) {
+  close(error = new Error(QUEUE_CLOSED)) {
     this.closed = true
     for (const entry of this.pending.splice(0)) entry.reject(error)
+  }
+}
+
+/**
+ * A person's input to a tab they control, recovering from refusals that ran nothing: after a moment's busy it tries
+ * again, and when the host moved control to a new generation that is still this device's (a dropped connection
+ * pauses it) it takes that generation and sends the input once more. Control held by the agent or another device is
+ * never taken back. A generation change this viewer did not make starts a new queue, so no input crosses into
+ * another stretch of control.
+ */
+export class BrowserViewerInput {
+  private queue: BrowserInputQueue
+  constructor(
+    private generation: number,
+    private readonly host: {
+      send(generation: number, input: BrowserHumanInput): Promise<void>
+      /** The tab as the host sees it for this device now. */
+      tab(): Promise<BrowserTabInfo | undefined>
+      /** Takes this device's paused control back up. */
+      resume(): Promise<BrowserTabInfo>
+    },
+    private readonly wait: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  ) {
+    this.queue = new BrowserInputQueue((input) => this.send(input))
+  }
+
+  private async send(input: BrowserHumanInput) {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await this.host.send(this.generation, input)
+      } catch (error) {
+        const message = messageOf(error)
+        if (attempt >= 4) throw error
+        if (message.includes(BROWSER_INPUT_BUSY)) {
+          await this.wait(150 * (attempt + 1))
+          continue
+        }
+        if (!message.includes(BROWSER_INPUT_REFUSED)) throw error
+        const tab = await this.host.tab()
+        if (tab?.pausedHere) this.generation = (await this.host.resume()).generation
+        else if (tab?.controlledHere) this.generation = tab.generation
+        else throw error
+      }
+    }
+  }
+
+  /** The generation the host reports. */
+  sync(generation: number) {
+    // Generations only grow: an answer read before this viewer took a newer one changes nothing.
+    if (generation <= this.generation) return
+    this.generation = generation
+    this.queue.close()
+    this.queue = new BrowserInputQueue((input) => this.send(input))
+  }
+
+  /** After an input failed, the inputs queued behind it were dropped; a new gesture starts afresh. */
+  push(input: BrowserHumanInput): Promise<void> {
+    if (this.queue.done && !this.closed) this.queue = new BrowserInputQueue((next) => this.send(next))
+    return this.queue.push(input)
+  }
+
+  private closed = false
+  close() {
+    this.closed = true
+    this.queue.close()
   }
 }

@@ -1,4 +1,4 @@
-import { BrowserInputQueue, watchBrowserFrames } from '@ramu/shared/browserLiveViewer'
+import { BrowserViewerInput, browserControlNotice, watchBrowserFrames } from '@ramu/shared/browserLiveViewer'
 import { BrowserTabChip, type BrowserTabActions } from './BrowserTabChip'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -75,7 +75,7 @@ export function HostBrowserView({
   const [frameError, setFrameError] = useState('')
   const [frameReady, setFrameReady] = useState(false)
   const [foreground, setForeground] = useState(!document.hidden)
-  const inputQueue = useRef<BrowserInputQueue | null>(null)
+  const inputQueue = useRef<BrowserViewerInput | null>(null)
   const [busy, setBusy] = useState(false)
   const [listed, setListed] = useState(false)
   const [opening, setOpening] = useState(false)
@@ -289,20 +289,38 @@ export function HostBrowserView({
   }, [invokeHost, taskId, tabId, visible, foreground, viewOnly, allowed])
   useEffect(() => {
     if (!controlled || !visible || !foreground || !frameReady || !tabId || generation === undefined) return
-    const queue = new BrowserInputQueue(async (input) => {
-      if (!allowed()) throw new Error(t('Browser control changed.'))
-      await invokeHost('hostBrowser.input', taskId, tabId, generation, input)
+    const queue = new BrowserViewerInput(generation, {
+      send: async (current, input) => {
+        if (!allowed()) throw new Error(t('Browser control changed.'))
+        await invokeHost('hostBrowser.input', taskId, tabId, current, input)
+      },
+      tab: async () => (await invokeHost('hostBrowser.list', taskId)).find((entry) => entry.id === tabId),
+      resume: () => invokeHost('hostBrowser.take', taskId, tabId),
     })
     inputQueue.current = queue
     return () => {
       queue.close()
       if (inputQueue.current === queue) inputQueue.current = null
     }
-  }, [invokeHost, taskId, tabId, generation, controlled, visible, foreground, frameReady, allowed])
+    // A new generation goes to the open queue below, so input typed meanwhile is kept.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [invokeHost, taskId, tabId, controlled, visible, foreground, frameReady, allowed])
+  useEffect(() => {
+    if (generation !== undefined) inputQueue.current?.sync(generation)
+  }, [generation])
+  // A moment offline pauses this window's control; back in front, it takes it up again instead of asking.
+  const resumed = useRef('')
+  const pausedHere = !!tab?.pausedHere && visible && foreground && !viewOnly
+  useEffect(() => {
+    if (!pausedHere || !tabId || resumed.current === controlKey) return
+    resumed.current = controlKey
+    void invokeHost('hostBrowser.take', taskId, tabId).catch(() => {})
+  }, [pausedHere, controlKey, invokeHost, taskId, tabId])
   const input = (input: BrowserHumanInput) => {
     if (!allowed() || !own || busy || (input.kind === 'scroll' && !input.x && !input.y)) return
     void inputQueue.current?.push(input).catch((error) => {
-      if (allowed()) setError(t(errorText(error)))
+      // Control changing hands shows in the control line; only a real failure is an error.
+      if (allowed() && !browserControlNotice(error)) setError(t(errorText(error)))
     })
   }
   const selectTab = (entry: BrowserTabInfo) => {

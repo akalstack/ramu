@@ -1,4 +1,4 @@
-import { BrowserInputQueue, watchBrowserFrames } from '@ramu/shared/browserLiveViewer'
+import { BrowserViewerInput, browserControlNotice, watchBrowserFrames } from '@ramu/shared/browserLiveViewer'
 import { PermissionNeeded, RequestPermission } from './DevicePermissions'
 import { VIEW_ONLY_BROWSER_NOTICE } from '../runtime/viewerAccess'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -135,7 +135,7 @@ export function BrowserViewer({
   const [screenError, setScreenError] = useState('')
   const [frameError, setFrameError] = useState('')
   const [frameReady, setFrameReady] = useState(false)
-  const inputQueue = useRef<BrowserInputQueue | null>(null)
+  const inputQueue = useRef<BrowserViewerInput | null>(null)
   const [busy, setBusy] = useState(false)
   const [newTab, setNewTab] = useState(false)
   const [dialog, setDialog] = useState<BrowserDialog | null>(null)
@@ -288,16 +288,35 @@ export function BrowserViewer({
   }, [chat.computerId, chat.taskId, tabId, active, phonePage, online, viewOnly, allowed])
   useEffect(() => {
     if (!controlled || !frameReady || !tabId || generation === undefined || !chat.taskId) return
-    const queue = new BrowserInputQueue(async (input) => {
-      if (!allowed()) throw new Error(translate(io.current.language, 'Browser control changed.'))
-      await io.current.invoke(chat.computerId, 'hostBrowser.input', chat.taskId!, tabId, generation, input)
+    const taskId = chat.taskId
+    const queue = new BrowserViewerInput(generation, {
+      send: async (current, input) => {
+        if (!allowed()) throw new Error(translate(io.current.language, 'Browser control changed.'))
+        await io.current.invoke(chat.computerId, 'hostBrowser.input', taskId, tabId, current, input)
+      },
+      tab: async () =>
+        (await io.current.invoke(chat.computerId, 'hostBrowser.list', taskId)).find((entry) => entry.id === tabId),
+      resume: () => io.current.invoke(chat.computerId, 'hostBrowser.take', taskId, tabId),
     })
     inputQueue.current = queue
     return () => {
       queue.close()
       if (inputQueue.current === queue) inputQueue.current = null
     }
-  }, [chat.computerId, chat.taskId, tabId, generation, controlled, frameReady, allowed])
+    // A new generation goes to the open queue below, so input typed meanwhile is kept.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chat.computerId, chat.taskId, tabId, controlled, frameReady, allowed])
+  useEffect(() => {
+    if (generation !== undefined) inputQueue.current?.sync(generation)
+  }, [generation])
+  // A moment offline pauses this phone's control; back in front and online, it takes it up again instead of asking.
+  const resumed = useRef('')
+  const pausedHere = !!tab?.pausedHere && active && online && !viewOnly
+  useEffect(() => {
+    if (!pausedHere || !chat.taskId || !tabId || resumed.current === controlKey) return
+    resumed.current = controlKey
+    void io.current.invoke(chat.computerId, 'hostBrowser.take', chat.taskId, tabId).catch(() => {})
+  }, [pausedHere, controlKey, chat.computerId, chat.taskId, tabId])
   // While the phone controls a host-managed page, the host lays it out at the phone's size, as a phone browser would.
   // The host restores the default layout itself as soon as control changes, so the agent never inherits it.
   useEffect(() => {
@@ -361,7 +380,8 @@ export function BrowserViewer({
         if (input.kind === 'click' && input.button === 'left') void followFocus()
       })
       .catch((error) => {
-        if (allowed()) setError(String(error.message ?? error))
+        // Control changing hands shows in the control line; only a real failure is an error.
+        if (allowed() && !browserControlNotice(error)) setError(String(error.message ?? error))
       })
   }
   const typeKeys = (keys: RemoteKey[]) => {
@@ -371,7 +391,7 @@ export function BrowserViewer({
       void queue
         .push(key.kind === 'text' ? { kind: 'text', text: key.text.slice(0, 2000) } : { kind: 'key', key: key.key })
         .catch((error) => {
-          if (allowed()) setError(String(error.message ?? error))
+          if (allowed() && !browserControlNotice(error)) setError(String(error.message ?? error))
         })
   }
   const aspect = frameSize.width / frameSize.height
