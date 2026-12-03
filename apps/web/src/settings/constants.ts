@@ -36,10 +36,12 @@ export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[
     'newModelNotices',
     'commitModel',
     'asideModel',
+    'titleModel',
   ],
   workflows: ['goals', 'subagents', 'advisor'],
   memory: ['memory'],
   chats: [
+    'autoTitles',
     'busyMessageAction',
     'includeTabContext',
     'warnModelChange',

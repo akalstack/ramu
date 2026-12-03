@@ -323,9 +323,10 @@ function DailyCost({ summary, currency }: { summary: CostSummary; currency: Curr
           onMouseLeave={() => setHover(null)}
         >
           {summary.days.map((day, index) => (
-            <button
+            <div
               key={day.day}
-              type="button"
+              role="img"
+              tabIndex={0}
               className="flex h-full min-w-0 flex-1 flex-col justify-end outline-none focus-visible:bg-hover"
               aria-label={`${date(day.day, 'long')}: ${money(day.estimatedUsd + day.billedUsd)}`}
               onMouseEnter={() => setHover(index)}
@@ -339,7 +340,7 @@ function DailyCost({ summary, currency }: { summary: CostSummary; currency: Curr
                 style={{ height: `${(day.estimatedUsd / top) * 100}%` }}
               />
               <span className="block w-full bg-foreground" style={{ height: `${(day.billedUsd / top) * 100}%` }} />
-            </button>
+            </div>
           ))}
         </div>
         <span />
