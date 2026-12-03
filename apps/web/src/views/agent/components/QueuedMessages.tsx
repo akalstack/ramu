@@ -46,8 +46,8 @@ import { ICON_BUTTON_CLASS, QUEUED_MESSAGE_CLASS, GHOST_TEXT_BUTTON_CLASS } from
 type Act = (fn: () => Promise<unknown>) => Promise<void>
 
 /**
- * Remove, "Edit message" and, while a turn runs, "Send now" for a queued row. Send now steers the message in without
- * waiting for the running tools; only a provider that cannot steer has its turn stopped first.
+ * Remove, "Edit message" and, while a turn runs, "Send now" for a queued row: the message goes into the running turn at
+ * once, without waiting for the running tools, as Claude Code's own send now does.
  */
 function QueuedRowActions({
   removeDisabled,
@@ -55,14 +55,12 @@ function QueuedRowActions({
   editDisabled,
   onEdit,
   onSendNow,
-  stopsTurn = false,
 }: {
   removeDisabled: boolean
   onRemove: () => void
   editDisabled?: boolean
   onEdit: () => void
   onSendNow?: () => void
-  stopsTurn?: boolean
 }) {
   return (
     <>
@@ -89,7 +87,7 @@ function QueuedRowActions({
                   key: 'send-now',
                   label: (
                     <>
-                      <Send size={14} /> {translate(stopsTurn ? 'Stop turn and send now' : 'Send now')}
+                      <Send size={14} /> {translate('Send now')}
                     </>
                   ),
                   ...(editDisabled === undefined ? {} : { disabled: editDisabled }),
@@ -148,8 +146,7 @@ function HostQueuedRow({
       : visibleText(message.text) || 'Attachments'
   // Steering keeps the row until the active tools finish; an idle chat sends it straight away, even with the queue paused.
   const sendNow = () => onSend(message.id, false)
-  // Waiting for tools to finish is the wrong call when the turn is heading the wrong way: this steers at once, or stops
-  // the turn on a provider that cannot steer.
+  // Waiting for tools to finish is the wrong call when the turn is heading the wrong way: this steers it in at once.
   const interruptAndSend = () => onSend(message.id, true)
   const sendTip = !busyAgent
     ? translate('Send now')
@@ -209,7 +206,7 @@ function HostQueuedRow({
         editDisabled={configuring || editing || !!relay}
         onRemove={() => void act(() => invoke('agent.removeQueued', sessionId, message.id))}
         onEdit={onEdit}
-        {...(busyAgent ? { onSendNow: interruptAndSend, stopsTurn: !supportsSteering } : {})}
+        {...(busyAgent && supportsSteering ? { onSendNow: interruptAndSend } : {})}
       />
     </div>
   )
