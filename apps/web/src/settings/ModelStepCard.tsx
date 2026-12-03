@@ -1,6 +1,6 @@
 import { DragHandle } from '@/components/drag-handle'
 import { Button } from '@/components/desktop-button'
-import { ArrowDown, ArrowUp, Trash2 } from '@/icons'
+import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import type { ModelStep } from '@ramu/shared/types'

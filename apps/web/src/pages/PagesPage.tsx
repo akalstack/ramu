@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AppWindow, CircleAlert, Pin } from '@/icons'
+import { AppWindow, CircleAlert, Pin } from 'lucide-react'
 import { LegendList } from '@legendapp/list/react'
 import type { ArtifactInfo, ArtifactKind } from '@ramu/shared/artifacts'
 import { ARTIFACT_KINDS, declaredCapabilities } from '@ramu/shared/artifacts'

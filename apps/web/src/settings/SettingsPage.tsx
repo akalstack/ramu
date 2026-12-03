@@ -32,7 +32,7 @@ import {
   X,
   type LucideIcon,
   ChartColumn,
-} from '@/icons'
+} from 'lucide-react'
 import { SearchInput } from '../SearchInput'
 import { desktopCustomizeSection, desktopPageLabel, searchSettings, type SettingsSearchResult } from './settingsSearch'
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'

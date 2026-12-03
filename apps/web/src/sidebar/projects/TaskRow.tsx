@@ -21,7 +21,7 @@ import {
   Sparkles,
   Trash2,
   X,
-} from '@/icons'
+} from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { Task } from '@ramu/shared/types'
 import { t, useLanguage } from '../../i18n'
