@@ -619,7 +619,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Search or enter a web address': 'Cari atau masukkan alamat web',
   'The page returns when this dialog closes.': 'Halaman kembali saat dialog ini ditutup.',
   'Enter a web address.': 'Masukkan alamat web.',
-  'The agent is controlling this page': 'Agent sedang mengendalikan halaman ini',
   'You are in control': 'Kamu yang mengendalikan',
   'This page stopped working. Reload it.': 'Halaman ini berhenti bekerja. Muat ulang.',
   'Enter an address to open a page. It opens in a profile of its own, separate from your threads.':
@@ -4588,7 +4587,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Bawaan berbagi sesi masuk situs web di desktop ini. Sementara memisahkan proses ini dan dihapus saat proses berakhir.',
   'Use this provider’s own browser tools and sessions. Ramu cannot show or import them here. They may stay available when the integrated browser is selected.':
     'Pakai alat dan sesi browser milik provider ini. Ramu tidak bisa menampilkan atau mengimpornya di sini. Alat itu mungkin tetap tersedia saat browser terintegrasi dipilih.',
-  'Control disconnected. Take control to continue.': 'Kendali terputus. Ambil kendali untuk melanjutkan.',
   'Browser tabs': 'Tab browser',
   'New browser tab': 'Tab browser baru',
   'Shared profile': 'Profil bersama',
@@ -5303,7 +5301,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Close computer': 'Tutup komputer',
   'Close menu': 'Tutup menu',
   'Computer options': 'Opsi komputer',
-  'Control disconnected. Take control again to continue.': 'Kendali terputus. Ambil kendali lagi untuk melanjutkan.',
   'Desktop layout': 'Tata letak desktop',
   'Enter an address above to open a page.': 'Masukkan alamat di atas untuk membuka halaman.',
   Escape: 'Escape',
@@ -5345,14 +5342,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Reconnect to use this computer.': 'Hubungkan ulang untuk menggunakan komputer ini.',
   Tab: 'Tab',
   Tabs: 'Tab',
-  'Take control to respond.': 'Ambil kendali untuk merespons.',
   'Tap to click, hold to right-click, drag to scroll':
     'Ketuk untuk klik, tahan untuk klik kanan, seret untuk menggulir',
-  'The agent is in control': 'Agent sedang mengendalikan',
   'The clipboard is empty.': 'Papan klip kosong.',
   'Upload a file': 'Unggah file',
   'Use main display': 'Gunakan layar utama',
-  'Viewing only': 'Hanya melihat',
   'Website sign-ins and local addresses stay on this host. Paired owner devices can view its browser through the existing connection.':
     'Login situs dan alamat lokal tetap di host ini. Perangkat pemilik yang dipasangkan dapat melihat browsernya melalui koneksi yang ada.',
   'Browse files': 'Jelajahi file',
@@ -9093,4 +9087,14 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Next image': 'Gambar berikutnya',
   'Copy image address': 'Salin alamat gambar',
   'Image actions': 'Tindakan gambar',
+  'Another of your devices has control. Take over to use it here.': 'Perangkatmu yang lain sedang mengendalikan. Ambil alih untuk memakainya di sini.',
+  'Control disconnected. Use the page to continue.': 'Kendali terputus. Pakai halamannya untuk melanjutkan.',
+  'Free to use. The agent picks it up again when it needs it.': 'Bebas dipakai. Agent mengambilnya lagi saat membutuhkannya.',
+  'Let the agent continue': 'Biarkan agent melanjutkan',
+  'Take over': 'Ambil alih',
+  'Take over to respond.': 'Ambil alih untuk menjawab.',
+  'The agent is using this page. Take over to use it now.': 'Agent sedang memakai halaman ini. Ambil alih untuk memakainya sekarang.',
+  'You are using this page. The agent picks it up again when it needs it and you have stopped.': 'Kamu sedang memakai halaman ini. Agent mengambilnya lagi saat membutuhkannya dan kamu sudah berhenti.',
+  'The agent is using this page': 'Agent sedang memakai halaman ini',
+  'Free to use': 'Bebas dipakai',
 }

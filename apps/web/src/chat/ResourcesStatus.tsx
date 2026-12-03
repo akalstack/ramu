@@ -608,7 +608,7 @@ function ResourcesPanel() {
           <TabsList
             variant="line"
             aria-label={t('Hosts')}
-            className="h-9! w-full flex-none justify-start gap-4 overflow-x-auto border-b border-line px-4 py-0"
+            className="h-9! w-full flex-none justify-start gap-4 overflow-x-auto overflow-y-hidden border-b border-line px-4 py-0"
           >
             {resources.snapshots.map((entry) => (
               <TabsTrigger key={entry.id} value={entry.id} className="flex-none gap-1.5 px-0.5 text-control">
