@@ -614,6 +614,15 @@ export class ExternalSkills {
       if (skill.projectId && skill.projectId !== project) throw new Error('Skill belongs to another project.')
       return skill
     }
+    // Every Ramu skill this thread can use: installed, the person's own and learned ones.
+    const visible = (id: string) => {
+      const skill = this.learning.skills().find((s) => s.id === id)
+      if (!skill) throw new Error('Unknown skill. Use skill_list to see the skills.')
+      if (skill.projectId && skill.projectId !== project) throw new Error('Skill belongs to another project.')
+      return skill
+    }
+    const kind = (skill: ManagedSkill) =>
+      skill.installation ? 'installed' : skill.changedBy === 'user' && !skill.sourceSessionId ? 'yours' : 'learned'
     const result = async (op: () => unknown) => {
       try {
         return { content: [{ type: 'text' as const, text: JSON.stringify(await op()) }] }
@@ -688,22 +697,28 @@ export class ExternalSkills {
       'skill_inspect',
       {
         description:
-          'Read the approved instructions, scope, source and file list of an installed external skill available to this project.',
+          'Read a Ramu skill available to this project by ID (from skill_list): its instructions, scope and revision, and for an installed skill its source and files.',
         inputSchema: { id: z.string() },
       },
       ({ id }) =>
         result(() => {
-          const skill = accessible(id)
+          const skill = visible(id)
           return {
             id: skill.id,
             name: skill.name,
+            kind: kind(skill),
             description: skill.description,
             projectId: skill.projectId,
             status: skill.status,
-            source: skill.installation!.source,
-            markdown: skill.installation!.markdown,
+            revision: skill.revision,
             content: skill.content,
-            files: Object.keys(skill.installation!.files),
+            ...(skill.installation
+              ? {
+                  source: skill.installation.source,
+                  markdown: skill.installation.markdown,
+                  files: Object.keys(skill.installation.files),
+                }
+              : {}),
           }
         }),
     )
@@ -807,16 +822,79 @@ export class ExternalSkills {
     server.registerTool(
       'skill_list',
       {
-        description: 'List installed external skills available to this project, with scope, source and status.',
+        description:
+          'List the Ramu skills available to this project: installed ones, the person\'s own ("yours") and those learned from threads, with scope, status and revision. Read one with skill_inspect and change it with skill_update.',
         inputSchema: {},
       },
       () =>
         result(() =>
           this.learning
             .skills()
-            .filter((s) => s.installation && (!s.projectId || s.projectId === project))
-            .map(({ installation, content: _content, ...s }) => ({ ...s, source: installation!.source })),
+            .filter((s) => s.status !== 'archived' && (!s.projectId || s.projectId === project))
+            .map((s) => ({
+              id: s.id,
+              name: s.name,
+              kind: kind(s),
+              description: s.description,
+              projectId: s.projectId,
+              status: s.status,
+              revision: s.revision,
+              ...(s.installation ? { source: s.installation.source } : {}),
+            })),
         ),
+    )
+    server.registerTool(
+      'skill_update',
+      {
+        description:
+          "Change a Ramu skill's instructions or when-to-use description by ID (from skill_list), when the person asked for the change. Shows the new text and waits for their approval. A skill of their own is changed in place; an installed or learned skill is saved as their own copy, so its source or learning never overwrites the change. Never edit SKILL.md files in Ramu's data folder directly.",
+        inputSchema: {
+          id: z.string(),
+          description: z.string().trim().min(1).max(1000).optional().describe('When to use the skill.'),
+          content: z
+            .string()
+            .trim()
+            .min(1)
+            .max(24_000)
+            .optional()
+            .describe('The full new instructions, as Markdown without frontmatter.'),
+          expectedRevision: z
+            .number()
+            .int()
+            .positive()
+            .optional()
+            .describe('The revision you read with skill_inspect.'),
+        },
+      },
+      ({ id, description, content, expectedRevision }, extra) =>
+        result(async () => {
+          if (description === undefined && content === undefined) throw new Error('Give a new description or content.')
+          if (containsSecret(`${description ?? ''}\n${content ?? ''}`))
+            throw new Error('This looks like a credential; never store secrets in a skill.')
+          const skill = visible(id)
+          if (expectedRevision !== undefined && expectedRevision !== skill.revision)
+            throw new Error(`The skill changed (now revision ${skill.revision}); read it again with skill_inspect.`)
+          const own = kind(skill) === 'yours'
+          const shown = [
+            description !== undefined ? `Use it: ${description}` : null,
+            content !== undefined ? content : null,
+          ]
+            .filter(Boolean)
+            .join('\n\n')
+          const question = own
+            ? `Change the skill ${skill.name}?\n\n${shown}`
+            : `${skill.name} is ${kind(skill) === 'installed' ? 'installed from a source' : 'kept by learning'}. Save this change as your own copy?\n\n${shown}`
+          if ((await ask(question, [own ? 'Save' : 'Save as copy', 'Cancel'], extra.signal)) === 'Cancel')
+            return { cancelled: true }
+          const target = own ? skill : this.fork(skill.id)
+          const next = this.edit(target.id, { description, content }, target.revision)
+          return {
+            id: next.id,
+            name: next.name,
+            revision: next.revision,
+            ...(own ? {} : { copiedFrom: skill.id }),
+          }
+        }),
     )
     server.registerTool(
       'skill_update_from_source',
@@ -833,12 +911,14 @@ export class ExternalSkills {
     server.registerTool(
       'skill_remove',
       {
-        description: 'Remove an installed external skill from Ramu and its provider exports after user confirmation.',
+        description:
+          "Remove an installed skill or one of the person's own from Ramu and its provider exports after user confirmation. A learned skill is turned off with skill_disable.",
         inputSchema: { id: z.string() },
       },
       ({ id }, extra) =>
         result(async () => {
-          const skill = accessible(id)
+          const skill = visible(id)
+          if (kind(skill) === 'learned') throw new Error('A learned skill is turned off with skill_disable instead.')
           if (
             (await ask(
               `Remove ${skill.name} from Ramu and all provider exports?`,
@@ -853,12 +933,12 @@ export class ExternalSkills {
     server.registerTool(
       'skill_disable',
       {
-        description: 'Disable or enable an installed external skill. Its source and files are kept.',
+        description: 'Disable or enable a Ramu skill. Its instructions, source and files are kept.',
         inputSchema: { id: z.string(), disabled: z.boolean() },
       },
       ({ id, disabled }) =>
         result(() => {
-          accessible(id)
+          visible(id)
           return this.learning.control(id, disabled ? 'disable' : 'restore')
         }),
     )

@@ -146,6 +146,8 @@ const KNOWN = new Set([
   'pull_request_edit_comment',
   'pull_request_line_comment',
   'pull_request_list',
+  'pull_request_link',
+  'pull_request_unlink',
   'pull_request_merge',
   'pull_request_react',
   'pull_request_reply',
@@ -351,6 +353,12 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
       return reply('Listed pull requests', 'Listing pull requests', 'review')
     case 'pull_request_view':
       return reply('Read pull request', 'Reading pull request', 'review', text(args.pullRequest))
+    case 'pull_request_link':
+      return args.pullRequest
+        ? reply('Linked pull request', 'Linking pull request', 'review', text(args.pullRequest))
+        : reply('Listed linked pull requests', 'Listing linked pull requests', 'review')
+    case 'pull_request_unlink':
+      return reply('Unlinked pull request', 'Unlinking pull request', 'review', text(args.pullRequest))
     case 'pull_request_threads':
       return reply('Read review threads', 'Reading review threads', 'review', text(args.pullRequest))
     case 'pull_request_comment':
@@ -436,9 +444,13 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
     case 'skill_move':
       return reply(data.moved ? 'Moved skill' : 'Kept skill scope', 'Moving skill', 'sparkles')
     case 'skill_update':
-      return reply('Updated skill', 'Updating skill', 'sparkles', quote(text(data.name) ?? text(args.name)), [
-        { label: 'Why', value: text(args.reason) ?? '' },
-      ])
+      return reply(
+        data.cancelled ? 'Kept skill' : data.copiedFrom ? 'Saved skill as your copy' : 'Updated skill',
+        'Updating skill',
+        'sparkles',
+        quote(text(data.name) ?? text(args.name)),
+        [{ label: 'Why', value: text(args.reason) ?? '' }],
+      )
     case 'skill_archive':
       return reply('Archived skill', 'Archiving skill', 'sparkles', quote(text(data.name)), [
         { label: 'Why', value: text(args.reason) ?? '' },

@@ -278,19 +278,20 @@ export function SkillsSection({
           )}
           {learnedAll.length > 0 && (
             <>
-              <div className="flex flex-wrap items-end justify-between gap-2">
-                <SectionTitle
-                  title={t('Learned by Ramu')}
-                  count={learned.length}
-                  help={t('From finished threads. Ramu keeps them current unless you pin them.')}
-                />
-                <Dropdown
-                  label={t('Status')}
-                  value={learnedStatus}
-                  options={LEARNED_STATUSES.map((value) => ({ value, label: t(LEARNED_STATUS_LABELS[value]) }))}
-                  onChange={(next) => setLearnedStatus(next as LearnedStatus)}
-                />
-              </div>
+              <SectionTitle
+                title={t('Learned by Ramu')}
+                count={learned.length}
+                help={t('From finished threads. Ramu keeps them current unless you pin them.')}
+                action={
+                  <Dropdown
+                    label={t('Status')}
+                    className="w-auto min-w-28"
+                    value={learnedStatus}
+                    options={LEARNED_STATUSES.map((value) => ({ value, label: t(LEARNED_STATUS_LABELS[value]) }))}
+                    onChange={(next) => setLearnedStatus(next as LearnedStatus)}
+                  />
+                }
+              />
               {learned.length ? (
                 <ExtensionGrid label={t('Learned by Ramu')}>{learned.map(skillItem)}</ExtensionGrid>
               ) : (

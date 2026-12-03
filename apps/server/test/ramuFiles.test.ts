@@ -19,3 +19,9 @@ it('allows the thread’s own folders, even a helper worktree inside the data fo
   expect(ramuFileRefusal(join(data, 'ramu.db'), { cwd: data }, data)).toBe(RAMU_FILES_REFUSAL)
   expect(ramuFileRefusal(undefined, scope, data)).toBeNull()
 })
+
+it('names the tool that changes a skill, memory or plugin instead of the file', () => {
+  expect(ramuFileRefusal(join(data, 'skills', 'e6', 'SKILL.md'), scope, data)).toContain('skill_update')
+  expect(ramuFileRefusal(join(data, 'memory', 'MEMORY.md'), scope, data)).toContain('memory_update')
+  expect(ramuFileRefusal(join(data, 'plugins', 'x', 'plugin.json'), scope, data)).toContain('plugin_create')
+})

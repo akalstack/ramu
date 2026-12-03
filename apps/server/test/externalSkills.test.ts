@@ -263,6 +263,61 @@ it('lets an agent write a skill only after the person has read and approved its 
   expect(asked).toHaveLength(before)
 })
 
+it("lets an agent change a skill after approval, saving an installed one as the person's own copy", async () => {
+  type Handler = (args: Record<string, unknown>, extra: { signal?: AbortSignal }) => Promise<any>
+  const tools: Record<string, Handler> = {}
+  const asked: string[] = []
+  let answers: string[] = []
+  vi.spyOn(ws, 'projectIdOf').mockReturnValue('no-project')
+  const agents = {
+    get: () => ({ taskId: 'task', cwd: root }),
+    askQuestion: async (_session: string, input: { questions: { question: string }[] }) => {
+      asked.push(input.questions[0]!.question)
+      return { answers: { choice: answers.shift() } }
+    },
+  } as unknown as AgentService
+  service.register(
+    { registerTool: (name: string, _def: unknown, handler: Handler) => (tools[name] = handler) } as never,
+    agents,
+    'session',
+  )
+  const call = async (tool: string, args: Record<string, unknown>) => {
+    const reply = await tools[tool]!(args, {})
+    return reply.isError ? { error: reply.content[0].text as string } : JSON.parse(reply.content[0].text)
+  }
+  const own = service.create({ name: 'worklog', description: 'Fill worklogs', content: 'Old.', projectId: null })
+  const installed = await stage().then((preview) => service.confirm(preview.id, {}))
+
+  expect((await call('skill_list', {})).map((s: { name: string; kind: string }) => [s.name, s.kind])).toEqual(
+    expect.arrayContaining([
+      ['worklog', 'yours'],
+      [installed.name, 'installed'],
+    ]),
+  )
+  expect(await call('skill_inspect', { id: own.id })).toMatchObject({ kind: 'yours', content: 'Old.', revision: 1 })
+
+  answers = ['Cancel']
+  expect(await call('skill_update', { id: own.id, content: 'New.' })).toEqual({ cancelled: true })
+  expect(asked.at(-1)).toContain('New.')
+  expect(learning.skills().find((s) => s.id === own.id)!.content).toBe('Old.')
+
+  answers = ['Save']
+  expect(await call('skill_update', { id: own.id, content: 'New.', expectedRevision: 1 })).toMatchObject({
+    id: own.id,
+    revision: 2,
+  })
+  expect(learning.skills().find((s) => s.id === own.id)!.content).toBe('New.')
+  expect((await call('skill_update', { id: own.id, content: 'Again.', expectedRevision: 1 })).error).toContain(
+    'changed',
+  )
+
+  answers = ['Save as copy']
+  const copy = await call('skill_update', { id: installed.id, content: 'Mine.' })
+  expect(copy).toMatchObject({ copiedFrom: installed.id })
+  expect(learning.skills().find((s) => s.id === copy.id)!.content).toBe('Mine.')
+  expect(learning.skills().find((s) => s.id === installed.id)!.content).not.toBe('Mine.')
+})
+
 it('reads the MCP tools a skill asks for from allowed-tools, ignoring built-in tools', async () => {
   const { skillMcpTools } = await import('../src/memory/skillFiles')
   const doc = (line: string) => `---\nname: x\ndescription: y\n${line}\n---\nBody`

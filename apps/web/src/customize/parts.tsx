@@ -147,14 +147,28 @@ export function ExtensionItem({
   )
 }
 
-export function SectionTitle({ title, count, help }: { title: string; count?: number; help?: string }) {
+export function SectionTitle({
+  title,
+  count,
+  help,
+  action,
+}: {
+  title: string
+  count?: number
+  help?: string
+  /** A compact control for the section, such as a filter, kept at the title's end. */
+  action?: ReactNode
+}) {
   return (
-    <div className="mt-6 mb-1 flex flex-col gap-0.5 first:mt-0">
-      <h3 className="m-0 flex items-center gap-2 text-control font-medium text-foreground">
-        {title}
-        {count !== undefined && <span className="text-caption font-normal text-muted-foreground">{count}</span>}
-      </h3>
-      {help && <p className="m-0 text-caption text-muted-foreground">{help}</p>}
+    <div className="mt-6 mb-1 flex items-end justify-between gap-3 first:mt-0">
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <h3 className="m-0 flex items-center gap-2 text-control font-medium text-foreground">
+          {title}
+          {count !== undefined && <span className="text-caption font-normal text-muted-foreground">{count}</span>}
+        </h3>
+        {help && <p className="m-0 text-caption text-muted-foreground">{help}</p>}
+      </div>
+      {action && <div className="flex-none">{action}</div>}
     </div>
   )
 }

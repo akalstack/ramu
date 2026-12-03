@@ -11,6 +11,16 @@ const within = (path: string, root: string) => path === root || path.startsWith(
 export const RAMU_FILES_REFUSAL =
   'Ramu’s own settings and data are not edited as files. Use settings_find and settings_change, which show the person a card; anything else in Ramu’s data folder is changed from Ramu itself.'
 
+/** Ramu's folders that have their own agent tools, so a refused edit names the tool that makes the change. */
+const FOLDER_TOOLS: Record<string, string> = {
+  skills:
+    'Ramu’s skills are not edited as files. Use skill_list and skill_inspect to read one, and skill_update to change it; the person approves the change on a card.',
+  memory:
+    'Ramu’s memory is not edited as files. Use memory_search and memory_read to find a note, and memory_update, memory_save or memory_forget to change it.',
+  plugins:
+    'Ramu’s plugins are not edited as files. Use plugin_search, plugin_install and plugin_create, which show the person a card.',
+}
+
 /**
  * Why a file tool may not write `path`, or null when it may. Ramu's data folder is off limits so its settings only
  * change through the typed settings tools, except the thread's own folders (helpers' worktrees can live there);
@@ -22,9 +32,8 @@ export function ramuFileRefusal(path: unknown, scope: CommandScope, dataDir = ra
   if (!within(target, dataDir)) return null
   if (target === join(dataDir, 'settings.json')) return RAMU_FILES_REFUSAL
   const roots = [scope.cwd, ...(scope.additionalDirs ?? []), ...(scope.covers ?? [])].map((root) => resolve(root))
-  return roots.some((root) => (!within(root, dataDir) || root === dataDir ? false : within(target, root)))
-    ? null
-    : RAMU_FILES_REFUSAL
+  if (roots.some((root) => (!within(root, dataDir) || root === dataDir ? false : within(target, root)))) return null
+  return FOLDER_TOOLS[target.slice(dataDir.length + 1).split(sep)[0] ?? ''] ?? RAMU_FILES_REFUSAL
 }
 
 /** Claude's file-writing tools refuse Ramu's data folder in every access mode, Full access included. */
