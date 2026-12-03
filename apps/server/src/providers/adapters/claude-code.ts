@@ -37,13 +37,16 @@ export function claudeSessionCopy(sessionId: string, from: NodeJS.ProcessEnv, to
 }
 
 /** The signed-in person's account UUID and email, as Claude Code keeps them beside its config for this login. */
-function claudeAccount(env: NodeJS.ProcessEnv): { accountKey?: string; email?: string } {
+export function claudeAccount(env: NodeJS.ProcessEnv): { accountKey?: string; email?: string; tier?: string } {
   try {
     const file = env.CLAUDE_CONFIG_DIR ? join(env.CLAUDE_CONFIG_DIR, '.claude.json') : join(homedir(), '.claude.json')
     const account = JSON.parse(readFileSync(file, 'utf8'))?.oauthAccount
+    // `auth status` says only `max`; the account's rate limit tier (`default_claude_max_20x`) tells Max from Ultra.
+    const tier = /max_(5x|20x)/.exec(String(account?.organizationRateLimitTier ?? ''))?.[0]
     return {
       ...(typeof account?.accountUuid === 'string' && account.accountUuid ? { accountKey: account.accountUuid } : {}),
       ...(typeof account?.emailAddress === 'string' && account.emailAddress ? { email: account.emailAddress } : {}),
+      ...(tier ? { tier } : {}),
     }
   } catch {
     return {}
@@ -87,16 +90,17 @@ export const claudeCodeAdapter = defineAdapter({
     const { out } = await runCli(binary, ['auth', 'status'], env)
     try {
       const status = JSON.parse(out)
+      const { tier, ...account } = status.authMethod === 'api_key' ? {} : claudeAccount(env)
       return status.loggedIn
         ? {
             // An API key login has no person behind it to match across hosts.
-            ...(status.authMethod === 'api_key' ? {} : claudeAccount(env)),
+            ...account,
             signedIn: true,
             ...(typeof status.authMethod === 'string' ? { detail: status.authMethod } : {}),
             ...(status.authMethod === 'api_key' ? { apiKey: true } : {}),
             ...(typeof status.email === 'string' && status.email ? { email: status.email } : {}),
             ...(typeof status.subscriptionType === 'string' && status.subscriptionType
-              ? { plan: status.subscriptionType }
+              ? { plan: status.subscriptionType === 'max' && tier ? tier : status.subscriptionType }
               : {}),
           }
         : { signedIn: false }

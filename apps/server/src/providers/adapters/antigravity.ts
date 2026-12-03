@@ -259,9 +259,11 @@ export const antigravityAdapter = defineAdapter({
     }
   },
   loginArgs: null,
-  // Gemini searches with Google and reads images; each is checked with a sample before it is offered.
+  // Gemini searches with Google, reads images and makes them with its own image tool; each is checked with a sample
+  // before it is offered.
   native: {
     abilities: [
+      { ability: 'image_generation', via: { tool: 'generate_image' } },
       { ability: 'web_search', via: { tool: 'google_web_search' } },
       { ability: 'long_context', via: { contextWindow: LONG_CONTEXT_TOKENS } },
       { ability: 'vision', via: { input: 'image' } },

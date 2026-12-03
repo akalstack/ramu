@@ -1,0 +1,24 @@
+// Claude's `auth status` reports a Max 20x subscription only as `max`; the login's account file tells it is Ultra.
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it } from 'vitest'
+import { planName } from '@ramu/shared/providers/providers'
+import { claudeAccount } from '../src/providers/adapters/claude-code'
+
+it('names a Max 20x login Ultra and a Max 5x login Max, from the account file', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ramu-claude-plan-'))
+  try {
+    const login = (oauthAccount: object) => {
+      writeFileSync(join(dir, '.claude.json'), JSON.stringify({ oauthAccount }))
+      return claudeAccount({ CLAUDE_CONFIG_DIR: dir })
+    }
+    const ultra = login({ accountUuid: 'u1', organizationRateLimitTier: 'default_claude_max_20x' })
+    expect(ultra).toEqual({ accountKey: 'u1', tier: 'max_20x' })
+    expect(planName(ultra.tier!)).toBe('Ultra')
+    expect(planName(login({ organizationRateLimitTier: 'default_claude_max_5x' }).tier!)).toBe('Max')
+    expect(login({ organizationRateLimitTier: 'default_raven' }).tier).toBeUndefined()
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

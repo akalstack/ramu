@@ -1,6 +1,6 @@
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, isAbsolute, join } from 'node:path'
 import type { Ability, AbilityRoute, AbilitySource } from '@ramu/shared/providers/abilities'
 import type { AbilityDeclaration } from '../providers/adapter'
 import { codexAbility } from '../providers/codexAbility'
@@ -185,6 +185,10 @@ async function runnerAbility(
       path,
     }
   })
+  const makesImages = request.ability === 'image_generation' || request.ability === 'image_edit'
+  const started = Date.now()
+  // Where the provider says it saved a picture: its own tool results and its reply name the file.
+  const mentioned: string[] = []
   let runner: ReturnType<AgentRunnerFactory> | undefined
   let text = ''
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -199,6 +203,7 @@ async function runnerAbility(
         settings,
         (event, limit) => {
           if (event.kind === 'text') text = event.text
+          else if (makesImages && event.kind === 'tool-result') mentioned.push(JSON.stringify(event))
           else if (event.kind === 'result')
             event.isError
               ? reject(Object.assign(new Error(event.text), limit === true ? { code: 'usage_limit_reached' } : {}))
@@ -209,12 +214,17 @@ async function runnerAbility(
           else if (event.kind === 'permission-request')
             runner?.replyPermission(
               event.requestId,
-              request.ability === 'web_search' && /search|fetch|web/i.test(event.toolName),
+              request.ability === 'web_search'
+                ? /search|fetch|web/i.test(event.toolName)
+                : makesImages && /image|subagent/i.test(event.toolName),
             )
         },
         true,
       )
-      void runner.start(request.prompt, null, attachments).catch(reject)
+      const prompt = makesImages
+        ? `${request.prompt}\n\nThen give the absolute path of each image file you saved.`
+        : request.prompt
+      void runner.start(prompt, null, attachments).catch(reject)
     })
   } finally {
     if (timer) clearTimeout(timer)
@@ -222,7 +232,40 @@ async function runnerAbility(
     await runner?.stop().catch(() => {})
     rmSync(cwd, { recursive: true, force: true })
   }
-  return { text: text.trim(), images: [], sources: markdownLinks(text) }
+  return {
+    text: text.trim(),
+    images: makesImages ? freshImages([text, ...mentioned].join('\n'), started) : [],
+    sources: markdownLinks(text),
+  }
+}
+
+/**
+ * Pictures a provider saved during this step, found by the absolute paths it named. Only image files written since the
+ * step began are read, so a path it repeats from elsewhere never sends an older file.
+ */
+export function freshImages(said: string, since: number): { bytes: Buffer; extension: string }[] {
+  // Folders such as Application Support hold spaces, so a match may begin inside the sentence before the path; each
+  // later " /" in it is tried as the start too.
+  const paths = new Set<string>()
+  for (const match of said.matchAll(/(?:\/|[A-Za-z]:\\)[^\n"'()<>[\]`|*?]*?\.(?:png|jpe?g|webp|gif)(?![\w.])/gi)) {
+    const found = match[0]
+    paths.add(found)
+    for (let at = found.indexOf(' /'); at >= 0; at = found.indexOf(' /', at + 1)) paths.add(found.slice(at + 1))
+  }
+  const images: { bytes: Buffer; extension: string }[] = []
+  const read = new Set<string>()
+  for (const path of paths) {
+    if (images.length === 4 || !isAbsolute(path)) continue
+    try {
+      const file = realpathSync(path.includes('%') ? decodeURI(path) : path)
+      if (read.has(file) || statSync(file).mtimeMs < since - 1000) continue
+      read.add(file)
+      images.push(imageFile(file))
+    } catch {
+      continue
+    }
+  }
+  return images
 }
 
 /**

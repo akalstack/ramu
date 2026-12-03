@@ -95,6 +95,7 @@ import { registerUserTerminalTools } from './agent/userTerminalTools'
 import { UptimeWatches } from './workspace/deploy/uptime'
 import { noteCreatedRepository } from './workspace/ci/setup'
 import { ProjectWake } from './workspace/deploy/wake'
+import { lentMediaKey } from './media/lentKeys'
 import { MediaAccounts } from './media/mediaAccounts'
 import { LocalApps, type SavedApp } from './workspace/deploy/localApp'
 import { LiveDashboards, dataSourceTable, watchDashboards } from './interactive/liveDashboard'
@@ -253,7 +254,7 @@ import { ProjectPlaces } from './identities/places'
 import { setFolderEnvironment } from './userEnvironment'
 import { RunningCalls, watchStalls } from './stallWatch'
 import { execFileSync } from 'node:child_process'
-import { ensureToolsOnPath, providerVariable, setAccountRestriction } from './providers/providerBinaries'
+import { ensureToolsOnPath, setAccountRestriction } from './providers/providerBinaries'
 import { accountKey } from '@ramu/shared/identities'
 import { setConnectionIdentityScope } from './mcp/policy'
 import { RAMU_INDEX_KEY } from '@ramu/shared/plugins'
@@ -1072,10 +1073,7 @@ const mediaAccounts = new MediaAccounts(
   (key, value) => workspace.setAppState(key, value),
   undefined,
   undefined,
-  (service) => {
-    const token = service === 'gemini' ? providerVariable('antigravity', 'GEMINI_API_KEY') : null
-    return token ? { token, from: 'Antigravity' } : null
-  },
+  lentMediaKey,
 )
 // Thread rows show their pull request, so a change there refreshes the thread lists.
 const pullRequestIndex = new PullRequestIndex(workspace, agents, () => send('workspace:changed', {}))
