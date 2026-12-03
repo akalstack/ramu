@@ -35,10 +35,13 @@ export function ModelChoice({
   label,
   value,
   onChange,
+  withoutThread = false,
 }: {
   label: string
   value: ModelChoiceValue
   onChange: (value: ModelChoiceValue) => void
+  /** For work outside any thread, where Same as thread has nothing to follow. */
+  withoutThread?: boolean
 }) {
   const { catalogs } = useModelSets()
   const { visibleModels } = useAppSettings().preferences
@@ -58,12 +61,20 @@ export function ModelChoice({
     <span className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
       <Combobox
         label={label}
-        value={explicit ? key(explicit.provider, explicit.model) : value && 'use' in value ? value.use : THREAD}
+        value={
+          explicit
+            ? key(explicit.provider, explicit.model)
+            : value && 'use' in value && !(withoutThread && value.use === THREAD)
+              ? value.use
+              : withoutThread
+                ? DEFAULT
+                : THREAD
+        }
         searchPlaceholder={t('Search models')}
         emptyText={t('No matching models')}
         className="min-w-0 max-w-[230px]"
         options={[
-          { value: THREAD, label: t('Same as thread') },
+          ...(withoutThread ? [] : [{ value: THREAD, label: t('Same as thread') }]),
           { value: DEFAULT, label: t('Default model') },
           ...models.map((model) => modelOption(model, key(model.provider, model.id))),
         ]}

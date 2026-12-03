@@ -5,7 +5,7 @@
 // The notes live as markdown files (USER.md, MEMORY.md per scope, ARCHIVE.md) that people can read and edit; the database
 // is the index that adds usage statistics and the audit trail, and a file edit wins over it. See memoryFiles.ts.
 import { randomUUID } from 'node:crypto'
-import { resolveWorkModel, withWorkModel } from '@ramu/shared/providers/workModel'
+import { resolveWorkModel, upkeepChoice, withWorkModel } from '@ramu/shared/providers/workModel'
 import {
   existsSync,
   mkdirSync,
@@ -1373,11 +1373,10 @@ ${JSON.stringify(data)}
   }
 
   private modelSettings() {
-    const selected = this.workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).intelligence
-      ?.maintenanceModel
+    const intelligence = this.workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).intelligence
     return withWorkModel(
       DEFAULT_AGENT_SETTINGS,
-      resolveWorkModel(selected ?? null, {
+      resolveWorkModel(upkeepChoice(intelligence), {
         models: this.workspace.getAppState<ModelPreferences | null>('model-preferences', null),
       }),
     )

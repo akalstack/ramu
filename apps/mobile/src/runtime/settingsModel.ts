@@ -105,7 +105,7 @@ export type SettingRow =
    */
   | (RowBase & { kind: 'model'; emptyLabel: string; withId?: boolean })
   /** A model Ramu's own work runs on: Same as thread, the default model, or one model with its effort and account. */
-  | (RowBase & { kind: 'work-model' })
+  | (RowBase & { kind: 'work-model'; withoutThread?: true })
   /** "When a usage limit is reached": one choice stored as two settings, `path` (fallback on or off) and `resumePath`. */
   | (RowBase & { kind: 'limit'; resumePath: string })
 export interface RowGroup {
@@ -742,8 +742,16 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           kind: 'work-model',
           path: 'intelligence.maintenanceModel',
           title: 'Background model',
-          help: 'Writes learning reviews, memory cleanup, branch names and suggestions. Same as thread uses the thread’s model and account, and the default model for work without a thread.',
+          help: 'Writes learning reviews, branch names and suggestions for a thread. Same as thread uses that thread’s model and account.',
           words: 'background model cheap tokens learning cleanup maintenance account',
+        },
+        {
+          kind: 'work-model',
+          path: 'intelligence.upkeepModel',
+          withoutThread: true,
+          title: 'Upkeep model',
+          help: 'Cleans up memories, writes summaries, reviews tools and drafts themes, outside any thread. Default model is your model set’s default step and its login.',
+          words: 'memory cleanup summary maintenance theme tool review model account login default',
         },
         {
           kind: 'choice',

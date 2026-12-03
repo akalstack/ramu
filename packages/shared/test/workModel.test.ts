@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import {
   defaultWorkModel,
   resolveWorkModel,
+  upkeepChoice,
   withOwnLogin,
   withStepLogin,
   withWorkModel,
@@ -73,4 +74,15 @@ it("runs a chosen step on the login it names, else keeps the thread's login only
     defaultStepId: 'a',
   }
   expect(defaultWorkModel(models)).toEqual({ provider: 'claude-code', model: 'opus', effort: null, accountId: 'home' })
+})
+
+it('runs work outside any thread on Upkeep model, else on a model Background model names, else the default model', () => {
+  const haiku = { provider: 'claude-code' as const, model: 'haiku', effort: null, accountId: 'work' }
+  const sonnet = { provider: 'claude-code' as const, model: 'sonnet', effort: null }
+  expect(upkeepChoice({ maintenanceModel: null })).toEqual({ use: 'default' })
+  expect(upkeepChoice({ maintenanceModel: { use: 'thread' } })).toEqual({ use: 'default' })
+  expect(upkeepChoice({ maintenanceModel: haiku })).toEqual(haiku)
+  expect(upkeepChoice({ maintenanceModel: haiku, upkeepModel: sonnet })).toEqual(sonnet)
+  expect(upkeepChoice({ maintenanceModel: haiku, upkeepModel: { use: 'default' } })).toEqual({ use: 'default' })
+  expect(upkeepChoice(undefined)).toEqual({ use: 'default' })
 })

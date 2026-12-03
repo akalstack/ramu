@@ -9214,4 +9214,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'No folders match': 'Tidak ada folder yang cocok',
   'Rename, files, terminals and the rest of the project’s actions on this host': 'Ganti nama, file, terminal, dan tindakan proyek lainnya di host ini',
   'Send it now, without waiting for the running tool': 'Kirim sekarang, tanpa menunggu alat yang sedang berjalan',
+  'Upkeep model': 'Model perawatan',
+  'Cleans up memories, writes summaries, reviews tools and drafts themes, outside any thread. Default model is your model set’s default step and its login.': 'Merapikan memori, menulis ringkasan, meninjau alat, dan membuat draf tema, di luar thread mana pun. Model bawaan adalah langkah bawaan set model Anda beserta login-nya.',
+  'Writes learning reviews, branch names and suggestions for a thread. Same as thread uses that thread’s model and account.': 'Menulis tinjauan pembelajaran, nama branch, dan saran untuk sebuah thread. Sama dengan thread memakai model dan akun thread itu.',
 }

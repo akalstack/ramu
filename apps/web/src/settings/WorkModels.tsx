@@ -1,3 +1,4 @@
+import { upkeepChoice } from '@ramu/shared/providers/workModel'
 import { ChevronRight } from '@/icons'
 import type { AppPreferences } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
@@ -21,7 +22,7 @@ export function WorkModelSettings({ draft, onChange }: { draft: AppPreferences; 
         <SettingsLabel
           title={t('Background model')}
           help={t(
-            'Writes learning reviews, memory cleanup, branch names and suggestions. Same as thread uses the thread’s model and account, and the default model for work without a thread.',
+            'Writes learning reviews, branch names and suggestions for a thread. Same as thread uses that thread’s model and account.',
           )}
         />
         <ModelChoice
@@ -30,6 +31,20 @@ export function WorkModelSettings({ draft, onChange }: { draft: AppPreferences; 
           onChange={(maintenanceModel) =>
             onChange({ ...draft, intelligence: { ...draft.intelligence, maintenanceModel } })
           }
+        />
+      </SettingsRow>
+      <SettingsRow setting="intelligence.upkeepModel">
+        <SettingsLabel
+          title={t('Upkeep model')}
+          help={t(
+            'Cleans up memories, writes summaries, reviews tools and drafts themes, outside any thread. Default model is your model set’s default step and its login.',
+          )}
+        />
+        <ModelChoice
+          label={t('Upkeep model')}
+          withoutThread
+          value={upkeepChoice(draft.intelligence)}
+          onChange={(upkeepModel) => onChange({ ...draft, intelligence: { ...draft.intelligence, upkeepModel } })}
         />
       </SettingsRow>
       <SettingsRow setting="commitModel">
@@ -79,7 +94,7 @@ export function WorkModelNote({
   value,
   onOpen,
 }: {
-  title: 'Background model' | 'Writing model'
+  title: 'Background model' | 'Upkeep model' | 'Writing model'
   value: ModelChoiceValue
   onOpen: () => void
 }) {

@@ -1,7 +1,7 @@
 // "What Ramu learned": a periodic, AI-written, read-only summary of what automatic learning created or changed.
 // The change log comes from history Ramu already keeps (memory events, skill revisions, learning jobs); nothing new is tracked.
 import { randomUUID } from 'node:crypto'
-import { resolveWorkModel, withWorkModel } from '@ramu/shared/providers/workModel'
+import { resolveWorkModel, upkeepChoice, withWorkModel } from '@ramu/shared/providers/workModel'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { basename } from 'node:path'
 import { z } from 'zod'
@@ -497,7 +497,7 @@ export class SummaryService {
     })
     const settings: AgentSettings = withWorkModel(
       DEFAULT_AGENT_SETTINGS,
-      resolveWorkModel(prefs.maintenanceModel, {
+      resolveWorkModel(upkeepChoice(prefs), {
         models: this.workspace.getAppState<ModelPreferences | null>('model-preferences', null),
       }),
     )

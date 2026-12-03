@@ -101,3 +101,23 @@ export function withWorkModel<T extends AgentSettings>(base: T, model: WorkModel
   else delete next.accountId
   return next
 }
+
+/**
+ * What Ramu's work outside any thread runs on: Upkeep model when it is set, else Background model when it names a
+ * model (as both were one setting before), else the default model. "Same as thread" has no thread here, so it reads as
+ * the default model.
+ */
+export function upkeepChoice(
+  intelligence:
+    | {
+        maintenanceModel?: WorkModelChoice
+        upkeepModel?: WorkModelChoice
+      }
+    | null
+    | undefined,
+): WorkModelChoice {
+  const own = intelligence?.upkeepModel
+  if (own !== undefined) return own && 'use' in own && own.use === 'thread' ? { use: 'default' } : own
+  const background = intelligence?.maintenanceModel
+  return background && !('use' in background) ? background : { use: 'default' }
+}

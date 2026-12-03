@@ -233,8 +233,15 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'models',
     title: 'Background model',
     path: 'intelligence.maintenanceModel',
-    help: 'Writes learning reviews, memory cleanup, branch names and suggestions. Same as thread uses the thread’s model and account, and the default model for work without a thread.',
+    help: 'Writes learning reviews, branch names and suggestions for a thread. Same as thread uses that thread’s model and account.',
     words: 'maintenance model cheaper background same as thread account',
+  },
+  {
+    section: 'models',
+    title: 'Upkeep model',
+    path: 'intelligence.upkeepModel',
+    help: 'Cleans up memories, writes summaries, reviews tools and drafts themes, outside any thread. Default model is your model set’s default step and its login.',
+    words: 'memory cleanup summary maintenance theme tool review model account login default',
   },
   {
     section: 'memory',

@@ -1,6 +1,6 @@
 import { MEDIA_SERVICES } from '@ramu/shared/types/media'
 import { managedByServiceManager, RESTART_EXIT_CODE } from './serviceManager'
-import { resolveWorkModel, withWorkModel } from '@ramu/shared/providers/workModel'
+import { resolveWorkModel, upkeepChoice, withWorkModel } from '@ramu/shared/providers/workModel'
 import { ServiceGrants } from './interactive/serviceGrants'
 import { DASHBOARD_ROWS_MAX } from '@ramu/shared/artifactSource'
 import { LastingAddresses } from './workspace/deploy/namedTunnel'
@@ -1261,7 +1261,7 @@ const interactive = new InteractiveStore(db, (session, ref) => agents.interactiv
 const pageSettings = (quality: 'fast' | 'smart') => {
   const preferences = workspace.getAppState<Partial<AppPreferences>>('app-preferences', {})
   const models = workspace.getAppState<ModelPreferences | null>('model-preferences', null)
-  const choice = quality === 'fast' ? (preferences.intelligence?.maintenanceModel ?? null) : { use: 'default' as const }
+  const choice = quality === 'fast' ? upkeepChoice(preferences.intelligence) : { use: 'default' as const }
   return withWorkModel(DEFAULT_AGENT_SETTINGS, resolveWorkModel(choice, { models }))
 }
 const pages = new PageStore(db, interactive, (artifactId, run) =>

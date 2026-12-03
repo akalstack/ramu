@@ -1,3 +1,4 @@
+import { upkeepChoice } from '@ramu/shared/providers/workModel'
 import { MovedToCustomize } from '../customize/openCustomize'
 import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { SettingsScopeContext, useSettingsEvents, useSettingsInvoke } from './SettingsScope'
@@ -46,6 +47,7 @@ export function MaintenanceModelSettings({
   return (
     <div className="settings-form flex flex-col gap-0 mt-6">
       <WorkModelNote title="Background model" value={value.maintenanceModel} onOpen={onOpenModels} />
+      {cleanup && <WorkModelNote title="Upkeep model" value={upkeepChoice(value)} onOpen={onOpenModels} />}
     </div>
   )
 }

@@ -1,3 +1,4 @@
+import { upkeepChoice } from '@ramu/shared/providers/workModel'
 import { RowLabel } from './SettingRowContent'
 export { RowLabel, Hint } from './SettingRowContent'
 import { useState, type ReactNode } from 'react'
@@ -264,7 +265,15 @@ function WorkModelRow({
   const say = useSay()
   const catalogs = store.catalogs[host.computerId] ?? []
   const preferences = store.appPreferences[host.computerId]
-  const choice = (value ?? null) as WorkModelChoice
+  // Upkeep model left unset follows Background model's named model, as the host does.
+  const choice = (
+    row.withoutThread
+      ? upkeepChoice({
+          maintenanceModel: (host.read('intelligence.maintenanceModel') ?? null) as WorkModelChoice,
+          upkeepModel: value as WorkModelChoice | undefined,
+        })
+      : (value ?? null)
+  ) as WorkModelChoice
   const explicit: WorkModel | null = choice && !('use' in choice) ? choice : null
   const models = catalogs.flatMap((catalog) =>
     catalog.models
@@ -285,9 +294,18 @@ function WorkModelRow({
       <ChoiceRow
         title={row.title}
         help={row.help}
-        value={explicit ? key(explicit.provider, explicit.model) : choice && 'use' in choice ? choice.use : 'thread'}
+        value={
+          explicit
+            ? key(explicit.provider, explicit.model)
+            : choice && 'use' in choice && !(row.withoutThread && choice.use === 'thread')
+              ? choice.use
+              : row.withoutThread
+                ? 'default'
+                : 'thread'
+        }
         options={[
-          { value: 'thread', label: say('Same as thread') },
+          // Work outside any thread has no thread to follow.
+          ...(row.withoutThread ? [] : [{ value: 'thread', label: say('Same as thread') }]),
           { value: 'default', label: say('Default model') },
           ...models.map((model) => ({
             value: key(model.provider, model.id),

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { resolveWorkModel, withWorkModel } from '@ramu/shared/providers/workModel'
+import { resolveWorkModel, upkeepChoice, withWorkModel } from '@ramu/shared/providers/workModel'
 import { z } from 'zod'
 import { DEFAULT_AGENT_SETTINGS, type ModelPreferences } from '@ramu/shared/types'
 import { parseTheme, type ThemeIssue, type RamuTheme } from '@ramu/shared/theme'
@@ -52,7 +52,7 @@ export const registerThemeHandlers: RegisterHandlers = (ctx) => {
   const model = () =>
     withWorkModel(
       DEFAULT_AGENT_SETTINGS,
-      resolveWorkModel(storedPreferences().intelligence?.maintenanceModel ?? null, {
+      resolveWorkModel(upkeepChoice(storedPreferences().intelligence), {
         models: workspace.getAppState<ModelPreferences | null>('model-preferences', null),
       }),
     )

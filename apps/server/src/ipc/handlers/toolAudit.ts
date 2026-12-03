@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { resolveWorkModel, withWorkModel } from '@ramu/shared/providers/workModel'
+import { resolveWorkModel, upkeepChoice, withWorkModel } from '@ramu/shared/providers/workModel'
 import { DEFAULT_AGENT_SETTINGS, type ModelPreferences, type SkillInstallPreview } from '@ramu/shared/types'
 import {
   AUDIT_CATEGORIES,
@@ -55,7 +55,7 @@ export const registerToolAuditHandlers: RegisterHandlers = ({
   const settings = () =>
     withWorkModel(
       DEFAULT_AGENT_SETTINGS,
-      resolveWorkModel(storedPreferences().intelligence?.maintenanceModel ?? null, {
+      resolveWorkModel(upkeepChoice(storedPreferences().intelligence), {
         models: workspace.getAppState<ModelPreferences | null>('model-preferences', null),
       }),
     )
