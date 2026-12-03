@@ -1631,6 +1631,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Start a new thread': 'Mulai thread baru',
   'Start a thread. The agent works on the whole workspace.': 'Mulai thread. Agent bekerja di seluruh workspace.',
   'What should we work on?': 'Mau mengerjakan apa?',
+  'What should we build?': 'Mau membuat apa?',
   'What should we work on in': 'Mau mengerjakan apa di',
   'Ask anything. Type / for commands and skills, @ for files.':
     'Tanyakan apa saja. Ketik / untuk perintah dan skill, @ untuk file.',

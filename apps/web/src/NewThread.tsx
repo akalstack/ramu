@@ -305,14 +305,16 @@ export function NewThread({
   const [folderOver, setFolderOver] = useState(false)
   const { preferences } = useAppSettings()
   const auto = projectId === AUTO_PROJECT
-  const general = projectId === NO_PROJECT || auto
+  // Start something new: the next message starts in No project and asks the agent to create the project.
+  const [startingNew, setStartingNew] = useState(false)
+  // A new project starts outside the last chosen one, so nothing of that project (its name, repositories, checkout or
+  // workspace) applies to it.
+  const general = projectId === NO_PROJECT || auto || startingNew
   // Auto drafts share the project-free model and workspace scope until a destination is resolved.
-  const scopeProject = auto ? NO_PROJECT : projectId
+  const scopeProject = general ? NO_PROJECT : projectId
   const [choices, setChoicesState] = useState<RouteCandidate[] | null>(null)
   // The router thought the request starts something new, so No project is offered as the suggestion.
   const [suggestNew, setSuggestNew] = useState(false)
-  // Start something new: the next message starts in No project and asks the agent to create the project.
-  const [startingNew, setStartingNew] = useState(false)
   // With a name, Ramu creates the project itself and the thread starts in it; without one the agent creates it.
   const [newProject, setNewProject] = useState<NewProjectDraft>(EMPTY_PROJECT_DRAFT)
   const projectParent = useProjectParent(host.id)
@@ -992,7 +994,9 @@ export function NewThread({
               size={56}
             />
             <h1>
-              {general ? (
+              {startingNew ? (
+                t('What should we build?')
+              ) : general ? (
                 t('What should we work on?')
               ) : (
                 <>
@@ -1026,7 +1030,7 @@ export function NewThread({
                 <p className="muted text-muted-foreground small text-caption m-0">{t('or drop a folder here')}</p>
               </div>
             )}
-            {repos.length > 0 && (
+            {!general && repos.length > 0 && (
               <p className="muted text-muted-foreground start-repos m-0 text-control">
                 {repos.map((r) => r.name).join(' · ')}
               </p>

@@ -809,7 +809,11 @@ export default function NewChat({ asTab = false }: { asTab?: boolean } = {}) {
                 <AnimatedMark size={48} />
               </View>
               <T size={font.hero - 4} weight="600" style={{ letterSpacing: -0.5, textAlign: 'center' }}>
-                {project ? say('What should we work on in {0}?', { 0: project.name }) : say('What should we work on?')}
+                {startingNew
+                  ? say('What should we build?')
+                  : project
+                    ? say('What should we work on in {0}?', { 0: project.name })
+                    : say('What should we work on?')}
               </T>
               {busyNote ? (
                 <Pressable accessibilityRole="button" onPress={pickWorktree} style={{ paddingTop: space.xs }}>
