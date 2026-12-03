@@ -8,6 +8,9 @@ import { providerBinaries } from '../preferences'
 import { agentSettings, relPath } from '../schemas'
 import type { RegisterHandlers } from '../types'
 import { MAX_API_KEY_LENGTH } from '@ramu/shared/providers/apiKeys'
+import { MAX_COST_DAYS } from '@ramu/shared/usageCost'
+import { costReport } from '../../agent/costReport'
+import { signalKey } from '../../providers/modelSignals'
 import { MEDIA_SERVICES, type MediaService } from '@ramu/shared/types/media'
 import {
   ANTIGRAVITY_SIGN_IN_METHODS,
@@ -204,6 +207,32 @@ export const registerProviderHandlers: RegisterHandlers = ({
         start.setHours(0, 0, 0, 0)
         start.setDate(start.getDate() - (days - 1))
         return agents.activity(start.getTime())
+      },
+    },
+    'usage.costs': {
+      args: z.tuple([z.number().int().min(1).max(MAX_COST_DAYS)]),
+      run: async (days: number) => {
+        const start = new Date()
+        start.setHours(0, 0, 0, 0)
+        start.setDate(start.getDate() - (days - 1))
+        const since = start.getTime()
+        const signals = agents.modelSignals?.() ?? {}
+        // Plans and API keys as the logins report them; without a status, every login counts as a subscription.
+        const statuses = await providers.status().catch(() => [] as ProviderStatus[])
+        return costReport({
+          rows: agents.costRows(since),
+          since,
+          days,
+          price: (_provider, model) => signals[signalKey(model)]?.price ?? null,
+          login: (provider, accountId) => {
+            const signIn = statuses.find((status) => status.provider === provider)?.signIn?.[accountId]
+            return {
+              billed: signIn?.apiKey === true,
+              plan: signIn?.plan ?? null,
+              ...(signIn?.email ? { name: signIn.email } : {}),
+            }
+          },
+        })
       },
     },
     'usage.refresh': {

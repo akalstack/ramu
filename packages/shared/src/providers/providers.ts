@@ -221,8 +221,12 @@ export function accountName(
   return login?.apiKey ? `${shown.name} · ${say('API key')}` : shown.name
 }
 
+/** Claude's plans by the names Anthropic sells them under: Max 5x is Max, and Max 20x is now called Ultra. */
+const PLAN_NAMES: Record<string, string> = { max_5x: 'Max', max_20x: 'Ultra' }
+
 /** A plan as people read it: the CLIs report `pro` or `max_20x`; tier names such as Antigravity's come titled already. */
 export const planName = (plan: string) =>
+  PLAN_NAMES[plan.trim().toLowerCase()] ??
   plan
     .split(/[_\s]+/)
     .filter(Boolean)

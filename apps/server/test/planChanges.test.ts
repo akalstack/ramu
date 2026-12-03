@@ -54,6 +54,9 @@ it("notes Antigravity's tier from a session and tells listeners when it changes"
 
 it('reads plans as people say them', () => {
   expect(planName('pro')).toBe('Pro')
-  expect(planName('max_20x')).toBe('Max 20x')
+  // Claude's Max 5x and Max 20x are sold as Max and Ultra.
+  expect(planName('max_5x')).toBe('Max')
+  expect(planName('max_20x')).toBe('Ultra')
+  expect(planName('team_premium')).toBe('Team Premium')
   expect(planName('Antigravity Starter Quota')).toBe('Antigravity Starter Quota')
 })

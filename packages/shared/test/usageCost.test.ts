@@ -1,0 +1,89 @@
+import { expect, it } from 'vitest'
+import { costSummary, planMonthlyPrice, tokenCost, type CostReport, type CostRow } from '../src/usageCost'
+
+const row = (patch: Partial<CostRow>): CostRow => ({
+  day: '2026-12-01',
+  provider: 'claude-code',
+  model: 'claude-opus-5-5',
+  accountId: 'default',
+  billed: false,
+  turns: 1,
+  input: 0,
+  output: 0,
+  cacheRead: 0,
+  cacheWrite: 0,
+  untokened: 0,
+  reportedUsd: null,
+  estimatedUsd: 0,
+  ...patch,
+})
+
+it('prices cached reads and writes at their own rates and the rest of the input at full', () => {
+  const price = { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 }
+  // 1M fresh input, 2M cache reads, 0.4M cache writes, 0.1M output.
+  expect(tokenCost({ input: 3.4e6, output: 1e5, cacheRead: 2e6, cacheWrite: 4e5 }, price)).toBeCloseTo(
+    5 + 1 + 2.5 + 2.5,
+  )
+  // A price without cache rates charges cached input as input.
+  expect(tokenCost({ input: 1e6, output: 0, cacheRead: 1e6 }, { input: 2, output: 8 })).toBeCloseTo(2)
+})
+
+it("knows Claude's plans by both names, and nothing for a plan it has no price for", () => {
+  expect(planMonthlyPrice('claude-code', 'max_20x')).toBe(200)
+  expect(planMonthlyPrice('claude-code', 'Ultra')).toBe(200)
+  expect(planMonthlyPrice('claude-code', 'max_5x')).toBe(100)
+  expect(planMonthlyPrice('antigravity', 'Google AI Pro')).toBe(19.99)
+  expect(planMonthlyPrice('codex', 'enterprise')).toBeNull()
+  expect(planMonthlyPrice('codex', null)).toBeNull()
+})
+
+it('sums days, models and tokens, keeps billed apart from plan work, and values each plan against its price', () => {
+  const report: CostReport = {
+    since: new Date(2026, 10, 30).getTime(),
+    days: 3,
+    logins: [
+      { provider: 'claude-code', accountId: 'default', billed: false, plan: 'max_20x', name: 'a@example.com' },
+      { provider: 'claude-code', accountId: 'key', billed: true, plan: null },
+      { provider: 'codex', accountId: 'default', billed: false, plan: 'enterprise' },
+    ],
+    rows: [
+      row({ day: '2026-12-01', turns: 3, input: 1000, output: 200, cacheRead: 600, estimatedUsd: 30 }),
+      row({ day: '2026-12-02', turns: 2, input: 500, output: 100, estimatedUsd: 20 }),
+      row({ day: '2026-12-02', accountId: 'key', billed: true, reportedUsd: 4, estimatedUsd: 5 }),
+      row({ day: '2026-12-02', provider: 'codex', model: 'gpt-6', estimatedUsd: null, untokened: 1 }),
+    ],
+  }
+  const summary = costSummary([report])
+  // Every day of the period shows, the quiet one as zero.
+  expect(summary.days.map((day) => [day.day, day.estimatedUsd, day.billedUsd])).toEqual([
+    ['2026-11-30', 0, 0],
+    ['2026-12-01', 30, 0],
+    ['2026-12-02', 20, 4],
+  ])
+  expect(summary.estimatedUsd).toBe(55)
+  // What the key was billed is the provider's own figure, not the estimate.
+  expect(summary.billedUsd).toBe(4)
+  expect(summary.unpriced).toBe(1)
+  expect(summary.untokened).toBe(1)
+  expect(summary.tokens).toEqual({ input: 900, output: 300, cacheRead: 600, cacheWrite: 0 })
+  // Ultra costs $200 a month, $20 for these 3 days; a plan without a known price is left out.
+  expect(summary.plans).toEqual([
+    {
+      provider: 'claude-code',
+      accountId: 'default',
+      plan: 'max_20x',
+      name: 'a@example.com',
+      monthlyUsd: 200,
+      planUsd: 20,
+      valueUsd: 50,
+      savedUsd: 30,
+    },
+  ])
+  expect(summary.plansUsd).toBe(20)
+  expect(summary.savedUsd).toBe(30)
+  expect(summary.models[0]).toMatchObject({ model: 'claude-opus-5-5', turns: 6, estimatedUsd: 55, billedUsd: 4 })
+  expect(summary.models[0]!.logins).toEqual([
+    { billed: false, plan: 'max_20x' },
+    { billed: true, plan: null },
+  ])
+})

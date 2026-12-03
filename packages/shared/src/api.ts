@@ -2173,6 +2173,8 @@ export interface RamuMethods extends ArtifactMethods {
   'usage.accounts'(): UsageReading[]
   /** Finished turns per day and provider for the last `days` days, with cost where the provider reports it. */
   'usage.activity'(days: number): import('./usageAcrossHosts').ActivityRow[]
+  /** Finished work by day, model and login over up to 90 days, valued at API prices beside what API keys were billed. */
+  'usage.costs'(days: number): import('./usageCost').CostReport
   /** Reads plan usage now, without a turn, for the providers that can say (Claude and Codex), when the stored reading is old. */
   'usage.refresh'(): UsageReading[]
   /** The context window usage last reported for a chat, if any. */
@@ -2410,6 +2412,17 @@ export type PushEvents = {
   'device-state:changed': { key: string; value: string | null }
 }
 
+/** What the desktop shell does for theme backgrounds. Pictures stay on this computer, named by their hash. */
+export interface BackdropBridge {
+  /** Whether this window can let the desktop behind it show through, blurred by the system. */
+  readonly seeThrough: boolean
+  setSeeThrough(on: boolean): void
+  /** Keeps a PNG, JPEG or WebP data URL and returns its id. */
+  saveImage(dataUrl: string): Promise<string>
+  /** A kept picture as a data URL, or null when this computer does not have it. */
+  readImage(id: string): Promise<string | null>
+}
+
 export interface RamuBridge {
   /** The host this window belongs to ('local' for the first window). Available before any call completes. */
   readonly hostId: string
@@ -2448,4 +2461,6 @@ export interface RamuBridge {
   pathForFile(file: File): string
   /** Local dictation. Only the desktop shell has it; audio never leaves this computer. */
   readonly voice?: VoiceBridge
+  /** Theme background pictures and the see-through window. Only the desktop shell has them. */
+  readonly backdrop?: BackdropBridge
 }

@@ -4882,6 +4882,41 @@ describe('activity', () => {
     svc.stopAll()
   })
 
+  it('groups turns by the model and login each ran on, splitting cached tokens out', async () => {
+    const svc = service()
+    const s = svc.start('t', scopeOf(cwd), 'hello', { ...full, model: 'chosen-model' })
+    await until(() => svc.get(s.id).state === 'idle')
+    const record = (event: AgentEvent) =>
+      (svc as unknown as { record(id: string, event: AgentEvent): void }).record(s.id, event)
+    const result = { kind: 'result' as const, isError: false, text: 'done', costUsd: 0.5 }
+    record({
+      ...result,
+      model: 'claude-opus-5-5',
+      accountId: 'work',
+      tokens: { input: 1000, output: 10, cacheRead: 800 },
+    })
+    record({
+      ...result,
+      model: 'claude-opus-5-5',
+      accountId: 'work',
+      tokens: { input: 200, output: 5, cacheWrite: 50 },
+    })
+    // A turn recorded before results named their model and login counts under the thread's own.
+    record({ ...result, costUsd: null, tokens: { input: 7, output: 1 } })
+    const rows = svc.costRows(0)
+    expect(rows.find((row) => row.model === 'claude-opus-5-5')).toMatchObject({
+      accountId: 'work',
+      turns: 2,
+      input: 1200,
+      output: 15,
+      cacheRead: 800,
+      cacheWrite: 50,
+      reportedUsd: 1,
+    })
+    expect(rows.find((row) => row.model === 'chosen-model')).toMatchObject({ accountId: 'default' })
+    svc.stopAll()
+  })
+
   it("counts an ability call under the provider that ran it, not the thread's", async () => {
     const svc = service()
     const s = svc.start('t', scopeOf(cwd), 'hello', full)

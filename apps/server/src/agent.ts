@@ -1,5 +1,6 @@
 // Structured agent service: the façade over the collaborators in ./agent/. Each owns one slice of the state (sessions,
 // queue, goals, routing, sub-agents, ...); this class builds them, wires their hosts and exposes the public API.
+import { storedCostRows, type StoredCostRow } from './agent/costReport'
 import { commandOutput } from './agent/commandOutput'
 import { mcpRequest, mcpServerDetails } from './agent/mcpStatus'
 import { latestTasks } from '@ramu/shared/chat/agentTasks'
@@ -1171,6 +1172,11 @@ export class AgentService {
          GROUP BY day, provider ORDER BY day`,
       )
       .all(since, since) as unknown as ActivityRow[]
+  }
+
+  /** Finished turns since `since` by day, provider, model and login, with their tokens and any reported cost. */
+  costRows(since: number): StoredCostRow[] {
+    return storedCostRows(this.db, since)
   }
 
   /** Custom agents the lead may use; set by the host, so tests and a bare service run without any. */

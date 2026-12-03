@@ -1,0 +1,266 @@
+// What agents' work cost: tokens by day, model and login, valued at each model's public API price, beside what API keys
+// were really billed and what subscriptions cost. The host adds up its own turns; devices add hosts together and
+// draw the page. Every figure that rests on a missing price or count says so rather than counting it as zero.
+import type { AgentProvider } from './types'
+
+/** A model's public API price, in US dollars per million tokens. */
+export interface TokenPrice {
+  input: number
+  output: number
+  cacheRead?: number
+  cacheWrite?: number
+}
+
+/** One host's finished turns for one day, provider, model and login. */
+export interface CostRow {
+  /** Local day, YYYY-MM-DD. */
+  day: string
+  provider: AgentProvider
+  /** The model id the turns ran on; empty when the provider's default was used and not named. */
+  model: string
+  accountId: string
+  /** The login pays per token through an API key (or a provider such as OpenCode that bills its own routes). */
+  billed: boolean
+  turns: number
+  /** Everything read, cached or not. */
+  input: number
+  output: number
+  cacheRead: number
+  cacheWrite: number
+  /** Turns that reported no token counts. */
+  untokened: number
+  /** What the provider reported the turns cost, when it did. */
+  reportedUsd: number | null
+  /** The turns at the model's API price; null when neither a price nor a reported cost is known. */
+  estimatedUsd: number | null
+}
+
+/** A login that did work in the period, with the plan it is on. */
+export interface CostLogin {
+  provider: AgentProvider
+  accountId: string
+  billed: boolean
+  /** The plan as the provider reports it (`max_20x`, `plus`, `Google AI Pro`), when known. */
+  plan: string | null
+  /** An e-mail address or the name the person gave the login, when known. */
+  name?: string
+}
+
+export interface CostReport {
+  /** The first local day counted, as a timestamp. */
+  since: number
+  days: number
+  rows: CostRow[]
+  logins: CostLogin[]
+}
+
+/** The longest period a report covers. */
+export const MAX_COST_DAYS = 90
+
+/** What a turn's tokens cost at a price: cached reads and writes at their own rates, the rest of the input at full. */
+export function tokenCost(
+  tokens: { input: number; output: number; cacheRead?: number; cacheWrite?: number },
+  price: TokenPrice,
+): number {
+  const cacheRead = tokens.cacheRead ?? 0
+  const cacheWrite = tokens.cacheWrite ?? 0
+  const fresh = Math.max(0, tokens.input - cacheRead - cacheWrite)
+  return (
+    (fresh * price.input +
+      cacheRead * (price.cacheRead ?? price.input) +
+      cacheWrite * (price.cacheWrite ?? price.input) +
+      tokens.output * price.output) /
+    1e6
+  )
+}
+
+const planKey = (plan: string) =>
+  plan
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_')
+
+/**
+ * Monthly list prices in US dollars of the plans providers report, by provider and plan. Claude's Max 20x is now
+ * called Ultra; both spellings are listed. A plan not here has no price, so no saving is shown for it.
+ */
+const PLAN_PRICES: Partial<Record<AgentProvider, Record<string, number>>> = {
+  'claude-code': { pro: 20, max: 100, max_5x: 100, max_20x: 200, ultra: 200 },
+  codex: { plus: 20, pro: 200 },
+  cursor: { pro: 20, pro_plus: 60, ultra: 200 },
+  antigravity: { google_ai_pro: 19.99, google_ai_ultra: 249.99 },
+}
+
+/** A plan's monthly price in US dollars, or null when it is not known. */
+export function planMonthlyPrice(provider: AgentProvider, plan: string | null | undefined): number | null {
+  if (!plan) return null
+  return PLAN_PRICES[provider]?.[planKey(plan)] ?? null
+}
+
+export interface CostDay {
+  day: string
+  billedUsd: number
+  estimatedUsd: number
+  turns: number
+}
+
+export interface PlanValue {
+  provider: AgentProvider
+  accountId: string
+  plan: string
+  name?: string
+  /** The plan's price for the period: its monthly price for the days counted. */
+  planUsd: number
+  monthlyUsd: number
+  /** The login's work at API prices in the period. */
+  valueUsd: number
+  /** Value minus the plan's price; negative when it has not paid for itself. */
+  savedUsd: number
+}
+
+export interface ModelCost {
+  provider: AgentProvider
+  model: string
+  turns: number
+  tokens: number
+  estimatedUsd: number
+  billedUsd: number
+  /** Turns whose cost could not be estimated. */
+  unpriced: number
+  /** The kinds of login the model ran on. */
+  logins: { billed: boolean; plan: string | null }[]
+}
+
+export interface CostSummary {
+  days: CostDay[]
+  /** All work at API prices. */
+  estimatedUsd: number
+  /** What API keys were billed. */
+  billedUsd: number
+  /** What the subscriptions with a known price cost for the period. */
+  plansUsd: number
+  /** Subscription work at API prices minus what those plans cost, for plans with a known price. */
+  savedUsd: number
+  plans: PlanValue[]
+  models: ModelCost[]
+  tokens: { input: number; output: number; cacheRead: number; cacheWrite: number }
+  turns: number
+  /** Turns no price or reported cost could value. */
+  unpriced: number
+  untokened: number
+}
+
+const loginKey = (provider: string, accountId: string) => `${provider}:${accountId}`
+
+/** Every local day from `since` for `days` days, so a quiet day shows as zero rather than missing. */
+function dayList(since: number, days: number): string[] {
+  const out: string[] = []
+  const at = new Date(since)
+  for (let i = 0; i < days; i++) {
+    out.push(
+      `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`,
+    )
+    at.setDate(at.getDate() + 1)
+  }
+  return out
+}
+
+/** The page's figures from one or more hosts' reports over the same period. */
+export function costSummary(reports: readonly CostReport[]): CostSummary {
+  const first = reports[0]
+  const days = new Map<string, CostDay>(
+    (first ? dayList(first.since, first.days) : []).map((day) => [
+      day,
+      { day, billedUsd: 0, estimatedUsd: 0, turns: 0 },
+    ]),
+  )
+  const tokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
+  const models = new Map<string, ModelCost>()
+  const loginValue = new Map<string, number>()
+  const logins = new Map<string, CostLogin>()
+  let estimatedUsd = 0,
+    billedUsd = 0,
+    turns = 0,
+    unpriced = 0,
+    untokened = 0
+  for (const report of reports) {
+    for (const login of report.logins) logins.set(loginKey(login.provider, login.accountId), login)
+    for (const row of report.rows) {
+      const billed = row.billed ? (row.reportedUsd ?? row.estimatedUsd ?? 0) : 0
+      const estimate = row.estimatedUsd ?? 0
+      const day = days.get(row.day) ?? { day: row.day, billedUsd: 0, estimatedUsd: 0, turns: 0 }
+      day.billedUsd += billed
+      // Billed work is shown as billed; only plan work is the lighter estimate above it.
+      if (!row.billed) day.estimatedUsd += estimate
+      day.turns += row.turns
+      days.set(row.day, day)
+      estimatedUsd += estimate
+      billedUsd += billed
+      turns += row.turns
+      untokened += row.untokened
+      if (row.estimatedUsd === null) unpriced += row.turns
+      tokens.input += row.input - row.cacheRead - row.cacheWrite
+      tokens.output += row.output
+      tokens.cacheRead += row.cacheRead
+      tokens.cacheWrite += row.cacheWrite
+      if (!row.billed) {
+        const key = loginKey(row.provider, row.accountId)
+        loginValue.set(key, (loginValue.get(key) ?? 0) + estimate)
+      }
+      const modelKey = `${row.provider}:${row.model}`
+      const model = models.get(modelKey) ?? {
+        provider: row.provider,
+        model: row.model,
+        turns: 0,
+        tokens: 0,
+        estimatedUsd: 0,
+        billedUsd: 0,
+        unpriced: 0,
+        logins: [],
+      }
+      model.turns += row.turns
+      model.tokens += row.input + row.output
+      model.estimatedUsd += estimate
+      model.billedUsd += billed
+      if (row.estimatedUsd === null) model.unpriced += row.turns
+      const plan = row.billed ? null : (logins.get(loginKey(row.provider, row.accountId))?.plan ?? null)
+      if (!model.logins.some((login) => login.billed === row.billed && login.plan === plan))
+        model.logins.push({ billed: row.billed, plan })
+      models.set(modelKey, model)
+    }
+  }
+  const period = first?.days ?? 30
+  const plans: PlanValue[] = []
+  for (const [key, valueUsd] of loginValue) {
+    const login = logins.get(key)
+    if (!login?.plan || login.billed) continue
+    const monthlyUsd = planMonthlyPrice(login.provider, login.plan)
+    if (monthlyUsd === null) continue
+    const planUsd = (monthlyUsd * period) / 30
+    plans.push({
+      provider: login.provider,
+      accountId: login.accountId,
+      plan: login.plan,
+      ...(login.name ? { name: login.name } : {}),
+      planUsd,
+      monthlyUsd,
+      valueUsd,
+      savedUsd: valueUsd - planUsd,
+    })
+  }
+  plans.sort((a, b) => b.valueUsd - a.valueUsd)
+  const plansUsd = plans.reduce((sum, plan) => sum + plan.planUsd, 0)
+  return {
+    days: [...days.values()].sort((a, b) => a.day.localeCompare(b.day)),
+    estimatedUsd,
+    billedUsd,
+    plansUsd,
+    savedUsd: plans.reduce((sum, plan) => sum + plan.valueUsd, 0) - plansUsd,
+    plans,
+    models: [...models.values()].sort((a, b) => b.estimatedUsd - a.estimatedUsd || b.tokens - a.tokens),
+    tokens,
+    turns,
+    unpriced,
+    untokened,
+  }
+}
