@@ -51,6 +51,8 @@ export interface SubagentInput {
   /** `worktree` gives it its own copy of the checkout; `shared` keeps it in the thread's unless another writer is there. */
   isolation?: 'shared' | 'worktree'
   role?: import('@ramu/shared/chat/helperRoles').HelperRole
+  /** Ramu started this custom agent on its own, and why; its card says so. */
+  startedBy?: import('@ramu/shared/customAgents').CustomAgentTrigger
   /** Repeating a call with the same id returns the first call's result instead of starting a second helper. */
   requestId?: string
   /** The JSON Schema its result must match; it then ends with a JSON object that Ramu checks and hands back as `result`. */

@@ -75,6 +75,8 @@ export interface Services {
   resources?: import('../background/resources').ResourceService
   servers?: import('../background/servers').ServerService
   customAgents?: import('../agent/customAgents').CustomAgentStore
+  /** Runs the custom agents set to check a change before the person's commit or pull request. */
+  customAgentRuns?: Pick<import('../agent/customAgentRuns').CustomAgentRuns, 'beforeShipInTask'>
   testDevices?: import('../testDevice/testDevices').TestDevices
   recordings?: import('../recording/recorder').Recordings
   agents: AgentService

@@ -112,7 +112,15 @@ On the desktop, live work above the message box is one row of chips: **Agents**,
 
 ## Custom agents
 
-**Settings → Goals & delegation → Custom agents** keeps reusable agents: a name, when to use it, instructions, an optional model and a read-only switch. A new host starts with four you can use right away, edit or delete: `@security-reviewer`, `@test-writer` (may edit), `@second-opinion` and `@simplifier`. Give `second-opinion` a model from another provider for an independent look. **New agent** opens an empty one to fill in. A custom agent is for work that needs its own context, model or read-only switch; instructions any agent should follow belong in a skill. The thread's agent uses one when a task fits, and its helper card shows **custom: ‹name›**. Start a message with `@name` to ask for one directly.
+**Settings → Goals & delegation → Custom agents** keeps reusable agents: a name, when to use it, instructions, an optional model, a read-only switch and **When to run**. A new host starts with four you can use right away, edit or delete: `@security-reviewer` (runs before a commit or pull request), `@test-writer` (may edit), `@second-opinion` and `@simplifier`. Give `second-opinion` a model from another provider for an independent look. **New agent** opens an empty one to fill in. A custom agent is for work that needs its own context, model or read-only switch; instructions any agent should follow belong in a skill. Its helper card shows **custom: ‹name›**. Start a message with `@name` to ask for one directly.
+
+**When to run** decides when it starts without `@name`:
+
+- **When the agent decides** (agents saved before this choice existed run this way): the thread's agent is told which of these agents exist and what each is for, and starts one when the task fits, in place of its own built-in sub-agent for that job.
+- **After changes**: once after each turn of the thread that ended without an error and changed files, Ramu starts it as a background helper with the list of changed files. A turn that only took in a helper's report, and a helper's own work, never start it.
+- **Before commit or pull request**: Ramu runs it and waits for its report before the thread ships with `ship`, and before a commit or pull request you make from the app for the thread. The report goes to the thread's agent; the commit or pull request goes ahead after it whatever it says. A run that takes longer than 10 minutes is stopped and the commit or pull request goes ahead. It runs once until you send the thread another message, so a commit and a pull request right after it share one report.
+
+These runs are ordinary helpers: each has its own card, **Stop** and messages, and the card says **Started automatically after changes** or **Started automatically before a commit or pull request**. A read-only agent stays read-only. **Run custom agents on their own** in the same page chooses how they start: **Automatically** (the default), **Ask me first**, which posts a **Run** / **Skip** card in the thread and in **Needs you** while the thread keeps going, or **Off**, which leaves them to `@name`. With **Ask before using another provider** on, an agent set to a model on another provider than the thread's asks first even under **Automatically**. The phone has the same setting under **Goals & delegation**.
 
 ## Threads started by agents
 

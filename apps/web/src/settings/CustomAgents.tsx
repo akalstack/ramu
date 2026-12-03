@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Pencil, Plus, Trash2 } from '@/icons'
-import { customAgentHandle, type CustomAgent } from '@ramu/shared/customAgents'
-import { SettingsGroupTitle } from '@/components/settings-row'
+import { customAgentHandle, runWhenOf, type CustomAgent, type CustomAgentRunWhen } from '@ramu/shared/customAgents'
+import type { AppPreferences } from '@ramu/shared/types'
+import { SettingsGroupTitle, SettingsRow, SettingsTitle } from '@/components/settings-row'
 import { Button } from '@/components/desktop-button'
 import { Checkbox } from '@/components/desktop-checkbox'
 import { Input } from '@/components/desktop-input'
@@ -12,8 +13,16 @@ import { useViewOnly } from '../composer/useViewOnly'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import { useModelSets } from '../models/ModelSets'
+import { Dropdown } from '../Menu'
 import { useHost } from '../workspace/HostProvider'
 import { SettingsEmpty } from './cards'
+
+const runWhenLabel = (runWhen: CustomAgentRunWhen) =>
+  runWhen === 'after-changes'
+    ? t('After changes')
+    : runWhen === 'before-ship'
+      ? t('Before commit or pull request')
+      : t('When the agent decides')
 
 type Draft = Omit<CustomAgent, 'id' | 'updatedAt'> & { id?: string }
 
@@ -85,6 +94,24 @@ function Editor({ draft, onSaved, onCancel }: { draft: Draft; onSaved: () => voi
         <Checkbox checked={value.readOnly} onCheckedChange={(checked) => setValue({ ...value, readOnly: !!checked })} />
         {t('Read-only: it can read and report, never edit')}
       </label>
+      <div className="flex items-center justify-between gap-2 text-control">
+        <span>{t('When to run')}</span>
+        <Dropdown
+          label={t('When to run')}
+          value={runWhenOf(value)}
+          disabled={busy}
+          options={(['decide', 'after-changes', 'before-ship'] as const).map((runWhen) => ({
+            value: runWhen,
+            label: runWhenLabel(runWhen),
+          }))}
+          onChange={(runWhen) =>
+            setValue({
+              ...value,
+              runWhen: runWhen === 'after-changes' || runWhen === 'before-ship' ? runWhen : 'decide',
+            })
+          }
+        />
+      </div>
       {error && (
         <p role="alert" className="m-0 text-caption text-bad">
           {error}
@@ -107,10 +134,19 @@ function Editor({ draft, onSaved, onCancel }: { draft: Draft; onSaved: () => voi
 }
 
 /**
- * Settings › Custom agents: a model, a read-only switch and its own context for sub-agent work. The lead uses one when a
- * task fits. Reusable instructions alone belong in a skill, which any agent reads.
+ * Settings › Custom agents: a model, a read-only switch, when it runs and its own context for sub-agent work. The lead
+ * uses one when a task fits, and Ramu starts the ones set to run after changes or before shipping. Reusable
+ * instructions alone belong in a skill, which any agent reads.
  */
-export function CustomAgentSettings() {
+export function CustomAgentSettings({
+  value,
+  onChange,
+  busy,
+}: {
+  value: AppPreferences
+  onChange: (next: AppPreferences) => void
+  busy: boolean
+}) {
   useLanguage()
   const { invoke } = useHost()
   const viewOnly = useViewOnly()
@@ -132,7 +168,9 @@ export function CustomAgentSettings() {
           variant="secondary"
           size="sm"
           disabled={viewOnly || !!editing}
-          onClick={() => setEditing({ name: '', description: '', instructions: '', model: null, readOnly: true })}
+          onClick={() =>
+            setEditing({ name: '', description: '', instructions: '', model: null, readOnly: true, runWhen: 'decide' })
+          }
         >
           <Plus size={13} />
           {t('New agent')}
@@ -143,6 +181,35 @@ export function CustomAgentSettings() {
           'Reusable agents for sub-agent work. The thread’s agent reads each description and picks one when it fits, and the thread shows which one ran. A custom agent replaces a sub-agent type with the same name.',
         )}
       </p>
+      <SettingsRow setting="subagents.customAgentRuns" className="">
+        <span>
+          <SettingsTitle>{t('Run custom agents on their own')}</SettingsTitle>
+          <span className="muted text-muted-foreground block small text-caption">
+            {t(
+              'For agents set to run after changes or before a commit or pull request. Ask me first posts a Run or Skip card in the thread. Off leaves them to @name.',
+            )}
+          </span>
+        </span>
+        <Dropdown
+          label={t('Run custom agents on their own')}
+          value={value.subagents.customAgentRuns}
+          disabled={busy}
+          options={[
+            { value: 'auto', label: t('Automatically') },
+            { value: 'ask', label: t('Ask me first') },
+            { value: 'off', label: t('Off') },
+          ]}
+          onChange={(mode) =>
+            onChange({
+              ...value,
+              subagents: {
+                ...value.subagents,
+                customAgentRuns: mode === 'ask' ? 'ask' : mode === 'off' ? 'off' : 'auto',
+              },
+            })
+          }
+        />
+      </SettingsRow>
       {error && (
         <p role="alert" className="m-0 text-caption text-bad">
           {error}
@@ -169,7 +236,12 @@ export function CustomAgentSettings() {
           <div className="min-w-0 flex-1">
             <p className="m-0 truncate text-body">{customAgentHandle(agent.name)}</p>
             <p className="m-0 truncate text-caption text-muted-foreground">
-              {[agent.description, agent.readOnly ? t('Read-only') : '', agent.model?.model ?? '']
+              {[
+                agent.description,
+                runWhenOf(agent) === 'decide' ? '' : runWhenLabel(runWhenOf(agent)),
+                agent.readOnly ? t('Read-only') : '',
+                agent.model?.model ?? '',
+              ]
                 .filter(Boolean)
                 .join(' · ')}
             </p>

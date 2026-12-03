@@ -30,6 +30,7 @@ import { alwaysAskHooks, claudeHooks, createCanUseTool, readOnlyBashHooks } from
 import { ramuFileHooks } from './ramuFiles'
 import { claudeLaunchOptions } from './claudeOptions'
 import { guidanceBlock, sessionGuidance, type GuidanceSections } from './guidance'
+import { customAgentGuide, type CustomAgent } from '@ramu/shared/customAgents'
 import { nativeToolSearch, tracksBackgroundCommands, usesRamuQuestionTools, usesRamuToolSearch } from './nativeFeatures'
 import { buildHandoff, handoffBudgetBytes, DEFAULT_CONTEXT_TOKENS, type BuiltHandoff } from './handoff'
 import { ProviderSessions, pendingHandoff, planHandoff } from './providerSessions'
@@ -98,6 +99,8 @@ export interface SessionProcessHost
     Pick<SubagentRunner, 'children' | 'nativeSubagentsOff' | 'subagentHooks' | 'cancelPendingStarts'>,
     Pick<AgentTasks, 'settleTasks' | 'stopAwaiting' | 'updateTask'> {
   learningInstructions(): AgentService['learningInstructions']
+  /** The host's custom agents, for the thread agent's own instructions. */
+  customAgents(): readonly CustomAgent[]
   memoryInstructions(): AgentService['memoryInstructions']
   rulesInstructions(): AgentService['rulesInstructions']
   preferences(): AppPreferences | undefined
@@ -478,6 +481,7 @@ export class SessionProcess {
           // Antigravity's sub-agent tool cannot be switched off; Cursor's and OpenCode's are, at launch.
           s.provider === 'antigravity' && this.host.nativeSubagentsOff(s),
         memory: this.host.memoryInstructions()?.(s),
+        customAgents: s.parentId ? undefined : customAgentGuide(this.host.customAgents()) || undefined,
         toolSearch: usesRamuToolSearch(this.host.preferences()?.intelligence?.toolSearch !== false, s),
         nativeToolSearch: nativeToolSearch(s),
         learning: this.host.learningInstructions()?.(s),

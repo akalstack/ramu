@@ -468,6 +468,13 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   { section: 'workflows', title: 'Custom agents', words: 'custom agent reusable reviewer recipe' },
   {
+    section: 'workflows',
+    title: 'Run custom agents on their own',
+    path: 'subagents.customAgentRuns',
+    help: 'For agents set to run after changes or before a commit or pull request. Ask me first posts a Run or Skip card in the thread. Off leaves them to @name.',
+    words: 'custom agent automatic after changes before commit pull request ship review ask run skip',
+  },
+  {
     section: 'chats',
     title: 'Describe this host',
     path: 'hostDescription',

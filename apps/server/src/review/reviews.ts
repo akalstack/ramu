@@ -359,6 +359,11 @@ export class ReviewService {
     if (!this.stopping && missing) void this.details(missing.id).catch(() => {})
     return reviews
   }
+  /** The newest finished capture of a session's turns, empty ones included: its id, changed paths and last event. */
+  lastTurn(sessionId: string): { id: string; paths: string[]; endSeq: number } | null {
+    const review = this.stored(sessionId).find((entry) => entry.state === 'ready')
+    return review ? { id: review.id, paths: review.files.map((file) => file.path), endSeq: review.endSeq ?? 0 } : null
+  }
   private stored(sessionId?: string): ChangeReview[] {
     return (
       this.db

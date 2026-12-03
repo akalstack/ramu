@@ -10,7 +10,7 @@ import { INLINE_UI_LIMITS, type InlineUiActionEvent } from '@ramu/shared/chat/in
 import { MAX_VIDEO_BYTES, attachmentLimit } from '../../attachments'
 import { ATTACHMENT_STREAM_PATH } from '../../attachmentStream'
 import { modelViewerHtml } from '../../interactive/modelViewer'
-import { draftPrompt, interpretDraft, type CustomAgent } from '@ramu/shared/customAgents'
+import { CUSTOM_AGENT_RUN_WHEN, draftPrompt, interpretDraft, type CustomAgent } from '@ramu/shared/customAgents'
 import {
   chooseDuplicate,
   DUPLICATE_CHOICE_KEY,
@@ -480,6 +480,7 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
             })
             .nullable(),
           readOnly: z.boolean(),
+          runWhen: z.enum(CUSTOM_AGENT_RUN_WHEN).optional(),
         }),
       ]),
       run: (input: Omit<CustomAgent, 'id' | 'updatedAt'> & { id?: string }) => {

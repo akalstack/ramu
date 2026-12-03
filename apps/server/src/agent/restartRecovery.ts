@@ -282,12 +282,13 @@ export class RestartRecovery {
                   }),
               ).slice(-5000),
             }))
-          // A schedule run's approval is the person's to answer, so the agent is not handed it.
+          // A schedule run's approval and a custom agent's Run / Skip are the person's to answer, so the agent is not handed them.
           const pendingQuestions = events.flatMap((e) => {
             if (
               e.kind !== 'question' ||
               e.responseMode !== 'message' ||
               e.scheduleRunId ||
+              e.customAgentRun ||
               questionState(events, e.requestId).outcome
             )
               return []

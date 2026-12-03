@@ -39,6 +39,8 @@ export interface GuidanceSections {
   /** The provider's own sub-agent tool cannot be switched off, so the model is told not to use it. */
   nativeSubagentNote: boolean
   memory: string | undefined
+  /** The custom agents the thread's agent starts itself when a task fits; main chats only. */
+  customAgents?: string | undefined
   toolSearch: boolean
   /** The provider finds MCP tools on demand itself, so Ramu's tools are listed but may not be in view. */
   nativeToolSearch?: boolean
@@ -70,6 +72,7 @@ export function sessionGuidance(sections: GuidanceSections): string {
   if (sections.goal !== null) instructions += `\n\n${sections.goal}`
   if (sections.nativeSubagentNote) instructions += `\n\n${NATIVE_SUBAGENT_PREAMBLE}`
   if (sections.memory) instructions += `\n\n${sections.memory}`
+  if (sections.customAgents) instructions += `\n\n${sections.customAgents}`
   instructions += `\n\n${BACKGROUND_TERMINAL_GUIDE}\n\n${USER_TERMINAL_GUIDE}`
   // Whichever search defers the tools, the agent still needs to know artifacts exist.
   if (sections.toolSearch || sections.nativeToolSearch) instructions += `\n\n${ARTIFACTS_SUMMARY}`

@@ -446,6 +446,7 @@ export class SubagentRunner {
       taskType: 'ramu_agent',
       ...(input.custom ? { agentType: `custom: ${input.custom.name}` } : {}),
       ...(input.role ? { role: input.role } : {}),
+      ...(input.startedBy ? { startedBy: input.startedBy } : {}),
       childSessionId: child.id,
       status: 'running',
       background: !!input.background,

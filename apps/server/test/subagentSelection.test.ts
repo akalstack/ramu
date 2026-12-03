@@ -22,7 +22,7 @@ const parse = (subagents: unknown) => appPreferences.parse({ ...DEFAULT_APP_PREF
 
 describe('saved sub-agent preferences', () => {
   it("defaults to the thread's model and validates the choice", () => {
-    expect(parse({})).toEqual({ model: 'thread', step: null, codexHook: false })
+    expect(parse({})).toEqual({ model: 'thread', step: null, codexHook: false, customAgentRuns: 'auto' })
     expect(() => parse({ model: 'cheapest' })).toThrow()
   })
 })

@@ -165,15 +165,17 @@ export const registerGitHandlers: RegisterHandlers = (ctx) => {
           })
           .optional(),
       ]),
-      run: (
+      run: async (
         taskId: string,
         repoId: string,
         message: string,
         expected?: string,
         amendHead?: string,
         branchOptions?: CommitBranchOptions,
-      ) =>
-        gitExclusive(ctx, taskId, repoId, async (cwd) => {
+      ) => {
+        // A before-ship check reads the change first; the commit goes ahead after its report whatever it says.
+        await ctx.customAgentRuns?.beforeShipInTask(taskId, 'commit')
+        return gitExclusive(ctx, taskId, repoId, async (cwd) => {
           if (expected && (await git.stagedPatch(cwd)).fingerprint !== expected)
             throw new Error(
               'Staged changes changed after the AI draft. Regenerate the message or clear the field to write a new one.',
@@ -181,7 +183,8 @@ export const registerGitHandlers: RegisterHandlers = (ctx) => {
           if (branchOptions?.newBranch || branchOptions?.autoBranch)
             assertNoActiveWriter(ctx, cwd, 'Stop the agent in this checkout before creating a feature branch.')
           return git.commit(cwd, withoutAgentCredits(ctx, message), amendHead, branchOptions)
-        }),
+        })
+      },
     },
     'git.commitBranchInfo': {
       args: z.tuple([id, id]),

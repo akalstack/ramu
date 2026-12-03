@@ -30,6 +30,11 @@ export interface SubagentPreferences {
   step: FallbackStep | null
   /** Codex only: let a hook ask Ramu before Codex's own sub-agents start. Needs a one-time trust entry in Codex's config. */
   codexHook: boolean
+  /**
+   * Custom agents set to run after changes or before a commit or pull request: auto starts them, ask posts a Run / Skip
+   * card in the thread, off leaves them to `@name`.
+   */
+  customAgentRuns: 'auto' | 'ask' | 'off'
 }
 /** Ramu's advisor: a model on any provider that main chat agents can consult. While on, Claude Code's own advisor is off in Ramu's Claude chats. */
 export interface AdvisorPreferences {
@@ -49,7 +54,12 @@ export interface AdviceStatus {
   note?: string
 }
 export const DEFAULT_FALLBACK_PREFERENCES: FallbackPreferences = { switchAt: null, autoResume: true }
-export const DEFAULT_SUBAGENT_PREFERENCES: SubagentPreferences = { model: 'thread', step: null, codexHook: false }
+export const DEFAULT_SUBAGENT_PREFERENCES: SubagentPreferences = {
+  model: 'thread',
+  step: null,
+  codexHook: false,
+  customAgentRuns: 'auto',
+}
 
 /**
  * Where a thread's next message would run, derived by the host from the same routing the send uses.

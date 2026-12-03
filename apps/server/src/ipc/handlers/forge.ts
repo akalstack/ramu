@@ -452,8 +452,10 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
     },
     'forge.createPullRequest': {
       args: z.tuple([id, id, pullRequestInput]),
-      run: (taskId: string, repoId: string, input: PullRequestInput) =>
-        gitExclusive(ctx, taskId, repoId, async (cwd) => {
+      run: async (taskId: string, repoId: string, input: PullRequestInput) => {
+        // A before-ship check reads the change first; the pull request opens after its report whatever it says.
+        await ctx.customAgentRuns?.beforeShipInTask(taskId, 'pull-request')
+        return gitExclusive(ctx, taskId, repoId, async (cwd) => {
           // On the base branch the commits move to a new branch first; the base branch itself is left alone.
           if (input.branch) {
             if ((await git.currentBranch(cwd)) !== input.base)
@@ -483,7 +485,8 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
             console.error('Could not start pull request watch:', error)
           })
           return status
-        }),
+        })
+      },
     },
     'forge.pullRequestFeedback': {
       args: z.tuple([id, id, z.enum(['checks', 'reviews'])]),

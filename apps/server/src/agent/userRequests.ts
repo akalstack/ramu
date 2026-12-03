@@ -334,6 +334,31 @@ export class UserRequests {
    * waits on it here: the run reads the answer, so the thread stays as it is meanwhile. Returns the request's id.
    */
   askScheduleApproval(id: string, scheduleRunId: string, header: string, question: string): string {
+    return this.askForRamu(id, { scheduleRunId }, header, question, [
+      ['Approve', 'The run goes on to its next step.'],
+      ['Decline', 'The run stops here.'],
+    ])
+  }
+
+  /**
+   * Asks the person whether a custom agent Ramu would start on its own should run, in the thread and in Needs you. The
+   * thread keeps going; Ramu reads the answer when it comes. Returns the request's id.
+   */
+  askCustomAgentRun(id: string, runId: string, header: string, question: string): string {
+    return this.askForRamu(id, { customAgentRun: runId }, header, question, [
+      ['Run', 'It starts as a helper of this thread.'],
+      ['Skip', 'It does not run this time.'],
+    ])
+  }
+
+  /** A card whose answer Ramu acts on rather than the agent; its first option is the yes. */
+  private askForRamu(
+    id: string,
+    owner: { scheduleRunId: string } | { customAgentRun: string },
+    header: string,
+    question: string,
+    options: [label: string, description: string][],
+  ): string {
     const requestId = randomUUID()
     const preferred = this.host.preferences()?.language
     const say = (text: string) => translate(preferred === 'id' ? 'id' : 'en', text)
@@ -346,15 +371,12 @@ export class UserRequests {
           header,
           question,
           multiSelect: false,
-          options: [
-            { label: say('Approve'), description: say('The run goes on to its next step.') },
-            { label: say('Decline'), description: say('The run stops here.') },
-          ],
+          options: options.map(([label, description]) => ({ label: say(label), description: say(description) })),
         },
       ],
       responseMode: 'message',
       grouping: 'together',
-      scheduleRunId,
+      ...owner,
     })
     return requestId
   }
@@ -707,10 +729,13 @@ export class UserRequests {
       const done = status.request.questions.every((q) => combined[questionKey(q)])
       const working = WRITING_STATES.includes(this.host.get(id).state)
       const waiting = working && !!this.questionWaiters.get(`${id}:${requestId}`)?.size
-      // A finished turn can leave a tool waiter behind; resolving it cannot resume the agent. A schedule run reads its own
-      // question's answer, so the agent is not sent it.
+      // A finished turn can leave a tool waiter behind; resolving it cannot resume the agent. A schedule run or a custom
+      // agent's run reads its own question's answer, so the agent is not sent it.
       const deliverMessage =
-        !waiting && !status.request.scheduleRunId && (status.request.responseMode === 'message' || !working)
+        !waiting &&
+        !status.request.scheduleRunId &&
+        !status.request.customAgentRun &&
+        (status.request.responseMode === 'message' || !working)
       // Persist delivery before closing the question. Unsent answers use the normal durable queue.
       this.db.exec('SAVEPOINT question_answer')
       try {

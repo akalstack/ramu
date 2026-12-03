@@ -1,5 +1,12 @@
 import { expect, it } from 'vitest'
-import { customAgentFor, customAgentList, interpretDraft, type CustomAgent } from '../src/customAgents'
+import {
+  customAgentFor,
+  customAgentGuide,
+  customAgentList,
+  interpretDraft,
+  runWhenOf,
+  type CustomAgent,
+} from '../src/customAgents'
 
 const agent = (name: string, patch: Partial<CustomAgent> = {}): CustomAgent => ({
   id: name,
@@ -31,4 +38,19 @@ it('finds a custom agent by type name, so it wins over a type rule of the same n
   expect(customAgentFor(list, 'Plan')).toBeUndefined()
   expect(customAgentList(list)).toContain('security-reviewer: security-reviewer work')
   expect(customAgentList([])).toBe('')
+})
+
+it('tells the lead about the agents it starts itself, counting ones saved without a time to run', () => {
+  const guide = customAgentGuide([
+    agent('second-opinion'),
+    agent('simplifier', { runWhen: 'decide' }),
+    agent('test-writer', { runWhen: 'after-changes' }),
+    agent('security-reviewer', { runWhen: 'before-ship' }),
+  ])
+  expect(guide).toContain('- second-opinion: second-opinion work')
+  expect(guide).toContain('- simplifier: simplifier work')
+  expect(guide).not.toContain('test-writer')
+  expect(guide).not.toContain('security-reviewer')
+  expect(customAgentGuide([agent('test-writer', { runWhen: 'after-changes' })])).toBe('')
+  expect(runWhenOf(agent('old'))).toBe('decide')
 })

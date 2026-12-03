@@ -1,5 +1,11 @@
 import type { AgentSettings } from './types'
 
+/** When a custom agent runs without being named: when the lead decides, after a turn that changed files, or before shipping. */
+export const CUSTOM_AGENT_RUN_WHEN = ['decide', 'after-changes', 'before-ship'] as const
+export type CustomAgentRunWhen = (typeof CUSTOM_AGENT_RUN_WHEN)[number]
+/** Why Ramu started a custom agent on its own; shown on its card. */
+export type CustomAgentTrigger = Exclude<CustomAgentRunWhen, 'decide'>
+
 /** A saved recipe a sub-agent can use on any provider. It is read, never executed. */
 export interface CustomAgent {
   id: string
@@ -11,7 +17,17 @@ export interface CustomAgent {
   model: Pick<AgentSettings, 'provider' | 'model' | 'effort'> | null
   /** Narrows what the thread's access allows; never widens it. */
   readOnly: boolean
+  /** Absent on agents saved before it existed: they run when the lead decides. */
+  runWhen?: CustomAgentRunWhen
   updatedAt: number
+}
+
+export const runWhenOf = (agent: Pick<CustomAgent, 'runWhen'>): CustomAgentRunWhen => agent.runWhen ?? 'decide'
+
+/** What a helper's card says when Ramu started it on its own, as English copy keys. */
+export const TRIGGER_LABELS: Record<CustomAgentTrigger, string> = {
+  'after-changes': 'Started automatically after changes',
+  'before-ship': 'Started automatically before a commit or pull request',
 }
 
 export const CUSTOM_AGENT_LIMIT = 50
@@ -41,6 +57,18 @@ export function interpretDraft(text: string): Omit<CustomAgent, 'id' | 'updatedA
   } catch {
     return null
   }
+}
+
+/**
+ * The thread agent's own instructions name the custom agents it starts itself, so it reaches for them over its built-in
+ * sub-agent for the same job. Agents Ramu runs after changes or before shipping are left out: they start on their own.
+ */
+export function customAgentGuide(agents: readonly CustomAgent[]): string {
+  const chosen = agents.filter((agent) => runWhenOf(agent) === 'decide')
+  if (!chosen.length) return ''
+  return `Custom agents the person set up for specific jobs. When a task fits one, start it with ramu_agent, type set to its name, instead of your own built-in sub-agent for that job; the thread shows which one ran:\n${chosen
+    .map((agent) => `- ${customAgentHandle(agent.name)}: ${agent.description}`)
+    .join('\n')}`
 }
 
 /** How the lead learns which custom agents exist: names and when to use them, like a skill list. */

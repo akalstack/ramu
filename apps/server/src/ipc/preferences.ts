@@ -98,6 +98,7 @@ const subagentPreferences = z.object({
   model: z.enum(['thread', 'auto', 'pick']).default('thread'),
   step: fallbackStep.nullable().default(null),
   codexHook: z.boolean().default(false),
+  customAgentRuns: z.enum(['auto', 'ask', 'off']).default('auto'),
 })
 const mcpTool = z.object({
   connectionId: z.string().min(1).max(200),

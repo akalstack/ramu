@@ -611,6 +611,18 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           withId: true,
           when: { path: 'subagents.model', equals: 'pick' },
         },
+        {
+          kind: 'choice',
+          path: 'subagents.customAgentRuns',
+          title: 'Run custom agents on their own',
+          help: 'For agents set to run after changes or before a commit or pull request. Ask me first posts a Run or Skip card in the thread. Off leaves them to @name.',
+          words: 'custom agent automatic after changes before commit pull request ship review ask run skip',
+          options: [
+            { value: 'auto', label: 'Automatically' },
+            { value: 'ask', label: 'Ask me first' },
+            { value: 'off', label: 'Off' },
+          ],
+        },
       ],
     },
     {

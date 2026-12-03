@@ -25,6 +25,7 @@ import { NO_PROJECT_GUIDE, projectFactsText } from './workspace/projectCreate'
 import { HELPER_ROLES } from '@ramu/shared/chat/helperRoles'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
 import { CustomAgentStore } from './agent/customAgents'
+import { CustomAgentRuns } from './agent/customAgentRuns'
 import { TEST_DEVICE_GUIDE, TestDevices } from './testDevice/testDevices'
 import { ramuMessage } from '@ramu/shared/chat/visibleMessage'
 import { currentBranch } from './workspace/git'
@@ -605,6 +606,7 @@ configureMcpSharing(() => workspace.getAppState<McpSharing>(MCP_SHARING_KEY, {})
 workspace.settingsStore = new SettingsStore(userData)
 const fake = process.env.RAMU_FAKE_AGENT === '1' ? await import('./providers/fakeAgent') : null
 const browserAccessEpochs = new Map<string, number>()
+// eslint-disable-next-line prefer-const -- assigned further down, because closures built before then reference it
 let reviews!: ReviewService
 const mobilePush = new MobilePush(
   join(userData, 'mobile-push.json'),
@@ -715,6 +717,7 @@ const agents = new AgentService(
         if (!session.parentId) void testDevices.releaseThread(session.taskId)
       } catch {}
     threadTitles?.observe(sessionId, event)
+    customAgentRuns.observe(sessionId, event)
     suggestions.service?.observe(sessionId, event)
     shellPushes?.observe(sessionId, event)
     if (event.kind === 'state') void adoptClones(sessionId, event.state)
@@ -734,6 +737,21 @@ const agents = new AgentService(
   fake?.fakeQuery ?? query,
   fake?.fakeCodex,
 )
+// Reads custom agents and reviews only when a turn ends or a card is answered, by which time both exist.
+const customAgentRuns = new CustomAgentRuns({
+  agents: () => customAgents.list(),
+  preferences: () => agents.preferences?.(),
+  get: (id) => agents.get(id),
+  list: (taskId) => agents.list(taskId),
+  events: (id) => agents.events(id),
+  spawnSubagent: (parentId, input, signal) => agents.spawnSubagent(parentId, input, signal),
+  askCustomAgentRun: (...args) => agents.askCustomAgentRun(...args),
+  questionStatus: (id, requestId) => agents.questionStatus(id, requestId),
+  closeQuestion: (...args) => agents.closeQuestion(...args),
+  lastTurn: (sessionId) => reviews.lastTurn(sessionId),
+  // As a background helper's report arrives: it goes along with the next message and never interrupts the agent.
+  report: (sessionId, text) => agents.submit(sessionId, text, 'queue', [], undefined, false, undefined, true),
+})
 // A repository added to a project (cloned into its folder, or added by hand) is reached by threads already working
 // there, so their pull request, review and checkout tools see it without starting a new thread.
 workspace.repositoryAdded = (repo) => {
@@ -1137,6 +1155,7 @@ const ship = new ShipService(
       noteCreatedRepository(workspace, repoId)
     },
     recordLive: (projectId, url) => uptime.deployed(projectId, url),
+    beforeShip: (sessionId, signal) => customAgentRuns.beforeShip(sessionId, 'ship', signal),
   },
   () => send('workspace:changed', {}),
 )
@@ -1150,7 +1169,6 @@ const secretFiles = new SecretFiles(join(userData, 'secret-files'))
 agents.secretFiles = secretFiles
 secretFiles.start()
 schedules.recover()
-// eslint-disable-next-line prefer-const -- declared earlier because closures built before this point reference it
 reviews = new ReviewService(db, workspace, agents, join(userData, 'reviews'), changed)
 reviews.recover()
 agents.reviewHooks = {
@@ -1158,7 +1176,10 @@ agents.reviewHooks = {
   bind: (id, sessionId) => reviews!.bind(id, sessionId),
   abandon: (id, error) => reviews!.abandon(id, error),
   followup: (sessionId) => reviews!.beforeFollowup(sessionId),
-  complete: (sessionId) => reviews!.complete(sessionId),
+  complete: async (sessionId) => {
+    await reviews!.complete(sessionId)
+    customAgentRuns.afterTurn(sessionId)
+  },
   validateFeedback: (reviewId) => reviews!.requireOriginalCheckout(reviewId),
   observe: (sessionId, event) => reviews!.observe(sessionId, event),
 }
@@ -1927,6 +1948,7 @@ const dispatcher = createDispatcher(
     resources,
     servers,
     customAgents,
+    customAgentRuns,
     testDevices,
     agents,
     threadTitles,
@@ -2704,7 +2726,7 @@ const mcpHttp = createServer(async (req, res) => {
     server.registerTool(
       'ramu_agent',
       {
-        description: `Start a sub-agent through Ramu, which may run it on a different provider or model than you. Use it when told to, or when the Agent tool is refused. It takes a description, a prompt and optionally a type, a name and background. Without background it waits and returns the sub-agent's report; with background it returns at once and the report arrives later as a message. model picks the helper's model by handle (agent_models lists them); without it, the person's Sub-agents routing decides. needs lists abilities the helper's whole job requires (such as image_generation); Ramu starts it on a provider that has all of them, or refuses naming what is missing. isolation: worktree gives it its own copy of the checkout (with your uncommitted changes), shared keeps it in yours unless another helper is writing there. role: research and review read and report and never edit; implementation and test may edit. A helper never gets more access than you, and a read-only helper's own helpers are read-only too. A helper may start helpers of its own (one level further); you finish only after their reports reach you. returns: a JSON Schema object with typed properties (string, number, integer, boolean, array with items, object) the helper's result must match; Ramu checks it, asks the helper once to fix a mismatch, and returns it as result beside the report (resultError says why when it is missing). requestId: any unique string; sending the same call again returns the first result instead of starting a second helper.${customAgentList(customAgents.list())}`,
+        description: `Start a sub-agent through Ramu, which may run it on a different provider or model than you. Use it when told to, when a custom agent below fits the task (pass its name as type), or when the Agent tool is refused. It takes a description, a prompt and optionally a type, a name and background. Without background it waits and returns the sub-agent's report; with background it returns at once and the report arrives later as a message. model picks the helper's model by handle (agent_models lists them); without it, the person's Sub-agents routing decides. needs lists abilities the helper's whole job requires (such as image_generation); Ramu starts it on a provider that has all of them, or refuses naming what is missing. isolation: worktree gives it its own copy of the checkout (with your uncommitted changes), shared keeps it in yours unless another helper is writing there. role: research and review read and report and never edit; implementation and test may edit. A helper never gets more access than you, and a read-only helper's own helpers are read-only too. A helper may start helpers of its own (one level further); you finish only after their reports reach you. returns: a JSON Schema object with typed properties (string, number, integer, boolean, array with items, object) the helper's result must match; Ramu checks it, asks the helper once to fix a mismatch, and returns it as result beside the report (resultError says why when it is missing). requestId: any unique string; sending the same call again returns the first result instead of starting a second helper.${customAgentList(customAgents.list())}`,
         inputSchema: {
           description: z.string().min(1).max(200),
           prompt: z.string().min(1).max(100000),

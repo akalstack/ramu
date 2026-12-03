@@ -271,6 +271,7 @@ export class AgentService {
       isolationRoot: () => this.isolationRoot,
       launch: (...a) => parts.process.launch(...a),
       learningInstructions: () => this.learningInstructions,
+      customAgents: () => this.customAgents(),
       list: (...a) => parts.store.list(...a),
       get live() {
         return parts.registry.live
@@ -699,6 +700,10 @@ export class AgentService {
 
   askScheduleApproval(...args: Parameters<UserRequests['askScheduleApproval']>) {
     return this.parts.requests.askScheduleApproval(...args)
+  }
+
+  askCustomAgentRun(...args: Parameters<UserRequests['askCustomAgentRun']>) {
+    return this.parts.requests.askCustomAgentRun(...args)
   }
 
   createProjectIn(...args: Parameters<UserRequests['createProjectIn']>) {

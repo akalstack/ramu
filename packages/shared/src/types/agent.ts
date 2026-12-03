@@ -390,6 +390,8 @@ export interface AgentTask {
   agentType?: string
   /** What a helper started with `ramu_agent` is for, when the agent said. */
   role?: import('../chat/helperRoles').HelperRole
+  /** Ramu started this custom agent on its own, and why. */
+  startedBy?: import('../customAgents').CustomAgentTrigger
   /** Claude task kind: local_agent, local_bash, … Absent for Codex sub-agents. */
   taskType?: string
   /** A helper's changes and usage so far, updated as each turn ends. */
@@ -606,6 +608,8 @@ type AgentEventBody =
       dependsOn?: string
       /** Set when a schedule run waits on this question between its steps: the answer goes to the run, not the agent. */
       scheduleRunId?: string
+      /** Set when a custom agent waits to be run or skipped: the answer goes to Ramu, not the agent. */
+      customAgentRun?: string
     }
   /** A secret only the person can give. The value never enters events; the agent gets an owner-only file. */
   | {

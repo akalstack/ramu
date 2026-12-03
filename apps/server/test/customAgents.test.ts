@@ -36,3 +36,30 @@ it('starts a new host with ready custom agents, once, and never brings deleted o
   own.setAppState('custom-agents', [{ ...input('mine'), id: 'x', updatedAt: 1 }])
   expect(new CustomAgentStore(own).list().map((agent) => agent.name)).toEqual(['mine'])
 })
+
+it('runs the security reviewer before shipping on a new host and on an untouched older one, never an edited one', () => {
+  const fresh = new CustomAgentStore(memory()).list()
+  expect(fresh.find((agent) => agent.name === 'security-reviewer')?.runWhen).toBe('before-ship')
+  expect(fresh.filter((agent) => agent.name !== 'security-reviewer').map((agent) => agent.runWhen)).toEqual([
+    'decide',
+    'decide',
+    'decide',
+  ])
+  const older = memory()
+  const saved = STARTER_AGENTS.map(({ runWhen: _runWhen, ...agent }, index) => ({
+    ...agent,
+    id: String(index),
+    updatedAt: 1,
+  }))
+  older.setAppState('custom-agents', [saved[0], { ...saved[0], id: 'edited', instructions: 'My own words.' }, saved[1]])
+  const list = new CustomAgentStore(older).list()
+  expect(list.map((agent) => agent.runWhen)).toEqual(['before-ship', undefined, undefined])
+})
+
+it('keeps an agent’s time to run when an editor that does not know it saves the agent', () => {
+  const store = new CustomAgentStore(memory())
+  const saved = store.save({ ...input('Checker'), runWhen: 'after-changes' })
+  const { runWhen: _runWhen, ...older } = saved
+  expect(store.save(older).runWhen).toBe('after-changes')
+  expect(store.save({ ...saved, runWhen: 'decide' }).runWhen).toBe('decide')
+})

@@ -284,6 +284,18 @@ test('computer use has its own page, found by search, and sub-agent, recall and 
   assert.deepEqual(paths('workflows', []), [])
 })
 
+test('custom agents that run on their own are chosen on the phone too, and search finds the row', () => {
+  const runs = setting('subagents.customAgentRuns', 'auto', { type: 'string', enum: ['auto', 'ask', 'off'] })
+  const row = visibleGroups('workflows', [runs])
+    .flatMap((group) => group.rows)
+    .find((entry) => entry.path === 'subagents.customAgentRuns')
+  assert.deepEqual(
+    row?.options.map((option) => option.value),
+    ['auto', 'ask', 'off'],
+  )
+  assert.ok(searchSettings('after changes', null).some((hit) => hit.title === 'Run custom agents on their own'))
+})
+
 test('the phone menu has every desktop section a phone can use, arranged for a phone, under the desktop’s names', async () => {
   const { SETTINGS_MENU } = await import('../../../packages/shared/src/settingsMenu.ts')
   const shown = SETTINGS_SECTIONS.map((section) => section.id)

@@ -310,7 +310,7 @@ export function SettingsPanel({
                   <>
                     <GoalSettings value={appDraft.goals} onChange={(goals) => setAppDraft({ ...appDraft, goals })} />
                     <SubagentSettings value={appDraft} onChange={setAppDraft} busy={busy} />
-                    <CustomAgentSettings />
+                    <CustomAgentSettings value={appDraft} onChange={setAppDraft} busy={busy} />
                     <AdvisorSettings value={appDraft} onChange={setAppDraft} busy={busy} />
                   </>
                 )}

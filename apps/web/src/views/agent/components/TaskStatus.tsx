@@ -4,6 +4,7 @@ import { ProviderIcon } from '../../../models/ProviderIcon'
 import { providerName } from '../../../chat/AgentControls'
 import type { AgentTask, AgentWork } from '@ramu/shared/types'
 import { helperRole } from '@ramu/shared/chat/helperPresentation'
+import { TRIGGER_LABELS } from '@ramu/shared/customAgents'
 import { effortDisplayName, modelDisplayName } from '../../../models/ModelSets'
 import { formatDuration } from '../lib/format'
 
@@ -75,6 +76,7 @@ export function taskMeta(task: AgentTask, status: AgentTask['status']): string {
       ? `${providerName(task.provider)}${task.model && !namesModel(task.name, task.model) ? ` · ${modelDisplayName(task.model)}` : ''}`
       : undefined,
     task.effort ? effortDisplayName(task.effort, task.provider ?? 'claude-code') : undefined,
+    task.startedBy ? t(TRIGGER_LABELS[task.startedBy]) : undefined,
     task.isolated ? t('Own copy') : undefined,
     task.background ? t('Background') : undefined,
     duration ? formatDuration(duration) : undefined,

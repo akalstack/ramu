@@ -1024,6 +1024,48 @@ describe('AgentService', () => {
     svc.stopAll()
   })
 
+  it("names the custom agents the thread's agent starts itself in its own instructions, and not to helpers", async () => {
+    const connections: import('@ramu/shared/types').McpConnection[] = []
+    const factory: import('../src/agent/agentRunner').AgentRunnerFactory = (_scope, _settings, emit) => {
+      let connection!: import('@ramu/shared/types').McpConnection
+      return {
+        setTools: (value) => {
+          connection = value
+        },
+        start: async () => {
+          connections.push({ ...connection })
+          emit({ kind: 'init', providerSessionId: 'guide-thread', model: 'fake', cwd })
+          emit({ kind: 'state', state: 'running' })
+          emit({ kind: 'result', text: 'done', isError: false, costUsd: null })
+        },
+        send: async () => {},
+        steer: async () => {},
+        interrupt: async () => {},
+        stop: async () => {},
+        replyPermission: () => {},
+        replyQuestion: () => {},
+      }
+    }
+    const svc = new AgentService(db, () => {}, fakeQuery([]), factory)
+    vi.spyOn(svc, 'catalog').mockResolvedValue([])
+    svc.toolConnection = () => ({ url: 'http://127.0.0.1:9/mcp', token: 't' })
+    const base = { model: null, readOnly: true, instructions: 'Do it.', updatedAt: 0 }
+    svc.customAgents = () => [
+      { ...base, id: 'a', name: 'second-opinion', description: 'Gives a second look.' },
+      { ...base, id: 'b', name: 'security-reviewer', description: 'Reviews security.', runWhen: 'before-ship' },
+    ]
+    const session = svc.start('t', scopeOf(cwd), 'initial', {
+      ...DEFAULT_AGENT_SETTINGS,
+      access: 'full' as const,
+      provider: 'codex',
+    })
+    await until(() => svc.get(session.id).state === 'idle')
+    expect(connections[0]?.instructions).toContain('- second-opinion: Gives a second look.')
+    expect(connections[0]?.instructions).toContain('instead of your own built-in sub-agent')
+    expect(connections[0]?.instructions).not.toContain('security-reviewer')
+    svc.stopAll()
+  })
+
   it.each(['codex', 'opencode', 'cursor', 'antigravity'] as const)(
     'delivers shared guidance and updated response styles to %s',
     async (provider) => {
@@ -2847,6 +2889,36 @@ describe('sub-agents Ramu runs', () => {
     svc.stopAll()
   })
 
+  it('shows on the card when Ramu started a custom agent on its own', async () => {
+    const svc = routed()
+    svc.customAgents = () => [
+      {
+        id: 'w',
+        name: 'test-writer',
+        description: 'Adds tests',
+        instructions: 'Write tests.',
+        model: null,
+        readOnly: false,
+        runWhen: 'after-changes',
+        updatedAt: 0,
+      },
+    ]
+    const parent = await parentOf(svc)
+    const result = await svc.spawnSubagent(parent.id, {
+      description: 'After changes',
+      prompt: 'Changed files: a.ts',
+      type: 'test-writer',
+      background: true,
+      startedBy: 'after-changes',
+    })
+    expect(svc.task(parent.id, result.agentId)).toMatchObject({
+      agentType: 'custom: test-writer',
+      startedBy: 'after-changes',
+      background: true,
+    })
+    svc.stopAll()
+  })
+
   it('starts a helper on the model the agent names, keeps the thread access, and replays a resent call', async () => {
     const svc = routed()
     const parent = await parentOf(svc)
@@ -4294,6 +4366,29 @@ describe('questions while work continues', () => {
       outcome: 'answered',
       answers: { approve: 'Approve' },
     })
+    expect(steers).toHaveLength(0)
+    expect(starts).toHaveLength(1)
+    expect(svc.queued(chat.id)).toHaveLength(0)
+    svc.stopAll()
+  })
+
+  it("keeps a custom agent's Run / Skip answer from the agent, which shows only as the card", async () => {
+    const { svc, start, steers, starts } = fixture(),
+      chat = start()
+    const requestId = svc.askCustomAgentRun(
+      chat.id,
+      'run-1',
+      'test-writer',
+      'Run test-writer on the last turn’s changes?',
+    )
+    expect(svc.questionStatus(chat.id, requestId).request).toMatchObject({
+      responseMode: 'message',
+      customAgentRun: 'run-1',
+      questions: [{ options: [{ label: 'Run' }, { label: 'Skip' }] }],
+    })
+    svc.replyQuestion(chat.id, requestId, { approve: 'Run' })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(svc.questionStatus(chat.id, requestId)).toMatchObject({ outcome: 'answered', answers: { approve: 'Run' } })
     expect(steers).toHaveLength(0)
     expect(starts).toHaveLength(1)
     expect(svc.queued(chat.id)).toHaveLength(0)
