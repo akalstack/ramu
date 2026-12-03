@@ -50,7 +50,8 @@ import { useModelSets } from './ModelSets'
 import { modelLabel, modelSearchText } from '@ramu/shared/providers/modelLabel'
 import { matchesWords } from '@ramu/shared/search/matchWords'
 import { ProviderIcon } from './ProviderIcon'
-import { peakUsage, usageTone, useUsage, windowLabel } from '../settings/Usage'
+import { usageTone, useUsage, windowLabel } from '../settings/Usage'
+import { loginPeak } from '@ramu/shared/providers/routing'
 
 type Tab = 'all' | 'sets' | AgentProvider
 const keyOf = (model: Pick<AgentModel, 'provider' | 'id'>) => `${model.provider}:${model.id}`
@@ -115,7 +116,13 @@ export function ModelPicker({
     () =>
       new Map(
         AGENT_PROVIDERS.map((provider) => {
-          const peak = peakUsage(usage, provider)
+          // The login this thread would run on there, not the fullest of every login.
+          const peak = loginPeak(
+            usage,
+            provider,
+            provider === settings.provider ? settings.accountId : undefined,
+            app.preferences.providerBinaries,
+          )
           return [
             provider,
             peak ? (
@@ -130,8 +137,8 @@ export function ModelPicker({
           ]
         }),
       ),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [usage, language] by design; the values it reads beyond these are current as of that run
-    [usage, language],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `language` re-renders the translated labels
+    [usage, language, settings.provider, settings.accountId, app.preferences.providerBinaries],
   )
   const matchingModels = useMemo(
     () =>

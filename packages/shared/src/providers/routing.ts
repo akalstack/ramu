@@ -9,7 +9,7 @@ import type {
   SwitchThreshold,
   UsageReading,
 } from '../types'
-import { providerName, providerAccountOrder, type ProviderConfiguration } from './providers'
+import { providerName, providerAccountOrder, usableAccountId, type ProviderConfiguration } from './providers'
 import { usageAppliesTo } from '@ramu/shared/providers/usageScope'
 
 // One place decides where a chat or sub-agent continues when a provider's plan is nearly used up.
@@ -60,6 +60,29 @@ export function peakFor(
 ): UsageReading | undefined {
   return usage
     .filter((reading) => reading.provider === provider && usageAppliesTo(reading, model) && readingCounts(reading, now))
+    .sort(
+      (a, b) => (b.status === 'limited' ? 1 : 0) - (a.status === 'limited' ? 1 : 0) || b.usedPercent - a.usedPercent,
+    )[0]
+}
+
+/**
+ * The fullest current window of the one login a thread would use on `provider`: `accountId` when given (the thread's
+ * own), else the chosen login, moved on to the next that is on when it is off. Another login's limit says nothing about
+ * this one, and a reading that has lapsed counts for none.
+ */
+export function loginPeak(
+  usage: UsageReading[],
+  provider: AgentProvider,
+  accountId: string | undefined,
+  configuration: ProviderConfiguration | undefined,
+  now = Date.now(),
+): UsageReading | undefined {
+  const login = usableAccountId(configuration, provider, accountId ?? configuration?.[provider]?.accountId) ?? 'default'
+  return usage
+    .filter(
+      (reading) =>
+        reading.provider === provider && (reading.accountId ?? 'default') === login && readingCounts(reading, now),
+    )
     .sort(
       (a, b) => (b.status === 'limited' ? 1 : 0) - (a.status === 'limited' ? 1 : 0) || b.usedPercent - a.usedPercent,
     )[0]

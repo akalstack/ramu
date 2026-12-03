@@ -17,6 +17,7 @@ import {
   accountKey,
   defaultOrder,
   isOver,
+  loginPeak,
   nearLimit,
   nearestEffort,
   nextAccount,
@@ -496,5 +497,34 @@ describe('the login a thread runs on', () => {
     const none = { 'claude-code': { binary: '', defaultAccountEnabled: false } } as ProviderConfiguration
     expect(usableAccountId(none, 'claude-code', 'default')).toBeNull()
     expect(usableAccountId(undefined, 'codex', undefined)).toBe('default')
+  })
+})
+
+describe('the usage a picker shows for a provider', () => {
+  it('reads the login the thread would use, not the fullest of every login, and skips lapsed readings', () => {
+    const now = 1_800_000_000_000
+    const reading = (accountId: string | undefined, usedPercent: number, extra: object = {}) =>
+      ({
+        provider: 'claude-code',
+        ...(accountId ? { accountId } : {}),
+        window: 'five_hour',
+        usedPercent,
+        status: usedPercent >= 100 ? 'limited' : 'ok',
+        updatedAt: now,
+        resetsAt: now + 3_600_000,
+        ...extra,
+      }) as UsageReading
+    const usage = [reading(undefined, 97), reading('work', 20), reading('work', 60, { resetsAt: now - 1 })]
+    const config = {
+      'claude-code': { binary: '', accounts: [{ id: 'work', name: 'Work' }] },
+    } as ProviderConfiguration
+    expect(loginPeak(usage, 'claude-code', 'work', config, now)?.usedPercent).toBe(20)
+    expect(loginPeak(usage, 'claude-code', undefined, config, now)?.usedPercent).toBe(97)
+    // The chosen login is Work: a full default login says nothing about it.
+    const chosen = { 'claude-code': { ...config['claude-code']!, accountId: 'work' } } as ProviderConfiguration
+    expect(loginPeak(usage, 'claude-code', undefined, chosen, now)?.usedPercent).toBe(20)
+    // The default login turned off: the picker reads the login a thread moves to.
+    const off = { 'claude-code': { ...config['claude-code']!, defaultAccountEnabled: false } } as ProviderConfiguration
+    expect(loginPeak(usage, 'claude-code', 'default', off, now)?.usedPercent).toBe(20)
   })
 })
