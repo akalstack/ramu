@@ -81,8 +81,13 @@ export function useTranscriptScroll({
     const observer = new ResizeObserver(() => {
       const height = el.clientHeight
       const change = previousHeight - height
-      // A hidden view measures 0; it reopens where it was rather than shifting by its whole height.
-      if (change && previousHeight && height) el.scrollTop += change
+      // A hidden view measures 0; it reopens where it was rather than shifting by its whole height. At the end, the
+      // composer growing a line at a time pins the end in this same frame: shifting by the change and letting the list
+      // follow the end a frame later moved the lines twice, which read as a stutter while typing.
+      if (change && previousHeight && height) {
+        if (stick.current) el.scrollTop = el.scrollHeight - height
+        else el.scrollTop += change
+      }
       previousHeight = height
     })
     observer.observe(el)
