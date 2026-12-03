@@ -1,5 +1,5 @@
 import { formatLocale, t, useLanguage } from '../../../i18n'
-import { Bot, CircleCheck, CircleSlash, CircleX, Clock, SquareTerminal } from 'lucide-react'
+import { Bot, CircleCheck, CircleSlash, CircleX, Clock, SquareTerminal } from '@/icons'
 import { ProviderIcon } from '../../../models/ProviderIcon'
 import { providerName } from '../../../chat/AgentControls'
 import type { AgentTask, AgentWork } from '@ramu/shared/types'

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { TextInput, View } from 'react-native'
-import { Trash2 } from 'lucide-react-native'
+import { Trash2 } from '../icons'
 import type { ForgeService, ReviewVerdict } from '@ramu/shared/types'
 import { reviewNeedsWords, reviewVerdicts } from '@ramu/shared/pullRequestReadiness'
 import { font, radius, space, useTheme } from '../theme'

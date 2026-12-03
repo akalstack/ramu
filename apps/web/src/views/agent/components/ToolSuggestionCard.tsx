@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Check, Lightbulb } from 'lucide-react'
+import { Check, Lightbulb } from '@/icons'
 import { RECOMMENDED_MCP_SERVERS, recommendedConnection } from '@ramu/shared/mcpCatalog'
 import type { SharedMcpConnection } from '@ramu/shared/mcp'
 import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'

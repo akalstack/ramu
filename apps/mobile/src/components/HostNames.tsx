@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { RotateCcw } from 'lucide-react-native'
+import { RotateCcw } from '../icons'
 import type { HostNameInfo } from '@ramu/shared/types'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'

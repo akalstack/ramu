@@ -9,7 +9,7 @@ import { Kbd } from '@/components/ui/kbd'
 import { Button } from '@/components/desktop-button'
 import { dropFavorite } from '@ramu/shared/workspace/favorites'
 import { SearchInput } from '../SearchInput'
-import { Check, GripVertical, Layers, List, Pencil, SlidersHorizontal, Star } from 'lucide-react'
+import { Check, GripVertical, Layers, List, Pencil, SlidersHorizontal, Star } from '@/icons'
 import {
   closestCenter,
   DndContext,

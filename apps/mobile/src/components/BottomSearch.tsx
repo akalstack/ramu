@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { Platform, TextInput, View } from 'react-native'
 import { Stack } from 'expo-router'
 import type { SearchBarCommands } from 'react-native-screens'
-import { Search } from 'lucide-react-native'
+import { Search } from '../icons'
 import { font, radius, space, useTheme } from '../theme'
 import type { SheetSearchProps } from './NativeSheet'
 

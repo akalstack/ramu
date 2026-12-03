@@ -1,6 +1,6 @@
 import { t, useLanguage } from '../i18n'
 import { choosesSpeed } from '@ramu/shared/providers/routing'
-import { Check } from 'lucide-react'
+import { Check } from '@/icons'
 import type { AgentModel, AgentSettings } from '@ramu/shared/types'
 import { MenuItems, type MenuEntry } from '../Menu'
 import { effortDisplayName } from './ModelSets'

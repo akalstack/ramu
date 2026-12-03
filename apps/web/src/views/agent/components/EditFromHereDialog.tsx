@@ -1,6 +1,6 @@
 import { VIEW_ONLY_WRITE_NOTICE } from '../../../composer/viewerAccess'
 import { useEffect, useState } from 'react'
-import { History, LoaderCircle, Paperclip, RotateCcw } from 'lucide-react'
+import { History, LoaderCircle, Paperclip, RotateCcw } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { notify } from '@/components/app-toaster'

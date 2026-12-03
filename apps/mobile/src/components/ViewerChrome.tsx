@@ -1,7 +1,7 @@
 import { useImperativeHandle, useRef, useState, type ComponentRef, type ReactNode, type Ref } from 'react'
 import { KeyboardAvoidingView, Modal, Platform, Pressable, TextInput, View, useWindowDimensions } from 'react-native'
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
-import { X } from 'lucide-react-native'
+import { X } from '../icons'
 import type { BrowserFieldFocus } from '@ramu/shared/browserBridge'
 import { KEYBOARD_SENTINEL, keyboardFor, remoteKeys, type RemoteKey } from '../runtime/remoteKeyboard'
 import { font, radius, space, useTheme } from '../theme'

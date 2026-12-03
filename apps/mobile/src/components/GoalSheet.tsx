@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { View } from 'react-native'
-import { Pause, Play, ShieldCheck, X } from 'lucide-react-native'
+import { Pause, Play, ShieldCheck, X } from '../icons'
 import { GOAL_LIMIT_CHOICES, goalTurnLimit, type ChatGoal } from '@ramu/shared/types'
 import { goalContinues, isUserPaused } from '@ramu/shared/chat/goalHold'
 import { font, radius, space, useTheme } from '../theme'

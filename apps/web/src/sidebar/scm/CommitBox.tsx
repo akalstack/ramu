@@ -1,7 +1,7 @@
 import { ButtonGroup } from '@/components/ui/button-group'
 import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/desktop-button'
-import { Check, ChevronDown, Sparkles } from 'lucide-react'
+import { Check, ChevronDown, Sparkles } from '@/icons'
 import type { CommitAction, CommitDraft, GitStatus } from '@ramu/shared/types'
 import { t } from '../../i18n'
 import { useAppSettings } from '../../settings/AppSettings'

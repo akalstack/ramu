@@ -1,4 +1,4 @@
-import { FolderTree, Sparkles, SquareChevronRight } from 'lucide-react'
+import { FolderTree, Sparkles, SquareChevronRight } from '@/icons'
 import { searchableChats } from '../chat/chatSearch'
 import type { Command } from '../commands'
 import { FileIcon } from '../editor/FileIcon'

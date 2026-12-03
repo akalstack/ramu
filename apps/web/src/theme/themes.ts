@@ -8,11 +8,15 @@ import {
   type ThemeIssue,
 } from '@ramu/shared/theme'
 import { THEME_PRESETS, themePreset } from '@ramu/shared/themePresets'
+import { MONO_STACK, fontStack } from '@ramu/shared/themeStyle'
 import { deviceStorage } from '../deviceStorage'
 import { resolvedAppearance, subscribeAppearance, type ResolvedAppearance } from '../appearance'
+import { applyBackdrop, subscribeBackdropImages } from './backdrop'
 
 const LIBRARY_KEY = 'theme.library'
 const SELECTED_KEY = 'theme.selected'
+/** When each kept theme was last kept or renamed, which were removed, and the pictures already synced. */
+const SYNC_KEY = 'theme.sync'
 /** A theme kept on this device. The library is small (a handful of themes), so device state holds it directly. */
 const MAX_THEMES = 20
 
@@ -46,6 +50,42 @@ export function themeLibrary(): RamuTheme[] {
   return cachedLibrary
 }
 
+/** What the account sync needs beside the library itself. */
+export interface ThemeSyncState {
+  at: Record<string, number>
+  removed: { id: string; at: number }[]
+  pictures: Record<string, { parts: number }>
+}
+
+export function themeSyncState(): ThemeSyncState {
+  try {
+    const raw = JSON.parse(deviceStorage.getItem(SYNC_KEY) ?? '{}') as Partial<ThemeSyncState>
+    return { at: raw.at ?? {}, removed: raw.removed ?? [], pictures: raw.pictures ?? {} }
+  } catch {
+    return { at: {}, removed: [], pictures: {} }
+  }
+}
+
+function noteChange(id: string, removed = false) {
+  const state = themeSyncState()
+  const now = Date.now()
+  if (removed) {
+    delete state.at[id]
+    state.removed = [{ id, at: now }, ...state.removed.filter((entry) => entry.id !== id)].slice(0, 200)
+  } else {
+    state.at[id] = now
+    state.removed = state.removed.filter((entry) => entry.id !== id)
+  }
+  deviceStorage.setItem(SYNC_KEY, JSON.stringify(state))
+}
+
+/** Takes the library a sync round settled on. The theme this device shows stays its own choice. */
+export function adoptSyncedLibrary(themes: RamuTheme[], state: ThemeSyncState) {
+  deviceStorage.setItem(LIBRARY_KEY, JSON.stringify(themes.slice(0, MAX_THEMES)))
+  deviceStorage.setItem(SYNC_KEY, JSON.stringify(state))
+  emit()
+}
+
 /** A kept theme or one that ships with Ramu; Ramu Default is neither and is found by its own id. */
 export function themeById(id: string | null | undefined): RamuTheme | undefined {
   if (!id) return undefined
@@ -58,6 +98,10 @@ export function selectedTheme(): RamuTheme {
   return themeById(deviceStorage.getItem(SELECTED_KEY)) ?? DEFAULT_THEME
 }
 
+/** The code font for editors and terminals: the theme's, then the fonts Ramu has always used for code. */
+export const codeFontFamily = (theme: RamuTheme) =>
+  fontStack(theme.style?.codeFont, "'SF Mono', Menlo, 'Geist Mono Variable', monospace")
+
 /** What this window shows: the theme being tried, otherwise the selected one. */
 export const effectiveTheme = () => trial ?? selectedTheme()
 export const isCustomTheme = (theme: RamuTheme) => theme.id !== DEFAULT_THEME.id
@@ -69,6 +113,7 @@ export function keepTheme(theme: RamuTheme): ThemeIssue[] {
   const others = themeLibrary().filter((saved) => saved.id !== theme.id)
   deviceStorage.setItem(LIBRARY_KEY, JSON.stringify([theme, ...others].slice(0, MAX_THEMES)))
   deviceStorage.setItem(SELECTED_KEY, theme.id)
+  noteChange(theme.id)
   trial = null
   emit()
   return []
@@ -91,6 +136,7 @@ export function renameTheme(id: string, name: string): boolean {
     LIBRARY_KEY,
     JSON.stringify(library.map((theme) => (theme.id === id ? { ...theme, name: next } : theme))),
   )
+  noteChange(id)
   emit()
   return true
 }
@@ -107,6 +153,7 @@ export function copyOfTheme(theme: RamuTheme, copyName: string): RamuTheme {
 export function removeTheme(id: string) {
   deviceStorage.setItem(LIBRARY_KEY, JSON.stringify(themeLibrary().filter((theme) => theme.id !== id)))
   if (deviceStorage.getItem(SELECTED_KEY) === id) deviceStorage.removeItem(SELECTED_KEY)
+  noteChange(id, true)
   emit()
 }
 
@@ -142,16 +189,37 @@ const applied = new Set<string>()
 export function applyTheme(root: HTMLElement, theme: RamuTheme, appearance: ResolvedAppearance) {
   for (const name of applied) root.style.removeProperty(name)
   applied.clear()
-  if (!isCustomTheme(theme)) return
-  for (const [name, value] of Object.entries(themeCssVariables(theme[appearance]))) {
+  applyBackdrop(root, theme, appearance)
+  if (!isCustomTheme(theme)) {
+    delete root.dataset.iconWeight
+    delete root.dataset.iconShape
+    delete root.dataset.iconTint
+    return
+  }
+  const style = theme.style
+  const variables = themeCssVariables(theme[appearance], style)
+  if (style?.codeFont) variables['--mono'] = fontStack(style.codeFont, MONO_STACK)
+  for (const [name, value] of Object.entries(variables)) {
     root.style.setProperty(name, value)
     applied.add(name)
   }
+  if (style?.iconWeight) root.dataset.iconWeight = style.iconWeight
+  else delete root.dataset.iconWeight
+  if (style?.iconShape) root.dataset.iconShape = style.iconShape
+  else delete root.dataset.iconShape
+  if (style?.iconTint) root.dataset.iconTint = style.iconTint
+  else delete root.dataset.iconTint
 }
 
 /** Keeps the root in step with the chosen theme and appearance. */
 export function installTheme(root: HTMLElement = document.documentElement) {
   const apply = () => applyTheme(root, effectiveTheme(), resolvedAppearance())
   apply()
-  return subscribeTheme(apply)
+  const offTheme = subscribeTheme(apply)
+  // A background picture loads after the theme applies; draw it once it arrives.
+  const offImages = subscribeBackdropImages(apply)
+  return () => {
+    offTheme()
+    offImages()
+  }
 }

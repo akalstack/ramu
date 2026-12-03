@@ -3,7 +3,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
-import { CircleAlert, Clock, FolderOpen, Info, RefreshCw } from 'lucide-react'
+import { CircleAlert, Clock, FolderOpen, Info, RefreshCw } from '@/icons'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { InlineAction } from '@/components/inline-action'
 import { hoursUntil } from '@ramu/shared/updates'

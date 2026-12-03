@@ -41,7 +41,8 @@ export interface ModelPreferences {
 export interface AppPreferences extends WorkspaceDefaults {
   language: 'system' | 'en' | 'id'
   accent: 'blue' | 'violet' | 'teal'
-  fontFamily: 'system' | 'geist'
+  /** `theme` uses the theme's interface font, or the system font when the theme names none. */
+  fontFamily: 'theme' | 'system' | 'geist'
   fontSize: number
   /** Opening mode for Markdown files without a requested source selection. */
   defaultMarkdownView: 'source' | 'edit' | 'preview'
@@ -175,7 +176,7 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   agentBrowser: { agentBrowser: 'integrated', providerOverrides: {}, defaultProfileId: 'default' },
   language: 'system',
   accent: 'violet',
-  fontFamily: 'system',
+  fontFamily: 'theme',
   fontSize: 14,
   fontSmoothing: true,
   reduceMotion: false,

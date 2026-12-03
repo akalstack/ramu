@@ -1,6 +1,6 @@
 import { MEDIA_SERVICE_NAMES } from '@ramu/shared/types/media'
 import { useState } from 'react'
-import { BookOpen, Box, ImageIcon, Search, Sparkles } from 'lucide-react'
+import { BookOpen, Box, ImageIcon, Search, Sparkles } from '@/icons'
 import { ABILITY_DONE, ABILITY_LABELS, isMediaAbility, type AbilityCall } from '@ramu/shared/providers/abilities'
 import { providerName } from '@ramu/shared/providers/providers'
 import { Button } from '@/components/desktop-button'

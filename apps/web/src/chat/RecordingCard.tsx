@@ -1,4 +1,4 @@
-import { Clapperboard } from 'lucide-react'
+import { Clapperboard } from '@/icons'
 import { RECORDING_ENDED, type ThreadRecording } from '@ramu/shared/recording'
 import { Attachments } from '../composer/Attachments'
 import { t, useLanguage } from '../i18n'

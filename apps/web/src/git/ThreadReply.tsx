@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CheckCircle2, CornerDownRight, RotateCcw } from 'lucide-react'
+import { CheckCircle2, CornerDownRight, RotateCcw } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { Textarea } from '@/components/ui/textarea'
 import { t, useLanguage } from '../i18n'

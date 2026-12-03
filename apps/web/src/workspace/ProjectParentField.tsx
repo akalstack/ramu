@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { FolderOpen } from 'lucide-react'
+import { FolderOpen } from '@/icons'
 import { folderName } from '@ramu/shared/workspace/hostFolders'
 import { Button } from '@/components/desktop-button'
 import { invokerFor } from '../ipc'

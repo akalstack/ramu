@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useState } from 'react'
 import { LocalInlineAction } from '../components/inline-action'
-import { Check, ChevronDown, CircleCheck, Copy, Hourglass, Smartphone, TriangleAlert } from 'lucide-react'
+import { Check, ChevronDown, CircleCheck, Copy, Hourglass, Smartphone, TriangleAlert } from '@/icons'
 import {
   queuePlace,
   testDeviceFix,

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { CircleCheck, CircleDot, CircleX, GitMerge, MessageSquare, Users } from 'lucide-react'
+import { CircleCheck, CircleDot, CircleX, GitMerge, MessageSquare, Users } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import type { PullRequestSummary } from '@ramu/shared/types'
 import type { PullRequestNextStep } from '@ramu/shared/pullRequests'

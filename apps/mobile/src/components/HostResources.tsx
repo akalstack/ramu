@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Alert, Pressable, View } from 'react-native'
-import { ChevronRight, MessageSquare, Square } from 'lucide-react-native'
+import { ChevronRight, MessageSquare, Square } from '../icons'
 import {
   cpuBreakdown,
   cpuPercent,

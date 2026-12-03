@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Layers, Monitor, TriangleAlert } from 'lucide-react'
+import { Layers, Monitor, TriangleAlert } from '@/icons'
 import { sameValue, type SettingSchema } from '@ramu/shared/settingsCompatibility'
 import { Button } from '@/components/desktop-button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'

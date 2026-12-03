@@ -47,7 +47,7 @@ import {
   Monitor,
   Search,
   Copy,
-} from 'lucide-react'
+} from '@/icons'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { buildCommands, formatKeys, useKeybindings } from './commands'
 import { AccountMenuButton } from './sidebar/AccountMenuButton'
@@ -291,8 +291,12 @@ function Shell() {
     const offPluginLink = ramu.on('plugin:link', ({ link }) => {
       if (receivePluginLink(link)) openCustomize('plugins')
     })
+    // Settings closes when an action inside it moves the person to a thread, such as starting a theme thread.
+    const close = () => setSettingsOpen(false)
     window.addEventListener('ramu:settings', open)
+    window.addEventListener('ramu:settings-close', close)
     return () => {
+      window.removeEventListener('ramu:settings-close', close)
       off()
       offLink()
       offPluginLink()

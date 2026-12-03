@@ -1,4 +1,4 @@
-import { Smartphone } from 'lucide-react'
+import { Smartphone } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { t, useLanguage } from '../i18n'
 

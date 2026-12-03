@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react'
-import { Ellipsis, ExternalLink, Globe, Monitor, PictureInPicture2, Smartphone, X } from 'lucide-react'
+import { Ellipsis, ExternalLink, Globe, Monitor, PictureInPicture2, Smartphone, X } from '@/icons'
 import { readThreadScreens, screenWords } from '@ramu/shared/computerStatus'
 import { livePlacement, livePosition, liveState, liveSurface, type LiveSurface } from '@ramu/shared/liveView'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'

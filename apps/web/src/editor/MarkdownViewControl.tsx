@@ -1,4 +1,4 @@
-import { Code2, Eye, Pencil } from 'lucide-react'
+import { Code2, Eye, Pencil } from '@/icons'
 import { SegmentedControl, SegmentedItem } from '@/components/choice-group'
 import { DEFAULT_APP_PREFERENCES, type AppPreferences } from '@ramu/shared/types'
 import { t } from '../i18n'

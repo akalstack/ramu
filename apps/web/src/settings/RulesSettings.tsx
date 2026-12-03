@@ -21,7 +21,7 @@ import { Dialog, Dropdown, timeAgo } from '../Menu'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import { SettingsCard, SettingsCardList, SettingsEmpty } from './cards'
-import { Plus } from 'lucide-react'
+import { Plus } from '@/icons'
 import { ListCount, ListEmpty, ListToolbar, useListView } from './ListView'
 import {
   normalizeRulePaths,

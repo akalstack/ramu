@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Archive, ChevronRight } from 'lucide-react'
+import { Archive, ChevronRight } from '@/icons'
 import type { GitCommitFile, GitStash, RepositoryBinding } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { ContentSkeleton } from '@/components/content-skeleton'

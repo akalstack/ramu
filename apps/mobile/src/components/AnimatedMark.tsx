@@ -29,9 +29,12 @@ const STEM = MARK.stem
 const STEM_LENGTH = 440
 let revealed = false
 
+/** The mark's stem color: the text color, or the accent when the theme tints the logo. The shape never changes. */
+const markInk = ({ c, theme }: ReturnType<typeof useTheme>) => (theme.style?.logoTint === 'accent' ? c.accent : c.text)
+
 export function AnimatedMark({ size = 56 }: { size?: number }) {
   const say = useSay()
-  const { c } = useTheme()
+  const current = useTheme()
   const reduced = useReducedMotion()
   const k = size / VIEW
   const [first] = useState(() => !revealed)
@@ -79,7 +82,7 @@ export function AnimatedMark({ size = 56 }: { size?: number }) {
           <Svg width={size} height={size} viewBox={viewBox}>
             <WorkletPath
               d={STEM}
-              stroke={c.text}
+              stroke={markInk(current)}
               strokeWidth={120}
               strokeLinecap="round"
               fill="none"
@@ -141,7 +144,7 @@ function useWakeStyles(value: SharedValue<number>, k: number, drop?: SharedValue
 
 /** The mark at rest that wakes on `value`: the startup screen's, where the launch image leaves it. */
 export function WakingMark({ size, value }: { size: number; value: SharedValue<number> }) {
-  const { c } = useTheme()
+  const current = useTheme()
   const k = size / VIEW
   const { stemStyle, dotStyle } = useWakeStyles(value, k)
   const at = (x: number, y: number) => ({
@@ -156,7 +159,7 @@ export function WakingMark({ size, value }: { size: number; value: SharedValue<n
     <View style={{ width: size, height: size, overflow: 'visible' }}>
       <Reanimated.View style={[at(MARK.stemPivot[0], MARK.stemPivot[1]), stemStyle]}>
         <Svg width={size} height={size} viewBox={MARK_VIEW_BOX}>
-          <Path d={STEM} stroke={c.text} strokeWidth={120} strokeLinecap="round" fill="none" />
+          <Path d={STEM} stroke={markInk(current)} strokeWidth={120} strokeLinecap="round" fill="none" />
         </Svg>
       </Reanimated.View>
       <Reanimated.View style={[at(MARK.dot.cx, MARK.dot.cy), dotStyle]}>

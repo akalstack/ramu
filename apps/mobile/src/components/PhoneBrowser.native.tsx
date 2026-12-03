@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { ActivityIndicator, Platform, TextInput, View } from 'react-native'
 import { WebView } from 'react-native-webview'
-import { ChevronLeft, ExternalLink, Monitor, RotateCw } from 'lucide-react-native'
+import { ChevronLeft, ExternalLink, Monitor, RotateCw } from '../icons'
 import { translate } from '@ramu/shared/i18n'
 import { addressFrom } from '@ramu/shared/browserLinks'
 import { openLink } from '../runtime/feedback'

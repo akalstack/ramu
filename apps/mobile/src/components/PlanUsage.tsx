@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ProviderIcon } from './Logos'
 import { Pressable, View } from 'react-native'
-import { Eye, EyeOff, Gauge, RefreshCw, Settings } from 'lucide-react-native'
+import { Eye, EyeOff, Gauge, RefreshCw, Settings } from '../icons'
 import Svg, { Circle } from 'react-native-svg'
 import { useRouter } from 'expo-router'
 import type { AgentProvider, UsageReading } from '@ramu/shared/types'

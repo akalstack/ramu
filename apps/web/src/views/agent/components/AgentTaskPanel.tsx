@@ -23,7 +23,7 @@ import {
   WifiOff,
   X,
   type LucideIcon,
-} from 'lucide-react'
+} from '@/icons'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AgentEvent, AgentQuestion, AgentTask } from '@ramu/shared/types'
 import type { GoalChange } from '@ramu/shared/chat/goalHistory'

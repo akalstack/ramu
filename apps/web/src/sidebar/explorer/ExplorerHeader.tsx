@@ -1,4 +1,4 @@
-import { FilePlus, FolderPlus, ListCollapse, RefreshCw } from 'lucide-react'
+import { FilePlus, FolderPlus, ListCollapse, RefreshCw } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { t, useLanguage } from '../../i18n'
 import { ICON_BUTTON_CLASS } from './constants'

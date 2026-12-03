@@ -1,5 +1,5 @@
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Archive, GitCommitHorizontal, GitPullRequest } from 'lucide-react'
+import { Archive, GitCommitHorizontal, GitPullRequest } from '@/icons'
 import type { GitBranchInfo, GitCommit, GitStash, GitStatus, RepositoryBinding } from '@ramu/shared/types'
 import { t } from '../../i18n'
 import { BranchSection } from './BranchSection'

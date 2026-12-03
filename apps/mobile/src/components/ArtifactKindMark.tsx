@@ -8,7 +8,7 @@ import {
   Presentation,
   Workflow,
   type LucideIcon,
-} from 'lucide-react-native'
+} from '../icons'
 import type { ArtifactKind } from '@ramu/shared/artifacts'
 import type { HostExportFormat, KindExportFormat } from '@ramu/shared/interactiveExport'
 import { useSay } from '../i18n'

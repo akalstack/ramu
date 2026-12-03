@@ -1,4 +1,4 @@
-import { Columns2, Rows2 } from 'lucide-react'
+import { Columns2, Rows2 } from '@/icons'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/desktop-button'
 import { t, useLanguage } from '../i18n'

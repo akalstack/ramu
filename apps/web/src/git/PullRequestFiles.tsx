@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronRight, ChevronsDownUp, ChevronsUpDown, MessageSquare, Plus, Trash2, WrapText } from 'lucide-react'
+import { ChevronRight, ChevronsDownUp, ChevronsUpDown, MessageSquare, Plus, Trash2, WrapText } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { SearchField } from '@/components/search-field'
 import { Textarea } from '@/components/ui/textarea'

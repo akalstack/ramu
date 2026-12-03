@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { Settings2, Undo2 } from 'lucide-react-native'
+import { Settings2, Undo2 } from '../icons'
 import { SETTINGS_MENU } from '@ramu/shared/settingsMenu'
 import { readableSettingValue, type SettingsChangeCard as Card } from '@ramu/shared/settingsChanges'
 import { font, space, useTheme } from '../theme'

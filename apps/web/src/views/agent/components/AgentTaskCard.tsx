@@ -2,7 +2,7 @@ import { helperActions, helperActive, helperStatusLabel, reportPreview } from '@
 import { useHostConnection } from '../../../workspace/HostProvider'
 import { t as translate, useLanguage } from '../../../i18n'
 import { Button } from '@/components/desktop-button'
-import { Square, ChevronRight } from 'lucide-react'
+import { Square, ChevronRight } from '@/icons'
 import { providerName } from '../../../chat/AgentControls'
 import { effectiveStatus } from '@ramu/shared/chat/agentTasks'
 import type { AgentTask } from '@ramu/shared/types'

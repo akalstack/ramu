@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { AskThemeThread } from './AskThemeThread'
 import {
   Check,
   ClipboardPaste,
@@ -10,7 +11,8 @@ import {
   Plus,
   SwatchBook,
   Trash2,
-} from 'lucide-react'
+  Sparkles,
+} from '@/icons'
 import { DEFAULT_THEME, type RamuTheme } from '@ramu/shared/theme'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
@@ -145,6 +147,7 @@ export function ThemeGallery({
     else endTrial()
   }, [chosen, current.id, editing])
   const [renaming, setRenaming] = useState<RamuTheme | null>(null)
+  const [asking, setAsking] = useState(false)
   const [name, setName] = useState('')
   const [removing, setRemoving] = useState<RamuTheme | null>(null)
   const builtIn = [DEFAULT_THEME, ...builtInThemes()]
@@ -200,7 +203,7 @@ export function ThemeGallery({
       label: (
         <>
           <Pencil size={13} />
-          {t('Edit colors')}
+          {t('Edit theme')}
         </>
       ),
       onSelect: () => onEdit(theme),
@@ -238,6 +241,10 @@ export function ThemeGallery({
           </span>
         </span>
         <span className="flex flex-none items-center gap-2">
+          <Button variant="secondary" onClick={() => setAsking(true)}>
+            <Sparkles size={13} />
+            {t('Create with AI')}
+          </Button>
           <Button variant="secondary" onClick={() => onEdit(copyOfTheme(current, t('My theme')))}>
             <Plus size={13} />
             {t('New from current')}
@@ -329,6 +336,7 @@ export function ThemeGallery({
           </p>
         </Dialog>
       )}
+      {asking && <AskThemeThread seed={current} onClose={() => setAsking(false)} />}
     </div>
   )
 }

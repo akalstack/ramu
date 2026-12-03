@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { Route } from 'lucide-react'
+import { Route } from '@/icons'
 import type { PairingOffer } from '@ramu/shared/types'
 import { hostOfUrl, networkName } from '@ramu/shared/networkLabel'
 import { cn } from 'cn'

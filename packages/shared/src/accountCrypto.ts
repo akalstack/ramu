@@ -144,3 +144,6 @@ export const toBase64 = (bytes: Uint8Array): string => {
 }
 
 export const fromBase64 = (text: string): Uint8Array => Uint8Array.from(atob(text), (char) => char.charCodeAt(0))
+
+/** A theme picture's id: the SHA-256 of its bytes, so the same picture is one file wherever it is kept. */
+export const pictureId = (bytes: Uint8Array): string => bytesToHex(sha256(bytes))

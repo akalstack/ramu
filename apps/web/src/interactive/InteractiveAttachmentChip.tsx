@@ -1,4 +1,4 @@
-import { AppWindow, X } from 'lucide-react'
+import { AppWindow, X } from '@/icons'
 import type { InteractiveAttachment } from '@ramu/shared/interactive'
 import { Button } from '@/components/desktop-button'
 import { t, useLanguage } from '../i18n'

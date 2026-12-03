@@ -1,6 +1,6 @@
 import { RowButton } from '@/components/row-button'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Monitor, RefreshCw } from 'lucide-react'
+import { Monitor, RefreshCw } from '@/icons'
 import { reviewSelection, type NearbyHost, type NearbyHostsState } from '@ramu/shared/discovery/tracker'
 import { Button } from '@/components/desktop-button'
 import { Dropdown } from '../Menu'

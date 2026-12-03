@@ -1,14 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import {
-  Check,
-  ExternalLink,
-  FolderGit2,
-  Layers,
-  QrCode,
-  SlidersHorizontal,
-  Smartphone,
-  SquareTerminal,
-} from 'lucide-react'
+import { Check, ExternalLink, FolderGit2, Layers, QrCode, SlidersHorizontal, Smartphone, SquareTerminal } from '@/icons'
 import { cn } from 'cn'
 import { providerName, type ProviderStatus } from '@ramu/shared/providers/providers'
 import type {

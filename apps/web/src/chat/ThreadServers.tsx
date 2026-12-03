@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Server, Square, Unplug } from 'lucide-react'
+import { Server, Square, Unplug } from '@/icons'
 import { serverUrl, type ThreadServer } from '@ramu/shared/servers'
 import { Button } from '@/components/desktop-button'
 import { RowButton } from '@/components/row-button'

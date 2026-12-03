@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { SERVICE_LINK_TARGET } from '@ramu/shared/browserLinks'
 import { useQuery } from '@tanstack/react-query'
-import { CircleCheck, CircleDot, CircleX, GitPullRequest, MessageSquare, PanelRight, Wrench } from 'lucide-react'
+import { CircleCheck, CircleDot, CircleX, GitPullRequest, MessageSquare, PanelRight, Wrench } from '@/icons'
 import type {
   AgentSettings,
   ForgeCheck,

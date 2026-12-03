@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Pressable, View } from 'react-native'
-import { Box } from 'lucide-react-native'
+import { Box } from '../icons'
 import { interactiveHtml } from '@ramu/shared/interactive'
 import { interactiveThemeVariables } from '@ramu/shared/interactiveTheme'
 import type { Attachment } from '@ramu/shared/types'

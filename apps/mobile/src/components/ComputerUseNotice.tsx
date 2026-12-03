@@ -1,7 +1,7 @@
 import { useSay } from '../i18n'
 import { useState } from 'react'
 import { Alert, Pressable, StyleSheet, View } from 'react-native'
-import { Monitor, Smartphone, Square } from 'lucide-react-native'
+import { Monitor, Smartphone, Square } from '../icons'
 import type { ComputerSessionSummary } from '@ramu/shared/api'
 import { isTestDevice, screenWords } from '@ramu/shared/computerStatus'
 import { useComputerUse } from '../runtime/computerUse'

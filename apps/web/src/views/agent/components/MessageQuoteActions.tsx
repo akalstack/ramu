@@ -1,6 +1,6 @@
 import { t as translate, useLanguage } from '../../../i18n'
 import { Button } from '@/components/desktop-button'
-import { MessageCircle, Quote, SquarePen } from 'lucide-react'
+import { MessageCircle, Quote, SquarePen } from '@/icons'
 import { formatKeys } from '../../../commands'
 import { ICON_BUTTON_CLASS } from '../styles'
 

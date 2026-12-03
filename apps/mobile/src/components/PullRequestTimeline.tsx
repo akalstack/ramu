@@ -13,7 +13,7 @@ import {
   RotateCcw,
   Upload,
   UserPlus,
-} from 'lucide-react-native'
+} from '../icons'
 import type { PullRequestTimelineEvent } from '@ramu/shared/types'
 import {
   TIMELINE_RECENT,

@@ -13,6 +13,7 @@ Once signed in, the foot of the desktop sidebar's rail shows the account's GitHu
 **Back up settings** in **Settings → Account** has two switches, either or both:
 
 - **To your Ramu account:** one slot per host, its name sealed like the backup, keeping the last 30 versions of at most 256 KB each. A host uploads a few seconds after a setting changes, at most once a minute.
+- **Your kept themes** share one more sealed slot, with their pictures in sealed parts beside it, so every device with the backup key has the same theme library ([Themes](themes.md#your-themes-on-every-device)). These slots are never offered for restore.
 - **To a private gist on your GitHub:** the same sealed file in a private gist of the GitHub account this host is signed in to, with no Ramu account needed. The gist's history keeps versions.
 
 A backup is the same portable export as **Export settings** ([Moving settings](identities.md#moving-settings)): appearance, models and abilities, agent defaults, Git and commit style, notifications, rules, identities, and plugins, skills and MCP servers as their setup. Paths, credentials, account tokens and workspace state are never included, so restoring a new machine lists its tools to review there and asks only for their keys.

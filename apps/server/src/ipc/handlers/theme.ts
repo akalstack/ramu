@@ -4,7 +4,25 @@ import { z } from 'zod'
 import { DEFAULT_AGENT_SETTINGS, type ModelPreferences } from '@ramu/shared/types'
 import { parseTheme, type ThemeIssue, type RamuTheme } from '@ramu/shared/theme'
 import { NO_LOCKED_ROLES, readGeneratedTheme, themePrompt } from '@ramu/shared/themeGeneration'
+import { NO_PROJECT } from '@ramu/shared/types'
 import type { RegisterHandlers } from '../types'
+
+/** The first message of a theme thread. The wish is the person's own words, passed as data. */
+function themeThreadPrompt(wish: string, seed: RamuTheme | null, images: number) {
+  return [
+    'Design a Ramu theme with me. Use propose_theme to show each draft as a card I can preview on the whole app; I keep the one I like myself. Then refine it from my replies, calling propose_theme again with each change.',
+    'Go beyond colors when it fits the wish: wallpapers made with generate_image for desktop (wide) and phone (tall), a see-through desktop window, fonts, icon style, logo tint, and your own icons for the most visible app icons, all in one consistent look. Keep text readable and icons recognisable.',
+    images
+      ? `${images === 1 ? 'The attached picture is' : 'The attached pictures are'} a reference for mood and palette, and can be used as a wallpaper.`
+      : '',
+    seed
+      ? `Start from my current theme:\n<current-theme>\n${JSON.stringify({ name: seed.name, light: seed.light, dark: seed.dark, ...(seed.style && { style: seed.style }) })}\n</current-theme>`
+      : '',
+    `My wish, in my words:\n<wish>\n${JSON.stringify(wish)}\n</wish>`,
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+}
 
 /** One draft plus at most this many repair rounds; a draft that still fails is returned with its failures. */
 const REPAIR_ROUNDS = 2
@@ -29,8 +47,9 @@ const CANDIDATE_ARGS = z.tuple([brief, z.unknown(), lockedRoles, references])
  * Theme drafts from the host's provider. This only makes candidate data: the device validates, previews and applies it,
  * and nothing here touches an installed theme or any file.
  */
-export const registerThemeHandlers: RegisterHandlers = ({ workspace, agents, storedPreferences, attachmentStore }) => {
-  const settings = () =>
+export const registerThemeHandlers: RegisterHandlers = (ctx) => {
+  const { workspace, agents, storedPreferences, attachmentStore } = ctx
+  const model = () =>
     withWorkModel(
       DEFAULT_AGENT_SETTINGS,
       resolveWorkModel(storedPreferences().intelligence?.maintenanceModel ?? null, {
@@ -50,7 +69,7 @@ export const registerThemeHandlers: RegisterHandlers = ({ workspace, agents, sto
     const seed = parseTheme(rawSeed)
     if (!seed.ok) throw new Error(seed.error)
     const locked = rawLocked ? (rawLocked as typeof NO_LOCKED_ROLES) : NO_LOCKED_ROLES
-    const model = settings()
+    const settings = model()
     const id = `ai-${randomUUID().slice(0, 8)}`
     let previous: RamuTheme | undefined
     let issues: ThemeIssue[] = []
@@ -58,7 +77,7 @@ export const registerThemeHandlers: RegisterHandlers = ({ workspace, agents, sto
     for (let round = 0; round <= REPAIR_ROUNDS; round++) {
       const reply = await agents.analyze(
         themePrompt({ brief, seed: seed.theme, locked, feedback, previous, issues, images: images.length }),
-        model,
+        settings,
         40_000,
         { timeoutMs: 90_000, defer: false, ...(images.length ? { attachments: images } : {}) },
       )
@@ -77,6 +96,29 @@ export const registerThemeHandlers: RegisterHandlers = ({ workspace, agents, sto
   }
 
   return {
+    /**
+     * Starts a thread, in no project, where an agent designs a theme with the person: it replies with theme cards the
+     * person previews and keeps themselves, and refining is the conversation. `seed` is the theme to start from.
+     */
+    'theme.startThread': {
+      args: z.tuple([brief, z.unknown().optional(), references]),
+      run: async (wish: string, rawSeed?: unknown, referenceIds: string[] = []) => {
+        if (!ctx.agentThreads) throw new Error('Starting threads is unavailable on this host.')
+        const settings = ctx.pageAi?.settingsFor('smart') ?? model()
+        await agents.validateSettings(settings)
+        const seed = rawSeed === undefined ? null : parseTheme(rawSeed)
+        const images = attachmentStore.resolve(referenceIds).filter((file) => file.mimeType.startsWith('image/'))
+        return ctx.agentThreads.startInProject(
+          {
+            projectId: NO_PROJECT,
+            title: `Theme: ${wish.slice(0, 60)}`,
+            prompt: themeThreadPrompt(wish, seed?.ok ? seed.theme : null, images.length),
+          },
+          settings,
+          images.map((file) => file.id),
+        )
+      },
+    },
     'theme.generate': {
       args: GENERATE_ARGS,
       run: (brief: string, rawSeed: unknown, rawLocked?: LockedArg, feedback?: string, referenceIds?: string[]) =>

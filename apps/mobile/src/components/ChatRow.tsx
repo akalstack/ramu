@@ -15,7 +15,7 @@ import {
   RotateCcw,
   Sparkles,
   SquareTerminal,
-} from 'lucide-react-native'
+} from '../icons'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import { TEXT_SCALE, font, space, useTheme } from '../theme'
@@ -33,7 +33,7 @@ import { Divider, Pill, Row, T, tap } from './ui'
 import { ChatActionsSheet, useChatCommands } from './ChatActions'
 import { SwipeRow } from './SwipeRow'
 import { useComputerUse } from '../runtime/computerUse'
-import { Monitor, Smartphone, Target } from 'lucide-react-native'
+import { Monitor, Smartphone, Target } from '../icons'
 import { useAppLanguage, useStoreValue } from '../runtime/store'
 import { sameThread } from '../runtime/shareRows'
 import { useMinute } from '../runtime/useMinute'

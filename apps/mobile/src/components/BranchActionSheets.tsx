@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Alert, TextInput, View } from 'react-native'
-import { GitBranch, GitBranchPlus, GitMerge, Pencil, Trash2 } from 'lucide-react-native'
+import { GitBranch, GitBranchPlus, GitMerge, Pencil, Trash2 } from '../icons'
 import { useSay } from '../i18n'
 import { font, space, useTheme } from '../theme'
 import {

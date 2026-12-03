@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { View } from 'react-native'
 import Reanimated, { Easing, interpolate, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from 'lucide-react-native'
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from '../icons'
 import { Glass } from './Glass'
 import { useTheme } from '../theme'
 import { gestureOverlayPosition, type Direction, type TerminalGestureState } from '../runtime/terminalGesture'

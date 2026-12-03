@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ChevronRight, RefreshCw } from 'lucide-react'
+import { ChevronRight, RefreshCw } from '@/icons'
 import { MEMORY_IMPORT_NAMES } from '@ramu/shared/memoryImport'
 import type { ImportableSkill } from '@ramu/shared/types'
 import { RowButton } from '@/components/row-button'

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Globe, Plus, Puzzle, RefreshCw, SquareTerminal } from 'lucide-react'
+import { Globe, Plus, Puzzle, RefreshCw, SquareTerminal } from '@/icons'
 import {
   RECOMMENDED_MCP_SERVERS,
   recommendedConnection,

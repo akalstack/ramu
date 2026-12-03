@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { t, useLanguage } from '../../i18n'
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { MoreHorizontal, Plus } from 'lucide-react'
+import { MoreHorizontal, Plus } from '@/icons'
 import type { Computer, Computers as ComputerList, DeviceOs, HostNameInfo } from '@ramu/shared/types'
 import { osLine } from '@ramu/shared/deviceOs'
 import { looksAutoNamed } from '@ramu/shared/hostLabel'

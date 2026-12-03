@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ActivityIndicator, Pressable, View } from 'react-native'
 import { useVideoPlayer, VideoView } from 'expo-video'
-import { Play } from 'lucide-react-native'
+import { Play } from '../icons'
 import { useStore } from '../runtime/store'
 import { useSay } from '../i18n'
 import { font, radius, useTheme } from '../theme'

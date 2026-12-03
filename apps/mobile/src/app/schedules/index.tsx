@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Platform, RefreshControl, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { CalendarClock, Plus } from 'lucide-react-native'
+import { CalendarClock, Plus } from '../../icons'
 import type { Schedule } from '@ramu/shared/types'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import { font, space, useTheme } from '../../theme'

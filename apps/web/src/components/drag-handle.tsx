@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react'
-import { GripVertical } from 'lucide-react'
+import { GripVertical } from '@/icons'
 import { cn } from 'cn'
 import { Button } from './desktop-button'
 import { GHOST_BUTTON_CLASS } from './button-classes'

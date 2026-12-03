@@ -1,5 +1,6 @@
 import type { RamuTheme, ThemeVariant } from '@ramu/shared/theme'
 import { resolvedAppearance, type ResolvedAppearance } from '../appearance'
+import { drawnBackdrop } from '../theme/backdrop'
 
 /**
  * Workbench colors of the `ramu` Monaco theme, matching the tokens in styles.css. Shiki supplies only the token colors;
@@ -143,7 +144,10 @@ export const editorThemeName = (appearance: 'light' | 'dark' = resolvedAppearanc
 
 /** Ramu's editor colors with the surfaces, text and accent taken from the theme. */
 export function editorColorsFor(theme: RamuTheme, appearance: ResolvedAppearance): Record<string, string> {
-  return editorColorsForVariant(theme[appearance], appearance)
+  const colors = editorColorsForVariant(theme[appearance], appearance)
+  // Over a theme background the editor lets the work area's see-through surface show instead of painting its own.
+  if (!drawnBackdrop(theme)) return colors
+  return { ...colors, 'editor.background': '#00000000', 'editorGutter.background': '#00000000' }
 }
 
 /** The same workbench mapping for an isolated candidate preview. */

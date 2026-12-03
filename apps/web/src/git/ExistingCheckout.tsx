@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Bot, ChevronDown, FolderGit2, FolderOpen } from 'lucide-react'
+import { Bot, ChevronDown, FolderGit2, FolderOpen } from '@/icons'
 import { OUTSIDE_REVIEW_NOTE } from '@ramu/shared/pullRequestReadiness'
 import { cloneFolderName, cloneProgressText, folderName, freeFolderName } from '@ramu/shared/workspace/hostFolders'
 import { Button } from '@/components/desktop-button'

@@ -1,4 +1,4 @@
-import { Boxes, Cloud, Database, GitBranch } from 'lucide-react'
+import { Boxes, Cloud, Database, GitBranch } from '@/icons'
 import type { BrandFallback, BrandId } from '@ramu/shared/brands'
 import { useResolvedAppearance } from '../appearance'
 import github from '../assets/brands/github.svg'

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { CircleAlert, RotateCcw } from 'lucide-react'
+import { CircleAlert, RotateCcw } from '@/icons'
 import { agentErrorView } from '@ramu/shared/chat/agentErrorView'
 import { Button } from '@/components/desktop-button'
 import { t, useLanguage } from '../../../i18n'

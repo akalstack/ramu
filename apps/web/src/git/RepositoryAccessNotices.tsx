@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Eye, RefreshCw, Settings2, TriangleAlert } from 'lucide-react'
+import { Eye, RefreshCw, Settings2, TriangleAlert } from '@/icons'
 import {
   accessGroups,
   groupReadFailure,

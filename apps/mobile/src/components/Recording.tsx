@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Alert, Pressable, StyleSheet, View } from 'react-native'
-import { CircleDot, Clapperboard, Square } from 'lucide-react-native'
+import { CircleDot, Clapperboard, Square } from '../icons'
 import { RECORDING_ENDED, type ThreadRecording } from '@ramu/shared/recording'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'

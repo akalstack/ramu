@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { SquareTerminal, X } from 'lucide-react'
+import { SquareTerminal, X } from '@/icons'
 import type { BackgroundCommand } from '@ramu/shared/chat/backgroundCommands'
 import { Button } from '@/components/desktop-button'
 import { cn } from 'cn'

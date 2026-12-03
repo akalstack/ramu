@@ -856,6 +856,12 @@ export interface RamuMethods extends ArtifactMethods {
   'account.newRecoveryCode'(): string
   'account.deleteBackups'(destination: 'account' | 'github'): void
   'account.restoreChoices'(): import('./account').RestoreChoice[]
+  /** One round of syncing this device's kept themes with the account; null when the host has no account backup key. */
+  'account.themes.sync'(
+    local: import('./themeSync').SyncedLibrary,
+    have: string[],
+    pictures: Record<string, string>,
+  ): { library: import('./themeSync').SyncedLibrary; arrived: Record<string, string> } | null
   'account.restoreFile'(choice: {
     source: 'account' | 'github'
     slot: string
@@ -2213,6 +2219,11 @@ export interface RamuMethods extends ArtifactMethods {
   'aside.delete'(sessionId: string, asideId: string): void
   /** Asks again when the aside's last answer failed, such as at a usage limit; the answer arrives as aside:changed. */
   'aside.retry'(sessionId: string, asideId: string): Aside
+  /**
+   * Starts a thread, in no project, where an agent designs a theme from the wish: it replies with theme cards the
+   * person previews and keeps on their own device. `seed` is the theme to start from; `referenceIds` are pictures.
+   */
+  'theme.startThread'(brief: string, seed?: RamuTheme, referenceIds?: string[]): StartedThread
   /**
    * A draft theme from this host's provider for a brief. `seed` is the theme being refined; locked roles come back
    * unchanged. The draft may carry readability issues after the repair rounds; applying it stays a device action.

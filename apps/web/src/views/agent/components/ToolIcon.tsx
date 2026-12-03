@@ -13,7 +13,7 @@ import {
   BookOpen,
   Search,
   SquareTerminal,
-} from 'lucide-react'
+} from '@/icons'
 import { ramuTool } from '@ramu/shared/chat/ramuTools'
 import { RamuGlyph } from '../../../Brand'
 import { type ToolResult, type ToolUse } from '../types'

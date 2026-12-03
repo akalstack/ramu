@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { AppState, Pressable, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { Eye, ChevronDown, ChevronRight, GitPullRequest, MessageSquare, PanelRight, Wrench } from 'lucide-react-native'
+import { Eye, ChevronDown, ChevronRight, GitPullRequest, MessageSquare, PanelRight, Wrench } from '../icons'
 import type {
   ForgeStatus,
   PullRequestFeedbackKind,

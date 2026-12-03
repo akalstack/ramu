@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, ChevronRight } from 'lucide-react'
+import { ArrowLeft, ChevronRight } from '@/icons'
 import { chosenNotes, IMPORT_SKILL, importGroups, MEMORY_IMPORT_NAMES } from '@ramu/shared/memoryImport'
 import type { MemoryImportPreview, MemoryImportSource, MemoryImportTool } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'

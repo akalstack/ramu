@@ -1,4 +1,4 @@
-import { MessageSquare, PanelLeft } from 'lucide-react'
+import { MessageSquare, PanelLeft } from '@/icons'
 import { DiffLayoutToggle } from '../git/diffLayout'
 import type { ChangeReview } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'

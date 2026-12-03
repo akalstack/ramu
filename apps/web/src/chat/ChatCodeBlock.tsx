@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'react'
 const MermaidBlock = lazy(() => import('./MermaidBlock').then((m) => ({ default: m.MermaidBlock })))
 import { useEffect, useState, type ComponentProps } from 'react'
 import type { Components, ExtraProps } from 'react-markdown'
-import { Check, Copy, Play } from 'lucide-react'
+import { Check, Copy, Play } from '@/icons'
 import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
 import {

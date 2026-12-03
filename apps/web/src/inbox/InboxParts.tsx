@@ -8,7 +8,7 @@ import {
   MessageCircleQuestion,
   ShieldCheck,
   Target,
-} from 'lucide-react'
+} from '@/icons'
 import type { BriefMark, BriefTone, InboxTab } from '@ramu/shared/hostInbox'
 import type { ComputerStatus } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'

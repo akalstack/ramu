@@ -14,7 +14,7 @@ import {
   KeyboardOff,
   MessageSquarePlus,
   TerminalSquare,
-} from 'lucide-react-native'
+} from '../icons'
 import { Glass } from './Glass'
 import { T, tap, type Icon } from './ui'
 import { font, useTheme } from '../theme'

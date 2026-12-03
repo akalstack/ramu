@@ -38,7 +38,7 @@ import {
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Pressable as GesturePressable } from 'react-native-gesture-handler'
 import * as Haptics from 'expo-haptics'
-import { ChevronDown, X, type LucideProps, ChevronLeft } from 'lucide-react-native'
+import { ChevronDown, X, type LucideProps, ChevronLeft } from '../icons'
 import { font, radius, space, TEXT_SCALE, useTheme } from '../theme'
 import type { ComputerStatus } from '../runtime/types'
 import { MaterialSheet } from './MaterialSheet'

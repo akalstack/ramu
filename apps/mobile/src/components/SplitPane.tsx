@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { FlatList, View, useWindowDimensions } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
-import { Search, SquarePen } from 'lucide-react-native'
+import { Search, SquarePen } from '../icons'
 import { translate } from '@ramu/shared/i18n'
 import { space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
@@ -25,7 +25,7 @@ export function ListSplit({ pane, children }: { pane: () => ReactNode; children:
   const window = useWindowDimensions()
   const split = showsSplit(window.width, window.height)
   return (
-    <View style={{ flex: 1, flexDirection: 'row', backgroundColor: c.window }}>
+    <View style={{ flex: 1, flexDirection: 'row', backgroundColor: c.page }}>
       {split ? pane() : null}
       <View style={{ flex: 1, minWidth: 0 }}>
         <DetailPane value={split}>{children}</DetailPane>

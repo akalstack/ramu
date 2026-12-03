@@ -17,7 +17,7 @@ import { GoalFacts } from '../chat/GoalFacts'
 import { ChatActivityButton } from '../chat/ChatActivity'
 import { ComposerTraySection } from '../composer/ComposerTraySection'
 import { SettingsFieldContext } from '../settings/settingsField'
-import { CircleCheck, Target, Globe, X } from 'lucide-react'
+import { CircleCheck, Target, Globe, X } from '@/icons'
 import { LimitTrayRow } from '../models/ProviderWait'
 import type { ChatGoal } from '@ramu/shared/types'
 

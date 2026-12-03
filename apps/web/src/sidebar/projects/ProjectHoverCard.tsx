@@ -1,4 +1,4 @@
-import { FolderClosed, MessageCircle } from 'lucide-react'
+import { FolderClosed, MessageCircle } from '@/icons'
 import { HoverCardContent } from '@/components/ui/hover-card'
 import type { Project } from '@ramu/shared/types'
 import { t, useLanguage } from '../../i18n'

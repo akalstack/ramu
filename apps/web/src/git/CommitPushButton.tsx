@@ -1,6 +1,6 @@
 import { errorText } from '../lib/errors'
 import { notifyError } from '../chat/Notifications'
-import { ChevronDown, CloudUpload, GitPullRequest, LoaderCircle } from 'lucide-react'
+import { ChevronDown, CloudUpload, GitPullRequest, LoaderCircle } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { formatKeys } from '../commands'
 import { Menu } from '../Menu'

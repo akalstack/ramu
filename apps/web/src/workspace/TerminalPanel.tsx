@@ -1,7 +1,7 @@
 import { t, useLanguage } from '../i18n'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { Button } from '@/components/desktop-button'
-import { ArrowDownToLine, ArrowRightToLine, Columns2, Ellipsis, Plus, Rows2, SquareTerminal, X } from 'lucide-react'
+import { ArrowDownToLine, ArrowRightToLine, Columns2, Ellipsis, Plus, Rows2, SquareTerminal, X } from '@/icons'
 import { useEffect, useRef } from 'react'
 import { useAppSettings } from '../settings/AppSettings'
 import { Menu, useContextMenu } from '../Menu'

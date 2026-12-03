@@ -1,7 +1,7 @@
 import { cn } from 'cn'
 import { t, useLanguage } from '../i18n'
 import { Button } from '@/components/desktop-button'
-import { AlertTriangle, CloudUpload, GitBranch, RefreshCcw } from 'lucide-react'
+import { AlertTriangle, CloudUpload, GitBranch, RefreshCcw } from '@/icons'
 import { useEffect } from 'react'
 import type { GitBranchInfo, GitStatus, PullMode, RepositoryBinding } from '@ramu/shared/types'
 import { Combobox } from '@/components/combobox'

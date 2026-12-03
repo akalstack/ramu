@@ -5,7 +5,7 @@ import { inboxBlocker, INBOX_TABS, type InboxChat, type InboxTab } from '@ramu/s
 import { HostProvider } from '../workspace/HostProvider'
 import { ThreadHoverCard } from '../sidebar/projects/ThreadHoverCard'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
-import { Check, Inbox, Loader, Sparkles } from 'lucide-react'
+import { Check, Inbox, Loader, Sparkles } from '@/icons'
 import { HostNotice, InboxEmpty, InboxList, InboxMark, InboxRow, InboxTabsList, byDay } from './InboxParts'
 import { useHostSelection } from '../workspace/HostSelection'
 import { FeedSection } from '../HomeSection'

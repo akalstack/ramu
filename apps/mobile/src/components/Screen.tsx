@@ -34,7 +34,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MenuView, type MenuComponentRef } from '@react-native-menu/menu'
 import { Stack, useNavigation, useRoute, useRouter } from 'expo-router'
 import { ScrollViewMarker } from 'react-native-screens/experimental'
-import { ArrowLeft, ChevronLeft, MoreHorizontal, X } from 'lucide-react-native'
+import { ArrowLeft, ChevronLeft, MoreHorizontal, X } from '../icons'
 import { font, radius, space, useTheme } from '../theme'
 import { Glass, floatingChrome } from './Glass'
 import { Button, IconButton, T, tap, type Icon } from './ui'
@@ -163,7 +163,7 @@ export function PageLegendList<T>({
         {...readable}
         ref={ref}
         recycleItems={recycleItems}
-        style={[{ backgroundColor: c.window }, props.style]}
+        style={[{ backgroundColor: c.page }, props.style]}
       />
     </PrimaryScroll>
   )
@@ -196,7 +196,7 @@ export function PageKeyboardLegendList<T>({
         // box. They start at the top instead; its own padding keeps rows clear of the box.
         alignItemsAtEnd={!!props.alignItemsAtEnd && !!props.data?.length}
         recycleItems={recycleItems}
-        style={[{ backgroundColor: c.window }, props.style]}
+        style={[{ backgroundColor: c.page }, props.style]}
       />
     </PrimaryScroll>
   )
@@ -350,7 +350,7 @@ export function Header({
   const router = useRouter()
   const insets = useSafeAreaInsets()
   const { c } = useTheme()
-  const headerSurface = (scrolled ?? (large ? collapsed : false)) ? c.raised2 : c.window
+  const headerSurface = (scrolled ?? (large ? collapsed : false)) ? c.raised2 : c.page
   // Beside the thread list the native bar would span both panes, so the page draws its own and the list holds Back.
   const inPane = useInDetailPane()
   const { width } = useWindowDimensions()
@@ -753,7 +753,7 @@ export function Screen({
     <View
       style={{
         flex: 1,
-        backgroundColor: c[bg ?? 'window'],
+        backgroundColor: bg === 'canvas' ? c.canvas : c.page,
       }}
     >
       <ScreenCovered value={covered || under}>{children}</ScreenCovered>

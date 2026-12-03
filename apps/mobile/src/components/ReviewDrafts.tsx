@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { TextInput, View } from 'react-native'
-import { Send, Trash2, Upload } from 'lucide-react-native'
+import { Send, Trash2, Upload } from '../icons'
 import type {
   PullRequestDraftBatch,
   ReviewDraftBatch,

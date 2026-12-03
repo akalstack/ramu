@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Download, RefreshCw, Share2, ShieldCheck, Trash2 } from 'lucide-react'
+import { Download, RefreshCw, Share2, ShieldCheck, Trash2 } from '@/icons'
 import { SearchInput } from '../SearchInput'
 import { Switch } from '@/components/ui/switch'
 import {

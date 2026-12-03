@@ -1,29 +1,31 @@
-import { LocalInlineAction } from '@/components/inline-action'
 import { ThemeRecoveryButton } from '@/components/theme-recovery-button'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
 import {
   THEME_FILE_EXTENSION,
+  THEME_PACKAGE_EXTENSION,
+  exportThemePackage,
+  themeHasAssets,
   checkTheme,
   DEFAULT_THEME,
   exportThemeFile,
-  themeDigest,
   themeCssVariables,
   type RamuTheme,
   type ThemeRole,
 } from '@ramu/shared/theme'
-import { NO_LOCKED_ROLES, themeRecipe, type LockedRoles } from '@ramu/shared/themeGeneration'
-import { invoke } from '../ipc'
-import { errorText } from '../lib/errors'
+import { withReadableBackgrounds } from '@ramu/shared/themeBackdrop'
 import { notifyError } from '../chat/Notifications'
+import { notify } from '@/components/app-toaster'
 import { ThemePreview } from './ThemePreview'
+import { BackgroundEditor } from './BackgroundEditor'
+import { AskThemeThread } from './AskThemeThread'
+import { StyleEditor } from './StyleEditor'
+import { themeImagesFor } from './backdrop'
 import { t } from '../i18n'
 import { resolvedAppearance } from '../appearance'
 import { effectiveTheme, endTrial, keepTheme, startTrial } from './themes'
-
-const MAX_REFERENCES = 3
 
 const GROUPS: { title: string; roles: { role: ThemeRole; label: string }[] }[] = [
   {
@@ -68,16 +70,25 @@ const GROUPS: { title: string; roles: { role: ThemeRole; label: string }[] }[] =
 
 type Variant = 'light' | 'dark'
 
-const MAX_DIRECTIONS = 3
-
 export async function shareTheme(theme: RamuTheme, how: 'download' | 'copy') {
   try {
-    const text = await exportThemeFile(theme)
-    if (how === 'copy') return await navigator.clipboard.writeText(text)
-    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
+    // Pictures travel only in a package file; copied JSON carries the rest and says so.
+    const packaged = themeHasAssets(theme)
+    if (how === 'copy') {
+      await navigator.clipboard.writeText(await exportThemeFile(theme))
+      if (packaged)
+        notify.add({ type: 'info', title: t('Copied without its pictures. Export a file to share them too.') })
+      return
+    }
+    const file = packaged
+      ? new Blob([(await exportThemePackage(theme, await themeImagesFor(theme))) as BlobPart], {
+          type: 'application/zip',
+        })
+      : new Blob([await exportThemeFile(theme)], { type: 'application/json' })
+    const url = URL.createObjectURL(file)
     const link = document.createElement('a')
     link.href = url
-    link.download = `${theme.id}${THEME_FILE_EXTENSION}`
+    link.download = `${theme.id}${packaged ? THEME_PACKAGE_EXTENSION : THEME_FILE_EXTENSION}`
     link.click()
     URL.revokeObjectURL(url)
   } catch (error) {
@@ -160,102 +171,19 @@ export function ThemeEditor({
   const [history, setHistory] = useState<{ past: RamuTheme[]; future: RamuTheme[] }>({ past: [], future: [] })
   const [variant, setVariant] = useState<Variant>(resolvedAppearance())
   const issues = useMemo(() => checkTheme(draft), [draft])
-  // Colors set by hand stay as they are when the AI refines the rest, until the locks are released.
-  const [locked, setLocked] = useState<LockedRoles>(NO_LOCKED_ROLES)
-  const [brief, setBrief] = useState('')
-  const [generating, setGenerating] = useState(false)
-  const [generated, setGenerated] = useState<string | null>(null)
-  const generation = useRef(0)
-  // Up to three pictures the model looks at for mood and palette. They are sent only with a request, never stored in the theme.
-  const [references, setReferences] = useState<{ id: string; name: string }[]>([])
-  const [uploading, setUploading] = useState(false)
-  const referencePicker = useRef<HTMLInputElement>(null)
-  // Directions tried for the current wish; a few is enough to compare, and Undo steps back between them.
-  const [directions, setDirections] = useState(0)
-  const [candidates, setCandidates] = useState<RamuTheme[]>([])
+  const [asking, setAsking] = useState(false)
   useEffect(() => {
     if (imported) startTrial(imported)
   }, [imported])
 
-  const commit = (next: RamuTheme, record = true) => {
+  const commit = (proposed: RamuTheme, record = true) => {
+    // New colors can need more solid panels over the same background; raise them rather than block the edit.
+    const next = withReadableBackgrounds(proposed)
     if (record) setHistory(({ past }) => ({ past: [...past, draft].slice(-50), future: [] }))
     setDraft(next)
     startTrial(next)
   }
-  const addReferences = async (files: File[]) => {
-    setUploading(true)
-    try {
-      const room = MAX_REFERENCES - references.length
-      const added = await Promise.all(
-        files
-          .filter((file) => file.type.startsWith('image/'))
-          .slice(0, room)
-          .map(async (file) => {
-            if (!file.size || file.size > 10 * 1024 * 1024)
-              throw new Error(`${file.name}: ${t('Images must be nonempty and no larger than 10 MB.')}`)
-            const encoded = await new Promise<string>((resolve, reject) => {
-              const reader = new FileReader()
-              reader.onload = () => resolve(String(reader.result).split(',')[1]!)
-              reader.onerror = () => reject(new Error(file.name))
-              reader.readAsDataURL(file)
-            })
-            const attachment = await invoke('attachments.add', file.name, encoded)
-            return { id: attachment.id, name: file.name }
-          }),
-      )
-      setReferences((current) => [...current, ...added].slice(0, MAX_REFERENCES))
-    } catch (error) {
-      notifyError(errorText(error), t('Reference image'))
-    } finally {
-      setUploading(false)
-    }
-  }
-  const generate = async (feedback?: string) => {
-    const mine = ++generation.current
-    setGenerating(true)
-    try {
-      const result = await invoke(
-        'theme.generate',
-        brief.trim(),
-        draft,
-        locked,
-        feedback,
-        references.map((reference) => reference.id),
-      )
-      if (mine !== generation.current) return
-      // The result keeps this draft's identity, so Undo returns to the previous colors and Keep updates one theme.
-      commit({ ...result.theme, id: draft.id, name: draft.name === t('My theme') ? result.theme.name : draft.name })
-      setGenerated(`${result.provider} · ${result.model}`)
-      setDirections((count) => (feedback ? count + 1 : 1))
-    } catch (error) {
-      if (mine === generation.current) notifyError(errorText(error), t('Create with AI'))
-    } finally {
-      if (mine === generation.current) setGenerating(false)
-    }
-  }
-  const compare = async () => {
-    const mine = ++generation.current
-    setGenerating(true)
-    try {
-      const results = await invoke(
-        'theme.candidates',
-        brief.trim(),
-        draft,
-        locked,
-        references.map((reference) => reference.id),
-      )
-      if (mine !== generation.current) return
-      if (!results.length) throw new Error(t('No usable themes came back. Try again or change your description.'))
-      setCandidates(results.map((result) => result.theme))
-      setGenerated(`${results[0]!.provider} · ${results[0]!.model}`)
-    } catch (error) {
-      if (mine === generation.current) notifyError(errorText(error), t('Create with AI'))
-    } finally {
-      if (mine === generation.current) setGenerating(false)
-    }
-  }
   const revert = () => {
-    generation.current++
     endTrial()
     onClose()
   }
@@ -281,7 +209,7 @@ export function ThemeEditor({
         // The editor keeps Ramu Default's colors, so it stays readable however the draft looks.
         style={themeCssVariables(DEFAULT_THEME[resolvedAppearance()])}
       >
-        <DialogTitle>{t('Customize colors')}</DialogTitle>
+        <DialogTitle>{t('Customize theme')}</DialogTitle>
         <div className="flex items-center gap-2">
           <Input
             aria-label={t('Theme name')}
@@ -303,114 +231,17 @@ export function ThemeEditor({
           </Button>
         </div>
         <div className="flex items-center gap-2">
-          <Input
-            aria-label={t('Describe the theme or a change')}
-            placeholder={t('e.g. warmer and easier on the eyes')}
-            value={brief}
-            maxLength={2000}
-            onChange={(event) => {
-              setBrief(event.target.value)
-              setDirections(0)
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && brief.trim() && !generating) void generate()
-            }}
-            className="flex-1"
-          />
-          <Button variant="secondary" disabled={!brief.trim() || generating} onClick={() => void generate()}>
-            {generating ? t('Creating…') : t('Create with AI')}
+          <span className="flex-1 text-caption text-muted-foreground">
+            {t('Fine-tune by hand, or let an agent design the whole look with you in a thread.')}
+          </span>
+          <Button variant="secondary" onClick={() => setAsking(true)}>
+            {t('Ask AI in a thread')}
           </Button>
-          <Button variant="ghost" disabled={!brief.trim() || generating} onClick={() => void compare()}>
-            {t('Compare 3')}
-          </Button>
-          {directions > 0 && directions < MAX_DIRECTIONS && (
-            <Button
-              variant="ghost"
-              disabled={generating}
-              onClick={() =>
-                void generate('Give a clearly different direction from the current draft, keeping the same wish.')
-              }
-            >
-              {t('Another direction')}
-            </Button>
-          )}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            ref={referencePicker}
-            type="file"
-            accept="image/png,image/jpeg,image/webp,image/gif"
-            multiple
-            hidden
-            onChange={(event) => {
-              const files = [...(event.target.files ?? [])]
-              event.target.value = ''
-              if (files.length) void addReferences(files)
-            }}
-          />
-          <Button
-            variant="ghost"
-            disabled={uploading || generating || references.length >= MAX_REFERENCES}
-            onClick={() => referencePicker.current?.click()}
-          >
-            {uploading ? t('Adding…') : t('Add reference image')}
-          </Button>
-          {references.map((reference) => (
-            <span key={reference.id} className="inline-flex items-center gap-1 text-caption text-muted-foreground">
-              <span className="max-w-[160px] truncate">{reference.name}</span>
-              <LocalInlineAction
-                tone="muted"
-                aria-label={`${t('Remove reference image')} ${reference.name}`}
-                onClick={() => setReferences((current) => current.filter((entry) => entry.id !== reference.id))}
-              >
-                {t('Remove')}
-              </LocalInlineAction>
-            </span>
-          ))}
-          {references.length > 0 && (
-            <span className="text-caption text-muted-foreground">
-              {t('Reference images are sent to the host’s provider with your next request.')}
-            </span>
-          )}
-        </div>
-        {(generated || locked.light.length + locked.dark.length > 0) && (
-          <p className="m-0 text-caption text-muted-foreground">
-            {generated && `${t('Drafted with')} ${generated}. ${t('This counts toward that provider’s usage.')} `}
-            {locked.light.length + locked.dark.length > 0 && `${t('Colors you set by hand stay as they are.')} `}
-            {locked.light.length + locked.dark.length > 0 && (
-              <LocalInlineAction tone="muted" onClick={() => setLocked(NO_LOCKED_ROLES)}>
-                {t('Let AI change them')}
-              </LocalInlineAction>
-            )}
-          </p>
-        )}
-        {candidates.length > 0 && (
-          <div className="flex gap-2" role="group" aria-label={t('Candidates')}>
-            {candidates.map((candidate, index) => (
-              <div key={candidate.id} className="flex-1 min-w-0 flex flex-col gap-1">
-                <ThemePreview variant={candidate[variant]} appearance={variant} compact />
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    commit({
-                      ...candidate,
-                      id: draft.id,
-                      name: draft.name === t('My theme') ? candidate.name : draft.name,
-                    })
-                    setCandidates([])
-                  }}
-                >
-                  {`${t('Use')} ${index + 1}`}
-                </Button>
-              </div>
-            ))}
-            <Button variant="ghost" onClick={() => setCandidates([])}>
-              {t('Dismiss')}
-            </Button>
-          </div>
-        )}
         <ThemePreview variant={draft[variant]} appearance={variant} />
         <div className="flex-1 min-h-0 overflow-y-auto pr-1">
+          <BackgroundEditor draft={draft} onChange={(next) => commit(next)} />
+          <StyleEditor draft={draft} onChange={(next) => commit(next)} />
           {GROUPS.map((group) => (
             <section key={group.title} className="mb-3">
               <h4 className="m-0 mb-1 text-muted-foreground text-caption font-semibold">{t(group.title)}</h4>
@@ -421,10 +252,6 @@ export function ThemeEditor({
                   value={draft[variant].colors[role]}
                   original={original[variant].colors[role]}
                   onChange={(color) => {
-                    setLocked((current) => ({
-                      ...current,
-                      [variant]: [...new Set([...current[variant], role])],
-                    }))
                     commit({
                       ...draft,
                       [variant]: { ...draft[variant], colors: { ...draft[variant].colors, [role]: color } },
@@ -449,17 +276,6 @@ export function ThemeEditor({
           <Button variant="ghost" disabled={issues.length > 0} onClick={() => void shareTheme(draft, 'download')}>
             {t('Export file')}
           </Button>
-          <Button
-            variant="ghost"
-            disabled={!brief.trim()}
-            onClick={async () =>
-              void navigator.clipboard.writeText(
-                themeRecipe({ name: draft.name, brief, digest: await themeDigest(draft) }),
-              )
-            }
-          >
-            {t('Copy recipe')}
-          </Button>
           <Button variant="ghost" disabled={issues.length > 0} onClick={() => void shareTheme(draft, 'copy')}>
             {t('Copy JSON')}
           </Button>
@@ -477,6 +293,7 @@ export function ThemeEditor({
             {t('Keep theme')}
           </ThemeRecoveryButton>
         </div>
+        {asking && <AskThemeThread seed={draft} onClose={() => setAsking(false)} />}
       </DialogContent>
     </Dialog>
   )

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { InlineAction } from '../components/inline-action'
-import { ExternalLink } from 'lucide-react'
+import { ExternalLink } from '@/icons'
 import type {
   AzureSummary,
   BitbucketSummary,

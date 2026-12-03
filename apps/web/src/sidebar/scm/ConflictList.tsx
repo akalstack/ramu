@@ -1,4 +1,4 @@
-import { Check, CheckCheck, MoreHorizontal, Sparkles } from 'lucide-react'
+import { Check, CheckCheck, MoreHorizontal, Sparkles } from '@/icons'
 import type { ConflictChoice } from '@ramu/shared/conflicts'
 import type { GitStatusEntry } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'

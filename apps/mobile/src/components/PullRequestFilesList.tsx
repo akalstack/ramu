@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
 import { Pressable, View } from 'react-native'
-import { ChevronDown, ChevronRight, ListTree, MessageSquare, WrapText } from 'lucide-react-native'
+import { ChevronDown, ChevronRight, ListTree, MessageSquare, WrapText } from '../icons'
 import type { PullRequestFile, PullRequestThread } from '@ramu/shared/types'
 import { patchRows } from '@ramu/shared/pullRequests'
 import { font, radius, space, useTheme } from '../theme'

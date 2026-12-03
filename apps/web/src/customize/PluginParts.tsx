@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { BarChart3, BookOpen, Bot, FileText, KeyRound, Server, Sparkles, SquareTerminal } from 'lucide-react'
+import { BarChart3, BookOpen, Bot, FileText, KeyRound, Server, Sparkles, SquareTerminal } from '@/icons'
 import { ABILITY_LABELS } from '@ramu/shared/providers/abilities'
 import { UNUSED_PART_NAMES, pluginPicture, type PluginContents, type PluginSourceInfo } from '@ramu/shared/plugins'
 import { Badge } from '@/components/ui/badge'

@@ -13,7 +13,7 @@ import {
   AttachmentTitle,
   AttachmentTrigger,
 } from '@/components/ui/attachment'
-import { Box, ChevronLeft, ChevronRight, Copy, Download, File, FolderOpen, Image as ImageIcon, X } from 'lucide-react'
+import { Box, ChevronLeft, ChevronRight, Copy, Download, File, FolderOpen, Image as ImageIcon, X } from '@/icons'
 import { useEffect, useRef, useState } from 'react'
 import type { Attachment } from '@ramu/shared/types'
 // Copying, saving and revealing happen on this computer (main process); what is copied or saved comes from the host.

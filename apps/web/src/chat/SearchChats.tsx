@@ -1,7 +1,7 @@
 import { searchableChats } from './chatSearch'
 import { t, useLanguage } from '../i18n'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { MessageSquare, Sparkles, User } from 'lucide-react'
+import { MessageSquare, Sparkles, User } from '@/icons'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { ChatSearchHit, Task } from '@ramu/shared/types'
 import { appendPage } from '@ramu/shared/paging'

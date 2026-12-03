@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Info } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Info } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { t } from '../i18n'
 import { ICON_BUTTON_CLASS, TEXT_BUTTON_CLASS } from './styles'

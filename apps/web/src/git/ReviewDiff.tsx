@@ -1,7 +1,7 @@
 import { t, useLanguage } from '../i18n'
 import { afterLineForBefore } from '@ramu/shared/review/reviewLines'
 import { Button } from '@/components/desktop-button'
-import { ChevronDown, ChevronUp, MessageSquarePlus } from 'lucide-react'
+import { ChevronDown, ChevronUp, MessageSquarePlus } from '@/icons'
 import { createPortal } from 'react-dom'
 import { useAppSettings } from '../settings/AppSettings'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'

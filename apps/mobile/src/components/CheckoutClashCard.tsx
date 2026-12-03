@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { GitFork } from 'lucide-react-native'
+import { GitFork } from '../icons'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import type { Chat } from '../runtime/types'

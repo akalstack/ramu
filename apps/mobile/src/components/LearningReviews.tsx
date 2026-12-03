@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
-import { Sparkles } from 'lucide-react-native'
+import { Sparkles } from '../icons'
 import type { LearningJob } from '@ramu/shared/types'
 import { learningLine, readLearningProposal } from '@ramu/shared/learningReviews'
 import { font, space, useTheme } from '../theme'

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { finishThreads } from '../chat/FinishThreadDialog'
 import { pullRequestNeedsReviewer, pullRequestRowDetail } from '@ramu/shared/pullRequests'
-import { ChevronRight, CircleCheck } from 'lucide-react'
+import { ChevronRight, CircleCheck } from '@/icons'
 import {
   blockerTally,
   blockerTallyLine,

@@ -475,8 +475,12 @@ export class AgentService {
   }
 
   /** A drafted theme appears in the thread as a card; the person alone previews and keeps it. */
-  themeProposed(sessionId: string, theme: import('@ramu/shared/theme').RamuTheme): void {
-    this.record(sessionId, { kind: 'theme', theme })
+  themeProposed(
+    sessionId: string,
+    theme: import('@ramu/shared/theme').RamuTheme,
+    assets?: import('@ramu/shared/theme').ThemeAssetSources,
+  ): void {
+    this.record(sessionId, { kind: 'theme', theme, ...(assets && Object.keys(assets).length && { assets }) })
   }
 
   /** Applies an agent's A2UI messages to the thread's inline cards, recording each changed card whole. */

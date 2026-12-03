@@ -19,7 +19,7 @@ import {
   Rocket,
   CircleCheck,
   SquarePen,
-} from 'lucide-react'
+} from '@/icons'
 import { NO_PROJECT, type Computer, type Project, type Task } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { useComputers, statusText } from '../workspace/computers'

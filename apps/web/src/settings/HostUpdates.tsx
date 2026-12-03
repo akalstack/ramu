@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Download } from 'lucide-react'
+import { Download } from '@/icons'
 import type { Computer, HostUpdateResult } from '@ramu/shared/types'
 import { hostNeedsUpdate, hostUpdateSummary, type HostUpdateSummary } from '@ramu/shared/updates'
 import { providerName } from '@ramu/shared/providers/providers'

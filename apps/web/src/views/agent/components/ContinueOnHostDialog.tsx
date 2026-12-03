@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { LoaderCircle, Paperclip } from 'lucide-react'
+import { LoaderCircle, Paperclip } from '@/icons'
 import type { PortableTool } from '@ramu/shared/toolSync'
 import type { Attachment } from '@ramu/shared/types'
 import {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
-import { Hourglass, Smartphone } from 'lucide-react-native'
+import { Hourglass, Smartphone } from '../icons'
 import { queuePlace, type TestDevicePlace, type TestPlatform } from '@ramu/shared/testDevices'
 import { font, space, useTheme } from '../theme'
 import { useSay } from '../i18n'

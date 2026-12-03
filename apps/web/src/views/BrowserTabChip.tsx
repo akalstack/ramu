@@ -1,5 +1,5 @@
 import { BrowserTabFrame, BrowserTabButton, BrowserTabCloseButton } from '@/components/browser-tab-controls'
-import { Copy, CopyPlus, ExternalLink, Globe, Plus, RotateCw, X, XCircle } from 'lucide-react'
+import { Copy, CopyPlus, ExternalLink, Globe, Plus, RotateCw, X, XCircle } from '@/icons'
 import { useEffect, useRef, useState } from 'react'
 import { browserFaviconFrom } from '@ramu/shared/browserLinks'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'

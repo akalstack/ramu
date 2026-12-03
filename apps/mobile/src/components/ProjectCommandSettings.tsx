@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, View } from 'react-native'
-import { ArrowDown, ArrowUp, Eye, EyeOff } from 'lucide-react-native'
+import { ArrowDown, ArrowUp, Eye, EyeOff } from '../icons'
 import type { ProjectActionSettings } from '@ramu/shared/types'
 import { VIEW_ONLY_WRITE_NOTICE } from '../runtime/viewerAccess'
 import { useStore } from '../runtime/store'

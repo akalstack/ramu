@@ -2,7 +2,7 @@ import { createElement, isValidElement, type ReactNode, type ReactElement } from
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { DEFAULT_AGENT_SETTINGS, type Task } from '@ramu/shared/types'
-import { GitFork } from 'lucide-react'
+import { GitFork } from '../src/icons'
 import { TaskRow } from '../src/sidebar/projects/TaskRow'
 
 const state = vi.hoisted(() => ({

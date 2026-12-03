@@ -1,5 +1,5 @@
 import { View } from 'react-native'
-import { Pencil, Send, Trash2 } from 'lucide-react-native'
+import { Pencil, Send, Trash2 } from '../icons'
 import type { QueuedMessage } from '@ramu/shared/types'
 import { visibleMessage } from '@ramu/shared/chat/visibleMessage'
 import { answerPairs, parseAnswerMessage } from '@ramu/shared/chat/questions'

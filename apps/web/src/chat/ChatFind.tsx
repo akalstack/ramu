@@ -1,6 +1,6 @@
 import { t, useLanguage } from '../i18n'
 import { Button } from '@/components/desktop-button'
-import { ChevronDown, ChevronUp, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, X } from '@/icons'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { SearchInput } from '../SearchInput'
 import { scrollMotion } from '../workspace/panelMotion'

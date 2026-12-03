@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Alert, Pressable, View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { ArchiveRestore, ChevronRight, Copy, Download, FileDiff, ListTree, Trash2 } from 'lucide-react-native'
+import { ArchiveRestore, ChevronRight, Copy, Download, FileDiff, ListTree, Trash2 } from '../../../icons'
 import type { GitCommitFile } from '@ramu/shared/types'
 import { copyText } from '../../../runtime/feedback'
 import { font, space, useTheme } from '../../../theme'

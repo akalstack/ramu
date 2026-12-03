@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { History, Minimize2 } from 'lucide-react'
+import { History, Minimize2 } from '@/icons'
 import { compactBeforeSend, compactBeforeSendFrom, contextTokensShort } from '@ramu/shared/chat/compaction'
 import type { AgentProvider, ContextUsage } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'

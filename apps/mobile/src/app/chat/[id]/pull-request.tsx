@@ -37,7 +37,7 @@ import {
   Wrench,
   X,
   type LucideIcon,
-} from 'lucide-react-native'
+} from '../../../icons'
 import {
   DEFAULT_AGENT_SETTINGS,
   type MergeMethod,

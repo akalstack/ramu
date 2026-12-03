@@ -1,5 +1,5 @@
 import { t as translate, useLanguage } from '../../../i18n'
-import { BookOpen } from 'lucide-react'
+import { BookOpen } from '@/icons'
 import type { AgentEvent } from '@ramu/shared/types'
 
 /** The agent's plan as a checklist; finished steps are struck through. */

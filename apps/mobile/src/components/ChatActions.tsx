@@ -26,7 +26,7 @@ import {
   CalendarClock,
   ArrowUp,
   ArrowDown,
-} from 'lucide-react-native'
+} from '../icons'
 import { useRouter } from 'expo-router'
 import { moveProject } from '../runtime/threadGroups'
 import type { MobileProject } from '../runtime/types'

@@ -99,7 +99,7 @@ export function BottomFade({ height, color }: { height: number; color?: string }
           key={i}
           style={{
             flex: 1,
-            backgroundColor: color ?? c.window,
+            backgroundColor: color ?? c.page,
             opacity: Math.min(1, ((i + 1) / (steps * 0.5)) ** 1.4),
           }}
         />
@@ -140,7 +140,7 @@ export function TopFade({
           key={i}
           style={{
             flex: 1,
-            backgroundColor: color ?? c.window,
+            backgroundColor: color ?? c.page,
             opacity: Math.min(1, ((steps - i) / (steps * 0.5)) ** 1.4),
           }}
         />

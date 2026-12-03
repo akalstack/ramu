@@ -18,6 +18,7 @@ const root = () => {
   const values = new Map<string, string>()
   return {
     values,
+    dataset: {},
     style: {
       setProperty: (name: string, value: string) => void values.set(name, value),
       removeProperty: (name: string) => void values.delete(name),

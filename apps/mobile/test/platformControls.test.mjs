@@ -220,6 +220,8 @@ function load(file, os, given = {}, globals = {}) {
     '@react-native-menu/menu': { MenuView: 'MenuView' },
     // Sheets size their hosted content to the sheet; a fixed phone width keeps their trees plain to inspect.
     './hostedWidth': { useHostedWidth: () => ({ width: 390, onLayout() {} }) },
+    // The theme's kept pictures live in the phone's files; these tests draw themes without any.
+    './pictures': { subscribeThemePictures: () => () => {}, themePicturesVersion: () => 0, themePicture: () => null },
     ...overrides,
   }
   mocks['react-native'] = { ...native, ...mocks['react-native'] }
@@ -253,6 +255,8 @@ function load(file, os, given = {}, globals = {}) {
       if (id.endsWith('/i18n') && id in mocks && !mocks[id].useSay) return { ...mocks[id], useSay: () => english }
       if (id.endsWith('/i18n') && !(id in mocks)) return { useT: () => ({}), useSay: () => english, ago: () => '' }
       if (id in mocks) return mocks[id]
+      // The app's icon module wraps the icon library; tests draw the library's stand-ins for either.
+      if (/^\.{1,2}\/(?:\.\.\/)*icons$/.test(id)) return mocks['lucide-react-native']
       // Opening a referenced file navigates; tests that follow a tap supply their own opener.
       if (id.endsWith('/runtime/openFile'))
         return {
@@ -935,11 +939,9 @@ test('native chat toolbar actions receive taps and keep their supplied symbols',
   assert.equal(options.headerTransparent, false)
   assert.ok(nodes(tree).some((node) => node.props?.transparent === false))
   assert.ok(
-    nodes(tree).some(
-      (node) => node.props?.transparent === false && node.props?.largeStyle?.backgroundColor === 'window',
-    ),
+    nodes(tree).some((node) => node.props?.transparent === false && node.props?.largeStyle?.backgroundColor === 'page'),
   )
-  assert.equal(options.headerStyle.backgroundColor, 'window')
+  assert.equal(options.headerStyle.backgroundColor, 'page')
   assert.equal(options.scrollEdgeEffects.top, 'soft')
   // On a 400pt phone the title gets what the back button and both actions leave: 400 − 64 − 56 − 2 × 52.
   assert.ok(nodes(tree).some((node) => node.props?.style?.width === 176))
@@ -5855,7 +5857,7 @@ test('native scroll-edge surfaces use the screen background and preserve list la
   const screen = load('components/Screen.tsx', 'ios', { '@legendapp/list/react-native': { LegendList: 'LegendList' } })
   const list = screen.PageLegendList({ data: [], style: { flex: 1 } })
   const view = find(list, 'LegendList')
-  assert.equal(view.props.style[0].backgroundColor, 'window')
+  assert.equal(view.props.style[0].backgroundColor, 'page')
   assert.equal(view.props.style[1].flex, 1)
   // Rows keep their own state (an open diff, a swipe) unless a list opts into reusing them.
   assert.equal(view.props.recycleItems, false)
@@ -6239,10 +6241,10 @@ test('compact native headers reserve an opaque surface even when scroll underlap
   const screen = load('components/Screen.tsx', 'ios')
   const tree = screen.Header({ title: 'Chat', scrollEdge: true })
   assert.equal(find(tree, 'StackScreen').props.options.headerTransparent, false)
-  const appearance = nodes(tree).find((node) => node.props?.largeStyle?.backgroundColor === 'window')
+  const appearance = nodes(tree).find((node) => node.props?.largeStyle?.backgroundColor === 'page')
   assert.ok(appearance)
   assert.equal(appearance.props.transparent, false)
-  assert.equal(appearance.props.style.backgroundColor, 'window')
+  assert.equal(appearance.props.style.backgroundColor, 'page')
   assert.equal(appearance.props.blurEffect, undefined)
 })
 
@@ -6338,7 +6340,7 @@ test('iOS 26 large titles retain the transparent native surface required by UIKi
   const home = screen.Header({ title: 'Threads', large: true, back: false })
   assert.equal(find(home, 'StackScreen').props.options.headerStyle.backgroundColor, 'transparent')
   const chat = screen.Header({ title: 'Thread', scrollEdge: true })
-  assert.equal(find(chat, 'StackScreen').props.options.headerStyle.backgroundColor, 'window')
+  assert.equal(find(chat, 'StackScreen').props.options.headerStyle.backgroundColor, 'page')
 })
 
 test('iOS point releases keep the transparent large title, even once its content has scrolled', () => {
@@ -6656,7 +6658,7 @@ test('tab and Settings stacks have blank initial titles and no generated back la
     const options = Layout().props.screenOptions
     assert.equal(options.title, '')
     assert.equal(options.headerBackButtonDisplayMode, 'minimal')
-    assert.equal(options.headerStyle.backgroundColor, 'window')
+    assert.equal(options.headerStyle.backgroundColor, 'page')
   }
 })
 

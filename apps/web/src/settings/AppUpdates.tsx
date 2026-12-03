@@ -2,7 +2,7 @@ import { useSettingsEvents, useSettingsInvoke } from './SettingsScope'
 import { SettingsRow, SettingsTitle } from '@/components/settings-row'
 import { errorText } from '../lib/errors'
 import { useEffect, useState } from 'react'
-import { CheckCircle2, CircleAlert, Clock, Download, LoaderCircle, RefreshCw } from 'lucide-react'
+import { CheckCircle2, CircleAlert, Clock, Download, LoaderCircle, RefreshCw } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { Switch } from '@/components/ui/switch'
 import {

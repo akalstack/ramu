@@ -82,7 +82,7 @@ import {
   MousePointerClick,
   MessageSquareReply,
   type LucideIcon,
-} from 'lucide-react-native'
+} from '../icons'
 import { pickFolder } from '../runtime/folderPick'
 import { TEXT_SCALE, font, radius, space, useTheme } from '../theme'
 import { phoneProse } from '../runtime/prose'
@@ -889,7 +889,9 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
     case 'image':
       return <ImageBlock uri={item.uri} alt={item.alt} />
     case 'theme':
-      return <ThemeProposal theme={item.theme} />
+      return (
+        <ThemeProposal theme={item.theme} assets={item.assets} computerId={chat.computerId} fresh={!!meta?.fresh} />
+      )
     case 'inline-ui':
       return <InlineUiCard surface={item.surface} chat={chat} />
     case 'ability':

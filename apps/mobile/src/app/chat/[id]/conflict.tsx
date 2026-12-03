@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { RefreshControl, ScrollView, View } from 'react-native'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
-import { ArrowRight, CircleCheck, FileText, Sparkles } from 'lucide-react-native'
+import { ArrowRight, CircleCheck, FileText, Sparkles } from '../../../icons'
 import type { ConflictChoice, ConflictHunk } from '@ramu/shared/conflicts'
 import { DEFAULT_AGENT_SETTINGS, type ConflictFile, type GitStatus, type RepositoryBinding } from '@ramu/shared/types'
 import { font, radius, space, useTheme } from '../../../theme'

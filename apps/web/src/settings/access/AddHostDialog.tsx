@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Link2, Radar } from 'lucide-react'
+import { Link2, Radar } from '@/icons'
 import { parsePairInput } from '@ramu/contracts'
 import type { Computer } from '@ramu/shared/types'
 import { isSshTarget } from '@ramu/shared/hostTarget'

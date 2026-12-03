@@ -1,4 +1,4 @@
-import { CalendarClock } from 'lucide-react'
+import { CalendarClock } from '@/icons'
 import { RowButton } from '../components/row-button'
 import { t, useLanguage } from '../i18n'
 import { usePageIndex } from './pageIndex'

@@ -1,5 +1,5 @@
 import { Pressable, View } from 'react-native'
-import { Check } from 'lucide-react-native'
+import { Check } from '../icons'
 import { font, radius, space, useTheme } from '../theme'
 import { T, tap } from './ui'
 

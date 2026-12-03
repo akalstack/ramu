@@ -27,7 +27,7 @@ import {
   SquareArrowOutUpRight,
   TriangleAlert,
   X,
-} from 'lucide-react'
+} from '@/icons'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { ContentSkeleton } from '@/components/content-skeleton'
 import { Button } from '@/components/desktop-button'

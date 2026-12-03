@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { Pencil, X } from 'lucide-react'
+import { Pencil, X } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { t as translate, useLanguage } from '../../../i18n'
 import { ICON_BUTTON_CLASS } from '../styles'

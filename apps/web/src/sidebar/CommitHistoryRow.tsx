@@ -13,7 +13,7 @@ import {
   FolderOpen,
   MoreHorizontal,
   Undo2,
-} from 'lucide-react'
+} from '@/icons'
 import { useEffect, useState, type CSSProperties } from 'react'
 import type { GitCommit, GitCommitFile, RepositoryBinding } from '@ramu/shared/types'
 import { copyText } from '../ipc'

@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, View } from 'react-native'
-import { ChevronDown } from 'lucide-react-native'
+import { ChevronDown } from '../icons'
 import { font, radius, space, useTheme } from '../theme'
 import { T, tap, type Icon } from './ui'
 

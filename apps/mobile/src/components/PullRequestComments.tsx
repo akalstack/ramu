@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Pressable, TextInput, View } from 'react-native'
-import { Pencil, SmilePlus, Trash2 } from 'lucide-react-native'
+import { Pencil, SmilePlus, Trash2 } from '../icons'
 import type { ForgeService, PullRequestConversationComment, PullRequestWrite } from '@ramu/shared/types'
 import { PULL_REQUEST_REACTIONS, supportsPullRequest } from '@ramu/shared/pullRequestSupport'
 import { REACTION_EMOJI } from '@ramu/shared/pullRequestWriteText'

@@ -69,7 +69,7 @@ function harness(os, reviewAddress, host = computer) {
     },
     '@ramu/shared/hostProof': { learnedRoutes },
     '@ramu/shared/networkLabel': { hostOfUrl, networkName, routeEncrypted, routeSpeed },
-    'lucide-react-native': { Check: 'Check' },
+    '../icons': { Check: 'Check' },
     '../runtime/hostRoutes': { plainAllowed },
     '../runtime/store': {
       useStore: () => ({

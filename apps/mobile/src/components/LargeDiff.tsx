@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { FlatList, View } from 'react-native'
-import { ChevronLeft, ChevronRight, Info, ListTree } from 'lucide-react-native'
+import { ChevronLeft, ChevronRight, Info, ListTree } from '../icons'
 import { font, radius, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { SheetOption } from './SheetOptions'

@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { finishThreads } from '../../chat/FinishThreadDialog'
-import { Archive, Check, Pin, PinOff, Trash2, X } from 'lucide-react'
+import { Archive, Check, Pin, PinOff, Trash2, X } from '@/icons'
 import type { Task } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { t, useLanguage } from '../../i18n'

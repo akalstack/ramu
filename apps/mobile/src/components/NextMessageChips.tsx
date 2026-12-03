@@ -1,6 +1,6 @@
 import { View } from 'react-native'
 import { Pressable } from 'react-native-gesture-handler'
-import { CornerDownLeft, Sparkles } from 'lucide-react-native'
+import { CornerDownLeft, Sparkles } from '../icons'
 import { useSay } from '../i18n'
 import { font, radius, space, useTheme } from '../theme'
 import { SheetGroup, SheetOption } from './SheetOptions'

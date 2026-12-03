@@ -2,7 +2,7 @@ import { BrowserInputQueue, watchBrowserFrames } from '@ramu/shared/browserLiveV
 import { BrowserTabChip, type BrowserTabActions } from './BrowserTabChip'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Keyboard, LoaderCircle, Plus, RotateCw, Upload } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Keyboard, LoaderCircle, Plus, RotateCw, Upload } from '@/icons'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'
 import type {
   BrowserDialog,

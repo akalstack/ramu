@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
-import { ChevronLeft } from 'lucide-react-native'
+import { ChevronLeft } from '../icons'
 import { font, space, useTheme } from '../theme'
 import { LIST_PANE_WIDTH } from '../runtime/splitLayout'
 import { goBackOrHome } from '../runtime/navigation'
@@ -24,7 +24,7 @@ export function ListPane({ title, right, children }: { title: string; right?: Re
         width: LIST_PANE_WIDTH,
         borderRightWidth: StyleSheet.hairlineWidth,
         borderRightColor: c.lineStrong,
-        backgroundColor: c.window,
+        backgroundColor: c.page,
       }}
     >
       <View

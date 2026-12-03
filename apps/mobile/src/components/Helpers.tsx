@@ -2,7 +2,7 @@ import { useSay } from '../i18n'
 import { createContext, useCallback, useContext, useState } from 'react'
 import { Alert, AppState, Pressable, View } from 'react-native'
 import { useFocusEffect, useRouter } from 'expo-router'
-import { Bot, ChevronRight, CircleCheck, CircleSlash, CircleX } from 'lucide-react-native'
+import { Bot, ChevronRight, CircleCheck, CircleSlash, CircleX } from '../icons'
 import {
   helperActions,
   helperActive,

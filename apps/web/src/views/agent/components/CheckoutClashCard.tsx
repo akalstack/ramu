@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { GitFork } from 'lucide-react'
+import { GitFork } from '@/icons'
 import type { AgentEvent } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { notifyError } from '../../../chat/Notifications'

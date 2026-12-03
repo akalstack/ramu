@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Alert, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { Check, FolderOpen } from 'lucide-react-native'
+import { Check, FolderOpen } from '../icons'
 import type { ArtifactInfo } from '@ramu/shared/artifacts'
 import { PROJECT_NAME } from '@ramu/shared/stacks'
 import { folderName, isProjectFolder, titleFolderName } from '@ramu/shared/workspace/hostFolders'

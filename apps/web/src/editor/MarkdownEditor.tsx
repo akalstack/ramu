@@ -20,7 +20,7 @@ import {
   Table,
   Undo2,
   Redo2,
-} from 'lucide-react'
+} from '@/icons'
 import { previewUrlTransform } from '@ramu/shared/workspace/markdownRendering'
 import { markdownLinkTarget, previewImagePath, type MarkdownLinkTarget } from '@ramu/shared/workspace/fileLinks'
 import { Button } from '@/components/desktop-button'

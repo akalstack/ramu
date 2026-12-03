@@ -23,7 +23,7 @@ import {
   Smartphone,
   Search,
   Trash2,
-} from 'lucide-react-native'
+} from '../icons'
 import type {
   BrowserDialog,
   BrowserHumanInput,

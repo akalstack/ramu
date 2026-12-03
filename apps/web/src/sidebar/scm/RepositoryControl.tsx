@@ -1,7 +1,7 @@
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { switchBranch } from '../../git/SwitchBranchDialog'
 import { ContentSkeleton } from '@/components/content-skeleton'
-import { Minus, Plus } from 'lucide-react'
+import { Minus, Plus } from '@/icons'
 import { LegendList } from '@legendapp/list/react'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'

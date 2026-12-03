@@ -22,7 +22,7 @@ import {
   Target,
   type LucideIcon,
   ChartColumn,
-} from 'lucide-react-native'
+} from '../icons'
 import { radius, useTheme } from '../theme'
 import { Header } from './Screen'
 import { HostChipButton, HostSheet } from './HostChip'

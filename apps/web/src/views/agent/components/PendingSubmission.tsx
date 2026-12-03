@@ -1,4 +1,4 @@
-import { CircleAlert } from 'lucide-react'
+import { CircleAlert } from '@/icons'
 import { Message, MessageContent } from '@/components/ui/message'
 import { Button } from '@/components/desktop-button'
 import { t as translate } from '../../../i18n'

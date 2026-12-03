@@ -1,6 +1,6 @@
 import { useSurfaceOnScreen } from '../liveView/liveViewStore'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, ArrowUpRight, Hand, LoaderCircle, Plus, RotateCw } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ArrowUpRight, Hand, LoaderCircle, Plus, RotateCw } from '@/icons'
 import { Dialog } from '../Menu'
 import type { BrowserDialog } from '@ramu/shared/browserBridge'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'

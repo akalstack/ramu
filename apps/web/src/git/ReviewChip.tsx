@@ -1,6 +1,6 @@
 import { t, useLanguage } from '../i18n'
 import { Button } from '@/components/desktop-button'
-import { MessageSquareText, X } from 'lucide-react'
+import { MessageSquareText, X } from '@/icons'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import type { ChangeReview } from '@ramu/shared/types'
 import { sentReviewComments } from '@ramu/shared/chat/sentContext'

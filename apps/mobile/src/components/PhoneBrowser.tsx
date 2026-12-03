@@ -1,5 +1,5 @@
 import { View } from 'react-native'
-import { ExternalLink } from 'lucide-react-native'
+import { ExternalLink } from '../icons'
 import { translate } from '@ramu/shared/i18n'
 import { openLink } from '../runtime/feedback'
 import { useStore } from '../runtime/store'

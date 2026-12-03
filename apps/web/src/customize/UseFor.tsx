@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react'
+import { Check } from '@/icons'
 import { AGENT_PROVIDERS, providerName } from '@ramu/shared/providers/providers'
 import { ProviderIcon } from '../models/ProviderIcon'
 import type { AgentProvider, Project } from '@ramu/shared/types'

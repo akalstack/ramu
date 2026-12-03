@@ -1,5 +1,5 @@
 import { View } from 'react-native'
-import { Clock } from 'lucide-react-native'
+import { Clock } from '../icons'
 import type { QueuedMessage } from '@ramu/shared/types'
 import { visibleMessage } from '@ramu/shared/chat/visibleMessage'
 import { font, radius, space, useTheme } from '../theme'

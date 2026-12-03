@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { ExternalLink } from 'lucide-react'
+import { ExternalLink } from '@/icons'
 import { ABILITY_LABELS, MEDIA_ABILITIES } from '@ramu/shared/providers/abilities'
 import { accountKey } from '@ramu/shared/identities'
 import type { MediaAccount, MediaAccountsSummary, MediaService } from '@ramu/shared/types/media'

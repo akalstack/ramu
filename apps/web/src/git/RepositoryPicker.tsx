@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQueries } from '@tanstack/react-query'
-import { Check, ChevronDown, RefreshCcw } from 'lucide-react'
+import { Check, ChevronDown, RefreshCcw } from '@/icons'
 import type { GitBranchInfo, GitStatus, PullMode, RepositoryBinding } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { Popover, PopoverTrigger, PopoverContent, PopoverTitle } from '@/components/ui/popover'

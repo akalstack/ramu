@@ -11,7 +11,7 @@ import {
   Scissors,
   SquareTerminal,
   Trash2,
-} from 'lucide-react'
+} from '@/icons'
 import type { DirEntry, RepositoryBinding } from '@ramu/shared/types'
 import { t } from '../../i18n'
 import { invoke } from '../../ipc'

@@ -13,7 +13,7 @@ import {
   Pencil,
   ShieldQuestion,
   Square,
-} from 'lucide-react'
+} from '@/icons'
 import { sentInteractiveAttachments } from '@ramu/shared/interactive'
 import { sentTerminalAttachments } from '@ramu/shared/chat/terminalContext'
 import { TerminalAttachmentChip } from '../../../chat/TerminalAttachmentChip'

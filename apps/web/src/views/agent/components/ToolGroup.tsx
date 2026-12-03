@@ -13,7 +13,7 @@ import { fileToolDiffs, fileToolLine, fileToolRead } from '@ramu/shared/chat/fil
 import { FileToolCounts } from './FileToolCounts'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Button } from '@/components/desktop-button'
-import { Brain, ChevronRight, CircleX } from 'lucide-react'
+import { Brain, ChevronRight, CircleX } from '@/icons'
 import { toolFailure } from '@ramu/shared/chat/toolFailure'
 import { thoughtBlock, thoughtEnding, thoughtLine } from '@ramu/shared/chat/thoughtLine'
 import { describeRamuTool, ramuTool } from '@ramu/shared/chat/ramuTools'

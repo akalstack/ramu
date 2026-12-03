@@ -3,7 +3,7 @@ import { Children, createContext, useContext, type ComponentProps, type ReactNod
 import { cn } from 'cn'
 import { Field } from '@/components/ui/field'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown } from '@/icons'
 import { Button } from './desktop-button'
 import { t } from '../i18n'
 

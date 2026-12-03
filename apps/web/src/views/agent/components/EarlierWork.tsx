@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { ChevronRight, ListTree } from 'lucide-react'
+import { ChevronRight, ListTree } from '@/icons'
 import type { EarlierWork as Marker } from '@ramu/shared/chat/earlierWork'
 import type { AgentEvent } from '@ramu/shared/types'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'

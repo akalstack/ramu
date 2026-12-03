@@ -1,4 +1,4 @@
-import { ChevronRight, UserRound } from 'lucide-react-native'
+import { ChevronRight, UserRound } from '../icons'
 import { AGENT_PROVIDERS, accountName, providerAccountOrder, providerName } from '@ramu/shared/providers/providers'
 import type { AgentProvider } from '@ramu/shared/types'
 import { useSay } from '../i18n'

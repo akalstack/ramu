@@ -1,15 +1,4 @@
-import {
-  Bot,
-  CalendarClock,
-  Copy,
-  Folder,
-  GitBranch,
-  GitFork,
-  IdCard,
-  Pencil,
-  Server,
-  type LucideIcon,
-} from 'lucide-react-native'
+import { Bot, CalendarClock, Copy, Folder, GitBranch, GitFork, IdCard, Pencil, Server, type LucideIcon } from '../icons'
 import { View } from 'react-native'
 import { copyText } from '../runtime/feedback'
 import { useSay } from '../i18n'

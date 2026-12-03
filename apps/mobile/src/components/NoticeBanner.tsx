@@ -11,7 +11,7 @@ import Reanimated, {
 import { scheduleOnRN } from 'react-native-worklets'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useGlobalSearchParams, useRouter } from 'expo-router'
-import { Bell, X } from 'lucide-react-native'
+import { Bell, X } from '../icons'
 import { font, radius, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { Glass } from './Glass'

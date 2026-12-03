@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, CloudDownload, MoreHorizontal } from 'lucide-react'
+import { ArrowDown, ArrowUp, CloudDownload, MoreHorizontal } from '@/icons'
 import type { GitBranchInfo, GitCommit, GitStash, GitStatus, GitStatusEntry } from '@ramu/shared/types'
 import { t } from '../../i18n'
 import { useAppSettings } from '../../settings/AppSettings'

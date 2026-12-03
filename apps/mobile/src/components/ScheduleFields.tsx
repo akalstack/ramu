@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Pressable, TextInput, View } from 'react-native'
-import { Minus, Plus } from 'lucide-react-native'
+import { Minus, Plus } from '../icons'
 import { font, radius, space, useTheme } from '../theme'
 import { WEEKDAYS, parseTime, shiftTime, type Lang } from '../runtime/scheduleModel'
 import { T, tap } from './ui'

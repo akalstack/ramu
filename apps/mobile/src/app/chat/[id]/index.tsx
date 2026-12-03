@@ -45,7 +45,7 @@ import {
   AppWindow,
   BookmarkCheck,
   ArrowUpRight,
-} from 'lucide-react-native'
+} from '../../../icons'
 import { font, radius, space, useTheme } from '../../../theme'
 import { ThreadSplit } from '../../../components/SplitPane'
 import { useInDetailPane } from '../../../components/paneContext'
@@ -1768,7 +1768,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
                 bottom={composerHeight}
               />
               {/* Beside the thread list the header is part of the page, and a fade from the top would wash it out. */}
-              {ios || inPane ? null : <TopFade belowBar visible={scrolled} color={c.window} />}
+              {ios || inPane ? null : <TopFade belowBar visible={scrolled} color={c.page} />}
               {finding ? (
                 <ChatFindBar
                   rows={pageRows}
@@ -1781,7 +1781,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
                 />
               ) : null}
               <KeyboardLift keyboard={keyboard}>
-                <BottomFade height={composerHeight * 0.75} color={c.window} />
+                <BottomFade height={composerHeight * 0.75} color={c.page} />
                 {/* iOS/web: the glass composer floats over the transcript, which scrolls beneath it. */}
                 <ComposerDock onLayout={(e) => onComposerLayout(e.nativeEvent.layout.height)}>
                   {chat.status === 'archived' && !viewer ? (

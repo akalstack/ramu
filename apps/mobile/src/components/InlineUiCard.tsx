@@ -49,7 +49,7 @@ import {
   Upload,
   User,
   X,
-} from 'lucide-react-native'
+} from '../icons'
 import { inlineRuns } from '@ramu/shared/inlineMarks'
 import {
   keepCardPrompt,

@@ -30,7 +30,7 @@ import {
   RotateCcw,
   Send,
   Trash2,
-} from 'lucide-react'
+} from '@/icons'
 import type { Attachment, QueuedMessage } from '@ramu/shared/types'
 import { queuedText } from '@ramu/shared/chat/queueActions'
 import { parseTaskMessage } from '@ramu/shared/chat/agentTasks'

@@ -16,7 +16,7 @@ import {
   Play,
   Square,
   X,
-} from 'lucide-react'
+} from '@/icons'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import type { Attachment, FileContext } from '@ramu/shared/types'

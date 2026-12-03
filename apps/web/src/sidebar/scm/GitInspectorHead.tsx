@@ -1,4 +1,4 @@
-import { CloudDownload, CloudUpload, GitBranch, RefreshCcw } from 'lucide-react'
+import { CloudDownload, CloudUpload, GitBranch, RefreshCcw } from '@/icons'
 import type { GitStatus, RepositoryBinding } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { t } from '../../i18n'

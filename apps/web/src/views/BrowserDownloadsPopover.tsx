@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Download } from 'lucide-react'
+import { Download } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { t } from '../i18n'

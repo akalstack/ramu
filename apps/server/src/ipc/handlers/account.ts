@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
 import { ACCOUNT_TRUST, type AccountTrust } from '@ramu/shared/account'
+import { readLibrary } from '@ramu/shared/themeSync'
 import type { AccountService } from '../../account/service'
 import type { RegisterHandlers } from '../types'
 
@@ -35,6 +36,22 @@ export const registerAccountHandlers: RegisterHandlers = (ctx) => {
       run: (where: 'account' | 'github') => admin().deleteBackups(where),
     },
     'account.restoreChoices': { args: z.tuple([]), run: () => admin().restoreChoices() },
+    // The theme library itself is read again on the way in; these bounds keep one round's request small.
+    'account.themes.sync': {
+      args: z.tuple([
+        z.object({
+          themes: z.array(z.unknown()).max(40),
+          removed: z.array(z.unknown()).max(400),
+          pictures: z.record(z.string(), z.unknown()),
+        }),
+        z.array(z.string().regex(/^[0-9a-f]{64}$/)).max(2000),
+        z
+          .record(z.string().regex(/^[0-9a-f]{64}$/), z.string().max(3 * 1024 * 1024))
+          .refine((pictures) => Object.keys(pictures).length <= 16),
+      ]),
+      run: (local: unknown, have: string[], pictures: Record<string, string>) =>
+        admin().syncThemes(readLibrary(local), have, pictures),
+    },
     'account.restoreFile': {
       args: z.tuple([z.object({ source, slot: z.string().regex(/^[0-9a-f]{32}$/), version: z.string().max(40) })]),
       run: (choice: { source: 'account' | 'github'; slot: string; version: string }) => admin().restoreFile(choice),

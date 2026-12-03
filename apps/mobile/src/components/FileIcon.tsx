@@ -24,7 +24,7 @@ import {
   Sparkles,
   SquareTerminal,
   Users,
-} from 'lucide-react-native'
+} from '../icons'
 import Svg, { Path } from 'react-native-svg'
 import { fileIconStyle, type FileIconName } from '@ramu/shared/workspace/fileIcons'
 import { useTheme } from '../theme'

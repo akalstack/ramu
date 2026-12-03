@@ -1,4 +1,4 @@
-import { Laptop, Server, Smartphone, Tablet } from 'lucide-react'
+import { Laptop, Server, Smartphone, Tablet } from '@/icons'
 import type { DeviceOs } from '@ramu/shared/types'
 import { guessForm, osMark, type OsMark } from '@ramu/shared/deviceOs'
 import { useResolvedAppearance } from '../appearance'

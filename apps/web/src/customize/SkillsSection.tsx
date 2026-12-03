@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { BookOpen, ChevronDown, RefreshCw, Sparkle } from 'lucide-react'
+import { BookOpen, ChevronDown, RefreshCw, Sparkle } from '@/icons'
 import type { DirectorySkill, ManagedSkill, Project, SkillInstallPreview } from '@ramu/shared/types'
 import type { ToolAudit } from '@ramu/shared/toolAudit'
 import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'

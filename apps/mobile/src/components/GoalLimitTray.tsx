@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CircleAlert } from 'lucide-react-native'
+import { CircleAlert } from '../icons'
 import { DEFAULT_GOAL_PREFERENCES, goalLimitNotice } from '@ramu/shared/types'
 import { space } from '../theme'
 import { useSay } from '../i18n'

@@ -71,7 +71,7 @@ import {
   Users,
   History,
   Minimize2,
-} from 'lucide-react-native'
+} from '../icons'
 import type { AgentProvider, AgentSettings, ChatGoal, FileContext, QueuedMessage, SkillInfo } from '@ramu/shared/types'
 import { font, radius, space, useTheme } from '../theme'
 import { providerNames } from '../runtime/types'

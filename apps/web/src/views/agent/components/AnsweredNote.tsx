@@ -1,4 +1,4 @@
-import { ArrowUp, CornerDownRight, ShieldQuestion } from 'lucide-react'
+import { ArrowUp, CornerDownRight, ShieldQuestion } from '@/icons'
 import { answerPairs } from '@ramu/shared/chat/questions'
 import { ChatActivityButton } from '../../../chat/ChatActivity'
 import { t as translate } from '../../../i18n'

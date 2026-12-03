@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { RefreshControl, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { AppWindow, Pin, Search } from 'lucide-react-native'
+import { AppWindow, Pin, Search } from '../../../icons'
 import { useTabActions } from '../../../components/Overlays'
 import { ARTIFACT_KINDS, type ArtifactInfo, type ArtifactKind } from '@ramu/shared/artifacts'
 import { shortHostName } from '@ramu/shared/hostLabel'

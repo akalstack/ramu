@@ -14,7 +14,7 @@ import { ActivityPill } from './ActivityPill'
 import { ChromeScroll } from './Screen'
 import { ActivityList, ActivityRow, OfflineCard, WorkingSheet } from './ActivitySheets'
 import { WorkingLine } from './WorkingLine'
-import { Ellipsis, Hand, Hourglass, ListOrdered, Loader, Sparkles, Target, Users, WifiOff } from 'lucide-react-native'
+import { Ellipsis, Hand, Hourglass, ListOrdered, Loader, Sparkles, Target, Users, WifiOff } from '../icons'
 
 /** Pills the activity row shows before gathering the rest under "N more": enough for the usual goal, queue and agents. */
 const MAX_PILLS = 4

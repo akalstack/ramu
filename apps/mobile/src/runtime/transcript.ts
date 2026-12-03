@@ -287,7 +287,8 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
               update: updates.get(e.reference.id),
             }),
       })
-    } else if (e.kind === 'theme') items.push({ kind: 'theme', id, theme: e.theme })
+    } else if (e.kind === 'theme')
+      items.push({ kind: 'theme', id, theme: e.theme, ...(e.assets && { assets: e.assets }) })
     // A card shows once, at its newest version, as on the desktop.
     else if (e.kind === 'inline-ui') {
       if (!e.surface.deleted && cards.get(e.surface.surfaceId) === e.surface)

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { GitBranch, LoaderCircle, Sparkles } from 'lucide-react'
+import { GitBranch, LoaderCircle, Sparkles } from '@/icons'
 import type { CommitAction, CommitBranchOptions, GitStatus, GitStatusEntry } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { Checkbox } from '@/components/ui/checkbox'

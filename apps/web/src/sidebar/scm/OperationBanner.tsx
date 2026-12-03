@@ -1,4 +1,4 @@
-import { Sparkles } from 'lucide-react'
+import { Sparkles } from '@/icons'
 import type { GitStatus } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { t } from '../../i18n'

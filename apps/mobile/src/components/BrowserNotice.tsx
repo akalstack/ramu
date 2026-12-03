@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Globe } from 'lucide-react-native'
+import { Globe } from '../icons'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'
 import { useSay } from '../i18n'
 import { useLatestStore, useStoreValue } from '../runtime/store'

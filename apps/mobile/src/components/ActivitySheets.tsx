@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, View } from 'react-native'
-import { Check, ChevronRight, RefreshCw, Square, WifiOff } from 'lucide-react-native'
+import { Check, ChevronRight, RefreshCw, Square, WifiOff } from '../icons'
 import { translate } from '@ramu/shared/i18n'
 import { elapsedText } from '@ramu/shared/chat/agentActivity'
 import { useStore } from '../runtime/store'

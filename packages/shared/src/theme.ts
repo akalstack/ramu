@@ -3,7 +3,29 @@
  * a theme can be validated, compared and shared as data; layout, geometry and behavior are not themeable.
  */
 
+import { contrastRatio, mixColors } from './color'
 import { sha256Hex } from './sha256'
+import {
+  BACKDROP_FORMS,
+  BACKDROP_IMAGE_ID,
+  backdropImages,
+  canonicalBackgrounds,
+  checkBackdrop,
+  parseBackgrounds,
+  type ThemeBackgrounds,
+} from './themeBackdrop'
+import { canonicalStyle, parseStyle, type ThemeStyle } from './themeStyle'
+import {
+  THEMEABLE_ICONS,
+  THEME_ICON_MAX_BYTES,
+  canonicalIcons,
+  iconImages,
+  parseIcons,
+  type ThemeIcons,
+} from './themeIcons'
+import { isZip, readZip, writeZip } from './zipStore'
+
+export { contrastRatio, mixColors }
 
 export const THEME_SCHEMA_VERSION = 1
 
@@ -41,6 +63,12 @@ export interface RamuTheme {
   name: string
   light: ThemeVariant
   dark: ThemeVariant
+  /** Optional pictures or a see-through window behind the panels, one per form factor. Older apps ignore them. */
+  backgrounds?: ThemeBackgrounds
+  /** Optional fonts, icon style and logo tint. Older apps ignore them. */
+  style?: ThemeStyle
+  /** Optional pictures that replace app icons by name. Older apps ignore them. */
+  icons?: ThemeIcons
 }
 
 export const DEFAULT_DARK: ThemeVariant = {
@@ -119,22 +147,6 @@ export const READABILITY_CHECKS: { role: ThemeRole; on: ThemeRole; min: number }
   { role: 'bad', on: 'canvas', min: 3 },
 ]
 
-function channel(value: number) {
-  const c = value / 255
-  return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
-}
-
-function luminance(hex: string) {
-  const n = parseInt(hex.slice(1), 16)
-  return 0.2126 * channel((n >> 16) & 255) + 0.7152 * channel((n >> 8) & 255) + 0.0722 * channel(n & 255)
-}
-
-/** WCAG contrast ratio between two `#rrggbb` colors, from 1 to 21. */
-export function contrastRatio(a: string, b: string) {
-  const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number]
-  return (high + 0.05) / (low + 0.05)
-}
-
 /** Status colors that must stay tellable apart, so an error never reads as success or a warning as done. */
 const STATUS_PAIRS: [ThemeRole, ThemeRole][] = [
   ['ok', 'warn'],
@@ -171,6 +183,12 @@ export function checkVariant(variant: ThemeVariant, name: 'light' | 'dark'): The
 export const checkTheme = (theme: RamuTheme): ThemeIssue[] => [
   ...checkVariant(theme.light, 'light'),
   ...checkVariant(theme.dark, 'dark'),
+  ...BACKDROP_FORMS.flatMap((form) => {
+    const backdrop = theme.backgrounds?.[form]
+    return backdrop
+      ? [...checkBackdrop(theme.light, 'light', backdrop), ...checkBackdrop(theme.dark, 'dark', backdrop)]
+      : []
+  }),
 ]
 
 export type ParsedTheme = { ok: true; theme: RamuTheme } | { ok: false; error: string }
@@ -197,7 +215,7 @@ function parseVariant(value: unknown, label: string): ThemeVariant | string {
  */
 export function parseTheme(value: unknown): ParsedTheme {
   if (!value || typeof value !== 'object') return { ok: false, error: 'A theme must be an object.' }
-  const { schema, id, name, light, dark } = value as Record<string, unknown>
+  const { schema, id, name, light, dark, backgrounds, style, icons } = value as Record<string, unknown>
   if (schema !== THEME_SCHEMA_VERSION) return { ok: false, error: `Unsupported theme version ${String(schema)}.` }
   if (typeof id !== 'string' || !ID.test(id))
     return { ok: false, error: 'The theme id must be lowercase letters, digits and hyphens.' }
@@ -207,7 +225,22 @@ export function parseTheme(value: unknown): ParsedTheme {
   if (typeof parsedLight === 'string') return { ok: false, error: parsedLight }
   const parsedDark = parseVariant(dark, 'dark')
   if (typeof parsedDark === 'string') return { ok: false, error: parsedDark }
-  return { ok: true, theme: { schema, id, name: name.trim(), light: parsedLight, dark: parsedDark } }
+  const parsedBackgrounds = parseBackgrounds(backgrounds)
+  const parsedStyle = parseStyle(style)
+  const parsedIcons = parseIcons(icons)
+  return {
+    ok: true,
+    theme: {
+      schema,
+      id,
+      name: name.trim(),
+      light: parsedLight,
+      dark: parsedDark,
+      ...(parsedBackgrounds && { backgrounds: parsedBackgrounds }),
+      ...(parsedStyle && { style: parsedStyle }),
+      ...(parsedIcons && { icons: parsedIcons }),
+    },
+  }
 }
 
 /** Stable JSON: fixed key order, so equal themes serialize (and hash) identically. */
@@ -222,6 +255,10 @@ export function canonicalTheme(theme: RamuTheme): string {
     name: theme.name,
     light: variant(theme.light),
     dark: variant(theme.dark),
+    // Absent rather than empty, so a theme without backgrounds keeps the digest it always had.
+    ...(theme.backgrounds && { backgrounds: canonicalBackgrounds(theme.backgrounds) }),
+    ...(canonicalStyle(theme.style) && { style: canonicalStyle(theme.style) }),
+    ...(theme.icons && Object.keys(theme.icons).length && { icons: canonicalIcons(theme.icons) }),
   })
 }
 
@@ -234,19 +271,6 @@ export async function themeDigest(theme: RamuTheme): Promise<string> {
   return Array.from(hash, (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
-/** `#rrggbb` blended `amount` (0..1) of the way from `from` to `to`. */
-export function mixColors(from: string, to: string, amount: number): string {
-  const [a, b] = [parseInt(from.slice(1), 16), parseInt(to.slice(1), 16)]
-  return `#${[16, 8, 0]
-    .map((shift) => {
-      const start = (a >> shift) & 255
-      return Math.round(start + (((b >> shift) & 255) - start) * amount)
-        .toString(16)
-        .padStart(2, '0')
-    })
-    .join('')}`
-}
-
 /**
  * The card surface, a step between the page and raised controls. It is derived rather than a role, so every existing
  * theme and shared file gets a matching one. Light themes tint from `subtle`, because their raised surface is the page.
@@ -256,7 +280,7 @@ export function cardSurface({ overlay, colors: c }: ThemeVariant): string {
 }
 
 /** The CSS custom properties (styles.css `:root`) a variant sets; the rest derive from them. */
-export function themeCssVariables(variant: ThemeVariant): Record<string, string> {
+export function themeCssVariables(variant: ThemeVariant, style?: ThemeStyle): Record<string, string> {
   const c = variant.colors
   return {
     '--window': c.window,
@@ -278,7 +302,7 @@ export function themeCssVariables(variant: ThemeVariant): Record<string, string>
     '--ok': c.ok,
     '--warn': c.warn,
     '--bad': c.bad,
-    '--brand-mark': c.textBody,
+    '--brand-mark': style?.logoTint === 'accent' ? c.accent : c.textBody,
     '--ok-wash': `${c.ok}14`,
     '--warn-wash': `${c.warn}14`,
     '--bad-wash': `${c.bad}14`,
@@ -289,37 +313,150 @@ export function themeCssVariables(variant: ThemeVariant): Record<string, string>
 export const THEME_FILE_EXTENSION = '.ramu-theme.json'
 /** Pasted or opened theme text is refused above this size, so a hostile file can't stall the parser. */
 export const THEME_FILE_MAX_BYTES = 64 * 1024
+/** One background picture, stored and carried as a data URL. */
+export const THEME_IMAGE_MAX_BYTES = 6 * 1024 * 1024
 
-/** The portable text of a theme: readable JSON with a digest of its canonical data. */
+/** Where an agent's theme card keeps a picture: an image attachment on its host, or an inline data URL (SVG icons). */
+export type ThemeAssetSources = Record<string, { attachment: string } | { data: string }>
+
+/** Background pictures carried in a theme file, by the SHA-256 of their bytes. */
+export type ThemeImages = Record<string, string>
+
+/** The portable text of a theme: readable JSON with a digest of its canonical data. Pictures travel in a package. */
 export async function exportThemeFile(theme: RamuTheme): Promise<string> {
   return JSON.stringify({ ...JSON.parse(canonicalTheme(theme)), digest: await themeDigest(theme) }, null, 2)
 }
 
 export type ImportedTheme =
-  { ok: true; theme: RamuTheme; issues: ThemeIssue[]; digest: string; edited: boolean } | { ok: false; error: string }
+  | { ok: true; theme: RamuTheme; issues: ThemeIssue[]; digest: string; edited: boolean; images: ThemeImages }
+  | { ok: false; error: string }
+
+/** All of a theme's icon pictures together; a full set of small icons fits well within it. */
+const ICONS_MAX_BYTES = 8 * 1024 * 1024
+/** The largest theme file accepted: its colors, one picture for each form factor and its icons. */
+const maxFileBytes = THEME_FILE_MAX_BYTES + BACKDROP_FORMS.length * THEME_IMAGE_MAX_BYTES + ICONS_MAX_BYTES
+
+/** Every picture a theme uses: its backgrounds' and its icons'. */
+export const themeAssets = (theme: RamuTheme): string[] => [
+  ...new Set([...backdropImages(theme.backgrounds), ...iconImages(theme.icons)]),
+]
+const ASSET_DATA_URL = /^data:image\/(png|jpeg|webp|gif|svg\+xml);base64,[A-Za-z0-9+/]+=*$/
+
+/** Reads parsed theme data and the pictures offered with it, keeping only pictures the theme uses. */
+async function readThemeData(raw: unknown, offered: Record<string, unknown>): Promise<ImportedTheme> {
+  const parsed = parseTheme(raw)
+  if (!parsed.ok) return parsed
+  const digest = await themeDigest(parsed.theme)
+  const declared = (raw as { digest?: unknown }).digest
+  // Pictures are kept only when the theme uses them and they are plain image data; the device checks each hash on save.
+  const images: ThemeImages = {}
+  const icons = new Set(iconImages(parsed.theme.icons))
+  for (const id of themeAssets(parsed.theme)) {
+    const data = offered[id]
+    const limit =
+      (icons.has(id) && !backdropImages(parsed.theme.backgrounds).includes(id)
+        ? THEME_ICON_MAX_BYTES
+        : THEME_IMAGE_MAX_BYTES) * 1.4
+    if (BACKDROP_IMAGE_ID.test(id) && typeof data === 'string' && data.length <= limit && ASSET_DATA_URL.test(data))
+      images[id] = data
+  }
+  return {
+    ok: true,
+    theme: parsed.theme,
+    images,
+    issues: checkTheme(parsed.theme),
+    digest,
+    edited: typeof declared === 'string' && declared !== digest,
+  }
+}
 
 /**
  * Reads a shared theme without changing it. `edited` is true when the file carries a digest that no longer matches
  * its colors; the digest detects changes, it does not prove who made the theme.
  */
 export async function importThemeFile(text: string): Promise<ImportedTheme> {
-  if (new TextEncoder().encode(text).length > THEME_FILE_MAX_BYTES)
-    return { ok: false, error: 'This theme file is too large.' }
+  if (new TextEncoder().encode(text).length > maxFileBytes) return { ok: false, error: 'This theme file is too large.' }
   let raw: unknown
   try {
     raw = JSON.parse(text)
   } catch {
     return { ok: false, error: 'This is not a theme file.' }
   }
-  const parsed = parseTheme(raw)
-  if (!parsed.ok) return parsed
-  const digest = await themeDigest(parsed.theme)
-  const declared = (raw as { digest?: unknown }).digest
-  return {
-    ok: true,
-    theme: parsed.theme,
-    issues: checkTheme(parsed.theme),
-    digest,
-    edited: typeof declared === 'string' && declared !== digest,
+  return readThemeData(raw, {})
+}
+
+/** A theme package: `theme.json` and its pictures, for themes that carry more than colors. */
+export const THEME_PACKAGE_EXTENSION = '.ramu-theme'
+const PICTURE_TYPES = { webp: 'webp', png: 'png', jpg: 'jpeg', gif: 'gif', svg: 'svg+xml' } as const
+const EXTENSIONS: Record<string, keyof typeof PICTURE_TYPES> = {
+  webp: 'webp',
+  png: 'png',
+  jpeg: 'jpg',
+  gif: 'gif',
+  'svg+xml': 'svg',
+}
+const PICTURE_ENTRY = /^(?:pictures|icons)\/([0-9a-f]{64})\.(webp|png|jpg|gif|svg)$/
+
+function toBase64(bytes: Uint8Array) {
+  let text = ''
+  for (let index = 0; index < bytes.length; index += 0x8000)
+    text += String.fromCharCode(...bytes.subarray(index, index + 0x8000))
+  return btoa(text)
+}
+const fromBase64 = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0))
+
+/** Whether a theme needs a package to travel whole, rather than a JSON file. */
+export const themeHasAssets = (theme: RamuTheme) => themeAssets(theme).length > 0
+
+/** The theme as a package: its canonical JSON with digest, and each picture it uses as its own file. */
+export async function exportThemePackage(theme: RamuTheme, images: ThemeImages = {}): Promise<Uint8Array> {
+  const entries: Record<string, Uint8Array> = {
+    'theme.json': new TextEncoder().encode(
+      JSON.stringify({ ...JSON.parse(canonicalTheme(theme)), digest: await themeDigest(theme) }, null, 2),
+    ),
   }
+  const pictures = new Set(backdropImages(theme.backgrounds))
+  for (const id of themeAssets(theme)) {
+    const match = images[id] ? /^data:image\/(png|jpeg|webp|gif|svg\+xml);base64,(.+)$/.exec(images[id]) : null
+    if (match)
+      entries[`${pictures.has(id) ? 'pictures' : 'icons'}/${id}.${EXTENSIONS[match[1]!]}`] = fromBase64(match[2]!)
+  }
+  return writeZip(entries)
+}
+
+/** Reads a theme package, or a JSON theme file given as bytes. */
+export async function importThemeBytes(bytes: Uint8Array): Promise<ImportedTheme> {
+  if (bytes.length > maxFileBytes) return { ok: false, error: 'This theme file is too large.' }
+  if (!isZip(bytes)) {
+    try {
+      return await importThemeFile(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+    } catch {
+      return { ok: false, error: 'This is not a theme file.' }
+    }
+  }
+  let entries: Record<string, Uint8Array>
+  try {
+    entries = readZip(bytes, {
+      maxEntries: 1 + BACKDROP_FORMS.length + THEMEABLE_ICONS.length,
+      maxEntry: THEME_IMAGE_MAX_BYTES,
+    })
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : 'This is not a theme package.' }
+  }
+  const json = entries['theme.json']
+  if (!json || json.length > THEME_FILE_MAX_BYTES) return { ok: false, error: 'This is not a theme package.' }
+  let raw: unknown
+  try {
+    raw = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(json))
+  } catch {
+    return { ok: false, error: 'This is not a theme package.' }
+  }
+  const offered: Record<string, string> = {}
+  for (const [name, data] of Object.entries(entries)) {
+    const match = PICTURE_ENTRY.exec(name)
+    if (match)
+      offered[match[1]!] =
+        `data:image/${PICTURE_TYPES[match[2] as keyof typeof PICTURE_TYPES]};base64,${toBase64(data)}`
+  }
+  return readThemeData(raw, offered)
 }

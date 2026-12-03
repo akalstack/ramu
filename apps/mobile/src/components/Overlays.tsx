@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore, type ComponentProps } from 'react'
 import { useRouter } from 'expo-router'
-import { Plus, RefreshCw, Settings, Search } from 'lucide-react-native'
+import { Plus, RefreshCw, Settings, Search } from '../icons'
 import { space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { useT } from '../i18n'

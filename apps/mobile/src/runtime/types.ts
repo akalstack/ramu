@@ -125,7 +125,12 @@ export type TranscriptItem = (
   /** An ability call (an image, a web search, a long read) that Ramu ran on a provider that has the ability. */
   | { kind: 'ability'; id: string; call: import('@ramu/shared/providers/abilities').AbilityCall }
   /** A theme the agent drafted with `propose_theme`; the person previews it before anything changes. */
-  | { kind: 'theme'; id: string; theme: import('@ramu/shared/theme').RamuTheme }
+  | {
+      kind: 'theme'
+      id: string
+      theme: import('@ramu/shared/theme').RamuTheme
+      assets?: import('@ramu/shared/theme').ThemeAssetSources
+    }
   /** An agent's inline card at its newest version, drawn with the app's own controls. */
   | { kind: 'inline-ui'; id: string; surface: import('@ramu/shared/chat/inlineUi').InlineSurface }
   /** Threads this thread's agent started; each row opens one. */

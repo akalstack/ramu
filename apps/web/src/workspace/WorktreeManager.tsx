@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Pencil, Trash2 } from 'lucide-react'
+import { Pencil, Trash2 } from '@/icons'
 import type { Project, Task, WorktreeWorkspace } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { Dialog, timeAgo } from '../Menu'

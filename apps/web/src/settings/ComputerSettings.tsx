@@ -1,7 +1,7 @@
 import { Dialog as ConfirmDialog } from '../Menu'
 import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { useStagedValue } from './stagedChanges'
-import { Check } from 'lucide-react'
+import { Check } from '@/icons'
 import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { SettingsScopeContext, useRemembered } from './SettingsScope'
 import { SETTINGS_FORM_CLASS } from './constants'

@@ -50,7 +50,7 @@ import {
   ArrowLeft,
   ArrowRight,
   type LucideIcon,
-} from 'lucide-react'
+} from '@/icons'
 import { cn } from 'cn'
 import { inlineRuns } from '@ramu/shared/inlineMarks'
 import {

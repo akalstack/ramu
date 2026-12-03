@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Button } from '@/components/desktop-button'
-import { Plus, Undo2 } from 'lucide-react'
+import { Plus, Undo2 } from '@/icons'
 import { accountKey } from '@ramu/shared/identities'
 import { providerName } from '@ramu/shared/providers/providers'
 import type { AgentProvider, AppPreferences } from '@ramu/shared/types'

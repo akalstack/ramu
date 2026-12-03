@@ -5,7 +5,7 @@ import type { useSettingsScope } from './SettingsScope'
 import { Button } from '@/components/desktop-button'
 import { SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { Input } from '@/components/ui/input'
-import { Plus, RotateCcw, Trash2 } from 'lucide-react'
+import { Plus, RotateCcw, Trash2 } from '@/icons'
 import type { Dispatch, SetStateAction } from 'react'
 import {
   DndContext,

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { translate } from '@ramu/shared/i18n'
 import { Platform, TextInput, View } from 'react-native'
 import { Stack, useRouter } from 'expo-router'
-import { Archive, ChevronRight, Search } from 'lucide-react-native'
+import { Archive, ChevronRight, Search } from '../../icons'
 import { font, radius, space, useTheme } from '../../theme'
 import { useStore } from '../../runtime/store'
 import {

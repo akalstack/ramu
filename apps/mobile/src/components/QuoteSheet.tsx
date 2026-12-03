@@ -1,5 +1,5 @@
 import { View } from 'react-native'
-import { Search, X } from 'lucide-react-native'
+import { Search, X } from '../icons'
 import { useSay } from '../i18n'
 import { space, useTheme } from '../theme'
 import { SheetGroup, SheetOption } from './SheetOptions'

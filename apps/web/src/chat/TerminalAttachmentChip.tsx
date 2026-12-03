@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { SquareTerminal, X } from 'lucide-react'
+import { SquareTerminal, X } from '@/icons'
 import { terminalAttachmentLabel, type TerminalAttachment } from '@ramu/shared/chat/terminalContext'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Button } from '@/components/desktop-button'

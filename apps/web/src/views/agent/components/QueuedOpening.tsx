@@ -1,4 +1,4 @@
-import { Clock } from 'lucide-react'
+import { Clock } from '@/icons'
 import { Message, MessageContent } from '@/components/ui/message'
 import type { QueuedMessage } from '@ramu/shared/types'
 import { Attachments } from '../../../composer/Attachments'

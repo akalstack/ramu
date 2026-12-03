@@ -1,7 +1,7 @@
 import { WorktreeManager } from './WorktreeManager'
 import { isGlobalPage, type Project } from '@ramu/shared/types'
 import { t, useLanguage } from '../i18n'
-import { Check, ChevronDown, Folder, FolderPlus, Settings2 } from 'lucide-react'
+import { Check, ChevronDown, Folder, FolderPlus, Settings2 } from '@/icons'
 import { useEffect, useRef, useState } from 'react'
 import { Menu, type MenuEntry } from '../Menu'
 import { projectCtx, worktreeCtx, useWorkspace } from './workspace'

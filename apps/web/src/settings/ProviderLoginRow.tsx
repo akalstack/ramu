@@ -15,7 +15,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { KeyRound, LogIn, Pencil, Trash2 } from 'lucide-react'
+import { KeyRound, LogIn, Pencil, Trash2 } from '@/icons'
 import { useState } from 'react'
 import { planName, type ProviderStatus } from '@ramu/shared/providers/providers'
 import type { AgentProvider } from '@ramu/shared/types'

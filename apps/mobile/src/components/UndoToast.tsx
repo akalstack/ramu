@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { Check, CircleAlert, X } from 'lucide-react-native'
+import { Check, CircleAlert, X } from '../icons'
 import { Keyboard, Platform, Pressable, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { font, radius, space, useTheme } from '../theme'

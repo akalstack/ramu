@@ -1,6 +1,6 @@
 import { Button } from '@/components/desktop-button'
 import { useIdentityView } from './identityView'
-import { Archive, CheckCheck, FolderClosed, FolderPlus, MessageCircle, Pin, Plus } from 'lucide-react'
+import { Archive, CheckCheck, FolderClosed, FolderPlus, MessageCircle, Pin, Plus } from '@/icons'
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { SortableContext, arrayMove, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { NO_PROJECT } from '@ramu/shared/types'

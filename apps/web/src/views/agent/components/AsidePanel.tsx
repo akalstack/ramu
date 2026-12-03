@@ -1,7 +1,7 @@
 import { VIEW_ONLY_WRITE_NOTICE } from '../../../composer/viewerAccess'
 import { t as translate, useLanguage } from '../../../i18n'
 import { Button } from '@/components/desktop-button'
-import { MessageCircle, MessageSquarePlus, Paperclip, Quote, RotateCcw, X, Trash2 } from 'lucide-react'
+import { MessageCircle, MessageSquarePlus, Paperclip, Quote, RotateCcw, X, Trash2 } from '@/icons'
 import { useEffect, useRef, useState } from 'react'
 import { DEFAULT_AGENT_SETTINGS, type AgentSettings, type Aside, type Attachment } from '@ramu/shared/types'
 import { asideDraft } from '@ramu/shared/chat/asideDraft'

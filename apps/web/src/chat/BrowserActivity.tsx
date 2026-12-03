@@ -1,7 +1,7 @@
 import { keepReading, lastReading } from '../lib/lastReading'
 import { RowButton } from '@/components/row-button'
 import { useEffect, useState } from 'react'
-import { Globe, PictureInPicture2, Plus, X } from 'lucide-react'
+import { Globe, PictureInPicture2, Plus, X } from '@/icons'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'
 import { ramu } from '../ipc'
 import { ownHostId } from '../hosts'

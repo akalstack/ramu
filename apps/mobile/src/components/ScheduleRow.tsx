@@ -1,6 +1,6 @@
 import { Alert, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { Pause, Play, Trash2, Zap } from 'lucide-react-native'
+import { Pause, Play, Trash2, Zap } from '../icons'
 import type { Schedule, ScheduleRun } from '@ramu/shared/types'
 import { font, space, useTheme } from '../theme'
 import { useAutomation } from '../runtime/automation'

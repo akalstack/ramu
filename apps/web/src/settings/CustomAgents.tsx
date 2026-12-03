@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { Pencil, Plus, Trash2 } from '@/icons'
 import { customAgentHandle, type CustomAgent } from '@ramu/shared/customAgents'
 import { SettingsGroupTitle } from '@/components/settings-row'
 import { Button } from '@/components/desktop-button'

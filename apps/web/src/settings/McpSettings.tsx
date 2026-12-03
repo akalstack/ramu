@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import type { AgentProvider, Project } from '@ramu/shared/types'
 import type { SharedMcpConnection, SharedMcpInspection, SharedMcpSelection } from '@ramu/shared/mcp'
 import { namesPrivateHost, serverNameFromUrl } from '@ramu/shared/mcp'
-import { Globe, KeyRound, Plus, RefreshCw, SquareTerminal } from 'lucide-react'
+import { Globe, KeyRound, Plus, RefreshCw, SquareTerminal } from '@/icons'
 import { ChoiceChip, ChoiceChips } from '@/components/choice-group'
 import { ExpandRow } from '@/components/expand-row'
 import {

@@ -42,6 +42,7 @@ import {
   activityChannel,
 } from './hostInvoke'
 import { DeviceState } from './deviceState'
+import { ThemeImages } from './themeImages'
 import { DesktopVoice } from './voice'
 import { voiceErrorMessage } from '@ramu/shared/voice/bridge'
 import { newerVersion } from '@ramu/shared/version'
@@ -59,7 +60,7 @@ import type { AppUpdateStatus } from '@ramu/shared/updates'
 import { configureDesktopLanguage, desktopLanguage, t } from './localization'
 import { editorMenu, type EditorMenuOptions } from './editorMenu'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { homedir, release } from 'node:os'
 import { systemHostName } from '@ramu/server/hostName'
 import { type AppPreferences } from '@ramu/shared/types'
 import { basename, dirname, isAbsolute, join } from 'node:path'
@@ -178,6 +179,9 @@ const launchedForPairing = process.argv.includes('--pairing-request')
 // as it starts, whether or not Auto-update is on, since the person chose it.
 const launchedToUpdate = process.argv.includes('--install-update')
 if (e2eHeadless) app.dock?.hide()
+
+/** The first Windows 11 build whose acrylic window material Electron can set while the window is open. */
+const WINDOWS_ACRYLIC_BUILD = 22621
 
 const CSP = [
   "default-src 'self'",
@@ -823,13 +827,29 @@ async function main() {
   // Device-wide UI state is shared by every window and is never buffered: it is tiny and idempotent.
   const deviceState = new DeviceState(join(userData, 'device-state.json'))
   // Native chrome (menus, dialogs, scrollbars, the pre-paint window color) follows the page's appearance choice.
+  // While the desktop shows through, the page draws the window color itself over the system material.
+  let seeThrough = false
   const applyAppearance = () => {
     const choice = deviceState.snapshot().appearance
     nativeTheme.themeSource = choice === 'system' || choice === 'light' ? choice : 'dark'
-    win.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#131315' : '#ececef')
+    if (!seeThrough) win.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#131315' : '#ececef')
+  }
+  // A theme can let the desktop show through the window. macOS and Windows 11 blur it with a system material; elsewhere
+  // the page keeps its solid colors and never asks.
+  const seeThroughSupported =
+    process.platform === 'darwin' ||
+    (process.platform === 'win32' && Number(release().split('.')[2] ?? 0) >= WINDOWS_ACRYLIC_BUILD)
+  const applySeeThrough = (on: boolean) => {
+    if (!seeThroughSupported || on === seeThrough || win.isDestroyed()) return
+    seeThrough = on
+    if (process.platform === 'darwin') win.setVibrancy(on ? 'under-window' : null)
+    else win.setBackgroundMaterial(on ? 'acrylic' : 'none')
+    if (on) win.setBackgroundColor('#00000000')
+    else applyAppearance()
   }
   applyAppearance()
   nativeTheme.on('updated', applyAppearance)
+  const themeImages = new ThemeImages(join(userData, 'theme-images'))
   const activityHosts = new Set<string>()
   let activityTimer: NodeJS.Timeout | undefined
   const observeHostActivity = (id: string, ...[channel, payload]: PushArgs) => {
@@ -1930,6 +1950,22 @@ async function main() {
     event.returnValue =
       event.sender === win.webContents || artifactWindows.owns(event.sender) ? deviceState.snapshot() : {}
   })
+  // Theme backgrounds: only the main window's own page chooses them; an artifact window shows the same pictures.
+  const fromMainPage = (event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) =>
+    event.sender === win.webContents && event.senderFrame === event.sender.mainFrame
+  ipcMain.on('ramu:backdrop:see-through-supported', (event) => {
+    event.returnValue = event.sender === win.webContents && seeThroughSupported
+  })
+  ipcMain.on('ramu:backdrop:see-through', (event, on: unknown) => {
+    if (fromMainPage(event)) applySeeThrough(on === true)
+  })
+  ipcMain.handle('ramu:backdrop:save-image', (event, dataUrl: unknown) => {
+    if (!fromMainPage(event)) throw new Error('Not allowed')
+    return themeImages.save(dataUrl)
+  })
+  ipcMain.handle('ramu:backdrop:read-image', (event, id: unknown) =>
+    event.sender === win.webContents || artifactWindows.owns(event.sender) ? themeImages.read(id) : null,
+  )
   ipcMain.on('ramu:device-state:set', (event, key: unknown, value: unknown) => {
     if (event.sender !== win.webContents || event.senderFrame !== event.sender.mainFrame) return
     try {
@@ -1970,6 +2006,10 @@ async function main() {
     ipcMain.removeHandler('ramu:invoke')
     ipcMain.removeAllListeners('ramu:device-state')
     ipcMain.removeAllListeners('ramu:device-state:set')
+    ipcMain.removeAllListeners('ramu:backdrop:see-through-supported')
+    ipcMain.removeAllListeners('ramu:backdrop:see-through')
+    ipcMain.removeHandler('ramu:backdrop:save-image')
+    ipcMain.removeHandler('ramu:backdrop:read-image')
   })
 }
 

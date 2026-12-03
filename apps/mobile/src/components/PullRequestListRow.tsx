@@ -1,5 +1,5 @@
 import { View } from 'react-native'
-import { MessageSquare, Monitor } from 'lucide-react-native'
+import { MessageSquare, Monitor } from '../icons'
 import { forgeBrand } from '@ramu/shared/brands'
 import {
   FORGE_NAMES,

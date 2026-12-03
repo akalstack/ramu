@@ -1,4 +1,4 @@
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight } from '@/icons'
 import type { ReviewBranchState } from '@ramu/shared/types'
 import { t } from '../i18n'
 

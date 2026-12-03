@@ -1,4 +1,4 @@
-import { ArrowDown } from 'lucide-react'
+import { ArrowDown } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { LoadingDots } from '@/components/loading-dots'
 import { t, useLanguage } from '../../../i18n'

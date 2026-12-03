@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, Linking, View } from 'react-native'
-import { ExternalLink } from 'lucide-react-native'
+import { ExternalLink } from '../icons'
 import { translate, type TranslationValues } from '@ramu/shared/i18n'
 import {
   FINISH_LINE_LABEL,

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { View } from 'react-native'
-import { ArrowRight, Gauge } from 'lucide-react-native'
+import { ArrowRight, Gauge } from '../icons'
 import type { NextMessageRoute } from '@ramu/shared/types'
 import { providerName } from '@ramu/shared/providers/providers'
 import { useStore } from '../runtime/store'

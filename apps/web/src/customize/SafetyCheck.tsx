@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { RefreshCw, ShieldAlert, ShieldCheck, ShieldQuestion } from 'lucide-react'
+import { RefreshCw, ShieldAlert, ShieldCheck, ShieldQuestion } from '@/icons'
 import type { RamuMethods } from '@ramu/shared/api'
 import type { ToolAudit, ToolAuditCategory } from '@ramu/shared/toolAudit'
 import { Button } from '@/components/desktop-button'

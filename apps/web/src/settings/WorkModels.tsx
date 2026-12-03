@@ -1,4 +1,4 @@
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight } from '@/icons'
 import type { AppPreferences } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/settings-row'

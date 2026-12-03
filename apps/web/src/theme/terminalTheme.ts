@@ -1,4 +1,5 @@
 import { isCustomTheme } from './themes'
+import { drawnBackdrop } from './backdrop'
 import type { RamuTheme, ThemeVariant } from '@ramu/shared/theme'
 import type { ResolvedAppearance } from '../appearance'
 
@@ -29,7 +30,14 @@ const LIGHT_TERMINAL = {
 /** The dark theme keeps xterm's ANSI palette; the light one darkens every color that would vanish on white. */
 export function terminalTheme(appearance: ResolvedAppearance, custom: RamuTheme) {
   if (isCustomTheme(custom)) {
-    return terminalThemeForVariant(custom[appearance], appearance)
+    const colors = terminalThemeForVariant(custom[appearance], appearance)
+    // Over a theme background the terminal is drawn as see-through as the code panel, like code blocks are.
+    const opacity = drawnBackdrop(custom)?.panels.code
+    if (opacity === undefined) return colors
+    const alpha = Math.round(opacity * 255)
+      .toString(16)
+      .padStart(2, '0')
+    return { ...colors, background: `${colors.background}${alpha}` }
   }
   if (appearance === 'dark') return { background: '#141416', cursor: '#72b4ff', selectionBackground: '#72b4ff35' }
   return LIGHT_TERMINAL

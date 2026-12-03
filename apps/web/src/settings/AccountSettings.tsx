@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Check, Copy, Download, ExternalLink, UserRound } from 'lucide-react'
+import { Check, Copy, Download, ExternalLink, UserRound } from '@/icons'
 import type { AccountStatus, RestoreChoice } from '@ramu/shared/account'
 import type { SettingsExport, TransferChange } from '@ramu/shared/settingsTransfer'
 import { defaultGroups } from '@ramu/shared/settingsTransfer'

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { ChevronDown, MoreHorizontal } from 'lucide-react'
+import { ChevronDown, MoreHorizontal } from '@/icons'
 import type { DeviceChange, NetworkDevice, NetworkStatus } from '@ramu/shared/types'
 import { deviceChangeText } from '@ramu/shared/deviceChanges'
 import { missingPermissions, pairingExpiry, PERMISSION_LABEL } from '@ramu/shared/devicePermissions'

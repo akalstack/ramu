@@ -20,7 +20,7 @@ import { font, space, useTheme } from '../theme'
 import { Button, Card, Divider, Row, Sheet, T } from './ui'
 import { LogAction, LogBody, type LogTab } from './ToolLog'
 import { ActivityPill } from './ActivityPill'
-import { ChevronRight, SquareTerminal } from 'lucide-react-native'
+import { ChevronRight, SquareTerminal } from '../icons'
 import { formatDuration } from '../runtime/turns'
 import { Breathe } from './Motion'
 

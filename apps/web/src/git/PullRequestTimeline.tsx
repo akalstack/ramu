@@ -14,7 +14,7 @@ import {
   RotateCcw,
   UserPlus,
   Upload,
-} from 'lucide-react'
+} from '@/icons'
 import { Button } from '@/components/desktop-button'
 import type { PullRequestTimelineEvent } from '@ramu/shared/types'
 import {

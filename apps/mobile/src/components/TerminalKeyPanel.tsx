@@ -1,6 +1,6 @@
 import { Pressable, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { RotateCcw } from 'lucide-react-native'
+import { RotateCcw } from '../icons'
 import { font, space, useTheme } from '../theme'
 import { DEFAULT_RAIL, terminalKeyGroups, toggleRailKey } from '../runtime/terminalKeys'
 import { useSay } from '../i18n'

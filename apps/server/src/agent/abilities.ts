@@ -2084,7 +2084,8 @@ export class AbilityService {
   }
 
   /** An image the call may send: a file in the thread's folder, or an attachment this thread already holds. */
-  private async image(session: AgentSessionInfo, ref: string): Promise<{ path: string; name: string }> {
+  /** An image this thread may use: an attachment it holds, or a PNG, JPEG, WebP or GIF file in its folder. */
+  async image(session: AgentSessionInfo, ref: string): Promise<{ path: string; name: string }> {
     if (/^[a-f0-9-]{36}$/.test(ref)) return this.heldImage(session.id, ref)
     const path = await this.within(session, ref)
     if (!IMAGE_EXTENSIONS.has(extname(path).toLowerCase()))

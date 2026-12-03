@@ -2,7 +2,7 @@ import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } fro
 import { HOST_FILES_REPO, hostFilesBinding } from '@ramu/shared/workspace/fileLinks'
 import { ActivityIndicator, Alert, Image, Linking, ScrollView, TextInput, View } from 'react-native'
 import { SvgXml } from 'react-native-svg'
-import { Check, Copy, FileQuestion, FolderSearch, Pencil, X } from 'lucide-react-native'
+import { Check, Copy, FileQuestion, FolderSearch, Pencil, X } from '../icons'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { copyText } from '../runtime/feedback'
 import { useT, useSay } from '../i18n'

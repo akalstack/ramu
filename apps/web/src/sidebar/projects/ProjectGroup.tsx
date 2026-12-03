@@ -22,7 +22,7 @@ import {
   SquarePen,
   X,
   UsersRound,
-} from 'lucide-react'
+} from '@/icons'
 import { useState, type ReactNode } from 'react'
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card'
 import type { Project } from '@ramu/shared/types'

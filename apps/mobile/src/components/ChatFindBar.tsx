@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { ChevronDown, ChevronUp, Search, X } from 'lucide-react-native'
+import { ChevronDown, ChevronUp, Search, X } from '../icons'
 import { findInRows } from '../runtime/chatFind'
 import type { TranscriptItem } from '../runtime/types'
 import { font, radius, space, useTheme } from '../theme'

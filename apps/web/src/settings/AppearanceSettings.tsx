@@ -3,10 +3,11 @@ import { Button } from '@/components/desktop-button'
 import type { AppPreferences } from '@ramu/shared/types'
 import { t } from '../i18n'
 import { PasteTheme, ThemeEditor } from '../theme/ThemeEditor'
+import { keepImportedPictures } from '../theme/backdrop'
 import { selectTheme, themeLibrary, useSelectedTheme } from '../theme/themes'
 import { ThemeGallery } from '../theme/ThemeGallery'
 import { useEffect, useRef, useState } from 'react'
-import { importThemeFile, themeDigest, type RamuTheme } from '@ramu/shared/theme'
+import { importThemeBytes, importThemeFile, themeDigest, type RamuTheme } from '@ramu/shared/theme'
 import { notifyError } from '../chat/Notifications'
 import { useStagedValue } from './stagedChanges'
 import { previewAppearance, setAppearance, useAppearance, type Appearance } from '../appearance'
@@ -32,8 +33,8 @@ export function AppearanceSettings({
   const [pasting, setPasting] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   /** Previews a shared theme. The same theme again is reused; a changed copy of an installed id becomes its own theme. */
-  const openImported = async (text: string) => {
-    const result = await importThemeFile(text)
+  const openImported = async (content: string | Uint8Array) => {
+    const result = typeof content === 'string' ? await importThemeFile(content) : await importThemeBytes(content)
     if (!result.ok) {
       notifyError(t(result.error), t('Import theme'))
       return false
@@ -43,7 +44,10 @@ export function AppearanceSettings({
       selectTheme(same.id)
       return true
     }
-    const theme = same ? { ...result.theme, id: `${result.theme.id}-${Date.now().toString(36)}` } : result.theme
+    const theme = await keepImportedPictures(
+      same ? { ...result.theme, id: `${result.theme.id}-${Date.now().toString(36)}` } : result.theme,
+      result.images,
+    )
     const notice = result.edited
       ? t('The colors in this file were changed after it was exported.')
       : result.issues.length
@@ -95,12 +99,12 @@ export function AppearanceSettings({
       <input
         ref={fileInput}
         type="file"
-        accept=".json,application/json"
+        accept=".json,.ramu-theme,application/json,application/zip"
         hidden
         onChange={async (event) => {
           const file = event.target.files?.[0]
           event.target.value = ''
-          if (file) await openImported(await file.text())
+          if (file) await openImported(new Uint8Array(await file.arrayBuffer()))
         }}
       />
       <SettingsRow setting="accent">
@@ -130,6 +134,7 @@ export function AppearanceSettings({
           label={t('Interface font')}
           value={draft.fontFamily}
           options={[
+            { value: 'theme', label: t('Theme’s font') },
             { value: 'system', label: t('System') },
             { value: 'geist', label: 'Geist' },
           ]}

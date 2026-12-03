@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
-import { Plus, X } from 'lucide-react-native'
+import { Plus, X } from '../icons'
 import type { TerminalInfo } from '@ramu/shared/api'
 import { font, radius, useTheme } from '../theme'
 import { T } from './ui'

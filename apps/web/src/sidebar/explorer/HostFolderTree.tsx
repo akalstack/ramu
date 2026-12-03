@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useQueries } from '@tanstack/react-query'
-import { ArrowUp, Copy, FolderOpen } from 'lucide-react'
+import { ArrowUp, Copy, FolderOpen } from '@/icons'
 import { TreeLoading } from './TreeLoading'
 import { Button } from '@/components/desktop-button'
 import { HOST_FILES_REPO } from '@ramu/shared/workspace/fileLinks'

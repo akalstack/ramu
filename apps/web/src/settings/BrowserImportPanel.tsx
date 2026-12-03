@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import type { BrowserImportSource, BrowserProfileInfo } from '@ramu/shared/types/browser'
-import { Globe } from 'lucide-react'
+import { Globe } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { invokeOn, ramu } from '../ipc'

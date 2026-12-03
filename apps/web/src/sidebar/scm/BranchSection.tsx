@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Check, GitCompareArrows } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, GitCompareArrows } from '@/icons'
 import type { GitBranchInfo, GitStatus, RepositoryBinding } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { t } from '../../i18n'

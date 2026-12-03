@@ -1,5 +1,6 @@
 import { PageWidgetSync } from '../components/PageWidgetSync'
 import { PhoneBackup } from '../components/PhoneBackup'
+import { PhoneThemeSync } from '../components/PhoneThemeSync'
 import { AccountHosts } from '../components/AccountHosts'
 import { ComputerUseProvider } from '../runtime/computerUse'
 import { LiveActivityMonitor } from '../components/LiveActivityMonitor'
@@ -25,6 +26,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { KeyboardMotion } from '../components/Keyboard'
 import { ThemeProvider, statusBarStyle, useTheme } from '../theme'
+import { ThemeBackground } from '../theme/ThemeBackground'
+import { ToneReader } from '../theme/ToneReader'
 import { useEffect, useMemo, useRef } from 'react'
 import { Platform } from 'react-native'
 import { setHapticsEnabled } from '../components/ui'
@@ -72,7 +75,7 @@ function Navigator() {
     const base = scheme === 'dark' ? DarkTheme : DefaultTheme
     return {
       ...base,
-      colors: { ...base.colors, primary: c.accent, background: c.window, card: c.window, text: c.text, border: c.line },
+      colors: { ...base.colors, primary: c.accent, background: c.stage, card: c.page, text: c.text, border: c.line },
     }
   }, [scheme, c])
   // Errors show as a toast under the header and clear themselves.
@@ -94,17 +97,20 @@ function Navigator() {
       <LiveActivityMonitor />
       <PageWidgetSync />
       <PhoneBackup />
+      <PhoneThemeSync />
       <AccountHosts />
       <WelcomeGate />
+      <ToneReader />
       <StatusBar style={statusBarStyle(c.window, scheme)} />
+      <ThemeBackground />
       <NavigationThemeProvider value={navigationTheme}>
         <Stack
           screenOptions={{
             title: '',
             headerBackButtonDisplayMode: 'minimal',
             headerShown: Platform.OS !== 'web',
-            headerStyle: { backgroundColor: c.window },
-            contentStyle: { backgroundColor: c.window },
+            headerStyle: { backgroundColor: c.page },
+            contentStyle: { backgroundColor: c.stage },
           }}
         >
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />

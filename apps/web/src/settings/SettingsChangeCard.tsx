@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Settings2 } from 'lucide-react'
+import { Settings2 } from '@/icons'
 import { SETTINGS_MENU } from '@ramu/shared/settingsMenu'
 import { readableSettingValue, type SettingsChangeCard as Card } from '@ramu/shared/settingsChanges'
 import { Button } from '@/components/desktop-button'

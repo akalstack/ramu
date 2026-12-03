@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { CARET, GROUP_TOGGLE, ICON_BUTTON, SCM_COUNT, SUB_TITLE } from './classes'
 

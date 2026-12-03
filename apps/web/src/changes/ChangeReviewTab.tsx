@@ -1,4 +1,4 @@
-import { ArrowRight, FileDiff } from 'lucide-react'
+import { ArrowRight, FileDiff } from '@/icons'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeReview, ReviewComment, ViewDescriptor } from '@ramu/shared/types'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'

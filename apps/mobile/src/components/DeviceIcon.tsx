@@ -1,6 +1,6 @@
 import { View } from 'react-native'
 import { SvgXml } from 'react-native-svg'
-import { Laptop, Server, Smartphone, Tablet } from 'lucide-react-native'
+import { Laptop, Server, Smartphone, Tablet } from '../icons'
 import type { DeviceOs } from '@ramu/shared/types'
 import { guessForm, osMark } from '@ramu/shared/deviceOs'
 import { markXml } from './Logos'

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { GitPullRequest } from 'lucide-react'
+import { GitPullRequest } from '@/icons'
 import { shipActivityText, shipUndoText } from '@ramu/shared/ship'
 import type { ShipActivity } from '@ramu/shared/types/ship'
 import { Button } from '@/components/desktop-button'

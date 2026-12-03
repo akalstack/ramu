@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Linking, Pressable, View } from 'react-native'
 import { Pressable as GesturePressable } from 'react-native-gesture-handler'
-import { Check, Mic, X } from 'lucide-react-native'
+import { Check, Mic, X } from '../icons'
 import {
   DICTATION_MAX_MS,
   VOICE_WAVE_SILENT,

@@ -1,4 +1,4 @@
-import { Sparkles } from 'lucide-react'
+import { Sparkles } from '@/icons'
 import type { InboxReview } from '@ramu/shared/hostInbox'
 import { learningLine } from '@ramu/shared/learningReviews'
 import { useViewOnly } from '../composer/useViewOnly'

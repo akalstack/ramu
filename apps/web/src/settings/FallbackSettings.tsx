@@ -7,7 +7,7 @@ import { isModelListed } from '@ramu/shared/providers/modelVisibility'
 import { t, useLanguage } from '../i18n'
 import { Button } from '@/components/desktop-button'
 import { Switch } from '@/components/ui/switch'
-import { ArrowDown, ArrowUp, Copy, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Copy, Plus, Trash2 } from '@/icons'
 import {
   DndContext,
   KeyboardSensor,

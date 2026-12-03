@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Platform, ScrollView, TextInput, View, useWindowDimensions, type ScrollViewInstance } from 'react-native'
-import { Monitor, SquareTerminal, TextSelect } from 'lucide-react-native'
+import { Monitor, SquareTerminal, TextSelect } from '../icons'
 import { copyText } from '../runtime/feedback'
 import { terminalBlockSummary, type TerminalCopyChoices } from '../runtime/terminalCopy'
 import { font, radius, space, useTheme } from '../theme'

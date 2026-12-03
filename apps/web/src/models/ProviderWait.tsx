@@ -1,4 +1,4 @@
-import { ChevronDown, Clock3, RefreshCw, WifiOff } from 'lucide-react'
+import { ChevronDown, Clock3, RefreshCw, WifiOff } from '@/icons'
 import { limitTrayView, type ProviderWaitState } from '@ramu/shared/chat/providerWait'
 import { Button } from '@/components/desktop-button'
 import { t, useLanguage } from '../i18n'

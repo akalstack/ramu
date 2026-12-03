@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Pressable, TextInput, View } from 'react-native'
-import { GitPullRequest, Undo2 } from 'lucide-react-native'
+import { GitPullRequest, Undo2 } from '../icons'
 import type { PullRequestWriteCard, PullRequestWriteItem } from '@ramu/shared/types'
 import { FORGE_NAMES } from '@ramu/shared/pullRequests'
 import {

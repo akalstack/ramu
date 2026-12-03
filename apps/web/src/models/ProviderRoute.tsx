@@ -1,5 +1,5 @@
 import { t, useLanguage } from '../i18n'
-import { ArrowRight, Gauge } from 'lucide-react'
+import { ArrowRight, Gauge } from '@/icons'
 import { useEffect, useState } from 'react'
 import type { AgentSessionInfo, AgentSettings, FallbackStep, NextMessageRoute } from '@ramu/shared/types'
 import { providerName, accountDisplayName, unnamedLogin } from '@ramu/shared/providers/providers'

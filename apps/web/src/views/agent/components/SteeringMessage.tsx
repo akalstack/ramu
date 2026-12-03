@@ -1,5 +1,5 @@
 import { useSentRise } from '../../../chat/ChatMotion'
-import { Pencil, Send, Trash2 } from 'lucide-react'
+import { Pencil, Send, Trash2 } from '@/icons'
 import { Message, MessageContent } from '@/components/ui/message'
 import { Button } from '@/components/desktop-button'
 import type { QueuedMessage } from '@ramu/shared/types'

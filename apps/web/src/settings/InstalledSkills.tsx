@@ -1,4 +1,4 @@
-import { Plus } from 'lucide-react'
+import { Plus } from '@/icons'
 import { SkillCopyUpdateReview } from './SkillCopyUpdateReview'
 import { useStaging } from './stagedChanges'
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'

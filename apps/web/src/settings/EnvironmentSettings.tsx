@@ -1,6 +1,6 @@
 import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { useEffect, useRef, useState, type ClipboardEvent } from 'react'
-import { Check, ClipboardCopy, Eye, EyeOff, Globe, Plus, RefreshCw, X } from 'lucide-react'
+import { Check, ClipboardCopy, Eye, EyeOff, Globe, Plus, RefreshCw, X } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
 import { Textarea } from '@/components/ui/textarea'

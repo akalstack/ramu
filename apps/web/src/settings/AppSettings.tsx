@@ -8,6 +8,7 @@ import { useContext, useEffect, useState, type ReactNode, type ContextType } fro
 import { DEFAULT_APP_PREFERENCES, type AppPreferences } from '@ramu/shared/types'
 import { invoke, ramu } from '../ipc'
 import { notifyError } from '../chat/Notifications'
+import { SANS_STACK, fontStack } from '@ramu/shared/themeStyle'
 import { stableContext } from '../lib/stableContext'
 
 const Context = stableContext<{
@@ -82,9 +83,10 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
     }
     root.style.setProperty(
       '--sans',
-      preferences.fontFamily === 'system'
-        ? "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif"
-        : "'Geist Variable', -apple-system, BlinkMacSystemFont, sans-serif",
+      preferences.fontFamily === 'geist'
+        ? "'Geist Variable', -apple-system, BlinkMacSystemFont, sans-serif"
+        : // The device's own choice wins; "Theme's font" takes the theme's, or the system font when it has none.
+          fontStack(preferences.fontFamily === 'theme' ? theme.style?.font : undefined, SANS_STACK),
     )
     root.style.setProperty('--ui-font-size', `${preferences.fontSize}px`)
     root.toggleAttribute('data-reduce-motion', preferences.reduceMotion)

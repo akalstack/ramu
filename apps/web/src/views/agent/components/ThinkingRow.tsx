@@ -1,7 +1,7 @@
 import { t as translate, useLanguage } from '../../../i18n'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Button } from '@/components/desktop-button'
-import { Brain, ChevronRight } from 'lucide-react'
+import { Brain, ChevronRight } from '@/icons'
 import { NEW_THOUGHT, thoughtBlock, thoughtLine, thoughtTitle, tickThought } from '@ramu/shared/chat/thoughtLine'
 import { useChatFade } from '../../../chat/ChatMotion'
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Bot } from 'lucide-react'
+import { Bot } from '@/icons'
 import { cn } from 'cn'
 import { useHost } from '../workspace/HostProvider'
 

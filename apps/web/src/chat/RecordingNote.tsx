@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Circle, Square } from 'lucide-react'
+import { Circle, Square } from '@/icons'
 import type { ActiveRecording } from '@ramu/shared/recording'
 import { Button } from '@/components/desktop-button'
 import { t, useLanguage } from '../i18n'

@@ -31,7 +31,7 @@ import {
   InteractiveVersionRow,
   interactiveAnchor,
 } from './InteractiveRevision'
-import { Maximize2, Minimize2, Monitor, MoreHorizontal, Smartphone, Tablet, X } from 'lucide-react'
+import { Maximize2, Minimize2, Monitor, MoreHorizontal, Smartphone, Tablet, X } from '@/icons'
 
 /** Live documents per renderer; offscreen cards unload, so this only bounds several cards visible together. */
 const LIVE_LIMIT = 3

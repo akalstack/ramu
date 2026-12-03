@@ -1,5 +1,5 @@
 import { t as translate } from '../../../i18n'
-import { ArrowRightLeft, RotateCcw, Settings2 } from 'lucide-react'
+import { ArrowRightLeft, RotateCcw, Settings2 } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import type { AgentSettings } from '@ramu/shared/types'
 import { CONVERSATION_SEPARATOR_CLASS } from '../styles'

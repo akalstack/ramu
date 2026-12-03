@@ -1,5 +1,5 @@
 import type { CSSProperties, DragEvent, MouseEvent, KeyboardEvent, Ref } from 'react'
-import { Folder, FolderOpen } from 'lucide-react'
+import { Folder, FolderOpen } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { visibleName } from '@ramu/shared/text'
 import type { DirEntry } from '@ramu/shared/types'

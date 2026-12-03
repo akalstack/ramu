@@ -20,7 +20,7 @@ import {
 import { Button } from '@/components/desktop-button'
 import { DANGER_ACTION_CLASS, PRIMARY_ACTION_CLASS } from '@/components/button-classes'
 import { Button as NativeButton } from '@/components/ui/button'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight } from '@/icons'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 

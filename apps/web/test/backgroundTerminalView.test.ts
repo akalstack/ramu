@@ -134,6 +134,7 @@ vi.mock('../src/theme/themes', () => ({
   isCustomTheme: () => false,
   effectiveTheme: () => ({}),
   useEffectiveTheme: () => ({}),
+  codeFontFamily: () => 'monospace',
 }))
 vi.mock('../src/appearance', () => ({ resolvedAppearance: () => 'dark', useResolvedAppearance: () => 'dark' }))
 const observer = class {

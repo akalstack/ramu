@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowRight, CircleCheck, FileText, Sparkles } from 'lucide-react'
+import { ArrowRight, CircleCheck, FileText, Sparkles } from '@/icons'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { ContentSkeleton } from '@/components/content-skeleton'
 import { Button } from '@/components/desktop-button'

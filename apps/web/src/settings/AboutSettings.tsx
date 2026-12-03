@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { BookOpen, Bug, ExternalLink, Lightbulb, Scale } from 'lucide-react'
+import { BookOpen, Bug, ExternalLink, Lightbulb, Scale } from '@/icons'
 import type { AppPreferences } from '@ramu/shared/types'
 import { BrandIcon } from '@/components/brand-icon'
 import { Button } from '@/components/desktop-button'

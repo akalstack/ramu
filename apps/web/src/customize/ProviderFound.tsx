@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Globe, SquareTerminal, WandSparkles } from 'lucide-react'
+import { Globe, SquareTerminal, WandSparkles } from '@/icons'
 import { DEFAULT_APP_PREFERENCES, type AgentProvider } from '@ramu/shared/types'
 import { mcpLogins } from '@ramu/shared/toolSync'
 import {

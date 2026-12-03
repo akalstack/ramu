@@ -1,6 +1,6 @@
 import { t as translate, useLanguage } from '../../../i18n'
 import { Button } from '@/components/desktop-button'
-import { SquarePen, MessageCircle, Quote } from 'lucide-react'
+import { SquarePen, MessageCircle, Quote } from '@/icons'
 import { useEffect, useState } from 'react'
 import { formatKeys } from '../../../commands'
 import { createPortal } from 'react-dom'

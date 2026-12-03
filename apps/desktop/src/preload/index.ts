@@ -77,4 +77,17 @@ const voice: NonNullable<RamuBridge['voice']> = {
   openSettings: () => ipcRenderer.invoke('ramu:voice:settings'),
 }
 
-contextBridge.exposeInMainWorld('ramu', { ...bridge, voice })
+const backdrop: NonNullable<RamuBridge['backdrop']> = {
+  seeThrough: (() => {
+    try {
+      return ipcRenderer.sendSync('ramu:backdrop:see-through-supported') === true
+    } catch {
+      return false
+    }
+  })(),
+  setSeeThrough: (on) => ipcRenderer.send('ramu:backdrop:see-through', on === true),
+  saveImage: (dataUrl) => ipcRenderer.invoke('ramu:backdrop:save-image', dataUrl),
+  readImage: (id) => ipcRenderer.invoke('ramu:backdrop:read-image', id),
+}
+
+contextBridge.exposeInMainWorld('ramu', { ...bridge, voice, backdrop })

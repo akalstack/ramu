@@ -1,4 +1,4 @@
-import { ChevronRight, OctagonX, SquareTerminal } from 'lucide-react'
+import { ChevronRight, OctagonX, SquareTerminal } from '@/icons'
 import { commandLine } from '@ramu/shared/chat/commandLine'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { ChatActivityButton } from './ChatActivity'

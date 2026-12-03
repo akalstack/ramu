@@ -29,7 +29,7 @@ import {
 } from './reach'
 import { StayReachableSwitch } from './StayReachableSwitch'
 import { TunnelChoiceRows, tunnelName, TunnelStatus } from './TunnelSettings'
-import { TriangleAlert } from 'lucide-react'
+import { TriangleAlert } from '@/icons'
 
 const DEFAULT_PORT = 7788
 const validPort = (port: number) => Number.isInteger(port) && port >= 1024 && port <= 65535

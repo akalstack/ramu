@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { BookmarkCheck, Pencil } from 'lucide-react'
+import { BookmarkCheck, Pencil } from '@/icons'
 import { checkpointMarkdown } from '@ramu/shared/chat/checkpointMarkdown'
 import { MarkdownText } from './MarkdownText'
 import { Button } from '@/components/desktop-button'

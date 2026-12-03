@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ExternalLink, UserRound } from 'lucide-react'
+import { ExternalLink, UserRound } from '@/icons'
 import type { ForgeConnectionSummary } from '@ramu/shared/types'
 import { BrandIcon } from '@/components/brand-icon'
 import { Button } from '@/components/desktop-button'

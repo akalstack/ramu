@@ -14,7 +14,7 @@ import {
   Square,
   Tablet,
   X,
-} from 'lucide-react'
+} from '@/icons'
 import type { InteractiveDocument, InteractiveState } from '@ramu/shared/interactive'
 import {
   ARTIFACT_SOURCE_FILES,

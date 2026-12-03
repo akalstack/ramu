@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Bot, ChevronRight, List } from 'lucide-react'
+import { Bot, ChevronRight, List } from '@/icons'
 import { RowButton } from '@/components/row-button'
 import { ComposerTraySection } from '../../../composer/ComposerTraySection'
 import { ActivityText } from '../../../chat/ActivityText'

@@ -8,7 +8,7 @@ import {
   type HTMLAttributes,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { Folder, Quote, SquareTerminal, Users, WandSparkles } from 'lucide-react'
+import { Folder, Quote, SquareTerminal, Users, WandSparkles } from '@/icons'
 import { Badge } from '@/components/ui/badge'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Button } from '@/components/desktop-button'

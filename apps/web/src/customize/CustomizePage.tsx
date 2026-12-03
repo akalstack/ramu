@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { BookOpen, Puzzle, Server } from 'lucide-react'
+import { BookOpen, Puzzle, Server } from '@/icons'
 import { RowButton } from '@/components/row-button'
 import { t, useLanguage } from '../i18n'
 import { McpSection } from './McpSection'

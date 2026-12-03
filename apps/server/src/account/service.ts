@@ -37,6 +37,13 @@ import {
   type ExchangeKeys,
 } from '@ramu/shared/accountCrypto'
 import { settingsExportSchema, type SettingsExport } from '@ramu/shared/settingsTransfer'
+import {
+  isThemeSyncSlot,
+  pictureDataUrl,
+  readLibrary,
+  syncThemeLibrary,
+  type SyncedLibrary,
+} from '@ramu/shared/themeSync'
 import { HostCredentialStore } from '../credentials/store'
 import { SavedCredential } from '../workspace/forge/savedCredential'
 
@@ -491,6 +498,8 @@ export class AccountService {
     const choices: RestoreChoice[] = []
     if (this.state().user)
       for (const slot of await this.call<BackupSlotInfo[]>('GET', '/api/backups')) {
+        // The shared theme library lives beside the backups but is not one to restore.
+        if (isThemeSyncSlot(key, slot.slot, fromBase64(slot.label))) continue
         let name = slot.kind === 'phone' ? 'A phone' : 'A host'
         try {
           name = new TextDecoder().decode(open(key, fromBase64(slot.label), `${slot.slot}:label`).plaintext)
@@ -511,6 +520,51 @@ export class AccountService {
       })
     }
     return choices
+  }
+
+  /**
+   * One round of syncing this device's kept themes with the account's shared library, sealed here with the backup key.
+   * `have` lists the pictures the device holds and `pictures` carries those it may upload. Null when this host is not
+   * signed in with a backup key, so nothing is shared.
+   */
+  async syncThemes(
+    local: SyncedLibrary,
+    have: string[],
+    pictures: Record<string, string>,
+  ): Promise<{ library: SyncedLibrary; arrived: Record<string, string> } | null> {
+    const key = await this.backupKey()
+    if (!key || !this.state().user) return null
+    const owned = new Set(have)
+    const { library, arrived } = await syncThemeLibrary(
+      {
+        list: () => this.call<BackupSlotInfo[]>('GET', '/api/backups'),
+        get: async (slot, version) =>
+          fromBase64((await this.call<{ ciphertext: string }>('GET', `/api/backups/${slot}/${version}`)).ciphertext),
+        put: async (slot, sealed, label) => {
+          await this.call('PUT', `/api/backups/${slot}`, {
+            kind: 'host',
+            label: toBase64(label),
+            ciphertext: toBase64(sealed),
+          })
+        },
+      },
+      key,
+      random,
+      readLibrary(local),
+      {
+        has: (id) => owned.has(id),
+        bytes: (id) => {
+          const data = /^data:image\/[a-z+]+;base64,([A-Za-z0-9+/=]+)$/.exec(pictures[id] ?? '')
+          return data ? fromBase64(data[1]!) : null
+        },
+      },
+    )
+    const urls: Record<string, string> = {}
+    for (const [id, bytes] of Object.entries(arrived)) {
+      const url = pictureDataUrl(bytes)
+      if (url) urls[id] = url
+    }
+    return { library, arrived: urls }
   }
 
   /** The settings in one backup, opened here, for the same review as Import settings. */

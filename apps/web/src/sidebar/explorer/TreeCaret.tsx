@@ -1,4 +1,4 @@
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight } from '@/icons'
 import { TREE_CARET_CLASS } from './constants'
 
 export function TreeCaret({ open }: { open: boolean }) {

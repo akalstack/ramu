@@ -8,7 +8,7 @@ import {
   Presentation,
   Workflow,
   type LucideIcon,
-} from 'lucide-react'
+} from '@/icons'
 import type { ArtifactKind } from '@ramu/shared/artifacts'
 import type { InteractiveDocument } from '@ramu/shared/interactive'
 import {

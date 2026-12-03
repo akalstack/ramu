@@ -1,6 +1,6 @@
 import { readBackgroundActivity } from './backgroundActivityState'
 import { useEffect, useState } from 'react'
-import { Bell, CircleCheck, Info, LoaderCircle, OctagonX, WifiOff, X } from 'lucide-react'
+import { Bell, CircleCheck, Info, LoaderCircle, OctagonX, WifiOff, X } from '@/icons'
 import { notices, useNotices, useStatusPanel } from './notificationCenter'
 import type { BackgroundActivity as Activity } from '@ramu/shared/chat/activity'
 import { Button } from '@/components/desktop-button'

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQueries } from '@tanstack/react-query'
-import { ChevronDown, MemoryStick, Square, X } from 'lucide-react'
+import { ChevronDown, MemoryStick, Square, X } from '@/icons'
 import {
   cpuBreakdown,
   cpuPercent,

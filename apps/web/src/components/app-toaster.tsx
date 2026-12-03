@@ -1,4 +1,4 @@
-import { CircleCheck, Info, OctagonX, TriangleAlert } from 'lucide-react'
+import { CircleCheck, Info, OctagonX, TriangleAlert } from '@/icons'
 import { Spinner } from '@/components/ui/spinner'
 import { useLayoutEffect, type ReactNode } from 'react'
 import { cn } from 'cn'

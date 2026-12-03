@@ -12,7 +12,7 @@ import {
   Smartphone,
   Power,
   Command,
-} from 'lucide-react-native'
+} from '../icons'
 import { clampPan, pinchZoom, screenPoint, screenRect } from '../runtime/computerGestures'
 import { translate } from '@ramu/shared/i18n'
 import { COMPUTER_FRAME_STALE_MS, type ComputerAction } from '@ramu/shared/computerBridge'

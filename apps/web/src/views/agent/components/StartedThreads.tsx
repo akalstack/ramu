@@ -1,4 +1,4 @@
-import { ChevronRight, GitFork, MessageSquareShare } from 'lucide-react'
+import { ChevronRight, GitFork, MessageSquareShare } from '@/icons'
 import type { MessageOrigin, StartedThread, TaskStatus, ThreadReportOutcome } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'

@@ -3,7 +3,7 @@
 // With fewer than two identities nothing here renders, so a person with one identity never sees the concept.
 import { useContext } from 'react'
 import { suggestedAccountIdentity, type Identity } from '@ramu/shared/identities'
-import { ChevronDown, Users } from 'lucide-react'
+import { ChevronDown, Users } from '@/icons'
 import { cn } from 'cn'
 import { Menu } from '../Menu'
 import { ownHostId } from '../hosts'

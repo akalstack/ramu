@@ -1,5 +1,5 @@
 import { useCallback, useState, type RefObject } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from '@/icons'
 import { Button } from '../components/desktop-button'
 import { GHOST_ICON_BUTTON_CLASS } from '../components/button-classes'
 import { t } from '../i18n'

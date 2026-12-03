@@ -1,6 +1,6 @@
 import { t, useLanguage } from '../i18n'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { ChevronRight, ShieldQuestion } from 'lucide-react'
+import { ChevronRight, ShieldQuestion } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { questionKey, questionAnswer, type QuestionRequest, type QuestionState } from '@ramu/shared/chat/questions'
 

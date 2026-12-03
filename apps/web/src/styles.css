@@ -1848,3 +1848,60 @@ html[data-workspace-hidden] * {
 .project-row:has(.host-mark):is(:hover, :focus-within, :has([aria-expanded='true'])) .host-mark {
   display: none;
 }
+
+/* A theme background: the picture (or, with no picture, the desktop through a see-through window) tinted toward the
+   window color, with the work area drawn partly see-through over it. Panels inside the work area that used to paint
+   the canvas let it show, so it is tinted once; sticky bars keep a blurred fill so text scrolling under them stays
+   hidden. The opacities are already raised to the readable limit before they reach here. */
+.theme-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.theme-backdrop-image {
+  position: absolute;
+  inset: calc(var(--backdrop-blur, 0px) * -2);
+  filter: blur(var(--backdrop-blur, 0px));
+}
+.theme-backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--window) var(--backdrop-tint), transparent);
+}
+html[data-backdrop],
+html[data-backdrop] body {
+  background: transparent;
+}
+html[data-backdrop] .main {
+  background: var(--backdrop-canvas);
+  --color-canvas: transparent;
+  --code-bg: var(--backdrop-code);
+}
+html[data-backdrop] .main .sticky.bg-canvas {
+  background: var(--backdrop-canvas);
+  backdrop-filter: blur(24px);
+}
+
+/* A theme's icon style. Only icons at the default line weight change, so icons drawn bolder on purpose keep their
+   emphasis; tinting applies to quiet icons only, never to icons on filled buttons. */
+html[data-icon-weight='thin'] svg.lucide[stroke-width='2'] {
+  stroke-width: 1.5;
+}
+html[data-icon-weight='bold'] svg.lucide[stroke-width='2'] {
+  stroke-width: 2.5;
+}
+html[data-icon-tint='accent'] .text-muted-foreground svg.lucide,
+html[data-icon-tint='accent'] svg.lucide.text-muted-foreground {
+  color: var(--accent);
+}
+/* Soft icons fill their round and box shapes faintly in their own color; sharp icons end and turn square. */
+html[data-icon-shape='soft'] svg.lucide:not(.theme-icon) :is(circle, rect, ellipse) {
+  fill: color-mix(in srgb, currentColor 16%, transparent);
+}
+html[data-icon-shape='sharp'] svg.lucide {
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}

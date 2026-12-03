@@ -1,6 +1,6 @@
 import { t, useLanguage } from './i18n'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group'
-import { Search, X } from 'lucide-react'
+import { Search, X } from '@/icons'
 import { forwardRef, type ComponentProps, type ReactNode } from 'react'
 import { cn } from 'cn'
 

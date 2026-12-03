@@ -1,4 +1,4 @@
-import { MessageCircleQuestion } from 'lucide-react-native'
+import { MessageCircleQuestion } from '../icons'
 import { asideMark, asideSeenKey } from '@ramu/shared/chat/asideMark'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'

@@ -1,7 +1,7 @@
 import { t as translate, useLanguage } from '../../../i18n'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Button } from '@/components/desktop-button'
-import { BookOpen, ChevronRight } from 'lucide-react'
+import { BookOpen, ChevronRight } from '@/icons'
 import { ShadowPre } from './ShadowPre'
 import { CARET_CLASS, TOOL_CARD_CLASS, TOOL_DISCLOSURE_PANEL_CLASS } from '../styles'
 

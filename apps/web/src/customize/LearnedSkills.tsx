@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BookOpen } from 'lucide-react'
+import { BookOpen } from '@/icons'
 import type { ManagedSkill, Project } from '@ramu/shared/types'
 import { providerName } from '@ramu/shared/providers/providers'
 import { SKILL_ACTION_LABELS, skillActions } from '@ramu/shared/skillControls'

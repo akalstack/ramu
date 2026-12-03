@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Check, Target } from 'lucide-react'
+import { Check, Target } from '@/icons'
 import type { Task } from '@ramu/shared/types'
 import { t, useLanguage } from '../../i18n'
 import { ProviderWaitIcon } from '../../models/ProviderWait'

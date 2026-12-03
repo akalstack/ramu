@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { TriangleAlert } from 'lucide-react'
+import { TriangleAlert } from '@/icons'
 import { RowButton } from '@/components/row-button'
 import { cn } from 'cn'
 import { ChatCodeBlock } from '../chat/ChatCodeBlock'

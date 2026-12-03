@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { View } from 'react-native'
-import { SquareTerminal } from 'lucide-react-native'
+import { SquareTerminal } from '../icons'
 import { terminalAttachmentLabel } from '@ramu/shared/chat/terminalContext'
 import { useStore } from '../runtime/store'
 import { readTerminalDraft } from '../runtime/terminalChat'

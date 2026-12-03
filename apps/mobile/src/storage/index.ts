@@ -130,6 +130,9 @@ export function writeSendJournal(ids: readonly string[]) {
 /** Themes kept on this phone, as stored text; callers validate each document before use. */
 export const readThemeLibraryText = () => readSmall(themeLibraryKey)
 export const saveThemeLibraryText = (text: string) => writeSmall(themeLibraryKey, text)
+/** When each kept theme was last kept or renamed, which were removed, and which pictures are synced. */
+export const readThemeSyncText = () => readSmall('ramu-theme-sync')
+export const saveThemeSyncText = (text: string) => writeSmall('ramu-theme-sync', text)
 /** The kept theme this phone shows; empty means Ramu Default. */
 export const readSelectedThemeId = () => readSmall(themeSelectedKey) ?? ''
 export const saveSelectedThemeId = (id: string) => writeSmall(themeSelectedKey, id)

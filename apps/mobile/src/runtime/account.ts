@@ -4,6 +4,7 @@
 // Device tokens, paired hosts' credentials and drafts never go into a backup.
 import * as SecureStore from 'expo-secure-store'
 import type { RamuTheme } from '@ramu/shared/theme'
+import { syncThemeLibrary, type SyncedLibrary } from '@ramu/shared/themeSync'
 import {
   ACCOUNT_LIMITS,
   ACCOUNT_URL,
@@ -293,4 +294,35 @@ export async function relay(hostId: string, path: string, body: unknown, signal:
     if (!answer.waiting && answer.reply) return answer.reply
   }
   return { status: 408, body: { error: 'The host did not answer in time. Check that it is running.' } }
+}
+
+/**
+ * One round of sharing this phone's kept themes through the account, sealed here with the backup key: the merged
+ * library and the pictures that arrived, or null when this phone is not signed in with the key.
+ */
+export async function syncPhoneThemes(
+  local: SyncedLibrary,
+  pictures: { has: (id: string) => boolean; bytes: (id: string) => Uint8Array | null },
+  random: Random,
+): Promise<{ library: SyncedLibrary; arrived: Record<string, Uint8Array> } | null> {
+  const key = await backupKey()
+  if (!key || !(await SecureStore.getItemAsync(SESSION))) return null
+  return syncThemeLibrary(
+    {
+      list: () => call<BackupSlotInfo[]>('GET', '/api/backups'),
+      get: async (slot, version) =>
+        fromBase64((await call<{ ciphertext: string }>('GET', `/api/backups/${slot}/${version}`)).ciphertext),
+      put: async (slot, sealed, label) => {
+        await call('PUT', `/api/backups/${slot}`, {
+          kind: 'host',
+          label: toBase64(label),
+          ciphertext: toBase64(sealed),
+        })
+      },
+    },
+    key,
+    random,
+    local,
+    pictures,
+  )
 }

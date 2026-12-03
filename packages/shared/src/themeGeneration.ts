@@ -101,24 +101,10 @@ export function readGeneratedTheme(text: string, seed: RamuTheme, locked: Locked
   })
   const theme: RamuTheme = {
     ...parsed.theme,
+    // A model only proposes colors; the background the person already chose stays with the draft.
+    ...(seed.backgrounds && { backgrounds: seed.backgrounds }),
     light: keep(parsed.theme.light, seed.light, locked.light),
     dark: keep(parsed.theme.dark, seed.dark, locked.dark),
   }
   return { ok: true, theme, issues: checkTheme(theme) }
-}
-
-/**
- * A short Markdown prompt another person can edit and give their own AI. It carries the style wish and the source
- * theme's digest, never the conversation, and does not promise an identical result.
- */
-export function themeRecipe(input: { name: string; brief: string; digest?: string }): string {
-  const lines = [
-    `# Ramu theme recipe: ${input.name.replace(/[\r\n]+/g, ' ').slice(0, 80)}`,
-    '',
-    `Style: ${input.brief.replace(/\s+/g, ' ').trim()}`,
-    '',
-    'Make a complete light and dark pair with a clear surface hierarchy, readable text (WCAG 4.5:1 or better) and distinct success, warning and error colors.',
-  ]
-  if (input.digest) lines.push('', `Inspired by a Ramu theme with digest ${input.digest.slice(0, 16)}.`)
-  return lines.join('\n')
 }

@@ -11,7 +11,7 @@ import {
   MessageSquare,
   MessageSquareReply,
   TriangleAlert,
-} from 'lucide-react'
+} from '@/icons'
 import type { PullRequestStage, PullRequestSummary } from '@ramu/shared/types'
 import {
   PULL_REQUEST_STAGE_LABEL,

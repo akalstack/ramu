@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Check, ChevronDown, RefreshCw, Server, Share2 } from 'lucide-react'
+import { Check, ChevronDown, RefreshCw, Server, Share2 } from '@/icons'
 import {
   CLAUDE_PLUGIN_INDEX,
   DEFAULT_PLUGIN_INDEX,

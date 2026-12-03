@@ -1,6 +1,6 @@
 import { t as translate, useLanguage } from '../../../i18n'
 import { Button } from '@/components/desktop-button'
-import { Check, Copy } from 'lucide-react'
+import { Check, Copy } from '@/icons'
 import { useState } from 'react'
 import { copyText } from '../../../ipc'
 import { markdownHtml } from '../../../chat/richCopy'

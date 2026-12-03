@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, ChevronUp, ExternalLink, MessageSquarePlus } from 'lucide-react'
+import { ChevronDown, ChevronRight, ChevronUp, ExternalLink, MessageSquarePlus } from '@/icons'
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeFile, ChangeReview, ReviewComment } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'

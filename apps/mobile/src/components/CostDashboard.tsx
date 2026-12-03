@@ -11,7 +11,7 @@ import {
   type CostSummary,
   type ExchangeRates,
 } from '@ramu/shared/usageCost'
-import { ChevronRight } from 'lucide-react-native'
+import { ChevronRight } from '../icons'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { useStore } from '../runtime/store'
 import { useSay } from '../i18n'

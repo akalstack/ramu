@@ -1,4 +1,4 @@
-import { Settings } from 'lucide-react'
+import { Settings } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { formatKeys } from '../commands'
 import { t, useLanguage } from '../i18n'

@@ -1,5 +1,5 @@
 import { Button } from '@/components/desktop-button'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown } from '@/icons'
 import { cn } from 'cn'
 
 /** Shared compact disclosure row for lists with a limited initial preview. */

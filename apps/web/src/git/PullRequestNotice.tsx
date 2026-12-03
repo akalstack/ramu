@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ChevronDown, X } from 'lucide-react'
+import { ChevronDown, X } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { RowButton } from '@/components/row-button'
 import { cn } from 'cn'

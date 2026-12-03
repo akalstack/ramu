@@ -1,7 +1,7 @@
 // A schedule started by webhook requests: choosing what starts it in the editor, and on its card the address to give
 // the sender, the secret, and every request that arrived with what came of it.
 import { useCallback, useEffect, useState } from 'react'
-import { Eye, EyeOff, FlaskConical, Plus, RefreshCw, RotateCcw, Trash2 } from 'lucide-react'
+import { Eye, EyeOff, FlaskConical, Plus, RefreshCw, RotateCcw, Trash2 } from '@/icons'
 import {
   SOURCE_DEFAULTS,
   WEBHOOK_PRESETS,

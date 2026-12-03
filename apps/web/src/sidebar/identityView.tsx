@@ -5,7 +5,7 @@
 import { Fragment, useState, type ReactNode } from 'react'
 import { Button } from '@/components/desktop-button'
 import { Menu } from '../Menu'
-import { Rows3, X } from 'lucide-react'
+import { Rows3, X } from '@/icons'
 import { cn } from 'cn'
 import { t } from '../i18n'
 import { IdentityDot } from '../settings/IdentityChip'

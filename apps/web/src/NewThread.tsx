@@ -25,7 +25,7 @@ import {
   Network,
   Settings,
   Sparkles,
-} from 'lucide-react'
+} from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { Spinner } from '@/components/ui/spinner'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'

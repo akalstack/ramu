@@ -17,7 +17,7 @@ import {
   Monitor,
   PencilLine,
   X,
-} from 'lucide-react'
+} from '@/icons'
 import type { ForgeRepositorySummary } from '@ramu/shared/types'
 import {
   cloneFolderName,

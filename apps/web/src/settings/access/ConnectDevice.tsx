@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Link2, Wifi } from 'lucide-react'
+import { Link2, Wifi } from '@/icons'
 import {
   Dialog,
   DialogContent,

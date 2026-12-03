@@ -1,4 +1,4 @@
-import { Search, X } from 'lucide-react'
+import { Search, X } from '@/icons'
 import { cn } from 'cn'
 import { Button } from './desktop-button'
 import { Input } from './desktop-input'

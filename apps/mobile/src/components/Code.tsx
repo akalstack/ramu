@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import * as Clipboard from 'expo-clipboard'
-import { Check, Copy, Play } from 'lucide-react-native'
+import { Check, Copy, Play } from '../icons'
 import { codeBlockLabel, dedentCode } from '@ramu/shared/workspace/codeLanguage'
 import { font, radius, space, useTheme } from '../theme'
 import { grammarFor, highlightLines, type Token } from '../runtime/highlight'

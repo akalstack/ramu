@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
-import { Globe, Server, Unplug } from 'lucide-react-native'
+import { Globe, Server, Unplug } from '../icons'
 import { serverUrl, type ThreadServer } from '@ramu/shared/servers'
 import type { Chat } from '../runtime/types'
 import { useStore } from '../runtime/store'

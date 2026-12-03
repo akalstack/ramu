@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Gauge } from 'lucide-react-native'
+import { Gauge } from '../icons'
 import type { UsageReading } from '@ramu/shared/types'
 import { providerName } from '@ramu/shared/providers/providers'
 import { nearLimit, ownPeak } from '@ramu/shared/providers/routing'

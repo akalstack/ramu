@@ -10,6 +10,7 @@ import { useHostRuntime, useWorkspace } from '../workspace/workspace'
 import { useHost } from '../workspace/HostProvider'
 import { registerSelection } from '../editor/editorBuffers'
 import { DiffLayoutToggle, useDiffLayout } from '../git/diffLayout'
+import { codeFontFamily, effectiveTheme, useEffectiveTheme } from '../theme/themes'
 import { editorThemeName } from '../editor/editorTheme'
 
 type DiffViewDesc = Extract<ViewDescriptor, { kind: 'diff' }>
@@ -55,7 +56,7 @@ export function DiffView({
       readOnly: true,
       originalEditable: false,
       fontSize: preferences.editorFontSize,
-      fontFamily: "'SF Mono', Menlo, 'Geist Mono Variable', monospace",
+      fontFamily: codeFontFamily(effectiveTheme()),
       fontLigatures: true,
       lineHeight: Math.round(preferences.editorFontSize * 1.6),
       smoothScrolling: true,
@@ -138,6 +139,10 @@ export function DiffView({
     editorRef.current?.updateOptions({ renderSideBySide: split })
   }, [split])
 
+  const codeFont = codeFontFamily(useEffectiveTheme())
+  useEffect(() => {
+    editorRef.current?.updateOptions({ fontFamily: codeFont })
+  }, [codeFont])
   useEffect(() => {
     editorRef.current?.updateOptions({
       fontSize: preferences.editorFontSize,

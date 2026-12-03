@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Pressable, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { ChevronRight, CircleAlert, EyeOff, RefreshCcw, Settings, WifiOff, type LucideIcon } from 'lucide-react-native'
+import { ChevronRight, CircleAlert, EyeOff, RefreshCcw, Settings, WifiOff, type LucideIcon } from '../icons'
 import { forgeBrand } from '@ramu/shared/brands'
 import { FORGE_NAMES } from '@ramu/shared/pullRequests'
 import {

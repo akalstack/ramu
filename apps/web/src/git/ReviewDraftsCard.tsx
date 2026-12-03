@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Send, Trash2, Upload } from 'lucide-react'
+import { Send, Trash2, Upload } from '@/icons'
 import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/desktop-button'
 import { Checkbox } from '@/components/desktop-checkbox'

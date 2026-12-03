@@ -1,6 +1,6 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { CheckCheck } from 'lucide-react'
+import { CheckCheck } from '../src/icons'
 import { expect, it } from 'vitest'
 import { SectionHead } from '../src/sidebar/projects/SectionHead'
 

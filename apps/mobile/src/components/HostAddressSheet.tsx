@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Pressable, TextInput, View } from 'react-native'
-import { Check } from 'lucide-react-native'
+import { Check } from '../icons'
 import { learnedRoutes } from '@ramu/shared/hostProof'
 import { hostOfUrl, networkName, routeEncrypted, routeSpeed } from '@ramu/shared/networkLabel'
 import type { ReviewAddressResult } from '@ramu/shared/api'

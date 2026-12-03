@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, Mic, X } from 'lucide-react'
+import { Check, Mic, X } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { Spinner } from '@/components/ui/spinner'
 import {

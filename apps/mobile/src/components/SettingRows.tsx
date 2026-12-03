@@ -12,7 +12,7 @@ import type { AgentProvider, ModelPreferences, ReasoningEffort } from '@ramu/sha
 import { ActivityIndicator, Alert, Pressable, TextInput, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import type { AgentSettingMark } from '@ramu/shared/settingsCompatibility'
-import { ChevronDown, ChevronsUpDown, RotateCcw } from 'lucide-react-native'
+import { ChevronDown, ChevronsUpDown, RotateCcw } from '../icons'
 import type { LimitChoice } from '@ramu/shared/chat/limitPolicy'
 import { font, radius, space, useTheme } from '../theme'
 import {

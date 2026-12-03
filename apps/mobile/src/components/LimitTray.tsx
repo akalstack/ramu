@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Clock3 } from 'lucide-react-native'
+import { Clock3 } from '../icons'
 import { autoResumeOverride } from '@ramu/shared/chat/limitPolicy'
 import { space } from '../theme'
 import { fill, useSay, useT } from '../i18n'

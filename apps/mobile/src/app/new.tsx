@@ -53,7 +53,7 @@ import {
   RotateCcw,
   Search,
   Sparkles,
-} from 'lucide-react-native'
+} from '../icons'
 import { font, radius, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { STANDALONE } from '../runtime/types'

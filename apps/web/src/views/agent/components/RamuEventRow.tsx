@@ -1,4 +1,4 @@
-import { BellRing, ChevronRight } from 'lucide-react'
+import { BellRing, ChevronRight } from '@/icons'
 import type { MessageOrigin } from '@ramu/shared/types'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Button } from '@/components/desktop-button'

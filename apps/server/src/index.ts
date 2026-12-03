@@ -84,7 +84,7 @@ import { openHeadlessPage } from './interactive/pageHeadless'
 import type { ArtifactInfo } from '@ramu/shared/artifacts'
 import type { AgentSessionState, PairingOffer, TunnelChoice } from '@ramu/shared/types'
 import type { InstalledApp } from '@ramu/shared/updates'
-import { registerThemeTools } from './themeTools'
+import { readPicture, registerThemeTools } from './themeTools'
 import { registerScriptTools } from './agent/scriptTools'
 import { SettingsChanges } from './settings/settingsChanges'
 import { registerSettingsTools } from './settings/settingsTools'
@@ -2438,7 +2438,18 @@ const mcpHttp = createServer(async (req, res) => {
   if (!review && tracksBackgroundCommands(source))
     registerBackgroundWaitTools(server, (taskIds, waiting) => agents.awaitCommands(source.id, taskIds, waiting))
   if (!review) registerUserTerminalTools(server, terminals, source, () => agents.get(source.id))
-  if (!review) registerThemeTools(server, (theme) => agents.themeProposed(source.id, theme))
+  if (!review)
+    registerThemeTools(
+      server,
+      (theme, assets) => agents.themeProposed(source.id, theme, assets),
+      async (ref) => {
+        const found = await abilities.image(source, ref)
+        // An attachment the thread holds is fetched by the device as is; a file in its folder becomes one.
+        if (/^[a-f0-9-]{36}$/.test(ref)) return readPicture(found.path, found.name, ref)
+        const read = readPicture(found.path, found.name)
+        return { ...read, attachment: abilityAttachments.add(found.name, read.bytes).id }
+      },
+    )
   if (!review) registerSettingsTools(server, source.id, settingsChanges)
   if (!review) registerAbilityTools(server, abilities, source)
   // Only where a script has something to call: Shared MCP tools this chat may use, on a provider without its own scripts.

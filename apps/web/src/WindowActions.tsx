@@ -20,7 +20,7 @@ import {
   Settings2,
   SquareTerminal,
   Trash2,
-} from 'lucide-react'
+} from '@/icons'
 import { useRef, useState, type ReactNode } from 'react'
 import {
   DndContext,

@@ -2,7 +2,7 @@ import { SummaryDisclosureButton } from '@/components/summary-disclosure-button'
 import { useLanguage } from '../../../i18n'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Marker, MarkerContent, MarkerIcon } from '@/components/ui/marker'
-import { ChevronDown, ChevronRight } from 'lucide-react'
+import { ChevronDown, ChevronRight } from '@/icons'
 import { useState } from 'react'
 import { CARET_CLASS } from '../styles'
 

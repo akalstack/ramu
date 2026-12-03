@@ -1,6 +1,6 @@
 import { Button } from '@/components/desktop-button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
-import { ArrowUpRight, Brain, MessageSquare, Sparkles } from 'lucide-react'
+import { ArrowUpRight, Brain, MessageSquare, Sparkles } from '@/icons'
 import { useCallback, useEffect, useState } from 'react'
 import type { Components } from 'react-markdown'
 import { DateTime } from 'luxon'

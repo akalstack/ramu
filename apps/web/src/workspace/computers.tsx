@@ -1,4 +1,4 @@
-import { ChevronsUpDown, Network, Settings2, X } from 'lucide-react'
+import { ChevronsUpDown, Network, Settings2, X } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { useMemo, useSyncExternalStore, type ReactNode } from 'react'
 import type { Computer, ComputerStatus, Computers } from '@ramu/shared/types'

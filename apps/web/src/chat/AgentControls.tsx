@@ -1,5 +1,5 @@
 import { t, useLanguage } from '../i18n'
-import { ChevronDown, LockOpen, Pencil, Sparkles } from 'lucide-react'
+import { ChevronDown, LockOpen, Pencil, Sparkles } from '@/icons'
 import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
 import type { AgentProvider, AgentSettings } from '@ramu/shared/types'
 import { ModelBar } from '../models/ModelBar'

@@ -20,7 +20,7 @@ import Reanimated, {
 } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Copy, Download, Share as ShareIcon, X, type LucideIcon } from 'lucide-react-native'
+import { Copy, Download, Share as ShareIcon, X, type LucideIcon } from '../icons'
 import { useSay } from '../i18n'
 import {
   backdropOpacity,

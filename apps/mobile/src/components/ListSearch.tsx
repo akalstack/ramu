@@ -1,5 +1,5 @@
 import { TextInput, View } from 'react-native'
-import { Search, X } from 'lucide-react-native'
+import { Search, X } from '../icons'
 import { font, radius, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { IconButton } from './ui'

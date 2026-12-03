@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Copy, FileText, Minus, Plus, Undo2 } from 'lucide-react'
+import { Copy, FileText, Minus, Plus, Undo2 } from '@/icons'
 import type { GitStatusEntry } from '@ramu/shared/types'
 import { t } from '../../i18n'
 import { copyText } from '../../ipc'

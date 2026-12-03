@@ -1,5 +1,5 @@
 import type { RefObject } from 'react'
-import { ListTree } from 'lucide-react'
+import { ListTree } from '@/icons'
 import { GHOST_ICON_BUTTON_CLASS } from '../components/button-classes'
 import { Menu } from '../Menu'
 import { t } from '../i18n'

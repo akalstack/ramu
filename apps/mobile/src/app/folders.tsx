@@ -18,7 +18,7 @@ import {
   PencilLine,
   Search,
   X,
-} from 'lucide-react-native'
+} from '../icons'
 import type { ForgeRepositorySummary } from '@ramu/shared/types'
 import {
   cloneFolderName,

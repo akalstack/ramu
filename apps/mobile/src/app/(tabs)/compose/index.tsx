@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router'
-import { Monitor } from 'lucide-react-native'
+import { Monitor } from '../../../icons'
 import { View } from 'react-native'
 import NewChat from '../../new'
 import { useStore } from '../../../runtime/store'

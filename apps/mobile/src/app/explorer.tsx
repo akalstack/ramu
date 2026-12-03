@@ -22,7 +22,7 @@ import {
   Pencil,
   Share2,
   Trash2,
-} from 'lucide-react-native'
+} from '../icons'
 import type { DirEntry, RepositoryBinding } from '@ramu/shared/types'
 import {
   explorerKey,

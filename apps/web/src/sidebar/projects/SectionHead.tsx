@@ -1,5 +1,5 @@
 import { SidebarDisclosureButton } from '@/components/sidebar-disclosure-button'
-import { ChevronDown, type LucideIcon } from 'lucide-react'
+import { ChevronDown, type LucideIcon } from '@/icons'
 
 /** A compact section landmark with a persistent disclosure cue and optional item count. */
 export function SectionHead({

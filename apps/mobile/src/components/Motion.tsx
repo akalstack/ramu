@@ -16,7 +16,7 @@ import Reanimated, {
 } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
 import { font } from '../theme'
-import { ChevronRight } from 'lucide-react-native'
+import { ChevronRight } from '../icons'
 import { useScreenCovered } from './screenCovered'
 import { T } from './ui'
 

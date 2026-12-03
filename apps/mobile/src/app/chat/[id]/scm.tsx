@@ -32,7 +32,7 @@ import {
   Sparkles,
   Trash2,
   Undo2,
-} from 'lucide-react-native'
+} from '../../../icons'
 import { font, radius, space, useTheme } from '../../../theme'
 import { useChat, useStore } from '../../../runtime/store'
 import type { ChangedFile } from '../../../runtime/types'

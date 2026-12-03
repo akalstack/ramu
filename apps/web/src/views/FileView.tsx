@@ -3,7 +3,7 @@ import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { cn } from 'cn'
 import { t, useLanguage } from './../i18n'
 import { Button } from '@/components/desktop-button'
-import { RotateCw, WrapText } from 'lucide-react'
+import { RotateCw, WrapText } from '@/icons'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { MarkdownViewControl, initialMarkdownView } from '../editor/MarkdownViewControl'
 import type { AppPreferences } from '@ramu/shared/types'
@@ -24,6 +24,7 @@ import { useOpenFileLink } from '../workspace/useOpenFileLink'
 import type { MarkdownLinkTarget } from '@ramu/shared/workspace/fileLinks'
 import { MediaFileView, isMedia, isSvg } from './MediaFileView'
 import { deviceStorage } from '../deviceStorage'
+import { codeFontFamily, effectiveTheme, useEffectiveTheme } from '../theme/themes'
 import { editorThemeName } from '../editor/editorTheme'
 
 /** Word wrap is one choice for every editor, kept across sessions. */
@@ -142,7 +143,7 @@ function TextFileView({
       theme: editorThemeName(),
       automaticLayout: true,
       fontSize: preferences.editorFontSize,
-      fontFamily: "'SF Mono', Menlo, 'Geist Mono Variable', monospace",
+      fontFamily: codeFontFamily(effectiveTheme()),
       fontLigatures: true,
       wordWrap: readWrap() ? 'on' : 'off',
       lineHeight: Math.round(preferences.editorFontSize * 1.6),
@@ -363,6 +364,10 @@ function TextFileView({
     const subscription = model.onDidChangeContent(() => setPreviewText(model.getValue()))
     return () => subscription.dispose()
   }, [markdown, mode, view.path, loadedTick])
+  const codeFont = codeFontFamily(useEffectiveTheme())
+  useEffect(() => {
+    editorRef.current?.updateOptions({ fontFamily: codeFont })
+  }, [codeFont])
   useEffect(() => {
     editorRef.current?.updateOptions({
       fontSize: preferences.editorFontSize,

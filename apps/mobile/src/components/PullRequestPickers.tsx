@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Pressable, View } from 'react-native'
-import { ChevronRight, Milestone, Plus, Tag, UserPlus, Users, X, type LucideIcon } from 'lucide-react-native'
+import { ChevronRight, Milestone, Plus, Tag, UserPlus, Users, X, type LucideIcon } from '../icons'
 import type { PullRequestCandidates, PullRequestWrite } from '@ramu/shared/types'
 import {
   allPickOptions,

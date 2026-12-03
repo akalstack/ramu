@@ -27,7 +27,7 @@ function load() {
     react: { useState: (initial) => [initial, () => {}], useCallback: (callback) => callback, useEffect() {} },
     'react/jsx-runtime': require('react/jsx-runtime'),
     'react-native': names,
-    'lucide-react-native': names,
+    '../icons': names,
     '@ramu/shared/pullRequestPickers': pickers,
     '../theme': { font: names, radius: names, space: names, useTheme: () => ({ c: names }) },
     '../i18n': {

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { keptPullRequestRead } from './keptPullRequests'
 import { useQuery } from '@tanstack/react-query'
-import { Pencil, SmilePlus, Trash2 } from 'lucide-react'
+import { Pencil, SmilePlus, Trash2 } from '@/icons'
 import type { ForgeService, PullRequestReaction, PullRequestWrite } from '@ramu/shared/types'
 import { PULL_REQUEST_REACTIONS, supportsPullRequest } from '@ramu/shared/pullRequestSupport'
 import { REACTION_EMOJI } from '@ramu/shared/pullRequestWriteText'

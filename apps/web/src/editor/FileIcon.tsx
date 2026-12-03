@@ -25,7 +25,7 @@ import {
   SquareTerminal,
   Users,
   type LucideIcon,
-} from 'lucide-react'
+} from '@/icons'
 import { fileIconStyle, type FileIconName, type FileIconTone } from '@ramu/shared/workspace/fileIcons'
 
 const ICONS: Record<FileIconName, LucideIcon> = {

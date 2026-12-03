@@ -10,8 +10,8 @@ export default function TabStack() {
         title: '',
         headerBackButtonDisplayMode: 'minimal',
         headerShown: Platform.OS !== 'web',
-        headerStyle: { backgroundColor: c.window },
-        contentStyle: { backgroundColor: c.window },
+        headerStyle: { backgroundColor: c.page },
+        contentStyle: { backgroundColor: c.stage },
       }}
     />
   )

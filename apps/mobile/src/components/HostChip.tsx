@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useRouter } from 'expo-router'
-import { Network, Plus, Settings } from 'lucide-react-native'
+import { Network, Plus, Settings } from '../icons'
 import { counts, useStore } from '../runtime/store'
 import { ago, useT } from '../i18n'
 import { Chip, ConnectionDot, Sheet } from './ui'

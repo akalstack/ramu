@@ -159,7 +159,7 @@ export const appPreferences = z.object({
   intelligence: intelligenceSchema.default(() => intelligenceSchema.parse({})),
   language: z.enum(['system', 'en', 'id']).default('system'),
   accent: z.enum(['blue', 'violet', 'teal']).default(DEFAULT_APP_PREFERENCES.accent),
-  fontFamily: z.enum(['system', 'geist']).default(DEFAULT_APP_PREFERENCES.fontFamily),
+  fontFamily: z.enum(['theme', 'system', 'geist']).default(DEFAULT_APP_PREFERENCES.fontFamily),
   fontSize: z.number().int().min(12).max(18).default(DEFAULT_APP_PREFERENCES.fontSize),
   fontSmoothing: z.boolean().default(true),
   reduceMotion: z.boolean().default(false),

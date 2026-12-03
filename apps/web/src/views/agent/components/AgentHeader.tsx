@@ -14,7 +14,7 @@ import {
   MoreHorizontal,
   Search,
   ShieldQuestion,
-} from 'lucide-react'
+} from '@/icons'
 import type { AgentSessionState } from '@ramu/shared/types'
 import { formatKeys } from '../../../commands'
 import { CommitPushButton } from '../../../git/CommitPushButton'

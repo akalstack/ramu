@@ -32,7 +32,7 @@ import {
   SquareTerminal,
   X,
   CloudOff,
-} from 'lucide-react'
+} from '@/icons'
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { ChangeReviewTab } from '../Changes'
 import { PageView } from '../pages/PageView'

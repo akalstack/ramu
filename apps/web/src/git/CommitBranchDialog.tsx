@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { errorText } from '../lib/errors'
 import { Button } from '@/components/desktop-button'
-import { ArrowLeftRight } from 'lucide-react'
+import { ArrowLeftRight } from '@/icons'
 import type { CommitBranchOptions } from '@ramu/shared/types'
 import { Dialog } from '../Menu'
 import { invoke } from '../ipc'

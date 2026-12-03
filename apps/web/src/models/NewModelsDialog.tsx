@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Star } from 'lucide-react'
+import { Star } from '@/icons'
 import { providerName } from '@ramu/shared/providers/providers'
 import type { ModelNotice } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'

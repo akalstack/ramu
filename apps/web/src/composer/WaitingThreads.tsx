@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { nextToSend } from '@ramu/shared/outbox'
-import { Clock, MoreHorizontal, RotateCcw } from 'lucide-react'
+import { Clock, MoreHorizontal, RotateCcw } from '@/icons'
 import { AUTO_PROJECT } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { LocalInlineAction } from '@/components/inline-action'

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Sparkles } from 'lucide-react'
+import { Sparkles } from '@/icons'
 import { learningLine, reviewForTurn } from '@ramu/shared/learningReviews'
 import type { AgentEvent } from '@ramu/shared/types'
 import type { ChatBlock } from '@ramu/shared/chat/chatFolding'

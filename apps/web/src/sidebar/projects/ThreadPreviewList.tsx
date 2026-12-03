@@ -1,5 +1,5 @@
 import type { Ref } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown } from '@/icons'
 import type { Task } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { t, useLanguage } from '../../i18n'

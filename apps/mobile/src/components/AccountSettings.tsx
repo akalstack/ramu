@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, Image, View } from 'react-native'
 import * as Device from 'expo-device'
-import { KeyRound } from 'lucide-react-native'
+import { KeyRound } from '../icons'
 import type { AccountUser, ListedHostInfo } from '@ramu/shared/account'
 import { translate } from '@ramu/shared/i18n'
 import { openLink } from '../runtime/feedback'

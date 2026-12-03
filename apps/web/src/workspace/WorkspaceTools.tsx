@@ -1,5 +1,5 @@
 import { Button } from '@/components/desktop-button'
-import { X } from 'lucide-react'
+import { X } from '@/icons'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { t, useLanguage } from '../i18n'
 import { ExplorerPanel } from '../sidebar/ExplorerPanel'

@@ -23,7 +23,7 @@ function renderComments(comments, invoke, props = {}) {
     },
     'react/jsx-runtime': require('react/jsx-runtime'),
     'react-native': names,
-    'lucide-react-native': names,
+    '../icons': names,
     '@ramu/shared/pullRequestSupport': { supportsPullRequest: () => true, PULL_REQUEST_REACTIONS: {} },
     '@ramu/shared/pullRequestWriteText': { REACTION_EMOJI: {} },
     '../theme': { font: names, radius: names, space: names, useTheme: () => ({ c: names }) },

@@ -1,5 +1,5 @@
 import { notify, type AppToastData } from '@/components/app-toaster'
-import { Sparkles } from 'lucide-react'
+import { Sparkles } from '@/icons'
 import { useEffect } from 'react'
 import { notices, TOAST_MS } from '../chat/notificationCenter'
 import { t } from '../i18n'

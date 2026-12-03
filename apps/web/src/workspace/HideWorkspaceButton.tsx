@@ -1,4 +1,4 @@
-import { PanelRightClose } from 'lucide-react'
+import { PanelRightClose } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { t } from '../i18n'
 

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Briefcase, CircleSlash, User } from 'lucide-react'
+import { Briefcase, CircleSlash, User } from '@/icons'
 import { cn } from 'cn'
 import type { IdentitySnapshot } from '@ramu/shared/identities'
 import { Button } from '@/components/desktop-button'

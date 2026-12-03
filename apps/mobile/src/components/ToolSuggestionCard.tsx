@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
-import { Check, Lightbulb } from 'lucide-react-native'
+import { Check, Lightbulb } from '../icons'
 import { reasonCopy, type ToolSuggestionView } from '@ramu/shared/toolSuggestions'
 import { font, space, useTheme } from '../theme'
 import { useSay } from '../i18n'

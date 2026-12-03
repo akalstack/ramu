@@ -1,7 +1,7 @@
 import { isToolPicture, parseToolPicture } from '@ramu/shared/chat/toolPictures'
 import { inlineMedia } from '@ramu/shared/chat/agentContent'
 import { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Copy, Download, Image as ImageIcon } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Copy, Download, Image as ImageIcon } from '@/icons'
 import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
 import { invoke } from '../ipc'

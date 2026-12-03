@@ -10,7 +10,7 @@ import { ImageCanvas } from '../chat/ImageCanvas'
 import { copyImage } from '../chat/copyImage'
 import { ViewerAction } from '../chat/ViewerDialog'
 import { useContextMenu } from '../Menu'
-import { Copy } from 'lucide-react'
+import { Copy } from '@/icons'
 
 const MEDIA = /\.(png|jpe?g|gif|webp|avif|bmp|ico|svg|pdf|mp3|wav|ogg|m4a|flac|mp4|webm|mov|glb|gltf)$/i
 export const isMedia = (path: string) => MEDIA.test(path)

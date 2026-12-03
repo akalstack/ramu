@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Check, CircleAlert, X } from 'lucide-react'
+import { Check, CircleAlert, X } from '@/icons'
 import {
   ABILITIES,
   ABILITY_LABELS,

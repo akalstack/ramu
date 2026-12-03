@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Hourglass, Smartphone } from 'lucide-react'
+import { Hourglass, Smartphone } from '@/icons'
 import { queuePlace, type TestDevicePlace, type TestPlatform } from '@ramu/shared/testDevices'
 import { Button } from '@/components/desktop-button'
 import { t, useLanguage } from '../i18n'

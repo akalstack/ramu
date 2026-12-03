@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { ArrowUpRight, X } from 'lucide-react-native'
+import { ArrowUpRight, X } from '../icons'
 import {
   broughtBack,
   CONTINUE_HOSTS,

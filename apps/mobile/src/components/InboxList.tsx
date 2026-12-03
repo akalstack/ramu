@@ -2,16 +2,7 @@ import { useCallback, useState } from 'react'
 import { Platform, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import {
-  Activity,
-  Bell,
-  CalendarClock,
-  ChevronRight,
-  Inbox as InboxIcon,
-  Loader,
-  Sparkles,
-  X,
-} from 'lucide-react-native'
+import { Activity, Bell, CalendarClock, ChevronRight, Inbox as InboxIcon, Loader, Sparkles, X } from '../icons'
 import type { LibrarySummary } from '@ramu/shared/types'
 import { font, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'

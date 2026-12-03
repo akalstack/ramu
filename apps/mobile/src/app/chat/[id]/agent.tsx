@@ -3,7 +3,7 @@ import { Alert, Platform, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useSharedValue } from 'react-native-reanimated'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { History, Lightbulb, MessageSquareOff, Square, SquareTerminal, WifiOff } from 'lucide-react-native'
+import { History, Lightbulb, MessageSquareOff, Square, SquareTerminal, WifiOff } from '../../../icons'
 import { translate } from '@ramu/shared/i18n'
 import {
   helperConversation,
@@ -249,7 +249,7 @@ export default function AgentScreen() {
           }
         />
         <KeyboardLift keyboard={keyboard}>
-          <BottomFade height={composerHeight * 0.75} color={c.window} />
+          <BottomFade height={composerHeight * 0.75} color={c.page} />
           <ComposerDock
             onLayout={(event) => {
               setComposerHeight(event.nativeEvent.layout.height)

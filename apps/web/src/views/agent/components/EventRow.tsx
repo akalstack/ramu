@@ -19,7 +19,7 @@ import { failedResult } from '@ramu/shared/chat/turnResult'
 import { compactionLabel, compactionCounts, compactionSizes } from '@ramu/shared/chat/compaction'
 import { settingsReason } from '@ramu/shared/chat/settingsChanges'
 import { Button } from '@/components/desktop-button'
-import { ArrowRightLeft, CircleAlert, Minimize2, RotateCcw, Settings2, Undo2 } from 'lucide-react'
+import { ArrowRightLeft, CircleAlert, Minimize2, RotateCcw, Settings2, Undo2 } from '@/icons'
 import type { Attachment, AgentEvent, AgentQuestion } from '@ramu/shared/types'
 import { ScheduleChatCard } from '../../../Automation'
 import { useHost } from '../../../workspace/HostProvider'
@@ -270,7 +270,7 @@ export function EventRow({
         />
       )
     case 'theme':
-      return <ThemeCard theme={e.theme} />
+      return <ThemeCard theme={e.theme} assets={e.assets} fresh={fresh && live} />
     case 'inline-ui':
       return <InlineUiCard surface={e.surface} sessionId={sessionId} live={live && !readOnly} />
     case 'ability':

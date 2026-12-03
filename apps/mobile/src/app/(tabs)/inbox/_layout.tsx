@@ -11,11 +11,11 @@ export default function TabStack() {
         title: '',
         headerBackButtonDisplayMode: 'minimal',
         headerShown: Platform.OS !== 'web',
-        headerStyle: { backgroundColor: c.window },
-        contentStyle: { backgroundColor: c.window },
+        headerStyle: { backgroundColor: c.page },
+        contentStyle: { backgroundColor: c.stage },
       }}
     >
-      <Stack.Screen name="index" options={tabRootHeaderOptions(c.window)} />
+      <Stack.Screen name="index" options={tabRootHeaderOptions(c.page)} />
     </Stack>
   )
 }

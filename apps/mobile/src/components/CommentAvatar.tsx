@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Image, View } from 'react-native'
-import { Bot } from 'lucide-react-native'
+import { Bot } from '../icons'
 import { useStore } from '../runtime/store'
 import { useTheme } from '../theme'
 import { T } from './ui'

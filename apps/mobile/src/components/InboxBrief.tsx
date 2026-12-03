@@ -14,7 +14,7 @@ import {
   MessageCircleQuestion,
   ShieldCheck,
   Target,
-} from 'lucide-react-native'
+} from '../icons'
 import {
   blockerTally,
   blockerTallyLine,

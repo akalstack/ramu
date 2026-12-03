@@ -1,4 +1,4 @@
-import { FileDiff } from 'lucide-react'
+import { FileDiff } from '@/icons'
 import { memo, useMemo, useState } from 'react'
 import type { ChangeFile, ChangeReview } from '@ramu/shared/types'
 import { ExpandRow } from '@/components/expand-row'

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { Folder, GitBranch, Plus, Trash2, X } from 'lucide-react'
+import { Folder, GitBranch, Plus, Trash2, X } from '@/icons'
 import { cn } from 'cn'
 import {
   IDENTITY_COLORS,

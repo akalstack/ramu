@@ -461,7 +461,12 @@ export interface AgentToolDetails {
 type AgentEventBody =
   | { kind: 'interactive'; reference: import('../interactive').InteractiveReference }
   /** A theme the agent drafted. It is only shown: the person previews, keeps or discards it on their own device. */
-  | { kind: 'theme'; theme: import('../theme').RamuTheme }
+  | {
+      kind: 'theme'
+      theme: import('../theme').RamuTheme
+      /** Where each picture the theme uses comes from, by its id: an attachment on the host, or small inline data. */
+      assets?: import('../theme').ThemeAssetSources
+    }
   /** An inline card's whole state after an agent's `show_ui` call; the newest one per surface is drawn. */
   | { kind: 'inline-ui'; surface: import('../chat/inlineUi').InlineSurface }
   | { kind: 'goal'; goal: ChatGoal | null }

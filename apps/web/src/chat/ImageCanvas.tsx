@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronDown, Minus, Plus, RotateCw } from 'lucide-react'
+import { ChevronDown, Minus, Plus, RotateCw } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { Menu } from '../Menu'
 import { t, useLanguage } from '../i18n'

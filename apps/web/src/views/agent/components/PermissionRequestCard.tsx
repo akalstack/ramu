@@ -1,7 +1,7 @@
 import { PRIMARY_ACTION_CLASS } from '@/components/button-classes'
 import { t as translate, useLanguage } from '../../../i18n'
 import { Button } from '@/components/desktop-button'
-import { Check, FolderOpen, ShieldQuestion } from 'lucide-react'
+import { Check, FolderOpen, ShieldQuestion } from '@/icons'
 import { pickHostFolder } from '../../../workspace/addProject'
 import { useEffect, useRef, useState } from 'react'
 import type { AgentEvent, PermissionScope } from '@ramu/shared/types'

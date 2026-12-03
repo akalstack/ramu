@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { ArrowUp, ChevronRight, Copy, Folder } from 'lucide-react-native'
+import { ArrowUp, ChevronRight, Copy, Folder } from '../icons'
 import type { DirEntry } from '@ramu/shared/types'
 import { HOST_FILES_REPO } from '@ramu/shared/workspace/fileLinks'
 import { copyText } from '../runtime/feedback'

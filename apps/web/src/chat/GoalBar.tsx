@@ -12,7 +12,7 @@ import {
   ShieldCheck,
   Target,
   X,
-} from 'lucide-react'
+} from '@/icons'
 import { ChatActivityButton } from './ChatActivity'
 import { ComposerTraySection } from '../composer/ComposerTraySection'
 import { useTraySection } from '../composer/TrayStack'

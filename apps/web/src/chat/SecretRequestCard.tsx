@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { ExternalLink, KeyRound } from 'lucide-react'
+import { ExternalLink, KeyRound } from '@/icons'
 import type { AgentEvent } from '@ramu/shared/types'
 import { PRIMARY_ACTION_CLASS } from '@/components/button-classes'
 import { Button } from '@/components/desktop-button'

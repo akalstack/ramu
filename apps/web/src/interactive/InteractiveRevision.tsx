@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { AppWindow, ChevronDown, ChevronRight } from 'lucide-react'
+import { AppWindow, ChevronDown, ChevronRight } from '@/icons'
 import type { InteractiveDocument, InteractiveReference, InteractiveState } from '@ramu/shared/interactive'
 import { interactiveSourceDiff, type InteractiveRevision } from '@ramu/shared/interactiveRevisions'
 import { Button } from '../components/desktop-button'

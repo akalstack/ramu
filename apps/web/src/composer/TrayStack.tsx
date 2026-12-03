@@ -12,7 +12,7 @@ import {
   type ReactNode,
   type SetStateAction,
 } from 'react'
-import { MoreHorizontal } from 'lucide-react'
+import { MoreHorizontal } from '@/icons'
 import { cn } from 'cn'
 import { Menu } from '../Menu'
 import { t } from '../i18n'

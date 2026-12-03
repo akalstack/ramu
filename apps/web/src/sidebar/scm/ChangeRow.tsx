@@ -1,4 +1,4 @@
-import { Minus, Plus, Undo2 } from 'lucide-react'
+import { Minus, Plus, Undo2 } from '@/icons'
 import type { GitStatusEntry } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { t } from '../../i18n'

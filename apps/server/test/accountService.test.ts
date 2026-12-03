@@ -1,3 +1,4 @@
+import { DEFAULT_THEME } from '@ramu/shared/theme'
 import { describe, expect, it, vi } from 'vitest'
 import { HostCredentialStore } from '../src/credentials/store'
 import { AccountService } from '../src/account/service'
@@ -218,6 +219,28 @@ describe('settings backup on this host', () => {
     expect(
       await second.account.restoreFile({ source: 'account', slot: choice!.slot, version: choice!.versions[0]!.id }),
     ).toEqual(file)
+  })
+
+  it('shares kept themes with another host through sealed slots, apart from settings backups', async () => {
+    const service = fakeService()
+    const first = await signedIn(service)
+    const { recoveryCode } = await first.account.setBackup({ account: true })
+    const kept = { ...DEFAULT_THEME, id: 'dusk', name: 'Dusk' }
+    const round = await first.account.syncThemes(
+      { themes: [{ theme: kept, at: 5 }], removed: [], pictures: {} },
+      [],
+      {},
+    )
+    expect(round?.library.themes.map((entry) => entry.theme.id)).toEqual(['dusk'])
+    for (const entry of service.backups.values())
+      expect(Buffer.from(entry.versions.at(-1)!.ciphertext, 'base64').toString('latin1')).not.toContain('Dusk')
+
+    const second = await signedIn(service, 'new-mac')
+    await second.account.useRecoveryCode(recoveryCode!, 'account')
+    // Restore offers the first host's settings, not the theme library.
+    expect((await second.account.restoreChoices()).map((choice) => choice.name)).toEqual(['ada-mac'])
+    const arrived = await second.account.syncThemes({ themes: [], removed: [], pictures: {} }, [], {})
+    expect(arrived?.library.themes.map((entry) => entry.theme.name)).toEqual(['Dusk'])
   })
 
   it('hands the key to a new host after both show the same number', async () => {

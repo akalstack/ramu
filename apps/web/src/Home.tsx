@@ -1,7 +1,7 @@
 import { finishedSince, briefRows } from '@ramu/shared/hostInbox'
 import { t, useLanguage } from './i18n'
 import { Button } from '@/components/desktop-button'
-import { ChevronRight, Inbox } from 'lucide-react'
+import { ChevronRight, Inbox } from '@/icons'
 import { useWorkspace } from './workspace/workspace'
 import { BackgroundControls } from './Automation'
 import { useAgentOverview } from './HomeAgents'

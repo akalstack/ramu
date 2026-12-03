@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Linking, RefreshControl, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
-import { Copy, ExternalLink, FolderGit2, GitPullRequest, Layers, MessageSquare } from 'lucide-react-native'
+import { Copy, ExternalLink, FolderGit2, GitPullRequest, Layers, MessageSquare } from '../icons'
 import type { ForgeService, RepositoryPullRequests } from '@ramu/shared/types'
 import {
   FORGE_NAMES,

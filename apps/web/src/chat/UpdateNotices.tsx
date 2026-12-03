@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, Clock, Download, Loader2 } from 'lucide-react'
+import { Check, Clock, Download, Loader2 } from '@/icons'
 import type { Computer } from '@ramu/shared/types'
 import { providerName, type ProviderStatus } from '@ramu/shared/providers/providers'
 import {

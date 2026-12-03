@@ -1,6 +1,6 @@
 import { t, useLanguage } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
-import { X } from 'lucide-react'
+import { X } from '@/icons'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/desktop-button'
 import { TerminalView } from '../views/TerminalView'

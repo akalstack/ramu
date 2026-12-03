@@ -3,10 +3,12 @@ import {
   readSelectedThemeId,
   readTextSize,
   readThemeLibraryText,
+  readThemeSyncText,
   saveAppearance,
   saveSelectedThemeId,
   saveTextSize,
   saveThemeLibraryText,
+  saveThemeSyncText,
   type TextSize,
 } from '../storage'
 import {
@@ -18,7 +20,9 @@ import {
   type ThemeIssue,
 } from '@ramu/shared/theme'
 import { themePreset } from '@ramu/shared/themePresets'
-import { mobilePalette } from '@ramu/shared/themeMobile'
+import { mobilePalette, rgba } from '@ramu/shared/themeMobile'
+import { pageLayer, readableBackdrop, type ThemeBackdrop } from '@ramu/shared/themeBackdrop'
+import { subscribeThemePictures, themePicture, themePicturesVersion } from './pictures'
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Appearance, Platform, useColorScheme } from 'react-native'
 
@@ -58,6 +62,10 @@ const dark = {
   bad: '#ff6961',
   badWash: 'rgba(255,105,97,0.08)',
   terminal: '#0e0e10',
+  /** What a page paints: the window color, or the see-through layer over the theme's background. */
+  page: '#0c0c0e',
+  /** What navigation containers paint behind pages: the window color, or nothing so the background shows once. */
+  stage: '#0c0c0e',
 }
 
 export type Palette = typeof dark
@@ -93,6 +101,8 @@ const light: Palette = {
   bad: '#d93a32',
   badWash: 'rgba(217,58,50,0.10)',
   terminal: '#0e0e10',
+  page: '#f2f2f7',
+  stage: '#f2f2f7',
 }
 
 export const radius = { xs: 4, s: 8, row: 10, m: 12, l: 20, xl: 24, full: 999 } as const
@@ -130,6 +140,33 @@ function readLibrary(): RamuTheme[] {
     return []
   }
 }
+/** What account sync needs beside the library: when each theme was kept, what was removed, which pictures are synced. */
+export interface ThemeSyncState {
+  at: Record<string, number>
+  removed: { id: string; at: number }[]
+  pictures: Record<string, { parts: number }>
+}
+export function readSyncState(): ThemeSyncState {
+  try {
+    const raw = JSON.parse(readThemeSyncText() ?? '{}') as Partial<ThemeSyncState>
+    return { at: raw.at ?? {}, removed: raw.removed ?? [], pictures: raw.pictures ?? {} }
+  } catch {
+    return { at: {}, removed: [], pictures: {} }
+  }
+}
+function noteChange(id: string, removed = false) {
+  const state = readSyncState()
+  const now = Date.now()
+  if (removed) {
+    delete state.at[id]
+    state.removed = [{ id, at: now }, ...state.removed.filter((entry) => entry.id !== id)].slice(0, 200)
+  } else {
+    state.at[id] = now
+    state.removed = state.removed.filter((entry) => entry.id !== id)
+  }
+  saveThemeSyncText(JSON.stringify(state))
+}
+
 /** A trial is only ever a preview: it reverts on its own after this long unless it is kept. */
 const TRIAL_MS = 2 * 60_000
 
@@ -147,7 +184,11 @@ interface ThemeValue {
   removeTheme: (id: string) => void
   /** Renames a kept theme; false when the name is empty or the theme is not a kept one. */
   renameTheme: (id: string, name: string) => boolean
+  /** Takes the library an account sync settled on; the theme this phone shows stays its own choice. */
+  adoptSynced: (themes: RamuTheme[], state: ThemeSyncState) => void
   c: Palette
+  /** The phone background drawn behind every page, with its picture, once readability is ensured; null for none. */
+  backdrop: { backdrop: ThemeBackdrop; uri: string; window: string } | null
   scheme: 'light' | 'dark'
   appearance: Appearance
   setAppearance: (a: Appearance) => void
@@ -191,6 +232,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     // The library is written before the pointer, so a failed write never selects a theme that is not stored.
     saveThemeLibraryText(JSON.stringify(next))
     saveSelectedThemeId(theme.id)
+    noteChange(theme.id)
     setThemes(next)
     setSelectedId(theme.id)
     tryTheme(null)
@@ -206,12 +248,20 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     if (!label || !themes.some((theme) => theme.id === id)) return false
     const next = themes.map((theme) => (theme.id === id ? { ...theme, name: label } : theme))
     saveThemeLibraryText(JSON.stringify(next))
+    noteChange(id)
     setThemes(next)
     return true
+  }
+  const adoptSynced = (next: RamuTheme[], state: ThemeSyncState) => {
+    const kept = next.slice(0, MAX_THEMES)
+    saveThemeLibraryText(JSON.stringify(kept))
+    saveThemeSyncText(JSON.stringify(state))
+    setThemes(kept)
   }
   const removeTheme = (id: string) => {
     const next = themes.filter((theme) => theme.id !== id)
     saveThemeLibraryText(JSON.stringify(next))
+    noteChange(id, true)
     setThemes(next)
     if (selectedId === id) {
       saveSelectedThemeId('')
@@ -219,6 +269,25 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }
   }
   const theme = trial ?? themes.find((item) => item.id === selectedId) ?? themePreset(selectedId) ?? DEFAULT_THEME
+  // A picture kept after the theme was chosen (a card still fetching) draws as soon as it lands.
+  const [pictures, setPictures] = useState(themePicturesVersion)
+  useEffect(() => subscribeThemePictures(() => setPictures(themePicturesVersion())), [])
+  const { palette, backdrop } = useMemo(() => {
+    if (theme.id === DEFAULT_THEME.id) return { palette: scheme === 'light' ? light : dark, backdrop: null }
+    const variant = theme[scheme]
+    const base = mobilePalette(variant)
+    const wanted = theme.backgrounds?.phone
+    const picture = wanted?.source === 'image' && wanted.image ? themePicture(wanted.image) : null
+    if (!wanted || !picture) return { palette: { ...base, page: base.window, stage: base.window }, backdrop: null }
+    // Checked again here, so a background never draws less solid than this theme's colors need.
+    const drawn = readableBackdrop(wanted, theme.light, theme.dark)
+    const layer = pageLayer(variant, drawn)
+    return {
+      palette: { ...base, page: rgba(layer.color, layer.opacity), stage: 'transparent' },
+      backdrop: { backdrop: drawn, uri: picture.uri, window: variant.colors.window },
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a newly kept picture is picked up through its version
+  }, [theme, scheme, pictures])
   const value = useMemo(
     () => ({
       theme,
@@ -229,15 +298,17 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       selectTheme,
       removeTheme,
       renameTheme,
-      c: theme.id === DEFAULT_THEME.id ? (scheme === 'light' ? light : dark) : mobilePalette(theme[scheme]),
+      adoptSynced,
+      c: palette,
+      backdrop,
       scheme,
       appearance,
       setAppearance,
       textSize,
       setTextSize,
     }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [scheme, appearance, textSize, theme, themes, trial] by design; the values it reads beyond these are current as of that run
-    [scheme, appearance, textSize, theme, themes, trial],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [scheme, appearance, textSize, theme, themes, trial, palette, backdrop] by design; the values it reads beyond these are current as of that run
+    [scheme, appearance, textSize, theme, themes, trial, palette, backdrop],
   )
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
 }
@@ -250,6 +321,9 @@ export function statusBarStyle(background: string, scheme: 'light' | 'dark'): 'l
   if (!/^#[0-9a-f]{6}$/i.test(background)) return scheme === 'dark' ? 'light' : 'dark'
   return contrastRatio(background, '#ffffff') >= contrastRatio(background, '#000000') ? 'light' : 'dark'
 }
+
+/** The theme, or null outside the provider (an error screen drawn above it). */
+export const useThemeIfAny = (): ThemeValue | null => useContext(ThemeContext)
 
 export function useTheme(): ThemeValue {
   const value = useContext(ThemeContext)

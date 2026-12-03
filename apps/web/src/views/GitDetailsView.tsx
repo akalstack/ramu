@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ChevronRight, ExternalLink } from 'lucide-react'
+import { ChevronRight, ExternalLink } from '@/icons'
 import type { RepositoryBinding, ViewDescriptor } from '@ramu/shared/types'
 import { parseGitPatch, type GitPatch } from '@ramu/shared/gitPatch'
 import { ContentSkeleton } from '@/components/content-skeleton'

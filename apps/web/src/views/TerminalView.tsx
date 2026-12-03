@@ -23,9 +23,9 @@ import { unseenOutput } from '../workspace/terminalOutput'
 import { t } from '../i18n'
 import { FILE_DRAG_TYPE } from '../composer/ComposerSuggestions'
 import { createOutputGate } from '../workspace/terminalActivity'
-import { effectiveTheme, useEffectiveTheme } from '../theme/themes'
+import { codeFontFamily, effectiveTheme, useEffectiveTheme } from '../theme/themes'
 import { resolvedAppearance, useResolvedAppearance } from '../appearance'
-import { MessageSquarePlus } from 'lucide-react'
+import { MessageSquarePlus } from '@/icons'
 import { NO_PROJECT } from '@ramu/shared/types'
 import { terminalAttachment } from '@ramu/shared/chat/terminalContext'
 import { Button } from '@/components/desktop-button'
@@ -106,7 +106,12 @@ export function TerminalView({
   const appearance = useResolvedAppearance()
   const theme = useEffectiveTheme()
   useEffect(() => {
-    if (terminal.current) terminal.current.options.theme = terminalTheme(appearance, theme)
+    if (!terminal.current) return
+    const colors = terminalTheme(appearance, theme)
+    // Transparency costs some drawing speed, so the terminal only allows it while its background is see-through.
+    terminal.current.options.allowTransparency = colors.background.length > 7
+    terminal.current.options.theme = colors
+    terminal.current.options.fontFamily = codeFontFamily(theme)
   }, [appearance, theme])
 
   useEffect(() => {
@@ -119,9 +124,10 @@ export function TerminalView({
   useEffect(() => {
     const term = new Terminal({
       fontSize: preferences.terminalFontSize,
-      fontFamily: '"SF Mono", Menlo, "Geist Mono Variable", monospace',
+      fontFamily: codeFontFamily(effectiveTheme()),
       lineHeight: 1.25,
       theme: terminalTheme(resolvedAppearance(), effectiveTheme()),
+      allowTransparency: terminalTheme(resolvedAppearance(), effectiveTheme()).background.length > 7,
       cursorBlink: true,
       screenReaderMode: true,
       scrollback: 5000,

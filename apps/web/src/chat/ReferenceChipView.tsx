@@ -1,6 +1,6 @@
 import { REFERENCE_APPEARANCE } from '@ramu/shared/chat/presentation'
 import type { ReactNode } from 'react'
-import { Folder, Quote, SquareTerminal, Users, WandSparkles } from 'lucide-react'
+import { Folder, Quote, SquareTerminal, Users, WandSparkles } from '@/icons'
 import type { ReferenceChip } from '@ramu/shared/chat/referenceChip'
 import { localFileLink } from '@ramu/shared/workspace/fileLinks'
 import { Badge } from '@/components/ui/badge'

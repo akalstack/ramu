@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { UserRound } from 'lucide-react'
+import { UserRound } from '@/icons'
 import type { AccountProvider, AccountStatus, AccountUser } from '@ramu/shared/account'
 import { BrandIcon } from '@/components/brand-icon'
 import { RowButton } from '@/components/row-button'

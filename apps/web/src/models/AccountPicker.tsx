@@ -1,4 +1,4 @@
-import { Check, ChevronRight, UserRound } from 'lucide-react'
+import { Check, ChevronRight, UserRound } from '@/icons'
 import { accountName, providerAccountOrder, providerName } from '@ramu/shared/providers/providers'
 import { loginUsage, loginUsageLine } from '@ramu/shared/providers/loginUsage'
 import type { AgentSettings } from '@ramu/shared/types'

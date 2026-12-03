@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Pressable, View } from 'react-native'
-import { ChevronRight } from 'lucide-react-native'
+import { ChevronRight } from '../icons'
 import { font, radius, space, useTheme } from '../theme'
 import { T, tap, type Icon } from './ui'
 

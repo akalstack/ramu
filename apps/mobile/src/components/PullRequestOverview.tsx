@@ -12,7 +12,7 @@ import {
   Users,
   WifiOff,
   type LucideIcon,
-} from 'lucide-react-native'
+} from '../icons'
 import type { ForgeService, PullRequestStage, PullRequestSummary } from '@ramu/shared/types'
 import { pullRequestGlyph, pullRequestRef, pullRequestWaitingDetail, reviewedByYou } from '@ramu/shared/pullRequests'
 import {
