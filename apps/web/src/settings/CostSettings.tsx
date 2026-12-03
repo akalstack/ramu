@@ -12,7 +12,7 @@ import {
   type CostSummary,
   type ExchangeRates,
 } from '@ramu/shared/usageCost'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown } from '@/icons'
 import { deviceStorage } from '../deviceStorage'
 import { Menu } from '../Menu'
 import { SegmentedControl, SegmentedItem } from '@/components/choice-group'
