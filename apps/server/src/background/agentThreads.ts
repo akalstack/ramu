@@ -1188,12 +1188,13 @@ export class AgentThreadService {
   }
 
   /**
-   * A continued thread gets this host's own default access, as a thread the person starts here would. They continue it
-   * from an owner device, so it needs no lower ceiling than that, and the other host's access never carries over.
+   * A continued thread runs with the access the person chose on the sheet, else this host's own default, as a thread
+   * they start here would. They continue it from an owner device, which may start a thread here with any access.
    */
   private async continuationSettings(requested: AgentSettings) {
     const { defaultAccess } = (await this.invoke('settings.app.get', [])) as Pick<AppPreferences, 'defaultAccess'>
-    return this.settingsForHost(requested, defaultAccess, defaultAccess)
+    const access = requested.access in ACCESS_RANK ? requested.access : defaultAccess
+    return this.settingsForHost(requested, access, 'full')
   }
 
   /** The Git author email a thread commits as on this host, for a project or for where a clone would land. */

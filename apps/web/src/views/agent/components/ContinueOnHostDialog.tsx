@@ -19,7 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { accessName } from '../../../chat/AgentControls'
+import { AccessMenu, accessName } from '../../../chat/AgentControls'
 import { t, useLanguage } from '../../../i18n'
 import { invokeOn } from '../../../ipc'
 import { errorText } from '../../../lib/errors'
@@ -222,7 +222,7 @@ export function ContinueOnHostDialog({
   const setModel = (id: string, settings: TargetPlan['settings']) =>
     setPlans((current) => {
       const plan = current[id]
-      // The bar picks a model and effort; the access stays what that host proposed.
+      // The bar picks a model and effort; the access stays as chosen beside it.
       return plan && !('error' in plan)
         ? { ...current, [id]: { ...plan, settings: { ...settings, access: plan.settings.access } } }
         : current
@@ -355,9 +355,19 @@ export function ContinueOnHostDialog({
                         </p>
                       }
                     >
-                      <span className="text-muted-foreground">
-                        {t('with {0}', { 0: accessName(plan.settings.access, plan.settings.provider) })}
-                      </span>
+                      {/* That host's default access to start with; the person may choose another for this thread. */}
+                      <AccessMenu
+                        settings={plan.settings}
+                        disabled={busy}
+                        onChange={(next) =>
+                          setPlans((current) => {
+                            const entry = current[id]
+                            return entry && !('error' in entry)
+                              ? { ...current, [id]: { ...entry, settings: { ...entry.settings, access: next.access } } }
+                              : current
+                          })
+                        }
+                      />
                     </HostModelBar>
                     <MissingTools used={used} targetId={id} targetName={name(id)} from={here?.name ?? ''} />
                     {warning(id) && (

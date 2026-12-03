@@ -397,7 +397,7 @@ describe('thread_start', () => {
     expect(plan.settings).toMatchObject({ provider: 'codex', model: 'gpt-5.5', effort: 'high', access: 'auto' })
   })
 
-  it('continues on the model the person picked there with their attachments, and checks the pick again', async () => {
+  it('continues on the model and access the person picked there with their attachments, and checks the pick again', async () => {
     const start = (settings: AgentSettings, attachments?: string[]) =>
       service.continueHere({
         key: crypto.randomUUID(),
@@ -412,11 +412,12 @@ describe('thread_start', () => {
     await start({ ...DEFAULT_AGENT_SETTINGS, provider: 'claude-code', model: 'opus', effort: 'low', access: 'full' }, [
       'att-1',
     ])
+    // The sheet proposes this host's own default access (Auto here); the person chose Full access for this thread.
     expect(sessions.get('started-1')!.settings).toMatchObject({
       provider: 'claude-code',
       model: 'opus',
       effort: 'low',
-      access: 'auto',
+      access: 'full',
     })
     expect(startedWith).toEqual([['att-1']])
     await start({ ...DEFAULT_AGENT_SETTINGS, provider: 'cursor', model: 'x' })
