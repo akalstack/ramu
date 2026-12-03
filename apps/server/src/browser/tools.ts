@@ -28,6 +28,19 @@ const RECORD_FRAME = z.object({
     .nullable(),
 })
 
+/**
+ * What a run was allowed, kept by run rather than in the tool server: the provider reaches Ramu's tools through a new
+ * server for every request, so an approval kept there was gone by the very next call.
+ */
+interface RunAccess {
+  epoch: number
+  approved?: AgentSessionInfo['settings']['access']
+  asking: boolean
+  denied: boolean
+  helperTabs: Set<string>
+}
+const runAccess = new Map<string, RunAccess>()
+
 /** The authenticated provider connection, not tool arguments, determines every browser operation's owner. */
 export function registerBrowserTools(
   server: McpServer,
@@ -48,19 +61,19 @@ export function registerBrowserTools(
   const integrated = (selected?.providerOverrides[source.provider] ?? selected?.agentBrowser) === 'integrated'
   // Freeze the selected backend for this provider process; changing settings affects its next launch.
   if (!integrated) return
-  let approvedAccess: AgentSessionInfo['settings']['access'] | undefined
-  let asking = false
-  let epoch = accessEpoch()
-  let denied = false
-  const helperTabs = new Set<string>()
+  const state = (): RunAccess => {
+    const now = accessEpoch()
+    let kept = runAccess.get(source.id)
+    // A new turn (the epoch moves when the run goes idle, fails or stops) asks again.
+    if (!kept || kept.epoch !== now) {
+      kept = { epoch: now, asking: false, denied: false, helperTabs: new Set() }
+      runAccess.set(source.id, kept)
+    }
+    return kept
+  }
   const result = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value ?? null) }] })
   const scope = (requireAccess = true) => {
-    if (epoch !== accessEpoch()) {
-      epoch = accessEpoch()
-      approvedAccess = undefined
-      denied = false
-      helperTabs.clear()
-    }
+    const { approved } = state()
     const live = current()
     if (
       !activeConnection() ||
@@ -76,7 +89,7 @@ export function registerBrowserTools(
     if (
       requireAccess &&
       (source.parentId || live.settings.access !== 'full' || source.settings.access !== 'full') &&
-      approvedAccess !== live.settings.access
+      approved !== live.settings.access
     )
       throw new Error(
         'Browser access is not granted for this run. Call browser_request_access for an explicit browser-only approval.',
@@ -85,6 +98,7 @@ export function registerBrowserTools(
   }
   const call = async (command: BrowserBridgeCommand) => {
     const session = scope()
+    const { helperTabs } = state()
     if (source.parentId && 'tabId' in command && !helperTabs.has(command.tabId))
       throw new Error('Helpers can only use tabs they opened in their own approved run.')
     const value = await broker.request(session.taskId, session.id, command)
@@ -110,22 +124,24 @@ export function registerBrowserTools(
       if (!source.parentId && source.settings.access === 'full' && live.settings.access === 'full')
         return result({ approved: true })
       if (!requestAccess) throw new Error('Update the execution host to request browser access.')
-      if (asking) throw new Error('A browser approval is already pending.')
-      if (denied) throw new Error('Browser access was denied for this turn. Respect that decision.')
-      asking = true
+      const run = state()
+      if (run.asking) throw new Error('A browser approval is already pending.')
+      if (run.denied) throw new Error('Browser access was denied for this turn. Respect that decision.')
+      run.asking = true
       try {
         const access = live.settings.access
-        const requestedEpoch = epoch
+        const requestedEpoch = run.epoch
         const allowed = await requestAccess(
           `${source.parentId ? 'Helper' : 'Agent'} browser access for this run only. Website actions can use shared profile sign-ins. Uploads read authorized workspace files; downloads can create new workspace files. No access to other threads or computer control.\n\n${reason}`,
           extra.signal,
         )
         const current = scope(false)
-        if (!allowed) denied = true
-        if (allowed && epoch === requestedEpoch && current.settings.access === access) approvedAccess = access
-        return result({ approved: allowed && approvedAccess === current.settings.access })
+        const now = state()
+        if (!allowed) now.denied = true
+        if (allowed && now.epoch === requestedEpoch && current.settings.access === access) now.approved = access
+        return result({ approved: allowed && now.approved === current.settings.access })
       } finally {
-        asking = false
+        run.asking = false
       }
     },
   )
@@ -137,14 +153,15 @@ export function registerBrowserTools(
   /** Without a tabId a tool acts on this run's current tab: the one it controls, else the newest in the thread. */
   const pickTab = async (tabId?: string): Promise<string> => {
     if (tabId) {
-      if (source.parentId && !helperTabs.has(tabId)) throw new Error('Helpers cannot borrow parent or other run tabs.')
+      if (source.parentId && !state().helperTabs.has(tabId))
+        throw new Error('Helpers cannot borrow parent or other run tabs.')
       return tabId
     }
     const session = scope()
     const tabs = z
       .array(z.object({ id: z.string().uuid(), controller: z.string(), paused: z.boolean().optional() }))
       .parse(await broker.request(session.taskId, session.id, { kind: 'list' }))
-    const eligible = source.parentId ? tabs.filter((entry) => helperTabs.has(entry.id)) : tabs
+    const eligible = source.parentId ? tabs.filter((entry) => state().helperTabs.has(entry.id)) : tabs
     const tab =
       eligible.findLast((entry) => entry.controller === 'agent') ??
       eligible.findLast((entry) => entry.controller === 'none' && !entry.paused) ??

@@ -11,6 +11,7 @@ import type { AgentSessionInfo } from '@ramu/shared/types'
 import type { BrowserBridgeRequest } from '@ramu/shared/browserBridge'
 
 const cleanup: (() => Promise<void>)[] = []
+let runs = 0
 afterEach(async () => {
   for (const close of cleanup.splice(0)) await close()
 })
@@ -42,7 +43,8 @@ async function setup(
   token = broker.attach('desktop').token
   broker.ready('desktop', token)
   const source = {
-    id: 'run',
+    // Approvals are kept by run, so every setup is a run of its own.
+    id: `run-${++runs}`,
     taskId: 'thread',
     cwd: options.cwd ?? '/checkout',
     additionalDirs: [],
@@ -54,31 +56,37 @@ async function setup(
   let current = source,
     active = true
   let epoch = 0
-  const server = new McpServer({ name: 'ramu', version: 'test' })
   const requestAccess = vi.fn(async () => options.approve ?? false)
-  registerBrowserTools(
-    server,
-    broker,
-    source,
-    () => current,
-    {
-      agentBrowser: options.integrated === false ? 'provider' : 'integrated',
-      providerOverrides: {},
-      defaultProfileId: 'temporary',
-    },
-    () => active,
-    requestAccess,
-    () => epoch,
-  )
-  const client = new Client({ name: 'test', version: '1' })
-  const [left, right] = InMemoryTransport.createLinkedPair()
-  await Promise.all([server.connect(left), client.connect(right)])
-  cleanup.push(async () => {
-    broker.detach('desktop')
-    await client.close()
-    await server.close()
-  })
+  // The host builds a new tool server for every request a provider makes; `connect` stands for one of them.
+  const connect = async () => {
+    const server = new McpServer({ name: 'ramu', version: 'test' })
+    registerBrowserTools(
+      server,
+      broker,
+      source,
+      () => current,
+      {
+        agentBrowser: options.integrated === false ? 'provider' : 'integrated',
+        providerOverrides: {},
+        defaultProfileId: 'temporary',
+      },
+      () => active,
+      requestAccess,
+      () => epoch,
+    )
+    const client = new Client({ name: 'test', version: '1' })
+    const [left, right] = InMemoryTransport.createLinkedPair()
+    await Promise.all([server.connect(left), client.connect(right)])
+    cleanup.push(async () => {
+      await client.close()
+      await server.close()
+    })
+    return client
+  }
+  const client = await connect()
+  cleanup.push(async () => broker.detach('desktop'))
   return {
+    connect,
     client,
     messages,
     source,
@@ -143,6 +151,16 @@ it('requires browser-only approval for helpers and non-Full access and prevents 
   await denied.client.callTool({ name: 'browser_request_access', arguments: { reason: 'Ask again' } })
   expect(denied.requestAccess).toHaveBeenCalledOnce()
 })
+it("keeps a run's approval for its later requests, which each reach a new tool server", async () => {
+  const s = await setup({ access: 'edits', approve: true })
+  await s.client.callTool({ name: 'browser_request_access', arguments: { reason: 'Check page' } })
+  const next = await s.connect()
+  expect((await next.callTool({ name: 'browser_open', arguments: { url: 'https://test.example' } })).isError).not.toBe(
+    true,
+  )
+  s.nextTurn()
+  expect((await next.callTool({ name: 'browser_open', arguments: { url: 'https://test.example' } })).isError).toBe(true)
+})
 it('expires browser-only approval when the turn ends even if its provider process stays connected', async () => {
   const s = await setup({ access: 'edits', approve: true })
   await s.client.callTool({ name: 'browser_request_access', arguments: { reason: 'Check page' } })
@@ -193,7 +211,7 @@ it('derives scope and frozen profile on the host, ignoring caller attempts to ch
   expect(messages).toEqual([
     expect.objectContaining({
       threadId: 'thread',
-      runId: 'run',
+      runId: expect.stringMatching(/^run-/),
       command: { kind: 'open', url: 'https://a.test', profileId: 'temporary' },
     }),
   ])
@@ -251,7 +269,11 @@ it('returns a browser screenshot through MCP image content and keeps named profi
   const tabId = '8b360495-a21b-4bf6-9970-bc05cc2c1183'
   const image = await client.callTool({ name: 'browser_screenshot', arguments: { tabId } })
   expect(image.content).toEqual([{ type: 'image', mimeType: 'image/jpeg', data: 'AA==' }])
-  expect(messages[0]).toMatchObject({ threadId: 'thread', runId: 'run', command: { kind: 'screenshot', tabId } })
+  expect(messages[0]).toMatchObject({
+    threadId: 'thread',
+    runId: expect.stringMatching(/^run-/),
+    command: { kind: 'screenshot', tabId },
+  })
   await client.callTool({ name: 'browser_open', arguments: { url: 'https://a.test', profileId: 'work-identity' } })
   expect(messages[1]!.command).toMatchObject({ kind: 'open', profileId: 'work-identity' })
 })
