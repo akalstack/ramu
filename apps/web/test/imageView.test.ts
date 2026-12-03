@@ -18,12 +18,14 @@ it('keeps the point under the pointer still while zooming, and stays within its 
   expect(zoomTo(view, 0).scale).toBe(MIN_SCALE)
 })
 
-it('never lets the image be moved out of sight', () => {
+it('keeps the image within the frame: a larger side moves only to its edge, a side that fits stays centred', () => {
   const image = { width: 400, height: 200 }
-  const lost = keepInFrame({ scale: 1, x: 9000, y: -9000 }, image, frame)
-  expect(lost.x - image.width / 2).toBe(frame.width / 2 - 64)
-  expect(lost.y + image.height / 2).toBe(-frame.height / 2 + 64)
-  expect(keepInFrame({ scale: 1, x: 10, y: 5 }, image, frame)).toEqual({ scale: 1, x: 10, y: 5 })
+  // At 4×, 1600 × 800: wider and taller than the frame, so it moves only until an edge meets the frame's.
+  const moved = keepInFrame({ scale: 4, x: 9000, y: -9000 }, image, frame)
+  expect(moved.x).toBe((1600 - frame.width) / 2)
+  expect(moved.y).toBe(-(800 - frame.height) / 2)
+  // At its own size it fits, so it does not move at all.
+  expect(keepInFrame({ scale: 1, x: 10, y: 5 }, image, frame)).toEqual({ scale: 1, x: 0, y: 0 })
 })
 
 it('steps to round levels from wherever the zoom is', () => {

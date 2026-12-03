@@ -11,9 +11,8 @@ export interface Size {
 
 export const MIN_SCALE = 0.05
 export const MAX_SCALE = 32
-/** Space kept around a fitted image, and the least of one that panning leaves in the frame. */
+/** Space kept around a fitted image. */
 const FIT_MARGIN = 32
-const KEEP_VISIBLE = 64
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value))
 
@@ -27,9 +26,12 @@ export function fitView(image: Size, frame: Size): ImageView {
   return { scale: Math.max(MIN_SCALE, scale), x: 0, y: 0 }
 }
 
-/** Keeps part of the image in the frame, so it can be moved freely and never lost. */
+/**
+ * Keeps the image within its frame, as Photos does: a side larger than the frame moves only until its edge meets the
+ * frame's, and a side that fits stays in the middle.
+ */
 export function keepInFrame(view: ImageView, image: Size, frame: Size): ImageView {
-  const reach = (size: number, room: number) => Math.max(0, (size * view.scale + room) / 2 - KEEP_VISIBLE)
+  const reach = (size: number, room: number) => Math.max(0, (size * view.scale - room) / 2)
   const x = reach(image.width, frame.width)
   const y = reach(image.height, frame.height)
   return { scale: view.scale, x: clamp(view.x, -x, x), y: clamp(view.y, -y, y) }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronDown, Minus, Plus, RotateCw } from '@/icons'
+import { ChevronDown, Minimize2, Minus, Plus, RotateCw } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { Menu } from '../Menu'
 import { t, useLanguage } from '../i18n'
@@ -213,6 +213,17 @@ export function ImageCanvas({
           onClick={() => zoom((scale) => stepScale(scale, 1))}
         >
           <Plus size={15} />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className={TOOL}
+          aria-label={t('Fit image (0)')}
+          title={t('Fit image (0)')}
+          disabled={!moved}
+          onClick={fit}
+        >
+          <Minimize2 size={15} />
         </Button>
         <span className="mx-1 h-5 w-px bg-line" aria-hidden="true" />
         <Button
