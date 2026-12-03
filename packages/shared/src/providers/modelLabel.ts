@@ -78,9 +78,15 @@ export function modelLabel(model: Pick<AgentModel, 'provider' | 'id' | 'name'>):
   const slash = model.id.indexOf('/')
   if (model.provider !== 'opencode' || slash <= 0) return { name: modelDisplayName(model.name), route: null }
   const route = model.id.slice(0, slash)
-  const prefix = `${route.toLowerCase()}/`
-  const own = model.name.toLowerCase().startsWith(prefix) ? model.name.slice(prefix.length) : model.name
-  return { name: fromSlug(modelDisplayName(own.trim() || model.name)), route: routeName(route) }
+  const shown = routeName(route)
+  // The route leads the name as its id ("anthropic/") or as people read it ("Anthropic / "); either way it moves out.
+  const lower = model.name.toLowerCase()
+  const lead = [route, shown].some((word) => {
+    const rest = lower.startsWith(word.toLowerCase()) ? lower.slice(word.length).trimStart() : ''
+    return rest.startsWith('/')
+  })
+  const own = lead ? model.name.slice(model.name.indexOf('/') + 1) : model.name
+  return { name: fromSlug(modelDisplayName(own.trim() || model.name)), route: shown }
 }
 
 /** Everything a person might type to find a model: its names, its route, its provider and its id. */

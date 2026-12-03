@@ -11,6 +11,11 @@ it('drops a provider prefix only when the name repeats it, and keeps one that te
 })
 
 it("moves an OpenCode route out of the model's name and reads an id-like name as words", () => {
+  // Spelled out as people read it, the route moves out too, so the row shows the model itself.
+  expect(modelLabel(opencode('anthropic/claude-fable-5-2', 'Anthropic / Claude Fable 5.2'))).toEqual({
+    name: 'Claude Fable 5.2',
+    route: 'Anthropic',
+  })
   expect(modelLabel(opencode('openrouter/nex-agi/nex-n2.5-pro', 'openrouter/Nex-N2.5-Pro'))).toEqual({
     name: 'Nex N2.5 Pro',
     route: 'OpenRouter',
