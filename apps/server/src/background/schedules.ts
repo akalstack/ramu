@@ -7,15 +7,18 @@ import { z } from 'zod'
 import type { Db } from '../db'
 import type { AgentService } from '../agent'
 import type { Workspace } from '../workspace/workspace'
-import { threadOutcome } from './threadOutcome'
+import { endedTurnOutcome, threadOutcome } from './threadOutcome'
+import { redactSecrets } from '../memory/secrets'
 import type { Page } from '@ramu/shared/paging'
 import { pageOf, readCursor } from '../paging'
 import {
+  MAX_SCHEDULE_STEPS,
   NO_PROJECT,
   type Schedule,
   type ScheduleInput,
   type ScheduleRule,
   type ScheduleRun,
+  type ScheduleStep,
   type WebhookDelivery,
 } from '@ramu/shared/types'
 import {
@@ -87,6 +90,12 @@ export const ruleSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('interval'), minutes: z.number().int().min(5).max(525600), anchor: instant }),
   webhookRuleSchema,
 ])
+/** A check's command is the person's own shell text, run the way a goal's `verify:` command runs. */
+const stepSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('ask'), prompt: z.string().trim().min(1).max(100000) }),
+  z.object({ kind: z.literal('check'), command: z.string().trim().min(1).max(2000) }),
+  z.object({ kind: z.literal('approve'), question: z.string().trim().min(1).max(2000) }),
+])
 export const scheduleSchema = z.object({
   name: z.string().trim().min(1).max(200),
   prompt: z.string().trim().min(1).max(100000),
@@ -101,6 +110,7 @@ export const scheduleSchema = z.object({
   rule: ruleSchema,
   missedPolicy: z.enum(['latest', 'skip']).default('latest'),
   settings: settingsSchema,
+  steps: z.array(stepSchema).max(MAX_SCHEDULE_STEPS).optional(),
 })
 
 /** Calendar rules preserve wall-clock time. DST gaps shift forward; folds use the earlier instant.
@@ -198,15 +208,53 @@ const RUN_COLUMNS =
 
 const logKey = (scheduleId: string) => `webhook-log:${scheduleId}`
 const promptKey = (runId: string) => `schedule-run-prompt:${runId}`
+const stepsKey = (runId: string) => `schedule-run-steps:${runId}`
+/** The run lists read each run's steps beside it, so the list shows which step a run is on. */
+const RUNS_WITH_STEPS = `SELECT ${RUN_COLUMNS}, app_state.value AS stepState FROM schedule_runs LEFT JOIN app_state ON app_state.key = 'schedule-run-steps:' || schedule_runs.id`
+
+/** Where a run of a schedule with steps is, kept in app_state so a restart picks the run up where it was. */
+interface RunSteps {
+  /** The steps as they were when the run started; an edit applies from the next run. */
+  steps: ScheduleStep[]
+  /** 0 is the prompt, and `n` is `steps[n - 1]`. */
+  at: number
+  /**
+   * `agent`: the thread's agent works on step `at`, or on fixing its check. `ended`: that turn had ended when the
+   * service restarted. `check`: Ramu runs the step's command. `approval`: the run waits for the answer to `requestId`.
+   */
+  phase: 'agent' | 'ended' | 'check' | 'approval'
+  /** How many times the failed check went back to the agent. */
+  fixes: number
+  requestId?: string
+}
+/** A failed check goes back to the agent this many times before the run fails. */
+export const MAX_CHECK_FIXES = 2
+/** What of a check's output the agent and the run's error keep: its end, where test runners put the summary. */
+const CHECK_OUTPUT = 4000
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
+const clipTail = (text: string, max: number) => (text.length <= max ? text : `…${text.slice(-max)}`)
+
+function stepOf(state: RunSteps): NonNullable<ScheduleRun['step']> {
+  return {
+    at: state.at + 1,
+    count: state.steps.length + 1,
+    kind: state.at === 0 ? 'prompt' : (state.steps[state.at - 1]?.kind ?? 'prompt'),
+  }
+}
+const withStep = ({ stepState, ...run }: ScheduleRun & { stepState: string | null }): ScheduleRun =>
+  stepState ? { ...run, step: stepOf(JSON.parse(stepState) as RunSteps) } : run
 
 export class ScheduleService {
   /** The host's addresses a sender could reach, set by the server once its routes are known. */
   webhookBases: () => { url: string; via: string }[] = () => []
   private ticking = false
   private stopping = false
+  /** Checks running now, by run; a check cut off by a stop runs again after the restart. */
+  private readonly checking = new Map<string, AbortController>()
   async stop(): Promise<void> {
     this.stopping = true
-    while (this.ticking) await new Promise((resolve) => setTimeout(resolve, 25))
+    for (const controller of this.checking.values()) controller.abort()
+    while (this.ticking || this.checking.size) await new Promise((resolve) => setTimeout(resolve, 25))
   }
   constructor(
     private readonly db: Db,
@@ -235,32 +283,33 @@ export class ScheduleService {
     return Boolean(this.db.prepare('SELECT 1 FROM schedule_runs WHERE session_id=? LIMIT 1').get(sessionId))
   }
   runs(id?: string): ScheduleRun[] {
-    return this.db
-      .prepare(
-        `SELECT ${RUN_COLUMNS} FROM schedule_runs ${id ? 'WHERE schedule_id = ?' : ''} ORDER BY created_at DESC LIMIT 200`,
-      )
-      .all(...(id ? [id] : [])) as unknown as ScheduleRun[]
+    return (
+      this.db
+        .prepare(`${RUNS_WITH_STEPS} ${id ? 'WHERE schedule_id = ?' : ''} ORDER BY created_at DESC LIMIT 200`)
+        .all(...(id ? [id] : [])) as unknown as (ScheduleRun & { stepState: string | null })[]
+    ).map(withStep)
   }
   /** One schedule's runs, newest first, a page at a time: its whole history, not only what the recent list keeps. */
   runsPage(scheduleId: string, cursor: string | null, limit: number): Page<ScheduleRun> {
     const after = readCursor(cursor, 2)
     const rows = this.db
       .prepare(
-        `SELECT ${RUN_COLUMNS} FROM schedule_runs WHERE schedule_id = ? ${after ? 'AND (created_at < ? OR (created_at = ? AND id < ?))' : ''} ORDER BY created_at DESC, id DESC LIMIT ?`,
+        `${RUNS_WITH_STEPS} WHERE schedule_id = ? ${after ? 'AND (created_at < ? OR (created_at = ? AND id < ?))' : ''} ORDER BY created_at DESC, id DESC LIMIT ?`,
       )
       .all(
         ...(after ? [scheduleId, Number(after[0]), Number(after[0]), after[1]!, limit + 1] : [scheduleId, limit + 1]),
-      ) as unknown as ScheduleRun[]
+      ) as unknown as (ScheduleRun & { stepState: string | null })[]
     return pageOf(
-      rows,
+      rows.map(withStep),
       limit,
       (run) => [run.createdAt, run.id],
       (run) => run,
     )
   }
   private validate(input: ScheduleInput): ScheduleInput {
-    const parsed = scheduleSchema.parse(input)
-    const value = { ...parsed, name: cleanLabel(parsed.name) }
+    const { steps, ...parsed } = scheduleSchema.parse(input)
+    // An empty list is dropped, so a schedule without steps stores the same data as one that never had them.
+    const value: ScheduleInput = { ...parsed, name: cleanLabel(parsed.name), ...(steps?.length ? { steps } : {}) }
     if (!value.name) throw new Error("A schedule's name can't be empty.")
     if (value.projectId !== NO_PROJECT && !this.workspace.listProjects().some((p) => p.id === value.projectId))
       throw new Error('Unknown project')
@@ -421,7 +470,10 @@ export class ScheduleService {
   delete(id: string): void {
     this.get(id)
     const runs = this.db.prepare('SELECT id FROM schedule_runs WHERE schedule_id=?').all(id) as { id: string }[]
-    for (const run of runs) this.db.prepare('DELETE FROM app_state WHERE key=?').run(promptKey(run.id))
+    for (const run of runs) {
+      this.closeApproval(run.id)
+      this.db.prepare('DELETE FROM app_state WHERE key IN (?, ?)').run(promptKey(run.id), stepsKey(run.id))
+    }
     this.db.prepare('DELETE FROM app_state WHERE key=?').run(logKey(id))
     this.db.prepare('DELETE FROM schedules WHERE id=?').run(id)
     this.changed()
@@ -650,11 +702,199 @@ export class ScheduleService {
       .get(id, due) as unknown as ScheduleRun
   }
   recover(): void {
+    // A run with steps carries on from its step: a check runs again, an approval keeps waiting, and a step whose turn
+    // had ended goes on to the next. Only a turn cut off mid-way, and not resumed, ends the run as interrupted.
+    const live = this.db
+      .prepare(
+        "SELECT id, session_id AS sessionId FROM schedule_runs WHERE status IN ('running','needs-input') AND session_id IS NOT NULL",
+      )
+      .all() as { id: string; sessionId: string }[]
+    for (const run of live) {
+      const state = this.stepState(run.id)
+      if (
+        state?.phase === 'agent' &&
+        !this.db.prepare('SELECT 1 FROM agent_recovery WHERE session_id=?').get(run.sessionId)
+      )
+        this.saveSteps(run.id, { ...state, phase: 'ended' })
+    }
     this.db
       .prepare(
-        "UPDATE schedule_runs SET status='interrupted', error='Background service restarted. Open the thread to inspect and continue; actions were not replayed.' WHERE status IN ('running','needs-input') AND NOT EXISTS (SELECT 1 FROM agent_recovery WHERE agent_recovery.session_id = schedule_runs.session_id)",
+        "UPDATE schedule_runs SET status='interrupted', error='Background service restarted. Open the thread to inspect and continue; actions were not replayed.' WHERE status IN ('running','needs-input') AND NOT EXISTS (SELECT 1 FROM agent_recovery WHERE agent_recovery.session_id = schedule_runs.session_id) AND NOT EXISTS (SELECT 1 FROM app_state WHERE app_state.key = 'schedule-run-steps:' || schedule_runs.id)",
       )
       .run()
+  }
+  /** An approval nobody can act on any more leaves Needs you. */
+  private closeApproval(runId: string): void {
+    const state = this.stepState(runId)
+    const run = this.db
+      .prepare("SELECT session_id AS sessionId FROM schedule_runs WHERE id=? AND status='needs-input'")
+      .get(runId) as { sessionId: string | null } | undefined
+    if (state?.phase !== 'approval' || !state.requestId || !run?.sessionId) return
+    try {
+      this.agents.closeQuestion(run.sessionId, state.requestId, 'obsolete', 'The schedule was deleted.')
+    } catch {
+      // Already answered or closed, or its thread is gone.
+    }
+  }
+  private stepState(runId: string): RunSteps | null {
+    return this.workspace.getAppState<RunSteps | null>(stepsKey(runId), null)
+  }
+  private saveSteps(runId: string, state: RunSteps): void {
+    this.workspace.setAppState(stepsKey(runId), state)
+  }
+  /** A run of a schedule with steps starts on its prompt, with the schedule's steps as they are now. */
+  private beginSteps(runId: string, s: Schedule): void {
+    if (s.steps?.length) this.saveSteps(runId, { steps: s.steps, at: 0, phase: 'agent', fixes: 0 })
+  }
+  private setRun(runId: string, status: ScheduleRun['status'], error: string | null = null): void {
+    this.db.prepare('UPDATE schedule_runs SET status=?, error=COALESCE(?, error) WHERE id=?').run(status, error, runId)
+    if (status === 'failed') {
+      const row = this.db.prepare('SELECT schedule_id AS id FROM schedule_runs WHERE id=?').get(runId) as
+        { id: string } | undefined
+      if (row) this.pauseAfterFailures(row.id)
+    }
+    this.changed()
+  }
+
+  /** Moves a run with steps along: follows the agent's turn, runs a check, or reads the answer to an approval. */
+  private async followSteps(run: ScheduleRun, state: RunSteps): Promise<void> {
+    // A check, and whatever its result starts, moves the run on by itself; a tick meanwhile could send a step twice.
+    if (this.checking.has(run.id)) return
+    const sessionId = run.sessionId!
+    if (state.phase === 'check') {
+      if (run.status !== 'running') this.setRun(run.id, 'running')
+      void this.runCheck(run, state)
+      return
+    }
+    if (state.phase === 'approval') {
+      const answer = this.approvalAnswer(sessionId, state.requestId!)
+      if (answer === 'waiting') {
+        if (run.status !== 'needs-input') this.setRun(run.id, 'needs-input')
+        return
+      }
+      if (answer === 'approved') return this.advance(run, state)
+      this.setRun(run.id, 'cancelled', `Declined at step ${state.at + 1}.`)
+      return
+    }
+    // A thread whose turn ended before a restart reads as restored until something sends it a message.
+    const ended = state.phase === 'ended' && this.agents.get(sessionId).state === 'restored'
+    if (ended && this.agents.queued(sessionId).length) return
+    const outcome = ended ? endedTurnOutcome(this.db, sessionId) : this.outcome(run)
+    if (outcome.status !== 'completed') {
+      if (outcome.status !== run.status) this.setRun(run.id, outcome.status, outcome.error)
+      return
+    }
+    // The agent finished its fix of a failed check, so the check runs again; any other step is done.
+    if (state.steps[state.at - 1]?.kind === 'check') {
+      const next: RunSteps = { ...state, phase: 'check' }
+      this.saveSteps(run.id, next)
+      this.changed()
+      void this.runCheck(run, next)
+      return
+    }
+    await this.advance(run, state)
+  }
+
+  /** What the person said to an approval: only its first option, Approve, lets the run go on. */
+  private approvalAnswer(sessionId: string, requestId: string): 'waiting' | 'approved' | 'declined' {
+    const status = this.agents.questionStatus(sessionId, requestId)
+    if (!status.outcome) return 'waiting'
+    const approve = status.request.questions[0]?.options[0]?.label.trim().toLowerCase()
+    const answer = Object.values(status.answers)[0]?.trim().toLowerCase()
+    return status.outcome === 'answered' && approve && answer === approve ? 'approved' : 'declined'
+  }
+
+  /** Starts the step after the current one, or completes the run after its last. */
+  private async advance(run: ScheduleRun, state: RunSteps): Promise<void> {
+    const at = state.at + 1
+    const step = state.steps[at - 1]
+    if (!step) {
+      this.setRun(run.id, 'completed')
+      return
+    }
+    const sessionId = run.sessionId!
+    if (step.kind === 'check') {
+      const next: RunSteps = { steps: state.steps, at, phase: 'check', fixes: 0 }
+      this.saveSteps(run.id, next)
+      this.setRun(run.id, 'running')
+      void this.runCheck(run, next)
+      return
+    }
+    const name = this.find(run.scheduleId)?.name ?? ''
+    if (step.kind === 'approve') {
+      const requestId = this.agents.askScheduleApproval(sessionId, run.id, name, step.question)
+      this.saveSteps(run.id, { steps: state.steps, at, phase: 'approval', fixes: 0, requestId })
+      this.setRun(run.id, 'needs-input')
+      return
+    }
+    // Saved first: a send that fails ends the run, rather than a retry sending the same step twice.
+    this.saveSteps(run.id, { steps: state.steps, at, phase: 'agent', fixes: 0 })
+    try {
+      await this.agents.submit(sessionId, step.prompt, 'queue', [], undefined, true, {
+        kind: 'ramu',
+        title: 'Scheduled step: {0}',
+        values: { 0: name },
+        detail: clipText(step.prompt, 20_000),
+      })
+      this.setRun(run.id, 'running')
+    } catch (error) {
+      this.setRun(run.id, 'failed', `Step ${at + 1} could not be sent: ${messageOf(error)}`)
+    }
+  }
+
+  /**
+   * Runs a check step's command in the thread's folder, the way a goal's verification runs. A pass goes on to the next
+   * step; a failure goes back to the agent with its output, and after {@link MAX_CHECK_FIXES} fixes fails the run.
+   */
+  private async runCheck(run: ScheduleRun, state: RunSteps): Promise<void> {
+    const step = state.steps[state.at - 1]
+    if (step?.kind !== 'check' || this.checking.has(run.id) || this.stopping) return
+    const controller = new AbortController()
+    this.checking.set(run.id, controller)
+    try {
+      const sessionId = run.sessionId!
+      const result = await this.agents.goalProbes.verify(
+        this.agents.get(sessionId).cwd,
+        step.command,
+        controller.signal,
+      )
+      // A stop cuts the check off; the run's step is unchanged, so it runs again after the restart.
+      if (controller.signal.aborted || this.stopping) return
+      const current = this.stepState(run.id)
+      const live = this.db.prepare('SELECT status FROM schedule_runs WHERE id=?').get(run.id) as
+        { status: ScheduleRun['status'] } | undefined
+      if (current?.phase !== 'check' || current.at !== state.at || live?.status !== 'running') return
+      if (result.ok) return await this.advance(run, current)
+      const how = result.timedOut
+        ? 'timed out'
+        : result.code === null
+          ? 'could not run'
+          : `exited with code ${result.code}`
+      const output = clipTail(redactSecrets(result.output.trim()), CHECK_OUTPUT)
+      if (current.fixes >= MAX_CHECK_FIXES) {
+        this.setRun(
+          run.id,
+          'failed',
+          `Check \`${step.command}\` ${how} after ${MAX_CHECK_FIXES} fixes.${output ? `\n${output}` : ''}`,
+        )
+        return
+      }
+      this.saveSteps(run.id, { ...current, phase: 'agent', fixes: current.fixes + 1 })
+      await this.agents.submit(
+        sessionId,
+        `The check \`${step.command}\` ${how}. Fix what it reports, then stop: Ramu runs the check again when you finish.${output ? `\n\nThe end of its output:\n\n\`\`\`\n${output}\n\`\`\`` : ''}`,
+        'queue',
+        [],
+        undefined,
+        true,
+        { kind: 'ramu', title: 'Check failed: {0}', values: { 0: step.command }, detail: output || how },
+      )
+      this.changed()
+    } catch (error) {
+      this.setRun(run.id, 'failed', `Check \`${step.command}\` could not run: ${messageOf(error)}`)
+    } finally {
+      this.checking.delete(run.id)
+    }
   }
   private outcome(run: ScheduleRun): { status: ScheduleRun['status']; error: string | null } {
     return threadOutcome(this.db, this.agents, run.sessionId!)
@@ -719,6 +959,7 @@ export class ScheduleService {
           const fromWebhook = this.workspace.getAppState<RunPrompt | null>(promptKey(run.id), null)
           if (s.targetTaskId) {
             await this.sendIntoThread(run, s, s.targetTaskId, fromWebhook?.prompt ?? s.prompt)
+            this.beginSteps(run.id, s)
             if (fromWebhook) this.db.prepare('DELETE FROM app_state WHERE key=?').run(promptKey(run.id))
             this.changed()
             continue
@@ -751,6 +992,7 @@ export class ScheduleService {
               "UPDATE schedule_runs SET session_id=?, status='running', attempts=attempts+1, retry_at=NULL, error=NULL WHERE id=?",
             )
             .run(session.id, run.id)
+          this.beginSteps(run.id, s)
         } catch (error) {
           const attempts = run.attempts + 1
           this.db
@@ -777,6 +1019,18 @@ export class ScheduleService {
         )
         .all() as unknown as ScheduleRun[]
       for (const run of active) {
+        if (this.stopping) break
+        const steps = this.stepState(run.id)
+        if (steps) {
+          try {
+            await this.followSteps(run, steps)
+          } catch (error) {
+            // One run's thread going away must not hold up the other runs.
+            if (run.taskId && !this.threadExists(run.taskId)) this.setRun(run.id, 'cancelled', 'Thread deleted')
+            else this.setRun(run.id, 'failed', messageOf(error))
+          }
+          continue
+        }
         const { status, error } = this.outcome(run)
         if (status !== run.status) {
           this.db

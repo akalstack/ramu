@@ -89,6 +89,8 @@ test('the form reports what is missing before it is sent', () => {
   )
   assert.match(validateInput({ ...valid(), rule: { kind: 'once', at: '2026-01-01T00:00:00Z' } }, now), /future/)
   assert.equal(validateInput({ ...valid(), rule: { kind: 'once', at: '2027-01-01T00:00:00Z' } }, now), null)
+  assert.equal(validateInput({ ...valid(), steps: [{ kind: 'check', command: 'pnpm test' }] }, now), null)
+  assert.match(validateInput({ ...valid(), steps: [{ kind: 'approve', question: ' ' }] }, now), /each step/)
 })
 
 test('active schedules sort by next run, then paused, then completed', () => {

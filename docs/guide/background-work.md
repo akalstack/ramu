@@ -52,6 +52,18 @@ On the phone, **Schedules** opens from the top of the Inbox. With several hosts 
 
 A schedule's runs list its whole history, newest first: **Show earlier runs** reads the next ones from its host, on the desktop and the phone.
 
+### Steps
+
+A schedule can do more than one thing per run. **Add step**, under the prompt in the editor on the desktop and the phone, adds up to ten steps, which run in order in the same thread after the prompt (step 1), each once the one before has finished:
+
+- **Message** sends another message into the thread, as yours.
+- **Check** runs a command, such as `pnpm test`, in the thread's folder, the way a goal's `verify:` command runs (ten-minute limit, the end of its output kept). If it fails, the agent gets the output to fix, then the check runs again. After two fixes that still fail, the run fails with the check's output as its error.
+- **Approval** asks your question in the thread, with **Approve** and **Decline**, and the run waits as needs input, listed in **Needs you** and sent to your phone. Approving goes on to the next step, and declining ends the run as cancelled. Your answer goes to the run, not to the agent.
+
+For example, "Triage new issues", then **Message** "Fix the easy ones", **Check** `pnpm test`, **Approval** "Open a pull request with the fixes?" and **Message** "Open the pull request". A failed step ends the run. A run keeps the steps it started with, so an edit applies from the next run. A restart doesn't lose its place: a check runs again, an approval keeps waiting, and a step whose turn had finished goes on to the next. The runs list shows the step a run is on, or stopped at, such as **Step 3 of 5: Check**. An agent can set steps too. A check command an agent adds asks you first, unless the thread has Full access.
+
+Remove a step with its **×**. To reorder, remove a step and add it again.
+
 ### When a request arrives
 
 A schedule can start from a webhook instead of a clock. Choose **When a request arrives** as its frequency, then what starts it.

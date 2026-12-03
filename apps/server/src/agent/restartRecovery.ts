@@ -282,8 +282,14 @@ export class RestartRecovery {
                   }),
               ).slice(-5000),
             }))
+          // A schedule run's approval is the person's to answer, so the agent is not handed it.
           const pendingQuestions = events.flatMap((e) => {
-            if (e.kind !== 'question' || e.responseMode !== 'message' || questionState(events, e.requestId).outcome)
+            if (
+              e.kind !== 'question' ||
+              e.responseMode !== 'message' ||
+              e.scheduleRunId ||
+              questionState(events, e.requestId).outcome
+            )
               return []
             const { drafts: _drafts, ...state } = this.host.questionStatus(id, e.requestId)
             return [state]

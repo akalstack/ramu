@@ -696,6 +696,10 @@ export class AgentService {
     return this.parts.requests.requestPermission(...args)
   }
 
+  askScheduleApproval(...args: Parameters<UserRequests['askScheduleApproval']>) {
+    return this.parts.requests.askScheduleApproval(...args)
+  }
+
   createProjectIn(...args: Parameters<UserRequests['createProjectIn']>) {
     return this.parts.requests.createProjectIn(...args)
   }

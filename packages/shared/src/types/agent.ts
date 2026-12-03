@@ -604,6 +604,8 @@ type AgentEventBody =
       responseMode?: 'message' | 'ramu'
       grouping?: 'together' | 'independent'
       dependsOn?: string
+      /** Set when a schedule run waits on this question between its steps: the answer goes to the run, not the agent. */
+      scheduleRunId?: string
     }
   /** A secret only the person can give. The value never enters events; the agent gets an owner-only file. */
   | {

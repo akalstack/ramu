@@ -1,5 +1,6 @@
 import type { AgentSettings, Schedule, ScheduleInput, ScheduleRule, ScheduleRun } from '@ramu/shared/types'
 import { SOURCE_DEFAULTS, WEBHOOK_PRESETS } from '@ramu/shared/webhooks'
+import { stepText } from '@ramu/shared/scheduleSteps'
 
 // Describing, validating and building schedules for the phone. No React Native in here, so it is unit tested.
 
@@ -263,6 +264,8 @@ export function validateInput(input: ScheduleInput, now = Date.now(), lang: Lang
       : `Repeat at least every ${MIN_INTERVAL_MINUTES} minutes.`
   if (rule.kind === 'once' && !(Date.parse(rule.at) > now))
     return id ? 'Pilih waktu di masa depan.' : 'Choose a time in the future.'
+  if (input.steps?.some((step) => !stepText(step).trim()))
+    return id ? 'Isi setiap langkah, atau hapus yang kosong.' : 'Fill in each step, or remove the empty ones.'
   return null
 }
 

@@ -17,6 +17,8 @@ import { Input } from '@/components/ui/input'
 import { CalendarClock, ChevronRight, Clock, Pause, Pencil, Play, Plus, Trash2, Webhook, X, Zap } from '@/icons'
 import { StateDot, WorkingDot } from './sidebar/projects/TaskStateIcon'
 import { runTone } from '@ramu/shared/scheduleRuns'
+import { runStepText } from '@ramu/shared/scheduleSteps'
+import { ScheduleStepsEditor } from './ScheduleSteps'
 import { WebhookFields, WebhookPanel } from './WebhookSchedule'
 import { WEBHOOK_PRESETS } from '@ramu/shared/webhooks'
 import { useCallback, useEffect, useState } from 'react'
@@ -551,6 +553,7 @@ function ScheduleCard({
         {lastRun && (
           <span className={`flex-none ${RUN_TEXT[runTone(lastRun.status)]}`}>
             {t('Last run {status} · {when}', { status: t(lastRun.status), when: timeAgo(lastRun.dueAt) })}
+            {lastRun.step && lastRun.status !== 'completed' && ` · ${runStepText(lastRun.step, t)}`}
           </span>
         )}
         <span className="min-w-0 flex-1" />
@@ -603,6 +606,7 @@ function ScheduleCard({
               </span>
               <span className="min-w-0 flex-1 truncate text-soft">
                 {formatScheduleTime(r.dueAt, s.timezone)}
+                {r.step && r.status !== 'completed' && <span> · {runStepText(r.step, t)}</span>}
                 {r.error && <span className="text-muted-foreground"> · {r.error}</span>}
                 {r.retryAt && (
                   <span className="text-muted-foreground">
@@ -810,6 +814,7 @@ function ScheduleEditor({
             onChange={(e) => setInput({ ...input, prompt: e.target.value })}
           />
         </label>
+        <ScheduleStepsEditor steps={input.steps ?? []} onChange={(steps) => setInput({ ...input, steps })} />
         {target ? (
           <div className="schedule-wide col-span-full flex flex-wrap items-center gap-x-3 gap-y-1 rounded-(--radius-s) bg-(--field) p-3 text-caption">
             <span className="min-w-0 flex-1">
@@ -1002,6 +1007,7 @@ function ScheduleEditor({
                 preview,
                 name: input.name,
                 prompt: input.prompt,
+                steps: input.steps,
                 webhook: rule.kind === 'webhook',
               })
             }

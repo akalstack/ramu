@@ -15,6 +15,7 @@ import {
 } from '@ramu/shared/chat/questions'
 import type { PendingRequest } from './types'
 import { WRITING_STATES } from './constants'
+import { translate } from '@ramu/shared/i18n'
 import type { MessageDispatcher } from './messageDispatcher'
 import type { SessionRecorder } from './sessionRecorder'
 import type { SessionRegistry } from './sessionRegistry'
@@ -326,6 +327,36 @@ export class UserRequests {
     const request = events.find((e): e is QuestionRequest => e.kind === 'question' && e.requestId === requestId)
     if (!request) throw new Error('This question does not belong to this thread.')
     return { request, ...questionState(events, requestId) }
+  }
+
+  /**
+   * Asks the person to approve or decline the next part of a schedule run, in the run's thread and in Needs you. Nothing
+   * waits on it here: the run reads the answer, so the thread stays as it is meanwhile. Returns the request's id.
+   */
+  askScheduleApproval(id: string, scheduleRunId: string, header: string, question: string): string {
+    const requestId = randomUUID()
+    const preferred = this.host.preferences()?.language
+    const say = (text: string) => translate(preferred === 'id' ? 'id' : 'en', text)
+    this.host.record(id, {
+      kind: 'question',
+      requestId,
+      questions: [
+        {
+          id: 'approve',
+          header,
+          question,
+          multiSelect: false,
+          options: [
+            { label: say('Approve'), description: say('The run goes on to its next step.') },
+            { label: say('Decline'), description: say('The run stops here.') },
+          ],
+        },
+      ],
+      responseMode: 'message',
+      grouping: 'together',
+      scheduleRunId,
+    })
+    return requestId
   }
 
   async askQuestion(
@@ -676,8 +707,10 @@ export class UserRequests {
       const done = status.request.questions.every((q) => combined[questionKey(q)])
       const working = WRITING_STATES.includes(this.host.get(id).state)
       const waiting = working && !!this.questionWaiters.get(`${id}:${requestId}`)?.size
-      // A finished turn can leave a tool waiter behind; resolving it cannot resume the agent.
-      const deliverMessage = !waiting && (status.request.responseMode === 'message' || !working)
+      // A finished turn can leave a tool waiter behind; resolving it cannot resume the agent. A schedule run reads its own
+      // question's answer, so the agent is not sent it.
+      const deliverMessage =
+        !waiting && !status.request.scheduleRunId && (status.request.responseMode === 'message' || !working)
       // Persist delivery before closing the question. Unsent answers use the normal durable queue.
       this.db.exec('SAVEPOINT question_answer')
       try {

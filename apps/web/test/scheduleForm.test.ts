@@ -83,6 +83,10 @@ describe('saving', () => {
     expect(canSaveSchedule({ ...ready, prompt: '' })).toBe(false)
     expect(canSaveSchedule({ ...ready, preview: [] })).toBe(false)
   })
+  it('waits for every step to be written', () => {
+    expect(canSaveSchedule({ ...ready, steps: [{ kind: 'check', command: 'pnpm test' }] })).toBe(true)
+    expect(canSaveSchedule({ ...ready, steps: [{ kind: 'approve', question: ' ' }] })).toBe(false)
+  })
   it('waits while saving or while the preview loads', () => {
     expect(canSaveSchedule({ ...ready, busy: true })).toBe(false)
     expect(canSaveSchedule({ ...ready, previewLoading: true })).toBe(false)

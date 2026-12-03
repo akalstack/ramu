@@ -9240,4 +9240,17 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Yang dipakai agen, berapa biayanya dengan harga API, dan berapa yang benar-benar ditagih kunci API.',
   'Choose what agents may do in this thread without asking.':
     'Pilih apa yang boleh dilakukan agen di thread ini tanpa bertanya.',
+  'The run goes on to its next step.': 'Eksekusi berlanjut ke langkah berikutnya.',
+  'The run stops here.': 'Eksekusi berhenti di sini.',
+  'Scheduled step: {0}': 'Langkah terjadwal: {0}',
+  'Check failed: {0}': 'Pemeriksaan gagal: {0}',
+  'Prompt': 'Prompt',
+  'Check': 'Pemeriksaan',
+  'Approval': 'Persetujuan',
+  'Step {0}: {1}': 'Langkah {0}: {1}',
+  'Open a pull request with the fixes?': 'Buka pull request dengan perbaikannya?',
+  'Fix the easy ones.': 'Perbaiki yang mudah.',
+  "Runs in the thread's folder. If it fails, the agent gets its output to fix, twice at most, before the run fails.": 'Berjalan di folder thread. Jika gagal, agen menerima output-nya untuk diperbaiki, paling banyak dua kali, sebelum eksekusi gagal.',
+  'The run waits for you in the thread and Needs you. Declining ends the run.': 'Eksekusi menunggumu di thread dan Perlu tindakanmu. Menolak akan mengakhiri eksekusi.',
+  'Sent into the same thread once the step before has finished.': 'Dikirim ke thread yang sama setelah langkah sebelumnya selesai.',
 }

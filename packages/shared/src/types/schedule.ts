@@ -8,6 +8,15 @@ export type ScheduleRule =
   | { kind: 'monthly'; time: string; day: number }
   | { kind: 'interval'; minutes: number; anchor: string }
   | WebhookTrigger
+/**
+ * What a run does after its prompt, in the same thread, each once the one before has finished: `ask` sends another
+ * message as the person's, `check` runs a command in the thread's folder (a failure goes back to the agent to fix, twice
+ * at most), and `approve` waits for the person to approve or decline before going on.
+ */
+export type ScheduleStep =
+  { kind: 'ask'; prompt: string } | { kind: 'check'; command: string } | { kind: 'approve'; question: string }
+/** The most steps a schedule runs after its prompt. */
+export const MAX_SCHEDULE_STEPS = 10
 export interface ScheduleInput {
   name: string
   prompt: string
@@ -23,6 +32,8 @@ export interface ScheduleInput {
   rule: ScheduleRule
   missedPolicy: 'latest' | 'skip'
   settings: AgentSettings
+  /** Run after the prompt, which is step 1. Without them a run ends with the prompt's turn. */
+  steps?: ScheduleStep[]
 }
 export interface Schedule extends ScheduleInput {
   id: string
@@ -75,4 +86,6 @@ export interface ScheduleRun {
   retryAt: number | null
   error: string | null
   createdAt: number
+  /** Where a run of a schedule with steps is: `at` 1 is the prompt, so `count` is the steps plus one. */
+  step?: { at: number; count: number; kind: 'prompt' | ScheduleStep['kind'] }
 }

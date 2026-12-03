@@ -51,3 +51,12 @@ export function threadOutcome(
   const error = lastError(db, session.id, false)
   return error ? { status: 'failed', error } : { status: 'completed', error: null }
 }
+
+/**
+ * How a turn that had already ended when the service restarted came out. Its thread reads as restored afterwards
+ * whatever happened, so only its last result tells a success from a failure.
+ */
+export function endedTurnOutcome(db: Db, sessionId: string): { status: 'completed' | 'failed'; error: string | null } {
+  const error = lastError(db, sessionId, false)
+  return error ? { status: 'failed', error } : { status: 'completed', error: null }
+}

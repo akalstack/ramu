@@ -2593,6 +2593,23 @@ const mcpHttp = createServer(async (req, res) => {
       "Create a one-time or repeating agent schedule when the user requests it. Interpret dates using the current time and requested timezone. Ask about ambiguous timing. Defaults to the current thread scope: each run starts a new thread there. Set inThisThread to send the prompt into this thread instead, on each run, with this thread's own agent and settings (for check-ins and follow-ups on this work). Return the saved schedule and next run.",
     schedule_update: 'Edit an existing schedule using its ID and full replacement configuration.',
   }
+  const stepsHelp =
+    ' steps (optional, at most 10) run in order after the prompt in the same thread, each once the one before has finished: {kind:"ask",prompt} sends another message, {kind:"check",command} runs a shell command in the thread\'s folder (a failure goes back to the agent to fix, twice at most, then the run fails), {kind:"approve",question} waits until the person approves; declining ends the run.'
+  // A check runs its command on every run without asking, so one the person has not seen yet needs their approval,
+  // except where this agent may already run commands without it.
+  const approveChecks = async (steps: ScheduleInput['steps'], previous: ScheduleInput['steps'] = []) => {
+    const known = new Set(previous.flatMap((step) => (step.kind === 'check' ? [step.command.trim()] : [])))
+    const added = (steps ?? []).flatMap((step) =>
+      step.kind === 'check' && !known.has(step.command.trim()) ? [step.command.trim()] : [],
+    )
+    if (!added.length || agents.get(source.id).settings.access === 'full') return
+    const allowed = await agents.requestPermission(
+      source.id,
+      'Schedule check',
+      `Run on each run of this schedule, without asking:\n${added.join('\n')}`,
+    )
+    if (!allowed) throw new Error('The person declined the check command. Save the schedule without it.')
+  }
   const checkReview = (reviewId: string) => {
     const review = reviews!.get(reviewId)
     if (review.sessionId !== source.id) throw new Error('This review belongs to another agent session')
@@ -2617,8 +2634,9 @@ const mcpHttp = createServer(async (req, res) => {
   )
   server.registerTool(
     'schedule_create',
-    { description: descriptions.schedule_create, inputSchema: input.shape },
+    { description: descriptions.schedule_create + stepsHelp, inputSchema: input.shape },
     async (value) => {
+      await approveChecks(value.steps)
       const saved = schedules.save(resolve(value))
       agents.scheduleSaved(source.id, saved)
       return result(saved)
@@ -2626,8 +2644,9 @@ const mcpHttp = createServer(async (req, res) => {
   )
   server.registerTool(
     'schedule_update',
-    { description: descriptions.schedule_update, inputSchema: { id: z.string(), input } },
+    { description: descriptions.schedule_update + stepsHelp, inputSchema: { id: z.string(), input } },
     async (value) => {
+      await approveChecks(value.input.steps, schedules.get(value.id).steps)
       const saved = schedules.save(resolve(value.input), value.id)
       agents.scheduleSaved(source.id, saved)
       return result(saved)

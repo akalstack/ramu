@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Pressable, TextInput, View } from 'react-native'
-import { Minus, Plus } from '../icons'
+import { Minus, Plus, X } from '../icons'
+import { MAX_SCHEDULE_STEPS, type ScheduleStep } from '@ramu/shared/types'
+import { emptyStep, STEP_KINDS, stepKindLabel, stepText, withStepText } from '@ramu/shared/scheduleSteps'
 import { font, radius, space, useTheme } from '../theme'
 import { WEEKDAYS, parseTime, shiftTime, type Lang } from '../runtime/scheduleModel'
 import { T, tap } from './ui'
@@ -177,6 +179,112 @@ export function WeekdayPicker({
           </Pressable>
         )
       })}
+    </View>
+  )
+}
+
+type Say = (text: string, values?: Record<string, string | number>) => string
+
+function stepPlaceholder(kind: ScheduleStep['kind'], say: Say): string {
+  // A command reads the same in every language.
+  if (kind === 'check') return 'pnpm test'
+  return kind === 'approve' ? say('Open a pull request with the fixes?') : say('Fix the easy ones.')
+}
+
+function stepHint(kind: ScheduleStep['kind'], say: Say): string {
+  if (kind === 'check')
+    return say(
+      "Runs in the thread's folder. If it fails, the agent gets its output to fix, twice at most, before the run fails.",
+    )
+  if (kind === 'approve') return say('The run waits for you in the thread and Needs you. Declining ends the run.')
+  return say('Sent into the same thread once the step before has finished.')
+}
+
+/** What a schedule's run does after its prompt, each step once the one before has finished. Optional. */
+export function StepsField({ steps, onChange }: { steps: ScheduleStep[]; onChange: (steps: ScheduleStep[]) => void }) {
+  const { c } = useTheme()
+  const say = useSay()
+  const [choosing, setChoosing] = useState(false)
+  const replace = (index: number, step: ScheduleStep) => onChange(steps.map((entry, i) => (i === index ? step : entry)))
+  const chip = (label: string, onPress: () => void, accent = false) => (
+    <Pressable
+      key={label}
+      accessibilityRole="button"
+      hitSlop={6}
+      onPress={() => {
+        tap()
+        onPress()
+      }}
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        minHeight: 40,
+        paddingHorizontal: space.l,
+        borderRadius: radius.full,
+        backgroundColor: pressed ? c.pressed : c.raised2,
+      })}
+    >
+      {accent ? <Plus size={16} color={c.accent} /> : null}
+      <T weight="600" tone={accent ? 'accent' : 'text'}>
+        {label}
+      </T>
+    </Pressable>
+  )
+  return (
+    <View style={{ gap: space.l }}>
+      {steps.map((step, index) => {
+        const label = say('Step {0}: {1}', { 0: index + 2, 1: stepKindLabel(step.kind, say) })
+        return (
+          <View key={index} style={{ gap: 6 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+              <T
+                size={font.caption}
+                weight="600"
+                tone="muted"
+                style={{ flex: 1, letterSpacing: 0.3, textTransform: 'uppercase' }}
+              >
+                {label}
+              </T>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={say('Remove {0}', { 0: label })}
+                hitSlop={8}
+                onPress={() => {
+                  tap()
+                  onChange(steps.filter((_, i) => i !== index))
+                }}
+                style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}
+              >
+                <X size={18} color={c.soft} />
+              </Pressable>
+            </View>
+            <TextField
+              multiline={step.kind === 'ask'}
+              value={stepText(step)}
+              maxLength={step.kind === 'ask' ? 100_000 : 2000}
+              placeholder={stepPlaceholder(step.kind, say)}
+              onChangeText={(text) => replace(index, withStepText(step, text))}
+            />
+            <T size={font.caption} tone="muted">
+              {stepHint(step.kind, say)}
+            </T>
+          </View>
+        )
+      })}
+      {choosing ? (
+        <View accessibilityLabel={say('Add step')} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
+          {STEP_KINDS.map((kind) =>
+            chip(stepKindLabel(kind, say), () => {
+              onChange([...steps, emptyStep(kind)])
+              setChoosing(false)
+            }),
+          )}
+          {chip(say('Cancel'), () => setChoosing(false))}
+        </View>
+      ) : steps.length < MAX_SCHEDULE_STEPS ? (
+        <View style={{ alignSelf: 'flex-start' }}>{chip(say('Add step'), () => setChoosing(true), true)}</View>
+      ) : null}
     </View>
   )
 }

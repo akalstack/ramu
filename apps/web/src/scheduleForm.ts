@@ -5,7 +5,9 @@ import {
   type Schedule,
   type ScheduleInput,
   type ScheduleRule,
+  type ScheduleStep,
 } from '@ramu/shared/types'
+import { stepText } from '@ramu/shared/scheduleSteps'
 import { SOURCE_DEFAULTS, WEBHOOK_PRESETS, type WebhookPreset, type WebhookTrigger } from '@ramu/shared/webhooks'
 
 // The pure parts of the schedule editor and list on the Schedules page: defaults, how a rule changes with its kind, and when saving is allowed.
@@ -122,8 +124,8 @@ export function setWeekday(weekdays: number[], day: number, on: boolean): number
 }
 
 /**
- * Saving waits for a name and a prompt, and for a valid future time (the host's preview is the check) unless a request
- * starts the schedule.
+ * Saving waits for a name, a prompt and every step's text, and for a valid future time (the host's preview is the
+ * check) unless a request starts the schedule.
  */
 export function canSaveSchedule(form: {
   busy: boolean
@@ -131,10 +133,12 @@ export function canSaveSchedule(form: {
   preview: number[]
   name: string
   prompt: string
+  steps?: ScheduleStep[]
   webhook?: boolean
 }): boolean {
   const timed = form.webhook || (!form.previewLoading && form.preview.length > 0)
-  return !form.busy && timed && !!form.name.trim() && !!form.prompt.trim()
+  const stepsWritten = (form.steps ?? []).every((step) => stepText(step).trim())
+  return !form.busy && timed && !!form.name.trim() && !!form.prompt.trim() && stepsWritten
 }
 
 /** Soonest next run first; schedules with nothing upcoming go last. */

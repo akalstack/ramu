@@ -4279,6 +4279,27 @@ describe('questions while work continues', () => {
     svc.stopAll()
   })
 
+  it("keeps a schedule run's approval answer from the agent", async () => {
+    const { svc, start, steers, starts } = fixture(),
+      chat = start()
+    const requestId = svc.askScheduleApproval(chat.id, 'run-1', 'Nightly', 'Open the pull request?')
+    expect(svc.questionStatus(chat.id, requestId).request).toMatchObject({
+      responseMode: 'message',
+      scheduleRunId: 'run-1',
+      questions: [{ options: [{ label: 'Approve' }, { label: 'Decline' }] }],
+    })
+    svc.replyQuestion(chat.id, requestId, { approve: 'Approve' })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(svc.questionStatus(chat.id, requestId)).toMatchObject({
+      outcome: 'answered',
+      answers: { approve: 'Approve' },
+    })
+    expect(steers).toHaveLength(0)
+    expect(starts).toHaveLength(1)
+    expect(svc.queued(chat.id)).toHaveLength(0)
+    svc.stopAll()
+  })
+
   it('sends independent answers separately without closing other questions or requests', async () => {
     const { svc, start, steers } = fixture(),
       chat = start()

@@ -28,7 +28,7 @@ import { useSay, useT } from '../i18n'
 import { GlassButton, Header, PageScrollView, Screen } from '../components/Screen'
 import { ReadableColumn } from '../components/ReadableColumn'
 import { ModelChip, type ModelChoice } from '../components/Composer'
-import { Field, Stepper, TextField, TimeField, WeekdayPicker } from '../components/ScheduleFields'
+import { Field, Stepper, StepsField, TextField, TimeField, WeekdayPicker } from '../components/ScheduleFields'
 import { Row, Segmented, Sheet, T } from '../components/ui'
 import { SheetGroup, SheetOption } from '../components/SheetOptions'
 
@@ -254,6 +254,7 @@ export default function ScheduleEdit() {
             onChangeText={(prompt) => patch({ prompt })}
           />
         </Field>
+        <StepsField steps={input.steps ?? []} onChange={(steps) => patch({ steps })} />
         {target ? (
           <Field label={t.scope}>
             <T tone="soft">

@@ -23,6 +23,7 @@ import { Nothing } from '../../components/InboxParts'
 import { useScheduleCommands } from '../../components/ScheduleRow'
 import { Button, Divider, Row, SectionLabel, T, tap } from '../../components/ui'
 import { WebhookDeliveries } from '../../components/WebhookDeliveries'
+import { runStepText } from '@ramu/shared/scheduleSteps'
 
 function Fact({ label, children }: { label: string; children: string }) {
   return (
@@ -164,6 +165,11 @@ function Detail({
                       <T size={font.control} tone="muted">
                         {`${formatWhen(run.dueAt, schedule.timezone, lang)} · ${ago(run.dueAt)}`}
                       </T>
+                      {run.step && run.status !== 'completed' ? (
+                        <T size={font.control} tone="soft">
+                          {runStepText(run.step, say)}
+                        </T>
+                      ) : null}
                       {run.error ? (
                         <T size={font.control} tone="bad" numberOfLines={3}>
                           {run.error}
