@@ -2,9 +2,7 @@ import { ContentSkeleton } from '@/components/content-skeleton'
 import { t, useLanguage } from './../i18n'
 import { Button } from '@/components/desktop-button'
 import {
-  ArrowDown,
   ExternalLink,
-  ArrowUp,
   ChevronRight,
   Copy,
   FileDiff,
@@ -21,6 +19,15 @@ import { Menu, timeAgo, useContextMenu, type MenuEntry } from '../Menu'
 import { errorText } from '../workspace/TaskPane'
 import { useWorkspace } from '../workspace/workspace'
 import { useHost } from '../workspace/HostProvider'
+
+/**
+ * How a ref reads on its badge: the remote's copy of the branch checked out is just the remote's name ("origin"),
+ * which says where the branch was last pushed without repeating the branch.
+ */
+export const refLabel = (ref: string, branch: string | null) =>
+  branch && ref.endsWith(`/${branch}`) && !ref.slice(0, -branch.length - 1).includes('/')
+    ? ref.slice(0, -branch.length - 1)
+    : ref
 
 /** Refs worth a badge: other branches, remotes and tags. HEAD and the checked-out branch are implied by the list itself. */
 export function commitRefs(refs: string, branch: string | null): string[] {
@@ -277,40 +284,28 @@ export function CommitHistoryRow({
                 : 'tree-caret [&.open]:[transform:rotate(90deg)] w-3 flex-none text-muted-foreground [transition:transform_0.12s_var(--ease)]'
             }
           />
+          {/* The dot says it all at a glance: accent not pushed yet, green not pulled yet. */}
           <span
-            className="commit-dot flex-none w-2 h-2 m-[0_1px] rounded-full [background:var(--muted)]"
+            className={`commit-dot flex-none w-2 h-2 m-[0_1px] rounded-full ${commit.incoming ? 'bg-ok' : '[background:var(--muted)]'}`}
             aria-hidden="true"
           />
           <span className="commit-subject flex-initial min-w-16 overflow-hidden text-ellipsis whitespace-nowrap">
             {commit.subject}
           </span>
-          {commit.outgoing && (
-            <span
-              className="commit-outgoing flex-none inline-flex items-center text-(--accent)"
-              title={t('Not pushed yet')}
-            >
-              <ArrowUp size={11} aria-hidden="true" />
-              <span className="sr-only">{t('Not pushed yet')}</span>
-            </span>
-          )}
-          {commit.incoming && (
-            <span className="commit-incoming flex-none inline-flex items-center text-ok" title={t('Not pulled yet')}>
-              <ArrowDown size={11} aria-hidden="true" />
-              <span className="sr-only">{t('Not pulled yet')}</span>
-            </span>
-          )}
+          {commit.outgoing && <span className="sr-only">{t('Not pushed yet')}</span>}
+          {commit.incoming && <span className="sr-only">{t('Not pulled yet')}</span>}
           {/* The subject comes first in a narrow panel: one ref shrinks before it does, and the rest count as +N. */}
           {refs.length > 0 && (
             <span
-              className="commit-ref [flex:0_4_auto] min-w-6 max-w-[104px] p-[0_5px] [border:1px_solid_transparent] rounded-(--radius-xs) text-muted-foreground text-[length:10.5px] leading-[15px] overflow-hidden text-ellipsis whitespace-nowrap bg-fill"
+              className="commit-ref [flex:0_4_auto] min-w-10 max-w-[104px] p-[0_6px] rounded-full text-muted-foreground text-[length:10.5px] leading-[16px] overflow-hidden text-ellipsis whitespace-nowrap bg-fill"
               title={refs[0]}
             >
-              {refs[0]}
+              {refLabel(refs[0]!, branch)}
             </span>
           )}
           {refs.length > 1 && (
             <span
-              className="commit-ref flex-none p-[0_4px] rounded-(--radius-xs) text-muted-foreground text-[length:10.5px] leading-[15px] tabular-nums bg-fill"
+              className="commit-ref flex-none p-[0_5px] rounded-full text-muted-foreground text-[length:10.5px] leading-[16px] tabular-nums bg-fill"
               title={refs.slice(1).join('\n')}
             >
               +{refs.length - 1}
@@ -321,20 +316,8 @@ export function CommitHistoryRow({
             {timeAgo(commit.timestamp)}
           </span>
         </Button>
+        {/* Two actions on hover, so the subject keeps its room; undo and copying are in the menu and the right-click one. */}
         <div className="commit-history-actions hidden items-center flex-none gap-0.5 pr-1">
-          {onUndo && (
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
-              aria-label={t('Undo commit')}
-              title={t('Undo last commit…')}
-              disabled={undoDisabled}
-              onClick={onUndo}
-            >
-              <Undo2 size={13} />
-            </Button>
-          )}
           <Button
             variant="ghost"
             size="icon-xs"
@@ -344,16 +327,6 @@ export function CommitHistoryRow({
             onClick={details}
           >
             <FileText size={13} />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
-            aria-label={t('Copy commit hash')}
-            title={t('Copy commit hash')}
-            onClick={() => void copy(commit.oid)}
-          >
-            <Copy size={13} />
           </Button>
           <Menu
             label={t('Commit actions')}
