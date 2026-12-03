@@ -38,6 +38,14 @@ describe('pull request readiness', () => {
     ])
   })
 
+  it('leaves out whether it merges while the service does not know yet', () => {
+    expect(readinessRows(pr({ mergeable: 'unknown' }), 0).map((row) => row.key)).toEqual([
+      'checks',
+      'review',
+      'conversations',
+    ])
+  })
+
   it('names what blocks it and who was asked to review', () => {
     const rows = readinessRows(pr({ checks: 'failure', mergeable: 'conflicts', requestedReviewers: ['bo', 'cy'] }), 2)
     expect(rows[0]).toMatchObject({ tone: 'bad', text: 'Checks failing' })

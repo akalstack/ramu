@@ -92,7 +92,7 @@ export function PullRequestReadiness({
           ? { tone: 'warn' as const, text: t('Blocked by the branch rules') }
           : pr.mergeable === 'clean'
             ? { tone: 'ok' as const, text: t('No conflicts with its base branch') }
-            : { tone: 'muted' as const, text: t('Mergeability not known yet') }
+            : null
   const action = ACTION[step]
   const waiting = WAITING[step]
   return (
@@ -104,9 +104,12 @@ export function PullRequestReadiness({
         <Row tone={review.tone} icon={<Users size={15} />}>
           {review.text}
         </Row>
-        <Row tone={merge.tone} icon={<GitMerge size={15} />}>
-          {merge.text}
-        </Row>
+        {/* Not known yet (the service is still working it out, or does not say): no line rather than an empty one. */}
+        {merge && (
+          <Row tone={merge.tone} icon={<GitMerge size={15} />}>
+            {merge.text}
+          </Row>
+        )}
         <Row tone={openThreads ? 'warn' : 'ok'} icon={<MessageSquare size={15} />}>
           {openThreads ? t('{0} unresolved conversations', { '0': openThreads }) : t('All conversations resolved')}
         </Row>

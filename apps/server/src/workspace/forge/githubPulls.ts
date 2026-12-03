@@ -120,7 +120,8 @@ function mergeability(raw: Pick<RawListPullRequest, 'mergeable' | 'mergeStateSta
     case 'UNSTABLE':
       return 'clean'
     default:
-      return 'unknown'
+      // GitHub works the merge state out lazily (UNKNOWN), and a draft reports DRAFT: whether it merges is known first.
+      return raw.mergeable === 'MERGEABLE' ? 'clean' : 'unknown'
   }
 }
 

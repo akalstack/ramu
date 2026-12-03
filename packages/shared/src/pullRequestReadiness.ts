@@ -47,7 +47,8 @@ export function readinessRows(pr: PullRequestSummary, openThreads: number): Read
                 values: { 0: pr.requestedReviewers.join(', ') },
               }
             : { key: 'review', tone: 'muted', text: 'Waiting on review' }
-  const merge: ReadinessRow =
+  // Not known yet (the service is still working it out, or does not say) leaves the line out rather than saying nothing.
+  const merge: ReadinessRow | null =
     pr.mergeable === 'conflicts'
       ? { key: 'merge', tone: 'bad', text: 'Has conflicts with its base branch' }
       : pr.mergeable === 'behind'
@@ -56,11 +57,11 @@ export function readinessRows(pr: PullRequestSummary, openThreads: number): Read
           ? { key: 'merge', tone: 'warn', text: 'Blocked by the branch rules' }
           : pr.mergeable === 'clean'
             ? { key: 'merge', tone: 'ok', text: 'No conflicts with its base branch' }
-            : { key: 'merge', tone: 'muted', text: 'Mergeability not known yet' }
+            : null
   const conversations: ReadinessRow = openThreads
     ? { key: 'conversations', tone: 'warn', text: '{0} unresolved conversations', values: { 0: openThreads } }
     : { key: 'conversations', tone: 'ok', text: 'All conversations resolved' }
-  return [checks, review, merge, conversations]
+  return merge ? [checks, review, merge, conversations] : [checks, review, conversations]
 }
 
 /** The action each next step offers, as an English copy key; waiting steps offer none. */

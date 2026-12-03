@@ -44,6 +44,12 @@ describe('GitHub pull request lists', () => {
     expect(parseListPullRequest(raw({ author: { login: 'bo' } }), 'me', new Set()).group).toBe('other')
     expect(parseListPullRequest(raw({ mergeable: 'CONFLICTING' }), 'me', new Set()).mergeable).toBe('conflicts')
     expect(parseListPullRequest(raw({ mergeStateStatus: 'BEHIND' }), 'me', new Set()).mergeable).toBe('behind')
+    // GitHub has not worked out the merge state yet (or it is a draft), but already says it merges cleanly.
+    expect(parseListPullRequest(raw({ mergeStateStatus: 'UNKNOWN' }), 'me', new Set()).mergeable).toBe('clean')
+    expect(parseListPullRequest(raw({ mergeStateStatus: 'DRAFT' }), 'me', new Set()).mergeable).toBe('clean')
+    expect(
+      parseListPullRequest(raw({ mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN' }), 'me', new Set()).mergeable,
+    ).toBe('unknown')
     expect(parseListPullRequest(raw({ state: 'MERGED' }), 'me', new Set()).state).toBe('merged')
   })
 

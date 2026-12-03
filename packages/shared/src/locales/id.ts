@@ -7032,7 +7032,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'All conversations resolved': 'Semua percakapan selesai',
   'Behind its base branch': 'Tertinggal dari branch dasarnya',
   'Has conflicts with its base branch': 'Konflik dengan branch dasarnya',
-  'Mergeability not known yet': 'Belum diketahui apakah bisa di-merge',
   'Newest first': 'Terbaru dulu',
   'No conflicts with its base branch': 'Tidak konflik dengan branch dasarnya',
   'No review threads here.': 'Tidak ada thread review di sini.',
