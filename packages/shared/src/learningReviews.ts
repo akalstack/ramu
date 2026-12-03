@@ -29,13 +29,27 @@ export interface LearningProposal {
   archive: { id: string; absorbedInto: string; reason: string }[]
 }
 
-/** A stored proposal, or null when it cannot be read; missing lists read as empty. */
+/** A note split into several, as a review stores it. */
+interface StoredSplit {
+  notes?: { title: string; content: string }[]
+  reason?: string
+}
+
+/**
+ * A stored proposal, or null when it cannot be read; missing lists read as empty. Each part of a note the review
+ * splits is listed as a note of its own, since that is what it saves.
+ */
 export function readLearningProposal(text: string | null): LearningProposal | null {
   if (!text) return null
   try {
-    const value = JSON.parse(text) as Partial<LearningProposal>
+    const value = JSON.parse(text) as Partial<LearningProposal> & { split?: StoredSplit[] }
+    const parts = (Array.isArray(value.split) ? value.split : []).flatMap((op) =>
+      Array.isArray(op?.notes)
+        ? op.notes.map((note) => ({ title: note.title, content: note.content, reason: op.reason ?? '' }))
+        : [],
+    )
     return {
-      memories: Array.isArray(value.memories) ? value.memories : [],
+      memories: [...(Array.isArray(value.memories) ? value.memories : []), ...parts],
       skills: Array.isArray(value.skills) ? value.skills : [],
       archive: Array.isArray(value.archive) ? value.archive : [],
     }

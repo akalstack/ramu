@@ -13,7 +13,7 @@ import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import { MemoryService } from '../src/memory/memory'
 import type { AgentService } from '../src/agent'
-import { crossedSwitchAt, LearningService } from '../src/memory/learning'
+import { crossedSwitchAt, learnedScope, LearningService, procedure } from '../src/memory/learning'
 import { findSecret, redactSecrets } from '../src/memory/secrets'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -305,6 +305,119 @@ it('keeps at most one new skill from a review, alongside updates to existing one
   expect(service.skills().map((skill) => skill.name)).toEqual(['rate-limit-retry'])
 })
 
+it('keeps the person’s preferences for every project and anything else with the project unless the review says otherwise', () => {
+  expect(learnedScope({ kind: 'user' }, 'p')).toBeNull()
+  expect(learnedScope({ kind: 'feedback' }, 'p')).toBe('p')
+  expect(learnedScope({ kind: 'feedback', scope: 'global' }, 'p')).toBeNull()
+  expect(learnedScope({ kind: 'user', scope: 'project' }, 'p')).toBe('p')
+  expect(learnedScope({ kind: 'project' }, null)).toBeNull()
+})
+
+it('takes a new skill only when it reads as several steps, not a single fact', () => {
+  expect(procedure('The staging host is staging.example.com')).toBe(false)
+  expect(procedure('1. Build the app\n2. Upload the bundle')).toBe(true)
+  expect(procedure('- Tag the commit\n- Push the tag')).toBe(true)
+  expect(procedure('Build the app. Then upload the bundle.')).toBe(true)
+})
+
+it('saves stated preferences everywhere, rewrites and splits notes it was shown, and leaves yours alone', async () => {
+  const bundle = memory.save(
+    {
+      projectId: 'p',
+      kind: 'project',
+      title: 'Sandbox and screenshots',
+      content: `${'Tests run outside the sandbox socket. '.repeat(12)}${'Screenshots use the simulator. '.repeat(12)}`,
+    },
+    { actor: 'agent' },
+  ).memory
+  const stale = memory.save(
+    { projectId: 'p', kind: 'project', title: 'Release day', content: 'Releases go out on Fridays' },
+    { actor: 'agent' },
+  ).memory
+  const yours = memory.save(
+    { projectId: 'p', kind: 'feedback', title: 'Your rule', content: 'Commit CI fixes to main' },
+    { actor: 'user' },
+  ).memory
+  analyze.mockResolvedValue({
+    provider: 'codex',
+    model: 'test',
+    message: JSON.stringify({
+      ...proposal,
+      memories: [
+        {
+          kind: 'user',
+          title: 'Replies: keep them brief',
+          content: 'The person asked for brief replies.',
+          reason: 'they said so',
+        },
+        {
+          kind: 'feedback',
+          scope: 'global',
+          title: 'When work is done: push and release',
+          content: 'Push and release once the work is finished.',
+          reason: 'the person said so',
+        },
+        {
+          id: stale.id,
+          kind: 'project',
+          title: 'Release day',
+          content: 'Releases go out on Thursdays',
+          reason: 'moved',
+        },
+        { id: yours.id, kind: 'feedback', title: 'Your rule', content: 'Rewritten by a model', reason: 'x' },
+      ],
+      split: [
+        {
+          id: bundle.id,
+          notes: [
+            { title: 'Running tests: outside the sandbox socket', content: 'Tests run outside the sandbox socket.' },
+            { title: 'Taking screenshots: use the simulator', content: 'Screenshots use the simulator.' },
+          ],
+          reason: 'two facts',
+        },
+      ],
+      skills: [],
+    }),
+  })
+  await service.tick(true)
+  const job = service.jobs()[0]!
+  expect(job.status).toBe('pending')
+  // The review sees each note's kind and scope, and which ones are yours.
+  expect(analyze.mock.calls[0]![0]).toContain(`"id":"${yours.id}","kind":"feedback","scope":"project"`)
+  expect(analyze.mock.calls[0]![0]).toContain('"protected":true')
+  service.apply(job.id)
+  const global = memory.active(null)
+  expect(global.map((m) => [m.title, m.kind]).sort()).toEqual([
+    ['Replies: keep them brief', 'user'],
+    ['When work is done: push and release', 'feedback'],
+  ])
+  expect(memory.get(stale.id).content).toBe('Releases go out on Thursdays')
+  expect(memory.get(yours.id).content).toBe('Commit CI fixes to main')
+  expect(memory.get(bundle.id).title).toBe('Running tests: outside the sandbox socket')
+  const screenshots = memory.active('p').find((m) => m.title === 'Taking screenshots: use the simulator')
+  expect(screenshots).toMatchObject({ projectId: 'p', kind: 'project' })
+  // Undo puts the split note and the rewritten one back as they were.
+  expect(service.undo(job.id)).toEqual({ kept: 0 })
+  expect(memory.get(bundle.id).title).toBe('Sandbox and screenshots')
+  expect(memory.get(screenshots!.id).status).toBe('archived')
+  expect(memory.get(stale.id).content).toBe('Releases go out on Fridays')
+  expect(memory.active(null)).toEqual([])
+})
+
+it('drops a new skill that is a single fact', async () => {
+  analyze.mockResolvedValue({
+    provider: 'codex',
+    model: 'test',
+    message: JSON.stringify({
+      ...proposal,
+      skills: [{ ...proposal.skills[0], content: 'The staging host is staging.example.com' }],
+    }),
+  })
+  await service.tick(true)
+  service.apply(service.jobs()[0]!.id)
+  expect(service.skills()).toEqual([])
+})
+
 it('marks a skill Ramu learned from a thread in the catalog', async () => {
   await service.tick(true)
   service.apply(service.jobs()[0]!.id)
@@ -502,7 +615,7 @@ it('refuses an automatic proposal that carries a credential in any field and app
       skills: [
         {
           ...proposal.skills[0],
-          content: 'Export AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMIK7MDENGbPxRfiCYEXAMPLEKEY first.',
+          content: 'Export AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMIK7MDENGbPxRfiCYEXAMPLEKEY first. Then run the deploy.',
         },
       ],
     }),

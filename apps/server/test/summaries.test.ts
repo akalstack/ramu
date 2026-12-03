@@ -158,6 +158,17 @@ describe('change log', () => {
     )
   })
 
+  it('names your long notes, which learning never splits, and leaves out long notes an agent wrote', () => {
+    memory.save(note('My long setup', 'Step by step. '.repeat(80)), { actor: 'user' })
+    memory.save(note('Short and mine'), { actor: 'user' })
+    memory.save(note('Long agent note', 'Agent words. '.repeat(80)), agent)
+    const result = log()
+    expect(result.longNotes).toEqual(['My long setup'])
+    expect(changedByYouLine(result)).toContain(
+      'A note you wrote is long enough to hold several facts; splitting it into one note per fact helps agents find each one: "My long setup".',
+    )
+  })
+
   it('separates review thread edits from learning and tells cleanup from consolidation', () => {
     const a = memory.save(note('Reviewed note'), agent).memory
     memory.save(note('Reviewed note', 'Rewritten after discussion'), agent, a.id, `Clearer${REVIEW_SUFFIX}`)

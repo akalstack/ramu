@@ -6,9 +6,11 @@ Ramu carries what your agents learn from one thread to the next, across every pr
 
 Agents read and save notes that apply to one project or to all projects. **Settings → Memory & learning → Shared memory** (on by default) lets you browse, search, edit, archive and restore them, with full history. An agent never rewrites or archives a note you wrote or confirmed. Don't store credentials there: memory can reach any provider you use.
 
+Agents keep one fact per note, short enough to read at a glance (under about 600 characters), and save only what a later thread needs and can't read from the code, git history or `AGENTS.md`: not how a bug was fixed, one-off task details or state that changes, such as the current branch or a version. How you want agents to work (how to reply, when to commit, push or release) is saved for all projects, unless it is about one repository. A note on a topic that already has one updates it instead of adding another.
+
 Every new thread starts with your own preferences and corrections, and any note marked essential, quoted in full, so they apply whatever the task is. If there are too many to quote, the rest are listed first by title. Other notes appear as titles the agent opens when needed: all of them while they fit (roughly 150), otherwise the most important and recently used. Each message you send also lists up to five notes whose titles or tags match it, so the agent finds them without searching.
 
-**Memory cleanup** runs daily when enough has changed. It merges duplicates, archives outdated notes and renames agent-written notes whose titles don't say when they apply. **Tidy up now** (**Settings → Memory & learning**) runs it and any waiting learning reviews at once.
+**Memory cleanup** runs daily when enough has changed. It merges duplicates, archives outdated notes, renames agent-written notes whose titles don't say when they apply, splits agent-written notes longer than about 800 characters or holding several unrelated facts into one note per fact, and moves a preference about how agents should work from one project to all projects. It never changes a note you wrote or marked essential; **What Ramu learned** names your long ones so you can split them yourself. **Tidy up now** (**Settings → Memory & learning**) runs it and any waiting learning reviews at once.
 
 ### On your other hosts
 
@@ -38,7 +40,12 @@ To bring over skills, use **Customize → Skills → Add → From Hermes or Open
 
 ## Learning
 
-**Automatic learning** offers **Off**, **Ask me first** and **Save automatically** (default). Once a thread's task is finished (it has been quiet for 15 minutes, or you mark it done), Ramu reviews the whole task and saves memories and reusable skills. A line under the turn it learned from says what it saved, such as "Learned 2 notes · 1 updated skill", with **Undo** and **Details**. Undo takes back exactly what that review saved and leaves alone anything changed since.
+**Automatic learning** offers **Off**, **Ask me first** and **Save automatically** (default). Once a thread's task is finished (it has been quiet for 15 minutes, or you mark it done), Ramu reviews the whole task and saves memories and reusable skills.
+
+- **Memories** come from what you said in the thread, not from the agent's own opinions. A preference you state about how agents should work is saved for all projects; anything else stays with the project. The review updates or splits an existing note rather than adding a near-duplicate, and never changes a note you wrote.
+- **Skills** are only for a procedure of several steps that worked in the thread and will recur, such as a release or a test setup. A one-off fix or a single fact is saved as a memory, and a change to a task an existing skill covers updates that skill.
+
+ A line under the turn it learned from says what it saved, such as "Learned 2 notes · 1 updated skill", with **Undo** and **Details**. Undo takes back exactly what that review saved and leaves alone anything changed since.
 
 - **Save automatically** saves notes, new skills and changes to existing skills at once, and the line offers **Undo**. A review proposes at most one new skill.
 - **Ask me first** saves nothing until you choose **Apply** or **Dismiss** on the line.

@@ -30,7 +30,7 @@ import {
 import type { Db } from '../db'
 import type { Workspace } from '../workspace/workspace'
 import type { AgentService } from '../agent'
-import { confirmed, ESSENTIAL, rank, type Actor, type MemoryService } from './memory'
+import { confirmed, ESSENTIAL, oversized, rank, type Actor, type MemoryService } from './memory'
 import type { LearningService } from './learning'
 import { fingerprint, InputGate } from '../background/inputGate'
 import { containsSecret, redactSecrets } from './secrets'
@@ -56,6 +56,8 @@ export interface ChangeLog {
   inReview: { memories: number; skills: number }
   /** Learning proposals still waiting for approval. */
   pendingReviews: number
+  /** Notes you wrote or marked essential that are long enough to bundle several facts. Learning never splits them, so they are named for you. */
+  longNotes: string[]
 }
 
 const clip = (text: string, n: number) => (text.length > n ? `${text.slice(0, n - 1)}…` : text)
@@ -79,8 +81,18 @@ export function deriveChangeLog(
     byYou: { memories: 0, skills: 0 },
     inReview: { memories: 0, skills: 0 },
     pendingReviews: jobs.filter((job) => job.status === 'pending').length,
+    longNotes: [],
   }
   if (include.memory) {
+    const active = db
+      .prepare("SELECT title, content, importance, source FROM memories WHERE status = 'active' ORDER BY created_at")
+      .all() as { title: string; content: string; importance: number; source: string }[]
+    log.longNotes = active
+      .filter(
+        (row) =>
+          oversized(row) && (row.importance >= ESSENTIAL || confirmed({ source: JSON.parse(row.source) as Actor })),
+      )
+      .map((row) => row.title)
     const rows = db
       .prepare('SELECT memory_id, action, actor, reason, at FROM memory_events WHERE at > ? AND at <= ? ORDER BY id')
       .all(since, until) as EventRow[]
@@ -196,7 +208,7 @@ export function deriveChangeLog(
   return log
 }
 
-/** The line that keeps your own edits from being mistaken for learning. */
+/** The line that keeps your own edits from being mistaken for learning, and names your long notes that learning leaves to you. */
 export function changedByYouLine(log: ChangeLog): string {
   const parts = [
     log.byYou.memories ? plural(log.byYou.memories, 'memory', 'memories') : '',
@@ -206,9 +218,16 @@ export function changedByYouLine(log: ChangeLog): string {
     log.inReview.memories ? plural(log.inReview.memories, 'memory', 'memories') : '',
     log.inReview.skills ? plural(log.inReview.skills, 'skill') : '',
   ].filter(Boolean)
+  const long = log.longNotes
   return [
     parts.length ? `You changed ${parts.join(' and ')} yourself; those are not counted as learned.` : '',
     review.length ? `${review.join(' and ')} changed in review threads.` : '',
+    long.length
+      ? `${long.length === 1 ? 'A note you wrote is' : `${long.length} notes you wrote are`} long enough to hold several facts; splitting ${long.length === 1 ? 'it' : 'them'} into one note per fact helps agents find each one: ${long
+          .slice(0, 5)
+          .map((title) => `"${clip(title, 80)}"`)
+          .join(', ')}${long.length > 5 ? ' and more' : ''}.`
+      : '',
   ]
     .filter(Boolean)
     .join(' ')

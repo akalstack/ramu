@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LearningJob } from '../src/types'
-import { learningLine, reviewForTurn, waitingReviews } from '../src/learningReviews'
+import { learningLine, readLearningProposal, reviewForTurn, waitingReviews } from '../src/learningReviews'
 
 const job = (over: Partial<LearningJob>): LearningJob => ({
   id: 'j',
@@ -31,6 +31,29 @@ describe('learningLine', () => {
       saved: { notes: 0, newSkills: 0, updatedSkills: 0 },
       waiting: { notes: 2, newSkills: 1, updatedSkills: 1 },
     })
+  })
+  it('counts each part of a note a review splits as a note waiting for Apply', () => {
+    const splitOnly = JSON.stringify({
+      checkpoint: '',
+      memories: [],
+      split: [
+        {
+          id: 'm',
+          notes: [
+            { title: 'A', content: 'a' },
+            { title: 'B', content: 'b' },
+          ],
+          reason: 'two facts',
+        },
+      ],
+      skills: [],
+      archive: [],
+    })
+    expect(learningLine(job({ proposal: splitOnly }))?.waiting).toEqual({ notes: 2, newSkills: 0, updatedSkills: 0 })
+    expect(readLearningProposal(splitOnly)?.memories).toEqual([
+      { title: 'A', content: 'a', reason: 'two facts' },
+      { title: 'B', content: 'b', reason: 'two facts' },
+    ])
   })
   it('reads what was saved, and what was taken back', () => {
     expect(learningLine(job({ status: 'applied', changes }))).toMatchObject({

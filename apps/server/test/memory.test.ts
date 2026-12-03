@@ -159,6 +159,87 @@ it('dreams: merges, rewrites and retires, but only valid ops on notes nobody tou
   expect(snapshot.dreamedAt).toBeTypeOf('number')
 })
 
+it('cleanup splits a long note into one note per fact and moves a preference saved per project to every project', async () => {
+  const sandbox = 'Run the test suite outside the sandbox socket. '.repeat(10)
+  const screenshots = 'Screenshots go through the simulator profile with dark mode on. '.repeat(8)
+  const bundle = memory.save(
+    note('Sandbox and screenshots', `${sandbox}\n${screenshots}`, { projectId: 'p', kind: 'project', importance: 4 }),
+    agent,
+  ).memory
+  const yours = memory.save(note('Your long rule', 'x '.repeat(500), { projectId: 'p', kind: 'project' }), {
+    actor: 'user',
+  }).memory
+  const preference = memory.save(
+    note('When done: push and release', 'Push and cut a release once the work is finished.', { projectId: 'p' }),
+    agent,
+  ).memory
+  analyze.mockResolvedValue({
+    message: JSON.stringify({
+      split: [
+        {
+          id: bundle.id,
+          notes: [
+            { title: 'Running tests: stay outside the sandbox socket', content: sandbox.trim() },
+            { title: 'Taking screenshots: use the simulator profile', content: screenshots.trim(), tags: ['ui'] },
+          ],
+          reason: 'two unrelated facts',
+        },
+        {
+          id: yours.id,
+          notes: [
+            { title: 'a', content: 'a' },
+            { title: 'b', content: 'b' },
+          ],
+        },
+      ],
+      update: [{ id: preference.id, kind: 'user', global: true, reason: 'the person wants this everywhere' }],
+    }),
+  })
+  ws.setAppState('app-preferences', { memory: { enabled: true, dream: true, staleAfterDays: 90 } })
+  const snapshot = await memory.dream()
+  expect(snapshot.error).toBeNull()
+  expect(analyze.mock.calls[0]![0]).toContain('"protected":true')
+  const active = snapshot.memories.filter((m) => m.status === 'active')
+  // The original keeps the first fact, with its id and history; the second becomes a note in the same scope.
+  expect(memory.get(bundle.id)).toMatchObject({
+    title: 'Running tests: stay outside the sandbox socket',
+    importance: 4,
+  })
+  expect(active.find((m) => m.title === 'Taking screenshots: use the simulator profile')).toMatchObject({
+    projectId: 'p',
+    kind: 'project',
+    importance: 4,
+    tags: ['ui'],
+    source: { actor: 'agent', confirmed: false },
+  })
+  expect(memory.history(bundle.id)[0]).toMatchObject({ before: { title: 'Sandbox and screenshots' } })
+  // A note the person wrote is theirs to split.
+  expect(memory.get(yours.id).content).toBe('x '.repeat(500).trim())
+  expect(memory.get(preference.id)).toMatchObject({ projectId: null, kind: 'user' })
+})
+
+it('splits only an active note an agent wrote, and refuses parts that hold a credential', () => {
+  const parts = [
+    { title: 'One', content: 'first' },
+    { title: 'Two', content: 'second' },
+  ]
+  const essential = memory.save(note('Essential', 'kept whole', { importance: 5 }), { actor: 'user' }).memory
+  expect(memory.split(essential.id, parts, agent, 'x')).toBeNull()
+  const plain = memory.save(note('Plain', 'two facts'), agent).memory
+  expect(
+    memory.split(plain.id, [parts[0]!, { title: 'Key', content: 'api_key = abcdef1234567890' }], agent, 'x'),
+  ).toBeNull()
+  expect(memory.split(plain.id, parts, agent, '')?.added.map((m) => m.title)).toEqual(['Two'])
+  expect(memory.history(plain.id)[0]).toMatchObject({ reason: 'split into 2 notes' })
+})
+
+it('tells every agent to keep one fact per note and to save how the person wants agents to work for every project', () => {
+  const top = memory.instructions(session(), null)
+  expect(top).toContain('One fact per note')
+  expect(top).toContain('with scope global, unless it is about one repository')
+  expect(top).toContain('instead of saving another')
+})
+
 it('only dreams daily once enough has changed', async () => {
   memory.save(note('One', 'first note'), agent)
   memory.save(note('Two', 'second note'), agent)
