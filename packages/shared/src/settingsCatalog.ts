@@ -233,8 +233,8 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'models',
     title: 'Background model',
     path: 'intelligence.maintenanceModel',
-    help: 'Writes learning reviews, branch names and suggestions for a thread. Same as thread uses that thread’s model and account.',
-    words: 'maintenance model cheaper background same as thread account',
+    help: 'Names threads, writes commit messages, pull requests, branch names, learning reviews and suggestions, and answers side questions. Same as thread uses that thread’s model and account.',
+    words: 'maintenance model cheaper background helper title commit aside same as thread account',
   },
   {
     section: 'models',

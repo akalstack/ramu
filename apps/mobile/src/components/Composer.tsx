@@ -1553,7 +1553,7 @@ export function Composer({
             ) : (
               <ContextChip
                 key={a.id}
-                icon={Paperclip}
+                icon={<FileIcon path={a.name} size={13} />}
                 label={a.name}
                 // Read before sending, as on the desktop.
                 open={() => setReading(a)}

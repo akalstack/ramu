@@ -25,7 +25,6 @@ import { cn } from 'cn'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { controllerLabel } from './computerLabels'
 import { useComputerVideo } from './useComputerVideo'
-import { ComputerSharing } from './ComputerSharing'
 import { ComposerTraySection } from '../composer/ComposerTraySection'
 import { PermissionNeeded } from '../settings/DevicePermissions'
 import { refusedPermission, type DevicePermission } from '@ramu/shared/devicePermissions'
@@ -829,7 +828,6 @@ function ScreenActivity({
             {t('This Mac may sleep when idle and stop the agent. Turn on Keep awake in Settings → System.')}
           </span>
         )}
-        {!viewOnly && <ComputerSharing />}
         <ComputerProblem needed={needed} error={error} />
       </div>
       {viewing && (

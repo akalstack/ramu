@@ -2274,9 +2274,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'The quoted message is not in the loaded turns.': 'Pesan yang dikutip tidak ada di giliran yang dimuat.',
   'Live view. Drag, or use the arrow keys, to move it.':
     'Tampilan langsung. Geser, atau pakai tombol panah, untuk memindahkannya.',
-  'Can watch and control this from Ramu': 'Bisa memantau dan mengendalikan ini dari Ramu',
-  'Computer use is blocked': 'Penggunaan komputer diblokir',
-  'Needs Computer use to watch': 'Perlu izin Penggunaan komputer untuk memantau',
   'New model: {0}': 'Model baru: {0}',
   '{0} offers it now. It is tagged New in the model list.': '{0} kini menyediakannya. Ditandai Baru di daftar model.',
   'See models': 'Lihat model',
@@ -9216,7 +9213,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Send it now, without waiting for the running tool': 'Kirim sekarang, tanpa menunggu alat yang sedang berjalan',
   'Upkeep model': 'Model perawatan',
   'Cleans up memories, writes summaries, reviews tools and drafts themes, outside any thread. Default model is your model set’s default step and its login.': 'Merapikan memori, menulis ringkasan, meninjau alat, dan membuat draf tema, di luar thread mana pun. Model bawaan adalah langkah bawaan set model Anda beserta login-nya.',
-  'Writes learning reviews, branch names and suggestions for a thread. Same as thread uses that thread’s model and account.': 'Menulis tinjauan pembelajaran, nama branch, dan saran untuk sebuah thread. Sama dengan thread memakai model dan akun thread itu.',
+  'Names threads, writes commit messages, pull requests, branch names, learning reviews and suggestions, and answers side questions. Same as thread uses that thread’s model and account.': 'Menamai thread, menulis pesan commit, pull request, nama branch, tinjauan pembelajaran, dan saran, serta menjawab pertanyaan sampingan. Sama dengan thread memakai model dan akun thread itu.',
   'The model, effort and login a new thread starts on.': 'Model, effort, dan login yang dipakai thread baru.',
   'Pull requests…': 'Pull request…',
   'Linked pull requests': 'Pull request yang ditautkan',

@@ -452,7 +452,10 @@ function AttachmentTile({ file, computerId }: { file: Attachment; computerId: st
           maxWidth: 220,
         })}
       >
-        <T size={font.caption + 1} tone="soft" numberOfLines={1}>{`📎 ${file.name}`}</T>
+        <FileIcon path={file.name} size={14} />
+        <T size={font.caption + 1} tone="soft" numberOfLines={1} style={{ flexShrink: 1 }}>
+          {file.name}
+        </T>
       </Pressable>
       <AttachmentTextSheet computerId={computerId} file={reading ? file : null} onClose={() => setReading(false)} />
     </>

@@ -2,7 +2,7 @@ import { upkeepChoice } from '@ramu/shared/providers/workModel'
 import { ChevronRight } from '@/icons'
 import type { AppPreferences } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
-import { SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/settings-row'
+import { SettingsAdvanced, SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { t } from '../i18n'
 import { type DraftSetter } from './constants'
 import { ModelChoice, useModelChoiceName, type ModelChoiceValue } from './ModelChoice'
@@ -22,14 +22,21 @@ export function WorkModelSettings({ draft, onChange }: { draft: AppPreferences; 
         <SettingsLabel
           title={t('Background model')}
           help={t(
-            'Writes learning reviews, branch names and suggestions for a thread. Same as thread uses that thread’s model and account.',
+            'Names threads, writes commit messages, pull requests, branch names, learning reviews and suggestions, and answers side questions. Same as thread uses that thread’s model and account.',
           )}
         />
         <ModelChoice
           label={t('Background model')}
           value={draft.intelligence.maintenanceModel}
+          // One choice for every task a thread hands off; Advanced keeps a different one for a single task.
           onChange={(maintenanceModel) =>
-            onChange({ ...draft, intelligence: { ...draft.intelligence, maintenanceModel } })
+            onChange({
+              ...draft,
+              intelligence: { ...draft.intelligence, maintenanceModel },
+              commitModel: maintenanceModel,
+              titleModel: maintenanceModel,
+              asideModel: maintenanceModel,
+            })
           }
         />
       </SettingsRow>
@@ -47,43 +54,45 @@ export function WorkModelSettings({ draft, onChange }: { draft: AppPreferences; 
           onChange={(upkeepModel) => onChange({ ...draft, intelligence: { ...draft.intelligence, upkeepModel } })}
         />
       </SettingsRow>
-      <SettingsRow setting="commitModel">
-        <SettingsLabel
-          title={t('Writing model')}
-          help={t(
-            'Writes commit messages and pull request titles and descriptions. Same as thread uses the thread’s model and account.',
-          )}
-        />
-        <ModelChoice
-          label={t('Writing model')}
-          value={draft.commitModel}
-          onChange={(commitModel) => onChange({ ...draft, commitModel })}
-        />
-      </SettingsRow>
-      <SettingsRow setting="titleModel">
-        <SettingsLabel
-          title={t('Title model')}
-          help={t(
-            'Names threads. Same as thread uses the thread’s model and account; choose another to keep titles off a busy login.',
-          )}
-        />
-        <ModelChoice
-          label={t('Title model')}
-          value={draft.titleModel}
-          onChange={(titleModel) => onChange({ ...draft, titleModel })}
-        />
-      </SettingsRow>
-      <SettingsRow setting="asideModel">
-        <SettingsLabel
-          title={t('Aside model')}
-          help={t('Answers side questions about a thread. Same as thread uses the model chosen in that thread.')}
-        />
-        <ModelChoice
-          label={t('Aside model')}
-          value={draft.asideModel}
-          onChange={(asideModel) => onChange({ ...draft, asideModel })}
-        />
-      </SettingsRow>
+      <SettingsAdvanced>
+        <SettingsRow setting="commitModel">
+          <SettingsLabel
+            title={t('Writing model')}
+            help={t(
+              'Writes commit messages and pull request titles and descriptions. Same as thread uses the thread’s model and account.',
+            )}
+          />
+          <ModelChoice
+            label={t('Writing model')}
+            value={draft.commitModel}
+            onChange={(commitModel) => onChange({ ...draft, commitModel })}
+          />
+        </SettingsRow>
+        <SettingsRow setting="titleModel">
+          <SettingsLabel
+            title={t('Title model')}
+            help={t(
+              'Names threads. Same as thread uses the thread’s model and account; choose another to keep titles off a busy login.',
+            )}
+          />
+          <ModelChoice
+            label={t('Title model')}
+            value={draft.titleModel}
+            onChange={(titleModel) => onChange({ ...draft, titleModel })}
+          />
+        </SettingsRow>
+        <SettingsRow setting="asideModel">
+          <SettingsLabel
+            title={t('Aside model')}
+            help={t('Answers side questions about a thread. Same as thread uses the model chosen in that thread.')}
+          />
+          <ModelChoice
+            label={t('Aside model')}
+            value={draft.asideModel}
+            onChange={(asideModel) => onChange({ ...draft, asideModel })}
+          />
+        </SettingsRow>
+      </SettingsAdvanced>
     </div>
   )
 }

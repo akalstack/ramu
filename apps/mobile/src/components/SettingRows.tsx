@@ -314,11 +314,14 @@ function WorkModelRow({
         ]}
         disabled={disabled}
         onChange={(next) => {
-          if (next === 'thread' || next === 'default') return host.set(row.path, { use: next })
+          const pick = (value: WorkModelChoice) => {
+            for (const path of [row.path, ...(row.alsoSets ?? [])]) host.set(path, value)
+          }
+          if (next === 'thread' || next === 'default') return pick({ use: next })
           const model = models.find((entry) => key(entry.provider, entry.id) === next)
           if (!model) return
           const accountId = explicit?.provider === model.provider ? explicit.accountId : undefined
-          host.set(row.path, {
+          pick({
             provider: model.provider,
             model: model.id,
             effort: model.defaultEffort ?? null,

@@ -108,7 +108,12 @@ export type SettingRow =
    */
   | (RowBase & { kind: 'model'; emptyLabel: string; withId?: boolean })
   /** A model Ramu's own work runs on: Same as thread, the default model, or one model with its effort and account. */
-  | (RowBase & { kind: 'work-model'; withoutThread?: true })
+  | (RowBase & {
+      kind: 'work-model'
+      withoutThread?: true
+      /** Settings chosen together with this one; each still has its own row under Advanced. */
+      alsoSets?: string[]
+    })
   /** "When a usage limit is reached": one choice stored as two settings, `path` (fallback on or off) and `resumePath`. */
   | (RowBase & { kind: 'limit'; resumePath: string })
 export interface RowGroup {
@@ -247,6 +252,7 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
         {
           kind: 'work-model',
           path: 'commitModel',
+          advanced: true,
           title: 'Writing model',
           help: 'Writes commit messages and pull request titles and descriptions. Same as thread uses the thread’s model and account.',
           words: 'commit message pull request model generated writing account',
@@ -737,6 +743,7 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
         {
           kind: 'work-model',
           path: 'titleModel',
+          advanced: true,
           title: 'Title model',
           help: 'Names threads. Same as thread uses the thread’s model and account; choose another to keep titles off a busy login.',
           words: 'thread title name rename automatic ai model account login',
@@ -744,8 +751,9 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
         {
           kind: 'work-model',
           path: 'intelligence.maintenanceModel',
+          alsoSets: ['commitModel', 'titleModel', 'asideModel'],
           title: 'Background model',
-          help: 'Writes learning reviews, branch names and suggestions for a thread. Same as thread uses that thread’s model and account.',
+          help: 'Names threads, writes commit messages, pull requests, branch names, learning reviews and suggestions, and answers side questions. Same as thread uses that thread’s model and account.',
           words: 'background model cheap tokens learning cleanup maintenance account',
         },
         {

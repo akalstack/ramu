@@ -13,7 +13,8 @@ import {
   AttachmentTitle,
   AttachmentTrigger,
 } from '@/components/ui/attachment'
-import { Box, ChevronLeft, ChevronRight, Copy, Download, File, FolderOpen, Image as ImageIcon, X } from '@/icons'
+import { Box, ChevronLeft, ChevronRight, Copy, Download, FolderOpen, Image as ImageIcon, X } from '@/icons'
+import { FileIcon } from '../editor/FileIcon'
 import { useEffect, useRef, useState } from 'react'
 import type { Attachment } from '@ramu/shared/types'
 // Copying, saving and revealing happen on this computer (main process); what is copied or saved comes from the host.
@@ -303,7 +304,10 @@ function AttachmentItem({
         ref={card}
         size={size === 'small' ? 'xs' : 'default'}
         orientation={tile ? 'vertical' : 'horizontal'}
-        className={tile ? 'w-24 gap-0 overflow-hidden has-data-[slot=attachment-content]:w-30' : 'max-w-60 flex-nowrap'}
+        className={
+          // A small thumbnail strip, so a few pictures leave the message box room for the words.
+          tile ? 'w-14 gap-0 overflow-hidden has-data-[slot=attachment-content]:w-24' : 'max-w-60 flex-nowrap'
+        }
         style={tile ? { padding: 0 } : undefined}
         onContextMenu={context.onContextMenu}
         onKeyDown={context.onKeyDown}
@@ -316,7 +320,8 @@ function AttachmentItem({
           ) : isModelFile(file) ? (
             <Box />
           ) : (
-            <File />
+            // Its type at a glance (a spreadsheet, a PDF, code), drawn as the file tree draws it.
+            <FileIcon path={file.name} size={size === 'small' ? 14 : 16} />
           )}
         </AttachmentMedia>
         {(!image || size === 'small' || names) && (
@@ -339,7 +344,10 @@ function AttachmentItem({
               size="icon-xs"
               aria-label={t('Remove attachment {0}', { '0': file.name })}
               title={t('Remove')}
-              className="rounded-full border border-(--line-strong) p-0 opacity-0 transition-opacity group-focus-within/attachment:opacity-100 group-hover/attachment:opacity-100"
+              className={cn(
+                'rounded-full border border-(--line-strong) p-0 opacity-0 transition-opacity group-focus-within/attachment:opacity-100 group-hover/attachment:opacity-100',
+                tile && 'size-5 [&_svg]:size-3',
+              )}
               onClick={(event) => {
                 event.stopPropagation()
                 onRemove()

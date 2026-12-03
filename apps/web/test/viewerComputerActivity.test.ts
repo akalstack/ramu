@@ -44,7 +44,6 @@ vi.mock('../src/composer/useHostWriteAccess', () => {
   return { useHostWriteAccess: () => ({ viewOnly: state.viewer, canWrite }) }
 })
 vi.mock('../src/chat/useComputerVideo', () => ({ useComputerVideo: () => ({ status: 'idle' }) }))
-vi.mock('../src/chat/ComputerSharing', () => ({ ComputerSharing: 'ComputerSharing' }))
 vi.mock('../src/composer/ComposerTraySection', () => ({ ComposerTraySection: 'section' }))
 vi.mock('../src/i18n', () => ({ t: (text: string) => text, useLanguage() {} }))
 vi.mock('../src/settings/AppSettings', () => ({ useAppSettings: () => ({ preferences: { liveViewDesktop: true } }) }))
@@ -122,7 +121,6 @@ it('loads a granted viewer session without administrative reads and offers only 
   expect(tree.some((node) => node.props.children === 'View computer')).toBe(true)
   for (const label of ['Take control', 'Give control to agent', 'Stop computer use', 'Revoke access'])
     expect(tree.some((node) => node.props.children === label)).toBe(false)
-  expect(tree.some((node) => node.type === 'ComputerSharing')).toBe(false)
 })
 it('keeps frame viewing but removes input and handoff controls inside the viewer', async () => {
   RenderActivity()

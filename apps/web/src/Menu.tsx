@@ -55,6 +55,30 @@ export function afterMenuCloses(open: () => void) {
   requestAnimationFrame(wait)
 }
 
+/** Open menu and picker lists, whose rows scroll themselves. */
+const POPUP_LISTS = '[data-slot="select-content"], [data-slot="dropdown-menu-content"], [data-slot="popover-content"]'
+
+/**
+ * While a menu or picker is open the view behind it holds still, as a native menu does. Its own lock covers only the
+ * page, so a scrolling pane under it (a settings dialog) moved beneath the open list.
+ */
+function useHoldScroll(open: boolean) {
+  useEffect(() => {
+    if (!open) return
+    const hold = (event: Event) => {
+      if (event.target instanceof Element && event.target.closest(POPUP_LISTS)) return
+      event.preventDefault()
+    }
+    const options = { capture: true, passive: false } as const
+    window.addEventListener('wheel', hold, options)
+    window.addEventListener('touchmove', hold, options)
+    return () => {
+      window.removeEventListener('wheel', hold, options)
+      window.removeEventListener('touchmove', hold, options)
+    }
+  }, [open])
+}
+
 /**
  * Popover menu rendered at the document root, so scrolling strips and sidebars never clip it.
  * Closes on outside click, Escape, resize or selection.
@@ -84,6 +108,7 @@ export function Menu({
 }) {
   useLanguage()
   const [open, setOpen] = useState(false)
+  useHoldScroll(open)
   const change = (next: boolean) => {
     setOpen(next)
     if (next) onOpen?.()
@@ -494,6 +519,8 @@ export function Dropdown({
   title?: string
 }) {
   useLanguage()
+  const [open, setOpen] = useState(false)
+  useHoldScroll(open)
   const inheritedField = useSettingsField()
   const field = settingNavigation ? null : inheritedField
   const alternatives = field?.schema?.anyOf
@@ -525,6 +552,7 @@ export function Dropdown({
   const emptyValue = '__ramu_empty_option__'
   return (
     <Select
+      onOpenChange={setOpen}
       value={value || (options.some((o) => o.value === '') ? emptyValue : '')}
       items={options.map((o) => ({ value: o.value || emptyValue, label: o.label }))}
       onValueChange={(next) => {
