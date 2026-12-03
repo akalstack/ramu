@@ -200,3 +200,18 @@ it('reconstructs unresolved identity and origin after a database reopen, without
   add('main', { kind: 'request-resolved', requestId: 'forwarded', outcome: 'denied' })
   expect(store.list('t')[0]!.inputSummary).toBeNull()
 })
+it('keeps Ramu-answered questions from a restored thread and drops the agent’s own ones', () => {
+  db.prepare("UPDATE agent_sessions SET state='restored' WHERE id IN ('main','second')").run()
+  const question = (requestId: string, extra: object = {}): AgentEvent => ({
+    kind: 'question',
+    requestId,
+    questions: [{ id: 'q', question: 'Run the reviewer?', header: 'Reviewer', multiSelect: false, options: [] }],
+    ...extra,
+  })
+  add('main', question('step', { scheduleRunId: 'run' }))
+  add('main', question('agent'))
+  add('second', question('custom', { customAgentRun: 'review' }))
+  add('second', approval('stale'))
+  const requests = store.list('t').flatMap((s) => s.inputSummary?.requests.map((r) => r.requestId) ?? [])
+  expect(requests.sort()).toEqual(['custom', 'step'])
+})
