@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { nextMessagePoint, nextMessagePrompt, parseNextMessages } from '../src/chat/nextMessage'
+import { nextMessagePoint, nextMessagePrompt, parseNextMessages, stillRunning } from '../src/chat/nextMessage'
 import type { AgentEvent } from '../src/types'
 
 const user: AgentEvent = { kind: 'user', text: 'Add a dark theme' }
@@ -60,5 +60,34 @@ describe('nextMessagePrompt', () => {
     expect(prompt).toContain('Ship the dark theme')
     expect(prompt).toContain('3 file(s)')
     expect(nextMessagePrompt({})).not.toContain('What is known')
+  })
+})
+
+describe('background work', () => {
+  const task = (agentId: string, name: string, status: 'running' | 'completed', extra = {}): AgentEvent => ({
+    kind: 'agent',
+    agentId,
+    name,
+    status,
+    taskType: 'local_bash',
+    background: true,
+    ...extra,
+  })
+
+  it('names the commands and helpers still running, not the finished ones', () => {
+    expect(
+      stillRunning([
+        task('a', 'Build iOS locally', 'running', { awaited: true }),
+        task('b', 'Run the tests', 'completed'),
+        task('c', 'Reviewer', 'running', { taskType: 'local_agent', background: false }),
+      ]),
+    ).toEqual(['Build iOS locally', 'Reviewer'])
+  })
+
+  it('tells the model the agent carries on by itself, so it suggests only what the person would add', () => {
+    const prompt = nextMessagePrompt({ stillRunning: ['Watch the release build'] })
+    expect(prompt).toContain('- Watch the release build')
+    expect(prompt).toContain('carries on by itself')
+    expect(nextMessagePrompt({})).not.toContain('Still running')
   })
 })

@@ -6,6 +6,7 @@ import {
   nextMessagePoint,
   nextMessagePrompt,
   parseNextMessages,
+  stillRunning,
   type NextMessageFacts,
 } from '@ramu/shared/chat/nextMessage'
 import { status as gitStatus } from '../../workspace/git'
@@ -25,9 +26,11 @@ export const registerNextMessageHandlers: RegisterHandlers = ({ workspace, agent
       (status) => status.entries.length,
       () => 0,
     )
+    const running = stillRunning(agents.eventsOfKinds(sessionId, ['agent']))
     return {
       ...(goal && goal.status !== 'completed' ? { goal: goal.objective.slice(0, 500) } : {}),
       ...(changed ? { uncommittedFiles: changed } : {}),
+      ...(running.length ? { stillRunning: running } : {}),
     }
   }
 

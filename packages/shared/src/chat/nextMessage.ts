@@ -1,6 +1,8 @@
 import type { AgentEvent, AgentSessionState } from '../types'
 import { requestOutcomes } from './questions'
 import { resultStopped } from './turnResult'
+import { latestTasks } from './agentTasks'
+import { helperActive } from './helperPresentation'
 
 /** How many next messages a turn offers: the best guess, shown in the empty composer, and two alternatives. */
 export const NEXT_MESSAGE_MAX = 3
@@ -43,6 +45,17 @@ export function nextMessagePoint(events: readonly AgentEvent[], state: AgentSess
 export interface NextMessageFacts {
   goal?: string
   uncommittedFiles?: number
+  /** Background commands and helpers still running, which the agent picks up again by itself when they end. */
+  stillRunning?: string[]
+}
+
+/** The thread's background commands and helpers still running, named as the agent named them, a few at most. */
+export function stillRunning(events: AgentEvent[]): string[] {
+  return latestTasks(events)
+    .filter(helperActive)
+    .map((task) => task.name.replace(/\s+/g, ' ').trim().slice(0, 120))
+    .filter(Boolean)
+    .slice(0, 6)
 }
 
 export function nextMessagePrompt(facts: NextMessageFacts, transcript?: string): string {
@@ -50,9 +63,20 @@ export function nextMessagePrompt(facts: NextMessageFacts, transcript?: string):
     facts.goal ? `The thread's goal: ${facts.goal}` : '',
     facts.uncommittedFiles ? `Uncommitted changes: ${facts.uncommittedFiles} file(s).` : '',
   ].filter(Boolean)
+  const running = facts.stillRunning?.length
+    ? [
+        `Still running in the background, and the agent carries on by itself as each ends:\n${facts.stillRunning.map((name) => `- ${name}`).join('\n')}`,
+        'So do not suggest the steps the agent said it will take once they finish, or asking it to check on them or continue: it does that without being asked. Suggest only what the person might add meanwhile, such as a change of plan, a correction or another task, and give none if nothing fits.',
+      ].join('\n')
+    : ''
+  const goal = facts.goal
+    ? 'The agent keeps working toward the goal on its own; do not suggest the next step toward it that it is already taking.'
+    : ''
   return [
     `Predict what the person will most likely send next in this conversation, as they would type it: short, direct, in their language and voice, at most ${MAX_LENGTH} characters each. Give up to ${NEXT_MESSAGE_MAX}, the most likely first, each a different next step (not rewordings). Prefer the concrete step the work is ready for, such as running or testing what was built, fixing what failed, committing, or opening a pull request. Do not ask them questions, greet, thank, or repeat what they already said. If you asked them something or no next step is clear, give none.`,
     known.length ? `What is known about the thread:\n${known.join('\n')}` : '',
+    running,
+    goal,
     transcript ? `The end of the conversation:\n${transcript}` : '',
     'Do not use tools. Reply with only JSON: {"suggestions": ["…"]}',
   ]
