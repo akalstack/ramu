@@ -773,6 +773,7 @@ function SharedProjectRow({ group, sources }: { group: SharedProject; sources: H
       (member) => member.host === rows[0]?.source.host && member.project.id === rows[0].task.projectId,
     ) ?? group.members[0]!
   const sortable = useSortableProject(group.key)
+  const { activeHost } = useHostSelection()
   const computers = useComputers()?.computers ?? []
   const hostName = (id: string) => computers.find((computer) => computer.id === id)?.name ?? id
   // The same project on several hosts: each host's own new thread and project page, where its full menu lives.
@@ -815,6 +816,44 @@ function SharedProjectRow({ group, sources }: { group: SharedProject; sources: H
       onSelect: () => setOpen(!open),
     },
   ])
+  const merged = rows.slice(0, preferences.recentChats).map(({ task, source }) => (
+    <HostScope key={`${source.host}:${task.id}`} host={source.host} store={source.store}>
+      <TaskRow task={task} nested />
+    </HostScope>
+  ))
+  // On the host on screen it is that host's own project row, with its whole menu as on the phone, listing the threads
+  // from every host; the other hosts' copies are reached from the same menu.
+  const own = group.members.find((member) => member.host === activeHost)
+  const ownSource = own && sources.find((source) => source.host === own.host)
+  if (own && ownSource)
+    return (
+      <HostScope host={own.host} store={ownSource.store}>
+        <ProjectGroup
+          project={own.project}
+          sortId={group.key}
+          threads={merged}
+          moreItems={group.members
+            .filter((member) => member.host !== own.host)
+            .map((member): MenuEntry => ({
+              key: `host:${member.host}`,
+              label: t('On {0}', { 0: hostName(member.host) }),
+              submenu: [
+                {
+                  key: 'new',
+                  label: t('New thread'),
+                  onSelect: () => select(member.host, { kind: 'new', projectId: member.project.id }),
+                },
+                {
+                  key: 'open',
+                  label: t('Open project'),
+                  title: t('Rename, files, terminals and the rest of the project’s actions on this host'),
+                  onSelect: () => select(member.host, { kind: 'project', projectId: member.project.id }),
+                },
+              ],
+            }))}
+        />
+      </HostScope>
+    )
   return (
     <section
       ref={sortable.ref}
@@ -880,15 +919,7 @@ function SharedProjectRow({ group, sources }: { group: SharedProject; sources: H
           </span>
         </div>
       </div>
-      {open && (
-        <div className="task-list flex flex-col gap-0.5 pt-1.5">
-          {rows.slice(0, preferences.recentChats).map(({ task, source }) => (
-            <HostScope key={`${source.host}:${task.id}`} host={source.host} store={source.store}>
-              <TaskRow task={task} nested />
-            </HostScope>
-          ))}
-        </div>
-      )}
+      {open && <div className="task-list flex flex-col gap-0.5 pt-1.5">{merged}</div>}
     </section>
   )
 }

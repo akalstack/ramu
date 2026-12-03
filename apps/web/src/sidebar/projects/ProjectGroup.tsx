@@ -23,7 +23,7 @@ import {
   X,
   UsersRound,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card'
 import type { Project } from '@ramu/shared/types'
 import { t, useLanguage } from '../../i18n'
@@ -52,11 +52,17 @@ export function ProjectGroup({
   project,
   previewLimit,
   sortId,
+  threads,
+  moreItems = [],
 }: {
   project: Project
   previewLimit?: number
   /** Its place in a list that is not this host's own, such as every host's projects in one list. */
   sortId?: string
+  /** Rows to list in place of this host's own threads, such as the same project's threads on every host. */
+  threads?: ReactNode
+  /** More actions for its menu, before removing the project: the same project on other hosts. */
+  moreItems?: MenuEntry[]
 }) {
   useLanguage()
   const ws = useWorkspace()
@@ -306,6 +312,7 @@ export function ProjectGroup({
             )
         })(),
     },
+    ...(moreItems.length ? [{ key: 'more-sep', separator: true as const }, ...moreItems] : []),
     { key: 'sep3', separator: true },
     {
       key: 'remove',
@@ -474,7 +481,14 @@ export function ProjectGroup({
         </Dialog>
       )}
       {error && <div className={ROW_ERROR_CLASS}>{error}</div>}
-      {visible && <ThreadPreviewList ref={list} nested preview={preview} />}
+      {visible &&
+        (threads === undefined ? (
+          <ThreadPreviewList ref={list} nested preview={preview} />
+        ) : (
+          <div ref={list} className="task-list relative flex flex-col gap-0.5 pt-1.5">
+            {threads}
+          </div>
+        ))}
     </section>
   )
 }
