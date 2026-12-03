@@ -2589,7 +2589,9 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
         </View>
       ) : null}
       <View style={{ gap: space.s }}>
-        {item.projectLocation ? (
+        {item.hostLink ? (
+          <Button title={say('Continue')} onPress={() => decide(chatId, item.id, 'allow')} />
+        ) : item.projectLocation ? (
           <Button title={say('Create project')} onPress={createProject} />
         ) : (
           <Button title={say('Allow once')} onPress={() => decide(chatId, item.id, 'allow')} />
@@ -2624,7 +2626,7 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
         ) : null}
         <Button
           kind="secondary"
-          title={say(item.projectLocation ? 'Not now' : 'Deny')}
+          title={say(item.projectLocation || item.hostLink ? 'Not now' : 'Deny')}
           onPress={() => decide(chatId, item.id, 'deny')}
         />
       </View>
@@ -2638,7 +2640,9 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
                 ? 'Allow in this thread lasts until the thread ends or Ramu restarts; other threads still ask.'
                 : item.projectLocation
                   ? 'Your next project goes in the same place unless you change it.'
-                  : 'Applies to this request only.',
+                  : item.hostLink
+                    ? 'Link it in Ramu on the computer this thread runs on (Settings → Devices & access → Linked hosts), then tap Continue.'
+                    : 'Applies to this request only.',
         )}
       </T>
     </Card>

@@ -115,6 +115,19 @@ describe('permission request visibility', () => {
     expect(projectMarkup).toContain('Not now')
     expect(projectMarkup).not.toContain('Allow once')
 
+    // A host the agent named that is not linked: the card links it rather than allowing blindly.
+    const linkMarkup = renderToStaticMarkup(
+      createElement(PermissionRequestCard, {
+        event: { ...event, hostLink: { name: 'Studio' } },
+        sessionId: 's-1',
+        pending: true,
+        outcome: undefined,
+      }),
+    )
+    expect(linkMarkup).toContain('Link {0}')
+    expect(linkMarkup).toContain('Not now')
+    expect(linkMarkup).not.toContain('Allow once')
+
     const deniedMarkup = renderToStaticMarkup(
       createElement(PermissionRequestCard, {
         event,

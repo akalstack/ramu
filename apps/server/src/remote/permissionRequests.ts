@@ -4,6 +4,8 @@ import type { DeviceInfo } from './devices'
 
 /** How long a request waits for the person at the host. */
 const REQUEST_MS = 10 * 60_000
+/** After a Deny, how long the same device may not ask for the same permission again, so asking cannot become spam. */
+export const DECLINED_MS = 30 * 60_000
 
 export interface PermissionRequestView {
   id: string
@@ -16,6 +18,8 @@ export interface PermissionRequestView {
 /** Permissions paired devices asked for, waiting for a person at the host. One per device and permission. */
 export class PermissionRequests {
   private readonly requests = new Map<string, PermissionRequestView>()
+  /** `deviceId|permission` to when it may be asked for again. */
+  private readonly declined = new Map<string, number>()
   constructor(
     private readonly now: () => number = Date.now,
     /** Told the waiting requests whenever one is added or answered, so the person at the host sees it at once. */
@@ -26,8 +30,23 @@ export class PermissionRequests {
     for (const [id, request] of this.requests) if (this.now() - request.at > REQUEST_MS) this.requests.delete(id)
   }
 
+  /** The person said no: the device waits before it may ask for the same permission again. */
+  decline(deviceId: string, permission: DevicePermission): void {
+    this.declined.set(`${deviceId}|${permission}`, this.now() + DECLINED_MS)
+  }
+
+  /** When the device may ask for `permission` again after a Deny, or null when it may now. */
+  declinedUntil(deviceId: string, permission: DevicePermission): number | null {
+    const until = this.declined.get(`${deviceId}|${permission}`)
+    if (until === undefined) return null
+    if (until > this.now()) return until
+    this.declined.delete(`${deviceId}|${permission}`)
+    return null
+  }
+
   ask(device: DeviceInfo, permission: DevicePermission): void {
     this.sweep()
+    if (this.declinedUntil(device.id, permission) !== null) return
     this.clear(device.id, permission)
     const id = randomUUID()
     this.requests.set(id, { id, deviceId: device.id, deviceName: device.name, permission, at: this.now() })

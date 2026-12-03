@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { AccountStatus, ListedHostInfo } from '@ramu/shared/account'
 import type { AgentHostSummary, Computer, NetworkDevice, NetworkStatus } from '@ramu/shared/types'
 import { SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { Button } from '@/components/desktop-button'
@@ -8,18 +9,18 @@ import { invoke } from '../../ipc'
 import { errorText } from '../../lib/errors'
 import { notifyError } from '../../chat/Notifications'
 import { t } from '../../i18n'
-import { agentReachable, agentSenders, agentsOnEverywhere, unlistedAgentHosts } from '../agentHostLinks'
-import { SETTINGS_CARD_LINE, SettingsCard, SettingsCardList, SettingsEmpty, SettingsSectionHead } from '../cards'
-import { AgentsOnHost, AgentsPermissionLine, HostCeiling, type PermissionInvoke } from '../DevicePermissions'
-import { useSettingsInvoke } from '../SettingsScope'
+import { linkHost, type LinkProgress } from '../../workspace/linkHost'
+import { agentSenders, linkedHostRows, type LinkedHostRow } from '../agentHostLinks'
+import { SETTINGS_CARD_LINE, SettingsCard, SettingsCardList, SettingsEmpty } from '../cards'
+import { AgentsPermissionChoice, HostCeiling, RequestAnswers, type PermissionInvoke } from '../DevicePermissions'
+import { useSettingsEvents, useSettingsInvoke } from '../SettingsScope'
 import { AccessSection } from './AccessSection'
-import { AccountHostLinks } from './AccountHostLinks'
 import { RemoveDevice } from './PairedDevices'
 
 /**
- * Hosts whose agents work together: the hosts agents here may start threads on, and, on this host, the hosts whose
- * agents start threads here with the most access those threads get. `status` is this host's, absent while Settings
- * shows another host, whose own page lists who links to it.
+ * Hosts whose agents work together, one card per host with both directions named: whether agents here start threads
+ * there, and whether its agents start threads here with the most access those threads get. `status` is this host's,
+ * absent while Settings shows another host, whose own page shows who links to it.
  */
 export function LinkedHosts({
   computers,
@@ -30,89 +31,76 @@ export function LinkedHosts({
   status?: NetworkStatus
   onStatus?: (status: NetworkStatus) => void
 }) {
+  const settingsInvoke = useSettingsInvoke()
   const [hosts, setHosts] = useState<AgentHostSummary[] | null>(null)
-  const [everywhere, setEverywhere] = useState({ on: false, seq: 0 })
+  const [listed, setListed] = useState<ListedHostInfo[]>([])
+  const [linkAll, setLinkAll] = useState(0)
   const [forgetting, setForgetting] = useState<AgentHostSummary | null>(null)
   const refresh = useCallback(() => invoke('network.agentHosts').then(setHosts, () => setHosts([])), [])
   useEffect(() => {
     void refresh()
+    let alive = true
+    invoke('account.hosts').then(
+      (next) => alive && setListed(next),
+      () => {},
+    )
+    return () => {
+      alive = false
+    }
   }, [refresh])
-  const reachable = agentReachable(computers).flatMap((computer) =>
-    computer.url ? [{ ...computer, url: computer.url }] : [],
-  )
-  // A host linked through the Ramu account is listed with the account's hosts instead.
-  const unlisted = unlistedAgentHosts(hosts ?? [], computers).filter((host) => !host.listedId)
-  const incoming = status ? agentSenders(status.devices) : []
-  const agents = { hosts, refresh, everywhere }
+  const change: PermissionInvoke = async (method, ...args) => {
+    if (!onStatus) return
+    try {
+      onStatus(
+        await (settingsInvoke as (method: string, ...args: unknown[]) => Promise<NetworkStatus>)(method, ...args),
+      )
+    } catch (error) {
+      notifyError(errorText(error), t('Devices & access'))
+    }
+  }
+  const here = computers.find((computer) => computer.local)?.name ?? t('This computer')
+  const rows = hosts
+    ? linkedHostRows({ computers, hosts, listed, incoming: status ? agentSenders(status.devices) : [] })
+    : []
+  const unlinked = rows.filter((row) => !row.outgoing && (row.target.computer || row.target.listed))
   return (
     <AccessSection
       title={t('Linked hosts')}
       help={t(
-        'Agents on one host can start and follow threads on another. Every start asks you on the host that sends it.',
+        'Agents on one host can start and follow threads on another. You approve every start on the host that sends it, and a thread started there gets at most the access that host allows, never more than the thread that asked.',
       )}
     >
-      {!reachable.length && !unlisted.length && !incoming.length && (
+      {hosts && !rows.length && (
         <SettingsEmpty>
-          {t('No linked hosts. Add another host under Hosts you use, then let agents here start threads on it.')}
+          {t(
+            'No other hosts yet. Add one under Hosts you use, or sign in to your Ramu account on both, then link it here.',
+          )}
         </SettingsEmpty>
       )}
-      {reachable.length > 0 && (
-        <SettingsSectionHead
-          title={t('Agents here on other hosts')}
-          help={t('Each host allows it for this computer on its own side; turning one on asks it.')}
-        />
-      )}
-      {reachable.length > 0 && (
-        <div className="mb-4 flex flex-col gap-1 rounded-(--radius-m) bg-fill px-4 py-2">
-          {reachable.map((computer) => (
-            <AgentsOnHost key={computer.id} computer={computer} agents={agents} />
+      {rows.length > 0 && (
+        <SettingsCardList>
+          {rows.map((row) => (
+            <HostLinkCard
+              key={row.key}
+              row={row}
+              here={here}
+              onHosts={setHosts}
+              onForget={setForgetting}
+              linkAll={linkAll}
+              status={status}
+              change={onStatus ? change : undefined}
+            />
           ))}
+        </SettingsCardList>
+      )}
+      {unlinked.length > 1 && (
+        <div className="mt-2 flex justify-end">
+          <Button variant="secondary" size="sm" onClick={() => setLinkAll((seq) => seq + 1)}>
+            {t('Link all')}
+          </Button>
         </div>
       )}
-      {reachable.length > 1 && (
-        <SettingsRow className="settings-toggle">
-          <SettingsLabel
-            title={t('Agents on all hosts')}
-            help={t('Let agents here start threads on every connected host. A host that has not allowed it is asked.')}
-          />
-          <Switch
-            aria-label={t('Agents on all hosts')}
-            checked={agentsOnEverywhere(reachable, hosts ?? [])}
-            disabled={!hosts}
-            onCheckedChange={(on) => setEverywhere((current) => ({ on, seq: current.seq + 1 }))}
-          />
-        </SettingsRow>
-      )}
-      {unlisted.length > 0 && (
-        <>
-          <SettingsSectionHead
-            title={t('Hosts added for agents')}
-            help={t(
-              'Agents here can start threads on these hosts. They were added with ramu hosts add, so they have no row under Hosts you use.',
-            )}
-          />
-          <SettingsCardList>
-            {unlisted.map((host) => (
-              <SettingsCard
-                key={host.id}
-                title={host.name}
-                meta={t('{0} · this computer is device {1} there', { 0: host.address, 1: host.deviceId })}
-                actions={
-                  <Button
-                    variant="secondary"
-                    className="bg-fill hover:bg-fill-hover"
-                    onClick={() => setForgetting(host)}
-                  >
-                    {t('Forget')}
-                  </Button>
-                }
-              />
-            ))}
-          </SettingsCardList>
-        </>
-      )}
-      <AccountHostLinks hosts={hosts} onHosts={setHosts} onForget={setForgetting} />
-      {status && onStatus && incoming.length > 0 && <IncomingHosts devices={incoming} onStatus={onStatus} />}
+      {status && <AccountAutoLink />}
       {forgetting && (
         <ConfirmDialog
           danger
@@ -123,14 +111,14 @@ export function LinkedHosts({
             const host = forgetting
             setForgetting(null)
             void invoke('network.forgetAgentHost', host.id).then(setHosts, (error) =>
-              notifyError(errorText(error), t('Agents')),
+              notifyError(errorText(error), t('Linked hosts')),
             )
           }}
         >
           <p>
             {t(
-              'Agents here stop using it. Threads already started there keep running. Revoke device {0} on that host to end the pairing there too.',
-              { 0: forgetting.deviceId },
+              'Agents on {0} stop starting threads there. Threads already started there keep running. Remove device {1} on that host to end the pairing there too.',
+              { 0: here, 1: forgetting.deviceId },
             )}
           </p>
         </ConfirmDialog>
@@ -139,75 +127,235 @@ export function LinkedHosts({
   )
 }
 
-/**
- * Computers whose agents may start threads here: one added with a code (`ramu hosts add`), which Remove ends, and each
- * paired computer, with its Agents permission set right here beside the access its threads get.
- */
-function IncomingHosts({ devices, onStatus }: { devices: NetworkDevice[]; onStatus: (status: NetworkStatus) => void }) {
-  const settingsInvoke = useSettingsInvoke()
-  const [removing, setRemoving] = useState<NetworkDevice | null>(null)
-  const change: PermissionInvoke = async (method, ...args) => {
-    try {
-      onStatus(
-        await (settingsInvoke as (method: string, ...args: unknown[]) => Promise<NetworkStatus>)(method, ...args),
-      )
-    } catch (error) {
-      notifyError(errorText(error), t('Devices & access'))
-    }
+/** One other host: "here → there" with Link or Forget, and "there → here" with what its agents may do here. */
+function HostLinkCard({
+  row,
+  here,
+  onHosts,
+  onForget,
+  linkAll,
+  status,
+  change,
+}: {
+  row: LinkedHostRow
+  here: string
+  onHosts: (hosts: AgentHostSummary[]) => void
+  onForget: (host: AgentHostSummary) => void
+  linkAll: number
+  status?: NetworkStatus
+  change?: PermissionInvoke
+}) {
+  const [progress, setProgress] = useState<LinkProgress | null>(null)
+  const [error, setError] = useState('')
+  const abort = useRef<AbortController | null>(null)
+  useEffect(() => () => abort.current?.abort(), [])
+  const canLink = !!(row.target.computer || row.target.listed)
+  const link = () => {
+    if (progress || row.outgoing || !canLink) return
+    const controller = new AbortController()
+    abort.current = controller
+    setError('')
+    linkHost(row.target, setProgress, controller.signal).then(
+      (next) => {
+        setProgress(null)
+        onHosts(next)
+      },
+      (reason) => {
+        setProgress(null)
+        if (!controller.signal.aborted) setError(errorText(reason))
+      },
+    )
   }
+  useEffect(() => {
+    if (linkAll) link()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per use of Link all
+  }, [linkAll])
+  const outLabel = `${here} → ${row.name}`
+  const inLabel = `${row.name} → ${here}`
+  const requests = (status?.permissionRequests ?? []).filter(
+    (request) => request.permission === 'agents' && row.incoming.some((device) => device.id === request.deviceId),
+  )
+  const incomingOn = row.incoming.some((device) => device.kind === 'host' || !!device.agentHost)
+  const meta =
+    row.outgoing && incomingOn
+      ? t('Linked both ways')
+      : row.outgoing
+        ? t('Agents on {0} start threads on {1}', { 0: here, 1: row.name })
+        : incomingOn
+          ? t('Agents on {0} start threads on {1}', { 0: row.name, 1: here })
+          : t('Not linked')
+  return (
+    <SettingsCard title={row.name} meta={meta}>
+      <div className={SETTINGS_CARD_LINE}>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate text-control">{outLabel}</span>
+          <span className="text-caption text-muted-foreground">
+            {row.outgoing
+              ? t('Linked')
+              : progress === 'waiting'
+                ? t('Waiting for {0} to allow it there', { 0: row.name })
+                : progress === 'linking'
+                  ? t('Linking…')
+                  : canLink
+                    ? t('Not linked')
+                    : t('Connect to {0} under Hosts you use to link it', { 0: row.name })}
+          </span>
+        </span>
+        {row.outgoing ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            className="bg-fill hover:bg-fill-hover"
+            onClick={() => onForget(row.outgoing!)}
+          >
+            {t('Forget')}
+          </Button>
+        ) : progress === 'waiting' ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              abort.current?.abort()
+              setProgress(null)
+            }}
+          >
+            {t('Cancel')}
+          </Button>
+        ) : (
+          canLink && (
+            <Button variant="secondary" size="sm" disabled={!!progress} onClick={link}>
+              {t('Link')}
+            </Button>
+          )
+        )}
+      </div>
+      {error && <p className="m-0 text-caption text-bad">{error}</p>}
+      {change &&
+        row.incoming.map((device) => (
+          <IncomingLine
+            key={device.id}
+            device={device}
+            label={inLabel}
+            request={requests.find((request) => request.deviceId === device.id)}
+            change={change}
+          />
+        ))}
+    </SettingsCard>
+  )
+}
+
+/** Whether one of that host's pairings lets its agents start threads here, and the most access their threads get. */
+function IncomingLine({
+  device,
+  label,
+  request,
+  change,
+}: {
+  device: NetworkDevice
+  label: string
+  request?: NetworkStatus['permissionRequests'][number]
+  change: PermissionInvoke
+}) {
+  const [removing, setRemoving] = useState(false)
+  const ceiling = device.agentHost ?? { id: device.id, maxAccess: device.maxAccess ?? 'edits' }
+  const on = device.kind === 'host' || !!device.agentHost
   return (
     <>
-      <SettingsSectionHead
-        title={t('Other hosts’ agents here')}
-        help={t(
-          'Whether each computer’s agents may start threads on this one. Threads they start never get more access than you allow, whatever they ask for.',
+      <div className={SETTINGS_CARD_LINE}>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate text-control">{label}</span>
+          {device.kind === 'host' && (
+            <span className="text-caption text-muted-foreground">
+              {t('Added with a code · last seen {0}', {
+                0: device.lastSeenAt ? timeAgo(device.lastSeenAt) : t('never'),
+              })}
+            </span>
+          )}
+        </span>
+        {device.kind === 'host' ? (
+          <Button variant="secondary" size="sm" onClick={() => setRemoving(true)}>
+            {t('Remove')}
+          </Button>
+        ) : (
+          !request && <AgentsPermissionChoice device={device} invoke={change} />
         )}
-      />
-      <SettingsCardList>
-        {devices.map((device) => {
-          const ceiling = device.agentHost ?? { id: device.id, maxAccess: device.maxAccess ?? 'edits' }
-          return (
-            <SettingsCard
-              key={device.id}
-              title={device.name}
-              meta={
-                device.kind === 'host'
-                  ? t('Linked host: starts and follows threads only · last seen {0}', {
-                      0: device.lastSeenAt ? timeAgo(device.lastSeenAt) : t('never'),
-                    })
-                  : device.agentHost
-                    ? t('Its agents are linked here')
-                    : t('Its agents are not linked here')
-              }
-              actions={
-                device.kind === 'host' ? (
-                  <Button variant="secondary" size="sm" onClick={() => setRemoving(device)}>
-                    {t('Remove')}
-                  </Button>
-                ) : undefined
-              }
-            >
-              {device.kind !== 'host' && <AgentsPermissionLine device={device} invoke={change} />}
-              {(device.kind === 'host' || device.agentHost) && (
-                <div className={SETTINGS_CARD_LINE}>
-                  <span className="min-w-0 flex-1 truncate text-control">{t('Most access for its threads')}</span>
-                  <HostCeiling deviceId={ceiling.id} value={ceiling.maxAccess} invoke={change} />
-                </div>
-              )}
-            </SettingsCard>
-          )
-        })}
-      </SettingsCardList>
+      </div>
+      {request && (
+        <div role="alert" className="flex flex-col gap-2 rounded-(--radius-s) bg-fill p-2">
+          <span className="text-caption">
+            {t(
+              '{0} asks to let its agents start threads here. Choose the most access their threads get, then answer.',
+              {
+                0: device.name,
+              },
+            )}
+          </span>
+          <div className={SETTINGS_CARD_LINE}>
+            <span className="min-w-0 flex-1 truncate text-control">{t('Most access for its threads')}</span>
+            <HostCeiling deviceId={ceiling.id} value={ceiling.maxAccess} invoke={change} />
+          </div>
+          <div className="flex flex-wrap justify-end gap-2">
+            <RequestAnswers
+              size="sm"
+              decide={(answer) => void change('network.decidePermission', request.id, answer)}
+            />
+          </div>
+        </div>
+      )}
+      {on && !request && (
+        <div className={SETTINGS_CARD_LINE}>
+          <span className="min-w-0 flex-1 truncate text-control">{t('Most access for its threads')}</span>
+          <HostCeiling deviceId={ceiling.id} value={ceiling.maxAccess} invoke={change} />
+        </div>
+      )}
       {removing && (
         <RemoveDevice
-          name={removing.name}
-          onCancel={() => setRemoving(null)}
+          name={device.name}
+          onCancel={() => setRemoving(false)}
           onConfirm={() => {
-            void change('network.revoke', removing.id)
-            setRemoving(null)
+            void change('network.revoke', device.id)
+            setRemoving(false)
           }}
         />
       )}
     </>
+  )
+}
+
+/**
+ * Whether other hosts signed in to this host's Ramu account link themselves here the first time their agents need it,
+ * with no one asked. Shown only while this host is listed in the account, since nothing reaches it through the account
+ * otherwise.
+ */
+function AccountAutoLink() {
+  const invoke = useSettingsInvoke()
+  const on = useSettingsEvents()
+  const [status, setStatus] = useState<AccountStatus | null>(null)
+  const reload = useCallback(() => invoke('account.status').then(setStatus, () => setStatus(null)), [invoke])
+  useEffect(() => {
+    void reload()
+    return on('account:changed', () => void reload())
+  }, [on, reload])
+  if (!status?.signedIn || !status.listed) return null
+  const label = t('Hosts on my Ramu account link without asking')
+  return (
+    <SettingsRow className="settings-toggle mt-2">
+      <SettingsLabel
+        title={label}
+        help={t(
+          'Your other hosts signed in to {0} link to this one the first time their agents need it. Their threads get at most Allow edits unless you raise it on their card, and every start is still approved on the host that sends it.',
+          { 0: status.user?.email ?? '' },
+        )}
+      />
+      <Switch
+        aria-label={label}
+        checked={status.hostAgents !== false}
+        onCheckedChange={(next) =>
+          void invoke('account.setHostAgents', next).then(reload, (cause) =>
+            notifyError(errorText(cause), t('Ramu account')),
+          )
+        }
+      />
+    </SettingsRow>
   )
 }

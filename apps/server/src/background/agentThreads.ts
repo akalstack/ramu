@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { withUsableLogin } from '../providers/providerBinaries'
 import { crossHostWarning } from '@ramu/shared/identities'
 import {
   PROJECT_NAME,
@@ -294,15 +295,36 @@ export class AgentThreadService {
   }
 
   /**
-   * The paired host an agent named, linking one listed in this host's Ramu account if it allows that, or an error that
-   * tells the agent how the person adds one.
+   * The paired host an agent named, linking one listed in this host's Ramu account if it allows that. Otherwise, with a
+   * thread to ask in, the person gets a card that links the host from their device (asking that host when it must) and
+   * then lets the call go on; without one, or when they decline, an error tells the agent how the person adds it.
    */
-  private async hostNamed(named: string) {
-    const hosts = this.remote?.hosts.list() ?? []
-    const found = await this.remote?.hosts.resolve(named)
+  private async hostNamed(named: string, ask?: { sessionId: string; signal?: AbortSignal }) {
+    const found = await this.remote?.hosts.resolve(named).catch((error: unknown) => {
+      // A listed host that refused the account link is still one the person can link from their device.
+      if (!ask) throw error
+      return null
+    })
     if (found) return found
+    const hosts = this.remote?.hosts.list() ?? []
+    const added = hosts.length ? ` (linked: ${hosts.map((host) => host.name).join(', ')})` : ''
+    if (ask && this.remote) {
+      const allowed = await this.agents.requestPermission(
+        ask.sessionId,
+        `linking ${named}`,
+        `Agents here cannot start threads on ${named} yet${added}. Link it so they can: ${named} is asked to allow it unless it already does. Every thread they start there still asks you first.`,
+        ask.signal,
+        { hostLink: { name: named } },
+      )
+      if (!allowed) throw new Error(`The person chose not to link ${named}. Do not retry.`)
+      const linked = this.remote.hosts.find(named)
+      if (linked) return linked
+      throw new Error(
+        `${named} is still not linked. The person can link it under Settings → Devices & access → Linked hosts; try again once they have.`,
+      )
+    }
     throw new Error(
-      `"${named}" is not a host this host's agents can use${hosts.length ? ` (added: ${hosts.map((host) => host.name).join(', ')})` : ''}. To add it, the person runs \`ramu pair\` on that host, then on this host runs \`ramu hosts add <address> <code> --name ${named}\` or uses Settings → Devices & access → Linked hosts. A host listed in the same Ramu account as this one links on its own once the person turns on "Let agents on my account's hosts start threads here" on it. Only the person can add a host.`,
+      `"${named}" is not a host this host's agents can use${added}. The person links it under Settings → Devices & access → Linked hosts, or runs \`ramu pair\` on that host and \`ramu hosts add <address> <code> --name ${named}\` here. Only the person can link a host.`,
     )
   }
 
@@ -337,10 +359,10 @@ export class AgentThreadService {
           "List the projects on this host, or on another host your agents can use (host), by name with aliases and descriptions, to choose where thread_start should start a thread. The answer names the host's platform and architecture (darwin, linux or win32; arm64 or x64): pick a host that can build the task, such as darwin for an iOS build.",
         inputSchema: { host: z.string().max(100).optional() },
       },
-      ({ host }) =>
+      ({ host }, extra) =>
         result(async () => {
           if (host) {
-            const target = await this.hostNamed(host)
+            const target = await this.hostNamed(host, { sessionId, signal: extra.signal })
             const answer = HOST_PROJECTS.parse(await this.remote!.hosts.invoke(target.id, 'hostThreads.projects', []))
             return {
               host: target.name,
@@ -465,7 +487,7 @@ export class AgentThreadService {
               sessionId,
               caller,
               callerTask,
-              await this.hostNamed(host),
+              await this.hostNamed(host, { sessionId, signal: extra.signal }),
               threads,
               settings,
               depth,
@@ -724,7 +746,7 @@ export class AgentThreadService {
       throw new Error(
         `This thread started ${MAX_THREADS_PER_HOUR} threads in the last hour. Ask the person to start more.`,
       )
-    const host = await this.hostNamed(input.host)
+    const host = await this.hostNamed(input.host, { sessionId, signal })
     const name = input.name?.trim() || input.description
     const outcome = (await this.startRemote(
       sessionId,
@@ -879,8 +901,8 @@ export class AgentThreadService {
   }
 
   /** agent_models with host: that host's own models, so an agent picks a handle it can run. */
-  async modelsOn(named: string, query?: string) {
-    const host = await this.hostNamed(named)
+  async modelsOn(named: string, query?: string, ask?: { sessionId: string; signal?: AbortSignal }) {
+    const host = await this.hostNamed(named, ask)
     const answer = await this.remote!.hosts.invoke(host.id, 'hostThreads.models', [query ?? null]).catch(
       (error: unknown) => {
         throw new Error(
@@ -1667,7 +1689,7 @@ export class AgentThreadService {
     }
     if (options.worktreeUnavailable) throw new Error(options.worktreeUnavailable)
     const project = this.workspace.listProjects().find((entry) => entry.id === task.projectId)
-    const settings = requested ?? session.settings
+    const settings = withUsableLogin(requested ?? session.settings, task.id)
     await this.agents.validateSettings(settings)
     const [started] = await this.start(
       [

@@ -555,6 +555,11 @@ type AgentEventBody =
       approvalFullAccess?: { reason?: string }
       /** A new project: its folder name and where it goes, which the card lets the person change before creating. */
       projectLocation?: { name: string; parent: string }
+      /**
+       * Another host the agent named that this host's agents cannot use yet. The card links it (asking that host when it
+       * must) before it allows; allowing without linking leaves the agent told it is still not linked.
+       */
+      hostLink?: { name: string }
       approvalKey?: string
       approvalCommand?: string
       approvalPatterns?: string[]

@@ -2042,7 +2042,7 @@ const runEpoch = randomUUID()
 /** A call the device may not make: answered as a refusal, not as a failure of the call. */
 class InvokeRefused extends Error {}
 /**
- * Why a paired host's agents may not act here now. Agents set to Ask first asks the person here, once while a request
+ * Why a paired host's agents may not act here now. Agents switched off asks the person here, once while a request
  * waits, so the agents there can try again when it is allowed; only Blocked reads as turned off.
  */
 function hostAgentsRefusal(device: DeviceInfo): string {
@@ -2050,7 +2050,9 @@ function hostAgentsRefusal(device: DeviceInfo): string {
   if (!owner || devices.blocked(owner.id).includes('agents'))
     return 'The person on this host turned off Agents for that computer.'
   if (!permissionRequests.pendingFor(owner.id).includes('agents')) permissionRequests.ask(owner, 'agents')
-  return 'Agents for that computer are set to Ask first here, so the person on this host was asked to allow them. Try again once they have.'
+  if (permissionRequests.declinedUntil(owner.id, 'agents') !== null)
+    return 'The person on this host declined Agents for that computer a moment ago. Try again later.'
+  return 'Agents for that computer is off here, so the person on this host was asked to allow it. Try again once they have.'
 }
 /**
  * Runs one named call for a client of either transport. `after` is work to start once the answer has been sent, for a
@@ -2109,6 +2111,10 @@ async function performInvoke(
     if (devices.blocked(device.id).includes(args[0]))
       throw new Error(
         'The host declined this permission. Ask the person there to allow it in Settings → Devices & access.',
+      )
+    if (permissionRequests.declinedUntil(device.id, args[0]) !== null)
+      throw new Error(
+        'The host declined this a moment ago. Try again later, or ask the person there to turn it on in Settings → Devices & access.',
       )
     permissionRequests.ask(device, args[0])
   } else if (method === 'device.inviteBack') {
@@ -2687,9 +2693,13 @@ const mcpHttp = createServer(async (req, res) => {
           "List this host's providers and their current models with the handles ramu_agent's model takes, at most eight per provider (the default first), and its abilities: which provider can make images, search the web or read very long documents, and the tool that calls each (generate_image, edit_image, web_search, read_long). Check it before planning work that needs one. query narrows models by name, handle or provider. A provider marked unavailable cannot run a helper now. host lists another host's models instead (without abilities), for model on thread_start or ramu_agent with that host.",
         inputSchema: { query: z.string().max(80).optional(), host: z.string().min(1).max(100).optional() },
       },
-      async ({ query, host }) => {
+      async ({ query, host }, extra) => {
         try {
-          return result(host ? await agentThreads.modelsOn(host, query) : await agents.agentModels(query))
+          return result(
+            host
+              ? await agentThreads.modelsOn(host, query, { sessionId: source.id, signal: extra.signal })
+              : await agents.agentModels(query),
+          )
         } catch (error) {
           return {
             isError: true,
@@ -3214,8 +3224,8 @@ async function networkMethod(method: string, args: unknown[]) {
     const request = permissionRequests.take(requestId)
     if (!request) throw new Error('That request was already answered or expired.')
     if (answer === 'never') devices.block(request.deviceId, request.permission)
-    else if (answer !== 'deny')
-      devices.setPermission(request.deviceId, request.permission, grantFor(answer, Date.now()))
+    else if (answer === 'deny') permissionRequests.decline(request.deviceId, request.permission)
+    else devices.setPermission(request.deviceId, request.permission, grantFor(answer, Date.now()))
     send('device:permissions', {})
     return networkStatus()
   }

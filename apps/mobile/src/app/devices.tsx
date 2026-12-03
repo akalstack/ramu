@@ -5,7 +5,7 @@ import { SvgXml } from 'react-native-svg'
 import QRCode from 'qrcode'
 import { ChevronDown, Link2 } from 'lucide-react-native'
 import { osLine } from '@ramu/shared/deviceOs'
-import { deviceLimited, type DevicePermission } from '@ramu/shared/devicePermissions'
+import { missingPermissions, PERMISSION_LABEL } from '@ramu/shared/devicePermissions'
 import { countdown, defaultPairUrl, pairQrText } from '@ramu/shared/pairingOffer'
 import type { NetworkStatus, PairingOffer } from '@ramu/shared/types'
 import { shareContent } from '../runtime/feedback'
@@ -177,7 +177,6 @@ export default function Devices() {
                     row={row}
                     open={open === row.device.id}
                     onToggle={() => setOpen(open === row.device.id ? null : row.device.id)}
-                    defaults={status.defaultPermissions}
                   />
                   {open === row.device.id ? (
                     <>
@@ -220,27 +219,23 @@ export default function Devices() {
   )
 }
 
-function DeviceLine({
-  row,
-  open,
-  onToggle,
-  defaults,
-}: {
-  row: DeviceRow
-  open: boolean
-  onToggle: () => void
-  /** What the host gives a new device, which a device marked Limited holds less than. */
-  defaults?: readonly DevicePermission[]
-}) {
+function DeviceLine({ row, open, onToggle }: { row: DeviceRow; open: boolean; onToggle: () => void }) {
   const say = useSay()
   const { c } = useTheme()
   const { device } = row
   const seen = device.lastSeenAt ? say('last seen {0}', { 0: ago(device.lastSeenAt) }) : say('never seen')
   const detail = [
     osLine(device.os),
-    device.role === 'viewer' ? say('View only') : say('Full access'),
-    // Cut back on the host from what a new device gets; the host's own Settings say how.
-    deviceLimited(device, Date.now(), defaults) ? say('Limited') : '',
+    device.role === 'viewer'
+      ? say('View only')
+      : missingPermissions(device, Date.now()).length
+        ? // Full access names what was held back from it, as the desktop does.
+          say('Full access without {0}', {
+            0: missingPermissions(device, Date.now())
+              .map((permission) => say(PERMISSION_LABEL[permission]))
+              .join(', '),
+          })
+        : say('Full access'),
     seen,
   ]
     .filter(Boolean)

@@ -3,7 +3,7 @@ import { t as translate, useLanguage } from '../../../i18n'
 import { Button } from '@/components/desktop-button'
 import { Check, FolderOpen, ShieldQuestion } from 'lucide-react'
 import { pickHostFolder } from '../../../workspace/addProject'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { AgentEvent, PermissionScope } from '@ramu/shared/types'
 import { errorText } from '../../../lib/errors'
 import { useHost } from '../../../workspace/HostProvider'
@@ -11,6 +11,9 @@ import { Dropdown } from '../../../Menu'
 import { FullAccessWhy } from './FullAccessWhy'
 import { Outcome } from './Outcome'
 import { REQUEST_CARD_CLASS } from '../styles'
+import { ownHostId } from '../../../hosts'
+import type { LinkProgress } from '../../../workspace/linkHost'
+import { agentReachable, linkedAs, type LinkTarget } from '../../../settings/agentHostLinks'
 
 /** A tool permission request: Allow or Deny while it waits, the outcome afterwards. */
 export function PermissionRequestCard({
@@ -60,6 +63,43 @@ export function PermissionRequestCard({
       setError(errorText(error))
     } finally {
       setBusy(false)
+    }
+  }
+  const [linking, setLinking] = useState<LinkProgress | null>(null)
+  const stopLinking = useRef<AbortController | null>(null)
+  useEffect(() => () => stopLinking.current?.abort(), [])
+  // Links from this window: its own host's agents, through this window's pairing there or the Ramu account.
+  const linksHere = host === ownHostId()
+  const linkAndAllow = async (name: string) => {
+    const controller = new AbortController()
+    stopLinking.current = controller
+    setError(null)
+    try {
+      const wanted = name.trim().toLowerCase()
+      const pick = <T extends { name: string }>(entries: T[]) =>
+        entries.find((entry) => entry.name.toLowerCase() === wanted) ??
+        (entries.filter((entry) => entry.name.toLowerCase().includes(wanted)).length === 1
+          ? entries.find((entry) => entry.name.toLowerCase().includes(wanted))
+          : undefined)
+      const { computers } = await invoke('computers.list')
+      const connected = pick(agentReachable(computers))
+      const listed = pick(await invoke('account.hosts').catch(() => []))
+      const target: LinkTarget = {
+        name,
+        ...(connected?.url ? { computer: { ...connected, url: connected.url } } : {}),
+        ...(listed ? { listed } : {}),
+      }
+      // Linked meanwhile, such as from Settings: nothing left to link.
+      if (!linkedAs(target, await invoke('network.agentHosts'))) {
+        // Loaded on use: it talks to other hosts through this window's own connections.
+        const { linkHost } = await import('../../../workspace/linkHost')
+        await linkHost(target, setLinking, controller.signal)
+      }
+      await act(true)
+    } catch (reason) {
+      if (!controller.signal.aborted) setError(errorText(reason))
+    } finally {
+      setLinking(null)
     }
   }
   const savedScope = outcome === 'allowed-project' ? 'project' : outcome === 'allowed-user' ? 'user' : null
@@ -157,7 +197,22 @@ export function PermissionRequestCard({
             </div>
           )}
           <div className="row flex flex-wrap gap-1.5">
-            {e.projectLocation ? (
+            {e.hostLink ? (
+              linking === 'waiting' ? (
+                <Button variant="secondary" onClick={() => stopLinking.current?.abort()}>
+                  {translate('Stop waiting')}
+                </Button>
+              ) : (
+                <Button
+                  variant="default"
+                  className={PRIMARY_ACTION_CLASS}
+                  disabled={busy || !!linking || !linksHere}
+                  onClick={() => void linkAndAllow(e.hostLink!.name)}
+                >
+                  {translate(linking ? 'Linking…' : 'Link {0}', { '0': e.hostLink.name })}
+                </Button>
+              )
+            ) : e.projectLocation ? (
               <Button
                 variant="default"
                 className={PRIMARY_ACTION_CLASS}
@@ -197,9 +252,21 @@ export function PermissionRequestCard({
               disabled={busy}
               onClick={() => void act(false)}
             >
-              {translate(e.projectLocation ? 'Not now' : 'Deny')}
+              {translate(e.projectLocation || e.hostLink ? 'Not now' : 'Deny')}
             </Button>
           </div>
+          {e.hostLink && (linking === 'waiting' || !linksHere) && (
+            <p className="m-0 text-caption text-muted-foreground" role="status">
+              {linking === 'waiting'
+                ? translate(
+                    'Waiting for {0} to allow it. There, answer the request under Settings → Devices & access.',
+                    {
+                      '0': e.hostLink.name,
+                    },
+                  )
+                : translate('Link it from Ramu on the computer this thread runs on.')}
+            </p>
+          )}
           <p className="m-0 text-caption text-muted-foreground">
             {translate(
               e.approvalKey
@@ -210,7 +277,9 @@ export function PermissionRequestCard({
                     ? 'Allow in this thread lasts until the thread ends or Ramu restarts; other threads still ask.'
                     : e.projectLocation
                       ? 'Your next project goes in the same place unless you change it.'
-                      : 'Applies to this request only.',
+                      : e.hostLink
+                        ? 'Linking lasts until you forget it under Settings → Devices & access → Linked hosts.'
+                        : 'Applies to this request only.',
             )}
           </p>
         </div>

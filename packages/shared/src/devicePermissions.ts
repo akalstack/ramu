@@ -53,13 +53,21 @@ export interface PermissionGrant {
 /** How long the host allows a request it is answering. Only a request asks this; Settings sets a lasting state. */
 export const PERMISSION_DURATIONS = ['once', 'hour', 'always'] as const
 export type PermissionDuration = (typeof PERMISSION_DURATIONS)[number]
-/** Every answer to a request: a duration, deny this once, or never (block further requests). */
+/**
+ * Every answer the host accepts: a duration, deny, or never (block further requests). Older devices still send `hour`
+ * and `never`; the person here chooses from `REQUEST_ANSWERS`.
+ */
 export const PERMISSION_ANSWERS = [...PERMISSION_DURATIONS, 'deny', 'never'] as const
 export type PermissionAnswer = (typeof PERMISSION_ANSWERS)[number]
-export const DURATION_LABEL: Record<PermissionDuration, string> = {
-  once: 'Allow this time',
-  hour: 'Allow for 1 hour',
-  always: 'Always allow',
+/**
+ * The answers a request offers, as T3 Code's approvals do: Allow keeps it on until turned off, Allow once ends it when
+ * the device's last connection closes, and Deny keeps the device from asking for it again for a while.
+ */
+export const REQUEST_ANSWERS = ['always', 'once', 'deny'] as const satisfies readonly PermissionAnswer[]
+export const REQUEST_ANSWER_LABEL: Record<(typeof REQUEST_ANSWERS)[number], string> = {
+  always: 'Allow',
+  once: 'Allow once',
+  deny: 'Deny',
 }
 
 export function grantFor(duration: PermissionDuration, now: number): PermissionGrant {
@@ -68,28 +76,9 @@ export function grantFor(duration: PermissionDuration, now: number): PermissionG
   return { until: null }
 }
 
-/**
- * Where a permission stands for one device, as Settings sets it: allowed until revoked, asked for when needed, or
- * blocked so requests are declined without asking. A request answered for a while shows as `temporary`.
- */
-export type PermissionState = 'allowed' | 'temporary' | 'ask' | 'blocked'
-/** The states a person sets in Settings; `temporary` only comes from answering a request. */
+/** The states the host accepts from Settings; Settings itself switches a permission `allowed` or `ask` (off). */
 export const PERMISSION_SETTINGS = ['allowed', 'ask', 'blocked'] as const
 export type PermissionSetting = (typeof PERMISSION_SETTINGS)[number]
-export const PERMISSION_SETTING_LABEL: Record<PermissionSetting, string> = {
-  allowed: 'Allowed',
-  ask: 'Ask first',
-  blocked: 'Blocked',
-}
-
-export function permissionState(
-  grant: PermissionGrant | null | undefined,
-  blocked: boolean,
-  now: number,
-): PermissionState {
-  if (grantActive(grant ?? undefined, now)) return grant!.session || grant!.until !== null ? 'temporary' : 'allowed'
-  return blocked ? 'blocked' : 'ask'
-}
 
 export const grantActive = (grant: PermissionGrant | undefined, now: number): boolean =>
   !!grant && (grant.until === null || grant.until > now)
@@ -103,11 +92,10 @@ export function mayUse(view: DevicePermissionsView | null | undefined, permissio
 }
 
 /**
- * Whether a full-access device holds less than a newly paired one does: a permission new devices get is asked for each
- * time, blocked, or allowed only for a while. Someone limited it on purpose, so the device list says so. Agents is no
- * part of this: it is given to a device, never held from the start.
+ * The permissions a full-access device can hold here but does not, so its row says what it can't use rather than a
+ * bare "Limited". Agents is left out: it is given to a computer for its agents, under Linked hosts.
  */
-export function deviceLimited(
+export function missingPermissions(
   device: {
     role?: 'owner' | 'viewer'
     kind?: 'host'
@@ -115,24 +103,12 @@ export function deviceLimited(
     os?: { form: 'phone' | 'tablet' | 'computer' | 'server' }
   },
   now: number,
-  /** What this host gives a new device: its own saved set, or every permission but Agents. */
-  defaults: readonly DevicePermission[] = AUTOMATIC_PERMISSIONS,
-): boolean {
-  if (device.role === 'viewer' || device.kind === 'host' || !device.permissions) return false
-  const offered = permissionsFor(device.os)
-  return defaults.some((permission) => {
-    // Agents is asked for and granted on its own, so lacking it is never a limit.
-    if (permission === 'agents') return false
-    if (!offered.includes(permission)) return false
-    const grant = device.permissions?.[permission]
-    return !grantActive(grant, now) || grant?.until !== null || !!grant.session
-  })
+): DevicePermission[] {
+  if (device.role === 'viewer' || device.kind === 'host' || !device.permissions) return []
+  return permissionsFor(device.os).filter(
+    (permission) => permission !== 'agents' && !grantActive(device.permissions?.[permission], now),
+  )
 }
-
-/** Whether a host saved its own set for new devices, different from the one every host starts with. */
-export const customDefaultPermissions = (defaults: readonly DevicePermission[]): boolean =>
-  defaults.length !== AUTOMATIC_PERMISSIONS.length ||
-  AUTOMATIC_PERMISSIONS.some((permission) => !defaults.includes(permission))
 
 /** What this device holds on a host, as the host reports it to the device. */
 export interface DevicePermissionsView {

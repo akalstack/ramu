@@ -8,7 +8,7 @@ import { SettingsScopeContext } from '../SettingsScope'
 import type { DraftProps } from '../ToggleRow'
 import { AccessSection } from './AccessSection'
 import { AccountDevices } from './AccountDevices'
-import { ConnectDevice } from './ConnectDevice'
+import { ConnectDeviceButton } from './ConnectDevice'
 import { HostsYouUse } from './HostsYouUse'
 import { LinkedHosts } from './LinkedHosts'
 import { PairedDevices } from './PairedDevices'
@@ -16,8 +16,8 @@ import { ReachableFrom } from './ReachableFrom'
 import { useNetworkStatus } from './useNetworkStatus'
 
 /**
- * Settings › Devices & access, in the order a person sets a host up: who can reach it, connecting a device, the devices
- * that use it, devices on the Ramu account, hosts whose agents work together, then the hosts this computer uses.
+ * Settings › Devices & access, in the order a person sets a host up: who can reach it, the devices that use it (with
+ * Connect a device), devices on the Ramu account, hosts whose agents work together, then the hosts this computer uses.
  */
 export function DevicesAccessSettings(props: DraftProps) {
   useLanguage()
@@ -47,8 +47,11 @@ function ThisHost({ computers, ...props }: DraftProps & { computers: Computer[] 
   return (
     <>
       <ReachableFrom {...props} status={status} onStatus={setStatus} />
-      <ConnectDevice onClosed={() => void reload()} />
-      <PairedDevices status={status} onStatus={setStatus} />
+      <PairedDevices
+        status={status}
+        onStatus={setStatus}
+        connect={<ConnectDeviceButton onClosed={() => void reload()} />}
+      />
       <AccountDevices />
       <LinkedHosts computers={computers} status={status} onStatus={setStatus} />
     </>
@@ -84,8 +87,11 @@ function OtherHost({ host }: { host: Computer }) {
   if (!status) return null
   return (
     <>
-      <ConnectDevice onClosed={() => void reload()} />
-      <PairedDevices status={status} onStatus={setStatus} />
+      <PairedDevices
+        status={status}
+        onStatus={setStatus}
+        connect={<ConnectDeviceButton onClosed={() => void reload()} />}
+      />
     </>
   )
 }

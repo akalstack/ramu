@@ -1,34 +1,30 @@
-import { SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { Button } from '@/components/desktop-button'
 import { Switch } from '@/components/ui/switch'
 import {
+  AUTOMATIC_PERMISSIONS,
   DEVICE_PERMISSIONS,
   permissionsFor,
-  DURATION_LABEL,
-  PERMISSION_DURATIONS,
   PERMISSION_HELP,
   PERMISSION_LABEL,
-  PERMISSION_SETTINGS,
-  PERMISSION_SETTING_LABEL,
+  REQUEST_ANSWERS,
+  REQUEST_ANSWER_LABEL,
   grantActive,
   mayUse,
-  permissionState,
   type DevicePermission,
   type DevicePermissionsView,
   type PermissionAnswer,
   type PermissionGrant,
 } from '@ramu/shared/devicePermissions'
-import type { AgentHostSummary, Computer, NetworkDevice, NetworkStatus } from '@ramu/shared/types'
+import type { Computer, NetworkDevice, NetworkStatus } from '@ramu/shared/types'
 import { useCallback, useEffect, useState } from 'react'
 import { Dropdown } from '../Menu'
 import { SETTINGS_CARD_LINE } from './cards'
-import { invoke, invokeOn } from '../ipc'
+import { invokeOn } from '../ipc'
 import { useHost } from '../workspace/HostProvider'
 import { onHostEvent, useHostRuntime } from '../workspace/workspace'
 import { errorText } from '../lib/errors'
-import { notifyError } from '../chat/Notifications'
-import { sameAddress } from './agentHostLinks'
 import { useStagedValue } from './stagedChanges'
+import { Checkbox } from '@/components/desktop-checkbox'
 import { t } from '../i18n'
 
 /** Runs one host-only change to paired devices and shows the host's updated status. */
@@ -55,7 +51,7 @@ export function grantText(grant: PermissionGrant | null | undefined): string | n
   })
 }
 
-/** The answers to a request, most limited first: the person picks how long, or declines. */
+/** The answers to a request, as an approval offers them: Deny, Allow once, or Allow until turned off. */
 export function RequestAnswers({
   decide,
   disabled,
@@ -67,27 +63,22 @@ export function RequestAnswers({
 }) {
   return (
     <>
-      <Button size={size} variant="ghost" disabled={disabled} onClick={() => decide('never')}>
-        {t('Don’t ask again')}
-      </Button>
-      <Button size={size} variant="ghost" disabled={disabled} onClick={() => decide('deny')}>
-        {t('Deny')}
-      </Button>
-      {PERMISSION_DURATIONS.map((duration) => (
+      {[...REQUEST_ANSWERS].reverse().map((answer) => (
         <Button
-          key={duration}
+          key={answer}
           size={size}
-          variant={duration === 'once' ? 'default' : 'secondary'}
+          variant={answer === 'always' ? 'default' : answer === 'once' ? 'secondary' : 'ghost'}
           disabled={disabled}
-          onClick={() => decide(duration)}
+          onClick={() => decide(answer)}
         >
-          {t(DURATION_LABEL[duration])}
+          {t(REQUEST_ANSWER_LABEL[answer])}
         </Button>
       ))}
     </>
   )
 }
-/** Devices asking for a permission: allow it this time, for an hour or always, or decline. */
+
+/** Devices asking for a permission, each answered with Allow, Allow once or Deny. */
 export function PermissionRequests({ status, invoke }: { status: NetworkStatus; invoke: PermissionInvoke }) {
   if (!status.permissionRequests?.length) return null
   return (
@@ -114,35 +105,68 @@ export function PermissionRequests({ status, invoke }: { status: NetworkStatus; 
   )
 }
 
-/** What a full-access device gets when it pairs. */
-export function DefaultPermissions({ status, invoke }: { status: NetworkStatus; invoke: PermissionInvoke }) {
-  const saved = status.defaultPermissions ?? []
-  const [current, stageCurrent] = useStagedValue('network.defaultPermissions', saved, (value) =>
-    invoke('network.setDefaultPermissions', value),
+/**
+ * What a full-access device may use when it pairs, chosen where the code is shown, as T3 Code limits a client when it
+ * makes the pairing link. The choice is this host's own, so the next device starts from it too. Agents is not offered:
+ * it lets another computer's agents cause work here, so it is given to one computer under Linked hosts.
+ */
+export function NewDevicePermissions({
+  status,
+  invoke,
+}: {
+  status: NetworkStatus
+  invoke: (permissions: DevicePermission[]) => Promise<unknown>
+}) {
+  const saved = status.defaultPermissions ?? AUTOMATIC_PERMISSIONS
+  const [current, stageCurrent] = useStagedValue('network.defaultPermissions', [...saved], (value) =>
+    invoke(value).then(() => {}),
   )
-  if (!status.defaultPermissions) return null
+  const offered = DEVICE_PERMISSIONS.filter((permission) => permission !== 'agents')
   return (
-    <>
-      {DEVICE_PERMISSIONS.map((permission) => (
-        <SettingsRow key={permission} className="settings-toggle">
-          <SettingsLabel
-            title={t('New devices: {0}', { 0: t(PERMISSION_LABEL[permission]) })}
-            help={t(PERMISSION_HELP[permission])}
-          />
-          <Switch
-            aria-label={t('New devices: {0}', { 0: t(PERMISSION_LABEL[permission]) })}
+    <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0">
+      <legend className="mb-1 p-0 text-caption text-muted-foreground">{t('It can also use')}</legend>
+      {offered.map((permission) => (
+        <label key={permission} className="flex items-start gap-2 text-control" title={t(PERMISSION_HELP[permission])}>
+          <Checkbox
+            className="mt-0.5"
             checked={current.includes(permission)}
             onCheckedChange={(checked) =>
               stageCurrent(
-                // Saved order, so turning one off and on again is no change.
-                DEVICE_PERMISSIONS.filter((entry) => (entry === permission ? checked : current.includes(entry))),
+                // Saved order, and Agents kept as the host had it, so turning one off and on again is no change.
+                DEVICE_PERMISSIONS.filter((entry) =>
+                  entry === permission ? checked === true : current.includes(entry),
+                ),
               )
             }
           />
-        </SettingsRow>
+          <span className="flex min-w-0 flex-col">
+            <span>{t(PERMISSION_LABEL[permission])}</span>
+            <span className="text-caption text-muted-foreground">{t(PERMISSION_HELP[permission])}</span>
+          </span>
+        </label>
       ))}
-    </>
+    </fieldset>
   )
+}
+
+/** One permission of one device as a switch: on until turned off, or off so the device can ask for it. */
+function PermissionSwitch({
+  device,
+  permission,
+  invoke,
+  label,
+}: {
+  device: NetworkDevice
+  permission: DevicePermission
+  invoke: PermissionInvoke
+  label: string
+}) {
+  const grant = device.permissions?.[permission] ?? null
+  const on = grantActive(grant ?? undefined, Date.now())
+  const [checked, stage] = useStagedValue<boolean>(`permission:${device.id}:${permission}`, on, (value) =>
+    invoke('network.setDevicePermission', device.id, permission, value ? 'allowed' : 'ask'),
+  )
+  return <Switch aria-label={label} checked={checked} onCheckedChange={stage} />
 }
 
 function PermissionLine({
@@ -155,27 +179,25 @@ function PermissionLine({
   invoke: PermissionInvoke
 }) {
   const grant = device.permissions?.[permission] ?? null
-  const state = permissionState(grant, !!device.blocked?.includes(permission), Date.now())
-  const [choice, choose] = useStagedValue<string>(`permission:${device.id}:${permission}`, state, (value) =>
-    invoke('network.setDevicePermission', device.id, permission, value),
-  )
-  const label = t(PERMISSION_LABEL[permission])
-  const options = [
-    // An answered request lasts a while; it shows as it is until a lasting state replaces it.
-    ...(state === 'temporary' ? [{ value: 'temporary', label: grantText(grant) ?? t('Allowed') }] : []),
-    ...PERMISSION_SETTINGS.map((setting) => ({ value: setting, label: t(PERMISSION_SETTING_LABEL[setting]) })),
-  ]
+  const label = t('{0} for {1}', { 0: t(PERMISSION_LABEL[permission]), 1: device.name })
+  // A request answered with Allow once lasts until the device disconnects; switching it on makes it last.
+  const lasting = grantText(grant)
   return (
     <div className={SETTINGS_CARD_LINE}>
-      <span className="min-w-0 flex-1 truncate text-control">{label}</span>
-      <Dropdown label={label} value={choice} options={options} onChange={choose} />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-control">{t(PERMISSION_LABEL[permission])}</span>
+        <span className="text-caption text-muted-foreground">
+          {lasting && lasting !== t('Allowed') ? lasting : t(PERMISSION_HELP[permission])}
+        </span>
+      </span>
+      <PermissionSwitch device={device} permission={permission} invoke={invoke} label={label} />
     </div>
   )
 }
 
 /**
- * One paired device's permissions, each allowed, ask first or blocked. Agents is set under Linked hosts, beside the
- * pairing it makes and the access its threads get, so it is not repeated here.
+ * One paired device's permissions, each a switch. Off, the device can ask for it, and the request shows here. Agents is
+ * set under Linked hosts, beside the pairing it makes and the access its threads get, so it is not repeated here.
  */
 export function DevicePermissionList({ device, invoke }: { device: NetworkDevice; invoke: PermissionInvoke }) {
   if (device.role === 'viewer') return null
@@ -191,8 +213,16 @@ export function DevicePermissionList({ device, invoke }: { device: NetworkDevice
 }
 
 /** Whether a paired computer's agents may start threads here: allowed, ask first or blocked. */
-export function AgentsPermissionLine({ device, invoke }: { device: NetworkDevice; invoke: PermissionInvoke }) {
-  return <PermissionLine device={device} permission="agents" invoke={invoke} />
+/** Whether a computer's agents may start threads here, as a switch beside its row's own label. */
+export function AgentsPermissionChoice({ device, invoke }: { device: NetworkDevice; invoke: PermissionInvoke }) {
+  return (
+    <PermissionSwitch
+      device={device}
+      permission="agents"
+      invoke={invoke}
+      label={t('Agents on {0} start threads here', { 0: device.name })}
+    />
+  )
 }
 
 /** The most access threads get from a host pairing, set on the host they run on. */
@@ -229,14 +259,6 @@ export function HostCeiling({
       )}
     </>
   )
-}
-
-/** This computer's agent hosts, shared by every host row and the switch for all of them. */
-export interface AgentHostsControl {
-  hosts: AgentHostSummary[] | null
-  refresh: () => Promise<unknown>
-  /** The latest use of the switch for every host; `seq` is 0 until it is used. */
-  everywhere: { on: boolean; seq: number }
 }
 
 /** What this device holds on another host, followed while a request waits for that host's answer. */
@@ -311,122 +333,6 @@ export function HostAccess({ computer }: { computer: Computer }) {
       )}
       {error && <p className="m-0 text-caption text-bad">{error}</p>}
     </>
-  )
-}
-
-/** Under Linked hosts: whether agents here may start threads on one connected host, asking that host when needed. */
-export function AgentsOnHost({
-  computer,
-  agents,
-}: {
-  computer: Computer & { url: string }
-  agents: AgentHostsControl
-}) {
-  const { view, error, request } = useHostPermissions(computer.id)
-  if (!view) return error ? <p className="m-0 text-caption text-muted-foreground">{error}</p> : null
-  return (
-    <AgentsSwitch
-      computer={computer}
-      agents={agents}
-      held={!!view.permissions.agents}
-      asked={view.pending.includes('agents')}
-      declined={!view.permissions.agents && !!view.blocked?.includes('agents')}
-      onRequest={() => void request(['agents'])}
-    />
-  )
-}
-
-/**
- * Agents on this computer using that host. The host grants the permission; this computer then pairs its own server with
- * a code the grant allows, so no code passes through a person. Asking and being granted connects without a second step.
- */
-function AgentsSwitch({
-  computer,
-  agents,
-  held,
-  asked,
-  declined,
-  onRequest,
-}: {
-  computer: Computer & { url: string }
-  agents: AgentHostsControl
-  held: boolean
-  asked: boolean
-  declined: boolean
-  onRequest: () => void
-}) {
-  const { hosts, refresh, everywhere } = agents
-  const [wanted, setWanted] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const linked = hosts?.find((host) => sameAddress(host.address, computer.url))
-  const run = async (action: () => Promise<unknown>) => {
-    setBusy(true)
-    try {
-      await action()
-      await refresh()
-    } catch (reason) {
-      notifyError(errorText(reason), t('Agents'))
-    } finally {
-      setBusy(false)
-    }
-  }
-  const connect = () =>
-    run(async () => {
-      const { code } = await invokeOn(computer.id, 'device.agentPairing')
-      return invoke('network.addAgentHost', computer.url, code, computer.name)
-    })
-  const turnOn = () => {
-    if (held) void connect()
-    else {
-      setWanted(true)
-      if (!asked) onRequest()
-    }
-  }
-  // The switch for every host acts through each row, so a host still gets asked or connected the one way.
-  useEffect(() => {
-    if (!everywhere.seq || !hosts) return
-    if (!everywhere.on) {
-      setWanted(false)
-      if (linked) void run(() => invoke('network.forgetAgentHost', linked.id))
-      return
-    }
-    if (!linked && !declined) turnOn()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per use of the switch
-  }, [everywhere.seq])
-  useEffect(() => {
-    if (!wanted || !held || !hosts) return
-    setWanted(false)
-    if (!linked) void connect()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the grant arrives; `connect` reads the current render
-  }, [wanted, held, hosts])
-  const label = t('Agents here can start threads on {0}', { 0: computer.name })
-  const note = declined
-    ? t('Declined by the host')
-    : !linked && (asked || wanted)
-      ? t(
-          'Waiting for {0} to allow it. There, open Settings → Devices & access → Linked hosts and allow this computer.',
-          {
-            0: computer.name,
-          },
-        )
-      : null
-  return (
-    <div className="flex min-h-8 items-center justify-between gap-3">
-      <span className="flex min-w-0 flex-col">
-        <span className="truncate text-control text-soft">{label}</span>
-        {note && <span className="text-caption text-muted-foreground">{note}</span>}
-      </span>
-      <Switch
-        aria-label={label}
-        checked={!!linked || (wanted && !declined)}
-        disabled={busy || !hosts || (declined && !linked)}
-        onCheckedChange={(on) => {
-          if (on) turnOn()
-          else if (linked) void run(() => invoke('network.forgetAgentHost', linked.id))
-          else setWanted(false)
-        }}
-      />
-    </div>
   )
 }
 

@@ -43,7 +43,7 @@ Whether your devices may connect to a host is set on that host, with the other w
 - **Connect devices on my Ramu account** on, **Ask me first** off: a device signed in to the same account pairs with full access and no prompt. The host says so each time, with the device's name and the account, as a notice with **Remove** (and a system notification when Ramu is not in front). **Connect them view-only** under **Advanced** pairs them view-only instead.
 - **Ask me first** on: the host shows each request with the same six-digit number as the device, and you choose the access, as for a nearby request.
 - **Connect devices on my Ramu account** off: the host is not listed, and your devices pair with a code like any other.
-- **Let agents on my account's hosts start threads here**, shown while the host is listed and off by default: another host signed in to the same account links itself here for its agents, without a code, as a [linked host](working-with-agents.md#on-another-host). It applies whatever the switches above say, and only on this host can it be changed.
+- Your other hosts on the account link to this one for their agents on their own, as a [linked host](working-with-agents.md#on-another-host), while the host is listed. **Hosts on my Ramu account link without asking** under **Linked hosts** turns that off, and only this host can change it.
 
 Connecting devices lists the host under **Your hosts**: the account learns its name and id, what it does when your devices ask, and when it was last seen, never its address. While listed, the host waits at the account for pairing requests, so one reaches it within a second or two.
 

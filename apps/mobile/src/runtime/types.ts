@@ -206,6 +206,8 @@ export type TranscriptItem = (
       productionDeploy?: boolean
       /** A new project: its folder name and where it goes, which the person can change before creating. */
       projectLocation?: { name: string; parent: string }
+      /** A host the agent named that is not linked yet; a computer links it, then Continue lets the agent go on. */
+      hostLink?: { name: string }
     }
   | { kind: 'elicitation'; id: string; request: import('@ramu/shared/types').AgentElicitation; outcome?: string }
   | {

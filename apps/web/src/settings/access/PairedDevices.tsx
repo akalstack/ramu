@@ -1,13 +1,12 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ChevronDown, MoreHorizontal } from 'lucide-react'
 import type { DeviceChange, NetworkDevice, NetworkStatus } from '@ramu/shared/types'
 import { deviceChangeText } from '@ramu/shared/deviceChanges'
-import { customDefaultPermissions, deviceLimited, type DevicePermission } from '@ramu/shared/devicePermissions'
+import { missingPermissions, PERMISSION_LABEL } from '@ramu/shared/devicePermissions'
 import { osLine } from '@ramu/shared/deviceOs'
 import { SettingsAdvanced, SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Button } from '@/components/desktop-button'
-import { Badge } from '@/components/ui/badge'
 import { RowButton } from '@/components/row-button'
 import { DeviceIcon } from '@/components/device-icon'
 import { Dialog as ConfirmDialog, Dropdown, Menu, timeAgo } from '../../Menu'
@@ -15,12 +14,7 @@ import { errorText } from '../../lib/errors'
 import { notifyError } from '../../chat/Notifications'
 import { t } from '../../i18n'
 import { SETTINGS_CARD_LINE, SettingsEmpty } from '../cards'
-import {
-  DefaultPermissions,
-  DevicePermissionList,
-  PermissionRequests,
-  type PermissionInvoke,
-} from '../DevicePermissions'
+import { DevicePermissionList, PermissionRequests, type PermissionInvoke } from '../DevicePermissions'
 import { RenameDialog } from '../RenameDialog'
 import { useSettingsInvoke } from '../SettingsScope'
 import { useStagedValue } from '../stagedChanges'
@@ -46,7 +40,12 @@ function deviceSummary(device: NetworkDevice): string {
   return [osLine(device.os), accessSummary(device)].filter(Boolean).join(' · ')
 }
 function accessSummary(device: NetworkDevice): string {
-  return device.role === 'viewer' ? t('View only') : t('Full access')
+  if (device.role === 'viewer') return t('View only')
+  const missing = missingPermissions(device, Date.now())
+  // Full access names what was held back from it, so a device cut back says how without opening it.
+  return missing.length
+    ? t('Full access without {0}', { 0: missing.map((permission) => t(PERMISSION_LABEL[permission])).join(', ') })
+    : t('Full access')
 }
 
 /** Asks before a device stops working here; it pairs again to come back. */
@@ -79,9 +78,12 @@ export function RemoveDevice({
 export function PairedDevices({
   status,
   onStatus,
+  connect,
 }: {
   status: NetworkStatus
   onStatus: (status: NetworkStatus) => void
+  /** Connect a device, first among the section's actions. */
+  connect?: ReactNode
 }) {
   const invoke = useSettingsInvoke()
   const [renaming, setRenaming] = useState<NetworkDevice | null>(null)
@@ -109,13 +111,18 @@ export function PairedDevices({
   return (
     <AccessSection
       title={t('Devices')}
-      help={t('Phones and computers paired with this host. Remove one and it must pair again to reconnect.')}
+      help={t(
+        'Phones and computers paired with this host, and what each may use. Open one to change it; remove it and it must pair again.',
+      )}
       actions={
-        others.length > (self ? 0 : 1) ? (
-          <Button variant="secondary" size="sm" onClick={() => setRemovingOthers(true)}>
-            {t('Remove others')}
-          </Button>
-        ) : undefined
+        <>
+          {others.length > (self ? 0 : 1) && (
+            <Button variant="ghost" size="sm" onClick={() => setRemovingOthers(true)}>
+              {t('Remove others')}
+            </Button>
+          )}
+          {connect}
+        </>
       }
     >
       {!self && <PermissionRequests status={status} invoke={change} />}
@@ -129,11 +136,12 @@ export function PairedDevices({
           onRemove={() => setRemoving(device)}
           onRename={() => setRenaming(device)}
           hostDays={status.deviceLifetime.days}
-          defaults={status.defaultPermissions}
         />
       ))}
       {!devices.length && (
-        <SettingsEmpty>{t('No devices paired yet. Connect a phone or another computer above.')}</SettingsEmpty>
+        <SettingsEmpty>
+          {t('No devices paired yet. Connect a phone or another computer with Connect a device.')}
+        </SettingsEmpty>
       )}
       <DeviceChanges changes={status.changes ?? []} />
       {!self && (
@@ -153,10 +161,6 @@ export function PairedDevices({
                 onChange={stageLifetime}
               />
             </SettingsRow>
-          )}
-          {/* New devices pair with full access. A host that chose its own set before keeps it, and can still change it. */}
-          {customDefaultPermissions(status.defaultPermissions ?? []) && (
-            <DefaultPermissions status={status} invoke={change} />
           )}
         </SettingsAdvanced>
       )}
@@ -263,7 +267,6 @@ function PairedDeviceRow({
   onRemove,
   onRename,
   hostDays,
-  defaults,
 }: {
   device: NetworkDevice
   /** This computer itself, on another host's list. */
@@ -275,12 +278,9 @@ function PairedDeviceRow({
   onRename: () => void
   /** This host's default pairing lifetime, which a device follows unless it has its own. */
   hostDays: number | 'never'
-  /** What this host gives a new device, which a device marked Limited holds less than. */
-  defaults?: readonly DevicePermission[]
 }) {
   const [open, setOpen] = useState(false)
   const seen = device.lastSeenAt ? timeAgo(device.lastSeenAt) : t('never')
-  const limited = deviceLimited(device, Date.now(), defaults)
   const summary = (
     <>
       <span className="flex size-8 flex-none items-center justify-center rounded-(--radius-s) bg-hover text-muted-foreground">
@@ -291,12 +291,6 @@ function PairedDeviceRow({
           <span className="truncate text-control font-medium text-foreground">
             {self ? t('{0} (this computer)', { 0: device.name }) : device.name}
           </span>
-          {/* Full access means everything a new device gets; one that was cut back says so here. */}
-          {limited && (
-            <Badge variant="outline" className="flex-none rounded-full px-1.5 text-caption text-muted-foreground">
-              {t('Limited')}
-            </Badge>
-          )}
         </span>
         <span className="truncate text-caption text-muted-foreground">
           {`${deviceSummary(device)} · ${t('last seen {0}', { 0: seen })}`}
@@ -317,7 +311,7 @@ function PairedDeviceRow({
   )
   const label = t('{0}, {1}, last seen {2}', {
     0: device.name,
-    1: [deviceSummary(device), limited ? t('Limited') : ''].filter(Boolean).join(', '),
+    1: deviceSummary(device),
     2: seen,
   })
   if (!limits)

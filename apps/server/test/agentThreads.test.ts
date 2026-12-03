@@ -966,11 +966,20 @@ describe('threads this host’s agents start on another host', () => {
     expect(submitted.some((entry) => entry.id === 'caller' && entry.text.includes('it finished'))).toBe(true)
   })
 
-  it('names how the person adds a host it does not know, and keeps uncommitted changes here', async () => {
+  it('asks the person to link a host it does not know, and keeps uncommitted changes here', async () => {
     await callerIn(api)
     await expect(
       tools('caller').call('thread_start', { host: 'mars', threads: [{ prompt: 'x', project: 'jobs' }] }),
-    ).rejects.toThrow(/ramu hosts add .* Only the person can add a host/)
+    ).rejects.toThrow(/chose not to link mars/)
+    const agentsSeen = (service as unknown as { agents: AgentService }).agents
+    const asked = vi.mocked(agentsSeen.requestPermission).mock.calls.at(-1)!
+    expect(asked[1]).toBe('linking mars')
+    expect(asked[4]).toEqual({ hostLink: { name: 'mars' } })
+    // Allowed, but the card could not link it: the agent hears it is still not linked rather than starting anything.
+    approvals.push(true)
+    await expect(tools('caller').call('project_list', { host: 'mars' })).rejects.toThrow(/mars is still not linked/)
+    // Without a thread to ask in, the error says how the person links it.
+    await expect(service.modelsOn('mars')).rejects.toThrow(/Linked hosts.*Only the person can link a host/)
     await expect(
       tools('caller').call('thread_start', {
         host: 'vps',

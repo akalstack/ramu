@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link2, Wifi } from 'lucide-react'
 import {
   Dialog,
@@ -19,25 +19,18 @@ import { defaultPairUrl, pairingNetwork, pairQrText } from '@ramu/shared/pairing
 import { PairRoute } from '../PairRoute'
 import { useSettingsInvoke } from '../SettingsScope'
 import { usePairingOffer } from '../usePairingOffer'
-import { AccessSection } from './AccessSection'
+import { NewDevicePermissions } from '../DevicePermissions'
 import { useNetworkStatus } from './useNetworkStatus'
 
-/** The one way to add a phone or computer here: a button that opens the code, with the access it grants. */
-export function ConnectDevice({ onClosed }: { onClosed: () => void }) {
+/** The one way to add a phone or computer here: a button in the Devices header that opens the code and its access. */
+export function ConnectDeviceButton({ onClosed }: { onClosed: () => void }) {
   const [open, setOpen] = useState(false)
   return (
-    <AccessSection
-      title={t('Connect a device')}
-      help={t(
-        'Shows a QR code your phone’s camera opens, a link and a one-time code. With Discoverable on, nearby devices can ask instead, and you allow them here.',
-      )}
-      actions={
-        <Button variant="secondary" className="bg-fill hover:bg-fill-hover" onClick={() => setOpen(true)}>
-          <Link2 size={14} />
-          {t('Connect a device…')}
-        </Button>
-      }
-    >
+    <>
+      <Button variant="secondary" className="bg-fill hover:bg-fill-hover" onClick={() => setOpen(true)}>
+        <Link2 size={14} />
+        {t('Connect a device…')}
+      </Button>
       {open && (
         <PairDialog
           onClose={() => {
@@ -46,7 +39,7 @@ export function ConnectDevice({ onClosed }: { onClosed: () => void }) {
           }}
         />
       )}
-    </AccessSection>
+    </>
   )
 }
 
@@ -143,7 +136,19 @@ export function PairDialog({ onClose }: { onClose: () => void }) {
             <div className="flex flex-col gap-3">
               {/* The code stays in place while a new one is made, so the access choice keeps focus when it changes. */}
               <PairingCode offer={offer} now={now} url={url} name={name}>
-                <PairAccess role={role} onChange={setRole} />
+                <PairAccess
+                  role={role}
+                  onChange={setRole}
+                  // Another host's set for new devices is its own, changed there.
+                  permissions={
+                    !status.self && role === 'owner' ? (
+                      <NewDevicePermissions
+                        status={status}
+                        invoke={(permissions) => invoke('network.setDefaultPermissions', permissions).then(setStatus)}
+                      />
+                    ) : null
+                  }
+                />
               </PairingCode>
               {error && (
                 <p className="m-0 text-bad text-caption" role="alert">
@@ -187,7 +192,16 @@ export function PairDialog({ onClose }: { onClose: () => void }) {
 }
 
 /** What a paired device may do, as two choices beside the code and a line on what the chosen one means. */
-function PairAccess({ role, onChange }: { role: 'owner' | 'viewer'; onChange: (role: 'owner' | 'viewer') => void }) {
+function PairAccess({
+  role,
+  onChange,
+  permissions,
+}: {
+  role: 'owner' | 'viewer'
+  onChange: (role: 'owner' | 'viewer') => void
+  /** With full access, what else it may use, chosen before it pairs. */
+  permissions: ReactNode
+}) {
   return (
     <div className="mt-2 flex flex-col gap-1.5">
       <SegmentedControl
@@ -208,8 +222,9 @@ function PairAccess({ role, onChange }: { role: 'owner' | 'viewer'; onChange: (r
       <span className="text-caption text-muted-foreground">
         {role === 'viewer'
           ? t('It can read threads and answer requests, but not start threads, change files or run commands.')
-          : t('It can start threads and change files here, plus what this host allows new devices.')}
+          : t('It can start threads and change files here. Turn off what it should not use; it can ask for it later.')}
       </span>
+      {permissions}
     </div>
   )
 }

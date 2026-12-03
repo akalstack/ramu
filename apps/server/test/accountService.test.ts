@@ -400,12 +400,12 @@ describe('Your hosts on this host', () => {
 })
 
 describe('other hosts on the account linking for their agents', () => {
-  it('is off until chosen here, and a removed link stays removed until the person turns it on again', async () => {
+  it('is on until turned off here, and a removed link stays removed until the person turns it on again', async () => {
     const service = fakeService()
     const { account } = await signedIn(service)
     const paired = new Set<string>()
     const stillPaired = (id: string) => paired.has(id)
-    expect((await account.status()).hostAgents).toBe(false)
+    expect((await account.status()).hostAgents).toBe(true)
     // Not listed: nothing reaches this host through the account.
     account.setHostAgents(true)
     expect(account.hostLinkRefusal('account:studio', stillPaired)).toMatch(/not listed/)
@@ -418,7 +418,7 @@ describe('other hosts on the account linking for their agents', () => {
     account.setHostAgents(false)
     expect((await account.status()).hostAgents).toBe(false)
     expect(account.hostLinkRefusal('account:studio', stillPaired)).toMatch(
-      /Let agents on my account’s hosts start threads here/,
+      /Hosts on my Ramu account link without asking/,
     )
 
     account.setHostAgents(true)

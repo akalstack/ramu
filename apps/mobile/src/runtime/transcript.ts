@@ -433,6 +433,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         ...(e.approvalAlways ? { always: true } : {}),
         ...(e.productionDeploy ? { productionDeploy: true } : {}),
         ...(e.projectLocation ? { projectLocation: e.projectLocation } : {}),
+        ...(e.hostLink ? { hostLink: e.hostLink } : {}),
       })
     else if (e.kind === 'elicitation')
       items.push({ kind: 'elicitation', id: e.requestId, request: e, outcome: resolved.get(e.requestId) })

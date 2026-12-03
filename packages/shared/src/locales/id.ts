@@ -115,8 +115,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Scan with your phone’s camera. It opens Ramu, or the App Store or Google Play first.':
     'Pindai dengan kamera ponselmu. Ramu akan terbuka, atau App Store atau Google Play dulu.',
   'Show pairing code': 'Tampilkan kode pemasangan',
-  'Shows a QR code your phone’s camera opens, a link and a one-time code. With Discoverable on, nearby devices can ask instead, and you allow them here.':
-    'Menampilkan kode QR yang bisa dibuka kamera ponselmu, tautan, dan kode sekali pakai. Dengan Bisa ditemukan aktif, perangkat terdekat juga bisa meminta, dan kamu mengizinkannya di sini.',
   'This host is starting to listen for other devices. The code appears in a moment.':
     'Host ini mulai menerima perangkat lain. Kodenya muncul sebentar lagi.',
   'Waiting for your phone…': 'Menunggu ponselmu…',
@@ -148,7 +146,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Unused this long, it must pair again. Using it renews the time.':
     'Jika tidak dipakai selama ini, perangkat harus dipasangkan lagi. Memakainya memperpanjang waktunya.',
   'Open Ramu to allow or deny it.': 'Buka Ramu untuk mengizinkan atau menolaknya.',
-  'Don’t ask again…': 'Jangan tanya lagi…',
   'Provider CLIs update on each host. Ramu then updates on hosts with a newer release and restarts there.':
     'CLI provider diperbarui di tiap host. Lalu Ramu diperbarui di host yang punya rilis lebih baru dan dimulai ulang di sana.',
   'Ramu {0} installs on {1}, which restarts and reconnects.':
@@ -1601,9 +1598,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'No project': 'Tanpa proyek',
   'No replies yet': 'Belum ada balasan',
   'No threads yet': 'Belum ada thread',
-  'Agents on all hosts': 'Agent di semua host',
-  'Let agents here start threads on every connected host. A host that has not allowed it is asked.':
-    'Izinkan agent di sini memulai thread di semua host yang terhubung. Host yang belum mengizinkan akan ditanya dulu.',
   'Turn off': 'Matikan',
   'Let agents on that computer start threads here, up to the most access you allow.':
     'Izinkan agent di komputer itu memulai thread di sini, sampai batas akses yang kamu izinkan.',
@@ -2701,8 +2695,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Let agents start threads': 'Izinkan agent memulai thread',
   "Agents can start threads in this project, other projects and hosts added for agents. A paired host's agents can also start threads here. Sub-agents are not affected. Turn off so only you start threads.":
     'Agent bisa memulai thread di proyek ini, proyek lain, dan host yang ditambahkan untuk agent. Agent dari host yang dipasangkan juga bisa memulai thread di sini. Sub-agent tidak terpengaruh. Matikan agar hanya kamu yang memulai thread.',
-  'Agents here stop using it. Threads already started there keep running. Revoke device {0} on that host to end the pairing there too.':
-    'Agent di sini berhenti memakainya. Thread yang sudah dimulai di sana tetap berjalan. Cabut perangkat {0} di host itu untuk mengakhiri pemasangan di sana juga.',
   'Most access for its threads': 'Akses maksimal untuk thread-nya',
   'Threads this host’s agents start here never get more access, whatever they ask for.':
     'Thread yang dimulai agent host ini di sini tidak pernah mendapat akses lebih, apa pun permintaannya.',
@@ -3288,7 +3280,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Provider ini tidak punya tinjauan otomatis. Permintaan perlu izin, dan aturan tersimpan melewati permintaan yang cocok.',
   'Manage approvals': 'Kelola izin',
   'Saved approvals': 'Izin tersimpan',
-  'Don’t ask again for': 'Jangan tanyakan lagi untuk',
   'Approval rule': 'Aturan izin',
   'This exact request': 'Permintaan yang sama persis',
   'Saved approvals apply to the selected rule. Allow once applies only to this request.':
@@ -3593,18 +3584,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Dev server': 'Dev server',
   'Search thread titles and messages…': 'Cari judul dan isi thread…',
   'Copy thread ID': 'Salin ID thread',
-  'Agents here on other hosts': 'Agent di sini pada host lain',
-  'Each host allows it for this computer on its own side; turning one on asks it.':
-    'Setiap host mengizinkannya untuk komputer ini di sisinya sendiri; menyalakannya akan meminta izin ke host itu.',
-  'Other hosts’ agents here': 'Agent host lain di sini',
-  'Whether each computer’s agents may start threads on this one. Threads they start never get more access than you allow, whatever they ask for.':
-    'Apakah agent tiap komputer boleh memulai thread di komputer ini. Thread yang mereka mulai tidak pernah mendapat akses lebih dari yang kamu izinkan, apa pun yang mereka minta.',
-  'Linked host: starts and follows threads only · last seen {0}':
-    'Host terhubung: hanya memulai dan mengikuti thread · terakhir terlihat {0}',
-  'Its agents are linked here': 'Agent-nya sudah terhubung di sini',
-  'Its agents are not linked here': 'Agent-nya belum terhubung di sini',
-  'Waiting for {0} to allow it. There, open Settings → Devices & access → Linked hosts and allow this computer.':
-    'Menunggu {0} mengizinkannya. Di sana, buka Pengaturan → Perangkat & akses → Host tertaut dan izinkan komputer ini.',
   Created: 'Dibuat',
   'Thread details': 'Detail thread',
   'Thread ID': 'ID thread',
@@ -4007,10 +3986,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   Network: 'Jaringan',
   Access: 'Akses',
   'Tunnel address': 'Alamat tunnel',
-  'Hosts added for agents': 'Host yang ditambahkan untuk agent',
   'They stay connected together while Ramu is open.': 'Semua tetap terhubung selama Ramu terbuka.',
-  'No devices paired yet. Connect a phone or another computer above.':
-    'Belum ada perangkat yang dipasangkan. Hubungkan ponsel atau komputer lain di atas.',
   'No custom agents yet. Add one to give a helper its own model, instructions and a read-only switch.':
     'Belum ada custom agent. Tambahkan satu untuk memberi helper model, instruksi, dan sakelar baca-saja sendiri.',
   'No skills of your own yet. Create one to give agents instructions they can reuse.':
@@ -4066,9 +4042,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Looking for skills…': 'Mencari skill…',
   'No skills of yours to bring over. Ones that came with Hermes or its hub are not listed.': 'Tidak ada skill milikmu untuk dibawa. Skill bawaan Hermes atau dari hub-nya tidak ditampilkan.',
   'From Hermes or OpenClaw…': 'Dari Hermes atau OpenClaw…',
-  'Agents here can start threads on these hosts. They were added with ramu hosts add, so they have no row under Hosts you use.':
-    'Agent di sini bisa memulai thread di host ini. Host ini ditambahkan dengan ramu hosts add, jadi tidak punya baris di Host yang kamu pakai.',
-  '{0} · this computer is device {1} there': '{0} · komputer ini adalah perangkat {1} di sana',
   'No other hosts yet. Add a laptop, workstation or server to work on it from here.':
     'Belum ada host lain. Tambahkan laptop, workstation, atau server untuk mengerjakannya dari sini.',
   'Reach from anywhere': 'Akses dari mana saja',
@@ -5777,21 +5750,16 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Asking {0}…': 'Meminta {0}…',
   Asked: 'Sudah diminta',
   'Asked · allow it on the host': 'Sudah diminta · izinkan di host',
-  'New devices: {0}': 'Perangkat baru: {0}',
   Request: 'Minta',
   'Request access': 'Minta akses',
   'This computer on that host': 'Komputer ini di host itu',
   'This device needs {0} on this host.': 'Perangkat ini memerlukan {0} di host ini.',
   '{0} asks for {1}': '{0} meminta {1}',
-  'Allow this time': 'Izinkan kali ini',
-  'Allow for 1 hour': 'Izinkan selama 1 jam',
   'Allowed while connected': 'Diizinkan selama terhubung',
   'Allowed until {0}': 'Diizinkan hingga {0}',
-  'Don’t ask again': 'Jangan tanya lagi',
   'Waiting for the host': 'Menunggu host',
   'Allow it in Ramu on the host. It updates here when they answer.':
     'Izinkan di Ramu pada host. Tampilan ini diperbarui saat mereka menjawab.',
-  Blocked: 'Diblokir',
   Terminals: 'Terminal',
   'Change settings': 'Ubah pengaturan',
   'See and control this computer’s screen or apps.': 'Melihat dan mengendalikan layar atau aplikasi komputer ini.',
@@ -5964,7 +5932,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Ramu can create the webhook on GitHub for you.': 'Ramu bisa membuatkan webhook di GitHub untukmu.',
   'Create again': 'Buat ulang',
   'Create on {0}': 'Buat di {0}',
-  'Agents here can start threads on {0}': 'Agent di sini bisa memulai thread di {0}',
   'Connection settings…': 'Pengaturan koneksi…',
   'Declined by the host: {0}': 'Ditolak oleh host: {0}',
   'Forget…': 'Lupakan…',
@@ -7064,7 +7031,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'All checks passed': 'Semua check lolos',
   'All conversations resolved': 'Semua percakapan selesai',
   'Behind its base branch': 'Tertinggal dari branch dasarnya',
-  'Blocked by the branch rules': 'Diblokir aturan branch',
   'Has conflicts with its base branch': 'Konflik dengan branch dasarnya',
   'Mergeability not known yet': 'Belum diketahui apakah bisa di-merge',
   'Newest first': 'Terbaru dulu',
@@ -8896,8 +8862,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Atau pilih host ini di Host terdekat di ponsel, lalu izinkan saat keduanya menampilkan angka yang sama.',
   'It can read threads and answer requests, but not start threads, change files or run commands.':
     'Perangkat ini bisa membaca thread dan menjawab permintaan, tapi tidak bisa memulai thread, mengubah file, atau menjalankan perintah.',
-  'It can start threads and change files here, plus what this host allows new devices.':
-    'Perangkat ini bisa memulai thread dan mengubah file di sini, ditambah yang diizinkan host ini untuk perangkat baru.',
   'Phones reach this host through {0}': 'Ponsel menjangkau host ini lewat {0}',
   'Address in the QR code': 'Alamat di kode QR',
   'Suggest tools while threads run': 'Sarankan alat saat thread berjalan',
@@ -8974,8 +8938,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Connect a device': 'Hubungkan perangkat',
   'Connect a device…': 'Hubungkan perangkat…',
   Devices: 'Perangkat',
-  'Phones and computers paired with this host. Remove one and it must pair again to reconnect.':
-    'Ponsel dan komputer yang dipasangkan dengan host ini. Yang dihapus harus dipasangkan lagi untuk terhubung kembali.',
   'Remove others': 'Hapus yang lain',
   'Remove all': 'Hapus semua',
   'Remove {0} devices?': 'Hapus {0} perangkat?',
@@ -8990,10 +8952,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Devices signed in to {0} find this host and connect view-only. The account learns its name, never its address.':
     'Perangkat yang masuk ke {0} menemukan host ini dan terhubung dengan akses hanya lihat. Akun hanya tahu namanya, tidak pernah alamatnya.',
   'Linked hosts': 'Host yang ditautkan',
-  'Agents on one host can start and follow threads on another. Every start asks you on the host that sends it.':
-    'Agent di satu host bisa memulai dan mengikuti thread di host lain. Setiap mulai ditanyakan padamu di host yang mengirimnya.',
-  'No linked hosts. Add another host under Hosts you use, then let agents here start threads on it.':
-    'Belum ada host yang ditautkan. Tambahkan host lain di Host yang kamu pakai, lalu izinkan agent di sini memulai thread di sana.',
   'Choose This network or Anywhere under Reachable from first, so {0} can reach this computer.':
     'Pilih Jaringan ini atau Di mana saja di Bisa dijangkau dari dulu, agar {0} bisa menjangkau komputer ini.',
   'Allow it only if it shows {0}.': 'Izinkan hanya jika menampilkan {0}.',
@@ -9110,14 +9068,34 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Follows you to your hosts': 'Ikut kamu ke host-host kamu',
   'Signed in to your Ramu account {0}, so its agents can start threads here.':
     'Masuk ke akun Ramu kamu {0}, jadi agent-nya bisa memulai thread di sini.',
-  'Let agents on my account’s hosts start threads here': 'Izinkan agent di host akunku memulai thread di sini',
-  'Other hosts signed in to {0} link themselves when their agents need this host. Their threads get at most Allow edits unless you raise it under Linked hosts, and every start is asked on the host that sends it.':
-    'Host lain yang masuk ke {0} menautkan diri saat agent-nya butuh host ini. Thread mereka paling banyak mendapat Edit diizinkan kecuali kamu menaikkannya di Host yang ditautkan, dan setiap mulai ditanyakan di host pengirimnya.',
-  'Hosts on your Ramu account': 'Host di akun Ramu kamu',
-  'Link one so agents here can start threads on it, with no code. That host must turn on “Let agents on my account’s hosts start threads here”.':
-    'Tautkan satu agar agent di sini bisa memulai thread di sana, tanpa kode. Host itu harus menyalakan “Izinkan agent di host akunku memulai thread di sini”.',
   Linked: 'Tertaut',
   'Not linked': 'Belum tertaut',
   'Linking…': 'Menautkan…',
   Link: 'Tautkan',
+  'Added with a code · last seen {0}': 'Ditambahkan dengan kode · terakhir terlihat {0}',
+  'Agents on one host can start and follow threads on another. You approve every start on the host that sends it, and a thread started there gets at most the access that host allows, never more than the thread that asked.': 'Agent di satu host bisa memulai dan mengikuti thread di host lain. Kamu menyetujui setiap mulai di host yang mengirimnya, dan thread yang dimulai di sana mendapat akses paling tinggi yang diizinkan host itu, tidak pernah lebih dari thread yang meminta.',
+  'Agents on {0} start threads on {1}': 'Agent di {0} memulai thread di {1}',
+  'Agents on {0} stop starting threads there. Threads already started there keep running. Remove device {1} on that host to end the pairing there too.': 'Agent di {0} berhenti memulai thread di sana. Thread yang sudah dimulai di sana tetap berjalan. Hapus perangkat {1} di host itu untuk mengakhiri pairing di sana juga.',
+  'Connect to {0} under Hosts you use to link it': 'Hubungkan ke {0} di Host yang kamu pakai untuk menautkannya',
+  'Hosts on my Ramu account link without asking': 'Host di akun Ramu saya tertaut tanpa bertanya',
+  'Link all': 'Tautkan semua',
+  'Linked both ways': 'Tertaut dua arah',
+  'No other hosts yet. Add one under Hosts you use, or sign in to your Ramu account on both, then link it here.': 'Belum ada host lain. Tambahkan di Host yang kamu pakai, atau masuk ke akun Ramu di keduanya, lalu tautkan di sini.',
+  'Waiting for {0} to allow it there': 'Menunggu {0} mengizinkannya di sana',
+  'Your other hosts signed in to {0} link to this one the first time their agents need it. Their threads get at most Allow edits unless you raise it on their card, and every start is still approved on the host that sends it.': 'Host lain milikmu yang masuk ke {0} tertaut ke host ini saat agent-nya pertama kali membutuhkannya. Thread mereka mendapat paling tinggi Edit diizinkan kecuali kamu menaikkannya di kartunya, dan setiap mulai tetap disetujui di host yang mengirimnya.',
+  '{0} asks to let its agents start threads here. Choose the most access their threads get, then answer.': '{0} meminta agar agent-nya bisa memulai thread di sini. Pilih akses paling tinggi untuk thread-nya, lalu jawab.',
+  'Link {0}': 'Tautkan {0}',
+  'Waiting for {0} to allow it. There, answer the request under Settings → Devices & access.': 'Menunggu {0} mengizinkannya. Di sana, jawab permintaannya di Pengaturan → Perangkat & akses.',
+  'Link it from Ramu on the computer this thread runs on.': 'Tautkan dari Ramu di komputer tempat thread ini berjalan.',
+  'Linking lasts until you forget it under Settings → Devices & access → Linked hosts.': 'Tautan bertahan sampai kamu melupakannya di Pengaturan → Perangkat & akses → Host yang ditautkan.',
+  'Link it in Ramu on the computer this thread runs on (Settings → Devices & access → Linked hosts), then tap Continue.': 'Tautkan di Ramu pada komputer tempat thread ini berjalan (Pengaturan → Perangkat & akses → Host yang ditautkan), lalu ketuk Lanjut.',
+  'Agents on {0} start threads here': 'Agent di {0} memulai thread di sini',
+  'Full access without {0}': 'Akses penuh tanpa {0}',
+  'It can also use': 'Juga bisa memakai',
+  'It can start threads and change files here. Turn off what it should not use; it can ask for it later.': 'Perangkat ini bisa memulai thread dan mengubah file di sini. Matikan yang tidak boleh dipakainya; nanti ia bisa memintanya.',
+  'No devices paired yet. Connect a phone or another computer with Connect a device.': 'Belum ada perangkat yang dipasangkan. Hubungkan ponsel atau komputer lain lewat Hubungkan perangkat.',
+  'Phones and computers paired with this host, and what each may use. Open one to change it; remove it and it must pair again.': 'Ponsel dan komputer yang dipasangkan dengan host ini, dan apa yang boleh dipakai masing-masing. Buka salah satunya untuk mengubahnya; hapus dan ia harus dipasangkan lagi.',
+  '{0} for {1}': '{0} untuk {1}',
+  'Don’t ask again for': 'Jangan tanyakan lagi untuk',
+  'Blocked by the branch rules': 'Diblokir aturan branch',
 }

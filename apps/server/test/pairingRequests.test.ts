@@ -268,7 +268,7 @@ it('links a host on the same account for its agents only while allowed here, as 
       addresses: () => ['https://home.example.ts.net'],
       // Letting the account's devices in says nothing about other hosts' agents.
       autoApprove: () => 'owner',
-      hostLinkRefusal: () => (allowed ? null : 'Turn on “Let agents on my account’s hosts start threads here”.'),
+      hostLinkRefusal: () => (allowed ? null : 'Turn on “Hosts on my Ramu account link without asking”.'),
       joined: (device, peer) => joined.push(`${device.kind}:${peer}`),
     })
     const relay = (peer: string) => async (path: string, body: unknown) => {
@@ -293,7 +293,7 @@ it('links a host on the same account for its agents only while allowed here, as 
         signal: AbortSignal.timeout(2_000),
       })
 
-    await expect(link('account:studio')).rejects.toThrow(/Let agents on my account’s hosts start threads here/)
+    await expect(link('account:studio')).rejects.toThrow(/Hosts on my Ramu account link without asking/)
     // A nearby device can never ask for a host pairing, whatever is allowed.
     allowed = true
     await expect(link('192.168.1.50')).rejects.toThrow(/ramu pair/)

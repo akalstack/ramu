@@ -64,6 +64,8 @@ export interface PermissionOptions {
   productionDeploy?: boolean
   /** A new project: the card shows where its folder goes and lets the person change it; `parent` holds their choice. */
   projectLocation?: { name: string; parent: string }
+  /** A host the agent named that is not linked yet: the card links it before it allows. */
+  hostLink?: { name: string }
 }
 
 /** The line a production deploy's card adds to say what happens when it is allowed. */
@@ -151,6 +153,7 @@ export class UserRequests {
         ...(options.always ? { approvalAlways: toolName } : {}),
         ...(options.productionDeploy ? { productionDeploy: true as const } : {}),
         ...(options.projectLocation ? { projectLocation: { ...options.projectLocation } } : {}),
+        ...(options.hostLink ? { hostLink: { ...options.hostLink } } : {}),
       })
       this.host.setState(id, 'needs-input')
       signal?.addEventListener('abort', abort, { once: true })

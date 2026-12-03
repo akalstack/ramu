@@ -310,7 +310,22 @@ it('pairs a host as a limited kind with an edits ceiling and no device permissio
   expect(devices.list().find((d) => d.id === paired.device.id)?.maxAccess).toBe('auto')
   const phone = devices.redeem(devices.createCode().code, 'Phone')!
   expect(phone.device.kind).toBeUndefined()
-  expect(() => devices.setMaxAccess(phone.device.id, 'full')).toThrow(/Only a paired host/)
+  const viewer = devices.redeem(devices.createCode(Date.now(), 'viewer').code, 'Reviewer')!
+  expect(() => devices.setMaxAccess(viewer.device.id, 'full')).toThrow(/view-only/)
+})
+
+it('keeps the ceiling chosen for a computer before its agents pair, and the two in step after', () => {
+  const { devices } = store()
+  const laptop = devices.redeem(devices.createCode().code, 'Laptop')!.device.id
+  devices.describe(laptop, { os: 'macos', form: 'computer' })
+  // Chosen while answering its Agents request, before any agent pairing exists.
+  devices.setMaxAccess(laptop, 'auto')
+  expect(devices.list().find((entry) => entry.id === laptop)!.maxAccess).toBe('auto')
+  devices.setPermission(laptop, 'agents', { until: null })
+  const agents = devices.redeem(devices.agentPairingCode(laptop), 'Laptop (agents)', undefined, 'host')!.device.id
+  expect(devices.list().find((entry) => entry.id === agents)!.maxAccess).toBe('auto')
+  devices.setMaxAccess(agents, 'full')
+  expect(devices.list().find((entry) => entry.id === laptop)!.maxAccess).toBe('full')
 })
 
 it('refuses to turn a view-only code into a host pairing, and leaves the code usable', () => {

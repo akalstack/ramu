@@ -81,7 +81,7 @@ afterEach(() => {
 
 /**
  * Another host listed in the same Ramu account, with its own device list, answering relayed pairing messages as that
- * host does; `allowed` is its "Let agents on my account's hosts start threads here".
+ * host does; `allowed` is its "Hosts on my Ramu account link without asking".
  */
 function listedHost(allowed: () => boolean) {
   const dir = mkdtempSync(join(tmpdir(), 'ramu-agent-hosts-'))
@@ -92,8 +92,7 @@ function listedHost(allowed: () => boolean) {
     hostId: 'build-host',
     accepting: (peer) => peer.startsWith('account:'),
     addresses: () => ['http://127.0.0.1:9'],
-    hostLinkRefusal: () =>
-      allowed() ? null : 'Turn on “Let agents on my account’s hosts start threads here” on that host.',
+    hostLinkRefusal: () => (allowed() ? null : 'Turn on “Hosts on my Ramu account link without asking” on that host.'),
   })
   const listing: ListedHostInfo = {
     id: '00000000-0000-4000-8000-0000000000b1',
@@ -152,7 +151,7 @@ it('links a listed host an agent names that is not added yet, and passes on its 
   expect(other.relayed).toEqual([])
 
   await expect(hosts.resolve('build box')).rejects.toThrow(
-    /Build box refused the link: .*Let agents on my account’s hosts start threads here/,
+    /Build box refused the link: .*Hosts on my Ramu account link without asking/,
   )
   expect(hosts.list()).toEqual([])
   expect(other.devices.list()).toEqual([])

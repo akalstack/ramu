@@ -65,8 +65,6 @@ export function AccountDevices() {
   }
   const email = status.user?.email ?? ''
   const disabled = viewOnly || choosing !== null
-  const setHostAgents = (on: boolean) =>
-    void invoke('account.setHostAgents', on).then(reload, (cause) => notifyError(errorText(cause), t('Ramu account')))
   return (
     <AccessSection title={title}>
       <SettingsRow className="settings-toggle">
@@ -106,23 +104,6 @@ export function AccountDevices() {
             checked={switches.ask}
             disabled={disabled}
             onCheckedChange={(ask) => set({ ask })}
-          />
-        </SettingsRow>
-      )}
-      {switches.connect && (
-        <SettingsRow className="settings-toggle">
-          <SettingsLabel
-            title={t('Let agents on my account’s hosts start threads here')}
-            help={t(
-              'Other hosts signed in to {0} link themselves when their agents need this host. Their threads get at most Allow edits unless you raise it under Linked hosts, and every start is asked on the host that sends it.',
-              { 0: email },
-            )}
-          />
-          <Switch
-            aria-label={t('Let agents on my account’s hosts start threads here')}
-            checked={status.hostAgents === true}
-            disabled={disabled}
-            onCheckedChange={setHostAgents}
           />
         </SettingsRow>
       )}

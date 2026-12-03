@@ -90,7 +90,7 @@ export interface NetworkDevice {
   blocked?: import('../devicePermissions').DevicePermission[]
   /** Another Ramu host whose agents start threads here, and nothing else. Absent for phones and desktops. */
   kind?: 'host'
-  /** Hosts only: the most access their threads get here. */
+  /** The most access threads started by its agents get here; on a computer, what its agent pairing will get. */
   maxAccess?: 'edits' | 'auto' | 'full'
   /** The agent pairing that follows this device's Agents permission. Shown with the device, not as one of its own. */
   agentHost?: { id: string; maxAccess: 'edits' | 'auto' | 'full' }

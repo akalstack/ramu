@@ -49,7 +49,10 @@ export interface DeviceInfo {
    * list projects; it receives no events. Absent for phones and desktops.
    */
   kind?: 'host'
-  /** The most access a thread a host pairing starts may have here, whatever it asks for. Hosts only; default edits. */
+  /**
+   * The most access a thread a host pairing starts may have here, whatever it asks for; default edits. On a computer it
+   * is what the agent pairing that follows its Agents permission gets, so it can be chosen before that pairing exists.
+   */
   maxAccess?: HostAccess
   /** How long this device stays paired without use, overriding the host's default; absent uses the default. */
   lifetimeDays?: number | 'never'
@@ -425,16 +428,25 @@ export class DeviceStore {
     ) as Record<DevicePermission, PermissionGrant | null>
   }
 
-  /** Sets the most access threads a host pairing starts here may have. Host-only, like the rest of device administration. */
+  /**
+   * Sets the most access threads a host pairing starts here may have, on the pairing or on the computer whose agents it
+   * follows, keeping the two the same. Host-only, like the rest of device administration.
+   */
   setMaxAccess(id: string, access: HostAccess): void {
     if (!isHostAccess(access)) throw new Error('Invalid access')
     const file = this.read()
     const device = file.devices.find((entry) => entry.id === id)
     if (!device) throw new Error('That device is no longer paired')
-    if (device.kind !== 'host') throw new Error('Only a paired host has an access ceiling.')
+    if (device.kind !== 'host' && device.role === 'viewer')
+      throw new Error('A view-only device runs no agents here, so it has no access ceiling.')
+    const owner = device.agentsOf ?? (device.kind === 'host' ? null : device.id)
     this.write({
       ...file,
-      devices: file.devices.map((entry) => (entry.id === id ? { ...entry, maxAccess: access } : entry)),
+      devices: file.devices.map((entry) =>
+        entry.id === id || entry.id === owner || (owner !== null && entry.agentsOf === owner)
+          ? { ...entry, maxAccess: access }
+          : entry,
+      ),
     })
   }
 
@@ -471,7 +483,7 @@ export class DeviceStore {
     if (setting === 'blocked') return this.block(id, permission)
     this.setPermission(id, permission, setting === 'allowed' ? { until: null } : null, now)
     if (setting === 'allowed' || !this.blocked(id).includes(permission)) return
-    // Ask first lifts a block, so the device may request it again.
+    // Off (`ask`) lifts a block, so the device may request it again.
     const file = this.read()
     this.write({
       ...file,
@@ -647,7 +659,14 @@ export class DeviceStore {
       tokenHash: sha256(token),
       unclaimed: true,
       // A host pairing holds no device permissions: what it may do is fixed by its kind and access ceiling.
-      ...(kind === 'host' ? { kind, maxAccess: 'edits' as const } : {}),
+      // An agent pairing takes the ceiling already chosen for the computer it follows.
+      ...(kind === 'host'
+        ? {
+            kind,
+            maxAccess:
+              (match.agentsOf && file.devices.find((entry) => entry.id === match.agentsOf)?.maxAccess) || 'edits',
+          }
+        : {}),
       ...(match.agentsOf ? { agentsOf: match.agentsOf } : {}),
       ...(match.role === 'owner' && kind !== 'host'
         ? {
@@ -846,7 +865,7 @@ const strip = ({
   ...(lifetimeDays !== undefined ? { lifetimeDays } : {}),
   ...(os ? { os } : {}),
   ...(blocked?.length ? { blocked } : {}),
-  ...(kind === 'host' ? { kind, maxAccess: maxAccess ?? 'edits' } : {}),
+  ...(kind === 'host' ? { kind, maxAccess: maxAccess ?? 'edits' } : maxAccess ? { maxAccess } : {}),
   id,
   name,
   createdAt,
