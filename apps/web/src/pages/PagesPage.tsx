@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppWindow, CircleAlert, Pin } from 'lucide-react'
-import { LegendList } from '@legendapp/list/react'
 import type { ArtifactInfo, ArtifactKind } from '@ramu/shared/artifacts'
 import { ARTIFACT_KINDS, declaredCapabilities } from '@ramu/shared/artifacts'
 import { appendPage, mergedPages } from '@ramu/shared/paging'
@@ -27,7 +26,6 @@ import { ArtifactKindMark, artifactKindLabel } from './ArtifactKindMark'
 /** Artifacts each host sends at a time. */
 const ARTIFACT_PAGE = 50
 /** A row's two lines and the line between rows; the list measures each row once it is drawn. */
-const ROW_PX = 53
 
 type ShownArtifact = { page: ArtifactInfo; host: string }
 const shownKey = ({ page, host }: ShownArtifact) => `${host}\n${page.id}`
@@ -307,25 +305,16 @@ export function PagesPage() {
             {t('No matches')}
           </p>
         )}
-        {/* One card divided by lines, as the Inbox's lists are. Only the rows near the view are drawn, and the next
-            page is on its way a screen before the end. */}
-        {/* Drawn once the page's own scroller exists and there is a row: without the scroller the list measured a
-            container of no height and laid itself out again on every commit, which React stops as a loop. */}
-        {scroller && shown.length > 0 && (
-          <LegendList<ShownArtifact>
-            scrollElement={scroller}
-            data={shown}
-            keyExtractor={shownKey}
-            extraData={manyHosts}
-            estimatedItemSize={ROW_PX}
-            onEndReached={loadMore}
-            onEndReachedThreshold={1}
-            role="list"
-            className="overflow-hidden rounded-(--radius-m) bg-card"
-            renderItem={({ item: { page, host }, index }) => {
+        {/* One card divided by lines, as the Inbox's lists are, and the next page is on its way a screen before the
+            end. A plain list rather than a virtual one: a few hundred rows draw at once, and the virtual list fell into
+            an endless layout loop here (React error #185) that left the page blank. */}
+        {shown.length > 0 && (
+          <div role="list" className="overflow-hidden rounded-(--radius-m) bg-card">
+            {shown.map((item, index) => {
+              const { page, host } = item
               const uses = declaredCapabilities(page.capabilities)
               return (
-                <div role="listitem" className={index ? 'border-t border-(--line)' : undefined}>
+                <div key={shownKey(item)} role="listitem" className={index ? 'border-t border-(--line)' : undefined}>
                   <RowButton
                     size="lg"
                     className="w-full rounded-none px-3 hover:bg-hover"
@@ -373,10 +362,29 @@ export function PagesPage() {
                   </RowButton>
                 </div>
               )
-            }}
-          />
+            })}
+          </div>
         )}
+        <EndSentinel root={scroller} onReach={loadMore} />
       </div>
     </div>
   )
+}
+
+/** Asks for the next page once the end of the list comes within a screen of the view. */
+function EndSentinel({ root, onReach }: { root: HTMLElement | null; onReach: () => void }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const reach = useRef(onReach)
+  reach.current = onReach
+  useEffect(() => {
+    const target = ref.current
+    if (!target || !root) return
+    const observer = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && reach.current(), {
+      root,
+      rootMargin: '0px 0px 100% 0px',
+    })
+    observer.observe(target)
+    return () => observer.disconnect()
+  }, [root])
+  return <div ref={ref} aria-hidden="true" className="h-px" />
 }
