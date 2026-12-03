@@ -480,7 +480,8 @@ function AgentStack({ agents }: { agents: AgentProvider[] }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
       {agents.map((provider, index) => (
-        <View key={provider} style={{ marginLeft: index ? -6 : 0 }}>
+        // Softened, so a white mark does not outshine the thread's title; earlier agents fainter still.
+        <View key={provider} style={{ marginLeft: index ? -6 : 0, opacity: index < agents.length - 1 ? 0.9 : 0.7 }}>
           <ProviderIcon provider={provider} size={14} muted={index < agents.length - 1} />
         </View>
       ))}

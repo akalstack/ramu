@@ -48,7 +48,7 @@ export function CompactBeforeSendToggle({
     <Button
       variant="ghost"
       size="sm"
-      className="h-7 gap-1.5 px-2 text-control text-muted-foreground tabular-nums aria-pressed:bg-fill aria-pressed:text-foreground"
+      className="h-7 gap-1.5 rounded-full px-2.5 text-control text-muted-foreground tabular-nums aria-pressed:bg-fill aria-pressed:text-foreground"
       aria-pressed={compact}
       aria-label={t('Compact {0} tokens of history before sending', { 0: size })}
       title={
