@@ -7,9 +7,9 @@ Agents can work in a browser, on your computer's screen or apps, and on iOS Simu
 **Settings → Browser** chooses the agent's browser: Ramu's integrated browser (default) or the provider's own tools.
 
 - In Full access the agent opens tabs, reads pages and clicks, types and scrolls. Other modes ask once per turn.
-- To check a responsive layout, the agent can resize a tab it controls to a phone, tablet or desktop size. The page returns to its normal layout when you take control.
+- To check a responsive layout, the agent can resize a tab it controls to a phone, tablet or desktop size. The page returns to its normal layout when you start using it.
 - To check a page in both themes, the agent can switch a tab it controls to light or dark mode, the same setting as **Display → Appearance** in the phone's browser viewer. **System** follows the computer again.
-- **Take control** pauses the agent so you can sign in or click. **Give control to agent** hands it back.
+- **Control follows use,** in the browser, on a computer's screen and on test devices, on the desktop and the phone. A tab or screen nobody is driving is yours as soon as you click, type or tap, with no step first; on the phone, opening the browser viewer takes a free tab. The agent takes a free tab or screen when it acts, and takes one back by itself once you have left it alone for 15 seconds (or the device you used it from went away); while you are still using it, the agent is told to wait. **Take over** stops the agent on a page or screen it is using, and **Let the agent continue** hands it back at once. The person at the computer itself always wins: using its own mouse or keyboard pauses the agent there.
 - The agent closes its own tabs when it is done, even ones an earlier turn opened, but never a tab you control.
 - **Profiles:** **Default** keeps sign-ins on this host. **Temporary** is cleared after each run. **Import…** copies sign-in cookies from Chrome, Edge, Brave, Vivaldi, Arc (macOS) or Firefox into a new profile. On Windows only Firefox can be imported.
 - **Engine:** **Automatic** uses the desktop app's own browser when Ramu is open on the host, and the host's Chromium otherwise (as on a headless server).
@@ -44,7 +44,7 @@ The page opens with **Let agents use test devices** (off by default) and a statu
 
 The agent asks for a platform, and a model and system from `test_device_list` when one matters (each model lists the systems it pairs with). It installs a build from the workspace (`.app` or `.apk`), launches it, opens links, reads its logs and turns an iPhone with `test_device_rotate`, with no shell. `test_device_observe` returns a screenshot and the screen's elements on both platforms, each with a ref, its text and its centre, so the agent taps "Sign up" by its ref instead of guessing a point. `test_device_tap`, `test_device_type`, `test_device_key` (Enter, Back and Home), `test_device_scroll` and `test_device_drag` use the device, and never the computer. The `computer_*` tools reach the device only while the thread has no computer. If you press **Stop**, even while a device is opening, the agent cannot open another in that run. If Simlock restarts a crashed device, the thread is told to launch the app again.
 
-Watching a device in the viewer, Float or on the phone plays its screen as live video (about 40 frames a second on an iPhone simulator, 30 on an Android emulator), and shows screenshots until the picture first changes. With **Take control**, your touches, drags, scrolls, Home, Back and Enter go straight to the device, landing in about a tenth of a second.
+Watching a device in the viewer, Float or on the phone plays its screen as live video (about 40 frames a second on an iPhone simulator, 30 on an Android emulator), and shows screenshots until the picture first changes. Once you use it, your touches, drags, scrolls, Home, Back and Enter go straight to the device, landing in about a tenth of a second.
 
 ## Recordings
 
