@@ -135,7 +135,6 @@ import { ModelChangeDialog } from './agent/components/ModelChangeDialog'
 import { PendingQuestionsBar } from './agent/components/PendingQuestionsBar'
 import { QueuedMessages } from './agent/components/QueuedMessages'
 import { QueuedOpening } from './agent/components/QueuedOpening'
-import { ErrorNote } from './agent/components/ErrorNote'
 import { TranscriptTurn, TurnDate } from './agent/components/TranscriptTurn'
 import { OpeningTurn } from './agent/components/StartingThread'
 import { useHeldSteers } from './agent/hooks/useHeldSteers'
@@ -222,6 +221,13 @@ export const AgentView = memo(function AgentView({
     setError,
   } = useAgentStream(view.sessionId, visible)
   useThreadViewing(host.id, view.sessionId, visible)
+  // Something the person did here that failed is a notice, as every other failure is: it is read once and goes,
+  // instead of a card above the message box that stayed until the next send or a trip to another thread.
+  useEffect(() => {
+    if (!error || !visible) return
+    notifyError(error, translate('That didn’t work'))
+    setError(null)
+  }, [error, visible, setError])
   // Uploaded files wait with the text for the next send, across chat switches and restarts.
   const [attachments, setAttachments] = useJsonDraft<Attachment[]>(
     `files:${view.sessionId}`,
@@ -1362,7 +1368,6 @@ export const AgentView = memo(function AgentView({
               </ChatMentions.Provider>
               <div className={COMPOSER_DOCK_CLASS}>
                 <ComposerStack>
-                  {error && <ErrorNote message={error} title={translate('That didn’t work')} />}
                   <ComputerGrantDialog state={computerActivity} />
                   <ConfirmStopDialog
                     command={stopping ? stopping.command.name : null}
