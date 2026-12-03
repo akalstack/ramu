@@ -134,7 +134,6 @@ export function ToolGroup({
 }) {
   useLanguage()
   const [open, setOpen] = useState(false)
-  const bodyRef = useScrollFade<HTMLDivElement>()
   const status = toolActivity(tools, (tool) => {
     const result = results.get(tool.toolUseId)
     return failedResult(tool, result) || tool.status === 'failed'
@@ -144,6 +143,8 @@ export function ToolGroup({
         : 'done'
   })
   const running = status.running > 0
+  // While the group is still growing, an open list that is read to its end keeps its newest call in view.
+  const bodyRef = useScrollFade<HTMLDivElement>(live && active)
   const primaryTool = status.current ?? (live ? tools.at(-1)! : tools[0]!)
   // The live group's newest step may be a thought, so its headline reads what the agent is considering now.
   const latest = entries.at(-1)
