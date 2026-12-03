@@ -730,3 +730,16 @@ test('an answered question stays in view with its answer after the turn, as on t
   )
   assert.deepEqual(rows[2].answers, { pick: 'The first' })
 })
+
+test('a drafted review leaves a card that opens the pull request, in view after the turn', () => {
+  const draft = { kind: 'review-draft', url: 'https://x/pr/7', number: 7, repoId: 'repo', drafts: 'review', at: 4_000 }
+  const rows = foldTurns(transcript([finished[0], ...tool('a', 3_000), draft, ...finished.slice(3)]), false, false)
+  assert.deepEqual(
+    rows.map((r) => r.kind),
+    ['user', 'summary', 'review-draft', 'text'],
+  )
+  assert.deepEqual(
+    { url: rows[2].url, repoId: rows[2].repoId, number: rows[2].number },
+    { url: 'https://x/pr/7', repoId: 'repo', number: 7 },
+  )
+})

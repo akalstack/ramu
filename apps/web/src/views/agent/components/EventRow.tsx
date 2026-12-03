@@ -1,5 +1,6 @@
 import { RecordingCard } from '../../../chat/RecordingCard'
 import { ThreadMessageCard, ThreadsStartedCard } from './StartedThreads'
+import { ReviewDraftCard } from './ReviewDraftCard'
 import { CommandNote } from '../../../chat/CommandNote'
 import { RamuEventRow } from './RamuEventRow'
 import { LocalInlineAction } from '@/components/inline-action'
@@ -155,6 +156,8 @@ export function EventRow({
       return <ThreadsStartedCard threads={e.threads} />
     case 'pull-request-writes':
       return <PullRequestWritesCard cardId={e.cardId} />
+    case 'review-draft':
+      return <ReviewDraftCard url={e.url} number={e.number} drafts={e.drafts} />
     case 'test-device-wait':
       return taskId ? <TestDeviceWaitCard taskId={taskId} platform={e.platform} /> : null
     case 'recording':

@@ -530,6 +530,14 @@ export class AgentService {
     this.record(sessionId, { kind: 'pull-request-writes', cardId })
   }
 
+  /** A card that opens the pull request the agent drafted a review or replies for. */
+  reviewDrafted(
+    sessionId: string,
+    draft: { url: string; number: number; repoId: string; drafts: 'review' | 'replies' },
+  ): void {
+    this.record(sessionId, { kind: 'review-draft', ...draft })
+  }
+
   /** A card of settings changes, shown where the agent asked for them. */
   settingsChangeShown(sessionId: string, cardId: string): void {
     this.record(sessionId, { kind: 'settings-change', cardId })

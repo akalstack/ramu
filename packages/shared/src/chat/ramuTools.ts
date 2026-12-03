@@ -464,6 +464,10 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
     case 'session_recall':
       return reply('Recalled earlier messages', 'Recalling earlier messages', 'book')
     case 'review_reply':
+      // Recorded for the person to check and send from the pull request, so nothing was posted yet.
+      return reply('Drafted a review reply', 'Drafting a review reply', 'review', undefined, [
+        { label: 'Reply', value: text(args.reply) ?? '' },
+      ])
     case 'change_review_reply':
       return reply('Replied in review', 'Replying in review', 'review', undefined, [
         { label: 'Reply', value: text(args.reply) ?? text(args.body) ?? text(args.text) ?? text(args.message) ?? '' },

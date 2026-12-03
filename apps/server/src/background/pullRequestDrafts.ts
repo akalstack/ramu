@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type {
+  ReviewCommentDraft,
   PullRequestDraftBatch,
   ReviewDraftBatch,
   ReviewReplyBatch,
@@ -32,6 +33,27 @@ export type DraftEdit =
   | { kind: 'replies'; edits: { threadId: string; outcome: ReviewReplyDraft['outcome']; reply: string }[] }
   | { kind: 'review'; verdict: ReviewVerdict; body: string; comments: { id: string; body: string }[] }
 const MAX_REPLY = 8_000
+const MAX_COMMENTS = 100
+
+/**
+ * A revised review's comments: each one given replaces the draft comment with its id, or else the one on the same
+ * line, and is added otherwise, so the person's edits to the rest stay.
+ */
+function mergeComments(
+  current: ReviewCommentDraft[],
+  given: { id?: string; path: string; line: number; body: string }[],
+  remove: string[],
+): ReviewCommentDraft[] {
+  const next = current.filter((comment) => !remove.includes(comment.id))
+  for (const { id, path, line, body } of given) {
+    const at = next.findIndex(
+      (comment) => (id !== undefined && comment.id === id) || (comment.path === path && comment.line === line),
+    )
+    if (at >= 0) next[at] = { ...next[at]!, path, line, body }
+    else next.push({ id: randomUUID(), path, line, body })
+  }
+  return next
+}
 
 /**
  * What agents draft for pull requests: replies to review threads on the person's own pull request, and reviews of
@@ -241,7 +263,12 @@ export class PullRequestDrafts {
             throw new Error('That review thread is not part of this round. Use a thread id from the feedback.')
           if (outcome !== 'skipped' && !reply.trim()) throw new Error('Write the reply the reviewer will read.')
           const draft: ReviewReplyDraft = { threadId, outcome, reply: reply.trim(), commit: commit ?? null }
-          this.upsert({ ...batch, drafts: [...batch.drafts.filter((entry) => entry.threadId !== threadId), draft] })
+          this.upsert(
+            this.carded(sessionId, {
+              ...batch,
+              drafts: [...batch.drafts.filter((entry) => entry.threadId !== threadId), draft],
+            }),
+          )
           const left = batch.threads.filter(
             (thread) => thread.id !== threadId && !batch.drafts.some((entry) => entry.threadId === thread.id),
           ).length
@@ -252,38 +279,83 @@ export class PullRequestDrafts {
       'draft_review',
       {
         description:
-          'Record your review of a pull request you were asked to review: an overall verdict (comment, approve or request-changes), a short summary body, and inline comments on lines of the new version (path relative to the repository, line number in the changed file). Calling it again replaces the draft. Ramu shows it to the person, who edits and posts it; never post reviews yourself.',
+          "Record or revise your review of a pull request you were asked to review. The draft is kept, with the person's edits, until they post it, so a later call or a later review thread builds on it: read it first with review_drafts. verdict (comment, approve or request-changes) and body (a short summary, posted to the author: about the change only, never about your own checkout or checks you could not run) replace the draft's when given. Each of comments (path relative to the repository, line number in the changed file of the new version, body) updates the draft comment with the same id, or else the one on the same path and line, and is added otherwise; comments not listed stay. remove takes the ids of comments to delete. url is the pull request's address; it may be left out in a thread started to review one pull request. Ramu shows the draft to the person, who edits and posts it; never post reviews yourself.",
         inputSchema: {
-          url: z.string().url().max(2000),
-          verdict: z.enum(['comment', 'approve', 'request-changes']),
-          body: z.string().max(20_000),
+          url: z.string().url().max(2000).optional(),
+          verdict: z.enum(['comment', 'approve', 'request-changes']).optional(),
+          body: z.string().max(20_000).optional(),
+          /** What models often call the body; read the same way so a review is not refused for its name. */
+          summary: z.string().max(20_000).optional(),
           comments: z
             .array(
               z.object({
+                id: z.string().max(100).optional(),
                 path: z.string().min(1).max(1000),
                 line: z.number().int().positive(),
                 body: z.string().min(1).max(MAX_REPLY),
               }),
             )
-            .max(60),
+            .max(60)
+            .default([]),
+          remove: z.array(z.string().max(100)).max(100).default([]),
         },
       },
-      ({ url, verdict, body, comments }) =>
+      ({ url, verdict, body, summary, comments, remove }) =>
         result(async () => {
-          const batch = await this.reviewFor(sessionId, url)
-          this.upsert({
+          const address = url ?? this.reviewOf(sessionId)?.url
+          if (!address) throw new Error("Give the pull request's url: this thread has no review to draft yet.")
+          const batch = await this.reviewFor(sessionId, address)
+          const merged = mergeComments(batch.comments, comments ?? [], remove ?? [])
+          if (merged.length > MAX_COMMENTS)
+            throw new Error(`A review holds at most ${MAX_COMMENTS} comments. Remove some before adding more.`)
+          const text = body ?? summary
+          const next: ReviewDraftBatch = {
             ...batch,
-            verdict: verdict as ReviewVerdict,
-            body: body.trim(),
-            comments: comments.map((comment) => ({ ...comment, id: randomUUID() })),
-          })
-          return { recorded: true }
+            verdict: (verdict as ReviewVerdict | undefined) ?? batch.verdict,
+            body: text === undefined ? batch.body : text.trim(),
+            comments: merged,
+          }
+          this.upsert(this.carded(sessionId, next))
+          return { recorded: true, comments: merged.map(({ id, path, line }) => ({ id, path, line })) }
         }),
     )
   }
 
+  /** The review this thread was started for, so a draft that leaves out its url still lands on it. */
+  private reviewOf(sessionId: string): ReviewDraftBatch | null {
+    const taskId = this.agents.get(sessionId).taskId
+    const own = this.list().filter(
+      (batch): batch is ReviewDraftBatch =>
+        batch.kind === 'review' &&
+        (batch.sessionId === sessionId || this.agents.list(taskId).some((entry) => entry.id === batch.sessionId)),
+    )
+    return own.length === 1 ? own[0]! : null
+  }
+
+  /**
+   * The thread's card that opens the pull request, where the person checks and sends what the agent drafted: shown once
+   * in each thread that drafts it, however often the drafts are revised.
+   */
+  private carded<T extends PullRequestDraftBatch>(sessionId: string, batch: T): T {
+    if (batch.cardedIn === sessionId) return batch
+    this.agents.reviewDrafted(sessionId, {
+      url: batch.url,
+      number: batch.number,
+      repoId: batch.repoId,
+      drafts: batch.kind,
+    })
+    return { ...batch, cardedIn: sessionId }
+  }
+
   /** Starts a review round for someone else's pull request. */
   beginReview(input: { url: string; number: number; repoId: string; sessionId: string }): ReviewDraftBatch {
+    // A review drafted earlier and not posted yet, with the person's edits, is what the new thread builds on.
+    const earlier = this.get(input.url)
+    if (earlier?.kind === 'review') {
+      const moved = { ...earlier, ...input }
+      this.upsert(moved)
+      return moved
+    }
     const batch: ReviewDraftBatch = {
       kind: 'review',
       id: randomUUID(),

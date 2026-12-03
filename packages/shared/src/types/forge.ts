@@ -460,6 +460,8 @@ export interface ReviewReplyBatch {
   drafts: ReviewReplyDraft[]
   /** Reviewers who requested changes; review is asked of them again on send. */
   reviewers: string[]
+  /** The session whose thread shows the card that opens these drafts, so revising them adds no second card. */
+  cardedIn?: string
   createdAt: number
 }
 
@@ -475,6 +477,8 @@ export interface ReviewDraftBatch {
   body: string
   comments: ReviewCommentDraft[]
   createdAt: number
+  /** The session whose thread shows the card that opens this draft, so revising it adds no second card. */
+  cardedIn?: string
 }
 
 export type PullRequestDraftBatch = ReviewReplyBatch | ReviewDraftBatch

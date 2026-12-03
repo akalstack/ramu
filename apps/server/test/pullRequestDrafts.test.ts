@@ -18,7 +18,7 @@ vi.mock('../src/workspace/forge', () => ({
 }))
 
 const URL = 'https://github.com/o/r/pull/7'
-let db: Db, ws: Workspace, drafts: PullRequestDrafts
+let db: Db, ws: Workspace, drafts: PullRequestDrafts, reviewDrafted: ReturnType<typeof vi.fn>
 let threads: PullRequestThread[]
 const order: string[] = []
 
@@ -39,7 +39,8 @@ beforeEach(() => {
   ws = new Workspace(db, '/tmp/ramu-pr-drafts-test')
   vi.spyOn(ws, 'getBinding').mockReturnValue({ cwd: '/repo' } as ReturnType<Workspace['getBinding']>)
   const session = { id: 'session', taskId: 'task', state: 'idle', covers: ['/repo'] } as AgentSessionInfo
-  const agents = { get: () => session, list: () => [session] } as unknown as AgentService
+  reviewDrafted = vi.fn()
+  const agents = { get: () => session, list: () => [session], reviewDrafted } as unknown as AgentService
   drafts = new PullRequestDrafts(
     ws,
     agents,
@@ -216,5 +217,86 @@ describe('drafted review replies', () => {
     expect(next.id).toBe(batch.id)
     expect(next.drafts.map((draft) => draft.threadId)).toEqual(['t2'])
     expect(next.threads.map((thread) => thread.id)).toEqual(['t2'])
+  })
+})
+
+describe('a drafted review', () => {
+  type Handler = (args: Record<string, unknown>) => Promise<{ content: { text: string }[]; isError?: boolean }>
+  const tools: Record<string, Handler> = {}
+  beforeEach(() => {
+    drafts.register(
+      { registerTool: (name: string, _def: unknown, handler: Handler) => (tools[name] = handler) } as never,
+      'session',
+    )
+  })
+
+  it("takes a summary as the body and the thread's own pull request when the url is left out", async () => {
+    drafts.beginReview({ url: URL, number: 7, repoId: 'repo', sessionId: 'session' })
+    const result = await tools.draft_review!({ verdict: 'comment', summary: 'Looks right.', comments: [] })
+    expect(result.isError).toBeFalsy()
+    expect(drafts.get(URL)).toMatchObject({ kind: 'review', body: 'Looks right.' })
+  })
+
+  it('leaves one card in the thread that opens the pull request, however often the draft is revised', async () => {
+    drafts.beginReview({ url: URL, number: 7, repoId: 'repo', sessionId: 'session' })
+    await tools.draft_review!({ url: URL, verdict: 'comment', body: 'First pass.', comments: [] })
+    await tools.draft_review!({ url: URL, verdict: 'approve', body: 'Second pass.', comments: [] })
+    expect(reviewDrafted).toHaveBeenCalledTimes(1)
+    expect(reviewDrafted).toHaveBeenCalledWith('session', { url: URL, number: 7, repoId: 'repo', drafts: 'review' })
+  })
+
+  it('asks for the url when the thread has no review to draft', async () => {
+    const result = await tools.draft_review!({ verdict: 'comment', body: 'x', comments: [] })
+    expect(result.isError).toBe(true)
+    expect(reviewDrafted).not.toHaveBeenCalled()
+  })
+
+  it("revises the draft: updates a comment by id or line, adds new ones and keeps the person's edits", async () => {
+    drafts.beginReview({ url: URL, number: 7, repoId: 'repo', sessionId: 'session' })
+    await tools.draft_review!({
+      url: URL,
+      verdict: 'comment',
+      body: 'First pass.',
+      comments: [
+        { path: 'a.ts', line: 1, body: 'Rename this.' },
+        { path: 'b.ts', line: 2, body: 'Missing test.' },
+      ],
+    })
+    const first = drafts.get(URL)
+    if (first?.kind !== 'review') throw new Error('No review drafted')
+    const [rename, test] = first.comments
+    drafts.edit(first.id, {
+      kind: 'review',
+      verdict: 'comment',
+      body: 'My summary.',
+      comments: [
+        { id: rename!.id, body: 'Rename this, please.' },
+        { id: test!.id, body: test!.body },
+      ],
+    })
+    await tools.draft_review!({
+      url: URL,
+      comments: [
+        { id: test!.id, path: 'b.ts', line: 2, body: 'Missing a test for the empty case.' },
+        { path: 'c.ts', line: 9, body: 'Unused import.' },
+      ],
+      remove: [],
+    })
+    const revised = drafts.get(URL)
+    expect(revised).toMatchObject({ kind: 'review', verdict: 'comment', body: 'My summary.' })
+    expect(revised?.kind === 'review' && revised.comments.map((c) => [c.path, c.body])).toEqual([
+      ['a.ts', 'Rename this, please.'],
+      ['b.ts', 'Missing a test for the empty case.'],
+      ['c.ts', 'Unused import.'],
+    ])
+    await tools.draft_review!({ url: URL, comments: [], remove: [rename!.id] })
+    expect(drafts.get(URL)?.kind === 'review' && (drafts.get(URL) as { comments: unknown[] }).comments).toHaveLength(2)
+  })
+
+  it('a new review thread builds on the draft it finds instead of starting over', async () => {
+    drafts.beginReview({ url: URL, number: 7, repoId: 'repo', sessionId: 'session' })
+    await tools.draft_review!({ url: URL, verdict: 'comment', body: 'Kept.', comments: [] })
+    const again = drafts.beginReview({ url: URL, number: 7, repoId: 'repo', sessionId: 'session' })
+    expect(again).toMatchObject({ body: 'Kept.' })
   })
 })

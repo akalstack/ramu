@@ -136,6 +136,7 @@ export type TranscriptItem = (
   /** Threads this thread's agent started; each row opens one. */
   | { kind: 'threads'; id: string; threads: import('@ramu/shared/types').StartedThread[] }
   | { kind: 'pull-request-writes'; id: string; cardId: string }
+  | { kind: 'review-draft'; id: string; url: string; number: number; repoId: string; drafts: 'review' | 'replies' }
   | { kind: 'test-device-wait'; id: string; platform: import('@ramu/shared/testDevices').TestPlatform }
   /** A finished recording of the thread's test device or a browser tab. */
   | { kind: 'recording'; id: string; recording: import('@ramu/shared/recording').ThreadRecording }

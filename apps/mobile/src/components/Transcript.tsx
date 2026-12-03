@@ -53,6 +53,7 @@ import {
   FilePen,
   BellRing,
   GitFork,
+  GitPullRequest,
   ChevronRight,
   FileDiff,
   CircleCheck,
@@ -903,6 +904,8 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
       return <StartedThreadsCard threads={item.threads} chat={chat} />
     case 'pull-request-writes':
       return <PullRequestWritesCard computerId={chat.computerId} cardId={item.cardId} />
+    case 'review-draft':
+      return <ReviewDraftCard item={item} chat={chat} />
     case 'test-device-wait':
       return <TestDeviceWaitCard computerId={chat.computerId} taskId={chat.taskId} platform={item.platform} />
     case 'recording':
@@ -963,6 +966,44 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
 }
 
 /** Threads this thread's agent started, as on the desktop: one row each, opening that thread. */
+/** The agent's drafted review or replies are checked and sent from the pull request, which this row opens. */
+function ReviewDraftCard({ item, chat }: { item: Extract<TranscriptItem, { kind: 'review-draft' }>; chat: Chat }) {
+  const say = useSay()
+  const { c } = useTheme()
+  const router = useRouter()
+  const title =
+    item.drafts === 'review'
+      ? say('Drafted a review of #{0}', { '0': item.number })
+      : say('Drafted replies on #{0}', { '0': item.number })
+  return (
+    <Card style={{ marginVertical: space.s, padding: 0 }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={title}
+        onPress={() => {
+          tap()
+          router.push({
+            pathname: '/chat/[id]/pull-request',
+            params: { id: chat.id, repoId: item.repoId, url: item.url },
+          })
+        }}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, padding: space.m }}
+      >
+        <GitPullRequest size={16} color={c.text} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <T weight="600" numberOfLines={1}>
+            {title}
+          </T>
+          <T size={font.caption} tone="muted" numberOfLines={2}>
+            {say('Open the pull request to check and send it')}
+          </T>
+        </View>
+        <ChevronRight size={16} color={c.muted} />
+      </Pressable>
+    </Card>
+  )
+}
+
 function StartedThreadsCard({ threads, chat }: { threads: import('@ramu/shared/types').StartedThread[]; chat: Chat }) {
   const say = useSay()
   const { c } = useTheme()

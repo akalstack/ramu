@@ -479,6 +479,11 @@ type AgentEventBody =
   | { kind: 'test-device-wait'; platform: import('../testDevices').TestPlatform }
   /** Pull request writes the agent asked for in one turn; the card itself is read from the host by id. */
   | { kind: 'pull-request-writes'; cardId: string }
+  /**
+   * The agent drafted a review of a pull request (`review`) or replies to its review threads (`replies`); the card
+   * opens the pull request, where the person checks and sends them.
+   */
+  | { kind: 'review-draft'; url: string; number: number; repoId: string; drafts: 'review' | 'replies' }
   /** Settings the agent asked to change in one call; the card itself is read from the host by id. */
   | { kind: 'settings-change'; cardId: string }
   /** A tool Ramu suggests from what the thread did; the card itself is read from the host by id. */
