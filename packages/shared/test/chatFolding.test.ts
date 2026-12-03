@@ -76,3 +76,18 @@ it('keeps tool-suggestion cards in view outside the folded work', () => {
   expect(folded.kept).toEqual([suggestion])
   expect(folded.answer).toEqual([answer])
 })
+it('keeps the reply out of the work when something follows the turn’s result, such as a goal picked up again', () => {
+  const call = tool('step')
+  const done = event({ kind: 'result', isError: false, text: 'Final answer', costUsd: null })
+  const goal = event({
+    kind: 'goal',
+    goal: { id: 'g', objective: 'Ship it', status: 'active', turns: 1, reason: '', updatedAt: 1 },
+  } as AgentEvent)
+  const folded = foldChatTurn(
+    [{ kind: 'tools', tools: [call] }, answer, done, goal],
+    new Map(),
+    new Map([['step', result('step')]]),
+  )
+  expect(folded.folded).toEqual([{ kind: 'tools', tools: [call] }])
+  expect(folded.answer).toEqual([answer, done, goal])
+})

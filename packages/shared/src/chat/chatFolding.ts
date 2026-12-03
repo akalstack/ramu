@@ -18,7 +18,12 @@ const followsAnswer = (event: AgentEvent) =>
   isTurnFooter(event) || event.kind === 'background-command-end' || event.kind === 'background-terminal-stop'
 
 export function foldChatTurn(items: ChatBlock[], outcomes: Map<string, string>, results: Map<string, ToolResult>) {
-  let end = items.length
+  // The reply is what the agent wrote before its result. Whatever came after the result (a goal it picked up again when
+  // an answer arrived, a command ending) follows the reply and never pulls it into the work above.
+  const result = items.findLastIndex(
+    (block) => block.kind === 'event' && block.event.kind === 'result' && !block.event.isError,
+  )
+  let end = result < 0 ? items.length : result
   while (end > 0 && items[end - 1]!.kind === 'event' && followsAnswer((items[end - 1] as { event: AgentEvent }).event))
     end--
   let start = end
