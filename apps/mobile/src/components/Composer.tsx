@@ -984,7 +984,8 @@ export function Composer({
   >(() => decodeDraft('mentions', []))
   const [caret, setCaret] = useState(0)
   const [forced, setForced] = useState<{ start: number; end: number } | undefined>()
-  const [menu, setMenu] = useState<'actions' | 'skills' | 'settings' | null>(null)
+  const [menu, setMenu] = useState<'actions' | 'skills' | 'settings' | 'access' | null>(null)
+  const access = ACCESS_MODES.find((mode) => mode.key === (model.settings?.access ?? 'auto')) ?? ACCESS_MODES[1]
   // Whether a picture is on the clipboard, looked up each time the sheet opens. Asking this shows no system prompt;
   // only pasting does.
   const [pastable, setPastable] = useState(false)
@@ -1751,6 +1752,17 @@ export function Composer({
                 onPress={() => setMenu('actions')}
               />
               <ModelChip value={model} onChange={onModel} computerId={computerId} limited={limited} />
+              {/* The thread's permissions, one tap away as beside the desktop's message box. */}
+              <IconButton
+                native
+                icon={access.icon}
+                label={translate(store.language, 'Permissions: {0}', { 0: say(access.label) })}
+                hint={say('Choose what agents may do in this thread without asking.')}
+                size={34}
+                tone={access.key === 'full' ? 'accent' : 'muted'}
+                style={{ borderRadius: radius.full }}
+                onPress={() => setMenu('access')}
+              />
             </>
           )}
 
@@ -1978,6 +1990,23 @@ export function Composer({
           if (quoteOpen !== null) removeQuote(quoteOpen)
         }}
       />
+      <Sheet open={menu === 'access'} onClose={() => setMenu(null)} title={say('Permissions')}>
+        <SheetGroup footer={say('Applies to this thread from its next step.')}>
+          {ACCESS_MODES.map((mode) => (
+            <SheetOption
+              key={mode.key}
+              icon={mode.icon}
+              title={say(mode.label)}
+              help={say(mode.help)}
+              selected={access.key === mode.key}
+              onPress={() => {
+                onModel(withOptions(model, { access: mode.key }))
+                setMenu(null)
+              }}
+            />
+          ))}
+        </SheetGroup>
+      </Sheet>
       <Sheet open={menu === 'settings'} onClose={() => setMenu(null)} title={say('Agent settings')}>
         <SheetGroup title={say('Permissions')} footer={say('Applies to this thread from its next step.')}>
           {ACCESS_MODES.map((mode) => (

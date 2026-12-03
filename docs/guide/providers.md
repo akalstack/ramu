@@ -64,6 +64,8 @@ An artifact you allow to use AI calls the host's signed-in providers, never a ke
 
 ## Access modes
 
+Each thread runs at one of three modes, picked beside the message box: the button by the model on the desktop, and the button after the model on the phone. A change applies from the thread's next step.
+
 - **Allow edits:** the agent edits files in the project and asks before other actions, where the provider supports asking. Ramu tools that ask you themselves (questions, starting threads, settings changes, the browser and computer) and tools of your [MCP servers](working-with-agents.md#rules-and-mcp), whose approvals Ramu applies on every call, never show a second card from the provider. This works the same in every provider.
 - **Auto:** Ramu's own tools run without asking. Everything else follows the provider's automatic review, so risky commands still ask.
 - **Full access:** commands and edits run without asking, as in T3 Code. What still asks comes from the agent itself: Claude's own safety checks, ask rules in your Claude settings, and the commands Codex judges dangerous. A production deploy asks too, in every mode. Each asks once, with its reason on the card, and can't be saved as a rule. Cursor's SDK can't pause a command, so Cursor threads in Full access never ask. Use it only for work you trust.

@@ -559,6 +559,55 @@ test('a destination clarification keeps the composer draft instead of acknowledg
   hooks.dispose()
 })
 
+test("the composer bar changes the thread's permissions in one tap, as beside the desktop's message box", async () => {
+  const hooks = hookHarness()
+  const picked = []
+  const store = {
+    selected: 'a',
+    language: 'en',
+    computers: [{ id: 'a', status: 'online' }],
+    projects: [],
+    chats: [],
+    missingMethods: {},
+    appPreferences: {},
+    drafts: {},
+    isOnline: () => true,
+    mayUse: () => true,
+    setDraft: () => {},
+    clearComposerDraft: () => true,
+  }
+  const { Composer } = load('components/Composer.tsx', 'ios', {
+    react: hooks.react,
+    './ui': new Proxy({}, { get: (_, key) => (key === 'tap' ? () => {} : String(key)) }),
+    '@ramu/shared/chat/composerDraft': {
+      composerDraft: (text) => ({ chips: [], segments: [{ kind: 'text', source: text }] }),
+    },
+    '../runtime/store': { useStore: () => store },
+    '../i18n': { useT: () => ({}) },
+    '../runtime/goalVerify': { canEditVerify: () => false },
+    './ComposerSuggest': { useComposerSuggest: () => ({ visible: false }) },
+  })
+  const render = () =>
+    hooks.render(() =>
+      Composer({
+        computerId: 'a',
+        draftKey: 'a:new:none',
+        running: false,
+        model: { provider: 'claude-code', model: 'opus', settings: { access: 'edits' } },
+        onModel: (next) => picked.push(next.settings?.access),
+        onSend: async () => true,
+      }),
+    )
+  const button = nodes(render()).find((node) => String(node.props?.label ?? '').startsWith('Permissions:'))
+  assert.equal(button.props.label, 'Permissions: Allow edits')
+  button.props.onPress()
+  await settle()
+  const full = nodes(render()).find((node) => node.props?.title === 'Full access' && node.props?.onPress)
+  full.props.onPress()
+  assert.deepEqual(picked, ['full'])
+  hooks.dispose()
+})
+
 /** The shared pattern rules in brief: trimmed, blanks dropped, at least one pattern and none absolute. */
 const sharedRules = {
   normalizeRulePaths: (patterns) => [...new Set(patterns.map((line) => line.trim()).filter(Boolean))],

@@ -9241,4 +9241,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'No finished turns for this choice in this period.': 'Belum ada giliran selesai untuk pilihan ini di periode ini.',
   'What agents used, what it would cost at API prices, and what API keys were really billed.':
     'Yang dipakai agen, berapa biayanya dengan harga API, dan berapa yang benar-benar ditagih kunci API.',
+  'Choose what agents may do in this thread without asking.':
+    'Pilih apa yang boleh dilakukan agen di thread ini tanpa bertanya.',
 }
