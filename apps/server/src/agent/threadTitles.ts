@@ -182,8 +182,22 @@ export class ThreadTitles {
     return task
   }
 
+  /**
+   * Names a thread. The title is written with the thread's own model and login, its latest session's, as Title model's
+   * "Same as thread" says, whatever the asking device last chose for new threads; `settings` is used only for a thread
+   * with no session yet.
+   */
   generate(taskId: string, settings: AgentSettings, force = false): Promise<Task> {
-    return this.request(taskId, settings, force ? 'manual' : 'automatic')
+    const own = this.threadSettings(taskId)
+    return this.request(taskId, own ?? settings, force ? 'manual' : 'automatic')
+  }
+
+  private threadSettings(taskId: string): AgentSettings | null {
+    try {
+      return this.agents.list(taskId).at(-1)?.settings ?? null
+    } catch {
+      return null
+    }
   }
 
   private request(taskId: string, settings: AgentSettings, kind: Kind): Promise<Task> {

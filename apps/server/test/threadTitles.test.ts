@@ -71,6 +71,13 @@ describe('server-owned thread titles', () => {
     expect(changed).toHaveBeenCalled()
   })
 
+  it("renames with the thread's own model and login, not the asking device's default for new threads", async () => {
+    const own = { ...DEFAULT_AGENT_SETTINGS, provider: 'codex' as const, model: 'thread-model', accountId: 'work' }
+    agents.list = () => [{ ...session, settings: own }]
+    await titles.generate('task', { ...DEFAULT_AGENT_SETTINGS, model: 'default-step' }, true)
+    expect(draft.mock.calls[0]![1]).toMatchObject({ provider: 'codex', model: 'thread-model', accountId: 'work' })
+  })
+
   it('leaves threads unnamed while automatic titles are off, and writes titles on the chosen title model', async () => {
     titles.automatic = () => false
     titles.observe('session', user)
