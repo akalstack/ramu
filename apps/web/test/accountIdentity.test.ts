@@ -27,7 +27,8 @@ vi.mock('../src/Menu', () => ({
     ),
 }))
 
-const { AccountIdentityPicker, accountSection } = await import('../src/settings/AccountIdentity')
+const { AccountIdentityPicker, accountCustomizeSection, accountSection } =
+  await import('../src/settings/AccountIdentity')
 
 const identity = (id: string, name: string): Identity => ({
   id,
@@ -75,6 +76,9 @@ it('sends a guardrail card to the page where that kind of account is connected',
   expect(accountSection('forge:github:cli-octocat')).toBe('git')
   expect(accountSection('plugin:vercel-cli')).toBe('plugins')
   expect(accountSection('media:gemini')).toBe('providers')
-  expect(accountSection('mcp:linear')).toBe('agent-setup')
   expect(accountSection('browser:default')).toBe('browser')
+  // MCP servers and plugins are in Customize on the desktop, where the card opens instead.
+  expect(accountCustomizeSection('mcp:linear')).toBe('mcp')
+  expect(accountCustomizeSection('plugin:vercel-cli')).toBe('plugins')
+  expect(accountCustomizeSection('provider:claude-code:default')).toBeNull()
 })

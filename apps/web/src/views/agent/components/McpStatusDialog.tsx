@@ -7,6 +7,7 @@ import { Input } from '@/components/desktop-input'
 import { ramu } from '../../../ipc'
 import { RefreshCw, Settings } from 'lucide-react'
 import { useHost } from '../../../workspace/HostProvider'
+import { openCustomize } from '../../../customize/openCustomize'
 import { t, useLanguage } from '../../../i18n'
 import { errorText } from '../../../lib/errors'
 import { AgentSetupSection } from './AgentSetupSection'
@@ -140,11 +141,11 @@ export function McpStatusDialog({ sessionId, onClose }: { sessionId: string; onC
           className="mr-auto"
           onClick={() => {
             onClose()
-            window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'agent-setup' } }))
+            openCustomize('mcp')
           }}
         >
           <Settings size={14} />
-          {t('Agent setup')}
+          {t('MCP servers')}
         </Button>
       }
       extraActions={

@@ -54,8 +54,7 @@ import { SettingsTransfer } from './SettingsTransfer'
 
 const SETUP_TABS: Record<string, SetupView> = {
   'Environment variables': 'environment',
-  'MCP servers': 'mcp',
-  Skills: 'skills',
+  Rules: 'rules',
 }
 
 export function SettingsPanel({

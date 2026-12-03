@@ -33,7 +33,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { SearchInput } from '../SearchInput'
-import { desktopPageLabel, searchSettings, type SettingsSearchResult } from './settingsSearch'
+import { desktopCustomizeSection, desktopPageLabel, searchSettings, type SettingsSearchResult } from './settingsSearch'
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useComputers } from '../workspace/computers'
 import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
@@ -115,13 +115,13 @@ export function SettingsPage({
   const q = query.trim()
   const results = searchSettings(q, t, desktopPageLabel)
   const choose = (result: SettingsSearchResult) => {
-    // Plugins live in Customize on the desktop, so their results open it instead of a Settings page.
-    if (result.kind === 'page' && result.section !== 'plugins')
-      return open({ section: result.section, title: result.title })
+    // Plugins, MCP servers and skills live in Customize on the desktop, so their results open it instead.
+    const customize = result.kind === 'page' ? desktopCustomizeSection(result.section, result.source) : null
+    if (result.kind === 'page' && !customize) return open({ section: result.section, title: result.title })
     setQuery('')
     // Unsaved changes keep Settings open beneath the view rather than discarding them.
     if (!hasChanges) onClose()
-    if (result.kind === 'page') openCustomize('plugins')
+    if (customize) openCustomize(customize)
     else openArchivedThreads()
   }
   /**

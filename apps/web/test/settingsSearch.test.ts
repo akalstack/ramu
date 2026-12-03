@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { SETTINGS_MENU } from '@ramu/shared/settingsMenu'
-import { desktopPageLabel, searchSettings } from '../src/settings/settingsSearch'
+import { desktopCustomizeSection, desktopPageLabel, searchSettings } from '../src/settings/settingsSearch'
 
 const label = (section: string) => SETTINGS_MENU.find((entry) => entry.id === section)!.label
 const first = (query: string, translate = (text: string) => text) => searchSettings(query, translate, label)[0]
@@ -51,4 +51,18 @@ it('names Customize as the page for plugin results, which the desktop keeps out 
     label: 'Customize',
   })
   for (const result of searchSettings('e', (text) => text, desktopPageLabel)) expect(result.label).toBeTruthy()
+})
+
+it('sends MCP servers and Skills results to Customize, whoever declares them, and Rules to Agent setup', () => {
+  const find = (query: string, title: string) =>
+    searchSettings(query, (text) => text, desktopPageLabel).find((result) => result.title === title)!
+  const mcp = find('mcp servers', 'MCP servers')
+  const skills = find('skills', 'Skills')
+  expect(mcp).toMatchObject({ label: 'Customize' })
+  expect(skills).toMatchObject({ label: 'Customize' })
+  expect(mcp.kind === 'page' && desktopCustomizeSection(mcp.section, mcp.source)).toBe('mcp')
+  expect(skills.kind === 'page' && desktopCustomizeSection(skills.section, skills.source)).toBe('skills')
+  const variables = find('environment variables', 'Environment variables')
+  expect(variables).toMatchObject({ label: 'Agent setup' })
+  expect(variables.kind === 'page' && desktopCustomizeSection(variables.section, variables.source)).toBeNull()
 })

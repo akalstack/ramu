@@ -1,9 +1,10 @@
 import { SETTINGS_MENU, type SettingsMenuId } from '@ramu/shared/settingsMenu'
 import { SETTINGS_CATALOG, SETTINGS_VIEWS } from '@ramu/shared/settingsCatalog'
 import { fuzzy } from '../lib/fuzzy'
+import type { CustomizeSection } from '../customize/openCustomize'
 
 export type SettingsSearchResult = { key: string; title: string; hits: number[]; label: string } & (
-  { kind: 'page'; section: SettingsMenuId } | { kind: 'view'; view: 'archived' }
+  { kind: 'page'; section: SettingsMenuId; source: string } | { kind: 'view'; view: 'archived' }
 )
 
 /**
@@ -13,7 +14,7 @@ export type SettingsSearchResult = { key: string; title: string; hits: number[];
 export function searchSettings(
   query: string,
   translate: (text: string) => string,
-  pageLabel: (section: SettingsMenuId) => string,
+  pageLabel: (section: SettingsMenuId, title: string) => string,
 ): SettingsSearchResult[] {
   const q = query.trim()
   if (!q) return []
@@ -22,8 +23,10 @@ export function searchSettings(
       kind: 'page' as const,
       section: source.section,
       key: `${source.section}:${source.title}`,
+      // Kept apart from the translated title, so the desktop can tell which Customize section a result belongs to.
+      sourceTitle: source.title,
       source,
-      label: pageLabel(source.section),
+      label: pageLabel(source.section, source.title),
     })),
     ...SETTINGS_VIEWS.map((source) => ({
       kind: 'view' as const,
@@ -49,9 +52,24 @@ export function searchSettings(
     .filter((item): item is NonNullable<typeof item> => !!item)
     .sort((a, b) => b.score - a.score)
     .slice(0, 12)
-    .map(({ score: _score, ...result }) => result)
+    .map(({ score: _score, ...result }) => {
+      if (result.kind !== 'page') return result
+      const { sourceTitle, ...page } = result
+      return { ...page, source: sourceTitle }
+    })
 }
 
-/** The page a result is on, as the desktop names it: Plugins are kept in Customize, not in the Settings menu. */
-export const desktopPageLabel = (section: SettingsMenuId) =>
-  section === 'plugins' ? 'Customize' : SETTINGS_MENU.find((entry) => entry.id === section)!.label
+/**
+ * The Customize section a result opens on the desktop, where Plugins, and MCP servers and Skills from every source, are
+ * kept rather than in Settings; null for a Settings page.
+ */
+export function desktopCustomizeSection(section: SettingsMenuId, title: string): CustomizeSection | null {
+  if (section === 'plugins') return 'plugins'
+  if (section === 'agent-setup' && title === 'MCP servers') return 'mcp'
+  if (section === 'agent-setup' && title === 'Skills') return 'skills'
+  return null
+}
+
+/** The page a result is on, as the desktop names it. */
+export const desktopPageLabel = (section: SettingsMenuId, title = '') =>
+  desktopCustomizeSection(section, title) ? 'Customize' : SETTINGS_MENU.find((entry) => entry.id === section)!.label
