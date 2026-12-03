@@ -266,7 +266,7 @@ import {
 } from 'lucide-react'
 import { themed } from './theme/ThemedIcon'
 
-export type { LucideIcon, LucideProps } from 'lucide-react'
+export type { LucideIcon } from 'lucide-react'
 
 export const AlertTriangle = themed('TriangleAlert', BaseAlertTriangle)
 export const AppWindow = themed('AppWindow', BaseAppWindow)
