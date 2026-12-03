@@ -172,6 +172,8 @@ function relaunch() {
 }
 
 const MAX_FOLLOWED_THREADS = 64
+/** How often a service left on an older build after an update is checked for nothing running, to restart it. */
+const STALE_SERVICE_CHECK_MS = 60_000
 const e2eHeadless = process.env.RAMU_E2E_HEADLESS === '1'
 // The background service opened the app only to show a nearby device's pairing request; the window waits for a click.
 const launchedForPairing = process.argv.includes('--pairing-request')
@@ -320,15 +322,29 @@ async function main() {
   }
   // An update installs the app but leaves the service running the release it started under. When nothing is running,
   // nothing is lost by replacing it, so the new app brings it up to date instead of leaving a second restart to do.
-  // With work running it stays, and Settings offers the restart.
-  if (app.isPackaged && !process.env.RAMU_USER_DATA && !e2eHeadless && !launchedForPairing) {
+  // With work running it stays, and is brought up to date the first time nothing runs, as an unattended update would.
+  const serviceStale = async () => {
     const status = await runtimeInvoke(runtime, 'background.status').catch(() => null)
-    if (status?.running && status.build !== runtimeBuild(daemonPath) && (await serviceIdle())) {
+    return !!status?.running && status.build !== runtimeBuild(daemonPath)
+  }
+  if (app.isPackaged && !process.env.RAMU_USER_DATA && !e2eHeadless && !launchedForPairing && (await serviceStale())) {
+    if (await serviceIdle()) {
       console.info('[ramu] background service is from an older build and idle; restarting it')
       await whileStarting(restartRuntime, {
         title: t('Updating Ramu…'),
         detail: t('The background service is restarting with the new version.'),
       })
+    } else {
+      const waiting = setInterval(() => {
+        void (async () => {
+          if (!(await serviceStale())) return clearInterval(waiting)
+          if (!(await serviceIdle())) return
+          clearInterval(waiting)
+          console.info('[ramu] background service is from an older build and now idle; restarting it')
+          await restartRuntime().catch((error: unknown) => console.warn('[ramu] service restart failed', error))
+        })()
+      }, STALE_SERVICE_CHECK_MS)
+      app.once('before-quit', () => clearInterval(waiting))
     }
   }
   const diagnosticPreferences = await runtimeInvoke(runtime, 'settings.app.get')
@@ -1885,9 +1901,7 @@ async function main() {
         message: t('Restart Ramu to finish updating?'),
         detail: idle
           ? t('Nothing is running, so the background service updates too.')
-          : t(
-              'Running threads keep going. The background service keeps its current version until you restart it in Settings.',
-            ),
+          : t('Running threads keep going. The background service updates once nothing is running.'),
         buttons: [t('Restart now'), t('Later')],
         defaultId: 1,
         cancelId: 1,

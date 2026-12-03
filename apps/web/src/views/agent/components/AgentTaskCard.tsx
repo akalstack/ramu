@@ -59,7 +59,7 @@ export function AgentTaskCard({
             </span>
             <RoleTag task={task} />
             <span
-              className={`agent-task-state flex-none inline-flex items-center gap-1 text-muted-foreground text-caption ${status}`}
+              className={`agent-task-state ml-auto flex-none inline-flex items-center gap-1 pl-2 text-muted-foreground text-caption ${status}`}
             >
               <TaskStatusIcon status={status} active={!offline && helperActive(task)} />
               <ActivityText active={status === 'running' && !offline && helperActive(task)}>

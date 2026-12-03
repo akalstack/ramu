@@ -1,5 +1,6 @@
 import { memo, useEffect, useState, type ReactNode } from 'react'
 import { View, useWindowDimensions } from 'react-native'
+import { SvgXml } from 'react-native-svg'
 import {
   Archive,
   ArchiveRestore,
@@ -22,7 +23,7 @@ import { TEXT_SCALE, font, space, useTheme } from '../theme'
 import { providerNames, type Chat } from '../runtime/types'
 import type { AgentProvider } from '@ramu/shared/types'
 import { providerStack } from '@ramu/shared/chat/threadProviders'
-import { ProviderIcon } from './Logos'
+import { markXml, stackedMarkXml } from './Logos'
 import { ago, useT, type Strings, useSay } from '../i18n'
 import { isTestDevice, screenWords } from '@ramu/shared/computerStatus'
 import { marksGoal, threadStatus } from '@ramu/shared/chat/threadStatus'
@@ -195,9 +196,10 @@ export const ChatRow = memo(function ChatRow({
     .filter(Boolean)
     .join(' · ')
   const WhereIcon = !online ? CloudOff : hostName ? Monitor : branch ? GitBranch : Folder
-  // Every agent that has worked here, as T3's rows show them: earlier ones (a handoff) small and grey
-  // before the one leading now.
-  const agents = providerStack(chat.providers?.length ? chat.providers : chat.provider ? [chat.provider] : [])
+  // Every agent that has worked here, as the desktop row stacks them: earlier ones (a handoff) grey before the one
+  // leading now, with a count for those past the three shown.
+  const allAgents = chat.providers?.length ? chat.providers : chat.provider ? [chat.provider] : []
+  const agents = providerStack(allAgents)
   const actions =
     chat.pending || commands.viewOnly || selecting
       ? []
@@ -245,7 +247,7 @@ export const ChatRow = memo(function ChatRow({
             !online ? strings.threadOffline : null,
             prLabel,
             where,
-            agents.map((provider) => providerNames[provider]).join(', '),
+            allAgents.map((provider) => providerNames[provider]).join(', '),
           ]
             .filter(Boolean)
             .join(', ')}
@@ -387,7 +389,7 @@ export const ChatRow = memo(function ChatRow({
                   {String(queued.count)}
                 </Fact>
               ) : null}
-              <AgentStack agents={agents} />
+              <AgentStack agents={agents} hidden={allAgents.length - agents.length} />
             </View>
           </View>
         </Row>
@@ -471,20 +473,32 @@ function StateMark({
 }
 
 /**
- * The thread's agents as the desktop stacks them, oldest first and overlapping, the leading one last, whole and in its
- * colours, the earlier ones greyed and tucked behind it. The marks sit bare, with no chip or ring behind them, so a
- * pressed or open row never shows a mismatched circle around a mark.
+ * The thread's agents as the desktop stacks them: oldest first and overlapping, the leading one last, whole and in its
+ * colours, the earlier ones greyed with a gap cut where the next one covers them, and a count before them for agents
+ * past the three shown. The marks sit bare, with no chip or ring, so a pressed or open row never shows a mismatched
+ * circle around a mark.
  */
-function AgentStack({ agents }: { agents: AgentProvider[] }) {
+function AgentStack({ agents, hidden }: { agents: AgentProvider[]; hidden: number }) {
+  const { c, scheme } = useTheme()
   if (!agents.length) return null
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-      {agents.map((provider, index) => (
-        // Softened, so a white mark does not outshine the thread's title; earlier agents fainter still.
-        <View key={provider} style={{ marginLeft: index ? -6 : 0, opacity: index < agents.length - 1 ? 0.9 : 0.7 }}>
-          <ProviderIcon provider={provider} size={14} muted={index < agents.length - 1} />
-        </View>
-      ))}
+      {hidden > 0 ? (
+        <T size={10} tone="muted" style={{ marginRight: 2, fontVariant: ['tabular-nums'], color: c.muted }}>
+          +{hidden}
+        </T>
+      ) : null}
+      {agents.map((provider, index) => {
+        const leading = index === agents.length - 1
+        const xml = markXml(provider, scheme)
+        if (!xml) return null
+        return (
+          // Softened, so a white mark does not outshine the thread's title; earlier agents fainter still.
+          <View key={provider} style={{ marginRight: leading ? 0 : -5, opacity: leading ? 0.7 : 0.35 }}>
+            <SvgXml xml={leading ? xml : stackedMarkXml(xml, { cut: true, grey: true })} width={12} height={12} />
+          </View>
+        )
+      })}
     </View>
   )
 }

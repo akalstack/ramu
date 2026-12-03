@@ -1293,8 +1293,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Restart Ramu to finish updating?': 'Restart Ramu untuk menyelesaikan pembaruan?',
   'Nothing is running, so the background service updates too.':
     'Tidak ada yang berjalan, jadi layanan latar belakang ikut diperbarui.',
-  'Running threads keep going. The background service keeps its current version until you restart it in Settings.':
-    'Thread yang berjalan tetap lanjut. Layanan latar belakang tetap di versi saat ini sampai kamu me-restart-nya di Pengaturan.',
+  'Running threads keep going. The background service updates once nothing is running.':
+    'Thread yang berjalan tetap lanjut. Layanan latar belakang diperbarui begitu tidak ada yang berjalan.',
   'Updating Ramu…': 'Memperbarui Ramu…',
   'The background service is restarting with the new version.':
     'Layanan latar belakang dimulai ulang dengan versi baru.',
@@ -5989,20 +5989,21 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Waiting for {0} to allow {1}': 'Menunggu {0} mengizinkan {1}',
   'What this device may do there': 'Yang boleh dilakukan perangkat ini di sana',
   'Show full report': 'Lihat laporan lengkap',
-  'Connect to {0}?': 'Sambungkan ke {0}?',
-  'Invitation sent to {0}': 'Undangan terkirim ke {0}',
+  '{0} is connecting': '{0} sedang tersambung',
+  'Couldn’t connect to {0}': 'Tidak bisa tersambung ke {0}',
+  'Connected to {0}. It is under Hosts you use.': 'Tersambung ke {0}. Host itu ada di Host yang kamu pakai.',
   'Let {0} connect here?': 'Izinkan {0} tersambung ke sini?',
   'Let {0} connect here…': 'Izinkan {0} tersambung ke sini…',
+  'Let it connect': 'Izinkan tersambung',
   'Not now': 'Nanti saja',
-  'Ramu asks on {0}. Once its owner connects, it appears under Devices, where you can remove it.':
-    'Ramu bertanya di {0}. Setelah pemiliknya terhubung, komputer itu muncul di Perangkat, tempat kamu bisa menghapusnya.',
-  'Send invitation': 'Kirim undangan',
+  '{0} connects in a moment and appears under Devices, where you can remove it.':
+    '{0} tersambung sebentar lagi dan muncul di Perangkat, tempat kamu bisa menghapusnya.',
   'This computer has no address another host can reach yet.':
     'Komputer ini belum punya alamat yang bisa dijangkau host lain.',
-  '{0} invites this computer to connect back, so you can open its threads, files and terminals from here too. It joins Hosts you use, and you can forget it any time.':
-    '{0} mengundang komputer ini untuk menyambung balik, jadi kamu juga bisa membuka thread, file, dan terminalnya dari sini. Host itu masuk ke Host yang kamu pakai, dan kamu bisa melupakannya kapan saja.',
-  '{0} will be able to open this computer’s threads, files and terminals, with full access. Ramu asks on {0} first, and nothing connects until its owner accepts.':
-    '{0} akan bisa membuka thread, file, dan terminal komputer ini dengan akses penuh. Ramu bertanya di {0} dulu, dan tidak ada yang tersambung sampai pemiliknya menerima.',
+  '{0} invited this computer to connect back, so you can open its threads, files and terminals from here too. Check that {0} is on and reachable, then try again.':
+    '{0} mengundang komputer ini untuk menyambung balik, jadi kamu juga bisa membuka thread, file, dan terminalnya dari sini. Pastikan {0} menyala dan bisa dijangkau, lalu coba lagi.',
+  '{0} will be able to open this computer’s threads, files and terminals, with full access. It connects on its own, since this computer already has full access there.':
+    '{0} akan bisa membuka thread, file, dan terminal komputer ini dengan akses penuh. Komputer itu tersambung sendiri, karena komputer ini sudah punya akses penuh di sana.',
   'Change it in Ramu on that Mac. It asks for that Mac’s administrator password.':
     'Ubah di Ramu pada Mac itu. Kamu akan diminta kata sandi administrator Mac itu.',
   'Enter the administrator password in the prompt on this Mac. It can open behind other windows.':
@@ -9179,7 +9180,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Tokens': 'Token',
   'Turns': 'Giliran',
   'Value at API prices': 'Nilai dengan harga API',
-  'What agents used on your hosts, what it would cost at API prices, and what API keys were really billed.': 'Apa yang dipakai agen di host-mu, berapa biayanya dengan harga API, dan berapa yang benar-benar ditagih ke kunci API.',
   'Work at API prices against each plan’s price for {0} days': 'Kerja dengan harga API dibanding harga tiap paket selama {0} hari',
   '{0} estimated, {1} billed, {2} turns': '{0} perkiraan, {1} ditagih, {2} giliran',
   '{0} in {1} turns': '{0} dalam {1} giliran',
@@ -9218,4 +9218,27 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Cleans up memories, writes summaries, reviews tools and drafts themes, outside any thread. Default model is your model set’s default step and its login.': 'Merapikan memori, menulis ringkasan, meninjau alat, dan membuat draf tema, di luar thread mana pun. Model bawaan adalah langkah bawaan set model Anda beserta login-nya.',
   'Writes learning reviews, branch names and suggestions for a thread. Same as thread uses that thread’s model and account.': 'Menulis tinjauan pembelajaran, nama branch, dan saran untuk sebuah thread. Sama dengan thread memakai model dan akun thread itu.',
   'The model, effort and login a new thread starts on.': 'Model, effort, dan login yang dipakai thread baru.',
+  'Pull requests…': 'Pull request…',
+  'Linked pull requests': 'Pull request yang ditautkan',
+  'What “{0}” works on. Its row, the inbox and the pull request pages show them as this thread’s.':
+    'Yang dikerjakan “{0}”. Barisnya, kotak masuk, dan halaman pull request menampilkannya sebagai milik thread ini.',
+  'Remove #{0} from this thread': 'Hapus #{0} dari thread ini',
+  'No pull requests are linked to this thread yet.': 'Belum ada pull request yang ditautkan ke thread ini.',
+  'Pull request link or number': 'Tautan atau nomor pull request',
+  'Linked pull request': 'Pull request ditautkan',
+  'Linking pull request': 'Menautkan pull request',
+  'Listed linked pull requests': 'Daftar pull request yang ditautkan dibaca',
+  'Listing linked pull requests': 'Membaca daftar pull request yang ditautkan',
+  'Unlinked pull request': 'Tautan pull request dilepas',
+  'Unlinking pull request': 'Melepas tautan pull request',
+  'On this computer': 'Di komputer ini',
+  'another host': 'host lain',
+  'Show usage': 'Tampilkan penggunaan',
+  'Plan limits': 'Batas paket',
+  'Plan limits now': 'Batas paket saat ini',
+  'All accounts': 'Semua akun',
+  'All {0} accounts': 'Semua akun {0}',
+  'No finished turns for this choice in this period.': 'Belum ada giliran selesai untuk pilihan ini di periode ini.',
+  'What agents used, what it would cost at API prices, and what API keys were really billed.':
+    'Yang dipakai agen, berapa biayanya dengan harga API, dan berapa yang benar-benar ditagih kunci API.',
 }
