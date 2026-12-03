@@ -292,6 +292,43 @@ describe('open computer use backend', () => {
     ])
   })
 
+  it.runIf(process.platform === 'darwin')(
+    'keeps a helper running while Locked Use is on, so it sees the next unlock, and starts another when one exits',
+    async () => {
+      const { OcuBackend, explained } = await import('../src/computer/ocu')
+      const clients: { onclose?: () => void; close: () => Promise<void> }[] = []
+      let lockedUse = false
+      const backend = new OcuBackend(
+        () => '/bin/ocu',
+        async () => {
+          const client = { ...fakeClient().client, onclose: undefined as (() => void) | undefined }
+          clients.push(client)
+          return client as never
+        },
+        () => false,
+        async () => lockedUse,
+        5,
+      )
+      const settle = () => new Promise((resolve) => setTimeout(resolve, 30))
+      backend.warm()
+      await settle()
+      expect(clients).toHaveLength(0)
+      lockedUse = true
+      await settle()
+      expect(clients).toHaveLength(1)
+      clients[0]!.onclose?.()
+      await settle()
+      expect(clients).toHaveLength(2)
+      await backend.close()
+      clients[1]!.onclose?.()
+      await settle()
+      expect(clients).toHaveLength(2)
+      expect(explained('Locked Use could not observe a protected GUI session becoming unlocked.')).toMatch(
+        /Unlock this Mac once/,
+      )
+    },
+  )
+
   it.runIf(process.platform === 'darwin')('names the app on every call and reports a missing install', async () => {
     const { OcuBackend, parseApps } = await import('../src/computer/ocu')
     const { calls, client } = fakeClient()

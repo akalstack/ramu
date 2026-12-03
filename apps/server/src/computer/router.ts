@@ -66,6 +66,7 @@ export class ComputerRouter implements ComputerBackend {
 
   warm(): void {
     this.display.warm?.()
+    this.apps.warm?.()
   }
 
   frameInterval(target: ComputerTarget): number {

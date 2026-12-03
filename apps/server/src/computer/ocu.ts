@@ -36,6 +36,8 @@ export function explained(message: string): string {
   // Its own words for the login window (Fast User Switching, or the lock screen's account list) on the screen.
   if (/no completed gui session|cannot operate a login, switched-user/i.test(message))
     return 'This Mac is showing its login window, so its apps cannot be used from Ramu. macOS lets only system software, such as Screen Sharing, sign in there. Sign in at the Mac or with Screen Sharing, then try again.'
+  if (/could not observe a protected gui session becoming unlocked/i.test(message))
+    return 'Unlock this Mac once. Open Computer Use started while the Mac was locked, so it has not seen the normal unlock that working behind the lock screen begins with. Ramu keeps it running from now on, so it continues through later locks.'
   if (/locked use (is unavailable|stopped)|no active locked use lease/i.test(message))
     return 'Unlock this Mac once. Working behind the lock screen can only begin after a normal unlock, and it ended when Open Computer Use restarted. It continues through later locks.'
   return message
@@ -270,6 +272,18 @@ export async function setupOcu(
   await start(executable, ['doctor'])
 }
 
+/** Whether Open Computer Use's Locked Use is on; read from its own status, which changes nothing. */
+const lockedUseEnabled = (executable: string) =>
+  new Promise<boolean>((resolve) =>
+    execFile(executable, ['locked-use', 'status', '--json'], { timeout: 20_000 }, (error, stdout) => {
+      try {
+        resolve(!error && (JSON.parse(stdout) as { enabled?: unknown }).enabled === true)
+      } catch {
+        resolve(false)
+      }
+    }),
+  )
+
 /**
  * Open Computer Use (MIT): acts on one named app through the Accessibility tree and posts input to that app, so the
  * person's own cursor and focus stay theirs. Coordinates are pixels of the app screenshot that capture returns.
@@ -300,7 +314,30 @@ export class OcuBackend implements ComputerBackend {
     },
     /** Whether drags may use the person's real pointer (off by default). Read each time, so a change applies at once. */
     private readonly globalPointer: () => boolean = () => false,
+    /** Whether Locked Use is on, so a helper is kept running to see the next unlock. */
+    private readonly lockedUseOn: (executable: string) => Promise<boolean> = lockedUseEnabled,
+    private readonly holdCheckMs = 60_000,
   ) {}
+
+  private holding: ReturnType<typeof setTimeout> | null = null
+
+  /**
+   * With Locked Use on, keeps a helper running from now on, starting another when one exits. Working behind the lock
+   * screen begins only with a normal unlock that a running helper sees, so one first started while the Mac is locked
+   * cannot work until the person unlocks it.
+   */
+  warm(): void {
+    if (this.holding || process.platform !== 'darwin') return
+    const check = async () => {
+      const path = this.executable()
+      if (!this.client && path && (await this.lockedUseOn(path).catch(() => false)))
+        await this.session().catch(() => {})
+      if (this.holding) this.holding = setTimeout(() => void check(), this.holdCheckMs)
+      this.holding?.unref?.()
+    }
+    this.holding = setTimeout(() => void check(), 0)
+    this.holding.unref?.()
+  }
 
   private connectedWithPointer = false
 
@@ -476,6 +513,8 @@ export class OcuBackend implements ComputerBackend {
   }
 
   async close(): Promise<void> {
+    if (this.holding) clearTimeout(this.holding)
+    this.holding = null
     const client = await this.client?.catch(() => null)
     this.client = null
     await client?.close().catch(() => {})
