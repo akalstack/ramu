@@ -29,7 +29,7 @@ import { marksGoal, threadStatus } from '@ramu/shared/chat/threadStatus'
 import { Breathe } from './Motion'
 import { inboxBlocker } from '@ramu/shared/hostInbox'
 import { inboxBlockerText } from '../runtime/inboxBlockerText'
-import { Divider, Pill, ROW_INSET, Row, T, tap } from './ui'
+import { Divider, Pill, Row, T, tap } from './ui'
 import { ChatActionsSheet, useChatCommands } from './ChatActions'
 import { SwipeRow } from './SwipeRow'
 import { useComputerUse } from '../runtime/computerUse'
@@ -81,7 +81,6 @@ type ChatRowProps = {
   /** Listed under its project's header, so its own row leaves the project out. */
   inProject?: boolean
   /** Listed under a header with an icon, so its title starts where the header's does. */
-  nested?: boolean
   /** Messages waiting to reach the host; `attention` when one was refused or may not have arrived. */
   queued?: { count: number; attention: boolean }
 }
@@ -92,7 +91,6 @@ const sameRow = (a: ChatRowProps, b: ChatRowProps) =>
   a.earlierRuns === b.earlierRuns &&
   a.selectable === b.selectable &&
   a.inProject === b.inProject &&
-  a.nested === b.nested &&
   a.queued?.count === b.queued?.count &&
   a.queued?.attention === b.queued?.attention &&
   sameThread(a.chat, b.chat)
@@ -108,7 +106,6 @@ export const ChatRow = memo(function ChatRow({
   selectable,
   earlierRuns,
   inProject,
-  nested,
   queued,
 }: ChatRowProps) {
   const say = useSay()
@@ -222,7 +219,7 @@ export const ChatRow = memo(function ChatRow({
         ]
   return (
     <>
-      {divider ? <Divider inset={nested ? ROW_INSET : space.l} /> : null}
+      {divider ? <Divider inset={space.l} /> : null}
       <SwipeRow actions={actions} background={c.window} fullSwipe>
         <Row
           onLongPress={
@@ -240,11 +237,7 @@ export const ChatRow = memo(function ChatRow({
             threadSelection.toggle(chat.id)
           }}
           accessibilityState={selecting ? { selected: picked } : open ? { selected: true } : undefined}
-          style={[
-            { alignItems: 'flex-start', paddingVertical: 10 },
-            nested && !selecting ? { paddingLeft: ROW_INSET } : null,
-            open ? { backgroundColor: c.accentSoft } : null,
-          ]}
+          style={[{ alignItems: 'flex-start', paddingVertical: 10 }, open ? { backgroundColor: c.accentSoft } : null]}
           accessibilityLabel={[
             chat.title,
             fullKey ? strings[fullKey] : chat.pending ? state?.text : null,

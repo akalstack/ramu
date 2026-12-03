@@ -5817,14 +5817,13 @@ for (const os of ['ios', 'android']) {
     assert.match(find(tree, 'Row').props.accessibilityLabel, /mac-mini · Offline · ramu · main/)
     host = 'online'
     hosts = []
-    // Nothing leads a title: it starts at the list's edge, or where its project's name does, and the time has the
-    // mark's colour.
+    // Nothing leads a title: it starts at the list's edge, also under a project, and the time has the mark's colour.
     const inset = () => [find(tree, 'Row').props.style].flat(Infinity).find((style) => style?.paddingLeft)?.paddingLeft
     tree = ChatRow({ chat: { ...placed, status: 'failed' } })
     assert.equal(inset(), undefined)
     assert.ok(nodes(tree).some((node) => node.props?.tone === 'bad' && node.props.children === 'now'))
-    tree = ChatRow({ chat: placed, inProject: true, nested: true })
-    assert.equal(inset(), 44)
+    tree = ChatRow({ chat: placed, inProject: true })
+    assert.equal(inset(), undefined)
     // A goal has the same mark in its own shape.
     const marked = (extra) => {
       tree = ChatRow({ chat: { ...placed, status: 'running', ...extra } })

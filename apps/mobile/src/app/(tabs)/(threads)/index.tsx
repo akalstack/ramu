@@ -59,7 +59,7 @@ import { FloatingActionButton } from '../../../components/FloatingActionButton'
 import { ChatRow } from '../../../components/ChatRow'
 import { ProjectActionsSheet } from '../../../components/ChatActions'
 import { Disclosure, animateLayout } from '../../../components/Motion'
-import { Chip, IconButton, ROW_INSET, Row, SectionLabel, Sheet, T, tap } from '../../../components/ui'
+import { Chip, IconButton, Row, SectionLabel, Sheet, T, tap } from '../../../components/ui'
 import { TopFade } from '../../../components/Glass'
 import { useTabActions } from '../../../components/Overlays'
 import { HostChip } from '../../../components/HostChip'
@@ -73,7 +73,7 @@ type Position = { first?: boolean; last?: boolean; gap?: number }
 type HomeRow = { key: string } & Position &
   (
     | { kind: 'label'; text: string; right?: string }
-    | { kind: 'chat'; chat: Chat; divider?: boolean; earlierRuns?: number; inProject?: boolean; nested?: boolean }
+    | { kind: 'chat'; chat: Chat; divider?: boolean; earlierRuns?: number; inProject?: boolean }
     | { kind: 'project'; group: ThreadGroup<Chat, MobileProject>; closed: boolean }
     | { kind: 'done'; count: number; closed: boolean }
     // `group` set: show the rest of one project (or fewer again); unset: more of the flat filtered list.
@@ -284,7 +284,7 @@ export default function Threads() {
           'done',
           [
             { key: 'head', kind: 'done', count: done.length + older, closed } as HomeRow,
-            ...shown.map((chat, i) => ({ key: chat.id, kind: 'chat', chat, divider: i > 0, nested: true }) as HomeRow),
+            ...shown.map((chat, i) => ({ key: chat.id, kind: 'chat', chat, divider: i > 0 }) as HomeRow),
             ...(!closed && done.length > DONE_PAGE
               ? [{ key: 'more', kind: 'more', group: DONE_KEY, hidden: all ? 0 : done.length - DONE_PAGE } as HomeRow]
               : []),
@@ -373,7 +373,6 @@ export default function Threads() {
                 chat,
                 divider: i > 0,
                 inProject: true,
-                nested: true,
                 earlierRuns: expanded.has(g.key) ? undefined : runs.earlierRuns[chat.id],
               }) as HomeRow,
           ),
@@ -447,7 +446,6 @@ export default function Threads() {
           divider={row.divider}
           earlierRuns={row.earlierRuns}
           inProject={row.inProject}
-          nested={row.nested}
           queued={queued.get(row.chat.id)}
           selectable
         />
@@ -488,7 +486,7 @@ export default function Threads() {
               .catch(() => {})
               .finally(() => setLoadingOlder(false))
           }}
-          style={{ paddingVertical: 11, paddingLeft: ROW_INSET }}
+          style={{ paddingVertical: 11 }}
         >
           <T size={font.control} tone="muted">
             {loadingOlder
@@ -499,7 +497,7 @@ export default function Threads() {
       ) : row.kind === 'more' ? (
         <Row
           onPress={() => (row.group ? toggle(setExpanded, row.group) : setHistoryLimit((limit) => limit + 20))}
-          style={{ paddingVertical: 11, paddingLeft: row.group ? ROW_INSET : space.l }}
+          style={{ paddingVertical: 11 }}
         >
           <T size={font.control} tone="muted">
             {row.group
