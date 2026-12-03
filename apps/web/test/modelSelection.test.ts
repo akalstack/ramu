@@ -18,6 +18,7 @@ vi.mock('../src/settings/SettingsScope', () => ({
   SettingTitleHosts: () => null,
 }))
 vi.mock('../src/settings/ModelStepCard', () => ({ ModelStepCard: () => null }))
+vi.mock('../src/settings/ModelChoice', () => ({ ModelChoice: () => null }))
 vi.mock('../src/models/ModelSets', () => ({ modelStepName: (step: { name: string }) => step.name }))
 vi.mock('../src/Menu', () => ({
   Dropdown: (props: {
