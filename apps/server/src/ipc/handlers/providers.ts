@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
 import type { ProviderConfiguration, ProviderStatus } from '@ramu/shared/providers/providers'
 import { codexHookTrust } from '../../providers/codex'
+import { providerAccountId } from '../../providers/providerBinaries'
 import { claudeAdvisorModel } from '../../agent/advisor'
 import { providerBinaries } from '../preferences'
 import { agentSettings, relPath } from '../schemas'
@@ -49,7 +50,9 @@ export const registerProviderHandlers: RegisterHandlers = ({
 }) => {
   if (abilities) {
     abilities.track = (label, detail, work, cancel) => activity.run(label, detail, work, cancel)
-    providers.abilityChecks = (provider) => abilities.checks.list(provider)
+    // Only the login in use: checks kept for a login turned off or removed would show beside it as stale failures.
+    providers.abilityChecks = (provider) =>
+      abilities.checks.list(provider).filter((check) => check.accountId === providerAccountId(provider))
   }
   const ability = () => {
     if (!abilities) throw new Error('Abilities are not available on this host.')

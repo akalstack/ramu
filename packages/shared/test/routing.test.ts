@@ -6,7 +6,13 @@ import {
   type ProviderCatalog,
   type UsageReading,
 } from '../src/types'
-import { accountDisplayName, providerAccountOrder, providerAccountRows } from '../src/providers/providers'
+import {
+  accountDisplayName,
+  providerAccountOrder,
+  providerAccountRows,
+  usableAccountId,
+  type ProviderConfiguration,
+} from '../src/providers/providers'
 import {
   accountKey,
   defaultOrder,
@@ -466,5 +472,29 @@ describe('the warning before a usage limit', () => {
       )
     expect(peak()?.usedPercent).toBe(30)
     expect(peak('second')?.usedPercent).toBe(99)
+  })
+})
+
+describe('the login a thread runs on', () => {
+  it('keeps a login that is on, and moves off one turned off or removed to the next that is on', () => {
+    const config = {
+      'claude-code': {
+        binary: '',
+        defaultAccountEnabled: false,
+        accounts: [
+          { id: 'paused', name: 'Paused', enabled: false },
+          { id: 'work', name: 'Work' },
+        ],
+      },
+    } as ProviderConfiguration
+    expect(usableAccountId(config, 'claude-code', 'work')).toBe('work')
+    expect(usableAccountId(config, 'claude-code', 'default')).toBe('work')
+    expect(usableAccountId(config, 'claude-code', undefined)).toBe('work')
+    expect(usableAccountId(config, 'claude-code', 'paused')).toBe('work')
+    expect(usableAccountId(config, 'claude-code', 'gone')).toBe('work')
+    // Nothing on: nothing to move to.
+    const none = { 'claude-code': { binary: '', defaultAccountEnabled: false } } as ProviderConfiguration
+    expect(usableAccountId(none, 'claude-code', 'default')).toBeNull()
+    expect(usableAccountId(undefined, 'codex', undefined)).toBe('default')
   })
 })

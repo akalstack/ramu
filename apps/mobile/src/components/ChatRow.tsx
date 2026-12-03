@@ -487,7 +487,7 @@ function AgentStack({ agents }: { agents: AgentProvider[] }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
       {agents.map((provider, index) => (
-        <View key={provider} style={{ marginLeft: index ? -3 : 0 }}>
+        <View key={provider} style={{ marginLeft: index ? -6 : 0 }}>
           <ProviderIcon provider={provider} size={14} muted={index < agents.length - 1} />
         </View>
       ))}

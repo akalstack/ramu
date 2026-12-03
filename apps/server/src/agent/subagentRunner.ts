@@ -1,4 +1,5 @@
 import type { CustomAgent } from '@ramu/shared/customAgents'
+import { withUsableLogin } from '../providers/providerBinaries'
 import { selectSubagentSettings } from './subagentSelection'
 import type { BackgroundAnalysis } from './backgroundAnalysis'
 import { forwardedRequestId } from './childRequests'
@@ -237,6 +238,8 @@ export class SubagentRunner {
       parentRevision !== (this.host.revisions.get(parentId) ?? 0)
     )
       throw new Error('Sub-agent start was cancelled.')
+    // A helper inherits its parent's login, which may have been turned off since the parent started.
+    target.settings = withUsableLogin(target.settings, this.host.get(parentId).taskId)
     await this.host.validateSettings(target.settings)
     const name = clipText(input.name?.trim() || input.description.trim() || 'Sub-agent', 80)
     // Its own copy of the checkout whenever it would write beside another writer, so parallel work never collides.

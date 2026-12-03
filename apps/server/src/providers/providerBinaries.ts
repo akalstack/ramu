@@ -11,9 +11,9 @@ import {
 } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import { delimiter, dirname, isAbsolute, join, posix, win32 } from 'node:path'
-import type { AgentProvider } from '@ramu/shared/types'
+import type { AgentProvider, AgentSettings } from '@ramu/shared/types'
 import type { ProviderConfiguration } from '@ramu/shared/providers/providers'
-import { supportsProviderAccounts } from '@ramu/shared/providers/providers'
+import { supportsProviderAccounts, usableAccountId } from '@ramu/shared/providers/providers'
 import { scopedEnvironment, type ProviderEnvironmentValues } from '@ramu/shared/providers/environment'
 import { managedAntigravityAt } from './adapters/antigravity'
 import { providerAdapter } from './adapters'
@@ -31,8 +31,9 @@ export function providerRuntimeHome(provider: AgentProvider) {
   return join(runtimesRoot, provider)
 }
 export const managedAntigravity = () => managedAntigravityAt(providerRuntimeHome('antigravity'))
+/** The login new work on `provider` uses: the chosen one while it is on, else the first one that is. */
 export function providerAccountId(provider: AgentProvider) {
-  return configuration[provider]?.accountId || 'default'
+  return usableAccountId(configuration, provider, configuration[provider]?.accountId) ?? 'default'
 }
 
 /**
@@ -81,15 +82,34 @@ export function identityConfiguration(config: ProviderConfiguration, taskId: str
   ) as ProviderConfiguration
 }
 
-/** The login a new thread in this task starts on: the chosen one, unless its identity may not use it. */
-export function taskAccountId(provider: AgentProvider, taskId: string): string {
-  const restricted = identityConfiguration(configuration, taskId)[provider]
-  const chosen = restricted?.accountId || 'default'
-  if (allowAccount(provider, chosen, taskId)) return chosen
+/**
+ * The login a thread in this task runs on when it asked for `accountId` (or for none): that one while it is on and its
+ * identity may use it, else the first login that is.
+ */
+export function taskAccountId(provider: AgentProvider, taskId: string, accountId?: string): string {
+  const restricted = identityConfiguration(configuration, taskId)
+  const chosen = usableAccountId(restricted, provider, accountId ?? restricted[provider]?.accountId)
+  // Logins the identity may not use are already turned off in `restricted`.
+  if (chosen) return chosen
   throw new Error(
-    `No ${provider} login is for this project's identity. Connect one in Settings → Providers and put it in this identity.`,
+    `No ${provider} login is turned on for this project's identity. Turn one on in Settings → Providers, or put one in this identity.`,
   )
 }
+/**
+ * `settings` with a login that is on: one that names a login turned off or removed since gets the next one that is, so
+ * saved settings (a schedule, a parent thread's) keep working. Left as they are when no login is on, for the launch
+ * check to explain.
+ */
+export function withUsableLogin(settings: AgentSettings, taskId: string): AgentSettings {
+  if (!supportsProviderAccounts(settings.provider) || settings.accountId === undefined) return settings
+  try {
+    const accountId = taskAccountId(settings.provider, taskId, settings.accountId)
+    return accountId === settings.accountId ? settings : { ...settings, accountId }
+  } catch {
+    return settings
+  }
+}
+
 export function providerAccountClearedEnv(provider: AgentProvider): string[] {
   return providerAdapter(provider).accountClearedEnv
 }

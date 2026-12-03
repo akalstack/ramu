@@ -109,6 +109,25 @@ export function providerAccountOrder(config: ProviderConfiguration | undefined, 
   return usable.length ? usable : ['default']
 }
 
+/**
+ * The login a thread on `accountId` should run on now: that login while it is on, else the first login still on, so
+ * turning off or removing a login moves its threads instead of stopping them. Null when no login is on.
+ */
+export function usableAccountId(
+  config: ProviderConfiguration | undefined,
+  provider: AgentProvider,
+  accountId: string | undefined,
+): string | null {
+  const current = accountId || 'default'
+  const entry = config?.[provider]
+  const on = (id: string) =>
+    id === 'default'
+      ? defaultAccountEnabled(config, provider)
+      : !!entry?.accounts?.some((account) => account.id === id && account.enabled !== false)
+  if (on(current)) return current
+  return providerAccountOrder(config, provider).find(on) ?? null
+}
+
 export const defaultAccountEnabled = (config: ProviderConfiguration | undefined, provider: AgentProvider): boolean =>
   config?.[provider]?.defaultAccountEnabled !== false
 

@@ -82,10 +82,15 @@ export class SessionStarter {
     attachments: Attachment[] = [],
   ): Promise<AgentSessionInfo> {
     if (this.host.shutdown()) throw new Error('Application is shutting down')
-    if (supportsProviderAccounts(settings.provider) && settings.accountId === undefined) {
-      // The login comes from the project's identity, looked up now: its own, or one for every identity.
-      const accountId = taskAccountId(settings.provider, taskId)
-      if (RECORDED_ACCOUNT_PROVIDERS.has(settings.provider) || accountId !== 'default')
+    if (supportsProviderAccounts(settings.provider)) {
+      // The login comes from the project's identity, looked up now: its own, or one for every identity. A login that is
+      // turned off or gone gives way to the next one that is on.
+      const accountId = taskAccountId(settings.provider, taskId, settings.accountId)
+      if (
+        settings.accountId !== undefined
+          ? accountId !== settings.accountId
+          : RECORDED_ACCOUNT_PROVIDERS.has(settings.provider) || accountId !== 'default'
+      )
         settings = { ...settings, accountId }
     }
     // Keep the requested model unless its usage requires falling back.

@@ -573,3 +573,58 @@ it('background work set to a login this host does not have runs on the providerâ
   expect(runs.map((s) => [s.provider, s.accountId])).toEqual([['cursor', undefined]])
   configureProviderBinaries({})
 })
+
+it('moves a thread off a login turned off since it ran, to the next one that is on, instead of failing', async () => {
+  const runs: (string | undefined)[] = []
+  const factory: AgentRunnerFactory = (_scope, current, emit) => {
+    const run = async () => {
+      runs.push(current.accountId)
+      emit({ kind: 'text', text: 'Done' })
+      emit({ kind: 'result', text: 'Done', isError: false, costUsd: null })
+    }
+    return {
+      start: run,
+      send: run,
+      steer: run,
+      interrupt: async () => {},
+      stop: async () => {},
+      replyPermission() {},
+      replyQuestion() {},
+    }
+  }
+  service = new AgentService(
+    db,
+    () => {},
+    () => {
+      throw new Error('Unexpected Claude query')
+    },
+    { cursor: factory },
+  )
+  vi.spyOn(service, 'catalog').mockResolvedValue(catalogs)
+  let current = prefs
+  service.preferences = () => current
+  const s = await service.startReviewed('t', { cwd, additionalDirs: [], covers: [cwd] }, 'Start', settings('cursor'))
+  const idle = async () => {
+    for (let i = 0; i < 200; i++) {
+      if (service!.get(s.id).state === 'idle') return
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+    throw new Error('Thread did not finish')
+  }
+  await idle()
+  // The default login is removed in Settings while the thread waits.
+  current = {
+    ...prefs,
+    providerBinaries: {
+      ...prefs.providerBinaries,
+      cursor: { ...prefs.providerBinaries.cursor!, defaultAccountEnabled: false, defaultAccountRemoved: true },
+    },
+  }
+  await service.send(s.id, 'Next')
+  await idle()
+  expect(service.get(s.id).settings.accountId).toBe('b')
+  expect(runs.at(-1)).toBe('b')
+  expect(
+    service.events(s.id).some((event) => event.kind === 'settings' && /login turned off/.test(event.reason ?? '')),
+  ).toBe(true)
+})

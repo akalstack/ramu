@@ -6,6 +6,7 @@ import {
   providerName,
   supportsProviderAccounts,
   providerAccountOrder,
+  usableAccountId,
 } from '@ramu/shared/providers/providers'
 import {
   DEFAULT_FALLBACK_PREFERENCES,
@@ -158,6 +159,26 @@ export class FallbackRouter {
       this.dropWaiting(id)
       this.host.record(id, { kind: 'error', message: settingsFailure(error) })
     }
+  }
+
+  /**
+   * A thread whose login was turned off or removed since it last ran moves to the next login that is on, as if the
+   * person had picked it, instead of failing at launch. Nothing happens while its login is on or when no other is.
+   */
+  private async leaveLoginTurnedOff(id: string): Promise<boolean> {
+    const s = this.host.get(id)
+    const config = this.host.preferences()?.providerBinaries
+    if (!config) return false
+    // What this thread's identity may use, from the same preferences the launch check reads.
+    const next = usableAccountId(identityConfiguration(config, s.taskId), s.provider, s.settings.accountId)
+    // No login is on: the launch check says so.
+    if (!next || next === (s.settings.accountId || 'default')) return false
+    await this.applySettings(
+      id,
+      { ...s.settings, accountId: next },
+      `${providerName(s.provider)} login turned off — continuing on ${this.accountName(s.provider, next)}`,
+    )
+    return true
   }
 
   /** Moves a chat to other settings (any provider): ends the old process, keeps or hands over the conversation, relaunches if it was mid-request. */
@@ -496,6 +517,7 @@ export class FallbackRouter {
   /** Before sending, fall back only at the usage threshold, respecting explicit composer holds. */
   async switchBeforeSend(id: string): Promise<boolean> {
     await this.applyWaiting(id)
+    if (await this.leaveLoginTurnedOff(id)) return true
     const s = this.host.get(id)
     let routing = this.routing(s.settings, s.taskId)
     if (!routing) return false

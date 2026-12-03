@@ -1,17 +1,32 @@
 /** Wheel events closer together than this belong to one gesture, momentum included. */
 const GESTURE_GAP_MS = 200
+/** How many events in a row must slow down before a faster one counts as a new swipe rather than a wobble. */
+const SLOWING_RUN = 3
 
 /**
  * Where a wheel gesture goes, decided when it starts, as browsers do for an ordinary scroll box: a gesture that starts
  * where the box can still scroll stays in the box for its whole length, even after it reaches the end; a new gesture
  * that starts at the end moves what is behind the box.
+ *
+ * A trackpad's momentum keeps sending events with no pause, so a second swipe made while the first one coasts would
+ * otherwise never start a new gesture and stay stuck at the end of the box. Momentum only ever slows down: a delta that
+ * grows sharply after a run of slowing ones is a new swipe.
  */
 export function wheelLatch() {
   let last = -Infinity
+  let lastSize = 0
+  let slowing = 0
   let inside = false
   return (event: { deltaY: number; timeStamp: number }, canScroll: (deltaY: number) => boolean): boolean => {
-    if (event.timeStamp - last > GESTURE_GAP_MS) inside = canScroll(event.deltaY)
+    const size = Math.abs(event.deltaY)
+    const paused = event.timeStamp - last > GESTURE_GAP_MS
+    const swiped = slowing >= SLOWING_RUN && size >= lastSize * 1.5 + 1
+    if (paused || swiped) {
+      inside = canScroll(event.deltaY)
+      slowing = 0
+    } else slowing = size <= lastSize ? slowing + 1 : 0
     last = event.timeStamp
+    lastSize = size
     return inside
   }
 }

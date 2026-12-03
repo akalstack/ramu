@@ -1,4 +1,5 @@
 import { systemTimezone } from '@ramu/shared/workspace/timezone'
+import { withUsableLogin } from '../providers/providerBinaries'
 import { cleanLabel, clipText } from '@ramu/shared/text'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { DateTime } from 'luxon'
@@ -739,9 +740,11 @@ export class ScheduleService {
               })
           this.db.prepare('UPDATE schedule_runs SET task_id=? WHERE id=?').run(task.id, run.id)
           const scope = this.workspace.agentScope(task.id)
-          await this.agents.validateSettings(s.settings)
+          // A login turned off since the schedule was saved gives way to the next one that is on.
+          const settings = withUsableLogin(s.settings, task.id)
+          await this.agents.validateSettings(settings)
           // Starting and recording the session are synchronous; no tick can claim this occurrence twice.
-          const session = await this.agents.startReviewed(task.id, scope, fromWebhook?.prompt ?? s.prompt, s.settings)
+          const session = await this.agents.startReviewed(task.id, scope, fromWebhook?.prompt ?? s.prompt, settings)
           if (fromWebhook) this.db.prepare('DELETE FROM app_state WHERE key=?').run(promptKey(run.id))
           this.db
             .prepare(

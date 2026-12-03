@@ -2,7 +2,15 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync }
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { ensureToolsOnPath, findExecutable, loginShellPath } from '../src/providers/providerBinaries'
+import {
+  configureProviderBinaries,
+  ensureToolsOnPath,
+  findExecutable,
+  loginShellPath,
+  setAccountRestriction,
+  taskAccountId,
+  withUsableLogin,
+} from '../src/providers/providerBinaries'
 
 describe.skipIf(process.platform === 'win32')('ensureToolsOnPath', () => {
   let dir = ''
@@ -137,5 +145,35 @@ describe.skipIf(process.platform === 'win32')('ensureToolsOnPath', () => {
     writeFileSync(shell, '#!/bin/sh\nexit 1\n')
     chmodSync(shell, 0o755)
     expect(await loginShellPath(shell)).toEqual([])
+  })
+})
+
+describe('the login a thread runs on', () => {
+  afterEach(() => {
+    configureProviderBinaries({})
+    setAccountRestriction(() => true)
+  })
+
+  it('moves threads and saved settings off a login turned off, within what the identity may use', () => {
+    configureProviderBinaries({
+      'claude-code': {
+        binary: '',
+        defaultAccountEnabled: false,
+        accounts: [
+          { id: 'personal', name: 'Personal' },
+          { id: 'work', name: 'Work' },
+        ],
+      },
+    })
+    expect(taskAccountId('claude-code', 't')).toBe('personal')
+    const saved = { provider: 'claude-code', model: 'm', access: 'edits', accountId: 'default' } as const
+    expect(withUsableLogin(saved as never, 't')).toMatchObject({ accountId: 'personal' })
+    // This project's identity may use only Work.
+    setAccountRestriction((_provider, accountId) => accountId === 'work')
+    expect(taskAccountId('claude-code', 't', 'default')).toBe('work')
+    // Nothing it may use is on: the settings stay for the launch check to explain.
+    setAccountRestriction(() => false)
+    expect(() => taskAccountId('claude-code', 't')).toThrow(/No claude-code login is turned on/)
+    expect(withUsableLogin(saved as never, 't')).toBe(saved)
   })
 })
