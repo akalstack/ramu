@@ -46,6 +46,8 @@ export interface GuestPage {
   reload(): void | Promise<void>
   /** Reads the page for the agent: visible text and numbered interactive elements. Internal scripts only. */
   inspect(): Promise<PageSnapshot>
+  /** Reads the page for a viewer without overwriting or invalidating the agent's element references. */
+  inspectReadOnly?(): Promise<PageSnapshot>
   /**
    * Lays the page out at a viewer's screen size while that viewer controls it; `null` restores the default viewport.
    * Absent where the page is also shown on a desktop, whose layout must not change under the person at the computer.
@@ -58,7 +60,14 @@ export interface GuestPage {
   /** Zoom, appearance, a hard reload or clearing the cache, as the controlling person asks. */
   adjust?(change: BrowserTabAdjust): Promise<void>
   /** Clicks or types into an element of the last inspection. `ok: false` says why the page refused. */
-  act(action: PageAction): Promise<{ ok: boolean; reason?: string; points?: { x: number; y: number }[] }>
+  act(action: PageAction): Promise<{
+    ok: boolean
+    reason?: string
+    points?: { x: number; y: number }[]
+    wheel?: { x: number; y: number; deltaX: number; deltaY: number }
+    insertText?: string
+    scroll?: BrowserPageSnapshot['scroll']
+  }>
   /** Native input is blocked until the controlling human can safely drive the page. */
   /**
    * Whether a person may drive the page now, and whether that person is at this computer: a native page then also
@@ -88,7 +97,9 @@ export interface GuestHandlers {
   /** The page asked for a new window. */
   onOpenWindow(url: string): void
   onCrash(): void
-  /** Navigation/title changes invalidate references and refresh the pane. */
+  /** The main document navigated or replaced its DOM; invalidates element references and refreshes the pane. */
+  onDocumentChanged?(): void
+  /** Metadata/UI updates (title, favicon, zoom) refresh the pane without invalidating element references. */
   onChanged?(): void
 }
 
@@ -260,7 +271,10 @@ export class BrowserRuntime {
       replacement && replacement.owner.hostId === owner.hostId && replacement.owner.threadId === owner.threadId ? 1 : 0
     const inThread = this.list(owner).length - replacing
     if (inThread >= MAX_TABS_PER_THREAD || this.tabs.size - replacing >= MAX_TABS_TOTAL)
-      throw new BrowserError('too-many-tabs', 'Close a tab before opening another.')
+      throw new BrowserError(
+        'too-many-tabs',
+        'Close a tab (browser_close) or reuse an existing tab with browser_navigate before opening another.',
+      )
     const { id: profileId, fellBack } = resolveProfile(selectedProfile, this.knownProfiles())
     if (!this.profileAvailable(profileId) || this.lockedProfiles.has(profileId))
       throw new BrowserError('busy', 'This profile is being cleared. Wait for it to finish.')
@@ -291,10 +305,17 @@ export class BrowserRuntime {
         return true
       },
       onOpenWindow: (next) => void this.popup(id, next),
-      onChanged: () => {
+      onDocumentChanged: () => {
         const current = this.tabs.get(id)
         if (current) {
           this.invalidate(current)
+          this.changed()
+        }
+      },
+      onChanged: () => {
+        const current = this.tabs.get(id)
+        if (current) {
+          current.lastActive = this.now()
           this.changed()
         }
       },
@@ -369,7 +390,16 @@ export class BrowserRuntime {
   /** A page's window.open becomes a tab in the same thread and profile, when it is an allowed address and fits. */
   private async popup(fromId: string, url: string): Promise<void> {
     const from = this.tabs.get(fromId)
-    if (!from || !allowedGuestUrl(url)) return
+    const normalized = allowedGuestUrl(url)
+    if (!from || !normalized) return
+    const targetHref = normalized.toString()
+    const duplicate = [...this.tabs.values()].some(
+      (tab) =>
+        tab.owner.hostId === from.owner.hostId &&
+        tab.owner.threadId === from.owner.threadId &&
+        allowedGuestUrl(tab.page.url())?.toString() === targetHref,
+    )
+    if (duplicate) return
     try {
       const opened = await this.open(from.owner, url, from.profileId, from.lease.controller)
       // A popup follows the person's takeover, rather than silently handing its new page back to the agent.
@@ -670,25 +700,36 @@ export class BrowserRuntime {
   }
 
   controllerDisconnected(deviceId: string): void {
+    let changed = false
     for (const tab of this.tabs.values()) {
+      const next = controllerDisconnected(tab.lease, deviceId)
+      if (next === tab.lease) continue
       this.downloads?.revoke(tab.id)
-      tab.lease = controllerDisconnected(tab.lease, deviceId)
+      tab.lease = next
       this.invalidate(tab)
       this.syncInput(tab)
+      changed = true
     }
-    this.changed()
+    if (changed) this.changed()
   }
 
   pauseForDisconnect() {
+    let changed = false
     for (const tab of this.tabs.values()) {
+      const next =
+        tab.lease.controller.kind === 'agent'
+          ? revokeAgent(tab.lease, tab.lease.controller.runId)
+          : tab.lease.controller.kind === 'human'
+            ? controllerDisconnected(tab.lease, tab.lease.controller.deviceId)
+            : tab.lease
+      if (next === tab.lease) continue
       this.downloads?.revoke(tab.id)
-      if (tab.lease.controller.kind === 'agent') tab.lease = revokeAgent(tab.lease, tab.lease.controller.runId)
-      else if (tab.lease.controller.kind === 'human')
-        tab.lease = controllerDisconnected(tab.lease, tab.lease.controller.deviceId)
+      tab.lease = next
       this.invalidate(tab)
       this.syncInput(tab)
+      changed = true
     }
-    this.changed()
+    if (changed) this.changed()
   }
 
   /** The agent looked at the page; this satisfies the observe-after-release rule. */
@@ -696,6 +737,27 @@ export class BrowserRuntime {
     const tab = this.tab(id)
     tab.lease = observed(tab.lease, runId)
     return this.info(tab)
+  }
+
+  /**
+   * Reads the page for a human viewer. When the person already controls the tab, advances the snapshot so
+   * `uploadAsHuman` can bind to a file input; while the agent owns the tab, uses a read-only inspection so viewer
+   * reads never disturb or invalidate the agent's active element references.
+   */
+  async inspectForViewer(
+    id: string,
+    owner: Pick<BrowserOwner, 'hostId' | 'threadId'>,
+  ): Promise<PageSnapshot & { tab: TabInfo; snapshot: number }> {
+    const tab = this.tab(id)
+    this.assertOwner(tab, owner)
+    if (tab.crashed) throw new BrowserError('crashed', 'This page stopped working. Reload it.')
+    if (tab.replacing)
+      throw new BrowserError('busy', 'Wait for the current browser operation to finish, then inspect again.')
+    if (tab.lease.controller.kind === 'human') return this.inspectForAgent(id, 'viewer', owner)
+    const read = tab.page.inspectReadOnly ? tab.page.inspectReadOnly() : tab.page.inspect()
+    const page = await read
+    if (this.tabs.get(id) !== tab) throw new BrowserError('closed', 'That tab is closed.')
+    return { ...page, snapshot: tab.snapshot, tab: this.info(tab) }
   }
 
   /**
@@ -816,15 +878,44 @@ export class BrowserRuntime {
     runId: string,
     owner: Pick<BrowserOwner, 'hostId' | 'threadId'>,
     action: PageAction,
-  ): Promise<{ ok: boolean; reason?: string }> {
+  ): Promise<{ ok: boolean; reason?: string; scroll?: BrowserPageSnapshot['scroll'] }> {
     const tab = this.tab(id)
     this.assertOwner(tab, owner)
-    if (action.snapshot !== tab.snapshot)
+    const needsSnapshot =
+      action.kind === 'click' ||
+      action.kind === 'hover' ||
+      action.kind === 'drag' ||
+      action.kind === 'type' ||
+      action.kind === 'select' ||
+      action.ref !== undefined ||
+      (action.snapshot !== undefined && action.kind !== 'scroll')
+    if (needsSnapshot && action.snapshot !== tab.snapshot)
       throw new BrowserError('stale-snapshot', 'The page changed since it was read. Take a new snapshot first.')
-    return this.agentAction(id, runId, tab.lease.generation, owner, (page) => {
-      this.invalidate(tab)
-      return page.act(action)
-    })
+    const isPageScroll = action.kind === 'scroll' && action.ref === undefined
+    const prevObserved = tab.lease.observed
+    const temporaryObserve =
+      isPageScroll &&
+      !prevObserved &&
+      tab.lease.controller.kind === 'agent' &&
+      tab.lease.controller.runId === runId &&
+      !tab.lease.paused
+    const generation = tab.lease.generation
+    if (temporaryObserve) tab.lease = observed(tab.lease, runId)
+    try {
+      return await this.agentAction(id, runId, generation, owner, async (page) => {
+        const result = await page.act(action)
+        return {
+          ok: result.ok,
+          ...(result.reason ? { reason: result.reason } : {}),
+          ...(result.scroll ? { scroll: result.scroll } : {}),
+        }
+      })
+    } finally {
+      const live = this.tabs.get(id)
+      if (temporaryObserve && live && live.lease.generation === generation) {
+        live.lease = { ...live.lease, observed: prevObserved }
+      }
+    }
   }
 
   async screenshotForAgent(
@@ -1012,11 +1103,23 @@ export class BrowserRuntime {
         tab.lease.controller.runId !== runId
       )
         throw new BrowserError('stale-generation', 'Browser control changed while waiting. Inspect the page again.')
-      const snapshot = await this.inspectForAgent(id, runId, owner)
-      const matched =
-        (text === undefined || snapshot.text.includes(text)) &&
-        (urlIncludes === undefined || snapshot.url.includes(urlIncludes))
-      if (matched || Date.now() >= deadline) return { ...snapshot, matched }
+      try {
+        const snapshot = await this.inspectForAgent(id, runId, owner)
+        const matched =
+          (text === undefined || snapshot.text.includes(text)) &&
+          (urlIncludes === undefined || snapshot.url.includes(urlIncludes))
+        if (matched || Date.now() >= deadline) return { ...snapshot, matched }
+      } catch (error) {
+        if (
+          this.tabs.get(id) !== tab ||
+          tab.lease.generation !== generation ||
+          tab.lease.controller.kind !== 'agent' ||
+          tab.lease.controller.runId !== runId
+        )
+          throw new BrowserError('stale-generation', 'Browser control changed while waiting. Inspect the page again.')
+        const transient = error instanceof BrowserError && (error.code === 'stale-snapshot' || error.code === 'busy')
+        if (!transient || Date.now() >= deadline) throw error
+      }
       await new Promise((resolve) => setTimeout(resolve, Math.min(250, Math.max(1, deadline - Date.now()))))
     }
   }
@@ -1226,16 +1329,23 @@ export class BrowserRuntime {
   endRun(owner: Required<BrowserOwner>): void {
     this.downloads?.endRun(owner.hostId, owner.threadId, owner.runId)
     this.uploads.endRun(owner.hostId, owner.threadId, owner.runId)
+    let changed = false
     for (const tab of [...this.tabs.values()]) {
       if (tab.owner.hostId !== owner.hostId || tab.owner.threadId !== owner.threadId) continue
-      if (tab.owner.runId === owner.runId && tab.profileId === TEMPORARY_PROFILE_ID) this.destroy(tab)
-      else {
-        tab.lease = revokeAgent(tab.lease, owner.runId)
-        this.invalidate(tab)
-        this.syncInput(tab)
+      if (tab.owner.runId === owner.runId && tab.profileId === TEMPORARY_PROFILE_ID) {
+        this.destroy(tab)
+        changed = true
+      } else {
+        const next = revokeAgent(tab.lease, owner.runId)
+        if (next !== tab.lease) {
+          tab.lease = next
+          this.invalidate(tab)
+          this.syncInput(tab)
+          changed = true
+        }
       }
     }
-    this.changed()
+    if (changed) this.changed()
   }
 
   /** Profile administration closes every affected tab before site data is removed, and blocks racing opens. */

@@ -56,8 +56,13 @@ test('a short touch clicks, a quick second one double-clicks, a held one right-c
   assert.equal(frameGesture({ ...at, ms: 700 }, frame).button, 'right')
 })
 test('dragging scrolls the page with the finger, scaled to the page and bounded', () => {
-  assert.deepEqual(frameGesture({ ...at, dy: -50 }, frame), { kind: 'scroll', x: -0, y: 100 })
+  assert.deepEqual(frameGesture({ ...at, dy: -50 }, frame), { kind: 'scroll', x: -0, y: 100, at: { x: 0.25, y: 0.25 } })
   assert.equal(frameGesture({ ...at, dy: 9999 }, frame).y, -2000)
+})
+
+test('a drag scrolls the page under the finger: its start point rides along as a fraction of the frame', () => {
+  assert.deepEqual(frameScroll(0, -10, frame, { x: 150, y: 50 }).at, { x: 0.75, y: 0.5 })
+  assert.equal('at' in frameScroll(0, -10, frame), false)
 })
 
 test('live drag deltas preserve displacement across moves and release without repeating the whole gesture', () => {

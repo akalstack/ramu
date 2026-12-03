@@ -384,7 +384,12 @@ export function BrowserViewer({
         )
           return
         touch.current.scrolling = true
-        current.input(frameScroll(gesture.dx - touch.current.dx, gesture.dy - touch.current.dy, current))
+        current.input(
+          frameScroll(gesture.dx - touch.current.dx, gesture.dy - touch.current.dy, current, {
+            x: touch.current.x,
+            y: touch.current.y,
+          }),
+        )
         touch.current.dx = gesture.dx
         touch.current.dy = gesture.dy
       },
@@ -402,7 +407,12 @@ export function BrowserViewer({
         )
           return
         if (touch.current.scrolling) {
-          current.input(frameScroll(gesture.dx - touch.current.dx, gesture.dy - touch.current.dy, current))
+          current.input(
+            frameScroll(gesture.dx - touch.current.dx, gesture.dy - touch.current.dy, current, {
+              x: touch.current.x,
+              y: touch.current.y,
+            }),
+          )
           touch.current.lastTap = 0
           return
         }

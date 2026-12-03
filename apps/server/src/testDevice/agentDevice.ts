@@ -171,6 +171,15 @@ export class AgentDeviceSession {
     return this.command('ref' in target ? ['press', `@${target.ref}`] : ['press', String(target.x), String(target.y)])
   }
 
+  longpress(target: { ref: string } | { x: number; y: number }, durationMs?: number) {
+    const base = 'ref' in target ? ['longpress', `@${target.ref}`] : ['longpress', String(target.x), String(target.y)]
+    return this.command(durationMs !== undefined ? [...base, String(durationMs)] : base)
+  }
+
+  fill(ref: string, text: string) {
+    return this.command(['fill', `@${ref}`, text])
+  }
+
   type(text: string) {
     return this.command(['type', text])
   }
@@ -185,6 +194,14 @@ export class AgentDeviceSession {
 
   home() {
     return this.command(['home'])
+  }
+
+  appSwitcher() {
+    return this.command(['app-switcher'])
+  }
+
+  dismissKeyboard() {
+    return this.command(['keyboard', 'dismiss'])
   }
 
   /** Ends the session and gives the device back; Simlock deletes it afterwards. */

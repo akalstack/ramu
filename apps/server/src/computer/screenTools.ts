@@ -3,7 +3,7 @@ import { MAX_COMPUTER_TEXT, type ComputerAction } from '@ramu/shared/computerBri
 import { z } from 'zod'
 import { imageFallback, showsImageResults } from './evidence'
 import type { ComputerService } from './service'
-import type { ComputerSession } from './session'
+import { ComputerRefusal, type ComputerObservation, type ComputerSession } from './session'
 
 /** How long an action's screen gets to show its result before it is captured for the agent. */
 const ACTION_SETTLE_MS = 300
@@ -19,10 +19,14 @@ const coord = z.number().int().min(0).max(100000)
 const observationId = z
   .string()
   .uuid()
-  .describe('The latest observationId, from observing the screen or the previous action on it.')
+  .optional()
+  .describe(
+    'The latest observationId, from observing the screen or the previous action on it. Omit after observing to use the current observation.',
+  )
 
 /** What each action takes, the same on a computer and on a test device. */
 export const SCREEN_INPUT = {
+  coord,
   point: { observationId, x: coord, y: coord },
   text: { observationId, text: z.string().min(1).max(MAX_COMPUTER_TEXT) },
   key: {
@@ -35,15 +39,15 @@ export const SCREEN_INPUT = {
   },
   scroll: {
     observationId,
-    x: coord,
-    y: coord,
-    dx: z.number().int().min(-10000).max(10000),
-    dy: z.number().int().min(-10000).max(10000),
+    x: coord.optional(),
+    y: coord.optional(),
+    dx: z.number().int().min(-10000).max(10000).default(0),
+    dy: z.number().int().min(-10000).max(10000).default(0),
   },
   drag: { observationId, fromX: coord, fromY: coord, toX: coord, toY: coord },
   ref: z
     .string()
-    .regex(/^@?e\d{1,6}$/)
+    .regex(/^@?e\d{1,6}(?:~s\d{1,6})?$/)
     .optional(),
 }
 
@@ -52,9 +56,11 @@ export const SCREEN_INPUT = {
  * each call and refuses when there is none; run identity comes from the provider connection, never from arguments.
  */
 export function screenActions(pick: () => RunScreen) {
-  /** A fresh capture for the run: its observationId, the screenshot and, when there is one, the accessibility text. */
-  const capture = async ({ live, found, service }: RunScreen, extra = {}) => {
-    const frame = await found.observe(live.id)
+  const formatObservation = async (
+    { live, service }: RunScreen,
+    frame: ComputerObservation,
+    extra: Record<string, unknown> = {},
+  ) => {
     const path = showsImageResults(live.provider)
       ? null
       : await service.evidence.write(live.taskId, frame.capture).catch(() => null)
@@ -77,6 +83,9 @@ export function screenActions(pick: () => RunScreen) {
       ],
     }
   }
+  /** A fresh capture for the run: its observationId, the screenshot and, when there is one, the accessibility text. */
+  const capture = async (screen: RunScreen, extra: Record<string, unknown> = {}) =>
+    formatObservation(screen, await screen.found.observe(screen.live.id), extra)
   return {
     observe: async () => {
       const screen = pick()
@@ -88,12 +97,16 @@ export function screenActions(pick: () => RunScreen) {
       return capture(screen)
     },
     /**
-     * Runs one action, then returns the screen it left, so the next action needs no separate observation. When that
-     * capture is refused (the person took control, say) the action still stands and the agent observes before going on.
+     * Runs one action, then returns the screen it left (reusing any capture returned by the backend), so the next action
+     * needs no separate observation. When post-action capture is refused (the person took control, say) the action still
+     * stands and the agent observes before going on.
      */
-    act: async (id: string, action: ComputerAction) => {
+    act: async (id: string | undefined, action: ComputerAction) => {
       const screen = pick()
-      await screen.found.act(screen.live.id, id, action)
+      const resolvedId = id ?? screen.found.currentObservationId()
+      if (!resolvedId) throw new ComputerRefusal('Observe the screen first before acting.')
+      const returned = await screen.found.act(screen.live.id, resolvedId, action)
+      if (returned) return formatObservation(screen, returned, { done: true })
       await new Promise((resolve) => setTimeout(resolve, ACTION_SETTLE_MS))
       try {
         return await capture(screen, { done: true })

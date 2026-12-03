@@ -122,6 +122,15 @@ beforeEach(() => {
     connect: vi.fn(async () => ({})),
     open: vi.fn(async () => ({ device_udid: 'UDID-1', lease: { device: { model: 'iPhone 17', osVersion: '27.0' } } })),
     snapshot: vi.fn(async () => []),
+    press: vi.fn(async () => ({})),
+    longpress: vi.fn(async () => ({})),
+    fill: vi.fn(async () => ({})),
+    type: vi.fn(async () => ({})),
+    swipe: vi.fn(async () => ({})),
+    back: vi.fn(async () => ({})),
+    home: vi.fn(async () => ({})),
+    appSwitcher: vi.fn(async () => ({})),
+    dismissKeyboard: vi.fn(async () => ({})),
     close: vi.fn(async () => {}),
     command: vi.fn(async () => ({})),
   } as unknown as AgentDeviceSession
@@ -773,4 +782,99 @@ it('moves an earlier Simlock on only while nobody uses a device, installing befo
     vi.unstubAllEnvs()
     rmSync(tools, { recursive: true, force: true })
   }
+})
+
+it('clamps test_device_scroll swipe endpoints inside screen bounds and wires longpress, fill, and keys', async () => {
+  const commands: string[][] = []
+  const run = vi.fn(async (args: string[]) => {
+    commands.push(args)
+    return 'ok'
+  })
+  const png = Buffer.alloc(24)
+  png.set([0x89, 0x50, 0x4e, 0x47])
+  png.writeUInt32BE(1206, 16)
+  png.writeUInt32BE(2622, 20)
+  vi.mocked(session.snapshot).mockResolvedValue([
+    {
+      ref: 'e1',
+      kind: 'application',
+      label: 'App',
+      value: null,
+      identifier: null,
+      rect: { x: 0, y: 0, width: 402, height: 874 },
+      hittable: false,
+      editable: false,
+      depth: 0,
+    },
+  ])
+  const testDevices = devices({ run, bytes: async () => png })
+  vi.mocked(session.open).mockResolvedValueOnce({
+    serial: 'emulator-5554',
+    lease: { device: { model: 'Pixel 9', osVersion: '15' } },
+  })
+  await testDevices.open('thread-a', { platform: 'android' })
+  const backend = testDevices.backend('thread-a')
+  const target = testDevices.target('thread-a')
+  await backend.capture(target)
+
+  // Large scroll delta would overshoot y < 0; destination stays strictly inside safe margins (8% of 874 = 70).
+  await backend.perform(target, { kind: 'scroll', x: 603, y: 1311, dx: 0, dy: 5000 })
+  expect(session.swipe).toHaveBeenLastCalledWith({ x: 201, y: 437 }, { x: 201, y: 70 })
+
+  await backend.perform(target, { kind: 'click', ref: '@e1~s2', longPressMs: 750 })
+  expect(session.longpress).toHaveBeenCalledWith({ ref: 'e1~s2' }, 750)
+
+  await backend.perform(target, { kind: 'type', ref: 'e3', text: '', clear: true })
+  expect(session.fill).toHaveBeenCalledWith('e3', '')
+
+  await backend.perform(target, { kind: 'key', key: 'DismissKeyboard' })
+  expect(session.dismissKeyboard).toHaveBeenCalled()
+  await backend.perform(target, { kind: 'key', key: 'AppSwitcher' })
+  expect(session.appSwitcher).toHaveBeenCalled()
+  await backend.perform(target, { kind: 'key', key: 'Backspace' })
+  await backend.perform(target, { kind: 'key', key: 'Delete' })
+  await backend.perform(target, { kind: 'key', key: 'Tab' })
+  expect(commands).toContainEqual(['adb', '-s', 'emulator-5554', 'shell', 'input', 'keyevent', '67'])
+  expect(commands).toContainEqual(['adb', '-s', 'emulator-5554', 'shell', 'input', 'keyevent', '112'])
+  expect(commands).toContainEqual(['adb', '-s', 'emulator-5554', 'shell', 'input', 'keyevent', '61'])
+})
+
+it('rotates Android emulators via accelerometer (including landscape-native tablets) and non-emulators via user-rotation', async () => {
+  const calls: string[][] = []
+  let wmSize = 'Physical size: 1080x2400\n'
+  const run = vi.fn(async (args: string[]) => {
+    calls.push(args)
+    return args.includes('wm') ? wmSize : 'ok'
+  })
+  const testDevices = devices({ run })
+  vi.mocked(session.open).mockResolvedValueOnce({
+    serial: 'emulator-5554',
+    lease: { device: { model: 'Pixel 9', osVersion: '15' } },
+  })
+  await testDevices.open('thread-a', { platform: 'android' })
+  await testDevices.rotate('thread-a', 'landscape-left')
+  expect(calls).toEqual([
+    ['adb', '-s', 'emulator-5554', 'shell', 'wm', 'size'],
+    ['adb', '-s', 'emulator-5554', 'shell', 'settings', 'put', 'system', 'accelerometer_rotation', '1'],
+    ['adb', '-s', 'emulator-5554', 'shell', 'cmd', 'window', 'user-rotation', 'free'],
+    ['adb', '-s', 'emulator-5554', 'emu', 'sensor', 'set', 'acceleration', '9.81:0:0'],
+  ])
+
+  calls.length = 0
+  wmSize = 'Physical size: 2560x1600\n'
+  await testDevices.rotate('thread-a', 'landscape-left')
+  expect(calls.at(-1)).toEqual(['adb', '-s', 'emulator-5554', 'emu', 'sensor', 'set', 'acceleration', '0:9.81:0'])
+
+  vi.mocked(session.open).mockResolvedValueOnce({
+    serial: 'device-usb-1',
+    lease: { device: { model: 'Pixel', osVersion: '15' } },
+  })
+  await testDevices.open('thread-b', { platform: 'android' })
+  calls.length = 0
+  wmSize = 'Physical size: 1080x2400\n'
+  await testDevices.rotate('thread-b', 'landscape-right')
+  expect(calls).toEqual([
+    ['adb', '-s', 'device-usb-1', 'shell', 'wm', 'size'],
+    ['adb', '-s', 'device-usb-1', 'shell', 'cmd', 'window', 'user-rotation', 'lock', '3'],
+  ])
 })

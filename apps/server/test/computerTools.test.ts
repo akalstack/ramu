@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
+import type { ComputerBackend } from '@ramu/shared/computerBridge'
 import type { AgentSessionInfo } from '@ramu/shared/types'
 import { ComputerService } from '../src/computer/service'
 import { registerComputerTools } from '../src/computer/tools'
@@ -278,4 +279,60 @@ it('never opens a computer, or takes one from the person or another run, by obse
   session.takeControl('phone')
   await s.client.callTool({ name: 'computer_observe', arguments: {} })
   expect(session.state.controller).toEqual({ kind: 'human', deviceId: 'phone' })
+})
+
+it('reuses backend post-action capture without a second capture call and allows omitting observationId after observe', async () => {
+  const afterCapture = {
+    data: 'QUZURVI=',
+    mimeType: 'image/png' as const,
+    width: 800,
+    height: 600,
+    scale: 1,
+    text: 'after-ok',
+  }
+  const backend: ComputerBackend & { capture: ReturnType<typeof vi.fn>; perform: ReturnType<typeof vi.fn> } = {
+    status: () => ({ available: true as const, computer: { id: 'local', name: 'Mac' } }),
+    capture: vi.fn(async () => ({
+      data: 'QkVGT1JF',
+      mimeType: 'image/png' as const,
+      width: 800,
+      height: 600,
+      scale: 1,
+    })),
+    perform: vi.fn(async () => afterCapture),
+    releaseInput: vi.fn(),
+  }
+  const s = await setup(async () => true, new ComputerService(backend), true)
+  await s.client.callTool({ name: 'computer_open', arguments: { app: 'Calculator' } })
+
+  // Before observing, acting without observationId is refused.
+  expect((await s.client.callTool({ name: 'computer_key', arguments: { key: 'Enter' } })).isError).toBe(true)
+
+  const seen = await s.client.callTool({ name: 'computer_observe', arguments: {} })
+  const firstId = JSON.parse((seen.content as { text: string }[])[0]!.text).observationId as string
+  expect(backend.capture).toHaveBeenCalledTimes(1)
+
+  // Omitting observationId uses the current observation and reuses perform's capture without calling capture() again!
+  const scrolled = await s.client.callTool({ name: 'computer_scroll', arguments: { dy: 300 } })
+  expect(scrolled.isError).not.toBe(true)
+  expect(backend.capture).toHaveBeenCalledTimes(1)
+  expect(backend.perform).toHaveBeenLastCalledWith(
+    expect.any(Object),
+    expect.objectContaining({ kind: 'scroll', x: 400, y: 300, dx: 0, dy: 300 }),
+  )
+  const nextJson = JSON.parse((scrolled.content as { text: string }[])[0]!.text)
+  expect(nextJson.observationId).not.toBe(firstId)
+  expect(nextJson.accessibility).toBe('after-ok')
+
+  // Explicitly passing the old observationId or zero-delta scroll still fails.
+  expect(
+    (await s.client.callTool({ name: 'computer_key', arguments: { observationId: firstId, key: 'Enter' } })).isError,
+  ).toBe(true)
+  expect((await s.client.callTool({ name: 'computer_scroll', arguments: { dx: 0, dy: 0 } })).isError).toBe(true)
+
+  // After takeover/handoff, acting without observationId is refused until a fresh observe.
+  const session = s.computer.session('thread')!
+  session.takeControl('local')
+  session.giveToAgent('local', 'run')
+  expect((await s.client.callTool({ name: 'computer_key', arguments: { key: 'Enter' } })).isError).toBe(true)
 })

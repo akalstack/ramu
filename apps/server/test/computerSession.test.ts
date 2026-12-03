@@ -204,6 +204,53 @@ describe('computer session', () => {
     await expect(agent.session.observe('run')).rejects.toThrow(/changed during capture/)
   })
 
+  it('reuses post-action captures with a fresh observationId while rejecting replay of the old id', async () => {
+    const { session, backend } = setup()
+    session.open('run')
+    const first = await session.observe('run')
+    backend.perform = async (_target, action) => {
+      backend.performed.push(action)
+      return { mimeType: 'image/png', data: 'QUZURVI=', width: 400, height: 300, scale: 2, text: 'after-tree' }
+    }
+    const next = await session.act('run', first.id, { kind: 'click', x: 10, y: 10 })
+    expect(next).not.toBeNull()
+    expect(next!.id).not.toBe(first.id)
+    expect(next!.capture.text).toBe('after-tree')
+    expect(session.currentObservationId()).toBe(next!.id)
+    await expect(session.act('run', first.id, { kind: 'key', key: 'Enter' })).rejects.toThrow(/out of date/)
+    await expect(session.act('run', next!.id, { kind: 'key', key: 'Enter' })).resolves.toMatchObject({
+      id: expect.any(String),
+    })
+  })
+
+  it('preserves latest observationId when backend throws ComputerNotRun, while clearing on uncertain errors', async () => {
+    const { ComputerNotRun } = await import('@ramu/shared/computerBridge')
+    const { session, backend } = setup()
+    session.open('run')
+    const first = await session.observe('run')
+    backend.perform = async () => {
+      throw new ComputerNotRun('The computer is locked.')
+    }
+    await expect(session.act('run', first.id, { kind: 'key', key: 'a' })).rejects.toThrow('The computer is locked.')
+    expect(session.currentObservationId()).toBe(first.id)
+    backend.perform = async (_target, action) => {
+      backend.performed.push(action)
+    }
+    await session.act('run', first.id, { kind: 'key', key: 'b' })
+    expect(backend.performed).toEqual([{ kind: 'key', key: 'b' }])
+    expect(session.currentObservationId()).toBeNull()
+  })
+
+  it('defaults scroll coordinates to observed screen center and rejects zero-delta scroll', async () => {
+    const { session, backend } = setup()
+    session.open('run')
+    const first = await session.observe('run')
+    await expect(session.act('run', first.id, { kind: 'scroll', dx: 0, dy: 0 })).rejects.toThrow(/non-zero/)
+    expect(session.currentObservationId()).toBe(first.id)
+    await session.act('run', first.id, { kind: 'scroll', dx: 0, dy: 200 })
+    expect(backend.performed).toEqual([{ kind: 'scroll', x: 200, y: 150, dx: 0, dy: 200 }])
+  })
+
   it('ends a test device’s session when the device goes, without reading as a refusal', async () => {
     const { service, session } = setup()
     service.rememberAccessRun('thread', 'run')

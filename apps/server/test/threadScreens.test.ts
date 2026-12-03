@@ -111,9 +111,24 @@ it('lets an agent use the computer and its test device at once, each with its ow
   const onPhone = await s.observe('test_device_observe')
   expect((await s.call('test_device_tap', { observationId: onMac, x: 1, y: 1 })).isError).toBe(true)
   expect((await s.call('computer_click', { observationId: onMac, x: 1, y: 1 })).isError).not.toBe(true)
-  expect((await s.call('test_device_tap', { observationId: onPhone, x: 2, y: 2, ref: 'e1' })).isError).not.toBe(true)
+  expect((await s.call('test_device_tap', { observationId: onPhone, ref: '@e1~s2' })).isError).not.toBe(true)
+  // Subsequent call omitting observationId uses the returned observation automatically.
+  expect((await s.call('test_device_tap', { ref: 'e2', longPressMs: 600 })).isError).not.toBe(true)
+  expect((await s.call('test_device_type', { ref: 'e3', text: '', clear: true })).isError).not.toBe(true)
   expect(s.mac.perform).toHaveBeenCalledOnce()
-  expect(s.phone.perform).toHaveBeenCalledOnce()
+  expect(s.phone.perform).toHaveBeenCalledTimes(3)
+  expect(s.phone.perform).toHaveBeenNthCalledWith(1, expect.any(Object), { kind: 'click', ref: '@e1~s2' })
+  expect(s.phone.perform).toHaveBeenNthCalledWith(2, expect.any(Object), {
+    kind: 'click',
+    ref: 'e2',
+    longPressMs: 600,
+  })
+  expect(s.phone.perform).toHaveBeenNthCalledWith(3, expect.any(Object), {
+    kind: 'type',
+    ref: 'e3',
+    text: '',
+    clear: true,
+  })
 })
 
 it('keeps computer calls reaching the device while no computer is open, and device calls off the computer', async () => {

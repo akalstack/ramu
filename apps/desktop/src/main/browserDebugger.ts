@@ -245,6 +245,22 @@ export class BrowserDebugger {
       await send({ type: 'mouseReleased', x: from.x, y: from.y, button, buttons: 0, clickCount: click })
     }
   }
+  /** Scrolls the page at viewport CSS coordinates with real Chromium wheel input. */
+  async wheel(x: number, y: number, deltaX: number, deltaY: number): Promise<void> {
+    await this.ensure()
+    await this.contents.debugger.sendCommand('Input.dispatchMouseEvent', {
+      type: 'mouseWheel',
+      x,
+      y,
+      deltaX,
+      deltaY,
+    })
+  }
+  /** Inserts text at the current focus with Chromium input, for rich/contenteditable fields. */
+  async insertText(text: string): Promise<void> {
+    await this.ensure()
+    await this.contents.debugger.sendCommand('Input.insertText', { text })
+  }
   /**
    * A paired device's input on this page. Taps arrive as fractions of the frame it showed, which is the page's CSS
    * viewport, so they are placed against the current layout size (zoom included).
@@ -268,8 +284,8 @@ export class BrowserDebugger {
     if (input.kind === 'scroll') {
       await this.contents.debugger.sendCommand('Input.dispatchMouseEvent', {
         type: 'mouseWheel',
-        x: width / 2,
-        y: height / 2,
+        x: (input.at?.x ?? 0.5) * width,
+        y: (input.at?.y ?? 0.5) * height,
         deltaX: input.x,
         deltaY: input.y,
       })
@@ -309,11 +325,15 @@ export class BrowserDebugger {
     else await this.contents.debugger.sendCommand('Emulation.clearDeviceMetricsOverride')
   }
   /** The page as laid out at an emulated size, which a capture of the pane would crop or stretch. */
-  async captureJpeg(quality: number): Promise<string> {
+  async captureJpeg(
+    quality: number,
+    clip?: { x: number; y: number; width: number; height: number; scale: number },
+  ): Promise<string> {
     await this.ensure()
     const result = (await this.contents.debugger.sendCommand('Page.captureScreenshot', {
       format: 'jpeg',
       quality,
+      ...(clip ? { clip } : {}),
     })) as {
       data: string
     }

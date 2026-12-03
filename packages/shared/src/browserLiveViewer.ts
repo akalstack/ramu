@@ -88,7 +88,12 @@ export class BrowserInputQueue {
         Math.abs(input.x + last.input.x) <= 2000 &&
         Math.abs(input.y + last.input.y) <= 2000
       ) {
-        last.input = { kind: 'scroll', x: last.input.x + input.x, y: last.input.y + input.y }
+        last.input = {
+          kind: 'scroll',
+          x: last.input.x + input.x,
+          y: last.input.y + input.y,
+          ...((input.at ?? last.input.at) ? { at: input.at ?? last.input.at } : {}),
+        }
         const previousResolve = last.resolve,
           previousReject = last.reject
         last.resolve = () => {

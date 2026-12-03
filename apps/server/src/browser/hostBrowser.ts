@@ -445,7 +445,7 @@ export class HostBrowser implements HostedBrowserBackend {
     return runtime.list({ hostId: HOST, threadId: thread }, device)
   }
   read(device: string, thread: string, tabId: string) {
-    return this.authorized(device, thread).inspectForAgent(tabId, 'viewer', { hostId: HOST, threadId: thread })
+    return this.authorized(device, thread).inspectForViewer(tabId, { hostId: HOST, threadId: thread })
   }
   upload(
     device: string,

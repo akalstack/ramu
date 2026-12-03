@@ -442,15 +442,117 @@ describe('page observations and native input', () => {
     expect(page.setHumanInput).toHaveBeenLastCalledWith(false, false)
   })
 
-  it('consumes a snapshot once, even when the guest refuses the action', async () => {
+  it('preserves snapshots across non-navigating actions and invalidates on document change, navigation, or takeover', async () => {
     const { runtime, created } = setup()
     const { tab } = await runtime.open(run, 'https://a.test')
+    const page = created[0]!.page
+    page.inspectReadOnly = vi.fn(async () => ({
+      url: 'https://a.test/',
+      title: 'Page',
+      text: 'readonly',
+      elements: [],
+      truncated: false,
+    }))
+    // Page-level scroll without snapshot works even immediately after open, without unlocking ref actions before inspect.
+    await expect(runtime.actForAgent(tab.id, run.runId, user, { kind: 'scroll', x: 0, y: 200 })).resolves.toEqual({
+      ok: true,
+    })
+    await expect(
+      runtime.actForAgent(tab.id, run.runId, user, { kind: 'click', ref: 1, snapshot: 1 }),
+    ).rejects.toMatchObject({ code: 'stale-snapshot' })
+
     const snapshot = await runtime.inspectForAgent(tab.id, run.runId, user)
+    // Metadata updates (onChanged), unrelated controller disconnects, and viewer reads do not invalidate the snapshot.
+    created[0]!.handlers.onChanged?.()
+    runtime.controllerDisconnected('other-device')
+    await expect(runtime.inspectForViewer(tab.id, user)).resolves.toMatchObject({ text: 'readonly' })
+
     const action = { kind: 'click' as const, ref: 1, snapshot: snapshot.snapshot }
-    created[0]!.page.act = vi.fn(async () => ({ ok: false, reason: 'covered' }))
+    page.act = vi.fn(async () => ({ ok: false, reason: 'covered' }))
     expect(await runtime.actForAgent(tab.id, run.runId, user, action)).toEqual({ ok: false, reason: 'covered' })
+    expect(await runtime.actForAgent(tab.id, run.runId, user, action)).toEqual({ ok: false, reason: 'covered' })
+    await expect(
+      runtime.actForAgent(tab.id, run.runId, user, {
+        kind: 'scroll',
+        ref: 1,
+        snapshot: snapshot.snapshot,
+        x: 0,
+        y: 100,
+      }),
+    ).resolves.toEqual({ ok: false, reason: 'covered' })
+    await expect(
+      runtime.actForAgent(tab.id, run.runId, user, { kind: 'press', key: 'Enter', shift: false }),
+    ).resolves.toEqual({
+      ok: false,
+      reason: 'covered',
+    })
+    expect(page.act).toHaveBeenCalledTimes(4)
+
+    // onDocumentChanged (and onNavigate) still invalidates the snapshot.
+    created[0]!.handlers.onDocumentChanged?.()
     await expect(runtime.actForAgent(tab.id, run.runId, user, action)).rejects.toMatchObject({ code: 'stale-snapshot' })
-    expect(created[0]!.page.act).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps in-flight inspect and screenshot valid across onChanged metadata ticks', async () => {
+    const { runtime, created } = setup()
+    const { tab } = await runtime.open(run, 'https://a.test')
+    const page = created[0]!.page
+    let finishInspect!: (value: Awaited<ReturnType<GuestPage['inspect']>>) => void
+    page.inspect = vi.fn(
+      () =>
+        new Promise<Awaited<ReturnType<GuestPage['inspect']>>>((resolve) => {
+          finishInspect = resolve
+        }),
+    )
+    const pendingInspect = runtime.inspectForAgent(tab.id, run.runId, user)
+    created[0]!.handlers.onChanged?.()
+    finishInspect({ url: 'https://a.test/', title: 'New Title', text: 'ok', elements: [], truncated: false })
+    const snap = await pendingInspect
+    expect(snap.title).toBe('New Title')
+
+    let finishShot!: (image: import('@ramu/shared/browserBridge').BrowserScreenshot) => void
+    page.screenshot = vi.fn(
+      () =>
+        new Promise<import('@ramu/shared/browserBridge').BrowserScreenshot>((resolve) => {
+          finishShot = resolve
+        }),
+    )
+    const pendingShot = runtime.screenshotForAgent(tab.id, run.runId, user)
+    created[0]!.handlers.onChanged?.()
+    finishShot({ mimeType: 'image/jpeg', data: 'AAAA', width: 100, height: 100 })
+    await expect(pendingShot).resolves.toMatchObject({ data: 'AAAA' })
+  })
+
+  it('retries waitForAgent across transient navigation invalidations and dedupes duplicate popups', async () => {
+    const { runtime, created } = setup()
+    const { tab } = await runtime.open(run, 'https://a.test')
+    const page = created[0]!.page
+    let calls = 0
+    page.inspect = vi.fn(async () => {
+      calls++
+      if (calls === 1) created[0]!.handlers.onNavigate('https://a.test/loading')
+      return { url: 'https://a.test/ready', title: 'Ready', text: 'Done loading', elements: [], truncated: false }
+    })
+    const awaited = await runtime.waitForAgent(tab.id, run.runId, user, 'Done', 1000)
+    expect(awaited.matched).toBe(true)
+    expect(calls).toBe(2)
+
+    // Still aborts waitForAgent immediately when human takes control.
+    calls = 0
+    page.inspect = vi.fn(async () => {
+      runtime.takeControl(tab.id, 'local')
+      return { url: 'https://a.test/', title: 'A', text: 'still waiting', elements: [], truncated: false }
+    })
+    await expect(runtime.waitForAgent(tab.id, run.runId, user, 'missing', 1000)).rejects.toMatchObject({
+      code: 'stale-generation',
+    })
+
+    // Duplicate popups for the exact same normalized URL do not spawn extra tabs.
+    for (let i = 0; i < MAX_TABS_PER_THREAD + 3; i++) {
+      created[0]!.handlers.onOpenWindow('https://a.test')
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(runtime.list(user)).toHaveLength(1)
   })
 
   it('refuses concurrent observation/action, then requires a new observation after navigation or handoff', async () => {

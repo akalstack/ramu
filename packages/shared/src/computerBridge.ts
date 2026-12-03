@@ -26,10 +26,18 @@ export type ComputerButton = 'left' | 'right' | 'middle'
 export type ComputerModifier = 'Alt' | 'Control' | 'Meta' | 'Shift'
 export type ComputerAction =
   /** `ref` names an element from the latest observation on a test device, tapped wherever it is now; x and y stand in elsewhere. */
-  | { kind: 'click'; x: number; y: number; button?: ComputerButton; clickCount?: 1 | 2 | 3; ref?: string }
-  | { kind: 'type'; text: string }
+  | {
+      kind: 'click'
+      x?: number
+      y?: number
+      button?: ComputerButton
+      clickCount?: 1 | 2 | 3
+      ref?: string
+      longPressMs?: number
+    }
+  | { kind: 'type'; text: string; ref?: string; clear?: boolean }
   | { kind: 'key'; key: string; modifiers?: ComputerModifier[] }
-  | { kind: 'scroll'; x: number; y: number; dx: number; dy: number }
+  | { kind: 'scroll'; x?: number; y?: number; dx: number; dy: number }
   | { kind: 'drag'; fromX: number; fromY: number; toX: number; toY: number }
   /** The person's pointer moving over the viewer, so the computer's pointer follows it. Clicks still carry a point. */
   | { kind: 'move'; x: number; y: number }

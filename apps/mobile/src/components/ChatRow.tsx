@@ -479,32 +479,16 @@ function StateMark({
 
 /**
  * The thread's agents as the desktop stacks them, oldest first and overlapping, the leading one last, whole and in its
- * colours. A ring in the row's colour separates each from the one it covers.
- */
-/**
- * Each mark on its own small round chip, as the desktop sidebar draws them: earlier agents greyed and tucked behind the
- * one leading now. The chip is the app's raised surface, not a ring in the row's colour, so a pressed or open row never
- * shows a mismatched circle around a mark.
+ * colours, the earlier ones greyed and tucked behind it. The marks sit bare, with no chip or ring behind them, so a
+ * pressed or open row never shows a mismatched circle around a mark.
  */
 function AgentStack({ agents }: { agents: AgentProvider[] }) {
-  const { c } = useTheme()
   if (!agents.length) return null
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
       {agents.map((provider, index) => (
-        <View
-          key={provider}
-          style={{
-            marginLeft: index ? -4 : 0,
-            width: 16,
-            height: 16,
-            borderRadius: 8,
-            alignItems: 'center',
-            justifyContent: 'center',
-            backgroundColor: c.raised,
-          }}
-        >
-          <ProviderIcon provider={provider} size={10} muted={index < agents.length - 1} />
+        <View key={provider} style={{ marginLeft: index ? -3 : 0 }}>
+          <ProviderIcon provider={provider} size={14} muted={index < agents.length - 1} />
         </View>
       ))}
     </View>

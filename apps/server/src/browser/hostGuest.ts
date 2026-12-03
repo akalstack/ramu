@@ -250,7 +250,9 @@ export class HostGuestFactory implements GuestFactory {
           void page!
             .title()
             .then((value) => {
-              title = value.slice(0, 1000)
+              const next = value.slice(0, 1000)
+              if (next === title) return
+              title = next
               handlers.onChanged?.()
             })
             .catch(() => {})
@@ -287,7 +289,9 @@ export class HostGuestFactory implements GuestFactory {
         targetId = targetInfo.targetId
         await this.downloadBridges.get(partition)?.enable(targetInfo.browserContextId)
         this.titles.set(targetId, (value) => {
-          title = value.slice(0, 1000)
+          const next = value.slice(0, 1000)
+          if (next === title) return
+          title = next
           handlers.onChanged?.()
         })
         await cdp.send('Page.enable')
@@ -308,22 +312,42 @@ export class HostGuestFactory implements GuestFactory {
       })
     ready.catch(() => {})
     const isolated = async <T>(
-      operation: 'inspect' | 'act' | 'focus',
+      operation: 'inspect' | 'read' | 'act' | 'focus',
       action?: Parameters<GuestPage['act']>[0],
     ): Promise<T> => {
       await ready
-      if (!frameId) {
-        const { frameTree } = await cdp!.send('Page.getFrameTree')
-        frameId = frameTree.frame.id
+      const evaluate = async () => {
+        if (!frameId) {
+          const { frameTree } = await cdp!.send('Page.getFrameTree')
+          frameId = frameTree.frame.id
+        }
+        const { executionContextId } = await cdp!.send('Page.createIsolatedWorld', {
+          frameId,
+          worldName: 'ramu-browser',
+        })
+        return cdp!.send('Runtime.evaluate', {
+          expression: browserGuestScript(operation, action),
+          contextId: executionContextId,
+          returnByValue: true,
+          awaitPromise: true,
+        })
       }
-      const { executionContextId } = await cdp!.send('Page.createIsolatedWorld', { frameId, worldName: 'ramu-browser' })
-      const result = await cdp!.send('Runtime.evaluate', {
-        expression: browserGuestScript(operation, action),
-        contextId: executionContextId,
-        returnByValue: true,
-        awaitPromise: true,
-      })
-      if (result.exceptionDetails) throw new Error('The page changed or refused the action. Take a new snapshot.')
+      let result: Awaited<ReturnType<typeof evaluate>>
+      try {
+        result = await evaluate()
+      } catch (error) {
+        if (operation === 'act') throw error
+        frameId = undefined
+        result = await evaluate()
+      }
+      if (result.exceptionDetails) {
+        const detail = result.exceptionDetails.exception?.description || result.exceptionDetails.text
+        throw new Error(
+          detail
+            ? `Browser page operation failed: ${detail.slice(0, 200)}`
+            : 'The page changed or refused the action. Take a new snapshot.',
+        )
+      }
       return result.result.value as T
     }
     const history = async (kind: 'back' | 'forward' | 'reload') => {
@@ -350,6 +374,7 @@ export class HostGuestFactory implements GuestFactory {
       forward: () => history('forward'),
       reload: () => history('reload'),
       inspect: () => isolated<PageSnapshot>('inspect'),
+      inspectReadOnly: () => isolated<PageSnapshot>('read'),
       focusedField: () => isolated<BrowserFieldFocus>('focus'),
       adjust: async (change: BrowserTabAdjust) => {
         const page = await ready
@@ -400,13 +425,22 @@ export class HostGuestFactory implements GuestFactory {
         handlers.onChanged?.()
       },
       act: async (action) => {
-        const result = await isolated<{ ok: boolean; reason?: string; points?: { x: number; y: number }[] }>(
-          'act',
-          action,
-        )
+        const result = await isolated<{
+          ok: boolean
+          reason?: string
+          points?: { x: number; y: number }[]
+          wheel?: { x: number; y: number; deltaX: number; deltaY: number }
+          insertText?: string
+          scroll?: PageSnapshot['scroll']
+        }>('act', action)
         if (!result.ok) return result
         const page = await ready
-        if (action.kind === 'press') {
+        if (result.insertText !== undefined) {
+          await page.keyboard.insertText(result.insertText)
+        } else if (result.wheel) {
+          await page.mouse.move(result.wheel.x, result.wheel.y)
+          await page.mouse.wheel(result.wheel.deltaX, result.wheel.deltaY)
+        } else if (action.kind === 'press') {
           const key = action.key === 'Space' ? ' ' : action.key
           if (!(
             key.length === 1 ||
@@ -434,7 +468,7 @@ export class HostGuestFactory implements GuestFactory {
             }
           }
         }
-        return { ok: true }
+        return { ok: true, ...(result.scroll ? { scroll: result.scroll } : {}) }
       },
       setHumanInput: (enabled) => {
         human = enabled
@@ -448,8 +482,11 @@ export class HostGuestFactory implements GuestFactory {
             button: input.button,
             clickCount: input.clickCount,
           })
-        else if (input.kind === 'scroll') await page.mouse.wheel(input.x, input.y)
-        else if (input.kind === 'text') await page.keyboard.insertText(input.text)
+        else if (input.kind === 'scroll') {
+          // Wheel where the finger is, so the scrollable area under it moves, not whatever the last pointer was over.
+          if (input.at) await page.mouse.move(input.at.x * css().width, input.at.y * css().height)
+          await page.mouse.wheel(input.x, input.y)
+        } else if (input.kind === 'text') await page.keyboard.insertText(input.text)
         else {
           const modifiers = input.modifiers ?? []
           if (!BROWSER_INPUT_KEY.test(input.key) || (input.key.length === 1 && !modifiers.some((m) => m !== 'Shift')))
@@ -472,10 +509,26 @@ export class HostGuestFactory implements GuestFactory {
       },
       screenshot: async (): Promise<BrowserScreenshot> => {
         const page = await ready
-        for (const quality of [50, 30, 15]) {
-          // CSS pixels, so a zoomed page still matches the size reported to the agent.
-          const bytes = await page.screenshot({ type: 'jpeg', quality, timeout: 5000, scale: 'css' })
-          if (bytes.length <= 128000) return { mimeType: 'image/jpeg', data: bytes.toString('base64'), ...css() }
+        const size = css()
+        if (size.width <= 1920 && size.height <= 1920) {
+          for (const quality of [60, 40, 20]) {
+            // CSS pixels, so a zoomed page still matches the size reported to the agent.
+            const bytes = await page.screenshot({ type: 'jpeg', quality, timeout: 5000, scale: 'css' })
+            if (bytes.length <= 128000)
+              return { mimeType: 'image/jpeg', data: bytes.toString('base64'), width: size.width, height: size.height }
+          }
+        }
+        const fitScale = Math.min(1, 1920 / Math.max(1, size.width), 1920 / Math.max(1, size.height))
+        for (const factor of [1, 0.75, 0.5]) {
+          const scale = fitScale * factor
+          const width = Math.max(1, Math.min(1920, Math.round(size.width * scale)))
+          const height = Math.max(1, Math.min(1920, Math.round(size.height * scale)))
+          const { data } = (await cdp!.send('Page.captureScreenshot', {
+            format: 'jpeg',
+            quality: 35,
+            clip: { x: 0, y: 0, width: size.width, height: size.height, scale },
+          })) as { data: string }
+          if (data.length <= 170668) return { mimeType: 'image/jpeg', data, width, height }
         }
         throw new Error('This page image is too large. Use its text snapshot.')
       },

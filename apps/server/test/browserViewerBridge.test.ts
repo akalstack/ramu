@@ -11,6 +11,7 @@ type Mocked = Record<
   | 'navigate'
   | 'close'
   | 'closeForViewer'
+  | 'inspectForViewer'
   | 'controllerDisconnected',
   Mock
 >
@@ -24,6 +25,15 @@ const runtime = () =>
     inputAsHuman: vi.fn(async () => {}),
     controllerDisconnected: vi.fn(),
     captureForViewer: vi.fn(async () => ({ data: 'x' })),
+    inspectForViewer: vi.fn(async () => ({
+      url: 'https://a.test',
+      title: 'A',
+      text: 'hi',
+      elements: [],
+      truncated: false,
+      snapshot: 1,
+      tab: { id: TAB },
+    })),
     close: vi.fn(),
     closeForViewer: vi.fn(),
   }) as unknown as BrowserRuntime & Mocked
@@ -70,4 +80,11 @@ it('scopes live compositor reads to the thread and validates their cursor', asyn
   expect(r.nextFrameForViewer).toHaveBeenCalledWith(TAB, { hostId: 'desktop', threadId: 'thread' }, 3)
   await expect(run(r, { op: 'nextFrame', tabId: 'other', after: 0 })).rejects.toThrow('another thread')
   await expect(run(r, { op: 'nextFrame', tabId: TAB, after: -1 })).rejects.toThrow('cursor')
+})
+
+it('routes viewer read to inspectForViewer instead of mutating agent snapshots', async () => {
+  const r = runtime()
+  const page = await run(r, { op: 'read', tabId: TAB })
+  expect(r.inspectForViewer).toHaveBeenCalledWith(TAB, { hostId: 'desktop', threadId: 'thread' })
+  expect(page).toMatchObject({ text: 'hi', snapshot: 1 })
 })

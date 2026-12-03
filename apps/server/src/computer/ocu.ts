@@ -4,13 +4,14 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
-import type {
-  ComputerAction,
-  ComputerBackend,
-  ComputerCapture,
-  ComputerModifier,
-  ComputerRuntimeStatus,
-  ComputerTarget,
+import {
+  ComputerNotRun,
+  type ComputerAction,
+  type ComputerBackend,
+  type ComputerCapture,
+  type ComputerModifier,
+  type ComputerRuntimeStatus,
+  type ComputerTarget,
 } from '@ramu/shared/computerBridge'
 import { MAX_COMPUTER_TREE_TEXT } from '@ramu/shared/computerBridge'
 import { ensureToolsOnPath, findExecutable } from '../providers/providerBinaries'
@@ -51,6 +52,7 @@ interface ToolResult {
 
 const XDOTOOL_KEYS: Record<string, string> = {
   Enter: 'Return',
+  Return: 'Return',
   Backspace: 'BackSpace',
   Escape: 'Escape',
   Tab: 'Tab',
@@ -63,6 +65,7 @@ const XDOTOOL_KEYS: Record<string, string> = {
   ArrowDown: 'Down',
   ArrowLeft: 'Left',
   ArrowRight: 'Right',
+  Space: 'space',
   ' ': 'space',
 }
 const XDOTOOL_MODIFIERS: Record<ComputerModifier, string> = {
@@ -412,6 +415,8 @@ export class OcuBackend implements ComputerBackend {
     const app = target.name
     switch (action.kind) {
       case 'click':
+        if (action.x === undefined || action.y === undefined)
+          throw new ComputerNotRun('Click coordinates are required for an app target.')
         return this.call('click', {
           app,
           x: action.x,

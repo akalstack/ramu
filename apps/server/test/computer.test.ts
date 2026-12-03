@@ -201,9 +201,23 @@ describe('computer frame waiting', () => {
 })
 
 describe('macOS backend helpers', () => {
-  it('maps keys and builds scripts from numbers and JSON only', () => {
+  it('maps keys including F1–F12 and punctuation and builds scripts from numbers and JSON only', () => {
     expect(keyCode('Enter')).toBe(36)
     expect(keyCode('8')).toBe(28)
+    expect(keyCode('F1')).toBe(122)
+    expect(keyCode('F12')).toBe(111)
+    for (const [k, code] of [
+      [',', 43],
+      ['.', 47],
+      ['/', 44],
+      ['[', 33],
+      [']', 30],
+      ['-', 27],
+      ['=', 24],
+      [' ', 49],
+    ] as const)
+      expect(keyCode(k)).toBe(code)
+    expect(keyCode('F13')).toBeNull()
     expect(keyCode('Nope')).toBeNull()
     const script = actionScript({ kind: 'type', text: 'a"); evil(' }, 2)
     expect(script).toContain(JSON.stringify('a"); evil('))
@@ -260,6 +274,8 @@ describe('open computer use backend', () => {
   it('maps keys to xdotool syntax and types key by key when the app has no text field', async () => {
     const { ocuKey, OcuBackend, typingKeys } = await import('../src/computer/ocu')
     expect(ocuKey('Enter', ['Meta', 'Shift'])).toBe('super+shift+Return')
+    expect(ocuKey('Return')).toBe('Return')
+    expect(ocuKey('Space')).toBe('space')
     expect(typingKeys('12*8+4')).toEqual(['1', '2', 'KP_Multiply', '8', 'KP_Add', '4'])
     expect(typingKeys('é')).toBeNull()
     const { calls, client } = fakeClient((name) => name === 'type_text')

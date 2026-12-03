@@ -91,6 +91,26 @@ it('serializes clicks and typing, coalesces adjacent scrolling, and preserves th
   ])
 })
 
+it('keeps the latest pointer position when scrolling merges', async () => {
+  let finish!: () => void
+  const sent: BrowserHumanInput[] = []
+  const queue = new BrowserInputQueue(async (input) => {
+    sent.push(input)
+    if (sent.length === 1)
+      await new Promise<void>((resolve) => {
+        finish = resolve
+      })
+  })
+  const jobs = [
+    queue.push({ kind: 'scroll', x: 0, y: 1 }),
+    queue.push({ kind: 'scroll', x: 0, y: 2, at: { x: 0.1, y: 0.2 } }),
+    queue.push({ kind: 'scroll', x: 0, y: 3, at: { x: 0.3, y: 0.4 } }),
+  ]
+  finish()
+  await Promise.all(jobs)
+  expect(sent[1]).toEqual({ kind: 'scroll', x: 0, y: 5, at: { x: 0.3, y: 0.4 } })
+})
+
 it('drops queued actions on a handoff or uncertain input failure, without replaying mutations', async () => {
   let fail!: (error: Error) => void
   const send = vi.fn(

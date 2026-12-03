@@ -77,9 +77,21 @@ const KEYS: Record<string, number> = {
   ArrowRight: 124,
   ArrowDown: 125,
   ArrowUp: 126,
+  F1: 122,
+  F2: 120,
+  F3: 99,
+  F4: 118,
+  F5: 96,
+  F6: 97,
+  F7: 98,
+  F8: 100,
+  F9: 101,
+  F10: 109,
+  F11: 103,
+  F12: 111,
 }
 const FLAGS = { Shift: 0x20000, Control: 0x40000, Alt: 0x80000, Meta: 0x100000 }
-// ANSI key codes for letters and digits.
+// ANSI key codes for letters, digits, space and punctuation.
 const CHARS: Record<string, number> = {
   a: 0,
   s: 1,
@@ -104,19 +116,31 @@ const CHARS: Record<string, number> = {
   '4': 21,
   '6': 22,
   '5': 23,
+  '=': 24,
   '9': 25,
   '7': 26,
+  '-': 27,
   '8': 28,
   '0': 29,
+  ']': 30,
   o: 31,
   u: 32,
+  '[': 33,
   i: 34,
   p: 35,
   l: 37,
   j: 38,
+  "'": 39,
   k: 40,
+  ';': 41,
+  '\\': 42,
+  ',': 43,
+  '/': 44,
   n: 45,
   m: 46,
+  '.': 47,
+  ' ': 49,
+  '`': 50,
 }
 
 /**
@@ -129,11 +153,16 @@ export function inputCommand(action: ComputerAction, scale: number): string | nu
     case 'move':
       return `move ${p(action.x)} ${p(action.y)}`
     case 'click': {
+      if (action.x === undefined || action.y === undefined)
+        throw new ComputerNotRun('Click coordinates are required on macOS.')
       const button = action.button === 'right' ? 1 : action.button === 'middle' ? 2 : 0
       return `click ${p(action.x)} ${p(action.y)} ${button} ${action.clickCount ?? 1}`
     }
-    case 'scroll':
+    case 'scroll': {
+      if (action.x === undefined || action.y === undefined)
+        throw new ComputerNotRun('Scroll coordinates are required on macOS.')
       return `scroll ${p(action.x)} ${p(action.y)} ${Math.round(action.dx)} ${Math.round(action.dy)}`
+    }
     case 'drag':
       return `drag ${p(action.fromX)} ${p(action.fromY)} ${p(action.toX)} ${p(action.toY)}`
     case 'key': {
@@ -158,6 +187,8 @@ export function actionScript(action: ComputerAction, scale: number): string {
     `var e=$.CGEventCreateMouseEvent(null,$.${type},{x:${x / scale},y:${y / scale}},${button});${post('e')}`
   switch (action.kind) {
     case 'click': {
+      if (action.x === undefined || action.y === undefined)
+        throw new ComputerNotRun('Click coordinates are required on macOS.')
       const [down, up, button] =
         action.button === 'right'
           ? ['kCGEventRightMouseDown', 'kCGEventRightMouseUp', 1]
@@ -184,12 +215,15 @@ export function actionScript(action: ComputerAction, scale: number): string {
     }
     case 'move':
       return head + mouse('kCGEventMouseMoved', action.x, action.y, 0)
-    case 'scroll':
+    case 'scroll': {
+      if (action.x === undefined || action.y === undefined)
+        throw new ComputerNotRun('Scroll coordinates are required on macOS.')
       return (
         head +
         mouse('kCGEventMouseMoved', action.x, action.y, 0) +
         `var s=$.CGEventCreateScrollWheelEvent(null,$.kCGScrollEventUnitPixel,2,${-Math.round(action.dy)},${-Math.round(action.dx)});${post('s')}`
       )
+    }
     case 'type':
       // One Unicode event per character keeps IME, accents and emoji intact. The character must be passed as a typed
       // UniChar reference: the bridge turns a plain array or string into nothing, and key code 0 then types "a".
@@ -432,7 +466,7 @@ export class MacosComputerBackend implements ComputerBackend {
     void target
     const scale = this.lastScale
     const command = inputCommand(action, scale)
-    if (command === null && action.kind === 'key') throw new Error(`Unsupported key: ${action.key}`)
+    if (command === null && action.kind === 'key') throw new ComputerNotRun(`Unsupported key: ${action.key}`)
     this.injecting++
     try {
       // The helper answers each action as soon as it is posted; a script per action is the fallback.

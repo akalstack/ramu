@@ -22,7 +22,12 @@ const input = z.discriminatedUnion('kind', [
     button: z.enum(['left', 'right', 'middle']),
     clickCount: z.union([z.literal(1), z.literal(2)]),
   }),
-  z.object({ kind: z.literal('scroll'), x: z.number().min(-2000).max(2000), y: z.number().min(-2000).max(2000) }),
+  z.object({
+    kind: z.literal('scroll'),
+    x: z.number().min(-2000).max(2000),
+    y: z.number().min(-2000).max(2000),
+    at: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).optional(),
+  }),
   z.object({ kind: z.literal('text'), text: z.string().min(1).max(2000) }),
   z
     .object({

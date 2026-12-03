@@ -44,8 +44,27 @@ import {
 /** How many times an agent's look reads the elements while the screen keeps changing under it. */
 const ELEMENT_READS = 2
 
+const ANDROID_GRAVITY: Record<TestDeviceOrientation, string> = {
+  portrait: '0:9.81:0',
+  'landscape-left': '9.81:0:0',
+  'portrait-upside-down': '0:-9.81:0',
+  'landscape-right': '-9.81:0:0',
+}
+const ANDROID_ROTATION: Record<TestDeviceOrientation, string> = {
+  portrait: '0',
+  'landscape-left': '1',
+  'portrait-upside-down': '2',
+  'landscape-right': '3',
+}
+const ANDROID_LANDSCAPE_NATIVE: Record<TestDeviceOrientation, TestDeviceOrientation> = {
+  portrait: 'landscape-right',
+  'landscape-left': 'portrait',
+  'portrait-upside-down': 'landscape-left',
+  'landscape-right': 'portrait-upside-down',
+}
+
 /** The thread's tools for test devices, which work beside its computer and browser. */
-export const TEST_DEVICE_GUIDE = `To check an app on an iOS Simulator or Android emulator, call test_device_open with a platform (and a model and system from test_device_list when one matters). The thread gets a fresh device of its own, kept until the thread lets go, and waits in line while the host is full. Build the app with the project's own commands, install it with test_device_install (a path inside the workspace: a .app for iOS, an .apk for Android) and start it with test_device_launch. Then call test_device_observe: it lists the screen's elements, each with a ref and its centre. Tap one with test_device_tap and its element ref (the point is the fallback), type with test_device_type, use test_device_scroll and test_device_drag, and test_device_key for Enter, Back and Home. As on a computer, every action needs the latest observationId of this device, consumes it and returns the next. The device is separate from the computer and the browser: use each with its own tools, at the same time when that helps. If the person takes control, stop acting and wait. If they stop it, do not open another in this turn. To see an animation or a quick change, record it: test_device_record_start, act, then recording_stop, and recording_pictures to look closer. test_device_logs reads the app's recent logs and test_device_rotate turns an iPhone. If the device restarts, Ramu tells you; launch the app again. When the project has a starting point (a device the person saved, set up and signed in), test_device_open opens a copy of it and says so; pass fresh: true only to test from a new device, such as the app's first run.`
+export const TEST_DEVICE_GUIDE = `To check an app on an iOS Simulator or Android emulator, call test_device_open with a platform (and a model and system from test_device_list when one matters). The thread gets a fresh device of its own, kept until the thread lets go, and waits in line while the host is full. Build the app with the project's own commands, install it with test_device_install (a path inside the workspace: a .app for iOS, an .apk for Android) and start it with test_device_launch. Then call test_device_observe: it lists the screen's elements, each with a ref and its centre. Tap or long-press one with test_device_tap and its element ref (x and y are optional when ref is given, or used as fallback), type or fill/clear a field with test_device_type (pass ref to replace text), use test_device_scroll and test_device_drag, and test_device_key for Enter, Return, Back, Home, DismissKeyboard, AppSwitcher (plus Backspace, Delete, Tab on Android). Every action uses the latest observationId (pass it explicitly or omit it after observing), consumes it, and returns the next. The device is separate from the computer and the browser: use each with its own tools, at the same time when that helps. If the person takes control, stop acting and wait. If they stop it, do not open another in this turn. To see an animation or a quick change, record it: test_device_record_start, act, then recording_stop, and recording_pictures to look closer. test_device_logs reads the app's recent logs and test_device_rotate turns an iOS Simulator or Android emulator. If the device restarts, Ramu tells you; launch the app again. When the project has a starting point (a device the person saved, set up and signed in), test_device_open opens a copy of it and says so; pass fresh: true only to test from a new device, such as the app's first run.`
 
 /** One thread's device: its agent-device session, the Simlock lease that session holds, and how to reach the device. */
 interface Held {
@@ -860,10 +879,52 @@ export class TestDevices {
     return { lines: redactSecrets(text.split('\n').slice(-count).join('\n')) }
   }
 
-  /** Turns an iOS Simulator; Simlock refuses an emulator, which reaches the agent in its words. */
+  /** Turns an iOS Simulator (via Simlock) or an Android emulator/device (via adb accelerometer/rotation). */
   async rotate(taskId: string, orientation: TestDeviceOrientation) {
     const device = this.heldBy(taskId)
-    if (device.platform !== 'ios') throw new Error('Only an iOS Simulator turns; an Android emulator does not.')
+    if (device.platform === 'android') {
+      const wmSize = await this.command(['adb', '-s', device.address, 'shell', 'wm', 'size']).catch(() => '')
+      const sizeMatch = [...wmSize.matchAll(/size:\s*(\d+)x(\d+)/g)].at(-1)
+      const landscapeNative = sizeMatch !== undefined && Number(sizeMatch[1]) > Number(sizeMatch[2])
+      const mapped = landscapeNative ? ANDROID_LANDSCAPE_NATIVE[orientation] : orientation
+      if (device.address.startsWith('emulator-')) {
+        await this.command([
+          'adb',
+          '-s',
+          device.address,
+          'shell',
+          'settings',
+          'put',
+          'system',
+          'accelerometer_rotation',
+          '1',
+        ])
+        await this.command(['adb', '-s', device.address, 'shell', 'cmd', 'window', 'user-rotation', 'free'])
+        await this.command([
+          'adb',
+          '-s',
+          device.address,
+          'emu',
+          'sensor',
+          'set',
+          'acceleration',
+          ANDROID_GRAVITY[mapped],
+        ])
+      } else {
+        await this.command([
+          'adb',
+          '-s',
+          device.address,
+          'shell',
+          'cmd',
+          'window',
+          'user-rotation',
+          'lock',
+          ANDROID_ROTATION[mapped],
+        ])
+      }
+      return { orientation }
+    }
     const response = await this.host.request(
       `/v1/leases/${encodeURIComponent(device.leaseId)}/rotate`,
       {
@@ -945,6 +1006,9 @@ export class TestDevices {
           entry.points = root.rect.width
           entry.pointsHigh = root.rect.height
           entry.scale = size.width / root.rect.width
+        } else if (size.width > 0 && size.height > 0 && entry.scale > 0) {
+          entry.points = Math.round(size.width / entry.scale)
+          entry.pointsHigh = Math.round(size.height / entry.scale)
         }
         const text = elements.length ? elementsText(elements, entry.scale) : ''
         return {
@@ -970,17 +1034,54 @@ export class TestDevices {
           )
           if (handled) return
         }
-        if (action.kind === 'click')
-          await entry.session.press(action.ref ? { ref: action.ref.replace(/^@/, '') } : at(action.x, action.y))
-        else if (action.kind === 'type') await entry.session.type(action.text)
-        else if (action.kind === 'key') {
+        if (action.kind === 'click') {
+          if (!action.ref && (action.x === undefined || action.y === undefined))
+            throw new ComputerNotRun('Provide tap coordinates or an element ref.')
+          const target = action.ref ? { ref: action.ref.replace(/^@/, '') } : at(action.x!, action.y!)
+          if (action.longPressMs) await entry.session.longpress(target, action.longPressMs)
+          else await entry.session.press(target)
+        } else if (action.kind === 'type') {
+          if (action.ref) await entry.session.fill(action.ref.replace(/^@/, ''), action.text)
+          else await entry.session.type(action.text)
+        } else if (action.kind === 'key') {
           if (action.key === 'Enter' || action.key === 'Return') await entry.session.command(['keyboard', 'enter'])
           else if (action.key === 'Escape' || action.key === 'Back') await entry.session.back()
           else if (action.key === 'Home') await entry.session.home()
-          else throw new ComputerNotRun(`A test device takes Enter, Back and Home, not ${action.key}.`)
-        } else if (action.kind === 'scroll')
-          await entry.session.swipe(at(action.x, action.y), at(action.x - action.dx, action.y - action.dy))
-        else await entry.session.swipe(at(action.fromX, action.fromY), at(action.toX, action.toY))
+          else if (action.key === 'DismissKeyboard' || action.key === 'HideKeyboard')
+            await entry.session.dismissKeyboard()
+          else if (action.key === 'AppSwitcher') await entry.session.appSwitcher()
+          else if (
+            entry.platform === 'android' &&
+            (action.key === 'Backspace' || action.key === 'Delete' || action.key === 'Tab')
+          ) {
+            const code = action.key === 'Backspace' ? '67' : action.key === 'Delete' ? '112' : '61'
+            await this.command(['adb', '-s', entry.address, 'shell', 'input', 'keyevent', code])
+          } else
+            throw new ComputerNotRun(
+              `A test device accepts Enter, Return, Escape, Back, Home, DismissKeyboard, AppSwitcher (plus Backspace, Delete, Tab on Android; use test_device_type with ref and clear=true to edit iOS fields), not ${action.key}.`,
+            )
+        } else if (action.kind === 'scroll') {
+          const rawFrom = at(action.x ?? 0, action.y ?? 0)
+          const rawTo = at((action.x ?? 0) - action.dx, (action.y ?? 0) - action.dy)
+          const marginX = entry.points && entry.points > 40 ? Math.max(2, Math.round(entry.points * 0.04)) : 1
+          const marginY =
+            entry.pointsHigh && entry.pointsHigh > 40 ? Math.max(2, Math.round(entry.pointsHigh * 0.08)) : 1
+          const clampEnd = (value: number, max: number | null, margin: number) => {
+            if (!(max && max > 2)) return Math.max(0, value)
+            const lo = Math.min(margin, Math.floor(max / 4))
+            const hi = Math.max(lo, max - 1 - lo)
+            return Math.max(lo, Math.min(hi, value))
+          }
+          const from = {
+            x: entry.points ? Math.max(1, Math.min(entry.points - 1, rawFrom.x)) : Math.max(0, rawFrom.x),
+            y: entry.pointsHigh ? Math.max(1, Math.min(entry.pointsHigh - 1, rawFrom.y)) : Math.max(0, rawFrom.y),
+          }
+          const to = {
+            x: clampEnd(rawTo.x, entry.points, marginX),
+            y: clampEnd(rawTo.y, entry.pointsHigh, marginY),
+          }
+          await entry.session.swipe(from, to)
+        } else await entry.session.swipe(at(action.fromX, action.fromY), at(action.toX, action.toY))
       },
       releaseInput: () => {},
       frameInterval: () => 500,
@@ -997,9 +1098,11 @@ export class TestDevices {
       entry.token,
     )
     const input = entry.input
-    if (action.kind === 'click' && !action.ref) return input.tap(at(action.x, action.y))
+    if (action.kind === 'click' && !action.ref && action.x !== undefined && action.y !== undefined)
+      return input.tap(at(action.x, action.y))
     if (action.kind === 'drag') return input.drag(at(action.fromX, action.fromY), at(action.toX, action.toY))
-    if (action.kind === 'scroll') return input.scroll(at(action.x, action.y), action.dx / width, action.dy / height)
+    if (action.kind === 'scroll' && action.x !== undefined && action.y !== undefined)
+      return input.scroll(at(action.x, action.y), action.dx / width, action.dy / height)
     if (action.kind === 'key' && action.key === 'Home') return input.button('home')
     if (action.kind === 'key' && (action.key === 'Escape' || action.key === 'Back')) return input.button('back')
     if (action.kind === 'key' && (action.key === 'Enter' || action.key === 'Return')) return input.enter()

@@ -269,3 +269,37 @@ it('bounds extended actions before dispatch and never accepts arbitrary keys or 
   for (const call of invalid) expect((await client.callTool(call)).isError).toBe(true)
   expect(messages).toEqual([])
 })
+
+it('allows page scroll without snapshot, focused press without ref/snapshot, and clear on browser_type', async () => {
+  const { client, messages } = await setup()
+  const tabId = '8b360495-a21b-4bf6-9970-bc05cc2c1183'
+
+  const scrolled = await client.callTool({ name: 'browser_scroll', arguments: { tabId, y: 300 } })
+  expect(scrolled.isError).not.toBe(true)
+  expect(messages.at(-1)?.command).toEqual({ kind: 'scroll', tabId, x: 0, y: 300 })
+
+  const pressed = await client.callTool({ name: 'browser_press', arguments: { tabId, key: 'Enter' } })
+  expect(pressed.isError).not.toBe(true)
+  expect(messages.at(-1)?.command).toEqual({ kind: 'press', tabId, key: 'Enter', modifiers: [], shift: false })
+
+  const before = messages.length
+  expect((await client.callTool({ name: 'browser_scroll', arguments: { tabId, ref: 1, y: 100 } })).isError).toBe(true)
+  expect((await client.callTool({ name: 'browser_press', arguments: { tabId, ref: 1, key: 'Enter' } })).isError).toBe(
+    true,
+  )
+  expect(messages).toHaveLength(before)
+
+  const typed = await client.callTool({
+    name: 'browser_type',
+    arguments: { tabId, snapshot: 1, ref: 2, text: 'more', clear: false },
+  })
+  expect(typed.isError).not.toBe(true)
+  expect(messages.at(-1)?.command).toMatchObject({
+    kind: 'type',
+    tabId,
+    snapshot: 1,
+    ref: 2,
+    text: 'more',
+    clear: false,
+  })
+})

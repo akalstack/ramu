@@ -87,7 +87,9 @@ export class ElectronGuestFactory implements GuestFactory {
     ElectronGuestFactory.downloadHandlers.set(contents, handlers)
     let favicon: string | null = null
     contents.on('page-favicon-updated', (_event, icons) => {
-      favicon = icons.map((icon) => browserFaviconFrom(contents.getURL(), icon)).find((icon) => !!icon) ?? null
+      const next = icons.map((icon) => browserFaviconFrom(contents.getURL(), icon)).find((icon) => !!icon) ?? null
+      if (next === favicon) return
+      favicon = next
       handlers.onChanged?.()
     })
     const window = this.window
@@ -160,7 +162,7 @@ export class ElectronGuestFactory implements GuestFactory {
     contents.on('will-redirect', check)
     contents.on('did-navigate', () => {
       favicon = null
-      handlers.onChanged?.()
+      handlers.onDocumentChanged?.()
     })
     contents.on('did-navigate-in-page', () => handlers.onChanged?.())
     contents.on('page-title-updated', () => handlers.onChanged?.())
@@ -168,7 +170,7 @@ export class ElectronGuestFactory implements GuestFactory {
     contents.on('render-process-gone', () => handlers.onCrash())
     // World 999 has its own JavaScript globals/prototypes. Website scripts never receive the observation map.
     const isolated = <T>(
-      operation: 'inspect' | 'act' | 'invalidate' | 'focus',
+      operation: 'inspect' | 'read' | 'act' | 'invalidate' | 'focus',
       action?: Parameters<GuestPage['act']>[0],
     ) => contents.executeJavaScriptInIsolatedWorld(999, [{ code: browserGuestScript(operation, action) }]) as Promise<T>
     let attached = false
@@ -229,6 +231,7 @@ export class ElectronGuestFactory implements GuestFactory {
       forward: () => history('forward'),
       reload: () => history('reload'),
       inspect: () => isolated<PageSnapshot>('inspect'),
+      inspectReadOnly: () => isolated<PageSnapshot>('read'),
       focusedField: () => isolated<BrowserFieldFocus>('focus'),
       input: async (input) => {
         if (!humanInput) throw new Error('This device no longer controls the browser.')
@@ -251,12 +254,19 @@ export class ElectronGuestFactory implements GuestFactory {
         handlers.onChanged?.()
       },
       act: async (action) => {
-        const result = await isolated<{ ok: boolean; reason?: string; points?: { x: number; y: number }[] }>(
-          'act',
-          action,
-        )
+        const result = await isolated<{
+          ok: boolean
+          reason?: string
+          points?: { x: number; y: number }[]
+          wheel?: { x: number; y: number; deltaX: number; deltaY: number }
+          insertText?: string
+          scroll?: PageSnapshot['scroll']
+        }>('act', action)
         if (!result.ok) return result
-        if (action.kind === 'press') await debuggerForPage().key(action.key, action.shift, action.modifiers)
+        if (result.insertText !== undefined) await debuggerForPage().insertText(result.insertText)
+        else if (result.wheel)
+          await debuggerForPage().wheel(result.wheel.x, result.wheel.y, result.wheel.deltaX, result.wheel.deltaY)
+        else if (action.kind === 'press') await debuggerForPage().key(action.key, action.shift, action.modifiers)
         else if (
           (action.kind === 'click' || action.kind === 'hover' || action.kind === 'drag') &&
           result.points?.length
@@ -265,7 +275,7 @@ export class ElectronGuestFactory implements GuestFactory {
             kind: action.kind,
             ...(action.kind === 'click' ? { button: action.button, clickCount: action.clickCount } : {}),
           })
-        return { ok: true }
+        return { ok: true, ...(result.scroll ? { scroll: result.scroll } : {}) }
       },
       nextFrame: (after) => debuggerForPage().nextFrame(after),
       emulate: (viewport) => debuggerForPage().emulatedViewport(viewport),
@@ -274,9 +284,23 @@ export class ElectronGuestFactory implements GuestFactory {
         const size = browser.emulatedSize
         if (size) {
           // Base64 of at most 128 KB, the same budget as a pane capture.
-          for (const quality of [50, 30, 15]) {
-            const data = await browser.captureJpeg(quality)
-            if (data.length <= 174_000) return { mimeType: 'image/jpeg', data, width: size.width, height: size.height }
+          const fitScale = Math.min(1, 1920 / Math.max(1, size.width), 1920 / Math.max(1, size.height))
+          for (const [quality, factor] of [
+            [50, 1],
+            [30, 1],
+            [20, 0.75],
+            [20, 0.5],
+          ] as const) {
+            const scale = fitScale * factor
+            const clip = scale < 1 ? { x: 0, y: 0, width: size.width, height: size.height, scale } : undefined
+            const data = await browser.captureJpeg(quality, clip)
+            if (data.length <= 170_668)
+              return {
+                mimeType: 'image/jpeg',
+                data,
+                width: Math.max(1, Math.min(1920, Math.round(size.width * scale))),
+                height: Math.max(1, Math.min(1920, Math.round(size.height * scale))),
+              }
           }
           throw new Error('This page image is too large. Use its text snapshot.')
         }

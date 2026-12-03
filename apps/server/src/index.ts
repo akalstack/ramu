@@ -3565,7 +3565,7 @@ function registerTestDeviceTools(
   server.registerTool(
     'test_device_rotate',
     {
-      description: "Turn this thread's iOS Simulator. An Android emulator does not turn.",
+      description: "Turn this thread's iOS Simulator or Android emulator to portrait or landscape.",
       inputSchema: { orientation: z.enum(TEST_DEVICE_ORIENTATIONS) },
     },
     ({ orientation }) => guard(() => testDevices.rotate(live().taskId, orientation)),

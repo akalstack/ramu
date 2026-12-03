@@ -12,7 +12,8 @@ export interface BrowserDownloadInfo {
 /** Private authenticated human input. Never exposed as an agent tool. Positions are normalized to the captured viewport. */
 export type BrowserHumanInput =
   | { kind: 'click'; x: number; y: number; button: BrowserMouseButton; clickCount: 1 | 2 }
-  | { kind: 'scroll'; x: number; y: number }
+  /** `at` is where the pointer is, normalized like a click, so the page under the finger scrolls; absent, the page's centre. */
+  | { kind: 'scroll'; x: number; y: number; at?: { x: number; y: number } }
   | { kind: 'text'; text: string }
   | { kind: 'key'; key: string; modifiers?: BrowserInputModifier[] }
 
@@ -68,10 +69,10 @@ export type BrowserPageAction =
   | { kind: 'click'; snapshot: number; ref: number; button?: BrowserMouseButton; clickCount?: 1 | 2 | 3 }
   | { kind: 'hover'; snapshot: number; ref: number }
   | { kind: 'drag'; snapshot: number; ref: number; toRef: number }
-  | { kind: 'type'; snapshot: number; ref: number; text: string; submit: boolean }
+  | { kind: 'type'; snapshot: number; ref: number; text: string; submit: boolean; clear?: boolean }
   | { kind: 'select'; snapshot: number; ref: number; labels: string[] }
-  | { kind: 'press'; snapshot: number; ref: number; key: BrowserKey; shift: boolean; modifiers?: BrowserModifier[] }
-  | { kind: 'scroll'; snapshot: number; ref?: number; x: number; y: number }
+  | { kind: 'press'; snapshot?: number; ref?: number; key: BrowserKey; shift: boolean; modifiers?: BrowserModifier[] }
+  | { kind: 'scroll'; snapshot?: number; ref?: number; x: number; y: number }
 export interface BrowserScreenshot {
   mimeType: 'image/jpeg'
   data: string
@@ -188,8 +189,15 @@ export interface BrowserPageSnapshot {
     name: string
     type?: string
     href?: string
+    disabled?: true
+    checked?: boolean
+    selected?: true
+    expanded?: boolean
+    pressed?: boolean
+    placeholder?: string
     options?: { label: string; disabled: boolean }[]
   }[]
+  scroll?: { x: number; y: number; maxX: number; maxY: number }
   truncated: boolean
   snapshot: number
   tab: BrowserTabInfo

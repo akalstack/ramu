@@ -165,6 +165,11 @@ export class ComputerSession {
     return this.lease
   }
 
+  /** The observationId currently accepted by `act`, or null if none is active. */
+  currentObservationId(): string | null {
+    return this.latest?.id ?? null
+  }
+
   /** The agent run takes the session. Refused while a human holds it; nothing is inherited implicitly. */
   open(runId: string) {
     this.alive()
@@ -305,25 +310,46 @@ export class ComputerSession {
   }
 
   /** Queued per session; the generation is fixed when the call is made, so a takeover cancels everything waiting. */
-  async act(runId: string, observationId: string, action: ComputerAction): Promise<void> {
+  async act(runId: string, observationId: string, action: ComputerAction): Promise<ComputerObservation | null> {
     this.alive()
     if (!this.grant.input) refuse('Input is not granted for this computer.')
     const generation = this.lease.generation
-    const run = async () => {
+    const isDevice = this.runtime.id.startsWith('test-device:')
+    const run = async (): Promise<ComputerObservation | null> => {
       this.alive()
       const latest = this.latest
       if (!latest || latest.id !== observationId) refuse('That observation is out of date. Observe the screen again.')
-      validateAction(action, latest!.width, latest!.height)
+      const resolved: ComputerAction =
+        action.kind === 'scroll'
+          ? {
+              ...action,
+              x: action.x ?? Math.floor(latest!.width / 2),
+              y: action.y ?? Math.floor(latest!.height / 2),
+            }
+          : action
+      validateAction(resolved, latest!.width, latest!.height, isDevice)
       await this.yieldToLocalInput(null)
       const admitted = admitAgentAction(this.lease, runId, generation)
       if (!admitted.ok) return refuse(REFUSALS[admitted.refused])
       this.claimTarget()
       this.lease = admitted.state
+      const previous = latest!
       this.latest = null // every action consumes the observation, even if it fails
       try {
-        this.publish(await this.backend.perform(this.grant.target, action), generation)
+        const after = await this.backend.perform(this.grant.target, resolved)
+        if (after && !this.closed && generation === this.lease.generation) {
+          const frame = this.observation(after, generation, runId)
+          const hash = createHash('sha256').update(after.data).digest('hex').slice(0, 32)
+          this.shared = { frame, generation, hash }
+          for (const wake of [...this.frameWaiters]) wake()
+          return frame
+        }
+        return null
       } catch (error) {
-        if (error instanceof ComputerNotRun) throw new ComputerRefusal(error.message)
+        if (error instanceof ComputerNotRun) {
+          if (!this.closed && generation === this.lease.generation) this.latest = previous
+          throw new ComputerRefusal(error.message)
+        }
         throw new ComputerRefusal(
           `The action may or may not have run (${error instanceof Error ? error.message : 'failed'}). Observe the screen before deciding what to do.`,
         )
@@ -423,14 +449,32 @@ export class ComputerSession {
   }
 }
 
-function validateAction(action: ComputerAction, width: number, height: number) {
+function validateAction(action: ComputerAction, width: number, height: number, allowRef = false) {
   const inside = (x: number, y: number) =>
     Number.isFinite(x) && Number.isFinite(y) && x >= 0 && y >= 0 && x < width && y < height
-  if (action.kind === 'type' && (!action.text || action.text.length > MAX_COMPUTER_TEXT))
-    refuse(`Text must be 1–${MAX_COMPUTER_TEXT} characters.`)
+  if (action.kind === 'type') {
+    if (action.ref !== undefined && !allowRef) refuse('Element references are supported only on a test device.')
+    const canClear = action.clear === true && action.ref !== undefined
+    if ((!canClear && !action.text) || action.text.length > MAX_COMPUTER_TEXT)
+      refuse(`Text must be ${canClear ? '0' : '1'}–${MAX_COMPUTER_TEXT} characters.`)
+  }
   if (action.kind === 'key' && !action.key) refuse('A key is required.')
-  if ((action.kind === 'click' || action.kind === 'scroll' || action.kind === 'move') && !inside(action.x, action.y))
-    refuse('That point is outside the observed screen.')
+  if (action.kind === 'click') {
+    if (action.ref !== undefined && !allowRef) refuse('Element references are supported only on a test device.')
+    if (action.x !== undefined || action.y !== undefined) {
+      if (action.x === undefined || action.y === undefined || !inside(action.x, action.y))
+        refuse(`Point (${action.x}, ${action.y}) is outside the ${width}×${height} observed screen.`)
+    } else if (!action.ref) {
+      refuse('Provide coordinates (or an element ref on a test device).')
+    }
+  }
+  if (action.kind === 'scroll') {
+    if (Number.isFinite(width) && action.dx === 0 && action.dy === 0) refuse('Give a non-zero dx or dy to scroll.')
+    if (action.x === undefined || action.y === undefined || !inside(action.x, action.y))
+      refuse(`Point (${action.x}, ${action.y}) is outside the ${width}×${height} observed screen.`)
+  }
+  if (action.kind === 'move' && !inside(action.x, action.y))
+    refuse(`Point (${action.x}, ${action.y}) is outside the ${width}×${height} observed screen.`)
   if (action.kind === 'drag' && !(inside(action.fromX, action.fromY) && inside(action.toX, action.toY)))
-    refuse('That drag leaves the observed screen.')
+    refuse(`That drag leaves the ${width}×${height} observed screen.`)
 }

@@ -60,7 +60,7 @@ export function framePoint(x: number, y: number, width: number, aspect: number):
 
 export type FrameGesture =
   | { kind: 'click'; x: number; y: number; button: 'left' | 'right'; clickCount: 1 | 2 }
-  | { kind: 'scroll'; x: number; y: number }
+  | { kind: 'scroll'; x: number; y: number; at?: { x: number; y: number } }
 
 /**
  * One finger on the frame: a short touch clicks (twice in a row double-clicks), a held touch right-clicks, and a drag
@@ -72,7 +72,7 @@ export function frameGesture(
   frame: { width: number; aspect: number; pageWidth: number },
 ): FrameGesture {
   if (Math.hypot(touch.dx, touch.dy) > 8) {
-    return frameScroll(touch.dx, touch.dy, frame)
+    return frameScroll(touch.dx, touch.dy, frame, { x: touch.x, y: touch.y })
   }
   const point = framePoint(touch.x, touch.y, frame.width, frame.aspect)
   if (touch.ms >= 500) return { kind: 'click', ...point, button: 'right', clickCount: 1 }
@@ -88,11 +88,17 @@ export function frameGesture(
 export function frameScroll(
   dx: number,
   dy: number,
-  frame: { width: number; pageWidth: number },
+  frame: { width: number; pageWidth: number; aspect?: number },
+  at?: { x: number; y: number },
 ): Extract<FrameGesture, { kind: 'scroll' }> {
   const scale = frame.pageWidth > 0 ? frame.pageWidth / Math.max(1, frame.width) : 1
   const limit = (value: number) => Math.max(-2000, Math.min(2000, Math.round(value)))
-  return { kind: 'scroll', x: limit(-dx * scale), y: limit(-dy * scale) }
+  return {
+    kind: 'scroll',
+    x: limit(-dx * scale),
+    y: limit(-dy * scale),
+    ...(at ? { at: framePoint(at.x, at.y, frame.width, frame.aspect ?? 0) } : {}),
+  }
 }
 
 /**

@@ -129,7 +129,7 @@ async function executeViewer(
     case 'frame':
       return runtime.captureForViewer(tabId, owner)
     case 'read':
-      return runtime.inspectForAgent(tabId, 'viewer', owner)
+      return runtime.inspectForViewer(tabId, owner)
     case 'take':
       return runtime.takeControl(tabId, device)
     case 'release':
