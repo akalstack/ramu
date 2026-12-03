@@ -155,6 +155,7 @@ export const registerWorkspaceHandlers: RegisterHandlers = ({
             timeoutMs: 15_000,
             signal,
             defer: false,
+            purpose: 'branch-name',
           })
         ).message,
       15_000,
@@ -334,7 +335,8 @@ export const registerWorkspaceHandlers: RegisterHandlers = ({
             })),
             ...(options?.others ?? []),
           ],
-          (...args) => agents.analyze(...args),
+          (text, routing, maxLength, analyzeOptions) =>
+            agents.analyze(text, routing, maxLength, { ...analyzeOptions, purpose: 'routing' }),
         ),
     },
     'threads.startInProject': {

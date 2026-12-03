@@ -150,3 +150,32 @@ it('narrows the figures to one provider or one login, and lists each login once 
   expect([work.estimatedUsd, work.turns, work.plans.map((plan) => plan.accountId)]).toEqual([4, 4, ['work']])
   expect(costSummary(filterCostReports(reports, { provider: null, accountId: null })).turns).toBe(7)
 })
+
+it('counts Ramu’s own work in every total and apart from agents, by purpose', () => {
+  const report: CostReport = {
+    since: new Date(2026, 11, 1).getTime(),
+    days: 1,
+    rows: [
+      row({ turns: 3, input: 900, output: 100, estimatedUsd: 6 }),
+      row({ turns: 2, input: 90, output: 10, estimatedUsd: 0.5, purpose: 'title' }),
+      row({ provider: 'codex', model: 'gpt-6', input: 40, output: 10, estimatedUsd: 1, purpose: 'review' }),
+      row({ estimatedUsd: null, purpose: 'title', untokened: 1 }),
+    ],
+    logins: [],
+  }
+  const summary = costSummary([report])
+  expect([summary.turns, summary.estimatedUsd, summary.days[0]?.turns]).toEqual([7, 7.5, 7])
+  expect(summary.agents).toEqual({ turns: 3, tokens: 1000, estimatedUsd: 6 })
+  expect(summary.own).toEqual({
+    turns: 4,
+    tokens: 150,
+    estimatedUsd: 1.5,
+    purposes: [
+      { purpose: 'review', turns: 1, tokens: 50, estimatedUsd: 1 },
+      { purpose: 'title', turns: 3, tokens: 100, estimatedUsd: 0.5 },
+    ],
+  })
+  // A purpose this build does not know, from a newer host, still counts as Ramu's work.
+  const newer = costSummary([{ ...report, rows: [row({ purpose: 'later' as never, estimatedUsd: 2 })] }])
+  expect(newer.own.purposes).toEqual([{ purpose: 'other', turns: 1, tokens: 0, estimatedUsd: 2 }])
+})

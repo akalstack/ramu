@@ -1567,7 +1567,14 @@ export class AgentThreadService {
     const byName = routeByName(named, candidates)
     const outcome =
       byName.kind === 'unknown'
-        ? await routeProject(named, settings, candidates, (...args) => this.agents.analyze(...args), signal)
+        ? await routeProject(
+            named,
+            settings,
+            candidates,
+            (prompt, routing, maxLength, options) =>
+              this.agents.analyze(prompt, routing, maxLength, { ...options, purpose: 'routing' }),
+            signal,
+          )
         : byName
     if (outcome.kind === 'resolved') return outcome.projectId
     const names = (ids: string[]) => ids.map((id) => projects.find((p) => p.id === id)?.name ?? id).join(', ')

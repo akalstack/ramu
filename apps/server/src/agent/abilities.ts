@@ -53,6 +53,7 @@ import { providerAccountId, taskAccountId } from '../providers/providerBinaries'
 import { resolveInRoot } from '../workspace/files'
 import { MAX_ATTACHMENT_BYTES } from '../attachments'
 import type { AbilityOutput, AbilityRequest, AbilityRun } from './abilityRuns'
+import type { OwnWorkUse } from './costReport'
 
 /** What the ability service needs from the rest of the host. */
 export interface AbilityHost {
@@ -88,6 +89,8 @@ export interface AbilityHost {
   writeMcpChecks?(checks: AbilityMcpCheck[]): void
   /** Whether the thread belongs to a project, so a model it makes is also written into the project's folder. */
   inProject?(sessionId: string): boolean
+  /** Counts a check's sample call as Ramu's own work in the cost report. */
+  recordOwnWork?(use: OwnWorkUse): void
   /** Downloads a file a tool linked to; the global fetch unless a test replaces it. */
   download?(url: string, signal: AbortSignal): Promise<Response>
   /** How often a background task's status tool is first asked, in milliseconds; later asks back off from it. */
@@ -708,8 +711,24 @@ export class AbilityService {
   private async probe(target: Parameters<AbilityProbe>[0], signal: AbortSignal): ReturnType<AbilityProbe> {
     const route: AbilityRoute = { provider: target.provider, model: target.model, accountId: target.accountId }
     const key = `${target.provider}|${target.accountId}`
-    const ask = (request: AbilityRequest, timeoutMs: number) =>
-      this.run(route, target.declaration, request, signal, timeoutMs)
+    // A check's samples are Ramu's own work: counted in Usage, apart from the abilities agents call.
+    const checked = async (declaration: AbilityDeclaration, request: AbilityRequest, timeoutMs: number) => {
+      const out = await this.run(route, declaration, request, signal, timeoutMs)
+      try {
+        this.host.recordOwnWork?.({
+          purpose: 'ability-check',
+          provider: route.provider,
+          model: route.model,
+          accountId: route.accountId,
+          costUsd: out.costUsd ?? null,
+          ...(out.tokens ? { tokens: out.tokens } : {}),
+        })
+      } catch {
+        // Counting never fails the check it counts.
+      }
+      return out
+    }
+    const ask = (request: AbilityRequest, timeoutMs: number) => checked(target.declaration, request, timeoutMs)
     switch (target.declaration.ability) {
       case 'image_generation': {
         let costUsd: number | undefined
@@ -741,11 +760,9 @@ export class AbilityService {
             const path = join(folder, `sample-${index}.png`)
             writeFileSync(path, entry.bytes)
             // Reading takes no tool, so the step cannot make another image instead of answering.
-            const out = await this.run(
-              route,
+            const out = await checked(
               { ability: 'vision', via: { contextWindow: 0 } },
               { ability: 'vision', prompt: reviewPrompt(entry.sample.questions), images: [path] },
-              signal,
               120_000,
             )
             add(out)

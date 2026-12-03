@@ -1242,6 +1242,7 @@ ${JSON.stringify(data)}
         const result = await this.agents.analyze(prompt, this.modelSettings(), 120_000, {
           signal: this.abort.signal,
           defer: true,
+          purpose: 'memory',
         })
         const ops = dreamSchema.parse(JSON.parse(result.message.replace(/^```(?:json)?\s*/, '').replace(/\s*```$/, '')))
         if (revision !== this.generation || (!manual && !this.preferences().dream)) break

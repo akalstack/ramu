@@ -191,3 +191,19 @@ it.each([
   }
   db.close()
 })
+
+it('adds the table for Ramu’s own model calls to a released profile, keeping its data', () => {
+  const path = profile()
+  openDb(path, []).close()
+  // A released profile has no such table: its schema predates it.
+  const old = new DatabaseSync(path)
+  old.exec("DROP TABLE own_work_usage; INSERT INTO projects (id, name, created_at) VALUES ('p', 'Project', 0)")
+  old.close()
+  const db = openDb(path)
+  db.prepare(
+    "INSERT INTO own_work_usage (at, purpose, provider, model, account_id) VALUES (1, 'title', 'codex', 'm', 'default')",
+  ).run()
+  expect(db.prepare('SELECT COUNT(*) AS n FROM own_work_usage').get()).toEqual({ n: 1 })
+  expect(db.prepare("SELECT name FROM projects WHERE id = 'p'").get()).toEqual({ name: 'Project' })
+  db.close()
+})

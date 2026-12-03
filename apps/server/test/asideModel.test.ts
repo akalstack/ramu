@@ -85,7 +85,7 @@ it('reads the files sent with a question and keeps them on the question', async 
   const { ask, forkAnswer, analyze, question } = asides()
   expect((await ask(own, { attachmentIds: [id] })).text).toBe('read')
   expect(forkAnswer).not.toHaveBeenCalled()
-  expect(analyze.mock.calls[0]![3]).toEqual({ attachments: [{ ...SHOT, id }] })
+  expect(analyze.mock.calls[0]![3]).toEqual({ purpose: 'aside', attachments: [{ ...SHOT, id }] })
   expect(question().attachments).toEqual([{ ...SHOT, id }])
 })
 

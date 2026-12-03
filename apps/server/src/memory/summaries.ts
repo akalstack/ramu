@@ -526,6 +526,7 @@ export class SummaryService {
         timeoutMs: 90_000,
         signal: this.abort.signal,
         defer: true,
+        purpose: 'summary',
       })
       this.abort.signal.throwIfAborted()
       let output: z.infer<typeof outputSchema>

@@ -4,6 +4,8 @@ import { acpAside } from '../providers/acp'
 import { providerEnvironment } from '../providers/providerBinaries'
 import { codexAside } from '../providers/codex'
 import { claudeReplyText } from './claudeReply'
+import { claudeTokens, claudeTurnModel } from './claudeStreamPump'
+import type { OwnWorkUse } from './costReport'
 import { InputQueue } from './inputQueue'
 import type { QueryFn } from './types'
 import { timeout } from './util'
@@ -14,6 +16,8 @@ export interface AsideHost {
   /** Cancel callbacks of running background inferences, called when the service stops. */
   analysisStops: Set<() => void>
   providerQuery: QueryFn
+  /** Counts the fork's call as Ramu's own work; a provider that reports no tokens still counts the call. */
+  recordOwnWork(use: Omit<OwnWorkUse, 'purpose'>): void
 }
 
 /**
@@ -31,7 +35,7 @@ export async function answerOnFork(
     const stop = () => controller.abort()
     host.analysisStops.add(stop)
     try {
-      return {
+      const answer = {
         text: await codexAside({
           accountId: s.settings.accountId ?? 'default',
           threadId: s.providerSessionId,
@@ -41,9 +45,11 @@ export async function answerOnFork(
           prompt,
           signal: controller.signal,
         }),
-        provider: 'codex',
+        provider: 'codex' as const,
         model: s.settings.model,
       }
+      count(host, { provider: 'codex', model: s.settings.model, accountId: s.settings.accountId ?? 'default' })
+      return answer
     } catch {
       return null
     } finally {
@@ -63,6 +69,7 @@ export async function answerOnFork(
         prompt,
         signal: controller.signal,
       })
+      count(host, { provider: 'opencode', model: s.settings.model, accountId: s.settings.accountId ?? 'default' })
       return text ? { text, provider: 'opencode', model: s.settings.model } : null
     } catch {
       return null
@@ -98,7 +105,19 @@ export async function answerOnFork(
   }
   host.analysisStops.add(cancel)
   try {
-    const text = await timeout(claudeReplyText(query), 120_000, 'The side question timed out')
+    const text = await timeout(
+      claudeReplyText(query, (m) =>
+        count(host, {
+          provider: 'claude-code',
+          model: claudeTurnModel(m.modelUsage, s.settings.model).model ?? '',
+          accountId: s.settings.accountId ?? 'default',
+          costUsd: m.total_cost_usd ?? null,
+          ...claudeTokens(m.usage),
+        }),
+      ),
+      120_000,
+      'The side question timed out',
+    )
     return text.trim() ? { text: text.trim(), provider: 'claude-code', model: s.settings.model } : null
   } catch {
     return null
@@ -107,4 +126,11 @@ export async function answerOnFork(
     abort.abort()
     query.close?.()
   }
+}
+
+/** Counts a fork's call; counting never fails the answer. */
+function count(host: AsideHost, use: Omit<OwnWorkUse, 'purpose' | 'costUsd'> & { costUsd?: number | null }): void {
+  try {
+    host.recordOwnWork({ ...use, costUsd: use.costUsd ?? null })
+  } catch {}
 }

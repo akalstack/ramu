@@ -117,6 +117,7 @@ export class AdvisorService {
         {
           timeoutMs: ADVISOR_TIMEOUT_MS,
           signal: abort.signal,
+          purpose: 'advisor',
           // A limit pauses the advisor instead of failing it; its card says so and it retries after the reset.
           defer: {
             onWait: (retryAt) => {

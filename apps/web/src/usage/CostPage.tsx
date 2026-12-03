@@ -11,6 +11,7 @@ import {
   filterCostReports,
   localCurrency,
   modelTitle,
+  OWN_WORK_LABELS,
   type CostFilter,
   type CostReport,
   type CostSummary,
@@ -247,7 +248,9 @@ export function CostPage() {
             <CurrencyMenu currency={currency} />
           </div>
           <p className="-mt-4 mb-0 text-caption text-muted-foreground">
-            {t('What agents used, what it would cost at API prices, and what API keys were really billed.')}
+            {t(
+              'What agents and Ramu’s own work used, what it would cost at API prices, and what API keys were really billed.',
+            )}
           </p>
           {!summary ? (
             <p className="m-0 text-caption text-muted-foreground" role="status">
@@ -268,6 +271,7 @@ export function CostPage() {
                 <Tokens summary={summary} />
               </div>
               <ByModel summary={summary} name={name} currency={currency} />
+              {summary.own.turns > 0 && <ByWork summary={summary} currency={currency} />}
               <Notes summary={summary} missing={read?.missing ?? []} />
             </>
           )}
@@ -728,6 +732,70 @@ function ByModel({
                     style={{ width: `${share(entry.estimatedUsd, top)}%` }}
                   />
                 </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  )
+}
+
+/** Agents' turns beside the calls Ramu made for its own work, and what each of those was for. */
+function ByWork({ summary, currency }: { summary: CostSummary; currency: Currency }) {
+  const rows = [
+    { key: 'agents', label: t('Agents'), work: summary.agents, nested: false },
+    { key: 'own', label: t('Ramu’s own work'), work: summary.own, nested: false },
+    ...summary.own.purposes.map((entry) => ({
+      key: entry.purpose,
+      label: t(OWN_WORK_LABELS[entry.purpose]),
+      work: entry,
+      nested: true,
+    })),
+  ]
+  const top = Math.max(summary.agents.estimatedUsd, summary.own.estimatedUsd)
+  return (
+    <section aria-label={t('Agents and Ramu')}>
+      <div className="mb-2 flex items-baseline gap-3">
+        <SettingsGroupTitle className="m-0 text-control text-foreground">{t('Agents and Ramu')}</SettingsGroupTitle>
+        <span className="text-caption text-muted-foreground">
+          {t('Ramu’s own model calls: titles, commit messages, asides, reviews, memory upkeep and checks')}
+        </span>
+      </div>
+      <table className="w-full border-collapse text-control">
+        <thead>
+          <tr className="border-b border-line text-left text-caption text-muted-foreground">
+            <th className="py-2 pr-3 font-normal">{t('Work')}</th>
+            <th className="py-2 pr-3 text-right font-normal">{t('Turns')}</th>
+            <th className="py-2 pr-3 text-right font-normal">{t('Tokens')}</th>
+            <th className="py-2 pr-3 text-right font-normal">{t('Estimated')}</th>
+            <th className="w-[110px] py-2" />
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr
+              key={row.key}
+              className={cn('border-b border-line last:border-b-0', row.nested && 'text-muted-foreground')}
+            >
+              <td className={cn('py-2.5 pr-3', row.nested && 'pl-5')}>{row.label}</td>
+              <td className="py-2.5 pr-3 text-right tabular-nums">{row.work.turns}</td>
+              <td className="py-2.5 pr-3 text-right tabular-nums">{compact(row.work.tokens)}</td>
+              <td
+                className="py-2.5 pr-3 text-right tabular-nums"
+                title={currency.local(row.work.estimatedUsd) ?? undefined}
+              >
+                {money(row.work.estimatedUsd)}
+              </td>
+              <td className="py-2.5">
+                {!row.nested && (
+                  <span className="block h-1 w-full overflow-hidden rounded-full bg-fill">
+                    <span
+                      className="block h-full rounded-full bg-brand"
+                      style={{ width: `${share(row.work.estimatedUsd, top)}%` }}
+                    />
+                  </span>
+                )}
               </td>
             </tr>
           ))}

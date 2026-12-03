@@ -495,7 +495,10 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([z.string().trim().min(3).max(2000), agentSettings]),
       run: async (sentence: string, settings: AgentSettings) => {
         // One bounded, tool-free call drafts it; the person edits before anything is saved.
-        const { message } = await agents.analyze(draftPrompt(sentence), settings, 12_000, { timeoutMs: 60_000 })
+        const { message } = await agents.analyze(draftPrompt(sentence), settings, 12_000, {
+          timeoutMs: 60_000,
+          purpose: 'agent-draft',
+        })
         const draft = interpretDraft(message)
         if (!draft) throw new Error('That did not produce a usable draft. Try describing it another way.')
         return draft

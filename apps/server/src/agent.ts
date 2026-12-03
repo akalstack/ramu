@@ -1,6 +1,6 @@
 // Structured agent service: the façade over the collaborators in ./agent/. Each owns one slice of the state (sessions,
 // queue, goals, routing, sub-agents, ...); this class builds them, wires their hosts and exposes the public API.
-import { storedCostRows, type StoredCostRow } from './agent/costReport'
+import { recordOwnWork, storedCostRows, type OwnWorkUse, type StoredCostRow } from './agent/costReport'
 import { commandOutput } from './agent/commandOutput'
 import { mcpRequest, mcpServerDetails } from './agent/mcpStatus'
 import { latestTasks } from '@ramu/shared/chat/agentTasks'
@@ -206,6 +206,7 @@ export class AgentService {
         return parts.pump.agentCalls
       },
       analyze: (...a) => this.analyze(...a),
+      recordOwnWork: (...a) => this.recordOwnWork(...a),
       applyWaiting: (...a) => parts.router.applyWaiting(...a),
       autoResumeOf: (...a) => parts.providerWaits.autoResumeOf(...a),
       applySavedPermission: (...a) => parts.requests.applySavedPermission(...a),
@@ -1181,6 +1182,11 @@ export class AgentService {
          GROUP BY day, provider ORDER BY day`,
       )
       .all(since, since) as unknown as ActivityRow[]
+  }
+
+  /** Counts a model call Ramu made for its own work (a title, a review, an ability check) in the cost report. */
+  recordOwnWork(use: OwnWorkUse): void {
+    recordOwnWork(this.db, use)
   }
 
   /** Finished turns since `since` by day, provider, model and login, with their tokens and any reported cost. */

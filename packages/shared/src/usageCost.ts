@@ -11,6 +11,59 @@ export interface TokenPrice {
   cacheWrite?: number
 }
 
+/**
+ * What a model call Ramu made for its own work was for: drafting a title or commit message, answering an aside,
+ * reviewing, keeping memory, checking an ability. Agents' turns have none.
+ */
+export const OWN_WORK_PURPOSES = [
+  'title',
+  'commit',
+  'pull-request',
+  'branch-name',
+  'aside',
+  'suggestion',
+  'advisor',
+  'review',
+  'learning',
+  'memory',
+  'summary',
+  'tool-review',
+  'theme',
+  'page',
+  'routing',
+  'agent-draft',
+  'ability-check',
+  'other',
+] as const
+export type OwnWorkPurpose = (typeof OWN_WORK_PURPOSES)[number]
+
+/** What each purpose is called on the Usage page; English, translated where it is shown. */
+export const OWN_WORK_LABELS: Record<OwnWorkPurpose, string> = {
+  title: 'Thread titles',
+  commit: 'Commit messages',
+  'pull-request': 'Pull request drafts',
+  'branch-name': 'Branch names',
+  aside: 'Asides',
+  suggestion: 'Next-message suggestions',
+  advisor: 'Advisor',
+  review: 'Change reviews',
+  learning: 'Learning reviews',
+  memory: 'Memory cleanup',
+  summary: 'Summaries',
+  'tool-review': 'Tool reviews',
+  theme: 'Theme drafts',
+  page: 'Page AI',
+  routing: 'Project and model choices',
+  'agent-draft': 'Custom agent drafts',
+  'ability-check': 'Ability checks',
+  other: 'Other',
+}
+
+/** A stored or received purpose as one this build knows; anything else counts as other work. */
+export function ownWorkPurpose(value: unknown): OwnWorkPurpose {
+  return (OWN_WORK_PURPOSES as readonly unknown[]).includes(value) ? (value as OwnWorkPurpose) : 'other'
+}
+
 /** One host's finished turns for one day, provider, model and login. */
 export interface CostRow {
   /** Local day, YYYY-MM-DD. */
@@ -33,6 +86,8 @@ export interface CostRow {
   reportedUsd: number | null
   /** The turns at the model's API price; null when neither a price nor a reported cost is known. */
   estimatedUsd: number | null
+  /** Set when the calls were Ramu's own work rather than agents' turns; hosts that do not count it never set it. */
+  purpose?: OwnWorkPurpose
 }
 
 /** A login that did work in the period, with the plan it is on. */
@@ -131,6 +186,13 @@ export interface ModelCost {
   logins: { billed: boolean; plan: string | null }[]
 }
 
+/** A share of the work: its calls, tokens and value at API prices. */
+export interface WorkCost {
+  turns: number
+  tokens: number
+  estimatedUsd: number
+}
+
 export interface CostSummary {
   days: CostDay[]
   /** All work at API prices. */
@@ -148,6 +210,10 @@ export interface CostSummary {
   /** Turns no price or reported cost could value. */
   unpriced: number
   untokened: number
+  /** Agents' turns, including the abilities they called. */
+  agents: WorkCost
+  /** Calls Ramu made for its own work, with each purpose's share, the costliest first. */
+  own: WorkCost & { purposes: (WorkCost & { purpose: OwnWorkPurpose })[] }
 }
 
 const loginKey = (provider: string, accountId: string) => `${provider}:${accountId}`
@@ -178,6 +244,9 @@ export function costSummary(reports: readonly CostReport[]): CostSummary {
   const models = new Map<string, ModelCost>()
   const loginValue = new Map<string, number>()
   const logins = new Map<string, CostLogin>()
+  const agents: WorkCost = { turns: 0, tokens: 0, estimatedUsd: 0 }
+  const own: WorkCost = { turns: 0, tokens: 0, estimatedUsd: 0 }
+  const purposes = new Map<OwnWorkPurpose, WorkCost & { purpose: OwnWorkPurpose }>()
   let estimatedUsd = 0,
     billedUsd = 0,
     turns = 0,
@@ -227,6 +296,18 @@ export function costSummary(reports: readonly CostReport[]): CostSummary {
       if (!model.logins.some((login) => login.billed === row.billed && login.plan === plan))
         model.logins.push({ billed: row.billed, plan })
       models.set(modelKey, model)
+      const share = (work: WorkCost) => {
+        work.turns += row.turns
+        work.tokens += row.input + row.output
+        work.estimatedUsd += estimate
+      }
+      if (row.purpose) {
+        const purpose = ownWorkPurpose(row.purpose)
+        const entry = purposes.get(purpose) ?? { purpose, turns: 0, tokens: 0, estimatedUsd: 0 }
+        share(own)
+        share(entry)
+        purposes.set(purpose, entry)
+      } else share(agents)
     }
   }
   const period = first?.days ?? 30
@@ -262,6 +343,11 @@ export function costSummary(reports: readonly CostReport[]): CostSummary {
     turns,
     unpriced,
     untokened,
+    agents,
+    own: {
+      ...own,
+      purposes: [...purposes.values()].sort((a, b) => b.estimatedUsd - a.estimatedUsd || b.tokens - a.tokens),
+    },
   }
 }
 

@@ -31,7 +31,19 @@ const MIGRATIONS: ((db: DatabaseSync) => void)[] = [
     db.exec(
       "CREATE INDEX IF NOT EXISTS agent_events_tool ON agent_events(session_id, json_extract(event, '$.toolUseId'), json_extract(event, '$.kind'))",
     ),
+  // Model calls Ramu makes for its own work (titles, commit messages, reviews, memory upkeep) live in no thread, so
+  // the cost report counts them from here.
+  (db) => db.exec(OWN_WORK_USAGE),
 ]
+
+const OWN_WORK_USAGE = `
+CREATE TABLE IF NOT EXISTS own_work_usage (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, purpose TEXT NOT NULL, provider TEXT NOT NULL,
+    model TEXT NOT NULL, account_id TEXT NOT NULL, input INTEGER, output INTEGER, cache_read INTEGER, cache_write INTEGER,
+    cost REAL
+  );
+CREATE INDEX IF NOT EXISTS own_work_usage_by_time ON own_work_usage(at);
+`
 
 const SCHEMA = `
 CREATE TABLE projects (
@@ -298,6 +310,7 @@ CREATE TABLE interactive_exports (
 CREATE TABLE session_context (
     session_id TEXT PRIMARY KEY REFERENCES agent_sessions(id) ON DELETE CASCADE, selection TEXT NOT NULL, data TEXT NOT NULL
   );
+${OWN_WORK_USAGE}
 CREATE INDEX artifact_records_by_artifact ON artifact_records(artifact_id, collection, created_at);
 CREATE INDEX artifact_runs_by_artifact ON artifact_runs(artifact_id, created_at);
 

@@ -10,6 +10,7 @@ import {
   filterCostReports,
   localCurrency,
   modelTitle,
+  OWN_WORK_LABELS,
   type CostFilter,
   type CostReport,
   type CostSummary,
@@ -370,6 +371,46 @@ export function CostDashboard() {
               </View>
             ))}
           </Card>
+          {summary.own.turns > 0 ? (
+            <>
+              <SectionLabel>{say('Agents and Ramu')}</SectionLabel>
+              <Card style={{ marginHorizontal: space.l }}>
+                {[
+                  { key: 'agents', label: say('Agents'), work: summary.agents, nested: false },
+                  { key: 'own', label: say('Ramu’s own work'), work: summary.own, nested: false },
+                  ...summary.own.purposes.map((entry) => ({
+                    key: entry.purpose,
+                    label: say(OWN_WORK_LABELS[entry.purpose]),
+                    work: entry,
+                    nested: true,
+                  })),
+                ].map((row, index) => (
+                  <View key={row.key}>
+                    {index ? <Divider inset={space.m} /> : null}
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: space.s,
+                        padding: space.m,
+                        paddingLeft: row.nested ? space.m * 2 : space.m,
+                      }}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <T numberOfLines={1} tone={row.nested ? 'muted' : 'text'}>
+                          {row.label}
+                        </T>
+                        <T size={font.caption} tone="muted">
+                          {say('{0} turns · {1} tokens', { 0: row.work.turns, 1: compact(row.work.tokens) })}
+                        </T>
+                      </View>
+                      <T style={{ fontVariant: ['tabular-nums'] }}>{money(row.work.estimatedUsd)}</T>
+                    </View>
+                  </View>
+                ))}
+              </Card>
+            </>
+          ) : null}
           {codes.length ? (
             <>
               <SectionLabel>{say('Currency')}</SectionLabel>

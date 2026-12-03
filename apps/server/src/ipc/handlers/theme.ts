@@ -79,7 +79,7 @@ export const registerThemeHandlers: RegisterHandlers = (ctx) => {
         themePrompt({ brief, seed: seed.theme, locked, feedback, previous, issues, images: images.length }),
         settings,
         40_000,
-        { timeoutMs: 90_000, defer: false, ...(images.length ? { attachments: images } : {}) },
+        { timeoutMs: 90_000, defer: false, purpose: 'theme', ...(images.length ? { attachments: images } : {}) },
       )
       const read = readGeneratedTheme(reply.message, seed.theme, locked, id)
       if (!read.ok) {

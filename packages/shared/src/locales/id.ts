@@ -9258,8 +9258,26 @@ export const indonesian: Readonly<Record<string, string>> = {
   'All accounts': 'Semua akun',
   'All {0} accounts': 'Semua akun {0}',
   'No finished turns for this choice in this period.': 'Belum ada giliran selesai untuk pilihan ini di periode ini.',
-  'What agents used, what it would cost at API prices, and what API keys were really billed.':
-    'Yang dipakai agen, berapa biayanya dengan harga API, dan berapa yang benar-benar ditagih kunci API.',
+  'What agents and Ramu’s own work used, what it would cost at API prices, and what API keys were really billed.':
+    'Yang dipakai agen dan kerja Ramu sendiri, berapa biayanya dengan harga API, dan berapa yang benar-benar ditagih kunci API.',
+  'Agents and Ramu': 'Agen dan Ramu',
+  'Ramu’s own work': 'Kerja Ramu sendiri',
+  'Ramu’s own model calls: titles, commit messages, asides, reviews, memory upkeep and checks':
+    'Panggilan model Ramu sendiri: judul, pesan commit, aside, tinjauan, perawatan memori, dan pemeriksaan',
+  'Thread titles': 'Judul thread',
+  'Commit messages': 'Pesan commit',
+  'Pull request drafts': 'Draf pull request',
+  'Branch names': 'Nama branch',
+  'Next-message suggestions': 'Saran pesan berikutnya',
+  'Change reviews': 'Tinjauan perubahan',
+  'Learning reviews': 'Tinjauan pembelajaran',
+  'Tool reviews': 'Tinjauan alat',
+  'Theme drafts': 'Draf tema',
+  'Page AI': 'AI halaman',
+  'Project and model choices': 'Pilihan proyek dan model',
+  'Custom agent drafts': 'Draf agen kustom',
+  'Ability checks': 'Pemeriksaan kemampuan',
+  'Other': 'Lainnya',
   'Choose what agents may do in this thread without asking.':
     'Pilih apa yang boleh dilakukan agen di thread ini tanpa bertanya.',
   'The run goes on to its next step.': 'Eksekusi berlanjut ke langkah berikutnya.',

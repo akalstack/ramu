@@ -36,7 +36,7 @@ export const registerNextMessageHandlers: RegisterHandlers = ({ workspace, agent
     const known = await facts(sessionId, session.cwd)
     try {
       // The thread's own session knows everything the conversation does, and its prompt is already cached.
-      const forked = await agents.forkAnswer(sessionId, nextMessagePrompt(known))
+      const forked = await agents.forkAnswer(sessionId, nextMessagePrompt(known), 'suggestion')
       if (forked) return parseNextMessages(forked.text)
       // A provider that cannot fork: the maintenance model reads the end of the visible conversation instead.
       const preferences = workspace.getAppState<Partial<AppPreferences>>('app-preferences', {})
@@ -51,7 +51,7 @@ export const registerNextMessageHandlers: RegisterHandlers = ({ workspace, agent
         nextMessagePrompt(known, agents.asideContext(sessionId).slice(-12_000)),
         settings,
         2000,
-        { timeoutMs: 20_000, defer: false },
+        { timeoutMs: 20_000, defer: false, purpose: 'suggestion' },
       )
       return parseNextMessages(reply.message)
     } catch {

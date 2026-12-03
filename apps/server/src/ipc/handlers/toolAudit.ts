@@ -104,6 +104,7 @@ export const registerToolAuditHandlers: RegisterHandlers = ({
         const reply = await agents.analyze(auditPrompt(kind, name, kept), settings(), 20_000, {
           timeoutMs: 120_000,
           defer: false,
+          purpose: 'tool-review',
         })
         return readToolAudit(reply.message, reply.model, skipped)
       },
@@ -124,7 +125,11 @@ export const registerToolAuditHandlers: RegisterHandlers = ({
             'This skill is too long for AI to clean. Install it as it is, or edit a copy after installing.',
           )
         const { prompt, fence } = cleanupPrompt(name, kept, findings)
-        const reply = await agents.analyze(prompt, settings(), 400_000, { timeoutMs: 300_000, defer: false })
+        const reply = await agents.analyze(prompt, settings(), 400_000, {
+          timeoutMs: 300_000,
+          defer: false,
+          purpose: 'tool-review',
+        })
         const cleanup = readCleanup(
           reply.message,
           fence,

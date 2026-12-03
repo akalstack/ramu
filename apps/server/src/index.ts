@@ -1326,7 +1326,13 @@ const pageExternal: PageExternal = {
     return { tools, close: () => gateway.close() }
   },
 }
-const pageAi = new PageAi(pages, (...args) => agents.analyze(...args), pageSettings, pageExternal)
+const pageAi = new PageAi(
+  pages,
+  (prompt, settings, maxLength, options) =>
+    agents.analyze(prompt, settings, maxLength, { ...options, purpose: 'page' }),
+  pageSettings,
+  pageExternal,
+)
 const abilityPreferences = (): AppPreferences => {
   const stored = workspace.getAppState<Partial<AppPreferences>>('app-preferences', {})
   return { ...DEFAULT_APP_PREFERENCES, ...stored, abilities: { ...DEFAULT_ABILITY_PREFERENCES, ...stored.abilities } }
@@ -1370,6 +1376,7 @@ const abilities = new AbilityService(
     readMcpChecks: () => workspace.getAppState<unknown>('ability-mcp-checks', []),
     writeMcpChecks: (checks) => workspace.setAppState('ability-mcp-checks', checks),
     inProject: (sessionId) => workspace.getTask(agents.get(sessionId).taskId).projectId !== NO_PROJECT,
+    recordOwnWork: (use) => agents.recordOwnWork(use),
   },
   abilityRunner(fake?.fakeQuery ?? query, (provider) => agents.providerRunner(provider)),
 )

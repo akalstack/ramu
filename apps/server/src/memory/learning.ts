@@ -653,6 +653,7 @@ ${JSON.stringify({ previousCheckpoint: previous, trace: bounded([...trace].rever
         timeoutMs: 90000,
         signal: this.abort.signal,
         defer: true,
+        purpose: 'learning',
       })
       this.abort.signal.throwIfAborted()
       const { checkpoint } = z
@@ -722,6 +723,7 @@ ${JSON.stringify({ previousCheckpoint: this.checkpoint(job.sessionId), trace: bo
         timeoutMs: 90000,
         signal: this.abort.signal,
         defer: true,
+        purpose: 'learning',
       })
       this.abort.signal.throwIfAborted()
       const proposal = proposalSchema.parse(
