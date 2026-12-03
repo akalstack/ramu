@@ -50,8 +50,7 @@ const settled = (item: TranscriptItem) =>
   (item.kind === 'plan' && item.entries.every((entry) => entry.status === 'completed')) ||
   (item.kind === 'permission' && item.decision === 'allow') ||
   (item.kind === 'elicitation' && item.outcome !== undefined) ||
-  (item.kind === 'secret' && !!item.outcome?.startsWith('saved')) ||
-  (item.kind === 'question' && item.answers !== undefined)
+  (item.kind === 'secret' && !!item.outcome?.startsWith('saved'))
 
 /** The agent's calls, here, starting sub-agents (whose card stands for the call) or left on the host until opened. */
 const madeCalls = (item: TranscriptItem) =>

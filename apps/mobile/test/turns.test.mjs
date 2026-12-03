@@ -709,3 +709,24 @@ test('a goal carrying on by itself leaves a steered message, and its "Continued 
     'tool',
   ])
 })
+
+test('an answered question stays in view with its answer after the turn, as on the desktop', () => {
+  const question = { id: 'pick', question: 'Which one?', header: 'Pick', multiSelect: false, options: [] }
+  const rows = foldTurns(
+    transcript([
+      finished[0],
+      ...tool('a', 3_000),
+      { kind: 'question', requestId: 'q', questions: [question], at: 4_000 },
+      { kind: 'question-state', requestId: 'q', answers: { pick: 'The first' }, at: 5_000 },
+      { kind: 'request-resolved', requestId: 'q', outcome: 'answered', at: 5_000 },
+      ...finished.slice(3),
+    ]),
+    false,
+    false,
+  )
+  assert.deepEqual(
+    rows.map((r) => r.kind),
+    ['user', 'summary', 'question', 'text'],
+  )
+  assert.deepEqual(rows[2].answers, { pick: 'The first' })
+})
