@@ -16,7 +16,8 @@ import { t, useLanguage } from '../../i18n'
 
 /**
  * Invites a host to connect back to this computer, so each can open the other. This computer makes a full-access code
- * and hands it to that host, whose owner connects with one tap; nobody types it, and nothing connects until they do.
+ * and hands it to that host, which connects on its own: only a computer with full access there can invite, so asking
+ * there would protect nothing. Nobody types the code.
  */
 export function InviteBackDialog({
   computer,
@@ -69,17 +70,15 @@ export function InviteBackDialog({
       <DialogContent className="sm:max-w-[480px]">
         <DialogHeader>
           <DialogTitle>
-            {sent
-              ? t('Invitation sent to {0}', { 0: computer.name })
-              : t('Let {0} connect here?', { 0: computer.name })}
+            {sent ? t('{0} is connecting', { 0: computer.name }) : t('Let {0} connect here?', { 0: computer.name })}
           </DialogTitle>
           <DialogDescription>
             {sent
-              ? t('Ramu asks on {0}. Once its owner connects, it appears under Devices, where you can remove it.', {
+              ? t('{0} connects in a moment and appears under Devices, where you can remove it.', {
                   0: computer.name,
                 })
               : t(
-                  '{0} will be able to open this computer’s threads, files and terminals, with full access. Ramu asks on {0} first, and nothing connects until its owner accepts.',
+                  '{0} will be able to open this computer’s threads, files and terminals, with full access. It connects on its own, since this computer already has full access there.',
                   { 0: computer.name },
                 )}
           </DialogDescription>
@@ -102,7 +101,7 @@ export function InviteBackDialog({
           </Button>
           {!sent && (
             <Button variant="default" disabled={busy || !reachable} onClick={() => void send()}>
-              {busy ? t('Sending…') : t('Send invitation')}
+              {busy ? t('Sending…') : t('Let it connect')}
             </Button>
           )}
         </DialogFooter>

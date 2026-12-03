@@ -154,3 +154,26 @@ it('refuses an agent code for a view-only device', () => {
   const device = pair(devices, 'viewer')
   expect(() => devices.agentPairingCode(device.id)).toThrow('full access')
 })
+
+it('lets a computer that holds Terminals take Agents without asking, until the person here switches it off', () => {
+  const devices = store()
+  devices.setDefaultPermissions([])
+  const laptop = pair(devices).id
+  devices.describe(laptop, { os: 'macos', form: 'computer' })
+  expect(devices.agentsFollowTerminal(laptop)).toBe(false)
+  devices.setState(laptop, 'terminal', 'allowed')
+  expect(devices.agentsFollowTerminal(laptop)).toBe(true)
+
+  devices.setState(laptop, 'agents', 'allowed')
+  devices.setState(laptop, 'agents', 'ask')
+  expect(devices.agentsFollowTerminal(laptop)).toBe(false)
+  devices.setState(laptop, 'agents', 'allowed')
+  expect(devices.agentsFollowTerminal(laptop)).toBe(true)
+  devices.block(laptop, 'agents')
+  expect(devices.agentsFollowTerminal(laptop)).toBe(false)
+
+  const phone = pair(devices).id
+  devices.describe(phone, { os: 'ios', form: 'phone' })
+  devices.setState(phone, 'terminal', 'allowed')
+  expect(devices.agentsFollowTerminal(phone)).toBe(false)
+})

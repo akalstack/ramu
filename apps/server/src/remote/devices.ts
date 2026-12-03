@@ -95,6 +95,7 @@ function foldSameComputer(file: { devices: DeviceRecord[] }, record: DeviceRecor
     record.maxAccess ??= old.maxAccess
     record.agentHost ??= old.agentHost
     record.os ??= old.os
+    if (old.agentsOff) record.agentsOff = true
     for (const device of file.devices) if (device.agentsOf === old.id) device.agentsOf = record.id
   }
   file.devices = file.devices.filter((device) => !left.includes(device))
@@ -115,6 +116,8 @@ interface DeviceRecord extends DeviceInfo {
   tokenHash: string
   /** The device whose Agents permission this host pairing follows. Absent on one paired with a person's code. */
   agentsOf?: string
+  /** The person here switched Agents off or denied it, so it is asked for again rather than granted on its own. */
+  agentsOff?: true
   /** Set when pairing redeems and cleared by the first authenticated request: nobody has proven they hold the token. */
   unclaimed?: true
   /** Issued by `renew` and not used yet; promoted on its first authenticated request. */
@@ -472,7 +475,12 @@ export class DeviceStore {
       ...file,
       devices: file.devices.map((entry) =>
         entry.id === id
-          ? { ...entry, permissions: next, ...(blocked?.length ? { blocked } : { blocked: undefined }) }
+          ? {
+              ...entry,
+              permissions: next,
+              ...(blocked?.length ? { blocked } : { blocked: undefined }),
+              ...(grant && permission === 'agents' && { agentsOff: undefined }),
+            }
           : entry,
       ),
     })
@@ -482,6 +490,7 @@ export class DeviceStore {
   setState(id: string, permission: DevicePermission, setting: PermissionSetting, now = Date.now()): void {
     if (setting === 'blocked') return this.block(id, permission)
     this.setPermission(id, permission, setting === 'allowed' ? { until: null } : null, now)
+    if (setting === 'ask' && permission === 'agents') this.agentsSwitchedOff(id)
     if (setting === 'allowed' || !this.blocked(id).includes(permission)) return
     // Off (`ask`) lifts a block, so the device may request it again.
     const file = this.read()
@@ -505,6 +514,26 @@ export class DeviceStore {
         entry.id === id ? { ...entry, blocked: [...new Set([...(entry.blocked ?? []), permission])] } : entry,
       ),
     })
+  }
+
+  /** Agents was switched off or denied here: it is only granted again when the person here allows it. */
+  agentsSwitchedOff(id: string): void {
+    const file = this.read()
+    this.write({
+      ...file,
+      devices: file.devices.map((entry) => (entry.id === id ? { ...entry, agentsOff: true } : entry)),
+    })
+  }
+
+  /**
+   * Whether a device's Agents may be granted without asking: it already holds Terminals, which runs anything here, so
+   * letting its computer's agents start threads (within their access ceiling) adds nothing it could not already do.
+   * Never after the person here switched Agents off, denied or blocked it.
+   */
+  agentsFollowTerminal(id: string, now = Date.now()): boolean {
+    const device = this.read().devices.find((entry) => entry.id === id)
+    if (!device || device.agentsOff || device.blocked?.includes('agents')) return false
+    return permissionsFor(device.os).includes('agents') && this.allows(id, 'terminal', now)
   }
 
   blocked(id: string): DevicePermission[] {

@@ -2052,14 +2052,23 @@ const operations = new OperationLog<unknown>(10 * 60_000, 500)
 const runEpoch = randomUUID()
 /** A call the device may not make: answered as a refusal, not as a failure of the call. */
 class InvokeRefused extends Error {}
+/** Grants Agents to a device already holding Terminals, without asking; false when the person here must decide. */
+function grantAgentsOnItsOwn(deviceId: string): boolean {
+  if (!devices.agentsFollowTerminal(deviceId)) return false
+  devices.setPermission(deviceId, 'agents', { until: null })
+  permissionRequests.clear(deviceId, 'agents')
+  send('device:permissions', {})
+  return true
+}
 /**
  * Why a paired host's agents may not act here now. Agents switched off asks the person here, once while a request
  * waits, so the agents there can try again when it is allowed; only Blocked reads as turned off.
  */
-function hostAgentsRefusal(device: DeviceInfo): string {
+function hostAgentsRefusal(device: DeviceInfo): string | null {
   const owner = devices.agentsOwner(device)
   if (!owner || devices.blocked(owner.id).includes('agents'))
     return 'The person on this host turned off Agents for that computer.'
+  if (grantAgentsOnItsOwn(owner.id)) return null
   if (!permissionRequests.pendingFor(owner.id).includes('agents')) permissionRequests.ask(owner, 'agents')
   if (permissionRequests.declinedUntil(owner.id, 'agents') !== null)
     return 'The person on this host declined Agents for that computer a moment ago. Try again later.'
@@ -2082,8 +2091,10 @@ async function performInvoke(
     throw new Error('Invalid operation key.')
   const refused = remote ? remoteRefusal(device, method, (id, permission) => devices.allows(id, permission)) : null
   if (refused) throw new InvokeRefused(refused)
-  if (remote && device?.kind === 'host' && !devices.hostPairingActive(device))
-    throw new InvokeRefused(hostAgentsRefusal(device))
+  if (remote && device?.kind === 'host' && !devices.hostPairingActive(device)) {
+    const refusal = hostAgentsRefusal(device)
+    if (refusal) throw new InvokeRefused(refusal)
+  }
   let value: unknown
   if (method === 'device.permissions') {
     value = device
@@ -2127,7 +2138,7 @@ async function performInvoke(
       throw new Error(
         'The host declined this a moment ago. Try again later, or ask the person there to turn it on in Settings → Devices & access.',
       )
-    permissionRequests.ask(device, args[0])
+    if (args[0] !== 'agents' || !grantAgentsOnItsOwn(device.id)) permissionRequests.ask(device, args[0])
   } else if (method === 'device.inviteBack') {
     if (!device) throw new Error('This computer is already here.')
     pairBackInvites.invite(device, args?.[0])
@@ -2505,7 +2516,7 @@ const mcpHttp = createServer(async (req, res) => {
   if (!review) externalSkills.register(server, agents, source.id)
   if (!review) pullRequestWatches.register(server, source.id)
   if (!review && !source.parentId) registerShipTools(server, ship, source.id)
-  if (!review) registerPullRequestTools(server, source.id, pullRequestWrites, agents, workspace)
+  if (!review) registerPullRequestTools(server, source.id, pullRequestWrites, agents, workspace, pullRequestIndex)
   if (!review) agentThreads.register(server, source.id)
   const deployProject = workspace.getTask(source.taskId).projectId
   if (!review) {
@@ -3246,8 +3257,10 @@ async function networkMethod(method: string, args: unknown[]) {
     const request = permissionRequests.take(requestId)
     if (!request) throw new Error('That request was already answered or expired.')
     if (answer === 'never') devices.block(request.deviceId, request.permission)
-    else if (answer === 'deny') permissionRequests.decline(request.deviceId, request.permission)
-    else devices.setPermission(request.deviceId, request.permission, grantFor(answer, Date.now()))
+    else if (answer === 'deny') {
+      permissionRequests.decline(request.deviceId, request.permission)
+      if (request.permission === 'agents') devices.agentsSwitchedOff(request.deviceId)
+    } else devices.setPermission(request.deviceId, request.permission, grantFor(answer, Date.now()))
     send('device:permissions', {})
     return networkStatus()
   }
