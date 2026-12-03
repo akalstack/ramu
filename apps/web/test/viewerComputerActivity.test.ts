@@ -254,3 +254,52 @@ it('still reaches a test device on a host that knows it only by its thread', asy
   await flush()
   expect(state.invoke).toHaveBeenCalledWith('computer.revoke', 'task')
 })
+
+it('sends a click refused for a stale picture once more while this device controls the screen, showing nothing', async () => {
+  state.viewer = false
+  const controlled = {
+    ...session,
+    handoffRequest: null,
+    controller: { kind: 'human', deviceId: 'me' },
+    controlledHere: true,
+  }
+  let generation = 1
+  const sent: number[] = []
+  state.invoke.mockImplementation(async (method, _screen, at) => {
+    if (method === 'computer.session') return { ...controlled, generation }
+    if (method === 'computer.status') return { enabled: true, runtime: { available: true } }
+    if (method === 'computer.frame')
+      return { data: 'AA', mimeType: 'image/png', width: 10, height: 10, capturedAt: Date.now(), generation: 1 }
+    if (method === 'computer.input') {
+      sent.push(at)
+      if (at !== generation)
+        throw new Error('Control changed since this action was prepared. Observe the screen again.')
+    }
+  })
+  RenderActivity()
+  await flush()
+  nodes(RenderActivity())
+    .find((node) => node.props.children === 'View computer')!
+    .props.onClick()
+  const viewer = nodes(RenderActivity()).find((node) => typeof node.type === 'function' && node.type.name === 'Viewer')!
+  for (const slot of state.slots) slot?.cleanup?.()
+  state.slots = []
+  state.effects = []
+  const RenderViewer = () => {
+    state.cursor = 0
+    return (viewer.type as (props: Record<string, unknown>) => unknown)(viewer.props)
+  }
+  RenderViewer()
+  await flush()
+  // Control left this device and came back before the picture caught up.
+  generation = 2
+  const keys = nodes(RenderViewer()).find((node) => node.type === 'Menu')!
+  keys.props.items.find((item: { key: string }) => item.key === 'escape').onSelect()
+  await flush()
+  await flush()
+  expect(sent).toEqual([1, 2])
+  const problem = nodes(RenderViewer()).find(
+    (node) => typeof node.type === 'function' && node.type.name === 'ComputerProblem',
+  )!
+  expect(problem.props.error).toBe('')
+})

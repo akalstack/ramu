@@ -17,7 +17,12 @@ import { clampPan, pinchZoom, screenPoint, screenRect } from '../runtime/compute
 import { translate } from '@ramu/shared/i18n'
 import { COMPUTER_FRAME_STALE_MS, type ComputerAction } from '@ramu/shared/computerBridge'
 import type { ComputerSessionSummary } from '@ramu/shared/api'
-import { computerControllerLabel, computerShortcuts, needsHandoff } from '@ramu/shared/computerControl'
+import {
+  computerControllerLabel,
+  computerShortcuts,
+  needsHandoff,
+  sendComputerInput,
+} from '@ramu/shared/computerControl'
 import type { Chat } from '../runtime/types'
 import { useStore } from '../runtime/store'
 import { font, space, useTheme } from '../theme'
@@ -158,12 +163,14 @@ function ComputerViewer({
     }
     let mounted = true
     let hash: string | undefined
+    let shown: number | undefined
     let timer: ReturnType<typeof setTimeout>
     const poll = async () => {
       try {
         // The host holds the request until the screen changes, so an idle screen sends no image over the network.
         const next = await io.current.invoke(chat.computerId, 'computer.frame', taskId, ...(hash ? [hash] : []))
         hash = next.hash
+        shown = next.generation
         const summary = await io.current.invoke(chat.computerId, 'computer.session', taskId)
         if (!mounted || !follow(summary)) return
         setFrame((previous) =>
@@ -181,7 +188,12 @@ function ComputerViewer({
       } catch (reason) {
         // A screen that was let go fails to capture, so ask whether it is gone before calling it an error.
         const summary = await io.current.invoke(chat.computerId, 'computer.session', taskId).catch(() => undefined)
-        if (mounted && (summary === undefined || follow(summary)))
+        // A capture cut short by control changing hands, or a host out of reach for a moment, ends with the next frame.
+        const passing =
+          (!!summary && shown !== undefined && summary.generation !== shown) || !io.current.isOnline(chat.computerId)
+        // The same failure under the new owner is a real one.
+        if (summary) shown = summary.generation
+        if (mounted && (summary === undefined || follow(summary)) && !passing)
           setScreenError(reason instanceof Error ? reason.message : String(reason))
       } finally {
         if (mounted) {
@@ -223,16 +235,18 @@ function ComputerViewer({
       setError(reason instanceof Error ? reason.message : String(reason))
     }
   }
+  // Control changing hands under a touch is no error to show: the control line says who has the screen.
   const send = (action: ComputerAction): Promise<void> => {
-    if (live) {
-      if (!human) return Promise.resolve()
-      return act(() =>
-        io.current.invoke(chat.computerId, 'computer.input', taskId, current.generation, Date.now(), action),
-      )
-    }
-    if (!frame || !human) return Promise.resolve()
+    if (!human || (!live && !frame)) return Promise.resolve()
+    const generation = live ? current.generation : frame!.generation
+    const capturedAt = live ? Date.now() : frame!.capturedAt
     return act(() =>
-      io.current.invoke(chat.computerId, 'computer.input', taskId, frame.generation, frame.capturedAt, action),
+      sendComputerInput({
+        generation,
+        send: (at) => io.current.invoke(chat.computerId, 'computer.input', taskId, at, capturedAt, action),
+        session: () =>
+          io.current.invoke(chat.computerId, 'computer.session', taskId).then((next) => (follow(next) ? next : null)),
+      }),
     )
   }
   // After a tap, a focused text field on the computer raises the phone keyboard of the matching kind. Apps often focus a

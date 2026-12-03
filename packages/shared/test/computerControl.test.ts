@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import {
+  COMPUTER_INPUT_BUSY,
+  COMPUTER_LOCAL_INPUT,
+  COMPUTER_REFUSALS,
   computerControllerLabel,
+  computerInputRefusal,
   computerKeyAction,
   computerShortcuts,
   frameOffset,
   needsHandoff,
+  sendComputerInput,
 } from '../src/computerControl'
 import { isTestDevice, screenWords, showsLocalInputLimit, streamsVideo } from '../src/computerStatus'
 import { indonesian } from '../src/locales/id'
@@ -149,5 +154,85 @@ describe('keyboard on a remote computer', () => {
       modifiers: ['Control'],
     })
     expect(computerShortcuts('macos').keys.map((entry) => entry.id)).toContain('escape')
+  })
+})
+
+describe('a person’s input refused while control changes hands', () => {
+  const human = (patch: Record<string, unknown> = {}) => ({
+    ...base,
+    generation: 5,
+    controller: { kind: 'human' as const, deviceId: 'phone' },
+    controlledHere: true,
+    ...patch,
+  })
+  /** Sends that refuse with each message in turn, then succeed. */
+  const host = (...refusals: string[]) => {
+    const sent: number[] = []
+    return {
+      sent,
+      send: async (generation: number) => {
+        sent.push(generation)
+        const refusal = refusals.shift()
+        if (refusal) throw new Error(refusal)
+      },
+    }
+  }
+  const wait = async () => {}
+
+  it('tells the refusals of input that never ran from errors to show', () => {
+    expect(computerInputRefusal(COMPUTER_REFUSALS['stale-generation'])).toBe('stale')
+    expect(computerInputRefusal(`Error invoking remote method 'invoke': Error: ${COMPUTER_INPUT_BUSY}`)).toBe('busy')
+    expect(computerInputRefusal(COMPUTER_REFUSALS['not-controller'])).toBe('control')
+    expect(computerInputRefusal(COMPUTER_REFUSALS.paused)).toBe('control')
+    expect(computerInputRefusal(COMPUTER_LOCAL_INPUT)).toBe('control')
+    expect(computerInputRefusal('The input may or may not have run (driver lost).')).toBeNull()
+    expect(computerInputRefusal('Input is not granted for this computer.')).toBeNull()
+  })
+
+  it('sends a stale input once more at the current generation while this device still controls the screen', async () => {
+    const { sent, send } = host(COMPUTER_REFUSALS['stale-generation'])
+    await sendComputerInput({ generation: 4, send, session: async () => human(), wait })
+    expect(sent).toEqual([4, 5])
+  })
+
+  it('never sends it again when the agent or another device has the screen, and says nothing', async () => {
+    for (const now of [
+      human({ controller: { kind: 'agent', runId: 'run' } }),
+      human({ controlledHere: false }),
+      human({ paused: true }),
+      null,
+    ]) {
+      const { sent, send } = host(COMPUTER_REFUSALS['stale-generation'])
+      await sendComputerInput({ generation: 4, send, session: async () => now, wait })
+      expect(sent).toEqual([4])
+    }
+  })
+
+  it('tries a stale input only once', async () => {
+    const stale = COMPUTER_REFUSALS['stale-generation']
+    const { sent, send } = host(stale, stale, stale)
+    await sendComputerInput({ generation: 4, send, session: async () => human(), wait })
+    expect(sent).toEqual([4, 5])
+  })
+
+  it('waits out the agent’s last action, then gives up quietly', async () => {
+    const once = host(COMPUTER_INPUT_BUSY)
+    await sendComputerInput({ generation: 5, send: once.send, session: async () => human(), wait })
+    expect(once.sent).toEqual([5, 5])
+    const always = host(...Array.from({ length: 50 }, () => COMPUTER_INPUT_BUSY))
+    await sendComputerInput({ generation: 5, send: always.send, session: async () => human(), wait })
+    expect(always.sent.length).toBeGreaterThan(2)
+    expect(always.sent.length).toBeLessThan(50)
+  })
+
+  it('stays quiet when control is elsewhere, and never sends an input that may have run again', async () => {
+    const elsewhere = host(COMPUTER_REFUSALS['not-controller'])
+    await sendComputerInput({ generation: 5, send: elsewhere.send, session: async () => human(), wait })
+    expect(elsewhere.sent).toEqual([5])
+    const unknown = host('The input may or may not have run (driver lost).')
+    await expect(
+      sendComputerInput({ generation: 5, send: unknown.send, session: async () => human(), wait }),
+    ).rejects.toThrow(/may or may not/)
+    expect(unknown.sent).toEqual([5])
   })
 })

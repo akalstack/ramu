@@ -1,5 +1,6 @@
 import type { ComputerSessionSummary } from './api'
 import type { ComputerAction, ComputerModifier } from './computerBridge'
+import type { LeaseRefusal } from './control/lease'
 
 /** Who controls the computer, in the words every viewer shows. Copy keys are English source strings. */
 export function computerControllerLabel(session: ComputerSessionSummary): string {
@@ -15,6 +16,80 @@ export function computerControllerLabel(session: ComputerSessionSummary): string
 
 /** The server refuses a take-over from a second device with this wording; the viewer then asks the controller instead. */
 export const needsHandoff = (message: string): boolean => /handoff/i.test(message)
+
+/** The host's words for each control refusal. Viewers recognise the ones a person's input can meet by these words. */
+export const COMPUTER_REFUSALS: Record<LeaseRefusal, string> = {
+  'human-controlled': 'The person is controlling this computer. Wait for them to give control back.',
+  'agent-controlled': 'Another run controls this computer session.',
+  'not-controller': 'This device does not control the computer.',
+  'stale-generation': 'Control changed since this action was prepared. Observe the screen again.',
+  'needs-observation': 'Observe the screen before acting.',
+  paused: 'Computer input is paused until the person explicitly resumes control.',
+  'handoff-required': 'Another device controls this computer. Request an explicit handoff.',
+}
+/** A person's input waits for the agent's last action to settle; the host refuses it meanwhile, before running it. */
+export const COMPUTER_INPUT_BUSY = 'The agent is finishing its last action. Try again in a moment.'
+/** Someone at the computer itself used its mouse or keyboard, so remote input stopped before it ran. */
+export const COMPUTER_LOCAL_INPUT =
+  'Someone is using this computer’s mouse or keyboard, so computer use paused. Give control back when they are done.'
+
+/**
+ * Why the host turned a person's input away before running it, or null for an error the viewer shows. `stale`: control
+ * changed hands since the picture the input was aimed at; `busy`: the agent's last action is settling; `control`: this
+ * device does not control the screen now, which the viewer's control line already says.
+ */
+export function computerInputRefusal(message: string): 'stale' | 'busy' | 'control' | null {
+  // A desktop call's message can carry Electron's wrapper ahead of the host's own words.
+  const has = (text: string) => message.endsWith(text)
+  if (has(COMPUTER_REFUSALS['stale-generation'])) return 'stale'
+  if (has(COMPUTER_INPUT_BUSY)) return 'busy'
+  if (has(COMPUTER_REFUSALS['not-controller']) || has(COMPUTER_REFUSALS.paused) || has(COMPUTER_LOCAL_INPUT))
+    return 'control'
+  return null
+}
+
+/** How long a viewer waits for the agent's last action before sending the person's input again, and how often. */
+const BUSY_WAIT_MS = 250
+const BUSY_TRIES = 12
+
+/**
+ * Sends one input from the person and settles the refusals that are only control changing hands, so the viewer shows
+ * nothing for them. Only refusals of input that never ran are handled: an input whose outcome is unknown is thrown and
+ * never sent again. A stale picture is sent once more at the current generation, and only while this device still
+ * controls the screen, so it never takes control from the agent or another device. Throws what the person should see.
+ */
+export async function sendComputerInput(options: {
+  generation: number
+  send(generation: number): Promise<unknown>
+  /** The screen's control state as the host has it now. */
+  session(): Promise<ComputerSessionSummary | null>
+  wait?(ms: number): Promise<void>
+}): Promise<void> {
+  const wait = options.wait ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
+  let generation = options.generation
+  let reread = false
+  let busy = 0
+  for (;;) {
+    try {
+      await options.send(generation)
+      return
+    } catch (reason) {
+      const refusal = computerInputRefusal(reason instanceof Error ? reason.message : String(reason))
+      if (!refusal) throw reason
+      if (refusal === 'control') return
+      if (refusal === 'busy') {
+        if (++busy > BUSY_TRIES) return
+        await wait(BUSY_WAIT_MS)
+        continue
+      }
+      if (reread) return
+      reread = true
+      const now = await options.session().catch(() => null)
+      if (!now || now.paused || now.controller.kind !== 'human' || now.controlledHere !== true) return
+      generation = now.generation
+    }
+  }
+}
 
 /** Where a tap or click lands on a frame drawn with `contain` inside a box: letterbox bars are outside the frame. */
 export function frameOffset(

@@ -8,6 +8,7 @@ import type {
 } from '@ramu/shared/computerBridge'
 import { ComputerService, TEST_DEVICE_GENERATIONS } from '../src/computer/service'
 import { ComputerRefusal, HUMAN_IDLE_MS } from '../src/computer/session'
+import { computerInputRefusal } from '@ramu/shared/computerControl'
 
 const target: ComputerTarget = { id: 'calc', kind: 'app', name: 'Calculator' }
 const grant = (patch: Partial<ComputerGrant> = {}): ComputerGrant => ({ target, observe: true, input: true, ...patch })
@@ -139,6 +140,30 @@ describe('computer session', () => {
     // An old picture is no reason to refuse a person's input.
     tick(60_000)
     await session.humanInput('phone', generation, action)
+  })
+
+  it('refuses a person’s input that never ran in words every viewer recognises', async () => {
+    const { session, backend } = setup()
+    session.open('run')
+    const frame = await session.observe('run')
+    let release!: () => void
+    backend.hold = new Promise<void>((resolve) => (release = resolve))
+    const inFlight = session.act('run', frame.id, { kind: 'key', key: 'a' })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    session.takeControl('phone')
+    const generation = session.state.generation
+    const action: ComputerAction = { kind: 'key', key: 'x' }
+    const refusal = (work: Promise<unknown>) =>
+      work.then(
+        () => 'ran',
+        (error: Error) => computerInputRefusal(error.message),
+      )
+    expect(await refusal(session.humanInput('phone', generation, action))).toBe('busy')
+    release()
+    await inFlight
+    expect(await refusal(session.humanInput('phone', generation - 1, action))).toBe('stale')
+    expect(await refusal(session.humanInput('tablet', generation, action))).toBe('control')
+    expect(backend.performed.map((done) => ('key' in done ? done.key : ''))).toEqual(['a'])
   })
 
   it('lets another of the person’s devices take over, and back', () => {

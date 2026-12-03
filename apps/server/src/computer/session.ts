@@ -21,9 +21,9 @@ import {
   revokeAgent,
   settleAgentAction,
   takeControl,
-  type LeaseRefusal,
   type LeaseState,
 } from '@ramu/shared/control/lease'
+import { COMPUTER_INPUT_BUSY, COMPUTER_LOCAL_INPUT, COMPUTER_REFUSALS } from '@ramu/shared/computerControl'
 import { claimKey, claimRefusal, type TargetClaims } from './claims'
 
 /** Viewers refresh at most about four times a second however many are watching. */
@@ -32,22 +32,10 @@ const VIEW_MIN_INTERVAL_MS = 250
 const VIEW_IDLE_STOP_MS = 5000
 const VIEW_FIRST_FRAME_MS = 90_000
 
-const REFUSALS: Record<LeaseRefusal, string> = {
-  'human-controlled': 'The person is controlling this computer. Wait for them to give control back.',
-  'agent-controlled': 'Another run controls this computer session.',
-  'not-controller': 'This device does not control the computer.',
-  'stale-generation': 'Control changed since this action was prepared. Observe the screen again.',
-  'needs-observation': 'Observe the screen before acting.',
-  paused: 'Computer input is paused until the person explicitly resumes control.',
-  'handoff-required': 'Another device controls this computer. Request an explicit handoff.',
-}
-
 /** How long a device's request for control stays open for the current controller to answer. */
 export const HANDOFF_REQUEST_MS = 120_000
 /** How long a person must leave the session alone before an agent that needs it takes it back by itself. */
 export const HUMAN_IDLE_MS = 15_000
-const LOCAL_INPUT_MESSAGE =
-  'Someone is using this computer’s mouse or keyboard, so computer use paused. Give control back when they are done.'
 
 export class ComputerRefusal extends Error {}
 const refuse = (message: string): never => {
@@ -134,7 +122,7 @@ export class ComputerSession {
     this.latest = null
     this.backend.releaseInput(this.grant.target)
     this.interrupted = { generation: this.lease.generation }
-    refuse(LOCAL_INPUT_MESSAGE)
+    refuse(COMPUTER_LOCAL_INPUT)
   }
 
   /** Another device asks the human controller for control. It becomes the controller only if they approve. */
@@ -152,7 +140,7 @@ export class ComputerSession {
     const requester = this.handoffRequest
     if (!requester) refuse('No device is asking for control.')
     const result = handOff(this.lease, deviceId, requester!)
-    if (!result.ok) refuse(REFUSALS[result.refused])
+    if (!result.ok) refuse(COMPUTER_REFUSALS[result.refused])
     else {
       this.lease = result.state
       this.latest = null
@@ -190,14 +178,14 @@ export class ComputerSession {
           `The person is using this ${this.grant.target.kind === 'app' ? 'app' : 'computer'} right now. It comes back to you by itself about ${HUMAN_IDLE_MS / 1000} seconds after they stop: do something else meanwhile, or try again then.`,
         )
       const handed = giveToAgent(this.lease, owner.deviceId, runId)
-      if (!handed.ok) return refuse(REFUSALS[handed.refused])
+      if (!handed.ok) return refuse(COMPUTER_REFUSALS[handed.refused])
       this.lease = handed.state
       this.latest = null
       this.backend.releaseInput(this.grant.target)
       return
     }
     const result = giveToAgent(this.lease, '', runId)
-    if (!result.ok) refuse(REFUSALS[result.refused])
+    if (!result.ok) refuse(COMPUTER_REFUSALS[result.refused])
     else {
       this.lease = result.state
       this.latest = null
@@ -208,7 +196,7 @@ export class ComputerSession {
     this.alive()
     if (!this.grant.observe) refuse('Screen observation is not granted for this computer.')
     const owner = this.lease.controller
-    if (owner.kind === 'agent' && owner.runId !== runId) refuse(REFUSALS['agent-controlled'])
+    if (owner.kind === 'agent' && owner.runId !== runId) refuse(COMPUTER_REFUSALS['agent-controlled'])
     if (owner.kind === 'none') refuse('Open the computer session first.')
     return this.frame(runId)
   }
@@ -352,7 +340,7 @@ export class ComputerSession {
       validateAction(resolved, latest!.width, latest!.height, isDevice)
       await this.yieldToLocalInput(null)
       const admitted = admitAgentAction(this.lease, runId, generation)
-      if (!admitted.ok) return refuse(REFUSALS[admitted.refused])
+      if (!admitted.ok) return refuse(COMPUTER_REFUSALS[admitted.refused])
       this.claimTarget()
       this.lease = admitted.state
       const previous = latest!
@@ -388,7 +376,7 @@ export class ComputerSession {
   takeControl(deviceId: string) {
     this.alive()
     const result = takeControl(this.lease, deviceId)
-    if (!result.ok) refuse(REFUSALS[result.refused])
+    if (!result.ok) refuse(COMPUTER_REFUSALS[result.refused])
     else {
       this.humanAt = this.now()
       this.lease = result.state
@@ -401,7 +389,7 @@ export class ComputerSession {
   giveToAgent(deviceId: string, runId: string) {
     this.alive()
     const result = giveToAgent(this.lease, deviceId, runId)
-    if (!result.ok) refuse(REFUSALS[result.refused])
+    if (!result.ok) refuse(COMPUTER_REFUSALS[result.refused])
     else {
       this.lease = result.state
       this.latest = null
@@ -424,8 +412,8 @@ export class ComputerSession {
       generation = this.lease.generation
     }
     const admitted = admitHumanInput(this.lease, deviceId, generation)
-    if (!admitted.ok) return refuse(REFUSALS[admitted.refused])
-    if (!humanInputReady(this.lease)) refuse('The agent is finishing its last action. Try again in a moment.')
+    if (!admitted.ok) return refuse(COMPUTER_REFUSALS[admitted.refused])
+    if (!humanInputReady(this.lease)) refuse(COMPUTER_INPUT_BUSY)
     this.humanAt = this.now()
     validateAction(action, Infinity, Infinity)
     // The person at the computer outranks a remote controller.

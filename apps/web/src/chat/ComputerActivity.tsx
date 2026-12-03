@@ -13,10 +13,11 @@ import {
   computerShortcuts,
   frameOffset,
   needsHandoff,
+  sendComputerInput,
   type ComputerOs,
 } from '@ramu/shared/computerControl'
 import { t, useLanguage } from '../i18n'
-import { errorText } from '../lib/errors'
+import { errorText, isOfflineError } from '../lib/errors'
 import { useHost } from '../workspace/HostProvider'
 import { Button } from '@/components/desktop-button'
 import { Dropdown, Menu } from '../Menu'
@@ -176,11 +177,13 @@ function Viewer({
     if (live) return
     let active = true
     let hash: string | undefined
+    let shown: number | undefined
     const tick = async () => {
       try {
         // The host holds the request until the screen changes (or briefly times out), so an idle screen sends no image.
         const next = await invoke('computer.frame', taskId, ...(hash ? [hash] : []))
         hash = next.hash
+        shown = next.generation
         if (active) {
           setFrame((previous) =>
             next.unchanged
@@ -190,7 +193,13 @@ function Viewer({
           setError('')
         }
       } catch (reason) {
-        if (active) setError(t(errorText(reason)))
+        // A host out of reach for a moment, or a capture cut short by control changing hands, ends with the next frame.
+        if (isOfflineError(reason)) return
+        const summary = await invoke('computer.session', taskId).catch(() => null)
+        const changed = !!summary && shown !== undefined && summary.generation !== shown
+        // The same failure under the new owner is a real one.
+        if (summary) shown = summary.generation
+        if (active && !changed) setError(t(errorText(reason)))
       }
     }
     void tick()
@@ -224,10 +233,19 @@ function Viewer({
       return
     }
     // Straight to the host: input reloads nothing, so the next action is not held behind a refresh of the whole state.
+    // Control changing hands under a click is no error to show: the control line says who has the screen.
     const deliver = async (next: ComputerAction) => {
       if (!open.current || !canWrite()) return
       try {
-        await invoke('computer.input', taskId, generation, capturedAt, next)
+        await sendComputerInput({
+          generation,
+          send: (at) => invoke('computer.input', taskId, at, capturedAt, next),
+          session: async () => {
+            const now = await invoke('computer.session', taskId)
+            if (now && open.current) setLiveSession(now)
+            return now
+          },
+        })
         setSendError('')
       } catch (reason) {
         setSendError(t(errorText(reason)))
