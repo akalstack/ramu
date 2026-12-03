@@ -86,3 +86,8 @@ it('runs work outside any thread on Upkeep model, else on a model Background mod
   expect(upkeepChoice({ maintenanceModel: haiku, upkeepModel: { use: 'default' } })).toEqual({ use: 'default' })
   expect(upkeepChoice(undefined)).toEqual({ use: 'default' })
 })
+
+it('starts new threads on a model chosen directly, before the default step', () => {
+  const chosen = { provider: 'codex' as const, model: 'gpt', effort: 'low' as const, accountId: 'work' }
+  expect(defaultWorkModel({ ...models, defaultModel: chosen })).toEqual(chosen)
+})

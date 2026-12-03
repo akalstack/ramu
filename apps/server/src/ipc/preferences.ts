@@ -283,6 +283,14 @@ export const modelPreferences = z
       .max(20),
     defaultSetId: id,
     defaultStepId: id,
+    defaultModel: z
+      .object({
+        provider: agentSettings.shape.provider,
+        model: agentSettings.shape.model,
+        effort: agentSettings.shape.effort,
+        accountId: z.string().min(1).max(100).optional(),
+      })
+      .optional(),
   })
   .superRefine((value, context) => {
     const selected = value.sets.find((set) => set.id === value.defaultSetId)

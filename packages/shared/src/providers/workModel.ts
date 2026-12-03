@@ -15,8 +15,9 @@ export interface WorkModel {
  */
 export type WorkModelChoice = WorkModel | { use: 'default' | 'thread' } | null
 
-/** The default step of the default model set, or null when there is none. */
+/** What new threads start on: the model chosen directly, else the default set's default step; null when there is none. */
 export function defaultWorkModel(models: ModelPreferences | null | undefined): WorkModel | null {
+  if (models?.defaultModel) return models.defaultModel
   const step = models?.sets
     .find((set) => set.id === models.defaultSetId)
     ?.steps.find((entry) => entry.id === models.defaultStepId)

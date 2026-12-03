@@ -1,3 +1,5 @@
+import { defaultWorkModel } from '@ramu/shared/providers/workModel'
+import { ModelChoice } from './ModelChoice'
 import { isGeneratedModelSet } from '@ramu/shared/providers/modelDefaults'
 import { providerName } from '@ramu/shared/providers/providers'
 import { SettingsField, SettingTitleHosts } from './SettingsScope'
@@ -122,34 +124,59 @@ export function ModelSetsEditor({
               disabled={busy}
             />
           </SettingsRow>
-          <SettingsRow>
-            <SettingsLabel title={t('Default set')} help={t('Used for new threads that have no choice yet.')} />
-            <Dropdown
-              label={t('Default model set')}
-              value={draft.defaultSetId}
-              options={draft.sets.map((entry) => ({
-                value: entry.id,
-                label: entry.name || t('Unnamed set'),
-              }))}
-              onChange={(id) => {
-                const entry = draft.sets.find((entry) => entry.id === id)!
-                setDraft({ ...draft, defaultSetId: id, defaultStepId: entry.steps[0]!.id })
-              }}
-              disabled={busy}
-            />
-          </SettingsRow>
-          <SettingsRow>
-            <SettingsLabel title={t('Default step')} help={t('The step a new thread starts on.')} />
-            <Dropdown
-              label={t('Default model step')}
-              value={draft.defaultStepId}
-              options={draft.sets
-                .find((entry) => entry.id === draft.defaultSetId)!
-                .steps.map((step) => ({ value: step.id, label: modelStepName(step, catalogs) }))}
-              onChange={(id) => setDraft({ ...draft, defaultStepId: id })}
-              disabled={busy}
-            />
-          </SettingsRow>
+          {(draft.defaultBarMode ?? 'model') === 'effort' ? (
+            // Where the bar picks a model then its effort, new threads start on a model chosen the same way.
+            <SettingsRow>
+              <SettingsLabel
+                title={t('Default model')}
+                help={t('The model, effort and login a new thread starts on.')}
+              />
+              <ModelChoice
+                label={t('Default model')}
+                onlyModels
+                value={defaultWorkModel(draft)}
+                onChange={(choice) => {
+                  if (choice && !('use' in choice)) setDraft({ ...draft, defaultModel: choice })
+                }}
+              />
+            </SettingsRow>
+          ) : (
+            <>
+              <SettingsRow>
+                <SettingsLabel title={t('Default set')} help={t('Used for new threads that have no choice yet.')} />
+                <Dropdown
+                  label={t('Default model set')}
+                  value={draft.defaultSetId}
+                  options={draft.sets.map((entry) => ({
+                    value: entry.id,
+                    label: entry.name || t('Unnamed set'),
+                  }))}
+                  onChange={(id) => {
+                    const entry = draft.sets.find((entry) => entry.id === id)!
+                    const { defaultModel: _chosen, ...rest } = draft
+                    setDraft({ ...rest, defaultSetId: id, defaultStepId: entry.steps[0]!.id })
+                  }}
+                  disabled={busy}
+                />
+              </SettingsRow>
+              <SettingsRow>
+                <SettingsLabel title={t('Default step')} help={t('The step a new thread starts on.')} />
+                <Dropdown
+                  label={t('Default model step')}
+                  value={draft.defaultStepId}
+                  options={draft.sets
+                    .find((entry) => entry.id === draft.defaultSetId)!
+                    .steps.map((step) => ({ value: step.id, label: modelStepName(step, catalogs) }))}
+                  onChange={(id) => {
+                    // Choosing a step makes the step the default again.
+                    const { defaultModel: _chosen, ...rest } = draft
+                    setDraft({ ...rest, defaultStepId: id })
+                  }}
+                  disabled={busy}
+                />
+              </SettingsRow>
+            </>
+          )}
         </div>
         <div className="flex flex-col gap-3">
           <SettingsGroupTitle>{t('Model sets')}</SettingsGroupTitle>

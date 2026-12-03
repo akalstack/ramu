@@ -36,6 +36,11 @@ export interface ModelPreferences {
   sets: ModelSet[]
   defaultSetId: string
   defaultStepId: string
+  /**
+   * The model, effort and login new threads start on, chosen directly where the bar picks a model then its effort.
+   * Absent, new threads start on the default set's default step.
+   */
+  defaultModel?: { provider: AgentProvider; model: string; effort: ReasoningEffort | null; accountId?: string }
 }
 
 export interface AppPreferences extends WorkspaceDefaults {

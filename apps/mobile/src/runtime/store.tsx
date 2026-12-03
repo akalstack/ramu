@@ -598,16 +598,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         settingsDue.current.delete(id)
         setAppPreferences((p) => ({ ...p, [id]: app }))
         setModelPrefs((p) => ({ ...p, [id]: models }))
+        // The model chosen directly, else the default set's default step, with its login, as the desktop starts.
         const step =
+          models?.defaultModel ??
           models?.sets
             .find((set) => set.id === models.defaultSetId)
-            ?.steps.find((item) => item.id === models.defaultStepId) ?? models?.sets[0]?.steps[0]
+            ?.steps.find((item) => item.id === models.defaultStepId) ??
+          models?.sets[0]?.steps[0]
         setStartSettings((d) => ({
           ...d,
           [id]: {
             provider: step?.provider ?? 'claude-code',
             model: step?.model ?? '',
             effort: step?.effort ?? null,
+            ...(step?.accountId ? { accountId: step.accountId } : {}),
             access: app.defaultAccess,
             autoFallback: app.defaultAutoFallback,
             serviceTier: 'standard',

@@ -958,13 +958,21 @@ export class AgentThreadService {
         }[]
         defaultSetId?: string
         defaultStepId?: string
+        defaultModel?: {
+          provider: AgentSettings['provider']
+          model: string
+          effort: AgentSettings['effort']
+          accountId?: string
+        }
       } | null,
       { defaultAutoFallback: boolean },
     ]
     const step =
+      models?.defaultModel ??
       models?.sets
         .find((set) => set.id === models.defaultSetId)
-        ?.steps.find((item) => item.id === models.defaultStepId) ?? models?.sets[0]?.steps[0]
+        ?.steps.find((item) => item.id === models.defaultStepId) ??
+      models?.sets[0]?.steps[0]
     if (!step) throw new Error('This host has no model to run the thread with.')
     return {
       provider: step.provider,

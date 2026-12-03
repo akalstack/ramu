@@ -133,6 +133,8 @@ export function ModelSetsProvider({ children }: { children: ReactNode }) {
     preferences.sets
       .find((set) => set.id === preferences.defaultSetId)
       ?.steps.find((step) => step.id === preferences.defaultStepId) ?? preferences.sets[0]!.steps[0]!
+  // A model chosen directly wins over the default step.
+  const start = preferences.defaultModel ?? selected
   return (
     <Context.Provider
       value={{
@@ -143,10 +145,10 @@ export function ModelSetsProvider({ children }: { children: ReactNode }) {
           ...DEFAULT_AGENT_SETTINGS,
           access: app.preferences.defaultAccess,
           autoFallback: app.preferences.defaultAutoFallback,
-          provider: selected.provider,
-          model: selected.model,
-          effort: selected.effort,
-          ...(selected.accountId ? { accountId: selected.accountId } : {}),
+          provider: start.provider,
+          model: start.model,
+          effort: start.effort,
+          ...(start.accountId ? { accountId: start.accountId } : {}),
         },
         save: async (value) => {
           const request = requests.current

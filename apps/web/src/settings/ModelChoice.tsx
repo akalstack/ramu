@@ -36,12 +36,15 @@ export function ModelChoice({
   value,
   onChange,
   withoutThread = false,
+  onlyModels = false,
 }: {
   label: string
   value: ModelChoiceValue
   onChange: (value: ModelChoiceValue) => void
   /** For work outside any thread, where Same as thread has nothing to follow. */
   withoutThread?: boolean
+  /** Only a model: no Same as thread or Default model, as when choosing the default itself. */
+  onlyModels?: boolean
 }) {
   const { catalogs } = useModelSets()
   const { visibleModels } = useAppSettings().preferences
@@ -74,8 +77,8 @@ export function ModelChoice({
         emptyText={t('No matching models')}
         className="min-w-0 max-w-[230px]"
         options={[
-          ...(withoutThread ? [] : [{ value: THREAD, label: t('Same as thread') }]),
-          { value: DEFAULT, label: t('Default model') },
+          ...(withoutThread || onlyModels ? [] : [{ value: THREAD, label: t('Same as thread') }]),
+          ...(onlyModels ? [] : [{ value: DEFAULT, label: t('Default model') }]),
           ...models.map((model) => modelOption(model, key(model.provider, model.id))),
         ]}
         onChange={(next) => {
