@@ -8,6 +8,7 @@ import {
   DEFAULT_APP_PREFERENCES,
   type AgentProvider,
   type AgentSettings,
+  type AppPreferences,
   type UsageReading,
   type ProviderCatalog,
 } from '@ramu/shared/types'
@@ -601,7 +602,7 @@ it('moves a thread off a login turned off since it ran, to the next one that is 
     { cursor: factory },
   )
   vi.spyOn(service, 'catalog').mockResolvedValue(catalogs)
-  let current = prefs
+  let current: AppPreferences = prefs
   service.preferences = () => current
   const s = await service.startReviewed('t', { cwd, additionalDirs: [], covers: [cwd] }, 'Start', settings('cursor'))
   const idle = async () => {
@@ -617,7 +618,12 @@ it('moves a thread off a login turned off since it ran, to the next one that is 
     ...prefs,
     providerBinaries: {
       ...prefs.providerBinaries,
-      cursor: { ...prefs.providerBinaries.cursor!, defaultAccountEnabled: false, defaultAccountRemoved: true },
+      cursor: {
+        ...prefs.providerBinaries.cursor,
+        binary: '',
+        defaultAccountEnabled: false,
+        defaultAccountRemoved: true,
+      },
     },
   }
   await service.send(s.id, 'Next')
