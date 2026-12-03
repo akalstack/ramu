@@ -21,7 +21,14 @@ Each host keeps its own notes, since most are about that machine and its project
 
 **Import…** (**Settings → Memory & learning**, on the desktop) brings in notes you already have elsewhere. No model reads them, and the other tool's files aren't changed.
 
-- **Found on this host** lists Hermes Agent (with its profiles), OpenClaw, claude-mem, Engram and basic-memory when their memories are there. From OpenClaw it reads `USER.md` and `MEMORY.md`, not the daily logs. From claude-mem it reads observations, not session summaries.
+- **Found on this host** lists the agents and memory tools whose notes are there, so you can move to Ramu without starting over:
+  - **Claude Code:** your `~/.claude/CLAUDE.md` (one note per heading) and the notes Claude Code saved for each project, each going to the project whose folder it was saved in, or with the same name.
+  - **Codex:** `~/.codex/AGENTS.md` (or `AGENTS.override.md`, which Codex reads instead) and its `memories` folder.
+  - **Gemini CLI:** `~/.gemini/GEMINI.md`, with each fact it saved under **Gemini Added Memories** as a note of its own.
+  - **OpenCode:** `~/.config/opencode/AGENTS.md`. **Windsurf:** its global rules. **Cursor:** the Cursor app's User Rules (Cursor keeps its memories in its own account, so they aren't on the host).
+  - **Hermes Agent** (with its profiles), **OpenClaw** (`USER.md` and `MEMORY.md`, not the daily logs), **claude-mem** (observations, not session summaries), **Engram** and **basic-memory**.
+
+  Each agent's instructions come in as guidance on how to work, and notes about you as notes about you. Ramu honors `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `XDG_CONFIG_HOME` when they are set.
 - **A file or folder** takes a path on the host: a Markdown file (one note per heading), a folder of Markdown notes such as a vault, the MCP memory server's `memory.jsonl`, or a claude-mem or Engram database.
 - **Another tool**, such as mem0, Letta or agentmemory: **Add the skill** gives your agents the `import-memories` skill. It turns that tool's memories into a file, which you then open under **A file or folder**. This step uses your model.
 
@@ -29,7 +36,7 @@ You review the notes before anything is saved, grouped by the project they are a
 
 Imported notes say where they came from. Because you didn't write them in Ramu, they work like notes agents save: cleanup can merge them, and unused ones are archived. Edit one to keep it as yours.
 
-To bring over skills, use **Customize → Skills → Add → From Hermes or OpenClaw…**. It lists your own skills on that host, not the ones that came with Hermes or its hub, and each opens the usual install review.
+To bring over skills, use **Customize → Skills → Add → From another agent…**. It lists your own skills on that host from Hermes, OpenClaw, Claude Code, Codex, Gemini CLI, OpenCode, Cursor and the shared `~/.agents/skills` folder, each once even when several agents link to it. Skills already in Ramu and ones an agent came with aren't listed, and each opens the usual install review.
 
 ## Learning
 

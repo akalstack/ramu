@@ -74,7 +74,20 @@ export type MemoryCopy = Pick<
   | 'expiresAt'
 > & { source: Pick<Memory['source'], 'actor' | 'provider' | 'confirmed' | 'importedFrom'> }
 /** Where memories can be imported from; `file` is a file or folder the person names. */
-export const MEMORY_IMPORT_TOOLS = ['hermes', 'openclaw', 'claude-mem', 'engram', 'basic-memory', 'file'] as const
+export const MEMORY_IMPORT_TOOLS = [
+  'hermes',
+  'openclaw',
+  'claude-code',
+  'codex',
+  'gemini',
+  'opencode',
+  'cursor',
+  'windsurf',
+  'claude-mem',
+  'engram',
+  'basic-memory',
+  'file',
+] as const
 export type MemoryImportTool = (typeof MEMORY_IMPORT_TOOLS)[number]
 /** A tool whose memories are on the host. */
 export interface MemoryImportSource {
@@ -101,8 +114,20 @@ export interface MemoryImportPreview {
   more: number
 }
 /** A skill another tool keeps on the host, installed from `path` through the usual review. */
+/** Agents whose own skills Ramu can bring over; `agents` is the shared `~/.agents/skills` folder several of them read. */
+export const SKILL_IMPORT_TOOLS = [
+  'hermes',
+  'openclaw',
+  'claude-code',
+  'codex',
+  'gemini',
+  'opencode',
+  'cursor',
+  'agents',
+] as const
+export type SkillImportTool = (typeof SKILL_IMPORT_TOOLS)[number]
 export interface ImportableSkill {
-  tool: 'hermes' | 'openclaw'
+  tool: SkillImportTool
   name: string
   description: string
   path: string

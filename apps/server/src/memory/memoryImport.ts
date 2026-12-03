@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, extname, isAbsolute, join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -6,6 +6,7 @@ import { parse } from 'yaml'
 import { cleanLabel } from '@ramu/shared/text'
 import type {
   ImportableSkill,
+  SkillImportTool,
   MemoryImportNote,
   MemoryImportPreview,
   MemoryImportSource,
@@ -34,6 +35,8 @@ interface Found {
   kind: MemoryKind
   tags?: string[]
   group?: string | null
+  /** The folder of the project it is about, when the tool says exactly; matched to a project here before its name. */
+  root?: string
 }
 
 type Env = Record<string, string | undefined>
@@ -57,12 +60,41 @@ function places(env: Env, home: string, platform: NodeJS.Platform) {
     'claude-mem': join(at(env.CLAUDE_MEM_DATA_DIR, join(home, '.claude-mem')), 'claude-mem.db'),
     engram: join(at(env.ENGRAM_DATA_DIR, join(home, '.engram')), 'engram.db'),
     'basic-memory': at(env.BASIC_MEMORY_HOME, join(home, 'basic-memory')),
+    'claude-code': at(env.CLAUDE_CONFIG_DIR, join(home, '.claude')),
+    codex: at(env.CODEX_HOME, join(home, '.codex')),
+    gemini: join(home, '.gemini'),
+    opencode: join(at(env.XDG_CONFIG_HOME, join(home, '.config')), 'opencode'),
+    cursor: join(home, '.cursor'),
+    // The Cursor app keeps its User Rules in its settings database.
+    cursorState: join(
+      platform === 'darwin'
+        ? join(home, 'Library', 'Application Support')
+        : platform === 'win32'
+          ? (env.APPDATA ?? join(home, 'AppData', 'Roaming'))
+          : at(env.XDG_CONFIG_HOME, join(home, '.config')),
+      'Cursor',
+      'User',
+      'globalStorage',
+      'state.vscdb',
+    ),
+    windsurf: join(home, '.codeium', 'windsurf', 'memories'),
+    agents: join(home, '.agents'),
   }
 }
 
+/** The folders in `dir`, a link to a folder included: agents often link one skill into several of their folders. */
 const folders = (dir: string) => {
   try {
-    return readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory() && entry.name !== '.git')
+    return readdirSync(dir, { withFileTypes: true }).filter((entry) => {
+      if (entry.name === '.git') return false
+      if (entry.isDirectory()) return true
+      if (!entry.isSymbolicLink()) return false
+      try {
+        return statSync(join(dir, entry.name)).isDirectory()
+      } catch {
+        return false
+      }
+    })
   } catch {
     return []
   }
@@ -73,6 +105,55 @@ const hermesHomes = (root: string) => [
   root,
   ...folders(join(root, 'profiles')).map((entry) => join(root, 'profiles', entry.name)),
 ]
+
+/** Codex's own instructions for every project, with the override it reads instead when there is one. */
+const CODEX_FILES = ['AGENTS.override.md', 'AGENTS.md']
+
+const hasMarkdown = (dir: string) => {
+  try {
+    return readdirSync(dir).some((name) => /\.md$/i.test(name))
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Claude Code's automatic memory: one Markdown file per note in each project's `memory` folder, beside the `MEMORY.md`
+ * index that only lists them.
+ */
+function claudeMemoryFiles(root: string): { project: string; path: string }[] {
+  return folders(join(root, 'projects')).flatMap((entry) => {
+    const dir = join(root, 'projects', entry.name, 'memory')
+    try {
+      return readdirSync(dir)
+        .filter((name) => /\.md$/i.test(name) && name !== 'MEMORY.md')
+        .slice(0, MAX_FILES)
+        .map((name) => ({ project: entry.name, path: join(dir, name) }))
+    } catch {
+      return []
+    }
+  })
+}
+
+/** The Cursor app's User Rules, read-only from its settings database; empty when it has none or cannot be read. */
+function cursorRules(path: string): string {
+  if (!existsSync(path)) return ''
+  try {
+    const db = new DatabaseSync(path, { readOnly: true })
+    try {
+      const row = db.prepare("SELECT value FROM ItemTable WHERE key = 'aicontext.personalContext'").get() as
+        { value?: unknown } | undefined
+      const value = row?.value
+      const text = typeof value === 'string' ? value : value instanceof Uint8Array ? Buffer.from(value).toString() : ''
+      return text.trim()
+    } finally {
+      db.close()
+    }
+  } catch {
+    // Locked by a running Cursor or a newer layout: nothing to offer.
+    return ''
+  }
+}
 
 /** The tools whose memories are on this host. */
 export function importSources(
@@ -95,6 +176,20 @@ export function importSources(
     at.openclaw,
     ['MEMORY.md', 'USER.md'].some((name) => existsSync(join(at.openclaw, name))),
   )
+  add(
+    'claude-code',
+    at['claude-code'],
+    existsSync(join(at['claude-code'], 'CLAUDE.md')) || claudeMemoryFiles(at['claude-code']).length > 0,
+  )
+  add(
+    'codex',
+    at.codex,
+    CODEX_FILES.some((name) => existsSync(join(at.codex, name))) || hasMarkdown(join(at.codex, 'memories')),
+  )
+  add('gemini', at.gemini, existsSync(join(at.gemini, 'GEMINI.md')))
+  add('opencode', at.opencode, existsSync(join(at.opencode, 'AGENTS.md')))
+  add('cursor', at.cursorState, cursorRules(at.cursorState) !== '')
+  add('windsurf', at.windsurf, existsSync(join(at.windsurf, 'global_rules.md')))
   add('claude-mem', at['claude-mem'])
   add('engram', at.engram)
   add('basic-memory', at['basic-memory'])
@@ -313,6 +408,14 @@ function graphNotes(records: Cells[]): Found[] {
   })
 }
 
+const realPath = (path: string) => {
+  try {
+    return realpathSync(path)
+  } catch {
+    return path
+  }
+}
+
 const isRecord = (value: unknown): value is Cells => !!value && typeof value === 'object' && !Array.isArray(value)
 
 /** A file in Ramu's own format, which the import skill writes for tools Ramu cannot read: `{ "notes": [...] }`. */
@@ -354,9 +457,97 @@ function readChosen(path: string): Found[] {
   throw new Error('Choose a .md, .json, .jsonl or .db file, or a folder of Markdown notes.')
 }
 
+/**
+ * The folder Claude Code named a project's memory after: it writes the path with every `/` and `.` as `-`, so the
+ * folders that exist on this host decide where the dashes were. Null when they no longer do.
+ */
+export function claudeProjectFolder(encoded: string, exists: (path: string) => boolean = existsSync): string | null {
+  const tokens = encoded.replace(/^-/, '').split('-')
+  const walk = (dir: string, at: number): string | null => {
+    if (at >= tokens.length) return dir
+    // A dot-folder was written as an empty part before its name.
+    const dot = tokens[at] === ''
+    const start = dot ? at + 1 : at
+    for (let end = tokens.length; end > start; end--) {
+      const name = `${dot ? '.' : ''}${tokens.slice(start, end).join('-')}`
+      for (const candidate of [name, ...(dot ? [] : [name.replace(/-/g, '.')])]) {
+        const path = join(dir, candidate)
+        if (exists(path)) {
+          const found = walk(path, end)
+          if (found) return found
+        }
+      }
+    }
+    return null
+  }
+  // A Windows path's drive letter is written the same way; its project is then matched by name only.
+  return process.platform === 'win32' ? null : walk('/', 0)
+}
+
+/** The instructions an agent reads in every project: one note per heading, as guidance on how to work. */
+const instructions = (path: string) => markdownSections(readIfThere(path), 'feedback')
+
+function readClaudeCode(root: string): Found[] {
+  const folders = new Map<string, string | null>()
+  const memories = claudeMemoryFiles(root).flatMap(({ project, path }) => {
+    if (!folders.has(project)) folders.set(project, claudeProjectFolder(project))
+    const folder = folders.get(project)!
+    const { meta, body } = frontmatter(readText(path))
+    const nested = isRecord(meta.metadata) ? meta.metadata : {}
+    const type = typeof meta.type === 'string' ? meta.type : typeof nested.type === 'string' ? nested.type : ''
+    const name = typeof meta.name === 'string' ? meta.name : basename(path, extname(path))
+    const description = typeof meta.description === 'string' ? meta.description.trim() : ''
+    const content = body.trim()
+    if (!content) return []
+    const kind = MEMORY_KINDS.find((entry) => entry === type) ?? 'reference'
+    return [
+      {
+        title: description || name.replace(/[-_]+/g, ' '),
+        content,
+        kind,
+        // Notes about the person hold for every project; the rest are about the project they were saved in.
+        // A folder that is gone keeps the last part of its name, which is usually the project's.
+        group:
+          kind === 'user' ? null : folder ? basename(folder) : project.split('-').filter(Boolean).at(-1) || project,
+        ...(kind !== 'user' && folder ? { root: folder } : {}),
+      },
+    ]
+  })
+  return [...instructions(join(root, 'CLAUDE.md')), ...memories]
+}
+
+function readCodex(root: string): Found[] {
+  const own = CODEX_FILES.map((name) => join(root, name)).find((path) => existsSync(path))
+  const memories = join(root, 'memories')
+  return [...(own ? instructions(own) : []), ...(hasMarkdown(memories) ? readNotesFolder(memories) : [])]
+}
+
+/** What Gemini CLI saved with its memory tool, kept under its own heading in GEMINI.md, one fact per line. */
+const GEMINI_MEMORIES = /^##\s+Gemini Added Memories\s*$/m
+
+function readGemini(root: string): Found[] {
+  const text = readIfThere(join(root, 'GEMINI.md')).replace(/\r\n/g, '\n')
+  const at = text.search(GEMINI_MEMORIES)
+  if (at < 0) return markdownSections(text, 'feedback')
+  const rest = text.slice(at).replace(GEMINI_MEMORIES, '')
+  const next = rest.search(/^#{1,2}\s/m)
+  const saved = (next < 0 ? rest : rest.slice(0, next))
+    .split('\n')
+    .map((line) => line.replace(/^\s*[-*]\s+/, '').trim())
+    .filter(Boolean)
+    .map((content) => ({ title: firstLine(content), content, kind: 'user' as const }))
+  return [...markdownSections(text.slice(0, at) + (next < 0 ? '' : rest.slice(next)), 'feedback'), ...saved]
+}
+
 const READERS: Record<MemoryImportTool, (path: string) => Found[]> = {
   hermes: readHermes,
   openclaw: readOpenClaw,
+  'claude-code': readClaudeCode,
+  codex: readCodex,
+  gemini: readGemini,
+  opencode: (dir) => instructions(join(dir, 'AGENTS.md')),
+  cursor: (path) => markdownSections(cursorRules(path), 'feedback'),
+  windsurf: (dir) => instructions(join(dir, 'global_rules.md')),
   'claude-mem': readDatabase,
   engram: readDatabase,
   'basic-memory': readNotesFolder,
@@ -424,7 +615,12 @@ export function previewImport(
       const suffix = pieces.length > 1 ? ` (${index + 1})` : ''
       notes.push({
         group,
-        projectId: group ? projectNamed(group, projects) : null,
+        projectId: found.root
+          ? (projects.find((project) => project.root === found.root)?.id ??
+            (group ? projectNamed(group, projects) : null))
+          : group
+            ? projectNamed(group, projects)
+            : null,
         kind: found.kind,
         title: `${title.slice(0, MAX_TITLE - suffix.length).trim()}${suffix}`,
         content,
@@ -452,7 +648,11 @@ function hermesShipped(skills: string): Set<string> {
   return names
 }
 
-/** Skills a person has in Hermes and OpenClaw, each installed through the same review as any skill folder. */
+/**
+ * Skills a person has in Hermes, OpenClaw and other agents (Claude Code, Codex, Gemini CLI, OpenCode, Cursor and the
+ * shared `~/.agents/skills`), each installed through the same review as any skill folder. Folders an agent keeps for
+ * its own bundled skills start with a dot and are skipped.
+ */
 export function importableSkills(
   env: Env = process.env,
   home = homedir(),
@@ -460,7 +660,7 @@ export function importableSkills(
 ): ImportableSkill[] {
   const at = places(env, home, platform)
   const found: ImportableSkill[] = []
-  const walk = (tool: ImportableSkill['tool'], dir: string, shipped: ReadonlySet<string>, depth = 0) => {
+  const walk = (tool: SkillImportTool, dir: string, shipped: ReadonlySet<string>, depth = 0) => {
     for (const entry of folders(dir)) {
       if (entry.name.startsWith('.') || found.length >= MAX_IMPORT_NOTES) continue
       const path = join(dir, entry.name)
@@ -482,5 +682,27 @@ export function importableSkills(
     walk('hermes', skills, hermesShipped(skills))
   }
   for (const dir of [join(at.openclaw, 'skills'), join(at.openclawState, 'skills')]) walk('openclaw', dir, new Set())
+  const others: [SkillImportTool, string][] = [
+    ['claude-code', join(at['claude-code'], 'skills')],
+    ['codex', join(at.codex, 'skills')],
+    ['gemini', join(at.gemini, 'skills')],
+    ['opencode', join(at.opencode, 'skills')],
+    ['opencode', join(at.opencode, 'skill')],
+    ['cursor', join(at.cursor, 'skills')],
+    ['agents', join(at.agents, 'skills')],
+  ]
+  // The same skill linked into several agents' folders is offered once, under the first that has it.
+  const seen = new Set(found.map((skill) => realPath(skill.path)))
+  for (const [tool, dir] of others) {
+    const before = found.length
+    walk(tool, dir, new Set())
+    const added = found.splice(before).filter((skill) => {
+      const real = realPath(skill.path)
+      if (seen.has(real)) return false
+      seen.add(real)
+      return true
+    })
+    found.push(...added)
+  }
   return found
 }

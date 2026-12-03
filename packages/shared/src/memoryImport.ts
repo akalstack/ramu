@@ -1,12 +1,30 @@
-import type { MemoryImportNote, MemoryImportTool, MemoryInput } from './types'
+import type { MemoryImportNote, MemoryImportTool, MemoryInput, SkillImportTool } from './types'
 
 /** What each tool calls itself. `file` has no name of its own. */
 export const MEMORY_IMPORT_NAMES: Record<Exclude<MemoryImportTool, 'file'>, string> = {
   hermes: 'Hermes Agent',
   openclaw: 'OpenClaw',
+  'claude-code': 'Claude Code',
+  codex: 'Codex',
+  gemini: 'Gemini CLI',
+  opencode: 'OpenCode',
+  cursor: 'Cursor',
+  windsurf: 'Windsurf',
   'claude-mem': 'claude-mem',
   engram: 'Engram',
   'basic-memory': 'basic-memory',
+}
+
+/** Where each importable skill comes from, as the list names it. */
+export const SKILL_IMPORT_NAMES: Record<SkillImportTool, string> = {
+  hermes: 'Hermes Agent',
+  openclaw: 'OpenClaw',
+  'claude-code': 'Claude Code',
+  codex: 'Codex',
+  gemini: 'Gemini CLI',
+  opencode: 'OpenCode',
+  cursor: 'Cursor',
+  agents: '~/.agents/skills',
 }
 
 /** The notes about one of the tool's projects, by their places in the preview. */
@@ -63,9 +81,9 @@ export const IMPORT_SKILL = {
 
 Turn another tool's memories into one JSON file. The person then reviews that file in Ramu and chooses what to save.
 
-Ramu's own import already reads Hermes Agent, OpenClaw, claude-mem, Engram, basic-memory, the MCP memory server's
-\`memory.jsonl\`, Markdown files and folders of Markdown notes. For those, tell the person to use **Settings → Memory &
-learning → Import…** instead of this skill.
+Ramu's own import already reads Hermes Agent, OpenClaw, Claude Code, Codex, Gemini CLI, OpenCode, Cursor, Windsurf,
+claude-mem, Engram, basic-memory, the MCP memory server's \`memory.jsonl\`, Markdown files and folders of Markdown notes.
+For those, tell the person to use **Settings → Memory & learning → Import…** instead of this skill.
 
 ## Steps
 

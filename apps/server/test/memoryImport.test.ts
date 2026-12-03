@@ -241,3 +241,93 @@ it('never changes the database it reads', () => {
   preview('engram')
   expect(readFileSync(path).equals(before)).toBe(true)
 })
+
+it('reads Claude Code’s instructions and the notes it saved for each project, matched to the project by its folder', () => {
+  write('.claude/CLAUDE.md', '# Style\nKeep answers short.\n')
+  const root = join(home, 'Projects', 'shop-app')
+  mkdirSync(root, { recursive: true })
+  const encoded = root.replace(/[/.]/g, '-')
+  write(`.claude/projects/${encoded}/memory/MEMORY.md`, '- [Deploys](deploys.md) — index only\n')
+  write(
+    `.claude/projects/${encoded}/memory/deploys.md`,
+    '---\nname: deploys\ndescription: Deploy with pnpm ship, never by hand\nmetadata:\n  type: project\n---\n\nRun `pnpm ship`.\n\n**Why:** it migrates first.\n',
+  )
+  write(
+    `.claude/projects/${encoded}/memory/me.md`,
+    '---\nname: me\ndescription: The person reviews on a phone\ntype: user\n---\n\nKeep diffs small.\n',
+  )
+  write('.claude/projects/-gone-place-billing/memory/old.md', '---\ndescription: Old note\n---\n\nStill true.\n')
+  expect(importSources({}, home, 'linux').map((source) => source.tool)).toContain('claude-code')
+  const { notes } = preview('claude-code', [project('p1', 'Shop', { root }), project('p2', 'billing')])
+  expect(notes).toHaveLength(4)
+  // Folders are read in whatever order the system lists them.
+  expect(notes.map(({ kind, group, projectId, title }) => ({ kind, group, projectId, title }))).toEqual(
+    expect.arrayContaining([
+      { kind: 'feedback', group: null, projectId: null, title: 'Style' },
+      { kind: 'project', group: 'shop-app', projectId: 'p1', title: 'Deploy with pnpm ship, never by hand' },
+      { kind: 'user', group: null, projectId: null, title: 'The person reviews on a phone' },
+      // Its folder is gone: the last part of the name still finds the project.
+      { kind: 'reference', group: 'billing', projectId: 'p2', title: 'Old note' },
+    ]),
+  )
+  expect(notes.find((note) => note.group === 'shop-app')!.content).toContain('**Why:** it migrates first.')
+})
+
+it('reads Codex, Gemini CLI, OpenCode and Windsurf instructions, and each fact Gemini saved as its own note', () => {
+  write('.codex/AGENTS.md', '# Tests\nRun the tests before committing.\n')
+  write('.codex/AGENTS.override.md', '# Override\nThis one wins.\n')
+  write(
+    '.gemini/GEMINI.md',
+    '# Tone\nBe brief.\n\n## Gemini Added Memories\n- The person prefers pnpm.\n- Their timezone is Asia/Jakarta.\n',
+  )
+  write('.config/opencode/AGENTS.md', 'Use tabs.\n')
+  write('.codeium/windsurf/memories/global_rules.md', '# Language\nAnswer in English.\n')
+  const found = importSources({}, home, 'linux').map((source) => source.tool)
+  expect(found).toEqual(expect.arrayContaining(['codex', 'gemini', 'opencode', 'windsurf']))
+  // Codex reads the override instead of AGENTS.md when there is one.
+  expect(preview('codex').notes.map((note) => note.title)).toEqual(['Override'])
+  expect(preview('gemini').notes.map(({ kind, title }) => [kind, title])).toEqual([
+    ['feedback', 'Tone'],
+    ['user', 'The person prefers pnpm.'],
+    ['user', 'Their timezone is Asia/Jakarta.'],
+  ])
+  expect(preview('opencode').notes.map((note) => note.content)).toEqual(['Use tabs.'])
+  expect(preview('windsurf').notes.map((note) => note.title)).toEqual(['Language'])
+})
+
+it('reads the Cursor app’s User Rules from its settings without changing them', () => {
+  const path = database(
+    '.config/Cursor/User/globalStorage/state.vscdb',
+    "CREATE TABLE ItemTable (key TEXT, value BLOB); INSERT INTO ItemTable VALUES ('aicontext.personalContext', 'Always write tests first.')",
+  )
+  const before = readFileSync(path)
+  expect(importSources({}, home, 'linux').map((source) => source.tool)).toContain('cursor')
+  expect(preview('cursor').notes.map(({ kind, content }) => [kind, content])).toEqual([
+    ['feedback', 'Always write tests first.'],
+  ])
+  expect(readFileSync(path)).toEqual(before)
+})
+
+it('offers skills from other agents once each, following links but not their own bundled ones', () => {
+  const skill = (path: string, name: string) =>
+    write(`${path}/SKILL.md`, `---\nname: ${name}\ndescription: ${name} things\n---\nDo ${name}.\n`)
+  skill('.agents/skills/review', 'review')
+  mkdirSync(join(home, '.claude', 'skills'), { recursive: true })
+  // Claude Code reads the shared skill through a link: it is offered once.
+  symlinkSync(join(home, '.agents', 'skills', 'review'), join(home, '.claude', 'skills', 'review'))
+  skill('.claude/skills/deploy', 'deploy')
+  skill('.codex/skills/.system/builtin', 'builtin')
+  skill('.codex/skills/migrate', 'migrate')
+  skill('.config/opencode/skills/lint', 'lint')
+  skill('.cursor/skills/design', 'design')
+  skill('.gemini/skills/search', 'search')
+  const offered = importableSkills({}, home, 'linux').map((entry) => `${entry.tool}:${entry.name}`)
+  expect(offered.sort()).toEqual([
+    'claude-code:deploy',
+    'claude-code:review',
+    'codex:migrate',
+    'cursor:design',
+    'gemini:search',
+    'opencode:lint',
+  ])
+})

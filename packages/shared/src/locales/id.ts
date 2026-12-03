@@ -4038,10 +4038,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Imported': 'Diimpor',
   'Imported from {0}': 'Diimpor dari {0}',
   'Update this host to bring over skills from other tools.': 'Perbarui host ini untuk membawa skill dari alat lain.',
-  'Skills in Hermes and OpenClaw': 'Skill di Hermes dan OpenClaw',
   'Looking for skills…': 'Mencari skill…',
-  'No skills of yours to bring over. Ones that came with Hermes or its hub are not listed.': 'Tidak ada skill milikmu untuk dibawa. Skill bawaan Hermes atau dari hub-nya tidak ditampilkan.',
-  'From Hermes or OpenClaw…': 'Dari Hermes atau OpenClaw…',
   'No other hosts yet. Add a laptop, workstation or server to work on it from here.':
     'Belum ada host lain. Tambahkan laptop, workstation, atau server untuk mengerjakannya dari sini.',
   'Reach from anywhere': 'Akses dari mana saja',
@@ -9097,4 +9094,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} for {1}': '{0} untuk {1}',
   'Don’t ask again for': 'Jangan tanyakan lagi untuk',
   'Blocked by the branch rules': 'Diblokir aturan branch',
+  'From another agent…': 'Dari agent lain…',
+  'No skills of yours to bring over from Hermes, OpenClaw, Claude Code, Codex, Gemini CLI, OpenCode or Cursor. Skills already in Ramu, and ones that came with an agent, are not listed.': 'Tidak ada skill milikmu yang bisa dibawa dari Hermes, OpenClaw, Claude Code, Codex, Gemini CLI, OpenCode, atau Cursor. Skill yang sudah ada di Ramu, dan yang bawaan agent, tidak ditampilkan.',
+  'Skills in your other agents': 'Skill di agent lainmu',
 }
