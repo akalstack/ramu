@@ -55,3 +55,10 @@ it('gives a goal the target and ordinary work the dot, in the same place and col
   // Its goal is over, so a finished thread that was not opened yet has the still dot.
   expect(shape(end(task(goal('completed')), { unread: true }))).toBe('dot')
 })
+
+it('says how long a working turn has run instead of a "now" that never moves, and a quiet thread its age', () => {
+  const started = Date.now() - 4 * 60_000 - 5_000
+  expect(end(task({ status: 'running', turnStartedAt: started }))).toMatch(/task-time[^>]*>4m</)
+  expect(end(task({ status: 'running', turnStartedAt: Date.now() }))).toMatch(/task-time[^>]*>&lt;1m</)
+  expect(end(task({ lastActiveAt: Date.now() - 2 * 3600_000 }))).toMatch(/task-time[^>]*>\{count\}h</)
+})

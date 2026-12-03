@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Check, Target } from '@/icons'
 import type { Task } from '@ramu/shared/types'
 import { t, useLanguage } from '../../i18n'
@@ -130,8 +130,44 @@ export function TaskEnd({
       {mark && <span className="task-mark inline-flex flex-none items-center [&>.task-state]:mr-0">{mark}</span>}
       {children}
       <span className="task-trailing inline-flex min-w-5 flex-none items-center justify-center">
-        <span className={`task-time text-caption tabular-nums ${TEXT[tone]}`}>{timeAgo(task.lastActiveAt)}</span>
+        {/* A working thread says how long its turn has run, as the phone does, instead of a "now" that never moves. */}
+        {(held || isWorking(status)) && task.turnStartedAt ? (
+          <RunTime since={task.turnStartedAt} className={`task-time text-caption tabular-nums ${TEXT[tone]}`} />
+        ) : (
+          <span className={`task-time text-caption tabular-nums ${TEXT[tone]}`}>{timeAgo(task.lastActiveAt)}</span>
+        )}
       </span>
     </>
+  )
+}
+
+/**
+ * How long a turn has run, in whole minutes ("<1m", "4m", "1h 5m"), as the phone shows it: one update a minute keeps a
+ * list of working threads from redrawing every second.
+ */
+function RunTime({ since, className }: { since: number; className: string }) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    // Each minute as it passes since the start, so a new turn reads its own time at once.
+    setNow(Date.now())
+    let timer: ReturnType<typeof setInterval> | undefined
+    const first = setTimeout(
+      () => {
+        setNow(Date.now())
+        timer = setInterval(() => setNow(Date.now()), 60_000)
+      },
+      60_000 - (Math.max(0, Date.now() - since) % 60_000),
+    )
+    return () => {
+      clearTimeout(first)
+      clearInterval(timer)
+    }
+  }, [since])
+  const minutes = Math.max(0, Math.floor((now - since) / 60_000))
+  const text = minutes < 1 ? '<1m' : minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`
+  return (
+    <span className={className} title={t('Working for {0}', { 0: text })}>
+      {text}
+    </span>
   )
 }
