@@ -324,6 +324,8 @@ export function ProviderAbilities({ status, onChecked }: { status: ProviderStatu
           const hint = check.ok
             ? [
                 t('Available'),
+                // OpenCode runs many providers' models: the model that passed is the one that does this work.
+                check.model ? t('on {0}', { '0': check.model }) : '',
                 check.score !== undefined
                   ? t('{0}% on the sample tasks', { '0': String(Math.round(check.score * 100)) })
                   : '',

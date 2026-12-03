@@ -1350,7 +1350,7 @@ const abilities = new AbilityService(
     writeMcpChecks: (checks) => workspace.setAppState('ability-mcp-checks', checks),
     inProject: (sessionId) => workspace.getTask(agents.get(sessionId).taskId).projectId !== NO_PROJECT,
   },
-  abilityRunner(fake?.fakeQuery ?? query),
+  abilityRunner(fake?.fakeQuery ?? query, (provider) => agents.providerRunner(provider)),
 )
 agents.abilities = abilities
 // Checks run once per provider version and sign-in, a little after start so they never delay it.

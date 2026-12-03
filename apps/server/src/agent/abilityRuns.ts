@@ -8,6 +8,9 @@ import { MAX_ATTACHMENT_BYTES } from '../attachments'
 import { claudeExecutable, providerEnvironment } from '../providers/providerBinaries'
 import { classifyLimit } from '../providers/limitClassifier'
 import { InputQueue } from './inputQueue'
+import type { AgentRunnerFactory } from './agentRunner'
+import type { AgentProvider, AgentSettings, Attachment } from '@ramu/shared/types'
+import { randomUUID } from 'node:crypto'
 import type { QueryFn } from './types'
 
 /** What a step sends the other provider: the caller's request, rendered as one prompt, and the images it passed. */
@@ -144,12 +147,100 @@ function imageFile(path: string): { bytes: Buffer; extension: string } {
   return { bytes: readFileSync(path), extension }
 }
 
-/** The real step: Codex through its app-server, Claude through the Agent SDK. Other providers declare no abilities. */
-export function abilityRunner(query: QueryFn): AbilityRun {
+const IMAGE_TYPES: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+  gif: 'image/gif',
+}
+
+/**
+ * Any other provider through its own thread runner (Cursor, Antigravity): one turn in an empty folder, read-only, with
+ * the prompt and any images. Its tools stay refused except, for web search, the provider's own search and fetch.
+ */
+async function runnerAbility(
+  factory: AgentRunnerFactory,
+  route: AbilityRoute,
+  request: AbilityRequest,
+  signal: AbortSignal,
+  timeoutMs: number,
+): Promise<AbilityOutput> {
+  const cwd = mkdtempSync(join(tmpdir(), 'ramu-ability-'))
+  const settings: AgentSettings = {
+    provider: route.provider,
+    model: route.model,
+    ...(route.accountId && route.accountId !== 'default' ? { accountId: route.accountId } : {}),
+    effort: null,
+    access: 'edits',
+    autoFallback: false,
+  }
+  const attachments: Attachment[] = request.images.map((path) => {
+    const extension = /\.([a-z]+)$/i.exec(path)?.[1]?.toLowerCase() ?? 'png'
+    return {
+      id: randomUUID(),
+      name: basename(path),
+      size: statSync(path).size,
+      mimeType: IMAGE_TYPES[extension] ?? 'image/png',
+      path,
+    }
+  })
+  let runner: ReturnType<AgentRunnerFactory> | undefined
+  let text = ''
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const stop = () => void runner?.stop()
+  signal.addEventListener('abort', stop, { once: true })
+  try {
+    text = await new Promise<string>((resolve, reject) => {
+      timer = setTimeout(() => reject(new Error('The ability step timed out')), timeoutMs)
+      signal.addEventListener('abort', () => reject(new Error('The ability step was stopped')), { once: true })
+      runner = factory(
+        { cwd, additionalDirs: [], covers: [] },
+        settings,
+        (event, limit) => {
+          if (event.kind === 'text') text = event.text
+          else if (event.kind === 'result')
+            event.isError
+              ? reject(Object.assign(new Error(event.text), limit === true ? { code: 'usage_limit_reached' } : {}))
+              : resolve(text)
+          else if (event.kind === 'error')
+            reject(Object.assign(new Error(event.message), limit === true ? { code: 'usage_limit_reached' } : {}))
+          else if (event.kind === 'state' && event.state === 'failed') reject(new Error('The provider failed'))
+          else if (event.kind === 'permission-request')
+            runner?.replyPermission(
+              event.requestId,
+              request.ability === 'web_search' && /search|fetch|web/i.test(event.toolName),
+            )
+        },
+        true,
+      )
+      void runner.start(request.prompt, null, attachments).catch(reject)
+    })
+  } finally {
+    if (timer) clearTimeout(timer)
+    signal.removeEventListener('abort', stop)
+    await runner?.stop().catch(() => {})
+    rmSync(cwd, { recursive: true, force: true })
+  }
+  return { text: text.trim(), images: [], sources: markdownLinks(text) }
+}
+
+/**
+ * The real step: Codex through its app-server, Claude through the Agent SDK, and other providers that declare
+ * abilities (Cursor, Antigravity) through their own thread runner.
+ */
+export function abilityRunner(
+  query: QueryFn,
+  runners?: (provider: AgentProvider) => AgentRunnerFactory | undefined,
+): AbilityRun {
   return async (route, declaration, request, signal, timeoutMs) => {
     const tool = 'tool' in declaration.via ? declaration.via.tool : null
     if (route.provider === 'claude-code') return claudeAbility(query, route, tool, request, signal, timeoutMs)
-    if (route.provider !== 'codex') throw new Error('This provider has no ability Ramu can call.')
+    if (route.provider !== 'codex') {
+      const factory = runners?.(route.provider)
+      if (!factory) throw new Error('This provider has no ability Ramu can call.')
+      return runnerAbility(factory, route, request, signal, timeoutMs)
+    }
     const cwd = mkdtempSync(join(tmpdir(), 'ramu-ability-'))
     try {
       const out = await codexAbility({

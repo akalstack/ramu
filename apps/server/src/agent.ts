@@ -418,6 +418,11 @@ export class AgentService {
     )
   }
 
+  /** The thread runner for a provider that runs through one (all but Claude), for one-off work such as ability checks. */
+  providerRunner(provider: AgentProvider): AgentRunnerFactory | undefined {
+    return this.runners[provider]
+  }
+
   private runnerFactory(provider: AgentProvider): AgentRunnerFactory {
     const factory = this.runners[provider]
     if (!factory) throw new Error(`${provider} has no thread runner`)

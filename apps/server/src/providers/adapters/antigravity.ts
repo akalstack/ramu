@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
-import { defineAdapter, parseProviderVersion, type PendingSignIn } from '../adapter'
+import { defineAdapter, LONG_CONTEXT_TOKENS, parseProviderVersion, type PendingSignIn } from '../adapter'
 import { newerVersion } from '@ramu/shared/version'
 import { antigravityTarget, ANTIGRAVITY_MANIFESTS, resolveAntigravityAsset } from '../antigravityRelease'
 import { recordOutput } from '../exitReason'
@@ -259,6 +259,14 @@ export const antigravityAdapter = defineAdapter({
     }
   },
   loginArgs: null,
+  // Gemini searches with Google and reads images; each is checked with a sample before it is offered.
+  native: {
+    abilities: [
+      { ability: 'web_search', via: { tool: 'google_web_search' } },
+      { ability: 'long_context', via: { contextWindow: LONG_CONTEXT_TOKENS } },
+      { ability: 'vision', via: { input: 'image' } },
+    ],
+  },
   // The ACP runtime scans `<cwd>/.gemini/skills` and `<cwd>/.agents/skills`; the first is Antigravity's own, so other agents that read `.agents` do not pick the links up.
   skillsLaunch: (_exportDir, cwd) => ({ linkDirs: cwd ? [join(cwd, '.gemini', 'skills')] : [] }),
   async signIn({ installed, binary, accountId, acpSignIn, env, method }) {

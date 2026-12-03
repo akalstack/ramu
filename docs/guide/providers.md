@@ -52,7 +52,7 @@ A provider offers an [ability](working-with-agents.md#abilities) to other provid
 | Claude Code | Web search (`WebSearch`).                                                                                               |
 | Both        | Long documents, when a model reports a context window of 400,000 tokens or more.                                        |
 
-OpenCode, Cursor and Antigravity declare no abilities yet.
+Cursor, Antigravity and OpenCode offer web search, long documents and reading images, each checked with a sample on that login first. OpenCode runs models from many providers, so each ability is checked on the model that suits it (the one with the largest context for long documents, otherwise its default), the ability's tooltip names that model, and helpers that need the ability run on it.
 
 ## Artifacts using a provider
 
