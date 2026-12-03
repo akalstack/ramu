@@ -1,6 +1,6 @@
 import { DragHandle } from '@/components/drag-handle'
 import { Button } from '@/components/desktop-button'
-import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Trash2 } from '@/icons'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import type { ModelStep } from '@ramu/shared/types'
@@ -13,6 +13,8 @@ import { missingModelOption, modelOption } from '../models/modelOptions'
 import { Combobox } from '@/components/combobox'
 import type { useSettingsScope } from './SettingsScope'
 import { GHOST_ICON_BUTTON_CLASS } from './constants'
+import { accountName, providerAccountOrder } from '@ramu/shared/providers/providers'
+import { useAccountLogins } from './Usage'
 
 type Catalogs = ReturnType<typeof useSettingsScope>['catalogs']
 type CatalogModel = Catalogs[number]['models'][number]
@@ -46,7 +48,10 @@ export function ModelStepCard({
     (entry) => entry.provider === step.provider && (entry.id === step.model || (!step.model && entry.isDefault)),
   )
   const key = `${step.provider}:${step.model}`
-  const { visibleModels } = useAppSettings().preferences
+  const { visibleModels, providerBinaries } = useAppSettings().preferences
+  // A provider with several logins: the step can name the one it runs on, so it does not always take the first.
+  const logins = providerAccountOrder(providerBinaries, step.provider)
+  const emails = useAccountLogins(logins.length > 1)[step.provider] ?? {}
   const options = models
     .filter((entry) => isModelListed(visibleModels, entry) || `${entry.provider}:${entry.id}` === key)
     .map((entry) => modelOption(entry, `${entry.provider}:${entry.id}`))
@@ -115,7 +120,13 @@ export function ModelStepCard({
           </Button>
         </div>
       </div>
-      <div className="settings-step-controls grid [grid-template-columns:minmax(0,_1fr)_minmax(0,_1fr)] gap-3">
+      <div
+        className={`settings-step-controls grid gap-3 ${
+          logins.length > 1
+            ? '[grid-template-columns:minmax(0,_1.4fr)_minmax(0,_1fr)_minmax(0,_1fr)]'
+            : '[grid-template-columns:minmax(0,_1fr)_minmax(0,_1fr)]'
+        }`}
+      >
         <label>
           {t('Model')}
           <Combobox
@@ -130,6 +141,8 @@ export function ModelStepCard({
               if (entry)
                 onUpdate({
                   ...step,
+                  // Another provider's login is not this one's.
+                  ...(entry.provider !== step.provider ? { accountId: undefined } : {}),
                   provider: entry.provider,
                   model: entry.id,
                   effort: step.effort && entry.efforts.includes(step.effort) ? step.effort : entry.defaultEffort,
@@ -153,6 +166,32 @@ export function ModelStepCard({
               onChange={(effort) =>
                 onUpdate({ ...step, effort: model?.efforts.find((entry) => entry === effort) ?? null })
               }
+            />
+          </label>
+        )}
+        {logins.length > 1 && (
+          <label>
+            {t('Login')}
+            <Dropdown
+              label={t('Step {0} login', { '0': index + 1 })}
+              value={step.accountId && logins.includes(step.accountId) ? step.accountId : ''}
+              disabled={busy}
+              options={[
+                {
+                  value: '',
+                  label: t('First available ({0})', {
+                    0: accountName(providerBinaries, step.provider, logins[0]!, emails[logins[0]!], t),
+                  }),
+                },
+                ...logins.map((id) => ({
+                  value: id,
+                  label: accountName(providerBinaries, step.provider, id, emails[id], t),
+                })),
+              ]}
+              onChange={(id) => {
+                const { accountId: _old, ...rest } = step
+                onUpdate(id ? { ...rest, accountId: id } : rest)
+              }}
             />
           </label>
         )}

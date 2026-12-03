@@ -14,7 +14,7 @@ import { Switch } from '@/components/ui/switch'
 import { Button } from '@/components/desktop-button'
 import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
-import { CalendarClock, ChevronRight, Clock, Pause, Pencil, Play, Plus, Trash2, Webhook, X, Zap } from 'lucide-react'
+import { CalendarClock, ChevronRight, Clock, Pause, Pencil, Play, Plus, Trash2, Webhook, X, Zap } from '@/icons'
 import { StateDot, WorkingDot } from './sidebar/projects/TaskStateIcon'
 import { runTone } from '@ramu/shared/scheduleRuns'
 import { WebhookFields, WebhookPanel } from './WebhookSchedule'
@@ -112,6 +112,12 @@ export function SchedulesPage({
   const ownName = computers?.computers.find((computer) => computer.id === own)?.name
   // Bumped after the page's editor saves, so another host's list reads its schedules again at once.
   const [version, setVersion] = useState(0)
+  // How many schedules each other host listed, once read; the page is empty only when every host is.
+  const [counts, setCounts] = useState<Record<string, number>>({})
+  const counted = useCallback((host: string, count: number) => {
+    setCounts((current) => (current[host] === count ? current : { ...current, [host]: count }))
+  }, [])
+  const othersEmpty = others.every((computer) => counts[computer.id] === 0)
   const [editing, setEditing] = useState<Schedule | 'new' | ScheduleThread | null>(null),
     [selected, setSelected] = useState<string | null>(null)
   const [busy, setBusy] = useState(false),
@@ -196,27 +202,8 @@ export function SchedulesPage({
           <h2 className="m-0 text-control font-medium text-muted-foreground">{t('On {0}', { 0: ownName })}</h2>
         )}
         {!editing && showOwn && loading && <ContentSkeleton variant="cards" rows={3} />}
-        {!editing && !loading && !schedules.length && showOwn && !others.length && (
-          <Empty className="automation-empty">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <CalendarClock />
-              </EmptyMedia>
-              <EmptyTitle>{t('Let an agent handle it later')}</EmptyTitle>
-              <EmptyDescription>{t('Schedule a task once or at regular intervals.')}</EmptyDescription>
-            </EmptyHeader>
-            <EmptyContent>
-              <Button
-                variant="secondary"
-                className="bg-fill hover:bg-fill-hover"
-                disabled={viewOnly}
-                title={viewOnly ? t(VIEW_ONLY_WRITE_NOTICE) : undefined}
-                onClick={() => setEditing('new')}
-              >
-                {t('Create your first schedule')}
-              </Button>
-            </EmptyContent>
-          </Empty>
+        {!editing && (!showOwn || (!loading && !schedules.length)) && othersEmpty && (
+          <ScheduleEmpty viewOnly={viewOnly} onCreate={() => setEditing('new')} />
         )}
         {!editing && showOwn && schedules.length > 0 && (
           <div className="flex flex-col gap-1.5">
@@ -243,12 +230,58 @@ export function SchedulesPage({
                 offline={computer.status !== 'connected'}
                 heading={showOwn || others.length > 1}
                 version={version}
-                onCreate={() => setEditing('new')}
+                onCount={(count) => counted(computer.id, count)}
               />
             </HostProvider>
           ))}
       </div>
     </div>
+  )
+}
+
+/** What a schedule is for, as examples, on a page with none yet. */
+const SCHEDULE_IDEAS = [
+  'Every weekday at 9:00, summarize new issues and pull requests',
+  'Every night, run the tests and fix what broke',
+  'Every Friday, update dependencies and open a pull request',
+]
+
+/** No schedule on any host: what schedules are for, a few ideas, and the way to make the first one. */
+function ScheduleEmpty({ viewOnly, onCreate }: { viewOnly: boolean; onCreate: () => void }) {
+  return (
+    <Empty className="automation-empty mt-6 border border-dashed border-line">
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <CalendarClock />
+        </EmptyMedia>
+        <EmptyTitle>{t('Let an agent handle it later')}</EmptyTitle>
+        <EmptyDescription>
+          {t(
+            'Schedule a task once or at regular intervals. It runs on its host in the background, and you get the thread when it is done.',
+          )}
+        </EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent className="max-w-[420px] gap-4">
+        <ul className="m-0 flex w-full list-none flex-col gap-1.5 p-0 text-left text-control text-soft">
+          {SCHEDULE_IDEAS.map((idea) => (
+            <li key={idea} className="flex items-start gap-2">
+              <CalendarClock size={14} className="mt-[3px] flex-none text-muted-foreground" aria-hidden="true" />
+              {t(idea)}
+            </li>
+          ))}
+        </ul>
+        <Button
+          variant="default"
+          className={PRIMARY_ACTION_CLASS}
+          disabled={viewOnly}
+          title={viewOnly ? t(VIEW_ONLY_WRITE_NOTICE) : undefined}
+          onClick={onCreate}
+        >
+          <Plus size={14} />
+          {t('Create your first schedule')}
+        </Button>
+      </EmptyContent>
+    </Empty>
   )
 }
 
@@ -272,13 +305,13 @@ function HostScheduleList({
   offline,
   heading,
   version,
-  onCreate,
+  onCount,
 }: {
   name: string
   offline: boolean
   heading: boolean
   version: number
-  onCreate: () => void
+  onCount: (count: number) => void
 }) {
   const { invoke, id: host } = useHost()
   const [saved] = useState(() => lastSchedules(host))
@@ -308,24 +341,12 @@ function HostScheduleList({
   const viewOnly = useViewOnly()
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState<Schedule | null>(null)
-  // Shown alone (the sidebar filters to this host), an empty host says so and offers to create, as the page's own does.
-  if (!schedules.length)
-    return heading || !loaded || offline ? null : (
-      <Empty className="automation-empty">
-        <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <CalendarClock />
-          </EmptyMedia>
-          <EmptyTitle>{t('Let an agent handle it later')}</EmptyTitle>
-          <EmptyDescription>{t('Schedule a task once or at regular intervals.')}</EmptyDescription>
-        </EmptyHeader>
-        <EmptyContent>
-          <Button variant="secondary" className="bg-fill hover:bg-fill-hover" disabled={viewOnly} onClick={onCreate}>
-            {t('Create your first schedule')}
-          </Button>
-        </EmptyContent>
-      </Empty>
-    )
+  // An offline host counts what was last read; the page says it is empty only when every host has nothing.
+  const known = loaded || offline
+  useEffect(() => {
+    if (known) onCount(schedules.length)
+  }, [known, schedules.length, onCount])
+  if (!schedules.length) return null
   const act = async (fn: () => Promise<unknown>) => {
     setBusy(true)
     try {

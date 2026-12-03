@@ -150,7 +150,14 @@ function providerChoices(provider: AgentProvider, models: AgentModel[]): ModelSt
 const fingerprint = (set: ModelSet) =>
   JSON.stringify({
     name: set.name,
-    steps: set.steps.map(({ id, name, provider, model, effort }) => ({ id, name, provider, model, effort })),
+    steps: set.steps.map(({ id, name, provider, model, effort, accountId }) => ({
+      id,
+      name,
+      provider,
+      model,
+      effort,
+      ...(accountId ? { accountId } : {}),
+    })),
   })
 
 /** Keep generated identifiers within the persisted ID limit even for long provider model names. */

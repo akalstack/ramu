@@ -9144,4 +9144,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Also show cost in': 'Tampilkan biaya juga dalam',
   'Nothing else': 'Tidak ada lagi',
   'Currency': 'Mata uang',
+  'Schedule a task once or at regular intervals. It runs on its host in the background, and you get the thread when it is done.': 'Jadwalkan tugas sekali atau berkala. Tugas berjalan di host-nya di latar belakang, dan kamu menerima thread-nya setelah selesai.',
+  'Every weekday at 9:00, summarize new issues and pull requests': 'Setiap hari kerja pukul 9.00, ringkas issue dan pull request baru',
+  'Every night, run the tests and fix what broke': 'Setiap malam, jalankan tes dan perbaiki yang rusak',
+  'Every Friday, update dependencies and open a pull request': 'Setiap Jumat, perbarui dependensi dan buka pull request',
+  'Step {0} login': 'Login langkah {0}',
+  'First available ({0})': 'Yang pertama tersedia ({0})',
 }

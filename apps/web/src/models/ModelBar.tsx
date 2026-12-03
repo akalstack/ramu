@@ -3,7 +3,7 @@ import { choosesSpeed } from '@ramu/shared/providers/routing'
 import { providerName } from '@ramu/shared/providers/providers'
 import { StepSlider } from '@/components/step-slider'
 import { Button } from '@/components/desktop-button'
-import { Check, ChevronDown, ChevronRight, Clock3, Gauge, Settings, SlidersHorizontal, X, Zap } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Clock3, Gauge, Settings, SlidersHorizontal, X, Zap } from '@/icons'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { AgentSettings, ReasoningEffort } from '@ramu/shared/types'
 import { ReasoningPicker } from './ReasoningPicker'
@@ -14,7 +14,7 @@ import { ProviderIcon } from './ProviderIcon'
 import { Menu } from '../Menu'
 import { effortDisplayName, modelDisplayName, useModelSets } from './ModelSets'
 import { modelLabel } from '@ramu/shared/providers/modelLabel'
-import { withOwnLogin } from '@ramu/shared/providers/workModel'
+import { withOwnLogin, withStepLogin } from '@ramu/shared/providers/workModel'
 import { notifyError } from '../chat/Notifications'
 import { errorText } from '../lib/errors'
 import { peakUsage, resetText, useUsage } from '../settings/Usage'
@@ -168,7 +168,7 @@ export function ModelBar({
     if (!available(position)) return null
     if (mode === 'effort') return { ...settings, effort: efforts[position] ?? null }
     const step = steps[position]!
-    return withOwnLogin(settings, {
+    return withStepLogin(settings, step, {
       ...settings,
       provider: step.provider,
       model: step.model,
@@ -203,7 +203,7 @@ export function ModelBar({
     )
     if (target && (!step.effort || target.efforts.includes(step.effort)))
       selectModel(
-        withOwnLogin(settings, {
+        withStepLogin(settings, step, {
           ...settings,
           provider: step.provider,
           model: step.model,

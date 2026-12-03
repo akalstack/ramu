@@ -953,6 +953,7 @@ export class AgentThreadService {
             provider: AgentSettings['provider']
             model: string
             effort?: AgentSettings['effort']
+            accountId?: string
           }[]
         }[]
         defaultSetId?: string
@@ -969,6 +970,7 @@ export class AgentThreadService {
       provider: step.provider,
       model: step.model,
       effort: step.effort ?? null,
+      ...(step.accountId ? { accountId: step.accountId } : {}),
       access,
       autoFallback: app.defaultAutoFallback,
       serviceTier: 'standard',

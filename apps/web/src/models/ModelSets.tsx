@@ -146,6 +146,7 @@ export function ModelSetsProvider({ children }: { children: ReactNode }) {
           provider: selected.provider,
           model: selected.model,
           effort: selected.effort,
+          ...(selected.accountId ? { accountId: selected.accountId } : {}),
         },
         save: async (value) => {
           const request = requests.current

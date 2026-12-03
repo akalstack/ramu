@@ -513,13 +513,15 @@ export function ModelChip({
                     sets={prefs?.sets ?? []}
                     setId={set?.id}
                     onSet={setSetId}
-                    onPick={({ step, model }) =>
-                      setDraft({
+                    onPick={({ step, model }) => {
+                      const picked = {
                         ...pickModel(value, model, choosesSpeed(model.provider, model)),
                         model: step.model,
                         effort: step.effort ?? '',
-                      })
-                    }
+                      }
+                      // A step that names its login runs there.
+                      setDraft(step.accountId ? withOptions(picked, { accountId: step.accountId }) : picked)
+                    }}
                   />
                 ) : null}
                 {/* Models straight away, as on the desktop: each provider's first few, with the rest one tap further. */}

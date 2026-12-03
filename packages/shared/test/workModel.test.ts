@@ -1,5 +1,11 @@
 import { expect, it } from 'vitest'
-import { resolveWorkModel, withOwnLogin, withWorkModel } from '../src/providers/workModel'
+import {
+  defaultWorkModel,
+  resolveWorkModel,
+  withOwnLogin,
+  withStepLogin,
+  withWorkModel,
+} from '../src/providers/workModel'
 import { DEFAULT_AGENT_SETTINGS, type ModelPreferences } from '../src/types'
 
 const models: ModelPreferences = {
@@ -46,4 +52,25 @@ it('leaves a login behind with its provider, also when both providers have one b
   expect(moved).toMatchObject({ provider: 'codex', model: 'gpt' })
   // A choice still counting down, changed back, is merged over the thread's own settings and keeps its login.
   expect(withOwnLogin(onDefault, { ...onDefault, provider: 'claude-code' as const }).accountId).toBe('default')
+})
+
+it("runs a chosen step on the login it names, else keeps the thread's login only on the same provider", () => {
+  const thread = { ...DEFAULT_AGENT_SETTINGS, provider: 'claude-code' as const, accountId: 'work' }
+  expect(withStepLogin(thread, { accountId: 'home' }, { ...thread, model: 'opus' }).accountId).toBe('home')
+  expect(withStepLogin(thread, {}, { ...thread, model: 'opus' }).accountId).toBe('work')
+  expect(withStepLogin(thread, {}, { ...thread, provider: 'codex' as const, model: 'gpt' }).accountId).toBeUndefined()
+  const models = {
+    sets: [
+      {
+        id: 's',
+        name: 'S',
+        steps: [
+          { id: 'a', name: 'A', provider: 'claude-code' as const, model: 'opus', effort: null, accountId: 'home' },
+        ],
+      },
+    ],
+    defaultSetId: 's',
+    defaultStepId: 'a',
+  }
+  expect(defaultWorkModel(models)).toEqual({ provider: 'claude-code', model: 'opus', effort: null, accountId: 'home' })
 })

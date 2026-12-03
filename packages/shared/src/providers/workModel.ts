@@ -20,7 +20,14 @@ export function defaultWorkModel(models: ModelPreferences | null | undefined): W
   const step = models?.sets
     .find((set) => set.id === models.defaultSetId)
     ?.steps.find((entry) => entry.id === models.defaultStepId)
-  return step ? { provider: step.provider, model: step.model, effort: step.effort } : null
+  return step
+    ? {
+        provider: step.provider,
+        model: step.model,
+        effort: step.effort,
+        ...(step.accountId ? { accountId: step.accountId } : {}),
+      }
+    : null
 }
 
 /** A thread's model and login as work for that thread names it, before the thread exists. */
@@ -67,6 +74,19 @@ export function withOwnLogin<T extends AgentSettings>(from: Pick<AgentSettings, 
   const own = { ...next }
   delete own.accountId
   return own
+}
+
+/**
+ * Settings after choosing a model step: the step's own login when it names one, else the thread's login while the
+ * provider stays the same (`withOwnLogin`).
+ */
+export function withStepLogin<T extends AgentSettings>(
+  from: Pick<AgentSettings, 'provider'>,
+  step: { accountId?: string },
+  next: T,
+): T {
+  if (step.accountId) return { ...next, accountId: step.accountId }
+  return withOwnLogin(from, next)
 }
 
 /**

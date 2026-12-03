@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AppWindow, CircleAlert, Pin } from 'lucide-react'
+import { AppWindow, CircleAlert, Pin } from '@/icons'
 import { LegendList } from '@legendapp/list/react'
 import type { ArtifactInfo, ArtifactKind } from '@ramu/shared/artifacts'
 import { ARTIFACT_KINDS, declaredCapabilities } from '@ramu/shared/artifacts'
@@ -309,69 +309,73 @@ export function PagesPage() {
         )}
         {/* One card divided by lines, as the Inbox's lists are. Only the rows near the view are drawn, and the next
             page is on its way a screen before the end. */}
-        <LegendList<ShownArtifact>
-          scrollElement={scroller}
-          data={shown}
-          keyExtractor={shownKey}
-          extraData={manyHosts}
-          estimatedItemSize={ROW_PX}
-          onEndReached={loadMore}
-          onEndReachedThreshold={1}
-          role="list"
-          className={`overflow-hidden rounded-(--radius-m) bg-card ${shown.length ? '' : 'hidden'}`}
-          renderItem={({ item: { page, host }, index }) => {
-            const uses = declaredCapabilities(page.capabilities)
-            return (
-              <div role="listitem" className={index ? 'border-t border-(--line)' : undefined}>
-                <RowButton
-                  size="lg"
-                  className="w-full rounded-none px-3 hover:bg-hover"
-                  onClick={() => setOpen({ id: page.id, host })}
-                >
-                  <span aria-hidden className="w-6 flex-none text-center text-[17px] leading-none">
-                    {page.icon}
-                  </span>
-                  <span className="min-w-0 flex-1 text-left">
-                    <span className="block truncate text-body text-foreground">{page.title}</span>
-                    <span className="flex min-w-0 items-center gap-1 text-caption text-muted-foreground">
-                      <ArtifactKindMark kind={page.kind} size={12} className="flex-none" named={false} />
-                      <span className="truncate">
-                        {[
-                          artifactKindLabel(page.kind),
-                          page.projectId ? lists[host]?.projects.get(page.projectId) : null,
-                          `v${page.version}`,
-                          uses.includes('records') ? t('Records') : null,
-                          uses.includes('ai') ? t('AI') : null,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </span>
-                      {page.lastError && (
-                        <span className="flex flex-none items-center gap-1 text-bad">
-                          · <CircleAlert size={11} aria-hidden="true" />
-                          {t('Has an error')}
+        {/* Drawn once the page's own scroller exists and there is a row: without the scroller the list measured a
+            container of no height and laid itself out again on every commit, which React stops as a loop. */}
+        {scroller && shown.length > 0 && (
+          <LegendList<ShownArtifact>
+            scrollElement={scroller}
+            data={shown}
+            keyExtractor={shownKey}
+            extraData={manyHosts}
+            estimatedItemSize={ROW_PX}
+            onEndReached={loadMore}
+            onEndReachedThreshold={1}
+            role="list"
+            className="overflow-hidden rounded-(--radius-m) bg-card"
+            renderItem={({ item: { page, host }, index }) => {
+              const uses = declaredCapabilities(page.capabilities)
+              return (
+                <div role="listitem" className={index ? 'border-t border-(--line)' : undefined}>
+                  <RowButton
+                    size="lg"
+                    className="w-full rounded-none px-3 hover:bg-hover"
+                    onClick={() => setOpen({ id: page.id, host })}
+                  >
+                    <span aria-hidden className="w-6 flex-none text-center text-[17px] leading-none">
+                      {page.icon}
+                    </span>
+                    <span className="min-w-0 flex-1 text-left">
+                      <span className="block truncate text-body text-foreground">{page.title}</span>
+                      <span className="flex min-w-0 items-center gap-1 text-caption text-muted-foreground">
+                        <ArtifactKindMark kind={page.kind} size={12} className="flex-none" named={false} />
+                        <span className="truncate">
+                          {[
+                            artifactKindLabel(page.kind),
+                            page.projectId ? lists[host]?.projects.get(page.projectId) : null,
+                            `v${page.version}`,
+                            uses.includes('records') ? t('Records') : null,
+                            uses.includes('ai') ? t('AI') : null,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
                         </span>
-                      )}
+                        {page.lastError && (
+                          <span className="flex flex-none items-center gap-1 text-bad">
+                            · <CircleAlert size={11} aria-hidden="true" />
+                            {t('Has an error')}
+                          </span>
+                        )}
+                      </span>
                     </span>
-                  </span>
-                  {manyHosts && (
-                    <span
-                      className="inline-flex max-w-[140px] flex-none items-center gap-1 text-caption text-muted-foreground"
-                      title={t('On {0}', { '0': hostName(host) })}
-                    >
-                      <DeviceIcon name={hostName(host)} size={11} />
-                      <span className="truncate">{hostName(host)}</span>
-                    </span>
-                  )}
-                  {page.pinned && (
-                    <Pin size={12} className="flex-none text-muted-foreground" aria-label={t('Pinned')} />
-                  )}
-                  <span className="flex-none text-caption text-muted-foreground">{timeAgo(page.changedAt)}</span>
-                </RowButton>
-              </div>
-            )
-          }}
-        />
+                    {manyHosts && (
+                      <span
+                        className="inline-flex max-w-[140px] flex-none items-center gap-1 text-caption text-muted-foreground"
+                        title={t('On {0}', { '0': hostName(host) })}
+                      >
+                        <DeviceIcon name={hostName(host)} size={11} />
+                        <span className="truncate">{hostName(host)}</span>
+                      </span>
+                    )}
+                    {page.pinned && (
+                      <Pin size={12} className="flex-none text-muted-foreground" aria-label={t('Pinned')} />
+                    )}
+                    <span className="flex-none text-caption text-muted-foreground">{timeAgo(page.changedAt)}</span>
+                  </RowButton>
+                </div>
+              )
+            }}
+          />
+        )}
       </div>
     </div>
   )

@@ -19,6 +19,8 @@ export interface ModelStep {
   provider: AgentProvider
   model: string
   effort: ReasoningEffort | null
+  /** The login to run on, for a provider with several; absent uses the provider's first login that is on. */
+  accountId?: string
 }
 export interface ModelSet {
   id: string

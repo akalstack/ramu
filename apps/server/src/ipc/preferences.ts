@@ -270,6 +270,7 @@ export const modelPreferences = z
                 provider: agentSettings.shape.provider,
                 model: agentSettings.shape.model,
                 effort: agentSettings.shape.effort,
+                accountId: z.string().min(1).max(100).optional(),
               }),
             )
             .min(1)
