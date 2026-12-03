@@ -55,17 +55,13 @@ export function LimitTrayRow({
     .filter(Boolean)
     .join('\n')
   return (
-    <div
-      role="status"
-      title={tooltip}
-      className="provider-wait flex flex-wrap items-center gap-2 min-h-7 px-1 text-caption"
-    >
+    <div role="status" title={tooltip} className="provider-wait flex items-center gap-2 min-h-7 px-1 text-caption">
       <Clock3 size={14} className="flex-none text-muted-foreground" aria-hidden="true" />
       <strong className={`flex-none font-medium ${view.case === 'reset-off' ? 'text-foreground' : 'text-warn'}`}>
         {title}
       </strong>
-      {/* The detail is the when and the how; it wraps rather than truncating, and the actions drop below it only on a narrow pane. */}
-      <span className="min-w-48 flex-1 break-words text-muted-foreground">
+      {/* One line: the detail gives way to the actions and its full text stays in the tooltip. */}
+      <span className="min-w-0 flex-1 truncate text-muted-foreground">
         {/* The message box says so too, but only until something is typed. */}
         {detail} · {t('new messages are queued')}
       </span>
