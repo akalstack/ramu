@@ -19,7 +19,7 @@ const base = {
 describe('computer control copy', () => {
   it('says when the person controls from another of their devices', () => {
     const human = { ...base, controller: { kind: 'human' as const, deviceId: 'phone' } }
-    expect(computerControllerLabel({ ...human, controlledHere: true })).toBe('You are in control')
+    expect(computerControllerLabel({ ...human, controlledHere: true })).toBe('You are using it. The agent picks it up again when it needs it and you have stopped.')
     expect(computerControllerLabel({ ...human, controlledHere: false })).toBe('Another of your devices has control')
   })
   it('explains a pause caused by local mouse or keyboard use', () => {
@@ -30,7 +30,7 @@ describe('computer control copy', () => {
         interruption: 'local-input',
       }),
     ).toMatch(/mouse or keyboard/)
-    expect(computerControllerLabel({ ...base, controller: { kind: 'agent', runId: 'r' } })).toBe('Agent control')
+    expect(computerControllerLabel({ ...base, controller: { kind: 'agent', runId: 'r' } })).toBe('The agent is using it')
   })
 
   it('recognizes the handoff refusal and the missing-detection limit', () => {

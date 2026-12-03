@@ -938,8 +938,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Clear diagnostics': 'Hapus diagnostik',
   'Pull requests': 'Pull request',
   'Automatically watch pull requests': 'Pantau pull request secara otomatis',
-  'Watch pull requests you create from a thread. New failures and requested changes go back to that thread, and you review and push. Manage existing watches in Source Control.':
-    'Pantau pull request yang kamu buat dari thread. Kegagalan baru dan permintaan perubahan masuk ke thread itu, lalu kamu yang meninjau dan push. Kelola pemantauan yang ada di Source Control.',
+  'Watch each pull request a thread opens until it is merged or closed. New failing checks and requested changes go back to that thread, and you review and push. Manage watches in Source Control.':
+    'Pantau setiap pull request yang dibuka sebuah thread sampai di-merge atau ditutup. Check baru yang gagal dan perubahan yang diminta dikirim kembali ke thread itu, lalu kamu meninjau dan push. Kelola pantauan di Source Control.',
   'Remove agent credits': 'Hapus kredit agent',
   'Keep AI agent Co-authored-by trailers and Generated with lines out of commits and pull requests. Agents are told not to add them, and Ramu strips any that remain. Credits for people stay.':
     'Jangan sertakan trailer Co-authored-by dan baris Generated with untuk agent AI di commit dan pull request. Agent diminta tidak menambahkannya, dan Ramu menghapus sisanya. Kredit untuk orang tetap ada.',
@@ -4699,8 +4699,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   '1 command running': '1 perintah berjalan',
   '{0} commands running': '{0} perintah berjalan',
   'Follow checks after a push': 'Ikuti pemeriksaan setelah push',
-  'After a thread pushes, follow the checks on the pushed commit, CI and deploys alike, and wake that thread once they finish: a failure with its logs, or a deploy with its address.':
-    'Setelah thread melakukan push, ikuti pemeriksaan pada commit yang di-push, baik CI maupun deploy, dan bangunkan thread itu setelah selesai: kegagalan beserta log-nya, atau deploy beserta alamatnya.',
+  'For a push with no watched pull request, wake the thread once the checks on that commit finish: a failure with its logs, or a deploy with its address. A watched pull request reports its own checks, so a thread is never woken twice.':
+    'Untuk push tanpa pull request yang dipantau, bangunkan thread setelah check pada commit itu selesai: kegagalan beserta log-nya, atau deploy beserta alamatnya. Pull request yang dipantau melaporkan check-nya sendiri, jadi thread tidak pernah dibangunkan dua kali.',
   'After a thread pushes, follow the checks on the pushed commit, CI and deploys alike, and wake that thread once they finish.':
     'Setelah thread melakukan push, ikuti pemeriksaan pada commit yang di-push, baik CI maupun deploy, dan bangunkan thread itu setelah selesai.',
   'Change this on the host, or from a device with full access and Change settings over an encrypted connection (HTTPS, Ramu Link or Tailscale).':

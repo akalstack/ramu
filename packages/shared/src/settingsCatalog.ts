@@ -166,14 +166,14 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'git',
     title: 'Automatically watch pull requests',
     path: 'autoWatchPullRequests',
-    help: 'Watch pull requests you create from a thread. New failures and requested changes go back to that thread, and you review and push. Manage existing watches in Source Control.',
+    help: 'Watch each pull request a thread opens until it is merged or closed. New failing checks and requested changes go back to that thread, and you review and push. Manage watches in Source Control.',
     words: 'pr auto checks reviews feedback thread background',
   },
   {
     section: 'git',
     title: 'Follow checks after a push',
     path: 'followPushChecks',
-    help: 'After a thread pushes, follow the checks on the pushed commit, CI and deploys alike, and wake that thread once they finish: a failure with its logs, or a deploy with its address.',
+    help: 'For a push with no watched pull request, wake the thread once the checks on that commit finish: a failure with its logs, or a deploy with its address. A watched pull request reports its own checks, so a thread is never woken twice.',
     words: 'ci checks push deploy github actions gitlab pipeline auto follow wake',
   },
   {

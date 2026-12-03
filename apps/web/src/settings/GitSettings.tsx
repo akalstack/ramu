@@ -120,13 +120,13 @@ export function GitSettings({ draft, onChange, busy, onOpenModels }: DraftProps 
         {...toggleProps}
         setting="autoWatchPullRequests"
         title="Automatically watch pull requests"
-        description="Watch pull requests you create from a thread. New failures and requested changes go back to that thread, and you review and push. Manage existing watches in Source Control."
+        description="Watch each pull request a thread opens until it is merged or closed. New failing checks and requested changes go back to that thread, and you review and push. Manage watches in Source Control."
       />
       <ToggleRow
         {...toggleProps}
         setting="followPushChecks"
         title="Follow checks after a push"
-        description="After a thread pushes, follow the checks on the pushed commit, CI and deploys alike, and wake that thread once they finish: a failure with its logs, or a deploy with its address."
+        description="For a push with no watched pull request, wake the thread once the checks on that commit finish: a failure with its logs, or a deploy with its address. A watched pull request reports its own checks, so a thread is never woken twice."
       />
       <LivePullRequestsSetting />
       <SettingsGroupTitle>{t('Generated text')}</SettingsGroupTitle>
