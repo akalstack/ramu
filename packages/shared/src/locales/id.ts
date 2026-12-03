@@ -9213,4 +9213,5 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Searching the host…': 'Mencari di host…',
   'No folders match': 'Tidak ada folder yang cocok',
   'Rename, files, terminals and the rest of the project’s actions on this host': 'Ganti nama, file, terminal, dan tindakan proyek lainnya di host ini',
+  'Send it now, without waiting for the running tool': 'Kirim sekarang, tanpa menunggu alat yang sedang berjalan',
 }

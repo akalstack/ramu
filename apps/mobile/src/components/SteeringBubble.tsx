@@ -75,7 +75,7 @@ export function SteeringBubble({
               // Stops the turn, and the tool call it waits on, and sends it as the next one.
               <IconButton
                 icon={Send}
-                label={say('Stop turn and send now')}
+                label={say('Send now')}
                 size={28}
                 tone="muted"
                 onPress={() => sendQueuedNow(chatId, message.id)}

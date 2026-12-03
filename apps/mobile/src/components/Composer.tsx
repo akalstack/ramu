@@ -728,9 +728,7 @@ export function GoalQueueTray({
         const steerable = running && !!onSteer && q.mode !== 'steer'
         const actions = [
           ...(steerable ? [{ id: 'steer', title: t.steer, image: 'arrow.turn.down.right' }] : []),
-          ...(onSendNow
-            ? [{ id: 'send', title: say(running ? 'Stop turn and send now' : 'Send now'), image: 'paperplane' }]
-            : []),
+          ...(onSendNow ? [{ id: 'send', title: say('Send now'), image: 'paperplane' }] : []),
           ...(onEdit ? [{ id: 'edit', title: say('Edit message'), image: 'pencil' }] : []),
           // Held by an edit left unfinished elsewhere (another device, or the app closed mid-edit): it waits until released.
           ...(onEdit && q.held ? [{ id: 'release', title: say('Release message'), image: 'play' }] : []),

@@ -170,7 +170,9 @@ export class MessageDispatcher {
       }
     }
     if (WRITING_STATES.includes(session.state)) {
-      if (interrupt) return this.interruptAndSend(id, message)
+      // Send now on a provider that takes input mid-turn steers at once, without waiting for the running tools and
+      // without stopping the turn; only a provider that cannot steer has its turn stopped first.
+      if (interrupt && !this.canSteer(session, true)) return this.interruptAndSend(id, message)
       if (!this.canSteer(session, true))
         throw new Error(
           `${providerName(session.provider)} can't take a message mid-turn. Stop the turn to send it now.`,
@@ -182,7 +184,7 @@ export class MessageDispatcher {
           .map((entry) => (entry.id === messageId ? { ...withHold(entry, false), mode: 'steer' } : entry)),
         false,
       )
-      return this.dispatchSteering(id)
+      return this.dispatchSteering(id, interrupt)
     }
     this.updateQueue(
       id,
@@ -359,10 +361,11 @@ export class MessageDispatcher {
     if (mode === 'steer') await this.dispatchSteering(id)
   }
 
-  async dispatchSteering(id: string): Promise<void> {
+  /** Steers waiting messages into the running turn; `now` does not wait for the running tools to finish first. */
+  async dispatchSteering(id: string, now = false): Promise<void> {
     if (
       this.host.shutdown() ||
-      this.host.activeTools.get(id)?.size ||
+      (!now && this.host.activeTools.get(id)?.size) ||
       this.steering.has(id) ||
       this.host.queuePaused(id) ||
       this.host.transitioning.has(id)
@@ -378,7 +381,7 @@ export class MessageDispatcher {
         !this.host.shutdown() &&
         this.host.get(id).state === 'running' &&
         !this.host.queuePaused(id) &&
-        !this.host.activeTools.get(id)?.size
+        (now || !this.host.activeTools.get(id)?.size)
       ) {
         const waiting = this.host.queued(id).filter((message) => message.mode === 'steer' && !message.held)
         if (!waiting.length) break

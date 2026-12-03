@@ -77,8 +77,8 @@ export function SteeringMessage({
                   variant="ghost"
                   size="icon-xs"
                   className={ICON_BUTTON_CLASS}
-                  aria-label={translate('Stop turn and send now')}
-                  title={translate('Stop turn and send now')}
+                  aria-label={translate('Send now')}
+                  title={translate('Send it now, without waiting for the running tool')}
                   onClick={onSendNow}
                 >
                   <Send size={13} />
