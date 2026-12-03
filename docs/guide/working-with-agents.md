@@ -42,15 +42,18 @@ A helper's conversation reads like the thread's: what it was asked opens it as y
   - **A model chosen for each task** runs each helper on the thread's provider with the model and effort that provider picks for it, after one short selection request.
   - **A model I pick** runs every helper on one model, on any provider.
 
-  At a usage limit, helpers follow the thread's fallback order and threshold, and a provider's own helper that stops at a limit continues on the next model with what it had done. Up to three helpers run at once per thread. More wait for a slot.
+  At a usage limit, helpers follow the thread's fallback order and threshold, and a provider's own helper that stops at a limit continues on the next model with what it had done. Up to three helpers run at once per thread, and up to three per helper. More wait for a slot.
 
 - A helper that would write beside other work gets its own copy of the checkout. That covers one running in the background while the thread goes on, and one started alongside another writing helper (including two the agent starts in the same step). Its changes come back when it finishes, and any that conflict stay in its copy for review. A helper the thread waits for alone and a read-only helper work in the thread's own checkout, so their edits show as they happen. A helper card says **Own copy** when it has one.
 - The agent can also choose for one helper:
   - a **model** by its handle, such as `opus-5.5` (the `agent_models` tool lists each provider's current models)
   - **isolation**: `worktree` for its own copy with the thread's uncommitted changes, or `shared` to work in the thread's checkout unless another helper is writing there
   - a **role**: research and review helpers read and report and never edit. Implementation and test helpers may edit.
+  - **returns**: a JSON Schema for the helper's result, an object of typed properties (string, number, integer, boolean, arrays and nested objects). The helper ends with a JSON object, Ramu checks it against the schema and, when it doesn't match, asks the helper once to fix it. The agent gets the object as `result` beside the report, or `resultError` saying why there is none. Without `returns` the report is all it gets.
 
   A helper keeps the thread's access and never gets more.
+
+- A helper can start helpers of its own, one level further; theirs can't. Each shows in the thread like any helper, with its card, conversation, approvals and **Stop**, and reports to the helper that started it. A helper stays running until its own helpers have finished and their reports have reached it, so the thread's **Worked for** and **N running** keep counting it. Its own helpers get no more access than it has: a research or review helper's helpers read and report too. Stopping a helper stops its own helpers too, and stopping the thread stops them all. A thread runs at most eight helpers at once counting their own helpers; past that, the agent is told to wait or do the part itself.
 
 - With `host`, a helper runs as a thread on another host your agents can use ([On another host](#on-another-host)), after you approve it like any start there. It always runs in the background. Its card says **On ‹host›** and follows its latest step every few seconds, its report arrives as a message, and `ramu_agent_stop` stops it there.
 - The agent can check its own helpers and stop one that went off track (`ramu_agent_status`, `ramu_agent_stop`). It can't reach another thread's helpers. Reports arrive as messages, so the agent is told to end its turn instead of checking in a loop.

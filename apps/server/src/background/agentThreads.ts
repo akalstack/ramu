@@ -736,7 +736,7 @@ export class AgentThreadService {
     if (!input.project?.trim())
       throw new Error(`Name the project on ${input.host} for the helper (project_list with host lists them).`)
     const caller = this.agents.get(sessionId)
-    if (caller.parentId) throw new Error('A helper cannot start helpers of its own.')
+    if (caller.parentId) throw new Error('A helper starts its own helpers on this host only. Leave out host.')
     const depth = this.depthOf(caller.taskId) + 1
     if (depth > MAX_DEPTH)
       throw new Error(

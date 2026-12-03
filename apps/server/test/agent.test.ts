@@ -3119,6 +3119,168 @@ describe('sub-agents Ramu runs', () => {
     }
   })
 
+  it("lets a helper start helpers one level deep, keeps a read-only helper's helpers read-only", async () => {
+    const svc = routed()
+    const parent = await parentOf(svc)
+    const helper = await svc.spawnSubagent(parent.id, { description: 'Review', prompt: 'Look', role: 'review' })
+    expect(svc.mayStartHelpers(parent.id)).toBe(true)
+    expect(svc.mayStartHelpers(helper.agentId)).toBe(true)
+    await expect(
+      svc.spawnSubagent(helper.agentId, { description: 'Fix', prompt: 'Edit', role: 'implementation' }),
+    ).rejects.toThrow(/read-only, so your helpers are too/)
+    const nested = await svc.spawnSubagent(helper.agentId, { description: 'Dig', prompt: 'Find callers' })
+    expect(nested.status).toBe('completed')
+    expect(svc.get(nested.agentId).parentId).toBe(helper.agentId)
+    expect(svc.events(nested.agentId).find((e) => e.kind === 'helper-role')).toMatchObject({ role: 'research' })
+    // The thread shows it as a helper of its own, and its words are not the helper's report.
+    expect(svc.task(helper.agentId, nested.agentId)).toMatchObject({ status: 'completed', role: 'research' })
+    expect(svc.task(parent.id, nested.agentId)).toMatchObject({ status: 'completed', role: 'research' })
+    expect(
+      svc.events(parent.id).some((e) => e.kind === 'text' && e.agentId === nested.agentId && e.text.includes('Find')),
+    ).toBe(true)
+    expect(
+      svc.events(parent.id).some((e) => e.kind === 'text' && e.agentId === helper.agentId && e.text.includes('Find')),
+    ).toBe(false)
+    expect(svc.list('t')).toHaveLength(1)
+    expect(svc.mayStartHelpers(nested.agentId)).toBe(false)
+    await expect(svc.spawnSubagent(nested.agentId, { description: 'More', prompt: 'x' })).rejects.toThrow(
+      /cannot start more helpers/,
+    )
+    svc.stopAll()
+  })
+
+  it("keeps a helper working while its own helper runs, forwards that helper's approvals, and reports in order", async () => {
+    const svc = routed()
+    const parent = await parentOf(svc, 'edits')
+    const helper = await svc.spawnSubagent(
+      parent.id,
+      { description: 'Lead', prompt: 'Split it', background: true },
+      undefined,
+      { step: { ...codexStep }, reason: 'test' },
+    )
+    await until(() => svc.events(parent.id).some((e) => e.kind === 'permission-request'))
+    const nested = await svc.spawnSubagent(helper.agentId, { description: 'Part', prompt: 'Do part', background: true })
+    // The nested helper's approval reaches the person in the thread, named by both helpers.
+    await until(() =>
+      svc.events(parent.id).some((e) => e.kind === 'permission-request' && e.title.startsWith('Lead: Part:')),
+    )
+    const requests = svc.events(parent.id).filter((e) => e.kind === 'permission-request')
+    const own = requests.find((e) => e.title === 'Lead: Allow command?') as { requestId: string }
+    const forwarded = requests.find((e) => e.title.startsWith('Lead: Part:')) as { requestId: string }
+    svc.replyPermission(parent.id, own.requestId, true)
+    await until(() => svc.get(helper.agentId).state === 'idle')
+    // The helper's turn ended, but its own helper still works, so the helper is not done.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(svc.task(parent.id, helper.agentId)?.status).toBe('running')
+    svc.replyPermission(parent.id, forwarded.requestId, true)
+    await until(() => svc.task(helper.agentId, nested.agentId)?.status === 'completed')
+    // The nested report starts the helper's next turn, which asks again under this thread's access.
+    const again = () =>
+      svc
+        .events(parent.id)
+        .find(
+          (e) => e.kind === 'permission-request' && e.title === 'Lead: Allow command?' && e.requestId !== own.requestId,
+        )
+    await until(() => !!again())
+    expect(svc.task(parent.id, helper.agentId)?.status).toBe('running')
+    svc.replyPermission(parent.id, (again() as { requestId: string }).requestId, true)
+    // The nested report reaches the helper first; the thread hears from the helper once, after that.
+    await until(() =>
+      svc.events(parent.id).some((e) => e.kind === 'user' && e.text.startsWith('[Sub-agent "Lead" finished]')),
+    )
+    expect(
+      svc.events(helper.agentId).some((e) => e.kind === 'user' && e.text.startsWith('[Sub-agent "Part" finished]')),
+    ).toBe(true)
+    expect(svc.task(parent.id, helper.agentId)?.status).toBe('completed')
+    expect(
+      svc.events(parent.id).filter((e) => e.kind === 'user' && e.text.startsWith('[Sub-agent "Lead" finished]')),
+    ).toHaveLength(1)
+    svc.stopAll()
+  })
+
+  it("stops a helper's own helpers with it, and caps a thread's helpers counting nested ones", async () => {
+    const svc = routed()
+    const parent = await parentOf(svc, 'edits')
+    const forced = { step: { ...codexStep }, reason: 'test' }
+    const leads = []
+    for (const name of ['A', 'B', 'C'])
+      leads.push(
+        await svc.spawnSubagent(parent.id, { description: name, prompt: 'a', background: true }, undefined, forced),
+      )
+    const nested = []
+    for (const [lead, count] of [
+      [leads[0]!, 3],
+      [leads[1]!, 2],
+    ] as const)
+      for (let i = 0; i < count; i++)
+        nested.push(await svc.spawnSubagent(lead.agentId, { description: `N${i}`, prompt: 'b', background: true }))
+    await expect(
+      svc.spawnSubagent(leads[2]!.agentId, { description: 'Ninth', prompt: 'c', background: true }),
+    ).rejects.toThrow(/already runs 8 helpers/)
+    await svc.stopTask(parent.id, leads[0]!.agentId)
+    for (const child of nested.slice(0, 3)) expect(svc.get(child.agentId).state).toBe('stopped')
+    expect(svc.get(nested[3]!.agentId).state).not.toBe('stopped')
+    // The thread's card for a helper's helper stops just that one.
+    await svc.stopTask(parent.id, nested[3]!.agentId)
+    expect(svc.get(nested[3]!.agentId).state).toBe('stopped')
+    expect(svc.get(nested[4]!.agentId).state).not.toBe('stopped')
+    expect(svc.get(leads[1]!.agentId).state).not.toBe('stopped')
+    svc.stop(parent.id)
+    for (const child of nested) expect(svc.get(child.agentId).state).toBe('stopped')
+  })
+
+  it('hands back a result matching returns beside the report, and asks once to fix one that does not match', async () => {
+    const svc = routed()
+    const parent = await parentOf(svc)
+    const returns = {
+      type: 'object' as const,
+      properties: { count: { type: 'integer' } },
+      required: ['count'],
+    }
+    const good = await svc.spawnSubagent(parent.id, {
+      description: 'Count',
+      prompt: 'Count the tests.\n```json\n{"count": 2}\n```',
+      returns,
+    })
+    expect(good).toMatchObject({ status: 'completed', result: { count: 2 } })
+    expect(good.resultError).toBeUndefined()
+    expect(good.report).not.toContain('{"count": 2}')
+    const bad = await svc.spawnSubagent(parent.id, {
+      description: 'Count',
+      prompt: 'Count the tests.\n```json\n{"count": "two"}\n```',
+      returns,
+    })
+    expect(bad.status).toBe('completed')
+    expect(bad.result).toBeUndefined()
+    expect(bad.resultError).toMatch(/count/)
+    const fixes = svc
+      .events(bad.agentId)
+      .filter((e) => e.kind === 'user' && e.text.startsWith('Your result did not match'))
+    expect(fixes).toHaveLength(1)
+    // A background helper's report message carries the result.
+    await svc.spawnSubagent(parent.id, {
+      description: 'Later',
+      prompt: 'Count.\n```json\n{"count": 3}\n```',
+      returns,
+      background: true,
+    })
+    await until(() =>
+      svc
+        .events(parent.id)
+        .some(
+          (e) =>
+            e.kind === 'user' &&
+            e.text.startsWith('[Sub-agent "Later" finished]') &&
+            e.text.includes('Result:\n{"count":3}'),
+        ),
+    )
+    // Without returns nothing changes.
+    const plain = await svc.spawnSubagent(parent.id, { description: 'Plain', prompt: 'x\n```json\n{"count": 2}\n```' })
+    expect(plain.result).toBeUndefined()
+    expect(plain.resultError).toBeUndefined()
+    svc.stopAll()
+  })
+
   it("chooses where a sub-agent runs: the setting, then the thread's fallback when its provider is nearly out", async () => {
     const native = routed({ model: 'thread', step: null })
     const parent = await parentOf(native)

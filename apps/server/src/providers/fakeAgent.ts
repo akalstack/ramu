@@ -816,6 +816,8 @@ export const fakeCodex: import('../agent/agentRunner').AgentRunnerFactory = (sco
   let connection: McpConnection | undefined
   let stopped = false
   let resolvePermission: (() => void) | null = null
+  // Each request has its own id, as a real provider's do; a repeated id would read as already answered.
+  let permissions = 0
   let resolveElicitation: (() => void) | null = null
   let elicitation: AgentElicitation | null = null
   const send = async (prompt: string) => {
@@ -934,7 +936,7 @@ export const fakeCodex: import('../agent/agentRunner').AgentRunnerFactory = (sco
         resolvePermission = resolve
         emit({
           kind: 'permission-request',
-          requestId: 'fake-codex-permission',
+          requestId: permissions++ ? `fake-codex-permission-${permissions}` : 'fake-codex-permission',
           toolName: 'Bash',
           title: 'Allow command?',
           detail: 'pwd',

@@ -113,6 +113,7 @@ import { registerCiTools } from './workspace/ci/tools'
 import { setAcpTerminalService } from './providers/acpTerminals'
 import { SqliteBackgroundTerminalHistory } from './workspace/backgroundTerminalHistory'
 import { ToolRegistry } from './agent/toolRegistry'
+import { parseResultSchema } from './agent/helperResults'
 import { ExternalSkills } from './memory/externalSkills'
 import { crossedSwitchAt, LearningService } from './memory/learning'
 import { SettingsStore } from './settings/settingsStore'
@@ -2659,12 +2660,13 @@ const mcpHttp = createServer(async (req, res) => {
       )
     },
   )
-  // Sub-agents Ramu runs on another provider or model; a sub-agent itself does not get the tool.
-  if (!agents.get(source.id).parentId)
+  // Sub-agents Ramu runs on another provider or model. A thread's helper may start its own; theirs may not.
+  const delegates = agents.mayStartHelpers(source.id)
+  if (delegates)
     server.registerTool(
       'ramu_agent',
       {
-        description: `Start a sub-agent through Ramu, which may run it on a different provider or model than you. Use it when told to, or when the Agent tool is refused. It takes a description, a prompt and optionally a type, a name and background. Without background it waits and returns the sub-agent's report; with background it returns at once and the report arrives later as a message. model picks the helper's model by handle (agent_models lists them); without it, the person's Sub-agents routing decides. needs lists abilities the helper's whole job requires (such as image_generation); Ramu starts it on a provider that has all of them, or refuses naming what is missing. isolation: worktree gives it its own copy of the checkout (with your uncommitted changes), shared keeps it in yours unless another helper is writing there. role: research and review read and report and never edit; implementation and test may edit. A helper never gets more access than you. requestId: any unique string; sending the same call again returns the first result instead of starting a second helper.${customAgentList(customAgents.list())}`,
+        description: `Start a sub-agent through Ramu, which may run it on a different provider or model than you. Use it when told to, or when the Agent tool is refused. It takes a description, a prompt and optionally a type, a name and background. Without background it waits and returns the sub-agent's report; with background it returns at once and the report arrives later as a message. model picks the helper's model by handle (agent_models lists them); without it, the person's Sub-agents routing decides. needs lists abilities the helper's whole job requires (such as image_generation); Ramu starts it on a provider that has all of them, or refuses naming what is missing. isolation: worktree gives it its own copy of the checkout (with your uncommitted changes), shared keeps it in yours unless another helper is writing there. role: research and review read and report and never edit; implementation and test may edit. A helper never gets more access than you, and a read-only helper's own helpers are read-only too. A helper may start helpers of its own (one level further); you finish only after their reports reach you. returns: a JSON Schema object with typed properties (string, number, integer, boolean, array with items, object) the helper's result must match; Ramu checks it, asks the helper once to fix a mismatch, and returns it as result beside the report (resultError says why when it is missing). requestId: any unique string; sending the same call again returns the first result instead of starting a second helper.${customAgentList(customAgents.list())}`,
         inputSchema: {
           description: z.string().min(1).max(200),
           prompt: z.string().min(1).max(100000),
@@ -2675,6 +2677,12 @@ const mcpHttp = createServer(async (req, res) => {
           needs: z.array(z.enum(ABILITIES)).min(1).max(ABILITIES.length).optional(),
           isolation: z.enum(['shared', 'worktree']).optional(),
           role: z.enum(HELPER_ROLES).optional(),
+          returns: z
+            .record(z.string(), z.unknown())
+            .optional()
+            .describe(
+              'For example {"type":"object","properties":{"files":{"type":"array","items":{"type":"string"}},"passed":{"type":"boolean"}},"required":["files","passed"]}.',
+            ),
           requestId: z.string().min(1).max(120).optional(),
           host: z
             .string()
@@ -2688,8 +2696,9 @@ const mcpHttp = createServer(async (req, res) => {
           effort: MODEL_CHOICE.effort,
         },
       },
-      async ({ host, project, effort, ...value }, extra) => {
+      async ({ host, project, effort, returns, ...value }, extra) => {
         try {
+          if (host && returns) throw new Error('returns works for helpers on this host. Leave out host or returns.')
           if (host)
             return result(
               await agentThreads.startHelperOnHost(
@@ -2707,7 +2716,13 @@ const mcpHttp = createServer(async (req, res) => {
               ),
             )
           if (effort) throw new Error('effort applies with host. Here, model picks the helper and its effort.')
-          return result(await agents.spawnSubagent(source.id, value, extra.signal))
+          return result(
+            await agents.spawnSubagent(
+              source.id,
+              { ...value, ...(returns ? { returns: parseResultSchema(returns) } : {}) },
+              extra.signal,
+            ),
+          )
         } catch (error) {
           return {
             isError: true,
@@ -2716,7 +2731,7 @@ const mcpHttp = createServer(async (req, res) => {
         }
       },
     )
-  if (!agents.get(source.id).parentId) {
+  if (delegates) {
     server.registerTool(
       'agent_models',
       {
@@ -2780,7 +2795,7 @@ const mcpHttp = createServer(async (req, res) => {
       },
     )
   }
-  // A Ramu-run sub-agent talks to the chat that started it; the chat answers its questions.
+  // A Ramu-run sub-agent talks to the agent that started it; an agent that may start helpers answers theirs.
   if (agents.get(source.id).parentId) {
     server.registerTool(
       'message_parent',
@@ -2819,7 +2834,8 @@ const mcpHttp = createServer(async (req, res) => {
         }
       },
     )
-  } else
+  }
+  if (delegates)
     server.registerTool(
       'answer_subagent',
       {

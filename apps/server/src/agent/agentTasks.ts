@@ -123,6 +123,17 @@ export class AgentTasks {
     for (const task of this.runningCommands(id)) if (task.awaited) this.updateTask(id, task.agentId, { awaited: false })
   }
 
+  /** A helper Ramu runs for this session, or for one of its helpers: the thread shows and controls both. */
+  private ownHelper(id: string, agentId: string): boolean {
+    for (
+      let run = this.host.children.get(agentId), hops = 0;
+      run && hops < 4;
+      run = this.host.children.get(run.parentId), hops++
+    )
+      if (run.parentId === id) return true
+    return false
+  }
+
   async stopTask(id: string, agentId: string): Promise<void> {
     const task = this.host.task(id, agentId)
     if (!task || task.status !== 'running') throw new Error('That agent is not running.')
@@ -132,7 +143,7 @@ export class AgentTasks {
       this.host.abortAdvice(agentId)
       return
     }
-    if (this.host.children.get(agentId)?.parentId === id) {
+    if (this.ownHelper(id, agentId)) {
       await this.host.stopAndWait(agentId)
       return
     }
@@ -168,7 +179,7 @@ export class AgentTasks {
     const task = this.host.task(id, agentId)
     if (!task?.canMessage) throw new Error('This agent cannot receive messages.')
     const run = this.host.children.get(agentId)
-    if (run?.parentId === id) {
+    if (run && this.ownHelper(id, agentId)) {
       // Straight to the sub-agent; its next report comes back as a message.
       run.report = true
       if (run.asking) {

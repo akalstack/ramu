@@ -1046,7 +1046,7 @@ describe('helpers on another host', () => {
     remoteStatus = { state: 'running', threadId: 'far-1', title: 'Remote', project: 'jobs' }
   })
 
-  it('needs a project there, and refuses a helper of a helper', async () => {
+  it("needs a project there, and starts a helper's own helpers on this host only", async () => {
     await callerIn(api)
     await expect(service.startHelperOnHost('caller', { description: 'x', prompt: 'x', host: 'vps' })).rejects.toThrow(
       /Name the project on vps/,
@@ -1054,7 +1054,7 @@ describe('helpers on another host', () => {
     sessions.set('child', { ...sessions.get('caller')!, id: 'child', parentId: 'caller' } as AgentSessionInfo)
     await expect(
       service.startHelperOnHost('child', { description: 'x', prompt: 'x', host: 'vps', project: 'jobs' }),
-    ).rejects.toThrow(/cannot start helpers/)
+    ).rejects.toThrow(/on this host only/)
   })
 
   it('tells the starting host only a thread’s latest step, redacted, and stops only threads that pairing started', async () => {

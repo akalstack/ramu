@@ -27,6 +27,12 @@ export interface ChildRun {
   /** The calls counted in `toolUses`, read from the parent's transcript once. */
   seenTools?: Set<string>
   startedAt: number
+  /** The shape its result must have; see `helperResults.ts`. */
+  returns?: import('./helperResults').ResultSchema
+  /** Its result did not match and it was asked once to fix it; the report it gave before that request. */
+  fixing?: { report: string; error: string; sending: boolean }
+  /** Reports of its own helpers on their way to it: it is not done until they have started its next turn. */
+  incoming?: number
 }
 export interface SubagentInput {
   description: string
@@ -47,6 +53,8 @@ export interface SubagentInput {
   role?: import('@ramu/shared/chat/helperRoles').HelperRole
   /** Repeating a call with the same id returns the first call's result instead of starting a second helper. */
   requestId?: string
+  /** The JSON Schema its result must match; it then ends with a JSON object that Ramu checks and hands back as `result`. */
+  returns?: import('./helperResults').ResultSchema
 }
 export interface SubagentResult {
   agentId: string
@@ -57,6 +65,10 @@ export interface SubagentResult {
   model: string
   /** What the caller should do now, for a result that is not the final report. */
   next?: string
+  /** The helper's result, checked against the `returns` schema it was started with. */
+  result?: Record<string, unknown>
+  /** Why there is no `result` although `returns` asked for one. */
+  resultError?: string
 }
 
 export interface AdviceRequest {

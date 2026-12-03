@@ -24,6 +24,7 @@ import { applyIsolation, collectPatch, createIsolation, removeIsolation } from '
 import { needsOwnCheckout, otherWriters } from './helperCheckout'
 import { helperRoleBrief, helperRoleReadOnly } from '@ramu/shared/chat/helperRoles'
 import type { ChildRun, SubagentInput, SubagentResult } from './types'
+import { readResult, resultBrief, resultFixPrompt } from './helperResults'
 
 import { FOREGROUND_WAIT_MS, ASK_WAIT_MS } from './constants'
 import { errorMessage } from './util'
@@ -43,6 +44,10 @@ import type { AgentService } from '../agent'
 const SIBLING_SETTLE_MS = 150
 /** Helpers one thread runs at once; more wait their turn rather than crowd the host and its usage limits. */
 const HELPERS_AT_ONCE = 3
+/** A thread's helper may start helpers of its own; theirs may not, so delegation stays two levels deep. */
+const MAX_HELPER_DEPTH = 2
+/** Helpers one thread runs at once counting its helpers' own helpers, so nested delegation cannot fan out unbounded. */
+const HELPERS_PER_THREAD = 8
 
 /** What SubagentRunner needs from the rest of the service. */
 export interface SubagentRunnerHost
@@ -60,7 +65,10 @@ export interface SubagentRunnerHost
     >,
     Pick<FallbackRouterHost, 'apiKeyLogins'>,
     Pick<ProviderWaits, 'autoResumeOf' | 'providerWait'>,
-    Pick<SessionStore, 'createSession' | 'events' | 'get' | 'task' | 'eventsOfKinds' | 'latestEvent'>,
+    Pick<
+      SessionStore,
+      'createSession' | 'events' | 'get' | 'task' | 'eventsOfKinds' | 'latestEvent' | 'queued' | 'queuePaused'
+    >,
     Pick<AgentTasks, 'updateTask'> {
   catalog(refresh?: boolean): Promise<ProviderCatalog[]>
   isolationRoot(): AgentService['isolationRoot']
@@ -78,6 +86,10 @@ export const HELPER_NEXT =
 function helperReadOnly(input: SubagentInput): boolean {
   return !!input.custom?.readOnly || helperRoleReadOnly(input.role)
 }
+
+const NESTED_HELPERS =
+  'You may start helpers of your own with ramu_agent for a separate part that is better done in parallel or on another model; their reports come back to you, and you finish only after they have. Do small parts yourself.'
+const LAST_HELPER = 'Do this task yourself: you cannot start helpers through Ramu.'
 
 function customPreamble(agent: CustomAgent): string {
   return `You are the custom agent "${agent.name}": ${agent.description}\n${agent.instructions}${agent.readOnly ? '\nYou are read-only: read and report, never edit files.' : ''}`
@@ -98,6 +110,8 @@ export class SubagentRunner {
     if (!run || run.settled || this.host.transitioning.has(id)) return
     const state = this.host.get(id).state
     if (state !== 'idle' && state !== 'failed' && state !== 'stopped') return
+    // A helper whose own helpers still run, or whose next turn is about to start with their reports, is not done.
+    if (state === 'idle' && this.waitsForHelpers(id, run)) return
     // A helper held at a usage limit is neither done nor failed: it waits with its login and the chat keeps it as running.
     // With auto-resume off nothing will continue it, so it ends as stopped with the reason, and never as failed.
     const held = !!this.host.providerWait(id)
@@ -109,8 +123,6 @@ export class SubagentRunner {
       return
     }
     if (held) run.lastText ||= 'Stopped at a usage limit. Auto-resume is off for this thread.'
-    run.settled = true
-    run.asking?.('The sub-agent ended before an answer arrived.')
     const status: AgentTaskStatus = held
       ? 'stopped'
       : state === 'idle'
@@ -118,9 +130,32 @@ export class SubagentRunner {
         : state === 'failed'
           ? 'failed'
           : 'stopped'
+    let prose = run.lastText
+    let structured: Pick<SubagentResult, 'result' | 'resultError'> = {}
+    if (run.returns && status === 'completed') {
+      if (run.fixing?.sending) return
+      const read = readResult(run.lastText, run.returns)
+      if (!read.ok && !run.fixing) return this.askForFix(id, run, read.error)
+      // A fix reply with no object at all says less than the mismatch that asked for it.
+      structured = read.ok
+        ? { result: read.result }
+        : { resultError: read.missing && run.fixing ? run.fixing.error : read.error }
+      prose = run.fixing ? run.fixing.report : read.ok ? read.report : run.lastText
+    }
+    run.settled = true
+    run.asking?.('The sub-agent ended before an answer arrived.')
+    // A helper that failed or was stopped takes its own helpers with it; settled first, so their reports do not settle it again.
+    if (state !== 'idle') for (const child of this.liveChildren(id)) this.host.stop(child)
     const error = this.host.latestEvent(id, 'error')
     const failure = error?.kind === 'error' ? error.message : ''
-    const report = run.lastText || failure || (status === 'stopped' ? 'Stopped before it finished.' : '')
+    const report = prose || failure || (status === 'stopped' ? 'Stopped before it finished.' : '')
+    // A parent that is itself a helper waits until this one's report has reached it.
+    const parentRun = this.children.get(run.parentId)
+    if (parentRun) parentRun.incoming = (parentRun.incoming ?? 0) + 1
+    const delivered = () => {
+      if (parentRun) parentRun.incoming = Math.max(0, (parentRun.incoming ?? 1) - 1)
+      this.settleChild(run.parentId)
+    }
     const finish = (note: string) => {
       const text = `${report}${note}`
       this.host.updateTask(run.parentId, id, {
@@ -138,14 +173,21 @@ export class SubagentRunner {
         report: text || 'It left no report.',
         provider: this.host.get(id).provider,
         model: this.host.get(id).settings.model,
+        ...structured,
       }
       if (run.waiter) {
         const waiter = run.waiter
         run.waiter = undefined
         waiter(result)
-        return
+        return delivered()
       }
-      if (run.report) void this.reportToParent(run, taskReportPrompt(run.name, status, result.report))
+      if (!run.report) return delivered()
+      const outcome = structured.result
+        ? `\n\nResult:\n${JSON.stringify(structured.result)}`
+        : structured.resultError
+          ? `\n\n(No result matching returns: ${structured.resultError}.)`
+          : ''
+      void this.reportToParent(run, taskReportPrompt(run.name, status, `${result.report}${outcome}`)).finally(delivered)
     }
     // The task stays "running" in its chat until the work is back in the checkout, so the checkout stays reserved and the change capture waits.
     if (run.isolation)
@@ -153,6 +195,58 @@ export class SubagentRunner {
         finish(`\n\n(Bringing its changes back failed: ${errorMessage(error)})`),
       )
     else finish('')
+  }
+
+  /** The helper's result did not match `returns`: ask it once to send a corrected one, and settle when that turn ends. */
+  private askForFix(id: string, run: ChildRun, error: string): void {
+    const fixing = { report: run.lastText, error, sending: true }
+    run.fixing = fixing
+    void this.host
+      .submit(id, resultFixPrompt(error), 'queue', [], undefined, false)
+      .catch(() => {
+        // Nothing more will arrive, so the result stays missing; settling below says why.
+      })
+      .finally(() => {
+        fixing.sending = false
+        this.settleChild(id)
+      })
+  }
+
+  /** Its own helpers still running, or their reports still on the way to start its next turn. */
+  private waitsForHelpers(id: string, run: ChildRun): boolean {
+    return (
+      this.liveChildren(id).length > 0 ||
+      (run.incoming ?? 0) > 0 ||
+      (this.host.queued(id).length > 0 && !this.host.queuePaused(id))
+    )
+  }
+
+  private liveChildren(id: string): string[] {
+    return [...this.children].filter(([, child]) => child.parentId === id && !child.settled).map(([childId]) => childId)
+  }
+
+  /** How many helpers deep a session is: 0 for a thread, 1 for its helper, 2 for a helper's helper. */
+  private helperDepth(id: string): number {
+    let depth = 0
+    for (let parent = this.host.get(id).parentId; parent && depth <= MAX_HELPER_DEPTH; depth++)
+      parent = this.host.get(parent).parentId
+    return depth
+  }
+
+  /** Whether a session may start helpers of its own through Ramu. */
+  mayStartHelpers(id: string): boolean {
+    return this.helperDepth(id) < MAX_HELPER_DEPTH
+  }
+
+  /** The thread a helper ultimately works for, so one cap covers helpers and their helpers together. */
+  private threadOf(id: string): string {
+    let current = id
+    for (let step = 0; step <= MAX_HELPER_DEPTH; step++) {
+      const parent = this.host.get(current).parentId
+      if (!parent) break
+      current = parent
+    }
+    return current
   }
 
   private readonly pendingStarts = new Map<symbol, string>()
@@ -167,10 +261,21 @@ export class SubagentRunner {
 
   async spawnSubagent(
     parentId: string,
-    input: SubagentInput,
+    asked: SubagentInput,
     signal?: AbortSignal,
     forced?: { step: FallbackStep; reason: string },
   ): Promise<SubagentResult> {
+    if (!this.mayStartHelpers(parentId))
+      throw new Error("A helper's helper cannot start more helpers. Do the work yourself and report back.")
+    const input = this.withinParent(parentId, asked)
+    const thread = this.threadOf(parentId)
+    const inThread =
+      [...this.children].filter(([id, run]) => !run.settled && this.threadOf(id) === thread).length +
+      [...this.pendingStarts.values()].filter((id) => this.threadOf(id) === thread).length
+    if (inThread >= HELPERS_PER_THREAD)
+      throw new Error(
+        `This thread already runs ${HELPERS_PER_THREAD} helpers, counting helpers' own helpers. Wait for one to finish, or do this part yourself.`,
+      )
     const cap = HELPERS_AT_ONCE
     const active = [...this.children.values()].filter((run) => run.parentId === parentId && !run.settled).length
     const pending = [...this.pendingStarts.values()].filter((id) => id === parentId).length
@@ -188,6 +293,16 @@ export class SubagentRunner {
     }
   }
 
+  /** A read-only helper's own helpers are read-only too: a helper never gets more access than the one that started it. */
+  private withinParent(parentId: string, input: SubagentInput): SubagentInput {
+    if (!this.children.get(parentId)?.readOnly || helperReadOnly(input)) return input
+    if (input.role)
+      throw new Error(
+        `You are read-only, so your helpers are too. Use role research or review instead of ${input.role}.`,
+      )
+    return input.custom ? { ...input, custom: { ...input.custom, readOnly: true } } : { ...input, role: 'research' }
+  }
+
   /** Starts a sub-agent as a session of its own on the provider and model routing picks. Foreground waits for its report. */
   private async startSubagent(
     parentId: string,
@@ -199,7 +314,6 @@ export class SubagentRunner {
     const parent = this.host.get(parentId)
     // Stopping the parent bumps this, even when it was idle and so stays idle: a start that began earlier is then stale.
     const parentRevision = this.host.revisions.get(parentId) ?? 0
-    if (parent.parentId) throw new Error('A sub-agent cannot start sub-agents through Ramu. Use your own tools.')
     // A helper needs its parent's live turn.
     const live = ['running', 'starting', 'idle', 'needs-input'].includes(parent.state)
     if (this.host.shutdown() || !live) throw new Error('This thread is not running.')
@@ -313,6 +427,7 @@ export class SubagentRunner {
       ...(helperReadOnly(input) ? { readOnly: true } : {}),
       ...(input.type ? { type: input.type } : {}),
       prompt: input.prompt,
+      ...(input.returns ? { returns: input.returns } : {}),
       report: !!input.background,
       settled: false,
       promptSeen: false,
@@ -352,9 +467,17 @@ export class SubagentRunner {
           }
         : {}),
     })
+    // The result brief leads the task, so a JSON example in the task's own text stays the last one in the prompt.
+    const briefs = [
+      SUBAGENT_PREAMBLE,
+      this.mayStartHelpers(child.id) ? NESTED_HELPERS : LAST_HELPER,
+      input.custom ? customPreamble(input.custom) : '',
+      input.role ? helperRoleBrief(input.role) : '',
+      input.returns ? resultBrief(input.returns) : '',
+    ]
     this.host.launch(
       child.id,
-      `${SUBAGENT_PREAMBLE}\n\n${input.custom ? `${customPreamble(input.custom)}\n\n` : ''}${input.role ? `${helperRoleBrief(input.role)}\n\n` : ''}Task: ${input.description.trim()}\n\n${input.prompt}`,
+      `${briefs.filter(Boolean).join('\n\n')}\n\nTask: ${input.description.trim()}\n\n${input.prompt}`,
       null,
       true,
       [],
@@ -523,13 +646,23 @@ export class SubagentRunner {
   /** What a sub-agent says and does appears in its chat's panel, tagged with the agent; its approvals show in the chat itself. */
   mirrorChild(id: string, run: ChildRun, e: AgentEvent, replacesMessageId?: string): void {
     const parent = run.parentId
+    // A helper's own helper shows in the thread as a helper of its own: its card and work keep its id, already prefixed
+    // where ids must be unique, and none of it counts as this helper's report or tool use.
+    if (e.agentId && this.children.get(e.agentId)?.parentId === id) {
+      if (e.kind === 'agent') {
+        const { kind: _kind, ...task } = e
+        this.host.updateTask(parent, e.agentId, task)
+      } else this.host.record(parent, e, replacesMessageId)
+      return
+    }
     switch (e.kind) {
       case 'user':
         if (run.promptSeen) this.host.record(parent, { kind: 'user', text: e.text, agentId: id })
         else run.promptSeen = true
         break
       case 'text':
-        run.lastText = e.text
+        // Text of a sub-agent working inside this helper is not the helper's own report.
+        if (!e.agentId) run.lastText = e.text
         this.host.record(
           parent,
           { kind: 'text', text: e.text, agentId: id, ...(e.messageId ? { messageId: `${id}:${e.messageId}` } : {}) },

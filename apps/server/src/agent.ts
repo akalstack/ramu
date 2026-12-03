@@ -809,7 +809,8 @@ export class AgentService {
       if (
         !parent ||
         parent.parentId ||
-        child?.parentId === parent.id ||
+        // A helper's own helper is a session of its own too, and its card is mirrored into the thread.
+        child?.parentId ||
         task.taskType === 'local_bash' ||
         task.taskType === 'advisor'
       )
@@ -1284,6 +1285,10 @@ export class AgentService {
       )
     }
     return this.parts.subagents.spawnSubagent(parentId, input, ...rest)
+  }
+
+  mayStartHelpers(id: string): boolean {
+    return this.parts.subagents.mayStartHelpers(id)
   }
 
   messageParent(...args: Parameters<SubagentRunner['messageParent']>) {
