@@ -1,5 +1,11 @@
 import { expect, it } from 'vitest'
-import { agentReadable, replaceVisibleMessage, visibleMessage } from '../src/chat/visibleMessage'
+import {
+  agentReadable,
+  replaceVisibleMessage,
+  splitHiddenContext,
+  visibleMessage,
+  withHiddenContext,
+} from '../src/chat/visibleMessage'
 
 it("shows only what the person wrote: Ramu's guidance and appended context are left out", () => {
   const sent = `<chat-context>\nASSISTANT: Hi\n</chat-context>\n<ramu-session-guidance>\nUse tools.\n</ramu-session-guidance>\n\ngreat\n\n<ramu-context>\nfiles\n</ramu-context>`
@@ -23,4 +29,18 @@ it('reads a whole message as the agent did, its appended context as plain paragr
     'Review comments arrived.\n\nVerify the branch first.',
   )
   expect(agentReadable('Nothing hidden')).toBe('Nothing hidden')
+})
+
+it('splits a message into what the person types and its hidden context, and joins them back', () => {
+  const sent = withHiddenContext(
+    'Work on issue #28: Track cost',
+    'Issue: https://example.com/28\n\n### Summary\nDetails',
+  )
+  expect(splitHiddenContext(sent)).toEqual({
+    typed: 'Work on issue #28: Track cost',
+    hidden: 'Issue: https://example.com/28\n\n### Summary\nDetails',
+  })
+  const { typed, hidden } = splitHiddenContext(sent)
+  expect(withHiddenContext(typed, hidden)).toBe(sent)
+  expect(splitHiddenContext('Nothing hidden ')).toEqual({ typed: 'Nothing hidden ', hidden: '' })
 })

@@ -28,6 +28,12 @@ export const CONTEXT_MARKER = '\n\n<ramu-context>\n'
 export const withHiddenContext = (typed: string, hidden: string): string =>
   hidden ? `${typed}${CONTEXT_MARKER}${hidden}\n</ramu-context>` : typed
 
+/** The reverse of `withHiddenContext`: what the person would type, and the hidden context after it. */
+export function splitHiddenContext(text: string): { typed: string; hidden: string } {
+  const match = /\n*<ramu-context>\n?([\s\S]*?)\n?<\/ramu-context>\s*$/.exec(text)
+  return match ? { typed: text.slice(0, match.index), hidden: match[1]! } : { typed: text, hidden: '' }
+}
+
 /** The origin of a message Ramu sends a thread by itself; `title` says what happened, the host adds the message. */
 export const ramuMessage = (title: string, values?: Record<string, string>) => ({
   kind: 'ramu' as const,

@@ -5,6 +5,7 @@ import { StartingAgentHeader } from './views/agent/components/AgentHeader'
 import { StartingTranscript } from './views/agent/components/StartingThread'
 import { COMPOSER_DOCK_CLASS } from './views/agent/styles'
 import { CHAT_MOTION, SENT_MOTION } from '@ramu/shared/chat/presentation'
+import { splitHiddenContext, withHiddenContext } from '@ramu/shared/chat/visibleMessage'
 import { reducedMotion } from './workspace/panelMotion'
 import { ipcQueryKeyOn } from './dataQueries'
 import { BranchNameEditor } from './workspace/BranchNameEditor'
@@ -446,6 +447,10 @@ export function NewThread({
   }, [pending !== null])
   const [error, setError] = useState<string | null>(null)
   const [issue, setIssue] = useState<IssueLink | null>(null)
+  // The issue's text goes to the agent with the message but stays out of the box, which shows only what the person
+  // writes; it goes away with the issue.
+  const [issueText, setIssueText] = useState('')
+  const outgoing = withHiddenContext(prompt, issue ? issueText : '')
   const [renamingWorkspace, setRenamingWorkspace] = useState<{
     host: string
     project: string
@@ -460,8 +465,10 @@ export function NewThread({
     setError(null)
     try {
       const details = await host.invoke('forge.issue', picked.repoId, picked.number)
+      const { typed, hidden } = splitHiddenContext(details.prompt)
       setIssue(details.link)
-      setPrompt(details.prompt)
+      setIssueText(hidden)
+      setPrompt(typed)
     } catch (e) {
       setError(errorText(e))
     }
@@ -582,7 +589,7 @@ export function NewThread({
     const agentPrompt =
       startsProject && !newName
         ? newProjectRequest(startingNew ? newProject : EMPTY_PROJECT_DRAFT, prompt.trim(), projectParent.chosen)
-        : prompt
+        : outgoing
     if (needsRepository) throw new Error(t('Add a repository to this project first'))
     const messageTitle =
       title ||
@@ -599,7 +606,7 @@ export function NewThread({
         mode: mode === 'worktree' ? 'worktree' : 'current',
         workspaceId: workspaceId ?? undefined,
         title: messageTitle,
-        prompt,
+        prompt: outgoing,
         settings: agentDraft.settings,
         context,
       })
@@ -671,7 +678,7 @@ export function NewThread({
         const revision = ++routeRevision.current
         let destination = chosen
         if (!destination) {
-          const routed = prompt || messageTitle
+          const routed = outgoing || messageTitle
           const outcome: RoutingOutcome = await host.invoke('projects.route', routed, sendSettings, {
             others: otherHosts.candidates,
             localHost: currentHostName,
@@ -1365,7 +1372,7 @@ export function NewThread({
                     otherHosts.targets.has(choice.projectId)
                       ? void agentDraft
                           .verify()
-                          .then((verified) => startElsewhere(choice.projectId, prompt, verified))
+                          .then((verified) => startElsewhere(choice.projectId, outgoing, verified))
                           .catch((e) => setError(errorText(e)))
                       : void send([], choice.projectId).catch((e) => setError(errorText(e)))
                   }
