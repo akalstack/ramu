@@ -336,7 +336,9 @@ function ZoomableImage({
   // The image's size at rest; zoom and pan are measured against it.
   const fit = ratio > width / rest ? { width, height: width / ratio } : { width: rest * ratio, height: rest }
   const fill = width / fit.width
-  const closest = maxScale(fill)
+  // The zoom at which one of the picture's pixels fills one of the screen's.
+  const native = size ? size.width / PixelRatio.getPixelSizeForLayoutSize(fit.width) : Infinity
+  const closest = maxScale(fill, native)
   const scale = useSharedValue(1)
   const startScale = useSharedValue(1)
   const x = useSharedValue(0)

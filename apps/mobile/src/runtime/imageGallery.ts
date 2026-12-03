@@ -27,8 +27,15 @@ export function doubleTapScale(scale: number, fill = 1): number {
   return scale > 1.01 ? 1 : Math.max(DOUBLE_TAP_SCALE, fill)
 }
 
-/** The closest zoom, which for a long page is still past filling the screen's width. */
-export const maxScale = (fill: number) => Math.max(MAX_SCALE, fill * 2)
+/** How far past its own pixels a picture may be enlarged: further, a screenshot's text only gets blurrier. */
+const PAST_NATIVE = 2.5
+
+/**
+ * The closest zoom: up to MAX_SCALE, but no further than the picture has pixels for (`native` is the zoom at which one
+ * of its pixels fills one of the screen's), and always at least past filling the screen's width.
+ */
+export const maxScale = (fill: number, native = Infinity) =>
+  Math.max(Math.min(MAX_SCALE, native * PAST_NATIVE), fill * 2, DOUBLE_TAP_SCALE)
 
 /**
  * The height an image rests in: between the bars, so they never cover it. Both ends leave the same room, which keeps

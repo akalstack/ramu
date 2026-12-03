@@ -35,6 +35,9 @@ test('double tap zooms in from fit and back out once zoomed', () => {
   assert.equal(doubleTapScale(1, 8), 8)
   assert.equal(maxScale(8), 16)
   assert.equal(maxScale(1), 5)
+  // A screenshot with few pixels to spare zooms only so far past them, and still at least to a double tap's zoom.
+  assert.equal(maxScale(1, 1.2), 3)
+  assert.equal(maxScale(1, 0.5), 2.5)
 })
 
 test('a zoomed image pans only as far as it overhangs the screen', () => {
