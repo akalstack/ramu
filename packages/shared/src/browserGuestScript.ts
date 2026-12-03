@@ -43,6 +43,9 @@ function guestOperation(
     // Follow focus into open shadow roots and same-origin frames; report only the kind of field, never its value.
     const element = deepActiveElement()
     if (!element) return { editable: false }
+    // Focus left in a frame this page cannot look into (a sign-in or payment widget from another site) is almost
+    // always in one of its fields: raise a plain keyboard rather than none.
+    if (isTag(element, 'IFRAME') || isTag(element, 'FRAME')) return { editable: true, kind: 'text' }
     const html = element as HTMLElement
     // Keep the focused field in view, as a phone browser does when its keyboard opens.
     html.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })

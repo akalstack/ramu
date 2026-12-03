@@ -230,18 +230,29 @@ function ComputerViewer({
       io.current.invoke(chat.computerId, 'computer.input', taskId, frame.generation, frame.capturedAt, action),
     )
   }
-  // After a tap, a focused text field on the computer raises the phone keyboard of the matching kind. A computer or
-  // app that does not report focus leaves the keyboard as it was; the keyboard button still opens it.
-  const followFocus = () =>
-    setTimeout(() => {
-      if (!writable()) return
-      void io.current
-        .invoke(chat.computerId, 'computer.focus', taskId)
-        .then((focus) => {
-          if (focus.editable && writable()) keyboard.current?.open(focus.kind)
-        })
-        .catch(() => {})
-    }, 150)
+  // After a tap, a focused text field on the computer raises the phone keyboard of the matching kind. Apps often focus a
+  // field a moment after the click, so a tap that found none looks once more; a newer tap takes over. A computer or app
+  // that does not report focus leaves the keyboard as it was; the keyboard button still opens it.
+  const focusTap = useRef(0)
+  const followFocus = () => {
+    const tap = ++focusTap.current
+    const look = (again: boolean) =>
+      setTimeout(
+        () => {
+          if (!writable() || tap !== focusTap.current) return
+          void io.current
+            .invoke(chat.computerId, 'computer.focus', taskId)
+            .then((focus) => {
+              if (tap !== focusTap.current || !writable()) return
+              if (focus.editable) keyboard.current?.open(focus.kind)
+              else if (again) look(false)
+            })
+            .catch(() => {})
+        },
+        again ? 150 : 300,
+      )
+    look(true)
+  }
   // Typed keys wait for the one before: autocorrect sends backspaces then the replacement, which must land in order.
   const typed = useRef<Promise<void>>(Promise.resolve())
   // One surface handles every touch: tap clicks, a double tap double-clicks, a held touch right-clicks, a drag scrolls,

@@ -87,6 +87,12 @@ const SEARCH_CUSTOM_KEY = 'pref-device:searchCustom'
  * The phone views the owning host's browser; it never substitutes a phone WebView or copies credentials. Laid out as a
  * mobile browser: close, page title and tabs; back, forward, address, reload and more; who is in control; the page.
  */
+/** How long the area must stay one size before the host lays the page out for it: long enough to skip the keyboard's
+ * own animation frames, short enough that the page follows the keyboard and a turn of the phone promptly. */
+const FIT_SETTLE_MS = 150
+/** When to ask again which field has focus after a tap that found none: at once, then as late-focusing pages settle. */
+const FOCUS_RECHECK_MS = [0, 150, 400]
+
 export function BrowserViewer({
   chat,
   onClose,
@@ -320,20 +326,32 @@ export function BrowserViewer({
             return io.current.invoke(chat.computerId, 'hostBrowser.focus', chat.taskId!, tabId)
         })
         .catch(() => {})
-    }, 300)
+    }, FIT_SETTLE_MS)
     return () => clearTimeout(timer)
   }, [hostManaged, own, tabId, generation, chat.computerId, chat.taskId, phoneLayout, area, allowed])
-  // After a tap lands, ask which kind of field has focus: a text field raises the matching phone keyboard.
+  // After a tap lands, ask which kind of field has focus: a text field raises the matching phone keyboard. Pages often
+  // focus a field a moment after the click (a search box that opens first), so a tap that found none looks twice
+  // more before putting the keyboard away; a newer tap takes over.
+  const lastTap = useRef(0)
   const followFocus = async () => {
     if (!allowed() || !chat.taskId || !tabId) return
-    try {
-      const focus = await io.current.invoke(chat.computerId, 'hostBrowser.focus', chat.taskId, tabId)
-      if (!allowed()) return
-      if (focus.editable) keyboard.current?.open(focus.kind)
-      else keyboard.current?.close()
-    } catch {
-      // Without an answer the keyboard stays as it is; Paste in the menu still types into the page.
+    const tap = ++lastTap.current
+    for (const wait of FOCUS_RECHECK_MS) {
+      if (wait) await new Promise((resolve) => setTimeout(resolve, wait))
+      if (tap !== lastTap.current || !allowed()) return
+      try {
+        const focus = await io.current.invoke(chat.computerId, 'hostBrowser.focus', chat.taskId, tabId)
+        if (tap !== lastTap.current || !allowed()) return
+        if (focus.editable) {
+          keyboard.current?.open(focus.kind)
+          return
+        }
+      } catch {
+        // Without an answer the keyboard stays as it is; Paste in the menu still types into the page.
+        return
+      }
     }
+    if (tap === lastTap.current) keyboard.current?.close()
   }
   const input = (input: BrowserHumanInput) => {
     if (!allowed() || !own || busy || (input.kind === 'scroll' && !input.x && !input.y)) return
@@ -357,7 +375,15 @@ export function BrowserViewer({
         })
   }
   const aspect = frameSize.width / frameSize.height
-  const width = area.width && area.height ? Math.min(area.width, area.height * aspect) : area.width
+  // A page laid out for the phone keeps the phone's full width. When the keyboard rises or the phone turns, the area
+  // changes before the host has laid the page out again: shrinking the old picture to fit made the page go narrow and
+  // snap back, so it stays full width and its bottom waits under the keyboard until the new layout arrives.
+  const width =
+    area.width && area.height
+      ? phoneLayout && own
+        ? area.width
+        : Math.min(area.width, area.height * aspect)
+      : area.width
   const touch = useRef({ at: 0, lastTap: 0, lastX: 0, lastY: 0, x: 0, y: 0, dx: 0, dy: 0, scrolling: false })
   const gestureState = useRef({ input, width, aspect, pageWidth: frameSize.width, enabled: false })
   gestureState.current = { input, width, aspect, pageWidth: frameSize.width, enabled: own && !busy && width > 0 }
@@ -811,7 +837,13 @@ export function BrowserViewer({
         </ViewerBanner>
       ) : null}
       <View
-        style={{ flex: 1, alignItems: 'center', justifyContent: 'flex-start', backgroundColor: theme.canvas }}
+        style={{
+          flex: 1,
+          alignItems: 'center',
+          justifyContent: 'flex-start',
+          overflow: 'hidden',
+          backgroundColor: theme.canvas,
+        }}
         onLayout={(event) => setArea(event.nativeEvent.layout)}
       >
         {frame && fitWidth > 0 ? (
