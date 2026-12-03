@@ -57,7 +57,7 @@ import { PullRequestReadiness } from './PullRequestReadiness'
 import { forgeBrand } from '@ramu/shared/brands'
 import { BrandIcon } from '@/components/brand-icon'
 import { cn } from 'cn'
-import { Dialog, Dropdown, Menu, timeAgo, type MenuEntry } from '../Menu'
+import { afterMenuCloses, Dialog, Dropdown, Menu, timeAgo, type MenuEntry } from '../Menu'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { SearchField } from '@/components/search-field'
 import { supportsPullRequest } from '@ramu/shared/pullRequestSupport'
@@ -393,8 +393,9 @@ export function PullRequestView({
               {pr.fork && (
                 <span className="rounded-full border border-(--line) px-1.5 leading-4">{t('From a fork')}</span>
               )}
-              <span aria-hidden="true">·</span>
-              <span title={new Date(pr.updatedAt).toLocaleString()}>
+              {/* The dot travels with the date, so a wrapped line never ends on a lone separator. */}
+              <span className="whitespace-nowrap" title={new Date(pr.updatedAt).toLocaleString()}>
+                <span aria-hidden="true">· </span>
                 {t('Updated {0}', { '0': timeAgo(pr.updatedAt) })}
               </span>
             </div>
@@ -579,7 +580,7 @@ export function PullRequestView({
                   onRerun: () => void write('rerun-checks', { kind: 'rerun-checks' }),
                   onPeople: (kind) => {
                     setError(null)
-                    setPeople(kind)
+                    afterMenuCloses(() => setPeople(kind))
                   },
                 })}
               />

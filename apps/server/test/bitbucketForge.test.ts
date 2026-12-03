@@ -702,3 +702,45 @@ it('offers default reviewers first and everyone who took part, and asks a defaul
     fake.done()
   }
 })
+
+it('offers the workspace’s members after those who took part, and asks one who is new to the pull request', async () => {
+  let listable = true
+  const fake = fakeBitbucket((method, path) => {
+    if (path === 'https://api.bitbucket.org/2.0/workspaces/acme/members?pagelen=100')
+      return listable
+        ? new Response(
+            JSON.stringify({
+              values: [
+                { user: { uuid: '{ana}', nickname: 'ana' } },
+                { user: { uuid: '{bo}', nickname: 'bo' } },
+                { user: { uuid: '{eve}', nickname: 'eve', display_name: 'Eve Park' } },
+                { user: { uuid: '{ci}', nickname: 'ci-runner', type: 'app_user' } },
+              ],
+            }),
+          )
+        : new Response('', { status: 403 })
+    if (path === '/effective-default-reviewers?pagelen=100') return new Response(JSON.stringify({ values: [] }))
+    if (path === '/pullrequests/3') return new Response(JSON.stringify(listRow))
+    if (path.startsWith('/pullrequests/3/comments')) return new Response(JSON.stringify({ values: [] }))
+    return undefined
+  })
+  try {
+    // The author, someone already listed and apps are left out.
+    const found = await forgeAdapter('bitbucket').pullRequestCandidates(fake.dir, prUrl)
+    expect(found.reviewers).toEqual([{ login: 'bo' }, { login: 'eve', name: 'Eve Park' }])
+    await forgeAdapter('bitbucket').requestReviews(fake.dir, prUrl, ['Eve Park'])
+    expect(fake.calls.at(-1)).toEqual([
+      'PUT',
+      '/pullrequests/3',
+      { title: 'Add search', reviewers: [{ uuid: '{bo}' }, { uuid: '{eve}' }] },
+    ])
+    // A credential that may not list members still offers who took part, and names whom it cannot find.
+    listable = false
+    expect((await forgeAdapter('bitbucket').pullRequestCandidates(fake.dir, null)).reviewers).toEqual([])
+    await expect(forgeAdapter('bitbucket').requestReviews(fake.dir, prUrl, ['eve'])).rejects.toThrow(
+      'member of its workspace',
+    )
+  } finally {
+    fake.done()
+  }
+})

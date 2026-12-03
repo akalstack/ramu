@@ -24,6 +24,7 @@ import {
   Trash2,
   UsersRound,
   CalendarClock,
+  GitPullRequest,
   ArrowUp,
   ArrowDown,
 } from '../icons'
@@ -351,6 +352,15 @@ export function ChatActionsSheet({
       label: say('Rename'),
       onPress: () => {
         if (!hostAway(latestStore.current, chat) && writable()) setRenaming(true)
+      },
+    },
+    {
+      icon: GitPullRequest,
+      label: say('Pull requests…'),
+      onPress: () => {
+        if (hostAway(latestStore.current, chat)) return
+        onClose()
+        router.push({ pathname: '/chat/[id]/pull-requests', params: { id: chat.id } })
       },
     },
     {

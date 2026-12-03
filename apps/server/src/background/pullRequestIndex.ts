@@ -18,6 +18,8 @@ import { listInvolvedPullRequests, listPullRequests, listRepositoryPullRequests 
 import { currentBranch } from '../workspace/git'
 
 const LINKS_KEY = 'pull-request-links'
+/** Pull requests removed from a thread by hand, per thread, so the branch match does not link them back. */
+const UNLINKED_KEY = 'pull-request-unlinked'
 /** How old a repository's list may be before the background look reads it again. */
 const STALE = 2 * 60_000
 /** The same with nobody connected: dashboards that notify still need the lists, only not as often. */
@@ -94,7 +96,59 @@ export class PullRequestIndex {
     return true
   }
 
-  /** Records that a thread works on a pull request: created, watched or opened from Ramu. */
+  private unlinkedCache: Record<string, string[]> | null = null
+
+  private unlinked(): Record<string, string[]> {
+    this.unlinkedCache ??= this.workspace.getAppState<Record<string, string[]>>(UNLINKED_KEY, {})
+    return this.unlinkedCache
+  }
+
+  private saveUnlinked(next: Record<string, string[]>): void {
+    this.workspace.setAppState(UNLINKED_KEY, next)
+    this.unlinkedCache = next
+  }
+
+  /** Whether the person removed this pull request from this thread, so nothing links it back on its own. */
+  private dismissed(taskId: string, url: string): boolean {
+    return this.unlinked()[taskId]?.includes(url) ?? false
+  }
+
+  /**
+   * Removes a pull request from a thread and keeps it off: the thread's branch matching it no longer links it again.
+   * Linking it on purpose brings it back.
+   */
+  unlink(taskId: string, url: string): void {
+    const all = this.links()
+    const current = all[taskId] ?? []
+    const unlinked = this.unlinked()
+    this.saveUnlinked({ ...unlinked, [taskId]: [...new Set([...(unlinked[taskId] ?? []), url])].slice(-50) })
+    if (!current.some((entry) => entry.url === url)) return
+    const rest = current.filter((entry) => entry.url !== url)
+    const { [taskId]: _removed, ...others } = all
+    if (this.saveLinks(rest.length ? { ...others, [taskId]: rest } : others)) this.changed()
+  }
+
+  /** Every pull request linked to a thread, newest link last, as its rows show them. */
+  linksOf(task: Task): TaskPullRequest[] {
+    return (this.links()[task.id] ?? []).map((entry) => this.rowOf(task, entry))
+  }
+
+  private rowOf(task: Task, entry: Link): TaskPullRequest {
+    const { draftsReady, agentWorking, prepared } = this.localState(entry.url, [task.id])
+    return {
+      repoId: entry.repoId,
+      number: entry.number,
+      title: entry.snapshot.title,
+      url: entry.url,
+      state: entry.snapshot.state,
+      draft: entry.snapshot.draft,
+      stage: pullRequestStage(entry.snapshot, { draftsReady, agentWorking }),
+      ...(draftsReady && prepared ? { prepared } : {}),
+      ...(entry.snapshot.waiting ? { waiting: entry.snapshot.waiting } : {}),
+    }
+  }
+
+  /** Records that a thread works on a pull request: created, watched, opened or linked from Ramu. */
   link(
     taskId: string,
     repoId: string,
@@ -119,6 +173,10 @@ export class PullRequestIndex {
       ...current.filter((entry) => entry.url !== pr.url),
       { repoId, url: pr.url, number: pr.number, snapshot },
     ]
+    if (this.dismissed(taskId, pr.url)) {
+      const unlinked = this.unlinked()
+      this.saveUnlinked({ ...unlinked, [taskId]: unlinked[taskId]!.filter((entry) => entry !== pr.url) })
+    }
     if (this.saveLinks({ ...all, [taskId]: next })) this.changed()
   }
 
@@ -139,18 +197,7 @@ export class PullRequestIndex {
     const links = this.links()[task.id]
     if (!links?.length) return null
     const chosen = links.findLast((entry) => entry.snapshot.state === 'open') ?? links.at(-1)!
-    const { draftsReady, agentWorking, prepared } = this.localState(chosen.url, [task.id])
-    return {
-      repoId: chosen.repoId,
-      number: chosen.number,
-      title: chosen.snapshot.title,
-      url: chosen.url,
-      state: chosen.snapshot.state,
-      draft: chosen.snapshot.draft,
-      stage: pullRequestStage(chosen.snapshot, { draftsReady, agentWorking }),
-      ...(draftsReady && prepared ? { prepared } : {}),
-      ...(chosen.snapshot.waiting ? { waiting: chosen.snapshot.waiting } : {}),
-    }
+    return this.rowOf(task, chosen)
   }
 
   /** What Ramu itself knows about a pull request: replies drafted for it, or an agent of these threads working on it. */
@@ -457,12 +504,13 @@ export class PullRequestIndex {
       if (!binding) continue
       if (binding.mode === 'worktree') {
         const pr = binding.taskBranch ? byBranch.get(binding.taskBranch) : undefined
-        if (pr) next[task.id] = withLink(next[task.id], repoId, pr)
+        if (pr && !this.dismissed(task.id, pr.url)) next[task.id] = withLink(next[task.id], repoId, pr)
         continue
       }
       const pr = checkedOut ? byBranch.get(checkedOut) : undefined
       // Only a thread active since the pull request last changed hands can be the one working on it.
-      if (pr && (!shared || task.lastActiveAt > shared.task.lastActiveAt)) shared = { task, pr }
+      if (pr && !this.dismissed(task.id, pr.url) && (!shared || task.lastActiveAt > shared.task.lastActiveAt))
+        shared = { task, pr }
     }
     const url = shared?.pr.url
     if (shared && !Object.values(next).some((links) => links.some((entry) => entry.url === url)))
@@ -472,6 +520,11 @@ export class PullRequestIndex {
 
   /** Forget links of deleted threads. */
   forget(taskId: string): void {
+    const unlinked = this.unlinked()
+    if (unlinked[taskId]) {
+      const { [taskId]: _gone, ...keep } = unlinked
+      this.saveUnlinked(keep)
+    }
     const all = this.links()
     if (!all[taskId]) return
     const { [taskId]: _removed, ...rest } = all

@@ -121,11 +121,17 @@ export function PullRequestPickerField({
         <Popover open={open} onOpenChange={change}>
           <PopoverTrigger
             disabled={disabled}
-            aria-label={t('Change {0}', { '0': t(text.title).toLowerCase() })}
-            title={t('Change {0}', { '0': t(text.title).toLowerCase() })}
-            className="inline-flex size-5 items-center justify-center rounded-(--radius-s) text-muted-foreground hover:bg-fill-hover hover:text-foreground disabled:opacity-50"
+            render={
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={t('Change {0}', { '0': t(text.title).toLowerCase() })}
+                title={t('Change {0}', { '0': t(text.title).toLowerCase() })}
+                className="size-6 min-h-0 p-0 text-muted-foreground hover:text-foreground"
+              />
+            }
           >
-            <Settings2 size={12} />
+            <Settings2 size={13} />
           </PopoverTrigger>
           <PopoverContent align="end" className="w-72 gap-0 p-0">
             <Command className="p-0" label={t(text.title)} shouldFilter={false} loop>

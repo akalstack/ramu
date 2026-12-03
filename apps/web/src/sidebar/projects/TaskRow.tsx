@@ -15,6 +15,7 @@ import {
   Copy,
   GitBranch,
   GitFork,
+  GitPullRequest,
   Pencil,
   Pin,
   PinOff,
@@ -34,6 +35,7 @@ import { DeleteThreadDialog } from '../../chat/DeleteThreadDialog'
 import { errorText } from '../../workspace/TaskPane'
 import { notifyError } from '../../chat/Notifications'
 import { useRowStore } from '../../workspace/workspace'
+import { ThreadPullRequestsDialog } from '../../git/ThreadPullRequestsDialog'
 import { useWaitingMessages } from '../../composer/outbox'
 import { FadeText } from '../../FadeText'
 import { useModelSets } from '../../models/ModelSets'
@@ -103,6 +105,7 @@ export function TaskRow({
     onOpen?.()
   }
   const [renaming, setRenaming] = useState(false)
+  const [managingPullRequests, setManagingPullRequests] = useState(false)
   const [hover, setHover] = useState(false)
   const [renamingWorkspace, setRenamingWorkspace] = useState<{
     host: string
@@ -324,6 +327,16 @@ export function TaskRow({
         </>
       ),
       onSelect: () => void run(() => host.invoke('tasks.pin', task.id, !task.pinnedAt)),
+    },
+    {
+      key: 'pull-requests',
+      label: (
+        <>
+          <GitPullRequest size={14} /> {t('Pull requests…')}
+        </>
+      ),
+      disabled: unavailable || host.status !== 'connected',
+      onSelect: () => setManagingPullRequests(true),
     },
     ...(workspace
       ? [
@@ -602,6 +615,30 @@ export function TaskRow({
         />
       )}
       {error && !deleting && <div className={ROW_ERROR_CLASS}>{error}</div>}
+      {managingPullRequests && (
+        <ThreadPullRequestsDialog
+          taskId={task.id}
+          title={task.title}
+          invoke={host.invoke}
+          onOpenPullRequest={(pr) => {
+            setManagingPullRequests(false)
+            open()
+            // Another host's thread opens in its own window state; its pull request opens from there.
+            if (onScreen)
+              ws?.openView(task.id, {
+                kind: 'pull-request',
+                repoId: pr.repoId,
+                url: pr.url,
+                number: pr.number,
+                title: pr.title,
+              })
+          }}
+          onClose={() => {
+            setManagingPullRequests(false)
+            void refresh()
+          }}
+        />
+      )}
       {deleting && (
         <DeleteThreadDialog
           task={task}

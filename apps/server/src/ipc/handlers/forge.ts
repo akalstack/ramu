@@ -726,6 +726,47 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
           })
       },
     },
+    'forge.threadPullRequests': {
+      args: z.tuple([id]),
+      run: (taskId: string) => ctx.pullRequestIndex?.linksOf(workspace.getTask(taskId)) ?? [],
+    },
+    'forge.attachPullRequest': {
+      args: z.tuple([id, z.string().trim().min(1).max(2000)]),
+      run: async (taskId: string, reference: string) => {
+        const task = workspace.getTask(taskId)
+        if (!ctx.pullRequestIndex || !ctx.pullRequestWrites) throw new Error('Pull requests are unavailable.')
+        const place = await ctx.pullRequestWrites.placeInThread(taskId, reference)
+        const { pullRequest: pr } = await forge.pullRequestStatus(place.cwd, place.url)
+        ctx.pullRequestIndex.link(taskId, place.repoId, {
+          url: place.url,
+          number: place.number,
+          title: place.title,
+          ...(pr && { state: pr.state, draft: pr.draft, reviewDecision: pr.reviewDecision }),
+        })
+        return ctx.pullRequestIndex.linksOf(task)
+      },
+    },
+    'forge.detachPullRequest': {
+      args: z.tuple([id, prUrl]),
+      run: async (taskId: string, url: string) => {
+        const task = workspace.getTask(taskId)
+        if (!ctx.pullRequestIndex) throw new Error('Pull requests are unavailable.')
+        const linked = ctx.pullRequestIndex.linksOf(task).find((entry) => entry.url === url)
+        // A watch this thread keeps on it ends too, so it no longer reports to a thread it was taken from.
+        const watches = ctx.pullRequestWatches
+        if (linked && watches)
+          await (async () => {
+            const cwd = gitCwdOf(taskId, linked.repoId)
+            const watching = watches.status(cwd, url).sessionId
+            if (watching && agents.list(taskId).some((session) => session.id === watching))
+              await watches.watch(cwd, linked.repoId, url, null)
+          })().catch(() => {
+            // A repository the thread no longer has keeps no watch here to end.
+          })
+        ctx.pullRequestIndex.unlink(taskId, url)
+        return ctx.pullRequestIndex.linksOf(task)
+      },
+    },
     'forge.drafts': {
       args: z.tuple([prUrl]),
       run: (url: string) => ctx.pullRequestDrafts?.get(url) ?? null,

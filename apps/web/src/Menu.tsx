@@ -42,6 +42,20 @@ export type MenuEntry =
     }
 
 /**
+ * Runs `open` once the menu that chose it has closed and handed focus back to its trigger. A popover opened from a menu
+ * item any sooner closes again at once, because the focus the closing menu returns lands outside it.
+ */
+export function afterMenuCloses(open: () => void) {
+  const started = performance.now()
+  const wait = () => {
+    const closing = document.querySelector('[data-slot="dropdown-menu-content"]')
+    if (closing && performance.now() - started < 1000) requestAnimationFrame(wait)
+    else requestAnimationFrame(() => open())
+  }
+  requestAnimationFrame(wait)
+}
+
+/**
  * Popover menu rendered at the document root, so scrolling strips and sidebars never clip it.
  * Closes on outside click, Escape, resize or selection.
  */

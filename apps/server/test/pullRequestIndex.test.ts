@@ -92,6 +92,19 @@ describe('pull requests on thread rows', () => {
     expect(index.viewer('repo')).toBe('me')
   })
 
+  it('lists every pull request linked to a thread, and keeps one removed by hand from linking back', async () => {
+    await at(0)
+    index.link('worktree', 'repo', { url: 'https://github.com/o/r/pull/9', number: 9, title: 'Other' })
+    expect(index.linksOf(tasks[0]!).map((entry) => entry.number)).toEqual([1, 9])
+
+    index.unlink('worktree', 'https://github.com/o/r/pull/1')
+    await at(10 * 60_000)
+    expect(index.linksOf(tasks[0]!).map((entry) => entry.number)).toEqual([9])
+
+    index.link('worktree', 'repo', { url: 'https://github.com/o/r/pull/1', number: 1 })
+    expect(index.linksOf(tasks[0]!).map((entry) => entry.number)).toEqual([9, 1])
+  })
+
   it('keeps a link after the branch moves on, with its last-known state refreshed by later looks', async () => {
     await at(0)
     vi.mocked(currentBranch).mockResolvedValue('main')

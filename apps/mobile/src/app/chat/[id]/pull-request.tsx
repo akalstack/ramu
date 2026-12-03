@@ -87,7 +87,19 @@ import { useClone } from '../../../components/useClone'
 import { pickFolder } from '../../../runtime/folderPick'
 import { confirmDone } from '../../../components/confirmDone'
 import { SheetGroup, SheetOption } from '../../../components/SheetOptions'
-import { Button, Card, Chip, ConnectionDot, Divider, Pill, Segmented, Sheet, T, Toggle } from '../../../components/ui'
+import {
+  Button,
+  Card,
+  Chip,
+  ConnectionDot,
+  Divider,
+  Pill,
+  Segmented,
+  Sheet,
+  SHEET_SETTLE_MS,
+  T,
+  Toggle,
+} from '../../../components/ui'
 import { BottomSearch } from '../../../components/BottomSearch'
 import {
   ACTION_BAR_SPACE,
@@ -1423,8 +1435,9 @@ export default function PullRequestScreen() {
                   danger={entry.destructive}
                   onPress={() => {
                     setMore(false)
-                    // iOS presents the next sheet or alert only once this one has gone.
-                    setTimeout(entry.run, 300)
+                    // iOS presents the next sheet or alert only once this one has gone; a picker sheet asked for
+                    // sooner is dismissed as it opens.
+                    setTimeout(entry.run, SHEET_SETTLE_MS)
                   }}
                 />
               ))}

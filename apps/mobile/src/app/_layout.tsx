@@ -133,7 +133,9 @@ function Navigator() {
           <Stack.Screen name="chat/[id]/scm" />
           <Stack.Screen name="chat/[id]/revision" />
           <Stack.Screen name="chat/[id]/pull-request" />
+          <Stack.Screen name="chat/[id]/pull-requests" />
           <Stack.Screen name="schedules/index" />
+          <Stack.Screen name="usage" />
           <Stack.Screen name="schedules/[id]" />
           <Stack.Screen name="pull-request" />
           <Stack.Screen name="chat/[id]/conflict" />

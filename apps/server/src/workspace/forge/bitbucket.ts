@@ -1020,7 +1020,7 @@ export async function resolveThread(cwd: string, url: string, threadId: string):
 
 /**
  * Adds the named people as reviewers. Bitbucket finds people by id only, so names are matched against the pull
- * request's reviewers, participants and commenters.
+ * request's reviewers, participants and commenters, its default reviewers and its workspace's members.
  */
 export async function requestReviews(cwd: string, url: string, reviewers: string[]): Promise<void> {
   if (!reviewers.length) return
@@ -1041,13 +1041,17 @@ export async function requestReviews(cwd: string, url: string, reviewers: string
     [user.username, user.nickname, user.display_name, user.uuid, user.account_id].some(
       (value) => value?.toLowerCase() === name.toLowerCase(),
     )
+  // Someone new to the pull request is found among the workspace's members, the rest of the people the picker lists.
+  const members = reviewers.some((name) => !people.some((person) => matches(person, name)))
+    ? await workspaceUsers(a)
+    : []
   const wanted = reviewers.map((name) => {
-    const user = people.find((person) => matches(person, name))
-    if (!user)
+    const user = people.find((person) => matches(person, name)) ?? members.find((person) => matches(person, name))
+    if (!user?.uuid)
       throw new Error(
-        `${name} has not taken part in this pull request and is no default reviewer, so Bitbucket cannot be asked for them.`,
+        `${name} has not taken part in this pull request and is neither a default reviewer nor a member of its workspace, so Bitbucket cannot be asked for them.`,
       )
-    return user.uuid!
+    return user.uuid
   })
   const uuids = [...new Set([...(pr.reviewers ?? []).map((user) => user.uuid).filter(Boolean), ...wanted])]
   await repoApi(a, `/pullrequests/${pr.id}`, {
@@ -1066,14 +1070,27 @@ async function defaultReviewers(a: Access): Promise<RawUser[]> {
 }
 
 /**
+ * The first members of the repository's workspace; none where the credential may not list them, as a repository
+ * access token may not.
+ */
+async function workspaceUsers(a: Access): Promise<RawUser[]> {
+  const page = await bitbucketApi<{ values?: { user?: RawUser }[] } | null>(
+    a.credential,
+    `/workspaces/${q(a.repo.workspace)}/members?pagelen=100`,
+  ).catch(() => null)
+  return (page?.values ?? []).flatMap((entry) => (entry.user ? [entry.user] : []))
+}
+
+/**
  * Who can be asked to review: Bitbucket names people by account id only, so the choice is the default reviewers
- * (suggested) and everyone who has taken part, the same people `requestReviews` can find. It has no assignees, labels
- * or milestones.
+ * (suggested), everyone who has taken part and the workspace's members, the same people `requestReviews` can find. It
+ * has no assignees, labels or milestones.
  */
 export function parseCandidates(
   defaults: RawUser[],
   pr: RawListPullRequest | null,
   comments: RawComment[],
+  members: RawUser[],
 ): PullRequestCandidates {
   const author = pr?.author?.uuid
   const seen = new Set<string>()
@@ -1083,6 +1100,7 @@ export function parseCandidates(
       ...(pr?.reviewers ?? []),
       ...(pr?.participants ?? []).map((entry) => entry.user),
       ...comments.map((c) => c.user),
+      ...members,
     ].map((user) => ({ user, suggested: false })),
   ].flatMap(({ user, suggested }) => {
     const login = userName(user)
@@ -1113,12 +1131,13 @@ export function parseCandidates(
 
 export async function pullRequestCandidates(cwd: string, url: string | null): Promise<PullRequestCandidates> {
   const a = await access(cwd)
-  const [defaults, pr, comments] = await Promise.all([
+  const [defaults, pr, comments, members] = await Promise.all([
     defaultReviewers(a),
     url ? readPullRequest(a, url) : Promise.resolve(null),
     url ? readComments(a, idOf(url)) : Promise.resolve([]),
+    workspaceUsers(a),
   ])
-  return parseCandidates(defaults, pr, comments)
+  return parseCandidates(defaults, pr, comments, members)
 }
 
 type LineDraft = Omit<ReviewCommentDraft, 'id'>

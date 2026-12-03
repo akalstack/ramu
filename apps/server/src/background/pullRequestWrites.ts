@@ -257,9 +257,23 @@ export class PullRequestWrites {
   /** The thread's repository a pull request belongs to: a URL is matched to a checkout's remote, a number to the only one. */
   async place(sessionId: string, reference: string): Promise<PullRequestPlace> {
     const session = this.agents.get(sessionId)
-    const bindings = this.workspace
-      .listBindings(session.taskId)
-      .filter((binding) => !binding.folderOnly && !binding.notGit && coversPath(session.covers, binding.cwd))
+    return this.placeIn(
+      this.workspace
+        .listBindings(session.taskId)
+        .filter((binding) => !binding.folderOnly && !binding.notGit && coversPath(session.covers, binding.cwd)),
+      reference,
+    )
+  }
+
+  /** A pull request of any of a thread's repositories, by its link or number, for linking it to the thread. */
+  placeInThread(taskId: string, reference: string): Promise<PullRequestPlace> {
+    return this.placeIn(
+      this.workspace.listBindings(taskId).filter((binding) => !binding.folderOnly && !binding.notGit),
+      reference,
+    )
+  }
+
+  private async placeIn(bindings: { cwd: string; repoId: string }[], reference: string): Promise<PullRequestPlace> {
     if (!bindings.length) throw new Error('This thread has no Git repository to find pull requests in.')
     const number = /^#?(\d{1,9})$/.exec(reference.trim())
     let cwd: string

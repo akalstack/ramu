@@ -836,7 +836,8 @@ it('lists active people, labels and milestones, keeps the author off reviewers, 
         { id: 4, username: 'deploy_bot', bot: true },
       ])
     if (path === '/labels?per_page=100') return json([{ name: 'bug', color: '#D73A4A', description: 'Broken' }])
-    if (path === '/milestones?state=active&per_page=100') return json([{ id: 77, title: 'v2', due_date: '2026-12-31' }])
+    if (path === '/milestones?state=active&include_ancestors=true&per_page=100')
+      return json([{ id: 77, title: 'v2', due_date: '2026-12-31' }])
     if (method === 'GET' && path === '/merge_requests/4')
       return json({
         iid: 4,

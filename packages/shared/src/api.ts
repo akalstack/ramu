@@ -1924,6 +1924,18 @@ export interface RamuMethods extends ArtifactMethods {
   ): import('./types').PullRequestHandoff
   /** Records that a new thread works on (or reviews) a pull request, after its first message started. */
   'forge.linkPullRequest'(taskId: string, repoId: string, url: string, purpose: 'work' | 'review'): void
+  /** Every pull request linked to a thread, newest link last. */
+  'forge.threadPullRequests'(taskId: string): import('./types').TaskPullRequest[]
+  /**
+   * Links a pull request of one of the thread's repositories to it, by link or number, whatever branch is checked
+   * out; returns the thread's pull requests.
+   */
+  'forge.attachPullRequest'(taskId: string, reference: string): import('./types').TaskPullRequest[]
+  /**
+   * Removes a pull request from a thread, ending this thread's watch of it; a branch match no longer links it back.
+   * Returns the thread's pull requests.
+   */
+  'forge.detachPullRequest'(taskId: string, url: string): import('./types').TaskPullRequest[]
   /** Drafted replies or review waiting for `url`, or null. */
   'forge.drafts'(url: string): import('./types').PullRequestDraftBatch | null
   /** Pushes when asked, then posts the checked replies; a failed push posts nothing. */

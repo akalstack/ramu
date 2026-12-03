@@ -172,6 +172,9 @@ export function PullRequestsPage() {
   const hosts = lists.map((entry) => entry.host)
   const manyHosts = hosts.length > 1
   const hostName = (id: string) => hosts.find((host) => host.id === id)?.name ?? ''
+  /** Where a pull request is worked on, in words: this computer by that name, any other host by its own. */
+  const onHost = (id: string) =>
+    id === ownHostId() ? t('On this computer') : t('On {0}', { '0': hostName(id) || t('another host') })
   const connected = (id: string) => hosts.some((host) => host.id === id && host.status === 'connected')
 
   useEffect(() => {
@@ -356,7 +359,7 @@ export function PullRequestsPage() {
               title={
                 elsewhere.length
                   ? t('Opens on {0}. Also on {1}', { '0': hostName(entry.host), '1': elsewhere.join(', ') })
-                  : t('On {0}', { '0': hostName(entry.host) })
+                  : onHost(entry.host)
               }
             >
               <DeviceIcon name={hostName(entry.host)} size={11} />
@@ -563,6 +566,7 @@ export function PullRequestsPage() {
                   <PullRequestHost
                     row={selected}
                     name={hostName}
+                    where={onHost}
                     connected={connected}
                     onChange={(source) => setSelected({ ...selected, ...source })}
                   />
@@ -616,11 +620,13 @@ export function PullRequestsPage() {
 function PullRequestHost({
   row,
   name,
+  where,
   connected,
   onChange,
 }: {
   row: MergedPullRequestRow
   name: (host: string) => string
+  where: (host: string) => string
   connected: (host: string) => boolean
   onChange: (source: MergedPullRequestRow['sources'][number]) => void
 }) {
@@ -631,7 +637,7 @@ function PullRequestHost({
     return (
       <span className="ml-auto inline-flex min-w-0 items-center gap-1.5 px-1.5 text-caption text-muted-foreground">
         <DeviceIcon name={name(row.host)} size={12} />
-        <span className="truncate">{t('On {0}', { '0': name(row.host) })}</span>
+        <span className="truncate">{where(row.host)}</span>
       </span>
     )
   return (
@@ -640,7 +646,7 @@ function PullRequestHost({
       title={t('Its thread and checkout are on this host')}
       icon={<DeviceIcon name={name(row.host)} size={13} />}
       value={row.host}
-      options={choices.map((source) => ({ value: source.host, label: t('On {0}', { '0': name(source.host) }) }))}
+      options={choices.map((source) => ({ value: source.host, label: where(source.host) }))}
       onChange={(host) => {
         const source = choices.find((entry) => entry.host === host)
         if (source) onChange(source)

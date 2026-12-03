@@ -8,6 +8,7 @@ import type { AgentService } from '../agent'
 import type { Workspace } from '../workspace/workspace'
 import * as forge from '../workspace/forge'
 import type { PullRequestWrites } from './pullRequestWrites'
+import type { PullRequestIndex } from './pullRequestIndex'
 
 const GUIDE =
   'Pull request tools work on GitHub, GitLab, Bitbucket and Azure DevOps alike, as the account of the thread’s repository. Use them for every pull request action instead of gh, glab or the website: each write appears in a card in this thread showing exactly what goes out. In Full access comments, replies, line comments, resolving, reactions, reviewers and edits post at once and the card offers Undo; otherwise they wait for the person to press Post. Approving, requesting changes, withdrawing a review, merging, closing and changing the base branch always wait for the person, in every mode: say it is waiting, never claim it was done. A tool that answers that the service lacks something means exactly that; tell the person in those words and post nothing else instead.'
@@ -40,6 +41,7 @@ export function registerPullRequestTools(
   writes: PullRequestWrites,
   agents: AgentService,
   workspace: Workspace,
+  index: PullRequestIndex,
 ) {
   const result = async (work: () => unknown) => {
     try {
@@ -101,6 +103,46 @@ export function registerPullRequestTools(
             }
           }),
         )
+      }),
+  )
+  const linked = () => {
+    const task = workspace.getTask(agents.get(sessionId).taskId)
+    return index.linksOf(task).map((pr) => ({ number: pr.number, title: pr.title, url: pr.url, stage: pr.stage }))
+  }
+  server.registerTool(
+    'pull_request_link',
+    {
+      description:
+        'Links a pull request to this thread, by its link or number, so the thread’s row, inbox and Ramu’s pull request page show it as this thread’s work; its branch need not be checked out. Without a pull request it only lists the ones linked. Returns the thread’s linked pull requests. Link one when the person asks, or when this thread works on a pull request Ramu did not link already.',
+      inputSchema: { pullRequest: reference.optional() },
+    },
+    ({ pullRequest }) =>
+      result(async () => {
+        if (pullRequest) {
+          const taskId = agents.get(sessionId).taskId
+          const place = await writes.place(sessionId, pullRequest)
+          index.link(taskId, place.repoId, { url: place.url, number: place.number, title: place.title })
+        }
+        return { linked: linked() }
+      }),
+  )
+  server.registerTool(
+    'pull_request_unlink',
+    {
+      description:
+        'Removes a pull request from this thread, by its link or number, and keeps the thread’s branch from linking it back. Use it when the person says the thread no longer works on it. Returns the thread’s linked pull requests.',
+      inputSchema: { pullRequest: reference },
+    },
+    ({ pullRequest }) =>
+      result(async () => {
+        const taskId = agents.get(sessionId).taskId
+        const wanted = pullRequest.trim().replace(/^#/, '')
+        const match = index
+          .linksOf(workspace.getTask(taskId))
+          .find((pr) => pr.url === pullRequest.trim() || String(pr.number) === wanted)
+        if (!match) throw new Error('That pull request is not linked to this thread.')
+        index.unlink(taskId, match.url)
+        return { linked: linked() }
       }),
   )
   server.registerTool(

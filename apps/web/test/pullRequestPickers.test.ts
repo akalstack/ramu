@@ -37,6 +37,9 @@ const candidates: PullRequestCandidates = {
   current: { reviewers: [], assignees: [], labels: [], milestone: null },
 }
 
+/** The chips' remove buttons, leaving out the field's own Change button. */
+const removals = () => state.buttons.filter((button) => String(button['aria-label']).startsWith('Remove'))
+
 const render = (kind: 'labels' | 'reviewers' | 'milestone', chosen: string[], onChange = vi.fn(), disabled = false) =>
   renderToStaticMarkup(
     createElement(PullRequestPickerField, {
@@ -55,13 +58,13 @@ it('shows each choice as a chip in its colour that removes just that choice', ()
   const html = render('labels', ['bug', 'wip'], onChange)
   expect(html).toContain('background-color:#d73a4a')
   expect(html).toContain('wip')
-  expect(state.buttons.map((button) => button['aria-label'])).toEqual(['Remove bug', 'Remove wip'])
-  state.buttons[1]!.onClick!({} as never)
+  expect(removals().map((button) => button['aria-label'])).toEqual(['Remove bug', 'Remove wip'])
+  removals()[1]!.onClick!({} as never)
   expect(onChange).toHaveBeenCalledWith(['bug'])
 })
 
 it('names a milestone by its title, says when nothing is chosen, and offers no removal when it cannot change', () => {
   expect(render('milestone', ['3'], vi.fn(), true)).toContain('v1.2')
-  expect(state.buttons).toEqual([])
+  expect(removals()).toEqual([])
   expect(render('reviewers', [])).toContain('No reviewers')
 })

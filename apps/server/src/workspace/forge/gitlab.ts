@@ -1480,8 +1480,8 @@ interface RawMember extends RawUser {
 }
 
 /**
- * Active people of the project (direct and inherited members), its labels and active milestones. GitLab suggests no
- * reviewers here, so none are marked; the author cannot review their own merge request.
+ * Active people of the project (direct and inherited members), its labels and active milestones, its groups' included.
+ * GitLab suggests no reviewers here, so none are marked; the author cannot review their own merge request.
  */
 export function parseCandidates(
   members: RawMember[],
@@ -1523,7 +1523,11 @@ export async function pullRequestCandidates(cwd: string, url: string | null): Pr
   const [members, labels, milestones, mr] = await Promise.all([
     projectApi<RawMember[]>(a, '/members/all?per_page=100'),
     projectApi<{ name: string; color?: string; description?: string | null }[]>(a, '/labels?per_page=100'),
-    projectApi<{ id: number; title: string; due_date?: string | null }[]>(a, '/milestones?state=active&per_page=100'),
+    // A merge request can take its groups' milestones too; a GitLab older than 16.7 ignores the flag.
+    projectApi<{ id: number; title: string; due_date?: string | null }[]>(
+      a,
+      '/milestones?state=active&include_ancestors=true&per_page=100',
+    ),
     url ? readMergeRequest(a, url) : Promise.resolve(null),
   ])
   return parseCandidates(members ?? [], labels ?? [], milestones ?? [], mr)
