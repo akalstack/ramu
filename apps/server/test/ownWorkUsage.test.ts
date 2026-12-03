@@ -10,11 +10,22 @@ import { openDb, type Db } from '../src/db'
 const catalog: ProviderCatalog[] = [
   {
     provider: 'claude-code',
-    models: [{ provider: 'claude-code', id: 'sonnet', name: 'Sonnet', efforts: ['low', 'medium'], isDefault: true }],
+    models: [
+      {
+        provider: 'claude-code',
+        id: 'sonnet',
+        name: 'Sonnet',
+        efforts: ['low', 'medium'],
+        defaultEffort: 'low',
+        isDefault: true,
+      },
+    ],
   },
   {
     provider: 'cursor',
-    models: [{ provider: 'cursor', id: 'main', name: 'Main', efforts: ['high'], isDefault: true }],
+    models: [
+      { provider: 'cursor', id: 'main', name: 'Main', efforts: ['high'], defaultEffort: 'high', isDefault: true },
+    ],
   },
 ]
 
