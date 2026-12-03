@@ -1,8 +1,12 @@
 # Ramu mobile
 
-The iOS and Android app for a Ramu host. The host runs your agents, providers, Git and terminals, and the phone connects to it directly over HTTPS or a LAN or VPN you trust. Get it on [Google Play](https://play.google.com/store/apps/details?id=com.akalstack.ramu) or the [App Store](https://apps.apple.com/app/id6836786013), or build it from source (see [Development](#development)).
+The iOS and Android app for a Ramu host. The host runs your agents, providers, Git and terminals, and the phone connects to it directly over HTTPS or a LAN or VPN you trust. Get it on the [App Store](https://apps.apple.com/app/id6836786013), from closed testing on Google Play, or build it from source (see [Development](#development)).
 
-**Android is in closed testing.** To install from Google Play, join the [akalstack-ramu Google Group](https://groups.google.com/g/akalstack-ramu), then [become a tester](https://play.google.com/apps/testing/com.akalstack.ramu) with the same Google account. The Play page then offers the install, and updates arrive as usual.
+**Android is in closed testing**, so its Google Play page opens only for testers:
+
+1. Join the [akalstack-ramu Google Group](https://groups.google.com/g/akalstack-ramu) with the Google account on your phone.
+2. Open [the testing page](https://play.google.com/apps/testing/com.akalstack.ramu) with that account and choose **Become a tester**.
+3. Install [Ramu from Google Play](https://play.google.com/store/apps/details?id=com.akalstack.ramu). It can take a few minutes to appear; updates then arrive as usual.
 
 ## Connect a phone
 

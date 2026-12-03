@@ -82,7 +82,7 @@ Open a project, say what you want, review the result. The defaults work as they 
 
 **📱 Anywhere**
 
-- **Phone app** for iOS and Android: chat, review, Git, terminals, artifacts and approvals, with push notifications. On [Google Play](https://play.google.com/store/apps/details?id=com.akalstack.ramu) and the [App Store](https://apps.apple.com/app/id6836786013), or [build it from source](apps/mobile/README.md).
+- **Phone app** for iOS and Android: chat, review, Git, terminals, artifacts and approvals, with push notifications. On the [App Store](https://apps.apple.com/app/id6836786013), in [closed testing on Google Play](#android-closed-testing), or [build it from source](apps/mobile/README.md).
 - **Several hosts** from one desktop: continue a thread on another machine.
 - **Your network:** LAN, Tailscale, NetBird, SSH or your own tunnel. [Remote hosts →](docs/guide/remote-hosts.md)
 - **Headless server** and a `ramu` CLI for servers and terminals.
@@ -101,10 +101,15 @@ You need macOS or Linux and at least one coding agent: Claude Code, Codex, OpenC
 
 For the phone, install the app and choose **Connect phone** on your computer, then scan the code with the phone's camera ([mobile guide](apps/mobile/README.md)):
 
-<a href="https://apps.apple.com/app/id6836786013"><img src="apps/site/public/badges/app-store.svg" alt="Download on the App Store" height="44" /></a>&nbsp;
-<a href="https://play.google.com/store/apps/details?id=com.akalstack.ramu"><img src="apps/site/public/badges/google-play.png" alt="Get it on Google Play" height="44" /></a>
+**iPhone and iPad:**
 
-Android is in closed testing: join the [akalstack-ramu Google Group](https://groups.google.com/g/akalstack-ramu), then [become a tester on Google Play](https://play.google.com/apps/testing/com.akalstack.ramu) with the same Google account, and install.
+<a href="https://apps.apple.com/app/id6836786013"><img src="apps/site/public/badges/app-store.svg" alt="Download on the App Store" height="44" /></a>
+
+<a id="android-closed-testing"></a>**Android** is in closed testing on Google Play, so its store page opens only for testers:
+
+1. Join the [akalstack-ramu Google Group](https://groups.google.com/g/akalstack-ramu) with the Google account on your phone.
+2. Open [the testing page](https://play.google.com/apps/testing/com.akalstack.ramu) with that account and choose **Become a tester**.
+3. Install [Ramu from Google Play](https://play.google.com/store/apps/details?id=com.akalstack.ramu). It can take a few minutes to appear; updates then arrive as usual.
 
 | Platform | Builds                                     |
 | -------- | ------------------------------------------ |

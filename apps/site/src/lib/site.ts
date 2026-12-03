@@ -20,8 +20,9 @@ export const AKALSTACK = 'https://akalstack.com'
 export const RELEASES = `${REPO}/releases`
 export const MOBILE_SETUP = `${REPO}/blob/main/apps/mobile/README.md`
 
-/* The phone app's store pages. Each badge is the store's own artwork, unchanged. Google Play's address comes from the package name; the App Store's from the
-   numeric Apple ID that App Store Connect gave the app. */
+/* The phone app's store pages. Each badge is the store's own artwork, unchanged. The App Store's address comes from the
+   numeric Apple ID that App Store Connect gave the app. Google Play's public page opens only for testers until the app
+   leaves closed testing, so Android gets its own steps instead of a badge. */
 const PACKAGE = 'com.akalstack.ramu'
 const APPLE_ID = '6836786013'
 export const STORES = [
@@ -31,18 +32,13 @@ export const STORES = [
     width: 120,
     href: `https://apps.apple.com/app/id${APPLE_ID}`,
   },
-  {
-    label: 'Get it on Google Play',
-    badge: '/badges/google-play.png',
-    width: 134,
-    href: `https://play.google.com/store/apps/details?id=${PACKAGE}`,
-  },
 ]
 
 /* Google Play has the Android app in closed testing: joining the Google Group lets an account opt in on Play, and
    only then does the store page offer the install. */
 export const ANDROID_TESTERS_GROUP = 'https://groups.google.com/g/akalstack-ramu'
 export const ANDROID_TESTING_OPT_IN = `https://play.google.com/apps/testing/${PACKAGE}`
+export const ANDROID_STORE_PAGE = `https://play.google.com/store/apps/details?id=${PACKAGE}`
 
 export type Provider = { id: string; name: string; logo: string; signIn: string }
 
