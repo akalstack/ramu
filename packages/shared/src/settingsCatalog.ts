@@ -550,6 +550,20 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'aside side question btw model thread follow fixed',
   },
   {
+    section: 'models',
+    title: 'Title model',
+    path: 'titleModel',
+    help: 'Names threads. Same as thread uses the thread’s model and account; choose another to keep titles off a busy login.',
+    words: 'thread title name rename automatic ai model account login',
+  },
+  {
+    section: 'chats',
+    title: 'Name threads automatically',
+    path: 'autoTitles',
+    help: 'Gives each new thread a short title from its first exchange. Off keeps the first message as the title; Rename with AI still works.',
+    words: 'thread title name rename automatic ai',
+  },
+  {
     section: 'git',
     title: 'Writing instructions',
     path: 'commitInstructions',

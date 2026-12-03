@@ -181,6 +181,8 @@ export const appPreferences = z.object({
   defaultCommitBranch: z.enum(['new-branch', 'current']).default('new-branch'),
   commitModel: workModelChoice.default(null),
   asideModel: workModelChoice.default(null),
+  autoTitles: z.boolean().default(true),
+  titleModel: workModelChoice.default(null),
   recentChats: z.number().int().min(3).max(20).default(DEFAULT_APP_PREFERENCES.recentChats),
   cleanupArchivedDays: z.number().int().min(0).max(3650).default(DEFAULT_APP_PREFERENCES.cleanupArchivedDays),
   terminalTabPosition: z.enum(['top', 'right']).default(DEFAULT_APP_PREFERENCES.terminalTabPosition),

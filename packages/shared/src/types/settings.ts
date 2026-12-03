@@ -70,6 +70,10 @@ export interface AppPreferences extends WorkspaceDefaults {
   commitModel: WorkModelChoice
   /** Model that answers asides; null follows the model chosen in the thread the aside is about. */
   asideModel: WorkModelChoice
+  /** Name new threads automatically from their first exchange; off keeps the first message as the title. */
+  autoTitles: boolean
+  /** The model and login thread titles are written with; null uses the thread's own. */
+  titleModel: WorkModelChoice
   recentChats: number
   /** Archived chats idle this many days are deleted automatically; 0 keeps them forever. */
   cleanupArchivedDays: number
@@ -193,6 +197,8 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   defaultCommitBranch: 'new-branch',
   commitModel: null,
   asideModel: null,
+  autoTitles: true,
+  titleModel: null,
   recentChats: 10,
   cleanupArchivedDays: 90,
   terminalTabPosition: 'top',

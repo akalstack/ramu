@@ -9150,4 +9150,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Every Friday, update dependencies and open a pull request': 'Setiap Jumat, perbarui dependensi dan buka pull request',
   'Step {0} login': 'Login langkah {0}',
   'First available ({0})': 'Yang pertama tersedia ({0})',
+  'Title model': 'Model judul',
+  'Names threads. Same as thread uses the thread’s model and account; choose another to keep titles off a busy login.': 'Menamai thread. Sama dengan thread memakai model dan akun thread; pilih yang lain agar judul tidak memakai login yang sibuk.',
+  'Name threads automatically': 'Namai thread otomatis',
+  'Gives each new thread a short title from its first exchange. Off keeps the first message as the title; Rename with AI still works.': 'Memberi judul pendek untuk tiap thread baru dari percakapan pertamanya. Jika mati, pesan pertama tetap menjadi judul; Ganti nama dengan AI tetap bisa dipakai.',
 }

@@ -320,6 +320,13 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
       rows: [
         {
           kind: 'toggle',
+          path: 'autoTitles',
+          title: 'Name threads automatically',
+          help: 'Gives each new thread a short title from its first exchange. Off keeps the first message as the title; Rename with AI still works.',
+          words: 'thread title name rename automatic ai',
+        },
+        {
+          kind: 'toggle',
           path: 'autoProjectSelection',
           title: 'Choose the project automatically',
           help: 'Home picks the project from your first message and asks when more than one fits. Turn off to always choose the project yourself.',
@@ -723,6 +730,13 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           help: 'Maximum daily learning reviews. Each one uses model tokens.',
           words: 'maximum daily limit tokens learning',
           options: choice([1, 3, 5, 10, 20], (n) => count(Number(n))),
+        },
+        {
+          kind: 'work-model',
+          path: 'titleModel',
+          title: 'Title model',
+          help: 'Names threads. Same as thread uses the thread’s model and account; choose another to keep titles off a busy login.',
+          words: 'thread title name rename automatic ai model account login',
         },
         {
           kind: 'work-model',

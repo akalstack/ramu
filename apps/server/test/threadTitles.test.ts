@@ -71,6 +71,18 @@ describe('server-owned thread titles', () => {
     expect(changed).toHaveBeenCalled()
   })
 
+  it('leaves threads unnamed while automatic titles are off, and writes titles on the chosen title model', async () => {
+    titles.automatic = () => false
+    titles.observe('session', user)
+    expect(titles.acceptProviderTitle('session', 'Provider title')).toBeNull()
+    await flush()
+    expect(draft).not.toHaveBeenCalled()
+    // Rename with AI still works, on the model Title model chooses.
+    titles.titleSettings = (thread) => ({ ...thread, provider: 'codex', model: 'gpt-mini' })
+    await titles.generate('task', DEFAULT_AGENT_SETTINGS, true)
+    expect(draft.mock.calls[0]![1]).toMatchObject({ provider: 'codex', model: 'gpt-mini' })
+  })
+
   it('never schedules from helper, advisor or deleted-session events', async () => {
     titles.observe('session', { ...user, agentId: 'helper' })
     agents.get = () => ({ ...session, id: 'child', parentId: 'session' })

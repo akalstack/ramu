@@ -785,6 +785,17 @@ const threadTitles = new ThreadTitles(
   undefined,
   (session) => providerAdapter(session.provider).native?.titles === true,
 )
+threadTitles.automatic = () =>
+  workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).autoTitles !== false
+// Titles follow Title model: the thread's own model and login unless another is chosen in Models.
+threadTitles.titleSettings = (thread) =>
+  withWorkModel(
+    thread,
+    resolveWorkModel(workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).titleModel ?? null, {
+      thread,
+      models: workspace.getAppState<ModelPreferences | null>('model-preferences', null),
+    }),
+  )
 agents.providerTitle = (sessionId, title) => void threadTitles.acceptProviderTitle(sessionId, title)
 agents.onProviderTitle = agents.providerTitle
 // Live Activities update while Ramu is closed through this host's own Apple key when it has one, else through Ramu Link

@@ -1,4 +1,4 @@
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight } from '@/icons'
 import type { AppPreferences } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/settings-row'
@@ -43,6 +43,19 @@ export function WorkModelSettings({ draft, onChange }: { draft: AppPreferences; 
           label={t('Writing model')}
           value={draft.commitModel}
           onChange={(commitModel) => onChange({ ...draft, commitModel })}
+        />
+      </SettingsRow>
+      <SettingsRow setting="titleModel">
+        <SettingsLabel
+          title={t('Title model')}
+          help={t(
+            'Names threads. Same as thread uses the thread’s model and account; choose another to keep titles off a busy login.',
+          )}
+        />
+        <ModelChoice
+          label={t('Title model')}
+          value={draft.titleModel}
+          onChange={(titleModel) => onChange({ ...draft, titleModel })}
         />
       </SettingsRow>
       <SettingsRow setting="asideModel">

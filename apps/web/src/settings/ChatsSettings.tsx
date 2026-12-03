@@ -37,6 +37,12 @@ export function ChatsSettings({ draft, onChange, busy }: DraftProps) {
       />
       <ToggleRow
         {...toggleProps}
+        setting="autoTitles"
+        title="Name threads automatically"
+        description="Gives each new thread a short title from its first exchange. Off keeps the first message as the title; Rename with AI still works."
+      />
+      <ToggleRow
+        {...toggleProps}
         setting="autoProjectSelection"
         title="Choose the project automatically"
         description="Home picks the project from your first message and asks when more than one fits. Turn off to always choose the project yourself."

@@ -86,6 +86,8 @@ export const TRANSFER_GROUPS = [
       'defaultCommitBranch',
       'commitModel',
       'asideModel',
+      'autoTitles',
+      'titleModel',
     ],
   },
   { id: 'notifications', label: 'Notifications', keys: ['notifyAgentDone'] },

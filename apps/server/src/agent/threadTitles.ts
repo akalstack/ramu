@@ -54,6 +54,11 @@ export class ThreadTitles {
     private readonly turnLimitMs = 120_000,
   ) {}
 
+  /** Whether threads are named automatically; off leaves the first message as the title until renamed. Set by the host. */
+  automatic: () => boolean = () => true
+  /** The model and login a title is written with, from the thread's own settings. Set by the host. */
+  titleSettings: (thread: AgentSettings) => AgentSettings = (thread) => thread
+
   private readonly waits = new Map<string, NodeJS.Timeout>()
   private readonly suppliers = new Set<string>()
 
@@ -125,7 +130,7 @@ export class ThreadTitles {
    * names win; a pending fallback is cancelled and its late result rejected by the revision bump.
    */
   acceptProviderTitle(sessionId: string, raw: string): Task | null {
-    if (this.stopping || typeof raw !== 'string' || raw.length > 2000) return null
+    if (this.stopping || typeof raw !== 'string' || raw.length > 2000 || !this.automatic()) return null
     try {
       const session = this.agents.get(sessionId)
       const top = this.agents.list(session.taskId)
@@ -190,6 +195,10 @@ export class ThreadTitles {
       title_needs_refinement AS refine, title_refinement_attempted AS refined FROM tasks WHERE id = ?`,
       )
       .get(taskId) as { source: string; attempted: number; refine: number; refined: number }
+    if (kind !== 'manual' && !this.automatic()) {
+      this.clearWait(taskId)
+      return this.pending.get(taskId)?.promise ?? Promise.resolve(current)
+    }
     if (kind === 'automatic' && (state.source !== 'prompt' || state.attempted)) {
       this.clearWait(taskId)
       return this.pending.get(taskId)?.promise ?? Promise.resolve(current)
@@ -282,7 +291,7 @@ export class ThreadTitles {
     })
     try {
       const draft = await Promise.race([
-        this.agents.draftTitleResult(taskId, JSON.parse(job.settings) as AgentSettings, {
+        this.agents.draftTitleResult(taskId, this.titleSettings(JSON.parse(job.settings) as AgentSettings), {
           previousTitle,
           signal: controller.signal,
           timeoutMs: this.deadlineMs,

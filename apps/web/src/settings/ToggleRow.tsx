@@ -13,6 +13,7 @@ export type ToggleKey =
   | 'includeTabContext'
   | 'warnModelChange'
   | 'autoProjectSelection'
+  | 'autoTitles'
   | 'agentThreads'
   | 'modelCatalogLookups'
   | 'newModelNotices'
