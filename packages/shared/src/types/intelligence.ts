@@ -8,10 +8,10 @@ export interface IntelligencePreferences {
   /** Writes learning reviews, memory cleanup, branch names and suggestions; null is the default model. */
   maintenanceModel: WorkModelChoice
   /**
-   * The model for Ramu's work outside any thread: memory cleanup, summaries, tool reviews and theme drafts. Unset
+   * The model for Ramu's work outside any thread: memory cleanup, summaries, tool reviews and theme drafts. Null
    * follows Background model when it names a model, else the default model.
    */
-  upkeepModel?: WorkModelChoice
+  upkeepModel: WorkModelChoice
   dailyReviews: number
   archiveSkillDays: number
   /** How often "What Ramu learned" is written. */
@@ -26,6 +26,7 @@ export const DEFAULT_INTELLIGENCE_PREFERENCES: IntelligencePreferences = {
   // learning saves on its own rather than stacking reviews for the person to apply.
   learning: 'auto',
   maintenanceModel: null,
+  upkeepModel: null,
   dailyReviews: 5,
   archiveSkillDays: 90,
   summaryInterval: 'weekly',

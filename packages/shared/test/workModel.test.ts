@@ -83,6 +83,8 @@ it('runs work outside any thread on Upkeep model, else on a model Background mod
   expect(upkeepChoice({ maintenanceModel: { use: 'thread' } })).toEqual({ use: 'default' })
   expect(upkeepChoice({ maintenanceModel: haiku })).toEqual(haiku)
   expect(upkeepChoice({ maintenanceModel: haiku, upkeepModel: sonnet })).toEqual(sonnet)
+  // Its default, null, follows Background model.
+  expect(upkeepChoice({ maintenanceModel: haiku, upkeepModel: null })).toEqual(haiku)
   expect(upkeepChoice({ maintenanceModel: haiku, upkeepModel: { use: 'default' } })).toEqual({ use: 'default' })
   expect(upkeepChoice(undefined)).toEqual({ use: 'default' })
 })
