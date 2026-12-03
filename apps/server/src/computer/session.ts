@@ -44,6 +44,8 @@ const REFUSALS: Record<LeaseRefusal, string> = {
 
 /** How long a device's request for control stays open for the current controller to answer. */
 export const HANDOFF_REQUEST_MS = 120_000
+/** How long a person must leave the session alone before an agent that needs it takes it back by itself. */
+export const HUMAN_IDLE_MS = 15_000
 const LOCAL_INPUT_MESSAGE =
   'Someone is using this computer’s mouse or keyboard, so computer use paused. Give control back when they are done.'
 
@@ -93,6 +95,8 @@ export class ComputerSession {
   }
 
   private interrupted: { generation: number } | null = null
+  /** When a person last used the session from a device; an agent waits this out before taking it back. */
+  private humanAt = 0
   private handoff: { deviceId: string; generation: number; at: number } | null = null
 
   /** Control was taken by local mouse or keyboard use at the current generation. Cleared by the next change of owner. */
@@ -170,10 +174,28 @@ export class ComputerSession {
     return this.latest?.id ?? null
   }
 
-  /** The agent run takes the session. Refused while a human holds it; nothing is inherited implicitly. */
+  /**
+   * The agent run takes the session. Control follows use: it takes a session nobody drives, and one a person has left
+   * alone for HUMAN_IDLE_MS or whose controlling device went away. While they are still using it, it is refused with a
+   * message to wait. The person at the computer itself always wins (`yieldToLocalInput`).
+   */
   open(runId: string) {
     this.alive()
     if (this.lease.controller.kind === 'agent' && this.lease.controller.runId === runId) return
+    const owner = this.lease.controller
+    if (owner.kind === 'human') {
+      const idle = this.lease.paused || (owner.deviceId !== 'local' && this.now() - this.humanAt >= HUMAN_IDLE_MS)
+      if (!idle)
+        refuse(
+          `The person is using this ${this.grant.target.kind === 'app' ? 'app' : 'computer'} right now. It comes back to you by itself about ${HUMAN_IDLE_MS / 1000} seconds after they stop: do something else meanwhile, or try again then.`,
+        )
+      const handed = giveToAgent(this.lease, owner.deviceId, runId)
+      if (!handed.ok) return refuse(REFUSALS[handed.refused])
+      this.lease = handed.state
+      this.latest = null
+      this.backend.releaseInput(this.grant.target)
+      return
+    }
     const result = giveToAgent(this.lease, '', runId)
     if (!result.ok) refuse(REFUSALS[result.refused])
     else {
@@ -368,6 +390,7 @@ export class ComputerSession {
     const result = takeControl(this.lease, deviceId)
     if (!result.ok) refuse(REFUSALS[result.refused])
     else {
+      this.humanAt = this.now()
       this.lease = result.state
       this.latest = null
       this.backend.releaseInput(this.grant.target)
@@ -393,9 +416,17 @@ export class ComputerSession {
   async humanInput(deviceId: string, generation: number, action: ComputerAction) {
     this.alive()
     if (!this.grant.input) refuse('Input is not granted for this computer.')
+    // A session nobody drives, or one this device held before it went away, is the person's at their first input: no
+    // Take control step. It carries the generation that taking it started.
+    const owner = this.lease.controller
+    if (owner.kind === 'none' || (owner.kind === 'human' && owner.deviceId === deviceId && this.lease.paused)) {
+      this.takeControl(deviceId)
+      generation = this.lease.generation
+    }
     const admitted = admitHumanInput(this.lease, deviceId, generation)
     if (!admitted.ok) return refuse(REFUSALS[admitted.refused])
     if (!humanInputReady(this.lease)) refuse('The agent is finishing its last action. Try again in a moment.')
+    this.humanAt = this.now()
     validateAction(action, Infinity, Infinity)
     // The person at the computer outranks a remote controller.
     await this.yieldToLocalInput(deviceId)

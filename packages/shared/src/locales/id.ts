@@ -9097,4 +9097,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'You are using this page. The agent picks it up again when it needs it and you have stopped.': 'Kamu sedang memakai halaman ini. Agent mengambilnya lagi saat membutuhkannya dan kamu sudah berhenti.',
   'The agent is using this page': 'Agent sedang memakai halaman ini',
   'Free to use': 'Bebas dipakai',
+  'You are using it. The agent picks it up again when it needs it and you have stopped.': 'Kamu sedang memakainya. Agent mengambilnya lagi saat membutuhkannya dan kamu sudah berhenti.',
+  'The agent is using it': 'Agent sedang memakainya',
 }

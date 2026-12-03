@@ -133,7 +133,11 @@ function Viewer({
   const [liveSession, setLiveSession] = useState(session)
   const current = live ? liveSession : session
   // Control on another of the person's devices shows that device has it; Take control moves it here.
-  const human = !viewOnly && current.controller.kind === 'human' && current.controlledHere !== false
+  const inControl = !viewOnly && current.controller.kind === 'human' && current.controlledHere !== false
+  // Control follows use: a screen nobody drives takes this computer's clicks and keys, and the host makes it the
+  // person's at the first one, so there is no Take control step.
+  const free = !viewOnly && current.controller.kind === 'none'
+  const human = inControl || free
   // Keys go to the computer while the screen has focus and this device is in control, whichever of the two came first.
   const capturing = focused && human
   const capturingNow = useRef(capturing)
@@ -346,13 +350,14 @@ function Viewer({
             />
           )}
           {!viewOnly &&
-            (human ? (
-              <Button size="sm" onClick={() => void run(() => invoke('computer.giveToAgent', taskId))}>
-                {t('Give back to agent')}
+            !free &&
+            (inControl ? (
+              <Button size="sm" variant="ghost" onClick={() => void run(() => invoke('computer.giveToAgent', taskId))}>
+                {t('Let the agent continue')}
               </Button>
             ) : (
               <Button size="sm" onClick={takeControl}>
-                {t('Take control')}
+                {t('Take over')}
               </Button>
             ))}
         </div>
@@ -744,9 +749,14 @@ function ScreenActivity({
                 {t(words.view)}
               </Button>
               {!viewOnly &&
+                session.controller.kind !== 'none' &&
                 (session.controller.kind === 'human' ? (
-                  <Button size="sm" onClick={() => void run(() => invoke('computer.giveToAgent', screen))}>
-                    {t('Give back to agent')}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => void run(() => invoke('computer.giveToAgent', screen))}
+                  >
+                    {t('Let the agent continue')}
                   </Button>
                 ) : (
                   <Button
@@ -759,7 +769,7 @@ function ScreenActivity({
                       })
                     }
                   >
-                    {t('Take control')}
+                    {t('Take over')}
                   </Button>
                 ))}
               {!viewOnly && (

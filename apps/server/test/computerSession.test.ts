@@ -7,7 +7,7 @@ import type {
   ComputerTarget,
 } from '@ramu/shared/computerBridge'
 import { ComputerService, TEST_DEVICE_GENERATIONS } from '../src/computer/service'
-import { ComputerRefusal } from '../src/computer/session'
+import { ComputerRefusal, HUMAN_IDLE_MS } from '../src/computer/session'
 
 const target: ComputerTarget = { id: 'calc', kind: 'app', name: 'Calculator' }
 const grant = (patch: Partial<ComputerGrant> = {}): ComputerGrant => ({ target, observe: true, input: true, ...patch })
@@ -85,7 +85,7 @@ describe('computer session', () => {
     session.takeControl('phone')
     expect(backend.released).toBeGreaterThan(0)
     await expect(session.act('run', frame.id, { kind: 'key', key: 'a' })).rejects.toThrow(/out of date|controlling/)
-    expect(() => session.open('run')).toThrow(/controlling|Another/)
+    expect(() => session.open('run')).toThrow(/is using this (app|computer) right now/)
     session.giveToAgent('phone', 'run')
     await expect(session.act('run', frame.id, { kind: 'key', key: 'a' })).rejects.toThrow(/out of date/)
     const fresh = await session.observe('run')
@@ -150,7 +150,7 @@ describe('computer session', () => {
     expect(session.state.controller).toEqual({ kind: 'human', deviceId: 'phone' })
   })
 
-  it('pauses on controller disconnect without handing control back, and releases held input', () => {
+  it('pauses on controller disconnect, releases held input, and lets the agent take it back', () => {
     const { session, backend } = setup()
     session.takeControl('phone')
     const before = backend.released
@@ -158,7 +158,20 @@ describe('computer session', () => {
     expect(session.state.paused).toBe(true)
     expect(session.state.controller).toEqual({ kind: 'human', deviceId: 'phone' })
     expect(backend.released).toBeGreaterThan(before)
-    expect(() => session.open('run')).toThrow()
+    // The device went away: nobody is using it, so the agent's next step takes it.
+    session.open('run')
+    expect(session.state.controller).toEqual({ kind: 'agent', runId: 'run' })
+  })
+
+  it('control follows use: first input takes a free screen, and the agent takes it back once the person stops', async () => {
+    const { session, tick } = setup()
+    await session.humanInput('phone', 0, { kind: 'key', key: 'a' })
+    expect(session.state.controller).toEqual({ kind: 'human', deviceId: 'phone' })
+    tick(5_000)
+    expect(() => session.open('run')).toThrow(/comes back to you by itself/)
+    tick(HUMAN_IDLE_MS)
+    session.open('run')
+    expect(session.state.controller).toEqual({ kind: 'agent', runId: 'run' })
   })
 
   it('reports an action that failed as possibly applied and never retries it', async () => {

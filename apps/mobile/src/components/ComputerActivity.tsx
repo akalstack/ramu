@@ -126,7 +126,12 @@ function ComputerViewer({
     },
     [device],
   )
-  const human = !viewOnly && current.controller.kind === 'human' && current.controlledHere !== false && !current.paused
+  const inControl =
+    !viewOnly && current.controller.kind === 'human' && current.controlledHere !== false && !current.paused
+  // Control follows use: a screen nobody drives takes this phone's touches, and the host makes it the person's at the
+  // first one, so there is no Take control step.
+  const free = !viewOnly && current.controller.kind === 'none' && store.mayUse(chat.computerId, 'computer')
+  const human = inControl || free
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => setActive(state === 'active'))
     return () => subscription.remove()
@@ -463,14 +468,16 @@ function ComputerViewer({
         action={
           viewOnly
             ? undefined
-            : human
-              ? {
-                  title: t('Give back to agent'),
-                  onPress: () => void act(() => io.current.invoke(chat.computerId, 'computer.giveToAgent', taskId)),
-                }
-              : store.mayUse(chat.computerId, 'computer')
-                ? { title: t('Take control'), disabled: asked, onPress: takeControl }
-                : undefined
+            : free
+              ? undefined
+              : inControl
+                ? {
+                    title: t('Let the agent continue'),
+                    onPress: () => void act(() => io.current.invoke(chat.computerId, 'computer.giveToAgent', taskId)),
+                  }
+                : store.mayUse(chat.computerId, 'computer')
+                  ? { title: t('Take over'), disabled: asked, onPress: takeControl }
+                  : undefined
         }
       />
       {viewOnly ? (

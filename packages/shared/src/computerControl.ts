@@ -6,9 +6,11 @@ export function computerControllerLabel(session: ComputerSessionSummary): string
   if (session.interruption === 'local-input') return 'Paused while you use this computer’s mouse or keyboard'
   if (session.paused) return 'Control paused'
   if (session.controller.kind === 'human')
-    return session.controlledHere === false ? 'Another of your devices has control' : 'You are in control'
-  if (session.controller.kind === 'agent') return 'Agent control'
-  return 'Ready'
+    return session.controlledHere === false
+      ? 'Another of your devices has control'
+      : 'You are using it. The agent picks it up again when it needs it and you have stopped.'
+  if (session.controller.kind === 'agent') return 'The agent is using it'
+  return 'Free to use'
 }
 
 /** The server refuses a take-over from a second device with this wording; the viewer then asks the controller instead. */

@@ -8,13 +8,15 @@ const base = { target, generation: 1, runtime }
 
 it('names who controls the computer', () => {
   expect(controllerLabel({ ...base, controller: { kind: 'human', deviceId: 'a' }, paused: false })).toBe(
-    'You are in control',
+    'You are using it. The agent picks it up again when it needs it and you have stopped.',
   )
-  expect(controllerLabel({ ...base, controller: { kind: 'agent', runId: 'r' }, paused: false })).toBe('Agent control')
+  expect(controllerLabel({ ...base, controller: { kind: 'agent', runId: 'r' }, paused: false })).toBe(
+    'The agent is using it',
+  )
   expect(controllerLabel({ ...base, controller: { kind: 'human', deviceId: 'a' }, paused: true })).toBe(
     'Control paused',
   )
-  expect(controllerLabel({ ...base, controller: { kind: 'none' }, paused: false })).toBe('Ready')
+  expect(controllerLabel({ ...base, controller: { kind: 'none' }, paused: false })).toBe('Free to use')
 })
 
 it('explains why computer use is unavailable', () => {

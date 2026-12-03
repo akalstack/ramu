@@ -7797,7 +7797,7 @@ for (const os of ['ios', 'android']) {
     assert.deepEqual(calls, [])
     assert.ok(nodes(tree).some((node) => node.props.children === viewerAccess.VIEW_ONLY_BROWSER_NOTICE.en))
     assert.equal(
-      nodes(tree).some((node) => node.props.title === 'Take control'),
+      nodes(tree).some((node) => node.props.title === 'Take over'),
       false,
     )
     listed = [
@@ -7926,7 +7926,7 @@ for (const os of ['ios', 'android']) {
       node.props.onLayout({ nativeEvent: { layout: { width: 200, height: 400 } } })
     tree = render()
     const give = find(tree, 'ControlStrip').props.action
-    assert.equal(give.title, 'Give back to agent')
+    assert.equal(give.title, 'Let the agent continue')
     const type = find(tree, 'RemoteKeyboard').props.onKeys
     store = { ...store, computers: [{ id: 'a', name: 'Host', access: 'viewer' }] }
     tree = render()
