@@ -5,7 +5,7 @@ import { expect, it, vi } from 'vitest'
 vi.mock('../src/ipc', () => ({ invoke: vi.fn() }))
 vi.mock('../src/chat/ImageCanvas', () => ({ ImageCanvas: () => null }))
 vi.mock('../src/chat/ViewerDialog', () => ({ ViewerAction: () => null, ViewerDialog: () => null }))
-import { ChatMarkdownImage } from '../src/chat/ChatImage'
+import { ChatMarkdownImage, conversationImages } from '../src/chat/ChatImage'
 
 vi.mock('../src/i18n', () => ({
   useLanguage() {},
@@ -30,4 +30,28 @@ it('waits for a workspace image from the host instead of pointing the page at a 
 
 it('never points the page at a workspace path outside a thread', () => {
   expect(render('screens/home.png')).not.toContain('<img')
+})
+
+it('steps through the pictures of the same conversation in reading order, and leaves a lone picture alone', () => {
+  const picture = (src: string, alt: string) => ({ currentSrc: src, src, alt }) as unknown as HTMLImageElement
+  const images = [picture('a.png', 'First'), picture('b.png', 'Second'), picture('c.png', 'Third')]
+  const region = { querySelectorAll: () => images }
+  const row = { closest: (selector: string) => (selector === '[role="region"]' ? region : null) }
+  const opener = {
+    closest: (selector: string) => (selector === '[data-transcript-row]' ? row : null),
+    contains: (node: unknown) => node === images[1],
+  } as unknown as HTMLElement
+  expect(conversationImages(opener, { src: 'b.png', alt: 'Second' })).toEqual({
+    images: [
+      { src: 'a.png', alt: 'First' },
+      { src: 'b.png', alt: 'Second' },
+      { src: 'c.png', alt: 'Third' },
+    ],
+    index: 1,
+  })
+  const alone = { closest: () => null, contains: () => false } as unknown as HTMLElement
+  expect(conversationImages(alone, { src: 'x.png', alt: 'Only' })).toEqual({
+    images: [{ src: 'x.png', alt: 'Only' }],
+    index: 0,
+  })
 })

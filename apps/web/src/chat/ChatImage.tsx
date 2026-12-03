@@ -1,7 +1,8 @@
 import { isToolPicture, parseToolPicture } from '@ramu/shared/chat/toolPictures'
 import { inlineMedia } from '@ramu/shared/chat/agentContent'
-import { useEffect, useState } from 'react'
-import { Copy, Download, Image as ImageIcon } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { ChevronLeft, ChevronRight, Copy, Download, Image as ImageIcon } from 'lucide-react'
+import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
 import { invoke } from '../ipc'
 import { useHost } from '../workspace/HostProvider'
@@ -56,9 +57,33 @@ export function useChatImage(source: string | undefined, taskId?: string): strin
   return resolved?.source === source ? resolved.src : undefined
 }
 
+interface Shown {
+  src: string
+  alt: string
+}
+
+/**
+ * The pictures in the same conversation as `opener`, in reading order, with where `opener`'s own is among them, so the
+ * viewer can step through them. A picture outside a conversation stands alone.
+ */
+export function conversationImages(opener: HTMLElement | null, own: Shown): { images: Shown[]; index: number } {
+  const scope = opener?.closest('[data-transcript-row]')?.closest('[role="region"]')
+  const found = scope
+    ? [...scope.querySelectorAll<HTMLImageElement>('img[data-chat-image]')].map((img) => ({
+        element: img,
+        src: img.currentSrc || img.src,
+        alt: img.alt,
+      }))
+    : []
+  const index = found.findIndex((entry) => opener?.contains(entry.element))
+  if (index < 0) return { images: [own], index: 0 }
+  return { images: found.map(({ src, alt }) => ({ src, alt })), index }
+}
+
 /**
  * An image in agent output that opens larger when clicked, at its own size up to the window, so a screenshot or a
- * diagram can be read without saving it first.
+ * diagram can be read without saving it first. With other pictures in the conversation, the viewer steps to them with
+ * its arrows or the arrow keys.
  */
 export function ChatImage({
   src,
@@ -72,40 +97,78 @@ export function ChatImage({
   onError?: () => void
 }) {
   useLanguage()
-  const [open, setOpen] = useState(false)
+  const opener = useRef<HTMLButtonElement>(null)
+  const [gallery, setGallery] = useState<{ images: Shown[]; index: number } | null>(null)
   const [size, setSize] = useState<{ width: number; height: number } | null>(null)
   const label = alt || t('Image')
+  const shown = gallery ? gallery.images[gallery.index]! : { src, alt: label }
+  const count = gallery?.images.length ?? 1
+  const step = (direction: 1 | -1) => {
+    if (!gallery?.images[gallery.index + direction]) return
+    setSize(null)
+    setGallery({ ...gallery, index: gallery.index + direction })
+  }
   return (
     <>
       <Button
+        ref={opener}
         variant="ghost"
         className="h-auto max-w-full cursor-zoom-in rounded-(--radius-s) border-0 p-0 hover:bg-transparent"
         aria-label={t('Open {0} larger', { '0': label })}
         title={t('Open larger')}
-        onClick={() => setOpen(true)}
+        onClick={() => setGallery(conversationImages(opener.current, { src, alt: label }))}
       >
-        <img src={src} alt={label} className={className} onError={onError} />
+        <img src={src} alt={label} data-chat-image className={className} onError={onError} />
       </Button>
-      {open && (
+      {gallery && (
         <ViewerDialog
-          title={label}
-          facts={size ? `${size.width} × ${size.height}` : undefined}
+          title={shown.alt || t('Image')}
+          facts={[size ? `${size.width} × ${size.height}` : '', count > 1 ? `${gallery.index + 1} / ${count}` : '']
+            .filter(Boolean)
+            .join(' · ')}
           fill
-          onClose={() => setOpen(false)}
+          finalFocus={() => (opener.current?.isConnected ? opener.current : false)}
+          onClose={() => setGallery(null)}
           actions={
             <>
-              <ViewerAction icon={<Copy size={14} />} label={t('Copy image')} run={() => copyImage(src)} />
-              {src.startsWith('data:image/') && (
+              <ViewerAction icon={<Copy size={14} />} label={t('Copy image')} run={() => copyImage(shown.src)} />
+              {shown.src.startsWith('data:image/') && (
                 <ViewerAction
                   icon={<Download size={14} />}
                   label={t('Save as…')}
-                  run={() => invoke('attachments.saveImage', label, src)}
+                  run={() => invoke('attachments.saveImage', shown.alt || t('Image'), shown.src)}
                 />
               )}
             </>
           }
         >
-          <ImageCanvas src={src} alt={label} onSize={setSize} />
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            <ImageCanvas
+              key={`${gallery.index}:${shown.src}`}
+              src={shown.src}
+              alt={shown.alt || t('Image')}
+              onSize={setSize}
+              onStep={count > 1 ? step : undefined}
+            />
+            {count > 1 &&
+              ([-1, 1] as const).map((direction) => (
+                <Button
+                  key={direction}
+                  variant="secondary"
+                  size="icon"
+                  className={cn(
+                    'absolute top-1/2 -translate-y-1/2 rounded-full [box-shadow:var(--shadow-float)] disabled:opacity-0',
+                    direction < 0 ? 'left-3' : 'right-3',
+                  )}
+                  aria-label={t(direction < 0 ? 'Previous image' : 'Next image')}
+                  title={t(direction < 0 ? 'Previous image' : 'Next image')}
+                  disabled={!gallery.images[gallery.index + direction]}
+                  onClick={() => step(direction)}
+                >
+                  {direction < 0 ? <ChevronLeft size={18} /> : <ChevronRight size={18} />}
+                </Button>
+              ))}
+          </div>
         </ViewerDialog>
       )}
     </>
