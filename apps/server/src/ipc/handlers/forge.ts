@@ -453,8 +453,9 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
     'forge.createPullRequest': {
       args: z.tuple([id, id, pullRequestInput]),
       run: async (taskId: string, repoId: string, input: PullRequestInput) => {
-        // A before-ship check reads the change first; the pull request opens after its report whatever it says.
-        await ctx.customAgentRuns?.beforeShipInTask(taskId, 'pull-request')
+        // The person pressed the button, so it goes ahead at once; a before-ship check reads the same change beside it
+        // and its report arrives in the thread. Only an agent shipping with `ship` waits for the report first.
+        void ctx.customAgentRuns?.beforeShipInTask(taskId, 'pull-request')
         return gitExclusive(ctx, taskId, repoId, async (cwd) => {
           // On the base branch the commits move to a new branch first; the base branch itself is left alone.
           if (input.branch) {
