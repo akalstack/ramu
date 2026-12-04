@@ -990,7 +990,14 @@ const inbox = new NoticeInbox(
       return 'Thread'
     }
   },
-  (ids) => mobilePush.settleNotices(ids),
+  (ids) => {
+    mobilePush.settleNotices(ids)
+    // A notice read or cleared is a result someone looked at, which keeps its routine from pausing as unread.
+    for (const id of ids) {
+      if (id.startsWith('agent:')) schedules.openedSession(id.slice('agent:'.length))
+      else if (id.startsWith('reminder:')) schedules.opened(id.slice('reminder:'.length))
+    }
+  },
   (taskId) => mobilePush.forgetTask(taskId),
 )
 const diagnostics = new LocalDiagnostics(workspace)
@@ -1037,6 +1044,17 @@ schedules.remind = (schedule, { occurrence, headsUp }) => {
   })
   void mobilePush.deliverReminder(schedule.name, body).catch(() => {})
 }
+schedules.unreadPaused = (schedule) =>
+  inbox.raise({
+    id: `routine-paused:${schedule.id}`,
+    taskId: '',
+    sessionId: '',
+    scheduleId: schedule.id,
+    kind: 'reminder',
+    title: schedule.name,
+    body: schedule.pausedReason ?? 'Paused',
+    at: Date.now(),
+  })
 const webhooks = new WebhookReceiver(schedules)
 // Where a sender can reach this host: every address the listener serves.
 schedules.webhookBases = () =>

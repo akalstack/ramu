@@ -65,6 +65,8 @@ export interface Schedule extends ScheduleInput {
   state: 'active' | 'paused' | 'completed'
   nextRunAt: number | null
   createdAt: number
+  /** When the person last opened one of its results; unset counts from when it was made. */
+  seenAt?: number
   /** When **Snooze** sends the message again; cleared once it has. */
   snoozedUntil?: number
   /** Set when repeated failures paused the schedule; cleared when it is resumed. */

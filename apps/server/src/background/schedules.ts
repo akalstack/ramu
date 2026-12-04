@@ -241,6 +241,8 @@ const MAX_WAITING_RUNS = 5
 const REPLAY_WINDOW_MS = 24 * 60 * 60_000
 /** This many failed runs in a row pause a schedule, so a broken task stops spending runs and tokens until someone looks. */
 export const MAX_CONSECUTIVE_FAILURES = 3
+/** A routine whose results nobody opened for this long pauses, instead of running for months unread. */
+export const UNREAD_PAUSE_MS = 14 * 24 * 60 * 60_000
 /** How much of an issue's or pull request's description reaches the prompt. */
 const FORGE_BODY_CHARS = 4000
 const RUN_COLUMNS =
@@ -407,6 +409,39 @@ export class ScheduleService {
         this.db.prepare('UPDATE schedules SET next_run_at=? WHERE id=?').run(this.nextDue(s, now), s.id)
     this.changed()
   }
+  /** The person opened one of the routine's results (a run's thread or its message), so it is still wanted. */
+  opened(id: string, now = Date.now()): void {
+    if (this.find(id)) this.patchData(id, { seenAt: now })
+  }
+  /** A thread a routine's run started was opened. */
+  openedSession(sessionId: string, now = Date.now()): void {
+    const row = this.db
+      .prepare('SELECT schedule_id AS id FROM schedule_runs WHERE session_id=? LIMIT 1')
+      .get(sessionId) as { id: string } | undefined
+    if (row) this.opened(row.id, now)
+  }
+  /** Called when a routine paused itself because nobody opened its results. */
+  unreadPaused: (schedule: Schedule) => void = () => {}
+  /** Pauses active routines whose runs have gone unopened for `UNREAD_PAUSE_MS`; a new or resumed one starts counting afresh. */
+  private pauseUnread(now: number): void {
+    for (const s of this.list()) {
+      if (s.state !== 'active') continue
+      const seen = s.seenAt ?? s.createdAt
+      if (now - seen < UNREAD_PAUSE_MS) continue
+      const ran = this.db
+        .prepare(
+          "SELECT 1 FROM schedule_runs WHERE schedule_id=? AND created_at>? AND status IN ('completed','failed','needs-input') LIMIT 1",
+        )
+        .get(s.id, seen)
+      if (!ran) continue
+      this.pause(s.id, true)
+      this.patchData(s.id, { pausedReason: 'Paused because nobody opened its results for 14 days.' })
+      this.changed()
+      try {
+        this.unreadPaused(this.get(s.id))
+      } catch {}
+    }
+  }
   private sendMessage(s: Schedule, occurrence: number, headsUp: number | null): void {
     if (!s.message) return
     try {
@@ -502,6 +537,8 @@ export class ScheduleService {
     // An edit may be the fix for what failed, so earlier failures stop counting; a pause and its reason stay until resumed.
     const extras = {
       failuresAfter: this.lastRunMark(),
+      // Editing a routine is a sign it is still wanted.
+      seenAt: now,
       ...(old?.state === 'paused' && old.pausedReason ? { pausedReason: old.pausedReason } : {}),
     }
     const schedule: Schedule = {
@@ -590,7 +627,7 @@ export class ScheduleService {
     const state = paused ? 'paused' : at === null && !untimed ? 'completed' : 'active'
     this.db.prepare('UPDATE schedules SET state=?, next_run_at=? WHERE id=?').run(state, at, id)
     // A resume starts the failure count again and drops the reason it was paused for.
-    if (!paused) this.patchData(id, { pausedReason: undefined, failuresAfter: this.lastRunMark() })
+    if (!paused) this.patchData(id, { pausedReason: undefined, failuresAfter: this.lastRunMark(), seenAt: Date.now() })
     // What was opened while paused stays unread, as a webhook schedule ignores requests while paused.
     if (!paused && s.rule.kind === 'forge')
       this.patchData(id, { forgeSeen: { event: s.rule.event, since: Date.now(), repos: {} } })
@@ -609,7 +646,7 @@ export class ScheduleService {
   }
   private patchData(
     id: string,
-    patch: Partial<Pick<Schedule, 'pausedReason' | 'failuresAfter' | 'snoozedUntil'> & StoredWebhook>,
+    patch: Partial<Pick<Schedule, 'pausedReason' | 'failuresAfter' | 'snoozedUntil' | 'seenAt'> & StoredWebhook>,
   ): void {
     const row = this.db.prepare('SELECT data FROM schedules WHERE id = ?').get(id) as { data: string } | undefined
     if (row)
@@ -1133,6 +1170,7 @@ export class ScheduleService {
     if (this.ticking || this.stopping) return
     this.ticking = true
     try {
+      this.pauseUnread(now)
       for (const s of this.list()) {
         if (s.state !== 'active' || s.nextRunAt === null || s.nextRunAt > now) continue
         const due = this.dueKind(s, s.nextRunAt)

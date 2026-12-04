@@ -608,6 +608,25 @@ describe('reminders', () => {
     expect(service.said(service.get(s.id), at('2026-12-01T00:00:00Z')).nextTimes[0]).toBe('Wed 2 Dec 2026 09:00')
   })
 
+  it('pauses a routine whose results nobody opened for 14 days, and not one that is read', async () => {
+    const paused: string[] = []
+    service.unreadPaused = (routine) => paused.push(routine.id)
+    const daily = (name: string) => service.save({ ...reminder(timing()), name }, undefined, at('2026-12-01T00:00:00Z'))
+    const unread = daily('Unread')
+    const read = daily('Read')
+    for (let day = 1; day <= 15; day++) {
+      const now = at('2026-12-01T02:00:00Z') + (day - 1) * 86400000
+      await service.tick(now)
+      service.opened(read.id, now)
+    }
+    await service.tick(at('2026-12-16T03:00:00Z'))
+    expect(service.get(unread.id)).toMatchObject({ state: 'paused', pausedReason: expect.stringContaining('14 days') })
+    expect(service.get(read.id).state).toBe('active')
+    expect(paused).toEqual([unread.id])
+    // Resuming counts afresh.
+    expect(service.pause(unread.id, false).state).toBe('active')
+  })
+
   it('refuses a routine with neither a prompt nor a message', () => {
     expect(() => service.save({ ...input(timing()), prompt: '' })).toThrow(/prompt, a message/)
   })
