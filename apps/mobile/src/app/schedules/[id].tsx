@@ -116,7 +116,7 @@ function Detail({
         {/* Full width, as the schedule list: facts and runs sit on the page, with only the controls inset. */}
         <View style={{ paddingHorizontal: space.l, gap: space.m }}>
           <Fact label={t.prompt}>{schedule.prompt}</Fact>
-          <Fact label={t.repeat}>{describeRule(schedule.rule, lang, schedule.timezone)}</Fact>
+          <Fact label={t.repeat}>{describeRule(schedule.rule, lang, schedule.timezone, say)}</Fact>
           <Fact label={t.upcoming}>{nextRunText(schedule, lang)}</Fact>
           <Fact label={t.scope}>{`${project} · ${schedule.settings.model || schedule.settings.provider}`}</Fact>
           <Fact label={t.timezone}>{schedule.timezone}</Fact>

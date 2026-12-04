@@ -1,5 +1,6 @@
 import type { AgentSettings } from './agent'
 import type { WebhookTrigger } from '../webhooks'
+import type { TimingRule } from './timing'
 
 export type ScheduleRule =
   | { kind: 'once'; at: string }
@@ -7,6 +8,7 @@ export type ScheduleRule =
   | { kind: 'weekly'; time: string; weekdays: number[] }
   | { kind: 'monthly'; time: string; day: number }
   | { kind: 'interval'; minutes: number; anchor: string }
+  | TimingRule
   | WebhookTrigger
   | ForgeTrigger
 /** What a `forge` rule starts on: an issue or a pull request opened on the project's GitHub repositories. */

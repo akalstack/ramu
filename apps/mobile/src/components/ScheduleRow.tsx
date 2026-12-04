@@ -125,7 +125,7 @@ export function ScheduleRow({
               ) : null}
             </View>
             <T size={font.control} tone="muted" numberOfLines={1}>
-              {[host, describeRule(schedule.rule, language, schedule.timezone)].filter(Boolean).join(' · ')}
+              {[host, describeRule(schedule.rule, language, schedule.timezone, say)].filter(Boolean).join(' · ')}
             </T>
             {/* A one-time schedule already names its moment in the line above. */}
             {next ? (

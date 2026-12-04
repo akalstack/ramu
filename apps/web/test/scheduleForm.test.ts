@@ -1,3 +1,4 @@
+import type { TranslationValues } from '@ramu/shared/i18n'
 import { DateTime } from 'luxon'
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_AGENT_SETTINGS, NO_PROJECT, type Schedule } from '@ramu/shared/types'
@@ -149,7 +150,7 @@ describe('new issue and pull request schedules', () => {
 
 describe('describeRule', () => {
   // Translation left out: the keys are the English copy, with their values filled in.
-  const say = (text: string, values: Record<string, string | number> = {}) =>
+  const say = (text: string, values: TranslationValues = {}) =>
     text.replace(/\{(\w+)\}/g, (_match, key: string) => String(values[key]))
   const day = (n: number) => ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][n - 1]!
   const line = (rule: Parameters<typeof describeRule>[0]) => describeRule(rule, say, day)

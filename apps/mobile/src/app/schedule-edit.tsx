@@ -323,7 +323,7 @@ export default function ScheduleEdit() {
 
         {rule.kind === 'webhook' ? (
           <Field label={t.repeat}>
-            <T tone="soft">{describeRule(rule, lang)}</T>
+            <T tone="soft">{describeRule(rule, lang, undefined, say)}</T>
             <T size={font.caption} tone="muted">
               {say('Set up the trigger, address and secret on a computer, where you can copy them into the sender.')}
             </T>
@@ -468,7 +468,7 @@ export default function ScheduleEdit() {
             </View>
           </Field>
         ) : null}
-        {rule.kind !== 'interval' && rule.kind !== 'webhook' && rule.kind !== 'forge' ? (
+        {rule.kind !== 'interval' && rule.kind !== 'webhook' && rule.kind !== 'forge' && rule.kind !== 'timing' ? (
           <Field label={t.time}>
             <TimeField
               value={rule.kind === 'once' ? hhmm(rule.at) : rule.time}
@@ -498,7 +498,7 @@ export default function ScheduleEdit() {
           <Field label={t.upcoming}>
             <View style={{ gap: 4 }}>
               <T tone="soft" weight="500">
-                {describeRule(rule, lang, input.timezone)}
+                {describeRule(rule, lang, input.timezone, say)}
               </T>
               {preview.slice(0, 5).map((at) => (
                 <T key={at} size={font.control} tone="muted">

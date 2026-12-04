@@ -2,6 +2,7 @@ import type { AgentSettings, Schedule, ScheduleInput, ScheduleRule, ScheduleRun 
 import { SOURCE_DEFAULTS, WEBHOOK_PRESETS } from '@ramu/shared/webhooks'
 import { stepText } from '@ramu/shared/scheduleSteps'
 import { forgeRule } from '@ramu/shared/forgeTriggers'
+import { describeTiming, type Say } from '@ramu/shared/timingWords'
 
 // Describing, validating and building schedules for the phone. No React Native in here, so it is unit tested.
 
@@ -48,6 +49,7 @@ export const RULE_LABELS: Record<ScheduleRule['kind'], Record<Lang, string>> = {
   once: { en: 'Once', id: 'Sekali' },
   webhook: { en: 'On request', id: 'Saat ada permintaan' },
   forge: { en: 'New on GitHub', id: 'Baru di GitHub' },
+  timing: { en: 'Custom', id: 'Kustom' },
 }
 
 /** The new issue and pull request triggers, offered beside the clock for a project with a repository on GitHub. */
@@ -101,9 +103,11 @@ export function intervalText(minutes: number, lang: Lang = 'en'): string {
 }
 
 /** One line for a schedule's rule: "Weekdays at 09:00", "Every 2 hours", "Once, Oct 18 at 14:30". */
-export function describeRule(rule: ScheduleRule, lang: Lang = 'en', timezone?: string): string {
+export function describeRule(rule: ScheduleRule, lang: Lang = 'en', timezone?: string, say?: Say): string {
   const id = lang === 'id'
   switch (rule.kind) {
+    case 'timing':
+      return describeTiming(rule, say, lang)
     case 'daily':
       return id ? `Setiap hari pukul ${rule.time}` : `Every day at ${rule.time}`
     case 'weekly': {
@@ -232,6 +236,8 @@ export function ruleOfKind(kind: ScheduleRule['kind'], previous: ScheduleRule, n
       return { kind, minutes: 60, anchor: now.toISOString() }
     case 'once':
       return { kind, at: onceInstant(addDays(now, 1), time) }
+    case 'timing':
+      return { kind, every: { unit: 'day', count: 1 }, start: now.toISOString(), times: [time] }
     case 'webhook': {
       // Webhook schedules are set up on a computer, where the address and secret can be copied into the sender.
       const preset = WEBHOOK_PRESETS[0]!
@@ -271,6 +277,7 @@ export function validateInput(input: ScheduleInput, now = Date.now(), lang: Lang
     rule.kind !== 'interval' &&
     rule.kind !== 'webhook' &&
     rule.kind !== 'forge' &&
+    rule.kind !== 'timing' &&
     !parseTime(rule.time)
   )
     return id ? 'Waktu tidak valid.' : 'That is not a valid time.'

@@ -3,6 +3,7 @@ import { withUsableLogin } from '../providers/providerBinaries'
 import { cleanLabel, clipText } from '@ramu/shared/text'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { DateTime } from 'luxon'
+import { nextTiming, timingRuleSchema, type HolidayCheck } from './timing'
 import { z } from 'zod'
 import type { Db } from '../db'
 import type { AgentService } from '../agent'
@@ -91,6 +92,7 @@ export const ruleSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('weekly'), time, weekdays: z.array(z.number().int().min(1).max(7)).min(1).max(7) }),
   z.object({ kind: z.literal('monthly'), time, day: z.number().int().min(1).max(31) }),
   z.object({ kind: z.literal('interval'), minutes: z.number().int().min(5).max(525600), anchor: instant }),
+  timingRuleSchema,
   webhookRuleSchema,
   z.object({
     kind: z.literal('forge'),
@@ -125,8 +127,14 @@ export const scheduleSchema = z.object({
 
 /** Calendar rules preserve wall-clock time. DST gaps shift forward; folds use the earlier instant.
  * Monthly dates absent from a month are skipped, rather than silently moved to another day. */
-export function nextOccurrence(rule: ScheduleRule, timezone: string, after: number): number | null {
+export function nextOccurrence(
+  rule: ScheduleRule,
+  timezone: string,
+  after: number,
+  holiday?: HolidayCheck,
+): number | null {
   if (rule.kind === 'webhook' || rule.kind === 'forge') return null
+  if (rule.kind === 'timing') return nextTiming(rule, timezone, after, holiday)
   if (rule.kind === 'once') {
     const at = DateTime.fromISO(rule.at).toMillis()
     return at > after ? at : null

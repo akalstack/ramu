@@ -1,4 +1,7 @@
 import { DateTime } from 'luxon'
+import { describeTiming } from '@ramu/shared/timingWords'
+import type { TranslationValues } from '@ramu/shared/i18n'
+import { currentLanguage } from './i18n'
 import {
   NO_PROJECT,
   type AgentSettings,
@@ -183,7 +186,7 @@ export function byNextRun(schedules: Schedule[]): Schedule[] {
 
 export const isProblemRun = (status: string) => status === 'failed' || status === 'interrupted'
 
-type Say = (text: string, values?: Record<string, string | number>) => string
+type Say = (text: string, values?: TranslationValues) => string
 
 /**
  * When a schedule runs, in a line: "Weekdays at 08:30", "Every 4 hours", "Day 1 of each month at 09:00". A one-time
@@ -194,6 +197,8 @@ export function describeRule(rule: ScheduleRule, say: Say, dayName: (day: number
   switch (rule.kind) {
     case 'once':
       return say('Once')
+    case 'timing':
+      return describeTiming(rule, say, currentLanguage())
     case 'webhook':
       return rule.source === 'generic'
         ? say('When a request arrives')
