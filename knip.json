@@ -30,7 +30,8 @@
         "react",
         "react-dom",
         "ws",
-        "three"
+        "three",
+        "mediabunny"
       ]
     },
     "apps/mobile": {
