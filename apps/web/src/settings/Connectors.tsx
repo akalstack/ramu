@@ -24,10 +24,10 @@ function Problem({ children }: { children: string }) {
 /** One credential slot on a connector's card: paste a token, sign in, or see who it belongs to. */
 /** Starts a connector's account sign-in on its MCP connection and opens the service's page on this computer. */
 export async function startAccountSignIn(
-  invoke: (method: 'mcp.signIn', connectionId: string) => Promise<{ url: string } | null>,
+  invoke: (method: 'mcpConnectors.signIn', connectionId: string) => Promise<{ url: string } | null>,
   connectionId: string,
 ): Promise<boolean> {
-  const started = await invoke('mcp.signIn', connectionId)
+  const started = await invoke('mcpConnectors.signIn', connectionId)
   if (started) open(started.url)
   return !!started
 }
@@ -78,7 +78,7 @@ export function AccountSignIn({
             size="sm"
             variant="ghost"
             disabled={viewOnly || busy}
-            onClick={() => void act(() => invoke('mcp.disconnect', connectionId))}
+            onClick={() => void act(() => invoke('mcpConnectors.disconnect', connectionId))}
           >
             {t('Sign out')}
           </Button>

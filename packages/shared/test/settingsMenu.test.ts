@@ -13,7 +13,7 @@ describe('settings menu', () => {
       'models',
       'connectors',
       'skills',
-      'chats',
+      'threads',
       'routines',
       'browser',
       'computer',
@@ -38,10 +38,9 @@ describe('settings menu', () => {
     for (const gone of ['archived', 'environment', 'account', 'access']) expect(ids).not.toContain(gone)
   })
 
-  it('opens a folded section where its settings are now, and nothing for an unknown id', () => {
-    expect(settingsSectionOf('account')).toBe('providers')
-    expect(settingsSectionOf('access')).toBe('agent-setup')
+  it('opens a section by its id, and nothing for an unknown id', () => {
     expect(settingsSectionOf('git')).toBe('git')
+    expect(settingsSectionOf('account')).toBeUndefined()
     expect(settingsSectionOf('customize')).toBeUndefined()
   })
 

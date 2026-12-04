@@ -317,7 +317,7 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
       ],
     },
   ],
-  chats: [
+  threads: [
     {
       title: 'Sending messages',
       rows: [
@@ -616,14 +616,6 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           withId: true,
           when: { path: 'advisor.enabled', equals: true },
         },
-        {
-          kind: 'toggle',
-          path: 'advisor.wait',
-          title: 'Always wait for advice',
-          help: 'Pause until advice arrives. When off, the agent keeps working on other things.',
-          words: 'advisor wait pause advice',
-          when: { path: 'advisor.enabled', equals: true },
-        },
       ],
     },
   ],
@@ -842,7 +834,7 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
 /** Settings that live on this phone, for search. Their pages draw them directly. */
 const PHONE_ENTRIES: { section: SettingsSection; title: string; words: string }[] = [
   {
-    section: 'chats',
+    section: 'threads',
     title: 'Messages while working',
     words: 'queue steer steering enter busy this phone all phones all devices',
   },

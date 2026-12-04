@@ -58,8 +58,8 @@ describe('ramu tools', () => {
       'settings.app.get': { providerBinaries: {} },
     })
     await toolsCommand('install', 'docs', call, io)
-    expect(calls.map(([method]) => method)).toContain('mcp.setSecret')
-    expect(calls.find(([method]) => method === 'mcp.setSecret')![1]).toEqual([
+    expect(calls.map(([method]) => method)).toContain('mcpConnectors.setSecret')
+    expect(calls.find(([method]) => method === 'mcpConnectors.setSecret')![1]).toEqual([
       'c1',
       'header',
       'Authorization',
@@ -89,14 +89,19 @@ describe('ramu tools', () => {
   it('signs a headless host in with the page opened on a phone and its final address pasted here', async () => {
     const server = { connection: { id: 'c1', name: 'docs', transport: { type: 'http' } } }
     const { call, calls, lines, io } = host({
-      'mcp.status': { connections: [server] },
-      'mcp.signIn': { url: 'https://auth.example.com/authorize?redirect_uri=http%3A%2F%2F127.0.0.1%3A5123%2Fcallback' },
-      'mcp.completeSignIn': true,
+      'mcpConnectors.status': { connections: [server] },
+      'mcpConnectors.signIn': {
+        url: 'https://auth.example.com/authorize?redirect_uri=http%3A%2F%2F127.0.0.1%3A5123%2Fcallback',
+      },
+      'mcpConnectors.completeSignIn': true,
     })
     io.secret.mockResolvedValueOnce('http://127.0.0.1:5123/callback?code=abc&state=xyz')
     await toolsCommand('sign-in', 'docs', call, io)
     expect(lines[0]).toContain('https://auth.example.com/authorize')
-    expect(calls).toContainEqual(['mcp.completeSignIn', ['c1', 'http://127.0.0.1:5123/callback?code=abc&state=xyz']])
+    expect(calls).toContainEqual([
+      'mcpConnectors.completeSignIn',
+      ['c1', 'http://127.0.0.1:5123/callback?code=abc&state=xyz'],
+    ])
     expect(lines.at(-1)).toBe('Signed in to docs.')
     expect(lines.join('\n')).not.toContain('code=abc')
   })

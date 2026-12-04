@@ -101,8 +101,7 @@ export function foldTurns(
     turns.at(-1)!.push(item)
     if (item.kind === 'end') ended = true
   }
-  const helpersOf = (turn: TranscriptItem[]) =>
-    turn.flatMap((item) => (item.kind === 'agents' && !item.advisor ? item.agents : []))
+  const helpersOf = (turn: TranscriptItem[]) => turn.flatMap((item) => (item.kind === 'agents' ? item.agents : []))
   const startOf = (turn: TranscriptItem[] | undefined) => turn?.find((item) => item.at !== undefined)?.at
   // Sub-agents and awaited commands still running keep the thread working after the main agent's result.
   const helpersWorking =

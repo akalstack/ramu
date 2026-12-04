@@ -29,7 +29,7 @@ import { Card, Divider, T, tap } from './ui'
 import { ActivityText, Collapse, Disclosure } from './Motion'
 
 type Helper = Extract<TranscriptItem, { kind: 'agents' }>['agents'][number]
-/** What a helper is, beside its name: Sub-agent · Explore, Advisor, Command (as on the desktop). */
+/** What a helper is, beside its name: Sub-agent · Explore, Command (as on the desktop). */
 export function RoleTag({ task }: { task: Pick<AgentTask, 'taskType' | 'agentType'> }) {
   const { c } = useTheme()
   const { language } = useStore()
@@ -191,7 +191,7 @@ export function Helpers({ item, chat }: { item: Extract<TranscriptItem, { kind: 
     .filter(Boolean)
     .join(' · ')
   // One sub-agent is its own row: a header naming it again above it said the same thing twice.
-  if (agents.length === 1 && !item.advisor && !item.earlier)
+  if (agents.length === 1 && !item.earlier)
     return (
       <Card>
         <HelperRow helper={agents[0]!} online={online} onOpen={() => openHelper(agents[0]!.agentId)} />
@@ -212,11 +212,7 @@ export function Helpers({ item, chat }: { item: Extract<TranscriptItem, { kind: 
         <View style={{ flex: 1 }}>
           <T weight="600">
             {/* One sub-agent is named, as its card is on the desktop; a count is only for a group. */}
-            {item.advisor
-              ? say('Advisor')
-              : agents.length === 1
-                ? agents[0]!.name
-                : say('{0} agents', { 0: counts.total })}
+            {agents.length === 1 ? agents[0]!.name : say('{0} agents', { 0: counts.total })}
             {item.earlier ? ` · ${say('Earlier activity')}` : ''}
           </T>
           <T size={font.caption} tone={counts.failed ? 'bad' : 'muted'}>

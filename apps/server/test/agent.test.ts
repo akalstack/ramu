@@ -183,13 +183,11 @@ describe('AgentService', () => {
     update('stopped', { name: 'Stopped', status: 'stopped' })
     update('stopped', { name: 'Late progress', status: 'running', background: true })
     record({ agentId: 'failed', name: 'Failed', status: 'failed' })
-    record({ agentId: 'advisor', name: 'Advisor', status: 'running', taskType: 'advisor' })
     record({ agentId: 'recovered', name: 'Recovered', status: 'running', background: true, recovered: true })
     const rows = svc.all().filter((session) => session.nativeTask)
     expect(rows.find((session) => session.nativeTask?.agentId === 'stopped')?.state).toBe('stopped')
     expect(rows.find((session) => session.nativeTask?.agentId === 'failed')?.state).toBe('failed')
     expect(rows.find((session) => session.nativeTask?.agentId === 'recovered')?.state).toBe('idle')
-    expect(rows.some((session) => session.nativeTask?.taskType === 'advisor')).toBe(false)
     svc.stopAll()
     const restored = new AgentService(db, () => {}, demoQuery)
     expect(

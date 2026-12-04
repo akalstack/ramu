@@ -23,7 +23,7 @@ export const SETTINGS_MENU = [
   { id: 'models', label: 'Models', group: 'Work and tools', phone: true },
   { id: 'connectors', label: 'Connectors', group: 'Work and tools', phone: true },
   { id: 'skills', label: 'Skills', group: 'Work and tools', phone: true },
-  { id: 'chats', label: 'Threads', group: 'Work and tools', phone: true },
+  { id: 'threads', label: 'Threads', group: 'Work and tools', phone: true },
   { id: 'routines', label: 'Routines', group: 'Work and tools', phone: true },
   { id: 'browser', label: 'Browser', group: 'Work and tools', phone: true },
   { id: 'computer', label: 'Computer', group: 'Work and tools', phone: true },
@@ -43,15 +43,9 @@ export const SETTINGS_MENU = [
 export type SettingsMenuId = (typeof SETTINGS_MENU)[number]['id']
 export type PhoneSettingsMenuId = Extract<(typeof SETTINGS_MENU)[number], { phone: true }>['id']
 
-/**
- * Sections folded into another, by their old ids: links, change cards and older devices still name them, so they open
- * the section that holds those settings now.
- */
-const FOLDED_SECTIONS: Readonly<Record<string, SettingsMenuId>> = { account: 'providers', access: 'agent-setup' }
-
-/** The section an id opens, following a folded section to the one that holds it; undefined for an unknown id. */
+/** The section an id names; undefined for an unknown id. */
 export function settingsSectionOf(id: string): SettingsMenuId | undefined {
-  return SETTINGS_MENU.find((entry) => entry.id === id)?.id ?? FOLDED_SECTIONS[id]
+  return SETTINGS_MENU.find((entry) => entry.id === id)?.id
 }
 
 /** The sections the phone leaves to the host, in menu order, for the one line that says where they are. */

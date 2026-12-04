@@ -90,7 +90,11 @@ beforeEach(() => {
   state.host = { id: 'remote', status: 'connected' }
   state.store = remoteStore()
   state.waiting = null
-  state.hostInvoke.mockResolvedValue(task)
+  state.hostInvoke.mockImplementation(async (method: string) =>
+    method === 'tasks.doneImpact'
+      ? { commands: 0, helpers: 0, computer: false, browserTabs: 0, servers: 0, turn: false }
+      : task,
+  )
   state.hostRefresh.mockResolvedValue(undefined)
 })
 

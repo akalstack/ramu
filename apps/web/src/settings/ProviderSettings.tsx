@@ -101,7 +101,11 @@ export function ProviderSettings({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- written when the known statuses change; the draft it is filed under is read as of then
   }, [known])
   const ready = !viewOnly && (!scope || (scope.ready && !scope.stale))
-  const mcp = useQuery({ queryKey: ['mcp-accounts', host], queryFn: () => invoke('mcp.status'), enabled: ready })
+  const mcp = useQuery({
+    queryKey: ['mcp-accounts', host],
+    queryFn: () => invoke('mcpConnectors.status'),
+    enabled: ready,
+  })
   const canShare = mcp.data?.canAdminister === true
   const refetchMcp = mcp.refetch
   /** Account consent to reuse approved MCP connector connections; absent until someone saves it. */
@@ -115,7 +119,7 @@ export function ProviderSettings({
       // One at a time: each save updates the same host policy.
       for (const accountId of ids)
         if (sharing(provider, accountId) !== shareApprovals)
-          await invoke('mcp.account', { provider, accountId, shareApprovals })
+          await invoke('mcpConnectors.account', { provider, accountId, shareApprovals })
       await refetchMcp()
     } catch (reason) {
       setError(errorText(reason))
@@ -128,7 +132,7 @@ export function ProviderSettings({
     setError(null)
     setRechecking(`${provider}:${id}`)
     try {
-      await invoke('mcp.recheckAccount', provider, id, null)
+      await invoke('mcpConnectors.recheckAccount', provider, id, null)
       await refetchMcp()
     } catch (reason) {
       setError(errorText(reason))
@@ -268,7 +272,7 @@ export function ProviderSettings({
     // A removed login leaves its identity too, so nothing refers to it after Save changes.
     accountIdentities.setOwner(accountKey('provider', provider, id), '')
     if (canShare)
-      void invoke('mcp.removeAccount', provider, id).then(
+      void invoke('mcpConnectors.removeAccount', provider, id).then(
         () => refetchMcp(),
         () => {},
       )

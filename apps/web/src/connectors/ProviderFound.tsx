@@ -305,7 +305,7 @@ export function ProviderFound({ kind }: { kind: 'mcp' | 'skills' }) {
   const viewOnly = useViewOnly()
   const hostName = useComputers()?.computers.find((computer) => computer.id === host)?.name ?? t('This host')
   const projects = useQuery({ queryKey: ['mcp-projects', host], queryFn: () => invoke('projects.list') })
-  const status = useQuery({ queryKey: ['mcp-settings', host], queryFn: () => invoke('mcp.status') })
+  const status = useQuery({ queryKey: ['mcp-settings', host], queryFn: () => invoke('mcpConnectors.status') })
   const [picked, setPicked] = useState<string>()
   const [pending, setPending] = useState<string | null>(null)
   const [error, setError] = useState('')
@@ -368,7 +368,7 @@ export function ProviderFound({ kind }: { kind: 'mcp' | 'skills' }) {
         label={t('Share {name} with every provider and account', { name: server.name })}
         disabled={locked}
         onShare={(shared) =>
-          void share(server.key, () => invoke('mcp.share', server.key, shared, projectId ?? undefined))
+          void share(server.key, () => invoke('mcpConnectors.share', server.key, shared, projectId ?? undefined))
         }
         extra={
           server.managedConnectionId ? (
@@ -380,7 +380,9 @@ export function ProviderFound({ kind }: { kind: 'mcp' | 'skills' }) {
           ) : null
         }
         onReset={
-          projectId ? () => void share(server.key, () => invoke('mcp.share', server.key, null, projectId)) : undefined
+          projectId
+            ? () => void share(server.key, () => invoke('mcpConnectors.share', server.key, null, projectId))
+            : undefined
         }
       />
     ))
@@ -560,9 +562,9 @@ export function ProviderFound({ kind }: { kind: 'mcp' | 'skills' }) {
           }}
           onImport={(providers) =>
             void share(importing.key, async () => {
-              const created = await invoke('mcp.import', importing.key, projectId, providers)
+              const created = await invoke('mcpConnectors.import', importing.key, projectId, providers)
               const logins = mcpLogins(app?.preferences ?? DEFAULT_APP_PREFERENCES, created)
-              if (logins.length) await invoke('mcp.turnOn', created.id, logins).catch(() => {})
+              if (logins.length) await invoke('mcpConnectors.turnOn', created.id, logins).catch(() => {})
               setImporting(null)
             })
           }

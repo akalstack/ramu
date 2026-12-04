@@ -48,17 +48,13 @@ it('shows what a command printed, and says when earlier output is left out', () 
   expect(draw(true)).toContain('No output to show yet.')
 })
 
-it('says why there is no output, keeps what was read, and offers a retry only when one can help', () => {
+it('says why there is no output, keeps what was read, and offers a retry only while connected', () => {
   host.read = { output: 'kept', truncated: false, problem: 'failed' }
   expect(draw()).toContain('kept')
   expect(draw()).toContain('Try again')
   host.offline = true
   expect(draw()).toContain('kept')
   expect(draw()).toContain('Reconnect')
-  expect(draw()).not.toContain('Try again')
-  host.offline = false
-  host.read = { output: null, truncated: false, problem: 'unsupported' }
-  expect(draw()).toContain('Update Ramu on this host')
   expect(draw()).not.toContain('Try again')
 })
 

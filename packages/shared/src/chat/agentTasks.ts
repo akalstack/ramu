@@ -100,10 +100,6 @@ export function latestTasks(events: AgentEvent[]): AgentTask[] {
   })
 }
 
-/** An advisor consultation's own transcript. */
-export const advisorTranscript = (events: AgentEvent[], agentId: string): AgentEvent[] =>
-  events.filter((event) => event.agentId === agentId && event.kind !== 'agent')
-
 /**
  * One helper's own conversation, as its screen shows it: its messages, thoughts and tool calls, plus what was sent to it
  * through the thread's agent. A background command's is the Bash call that started it and that call's output.
@@ -115,17 +111,15 @@ export function helperConversation(
   if (task.taskType === 'local_bash')
     return events.filter((event) => event.kind === 'tool-use' && event.toolUseId === task.toolUseId)
   const address = task.address ?? task.agentId
-  return (task.taskType === 'advisor' ? advisorTranscript(events, task.agentId) : events).flatMap(
-    (event): AgentEvent[] => {
-      if (event.kind === 'user' && !event.agentId) {
-        const relay = parseTaskMessage(event.text)
-        return relay?.address === address ? [{ ...event, text: relay.body }] : []
-      }
-      if (event.kind === 'agent' || event.agentId !== task.agentId) return []
-      const { agentId: _, ...rest } = event
-      return [rest as AgentEvent]
-    },
-  )
+  return events.flatMap((event): AgentEvent[] => {
+    if (event.kind === 'user' && !event.agentId) {
+      const relay = parseTaskMessage(event.text)
+      return relay?.address === address ? [{ ...event, text: relay.body }] : []
+    }
+    if (event.kind === 'agent' || event.agentId !== task.agentId) return []
+    const { agentId: _, ...rest } = event
+    return [rest as AgentEvent]
+  })
 }
 
 /** A report that only names how the helper ended says nothing its state does not. */
@@ -230,22 +224,6 @@ const ANSWER_HINT = /\n\n\(Reply with answer_subagent, agent "[^"\n]*"\.\)$/
 export function parseTaskReport(text: string): { name: string; verb: string; body: string } | null {
   const match = REPORT.exec(text)
   return match ? { name: match[1]!, verb: match[2]!, body: match[3]!.replace(ANSWER_HINT, '') } : null
-}
-
-// An advisor consultation recorded inside a thread shows as a card like a sub-agent, and the advice it delivered is a
-// message the thread shows as a link to that card.
-export const advisorAgentId = (requestId: string) => `advisor-${requestId}`
-const ADVICE = /^Advice from Ramu's advisor \((.+), request ([\w-]+)\)\. [^\n]*\n\n([\s\S]*)$/
-const ADVICE_FAILED =
-  /^Ramu's advisor could not answer request ([\w-]+): ([\s\S]*?)\. Continue with your own judgment\.$/
-
-export function parseAdvice(
-  text: string,
-): { requestId: string; advisor?: string; body: string; failed: boolean } | null {
-  const ready = ADVICE.exec(text)
-  if (ready) return { advisor: ready[1]!, requestId: ready[2]!, body: ready[3]!, failed: false }
-  const failed = ADVICE_FAILED.exec(text)
-  return failed ? { requestId: failed[1]!, body: failed[2]!, failed: true } : null
 }
 
 /** Appended to the agent's instructions when long commands may run in the background. */

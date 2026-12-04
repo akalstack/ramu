@@ -74,9 +74,9 @@ export function liveActivityStep(input: {
 }
 
 /**
- * Which of the activities on screen to keep. A host can start one by push while Ramu is open (an older host, or before
- * this phone's own activity reached it): the app takes it over when it has none, unless the person dismissed this
- * host's, and ends every other beside the one kept and the one finishing.
+ * Which of the activities on screen to keep. One the app is not tracking (left from before Ramu restarted) is taken
+ * over when the app has none, unless the person dismissed this host's, and every other beside the one kept and the one
+ * finishing is ended.
  */
 export function keepOneActivity(input: {
   live: string[]

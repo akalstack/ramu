@@ -1,10 +1,10 @@
 import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'
 import { DEFAULT_APP_PREFERENCES, DEFAULT_INTELLIGENCE_PREFERENCES, type AppPreferences } from '@ramu/shared/types'
 import type { SettingsSection } from './SettingsPage'
-import { CHATS_INTELLIGENCE_KEYS, MEMORY_INTELLIGENCE_KEYS, MODELS_INTELLIGENCE_KEYS, RESET_KEYS } from './constants'
+import { THREADS_INTELLIGENCE_KEYS, MEMORY_INTELLIGENCE_KEYS, MODELS_INTELLIGENCE_KEYS, RESET_KEYS } from './constants'
 
 function intelligenceKeys(section: SettingsSection): readonly (keyof AppPreferences['intelligence'])[] {
-  if (section === 'chats') return CHATS_INTELLIGENCE_KEYS
+  if (section === 'threads') return THREADS_INTELLIGENCE_KEYS
   if (section === 'memory') return MEMORY_INTELLIGENCE_KEYS
   return section === 'models' ? MODELS_INTELLIGENCE_KEYS : []
 }

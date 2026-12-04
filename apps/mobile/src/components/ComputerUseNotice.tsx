@@ -75,7 +75,7 @@ function ScreenNotice({
             event.stopPropagation()
             setBusy(true)
             void store
-              .invoke(chat.computerId, 'computer.revoke', session.screen ?? chat.taskId)
+              .invoke(chat.computerId, 'computer.revoke', session.screen)
               .then(() => refresh())
               .catch((error) =>
                 Alert.alert(say(words.stopFailed), error instanceof Error ? error.message : String(error)),

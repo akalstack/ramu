@@ -34,7 +34,7 @@ it('only points at pages the menu has', () => {
 it('finds rows agents can change by the same titles the page shows', () => {
   expect(first('suggest next')).toMatchObject({
     kind: 'page',
-    section: 'chats',
+    section: 'threads',
     title: 'Suggest next message',
   })
   expect(first('terminal position')).toMatchObject({

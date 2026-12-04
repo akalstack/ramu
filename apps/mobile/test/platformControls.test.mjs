@@ -656,7 +656,7 @@ test('a destination clarification keeps the composer draft instead of acknowledg
   hooks.dispose()
 })
 
-test("the composer bar changes the thread's permissions in one tap, as beside the desktop's message box", async () => {
+test("the composer bar changes the thread's permissions in one tap, as beside the desktop's message box, and Ramu's chat has none", async () => {
   const hooks = hookHarness()
   const picked = []
   const store = {
@@ -702,6 +702,24 @@ test("the composer bar changes the thread's permissions in one tap, as beside th
   const full = nodes(render()).find((node) => node.props?.title === 'Full access' && node.props?.onPress)
   full.props.onPress()
   assert.deepEqual(picked, ['full'])
+  // Ramu's chat picks neither: its threads take the person's model and access.
+  const ramu = nodes(
+    hooks.render(() =>
+      Composer({
+        computerId: 'a',
+        draftKey: 'a:ramu',
+        running: false,
+        noPickers: true,
+        model: { provider: 'claude-code', model: 'opus', settings: { access: 'edits' } },
+        onModel: () => {},
+        onSend: async () => true,
+      }),
+    ),
+  )
+  assert.equal(
+    ramu.some((node) => node.type === 'ModelChip' || String(node.props?.label ?? '').startsWith('Permissions:')),
+    false,
+  )
   hooks.dispose()
 })
 
@@ -6315,7 +6333,6 @@ test('mobile composer tools remain reachable in a horizontal row without a gener
         requests: [],
         groups: [],
         helpers: [],
-        advisors: [],
       }),
     },
   })
@@ -6392,7 +6409,6 @@ test('a thread says Connecting while its host is being reached, and Offline only
           requests: [],
           groups: [],
           helpers: [],
-          advisors: [],
         }),
       },
     })
@@ -6458,7 +6474,6 @@ test('each activity keeps its own pill, and only past four does the rest gather 
           requests: [],
           groups: [],
           helpers: [],
-          advisors: [],
         }),
       },
     })
@@ -6470,9 +6485,9 @@ test('each activity keeps its own pill, and only past four does the rest gather 
       .map((node) => node.props.label)
   }
   assert.deepEqual(render(['goal', 'queue']), ['Goal', '1 queued'])
-  // The desktop's order, whatever order the activity arrives in: the goal and the agents first, the queue last.
-  assert.deepEqual(render(['queue', 'advisor', 'goal']), ['Goal', 'Advisor', '1 queued'])
-  const many = render(['goal', 'queue', 'advisor', 'provider', 'input'])
+  // The desktop's order, whatever order the activity arrives in: what waits on a limit and the goal first, the queue last.
+  assert.deepEqual(render(['queue', 'provider', 'goal']), ['Waiting for limit reset', 'Goal', '1 queued'])
+  const many = render(['goal', 'queue', 'connection', 'provider', 'input'])
   assert.equal(many.length, 4)
   assert.equal(many.at(-1), '2 more')
   hooks.dispose()
@@ -6506,7 +6521,6 @@ test('the agents pill counts agents at work and its card lists a long history as
         requests: [],
         groups: [{ kind: 'agents', id: 'g', agents: [...finished, working] }],
         helpers: [working],
-        advisors: [],
       }),
     },
   })
@@ -6605,7 +6619,6 @@ test('an activity sheet closes by itself once its last item is gone, such as a c
         requests: [],
         groups: [],
         helpers: [],
-        advisors: [],
       }),
     },
   })
@@ -6816,7 +6829,13 @@ test('computer-use stop revokes only the displayed thread and refreshes the shar
     '../runtime/computerUse': {
       useComputerUse: () => ({
         screens: [
-          { target: { name: 'Chrome' }, runtime: { id: 'local' }, controller: { kind: 'agent' }, paused: false },
+          {
+            screen: 'one',
+            target: { name: 'Chrome' },
+            runtime: { id: 'local' },
+            controller: { kind: 'agent' },
+            paused: false,
+          },
         ],
         refresh: async () => {
           refreshed++
@@ -7013,6 +7032,7 @@ test('a test device’s pill names it by its model, never as a computer, and sto
       useComputerUse: () => ({
         screens: [
           {
+            screen: 'one',
             target: { name: 'iPhone 17 · iOS 27.0' },
             runtime: { id: 'test-device:one' },
             controller: { kind: 'agent' },
@@ -9366,7 +9386,7 @@ for (const os of ['ios', 'android']) {
       '../i18n': i18n,
     })
     const { default: Section } = load('app/settings/[section].tsx', os, {
-      'expo-router': { useLocalSearchParams: () => ({ section: 'chats' }) },
+      'expo-router': { useLocalSearchParams: () => ({ section: 'threads' }) },
       '../../runtime/settingsModel': settingsModel,
       '../../runtime/store': { useStore: () => store },
       '../../runtime/useHostSettings': { useHostSettings: () => host },
@@ -11280,11 +11300,11 @@ test('a helper that takes no messages says why in the message box’s place, wit
   assert.equal(shown.props.children, 'Reconnect to message this agent.')
   shown.props.action.onPress()
   assert.deepEqual(retried, ['host'])
-  // An advisor has no next step.
-  helper = { ...helper, taskType: 'advisor', canMessage: false }
+  // A background command has no next step.
+  helper = { ...helper, taskType: 'local_bash', canMessage: false }
   online = true
   shown = note()
-  assert.equal(shown.props.children, 'The advisor answers the thread’s agent and does not take messages.')
+  assert.equal(shown.props.children, 'Background commands do not take messages.')
   assert.equal(shown.props.action, undefined)
   hooks.dispose()
 })
@@ -11436,7 +11456,7 @@ test('the Skills & MCP page reads every project’s servers and skills without o
     subscribe: () => () => {},
     invoke: async (...args) => {
       calls.push(args)
-      if (args[1] === 'mcp.status')
+      if (args[1] === 'mcpConnectors.status')
         return {
           connections: [
             {
@@ -11507,7 +11527,7 @@ test('the Skills & MCP page reads every project’s servers and skills without o
     ['a', 'projects.setup', null],
   )
   assert.equal(
-    calls.some(([, method]) => /^mcp\.(save|approve|signIn|setSecret|remove)/.test(method)),
+    calls.some(([, method]) => /^mcpConnectors\.(save|approve|signIn|setSecret|remove)/.test(method)),
     false,
   )
   hooks.dispose()
@@ -11542,7 +11562,7 @@ test('a device without Change settings sees a host’s settings rows read-only',
   const rows = (locked) =>
     nodes(
       HostGroups({
-        section: 'chats',
+        section: 'threads',
         host: { state: { status: 'ready', settings: [], marks: [] }, read: () => {} },
         locked,
       }),
@@ -11571,7 +11591,7 @@ test('a row an agent changed carries that thread’s mark, and other rows none',
   })
   const mark = { path: 'suggestNextMessage', taskId: 't-1', thread: 'Tidy settings', at: 1 }
   const host = { state: { status: 'ready', settings: [], marks: [mark] }, read: () => {}, computerId: 'c' }
-  const marks = nodes(HostGroups({ section: 'chats', host }))
+  const marks = nodes(HostGroups({ section: 'threads', host }))
     .filter((node) => node.props && 'mark' in node.props)
     .map((node) => node.props.mark)
   assert.deepEqual(marks, [mark, undefined])

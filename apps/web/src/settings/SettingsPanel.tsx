@@ -324,7 +324,7 @@ export function SettingsPanel({
                   </>
                 )}
                 {page === 'review' && <PullRequestReviewSettings value={appDraft} onChange={setAppDraft} busy={busy} />}
-                {page === 'chats' && (
+                {page === 'threads' && (
                   <>
                     <ChatsSettings {...draftProps} />
                     <div className={SETTINGS_FORM_CLASS}>

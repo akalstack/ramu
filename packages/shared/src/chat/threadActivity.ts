@@ -1,6 +1,6 @@
 import type { AgentTask } from '../types'
-import { helperActive, helperCounts } from '@ramu/shared/chat/helperPresentation'
-export type ActivityKind = 'connection' | 'input' | 'provider' | 'working' | 'helpers' | 'goal' | 'advisor' | 'queue'
+import { helperCounts } from '@ramu/shared/chat/helperPresentation'
+export type ActivityKind = 'connection' | 'input' | 'provider' | 'working' | 'helpers' | 'goal' | 'queue'
 export type GoalActivityState = 'active' | 'verifying' | 'paused' | 'blocked' | 'turn-limit' | 'provider'
 export interface ActivityRequest {
   id: string
@@ -11,7 +11,6 @@ export function threadActivity(input: {
   connected: boolean
   working: boolean
   helpers: AgentTask[]
-  advisors: AgentTask[]
   requests: ActivityRequest[]
   providerWait: boolean
   queue: number
@@ -25,7 +24,6 @@ export function threadActivity(input: {
   if (input.working) kinds.push('working')
   if (counts.active) kinds.push('helpers')
   if (input.goal) kinds.push('goal')
-  if (input.advisors.some(helperActive)) kinds.push('advisor')
   if (input.queue) kinds.push('queue')
   return {
     primary: kinds[0] ?? null,
@@ -35,7 +33,6 @@ export function threadActivity(input: {
     queueCount: input.queue,
     permissionCount: input.requests.filter((r) => r.kind === 'permission').length,
     helperIds: input.helpers.map((t) => t.agentId),
-    advisorIds: input.advisors.map((t) => t.agentId),
     goalState: input.goal ?? null,
     stale: !input.connected,
   }

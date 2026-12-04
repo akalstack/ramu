@@ -18,7 +18,6 @@ import { Check, ChevronRight, ExternalLink, Plus, RefreshCw } from '../../icons'
 import { font, space, useTheme, type Appearance, type TextSize } from '../../theme'
 import { counts, useStore, type Language } from '../../runtime/store'
 import { sectionById, type SettingsSection } from '../../runtime/settingsModel'
-import { settingsSectionOf } from '@ramu/shared/settingsMenu'
 import { useHostSettings } from '../../runtime/useHostSettings'
 import { translate } from '@ramu/shared/i18n'
 import { BUSY_MODE_DEVICE_KEY, readBusyMode, type BusyMode } from '../../runtime/busyMode'
@@ -517,7 +516,7 @@ const desktopOnly: Partial<Record<SettingsSection, string>> = {
 const SECTION_PANELS = new Set<string>([
   'account',
   'providers',
-  'chats',
+  'threads',
   'git',
   'agent-setup',
   'connectors',
@@ -540,14 +539,6 @@ export default function SettingsSectionPage() {
   const name = computers.find((computer) => computer.id === selected)?.name
   // Usage and limits is its own screen, shared with plan usage.
   if (param === 'usage') return <Redirect href="/usage" />
-  // A section folded into another, such as Permissions into Rules and environment, opens the one that holds it now.
-  const folded = section ? undefined : settingsSectionOf(String(param))
-  if (folded && sectionById(folded))
-    return (
-      <Redirect
-        href={{ pathname: '/settings/[section]', params: { section: folded, ...(target ? { target } : {}) } }}
-      />
-    )
   if (!section) return null
   const id = section.id
   const note = desktopOnly[id]
@@ -586,7 +577,7 @@ export default function SettingsSectionPage() {
         ) : null}
         {id === 'providers' ? <MediaStatus key={`MediaStatus:${selected}`} hostId={selected} /> : null}
         {id === 'providers' ? <Usage computer={selected} /> : null}
-        {id === 'chats' ? <BusyBehavior key={`BusyBehavior:${selected}`} host={host} locked={locked} /> : null}
+        {id === 'threads' ? <BusyBehavior key={`BusyBehavior:${selected}`} host={host} locked={locked} /> : null}
         {id === 'computer' ? <ComputerUseSettings key={`ComputerUseSettings:${selected}`} hostId={selected} /> : null}
         {id === 'devices' ? <TestDeviceSettings key={`TestDeviceSettings:${selected}`} hostId={selected} /> : null}
         {id === 'git' ? <HostingStatus key={`HostingStatus:${selected}`} hostId={selected} /> : null}

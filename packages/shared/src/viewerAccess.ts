@@ -31,7 +31,7 @@ const viewerMethods = new Set([
   'agent.providerHold',
   'agent.nextRoute',
   'agent.mcpStatus',
-  'mcp.status',
+  'mcpConnectors.status',
   'projects.setup',
   'agent.replyPermission',
   'agent.replyQuestion',
@@ -109,7 +109,6 @@ const viewerMethods = new Set([
   'liveActivity.status',
   'liveActivity.register',
   'liveActivity.unregister',
-  'liveActivity.unregisterStart',
 ])
 // A viewer-role device is read-only and holds no device permissions, so the screen itself, which needs Computer use,
 // stays with owner devices; a viewer may still read whether a thread has a computer.

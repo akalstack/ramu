@@ -64,10 +64,15 @@ export function convertV1Profile(db: DatabaseSync, path: string) {
   if (directory) {
     moveConnectorsFolder(directory)
     convertSettingsFile(join(directory, SETTINGS), review)
+    // 2.0 hosts never start a Live Activity while Ramu is closed, so the push-to-start tokens 1.x kept go.
+    rmSync(join(directory, 'mobile-live-activities-starts.json'), { force: true })
   }
 }
 
-/** What 2.0 changed in the 1.x schema: cleanup's dates and deleted threads, routine failover, no thread summaries. */
+/**
+ * What 2.0 changed in the 1.x schema: cleanup's dates and deleted threads, routine failover, no thread summaries or
+ * advice marks.
+ */
 function addV2Tables(db: DatabaseSync) {
   const columns = (table: string) =>
     (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((column) => column.name)
@@ -91,6 +96,8 @@ CREATE INDEX IF NOT EXISTS deleted_threads_by_time ON deleted_threads(deleted_at
   db.exec(
     "DROP TABLE IF EXISTS library_summary_chats; DROP TABLE IF EXISTS library_summaries; DELETE FROM app_state WHERE key = 'summaries-last-run-at'",
   )
+  // The 2.0 advisor reports from a thread of its own, so 1.x's marks of advice read in a thread go.
+  db.exec('DROP TABLE IF EXISTS advice_reads')
   // An artifact saved without a kind is a Page in 2.0, not a 1.x App. SQLite cannot change a column's default in place,
   // so the table is rebuilt; foreign keys are off during the conversion, so its versions and records stay attached.
   const artifacts = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'artifacts'").get() as {

@@ -18,11 +18,9 @@ export interface Computer {
   system?: import('@ramu/shared/types').DeviceOs
   /**
    * The person renamed this host on the phone, so the name stays theirs; false: it takes the host's own name each time
-   * it connects. Absent in older saves, decided on the next connection.
+   * it connects. Absent in a 1.x save that did not record it, decided on the next connection.
    */
   named?: boolean
-  /** Older saves: still carrying the placeholder label, so it follows the host. Read only. */
-  auto?: boolean
   status: ComputerStatus
   lastSeen: number
   error?: string
@@ -175,7 +173,6 @@ export type TranscriptItem = (
   | {
       kind: 'agents'
       id: string
-      advisor?: boolean
       earlier?: boolean
       agents: (import('@ramu/shared/types').AgentTask & {
         id: string
@@ -295,8 +292,7 @@ export type TranscriptItem = (
 ) & { at?: number; requestSource?: { sessionId: string; agentId: string; name: string; requestId?: string } }
 
 /** What a status line is about, for its mark. */
-export type NoteIcon =
-  'compaction' | 'recovery' | 'stop' | 'command' | 'routine' | 'advice' | 'message' | 'answers' | 'card'
+export type NoteIcon = 'compaction' | 'recovery' | 'stop' | 'command' | 'routine' | 'message' | 'answers' | 'card'
 
 export interface Chat extends Task {
   executionState?: import('@ramu/shared/types').AgentSessionState

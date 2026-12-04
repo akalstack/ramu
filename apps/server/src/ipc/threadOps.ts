@@ -119,7 +119,6 @@ export function threadOps({
     const snapshotAt = nextSnapshotAt()
     const tasks = pick(workspace.listTasks())
     const helpers = tasks.length ? agents.helperSummaries() : new Map<string, never>()
-    const advice = tasks.length ? agents.unreadAdvice() : new Map<string, number>()
     const sessionsByTask = tasks.length ? agents.listByTask() : new Map<string, AgentSessionInfo[]>()
     const uses = tasks.length ? agents.providerUses() : new Map<string, ProviderUse[]>()
     return tasks.map((task) => {
@@ -144,7 +143,6 @@ export function threadOps({
         inputSummary,
         executionState,
         helperSummary: helpers.get(task.id) ?? null,
-        ...(advice.get(task.id) ? { unreadAdvice: advice.get(task.id) } : {}),
         ...(main && WORKING_STATES.has(main.state) ? withTurnStart(agents.turnStartedAt(main.id)) : {}),
         pullRequest: pullRequestIndex?.forTask(task) ?? null,
         branch: branches.get(task.id) ?? null,

@@ -15,8 +15,8 @@ import type { MobileLiveActivityContent } from '@ramu/shared/api'
 
 /**
  * Pure SwiftUI layouts serialized into the native ActivityKit extension. The function runs there on its own, so it
- * imports nothing and words come in both of the app's languages. Content from older hosts and apps has only the
- * counts and `phase`, so every newer field is read as optional.
+ * imports nothing and words come in both of the app's languages. A host's pushes carry counts only, so the thread
+ * rows and their counts are read as optional.
  */
 function WorkActivity(props: MobileLiveActivityContent, environment: LiveActivityEnvironment) {
   'widget'
@@ -24,16 +24,10 @@ function WorkActivity(props: MobileLiveActivityContent, environment: LiveActivit
   const failedCount = props.failed || 0
   const doneCount = props.done || 0
   const tone = props.tone
-    ? props.tone
-    : props.phase === 'finished'
-      ? 'done'
-      : props.waiting > 0
-        ? 'attention'
-        : 'working'
   const need = props.need || 'input'
   const rows = props.rows || []
-  // Out of date only once iOS says so; content from older apps said it with `paused`.
-  const stale = !!environment.isStale || props.phase === 'paused'
+  // Out of date only once iOS says so.
+  const stale = !!environment.isStale
   const light = environment.colorScheme === 'light'
   const pick = (dark: string, onLight: string, island: boolean) =>
     environment.isLuminanceReduced ? '#ffffff' : island || !light ? dark : onLight

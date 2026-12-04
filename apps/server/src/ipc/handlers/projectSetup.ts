@@ -104,7 +104,7 @@ export const registerProjectSetupHandlers: RegisterHandlers = (ctx) => {
      * connection's first approval, so one server is not offered twice and no provider loses it before the MCP connector
      * copy works; the provider that declares it keeps its own copy, and removing the connection restores sharing.
      */
-    'mcp.import': {
+    'mcpConnectors.import': {
       args: z.union([
         z.tuple([id, z.string().regex(/^[0-9a-f]{16}$/)]),
         z.tuple([z.string().regex(/^[0-9a-f]{16}$/), id, z.array(z.enum(AGENT_PROVIDERS)).min(1).max(5)]),
@@ -146,7 +146,7 @@ export const registerProjectSetupHandlers: RegisterHandlers = (ctx) => {
       },
     },
     /** Sharing passes a server's own credentials to other providers' sessions, so only the host decides it. */
-    'mcp.share': {
+    'mcpConnectors.share': {
       args: z.tuple([z.string().regex(/^[0-9a-f]{16}$/), z.boolean().nullable(), id.optional()]),
       run: (key: string, shared: boolean | null, projectId?: string) => {
         admin()

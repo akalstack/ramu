@@ -210,11 +210,6 @@ CREATE TABLE task_title_waits (
     due_at INTEGER NOT NULL
   );
 
-CREATE TABLE advice_reads (
-    session_id TEXT PRIMARY KEY REFERENCES agent_sessions(id) ON DELETE CASCADE,
-    read_rev INTEGER NOT NULL
-  );
-
 CREATE TABLE thread_links (
     id TEXT PRIMARY KEY,
     group_id TEXT NOT NULL,

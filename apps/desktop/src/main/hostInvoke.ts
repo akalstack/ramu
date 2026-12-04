@@ -86,7 +86,7 @@ export const isHostInvokeAllowed = (method: unknown): method is string =>
     'updates.apply',
     'providers.updates',
     'providers.update',
-    'mcp.status',
+    'mcpConnectors.status',
     'settings.app.get',
     'settings.app.set',
     'settings.app.snapshot',
@@ -103,7 +103,7 @@ export const isHostInvokeAllowed = (method: unknown): method is string =>
 /** Operations the Settings window may run on a chosen host through `computers.settings.invoke`. */
 export const isSettingsActionAllowed = (operation: unknown): operation is string =>
   typeof operation === 'string' &&
-  /^(mcp\.|providers\.|updates\.|background\.|network\.|memory\.|learning\.|skills\.|connectors\.|channels\.|identities\.|settingsTransfer\.|account\.|rules\.|settings\.permissions\.(clear|list|remove)$|codex\.hook\.|advisor\.claude$|projects\.(list|setup)$|forge\.(connections|gitlab|saveGitlab|removeGitlab|bitbucket|saveBitbucket|removeBitbucket|azure|saveAzure|removeAzure|saveConnection|checkConnection|setConnectionEnabled|removeConnection|selectAccount)$|computer\.(status|setEnabled|setGlobalPointer|installApps|lockedUse|lockedUseEnable|lockedUseDisable)$|abilities\.(check|checks|mcpTools|mediaAccounts|saveMediaKey|removeMediaKey)$|diagnostics\.(export|clear)$)/.test(
+  /^(mcpConnectors\.|providers\.|updates\.|background\.|network\.|memory\.|learning\.|skills\.|connectors\.|channels\.|identities\.|settingsTransfer\.|account\.|rules\.|settings\.permissions\.(clear|list|remove)$|codex\.hook\.|advisor\.claude$|projects\.(list|setup)$|forge\.(connections|gitlab|saveGitlab|removeGitlab|bitbucket|saveBitbucket|removeBitbucket|azure|saveAzure|removeAzure|saveConnection|checkConnection|setConnectionEnabled|removeConnection|selectAccount)$|computer\.(status|setEnabled|setGlobalPointer|installApps|lockedUse|lockedUseEnable|lockedUseDisable)$|abilities\.(check|checks|mcpTools|mediaAccounts|saveMediaKey|removeMediaKey)$|diagnostics\.(export|clear)$)/.test(
     operation,
   )
 

@@ -96,15 +96,15 @@ describe('isHostInvokeAllowed', () => {
       expect(isHostInvokeAllowed(method)).toBe(true)
   })
   it('allows MCP connector status while keeping administration on its execution host', () => {
-    expect(isHostInvokeAllowed('mcp.status')).toBe(true)
+    expect(isHostInvokeAllowed('mcpConnectors.status')).toBe(true)
     for (const method of [
-      'mcp.save',
-      'mcp.check',
-      'mcp.account',
-      'mcp.approve',
-      'mcp.disconnect',
-      'mcp.remove',
-      'mcp.checkCredentialStore',
+      'mcpConnectors.save',
+      'mcpConnectors.check',
+      'mcpConnectors.account',
+      'mcpConnectors.approve',
+      'mcpConnectors.disconnect',
+      'mcpConnectors.remove',
+      'mcpConnectors.checkCredentialStore',
     ])
       expect(isHostInvokeAllowed(method)).toBe(false)
   })
@@ -211,7 +211,7 @@ describe('isSettingsActionAllowed', () => {
       'rules.restore',
       'rules.remove',
       'skills.list',
-      'mcp.status',
+      'mcpConnectors.status',
       'channels.list',
       'channels.update',
     ])

@@ -36,8 +36,7 @@ export function foldChatTurn(items: ChatBlock[], outcomes: Map<string, string>, 
   const folded: ChatBlock[] = [],
     kept: ChatBlock[] = []
   const body = items.slice(0, start)
-  const helper = (block: ChatBlock) =>
-    block.kind === 'event' && block.event.kind === 'agent' && block.event.taskType !== 'advisor' ? block.event : null
+  const helper = (block: ChatBlock) => (block.kind === 'event' && block.event.kind === 'agent' ? block.event : null)
   // Sub-agents side by side are shown as one group, so the group stays together until every one of them is done.
   const openGroup = new Set<ChatBlock>()
   for (let i = 0; i < body.length; i++) {
@@ -68,10 +67,7 @@ export function foldChatTurn(items: ChatBlock[], outcomes: Map<string, string>, 
       event.kind === 'earlier-work' ||
       commandFinished(event) ||
       (event.kind === 'plan' && event.entries.every((entry) => entry.status === 'completed')) ||
-      (event.kind === 'agent' &&
-        event.taskType !== 'advisor' &&
-        event.status === 'completed' &&
-        !openGroup.has(block)) ||
+      (event.kind === 'agent' && event.status === 'completed' && !openGroup.has(block)) ||
       ((event.kind === 'permission-request' || event.kind === 'elicitation' || event.kind === 'secret-request') &&
         ['approved', 'accepted', 'answered', 'allow', 'allowed', 'saved'].some((val) => outcome.startsWith(val)))
     ;(foldable ? folded : kept).push(block)

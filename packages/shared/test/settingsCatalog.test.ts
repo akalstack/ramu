@@ -7,7 +7,7 @@ const label = (section: string) => SETTINGS_MENU.find((entry) => entry.id === se
 it('names each setting on one row only, so a change card and search point at the same place', () => {
   const paths = [...SETTINGS_CATALOG, ...AGENT_SETTINGS].flatMap((entry) => (entry.path ? [entry.path] : []))
   expect(new Set(paths).size).toBe(paths.length)
-  expect(catalogEntryFor('suggestNextMessage')).toMatchObject({ section: 'chats', title: 'Suggest next message' })
+  expect(catalogEntryFor('suggestNextMessage')).toMatchObject({ section: 'threads', title: 'Suggest next message' })
 })
 
 it('finds rows by every word of the query, title matches first', () => {

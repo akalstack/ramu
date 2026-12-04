@@ -2287,9 +2287,6 @@ async function performInvoke(
   } else if (method === 'liveActivity.register') {
     if (!deviceId) throw new Error('Live Activities require a paired phone')
     value = await mobileLiveActivities.register(deviceId, args?.[0])
-  } else if (method === 'liveActivity.unregisterStart') {
-    // The phone takes back a push-to-start token a 1.x host kept; a 2.0 host never keeps one, so there is nothing to do.
-    if (!deviceId) throw new Error('Live Activities require a paired phone')
   } else if (method === 'liveActivity.unregister') {
     if (!deviceId || typeof args?.[0] !== 'string') throw new Error('Live Activities require a paired phone')
     mobileLiveActivities.remove(deviceId, args[0])

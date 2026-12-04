@@ -673,13 +673,13 @@ button.chat-activity-row:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* A row's label (Goal set, Advisor finished) reads whole on one line; only the details after it give way, and a label
+/* A row's label (Goal set) reads whole on one line; only the details after it give way, and a label
    that can run long (an error) marks itself `truncate`. */
 .chat-activity-row > :not(.chat-activity-meta, .truncate, svg, .caret) {
   flex: none;
   white-space: nowrap;
 }
-/* One-line rows (goals, advisor, questions, tools) stack tightly instead of taking a full block gap each. */
+/* One-line rows (goals, questions, tools) stack tightly instead of taking a full block gap each. */
 .turn
   > [data-block-index]:has(:is(.chat-activity-row, .tool-group)):not(:has(.msg, .question-card, .agent-group, pre))
   + [data-block-index]:has(:is(.chat-activity-row, .tool-group)):not(:has(.msg, .question-card, .agent-group, pre)) {

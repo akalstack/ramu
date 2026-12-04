@@ -86,7 +86,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     help: 'Quicker to start and lighter on memory, without some system apps such as Safari.',
   },
   {
-    section: 'chats',
+    section: 'threads',
     title: 'Voice input',
     words: 'microphone dictation speech voice dictate language transcribe record',
   },
@@ -220,7 +220,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   { section: 'workflows', title: 'Custom turn limit', words: 'goal max number turns' },
   {
-    section: 'chats',
+    section: 'threads',
     title: 'Load tools on demand',
     path: 'intelligence.toolSearch',
     help: 'For providers without their own tool search (Antigravity and Cursor), keep optional Ramu tools out of the prompt until the agent needs them. Claude, Codex and OpenCode always do this themselves. Applies to new provider sessions.',
@@ -338,14 +338,14 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'legacy new retire deprecated models.dev litellm catalog',
   },
   {
-    section: 'chats',
+    section: 'threads',
     title: 'Continue threads after restart',
     path: 'resumeChatsOnRestart',
     help: 'Resume unfinished threads when the service restarts. Stopped and completed threads stay stopped.',
     words: 'resume recover recovery interrupted progress startup crash',
   },
   {
-    section: 'chats',
+    section: 'threads',
     title: 'Move slow commands to background',
     path: 'autoBackgroundSeconds',
     help: 'Let the agent keep working when a command runs longer than this.',
@@ -353,14 +353,14 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
       'background long running slow dev server watcher build test shell command async auto automatic timeout seconds',
   },
   {
-    section: 'chats',
+    section: 'threads',
     title: 'Keep working while asking questions',
     path: 'asyncQuestions',
     help: 'Let the agent continue independent work while it waits for your answer. Applies when a thread starts or restarts.',
     words: 'async asynchronous optional blocking related grouped answers pending input',
   },
   {
-    section: 'chats',
+    section: 'threads',
     title: 'Suggest next message',
     path: 'suggestNextMessage',
     help: 'After a turn, show a likely next message in the empty message box. Tab uses it. Each one is a small extra request on your plan, made only for a thread you have open.',
@@ -368,7 +368,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
       'predict prediction next prompt autocomplete ghost tab suggestion suggestions recommendation chips follow up',
   },
   {
-    section: 'chats',
+    section: 'threads',
     title: 'Suggest tools while threads run',
     path: 'suggestTools',
     help: 'Show a card in a thread when the agent or a link you share points to a tool that isn’t on. Turning one on is up to you.',
@@ -513,7 +513,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'ability approval image search provider',
   },
   {
-    section: 'chats',
+    section: 'threads',
     title: 'Describe this host',
     path: 'hostDescription',
     help: 'A few words such as GPU box or office network. Continue on another host suggests it when a request mentions them.',
@@ -555,21 +555,21 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
 
   {
-    section: 'chats',
+    section: 'threads',
     title: 'Messages while working',
     path: 'busyMessageAction',
     help: 'Steer adds your message after the current tools finish. Queue waits for the whole turn. Cmd/Ctrl+Enter does the other one.',
     words: 'queue steer steering enter busy',
   },
   {
-    section: 'chats',
+    section: 'threads',
     title: 'Include open tabs as context',
     path: 'includeTabContext',
     help: 'Send the active file or selection with each message, plus the paths of other open tabs. Unsaved edits are included.',
     words: 'files mention',
   },
   {
-    section: 'chats',
+    section: 'threads',
     title: 'Delete archived threads after',
     path: 'cleanupArchivedDays',
     help: 'Their worktrees go too once everything in them is committed and pushed. Branches are kept.',
@@ -604,7 +604,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'thread title name rename automatic ai model account login',
   },
   {
-    section: 'chats',
+    section: 'threads',
     title: 'Name threads automatically',
     path: 'autoTitles',
     help: 'Gives each new thread a short title from its first exchange. Off keeps the first message as the title; Rename with AI still works.',
@@ -681,14 +681,14 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'export import transfer settings copy from another host file new machine move restore',
   },
   {
-    section: 'chats',
+    section: 'threads',
     title: 'Let threads start threads',
     words: 'agent thread start delegate host',
     path: 'threadsStartThreads',
     help: "Agents can start threads in this project, other projects and hosts added for agents. A paired host's agents can also start threads here. Sub-agents are not affected. Turn off so only you start threads.",
   },
   {
-    section: 'chats',
+    section: 'threads',
     title: 'Float on desktop',
     words: 'live view float tray corner window browser computer test device',
     path: 'liveViewDesktop',

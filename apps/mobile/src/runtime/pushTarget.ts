@@ -49,7 +49,7 @@ export function pushHref(route: Exclude<PushRoute, { kind: 'thread' }>) {
  *
  * That says nothing of what happened while this phone was closed, or of a question the thread can go on working
  * without, which has no notice. For those the host says until when what a push was about was dealt with (`settled`,
- * by its own clock); a push sent later is still open. A host from before that says nothing, and nothing is guessed.
+ * by its own clock); a push sent later is still open. Until a host has said, nothing is guessed.
  * Several notices sent as one push (`keys`) leave once every one of them is dealt with.
  */
 export function readPushes(

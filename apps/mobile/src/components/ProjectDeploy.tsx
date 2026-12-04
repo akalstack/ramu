@@ -69,7 +69,6 @@ export function ProjectDeploy({
         runtime.current.invoke(hostId, 'deploy.status', projectId),
         runtime.current.invoke(hostId, 'deploy.uptime', projectId).catch(() => null),
         runtime.current.invoke(hostId, 'deploy.migrations', projectId).catch(() => null),
-        // An older host has no Ship; the sheet leaves the section out.
         runtime.current.invoke(hostId, 'ship.project', projectId).catch(() => null),
       ])
       if (active.current === mine) setData({ key: mine, status, uptime, database, ship })
@@ -174,28 +173,26 @@ export function ProjectDeploy({
                 {line}
               </T>
             ))}
-            {/* A host from before these choices sends none; only the ones this finish line reaches are offered. */}
-            {ship.options
-              ? shipOptionsFor(ship.finishLine).map((option) => {
-                  const row = shipOptionRow(ship, option, t)
-                  return (
-                    <View key={option} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.m }}>
-                      <View style={{ flex: 1, minWidth: 0 }}>
-                        <T size={font.control}>{row.title}</T>
-                        <T size={font.caption} tone="muted">
-                          {row.help}
-                        </T>
-                      </View>
-                      <Toggle
-                        accessibilityLabel={row.title}
-                        value={row.on}
-                        disabled={busy || !online || viewOnly || row.locked}
-                        onValueChange={(on) => setShipOption(option, on)}
-                      />
-                    </View>
-                  )
-                })
-              : null}
+            {/* Only the choices this finish line reaches are offered. */}
+            {shipOptionsFor(ship.finishLine).map((option) => {
+              const row = shipOptionRow(ship, option, t)
+              return (
+                <View key={option} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.m }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <T size={font.control}>{row.title}</T>
+                    <T size={font.caption} tone="muted">
+                      {row.help}
+                    </T>
+                  </View>
+                  <Toggle
+                    accessibilityLabel={row.title}
+                    value={row.on}
+                    disabled={busy || !online || viewOnly || row.locked}
+                    onValueChange={(on) => setShipOption(option, on)}
+                  />
+                </View>
+              )
+            })}
           </View>
         </>
       ) : null}

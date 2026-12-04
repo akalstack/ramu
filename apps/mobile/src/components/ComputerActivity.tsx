@@ -82,7 +82,7 @@ function ComputerViewer({
   const io = useRef(store)
   io.current = store
   const viewOnly = store.computers?.find((host) => host.id === chat.computerId)?.access === 'viewer'
-  const target = `${chat.computerId}:${session.screen ?? chat.taskId}`
+  const target = `${chat.computerId}:${session.screen}`
   const scope = useRef(target)
   scope.current = target
   const writable = useCallback(
@@ -110,7 +110,7 @@ function ComputerViewer({
   const [area, setArea] = useState({ width: 0, height: 0 })
   const [current, setCurrent] = useState(session)
   // Every call names this very screen, so none can reach the thread's other one.
-  const taskId = session.screen ?? chat.taskId!
+  const taskId = session.screen
   const words = screenWords(session.runtime.id)
   const ScreenIcon = isTestDevice(session.runtime.id) ? Smartphone : MonitorIcon
   // The main display and an app's window both stream from the host; an app falls back to snapshots when it is locked.

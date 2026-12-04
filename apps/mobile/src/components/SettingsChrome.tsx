@@ -37,7 +37,7 @@ const icons: Record<SettingsSection, LucideIcon> = {
   browser: Globe,
   computer: MonitorCog,
   devices: Smartphone,
-  chats: MessageSquare,
+  threads: MessageSquare,
   providers: Cpu,
   models: Layers,
   usage: ChartColumn,

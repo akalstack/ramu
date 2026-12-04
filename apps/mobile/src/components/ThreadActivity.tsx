@@ -14,13 +14,13 @@ import { ActivityPill } from './ActivityPill'
 import { OverflowRow } from './OverflowRow'
 import { ActivityList, ActivityRow, OfflineCard, WorkingSheet } from './ActivitySheets'
 import { WorkingLine } from './WorkingLine'
-import { Ellipsis, Hand, Hourglass, ListOrdered, Loader, Sparkles, Target, Users, WifiOff } from '../icons'
+import { Ellipsis, Hand, Hourglass, ListOrdered, Loader, Target, Users, WifiOff } from '../icons'
 
 /** Pills the activity row shows before gathering the rest under "N more": enough for the usual goal, queue and agents. */
 const MAX_PILLS = 4
 
 /** The desktop's chip order: what needs the person, the goal, the agents, then (after the tools) the queue. */
-const PILL_ORDER: ActivityKind[] = ['connection', 'input', 'provider', 'goal', 'helpers', 'advisor', 'working', 'queue']
+const PILL_ORDER: ActivityKind[] = ['connection', 'input', 'provider', 'goal', 'helpers', 'working', 'queue']
 
 const KIND_ICON: Record<ActivityKind | 'more', Icon> = {
   connection: WifiOff,
@@ -28,12 +28,11 @@ const KIND_ICON: Record<ActivityKind | 'more', Icon> = {
   provider: Hourglass,
   working: Loader,
   helpers: Users,
-  advisor: Sparkles,
   goal: Target,
   queue: ListOrdered,
   more: Ellipsis,
 }
-import { HelperOpener, HelperRoster, Helpers } from './Helpers'
+import { HelperOpener, HelperRoster } from './Helpers'
 import { InputRequests } from './InputRequests'
 import { GoalQueueTray, type QueuedEdit } from './Composer'
 import { confirmClearGoal } from './confirmClearGoal'
@@ -68,20 +67,9 @@ export function ThreadActivity({
   const [opened, setOpened] = useState<ActivityKind | 'more' | null>(null)
   // Reached from the "N more" list, so the sheet has a way back to it instead of only closing.
   const [fromMore, setFromMore] = useState(false)
-  const [adviceSeen, setAdviceSeen] = useState(false)
-  const unread = adviceSeen ? 0 : (chat.unreadAdvice ?? 0)
-  // A fresh host count (new advice arrived, or the host cleared it) replaces the local "seen" mark.
-  useEffect(() => setAdviceSeen(false), [chat.unreadAdvice])
-  const settledAdvice = activity.advisors.length > 0 && !activity.advisors.some(helperActive)
-  // Opening settled advisor notes counts as reading them; a view-only device is refused, which needs no saying.
-  useEffect(() => {
-    if (opened !== 'advisor' || !online || !chat.sessionId || !settledAdvice || adviceSeen || !chat.unreadAdvice) return
-    setAdviceSeen(true)
-    void store.invoke(chat.computerId, 'agent.markAdviceRead', chat.sessionId).catch(() => {})
-  }, [opened, online, chat.sessionId, chat.computerId, chat.unreadAdvice, settledAdvice, adviceSeen, store])
   const runningAgents = activity.helpers.filter(helperActive).length
   // Every sub-agent the thread has had, listed and counted as the desktop's agents chip does.
-  const everyHelper = activity.groups.filter((group) => !group.advisor).flatMap((group) => group.agents)
+  const everyHelper = activity.groups.flatMap((group) => group.agents)
   const roster = helperRoster(everyHelper.map((task) => ({ ...task, agentId: task.agentId ?? task.id })))
   /** Whether a sheet still has something to show: answered questions, a cleared goal or finished agents leave none. */
   const present = (kind: ActivityKind | 'more'): boolean =>
@@ -91,15 +79,13 @@ export function ThreadActivity({
         ? !online
         : kind === 'helpers'
           ? runningAgents > 0
-          : kind === 'advisor'
-            ? !!activity.advisors.length
-            : kind === 'input'
-              ? !!activity.requests.length
-              : kind === 'goal'
-                ? !!chat.goal
-                : kind === 'queue'
-                  ? !!chat.queue.length
-                  : activity.model.primary === 'provider' || activity.model.secondary.includes('provider')
+          : kind === 'input'
+            ? !!activity.requests.length
+            : kind === 'goal'
+              ? !!chat.goal
+              : kind === 'queue'
+                ? !!chat.queue.length
+                : activity.model.primary === 'provider' || activity.model.secondary.includes('provider')
   // A sheet whose last item went (the last question answered, the goal cleared, the queue sent) closes by itself,
   // rather than staying open on nothing.
   const emptied = opened !== null && !present(opened)
@@ -124,7 +110,6 @@ export function ThreadActivity({
       // Fixed names with a count, as the desktop's chips, so the row above the message box holds still as work
       // starts and ends; the sheet each opens says what is going on.
       helpers: say(roster.chip.text, { 0: roster.chip.count }),
-      advisor: unread ? `${say('Advisor')} · ${say('{0} new', { 0: unread })}` : say('Advisor'),
       goal: say(goalActivityLabel(activity.model.goalState)),
       queue: say('{0} queued', { 0: chat.queue.length }),
       more: say('More activity'),
@@ -190,7 +175,7 @@ export function ThreadActivity({
       </OverflowRow>
       <Sheet
         // Short summaries open as a sheet over the thread; long lists and answers get the full screen.
-        presentation={opened === 'helpers' || opened === 'advisor' || opened === 'input' ? 'screen' : 'sheet'}
+        presentation={opened === 'helpers' || opened === 'input' ? 'screen' : 'sheet'}
         open={opened !== null}
         onClose={() => setOpened(null)}
         onBack={fromMore && opened !== null && opened !== 'more' ? () => setOpened('more') : undefined}
@@ -211,7 +196,7 @@ export function ThreadActivity({
         {opened === 'more' ? (
           <View style={{ paddingTop: online ? 0 : space.m }}>
             <ActivityList>
-              {(['input', 'provider', 'goal', 'queue', 'helpers', 'advisor'] as const).filter(present).map((kind) => (
+              {(['input', 'provider', 'goal', 'queue', 'helpers'] as const).filter(present).map((kind) => (
                 <ActivityRow
                   key={kind}
                   icon={KIND_ICON[kind]}
@@ -227,7 +212,7 @@ export function ThreadActivity({
             </ActivityList>
           </View>
         ) : null}
-        {opened === 'helpers' || opened === 'advisor' ? (
+        {opened === 'helpers' ? (
           // An agent opens on its own screen once this sheet has gone: iOS shows nothing pushed beneath a sheet.
           <HelperOpener.Provider
             value={(go) => {
@@ -235,19 +220,9 @@ export function ThreadActivity({
               setTimeout(go, 350)
             }}
           >
-            {opened === 'helpers' ? (
-              <View style={{ padding: space.m }}>
-                <HelperRoster agents={everyHelper} chat={chat} />
-              </View>
-            ) : null}
-            {opened === 'advisor' ? (
-              <View style={{ padding: space.m }}>
-                <Helpers
-                  item={{ kind: 'agents', id: 'advisors', advisor: true, agents: activity.advisors }}
-                  chat={chat}
-                />
-              </View>
-            ) : null}
+            <View style={{ padding: space.m }}>
+              <HelperRoster agents={everyHelper} chat={chat} />
+            </View>
           </HelperOpener.Provider>
         ) : null}
         {opened === 'input' ? <InputRequests chat={chat} /> : null}

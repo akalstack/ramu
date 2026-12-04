@@ -184,7 +184,7 @@ export function ThemePreview({
             </Message>
             <ChatActivityButton>
               <CircleCheck className="size-3.5 text-ok" />
-              {t('Advisor finished')}
+              {t('Goal set')}
             </ChatActivityButton>
             <TurnSummary label={t('Worked for {0}', { 0: '20s' })}>
               <p className="m-0 text-muted-foreground">{t('Fix the failing test')}</p>

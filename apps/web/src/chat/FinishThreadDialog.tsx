@@ -4,7 +4,14 @@ import type { ramu } from '../ipc'
 import { Dialog } from '../Menu'
 import { t, useLanguage } from '../i18n'
 
-const NOTHING_RUNNING: ThreadDoneImpact = { commands: 0, helpers: 0, computer: false, browserTabs: 0 }
+const NOTHING_RUNNING: ThreadDoneImpact = {
+  commands: 0,
+  helpers: 0,
+  computer: false,
+  browserTabs: 0,
+  servers: 0,
+  turn: false,
+}
 type Request = { impact: ThreadDoneImpact; resolve: (approved: boolean) => void }
 let active: Request | null = null
 let listener: ((request: Request | null) => void) | null = null
@@ -73,7 +80,7 @@ export function FinishThreadDialog() {
         {impact.helpers > 0 && <li>{t('{0} helper agents still working', { '0': impact.helpers })}</li>}
         {impact.computer && <li>{t('Using the computer')}</li>}
         {impact.browserTabs > 0 && <li>{t('{0} browser tabs', { '0': impact.browserTabs })}</li>}
-        {(impact.servers ?? 0) > 0 && <li>{t('{0} servers left running', { '0': impact.servers ?? 0 })}</li>}
+        {impact.servers > 0 && <li>{t('{0} servers left running', { '0': impact.servers })}</li>}
       </ul>
       <p className="text-muted-foreground">{t('Reopening the thread later starts the work again as it needs.')}</p>
     </Dialog>

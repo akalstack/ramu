@@ -77,7 +77,7 @@ export function McpSection({ open: requested }: { open?: { id: string } | null }
     if (requested) setOpenId(requested.id)
   }, [requested])
   const load = useCallback(() => {
-    void invoke('mcp.status').then(setStatus, (reason) => setError({ id: 'page', text: errorText(reason) }))
+    void invoke('mcpConnectors.status').then(setStatus, (reason) => setError({ id: 'page', text: errorText(reason) }))
   }, [invoke])
   /** Every signed-in login of each agent the server is offered to. */
   const loginsFor = useCallback(
@@ -93,7 +93,7 @@ export function McpSection({ open: requested }: { open?: { id: string } | null }
       if (pending) {
         pendingSignIn.current = null
         void (async () => {
-          const refreshed = await invoke('mcp.status').catch(() => null)
+          const refreshed = await invoke('mcpConnectors.status').catch(() => null)
           const entry = refreshed?.connections.find((item) => item.connection.id === pending.id)
           if (
             entry &&
@@ -103,7 +103,7 @@ export function McpSection({ open: requested }: { open?: { id: string } | null }
             !entry.granted?.length
           ) {
             const logins = loginsFor(entry.connection)
-            if (logins.length) await invoke('mcp.turnOn', entry.connection.id, logins).catch(() => {})
+            if (logins.length) await invoke('mcpConnectors.turnOn', entry.connection.id, logins).catch(() => {})
           }
           load()
         })()
@@ -126,26 +126,26 @@ export function McpSection({ open: requested }: { open?: { id: string } | null }
   }
   // A server copied from another host turns on with that host's tools on: the host kept its choices.
   const turnOn = (connection: McpConnectorConnection, choices?: Record<string, McpConnectorToolChoice>) =>
-    act(connection.id, () => invoke('mcp.turnOn', connection.id, loginsFor(connection), choices))
+    act(connection.id, () => invoke('mcpConnectors.turnOn', connection.id, loginsFor(connection), choices))
   const signIn = (connection: McpConnectorConnection) =>
     act(connection.id, async () => {
-      const started = await invoke('mcp.signIn', connection.id)
+      const started = await invoke('mcpConnectors.signIn', connection.id)
       if (started) {
         pendingSignIn.current = connection
         setSigningIn(connection.id)
         await ramu.invoke('app.openExternal', started.url)
       } else {
         const logins = loginsFor(connection)
-        if (logins.length) await invoke('mcp.turnOn', connection.id, logins).catch(() => {})
+        if (logins.length) await invoke('mcpConnectors.turnOn', connection.id, logins).catch(() => {})
       }
     })
   const add = (definition: Definition) =>
     act('new', async () => {
-      const saved = await invoke('mcp.save', definition)
+      const saved = await invoke('mcpConnectors.save', definition)
       setEditing(null)
       setAdding(null)
       // A server is useful only once it is on; a sign-in it needs is asked for next.
-      await invoke('mcp.turnOn', saved.id, loginsFor(saved)).catch(() => {})
+      await invoke('mcpConnectors.turnOn', saved.id, loginsFor(saved)).catch(() => {})
       setOpenId(saved.id)
     })
   /**
@@ -161,7 +161,7 @@ export function McpSection({ open: requested }: { open?: { id: string } | null }
         return
       }
       const logins = loginsFor(added.connection)
-      if (logins.length) await invoke('mcp.turnOn', added.connection.id, logins).catch(() => {})
+      if (logins.length) await invoke('mcpConnectors.turnOn', added.connection.id, logins).catch(() => {})
       setOpenId(added.connection.id)
     })
   const addRecommended = (server: RecommendedMcpServer, use: UseChoice) =>
@@ -252,7 +252,7 @@ export function McpSection({ open: requested }: { open?: { id: string } | null }
               const here = (status?.connections ?? []).find(
                 (item) => item.connection.name === entry.tool.name && !item.connection.split && !item.connector,
               )
-              if (here) void act(entry.key, () => invoke('mcp.remove', here.connection.id))
+              if (here) void act(entry.key, () => invoke('mcpConnectors.remove', here.connection.id))
             }}
           />
           <SectionTitle title={t('Your servers')} count={connections.length} />
@@ -365,13 +365,15 @@ export function McpSection({ open: requested }: { open?: { id: string } | null }
           onApply={(choices) => void turnOn(open.connection, choices)}
           onEnabled={(enabled) => {
             const { id: _id, hostId: _host, revision: _revision, ...definition } = open.connection
-            void act(open.connection.id, () => invoke('mcp.save', { ...definition, enabled }, open.connection.id))
+            void act(open.connection.id, () =>
+              invoke('mcpConnectors.save', { ...definition, enabled }, open.connection.id),
+            )
           }}
           onUse={(use) => {
             const { id: _id, hostId: _host, revision: _revision, ...definition } = open.connection
             void act(open.connection.id, async () => {
               const saved = await invoke(
-                'mcp.save',
+                'mcpConnectors.save',
                 {
                   ...definition,
                   providers: use.providers,
@@ -381,12 +383,13 @@ export function McpSection({ open: requested }: { open?: { id: string } | null }
               )
               // An agent just added gets the tools the others have; its own login is asked for next if it needs one.
               const logins = loginsFor(saved)
-              if (open.granted?.length && logins.length) await invoke('mcp.turnOn', saved.id, logins).catch(() => {})
+              if (open.granted?.length && logins.length)
+                await invoke('mcpConnectors.turnOn', saved.id, logins).catch(() => {})
             })
           }}
           onRemove={() =>
             void act(open.connection.id, async () => {
-              await invoke('mcp.remove', open.connection.id)
+              await invoke('mcpConnectors.remove', open.connection.id)
               setOpenId(null)
             })
           }
@@ -408,16 +411,17 @@ export function McpSection({ open: requested }: { open?: { id: string } | null }
             editing === 'new'
               ? void add(definition)
               : void act(editing.id, async () => {
-                  await invoke('mcp.save', definition, editing.id)
+                  await invoke('mcpConnectors.save', definition, editing.id)
                   setEditing(null)
                 })
           }
           onCancel={() => setEditing(null)}
           onSetCredential={(name, value) =>
-            editing !== 'new' && void act(editing.id, () => invoke('mcp.setCredential', editing.id, name, value))
+            editing !== 'new' &&
+            void act(editing.id, () => invoke('mcpConnectors.setCredential', editing.id, name, value))
           }
           onRemoveCredential={(name) =>
-            editing !== 'new' && void act(editing.id, () => invoke('mcp.removeCredential', editing.id, name))
+            editing !== 'new' && void act(editing.id, () => invoke('mcpConnectors.removeCredential', editing.id, name))
           }
         />
       )}
@@ -614,7 +618,7 @@ function ServerDetail({
     setChecking(true)
     setCheckError(null)
     try {
-      const inspection = await invoke('mcp.check', connection.id, {
+      const inspection = await invoke('mcpConnectors.check', connection.id, {
         ...first,
         projectId: connection.scope.hostWide ? null : (connection.scope.projectIds[0] ?? null),
       })

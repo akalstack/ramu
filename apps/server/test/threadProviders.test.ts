@@ -22,7 +22,6 @@ it('lists every agent that worked in a thread, from handoffs and helpers, with t
     },
     agents: {
       helperSummaries: () => new Map(),
-      unreadAdvice: () => new Map(),
       goalOf: () => null,
       stoppedByPerson: () => false,
       // A Cursor helper started first; the main session began on Claude and handed off to Codex.

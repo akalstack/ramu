@@ -193,8 +193,7 @@ export type LiveActivityTone = 'attention' | 'failed' | 'working' | 'done'
 /**
  * What the phone's work Live Activity shows. Never prompts, paths, host names or credentials. `rows` holds thread
  * titles, so only the phone writes it, from what it already shows; a host's pushes (sent through Ramu Link or Apple)
- * carry counts only. Fields after `phase` are absent from older hosts and apps, so the widget reads each as
- * optional and falls back on the counts and `phase`.
+ * carry counts only.
  */
 export interface MobileLiveActivityContent {
   running: number
@@ -202,9 +201,7 @@ export interface MobileLiveActivityContent {
   startedAt: number
   updatedAt: number
   locale: 'en' | 'id'
-  /** `paused` is only read: older apps wrote it to mark the activity out of date. */
-  phase: 'working' | 'waiting' | 'finished' | 'paused'
-  tone?: LiveActivityTone
+  tone: LiveActivityTone
   /** What the most urgent waiting thread needs, while `tone` is `attention`. */
   need?: 'approval' | 'question' | 'limit' | 'input'
   failed?: number
@@ -1016,8 +1013,6 @@ export interface RamuMethods extends ArtifactMethods {
   'liveActivity.status'(): { enabled: boolean }
   'liveActivity.register'(registration: MobileLiveActivityRegistration): { enabled: boolean }
   'liveActivity.unregister'(activityId: string): void
-  /** Takes back a push-to-start token a 1.x host kept. A 2.0 host keeps none, so it does nothing. */
-  'liveActivity.unregisterStart'(): void
   'background.status'(): BackgroundStatus
   'background.stop'(): void
   'background.start'(): void
@@ -1430,20 +1425,20 @@ export interface RamuMethods extends ArtifactMethods {
   'providers.accountEmails'(): Promise<Record<string, Record<string, string>>>
   /** Each login's sign-in email and whether it uses an API key, by provider and account, for naming logins. */
   'providers.accountLogins'(): Promise<Record<string, Record<string, AccountLogin>>>
-  'mcp.status'(): McpConnectorManagement & { canAdminister: boolean }
-  'mcp.save'(
+  'mcpConnectors.status'(): McpConnectorManagement & { canAdminister: boolean }
+  'mcpConnectors.save'(
     input: Omit<McpConnectorConnection, 'id' | 'hostId' | 'revision'>,
     connectionId?: string,
   ): McpConnectorConnection
-  'mcp.account'(account: McpConnectorProviderAccount): void
+  'mcpConnectors.account'(account: McpConnectorProviderAccount): void
   /** Drops a provider account from shared approvals; its provider login is untouched. */
-  'mcp.removeAccount'(provider: McpConnectorProviderAccount['provider'], accountId: string): void
-  'mcp.check'(connectionId: string, selection: McpConnectorSelection): Promise<McpConnectorInspection>
+  'mcpConnectors.removeAccount'(provider: McpConnectorProviderAccount['provider'], accountId: string): void
+  'mcpConnectors.check'(connectionId: string, selection: McpConnectorSelection): Promise<McpConnectorInspection>
   /**
    * Checks a server once and gives it to every listed provider login, each tool asking on every call, running without
    * asking, or left off; tools not named take their default.
    */
-  'mcp.turnOn'(
+  'mcpConnectors.turnOn'(
     connectionId: string,
     logins: { provider: import('./types').AgentProvider; accountId: string }[],
     choices?: Record<string, import('./mcp').McpConnectorToolChoice>,
@@ -1451,45 +1446,45 @@ export interface RamuMethods extends ArtifactMethods {
     others?: 'default' | 'off',
   ): Promise<McpConnectorInspection>
   /** Checks every shared connection a login could use again and returns its readiness. */
-  'mcp.recheckAccount'(
+  'mcpConnectors.recheckAccount'(
     provider: McpConnectorProviderAccount['provider'],
     accountId: string,
     projectId: string | null,
   ): Promise<McpConnectorAccountReadiness[]>
-  'mcp.approve'(
+  'mcpConnectors.approve'(
     input: Omit<McpConnectorGrant, 'id' | 'accountIds' | 'shared'> & { accountId: string },
   ): McpConnectorGrant
   /**
    * Starts OAuth sign-in on the host and returns the page to open there, or null when stored tokens already work.
    * Only the host's own window can run it: the callback is a loopback listener on the host.
    */
-  'mcp.signIn'(connectionId: string): Promise<{ url: string } | null>
-  'mcp.completeSignIn'(connectionId: string, address: string): Promise<boolean>
-  'mcp.cancelSignIn'(connectionId: string): void
+  'mcpConnectors.signIn'(connectionId: string): Promise<{ url: string } | null>
+  'mcpConnectors.completeSignIn'(connectionId: string, address: string): Promise<boolean>
+  'mcpConnectors.cancelSignIn'(connectionId: string): void
   /** Write-only: the value is stored on the host and never returned by any method. */
-  'mcp.setCredential'(connectionId: string, name: string, value: string): Promise<void>
-  'mcp.removeCredential'(connectionId: string, name: string): Promise<void>
+  'mcpConnectors.setCredential'(connectionId: string, name: string, value: string): Promise<void>
+  'mcpConnectors.removeCredential'(connectionId: string, name: string): Promise<void>
   /** Removes Ramu's credentials and asks the service to revoke its OAuth tokens: `revoked`, `unsupported`, `failed` or `none`. */
-  'mcp.disconnect'(connectionId: string): Promise<'none' | 'revoked' | 'unsupported' | 'failed'>
+  'mcpConnectors.disconnect'(connectionId: string): Promise<'none' | 'revoked' | 'unsupported' | 'failed'>
   /** Adds one identity's own account on a connection's server; it is signed in and approved on its own. */
-  'mcp.splitForIdentity'(connectionId: string, identityId: string): McpConnectorConnection
-  'mcp.remove'(connectionId: string): Promise<void>
-  'mcp.checkCredentialStore'(): Promise<'available' | 'unavailable' | 'not-checked'>
+  'mcpConnectors.splitForIdentity'(connectionId: string, identityId: string): McpConnectorConnection
+  'mcpConnectors.remove'(connectionId: string): Promise<void>
+  'mcpConnectors.checkCredentialStore'(): Promise<'available' | 'unavailable' | 'not-checked'>
   /** Copy a declared server's non-secret definition into MCP connector for one project. Connects nothing. */
-  'mcp.import'(
+  'mcpConnectors.import'(
     ...args:
       | [projectId: string, key: string]
       | [key: string, projectId: string, providers: McpConnectorProviderAccount['provider'][]]
   ): McpConnectorConnection
   /** Write-only: store one header or environment secret on the host. Nothing reads the value back. */
-  'mcp.setSecret'(connectionId: string, kind: 'header' | 'env', name: string, value: string): Promise<void>
+  'mcpConnectors.setSecret'(connectionId: string, kind: 'header' | 'env', name: string, value: string): Promise<void>
   /** Remove one secret from a connection and delete its stored value. */
-  'mcp.removeSecret'(connectionId: string, kind: 'header' | 'env', name: string): Promise<void>
+  'mcpConnectors.removeSecret'(connectionId: string, kind: 'header' | 'env', name: string): Promise<void>
   /**
    * Give a declared server to every provider and account, or stop. With a project the choice covers that project
    * only; `null` removes that choice (or the host-wide one). Takes effect for new sessions.
    */
-  'mcp.share'(key: string, shared: boolean | null, projectId?: string): void
+  'mcpConnectors.share'(key: string, shared: boolean | null, projectId?: string): void
   /** Copy a skill from the person's own provider folder to every provider and account. Applies to new threads. */
   'skills.share'(name: string, shared: boolean | null, projectId?: string): void
   'providers.loginCommand'(
@@ -2013,8 +2008,6 @@ export interface RamuMethods extends ArtifactMethods {
   'agent.list'(taskId: string): AgentSessionInfo[]
   'agent.get'(sessionId: string): AgentSessionInfo
   'agent.goal'(sessionId: string): ChatGoal | null
-  /** Records that the person has looked at this session's advisor consultations, clearing the unread count. */
-  'agent.markAdviceRead'(sessionId: string): void
   'agent.goal.control'(sessionId: string, action: 'pause' | 'resume' | 'clear'): ChatGoal | null
   /**
    * Sets, changes or removes (null or blank) the command Ramu runs when the agent claims the goal is done. Only the user

@@ -13,7 +13,7 @@ interface Thread {
   id: string
   items?: readonly unknown[]
 }
-/** A thread as the profile holds it. `items` stays, empty, for an older app that opens this profile. */
+/** A thread as the profile holds it: its rows are in a file of their own (`copy`), so `items` is empty. */
 type Kept<T> = T & { items: []; copy?: string }
 
 export interface ThreadPlan<T> {

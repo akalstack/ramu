@@ -41,7 +41,6 @@ import type { QueryFn } from './agent/types'
 import { z } from 'zod'
 import { SessionStore } from './agent/sessionStore'
 import { readHelperSummaries } from './agent/helperSummaries'
-import { markAdviceRead, readUnreadAdvice } from './agent/adviceUnread'
 import { SessionRegistry } from './agent/sessionRegistry'
 import { SessionRecorder } from './agent/sessionRecorder'
 import { MessageDispatcher } from './agent/messageDispatcher'
@@ -570,17 +569,6 @@ export class AgentService {
     return readHelperSummaries(this.db, taskId)
   }
 
-  /** Settled advisor consultations not yet seen, per thread, for list views, from one query. */
-  unreadAdvice(taskId?: string) {
-    return readUnreadAdvice(this.db, taskId)
-  }
-
-  /** The person has looked at this session's advice. */
-  markAdviceRead(sessionId: string) {
-    this.get(sessionId)
-    markAdviceRead(this.db, sessionId)
-  }
-
   /** The latest goal of a session for list views; cheap to call for every thread. */
   goalOf(...args: Parameters<GoalManager['goalOf']>) {
     return this.parts.goals.goalOf(...args)
@@ -788,8 +776,7 @@ export class AgentService {
         parent.parentId ||
         // A helper Ramu ran as a session of its own is listed with the sessions already.
         byId.get(task.agentId)?.parentId ||
-        task.taskType === 'local_bash' ||
-        task.taskType === 'advisor'
+        task.taskType === 'local_bash'
       )
         continue
       const live = this.parts.registry.live.has(parent.id) || this.parts.registry.runners.has(parent.id)

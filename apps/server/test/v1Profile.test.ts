@@ -95,7 +95,11 @@ function shape(db: DatabaseSync) {
 
 it('converts a profile from the last 1.x release once, with its work intact and the 2.0 schema', () => {
   const dir = v1Folder()
+  const starts = join(dir, 'mobile-live-activities-starts.json')
+  writeFileSync(starts, JSON.stringify([{ deviceId: 'phone-a', token: 'b'.repeat(64) }]))
   const db = openDb(join(dir, 'ramu.db'))
+  // 2.0 hosts never start a Live Activity, so the push-to-start tokens 1.x kept go.
+  expect(existsSync(starts)).toBe(false)
   const fresh = openDb(':memory:')
   expect(shape(db)).toEqual(shape(fresh))
   fresh.close()

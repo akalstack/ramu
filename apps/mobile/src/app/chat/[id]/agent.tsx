@@ -3,7 +3,7 @@ import { Alert, Platform, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useSharedValue } from 'react-native-reanimated'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { History, Lightbulb, MessageSquareOff, Square, SquareTerminal, WifiOff } from '../../../icons'
+import { History, MessageSquareOff, Square, SquareTerminal, WifiOff } from '../../../icons'
 import { translate } from '@ramu/shared/i18n'
 import {
   helperConversation,
@@ -46,7 +46,6 @@ function helperOf(chat: Chat, agentId: string) {
 }
 
 const NOTICE_ICONS: Record<HelperNoticeReason, Icon> = {
-  advisor: Lightbulb,
   command: SquareTerminal,
   recovered: History,
   offline: WifiOff,

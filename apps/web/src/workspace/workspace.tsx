@@ -25,7 +25,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react'
-import { DONE_PAGE, doneCursor, isDoneThread, readOlderDone, readThreadList } from '@ramu/shared/doneThreads'
+import { DONE_PAGE, doneCursor, isDoneThread, threadListOptions } from '@ramu/shared/doneThreads'
 import { NO_PROJECT, type TaskStatus } from '@ramu/shared/types'
 import type {
   Project,
@@ -477,13 +477,13 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
   // finished thread never drops out from under a tab or a list that showed it.
   const listThreads = useCallback(
     (extra: string[] = []) =>
-      readThreadList(
-        (options) => (options ? invoke('tasks.list', options) : invoke('tasks.list')),
-        [
+      invoke(
+        'tasks.list',
+        threadListOptions([
           ...heldTasks.current.filter(isDoneThread).map((task) => task.id),
           ...snapshot.current.ui.openTaskIds.filter((id) => !isWorkspaceCtx(id)),
           ...extra,
-        ],
+        ]),
       ),
     [invoke],
   )
@@ -493,7 +493,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
   useEffect(() => {
     if (!oldestDone) return setDoneRemaining(0)
     let stale = false
-    void readOlderDone((cursor, limit) => invoke('tasks.olderDone', cursor, limit), oldestDone, 0).then(
+    void Promise.resolve(invoke('tasks.olderDone', oldestDone, 0)).then(
       ({ remaining }) => !stale && setDoneRemaining(remaining),
       () => undefined,
     )
@@ -506,7 +506,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
   const loadOlderDone = useCallback(async () => {
     const cursor = doneCursor(heldTasks.current)
     if (!cursor) return
-    const page = await readOlderDone((from, limit) => invoke('tasks.olderDone', from, limit), cursor, DONE_PAGE)
+    const page = await invoke('tasks.olderDone', cursor, DONE_PAGE)
     setTasks((current) => {
       const held = new Set(current.map((task) => task.id))
       return [...current, ...page.tasks.filter((task) => !held.has(task.id))]

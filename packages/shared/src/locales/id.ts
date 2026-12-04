@@ -909,7 +909,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Goal reached its turn limit': 'Goal mencapai batas giliran',
   'Source thread unavailable': 'Thread sumber tidak tersedia',
   'Open source thread': 'Buka thread sumber',
-  'Advisor finished': 'Penasihat selesai',
   No: 'Tidak',
   'Reload environment variables before saving.': 'Muat ulang variabel lingkungan sebelum menyimpan.',
   'The selected host changed. Reload environment variables before saving.':
@@ -2507,8 +2506,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Resolving deltas': 'Menyelesaikan delta',
   'Updating files': 'Memperbarui file',
   'GitHub server': 'Server GitHub',
-  '1 new advisor note': '1 catatan penasihat baru',
-  '{0} new advisor notes': '{0} catatan penasihat baru',
   '(attachments only)': '(hanya lampiran)',
   '(optional)': '(opsional)',
   '1 attachment': '1 lampiran',
@@ -3658,23 +3655,15 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Matikan animasi antarmuka. Pengaturan kurangi gerakan di sistem selalu diikuti.',
   Advisor: 'Advisor',
   'Advisor model': 'Model advisor',
-  'Always wait for advice': 'Selalu tunggu saran',
   'Ask a second model before key decisions or when the agent is stuck.':
     'Tanya model kedua sebelum keputusan penting atau saat agent buntu.',
   'Sends the thread transcript to the advisor model and uses model tokens. Applies when a thread starts or restarts.':
     'Mengirim transkrip thread ke model advisor dan memakai token model. Berlaku saat thread dimulai atau dimulai ulang.',
   'Choose the model used for advice.': 'Pilih model untuk memberi saran.',
-  'Pause until advice arrives. When off, the agent keeps working on other things.':
-    'Jeda sampai saran datang. Jika mati, agent tetap mengerjakan hal lain.',
   'Ramu’s advisor replaces Claude’s advisor ({0}) for these threads. Your Claude settings stay unchanged.':
     'Advisor Ramu menggantikan advisor Claude ({0}) untuk thread ini. Pengaturan Claude-mu tidak berubah.',
   'Claude threads use your configured advisor ({0}) while Ramu’s advisor is off.':
     'Thread Claude memakai advisor yang kamu atur ({0}) saat advisor Ramu mati.',
-  "Open the advisor's answer": 'Buka jawaban advisor',
-  'The advisor could not answer: {0}': 'Advisor tidak bisa menjawab: {0}',
-  'Advice delivered': 'Saran terkirim',
-  'The advisor answers the thread’s agent and does not take messages.':
-    'Advisor menjawab agent di thread ini dan tidak menerima pesan.',
   'Ask a side question without interrupting the thread': 'Tanya hal sampingan tanpa mengganggu thread',
   'Asked the agent to stop {0}': 'Meminta agent menghentikan {0}',
   "Answers to the agent's questions": 'Jawaban untuk pertanyaan agent',
@@ -4753,7 +4742,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} active agents': '{0} agent aktif',
   'Waiting for limit reset': 'Menunggu reset batas',
   'Advisor reviewing': 'Penasihat meninjau',
-  'Advisor waiting for provider': 'Penasihat menunggu provider',
   'Goal blocked': 'Goal terhambat',
   'Goal waiting for provider': 'Tujuan menunggu provider',
   'More activity': 'Aktivitas lainnya',
@@ -5665,8 +5653,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'This image could not be loaded.': 'Gambar ini tidak bisa dimuat.',
   'The output could not be loaded.': 'Output tidak bisa dimuat.',
   'This command’s output is not on the host any more.': 'Output perintah ini sudah tidak ada di host.',
-  'Update Ramu on this host to see this command’s output.':
-    'Perbarui Ramu di host ini untuk melihat output perintah ini.',
   'Reconnect to see the latest output.': 'Hubungkan kembali untuk melihat output terbaru.',
   'Showing the latest output. Earlier output is left out.':
     'Menampilkan output terbaru. Output sebelumnya tidak disertakan.',

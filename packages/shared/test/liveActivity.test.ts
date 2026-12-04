@@ -14,7 +14,7 @@ it('puts what needs the person first and counts each state, keeping the legacy f
     ],
     base,
   )
-  expect(content).toMatchObject({ running: 2, waiting: 1, failed: 1, done: 1, phase: 'waiting', tone: 'attention' })
+  expect(content).toMatchObject({ running: 2, waiting: 1, failed: 1, done: 1, tone: 'attention' })
   expect(content.need).toBe('approval')
   expect(content.rows).toEqual([
     { title: 'Deploy', status: 'approval' },
@@ -31,7 +31,7 @@ it('shows finished work as done or failed, never as zero counts', () => {
     ],
     base,
   )
-  expect(done).toMatchObject({ running: 0, waiting: 0, done: 2, phase: 'finished', tone: 'done' })
+  expect(done).toMatchObject({ running: 0, waiting: 0, done: 2, tone: 'done' })
   expect(done.failed).toBeUndefined()
   expect(liveActivityContent([{ title: 'A', status: 'failed' }], base).tone).toBe('failed')
 })
@@ -51,12 +51,11 @@ it('clips long titles and orders threads of one state as given', () => {
 
 it('gives a host push counts only, with no titles', () => {
   const content = liveActivityCountsContent({ running: 1, needsInput: 2 }, base, false)
-  expect(content).toEqual({ running: 1, waiting: 2, ...base, phase: 'waiting', tone: 'attention', need: 'input' })
+  expect(content).toEqual({ running: 1, waiting: 2, ...base, tone: 'attention', need: 'input' })
   expect(liveActivityCountsContent({ running: 1, needsInput: 2 }, base, true)).toEqual({
     running: 0,
     waiting: 0,
     ...base,
-    phase: 'finished',
     tone: 'done',
   })
 })

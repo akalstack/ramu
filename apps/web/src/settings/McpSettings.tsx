@@ -476,7 +476,7 @@ export function McpSettings() {
       ?.provider ?? 'claude-code'
   const query = useQuery({
     queryKey: ['mcp-settings', hostKey],
-    queryFn: () => invoke('mcp.status'),
+    queryFn: () => invoke('mcpConnectors.status'),
     enabled: !scope || (scope.ready && !scope.stale),
   })
   const projects = useQuery({
@@ -549,7 +549,7 @@ export function McpSettings() {
         if (pending) {
           pendingSignIn.current = null
           void (async () => {
-            const refreshed = await invoke('mcp.status').catch(() => null)
+            const refreshed = await invoke('mcpConnectors.status').catch(() => null)
             const entry = refreshed?.connections.find((item) => item.connection.id === pending.id)
             if (
               entry &&
@@ -558,7 +558,7 @@ export function McpSettings() {
               entry.status !== 'insufficient-permission'
             ) {
               const logins = mcpLogins(preferences, entry.connection)
-              if (logins.length) await invoke('mcp.turnOn', entry.connection.id, logins).catch(() => {})
+              if (logins.length) await invoke('mcpConnectors.turnOn', entry.connection.id, logins).catch(() => {})
             }
             void refetch()
           })()
@@ -580,8 +580,8 @@ export function McpSettings() {
     void act(async () => {
       // This records account setup only; connection/tool approval is a separate explicit review below.
       const account = data?.accounts.find((entry) => entry.provider === provider && entry.accountId === accountId)
-      if (!account) await invoke('mcp.account', { provider, accountId, shareApprovals: false })
-      const inspection = await invoke('mcp.check', connection.id, selection)
+      if (!account) await invoke('mcpConnectors.account', { provider, accountId, shareApprovals: false })
+      const inspection = await invoke('mcpConnectors.check', connection.id, selection)
       if (current === epoch.current) {
         setReview({ inspection, connection, selection })
         setApprovedTools(inspection.tools.map((tool) => tool.name))
@@ -591,11 +591,11 @@ export function McpSettings() {
   const save = (definition: Definition) => {
     const existingId = editing !== 'new' ? editing?.id : undefined
     void act(async () => {
-      const saved = await invoke('mcp.save', definition, existingId)
+      const saved = await invoke('mcpConnectors.save', definition, existingId)
       setEditing(null)
       if (!existingId) {
         const logins = mcpLogins(preferences, saved)
-        if (logins.length) await invoke('mcp.turnOn', saved.id, logins).catch(() => {})
+        if (logins.length) await invoke('mcpConnectors.turnOn', saved.id, logins).catch(() => {})
       }
     })
   }
@@ -757,7 +757,9 @@ export function McpSettings() {
                       variant="secondary"
                       disabled={!canAdminister || busy || !mcpLogins(preferences, connection).length}
                       onClick={() =>
-                        void act(() => invoke('mcp.turnOn', connection.id, mcpLogins(preferences, connection)))
+                        void act(() =>
+                          invoke('mcpConnectors.turnOn', connection.id, mcpLogins(preferences, connection)),
+                        )
                       }
                     >
                       {t('Approve all agents')}
@@ -771,14 +773,14 @@ export function McpSettings() {
                     title={canAdminister && !connection.enabled ? t('Enable this server first.') : undefined}
                     onClick={() =>
                       void act(async () => {
-                        const started = await invoke('mcp.signIn', connection.id)
+                        const started = await invoke('mcpConnectors.signIn', connection.id)
                         if (started) {
                           pendingSignIn.current = connection
                           setSigningIn(connection.id)
                           await ramu.invoke('app.openExternal', started.url)
                         } else {
                           const logins = mcpLogins(preferences, connection)
-                          if (logins.length) await invoke('mcp.turnOn', connection.id, logins).catch(() => {})
+                          if (logins.length) await invoke('mcpConnectors.turnOn', connection.id, logins).catch(() => {})
                         }
                       })
                     }
@@ -801,7 +803,7 @@ export function McpSettings() {
                       onClick={() => {
                         pendingSignIn.current = null
                         setSigningIn(null)
-                        void invoke('mcp.cancelSignIn', connection.id)
+                        void invoke('mcpConnectors.cancelSignIn', connection.id)
                       }}
                     >
                       {t('Cancel sign-in')}
@@ -809,11 +811,12 @@ export function McpSettings() {
                     <PasteSignInAddress
                       onSubmit={(address) =>
                         void act(async () => {
-                          if (await invoke('mcp.completeSignIn', connection.id, address)) {
+                          if (await invoke('mcpConnectors.completeSignIn', connection.id, address)) {
                             pendingSignIn.current = null
                             setSigningIn(null)
                             const logins = mcpLogins(preferences, connection)
-                            if (logins.length) await invoke('mcp.turnOn', connection.id, logins).catch(() => {})
+                            if (logins.length)
+                              await invoke('mcpConnectors.turnOn', connection.id, logins).catch(() => {})
                           } else
                             throw new Error(
                               t('That address did not finish the sign-in. Copy it again after the page fails to load.'),
@@ -853,7 +856,7 @@ export function McpSettings() {
                   onClick={() =>
                     void act(async () => {
                       const { id, hostId: _host, revision: _revision, ...definition } = connection
-                      await invoke('mcp.save', { ...definition, enabled: !connection.enabled }, id)
+                      await invoke('mcpConnectors.save', { ...definition, enabled: !connection.enabled }, id)
                     })
                   }
                 >
@@ -866,7 +869,7 @@ export function McpSettings() {
                   onClick={() => {
                     setNotice(null)
                     void act(async () => {
-                      const text = revocationNotice(await invoke('mcp.disconnect', connection.id))
+                      const text = revocationNotice(await invoke('mcpConnectors.disconnect', connection.id))
                       if (text) setNotice(text)
                     })
                   }}
@@ -902,10 +905,10 @@ export function McpSettings() {
               : (data?.connections.find((entry) => entry.connection.id === editing.id)?.connection ?? editing)
           }
           onSetCredential={(name, value) =>
-            editing !== 'new' && void act(() => invoke('mcp.setCredential', editing.id, name, value))
+            editing !== 'new' && void act(() => invoke('mcpConnectors.setCredential', editing.id, name, value))
           }
           onRemoveCredential={(name) =>
-            editing !== 'new' && void act(() => invoke('mcp.removeCredential', editing.id, name))
+            editing !== 'new' && void act(() => invoke('mcpConnectors.removeCredential', editing.id, name))
           }
           projects={projects.data ?? []}
           defaultProject={
@@ -941,9 +944,9 @@ export function McpSettings() {
                       approvedTools.includes(tool.name) ? ('ask' as const) : ('off' as const),
                     ]),
                   )
-                  return invoke('mcp.turnOn', review.connection.id, targets, choices, 'off')
+                  return invoke('mcpConnectors.turnOn', review.connection.id, targets, choices, 'off')
                 }
-                return invoke('mcp.approve', {
+                return invoke('mcpConnectors.approve', {
                   connectionId: review.connection.id,
                   revision: review.inspection.revision,
                   catalogRevision: review.inspection.catalogRevision,
@@ -1055,7 +1058,7 @@ export function McpSettings() {
           }}
           onConfirm={() =>
             void act(
-              () => invoke('mcp.remove', removing.id),
+              () => invoke('mcpConnectors.remove', removing.id),
               () => setRemoving(null),
             )
           }
@@ -1081,7 +1084,7 @@ export function McpSettings() {
           }}
           onConfirm={() =>
             void act(
-              () => invoke('mcp.splitForIdentity', adding.connection.id, adding.identityId),
+              () => invoke('mcpConnectors.splitForIdentity', adding.connection.id, adding.identityId),
               () => setAdding(null),
             )
           }

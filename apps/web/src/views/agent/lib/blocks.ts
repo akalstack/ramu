@@ -167,8 +167,7 @@ export function relativize(e: AgentEvent, cwd: string): AgentEvent {
 
 /** The sub-agent task of a block known to be an agent card. */
 export const agentOf = (block: Block): AgentTask => (block as { event: AgentTask }).event
-const isAgentCard = (block: Block) =>
-  block.kind === 'event' && block.event.kind === 'agent' && block.event.taskType !== 'advisor'
+const isAgentCard = (block: Block) => block.kind === 'event' && block.event.kind === 'agent'
 
 /** Runs of two or more sub-agent cards, as arrays; everything else passes through. */
 export function groupAgentRuns(blocks: Block[]): (Block | Block[])[] {

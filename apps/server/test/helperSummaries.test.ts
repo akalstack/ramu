@@ -24,7 +24,6 @@ it('counts independently running helpers, not advisors, shell commands, restored
       .run(parent.id, ++seq, JSON.stringify(event))
   record({ kind: 'agent', agentId: 'a', name: 'Worker', status: 'running' })
   record({ kind: 'agent', agentId: 'b', name: 'Waiting', status: 'running', waitingFor: 'input' })
-  record({ kind: 'agent', agentId: 'c', name: 'Advisor', status: 'running', taskType: 'advisor' })
   record({ kind: 'agent', agentId: 'd', name: 'Dev server', status: 'running', taskType: 'local_bash' })
   record({ kind: 'agent', agentId: 'e', name: 'Restored', status: 'running', recovered: true })
   record({ kind: 'agent', agentId: 'f', name: 'Done', status: 'completed' })
@@ -45,21 +44,4 @@ it('counts independently running helpers, not advisors, shell commands, restored
   expect(readHelperSummaries(db).get(task.id)).toEqual({ active: 3, waiting: 1, commands: 1 })
   expect(store.helperSummary(parent.id)).toEqual({ active: 3, waiting: 1, commands: 1 })
   expect(readHelperSummaries(db, 'other').size).toBe(0)
-})
-
-it('reports nothing for a thread with only an advisor running', async () => {
-  const workspace = new Workspace(db, '/tmp/ramu-helper-summary-test-2')
-  const task = await workspace.createTask({ projectId: NO_PROJECT, title: 'Advice', mode: 'current' })
-  const store = new SessionStore({ onEvent: () => {} }, db)
-  const parent = store.createSession(
-    task.id,
-    { cwd: '/tmp', additionalDirs: [], covers: ['/tmp'] },
-    DEFAULT_AGENT_SETTINGS,
-    'idle',
-  )
-  db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, 1, ?)').run(
-    parent.id,
-    JSON.stringify({ kind: 'agent', agentId: 'x', name: 'Advisor', status: 'running', taskType: 'advisor' }),
-  )
-  expect(readHelperSummaries(db).has(task.id)).toBe(false)
 })

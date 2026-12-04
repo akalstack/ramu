@@ -10,13 +10,7 @@ import { describeRamuTool, isAbilityToolCall, ramuTool, ramuToolHasOwnUi } from 
 import { fileToolDiffs, fileToolLine } from '@ramu/shared/chat/fileTools'
 import type { Chat, ToolKind, TranscriptItem } from './types'
 import type { OutboxItem } from './store'
-import {
-  advisorTranscript,
-  parseAdvice,
-  parseTaskMessage,
-  parseTaskReport,
-  parseTaskStop,
-} from '@ramu/shared/chat/agentTasks'
+import { parseTaskMessage, parseTaskReport, parseTaskStop } from '@ramu/shared/chat/agentTasks'
 import {
   answerChoices,
   answerPairs,
@@ -168,7 +162,6 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
       e.kind === 'user' &&
       !e.agentId &&
       (parseTaskReport(e.text) ||
-        parseAdvice(e.text) ||
         parseTaskStop(e.text) ||
         parseTaskMessage(e.text) ||
         parseAnswerMessage(e.text) ||
@@ -176,7 +169,6 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
     ) {
       // Messages Ramu writes on your behalf are status lines, not something you typed, as on the desktop.
       const report = parseTaskReport(e.text),
-        advice = parseAdvice(e.text),
         stop = parseTaskStop(e.text),
         relay = parseTaskMessage(e.text),
         answers = parseAnswerMessage(e.text),
@@ -191,46 +183,35 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
               body: report.body,
               ...(e.joined ? { joined: true as const } : {}),
             }
-          : advice
-            ? {
-                kind: 'note',
-                id,
-                icon: 'advice',
-                ...(advice.failed
-                  ? noteTitle('The advisor could not answer: {0}', { 0: advice.body })
-                  : noteTitle('Advice delivered')),
-                detail: advice.advisor,
-                failed: advice.failed,
-              }
-            : stop
-              ? { kind: 'note', id, icon: 'stop', ...noteTitle('Asked the agent to stop {0}', { 0: stop.name }) }
-              : relay
-                ? {
-                    kind: 'note',
-                    id,
-                    icon: 'message',
-                    ...noteTitle('Message to {0}', { 0: relay.name }),
-                    detail: relay.body,
-                  }
-                : pressed
-                  ? { kind: 'note', id, icon: 'card', ...noteTitle('From a card'), detail: pressed.summary }
-                  : events.some((event) => event.kind === 'question' && event.requestId === answers!.requestId)
-                    ? // The question's card above already shows the answer; this line only marks when it was sent.
-                      ({
-                        kind: 'note',
-                        id,
-                        icon: 'answers',
-                        ...(answerPairs(answers!.body).length === 1
-                          ? noteTitle('Answered 1 question')
-                          : noteTitle('Answered {0} questions', { 0: answerPairs(answers!.body).length })),
-                      } as TranscriptItem)
-                    : ({
-                        kind: 'note',
-                        id,
-                        icon: 'answers',
-                        ...noteTitle("Answers to the agent's questions"),
-                        detail: answersDetail(events, answers!),
-                      } as TranscriptItem),
+          : stop
+            ? { kind: 'note', id, icon: 'stop', ...noteTitle('Asked the agent to stop {0}', { 0: stop.name }) }
+            : relay
+              ? {
+                  kind: 'note',
+                  id,
+                  icon: 'message',
+                  ...noteTitle('Message to {0}', { 0: relay.name }),
+                  detail: relay.body,
+                }
+              : pressed
+                ? { kind: 'note', id, icon: 'card', ...noteTitle('From a card'), detail: pressed.summary }
+                : events.some((event) => event.kind === 'question' && event.requestId === answers!.requestId)
+                  ? // The question's card above already shows the answer; this line only marks when it was sent.
+                    ({
+                      kind: 'note',
+                      id,
+                      icon: 'answers',
+                      ...(answerPairs(answers!.body).length === 1
+                        ? noteTitle('Answered 1 question')
+                        : noteTitle('Answered {0} questions', { 0: answerPairs(answers!.body).length })),
+                    } as TranscriptItem)
+                  : ({
+                      kind: 'note',
+                      id,
+                      icon: 'answers',
+                      ...noteTitle("Answers to the agent's questions"),
+                      detail: answersDetail(events, answers!),
+                    } as TranscriptItem),
       )
     } else if (e.kind === 'goal' && goals.has(e)) {
       const { type, goal } = goals.get(e)!
@@ -570,11 +551,9 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
     const row: TranscriptItem = {
       kind: 'agents',
       id: group.id,
-      advisor: group.advisor,
       earlier: group.anchor === null,
       agents: group.tasks.map((task) => {
-        const own =
-          task.taskType === 'advisor' ? advisorTranscript(events, task.agentId) : (helperEvents.get(task.agentId) ?? [])
+        const own = helperEvents.get(task.agentId) ?? []
         const log = own
           .flatMap((e) => (e.kind === 'text' ? [e.text] : e.kind === 'error' ? [`Error: ${e.message}`] : []))
           .join('\n\n')

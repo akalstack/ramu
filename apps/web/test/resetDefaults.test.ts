@@ -19,13 +19,13 @@ const changed = (): AppPreferences => ({
 })
 
 it('resets only the preferences a section owns', () => {
-  const next = resetSection(changed(), 'chats')
+  const next = resetSection(changed(), 'threads')
   expect(next.suggestNextMessage).toBe(DEFAULT_APP_PREFERENCES.suggestNextMessage)
   expect(next.keepAwake).toBe(!DEFAULT_APP_PREFERENCES.keepAwake)
 })
 
 it('splits the intelligence preferences between Threads and Memory', () => {
-  const chats = resetSection(changed(), 'chats')
+  const chats = resetSection(changed(), 'threads')
   expect(chats.intelligence.toolSearch).toBe(DEFAULT_APP_PREFERENCES.intelligence.toolSearch)
   expect(chats.intelligence.learning).toBe(other(DEFAULT_APP_PREFERENCES.intelligence.learning))
   expect(chats.intelligence.crossThreadRecall).toBe(false)
@@ -54,9 +54,9 @@ it('restores each provider binding to its defaults, keeping its other fields', (
 it('matches setting paths to the section that resets them', () => {
   expect(resetSection({ ...changed(), autoPull: false }, 'git').autoPull).toBe(true)
   expect(inResetSection('git', 'autoPull')).toBe(true)
-  expect(inResetSection('chats', 'suggestNextMessage')).toBe(true)
-  expect(inResetSection('chats', 'intelligence.toolSearch')).toBe(true)
-  expect(inResetSection('chats', 'intelligence.learning')).toBe(false)
+  expect(inResetSection('threads', 'suggestNextMessage')).toBe(true)
+  expect(inResetSection('threads', 'intelligence.toolSearch')).toBe(true)
+  expect(inResetSection('threads', 'intelligence.learning')).toBe(false)
   expect(inResetSection('memory', 'memory.enabled')).toBe(true)
   expect(inResetSection('memory', 'intelligence.crossThreadRecall')).toBe(true)
   expect(inResetSection('memory', 'memoryExtra')).toBe(false)

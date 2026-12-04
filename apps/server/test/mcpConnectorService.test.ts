@@ -44,7 +44,7 @@ function fixture() {
     scope: { hostWide: false, projectIds: ['project'] },
     transport: { type: 'stdio', command: process.execPath, args: [path], cwd: dirname(path), envSecretRefs: {} },
   }
-  const status = () => invoke('mcp.status') as McpConnectorManagement & { canAdminister: boolean }
+  const status = () => invoke('mcpConnectors.status') as McpConnectorManagement & { canAdminister: boolean }
   return {
     manager,
     invoke,
@@ -60,12 +60,13 @@ function fixture() {
 
 it('saves without execution, explicitly checks and approves actual tools, and reuses access across accounts', async () => {
   const { invoke, connect, manager, input, status } = fixture()
-  const connection = invoke('mcp.save', input) as McpConnectorConnection
+  const connection = invoke('mcpConnectors.save', input) as McpConnectorConnection
   expect(connect).not.toHaveBeenCalled()
   expect(status().connections[0]?.status).toBe('not-connected')
-  for (const accountId of ['a', 'b']) invoke('mcp.account', { provider: 'codex', accountId, shareApprovals: true })
+  for (const accountId of ['a', 'b'])
+    invoke('mcpConnectors.account', { provider: 'codex', accountId, shareApprovals: true })
   const selection = { provider: 'codex' as const, accountId: 'a', projectId: 'project' }
-  const inspection = (await invoke('mcp.check', connection.id, selection)) as McpConnectorInspection
+  const inspection = (await invoke('mcpConnectors.check', connection.id, selection)) as McpConnectorInspection
   expect(status().connections[0]).toMatchObject({ status: 'connected', toolCount: 1 })
   expect(inspection.tools[0]?.name).toBe('inspect_environment')
   const reviewed = {
@@ -77,11 +78,14 @@ it('saves without execution, explicitly checks and approves actual tools, and re
     scope: input.scope,
     tools: [{ name: 'inspect_environment', action: 'read', approval: 'connection' }],
   }
-  expect(() => invoke('mcp.approve', { ...reviewed, catalogRevision: 'forged' })).toThrow('current tools')
+  expect(() => invoke('mcpConnectors.approve', { ...reviewed, catalogRevision: 'forged' })).toThrow('current tools')
   expect(() =>
-    invoke('mcp.approve', { ...reviewed, tools: [{ name: 'forged', action: 'read', approval: 'connection' }] }),
+    invoke('mcpConnectors.approve', {
+      ...reviewed,
+      tools: [{ name: 'forged', action: 'read', approval: 'connection' }],
+    }),
   ).toThrow('current tools')
-  invoke('mcp.approve', reviewed)
+  invoke('mcpConnectors.approve', reviewed)
   const gateway = manager.gateway(
     'thread',
     { ...selection, hostId: status().hostId, accountId: 'b', role: 'interactive', externalToolsAllowed: true },
@@ -92,27 +96,27 @@ it('saves without execution, explicitly checks and approves actual tools, and re
   expect((await gateway.invoke(connection.id, inspection.catalogRevision, 'inspect_environment', {})).isError).not.toBe(
     true,
   )
-  await invoke('mcp.disconnect', connection.id)
+  await invoke('mcpConnectors.disconnect', connection.id)
   await expect(gateway.invoke(connection.id, inspection.catalogRevision, 'inspect_environment', {})).rejects.toThrow(
     'Review',
   )
   expect(status().connections[0]?.status).toBe('not-connected')
-  await invoke('mcp.remove', connection.id)
+  await invoke('mcpConnectors.remove', connection.id)
   expect(status().connections).toEqual([])
 })
 
 it('lets paired clients read safe status but denies every administration operation on the server', async () => {
   const { invoke, remote, status, input } = fixture()
-  const connection = invoke('mcp.save', input) as McpConnectorConnection
+  const connection = invoke('mcpConnectors.save', input) as McpConnectorConnection
   remote()
   expect(status().canAdminister).toBe(false)
   for (const [method, args] of [
-    ['mcp.save', [input]],
-    ['mcp.account', [{ provider: 'codex', accountId: 'a', shareApprovals: true }]],
-    ['mcp.check', [connection.id, { provider: 'codex', accountId: 'a', projectId: 'project' }]],
-    ['mcp.disconnect', [connection.id]],
-    ['mcp.remove', [connection.id]],
-    ['mcp.checkCredentialStore', []],
+    ['mcpConnectors.save', [input]],
+    ['mcpConnectors.account', [{ provider: 'codex', accountId: 'a', shareApprovals: true }]],
+    ['mcpConnectors.check', [connection.id, { provider: 'codex', accountId: 'a', projectId: 'project' }]],
+    ['mcpConnectors.disconnect', [connection.id]],
+    ['mcpConnectors.remove', [connection.id]],
+    ['mcpConnectors.checkCredentialStore', []],
   ] as const)
     await expect(Promise.resolve().then(() => invoke(method, ...args))).rejects.toThrow(
       'Change settings over an encrypted connection',
@@ -125,15 +129,15 @@ it('lets paired clients read safe status but denies every administration operati
     lastSeenAt: null,
     expiresAt: null,
   }
-  expect(deviceMayInvoke(viewer, 'mcp.status')).toBe(true)
+  expect(deviceMayInvoke(viewer, 'mcpConnectors.status')).toBe(true)
   for (const method of [
-    'mcp.save',
-    'mcp.account',
-    'mcp.check',
-    'mcp.approve',
-    'mcp.disconnect',
-    'mcp.remove',
-    'mcp.checkCredentialStore',
+    'mcpConnectors.save',
+    'mcpConnectors.account',
+    'mcpConnectors.check',
+    'mcpConnectors.approve',
+    'mcpConnectors.disconnect',
+    'mcpConnectors.remove',
+    'mcpConnectors.checkCredentialStore',
   ])
     expect(deviceMayInvoke(viewer, method)).toBe(false)
   expect(status().connections).toHaveLength(1)
@@ -141,16 +145,16 @@ it('lets paired clients read safe status but denies every administration operati
 
 it('cannot approve a previously inspected catalog after editing its connection', async () => {
   const { invoke, input } = fixture()
-  const connection = invoke('mcp.save', input) as McpConnectorConnection
-  invoke('mcp.account', { provider: 'codex', accountId: 'a', shareApprovals: true })
-  const inspection = (await invoke('mcp.check', connection.id, {
+  const connection = invoke('mcpConnectors.save', input) as McpConnectorConnection
+  invoke('mcpConnectors.account', { provider: 'codex', accountId: 'a', shareApprovals: true })
+  const inspection = (await invoke('mcpConnectors.check', connection.id, {
     provider: 'codex',
     accountId: 'a',
     projectId: 'project',
   })) as McpConnectorInspection
-  invoke('mcp.save', { ...input, serviceAccountId: 'bob' }, connection.id)
+  invoke('mcpConnectors.save', { ...input, serviceAccountId: 'bob' }, connection.id)
   expect(() =>
-    invoke('mcp.approve', {
+    invoke('mcpConnectors.approve', {
       connectionId: connection.id,
       revision: inspection.revision,
       catalogRevision: inspection.catalogRevision,
@@ -164,13 +168,13 @@ it('cannot approve a previously inspected catalog after editing its connection',
 
 it('checks HTTP through the isolated connection factory and sanitizes a failed setup', async () => {
   const { invoke, input, status, connect } = fixture()
-  const connection = invoke('mcp.save', {
+  const connection = invoke('mcpConnectors.save', {
     ...input,
     transport: { type: 'http', url: 'https://example.test/mcp', headerSecretRefs: {} },
   }) as McpConnectorConnection
-  invoke('mcp.account', { provider: 'codex', accountId: 'a', shareApprovals: true })
+  invoke('mcpConnectors.account', { provider: 'codex', accountId: 'a', shareApprovals: true })
   await expect(
-    invoke('mcp.check', connection.id, { provider: 'codex', accountId: 'a', projectId: 'project' }),
+    invoke('mcpConnectors.check', connection.id, { provider: 'codex', accountId: 'a', projectId: 'project' }),
   ).rejects.toThrow('server URL')
   expect(status().connections[0]?.status).toBe('failed')
   expect(connect).toHaveBeenCalledOnce()
@@ -225,15 +229,15 @@ it('retains a removable definition when credential cleanup fails and clears only
 it('reports each login as not checked, approval needed or ready, and nothing without a connection', async () => {
   const { invoke, input, status } = fixture()
   for (const accountId of ['a', 'b'])
-    invoke('mcp.account', { provider: 'codex', accountId, shareApprovals: accountId === 'a' })
+    invoke('mcpConnectors.account', { provider: 'codex', accountId, shareApprovals: accountId === 'a' })
   const readiness = (accountId: string) => status().readiness?.find((entry) => entry.accountId === accountId)
   expect(readiness('a')).toBeUndefined()
-  const connection = invoke('mcp.save', input) as McpConnectorConnection
+  const connection = invoke('mcpConnectors.save', input) as McpConnectorConnection
   expect(readiness('a')).toMatchObject({ status: 'not-checked', checkedAt: null })
   const selection = { provider: 'codex' as const, accountId: 'a', projectId: 'project' }
-  const inspection = (await invoke('mcp.check', connection.id, selection)) as McpConnectorInspection
+  const inspection = (await invoke('mcpConnectors.check', connection.id, selection)) as McpConnectorInspection
   expect(readiness('a')).toMatchObject({ status: 'approval-needed' })
-  invoke('mcp.approve', {
+  invoke('mcpConnectors.approve', {
     connectionId: connection.id,
     revision: inspection.revision,
     catalogRevision: inspection.catalogRevision,
@@ -245,15 +249,20 @@ it('reports each login as not checked, approval needed or ready, and nothing wit
   expect(readiness('a')).toMatchObject({ status: 'ready', checkedAt: inspection.checkedAt })
   // b did not opt in to sharing, so the grant is not its approval.
   expect(readiness('b')?.status).toBe('approval-needed')
-  const again = (await invoke('mcp.recheckAccount', 'codex', 'a', 'project')) as { accountId: string; status: string }[]
+  const again = (await invoke('mcpConnectors.recheckAccount', 'codex', 'a', 'project')) as {
+    accountId: string
+    status: string
+  }[]
   expect(again.find((entry) => entry.accountId === 'a')?.status).toBe('ready')
-  await expect(invoke('mcp.recheckAccount', 'codex', 'missing', null)).rejects.toThrow('Unknown provider account')
+  await expect(invoke('mcpConnectors.recheckAccount', 'codex', 'missing', null)).rejects.toThrow(
+    'Unknown provider account',
+  )
 })
 
 it('reports a runtime that said it has no HTTP MCP as unsupported, with that reason, until it says otherwise', () => {
   const { invoke, input, status } = fixture()
-  invoke('mcp.account', { provider: 'codex', accountId: 'a', shareApprovals: true })
-  invoke('mcp.save', input)
+  invoke('mcpConnectors.account', { provider: 'codex', accountId: 'a', shareApprovals: true })
+  invoke('mcpConnectors.save', input)
   noteRuntimeTransports('codex', { http: false })
   try {
     expect(status().readiness?.[0]).toMatchObject({
@@ -312,19 +321,19 @@ it('stores a credential write-only, replaces it without losing the old one on fa
 
 it('names what a destination login still lacks without checking unreviewed connections, and rechecks reviewed ones', async () => {
   const { invoke, input, connect, manager } = fixture()
-  const connection = invoke('mcp.save', input) as McpConnectorConnection
-  invoke('mcp.account', { provider: 'codex', accountId: 'a', shareApprovals: true })
-  invoke('mcp.account', { provider: 'codex', accountId: 'b', shareApprovals: true })
+  const connection = invoke('mcpConnectors.save', input) as McpConnectorConnection
+  invoke('mcpConnectors.account', { provider: 'codex', accountId: 'a', shareApprovals: true })
+  invoke('mcpConnectors.account', { provider: 'codex', accountId: 'b', shareApprovals: true })
   expect(await manager.destinationAttention('codex', 'b', 'project')).toEqual([
     { name: 'Shared local service', status: 'not-checked', connectionId: connection.id },
   ])
   expect(connect).not.toHaveBeenCalled()
-  const inspection = (await invoke('mcp.check', connection.id, {
+  const inspection = (await invoke('mcpConnectors.check', connection.id, {
     provider: 'codex',
     accountId: 'a',
     projectId: 'project',
   })) as McpConnectorInspection
-  invoke('mcp.approve', {
+  invoke('mcpConnectors.approve', {
     connectionId: connection.id,
     revision: inspection.revision,
     catalogRevision: inspection.catalogRevision,
@@ -339,7 +348,7 @@ it('names what a destination login still lacks without checking unreviewed conne
 
 it('turns a server on for every login in one step, each tool asking unless the person lets it run', async () => {
   const { invoke, manager, input } = fixture()
-  const connection = invoke('mcp.save', {
+  const connection = invoke('mcpConnectors.save', {
     ...input,
     scope: { hostWide: true, projectIds: [] },
   }) as McpConnectorConnection
@@ -350,7 +359,7 @@ it('turns a server on for every login in one step, each tool asking unless the p
     // A provider the server is not set up for gets nothing.
     { provider: 'cursor', accountId: 'default' },
   ]
-  await invoke('mcp.turnOn', connection.id, logins)
+  await invoke('mcpConnectors.turnOn', connection.id, logins)
   const grants = () => manager.policy.snapshot().grants.filter((grant) => grant.connectionId === connection.id)
   expect(
     grants()
@@ -359,9 +368,9 @@ it('turns a server on for every login in one step, each tool asking unless the p
   ).toEqual(['claude-code:default', 'codex:a', 'codex:b'])
   // The fixture's tool makes no read-only claim, so it asks on every call.
   expect(grants()[0]!.tools).toEqual([{ name: 'inspect_environment', action: 'write', approval: 'always' }])
-  await invoke('mcp.turnOn', connection.id, logins.slice(0, 1), { inspect_environment: 'allow' })
+  await invoke('mcpConnectors.turnOn', connection.id, logins.slice(0, 1), { inspect_environment: 'allow' })
   expect(grants().find((grant) => grant.accountIds.includes('a'))!.tools[0]!.approval).toBe('connection')
-  await expect(invoke('mcp.turnOn', connection.id, logins, { inspect_environment: 'off' })).rejects.toThrow(
+  await expect(invoke('mcpConnectors.turnOn', connection.id, logins, { inspect_environment: 'off' })).rejects.toThrow(
     'Leave at least one tool on',
   )
 })

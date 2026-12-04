@@ -27,7 +27,7 @@ export function TaskStatusIcon({ status, active = true }: { status: AgentTask['s
 }
 
 /**
- * The small tag beside a helper's name that says what it is: Sub-agent · Explore, Advisor, Command.
+ * The small tag beside a helper's name that says what it is: Sub-agent · Explore, or Command.
  * One card design serves them all; this is what tells them apart.
  */
 export function RoleTag({ task }: { task: Pick<AgentTask, 'taskType' | 'agentType'> }) {

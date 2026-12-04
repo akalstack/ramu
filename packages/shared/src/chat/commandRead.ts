@@ -8,8 +8,8 @@ export interface CommandRead {
   /** Null until something was read. A later failure keeps what was read before it. */
   output: string | null
   truncated: boolean
-  /** `missing`: the host has none to give. `unsupported`: the host runs an older Ramu. */
-  problem: 'missing' | 'unsupported' | 'failed' | null
+  /** `missing`: the host has none to give. */
+  problem: 'missing' | 'failed' | null
 }
 
 export const NO_COMMAND_READ: CommandRead = { output: null, truncated: false, problem: null }
@@ -22,17 +22,13 @@ export function commandAnswered(before: CommandRead, answer: CommandOutput | nul
     : next
 }
 
-export function commandReadFailed(before: CommandRead, error: unknown): CommandRead {
-  const problem = /unknown method/i.test(error instanceof Error ? error.message : String(error))
-    ? 'unsupported'
-    : 'failed'
-  return before.problem === problem ? before : { ...before, problem }
+export function commandReadFailed(before: CommandRead): CommandRead {
+  return before.problem === 'failed' ? before : { ...before, problem: 'failed' }
 }
 
 /** Why there is no output, or no newer output, to show; null when there is nothing to say. */
 export function commandReadNotice(read: CommandRead, running: boolean, online: boolean): string | null {
   if (!online) return 'Reconnect to see the latest output.'
-  if (read.problem === 'unsupported') return 'Update Ramu on this host to see this command’s output.'
   if (read.problem === 'failed') return 'The output could not be loaded.'
   if (read.problem === 'missing')
     return running ? 'No output to show yet.' : 'This command’s output is not on the host any more.'

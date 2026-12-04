@@ -2,7 +2,6 @@ import type { AgentEvent, AgentTask } from '../types'
 import {
   isHandbackNote,
   latestTasks,
-  parseAdvice,
   parseTaskMessage,
   parseTaskReport,
   parseTaskStop,
@@ -14,10 +13,9 @@ export const helperIdentity = (host: string, session: string, helper: string): s
 export const helperActive = (task: AgentTask): boolean => task.status === 'running' && !task.recovered
 /**
  * Work the thread waits on: a sub-agent, or a background command the agent said it is waiting on. Other background
- * commands and advisors run beside a turn without holding it open.
+ * commands run beside a turn without holding it open.
  */
-const turnHelper = (task: AgentTask): boolean =>
-  task.taskType === 'local_bash' ? task.awaited === true : task.taskType !== 'advisor'
+const turnHelper = (task: AgentTask): boolean => task.taskType !== 'local_bash' || task.awaited === true
 
 /** A sub-agent or awaited command still at work, which keeps its thread working after the main agent's result. */
 export const holdsTurn = (task: AgentTask): boolean => turnHelper(task) && helperActive(task)
@@ -72,7 +70,7 @@ export function helperActions(task: AgentTask, connected: boolean) {
   }
 }
 /** Why a helper's screen has no message box. */
-export type HelperNoticeReason = 'advisor' | 'command' | 'recovered' | 'offline' | 'unsupported'
+export type HelperNoticeReason = 'command' | 'recovered' | 'offline' | 'unsupported'
 
 /**
  * The notice in a helper's message box slot when it takes no messages, the same on desktop and phone: its reason, its
@@ -83,8 +81,6 @@ export function helperMessageNotice(task: Pick<AgentTask, 'taskType' | 'recovere
   text: string
   action?: 'Reconnect' | 'Open main thread'
 } {
-  if (task.taskType === 'advisor')
-    return { reason: 'advisor', text: 'The advisor answers the thread’s agent and does not take messages.' }
   if (task.taskType === 'local_bash') return { reason: 'command', text: 'Background commands do not take messages.' }
   if (task.recovered)
     return {
@@ -121,15 +117,14 @@ export function helperStatusLabel(task: AgentTask): string {
       : 'Working'
 }
 /**
- * What kind of helper this is, for the small tag beside its name: the thread's advisor, a background command, or a
- * sub-agent the agent started (and its type, such as Explore).
+ * What kind of helper this is, for the small tag beside its name: a background command, or a sub-agent the agent
+ * started (and its type, such as Explore).
  */
 export function helperRole(task: Pick<AgentTask, 'taskType' | 'agentType'>): {
-  role: 'advisor' | 'command' | 'subagent'
+  role: 'command' | 'subagent'
   label: string
   detail?: string
 } {
-  if (task.taskType === 'advisor') return { role: 'advisor', label: 'Advisor' }
   if (task.taskType === 'local_bash') return { role: 'command', label: 'Command' }
   return {
     role: 'subagent',
@@ -158,14 +153,14 @@ export const RECENT_HELPERS = 5
 /**
  * A thread's sub-agents as its agents chip and card list them, the same on desktop and phone, however long the history:
  * those at work first (one waiting on the person leading), then the most recently finished up to `recent`, and every
- * older one under "Earlier agents". Advisors and background commands have chips of their own and are left out. The
+ * older one under "Earlier agents". Background commands have a chip of their own and are left out. The
  * chip counts the agents at work, or all of them when none is.
  */
 export function helperRoster(
   tasks: readonly AgentTask[],
   recent = RECENT_HELPERS,
 ): { running: AgentTask[]; recent: AgentTask[]; earlier: AgentTask[]; chip: { text: string; count: number } } {
-  const helpers = tasks.filter((task) => task.taskType !== 'advisor' && task.taskType !== 'local_bash')
+  const helpers = tasks.filter((task) => task.taskType !== 'local_bash')
   const running = sortHelpers(helpers.filter(helperActive))
   const finished = helpers
     .filter((task) => !helperActive(task))
@@ -186,7 +181,6 @@ export const isUserTurn = (event: AgentEvent): boolean =>
   event.kind === 'user' &&
   !event.agentId &&
   !parseTaskReport(event.text) &&
-  !parseAdvice(event.text) &&
   !parseTaskMessage(event.text) &&
   !parseTaskStop(event.text) &&
   !parseAnswerMessage(event.text)
@@ -196,13 +190,11 @@ export interface HelperGroup {
   anchor: number | null
   launchIndex: number
   tasks: AgentTask[]
-  advisor: boolean
 }
 /** Launch membership stays historical; state always comes from the latest task record. */
 export function helperGroups(events: AgentEvent[]): {
   groups: HelperGroup[]
   selected: AgentTask[]
-  advisors: AgentTask[]
   history: AgentTask[]
 } {
   const latest = latestTasks(events).filter((task) => task.taskType !== 'local_bash')
@@ -222,21 +214,18 @@ export function helperGroups(events: AgentEvent[]): {
     const tool = task.toolUseId ? (tools.get(task.toolUseId) ?? -1) : -1
     const start = tool >= 0 ? tool : index
     const knownAnchor = task.recovered && tool < 0 ? null : (anchors[start] ?? null)
-    const advisor = task.taskType === 'advisor'
-    const id = `${advisor ? 'advice' : 'agents'}:${knownAnchor ?? 'earlier'}`
-    const group = groups.get(id) ?? { id, anchor: knownAnchor, launchIndex: Math.max(0, start), tasks: [], advisor }
+    const id = `agents:${knownAnchor ?? 'earlier'}`
+    const group = groups.get(id) ?? { id, anchor: knownAnchor, launchIndex: Math.max(0, start), tasks: [] }
     group.tasks.push(task)
     groups.set(id, group)
   }
-  const selected = [...groups.values()]
-    .filter((g) => !g.advisor)
-    .flatMap((g) => g.tasks.filter((t) => (g.anchor === anchor && anchor !== null) || helperActive(t)))
-  const advisors = latest.filter((task) => task.taskType === 'advisor')
+  const selected = [...groups.values()].flatMap((g) =>
+    g.tasks.filter((t) => (g.anchor === anchor && anchor !== null) || helperActive(t)),
+  )
   return {
     groups: [...groups.values()].sort((a, b) => a.launchIndex - b.launchIndex),
     selected: sortHelpers(selected),
-    advisors,
-    history: latest.filter((t) => t.taskType !== 'advisor' && !selected.includes(t)),
+    history: latest.filter((t) => !selected.includes(t)),
   }
 }
 

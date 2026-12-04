@@ -24,7 +24,6 @@ it('preserves verification and turn-limit context without inventing an input req
     connected: true,
     working: false,
     helpers: [],
-    advisors: [],
     requests: [],
     providerWait: false,
     queue: 0,
@@ -60,18 +59,16 @@ it('ignores late progress after terminal state and accepts an explicit later res
   expect(latestTasks([event(ended), event(task('a', 'running', { resumedAt: 21 }))])[0]?.status).toBe('running')
   expect(latestTasks([event(ended), event(task('a', 'running', { resumedAt: 19 }))])[0]?.status).toBe('completed')
 })
-it('selects the current turn and earlier active helpers, separates advisor/history and keeps launch membership', () => {
+it('selects the current turn and earlier active helpers, separates history and keeps launch membership', () => {
   const events: AgentEvent[] = [
     { kind: 'user', text: 'first' },
     event(task('older-active')),
     event(task('old', 'completed')),
     { kind: 'user', text: 'second' },
     event(task('new', 'completed')),
-    event(task('advice', 'running', { taskType: 'advisor' })),
   ]
   const model = helperGroups(events)
   expect(model.selected.map((t) => t.agentId)).toEqual(['older-active', 'new'])
-  expect(model.advisors.map((t) => t.agentId)).toEqual(['advice'])
   expect(model.history.map((t) => t.agentId)).toEqual(['old'])
   expect(model.groups.find((g) => g.tasks.some((t) => t.agentId === 'old'))?.anchor).toBe(0)
   expect(helperGroups([...events, { kind: 'user', text: 'third' }]).selected.map((t) => t.agentId)).toEqual([
@@ -94,7 +91,6 @@ it('prioritizes delivery, input and provider waits without dropping other action
     connected: false,
     working: false,
     helpers: [task('a')],
-    advisors: [],
     requests: [{ id: 'q', kind: 'permission' as const }],
     providerWait: true,
     queue: 2,
@@ -115,10 +111,6 @@ it('prioritizes delivery, input and provider waits without dropping other action
 
 it('says why a helper takes no messages, and offers the next step where there is one', () => {
   const notice = (extra: Partial<AgentTask>) => helperMessageNotice(task('a', 'completed', extra))
-  expect(notice({ taskType: 'advisor', canMessage: true })).toEqual({
-    reason: 'advisor',
-    text: 'The advisor answers the thread’s agent and does not take messages.',
-  })
   expect(notice({ taskType: 'local_bash' })).toMatchObject({ reason: 'command' })
   expect(notice({ taskType: 'local_bash' }).action).toBeUndefined()
   expect(notice({ recovered: true, canMessage: true })).toMatchObject({
@@ -140,10 +132,9 @@ it('lists a long agent history as the agents at work, the five newest finished, 
     ...finished,
     task('busy'),
     task('asking', 'running', { waitingFor: 'input' }),
-    task('advice', 'running', { taskType: 'advisor' }),
     task('server', 'running', { taskType: 'local_bash' }),
   ])
-  // One waiting on the person leads; advisors and background commands have chips of their own.
+  // One waiting on the person leads; background commands have a chip of their own.
   expect(roster.running.map((t) => t.agentId)).toEqual(['asking', 'busy'])
   expect(roster.recent.map((t) => t.agentId)).toEqual(['done7', 'done6', 'done5', 'done4', 'done3'])
   expect(roster.earlier.map((t) => t.agentId)).toEqual(['done2', 'done1', 'done0'])

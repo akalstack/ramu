@@ -1831,6 +1831,7 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
                       </>
                     }
                     running={running}
+                    noPickers={!!ramu}
                     model={staged?.chatId === chat.id ? staged.model : currentModel}
                     onModel={changeModel}
                     onSend={async (text, mode, attachments, context) => {

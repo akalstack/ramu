@@ -18,10 +18,6 @@ function tone(counts: { running: number; waiting: number; failed: number }): Liv
   return counts.waiting ? 'attention' : counts.failed ? 'failed' : counts.running ? 'working' : 'done'
 }
 
-function phase(counts: { running: number; waiting: number }): MobileLiveActivityContent['phase'] {
-  return counts.waiting ? 'waiting' : counts.running ? 'working' : 'finished'
-}
-
 /** Threads most urgent first; among threads in the same state the given order is kept. */
 export function liveActivityOrder<T extends { status: LiveActivityThreadStatus }>(threads: readonly T[]): T[] {
   return threads
@@ -56,7 +52,6 @@ export function liveActivityContent(
     running: counts.running,
     waiting: counts.waiting,
     ...base,
-    phase: phase(counts),
     tone: tone(counts),
     ...(need ? { need } : {}),
     ...(counts.failed ? { failed: counts.failed } : {}),
@@ -84,7 +79,6 @@ export function liveActivityCountsContent(
     running: shown.running,
     waiting: shown.waiting,
     ...base,
-    phase: phase(shown),
     tone: tone(shown),
     ...(shown.waiting ? { need: 'input' as const } : {}),
   }

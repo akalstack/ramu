@@ -153,7 +153,6 @@ describe('the running turn clock', () => {
     expect(turnWorkEnd(5000, [helper], 20_000)).toBe(20_000)
     expect(turnWorkEnd(5000, [helper], 4000)).toBe(5000)
     expect(turnWorkEnd(5000, [{ ...helper, taskType: 'local_bash' }])).toBe(5000)
-    expect(turnWorkEnd(5000, [{ ...helper, taskType: 'advisor' }])).toBe(5000)
     expect(turnWorkEnd(5000, [{ ...helper, resumedAt: 50_000 }])).toBe(5000)
     expect(turnWorkEnd(undefined, [helper])).toBeUndefined()
   })
@@ -173,12 +172,11 @@ describe('the running turn clock', () => {
     expect(turnWorkEnd(5000, [{ ...command, awaited: true, status: 'running', endedAt: undefined }])).toBe(5000)
   })
 
-  it('counts a running sub-agent as holding the thread, but not a background command, an advisor or a recovered one', () => {
+  it('counts a running sub-agent as holding the thread, but not a background command or a recovered one', () => {
     const helper = { agentId: 'a', name: 'A', status: 'running' as const }
     expect(holdsTurn(helper)).toBe(true)
     expect(holdsTurn({ ...helper, status: 'completed' })).toBe(false)
     expect(holdsTurn({ ...helper, taskType: 'local_bash' })).toBe(false)
-    expect(holdsTurn({ ...helper, taskType: 'advisor' })).toBe(false)
     expect(holdsTurn({ ...helper, recovered: true })).toBe(false)
   })
 
@@ -189,7 +187,6 @@ describe('the running turn clock', () => {
     expect(holdsTurn({ ...command, awaited: true, status: 'completed' })).toBe(false)
     expect(holdsTurn({ ...command, awaited: true, status: 'stopped' })).toBe(false)
     expect(holdsTurn({ ...command, awaited: true, recovered: true })).toBe(false)
-    expect(holdsTurn({ ...command, taskType: 'advisor', awaited: true })).toBe(false)
     const events: AgentEvent[] = [
       { kind: 'agent', ...command, agentId: 'server', name: 'pnpm dev' },
       { kind: 'agent', ...command, awaited: true },

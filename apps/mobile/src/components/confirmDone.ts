@@ -8,7 +8,14 @@ type Invoke = <M extends keyof RamuMethods>(
   ...args: Parameters<RamuMethods[M]>
 ) => Promise<Awaited<ReturnType<RamuMethods[M]>>>
 
-const NOTHING_RUNNING: ThreadDoneImpact = { commands: 0, helpers: 0, computer: false, browserTabs: 0 }
+const NOTHING_RUNNING: ThreadDoneImpact = {
+  commands: 0,
+  helpers: 0,
+  computer: false,
+  browserTabs: 0,
+  servers: 0,
+  turn: false,
+}
 
 /**
  * Asks before marking threads done when that would stop running work, as the desktop does: done stops a thread's

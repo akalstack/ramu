@@ -13,14 +13,9 @@ export const providerCommands = (chat: Chat) =>
 export function mobileThreadActivity(chat: Chat, connected: boolean) {
   const lastUser = chat.items.findLastIndex((item) => item.kind === 'user')
   const groups = chat.items.flatMap((item, index) => (item.kind === 'agents' ? [{ item, index }] : []))
-  const helpers = [
-    ...groups
-      .filter(({ item }) => !item.advisor)
-      .flatMap(({ item, index }) =>
-        item.agents.filter((task) => (index >= lastUser && lastUser >= 0 && !item.earlier) || helperActive(task)),
-      ),
-  ]
-  const advisors = groups.filter(({ item }) => item.advisor).flatMap(({ item }) => item.agents)
+  const helpers = groups.flatMap(({ item, index }) =>
+    item.agents.filter((task) => (index >= lastUser && lastUser >= 0 && !item.earlier) || helperActive(task)),
+  )
   const requests = chat.items.filter(
     (item) =>
       (item.kind === 'permission' && item.decision === undefined) ||
@@ -49,14 +44,12 @@ export function mobileThreadActivity(chat: Chat, connected: boolean) {
               : 'blocked'
   return {
     helpers,
-    advisors,
     requests,
     groups: groups.map(({ item }) => item),
     model: threadActivity({
       connected,
       working: chat.status === 'running' || Boolean(chat.compacting),
       helpers,
-      advisors,
       // A secret counts as a question: it waits for the person, with no approval to give.
       requests: requests.map((item) => ({
         id: item.id,

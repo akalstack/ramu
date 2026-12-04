@@ -24,7 +24,7 @@ const chosenOpen = new Map<string, boolean>()
  * first so the conversation stays in view; it opens into one line per agent.
  */
 export function AgentGroup({
-  tasks: allTasks,
+  tasks,
   live,
   onOpen,
   onStop,
@@ -41,7 +41,6 @@ export function AgentGroup({
 }) {
   useLanguage()
   const { offline } = useHostConnection()
-  const tasks = allTasks.filter((task) => task.taskType !== 'advisor')
   const [open, setOpen] = useState(() => chosenOpen.get(memoryKey) ?? helperGroupStartsOpen(tasks))
   if (!tasks.length) return null
   const statuses = tasks.map((task) => effectiveStatus(task, live))

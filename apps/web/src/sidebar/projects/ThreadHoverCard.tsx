@@ -131,9 +131,6 @@ function ThreadCardBody({ task, status, hostName, workspaceName, sharedWorkspace
       ? t(helpers.commands === 1 ? '1 command running' : '{0} commands running', { 0: helpers.commands })
       : '',
     helpers?.waiting ? t('{0} waiting', { 0: helpers.waiting }) : '',
-    task.unreadAdvice
-      ? t(task.unreadAdvice === 1 ? '1 new advisor note' : '{0} new advisor notes', { 0: task.unreadAdvice })
-      : '',
   ].filter(Boolean)
   const since = task.turnStartedAt && !offline ? task.turnStartedAt : null
   const titleNote = titleSourceNote(task.titleSource)

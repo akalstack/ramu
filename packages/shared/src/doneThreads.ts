@@ -60,31 +60,8 @@ export function doneCursor(tasks: readonly Listed[]): DoneCursor | null {
   return oldest ? { doneAt: oldest.doneAt!, id: oldest.id } : null
 }
 
-type ListThreads<T> = (options?: ThreadListOptions) => Promise<T[]>
-type OlderDone<T> = (cursor: DoneCursor, limit: number) => Promise<{ tasks: T[]; remaining: number }>
-
-/**
- * The thread list with the newest finished threads and the ones `keep` names. A host from before paging takes no
- * options and refuses them, so it is asked again for every thread, which is what it always sent.
- */
-export async function readThreadList<T>(list: ListThreads<T>, keep: Iterable<string>): Promise<T[]> {
-  try {
-    return await list({ recentDone: RECENT_DONE, keep: [...new Set(keep)].slice(0, 2000) })
-  } catch {
-    return list()
-  }
-}
-
-/** A page of older finished threads; a host from before paging sent them all already, so it has none left. */
-export async function readOlderDone<T>(
-  older: OlderDone<T>,
-  cursor: DoneCursor,
-  limit: number,
-): Promise<{ tasks: T[]; remaining: number }> {
-  try {
-    return await older(cursor, limit)
-  } catch (error) {
-    if (error instanceof Error && /Unknown method/.test(error.message)) return { tasks: [], remaining: 0 }
-    throw error
-  }
-}
+/** What the thread list asks for: the newest finished threads and the ones `keep` names. */
+export const threadListOptions = (keep: Iterable<string>): ThreadListOptions => ({
+  recentDone: RECENT_DONE,
+  keep: [...new Set(keep)].slice(0, 2000),
+})

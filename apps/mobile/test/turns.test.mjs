@@ -207,19 +207,17 @@ test('helper groups keep launch placement, stopped state, provider metadata and 
     },
     { kind: 'question', requestId: 'q', questions: [], requestSource: { sessionId: 'child', agentId: 'a', name: 'A' } },
     { kind: 'user', text: 'next' },
-    { kind: 'agent', agentId: 'advisor', name: 'Advisor', status: 'completed', taskType: 'advisor' },
   ]
   const rows = transcript(events)
   assert.deepEqual(
     rows.map((r) => r.kind),
-    ['user', 'agents', 'question', 'user', 'agents'],
+    ['user', 'agents', 'question', 'user'],
   )
   assert.equal(rows[1].agents[0].status, 'stopped')
   assert.equal(rows[1].agents[0].provider, 'codex')
   assert.equal(rows[1].agents[0].endedAt, 20)
   assert.equal(rows[1].agents[0].canMessage, false)
   assert.equal(rows[2].requestSource.name, 'A')
-  assert.equal(rows[4].advisor, true)
 })
 
 test('a provider may reuse an approval id after its previous request was resolved', () => {
@@ -569,11 +567,9 @@ test('"Worked for" waits until the thread has stopped: a turn with its result in
     since: 1_000,
     text: 'Working for {0}',
   })
-  // A background command or an advisor does not hold the turn open.
-  for (const taskType of ['local_bash', 'advisor']) {
-    const beside = [finished[0], helper('running', { taskType, background: true }), ...finished.slice(1)]
-    assert.equal(summaries(foldTurns(transcript(beside), false, false))[0].running, undefined)
-  }
+  // A background command does not hold the turn open.
+  const beside = [finished[0], helper('running', { taskType: 'local_bash', background: true }), ...finished.slice(1)]
+  assert.equal(summaries(foldTurns(transcript(beside), false, false))[0].running, undefined)
   // A stopped turn stays stopped, and an earlier turn is done whatever the thread does next.
   const stopped = [...finished.slice(0, -1), { kind: 'result', isError: false, text: 'interrupted', costUsd: null }]
   assert.equal(summaries(foldTurns(transcript(stopped), true, false))[0].running, undefined)

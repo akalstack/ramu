@@ -213,19 +213,7 @@ test('nothing is read while it is closed or the app is in the background', async
   assert.equal(view.waiting().length, 0)
 })
 
-test('an older host, a failed read, a missing output and a lost connection each say so, never an empty screen', async () => {
-  const old = harness({
-    task: running,
-    answer: () => {
-      throw new Error('Unknown method agent.commandOutput')
-    },
-  })
-  old.render()
-  await settle()
-  assert.ok(words(old.render().log.props.notice).includes('Update Ramu on this host to see this command’s output.'))
-  assert.equal(old.waiting().length, 0, 'an older host is not asked again and again')
-  assert.equal(old.render().log.props.input.startsWith('cd app'), true)
-
+test('a failed read, a missing output and a lost connection each say so, never an empty screen', async () => {
   let fail = true
   const flaky = harness({
     task: { ...running, status: 'completed' },

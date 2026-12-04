@@ -45,17 +45,16 @@ export function useCommandOutput({
     const load = async () => {
       if (reading) return
       reading = true
-      let again = running
       try {
         const answer = await store().invoke(computerId, 'agent.commandOutput', sessionId, commandId)
         if (active) change((before) => commandAnswered(before, answer))
-      } catch (error) {
-        if (active) change((before) => commandReadFailed(before, error))
-        again &&= commandReadFailed(NO_COMMAND_READ, error).problem !== 'unsupported'
+      } catch {
+        if (active) change(commandReadFailed)
       }
       reading = false
       clearTimeout(timer)
-      if (active && again && AppState.currentState === 'active') timer = setTimeout(() => void load(), COMMAND_POLL_MS)
+      if (active && running && AppState.currentState === 'active')
+        timer = setTimeout(() => void load(), COMMAND_POLL_MS)
     }
     const listener = AppState.addEventListener('change', (next) => {
       if (next === 'active' && running) void load()

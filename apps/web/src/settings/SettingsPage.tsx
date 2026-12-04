@@ -56,7 +56,7 @@ const SECTION_ICONS: Record<SettingsMenuId, LucideIcon> = {
   models: Layers,
   connectors: Plug,
   skills: BookOpen,
-  chats: MessageSquare,
+  threads: MessageSquare,
   routines: CalendarClock,
   browser: Globe,
   computer: MonitorCog,

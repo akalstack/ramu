@@ -523,8 +523,8 @@ export default function PullRequestScreen() {
     const forge = forgeRepoOf(url)?.host
     router.push({ pathname: '/folders', params: { clone: outside, ...(forge ? { forge } : {}) } })
   }
-  // A clone of it already on the host is connected instead of cloned again. An older host answers with an error, and
-  // could not connect one chosen by hand either, so neither is offered there.
+  // A clone of it already on the host is connected instead of cloned again. Until the host has looked for clones,
+  // neither that nor connecting one chosen by hand is offered.
   const origin = forgeRepoOf(url)?.host ?? 'github.com'
   const [checkouts, setCheckouts] = useState<FoundCheckout[] | null>(null)
   const [connecting, setConnecting] = useState(false)

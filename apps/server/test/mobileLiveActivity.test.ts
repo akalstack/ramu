@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { generateKeyPairSync, verify } from 'node:crypto'
@@ -101,7 +101,6 @@ it('sends only status, deduplicates unchanged work and ends completed activity',
     startedAt: f.registration.startedAt,
     updatedAt: expect.any(Number),
     locale: 'en',
-    phase: 'working',
     tone: 'working',
   })
   expect(Buffer.byteLength(JSON.stringify(push))).toBeLessThan(4096)
@@ -109,7 +108,6 @@ it('sends only status, deduplicates unchanged work and ends completed activity',
   f.counts.needsInput = 1
   await f.service.flush()
   expect(JSON.parse(f.sender.mock.calls[1]![0].props)).toMatchObject({
-    phase: 'waiting',
     tone: 'attention',
     need: 'input',
   })
@@ -130,7 +128,7 @@ it('sends only status, deduplicates unchanged work and ends completed activity',
   // The finished activity leaves the Lock Screen after a few minutes, not hours later, and carries no counts.
   expect(push.dismissalDate).toBeGreaterThanOrEqual(Math.floor(Date.now() / 1000) + 239)
   expect(push.dismissalDate).toBeLessThanOrEqual(Math.floor(Date.now() / 1000) + 241)
-  expect(JSON.parse(push.props)).toMatchObject({ running: 0, waiting: 0, phase: 'finished', tone: 'done' })
+  expect(JSON.parse(push.props)).toMatchObject({ running: 0, waiting: 0, tone: 'done' })
   expect(JSON.parse(push.props).rows).toBeUndefined()
   const sent = f.sender.mock.calls.length
   await f.service.flush()
@@ -174,12 +172,10 @@ it('leaves background registration disabled without host credentials', async () 
   expect(f.sender).not.toHaveBeenCalled()
 })
 
-it('never starts an activity itself, and drops the start tokens an earlier version kept', async () => {
+it('never starts an activity itself', async () => {
   vi.useFakeTimers()
   const directory = mkdtempSync(join(tmpdir(), 'ramu-activity-'))
   const path = join(directory, 'activities.json')
-  const starts = join(directory, 'activities-starts.json')
-  writeFileSync(starts, JSON.stringify([{ deviceId: 'phone-a', token: 'b'.repeat(64) }]))
   const sender = vi.fn(async () => ({ status: 200 }))
   const service = new MobileLiveActivities(
     path,
@@ -188,7 +184,6 @@ it('never starts an activity itself, and drops the start tokens an earlier versi
     sender,
     () => true,
   )
-  expect(existsSync(starts)).toBe(false)
   vi.setSystemTime(Date.now() + 60_000)
   await service.flush()
   expect(sender).not.toHaveBeenCalled()

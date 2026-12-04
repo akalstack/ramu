@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { createPrivateKey, sign } from 'node:crypto'
 import { connect, constants } from 'node:http2'
 import type { MobileLiveActivityRegistration } from '@ramu/shared/api'
@@ -169,8 +169,6 @@ export class MobileLiveActivities {
           (r: { deviceId?: unknown }) => this.valid(r) && typeof r.deviceId === 'string',
         )
     } catch {}
-    // Hosts no longer start an activity while Ramu is closed; drop the start tokens an earlier version kept.
-    rmSync(path.replace(/(\.json)?$/, '-starts.json'), { force: true })
   }
   /** Whether pushes can reach the phone while Ramu is closed: a route is set up and has not just refused. */
   async available(): Promise<boolean> {

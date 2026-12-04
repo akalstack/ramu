@@ -22,16 +22,14 @@ test('goal activity distinguishes verification and turn limits from blocked inpu
     assert.deepEqual(activity.model.requestIds, [])
   }
 })
-test('parent-idle helpers stay discoverable and advisors never inflate the active helper count', () => {
+test('parent-idle helpers stay discoverable and only running ones count as active', () => {
   const c = chat([
     { kind: 'user', id: 'u' },
     { kind: 'agents', id: 'a', agents: [helper('a'), helper('stopped', 'stopped')] },
-    { kind: 'agents', id: 'advisor', advisor: true, agents: [helper('advisor')] },
   ])
   const activity = mobileThreadActivity(c, true)
   assert.equal(activity.model.primary, 'helpers')
   assert.equal(activity.model.counts.active, 1)
-  assert.equal(activity.advisors.length, 1)
   assert.equal(activity.model.counts.stopped, 1)
 })
 test('a new turn retains older active work, drops settled lifetime totals and keeps offline input accessible', () => {

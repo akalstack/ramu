@@ -8,7 +8,6 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
-  Lightbulb,
   MousePointerClick,
   Pencil,
   ShieldQuestion,
@@ -18,14 +17,7 @@ import { sentInteractiveAttachments } from '@ramu/shared/interactive'
 import { sentTerminalAttachments } from '@ramu/shared/chat/terminalContext'
 import { TerminalAttachmentChip } from '../../../chat/TerminalAttachmentChip'
 import type { AgentEvent, AgentQuestion, AgentTask, Attachment } from '@ramu/shared/types'
-import { ChatActivityButton } from '../../../chat/ChatActivity'
-import {
-  advisorAgentId,
-  parseAdvice,
-  parseTaskMessage,
-  parseTaskReport,
-  parseTaskStop,
-} from '@ramu/shared/chat/agentTasks'
+import { parseTaskMessage, parseTaskReport, parseTaskStop } from '@ramu/shared/chat/agentTasks'
 import { sentComments } from '../../../git/ReviewChip'
 import { Attachments } from '../../../composer/Attachments'
 import { answerChoices, answerPairs, parseAnswerMessage } from '@ramu/shared/chat/questions'
@@ -157,26 +149,6 @@ export function UserMessage({
   if (!text && !e.attachments?.length && !comments.length && !content.length && !terminal.length) return null
   // A sub-agent's report comes back as a message, shown as a report and not as something you typed.
   const report = parseTaskReport(e.text)
-  // Advice delivered after the advisor answered: the card holds the advice, this marks where the agent received it.
-  const advice = parseAdvice(e.text)
-  if (advice)
-    return (
-      <ChatActivityButton
-        type="button"
-        className={`advice-delivered${advice.failed ? ' failed' : ''}`}
-        onClick={() => onOpenAgent?.(advisorAgentId(advice.requestId))}
-        title={translate("Open the advisor's answer")}
-      >
-        <Lightbulb size={13} />
-        <span className={advice.failed ? 'min-w-0 truncate' : undefined}>
-          {advice.failed
-            ? translate('The advisor could not answer: {0}', { '0': advice.body })
-            : translate('Advice delivered')}
-        </span>
-        {advice.advisor && <span className="chat-activity-meta">{advice.advisor}</span>}
-        <ChevronRight size={13} className={CARET_CLASS} />
-      </ChatActivityButton>
-    )
   if (report) return <TaskReport report={report} onOpenAgent={onOpenAgent} />
   // Stopping a Codex sub-agent goes through the main agent; the chat shows it as a note.
   const stop = parseTaskStop(e.text)

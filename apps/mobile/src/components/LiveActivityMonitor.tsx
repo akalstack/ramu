@@ -148,26 +148,6 @@ export function LiveActivityMonitor() {
     ending.current = null
     void value?.instance.end('immediate').catch(() => {})
   }
-  /**
-   * Takes the push-to-start token back from a host an earlier Ramu gave it to. Only the open app starts an activity:
-   * one a host starts gets its update token only if iOS wakes Ramu in the background, which does not always happen,
-   * and then it stays frozen on the Lock Screen.
-   */
-  const releaseStart = async () => {
-    const state = latest.current
-    const registered = state.drafts['live-activity-start-host'] || ''
-    if (!registered) return
-    if (state.computers.some((c) => c.id === registered)) {
-      // A host that did not hear this keeps starting activities, so it is asked again on the next change.
-      const released = await state.invoke(registered, 'liveActivity.unregisterStart').then(
-        () => true,
-        () => false,
-      )
-      if (!released) return
-    }
-    state.setDraft('live-activity-start-host', '')
-    state.setDraft('live-activity-start-token', '')
-  }
   const synchronize = async () => {
     let state = latest.current
     if (!available || !state.ready) return
@@ -188,11 +168,7 @@ export function LiveActivityMonitor() {
           startedAt: saved.startedAt,
           remote: !!saved.remote,
         }
-      // An older host started this one while Ramu was closed (push-to-start), for the host this phone follows.
-      else if (instances[0] && !saved.computerId) {
-        current.current = { instance: instances[0], computerId: state.selected, startedAt: Date.now(), remote: false }
-        persist(current.current)
-      } else {
+      else {
         for (const instance of instances) await instance.end('immediate').catch(() => {})
         if (!instances.length && saved.computerId === state.selected && saved.startedAt) {
           suppress(state.selected)
@@ -217,7 +193,6 @@ export function LiveActivityMonitor() {
       for (const instance of live)
         if (keep.end.includes(instance.getId())) await instance.end('immediate').catch(() => {})
     }
-    await releaseStart()
     state = latest.current
     if (
       state.drafts['live-activities-enabled'] === 'no' ||
@@ -229,8 +204,8 @@ export function LiveActivityMonitor() {
       suppress(null)
     }
     if (state.drafts['live-activities-enabled'] === 'no') {
-      // Off means none on the Lock Screen: one an older host started while Ramu was closed, or one left from before, is not
-      // the activity tracked above, and would otherwise stay until iOS timed it out.
+      // Off means none on the Lock Screen: one left from before is not the activity tracked above, and would otherwise
+      // stay until iOS timed it out.
       for (const instance of WorkActivityFactory.getInstances()) await instance.end('immediate').catch(() => {})
       return
     }

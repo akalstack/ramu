@@ -277,7 +277,7 @@ export class RoutineFailover {
           this.sent.delete(routine.id)
         }
       } catch {
-        // Offline or an older Ramu: the next tick tries again.
+        // Offline or refused: the next tick tries again.
       }
     }
   }

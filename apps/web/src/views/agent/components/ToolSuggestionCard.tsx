@@ -73,7 +73,7 @@ function Suggestion({ view, onChange }: { view: ToolSuggestionView; onChange: ()
     async (connection: Pick<McpConnectorConnection, 'id' | 'providers'>) => {
       const logins = mcpLogins(preferences, connection)
       if (!logins.length) throw new Error(t('Sign in to an agent first, then turn this on again.'))
-      await invoke('mcp.turnOn', connection.id, logins)
+      await invoke('mcpConnectors.turnOn', connection.id, logins)
     },
     [invoke, preferences],
   )
@@ -88,7 +88,7 @@ function Suggestion({ view, onChange }: { view: ToolSuggestionView; onChange: ()
         return
       }
       if (!server) throw new Error(t('Ramu no longer lists this server.'))
-      const saved = await invoke('mcp.save', recommendedConnection(server, projectId, [...AGENT_PROVIDERS]))
+      const saved = await invoke('mcpConnectors.save', recommendedConnection(server, projectId, [...AGENT_PROVIDERS]))
       // A server that signs in can't list its tools yet; the card offers Sign in next.
       await giveToAgents(saved).catch((reason) => {
         if (!server.signIn) throw reason
@@ -96,12 +96,12 @@ function Suggestion({ view, onChange }: { view: ToolSuggestionView; onChange: ()
     })
   const signIn = (connectionId: string) =>
     run(async () => {
-      const started = await invoke('mcp.signIn', connectionId)
+      const started = await invoke('mcpConnectors.signIn', connectionId)
       if (started) {
         pendingSignIn.current = connectionId
         await ramu.invoke('app.openExternal', started.url)
       } else {
-        const connection = (await invoke('mcp.status')).connections.find(
+        const connection = (await invoke('mcpConnectors.status')).connections.find(
           (entry) => entry.connection.id === connectionId,
         )?.connection
         if (connection) await giveToAgents(connection).catch(() => {})
@@ -110,7 +110,7 @@ function Suggestion({ view, onChange }: { view: ToolSuggestionView; onChange: ()
   const finish = useCallback(
     (connectionId: string) =>
       run(async () => {
-        const connection = (await invoke('mcp.status')).connections.find(
+        const connection = (await invoke('mcpConnectors.status')).connections.find(
           (entry) => entry.connection.id === connectionId,
         )?.connection
         if (!connection) throw new Error(t('That MCP server is no longer here.'))

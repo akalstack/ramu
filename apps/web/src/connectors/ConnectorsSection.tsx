@@ -195,12 +195,13 @@ export function ConnectorsSection({
   const turnOnAsThere = async (connector: InstalledConnector, tool: PortableConnector) => {
     const servers = connector.mcpConnections.filter((server) => tool.servers[server.name])
     if (!servers.length) return
-    const status = await invoke('mcp.status')
+    const status = await invoke('mcpConnectors.status')
     for (const server of servers) {
       const connection = status.connections.find((entry) => entry.connection.id === server.id)?.connection
       const logins = connection ? mcpLogins(preferences, connection) : []
       // A server that needs its key or a sign-in first is turned on from its card once that is done.
-      if (logins.length) await invoke('mcp.turnOn', server.id, logins, tool.servers[server.name], 'off').catch(() => {})
+      if (logins.length)
+        await invoke('mcpConnectors.turnOn', server.id, logins, tool.servers[server.name], 'off').catch(() => {})
     }
   }
   const openListing = (listing: ConnectorListing) => {

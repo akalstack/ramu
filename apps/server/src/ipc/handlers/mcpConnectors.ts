@@ -63,7 +63,7 @@ export const registerMcpConnectorHandlers: RegisterHandlers = (ctx) => {
     return service()
   }
   return {
-    'mcp.status': {
+    'mcpConnectors.status': {
       args: z.tuple([]),
       run: () => {
         const seen = ctx.workspace.getAppState<ProviderManaged>(PROVIDER_MANAGED_KEY, {})
@@ -87,7 +87,7 @@ export const registerMcpConnectorHandlers: RegisterHandlers = (ctx) => {
         }
       },
     },
-    'mcp.save': {
+    'mcpConnectors.save': {
       args: z.tuple([mcpConnectorDefinition, id.optional()]),
       run: (input: Omit<McpConnectorConnection, 'id' | 'hostId' | 'revision'>, connectionId?: string) => {
         const manager = admin()
@@ -104,20 +104,20 @@ export const registerMcpConnectorHandlers: RegisterHandlers = (ctx) => {
         return manager.save(input, connectionId)
       },
     },
-    'mcp.account': {
+    'mcpConnectors.account': {
       args: z.tuple([mcpConnectorAccount]),
       run: (account: McpConnectorProviderAccount) => admin().saveAccount(account),
     },
-    'mcp.removeAccount': {
+    'mcpConnectors.removeAccount': {
       args: z.tuple([mcpConnectorAccount.shape.provider, id]),
       run: (provider: McpConnectorProviderAccount['provider'], accountId: string) =>
         admin().removeAccount(provider, accountId),
     },
-    'mcp.check': {
+    'mcpConnectors.check': {
       args: z.tuple([id, mcpConnectorSelection]),
       run: (connectionId: string, selection: McpConnectorSelection) => admin().check(connectionId, selection),
     },
-    'mcp.turnOn': {
+    'mcpConnectors.turnOn': {
       args: z.tuple([
         id,
         z
@@ -190,12 +190,12 @@ export const registerMcpConnectorHandlers: RegisterHandlers = (ctx) => {
         return inspection
       },
     },
-    'mcp.recheckAccount': {
+    'mcpConnectors.recheckAccount': {
       args: z.tuple([mcpConnectorAccount.shape.provider, id, id.nullable()]),
       run: (provider: McpConnectorProviderAccount['provider'], accountId: string, projectId: string | null) =>
         admin().recheckAccount(provider, accountId, projectId),
     },
-    'mcp.approve': {
+    'mcpConnectors.approve': {
       args: z.tuple([mcpConnectorApproval]),
       run: (input: Omit<McpConnectorGrant, 'id' | 'accountIds' | 'shared'> & { accountId: string }) => {
         const grant = admin().approve(input)
@@ -203,34 +203,37 @@ export const registerMcpConnectorHandlers: RegisterHandlers = (ctx) => {
         return grant
       },
     },
-    'mcp.signIn': { args: z.tuple([id]), run: (connectionId: string) => admin().signIn(connectionId) },
-    'mcp.completeSignIn': {
+    'mcpConnectors.signIn': { args: z.tuple([id]), run: (connectionId: string) => admin().signIn(connectionId) },
+    'mcpConnectors.completeSignIn': {
       args: z.tuple([id, z.string().min(1).max(4000)]),
       run: (connectionId: string, address: string) => admin().completeSignIn(connectionId, address),
     },
-    'mcp.cancelSignIn': { args: z.tuple([id]), run: (connectionId: string) => admin().cancelSignIn(connectionId) },
-    'mcp.setCredential': {
+    'mcpConnectors.cancelSignIn': {
+      args: z.tuple([id]),
+      run: (connectionId: string) => admin().cancelSignIn(connectionId),
+    },
+    'mcpConnectors.setCredential': {
       args: z.tuple([id, z.string().regex(/^[A-Za-z_][A-Za-z0-9_-]{0,127}$/), z.string().min(1).max(65536)]),
       run: (connectionId: string, name: string, value: string) => admin().setCredential(connectionId, name, value),
     },
-    'mcp.removeCredential': {
+    'mcpConnectors.removeCredential': {
       args: z.tuple([id, z.string().regex(/^[A-Za-z_][A-Za-z0-9_-]{0,127}$/)]),
       run: (connectionId: string, name: string) => admin().removeCredential(connectionId, name),
     },
     /** Write-only: the value is stored in the host's credential store and never returned or listed. */
-    'mcp.setSecret': {
+    'mcpConnectors.setSecret': {
       args: z.tuple([id, z.enum(['header', 'env']), z.string().min(1).max(128), z.string().min(1).max(65536)]),
       run: (connectionId: string, kind: 'header' | 'env', name: string, value: string) =>
         admin().setSecret(connectionId, kind, name, value),
     },
-    'mcp.removeSecret': {
+    'mcpConnectors.removeSecret': {
       args: z.tuple([id, z.enum(['header', 'env']), z.string().min(1).max(128)]),
       run: (connectionId: string, kind: 'header' | 'env', name: string) =>
         admin().removeSecret(connectionId, kind, name),
     },
-    'mcp.disconnect': { args: z.tuple([id]), run: (id: string) => admin().disconnect(id) },
+    'mcpConnectors.disconnect': { args: z.tuple([id]), run: (id: string) => admin().disconnect(id) },
     /** An account for one identity on this server: Linear once, a work sign-in for Work and a personal one for Personal. */
-    'mcp.splitForIdentity': {
+    'mcpConnectors.splitForIdentity': {
       args: z.tuple([id, id]),
       run: (connectionId: string, identityId: string) => {
         if (!ctx.identities?.settings().identities.some((identity) => identity.id === identityId))
@@ -238,7 +241,7 @@ export const registerMcpConnectorHandlers: RegisterHandlers = (ctx) => {
         return admin().splitFor(connectionId, identityId)
       },
     },
-    'mcp.remove': {
+    'mcpConnectors.remove': {
       args: z.tuple([id]),
       run: async (id: string) => {
         const connector = connectorOf(id)
@@ -261,7 +264,7 @@ export const registerMcpConnectorHandlers: RegisterHandlers = (ctx) => {
           })
       },
     },
-    'mcp.checkCredentialStore': {
+    'mcpConnectors.checkCredentialStore': {
       args: z.tuple([]),
       run: () => admin().verifyCredentialStore(),
     },

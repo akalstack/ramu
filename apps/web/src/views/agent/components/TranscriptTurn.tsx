@@ -8,7 +8,6 @@ import { agentOf, blockAt, blockIndex, groupAgentRuns, movedOn, relativize } fro
 import { formatDuration } from '../lib/format'
 import { isLiveText } from '../lib/liveText'
 import type { Turn, TranscriptContext } from '../types'
-import { AdvisorActivity } from './AdvisorActivity'
 import { AgentGroup } from './AgentGroup'
 import { AgentTaskRow } from './AgentTaskRow'
 import { EventRow } from './EventRow'
@@ -74,22 +73,13 @@ function TranscriptBlock({
             <GoalNote change={ctx.goalNotes.get(b.event)!} />
           ) : null
         ) : b.event.kind === 'agent' ? (
-          b.event.taskType === 'advisor' ? (
-            <AdvisorActivity
-              task={b.event}
-              live={ctx.live}
-              sessionId={ctx.sessionId}
-              onOpen={() => ctx.onOpenAgent(b.event.kind === 'agent' ? b.event.agentId : null)}
-            />
-          ) : (
-            <AgentTaskRow
-              task={b.event}
-              live={ctx.live}
-              onOpen={() => ctx.onOpenAgent(b.event.kind === 'agent' ? b.event.agentId : null)}
-              onStop={ctx.onStopTask}
-              readOnly={ctx.readOnly}
-            />
-          )
+          <AgentTaskRow
+            task={b.event}
+            live={ctx.live}
+            onOpen={() => ctx.onOpenAgent(b.event.kind === 'agent' ? b.event.agentId : null)}
+            onStop={ctx.onStopTask}
+            readOnly={ctx.readOnly}
+          />
         ) : (
           <EventRow
             event={relativize(b.event, ctx.cwd)}

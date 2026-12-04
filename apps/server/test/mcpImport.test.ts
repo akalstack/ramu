@@ -62,7 +62,7 @@ it('imports a declared remote server as a definition without secrets, connecting
   const declared = (setup('projects.setup', project.id) as { mcp: { key: string; name: string }[] }).mcp.find(
     (entry) => entry.name === 'tracker',
   )!
-  const connection = setup('mcp.import', project.id, declared.key) as McpConnectorConnection
+  const connection = setup('mcpConnectors.import', project.id, declared.key) as McpConnectorConnection
   expect(connection).toMatchObject({
     name: 'tracker',
     enabled: true,
@@ -76,8 +76,8 @@ it('imports a declared remote server as a definition without secrets, connecting
     setup('projects.setup', project.id) as { mcp: { name: string; managedConnectionId?: string }[] }
   ).mcp.find((entry) => entry.name === 'tracker')!
   expect(again.managedConnectionId).toBe(connection.id)
-  expect(() => setup('mcp.import', project.id, declared.key)).toThrow('already connected')
-  await mcp('mcp.remove', connection.id)
+  expect(() => setup('mcpConnectors.import', project.id, declared.key)).toThrow('already connected')
+  await mcp('mcpConnectors.remove', connection.id)
   expect(workspace.getAppState<Record<string, boolean>>(MCP_SHARING_KEY, {})[declared.key]).toBeUndefined()
 })
 
@@ -89,12 +89,12 @@ it('stops sharing the declared copy at the first approval and gives it back when
   )!
   const sharing = () => workspace.getAppState<Record<string, boolean>>(MCP_SHARING_KEY, {})[declared.key]
   workspace.setAppState(MCP_SHARING_KEY, { [declared.key]: true })
-  const connection = setup('mcp.import', project.id, declared.key) as McpConnectorConnection
+  const connection = setup('mcpConnectors.import', project.id, declared.key) as McpConnectorConnection
   expect(sharing()).toBe(true)
-  mcp('mcp.account', { provider: 'codex', accountId: 'a', shareApprovals: true })
+  mcp('mcpConnectors.account', { provider: 'codex', accountId: 'a', shareApprovals: true })
   const selection = { provider: 'codex', accountId: 'a', projectId: project.id }
-  const inspection = (await mcp('mcp.check', connection.id, selection)) as McpConnectorInspection
-  mcp('mcp.approve', {
+  const inspection = (await mcp('mcpConnectors.check', connection.id, selection)) as McpConnectorInspection
+  mcp('mcpConnectors.approve', {
     connectionId: connection.id,
     revision: inspection.revision,
     catalogRevision: inspection.catalogRevision,
@@ -104,7 +104,7 @@ it('stops sharing the declared copy at the first approval and gives it back when
     tools: [{ name: 'inspect_environment', action: 'read', approval: 'connection' }],
   })
   expect(sharing()).toBe(false)
-  await mcp('mcp.remove', connection.id)
+  await mcp('mcpConnectors.remove', connection.id)
   expect(sharing()).toBe(true)
 })
 
@@ -115,7 +115,7 @@ it('imports a local command with its folder, refuses a relative one, and needs t
   const entry = (
     absolute.setup('projects.setup', absolute.project.id) as { mcp: { key: string; name: string }[] }
   ).mcp.find((item) => item.name === 'local')
-  const imported = absolute.setup('mcp.import', absolute.project.id, entry!.key) as McpConnectorConnection
+  const imported = absolute.setup('mcpConnectors.import', absolute.project.id, entry!.key) as McpConnectorConnection
   expect(imported.transport).toEqual({
     type: 'stdio',
     command: process.execPath,
@@ -129,12 +129,12 @@ it('imports a local command with its folder, refuses a relative one, and needs t
   const rel = (
     relative.setup('projects.setup', relative.project.id) as { mcp: { key: string; name: string }[] }
   ).mcp.find((item) => item.name === 'local')
-  expect(() => relative.setup('mcp.import', relative.project.id, rel!.key)).toThrow('relative')
+  expect(() => relative.setup('mcpConnectors.import', relative.project.id, rel!.key)).toThrow('relative')
 
   const paired = fixture({ remote: { type: 'http', url: 'https://remote.example/mcp' } })
   const key = mcpServerKey({ type: 'http', url: 'https://remote.example/mcp' })
   paired.revoke()
-  expect(() => paired.setup('mcp.import', paired.project.id, key)).toThrow(
+  expect(() => paired.setup('mcpConnectors.import', paired.project.id, key)).toThrow(
     'Change settings over an encrypted connection',
   )
 })

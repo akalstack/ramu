@@ -63,7 +63,7 @@ export function loginsAcrossHosts(hosts: readonly HostUsage[]): LoginUsage[] {
       else if (login.readings[same]!.updatedAt < reading.updatedAt) login.readings[same] = reading
       logins.set(key, login)
     }
-  // A host that reports only the email (an older Ramu, or a CLI without an account id) joins the login with that email.
+  // A host that reports only the email (a CLI without an account id) joins the login with that email.
   const known: LoginUsage[] = []
   for (const login of logins.values()) {
     if (!login.email && !login.accountKey) continue

@@ -49,12 +49,12 @@ function pick(waiting: WaitingTool[], name: string | undefined, removal: boolean
  */
 async function signIn(serverName: string | undefined, call: ToolsCall, io: ToolsTerminal) {
   if (!serverName) throw new Error('Name the server: ramu tools sign-in <name>.')
-  const server = (await call<McpConnectorManagement>('mcp.status')).connections.find(
+  const server = (await call<McpConnectorManagement>('mcpConnectors.status')).connections.find(
     (entry) => entry.connection.name === serverName,
   )
   if (!server) throw new Error(`No MCP server named ${serverName} is on this host.`)
   if (server.connection.transport.type !== 'http') throw new Error(`${serverName} runs here and has no sign-in.`)
-  const started = await call<{ url: string } | null>('mcp.signIn', [server.connection.id])
+  const started = await call<{ url: string } | null>('mcpConnectors.signIn', [server.connection.id])
   if (!started) {
     io.print(`${serverName} is signed in.`)
     return
@@ -69,10 +69,10 @@ async function signIn(serverName: string | undefined, call: ToolsCall, io: Tools
     'After signing in, the page fails to load. Paste its address from the address bar (leave empty to stop): ',
   )
   if (!address) {
-    await call('mcp.cancelSignIn', [server.connection.id])
+    await call('mcpConnectors.cancelSignIn', [server.connection.id])
     return
   }
-  const done = await call<boolean>('mcp.completeSignIn', [server.connection.id, address])
+  const done = await call<boolean>('mcpConnectors.completeSignIn', [server.connection.id, address])
   if (!done) throw new Error('That address does not finish this sign-in. Start again with ramu tools sign-in.')
   io.print(`Signed in to ${serverName}.`)
 }
@@ -125,10 +125,10 @@ async function removeHere(tool: PortableTool, projectId: string | null, call: To
   } else {
     const connectors = await call<InstalledConnector[]>('connectors.list')
     const owned = new Set(connectors.flatMap((connector) => connector.mcpConnections.map((server) => server.id)))
-    const server = (await call<McpConnectorManagement>('mcp.status')).connections.find(
+    const server = (await call<McpConnectorManagement>('mcpConnectors.status')).connections.find(
       (item) => item.connection.name === tool.name && !item.connection.split && !owned.has(item.connection.id),
     )
-    if (server) await call('mcp.remove', [server.connection.id])
+    if (server) await call('mcpConnectors.remove', [server.connection.id])
   }
 }
 
@@ -136,7 +136,7 @@ async function removeHere(tool: PortableTool, projectId: string | null, call: To
 async function turnOn(connection: Pick<McpConnectorConnection, 'id' | 'providers'>, call: ToolsCall) {
   const logins = mcpLogins(await call<AppPreferences>('settings.app.get'), connection)
   if (!logins.length) return false
-  await call('mcp.turnOn', [connection.id, logins])
+  await call('mcpConnectors.turnOn', [connection.id, logins])
   return true
 }
 
@@ -195,14 +195,14 @@ async function installConnector(
           (error: Error) => io.print(`${slot.label} was not saved: ${error.message}`),
         )
     }
-    const servers = (await call<McpConnectorManagement>('mcp.status')).connections
+    const servers = (await call<McpConnectorManagement>('mcpConnectors.status')).connections
     for (const server of connector.mcpConnections) {
       const choices = tool.servers[server.name]
       const connection = servers.find((item) => item.connection.id === server.id)?.connection
       if (!choices || !connection) continue
       const logins = mcpLogins(await call<AppPreferences>('settings.app.get'), connection)
       if (logins.length)
-        await call('mcp.turnOn', [server.id, logins, choices, 'off']).catch(() =>
+        await call('mcpConnectors.turnOn', [server.id, logins, choices, 'off']).catch(() =>
           io.print(
             `Turn ${server.name}'s tools on once it can connect: Settings → Work and tools → Connectors → MCP servers.`,
           ),
@@ -280,7 +280,12 @@ async function addServer(entry: WaitingTool, call: ToolsCall, io: ToolsTerminal)
   for (const secret of added.secrets) {
     const value = await io.secret(`${secret} for ${tool.name} (leave empty to add it later): `)
     if (value)
-      await call('mcp.setSecret', [added.connection.id, transport.type === 'http' ? 'header' : 'env', secret, value])
+      await call('mcpConnectors.setSecret', [
+        added.connection.id,
+        transport.type === 'http' ? 'header' : 'env',
+        secret,
+        value,
+      ])
   }
   if (added.connectHere && transport.type === 'stdio') {
     io.print(
@@ -293,7 +298,7 @@ async function addServer(entry: WaitingTool, call: ToolsCall, io: ToolsTerminal)
     return null
   })
   if (transport.type === 'http' && turned !== null) {
-    const check = (await call<McpConnectorManagement | undefined>('mcp.status'))?.connections.find(
+    const check = (await call<McpConnectorManagement | undefined>('mcpConnectors.status'))?.connections.find(
       (item) => item.connection.id === added.connection.id,
     )
     if (check?.status === 'sign-in-required' && (await io.confirm(`${tool.name} needs a sign-in. Sign in now?`)))

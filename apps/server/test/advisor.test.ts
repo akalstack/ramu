@@ -8,7 +8,6 @@ import { ADVISOR_PREAMBLE, advisorBrief, claudeAdvisorModel } from '../src/agent
 import { markReadOnly } from '../src/agent/readOnlyThreads'
 import { openDb, type Db } from '../src/db'
 import { fakeCodex } from '../src/providers/fakeAgent'
-import { advisorAgentId, advisorTranscript, parseAdvice } from '@ramu/shared/chat/agentTasks'
 import {
   DEFAULT_AGENT_SETTINGS,
   DEFAULT_APP_PREFERENCES,
@@ -121,14 +120,6 @@ const appended = (options: Options) =>
     : ''
 
 describe('advisor', () => {
-  it("reads a consultation's own transcript, apart from the thread's", () => {
-    const agentId = advisorAgentId('request')
-    const own: AgentEvent[] = [
-      { kind: 'agent', agentId, name: 'Advisor', taskType: 'advisor', status: 'completed' },
-      { kind: 'text', text: 'Check the migration.', agentId },
-    ]
-    expect(advisorTranscript([...own, { kind: 'text', text: 'Lead reply' }], agentId)).toEqual([own[1]])
-  })
   it('is off by default', () => {
     expect(DEFAULT_APP_PREFERENCES.advisor).toEqual({ enabled: false, step: null })
   })
@@ -211,19 +202,5 @@ describe('advisor', () => {
     expect(brief).toContain('<agent-focus>\nIs JWT right here?\n</agent-focus>')
     expect(brief).toContain('cannot change anything')
     expect(advisorBrief('x')).not.toContain('agent-focus')
-  })
-
-  it('recognises advice recorded in a thread so it shows as a link to its card', () => {
-    expect(
-      parseAdvice(
-        "Advice from Ramu's advisor (opus · Claude, request r-1). Weigh it against what you have since learned.\n\nCheck the tests.\n\nThen ship.",
-      ),
-    ).toEqual({ requestId: 'r-1', advisor: 'opus · Claude', body: 'Check the tests.\n\nThen ship.', failed: false })
-    expect(
-      parseAdvice(
-        "Ramu's advisor could not answer request r-2: Background analysis timed out. Continue with your own judgment.",
-      ),
-    ).toEqual({ requestId: 'r-2', body: 'Background analysis timed out', failed: true })
-    expect(parseAdvice('Advice from a friend')).toBeNull()
   })
 })

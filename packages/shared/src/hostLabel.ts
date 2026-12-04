@@ -34,7 +34,10 @@ const cleanName = (name: string | null | undefined) =>
     .trim()
     .slice(0, 60)
 
-/** A device's saved host: its name, and whether the person renamed it on that device (unknown for older saves). */
+/**
+ * A device's saved host: its name, and whether the person renamed it on that device. Unknown when pairing could not
+ * tell (the host's own name was not known yet) or for a 1.x save that did not record it.
+ */
 interface FollowedHostName {
   name: string
   named?: boolean
@@ -42,9 +45,9 @@ interface FollowedHostName {
 
 /**
  * The name a device shows for a host it saved: the name the host is listed under in the Ramu account, else the name the
- * host reports itself, unless the person renamed it on this device. A save from before devices recorded that counts as
- * renamed only when its name is none the host was known by (`copies`: what pairing could have copied, such as the
- * address's hostname) and does not look generated. With neither name known, the save is left as it is.
+ * host reports itself, unless the person renamed it on this device. A save that does not say counts as renamed only
+ * when its name is none the host was known by (`copies`: what pairing could have copied, such as the address's
+ * hostname) and does not look generated. With neither name known, the save is left as it is.
  */
 export function followHostName(
   saved: FollowedHostName,

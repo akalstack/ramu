@@ -303,7 +303,7 @@ test('the phone menu has every desktop section a phone can use, in the desktopâ€
     'models',
     'connectors',
     'skills',
-    'chats',
+    'threads',
     'routines',
     'browser',
     'computer',
@@ -345,7 +345,6 @@ test('the advisor and the early switch show their details only while they apply'
   const off = [
     setting('advisor.enabled', false),
     setting('advisor.step', null),
-    setting('advisor.wait', false),
     setting('defaultAutoFallback', false),
     setting('fallback.autoResume', true),
     setting('fallback.switchAt', null),
@@ -359,7 +358,7 @@ test('the advisor and the early switch show their details only while they apply'
   )
   assert.deepEqual(
     rows(on).filter((path) => path.startsWith('advisor') || path === 'fallback.switchAt'),
-    ['advisor.enabled', 'advisor.step', 'advisor.wait', 'fallback.switchAt'],
+    ['advisor.enabled', 'advisor.step', 'fallback.switchAt'],
   )
   // The advisor's model is a whole step, kept with its id as the host stores it.
   assert.equal(
@@ -453,7 +452,7 @@ test('tuning rows sit under Advanced and keep their group, while the rest of the
     setting('autoBackgroundSeconds', 60),
     setting('resumeChatsOnRestart', true),
   ]
-  const { main, advanced } = splitAdvanced(visibleGroups('chats', settings))
+  const { main, advanced } = splitAdvanced(visibleGroups('threads', settings))
   const paths = (groups) => groups.flatMap((group) => group.rows.map((row) => row.path))
   assert.deepEqual(paths(main), ['resumeChatsOnRestart'])
   assert.deepEqual(paths(advanced), ['autoBackgroundSeconds', 'cleanupArchivedDays'])
@@ -471,7 +470,7 @@ test("a page's Reset defaults puts back only rows that differ from the host's ad
     setting('fallback.autoResume', false, { type: 'boolean', default: true }),
   ]
   const read = (path) => settings.find((entry) => entry.path === path)?.value
-  const rows = [...visibleGroups('chats', settings), ...visibleGroups('models', settings)].flatMap(
+  const rows = [...visibleGroups('threads', settings), ...visibleGroups('models', settings)].flatMap(
     (group) => group.rows,
   )
   assert.deepEqual(rowDefaultEdits(rows, settings, read), [

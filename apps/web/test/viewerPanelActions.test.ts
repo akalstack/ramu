@@ -400,10 +400,10 @@ it('puts a notice with the next step in the message box’s place when a helper 
   expect(offline.text).toBe('Reconnect to message this agent.')
   ;(offline.action!.onClick as () => void)()
   expect(state.invoke).toHaveBeenCalledWith('computers.retry', 'host')
-  // An advisor has nothing to do next.
+  // A background command has nothing to do next.
   state.offline = false
   expect(
-    notice(panel({ agentId: 'a', name: 'Advice', status: 'completed', taskType: 'advisor' })).action,
+    notice(panel({ agentId: 'a', name: 'pnpm dev', status: 'completed', taskType: 'local_bash' })).action,
   ).toBeUndefined()
 })
 

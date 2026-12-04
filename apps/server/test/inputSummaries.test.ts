@@ -83,7 +83,6 @@ it('returns bounded identity/origin summaries through agent lists and task RPC w
     },
     agents: {
       helperSummaries: () => new Map(),
-      unreadAdvice: () => new Map(),
       list: (task: string) => store.list(task),
       listByTask: () => store.listByTask(),
       providerUses: () => new Map(),
@@ -131,7 +130,6 @@ it('exposes bounded verification context without leaking command output into tas
     },
     agents: {
       helperSummaries: () => new Map(),
-      unreadAdvice: () => new Map(),
       list: (task: string) => store.list(task),
       listByTask: () => store.listByTask(),
       providerUses: () => new Map(),

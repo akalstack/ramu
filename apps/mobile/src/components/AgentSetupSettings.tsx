@@ -48,7 +48,7 @@ export function AgentSetupSettings({ hostId }: { hostId: string }) {
     if (!online) return
     let active = true
     const read = () =>
-      void runtime.current.invoke(hostId, 'mcp.status').then(
+      void runtime.current.invoke(hostId, 'mcpConnectors.status').then(
         (status) => active && setMcp(status),
         (reason: unknown) => active && setError(reason instanceof Error ? reason.message : String(reason)),
       )

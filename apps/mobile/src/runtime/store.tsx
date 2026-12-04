@@ -10,7 +10,7 @@ import {
 import { PROTOCOL_HEADER, PROTOCOL_VERSION, UPDATE_APP_MESSAGE, UPDATE_HOST_MESSAGE } from '@ramu/contracts'
 import type { ThreadListRead } from './threadsSync'
 import { withoutToolPictures as withoutPictureData } from '@ramu/shared/chat/toolPictures'
-import { changeArgs, pagingOf, readTranscriptChanges, readTranscriptTail } from '@ramu/shared/transcriptChanges'
+import { readTranscriptChanges } from '@ramu/shared/transcriptChanges'
 import { relay as relayToHost } from './account'
 import { appForeground } from './chatViewport'
 import { requestPairing } from '@ramu/shared/pairRequest'
@@ -139,11 +139,11 @@ import { PUSH_MUTED_KEY, registerCategories, type PushCategory, withCategory } f
 import { GOAL_VERIFY_METHOD } from './goalVerify'
 import { mergeTranscript, transcriptRows, updateThreadMetadata, readTranscriptBundle } from './transcriptChanges'
 import { STANDALONE, type Chat, type Computer, type MobileProject } from './types'
-import { followedName } from './hostName'
+import { followedName, savedHost } from './hostName'
 import type { Task } from '@ramu/shared/types'
 import { attachmentsOf } from './attachmentPreviews'
 import { settleLater } from './laterStart'
-import { DONE_PAGE, doneCursor, isDoneThread, readOlderDone, readThreadList } from '@ramu/shared/doneThreads'
+import { DONE_PAGE, doneCursor, isDoneThread, threadListOptions } from '@ramu/shared/doneThreads'
 
 const expoFetch = nativeFetch as unknown as typeof globalThis.fetch
 
@@ -479,7 +479,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       ...saved,
       ready: false,
       chats: uniqueById(saved.chats),
-      computers: uniqueById(saved.computers).map((c) => ({ ...c, status: restoredStatus(c.status) })),
+      computers: uniqueById(saved.computers).map((c) => ({ ...savedHost(c), status: restoredStatus(c.status) })),
       // An edit the app closed on is let go: the message goes out as it was, in its place.
       outbox: uniqueById(
         restoreOutbox(savedOutbox(readOutbox<OutboxItem>(), saved.outbox, saved.computers), sendJournal),
@@ -535,7 +535,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (doneCounted.current.get(id) === key) return
     doneCounted.current.set(id, key)
     if (!cursor) return setDoneRemaining((counts) => ({ ...counts, [id]: 0 }))
-    void readOlderDone((from, limit) => invoke(id, 'tasks.olderDone', from, limit), cursor, 0).then(
+    void invoke(id, 'tasks.olderDone', cursor, 0).then(
       ({ remaining }) => setDoneRemaining((counts) => ({ ...counts, [id]: remaining })),
       () => doneCounted.current.delete(id),
     )
@@ -794,7 +794,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const applyEvent = (computerId: string, received: PushEvents['agent:event']) => {
     // As its history is read: a tool's picture is asked for when its row is opened, and not kept until then.
     const payload =
-      received.seq != null && pagingOf(computerId).pictures === 'later'
+      received.seq != null
         ? { ...received, event: withoutPictureData(received.sessionId, received.seq, received.event) }
         : received
     const key = scoped(computerId, payload.sessionId)
@@ -946,10 +946,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const known = ref.current
       const [projects, tasks, allSessions, catalogs, usage] = await Promise.all([
         read('projects.list'),
-        readThreadList(
-          (options) => (options ? read('tasks.list', options) : read('tasks.list')),
-          keptThreads(id, depth),
-        ),
+        read('tasks.list', threadListOptions(keptThreads(id, depth))),
         read('agent.all'),
         depth !== true && known.catalogs[id] ? known.catalogs[id] : read('agent.catalog'),
         depth !== true && known.usage[id] ? known.usage[id] : read('usage.get'),
@@ -1033,20 +1030,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
                 // list and a preview per thread, not every transcript on the host.
                 const focused = typeof depth === 'object' && depth.has(task.id)
                 if (!focused && !changeCursors.current.has(key) && !shownSessions.current.has(key)) {
-                  const tail = await readTranscriptTail(
-                    (pictures) => read('agent.tail', session.id, ...(pictures ? [pictures] : [])),
-                    pagingOf(id),
-                  )
+                  const tail = await read('agent.tail', session.id, 'later')
                   return { revision: 0, cursor: undefined, events: tail.events }
                 }
                 const held = eventRows.current.get(key)
+                const lastSeq = held ? Math.max(0, ...held.keys()) : 0
                 const result = await readTranscriptChanges(
-                  (from, known, paged, after, pictures) =>
-                    read('agent.changes', session.id, from, known, ...changeArgs(paged, after, pictures)),
+                  (from, after) => read('agent.changes', session.id, from, lastSeq, true, after, 'later'),
                   held ? (changeCursors.current.get(key) ?? 0) : 0,
-                  held ? Math.max(0, ...held.keys()) : 0,
-                  pagingOf(id),
-                  'later',
                 )
                 // Rows that arrived live while this read was in flight are in the map now; apply over those.
                 const rows = mergeTranscript(eventRows.current.get(key), result)
@@ -1166,13 +1157,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const held = eventRows.current.get(key)
     const cursor = changeCursors.current.get(key)
     if (!held || !cursor) return refresh(id, new Set([taskId]))
+    const lastSeq = Math.max(0, ...held.keys())
     const result = await readTranscriptChanges(
-      (from, known, paged, after, pictures) =>
-        invoke(id, 'agent.changes', sessionId, from, known, ...changeArgs(paged, after, pictures)),
+      (from, after) => invoke(id, 'agent.changes', sessionId, from, lastSeq, true, after, 'later'),
       cursor,
-      Math.max(0, ...held.keys()),
-      pagingOf(id),
-      'later',
     )
     if (result.reset) return refresh(id, new Set([taskId]))
     changeCursors.current.set(key, result.cursor)
@@ -2178,11 +2166,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       )
       const cursor = doneCursor(held)
       if (!cursor) return
-      const page = await readOlderDone(
-        (from, limit) => invoke(computerId, 'tasks.olderDone', from, limit),
-        cursor,
-        DONE_PAGE,
-      )
+      const page = await invoke(computerId, 'tasks.olderDone', cursor, DONE_PAGE)
       const paged = pagedDone.current.get(computerId) ?? new Set<string>()
       for (const task of page.tasks) paged.add(task.id)
       pagedDone.current.set(computerId, paged)
@@ -2706,7 +2690,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       sessionAction(id, (pc, session) => invoke(pc, 'agent.holdQueued', session, message, held)),
     editQueued: (id, message, text, attachments) =>
       sessionAction(id, (pc, session) =>
-        // Left out when unchanged, as an older host takes only the text.
+        // Left out when unchanged, so the host keeps the message's own attachments.
         invoke(pc, 'agent.editQueued', session, message, text, ...(attachments ? ([attachments] as const) : [])),
       ),
     queueActions,

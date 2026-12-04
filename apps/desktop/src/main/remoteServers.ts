@@ -16,7 +16,8 @@ interface StoredServer {
   name: string
   /**
    * The person renamed this host on this device, so the name stays theirs. False: it follows the host's own name and
-   * its Ramu account listing. Absent in saves from before this was kept, decided when the host's name is next known.
+   * its Ramu account listing. Absent when pairing could not tell or in a 1.x save, decided when the host's name is next
+   * known.
    */
   named?: boolean
   url: string

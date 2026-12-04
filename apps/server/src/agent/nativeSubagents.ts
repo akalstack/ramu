@@ -33,7 +33,7 @@ export class NativeSubagents {
   continueNative(id: string, task: AgentTask): void {
     const prefs = this.host.preferences()
     const start = this.host.continueNativeTask()
-    if (!prefs || !start || task.taskType === 'local_bash' || task.taskType === 'advisor') return
+    if (!prefs || !start || task.taskType === 'local_bash') return
     const parent = this.host.get(id)
     if (!parent.settings.autoFallback || parent.parentId || this.continued.has(task.agentId)) return
     this.continued.add(task.agentId)

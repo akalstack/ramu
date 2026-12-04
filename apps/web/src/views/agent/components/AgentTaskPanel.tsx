@@ -12,18 +12,7 @@ import { invoke as invokeOwn } from '../../../ipc'
 import { focusComposer } from '../../../composer/ComposerInput'
 import { t as translate, useLanguage } from '../../../i18n'
 import { Button } from '@/components/desktop-button'
-import {
-  ArrowLeft,
-  Bot,
-  History,
-  Lightbulb,
-  MessageSquareOff,
-  Square,
-  SquareTerminal,
-  WifiOff,
-  X,
-  type LucideIcon,
-} from '@/icons'
+import { ArrowLeft, Bot, History, MessageSquareOff, Square, SquareTerminal, WifiOff, X, type LucideIcon } from '@/icons'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AgentEvent, AgentQuestion, AgentTask } from '@ramu/shared/types'
 import type { GoalChange } from '@ramu/shared/chat/goalHistory'
@@ -73,7 +62,6 @@ const NONE = {
 const nothing = () => {}
 
 const NOTICE_ICONS: Record<HelperNoticeReason, LucideIcon> = {
-  advisor: Lightbulb,
   command: SquareTerminal,
   recovered: History,
   offline: WifiOff,
@@ -417,7 +405,6 @@ export function AgentTaskPanel({
               {showHistory && historical.map(row)}
             </>
           )}
-          {tasks.filter((entry) => entry.taskType === 'advisor').map(row)}
         </div>
       ) : (
         <>
