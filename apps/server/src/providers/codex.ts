@@ -17,7 +17,6 @@ import { toolDescription, toolInput } from './acpEvents'
 // Codex's local app-server protocol, using the user's existing CLI login.
 import { randomUUID } from 'node:crypto'
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
-import { tmpdir } from 'node:os'
 import { providerBinary, providerEnvironment } from './providerBinaries'
 import { createInterface } from 'node:readline'
 import type {
@@ -79,7 +78,6 @@ export class CodexRpc {
                 'mcp_servers.ramu.bearer_token_env_var="RAMU_MCP_TOKEN"',
                 '-c',
                 'mcp_servers.ramu.tool_timeout_sec=3600',
-                ...(connection.nativeSubagents === false ? ['-c', 'features.multi_agent=false'] : []),
               ]
             : []),
         ]),
@@ -353,7 +351,6 @@ class CodexSession implements CodexRunner {
     this.rpc = new CodexRpc(
       this.connection,
       [
-        ...(this.connection?.interceptSubagents ? [CODEX_HOOK_CONFIG] : []),
         ...(this.connection
           ? codexMcpConfig(
               sessionMcpServers(
@@ -1247,52 +1244,6 @@ export function codexReadings(snapshot: Wire | null | undefined, now = Date.now(
       },
     ]
   })
-}
-
-/**
- * Codex asks Ramu's own tool before one of its sub-agents starts. `input` is filled in from the hook payload; the call
- * also carries the Codex thread id, and Ramu's per-chat token says which chat it is.
- */
-export const CODEX_HOOK_CONFIG =
-  'hooks.PreToolUse=[{matcher="spawn_agent",hooks=[{type="mcp_tool",server="ramu",tool="codex_pre_tool_use",input={tool_name="${tool_name}",tool_input="${tool_input}",session_id="${session_id}"}}]}]'
-
-/** The hook the app-server reports for Ramu's definition, with the key and hash its trust entry is stored under. */
-async function ramuHook(rpc: CodexRpc, cwd: string): Promise<{ key: string; hash: string; trusted: boolean } | null> {
-  const result = await rpc.request('hooks/list', { cwds: [cwd] })
-  const hook = (result.data?.[0]?.hooks ?? []).find(
-    (entry: Wire) =>
-      entry.source === 'sessionFlags' && entry.handlerType === 'mcpTool' && entry.tool === 'codex_pre_tool_use',
-  )
-  return hook
-    ? {
-        key: hook.key,
-        hash: hook.currentHash,
-        trusted: hook.trustStatus === 'trusted' || hook.trustStatus === 'managed',
-      }
-    : null
-}
-
-/** Whether Codex trusts Ramu's hook, and with `grant`, writes the trust entry into Codex's user config so it does. */
-export async function codexHookTrust(grant: boolean, cwd = tmpdir()): Promise<{ trusted: boolean; error?: string }> {
-  const rpc = new CodexRpc(undefined, [CODEX_HOOK_CONFIG, 'mcp_servers.ramu.url="http://127.0.0.1:1/mcp"'])
-  try {
-    await rpc.initialize()
-    let hook = await ramuHook(rpc, cwd)
-    if (!hook) return { trusted: false, error: 'This version of Codex does not report hooks.' }
-    if (!hook.trusted && grant) {
-      // The same entry Codex's own review writes: the hash of exactly this definition.
-      await rpc.request('config/batchWrite', {
-        edits: [{ keyPath: `hooks.state."${hook.key}".trusted_hash`, mergeStrategy: 'replace', value: hook.hash }],
-        reloadUserConfig: true,
-      })
-      hook = await ramuHook(rpc, cwd)
-    }
-    return { trusted: !!hook?.trusted }
-  } catch (error) {
-    return { trusted: false, error: error instanceof Error ? error.message : String(error) }
-  } finally {
-    await rpc.close()
-  }
 }
 
 function codexAgentStatus(value: unknown): 'running' | 'completed' | 'failed' | 'stopped' {

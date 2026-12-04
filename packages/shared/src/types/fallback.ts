@@ -21,19 +21,13 @@ export interface FallbackPreferences {
   autoResume: boolean
 }
 /**
- * Which model the helpers an agent starts run on. thread: each provider's own helpers, on the thread's model. auto: Ramu
- * runs each helper on the thread's provider with the model and effort that provider picks for its task. pick: every
- * helper runs on `step`. At a usage limit a helper follows the thread's own fallback order and threshold.
+ * How helpers Ramu ran itself were routed. Nothing reads it any more; it stays in saved preferences because paired
+ * devices on older releases expect it when they read them.
  */
 export interface SubagentPreferences {
   model: 'thread' | 'auto' | 'pick'
   step: FallbackStep | null
-  /** Codex only: let a hook ask Ramu before Codex's own sub-agents start. Needs a one-time trust entry in Codex's config. */
   codexHook: boolean
-  /**
-   * Custom agents set to run after changes or before a commit or pull request: auto starts them, ask posts a Run / Skip
-   * card in the thread, off leaves them to `@name`.
-   */
   customAgentRuns: 'auto' | 'ask' | 'off'
 }
 /** Ramu's advisor: a model on any provider that main chat agents can consult. While on, Claude Code's own advisor is off in Ramu's Claude chats. */

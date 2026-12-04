@@ -5,13 +5,11 @@ import { WRITING_STATES } from './constants'
 import { isUsageLimit } from './usageLimit'
 import type { AdvisorService } from './advisorService'
 import type { MessageDispatcher } from './messageDispatcher'
-import type { SessionProcess } from './sessionProcess'
 import type { ClaudeStreamPump } from './claudeStreamPump'
 import type { SessionRecorder } from './sessionRecorder'
 import type { SessionRegistry } from './sessionRegistry'
 import type { SessionStore } from './sessionStore'
-import type { SubagentRunner } from './subagentRunner'
-import type { ProviderWaits } from './providerWait'
+import type { NativeSubagents } from './nativeSubagents'
 import type { Db } from '../db'
 
 /** What AgentTasks needs from the rest of the service. */
@@ -19,13 +17,11 @@ export interface AgentTasksHost
   extends
     Pick<AdvisorService, 'abortAdvice'>,
     Pick<MessageDispatcher, 'submit' | 'wakeWorkspaceQueue'>,
-    Pick<SessionProcess, 'stopAndWait'>,
     Pick<ClaudeStreamPump, 'agentCalls'>,
     Pick<SessionRecorder, 'finalize' | 'record' | 'syncTaskStatus'>,
     Pick<SessionRegistry, 'live' | 'runners'>,
     Pick<SessionStore, 'emit' | 'events' | 'get' | 'hasRunningEditors' | 'hasRunningTasks' | 'task'>,
-    Pick<ProviderWaits, 'providerWait'>,
-    Pick<SubagentRunner, 'children' | 'continueNative'> {}
+    Pick<NativeSubagents, 'continueNative'> {}
 
 /** The sub-agents and background commands inside a chat: recording their state and stopping or messaging them. */
 export class AgentTasks {
@@ -62,7 +58,6 @@ export class AgentTasks {
     if (
       current?.status === 'running' &&
       next.status === 'failed' &&
-      !this.host.children.has(agentId) &&
       isUsageLimit(`${next.error ?? ''} ${next.summary ?? ''}`)
     )
       this.host.continueNative(id, next)
@@ -78,13 +73,6 @@ export class AgentTasks {
     for (const row of rows) {
       const agentId = (JSON.parse(row.event) as AgentTask).agentId
       this.host.abortAdvice(agentId)
-      // A sub-agent Ramu runs is its own process: it outlives a provider switch of its chat. One held at a usage limit has no
-      // process but is not over: it continues after the reset, so its card must not be settled as stopped with its chat's.
-      if (
-        this.host.children.has(agentId) &&
-        (this.host.live.has(agentId) || this.host.runners.has(agentId) || this.host.providerWait(agentId))
-      )
-        continue
       this.updateTask(id, agentId, { status: 'stopped', awaited: false, endedAt: Date.now() })
     }
     this.host.agentCalls.delete(id)
@@ -123,17 +111,6 @@ export class AgentTasks {
     for (const task of this.runningCommands(id)) if (task.awaited) this.updateTask(id, task.agentId, { awaited: false })
   }
 
-  /** A helper Ramu runs for this session, or for one of its helpers: the thread shows and controls both. */
-  private ownHelper(id: string, agentId: string): boolean {
-    for (
-      let run = this.host.children.get(agentId), hops = 0;
-      run && hops < 4;
-      run = this.host.children.get(run.parentId), hops++
-    )
-      if (run.parentId === id) return true
-    return false
-  }
-
   async stopTask(id: string, agentId: string): Promise<void> {
     const task = this.host.task(id, agentId)
     if (!task || task.status !== 'running') throw new Error('That agent is not running.')
@@ -141,10 +118,6 @@ export class AgentTasks {
     if (task.taskType === 'advisor') {
       this.updateTask(id, agentId, { status: 'stopped', summary: '', endedAt: Date.now() })
       this.host.abortAdvice(agentId)
-      return
-    }
-    if (this.ownHelper(id, agentId)) {
-      await this.host.stopAndWait(agentId)
       return
     }
     const live = this.host.live.get(id)
@@ -178,27 +151,6 @@ export class AgentTasks {
   async messageTask(id: string, agentId: string, text: string): Promise<void> {
     const task = this.host.task(id, agentId)
     if (!task?.canMessage) throw new Error('This agent cannot receive messages.')
-    const run = this.host.children.get(agentId)
-    if (run && this.ownHelper(id, agentId)) {
-      // Straight to the sub-agent; its next report comes back as a message.
-      run.report = true
-      if (run.asking) {
-        // An answer never becomes a turn of the sub-agent's, so nothing else records it in its conversation.
-        this.host.record(id, { kind: 'user', text: text.trim(), agentId })
-        run.asking(text.trim())
-        return
-      }
-      const child = this.host.get(agentId)
-      await this.host.submit(
-        agentId,
-        text.trim(),
-        WRITING_STATES.includes(child.state) ? 'steer' : 'queue',
-        [],
-        undefined,
-        true,
-      )
-      return
-    }
     const session = this.host.get(id)
     await this.host.submit(
       id,

@@ -10,8 +10,6 @@ import type { GoalManager } from './goalManager'
 import type { SessionRegistry } from './sessionRegistry'
 import { PRODUCTION_DEPLOY_NOTE, type UserRequests } from './userRequests'
 import type { SessionStore } from './sessionStore'
-import type { SubagentRunner } from './subagentRunner'
-import type { AgentTasks } from './agentTasks'
 import type { FallbackRouter } from './fallbackRouter'
 import type { AgentService } from '../agent'
 import type { Db } from '../db'
@@ -42,8 +40,6 @@ export interface SessionRecorderHost
       SessionStore,
       'emit' | 'events' | 'get' | 'hasRunningTasks' | 'latestEvent' | 'helperSummary' | 'list' | 'requestEvents'
     >,
-    Pick<SubagentRunner, 'children' | 'mirrorChild' | 'settleChild'>,
-    Pick<AgentTasks, 'updateTask'>,
     Pick<FallbackRouter, 'applyWaiting'> {
   preferences(): AppPreferences | undefined
   reviewHooks(): AgentService['reviewHooks']
@@ -294,8 +290,6 @@ export class SessionRecorder {
           approvalPatterns: undefined,
         }
     }
-    const run = this.host.children.get(id)
-    if (run) this.host.mirrorChild(id, run, recorded, replacesMessageId)
     if (recorded.agentId && recorded.kind !== 'agent') {
       /* a sub-agent's tools do not hold up steering of the main agent */
     } else if (recorded.kind === 'tool-use') {
@@ -483,18 +477,11 @@ export class SessionRecorder {
     if (['idle', 'failed', 'stopped'].includes(state) && !(state === 'idle' && this.host.pendingEditors(id)))
       this.finalize(id)
     this.syncTaskStatus(id)
-    if (!this.host.children.has(id) && ['failed', 'stopped'].includes(state)) {
+    if (['failed', 'stopped'].includes(state)) {
       const previous = this.host.latestEvent(id, 'state', 'user')
       if (previous?.kind !== 'state' || previous.state !== state) this.record(id, { kind: 'state', state })
       else this.host.emit(id, { kind: 'state', state })
     } else this.host.emit(id, { kind: 'state', state })
-    const child = this.host.children.get(id)
-    if (child && (state === 'running' || state === 'starting') && child.settled) {
-      child.settled = false
-      this.host.updateTask(child.parentId, id, { status: 'running', resumedAt: Date.now(), waitingFor: null })
-    } else if (child && (state === 'running' || state === 'starting')) {
-      this.host.updateTask(child.parentId, id, { waitingFor: null })
-    } else if (child) this.host.settleChild(id)
     if (state === 'running')
       queueMicrotask(() => {
         void this.host.dispatchSteering(id)
@@ -510,8 +497,7 @@ export class SessionRecorder {
   }
 
   finalize(id: string): void {
-    // A sub-agent's changes are captured with its chat's review.
-    if (!this.host.reviewHooks()?.complete || this.host.finalizing.has(id) || this.host.children.has(id)) return
+    if (!this.host.reviewHooks()?.complete || this.host.finalizing.has(id)) return
     const operation = Promise.resolve().then(async () => {
       await this.host.draining.get(id)
       await this.host.reviewHooks()?.complete?.(id)

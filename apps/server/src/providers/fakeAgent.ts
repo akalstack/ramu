@@ -32,7 +32,6 @@ async function fakeTools(text: string, connection?: McpConnection): Promise<void
     (!text.includes('[skill install]') &&
       !text.includes('[schedule tool]') &&
       !text.includes('<review-comments>') &&
-      !text.includes('[ramu-agent') &&
       !text.includes('[questions') &&
       !text.includes('[advisor') &&
       !text.includes('[goal tool]') &&
@@ -153,18 +152,6 @@ async function fakeTools(text: string, connection?: McpConnection): Promise<void
     for (const match of text.matchAll(/<tool-call>([\s\S]*?)<\/tool-call>/g)) {
       const request = JSON.parse(match[1]!) as { name: string; arguments?: Record<string, unknown> }
       const result = await call({ name: request.name, arguments: request.arguments ?? {} })
-      if (result.isError) throw new Error(JSON.stringify(result.content))
-    }
-    if (text.includes('[ramu-agent')) {
-      const result = await call({
-        name: 'ramu_agent',
-        arguments: {
-          description: 'Survey the tests',
-          prompt: 'List the test files',
-          type: 'Explore',
-          background: text.includes('[ramu-agent background]'),
-        },
-      })
       if (result.isError) throw new Error(JSON.stringify(result.content))
     }
     const body = text.match(/<review-comments>\s*([\s\S]*?)\s*<\/review-comments>/)?.[1]

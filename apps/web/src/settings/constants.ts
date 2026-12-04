@@ -38,7 +38,7 @@ export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[
     'asideModel',
     'titleModel',
   ],
-  workflows: ['goals', 'subagents', 'advisor'],
+  workflows: ['goals', 'advisor'],
   memory: ['memory'],
   chats: [
     'autoTitles',

@@ -1,7 +1,6 @@
 import { DragHandle } from '@/components/drag-handle'
 import { SettingsField, SettingTitleHosts, useSettingsInvoke } from './SettingsScope'
 import { SettingsGroupTitle, SettingsRow, SettingsTitle } from '@/components/settings-row'
-import { errorText } from '../lib/errors'
 import { limitChoiceOf, limitChoiceSwitches } from '@ramu/shared/chat/limitPolicy'
 import { isModelListed } from '@ramu/shared/providers/modelVisibility'
 import { t, useLanguage } from '../i18n'
@@ -32,7 +31,6 @@ import type {
   AgentProvider,
   AppPreferences,
   FallbackStep,
-  SubagentPreferences,
   SwitchThreshold,
   UsageReading,
 } from '@ramu/shared/types'
@@ -384,138 +382,6 @@ export function FallbackSettings({
         />
       </SettingsField>
     </>
-  )
-}
-
-/**
- * Codex fixes its own sub-agent tools when a chat starts. A hook lets Ramu decide each time instead, which needs one
- * trust entry for the hook in Codex's own config; turning this on writes it, and says so first.
- */
-function CodexHookRow({
-  checked,
-  busy,
-  onChange,
-}: {
-  checked: boolean
-  busy: boolean
-  onChange: (checked: boolean) => void
-}) {
-  const invoke = useSettingsInvoke()
-  useLanguage()
-  const [status, setStatus] = useState<{ trusted: boolean; error?: string } | null>(null)
-  const [working, setWorking] = useState(false)
-  useEffect(() => {
-    void invoke('codex.hook.status').then(setStatus, () => setStatus({ trusted: false }))
-  }, [invoke])
-  const toggle = async (next: boolean) => {
-    if (!next) return onChange(false)
-    setWorking(true)
-    try {
-      const result = await invoke('codex.hook.trust')
-      setStatus(result)
-      if (result.trusted) onChange(true)
-    } catch (error) {
-      setStatus({ trusted: false, error: errorText(error) })
-    } finally {
-      setWorking(false)
-    }
-  }
-  return (
-    <SettingsRow setting="subagents.codexHook" className="settings-toggle">
-      <span>
-        <SettingsTitle>{t('Decide before Codex starts its own sub-agents')}</SettingsTitle>
-        <span className="muted text-muted-foreground block block small text-caption">
-          {t('Route Codex sub-agents before they start. Enabling adds a trusted hook to ')}
-          <code>~/.codex/config.toml</code>
-          {t('. Disabling leaves the inactive entry in place.')}
-        </span>
-        {status && (
-          <span
-            className={`block block small text-caption ${status.error ? 'error text-bad' : 'muted text-muted-foreground'}`}
-          >
-            {status.error
-              ? `Codex: ${status.error}`
-              : status.trusted
-                ? t('Codex trusts the hook.')
-                : t('Codex does not trust the hook yet.')}
-          </span>
-        )}
-      </span>
-      <Switch
-        aria-label={t('Decide before Codex starts its own sub-agents')}
-        checked={checked}
-        disabled={busy || working}
-        onCheckedChange={(next) => void toggle(next)}
-      />
-    </SettingsRow>
-  )
-}
-
-/** Settings › Sub-agents: one choice of model for the helpers an agent starts. Limits follow the thread's own fallback. */
-export function SubagentSettings({
-  value,
-  onChange,
-  busy,
-}: {
-  value: AppPreferences
-  onChange: (next: AppPreferences) => void
-  busy: boolean
-}) {
-  useLanguage()
-  const { catalogs } = useModelSets()
-  const sub = value.subagents
-  const set = (patch: Partial<SubagentPreferences>) => onChange({ ...value, subagents: { ...sub, ...patch } })
-  const firstStep = (): FallbackStep | null => {
-    const model = catalogs.flatMap((catalog) => catalog.models).find((entry) => entry.isDefault)
-    return model ? stepFor(model) : null
-  }
-  return (
-    <div className="settings-form [&_p]:m-[0_0_8px] [&_>_p.muted]:m-[12px_0] [&_>_p.muted]:leading-[1.55] flex flex-col gap-0 subagent-settings mt-8">
-      <SettingsGroupTitle>{t('Sub-agents')}</SettingsGroupTitle>
-      <SettingsRow setting="subagents.model" className="">
-        <span>
-          <SettingsTitle>{t('Helpers use')}</SettingsTitle>
-          <span className="muted text-muted-foreground block block small text-caption">
-            {sub.model === 'auto'
-              ? t(
-                  "Ramu runs each helper on the thread's provider, with the model and effort that provider picks for its task.",
-                )
-              : sub.model === 'pick'
-                ? t('Every helper runs on the model below.')
-                : t("Each provider's own helpers, on the thread's model.")}{' '}
-            {t("At a usage limit, helpers follow the thread's fallback.")}
-          </span>
-        </span>
-        <Dropdown
-          label={t('Helpers use')}
-          value={sub.model}
-          disabled={busy}
-          options={[
-            { value: 'thread', label: t("The thread's model") },
-            { value: 'auto', label: t('A model chosen for each task') },
-            { value: 'pick', label: t('A model I pick') },
-          ]}
-          onChange={(model) =>
-            set({
-              model: model === 'auto' ? 'auto' : model === 'pick' ? 'pick' : 'thread',
-              ...(model === 'pick' && !sub.step ? { step: firstStep() } : {}),
-            })
-          }
-        />
-      </SettingsRow>
-      {sub.model === 'pick' && (
-        <SettingsRow
-          setting="subagents.step"
-          className="subagent-route [&_.fallback-step-picker]:flex-1 [&_.fallback-step-picker]:max-w-[460px] items-center"
-        >
-          <span>
-            <strong>{t('All sub-agents use')}</strong>
-          </span>
-          <StepPicker label={t('All sub-agents')} step={sub.step} disabled={busy} onChange={(step) => set({ step })} />
-        </SettingsRow>
-      )}
-      <CodexHookRow checked={sub.codexHook} busy={busy} onChange={(checked) => set({ codexHook: checked })} />
-    </div>
   )
 }
 

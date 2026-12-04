@@ -665,52 +665,6 @@ describe('sub-agents at a usage limit', () => {
     return s
   }
 
-  it('wait with their login instead of failing, keep their card running, then finish', async () => {
-    const svc = make()
-    const parent = await parentOf(svc)
-    script.limit = true
-    const started = await svc.spawnSubagent(parent.id, { description: 'Survey', prompt: 'List', background: true })
-    await until(() => !!waitOf(svc, started.agentId))
-    expect(svc.get(started.agentId).state).toBe('idle')
-    expect(failed(svc, started.agentId)).toBe(false)
-    expect(svc.task(parent.id, started.agentId)).toMatchObject({ status: 'running' })
-    expect(groups(svc).size).toBe(1)
-    script.limit = false
-    expire(svc, started.agentId)
-    await until(() => svc.task(parent.id, started.agentId)?.status === 'completed')
-    expect(waitOf(svc, started.agentId)).toBeNull()
-  })
-
-  it('keep their card running when their parent enters the same limit wait, and both continue after the reset', async () => {
-    const svc = make()
-    const parent = await parentOf(svc)
-    script.limit = true
-    const started = await svc.spawnSubagent(parent.id, { description: 'Survey', prompt: 'List', background: true })
-    await until(() => !!waitOf(svc, started.agentId))
-    // The parent now hits the same limit. Its helper must not be settled as stopped with it.
-    await svc.send(parent.id, 'more work')
-    await until(() => !!waitOf(svc, parent.id))
-    expect(svc.task(parent.id, started.agentId)).toMatchObject({ status: 'running' })
-    expect(groups(svc).size).toBe(1)
-    script.limit = false
-    expire(svc, started.agentId)
-    expire(svc, parent.id)
-    await until(() => svc.task(parent.id, started.agentId)?.status === 'completed')
-    await until(() => !waitOf(svc, parent.id) && svc.get(parent.id).state === 'idle')
-    expect(failed(svc, parent.id)).toBe(false)
-    expect(failed(svc, started.agentId)).toBe(false)
-  })
-
-  it('with auto-resume off stop at the limit with the reason, never as failed', async () => {
-    const svc = make({ autoResume: false })
-    const parent = await parentOf(svc)
-    script.limit = true
-    const started = await svc.spawnSubagent(parent.id, { description: 'Survey', prompt: 'List', background: true })
-    await until(() => svc.task(parent.id, started.agentId)?.status === 'stopped')
-    expect(svc.task(parent.id, started.agentId)?.status).not.toBe('failed')
-    expect(groups(svc).size).toBe(0)
-  })
-
   it('a helper wait saved before a restart is re-armed, though helpers are not top-level threads', async () => {
     const svc = make()
     const parent = await parentOf(svc)

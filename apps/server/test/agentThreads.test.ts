@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentEvent, AgentSessionInfo, AgentSettings, MessageOrigin, ProviderCatalog } from '@ramu/shared/types'
-import { modelHandle } from '@ramu/shared/chat/helperMentions'
+import { modelHandle } from '@ramu/shared/chat/modelChoice'
 import { DEFAULT_AGENT_SETTINGS, NO_PROJECT } from '@ramu/shared/types'
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
@@ -52,7 +52,6 @@ let goals: { id: string; objective: string; verify?: string }[]
 let api: Project, web: Project, apiRoot: string
 let remote: RemoteThreads
 let hostCalls: { id: string; method: string; args: unknown[]; key?: string }[]
-let helperCards: Record<string, unknown>[]
 let interrupted: string[]
 let hostFails: Error | null
 let startedWith: unknown[] | undefined
@@ -123,7 +122,6 @@ beforeEach(async () => {
   locationsAsked = []
   createdIn = []
   pickedParent = null
-  helperCards = []
   interrupted = []
   submitted = []
   recorded = []
@@ -169,8 +167,6 @@ beforeEach(async () => {
       },
     ),
     threadsStarted: (id: string, threads: unknown[]) => recorded.push({ id, threads }),
-    recordHelperTask: (id: string, agentId: string, patch: Record<string, unknown>) =>
-      helperCards.push({ id, agentId, ...patch }),
     interrupt: vi.fn(async (id: string) => interrupted.push(id)),
     submit: vi.fn(
       async (
@@ -1044,61 +1040,7 @@ it('leaves a brief without context unchanged', () => {
   expect(briefOf('Do it', 'From X')).toBe('Do it\n\nFrom X')
 })
 
-describe('helpers on another host', () => {
-  it('asks first, shows the helper here, mirrors its progress, stops it there and reports once', async () => {
-    await callerIn(api)
-    approvals.push(true)
-    const out = await service.startHelperOnHost('caller', {
-      description: 'Backfill dueDate',
-      prompt: 'Backfill dueDate on the jobs table',
-      host: 'vps',
-      project: 'jobs',
-      model: 'gpt-5.5',
-    })
-    expect(hostCalls.find((call) => call.method === 'hostThreads.start')!.args[0]).toMatchObject({ model: 'gpt-5.5' })
-    expect(permissionDetails[0]).toContain('jobs on vps')
-    const agentsSeen = (service as unknown as { agents: AgentService }).agents
-    expect(vi.mocked(agentsSeen.requestPermission).mock.calls[0]![1]).toBe('starting a helper on vps')
-    expect(recorded).toEqual([])
-    expect(out).toMatchObject({ host: 'vps', agent: expect.stringMatching(/^remote:/) })
-    expect(helperCards[0]).toMatchObject({
-      id: 'caller',
-      agentId: out.agent,
-      status: 'running',
-      host: 'vps',
-      canStop: true,
-    })
-
-    const now = Date.now()
-    remoteStatus = { state: 'running', threadId: 'far-1', title: 'Backfill', step: 'Run pnpm test', tools: 4 }
-    await remote.tick(now)
-    expect(helperCards.at(-1)).toMatchObject({ status: 'running', lastTool: 'Run pnpm test', toolUses: 4 })
-    expect(submitted).toEqual([])
-
-    await expect(service.stopHelperOnHost('caller', 'remote:other')).rejects.toThrow(/not one of your helpers/)
-    expect(await service.stopHelperOnHost('caller', String(out.agent))).toEqual({ stopped: true, status: 'stopped' })
-    expect(hostCalls.find((call) => call.method === 'hostThreads.stop')!.args).toEqual(['far-1'])
-
-    remoteStatus = { state: 'cancelled', threadId: 'far-1', title: 'Backfill', latest: 'Stopped halfway.' }
-    await remote.tick(now + 10_000)
-    await remote.tick(now + REMOTE_POLL_MS + 10_000)
-    expect(helperCards.at(-1)).toMatchObject({ status: 'stopped', summary: 'Stopped halfway.', canStop: false })
-    expect(submitted).toHaveLength(1)
-    expect(submitted[0]!.text).toContain('the person stopped it')
-    remoteStatus = { state: 'running', threadId: 'far-1', title: 'Remote', project: 'jobs' }
-  })
-
-  it("needs a project there, and starts a helper's own helpers on this host only", async () => {
-    await callerIn(api)
-    await expect(service.startHelperOnHost('caller', { description: 'x', prompt: 'x', host: 'vps' })).rejects.toThrow(
-      /Name the project on vps/,
-    )
-    sessions.set('child', { ...sessions.get('caller')!, id: 'child', parentId: 'caller' } as AgentSessionInfo)
-    await expect(
-      service.startHelperOnHost('child', { description: 'x', prompt: 'x', host: 'vps', project: 'jobs' }),
-    ).rejects.toThrow(/on this host only/)
-  })
-
+describe('threads another host started here', () => {
   it('tells the starting host only a thread’s latest step, redacted, and stops only threads that pairing started', async () => {
     const device = { id: 'studio', kind: 'host', name: 'studio', role: 'owner', maxAccess: 'edits' } as DeviceInfo
     const [first] = await service.startForHost(device, {

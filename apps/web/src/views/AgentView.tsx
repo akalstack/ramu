@@ -25,7 +25,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { quoteSource } from '@ramu/shared/chat/quoteSource'
 import { revealFound, revealQuote } from '../lib/revealFound'
 import { quoteRange } from '../lib/quoteRange'
-import { ChatMentions, ShowQuote } from '../chat/ChatReferences'
+import { ShowQuote } from '../chat/ChatReferences'
 import { ThreadAgents } from './agent/lib/threadAgents'
 import { Archive, CheckCircle2, RotateCcw } from '@/icons'
 import { timeAgo } from '../Menu'
@@ -50,9 +50,6 @@ import { useReviews } from '../git/reviews'
 import { FILE_DRAG_TYPE } from '../composer/ComposerSuggestions'
 import { ChatFind } from '../chat/ChatFind'
 import { effectiveStatus, latestTasks, parseTaskMessage, parseTaskStop } from '@ramu/shared/chat/agentTasks'
-import { draftMentions, type AbilityModels } from '@ramu/shared/chat/helperMentions'
-import type { CustomAgent } from '@ramu/shared/customAgents'
-import { useModelSets } from '../models/ModelSets'
 import type { AgentTask } from '@ramu/shared/types'
 import { AutoResumeMenu, ProviderRouteChip } from '../models/ProviderRoute'
 import { limitPlaceholder, limitResume } from '../models/limitCopy'
@@ -357,24 +354,8 @@ export const AgentView = memo(function AgentView({
   const helperSelection = useMemo(() => helperGroups(events), [events])
   const allTasks = useMemo(() => latestTasks(events), [events])
   const tasks = useMemo(() => allTasks.filter((task) => task.taskType !== 'local_bash'), [allTasks])
-  const { catalogs } = useModelSets()
-  const [customAgents, setCustomAgents] = useState<CustomAgent[]>([])
-  useEffect(() => {
-    if (!viewOnly) void invoke('customAgents.list').then(setCustomAgents, () => {})
-  }, [invoke, viewOnly])
-  // `@images` and the other ability handles start a helper on whichever model this host picks for that ability.
-  const [abilityModels, setAbilityModels] = useState<AbilityModels>({})
-  useEffect(() => {
-    if (!viewOnly) void invoke('abilities.mentionModels').then(setAbilityModels, () => {})
-  }, [invoke, viewOnly, view.sessionId])
-  // A device that may only view sends nothing, so it is offered no helpers to mention either.
-  const models = useMemo(() => (viewOnly ? [] : catalogs.flatMap((catalog) => catalog.models)), [catalogs, viewOnly])
-  const agents = useMemo(() => (viewOnly ? [] : customAgents), [customAgents, viewOnly])
   const compacts = session?.provider === 'claude-code'
-  const composerHelpers = useMemo(
-    () => ({ models, agents, mentions: draftMentions(models, agents, abilityModels), compact: compacts }),
-    [models, agents, abilityModels, compacts],
-  )
+  const composerHelpers = useMemo(() => ({ compact: compacts }), [compacts])
   const { dock, openAgent, openAside, asides, panelOpen, setOpenAgent, setOpenAside, toggleAside } = useSidePanels({
     sessionId: view.sessionId,
     root,
@@ -1330,71 +1311,69 @@ export const AgentView = memo(function AgentView({
                   onOpenQuestion={openQuestion}
                 />
               )}
-              <ChatMentions.Provider value={composerHelpers.mentions}>
-                <ShowQuote.Provider value={showSentQuote}>
-                  <ThreadAgents.Provider value={allTasks}>
-                    <div className="transcript-frame [&_>_.agent-panel]:relative [&_>_.agent-panel]:inset-auto [&_>_.agent-panel]:flex-none [&_>_.agent-panel]:w-[min(440px,_45%)] [&_>_.agent-panel]:h-auto [&_>_.agent-panel]:[box-shadow:none] [&_>_.agent-panel]:[animation:none] [&_>_.agent-panel]:[border-left:var(--pane-border-width)_solid_var(--pane-border-color)] relative flex-1 min-h-0 min-w-0 flex [container:transcript-frame_/_inline-size] flex-col">
-                      <div
-                        className={`transcript relative flex size-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${hydrating && !turns.length && !openingShown ? 'chat-loading' : ''}`}
-                      >
-                        {transcriptRows.length > 0 ? (
-                          <TranscriptList
-                            key={chatKey}
-                            rows={transcriptRows}
-                            header={
-                              hiddenTurns > 0 && (
-                                <div className="pb-2">
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    className="mx-auto flex text-muted-foreground"
-                                    onClick={showEarlierTurns}
-                                  >
-                                    {hiddenTurns === 1
-                                      ? translate('Show 1 earlier turn')
-                                      : translate('Show {0} earlier turns', { '0': hiddenTurns })}
-                                  </Button>
-                                </div>
-                              )
+              <ShowQuote.Provider value={showSentQuote}>
+                <ThreadAgents.Provider value={allTasks}>
+                  <div className="transcript-frame [&_>_.agent-panel]:relative [&_>_.agent-panel]:inset-auto [&_>_.agent-panel]:flex-none [&_>_.agent-panel]:w-[min(440px,_45%)] [&_>_.agent-panel]:h-auto [&_>_.agent-panel]:[box-shadow:none] [&_>_.agent-panel]:[animation:none] [&_>_.agent-panel]:[border-left:var(--pane-border-width)_solid_var(--pane-border-color)] relative flex-1 min-h-0 min-w-0 flex [container:transcript-frame_/_inline-size] flex-col">
+                    <div
+                      className={`transcript relative flex size-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${hydrating && !turns.length && !openingShown ? 'chat-loading' : ''}`}
+                    >
+                      {transcriptRows.length > 0 ? (
+                        <TranscriptList
+                          key={chatKey}
+                          rows={transcriptRows}
+                          header={
+                            hiddenTurns > 0 && (
+                              <div className="pb-2">
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="mx-auto flex text-muted-foreground"
+                                  onClick={showEarlierTurns}
+                                >
+                                  {hiddenTurns === 1
+                                    ? translate('Show 1 earlier turn')
+                                    : translate('Show {0} earlier turns', { '0': hiddenTurns })}
+                                </Button>
+                              </div>
+                            )
+                          }
+                          initial={
+                            savedPosition && {
+                              ...savedPosition,
+                              anchor: savedAnchor(transcriptRows, savedPosition.anchor, sentRows),
                             }
-                            initial={
-                              savedPosition && {
-                                ...savedPosition,
-                                anchor: savedAnchor(transcriptRows, savedPosition.anchor, sentRows),
-                              }
-                            }
-                            stick={stick}
-                            anchor={anchor}
-                            everything={finding || reaching}
-                            pinned={pinned}
-                            working={working}
-                            scrollToEnd={scrollToEnd}
-                            onViewport={attach}
-                          />
-                        ) : (
-                          // The window already carries the brand; a chat that opens at once shows nothing, a slow one a
-                          // small spinner, centred where the transcript's column would be.
-                          slowHydration &&
-                          !turns.length &&
-                          !openingShown && (
-                            <div className="flex flex-1 items-center justify-center px-6 pt-3 pb-7 text-muted-foreground">
-                              <Spinner aria-label={translate('Loading conversation')} />
-                            </div>
-                          )
-                        )}
-                        {syncShown && <ChatSyncStatus label={translate('Syncing messages…')} />}
-                      </div>
-                      <SelectionActions
-                        scroller={scroller}
-                        readOnly={viewOnly}
-                        onQuote={quoteIntoDraft}
-                        onQuoteNew={quoteIntoNewChat}
-                        onAside={(quote, from) => setOpenAside({ quote, from })}
-                      />
+                          }
+                          stick={stick}
+                          anchor={anchor}
+                          everything={finding || reaching}
+                          pinned={pinned}
+                          working={working}
+                          scrollToEnd={scrollToEnd}
+                          onViewport={attach}
+                        />
+                      ) : (
+                        // The window already carries the brand; a chat that opens at once shows nothing, a slow one a
+                        // small spinner, centred where the transcript's column would be.
+                        slowHydration &&
+                        !turns.length &&
+                        !openingShown && (
+                          <div className="flex flex-1 items-center justify-center px-6 pt-3 pb-7 text-muted-foreground">
+                            <Spinner aria-label={translate('Loading conversation')} />
+                          </div>
+                        )
+                      )}
+                      {syncShown && <ChatSyncStatus label={translate('Syncing messages…')} />}
                     </div>
-                  </ThreadAgents.Provider>
-                </ShowQuote.Provider>
-              </ChatMentions.Provider>
+                    <SelectionActions
+                      scroller={scroller}
+                      readOnly={viewOnly}
+                      onQuote={quoteIntoDraft}
+                      onQuoteNew={quoteIntoNewChat}
+                      onAside={(quote, from) => setOpenAside({ quote, from })}
+                    />
+                  </div>
+                </ThreadAgents.Provider>
+              </ShowQuote.Provider>
               <div className={COMPOSER_DOCK_CLASS}>
                 <ComposerStack>
                   <ComputerGrantDialog state={computerActivity} />

@@ -16,7 +16,7 @@ import { DEFAULT_SIDEBAR_WIDTH, type AppPreferences, type ModelPreferences } fro
 import { GoalSettings } from './GoalSettings'
 import { MemoryBrowser, MemorySettings } from './MemorySettings'
 import { SummarySettings } from '../summaries/SummarySettings'
-import { AdvisorSettings, SubagentSettings } from './FallbackSettings'
+import { AdvisorSettings } from './FallbackSettings'
 import { AbilitySettings } from './AbilitySettings'
 import { MediaSettings } from './MediaSettings'
 import { CustomAgentSettings } from './CustomAgents'
@@ -309,8 +309,7 @@ export function SettingsPanel({
                 {page === 'workflows' && (
                   <>
                     <GoalSettings value={appDraft.goals} onChange={(goals) => setAppDraft({ ...appDraft, goals })} />
-                    <SubagentSettings value={appDraft} onChange={setAppDraft} busy={busy} />
-                    <CustomAgentSettings value={appDraft} onChange={setAppDraft} busy={busy} />
+                    <CustomAgentSettings />
                     <AdvisorSettings value={appDraft} onChange={setAppDraft} busy={busy} />
                   </>
                 )}

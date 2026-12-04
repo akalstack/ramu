@@ -176,7 +176,6 @@ it('tells the agent about the wait only where its provider reports background co
     background: true,
     advisor: false,
     goal: null,
-    nativeSubagentNote: false,
     memory: undefined,
     toolSearch: false,
     learning: undefined,

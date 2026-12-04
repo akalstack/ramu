@@ -1,6 +1,9 @@
-// How an agent names a model for a helper (`opus-5.5`), and the short list it reads to choose one.
+// How an agent names a model for a thread it starts (`opus-5.5`), and the short list it reads to choose one.
 import type { AgentModel, AgentProvider, ProviderCatalog } from '../types'
-import { modelHandle } from './helperMentions'
+import { customAgentHandle } from '../customAgents'
+
+/** The handle a model is addressed by: its display name, as the model menu shows it, in lower case with dashes. */
+export const modelHandle = (model: Pick<AgentModel, 'id' | 'name'>) => customAgentHandle(model.name || model.id)
 
 /** A current model before a legacy one with the same handle; a model id works too. */
 export function findModelByHandle(models: readonly AgentModel[], handle: string): AgentModel | undefined {

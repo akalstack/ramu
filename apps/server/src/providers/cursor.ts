@@ -249,8 +249,6 @@ export class CursorSession implements AgentRunner {
       },
       ...(this.mcpServers() ? { mcpServers: this.mcpServers() } : {}),
       ...(this.readOnly ? { tools: ['read', 'grep', 'glob', 'ls', 'semSearch'], mode: 'plan' as const } : {}),
-      // Ramu routes sub-agents elsewhere: Cursor's own task tool is off.
-      ...(this.connection?.nativeSubagents === false ? { disallowedTools: ['task'] } : {}),
     }
   }
 

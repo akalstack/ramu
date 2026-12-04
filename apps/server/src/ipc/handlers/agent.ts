@@ -32,7 +32,6 @@ import {
   type SkillSharing,
 } from '../../agent/projectSetup'
 import { lockCheckouts, lockSession } from '../helpers'
-import { withMentionInstruction } from '../../agent/mentionContext'
 import { agentSettings, attachmentIds, fileContext, id, modelViewerLabels, text } from '../schemas'
 import type { RegisterHandlers } from '../types'
 
@@ -52,11 +51,6 @@ const toolReference = z.object({
 
 export const registerAgentHandlers: RegisterHandlers = (ctx) => {
   const { host, workspace, agents, attachmentStore, withContext, rules, getSharedMcp, environment } = ctx
-  const mentionSources = {
-    models: async () => (await agents.catalog()).flatMap((catalog) => catalog.models),
-    agents: () => ctx.customAgents?.list() ?? [],
-    abilities: async () => (ctx.abilities ? ctx.abilities.mentionModels() : {}),
-  }
   // Just that one event, read as a thread's are, so a reference reaches nothing a reader of the thread could not.
   /** Secrets also kept as environment variables of new threads, replacing any of the same name. */
   const keepVariables = async (kept: { key: string; value: string }[]) => {
@@ -370,7 +364,7 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
           throw new Error('Start a thread to run the agent.')
         assertOpen(workspace, taskId)
         if (settings) await agents.validateSettings(settings)
-        prompt = await withMentionInstruction(await withContext(workspace, taskId, prompt, context), mentionSources)
+        prompt = await withContext(workspace, taskId, prompt, context)
         const scope = workspace.agentScope(taskId)
         return lockCheckouts(ctx, scope.covers, () => {
           workspace.getTask(taskId)
@@ -386,7 +380,6 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
         assertOpen(workspace, taskId)
         workspace.setDone(taskId, false)
         t = await withContext(workspace, taskId, t, context)
-        if (!agents.get(s).parentId) t = await withMentionInstruction(t, mentionSources)
         return lockSession(ctx, s, () => {
           workspace.getTask(taskId)
           ctx.terminals?.assertTaskAvailable(taskId)

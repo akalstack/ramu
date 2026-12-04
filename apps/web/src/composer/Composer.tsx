@@ -782,7 +782,6 @@ export function Composer({
         >
           <ComposerInput
             ref={ref}
-            mentions={helpers?.mentions}
             onOpenFile={threadId ? openFileLink : undefined}
             onFindQuote={onShowQuote}
             skills={scope ? skillsOf : undefined}

@@ -292,10 +292,6 @@ it('draws a sub-agent as one of the thread’s turns: its brief as the message, 
   // Beside its state: no tool or token counts, as the thread's own turns show none.
   const reported = { ...task, background: true, toolUses: 15, tokens: 61_800, durationMs: 86_000 }
   expect(taskMeta(reported, 'completed')).toBe('Background · 1m 26s')
-  // A custom agent Ramu started on its own says why.
-  expect(taskMeta({ ...reported, startedBy: 'after-changes' }, 'completed')).toBe(
-    'Started automatically after changes · Background · 1m 26s',
-  )
 })
 
 afterEach(() => void vi.unstubAllGlobals())

@@ -1,11 +1,10 @@
 import { REFERENCE_APPEARANCE } from '@ramu/shared/chat/presentation'
 import type { ReactNode } from 'react'
-import { Folder, KeyRound, Quote, SquareTerminal, Users, WandSparkles } from '@/icons'
+import { Folder, KeyRound, Quote, SquareTerminal, WandSparkles } from '@/icons'
 import type { ReferenceChip } from '@ramu/shared/chat/referenceChip'
 import { localFileLink } from '@ramu/shared/workspace/fileLinks'
 import { Badge } from '@/components/ui/badge'
 import { FileIcon } from '../editor/FileIcon'
-import { ProviderIcon } from '../models/ProviderIcon'
 
 /** The icon of a chip: the file's own icon, a folder, or the glyph of its kind. */
 export function ReferenceChipIcon({ chip }: { chip: ReferenceChip }) {
@@ -22,8 +21,6 @@ export function ReferenceChipIcon({ chip }: { chip: ReferenceChip }) {
       return <SquareTerminal aria-hidden="true" />
     case 'secret':
       return <KeyRound aria-hidden="true" />
-    case 'mention':
-      return chip.provider ? <ProviderIcon provider={chip.provider} size={14} /> : <Users aria-hidden="true" />
   }
 }
 

@@ -9,7 +9,8 @@ type Entry = {
   schema: z.ZodObject
   handler: (args: never, extra: never) => CallToolResult | Promise<CallToolResult>
 }
-const CORE = new Set([
+/** The tools an agent must always see, loaded up front where the provider lets Ramu choose. */
+export const ALWAYS_LOADED: ReadonlySet<string> = new Set([
   'ask_user',
   'question_status',
   'wait_for_answer',
@@ -22,10 +23,6 @@ const CORE = new Set([
   // Registered only when the advisor setting is on, whose instructions ask for calls at fixed points in every task.
   'advisor',
   'wait_for_advice',
-  // The parent and sub-agent channel: a question it cannot find gets answered in chat, where the other side never sees it.
-  'ask_parent',
-  'message_parent',
-  'answer_subagent',
   // Only registered where the provider runs background commands Ramu tracks. It is called as a reply ends, when an
   // agent that has to search for it ends the reply without it.
   'background_wait',
@@ -33,10 +30,7 @@ const CORE = new Set([
   'run_script',
   // The session's instructions are short because this has the rest; an agent that cannot find it would guess.
   'tool_guide',
-  'codex_pre_tool_use',
 ])
-/** The tools an agent must always see, loaded up front where the provider lets Ramu choose (codex_pre_tool_use is a hook). */
-export const ALWAYS_LOADED: ReadonlySet<string> = new Set([...CORE].filter((name) => name !== 'codex_pre_tool_use'))
 /** A part of the catalog an endpoint serves: the always-loaded tools, or everything else. */
 export type ToolSubset = 'always' | 'deferred'
 const words = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
@@ -80,12 +74,12 @@ export class ToolRegistry {
     if (this.subset && ALWAYS_LOADED.has(name) !== (this.subset === 'always')) return { remove: () => {} }
     const schema = z.object(config.inputSchema ?? {})
     this.entries.set(name, { name, description: config.description ?? '', schema, handler })
-    if (!this.deferred || CORE.has(name))
+    if (!this.deferred || ALWAYS_LOADED.has(name))
       return this.target.registerTool(
         name,
         // Listed directly, a provider with its own tool search (Claude) may still defer it; the tools an agent must
         // always see load up front instead. Other providers ignore the marker.
-        CORE.has(name) ? { ...config, _meta: { 'anthropic/alwaysLoad': true } } : config,
+        ALWAYS_LOADED.has(name) ? { ...config, _meta: { 'anthropic/alwaysLoad': true } } : config,
         async (args, extra) => handler(args as never, extra as never),
       )
     return { remove: () => this.entries.delete(name) }
@@ -93,7 +87,6 @@ export class ToolRegistry {
   search(query: string, limit = 5) {
     const terms = [...new Set(words(query))]
     return [...this.entries.values()]
-      .filter((entry) => entry.name !== 'codex_pre_tool_use')
       .map((entry) => {
         const nameWords = words(entry.name),
           descriptionWords = words(`${entry.description} ${ALIASES[entry.name.split('_')[0]!] ?? ''}`)
@@ -122,7 +115,7 @@ export class ToolRegistry {
   }
   async invoke(name: string, args: unknown, extra: unknown): Promise<CallToolResult> {
     const entry = this.entries.get(name)
-    if (!entry || name === 'codex_pre_tool_use')
+    if (!entry)
       return { isError: true, content: [{ type: 'text', text: 'Unknown or unavailable Ramu tool. Search again.' }] }
     try {
       const result = await entry.handler(entry.schema.parse(args) as never, extra as never)

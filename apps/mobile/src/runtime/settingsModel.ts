@@ -587,45 +587,6 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
       ],
     },
     {
-      title: 'Sub-agents',
-      rows: [
-        {
-          kind: 'choice',
-          path: 'subagents.model',
-          title: 'Helpers use',
-          help: "The model for helpers an agent starts. At a usage limit they follow the thread's fallback.",
-          words: 'subagent helper model routing cheaper automatic',
-          options: [
-            { value: 'thread', label: "The thread's model" },
-            { value: 'auto', label: 'A model chosen for each task' },
-            { value: 'pick', label: 'One model for all' },
-          ],
-        },
-        {
-          kind: 'model',
-          path: 'subagents.step',
-          title: 'All sub-agents use',
-          help: 'The model every helper runs on.',
-          words: 'subagent helper model pick',
-          emptyLabel: 'Choose a model',
-          withId: true,
-          when: { path: 'subagents.model', equals: 'pick' },
-        },
-        {
-          kind: 'choice',
-          path: 'subagents.customAgentRuns',
-          title: 'Run custom agents on their own',
-          help: 'For agents set to run after changes or before a commit or pull request. Ask me first posts a Run or Skip card in the thread. Off leaves them to @name.',
-          words: 'custom agent automatic after changes before commit pull request ship review ask run skip',
-          options: [
-            { value: 'auto', label: 'Automatically' },
-            { value: 'ask', label: 'Ask me first' },
-            { value: 'off', label: 'Off' },
-          ],
-        },
-      ],
-    },
-    {
       title: 'Advisor',
       rows: [
         {

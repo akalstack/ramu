@@ -289,14 +289,12 @@ describe('what a switch carries', () => {
     expect(settingsEvents(svc, s.id).at(-1)).toMatchObject({ handoff: false })
   })
 
-  it('holds a model change while native sub-agents run, but not for Ramu’s own helpers, and applies it when they end', async () => {
+  it('holds a model change while native sub-agents run, and applies it when they end', async () => {
     const svc = make()
     const s = svc.start('t', scopeOf(cwd), 'remember plum', codex)
     await until(() => idle(svc, s.id))
     const record = (event: AgentEvent) =>
       (svc as unknown as { record(id: string, event: AgentEvent): void }).record(s.id, event)
-    // A helper Ramu runs in its own session survives the restart, so it does not hold the change.
-    record({ kind: 'agent', agentId: 'mine', name: 'Review', status: 'running', childSessionId: 'child-1' })
     await svc.configure(s.id, { ...codex, model: 'codex-next' })
     record({ kind: 'agent', agentId: 'native', name: 'Explore', status: 'running' })
     await svc.configure(s.id, codex)

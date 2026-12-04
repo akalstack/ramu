@@ -1,13 +1,9 @@
 import { t, useLanguage } from '../i18n'
-import type { DraftMention } from '@ramu/shared/chat/composerDraft'
 import { errorText } from '../lib/errors'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/desktop-button'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import type { AgentModel, FileContext, SkillInfo } from '@ramu/shared/types'
-import { customAgentHandle, type CustomAgent } from '@ramu/shared/customAgents'
-import { modelHandle } from '@ramu/shared/chat/helperMentions'
-import { providerName } from '@ramu/shared/providers/providers'
+import type { FileContext, SkillInfo } from '@ramu/shared/types'
 import { useHost } from '../workspace/HostProvider'
 import { useWorkspace } from '../workspace/workspace'
 import { readBuffer, readSelection } from '../editor/editorBuffers'
@@ -26,19 +22,13 @@ interface Choice {
   id: string
   label: string
   description: string
-  kind: 'Command' | 'Skill' | 'Learned skill' | 'File' | 'Model' | 'Agent'
+  kind: 'Command' | 'Skill' | 'Learned skill' | 'File'
   insertion?: string
   file?: { repoId: string; path: string }
   action?: () => void
 }
-/**
- * Who `@` at the start of a message can hand it to: a model or custom agent the thread's agent starts as a helper.
- */
+/** What the thread's provider supports beyond the common commands. */
 export interface ComposerHelpers {
-  models: AgentModel[]
-  agents: CustomAgent[]
-  /** Who a message can start with, so `@sonnet-5.5` draws as that model rather than a file. */
-  mentions?: DraftMention[]
   /** The thread's provider summarizes its own context when sent `/compact`. */
   compact?: boolean
 }
@@ -114,28 +104,6 @@ export function useComposerSuggestions(
       .flat()
       .find((r) => r.id === repoId)?.name ?? repoId
   const choices = useMemo(() => {
-    const agentHandles = new Set((helpers?.agents ?? []).map((agent) => customAgentHandle(agent.name)))
-    // Only a message that starts with the mention goes to a helper, so they are offered only there.
-    const mentions: Choice[] = [
-      ...(helpers?.agents ?? []).map((agent) => ({
-        id: `agent:${agent.id}`,
-        label: `@${customAgentHandle(agent.name)}`,
-        description: agent.description || t('Custom agent'),
-        kind: 'Agent' as const,
-        insertion: `@${customAgentHandle(agent.name)} `,
-      })),
-      ...(helpers?.models ?? [])
-        .filter((model) => !model.isLegacy && !agentHandles.has(modelHandle(model)))
-        .map((model) => ({
-          id: `model:${model.provider}:${model.id}`,
-          label: `@${modelHandle(model)}`,
-          description: t('A helper on {0}: reads only unless you ask for changes', {
-            0: `${model.name || model.id} · ${providerName(model.provider)}`,
-          }),
-          kind: 'Model' as const,
-          insertion: `@${modelHandle(model)} `,
-        })),
-    ]
     const commands: Choice[] = [
       { id: 'new', label: '/new', description: t('Start a new thread'), kind: 'Command', action: () => ws.newTask() },
       {
@@ -299,7 +267,6 @@ export function useComposerSuggestions(
     const options: Choice[] =
       mode === '@'
         ? [
-            ...(trigger?.start === 0 ? mentions : []),
             ...files.map((file): Choice => ({
               id: `${file.repoId}:${file.path}`,
               label: `${repoName(file.repoId)}/${file.path}`,

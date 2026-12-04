@@ -40,8 +40,6 @@ vi.mock('../src/git/reviews', () => ({ openReview() {} }))
 vi.mock('../src/components/desktop-button', () => ({ Button: 'button' }))
 vi.mock('../src/components/ui/badge', () => ({ Badge: 'span' }))
 import { ComposerSuggestions, useComposerSuggestions, type ComposerHelpers } from '../src/composer/ComposerSuggestions'
-import type { AgentModel } from '@ramu/shared/types'
-import type { CustomAgent } from '@ramu/shared/customAgents'
 
 beforeEach(() => {
   state.values = []
@@ -143,24 +141,8 @@ it('keeps focus in the composer when clicking an option and chooses its original
   expect(onChoose).toHaveBeenCalledWith(0)
 })
 
-const model = (id: string, name: string, provider = 'codex' as const) =>
-  ({ provider, id, name, efforts: [], defaultEffort: null, isDefault: false }) as AgentModel
-
-it('lists custom agents, then models after @, and only at the start', async () => {
+it('offers files after @', async () => {
   state.invoke.mockResolvedValue([{ repoId: 'repo', path: 'codex.ts' }])
-  const helpers = {
-    models: [model('gpt-sol', 'GPT Sol'), model('opus', 'Opus 5.5', 'claude-code' as never)],
-    agents: [{ id: 'a', name: 'Strict reviewer', description: 'Finds missing tests' } as CustomAgent],
-  }
-  const all = await load('@', helpers)
-  expect(all.choices.map((choice) => [choice.label, choice.kind])).toEqual([
-    ['@strict-reviewer', 'Agent'],
-    ['@gpt-sol', 'Model'],
-    ['@opus-5.5', 'Model'],
-    ['project/codex.ts', 'File'],
-  ])
-  const opus = await load('@opus', helpers)
-  expect(opus.choose(opus.choices[0]!).value).toBe('@opus-5.5 ')
-  // Mid-message a mention would not reach anyone, so only files are offered there.
-  expect((await load('look at @co', helpers)).choices.map((choice) => choice.kind)).toEqual(['File'])
+  const all = await load('@')
+  expect(all.choices.map((choice) => [choice.label, choice.kind])).toEqual([['project/codex.ts', 'File']])
 })

@@ -113,8 +113,6 @@ export interface ShipHost {
   publish?(cwd: string, repoId: string, name: string): Promise<void>
   /** Keeps `url` as the project's live address and asks it once: the address now watched, and whether it answered. */
   recordLive?(projectId: string, url: string): Promise<{ address: string; answers: boolean; status: number | null }>
-  /** Runs the thread's before-ship custom agents and returns their reports; empty when none ran. */
-  beforeShip?(sessionId: string, signal?: AbortSignal): Promise<string>
 }
 
 /** Replies Ship posted on one pull request. */
@@ -214,11 +212,7 @@ export class ShipService implements ShipRounds {
   }
 
   /** Starts (or restarts) shipping a thread; an agent may ask for an earlier finish line, never a later one. */
-  async start(
-    sessionId: string,
-    requested?: FinishLine,
-    signal?: AbortSignal,
-  ): Promise<{ finishLine: FinishLine; instructions: string }> {
+  async start(sessionId: string, requested?: FinishLine): Promise<{ finishLine: FinishLine; instructions: string }> {
     const session = this.agents.get(sessionId)
     if (session.parentId) throw new Error('Ship from the thread itself, not a helper.')
     const { projectId } = this.workspace.getTask(session.taskId)
@@ -259,16 +253,11 @@ export class ShipService implements ShipRounds {
       ...(firstRelease ? { firstRelease } : {}),
     }
     this.save([...this.runs().filter((entry) => entry.sessionId !== sessionId), run])
-    // The person's reviewers look first; their reports come with the steps, so the agent can act on them before it commits.
-    const checks = await this.host.beforeShip?.(sessionId, signal)
-    const reviewed = checks
-      ? `\n\nCustom agents checked the change before it ships. Weigh their reports and fix what matters before you commit:\n${checks}`
-      : ''
-    if (firstRelease) return { finishLine, instructions: `${firstReleaseInstructions(optionsOf(run))}${reviewed}` }
+    if (firstRelease) return { finishLine, instructions: firstReleaseInstructions(optionsOf(run)) }
     const onGitHost = this.workspace
       .listBindings(session.taskId)
       .some((binding) => !binding.folderOnly && !binding.notGit && coversPath(session.covers, binding.cwd))
-    return { finishLine, instructions: `${instructions(run, onGitHost, limit)}${reviewed}` }
+    return { finishLine, instructions: instructions(run, onGitHost, limit) }
   }
 
   /** The thread's Git checkouts that have no remote yet. */
@@ -891,7 +880,7 @@ export function registerShipTools(server: McpServer, ship: ShipService, sessionI
           ship.moreRounds(sessionId)
           return { shipping: ship.shipping(sessionId), rounds: 'reset' }
         }
-        return ship.start(sessionId, finishLine, extra.signal)
+        return ship.start(sessionId, finishLine)
       }),
   )
 }

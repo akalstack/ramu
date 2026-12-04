@@ -262,7 +262,6 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
   setTimeout(() => void cleanupArchived(), 30_000).unref()
   setInterval(() => void cleanupArchived(), 6 * 3_600_000).unref()
   if (agents) {
-    agents.isolationRoot = join(host.userData, 'subagent-worktrees')
     agents.usage = usage
     agents.preferences = loadPreferences
     const signals = new ModelSignalSource(

@@ -159,7 +159,7 @@ describe.runIf(process.env.RAMU_REAL_GOALS === '1')('Ramu automatic goals with r
       })
       await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', resolve))
       const port = (http.address() as import('node:net').AddressInfo).port
-      const rpc = new CodexRpc({ url: `http://127.0.0.1:${port}/mcp`, token, nativeSubagents: false })
+      const rpc = new CodexRpc({ url: `http://127.0.0.1:${port}/mcp`, token })
       const messages: string[] = []
       let finish: (() => void) | undefined, fail: ((error: Error) => void) | undefined
       rpc.onMessage = (message) => {

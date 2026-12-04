@@ -21,7 +21,6 @@ import {
   type HelperNoticeReason,
 } from '@ramu/shared/chat/helperPresentation'
 import { modelDisplayName } from '@ramu/shared/providers/modelLabel'
-import { TRIGGER_LABELS } from '@ramu/shared/customAgents'
 import { font, radius, space, useTheme } from '../../../theme'
 import { useChat, useStore } from '../../../runtime/store'
 import { transcript } from '../../../runtime/transcript'
@@ -159,8 +158,6 @@ export default function AgentScreen() {
     `${!online ? `${say('Last known')} · ` : ''}${say(helperStatusLabel(task))}`,
     task.model ? modelDisplayName(task.model) : undefined,
     task.effort,
-    task.startedBy ? say(TRIGGER_LABELS[task.startedBy]) : undefined,
-    task.isolated ? say('Own copy') : undefined,
   ]
     .filter(Boolean)
     .join(' · ')

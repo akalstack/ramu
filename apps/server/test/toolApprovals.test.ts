@@ -18,7 +18,6 @@ describe('mcpCallSkipsCard', () => {
       'computer_observe',
       'test_device_observe',
       'test_device_tap',
-      'ask_parent',
       'background_wait',
     ])
       expect(mcpCallSkipsCard('edits', 'ramu', tool), tool).toBe(true)

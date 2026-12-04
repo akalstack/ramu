@@ -5,7 +5,7 @@ import { MarkdownText } from './MarkdownText'
 import { ReferenceChipView } from './ReferenceChipView'
 import { draftChip, fileChip, skillChip } from '@ramu/shared/chat/referenceChip'
 import { parseThreadReference, SKILL_REFERENCE_PREFIX } from '@ramu/shared/chat/chatReferences'
-import { composerDraft, type DraftChip, type DraftMention } from '@ramu/shared/chat/composerDraft'
+import { composerDraft, type DraftChip } from '@ramu/shared/chat/composerDraft'
 import { localFileLink } from '@ramu/shared/workspace/fileLinks'
 import { fileLinkLook, type FileLinkMatch } from '@ramu/shared/workspace/fileLinkChecks'
 import type { ReferenceChip } from '@ramu/shared/chat/referenceChip'
@@ -160,9 +160,6 @@ export function ChatLink({
   )
 }
 
-/** Who a thread's messages can start with, so a sent `@sonnet-5.5` reads as that model, as it did in the composer. */
-export const ChatMentions = createContext<readonly DraftMention[]>([])
-
 /**
  * Leads a sent message's quote back to where it was said, looking only before the message that holds `from`. Absent
  * where there is no conversation to look in.
@@ -187,10 +184,9 @@ const CHIP_LINK = 'ramu-chip:'
  * the message, so a reference inside a list or heading lands where it was written.
  */
 export function ReferenceText({ text, taskId, className }: { text: string; taskId?: string; className?: string }) {
-  const mentions = useContext(ChatMentions)
   // The same components while the message is: new ones would be new chips, which closes a quote someone has open.
   const { source, components } = useMemo(() => {
-    const segments = composerDraft(text + ' ', mentions).segments
+    const segments = composerDraft(text + ' ').segments
     const components: Components = {
       ...chatMarkdownComponents,
       a: ({ href, children }) => {
@@ -223,7 +219,7 @@ export function ReferenceText({ text, taskId, className }: { text: string; taskI
       .join('')
       .slice(0, -1)
     return { source, components }
-  }, [text, mentions, taskId])
+  }, [text, taskId])
   return (
     <MarkdownText
       className={className}

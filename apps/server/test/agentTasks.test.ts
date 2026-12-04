@@ -2,9 +2,6 @@ import { REQUEST_KINDS } from '../src/agent/sessionStore'
 import { expect, it, vi } from 'vitest'
 import type { AgentEvent, AgentTask } from '@ramu/shared/types'
 import { AgentTasks, type AgentTasksHost } from '../src/agent/agentTasks'
-import { forwardedRequestId } from '../src/agent/childRequests'
-import type { ForwardedRequest } from '../src/agent/childRequests'
-import { SubagentRunner } from '../src/agent/subagentRunner'
 import { openDb } from '../src/db'
 function fixture(initial: AgentTask) {
   let current = initial
@@ -16,7 +13,6 @@ function fixture(initial: AgentTask) {
     record,
     syncTaskStatus: () => false,
     get: () => ({ state: 'running' }),
-    children: new Map(),
     continueNative: vi.fn(),
     submit: vi.fn(),
   }
@@ -60,28 +56,6 @@ it('checks helper capabilities again at the server action boundary', async () =>
     f.close()
   }
 })
-it('preserves child request ownership when forwarding a question to its parent', () => {
-  const record = vi.fn()
-  const childRequests = new Map<string, ForwardedRequest>()
-  const runner = new SubagentRunner({ record, childRequests } as unknown as ConstructorParameters<
-    typeof SubagentRunner
-  >[0])
-  const run = { parentId: 'parent', name: 'Helper' } as Parameters<SubagentRunner['mirrorChild']>[1]
-  runner.mirrorChild('child', run, { kind: 'question', requestId: 'q', questions: [] })
-  expect(childRequests.get(forwardedRequestId('parent', 'child', 'q'))).toEqual({
-    parentId: 'parent',
-    childId: 'child',
-    requestId: 'q',
-  })
-  expect(record).toHaveBeenCalledWith(
-    'parent',
-    expect.objectContaining({
-      requestId: forwardedRequestId('parent', 'child', 'q'),
-      requestSource: { sessionId: 'child', agentId: 'child', name: 'Helper', requestId: 'q' },
-    }),
-  )
-})
-
 it('keeps duplicate native request IDs isolated and restores answer routing from saved origins', async () => {
   const { UserRequests } = await import('../src/agent/userRequests')
   const db = openDb(':memory:')
@@ -93,11 +67,8 @@ it('keeps duplicate native request IDs isolated and restores answer routing from
       title: 'Approve',
       detail: 'test',
     }
-    const first = forwardedRequestId('parent', 'a', '1')
-    const second = forwardedRequestId('parent', 'b', '1')
-    expect(first).not.toBe(second)
-    expect(forwardedRequestId('other-parent', 'a', '1')).not.toBe(first)
-    expect(forwardedRequestId('p', 'c', 'x'.repeat(1000)).length).toBeLessThan(100)
+    const first = 'child-a-1'
+    const second = 'child-b-1'
     const a = vi.fn(),
       b = vi.fn()
     const saved: Record<string, AgentEvent[]> = {

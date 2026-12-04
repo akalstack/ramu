@@ -8,14 +8,13 @@ import {
   type HTMLAttributes,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { Folder, KeyRound, Quote, SquareTerminal, Users, WandSparkles } from '@/icons'
+import { Folder, KeyRound, Quote, SquareTerminal, WandSparkles } from '@/icons'
 import { Badge } from '@/components/ui/badge'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Button } from '@/components/desktop-button'
 import { FileIcon } from '../editor/FileIcon'
-import { ProviderIcon } from '../models/ProviderIcon'
 import { REFERENCE_CHIP } from '../chat/ReferenceChipView'
-import { composerDraft, deleteDraftAtom, type DraftChip, type DraftMention } from '@ramu/shared/chat/composerDraft'
+import { composerDraft, deleteDraftAtom, type DraftChip } from '@ramu/shared/chat/composerDraft'
 import { markdownRuns, toggleMarkdownWrap } from '@ramu/shared/chat/markdownRuns'
 import { isFolderLike } from '@ramu/shared/chat/referenceChip'
 import { localFileLink } from '@ramu/shared/workspace/fileLinks'
@@ -129,7 +128,6 @@ export function focusComposer(root: Element | null, caret?: number) {
  */
 function chipDetail(chip: DraftChip) {
   if (chip.kind === 'quote') return chip.label
-  if (chip.kind === 'mention') return t('This message goes to {0}', { '0': chip.label })
   if (chip.kind === 'file') return localFileLink(chip.target!)?.path ?? chip.target!
   if (chip.kind === 'secret') return t('The agent reads this secret from {0}', { 0: chip.target! })
   return chip.source
@@ -189,12 +187,6 @@ export function InlineChip({
         <Quote data-icon="inline-start" aria-hidden="true" />
       ) : chip.kind === 'secret' ? (
         <KeyRound data-icon="inline-start" aria-hidden="true" />
-      ) : chip.kind === 'mention' ? (
-        chip.provider ? (
-          <ProviderIcon provider={chip.provider} size={14} />
-        ) : (
-          <Users data-icon="inline-start" aria-hidden="true" />
-        )
       ) : (
         <SquareTerminal data-icon="inline-start" aria-hidden="true" />
       )}
@@ -220,14 +212,7 @@ export function InlineChip({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         nativeButton={false}
-        render={
-          <Badge
-            variant="secondary"
-            {...REFERENCE_CHIP}
-            title={chip.kind === 'mention' ? `@${chip.target}` : detail}
-            onMouseDown={keepCaret}
-          />
-        }
+        render={<Badge variant="secondary" {...REFERENCE_CHIP} title={detail} onMouseDown={keepCaret} />}
       >
         {content}
       </PopoverTrigger>
@@ -279,8 +264,6 @@ type Props = Omit<HTMLAttributes<HTMLDivElement>, 'onChange'> & {
   autoFocus?: boolean
   /** The draft is frozen, e.g. while a dictation take is running, so the insertion point cannot move under it. */
   readOnly?: boolean
-  /** Who a message can start with; a leading `@handle` naming one draws as that model or custom agent. */
-  mentions?: readonly DraftMention[]
   /** Opens a referenced file or folder from its chip. */
   onOpenFile?: (target: string) => void
   /** Finds a quote's source in the conversation, from its chip. */
@@ -288,26 +271,10 @@ type Props = Omit<HTMLAttributes<HTMLDivElement>, 'onChange'> & {
   /** The skills a skill chip can name, read when its popover opens. */
   skills?: () => Promise<SkillInfo[]>
 }
-const NO_MENTIONS: readonly DraftMention[] = []
 export const ComposerInput = forwardRef<ComposerInputHandle, Props>(function ComposerInput(
-  {
-    value,
-    onChange,
-    placeholder,
-    autoFocus,
-    readOnly,
-    mentions = NO_MENTIONS,
-    onOpenFile,
-    onFindQuote,
-    skills,
-    onKeyDown,
-    onPaste,
-    ...props
-  },
+  { value, onChange, placeholder, autoFocus, readOnly, onOpenFile, onFindQuote, skills, onKeyDown, onPaste, ...props },
   forwarded,
 ) {
-  // The list is rebuilt on every render upstream; its contents decide when the chips are drawn again.
-  const mentionKey = mentions.map((entry) => `${entry.handle}=${entry.label}:${entry.provider ?? ''}`).join('|')
   const root = useRef<HTMLDivElement>(null),
     composing = useRef(false),
     pendingCaret = useRef<number | null>(null),
@@ -376,7 +343,7 @@ export const ComposerInput = forwardRef<ComposerInputHandle, Props>(function Com
     pendingSelectionEnd.current = null
     const nodes: Node[] = [],
       chips: { node: HTMLElement; chip: DraftChip }[] = []
-    for (const segment of composerDraft(value, mentions).segments) {
+    for (const segment of composerDraft(value).segments) {
       if (segment.kind === 'text') {
         for (const run of markdownRuns(segment.source)) {
           if (!run.marks.length) {
@@ -407,8 +374,8 @@ export const ComposerInput = forwardRef<ComposerInputHandle, Props>(function Com
       revealCaret(element, Math.min(selectionEnd, value.length), value.length)
     }
     mounted.current = true
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [value, mentionKey] by design; the values it reads beyond these are current as of that run
-  }, [value, mentionKey])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [value] by design; the values it reads beyond these are current as of that run
+  }, [value])
   // What the box shows now. The draft a render last received can trail the keys just typed, and editing that would
   // drop them or put a new line in the wrong place, so edits start from the text on screen.
   const live = () => (root.current && !composing.current ? composerInputText(root.current) : current.current)
@@ -478,7 +445,7 @@ export const ComposerInput = forwardRef<ComposerInputHandle, Props>(function Com
             return
           }
           if (position.start === position.end && (event.key === 'Backspace' || event.key === 'Delete')) {
-            const next = deleteDraftAtom(text, position.start, event.key, mentions)
+            const next = deleteDraftAtom(text, position.start, event.key)
             if (next) {
               event.preventDefault()
               commit(next.value, next.caret)

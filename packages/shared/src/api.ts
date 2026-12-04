@@ -23,13 +23,7 @@ import type { AppUpdateStatus } from './updates'
 import type { NearbyHostsState } from './discovery/tracker'
 import type { AgentSetupSnapshot } from './agentSetup'
 import type { AccountLogin, ProviderConfiguration, ProviderStatus } from './providers/providers'
-import type {
-  AbilityCall,
-  AbilityCheck,
-  AbilityHandle,
-  AbilityMcpCheck,
-  AbilityMcpToolOption,
-} from './providers/abilities'
+import type { AbilityCall, AbilityCheck, AbilityMcpCheck, AbilityMcpToolOption } from './providers/abilities'
 import type { DeployStatus, UptimeStatus, LocalAppStatus } from './types/deploy'
 import type { MediaAccount, MediaAccountsSummary, MediaService } from './types/media'
 import type { LimitRetryResult } from './chat/providerWait'
@@ -1586,8 +1580,6 @@ export interface RamuMethods extends ArtifactMethods {
   'abilities.saveMediaKey'(service: MediaService, key: string): MediaAccount
   /** Forgets a media service's saved key. Host only. */
   'abilities.removeMediaKey'(service: MediaService): MediaAccountsSummary
-  /** The model `@images`, `@search` and `@long` start a helper on, for each handle a provider here can serve. */
-  'abilities.mentionModels'(): Promise<Partial<Record<AbilityHandle, import('./types').AgentModel>>>
   /** Shared MCP tools approved on this host that an ability can be mapped to. */
   'abilities.mcpTools'(): AbilityMcpToolOption[]
   /** Runs a finished ability call again with the same input, on any provider or only on one other than the first. */
@@ -2226,12 +2218,8 @@ export interface RamuMethods extends ArtifactMethods {
   'usage.refresh'(): UsageReading[]
   /** The context window usage last reported for a chat, if any. */
   'agent.context'(sessionId: string): ContextUsage | null
-  /** Whether Codex trusts Ramu's sub-agent hook. */
-  'codex.hook.status'(): { trusted: boolean; error?: string }
   /** Claude Code's own advisor model from the user's Claude settings, or null when it is off. */
   'advisor.claude'(): { model: string | null }
-  /** Writes the one trust entry for Ramu's hook into Codex's own config (~/.codex/config.toml). */
-  'codex.hook.trust'(): { trusted: boolean; error?: string }
   /** Side questions about a chat; they never reach the main conversation. */
   /**
    * Up to three predicted next messages for a thread whose turn just ended, the most likely first; empty when the

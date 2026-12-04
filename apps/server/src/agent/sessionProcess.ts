@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { serversDigest, sessionMcpServers } from '../providers/discoveredMcp'
 import { ruleDelivery } from '@ramu/shared/rules'
 import { UPDATE_EVENT_SQL } from './eventRevision'
-import { providerName, isAcpProvider } from '@ramu/shared/providers/providers'
+import { providerName } from '@ramu/shared/providers/providers'
 import { requestOutcomes } from '@ramu/shared/chat/questions'
 import { ResumeUnavailable, SessionInUse, type AgentRunner, type AgentRunnerFactory } from './agentRunner'
 import type {
@@ -25,13 +25,11 @@ import { goalInstructions, openGoal } from './goals'
 import type { QueryFn, PendingRequest } from './types'
 import { InputQueue } from './inputQueue'
 import { errorMessage } from './util'
-import { helperRoleReadOnly } from '@ramu/shared/chat/helperRoles'
 import { isReadOnlyThread } from './readOnlyThreads'
 import { alwaysAskHooks, claudeHooks, createCanUseTool, readOnlyBashHooks } from './permissions'
 import { ramuFileHooks } from './ramuFiles'
 import { claudeLaunchOptions } from './claudeOptions'
 import { guidanceBlock, sessionGuidance, type GuidanceSections } from './guidance'
-import { customAgentGuide, type CustomAgent } from '@ramu/shared/customAgents'
 import { nativeToolSearch, tracksBackgroundCommands, usesRamuQuestionTools, usesRamuToolSearch } from './nativeFeatures'
 import { buildHandoff, handoffBudgetBytes, DEFAULT_CONTEXT_TOKENS, type BuiltHandoff } from './handoff'
 import { ProviderSessions, pendingHandoff, planHandoff } from './providerSessions'
@@ -51,7 +49,6 @@ import type { SessionRegistry } from './sessionRegistry'
 import type { UserRequests } from './userRequests'
 import type { FallbackRouter } from './fallbackRouter'
 import type { SessionStore } from './sessionStore'
-import type { SubagentRunner } from './subagentRunner'
 import { launchCompatibility, ProviderIncompatibleError } from '../providers/launchCompatibility'
 import type { AgentTasks } from './agentTasks'
 import type { AgentService } from '../agent'
@@ -84,7 +81,7 @@ export interface SessionProcessHost
       'draining' | 'finalizing' | 'live' | 'revisions' | 'runners' | 'trackDrain' | 'transitioning'
     >,
     Pick<UserRequests, 'cancelWaiters' | 'hasBlockingQuestions' | 'questionStatus'>,
-    Pick<FallbackRouter, 'fallback' | 'retryQuietly' | 'subagentSettings'>,
+    Pick<FallbackRouter, 'fallback' | 'retryQuietly'>,
     Pick<
       SessionStore,
       | 'emit'
@@ -97,11 +94,8 @@ export interface SessionProcessHost
       | 'eventCount'
       | 'requestEvents'
     >,
-    Pick<SubagentRunner, 'children' | 'nativeSubagentsOff' | 'subagentHooks' | 'cancelPendingStarts'>,
     Pick<AgentTasks, 'settleTasks' | 'stopAwaiting' | 'updateTask'> {
   learningInstructions(): AgentService['learningInstructions']
-  /** The host's custom agents, for the thread agent's own instructions. */
-  customAgents(): readonly CustomAgent[]
   memoryInstructions(): AgentService['memoryInstructions']
   rulesInstructions(): AgentService['rulesInstructions']
   preferences(): AppPreferences | undefined
@@ -156,8 +150,6 @@ export class SessionProcess {
     return undefined
   }
 
-  /** Whether a Codex chat's process was started without its own sub-agent tools. */
-  private readonly nativeOffAtLaunch = new Map<string, boolean>()
   /** Sessions whose launch instructions carry the goal policy; the others get it with their first goal turn. */
   readonly goalPolicySent = new Set<string>()
 
@@ -168,7 +160,6 @@ export class SessionProcess {
   /** The last compaction seen; a late token reading reports the same one again. */
   private readonly lastCompaction = new Map<string, string>()
 
-  private readonly codexHookAtLaunch = new Map<string, boolean>()
   /** The settings that shape a running process's tools and instructions; a settings change applies at its next launch. */
   private readonly launchPins = new Map<string, LaunchSettings>()
 
@@ -211,36 +202,16 @@ export class SessionProcess {
   private savedSessions: ProviderSessions | undefined
 
   /**
-   * Codex's sub-agent tools (and ACP runtimes' sub-agent settings) are fixed when the process starts. When the setup changes between messages (a new routing
-   * mode, or the provider crossing the threshold), the idle process is replaced so the next message runs with the right
-   * ones. Hook enable/disable also needs a restart. Running tasks defer it; an installed hook handles routing changes
-   * without a restart.
+   * The Shared MCP servers a runner gets are fixed when its process starts. When the person changes them between
+   * messages, the idle process is replaced so the next message runs with the new ones. Running tasks defer it.
    */
   async refreshProviderTools(id: string): Promise<void> {
     const s = this.host.get(id)
-    const prefs = this.host.preferences()
-    if (s.parentId || !prefs || !this.host.runners.has(id) || this.host.hasRunningTasks(id)) return
+    if (s.parentId || !this.host.preferences() || !this.host.runners.has(id) || this.host.hasRunningTasks(id)) return
     // Servers the person changed in Agent setup are fixed when a runner starts; the next message restarts it on the same
     // session, once no work is running, so the change reaches this thread without a new one.
     const launched = this.launchServers.get(id)
-    const serversChanged = launched !== undefined && launched !== this.serversNow(s, this.host.toolConnection()?.(s))
-    if (serversChanged) {
-      // fall through to the restart below
-    } else if (isAcpProvider(s.provider) || s.provider === 'claude-code') {
-      // Sub-agent switches for OpenCode, Cursor and Antigravity are fixed when the runner starts; it resumes the same session.
-      if (!this.nativeOffAtLaunch.has(id) || this.host.nativeSubagentsOff(s) === this.nativeOffAtLaunch.get(id)) return
-    } else {
-      if (s.provider !== 'codex') return
-      const hook = prefs.subagents.codexHook
-      let wanted: boolean
-      try {
-        wanted = !hook && (await this.host.subagentSettings(id)).redirect
-      } catch {
-        return
-      }
-      if (wanted === (this.nativeOffAtLaunch.get(id) ?? false) && hook === (this.codexHookAtLaunch.get(id) ?? false))
-        return
-    }
+    if (launched === undefined || launched === this.serversNow(s, this.host.toolConnection()?.(s))) return
     this.host.transitioning.add(id)
     try {
       this.halt(id)
@@ -478,11 +449,7 @@ export class SessionProcess {
         secrets: !s.parentId,
         pullRequests: !s.parentId && !connection.restricted,
         goal: goalPolicy,
-        nativeSubagentNote:
-          // Antigravity's sub-agent tool cannot be switched off; Cursor's and OpenCode's are, at launch.
-          s.provider === 'antigravity' && this.host.nativeSubagentsOff(s),
         memory: this.host.memoryInstructions()?.(s),
-        customAgents: s.parentId ? undefined : customAgentGuide(this.host.customAgents()) || undefined,
         toolSearch: usesRamuToolSearch(this.host.preferences()?.intelligence?.toolSearch !== false, s),
         nativeToolSearch: nativeToolSearch(s),
         learning: this.host.learningInstructions()?.(s),
@@ -494,24 +461,14 @@ export class SessionProcess {
       if (s.provider !== 'codex' && s.provider !== 'claude-code')
         this.firstMessageGuidance.set(id, (goal, rules) => sessionGuidance({ ...sections, goal, rules }))
     }
-    if (connection && this.host.nativeSubagentsOff(s)) connection.nativeSubagents = false
     if (connection && s.provider === 'claude-code' && this.host.claudeAdvisorModel(id) === '')
       connection.replaceAdvisor = true
     if (connection && s.provider === 'claude-code' && usesRamuQuestionTools(pins.asyncQuestions, s))
       connection.replaceQuestions = true
-    if ((isAcpProvider(s.provider) || s.provider === 'claude-code') && connection && !s.parentId)
-      this.nativeOffAtLaunch.set(id, connection.nativeSubagents === false)
     const request = explicitGoal ? prompt.replace(/^\s*\/goal\s+/, 'Work toward this Ramu goal: ') : prompt
     const actualPrompt = `${rulesUpdate ?? ''}${carried ? `${carried.built.prompt}\n\nNext request: ${request}` : request}`
     const deltaResume = carried?.built.info.mode === 'delta' && !!carried.resume
-    // A read-only helper never writes, whatever the thread allows; its session records that it is one.
-    const marker = this.host
-      .events(id)
-      .findLast((event) => event.kind === 'custom-agent' || event.kind === 'helper-role')
-    const readOnly =
-      isReadOnlyThread(this.db, s.taskId) ||
-      (marker?.kind === 'custom-agent' && marker.readOnly) ||
-      (marker?.kind === 'helper-role' && helperRoleReadOnly(marker.role))
+    const readOnly = isReadOnlyThread(this.db, s.taskId)
     if (this.host.usesRunner(s.provider)) {
       let runner: AgentRunner
       try {
@@ -572,16 +529,6 @@ export class SessionProcess {
         if (recordUser) this.host.recordSent(id, prompt, attachments, from)
         this.host.setState(id, 'starting')
         void (async () => {
-          if (connection && s.provider === 'codex' && !s.parentId) {
-            const hook = !!this.host.preferences()?.subagents.codexHook
-            const nativeOff = !hook && (await this.host.subagentSettings(id)).redirect
-            if (this.host.runners.get(id) !== runner) return
-            connection.nativeSubagents = nativeOff ? false : undefined
-            connection.interceptSubagents = hook
-            this.nativeOffAtLaunch.set(id, nativeOff)
-            this.codexHookAtLaunch.set(id, hook)
-            runner.setTools?.(connection)
-          }
           // The main-thread boundary: a proven incompatible runtime fails here with its fix and the draft stays queued.
           if (launchCompatibility.applies(s.provider) && process.env.RAMU_FAKE_AGENT !== '1')
             await launchCompatibility.assertLaunchable(s.provider)
@@ -652,7 +599,6 @@ export class SessionProcess {
           resume,
           preferences: this.host.preferencesSource(),
           hooks: claudeHooks(
-            !s.parentId && this.host.preferencesSource() ? this.host.subagentHooks(id) : undefined,
             !readOnly && !connection?.restricted ? alwaysAskHooks() : undefined,
             readOnly ? readOnlyBashHooks() : undefined,
             ramuFileHooks(s),
@@ -688,9 +634,7 @@ export class SessionProcess {
         outcomes.set(event.requestId, 'cancelled')
       }
     const codex = this.host.runners.get(id)
-    this.nativeOffAtLaunch.delete(id)
     this.launchPins.delete(id)
-    this.codexHookAtLaunch.delete(id)
     if (codex || this.host.live.has(id)) this.host.settleTasks(id)
     if (codex) {
       this.host.runners.delete(id)
@@ -727,10 +671,8 @@ export class SessionProcess {
       this.db.prepare('DELETE FROM agent_recovery WHERE session_id = ?').run(id)
       this.host.setState(id, 'stopped')
     }
-    this.host.cancelPendingStarts(id)
-    // Bumped before its helpers stop, so a helper start that began earlier is cancelled as stale.
+    // Bumped so work that began before the stop, such as a fallback in progress, sees it is stale.
     this.host.revisions.set(id, (this.host.revisions.get(id) ?? 0) + 1)
-    for (const [childId, run] of this.host.children) if (run.parentId === id) this.stop(childId)
     this.host.pauseQueue(id)
     this.halt(id)
     if (interrupted && !['failed', 'stopped'].includes(this.host.get(id).state)) this.host.setState(id, 'stopped')

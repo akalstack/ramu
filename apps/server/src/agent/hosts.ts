@@ -9,7 +9,7 @@ import type { CatalogService, CatalogServiceHost } from './catalogService'
 import type { FallbackRouter, FallbackRouterHost } from './fallbackRouter'
 import type { BackgroundAnalysis, BackgroundAnalysisHost } from './backgroundAnalysis'
 import type { AdvisorService, AdvisorServiceHost } from './advisorService'
-import type { SubagentRunner, SubagentRunnerHost } from './subagentRunner'
+import type { NativeSubagents, NativeSubagentsHost } from './nativeSubagents'
 import type { AgentTasks, AgentTasksHost } from './agentTasks'
 import type { SessionProcess, SessionProcessHost } from './sessionProcess'
 import type { ClaudeStreamPump, ClaudeStreamPumpHost } from './claudeStreamPump'
@@ -29,7 +29,7 @@ export type AgentHost = SessionStoreHost &
   FallbackRouterHost &
   BackgroundAnalysisHost &
   AdvisorServiceHost &
-  SubagentRunnerHost &
+  NativeSubagentsHost &
   AgentTasksHost &
   SessionProcessHost &
   ClaudeStreamPumpHost &
@@ -50,7 +50,7 @@ export interface Collaborators {
   router: FallbackRouter
   analysis: BackgroundAnalysis
   advisor: AdvisorService
-  subagents: SubagentRunner
+  native: NativeSubagents
   tasks: AgentTasks
   process: SessionProcess
   pump: ClaudeStreamPump

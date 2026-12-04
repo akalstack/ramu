@@ -1,7 +1,6 @@
 import { z } from 'zod'
 import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
 import type { ProviderConfiguration, ProviderStatus } from '@ramu/shared/providers/providers'
-import { codexHookTrust } from '../../providers/codex'
 import { providerAccountId } from '../../providers/providerBinaries'
 import { claudeAdvisorModel } from '../../agent/advisor'
 import { providerBinaries } from '../preferences'
@@ -97,7 +96,6 @@ export const registerProviderHandlers: RegisterHandlers = ({
         return { accounts: await media().list(false), canAdminister: administrator() }
       },
     },
-    'abilities.mentionModels': { args: z.tuple([]), run: () => ability().mentionModels() },
     'abilities.mcpTools': { args: z.tuple([]), run: () => ability().mcpTools() },
     'abilities.again': {
       args: z.tuple([z.string().min(1).max(200), z.string().uuid(), z.boolean()]),
@@ -246,8 +244,6 @@ export const registerProviderHandlers: RegisterHandlers = ({
         return usage.list()
       },
     },
-    'codex.hook.status': { args: z.tuple([]), run: () => codexHookTrust(false) },
-    'codex.hook.trust': { args: z.tuple([]), run: () => codexHookTrust(true) },
     'advisor.claude': { args: z.tuple([]), run: () => ({ model: claudeAdvisorModel() }) },
   }
 }

@@ -85,10 +85,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Custom agent': 'Agent kustom',
   'A model': 'Sebuah model',
   'Custom agents': 'Agent kustom',
-  'Run on a chosen model instead of sub-agent routing': 'Jalankan di model pilihan, bukan rute sub-agent',
+  'Use a chosen model': 'Pakai model pilihan',
+  'No custom agents yet.': 'Belum ada agent kustom.',
+  'Saved recipes with instructions, a model and a read-only switch. Threads do not start them; for a second look on another model, ask the agent to start a read-only thread on that model.':
+    'Resep tersimpan berisi instruksi, model, dan sakelar hanya-baca. Thread tidak memulainya; untuk pendapat kedua dari model lain, minta agent memulai thread hanya-baca di model itu.',
   'Read-only: it can read and report, never edit': 'Hanya baca: bisa membaca dan melapor, tidak bisa mengedit',
-  'Reusable agents for sub-agent work. The thread’s agent reads each description and picks one when it fits, and the thread shows which one ran. A custom agent replaces a sub-agent type with the same name.':
-    'Agent yang bisa dipakai ulang untuk tugas sub-agent. Agent thread membaca tiap deskripsi dan memilih yang cocok, lalu thread menampilkan mana yang berjalan. Agent kustom menggantikan tipe sub-agent dengan nama yang sama.',
   'New agent': 'Agent baru',
   'Read-only': 'Hanya baca',
   // Connecting a phone (desktop).
@@ -121,8 +122,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Connect your phone': 'Hubungkan ponselmu',
   'Scan one code and Ramu is on your phone too. Skip it for now and connect later with the phone button in the sidebar.':
     'Pindai satu kode dan Ramu ada di ponselmu juga. Lewati dulu dan hubungkan nanti dengan tombol ponsel di sidebar.',
-  'A helper on {0}: reads only unless you ask for changes':
-    'Helper di {0}: hanya membaca kecuali kamu meminta perubahan',
   'Ask {0}': 'Tanya {0}',
   'What should it do?': 'Apa yang harus dilakukan?',
   'Connect Azure DevOps in Settings → Git, or set AZURE_DEVOPS_EXT_PAT on the host.':
@@ -194,7 +193,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Lampiran memerlukan host. Hapus lampiran, atau kirim setelah host kembali.',
   default: 'bawaan',
   'Bring a second model into this thread': 'Bawa model kedua ke thread ini',
-  '1 turn': '1 giliran',
   'Start a new project: {0}': 'Mulai proyek baru: {0}',
   'Start a new project named {0} with {1}: {2}': 'Mulai proyek baru bernama {0} dengan {1}: {2}',
   'Start a new project named {0}, with the stack you recommend: {1}':
@@ -260,10 +258,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'A FastAPI service, deployed on Railway': 'Layanan FastAPI, di-deploy di Railway',
   'Rails with a Postgres database, deployed on Fly': 'Rails dengan database Postgres, di-deploy di Fly',
   'A Go web service, deployed on Fly': 'Layanan web Go, di-deploy di Fly',
-  'Checked helpers': 'Helper diperiksa',
-  'Checking helpers': 'Memeriksa helper',
-  'Stopped a helper': 'Helper dihentikan',
-  'Stopping a helper': 'Menghentikan helper',
   'Listed models': 'Model ditampilkan',
   'Listing models': 'Menampilkan model',
   'Runs on': 'Berjalan di',
@@ -1715,7 +1709,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'All agents · {0}': 'Semua agent · {0}',
   'Show completed': 'Tampilkan yang selesai',
   'Hide completed': 'Sembunyikan yang selesai',
-  'All sub-agents': 'Semua sub-agent',
   'Add a repository, or a folder that holds several of them.':
     'Tambahkan repositori atau folder berisi beberapa repositori.',
   'Add a repository to this project first': 'Tambahkan repositori ke proyek ini dulu',
@@ -2314,7 +2307,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Use {0}’s value on every host': 'Pakai nilai {0} di semua host',
   'this computer': 'komputer ini',
   'Show in conversation': 'Tampilkan di percakapan',
-  'This message goes to {0}': 'Pesan ini untuk {0}',
   'Limit reached · resets {0}': 'Batas tercapai · pulih {0}',
   '{0}% of the 5-hour limit used': '{0}% batas 5 jam terpakai',
   '{0}% of the weekly limit used': '{0}% batas mingguan terpakai',
@@ -2327,20 +2319,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   Native: 'Bawaan provider',
   'Per provider': 'Per provider',
   'One provider for all': 'Satu provider untuk semua',
-  'All sub-agents use': 'Semua sub-agent memakai',
-  'One model for all': 'Satu model untuk semua',
   'On {0} hosts: {1}': 'Di {0} host: {1}',
-  'The model every helper runs on.': 'Model yang dipakai setiap helper.',
   'Automatic updates': 'Pembaruan otomatis',
   'Update the CLI when a newer one is out.': 'Perbarui CLI saat versi lebih baru tersedia.',
   'Update the runtime when a newer one is out.': 'Perbarui runtime saat versi lebih baru tersedia.',
   'Copy from main': 'Salin dari agent utama',
-  'Decide before Codex starts its own sub-agents': 'Atur sebelum Codex memulai sub-agent-nya',
-  'Codex trusts the hook.': 'Codex sudah memercayai hook.',
-  'Codex does not trust the hook yet.': 'Codex belum memercayai hook.',
-  'Route Codex sub-agents before they start. Enabling adds a trusted hook to ':
-    'Arahkan sub-agent Codex sebelum dimulai. Mengaktifkannya menambahkan hook tepercaya ke ',
-  '. Disabling leaves the inactive entry in place.': '. Menonaktifkannya menyisakan entri yang tidak aktif.',
   'Agent notifications': 'Notifikasi agent',
   'Continue threads after restart': 'Lanjutkan thread setelah mulai ulang',
   'Allow this thread to see and control your main display. You can revoke it any time. Ramu cannot tell when you use your own mouse or keyboard, so choose Take control first.':
@@ -2595,8 +2578,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Rewind and keep files': 'Mundurkan dan pertahankan file',
   'Rewinds the thread to before this message. Your prompt and attachments return to the message box.':
     'Memundurkan thread ke sebelum pesan ini. Prompt dan lampiranmu kembali ke kotak pesan.',
-  'Route Codex sub-agents before they start. Enabling adds a trusted hook to':
-    'Arahkan sub-agent Codex sebelum dimulai. Mengaktifkannya menambahkan hook tepercaya ke',
   'Run again': 'Jalankan lagi',
   'Run snapshot': 'Snapshot proses',
   'Save or close unsaved files before changing files or branches.':
@@ -3767,12 +3748,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Deleting a routine': 'Menghapus rutinitas',
   'Looked up Ramu tools': 'Mencari alat Ramu',
   'Looking up Ramu tools': 'Mencari alat Ramu',
-  'Messaged the main agent': 'Mengirim pesan ke agent utama',
-  'Messaging the main agent': 'Mengirim pesan ke agent utama',
-  'Asked the main agent': 'Bertanya ke agent utama',
-  'Asking the main agent': 'Bertanya ke agent utama',
-  'Answered a sub-agent': 'Menjawab sub-agent',
-  'Answering a sub-agent': 'Menjawab sub-agent',
   Used: 'Memakai',
   Details: 'Detail',
   'Show 1 earlier turn': 'Tampilkan 1 giliran sebelumnya',
@@ -3980,8 +3955,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Creating a routine': 'Membuat rutinitas',
   'Updated a routine': 'Memperbarui rutinitas',
   'Updating a routine': 'Memperbarui rutinitas',
-  'Started an agent': 'Memulai agent',
-  'Starting an agent': 'Memulai agent',
   'Asked the advisor': 'Bertanya ke advisor',
   'Asking the advisor': 'Bertanya ke advisor',
   'Waited for advice': 'Menunggu saran',
@@ -4053,8 +4026,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   Access: 'Akses',
   'Tunnel address': 'Alamat tunnel',
   'They stay connected together while Ramu is open.': 'Semua tetap terhubung selama Ramu terbuka.',
-  'No custom agents yet. Add one to give a helper its own model, instructions and a read-only switch.':
-    'Belum ada custom agent. Tambahkan satu untuk memberi helper model, instruksi, dan sakelar baca-saja sendiri.',
   'No skills of your own yet. Create one to give agents instructions they can reuse.':
     'Belum ada skill buatanmu. Buat satu untuk memberi agent instruksi yang bisa dipakai ulang.',
   'No saved approvals yet. They appear here when you choose Always allow on an agent’s request.':
@@ -6145,19 +6116,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Continue in a new worktree': 'Lanjutkan di worktree baru',
   'Continue in a new worktree?': 'Lanjutkan di worktree baru?',
   'Continued in {0}': 'Dilanjutkan di {0}',
-  'Helpers use': 'Helper memakai',
-  "Ramu runs each helper on the thread's provider, with the model and effort that provider picks for its task.":
-    'Ramu menjalankan tiap helper di provider thread, dengan model dan effort yang dipilih provider itu untuk tugasnya.',
-  'Every helper runs on the model below.': 'Semua helper berjalan di model di bawah.',
-  "Each provider's own helpers, on the thread's model.": 'Helper bawaan tiap provider, dengan model thread.',
-  "At a usage limit, helpers follow the thread's fallback.":
-    'Saat mencapai batas pemakaian, helper mengikuti fallback thread.',
   "The thread's model": 'Model thread',
-  'A model chosen for each task': 'Model yang dipilih per tugas',
-  'A model I pick': 'Model pilihanku',
-  "The model for helpers an agent starts. At a usage limit they follow the thread's fallback.":
-    'Model untuk helper yang dimulai agent. Saat mencapai batas pemakaian, helper mengikuti fallback thread.',
-  'Model and effort chosen for this task': 'Model dan effort dipilih untuk tugas ini',
   'Could not restore this version': 'Tidak bisa memulihkan versi ini',
   'Go to latest': 'Ke versi terbaru',
   'Hide this version': 'Sembunyikan versi ini',
@@ -8231,7 +8190,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'the host': 'host',
   'Stop this agent?': 'Hentikan agent ini?',
   'The main thread keeps going.': 'Thread utama tetap berjalan.',
-  'Own copy': 'Salinan terpisah',
   Background: 'Latar belakang',
   Output: 'Keluaran',
   'Show earlier runs': 'Tampilkan eksekusi sebelumnya',
@@ -9383,20 +9341,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Sent into the same thread once the step before has finished.':
     'Dikirim ke thread yang sama setelah langkah sebelumnya selesai.',
   Automatically: 'Otomatis',
-  'When to run': 'Kapan dijalankan',
-  'When the agent decides': 'Saat agen memutuskan',
-  'After changes': 'Setelah ada perubahan',
-  'Before commit or pull request': 'Sebelum commit atau pull request',
-  'Started automatically after changes': 'Dimulai otomatis setelah ada perubahan',
-  'Started automatically before a commit or pull request': 'Dimulai otomatis sebelum commit atau pull request',
-  'Run custom agents on their own': 'Jalankan agen kustom dengan sendirinya',
-  'For agents set to run after changes or before a commit or pull request. Ask me first posts a Run or Skip card in the thread. Off leaves them to @name.':
-    'Untuk agen yang diatur berjalan setelah ada perubahan atau sebelum commit atau pull request. Tanya dulu menampilkan kartu Jalankan atau Lewati di thread. Mati membiarkannya hanya lewat @nama.',
-  'It starts as a helper of this thread.': 'Agen ini dimulai sebagai helper thread ini.',
-  'It does not run this time.': 'Agen ini tidak dijalankan kali ini.',
-  'Run {0} on the last turn’s changes?': 'Jalankan {0} pada perubahan dari giliran terakhir?',
-  'Run {0} before this commit or pull request?': 'Jalankan {0} sebelum commit atau pull request ini?',
-  'It runs on {0}, another provider.': 'Agen ini berjalan di {0}, provider lain.',
   'Add another set before removing this one.': 'Tambahkan set lain sebelum menghapus yang ini.',
   'Allow settings access on the host first.': 'Izinkan akses pengaturan di host dulu.',
   'Choose a host in the Host filter to import into.': 'Pilih host di filter Host sebagai tujuan impor.',

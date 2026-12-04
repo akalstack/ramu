@@ -61,17 +61,11 @@ const KNOWN = new Set([
   'routine_list',
   'routine_run_now',
   'routine_delete',
-  'ramu_agent',
-  'ramu_agent_status',
-  'ramu_agent_stop',
   'agent_models',
   'generate_image',
   'edit_image',
   'web_search',
   'read_long',
-  'message_parent',
-  'ask_parent',
-  'answer_subagent',
   'background_terminal_launch',
   'background_terminal_list',
   'background_terminal_inspect',
@@ -80,7 +74,6 @@ const KNOWN = new Set([
   'background_wait',
   'terminal_list',
   'terminal_read',
-  'codex_pre_tool_use',
   'artifact_preview',
   'artifact_publish',
   'artifact_read',
@@ -198,8 +191,6 @@ const OWN_UI = new Set([
   'show_ui',
   'routine_create',
   'routine_update',
-  'ramu_agent',
-  'codex_pre_tool_use',
   // Ability calls record their own row, refusals and failures included.
   'generate_image',
   'edit_image',
@@ -478,18 +469,6 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
       return reply('Deleted a routine', 'Deleting a routine', 'calendar')
     case 'tool_search':
       return reply('Looked up Ramu tools', 'Looking up Ramu tools', 'search', quote(query))
-    case 'message_parent':
-      return reply('Messaged the main agent', 'Messaging the main agent', 'message', undefined, [
-        { label: 'Message', value: text(args.text) ?? '' },
-      ])
-    case 'ask_parent':
-      return reply('Asked the main agent', 'Asking the main agent', 'message', undefined, [
-        { label: 'Question', value: text(args.question) ?? '' },
-      ])
-    case 'answer_subagent':
-      return reply('Answered a sub-agent', 'Answering a sub-agent', 'message', undefined, [
-        { label: 'Answer', value: text(args.text) ?? '' },
-      ])
     case 'ask_user':
       return reply('Asked a question', 'Asking a question', 'message')
     case 'request_secret':
@@ -520,12 +499,6 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
         : args.paused
           ? reply('Paused a routine', 'Pausing a routine', 'calendar')
           : reply('Updated a routine', 'Updating a routine', 'calendar', text(data.timing))
-    case 'ramu_agent':
-      return reply('Started an agent', 'Starting an agent', 'message')
-    case 'ramu_agent_status':
-      return reply('Checked helpers', 'Checking helpers', 'message')
-    case 'ramu_agent_stop':
-      return reply('Stopped a helper', 'Stopping a helper', 'message')
     case 'agent_models':
       return reply('Listed models', 'Listing models', 'search', quote(text(args.query)))
     case 'advisor':

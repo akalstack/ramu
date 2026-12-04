@@ -1,7 +1,7 @@
 import type { UsageReading } from '@ramu/shared/types'
 import { describe, expect, it } from 'vitest'
 import { UsageService, claudeReadings, claudeUsageReadings } from '../src/providers/usage'
-import { parseTaskMessage, parseTaskReport, subagentNotePrompt, taskMessagePrompt } from '@ramu/shared/chat/agentTasks'
+import { parseTaskMessage, parseTaskReport, taskMessagePrompt } from '@ramu/shared/chat/agentTasks'
 
 describe('Claude plan usage', () => {
   it('reads every window of a real rate_limit_event, with reset times in milliseconds', () => {
@@ -169,15 +169,14 @@ it('keeps account windows separate and only exposes the selected account', async
   }
 })
 
-describe('sub-agent notes to their thread', () => {
-  it('round-trips a note and a question, hiding the reply hint from the thread', () => {
-    expect(parseTaskReport(subagentNotePrompt('Map "auth"', 'says', 'c1', 'Found two call sites'))).toEqual({
+describe('sub-agent notes in older threads', () => {
+  it('reads a note and a question, hiding the reply hint', () => {
+    expect(parseTaskReport(`[Sub-agent "Map 'auth'" says]\nFound two call sites`)).toEqual({
       name: "Map 'auth'",
       verb: 'says',
       body: 'Found two call sites',
     })
-    const ask = subagentNotePrompt('Map', 'asks', 'c1', 'Rename or wrap?')
-    expect(ask).toContain('answer_subagent, agent "c1"')
+    const ask = '[Sub-agent "Map" asks]\nRename or wrap?\n\n(Reply with answer_subagent, agent "c1".)'
     expect(parseTaskReport(ask)).toEqual({ name: 'Map', verb: 'asks', body: 'Rename or wrap?' })
   })
 })

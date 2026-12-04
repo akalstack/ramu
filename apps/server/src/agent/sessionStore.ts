@@ -489,7 +489,7 @@ export class SessionStore {
   hasNativeWork(id: string): boolean {
     return !!this.db
       .prepare(
-        "SELECT 1 FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'agent' AND json_extract(event, '$.status') = 'running' AND json_extract(event, '$.childSessionId') IS NULL LIMIT 1",
+        "SELECT 1 FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'agent' AND json_extract(event, '$.status') = 'running' LIMIT 1",
       )
       .get(id)
   }

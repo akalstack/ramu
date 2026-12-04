@@ -106,7 +106,6 @@ describe('isHostInvokeAllowed', () => {
       'deploy.status',
       'deploy.setLiveAddress',
       'ci.setup',
-      'abilities.mentionModels',
       'toolSuggestions.get',
       'toolSuggestions.dismiss',
       'testDevices.status',

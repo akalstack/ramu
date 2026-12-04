@@ -114,7 +114,7 @@ import { Markdown, ReferenceBadge, ReferenceContext } from './Markdown'
 import { draftChip } from '@ramu/shared/chat/referenceChip'
 import { hasSentContext, sentContext, type SentReviewComment } from '@ramu/shared/chat/sentContext'
 import { terminalAttachmentLabel } from '@ramu/shared/chat/terminalContext'
-import { composerDraft, type DraftChip, type DraftMention } from '@ramu/shared/chat/composerDraft'
+import { composerDraft, type DraftChip } from '@ramu/shared/chat/composerDraft'
 import { fileLinkChecksFor, useOpenFile } from '../runtime/openFile'
 import { Button, Card, Chip, SHEET_SETTLE_MS, Sheet, SheetScrollView, T, tap, type Icon } from './ui'
 import type { ElicitationField } from '@ramu/shared/types'
@@ -151,9 +151,6 @@ import { LearningTurnLine } from './LearningReviews'
 
 /** Drops the model change waiting for the next send; set by the chat screen that holds it. */
 export const CancelPendingSettings = createContext<() => void>(() => {})
-
-/** Who the thread's messages can start with, so a sent `@sonnet-5.5` reads as that model, as it did in the composer. */
-export const ChatMentions = createContext<readonly DraftMention[]>([])
 
 /**
  * Moves a running command to the background so the agent carries on (Claude only, while the turn is live); absent
@@ -1489,7 +1486,7 @@ export function UserBubble({
   // The row this message is; one still on its way has none, and comes after every row.
   const row = useContext(GalleryItem)
   const actions = useContext(ReferenceContext)
-  const segments = composerDraft(text + ' ', useContext(ChatMentions)).segments
+  const segments = composerDraft(text + ' ').segments
   const quotes = segments.filter((part): part is DraftChip => part.kind === 'quote')
   const quoteLabels = useRef<string[]>([])
   quoteLabels.current = quotes.map((part) => part.label)

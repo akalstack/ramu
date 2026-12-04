@@ -1,5 +1,4 @@
-import type { AgentEvent, AgentProvider, AgentTask, AgentTaskStatus, AgentWork } from '../types'
-import { fileToolLine } from '@ramu/shared/chat/fileTools'
+import type { AgentEvent, AgentProvider, AgentTask, AgentTaskStatus } from '../types'
 
 // Neither SDK lets a client write to a sub-agent directly, so a message for one goes to the main
 // agent, which relays it with its own tool: Claude's SendMessage or Codex's send_input.
@@ -223,23 +222,14 @@ export function effectiveStatus(task: AgentTask, _sessionLive: boolean): AgentTa
   return task.status
 }
 
-// A sub-agent Ramu runs reports back to its chat through a message the chat shows as a report, not as something you typed.
+// Sub-agents Ramu used to run reported back to their chat through a message the chat shows as a report, not as something
+// you typed; older transcripts still hold them.
 const REPORT = /^\[Sub-agent "(.+?)" (finished|failed|stopped|is still working|says|asks)\]\n([\s\S]*)$/
 const ANSWER_HINT = /\n\n\(Reply with answer_subagent, agent "[^"\n]*"\.\)$/
-
-export function taskReportPrompt(name: string, status: AgentTaskStatus | 'running', text: string): string {
-  const verb = status === 'completed' ? 'finished' : status === 'running' ? 'is still working' : status
-  return `[Sub-agent "${name.replace(/"/g, "'")}" ${verb}]\n${text.trim() || 'It left no report.'}`
-}
 
 export function parseTaskReport(text: string): { name: string; verb: string; body: string } | null {
   const match = REPORT.exec(text)
   return match ? { name: match[1]!, verb: match[2]!, body: match[3]!.replace(ANSWER_HINT, '') } : null
-}
-
-/** A note or question a running sub-agent sends its chat before it has finished. A question tells the chat how to answer. */
-export function subagentNotePrompt(name: string, kind: 'says' | 'asks', agentId: string, text: string): string {
-  return `[Sub-agent "${name.replace(/"/g, "'")}" ${kind}]\n${text.trim()}${kind === 'asks' ? `\n\n(Reply with answer_subagent, agent "${agentId}".)` : ''}`
 }
 
 // Ramu's advisor shows as a card like a sub-agent; advice it delivers later arrives as a message the chat shows as a link to that card.
@@ -269,47 +259,6 @@ export function parseAdvice(
   return failed ? { requestId: failed[1]!, body: failed[2]!, failed: true } : null
 }
 
-/** What a sub-agent is told, so it works as a helper and ends with something its parent can use. */
 /** Appended to the agent's instructions when long commands may run in the background. */
 export const BACKGROUND_PREAMBLE =
   "Long-running commands: when a command may take more than about 30 seconds (dev servers, watchers, full builds, large test suites, installs) and you have other work to do, start it in the background with your shell tool's background option instead of waiting for it. Carry on with the other work, then read its output or wait for it to finish before you rely on its result. Run short commands in the foreground. Ramu itself moves a foreground command to the background once it has run for a while: the result then says it was moved, and it keeps running. So never wait with a foreground command that sleeps or polls: it is moved too and stays as one more running command. Wait for the background command itself. Before you run a command again, stop its earlier run with your shell tool's stop, since ending one of its processes leaves the rest of it running."
-export const SUBAGENT_PREAMBLE = `You are a sub-agent. Another agent working in the same workspace started you for the task below; you do not see its conversation, only this brief.
-
-How to work:
-- Do the whole task, then stop. Stay inside the scope you were given: do not fix unrelated things, refactor or add extras. Note anything out of scope you noticed in your report instead.
-- Use the files and commands the brief points to before searching wider. Check your work the way the task calls for (run the tests or typecheck it names) before you report.
-- Do not commit, push, delete or overwrite anything unless the brief asks. Never print or store secrets.
-- If you are blocked, use ask_parent (it waits for an answer). For a short progress note that should not stop you, use message_parent. Otherwise ask nothing.
-
-Your final message is your report. It goes straight back to the agent that started you, who will act on it. Make it:
-- Specific: what you did and found, with full file paths and line numbers; the checks you ran and their results, failures included; what is left open or uncertain.
-- Honest: say plainly what you did not finish or could not verify. Do not claim something works unless you checked it.
-- Short: lead with the answer, without narrating each step.`
-
-/** Files the card lists by name; the counts still cover every file. */
-const WORK_PATHS = 20
-
-/** What a helper's own session did: files its edits and writes changed with line counts, its turns and reported cost. */
-export function helperWork(events: readonly AgentEvent[]): AgentWork {
-  const uses = new Map<string, Extract<AgentEvent, { kind: 'tool-use' }>>()
-  const files = new Set<string>()
-  let added = 0
-  let removed = 0
-  let turns = 0
-  let costUsd: number | null = null
-  for (const event of events) {
-    if (event.kind === 'tool-use') uses.set(event.toolUseId, event)
-    else if (event.kind === 'tool-result' && !event.isError && !event.running) {
-      const use = uses.get(event.toolUseId)
-      const line = use && fileToolLine(use, event)
-      if (!line || line.verb === 'Read') continue
-      files.add(line.path)
-      added += line.added ?? 0
-      removed += line.removed ?? 0
-    } else if (event.kind === 'result') {
-      turns++
-      if (event.costUsd !== null) costUsd = (costUsd ?? 0) + event.costUsd
-    }
-  }
-  return { files: files.size, paths: [...files].slice(0, WORK_PATHS), added, removed, turns, costUsd }
-}

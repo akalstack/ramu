@@ -5,7 +5,6 @@ import type {
   FallbackStep,
   ProviderCatalog,
   ReasoningEffort,
-  SubagentPreferences,
   SwitchThreshold,
   UsageReading,
 } from '../types'
@@ -288,18 +287,6 @@ export function settingsKey(settings: Pick<AgentSettings, 'provider' | 'model'>,
       settings.model,
   })
 }
-
-/**
- * The step a new helper runs on when Ramu must run it, or null when the provider's own helpers keep the thread's model.
- * `auto` returns null too: Ramu runs those helpers on the thread's provider and lets that provider choose per task.
- */
-export function subagentTarget(prefs: SubagentPreferences): FallbackStep | null {
-  return prefs.model === 'pick' ? prefs.step : null
-}
-
-/** Whether Ramu runs every helper itself, so the providers' own helper tools are switched off. */
-export const ramuRunsHelpers = (prefs: SubagentPreferences): boolean =>
-  prefs.model === 'auto' || (prefs.model === 'pick' && !!prefs.step)
 
 export const accountKey = (provider: AgentProvider, accountId: string | undefined) =>
   `${provider}:${accountId || 'default'}`

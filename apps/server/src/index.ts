@@ -22,15 +22,12 @@ import {
 } from './workspace/forge'
 import { terminalThreadRequest } from './background/agentThreads'
 import { NO_PROJECT_GUIDE, projectFactsText } from './workspace/projectCreate'
-import { HELPER_ROLES } from '@ramu/shared/chat/helperRoles'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
 import { CustomAgentStore } from './agent/customAgents'
-import { CustomAgentRuns } from './agent/customAgentRuns'
 import { TEST_DEVICE_GUIDE, TestDevices } from './testDevice/testDevices'
 import { ramuMessage } from '@ramu/shared/chat/visibleMessage'
 import { currentBranch } from './workspace/git'
 import { TEST_DEVICE_ORIENTATIONS } from '@ramu/shared/testDevices'
-import { customAgentList } from '@ramu/shared/customAgents'
 import { ResourceService } from './background/resources'
 import { ServerService } from './background/servers'
 import type { ProcessRoot } from '@ramu/shared/resources'
@@ -67,7 +64,7 @@ import {
   type ModelPreferences,
 } from '@ramu/shared/types'
 import { InteractiveStore } from './interactive/store'
-import { ABILITIES, DEFAULT_ABILITY_PREFERENCES } from '@ramu/shared/providers/abilities'
+import { DEFAULT_ABILITY_PREFERENCES } from '@ramu/shared/providers/abilities'
 import { AbilityService } from './agent/abilities'
 import { abilityRunner } from './agent/abilityRuns'
 import { registerAbilityTools } from './agent/abilityTools'
@@ -118,7 +115,6 @@ import { registerCiTools } from './workspace/ci/tools'
 import { setAcpTerminalService } from './providers/acpTerminals'
 import { SqliteBackgroundTerminalHistory } from './workspace/backgroundTerminalHistory'
 import { ToolRegistry } from './agent/toolRegistry'
-import { parseResultSchema } from './agent/helperResults'
 import { ExternalSkills } from './memory/externalSkills'
 import { crossedSwitchAt, LearningService } from './memory/learning'
 import { SettingsStore } from './settings/settingsStore'
@@ -240,7 +236,7 @@ import { PullRequestDrafts } from './background/pullRequestDrafts'
 import { PullRequestWrites } from './background/pullRequestWrites'
 import { registerPullRequestTools } from './background/pullRequestTools'
 import { guardForge } from './ipc/identityGuard'
-import { AgentThreadService, MODEL_CHOICE, hostThreadRequest } from './background/agentThreads'
+import { AgentThreadService, hostThreadRequest } from './background/agentThreads'
 import { describeValidationError } from './validation'
 import { RemoteThreads } from './background/remoteThreads'
 import { AgentHostService } from './remote/agentHosts'
@@ -621,8 +617,6 @@ configureMcpSharing(() => workspace.getAppState<McpSharing>(MCP_SHARING_KEY, {})
 workspace.settingsStore = new SettingsStore(userData)
 const fake = process.env.RAMU_FAKE_AGENT === '1' ? await import('./providers/fakeAgent') : null
 const browserAccessEpochs = new Map<string, number>()
-// eslint-disable-next-line prefer-const -- assigned further down, because closures built before then reference it
-let reviews!: ReviewService
 const mobilePush = new MobilePush(
   join(userData, 'mobile-push.json'),
   () => devices.list(),
@@ -732,7 +726,6 @@ const agents = new AgentService(
         if (!session.parentId) void testDevices.releaseThread(session.taskId)
       } catch {}
     threadTitles?.observe(sessionId, event)
-    customAgentRuns.observe(sessionId, event)
     suggestions.service?.observe(sessionId, event)
     shellPushes?.observe(sessionId, event)
     if (event.kind === 'state') void adoptClones(sessionId, event.state)
@@ -752,21 +745,6 @@ const agents = new AgentService(
   fake?.fakeQuery ?? query,
   fake?.fakeCodex,
 )
-// Reads custom agents and reviews only when a turn ends or a card is answered, by which time both exist.
-const customAgentRuns = new CustomAgentRuns({
-  agents: () => customAgents.list(),
-  preferences: () => agents.preferences?.(),
-  get: (id) => agents.get(id),
-  list: (taskId) => agents.list(taskId),
-  events: (id) => agents.events(id),
-  spawnSubagent: (parentId, input, signal) => agents.spawnSubagent(parentId, input, signal),
-  askCustomAgentRun: (...args) => agents.askCustomAgentRun(...args),
-  questionStatus: (id, requestId) => agents.questionStatus(id, requestId),
-  closeQuestion: (...args) => agents.closeQuestion(...args),
-  lastTurn: (sessionId) => reviews.lastTurn(sessionId),
-  // As a background helper's report arrives: it goes along with the next message and never interrupts the agent.
-  report: (sessionId, text) => agents.submit(sessionId, text, 'queue', [], undefined, false, undefined, true),
-})
 // A repository added to a project (cloned into its folder, or added by hand) is reached by threads already working
 // there, so their pull request, review and checkout tools see it without starting a new thread.
 workspace.repositoryAdded = (repo) => {
@@ -921,7 +899,6 @@ const transcriptReader = new TranscriptReader(join(userData, 'ramu.db'), {
   log: (message) => console.error(`Transcript worker: ${message}`),
 })
 agents.useTranscriptReader(transcriptReader)
-agents.customAgents = () => customAgents.list()
 /** Everything still running that this service started and a thread owns: agents, terminals, commands and test devices. */
 const threadRoots = (): ProcessRoot[] => {
   const sessions = new Map(agents.all().map((session) => [session.id, session]))
@@ -1257,7 +1234,6 @@ const ship = new ShipService(
       noteCreatedRepository(workspace, repoId)
     },
     recordLive: (projectId, url) => uptime.deployed(projectId, url),
-    beforeShip: (sessionId, signal) => customAgentRuns.beforeShip(sessionId, 'ship', signal),
   },
   () => send('workspace:changed', {}),
 )
@@ -1271,19 +1247,16 @@ const secretFiles = new SecretFiles(join(userData, 'secret-files'))
 agents.secretFiles = secretFiles
 secretFiles.start()
 schedules.recover()
-reviews = new ReviewService(db, workspace, agents, join(userData, 'reviews'), changed)
+const reviews = new ReviewService(db, workspace, agents, join(userData, 'reviews'), changed)
 reviews.recover()
 agents.reviewHooks = {
-  begin: (taskId, scope) => reviews!.begin(taskId, scope),
-  bind: (id, sessionId) => reviews!.bind(id, sessionId),
-  abandon: (id, error) => reviews!.abandon(id, error),
-  followup: (sessionId) => reviews!.beforeFollowup(sessionId),
-  complete: async (sessionId) => {
-    await reviews!.complete(sessionId)
-    customAgentRuns.afterTurn(sessionId)
-  },
-  validateFeedback: (reviewId) => reviews!.requireOriginalCheckout(reviewId),
-  observe: (sessionId, event) => reviews!.observe(sessionId, event),
+  begin: (taskId, scope) => reviews.begin(taskId, scope),
+  bind: (id, sessionId) => reviews.bind(id, sessionId),
+  abandon: (id, error) => reviews.abandon(id, error),
+  followup: (sessionId) => reviews.beforeFollowup(sessionId),
+  complete: (sessionId) => reviews.complete(sessionId),
+  validateFeedback: (reviewId) => reviews.requireOriginalCheckout(reviewId),
+  observe: (sessionId, event) => reviews.observe(sessionId, event),
 }
 const memory = new MemoryService(db, workspace, agents, () => send('memory:changed', {}), join(userData, 'memory'))
 // Once a second identity exists, notes also have an identity level between a project and everywhere.
@@ -1901,15 +1874,6 @@ const externalSource = (session: AgentSessionInfo): ExternalSessionSource => {
   }
 }
 // Before a switch or fallback launches, say what the destination login lacks from the thread's setup.
-// Helpers are sub-agents of a chat and never inherit Shared MCP: name what they start without.
-agents.helperSetupNote = (helper) => {
-  const names = getSharedMcp()
-    .sessionConnections(helper.provider, helper.settings.accountId ?? 'default', projectOf(helper))
-    .map((connection) => connection.name)
-  return names.length
-    ? `This helper starts without Shared MCP tools (${names.join(', ')}); helpers do not inherit external access. Use the chat for work that needs them.`
-    : null
-}
 agents.setupOmissions = (session, settings) => {
   const projectId = projectOf(session)
   const omitted: SetupOmission[] = []
@@ -1946,6 +1910,7 @@ const agentThreads = new AgentThreadService(
   changed,
   new RemoteThreads(db, agents, agentHosts, changed),
 )
+agents.continueNativeTask = (sessionId, work, settings) => agentThreads.continueNative(sessionId, work, settings)
 agentThreads.gitEmail = (place) =>
   place.projectId !== undefined
     ? identities.email(place.projectId === NO_PROJECT ? null : place.projectId)
@@ -2050,7 +2015,6 @@ const dispatcher = createDispatcher(
     resources,
     servers,
     customAgents,
-    customAgentRuns,
     testDevices,
     agents,
     threadTitles,
@@ -2757,7 +2721,7 @@ const mcpHttp = createServer(async (req, res) => {
     if (!allowed) throw new Error('The person declined the check command. Save the schedule without it.')
   }
   const checkReview = (reviewId: string) => {
-    const review = reviews!.get(reviewId)
+    const review = reviews.get(reviewId)
     if (review.sessionId !== source.id) throw new Error('This review belongs to another agent session')
     return review
   }
@@ -2775,7 +2739,7 @@ const mcpHttp = createServer(async (req, res) => {
     },
     async ({ reviewId, threadId, text, suggestResolved }) => {
       checkReview(reviewId)
-      return result(reviews!.agentReply(reviewId, threadId, text, suggestResolved))
+      return result(reviews.agentReply(reviewId, threadId, text, suggestResolved))
     },
   )
   server.registerTool(
@@ -2820,238 +2784,28 @@ const mcpHttp = createServer(async (req, res) => {
       return result(schedules.said(schedules.get(id)))
     },
   )
-  // Codex asks this before one of its own sub-agents starts (see CODEX_HOOK_CONFIG); the answer is the hook's JSON output.
   server.registerTool(
-    'codex_pre_tool_use',
+    'agent_models',
     {
-      description: "Used by Ramu's Codex hook; not for the model.",
-      inputSchema: {
-        tool_name: z.string().optional(),
-        tool_input: z.any().optional(),
-        session_id: z.string().optional(),
-      },
+      description:
+        "List this host's providers and their current models with the handles thread_start's model takes, at most eight per provider (the default first), and its abilities: which provider can make images, search the web or read very long documents, and the tool that calls each (generate_image, edit_image, web_search, read_long). Check it before planning work that needs one. query narrows models by name, handle or provider. A provider marked unavailable cannot run a thread now. host lists another host's models instead (without abilities), for model on thread_start with that host.",
+      inputSchema: { query: z.string().max(80).optional(), host: z.string().min(1).max(100).optional() },
     },
-    async () => {
-      // Every Codex sub-agent gets the same answer, so the hook's tool input is not needed.
-      const decision = await agents.codexSpawnDecision(source.id).catch(() => null)
-      return result(
-        decision
-          ? {
-              hookSpecificOutput: {
-                hookEventName: 'PreToolUse',
-                permissionDecision: 'deny',
-                permissionDecisionReason: decision.reason,
-              },
-            }
-          : {},
-      )
+    async ({ query, host }, extra) => {
+      try {
+        return result(
+          host
+            ? await agentThreads.modelsOn(host, query, { sessionId: source.id, signal: extra.signal })
+            : await agents.agentModels(query),
+        )
+      } catch (error) {
+        return {
+          isError: true,
+          content: [{ type: 'text' as const, text: error instanceof Error ? error.message : String(error) }],
+        }
+      }
     },
   )
-  // Sub-agents Ramu runs on another provider or model. A thread's helper may start its own; theirs may not.
-  const delegates = agents.mayStartHelpers(source.id)
-  if (delegates)
-    server.registerTool(
-      'ramu_agent',
-      {
-        description: `Start a sub-agent through Ramu. It can run on another provider or model than you, and the person sees and can stop it.
-
-When to use it: independent parts of a task that can run in parallel; a broad search or read across many files where you only need the conclusion; a review that should not be anchored on your own view; work that needs another model or ability; or when a custom agent below fits (pass its name as type). Also when you are told to, or when your built-in sub-agent tool is refused.
-
-When not to: do it yourself when it takes a few tool calls, when you already know which file to look at, or when you need the details rather than a summary. A sub-agent costs time and tokens and you only see its report. Once you have delegated something, do not also do it yourself.
-
-How to brief it: it starts fresh and knows only your prompt, not this conversation. Write it like a handover to a capable colleague: the goal and why it matters; what you already found or ruled out; the files, commands and docs worth reading; the exact scope and what is out of scope; and what to return (a format, or returns for checked JSON). Never put secrets in the prompt.
-
-After starting: without background the call waits and returns the report; with background it returns at once and the report arrives later as a message, so carry on with other work or end your turn, and do not poll. Start several in one turn to run them in parallel. The report is the helper's own account: check claims that matter before relying on them. The person does not see the report; pass on what matters.
-
-Options: description is a short label (3-5 words) and prompt the brief; type a custom agent; name a label for the person. model picks the helper's model by handle (agent_models lists them); without it, the person's Sub-agents routing decides. needs lists abilities the helper's whole job requires (such as image_generation); Ramu starts it on a provider that has all of them, or refuses naming what is missing. isolation: worktree gives it its own copy of the checkout (with your uncommitted changes), so use one per helper that edits in parallel; shared keeps it in yours unless another helper is writing there. role: research and review read and report and never edit; implementation and test may edit. returns: a JSON Schema object with typed properties (string, number, integer, boolean, array with items, object) the helper's result must match; Ramu checks it, asks the helper once to fix a mismatch, and returns it as result beside the report (resultError says why when it is missing). requestId: any unique string; sending the same call again returns the first result instead of starting a second helper. host and project run it as a thread on another host. A helper never gets more access than you, and a read-only helper's own helpers are read-only too. A helper may start helpers of its own (one level further); you finish only after their reports reach you.${customAgentList(customAgents.list())}`,
-        inputSchema: {
-          description: z.string().min(1).max(200),
-          prompt: z.string().min(1).max(100000),
-          type: z.string().max(80).optional(),
-          name: z.string().max(80).optional(),
-          background: z.boolean().optional(),
-          model: z.string().min(1).max(80).optional(),
-          needs: z.array(z.enum(ABILITIES)).min(1).max(ABILITIES.length).optional(),
-          isolation: z.enum(['shared', 'worktree']).optional(),
-          role: z.enum(HELPER_ROLES).optional(),
-          returns: z
-            .record(z.string(), z.unknown())
-            .optional()
-            .describe(
-              'For example {"type":"object","properties":{"files":{"type":"array","items":{"type":"string"}},"passed":{"type":"boolean"}},"required":["files","passed"]}.',
-            ),
-          requestId: z.string().min(1).max(120).optional(),
-          host: z
-            .string()
-            .min(1)
-            .max(100)
-            .optional()
-            .describe(
-              "Run the helper on another host your agents can use (project_list with host), as a thread there. It always runs in the background; project is then required. model is then a handle from that host's own models (agent_models with host lists them) and effort its reasoning effort; without model, that host keeps your model when it has it, or uses its own default.",
-            ),
-          project: z.string().min(1).max(200).optional(),
-          effort: MODEL_CHOICE.effort,
-        },
-      },
-      async ({ host, project, effort, returns, ...value }, extra) => {
-        try {
-          if (host && returns) throw new Error('returns works for helpers on this host. Leave out host or returns.')
-          if (host)
-            return result(
-              await agentThreads.startHelperOnHost(
-                source.id,
-                {
-                  description: value.description,
-                  prompt: value.prompt,
-                  name: value.name,
-                  host,
-                  project,
-                  model: value.model,
-                  effort,
-                },
-                extra.signal,
-              ),
-            )
-          if (effort) throw new Error('effort applies with host. Here, model picks the helper and its effort.')
-          return result(
-            await agents.spawnSubagent(
-              source.id,
-              { ...value, ...(returns ? { returns: parseResultSchema(returns) } : {}) },
-              extra.signal,
-            ),
-          )
-        } catch (error) {
-          return {
-            isError: true,
-            content: [{ type: 'text' as const, text: error instanceof Error ? error.message : String(error) }],
-          }
-        }
-      },
-    )
-  if (delegates) {
-    server.registerTool(
-      'agent_models',
-      {
-        description:
-          "List this host's providers and their current models with the handles ramu_agent's model takes, at most eight per provider (the default first), and its abilities: which provider can make images, search the web or read very long documents, and the tool that calls each (generate_image, edit_image, web_search, read_long). Check it before planning work that needs one. query narrows models by name, handle or provider. A provider marked unavailable cannot run a helper now. host lists another host's models instead (without abilities), for model on thread_start or ramu_agent with that host.",
-        inputSchema: { query: z.string().max(80).optional(), host: z.string().min(1).max(100).optional() },
-      },
-      async ({ query, host }, extra) => {
-        try {
-          return result(
-            host
-              ? await agentThreads.modelsOn(host, query, { sessionId: source.id, signal: extra.signal })
-              : await agents.agentModels(query),
-          )
-        } catch (error) {
-          return {
-            isError: true,
-            content: [{ type: 'text' as const, text: error instanceof Error ? error.message : String(error) }],
-          }
-        }
-      },
-    )
-    server.registerTool(
-      'ramu_agent_status',
-      {
-        description:
-          'Your own ramu_agent helpers with their status, model and latest summary, or one by agent id. Reports arrive as messages on their own; check status only when the person asks or before stopping one, never in a loop.',
-        inputSchema: { agent: z.string().max(200).optional() },
-      },
-      async ({ agent }) => {
-        try {
-          return result(agents.helperStatus(source.id, agent))
-        } catch (error) {
-          return {
-            isError: true,
-            content: [{ type: 'text' as const, text: error instanceof Error ? error.message : String(error) }],
-          }
-        }
-      },
-    )
-    server.registerTool(
-      'ramu_agent_stop',
-      {
-        description:
-          'Stop one of your own ramu_agent helpers that has gone off track, by agent id. Its partial work stays as it is; say in your reply what you stopped and why.',
-        inputSchema: { agent: z.string().min(1).max(200) },
-      },
-      async ({ agent }) => {
-        try {
-          return result(
-            agent.startsWith('remote:')
-              ? await agentThreads.stopHelperOnHost(source.id, agent)
-              : await agents.stopHelper(source.id, agent),
-          )
-        } catch (error) {
-          return {
-            isError: true,
-            content: [{ type: 'text' as const, text: error instanceof Error ? error.message : String(error) }],
-          }
-        }
-      },
-    )
-  }
-  // A Ramu-run sub-agent talks to the agent that started it; an agent that may start helpers answers theirs.
-  if (agents.get(source.id).parentId) {
-    server.registerTool(
-      'message_parent',
-      {
-        description:
-          'Send the agent that started you a short note (a finding, a blocker, progress) without stopping. It does not wait for a reply. Finish with your report as usual.',
-        inputSchema: { text: z.string().min(1).max(20000) },
-      },
-      async ({ text }) => {
-        try {
-          await agents.messageParent(source.id, text)
-          return result({ sent: true })
-        } catch (error) {
-          return {
-            isError: true,
-            content: [{ type: 'text' as const, text: error instanceof Error ? error.message : String(error) }],
-          }
-        }
-      },
-    )
-    server.registerTool(
-      'ask_parent',
-      {
-        description:
-          'Ask the agent that started you a question and wait for the answer. Use it only when you cannot continue without it. If no answer comes you are told to carry on with your best judgment.',
-        inputSchema: { question: z.string().min(1).max(20000) },
-      },
-      async ({ question }, extra) => {
-        try {
-          return result({ answer: await agents.askParent(source.id, question, extra.signal) })
-        } catch (error) {
-          return {
-            isError: true,
-            content: [{ type: 'text' as const, text: error instanceof Error ? error.message : String(error) }],
-          }
-        }
-      },
-    )
-  }
-  if (delegates)
-    server.registerTool(
-      'answer_subagent',
-      {
-        description:
-          'Answer a question a sub-agent asked you (the message names the agent id). The sub-agent then continues.',
-        inputSchema: { agent: z.string(), text: z.string().min(1).max(20000) },
-      },
-      async ({ agent, text }) => {
-        try {
-          agents.answerSubagent(source.id, agent, text)
-          return result({ delivered: true })
-        } catch (error) {
-          return {
-            isError: true,
-            content: [{ type: 'text' as const, text: error instanceof Error ? error.message : String(error) }],
-          }
-        }
-      },
-    )
   server.registerTool(
     'routine_list',
     {

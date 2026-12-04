@@ -267,33 +267,17 @@ test('browser and automatic update rows appear only when the host offers them', 
   assert.ok(SETTINGS_SECTIONS.some((section) => section.id === 'browser'))
 })
 
-test('computer use has its own page, found by search, and sub-agent, recall and commit-action rows follow the host', () => {
+test('computer use has its own page, found by search, and recall and commit-action rows follow the host', () => {
   assert.ok(SETTINGS_SECTIONS.some((section) => section.id === 'computer' && section.scope === 'host'))
   assert.ok(searchSettings('screen recording', null).some((hit) => hit.section === 'computer'))
   const paths = (section, settings) =>
     visibleGroups(section, settings).flatMap((group) => group.rows.map((row) => row.path))
-  assert.deepEqual(
-    paths('workflows', [setting('subagents.model', 'thread', { type: 'string', enum: ['thread', 'auto', 'pick'] })]),
-    ['subagents.model'],
-  )
   assert.deepEqual(paths('memory', [setting('intelligence.crossThreadRecall', true)]), [
     'intelligence.crossThreadRecall',
   ])
   assert.ok(paths('git', [setting('defaultCommitAction', 'commit')]).includes('defaultCommitAction'))
   // Older hosts without the setting simply do not show the row.
-  assert.deepEqual(paths('workflows', []), [])
-})
-
-test('custom agents that run on their own are chosen on the phone too, and search finds the row', () => {
-  const runs = setting('subagents.customAgentRuns', 'auto', { type: 'string', enum: ['auto', 'ask', 'off'] })
-  const row = visibleGroups('workflows', [runs])
-    .flatMap((group) => group.rows)
-    .find((entry) => entry.path === 'subagents.customAgentRuns')
-  assert.deepEqual(
-    row?.options.map((option) => option.value),
-    ['auto', 'ask', 'off'],
-  )
-  assert.ok(searchSettings('after changes', null).some((hit) => hit.title === 'Run custom agents on their own'))
+  assert.deepEqual(paths('memory', []), [])
 })
 
 test('the phone menu has every desktop section a phone can use, arranged for a phone, under the desktop’s names', async () => {
@@ -486,15 +470,8 @@ test('the models Ramu’s own work runs on use the shared choice of thread, defa
   }
 })
 
-test('the phone offers what the desktop does for helpers and provider updates', () => {
+test('the phone offers what the desktop does for provider updates', () => {
   const rows = (section) => SETTINGS_ROWS[section].flatMap((group) => group.rows)
-  // Helpers on one model are chosen here, not left to the desktop.
-  const step = rows('workflows').find((row) => row.path === 'subagents.step')
-  assert.deepEqual(step && { kind: step.kind, withId: step.withId, when: step.when }, {
-    kind: 'model',
-    withId: true,
-    when: { path: 'subagents.model', equals: 'pick' },
-  })
   // Each provider's CLI updates itself when its switch is on, as on the desktop's provider cards.
   const updates = rows('providers').filter((row) => row.path.endsWith('.autoUpdate'))
   assert.ok(updates.length >= 3)

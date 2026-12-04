@@ -43,7 +43,6 @@ export const TRANSFER_GROUPS = [
       'favoriteModels',
       'visibleModels',
       'fallback',
-      'subagents',
       'abilities',
       'advisor',
       'modelCatalogLookups',

@@ -42,7 +42,7 @@ export class AdvisorService {
     return !!advisor?.enabled && !!advisor.step
   }
 
-  /** The advisor step Ramu runs for a chat: main chats only, like ramu_agent, and not when the provider's own advisor serves it. */
+  /** The advisor step Ramu runs for a chat: main chats only, and not when the provider's own advisor serves it. */
   advisorStep(id: string): FallbackStep | null {
     const s = this.host.get(id)
     if (!this.advisorOn() || s.parentId || this.nativeAdvisor(id)) return null

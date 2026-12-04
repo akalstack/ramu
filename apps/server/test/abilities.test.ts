@@ -673,26 +673,6 @@ describe('abilities on a Shared MCP tool', () => {
   })
 })
 
-describe('helpers by ability', () => {
-  it('picks a provider that has every need, or names what is missing', async () => {
-    const abilities = service(working)
-    await abilities.refresh()
-    expect(await abilities.helperModel(['image_generation'])).toMatchObject({ provider: 'codex', id: 'gpt-x' })
-    expect(abilities.has('codex', ['image_generation', 'web_search'])).toBe(true)
-    await expect(abilities.helperModel(['image_generation', 'long_context'])).rejects.toThrow('No single provider')
-    await expect(abilities.helperModel(['video_generation'])).rejects.toThrow('video generation')
-  })
-
-  it('names the model each @ability handle starts a helper on, routed like a helper that needs that ability', async () => {
-    const abilities = service(working)
-    await abilities.refresh()
-    const models = await abilities.mentionModels()
-    expect(models.images).toMatchObject({ provider: 'codex', id: 'gpt-x' })
-    expect(models.long?.provider).toBe('claude-code')
-    expect(Object.keys(models).sort()).toEqual(['images', 'long', 'search'])
-  })
-})
-
 describe('Codex ability runs', () => {
   it('switch off every MCP server the login configures, and every tool but the one asked for', () => {
     expect(

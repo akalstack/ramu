@@ -4,11 +4,7 @@ import { recordOwnWork, storedCostRows, type OwnWorkUse, type StoredCostRow } fr
 import { commandOutput } from './agent/commandOutput'
 import { mcpRequest, mcpServerDetails } from './agent/mcpStatus'
 import { latestTasks } from '@ramu/shared/chat/agentTasks'
-import { clipText } from '@ramu/shared/text'
-import { providerName } from '@ramu/shared/providers/providers'
-import { agentModelList, findModelByHandle, modelHandles } from '@ramu/shared/chat/modelChoice'
-import { RequestReplay } from './agent/requestReplay'
-import { customAgentFor, type CustomAgent } from '@ramu/shared/customAgents'
+import { agentModelList } from '@ramu/shared/chat/modelChoice'
 import type { ActivityRow } from '@ramu/shared/usageAcrossHosts'
 import { PermissionApprovals } from './agent/permissionApprovals'
 import {
@@ -26,7 +22,6 @@ import type {
   ContextUsage,
   AgentMcpStatus,
   McpSignIn,
-  AgentModel,
   AppPreferences,
   AgentEvent,
   AgentScope,
@@ -42,7 +37,7 @@ import type {
 import type { UsageService } from './providers/usage'
 import { loadHelperHistory, type HelperHistoryLoader } from './agent/helperHistory'
 import { realGoalProbes, type GoalProbes } from './agent/goalProbes'
-import type { QueryFn, SubagentResult } from './agent/types'
+import type { QueryFn } from './agent/types'
 import { z } from 'zod'
 import { SessionStore } from './agent/sessionStore'
 import { readHelperSummaries } from './agent/helperSummaries'
@@ -57,7 +52,7 @@ import { CatalogService } from './agent/catalogService'
 import { FallbackRouter } from './agent/fallbackRouter'
 import { BackgroundAnalysis } from './agent/backgroundAnalysis'
 import { AdvisorService } from './agent/advisorService'
-import { SubagentRunner } from './agent/subagentRunner'
+import { NativeSubagents } from './agent/nativeSubagents'
 import { AgentTasks } from './agent/agentTasks'
 import { SessionProcess } from './agent/sessionProcess'
 import { ClaudeStreamPump } from './agent/claudeStreamPump'
@@ -97,25 +92,6 @@ const claudeSignIn = z
   })
   .passthrough()
 
-/**
- * A helper's settings on a named model: the parent's own (access and fallback), on that model at its default effort.
- * A login or fast mode belongs to the parent's provider, so it carries over only to the same one.
- */
-function helperSettings(
-  base: AgentSettings,
-  model: Pick<AgentModel, 'provider' | 'id' | 'defaultEffort'>,
-): AgentSettings {
-  const same = model.provider === base.provider
-  return {
-    ...base,
-    provider: model.provider,
-    model: model.id,
-    effort: model.defaultEffort,
-    serviceTier: same ? base.serviceTier : 'standard',
-    accountId: same ? base.accountId : undefined,
-  }
-}
-
 /** How long a branch switch waits for the threads in its checkout before giving up. */
 const WRITERS_WAIT_MS = 30 * 60_000
 
@@ -154,8 +130,6 @@ export class AgentService {
     | undefined
   /** What a destination provider login lacks from the thread's setup, for the settings event of a switch or fallback. */
   setupOmissions: ((session: AgentSessionInfo, settings: AgentSettings) => SetupOmission[]) | undefined
-  /** What a helper starts without that its chat has from Shared MCP, in one sentence; null when nothing is left out. */
-  helperSetupNote: ((helper: AgentSessionInfo) => string | null) | undefined
   /** Guidance on recalling past threads and on review chats. */
   learningInstructions: ((session: AgentSessionInfo) => string) | undefined
   sessionCheckpoint: ((id: string) => { seq: number; summary: string } | null) | undefined
@@ -171,12 +145,16 @@ export class AgentService {
   onRewound: ((id: string, seq: number) => void) | undefined
   /** Told whenever a chat's context window usage changes. */
   onContext: ((id: string, context: ContextUsage) => void) | undefined
-  /** Where sub-agents that work in their own copy of the checkout are given their worktrees. */
-  isolationRoot: string | undefined
   /** Called before choosing another login, so its usage is current. */
   refreshAccountUsage: ((provider: AgentProvider) => Promise<void>) | undefined
   /** Logins known to run on an API key, as `provider:account`; set by the host, absent in tests. */
   apiKeyLogins: (() => ReadonlySet<string>) | undefined
+  /**
+   * Starts a thread that continues a provider's own sub-agent's task on other settings, reporting back to the thread
+   * the sub-agent ran in; set by the host, absent in tests.
+   */
+  continueNativeTask:
+    ((sessionId: string, work: { title: string; prompt: string }, settings: AgentSettings) => Promise<void>) | undefined
 
   /** A bare factory serves every provider except Claude Code, which keeps the SDK loop. */
   private readonly runners: ProviderRunners
@@ -208,7 +186,6 @@ export class AgentService {
       analyze: (...a) => this.analyze(...a),
       recordOwnWork: (...a) => this.recordOwnWork(...a),
       applyWaiting: (...a) => parts.router.applyWaiting(...a),
-      autoResumeOf: (...a) => parts.providerWaits.autoResumeOf(...a),
       applySavedPermission: (...a) => parts.requests.applySavedPermission(...a),
       get attempted() {
         return parts.router.attempted
@@ -221,18 +198,12 @@ export class AgentService {
       get capturing() {
         return parts.dispatcher.capturing
       },
-      cancelPendingStarts: (...a) => parts.subagents.cancelPendingStarts(...a),
       catalog: (...a) => this.catalog(...a),
       modelSignals: () => this.modelSignals?.() ?? NO_SIGNALS,
       modelNews: () => this.modelNews,
-      get childRequests() {
-        return parts.requests.childRequests
-      },
-      get children() {
-        return parts.subagents.children
-      },
       clearProviderWait: (...a) => parts.providerWaits.clearProviderWait(...a),
-      continueNative: (...a) => parts.subagents.continueNative(...a),
+      continueNative: (...a) => parts.native.continueNative(...a),
+      continueNativeTask: () => this.continueNativeTask,
       controlGoal: (...a) => parts.goals.controlGoal(...a),
       createSession: (...a) => parts.store.createSession(...a),
       dispatchQueued: (...a) => parts.dispatcher.dispatchQueued(...a),
@@ -268,10 +239,8 @@ export class AgentService {
       helperHistory: () => this.helperHistory,
       goalProbes: () => this.goalProbes,
       isRecoveryPending: (...a) => parts.store.isRecoveryPending(...a),
-      isolationRoot: () => this.isolationRoot,
       launch: (...a) => parts.process.launch(...a),
       learningInstructions: () => this.learningInstructions,
-      customAgents: () => this.customAgents(),
       list: (...a) => parts.store.list(...a),
       get live() {
         return parts.registry.live
@@ -280,9 +249,6 @@ export class AgentService {
       rulesInstructions: () => this.rulesInstructions,
       mcpDestination: () => this.mcpDestination,
       setupOmissions: () => this.setupOmissions,
-      helperSetupNote: () => this.helperSetupNote,
-      mirrorChild: (...a) => parts.subagents.mirrorChild(...a),
-      nativeSubagentsOff: (...a) => parts.subagents.nativeSubagentsOff(...a),
       noteRoute: (...a) => parts.router.noteRoute(...a),
       notifyWaiters: (...a) => parts.requests.notifyWaiters(...a),
       onContext: () => this.onContext,
@@ -347,7 +313,6 @@ export class AgentService {
       setState: (...a) => parts.recorder.setState(...a),
       requestStop: (...a) => parts.recorder.requestStop(...a),
       turnResult: (...a) => parts.recorder.turnResult(...a),
-      settleChild: (...a) => parts.subagents.settleChild(...a),
       settleTasks: (...a) => parts.tasks.settleTasks(...a),
       shutdown: () => this.shutdown,
       get startingSends() {
@@ -356,11 +321,7 @@ export class AgentService {
       get steering() {
         return parts.dispatcher.steering
       },
-      stop: (...a) => parts.process.stop(...a),
       stopAwaiting: (...a) => parts.tasks.stopAwaiting(...a),
-      stopAndWait: (...a) => parts.process.stopAndWait(...a),
-      subagentHooks: (...a) => parts.subagents.subagentHooks(...a),
-      subagentSettings: (...a) => parts.router.subagentSettings(...a),
       submit: (...a) => parts.dispatcher.submit(...a),
       switchBeforeSend: (...a) => parts.router.switchBeforeSend(...a),
       syncTaskStatus: (...a) => parts.recorder.syncTaskStatus(...a),
@@ -403,7 +364,7 @@ export class AgentService {
     parts.router = new FallbackRouter(host, this.db)
     parts.analysis = new BackgroundAnalysis(host)
     parts.advisor = new AdvisorService(host)
-    parts.subagents = new SubagentRunner(host)
+    parts.native = new NativeSubagents(host)
     parts.tasks = new AgentTasks(host, this.db)
     parts.process = new SessionProcess(host, this.db)
     parts.pump = new ClaudeStreamPump(host, this.db)
@@ -710,10 +671,6 @@ export class AgentService {
     return this.parts.requests.askScheduleApproval(...args)
   }
 
-  askCustomAgentRun(...args: Parameters<UserRequests['askCustomAgentRun']>) {
-    return this.parts.requests.askCustomAgentRun(...args)
-  }
-
   createProjectIn(...args: Parameters<UserRequests['createProjectIn']>) {
     return this.parts.requests.createProjectIn(...args)
   }
@@ -827,12 +784,11 @@ export class AgentService {
       latestTasks(events).map((task) => ({ parentId, task })),
     )) {
       const parent = byId.get(parentId)
-      const child = byId.get(task.childSessionId ?? task.agentId)
       if (
         !parent ||
         parent.parentId ||
-        // A helper's own helper is a session of its own too, and its card is mirrored into the thread.
-        child?.parentId ||
+        // A helper Ramu ran as a session of its own is listed with the sessions already.
+        byId.get(task.agentId)?.parentId ||
         task.taskType === 'local_bash' ||
         task.taskType === 'advisor'
       )
@@ -1171,10 +1127,6 @@ export class AgentService {
     return this.parts.router.route(...args)
   }
 
-  subagentSettings(...args: Parameters<FallbackRouter['subagentSettings']>) {
-    return this.parts.router.subagentSettings(...args)
-  }
-
   /** Finished turns per local day and provider since `since`, with cost and tokens where the provider reported them. */
   activity(since: number): ActivityRow[] {
     // Ability calls count under the provider that ran them, not the thread's own.
@@ -1211,127 +1163,15 @@ export class AgentService {
     return storedCostRows(this.db, since, sessions)
   }
 
-  /** Custom agents the lead may use; set by the host, so tests and a bare service run without any. */
-  customAgents: () => readonly CustomAgent[] = () => []
-
-  /** The host's abilities: what each provider offers, and the model for a helper that needs some. Set by the host. */
+  /** The host's abilities: what each provider offers, listed beside the models. Set by the host. */
   abilities?: {
     listing(): import('@ramu/shared/providers/abilities').AbilityListing
-    helperModel(needs: readonly import('@ramu/shared/providers/abilities').Ability[]): Promise<AgentModel>
-    has(provider: AgentProvider, needs: readonly import('@ramu/shared/providers/abilities').Ability[]): boolean
-  }
-
-  /** A model the agent named by handle or id, or an error listing the handles it can use. */
-  private async modelNamed(handle: string): Promise<AgentModel> {
-    const models = (await this.catalog()).flatMap((catalog) => catalog.models)
-    const model = findModelByHandle(models, handle)
-    if (!model) throw new Error(`Name a model from: ${modelHandles(models).join(', ')}. agent_models lists them.`)
-    return model
   }
 
   /** agent_models: the host's providers and their current models, so the agent stops guessing handles. */
   async agentModels(query?: string) {
     const providers = agentModelList(await this.catalog(), query)
     return this.abilities ? { providers, abilities: this.abilities.listing() } : { providers }
-  }
-
-  /** ramu_agent_status: the caller's own helpers, or one of them. */
-  helperStatus(parentId: string, agentId?: string) {
-    const helpers = latestTasks(this.eventsOfKinds(parentId, ['agent'])).filter(
-      (task) => task.taskType === 'ramu_agent' && (!agentId || task.agentId === agentId),
-    )
-    if (agentId && !helpers.length) throw new Error('That is not one of your helpers.')
-    return helpers.map((task) => ({
-      agent: task.agentId,
-      name: task.name,
-      status: task.status,
-      ...(task.waitingFor ? { waitingFor: task.waitingFor } : {}),
-      ...(task.role ? { role: task.role } : {}),
-      ...(task.provider ? { provider: task.provider, model: task.model } : {}),
-      ...(task.isolated ? { isolated: true } : {}),
-      ...(task.startedAt ? { startedAt: task.startedAt } : {}),
-      ...(task.endedAt ? { endedAt: task.endedAt } : {}),
-      ...(task.summary ? { summary: clipText(task.summary, 2000) } : {}),
-    }))
-  }
-
-  /** ramu_agent_stop: a lead stops one of its own helpers that went off track. Stopping the thread still stops them all. */
-  async stopHelper(parentId: string, agentId: string): Promise<{ stopped: boolean; status: string }> {
-    const [task] = this.helperStatus(parentId, agentId)
-    if (task!.status !== 'running') return { stopped: false, status: task!.status }
-    await this.stopTask(parentId, agentId)
-    return { stopped: true, status: 'stopped' }
-  }
-
-  private readonly helperStarts = new RequestReplay<SubagentResult>()
-
-  spawnSubagent(...args: Parameters<SubagentRunner['spawnSubagent']>) {
-    const [parentId, input, ...rest] = args
-    if (!input.requestId) return this.startHelper(parentId, input, ...rest)
-    const { requestId, ...once } = input
-    return this.helperStarts.run(`${parentId}:${requestId}`, () => this.startHelper(parentId, once, ...rest))
-  }
-
-  private async startHelper(...args: Parameters<SubagentRunner['spawnSubagent']>) {
-    const [parentId, asked, ...rest] = args
-    let input = asked
-    if (input.needs?.length && !input.settings) {
-      if (!this.abilities) throw new Error('This host cannot choose a helper by ability.')
-      const parent = this.get(parentId)
-      if (input.model) {
-        const named = await this.modelNamed(input.model)
-        if (!this.abilities.has(named.provider, input.needs))
-          throw new Error(
-            `${providerName(named.provider)} does not have every ability this helper needs here. Leave out model and Ramu picks a provider that does.`,
-          )
-        input = { ...input, settings: helperSettings(parent.settings, named) }
-      } else
-        input = { ...input, settings: helperSettings(parent.settings, await this.abilities.helperModel(input.needs)) }
-    }
-    if (input.model && !input.settings) {
-      const parent = this.get(parentId)
-      // The parent's settings on the named model, so the helper keeps the parent's access and never gets more.
-      input = { ...input, settings: helperSettings(parent.settings, await this.modelNamed(input.model)) }
-    }
-    const custom = input.custom ?? customAgentFor(this.customAgents(), input.type)
-    if (custom && !input.custom) {
-      const parent = this.get(parentId)
-      // A custom agent wins over a sub-agent type rule or a provider's own agent of the same name.
-      return this.parts.subagents.spawnSubagent(
-        parentId,
-        {
-          ...input,
-          type: undefined,
-          name: input.name || custom.name,
-          custom,
-          ...(custom.model && !input.settings
-            ? { settings: { ...parent.settings, ...custom.model, effort: custom.model.effort ?? null } }
-            : {}),
-        },
-        ...rest,
-      )
-    }
-    return this.parts.subagents.spawnSubagent(parentId, input, ...rest)
-  }
-
-  mayStartHelpers(id: string): boolean {
-    return this.parts.subagents.mayStartHelpers(id)
-  }
-
-  messageParent(...args: Parameters<SubagentRunner['messageParent']>) {
-    return this.parts.subagents.messageParent(...args)
-  }
-
-  askParent(...args: Parameters<SubagentRunner['askParent']>) {
-    return this.parts.subagents.askParent(...args)
-  }
-
-  answerSubagent(...args: Parameters<SubagentRunner['answerSubagent']>) {
-    return this.parts.subagents.answerSubagent(...args)
-  }
-
-  codexSpawnDecision(...args: Parameters<SubagentRunner['codexSpawnDecision']>) {
-    return this.parts.subagents.codexSpawnDecision(...args)
   }
 
   task(...args: Parameters<SessionStore['task']>) {
@@ -1490,11 +1330,6 @@ export class AgentService {
     return this.parts.dispatcher.updateQueue(...args)
   }
 
-  /** A helper that runs elsewhere (on another host): its card in the parent, updated as its progress arrives. */
-  recordHelperTask(parentId: string, agentId: string, patch: Partial<import('@ramu/shared/types').AgentTask>): void {
-    this.updateTask(parentId, agentId, { ...patch, taskType: 'ramu_agent' })
-  }
-
   private updateTask(...args: Parameters<AgentTasks['updateTask']>) {
     return this.parts.tasks.updateTask(...args)
   }
@@ -1509,10 +1344,6 @@ export class AgentService {
 
   private createSession(...args: Parameters<SessionStore['createSession']>) {
     return this.parts.store.createSession(...args)
-  }
-
-  private subagentHooks(...args: Parameters<SubagentRunner['subagentHooks']>) {
-    return this.parts.subagents.subagentHooks(...args)
   }
 
   private discoverCatalog(...args: Parameters<CatalogService['discoverCatalog']>) {

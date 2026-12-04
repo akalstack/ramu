@@ -37,7 +37,6 @@ import {
   type AgentSessionInfo,
   type AgentSettings,
   type MessageOrigin,
-  type ReasoningEffort,
   type StartedThread,
   type Task,
   type ThreadReportOutcome,
@@ -89,7 +88,7 @@ const EFFORT = agentSettings.shape.effort.unwrap()
 /** What a thread an agent started is about, so a later start on the same subject can continue it. */
 const subjectKey = (taskId: string) => `thread-subject:${taskId}`
 
-export const MODEL_CHOICE = {
+const MODEL_CHOICE = {
   model: z
     .string()
     .min(1)
@@ -295,8 +294,8 @@ const thread = z.object({
 
 /**
  * Threads started by an agent (or by one Home prompt): the person owns them, they appear in the sidebar and continue on
- * their own. The starting thread is linked both ways and hears once about each outcome. Helpers (`ramu_agent`) are the
- * other kind of delegation: they work for the current thread and end with it.
+ * their own. The starting thread is linked both ways and hears once about each outcome. A provider's own sub-agents are
+ * the other kind of delegation: they work inside the current thread and end with it.
  */
 export class AgentThreadService {
   private running: Promise<void> | null = null
@@ -669,8 +668,6 @@ export class AgentThreadService {
     signal?: AbortSignal,
     /** The model the agent picked from that host's own; that host resolves it and says when it ran another. */
     choice: Pick<RemoteRequest, 'model' | 'effort'> = {},
-    /** Started as this thread's helper: its card shows in the thread rather than as a started thread. */
-    helper?: boolean,
   ) {
     if (threads.some((entry) => entry.bringChanges))
       throw new Error('bringChanges works only on this host: uncommitted changes never leave it.')
@@ -707,11 +704,7 @@ export class AgentThreadService {
     ]
     const allowed = await this.agents.requestPermission(
       sessionId,
-      helper
-        ? `starting a helper on ${host.name}`
-        : threads.length === 1
-          ? `starting a thread on ${host.name}`
-          : `starting ${threads.length} threads on ${host.name}`,
+      threads.length === 1 ? `starting a thread on ${host.name}` : `starting ${threads.length} threads on ${host.name}`,
       [
         ...warnings,
         ...(modelLine ? [modelLine] : []),
@@ -743,95 +736,11 @@ export class AgentThreadService {
         request: request && request.kind === 'user' ? redactSecrets(clipText(request.text, 1500)) : '',
       },
     )
-    if (helper) return { started: started.map((entry) => ({ threadId: entry.taskId, ...entry })) }
     this.agents.threadsStarted(sessionId, started)
     return {
       started: started.map((entry) => ({ threadId: entry.taskId, ...entry })),
       note: `These run on ${host.name}. Each reports back here when it finishes or needs input; a thread waiting for the host starts when it is reachable again, for up to a day.`,
     }
-  }
-
-  /**
-   * `ramu_agent` with a host: a helper that runs as a thread on that paired host, after the person approves. Its card
-   * in this thread mirrors its progress while it works, `ramu_agent_stop` stops it, and its report arrives here as a
-   * message. It always runs in the background, since this turn should not wait on another computer.
-   */
-  async startHelperOnHost(
-    sessionId: string,
-    input: {
-      description: string
-      prompt: string
-      name?: string
-      host: string
-      project?: string
-      model?: string
-      effort?: ReasoningEffort
-    },
-    signal?: AbortSignal,
-  ): Promise<Record<string, unknown>> {
-    if (!this.enabled()) throw new Error(OFF)
-    if (!input.project?.trim())
-      throw new Error(`Name the project on ${input.host} for the helper (project_list with host lists them).`)
-    const caller = this.agents.get(sessionId)
-    if (caller.parentId) throw new Error('A helper starts its own helpers on this host only. Leave out host.')
-    const depth = this.depthOf(caller.taskId) + 1
-    if (depth > MAX_DEPTH)
-      throw new Error(
-        'This thread was started by another agent-started thread, so it cannot start more on other hosts.',
-      )
-    if (this.recentStarts(sessionId) + 1 > MAX_THREADS_PER_HOUR)
-      throw new Error(
-        `This thread started ${MAX_THREADS_PER_HOUR} threads in the last hour. Ask the person to start more.`,
-      )
-    const host = await this.hostNamed(input.host, { sessionId, signal })
-    const name = input.name?.trim() || input.description
-    const outcome = (await this.startRemote(
-      sessionId,
-      caller,
-      this.workspace.getTask(caller.taskId),
-      host,
-      [{ prompt: input.prompt, title: input.description, project: input.project }],
-      caller.settings,
-      depth,
-      signal,
-      { ...(input.model ? { model: input.model } : {}), ...(input.effort ? { effort: input.effort } : {}) },
-      true,
-    )) as { started: (StartedThread & { threadId: string })[]; declined?: boolean; message?: string }
-    if (outcome.declined) return { started: false, message: outcome.message }
-    const thread = outcome.started[0]!
-    if (thread.error && !thread.pending) throw new Error(thread.error)
-    const startedAt = Date.now()
-    this.agents.recordHelperTask(sessionId, thread.taskId, {
-      agentId: thread.taskId,
-      name,
-      status: 'running',
-      background: true,
-      prompt: input.prompt,
-      startedAt,
-      address: thread.taskId,
-      canStop: true,
-      canMessage: false,
-      host: host.name,
-      ...(thread.pending ? { waitingFor: 'provider', summary: 'Waiting for the host to be reachable.' } : {}),
-    })
-    this.remote!.followHelper(thread.taskId, sessionId)
-    return {
-      agent: thread.taskId,
-      host: host.name,
-      project: thread.projectName,
-      ...(thread.note ? { modelNote: thread.note } : {}),
-      note: `It runs on ${host.name}, which decides the most access it gets. Its progress shows in this thread and its report arrives as a message; do not wait for it.`,
-    }
-  }
-
-  /** `ramu_agent_stop` for a helper on another host. */
-  async stopHelperOnHost(sessionId: string, agentId: string): Promise<{ stopped: boolean; status: string }> {
-    if (!this.remote?.ownedBy(this.agents.get(sessionId).taskId, agentId))
-      throw new Error('That is not one of your helpers.')
-    const { stopped } = await this.remote.stopHelper(agentId)
-    if (stopped)
-      this.agents.recordHelperTask(sessionId, agentId, { status: 'stopped', endedAt: Date.now(), canStop: false })
-    return { stopped, status: stopped ? 'stopped' : 'not running' }
   }
 
   /**
@@ -951,7 +860,7 @@ export class AgentThreadService {
     return {
       host: host.name,
       ...listing,
-      note: `Pass a handle as model (and optionally effort) to thread_start or ramu_agent with host "${host.name}".`,
+      note: `Pass a handle as model (and optionally effort) to thread_start with host "${host.name}".`,
     }
   }
 
@@ -1616,6 +1525,34 @@ export class AgentThreadService {
       { kind: 'thread-message', taskId: callerTask.id, title: callerTask.title, detail: clipText(entry.prompt, 4000) },
     )
     return { threadId: match.taskId, why: decision.why }
+  }
+
+  /**
+   * A provider's own sub-agent stopped at a usage limit: its task continues as a thread on other settings, in the same
+   * checkout as the thread it ran in, and reports back there. The person already let the sub-agent run, so nobody is
+   * asked again.
+   */
+  async continueNative(
+    sessionId: string,
+    work: { title: string; prompt: string },
+    settings: AgentSettings,
+  ): Promise<void> {
+    const caller = this.agents.get(sessionId)
+    const callerTask = this.workspace.getTask(caller.taskId)
+    const [planned] = await this.plan([{ prompt: work.prompt, title: work.title }], callerTask, settings)
+    if (!planned) return
+    const entry = callerTask.mode
+      ? { ...planned, mode: callerTask.mode, workspaceId: callerTask.workspaceId ?? null }
+      : planned
+    const started = await this.start([entry], {
+      source: { taskId: caller.taskId, sessionId },
+      settings,
+      context: this.contextOf(caller, callerTask),
+      depth: this.depthOf(caller.taskId) + 1,
+    })
+    const failed = started.find((thread) => thread.error)
+    if (failed?.error) throw new Error(failed.error)
+    this.agents.threadsStarted(sessionId, started)
   }
 
   /** Resolves each request to a project and checkout before anything is created, so a bad name creates nothing. */

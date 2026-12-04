@@ -13,7 +13,6 @@ import {
   USER_MESSAGE_PREAMBLE,
 } from './agentInstructions'
 import { NATIVE_TOOL_DISCOVERY_INSTRUCTIONS, TOOL_DISCOVERY_INSTRUCTIONS } from '../intelligence'
-import { NATIVE_SUBAGENT_PREAMBLE } from './constants'
 import { NO_AGENT_CREDITS_GUIDANCE } from '@ramu/shared/workspace/agentCredits'
 
 // Async questions off: ask_user waits for answers, so the status, wait and close guidance would be unused tokens.
@@ -36,11 +35,7 @@ export interface GuidanceSections {
   pullRequests?: boolean
   /** Goal instructions; main chats only. */
   goal: string | null
-  /** The provider's own sub-agent tool cannot be switched off, so the model is told not to use it. */
-  nativeSubagentNote: boolean
   memory: string | undefined
-  /** The custom agents the thread's agent starts itself when a task fits; main chats only. */
-  customAgents?: string | undefined
   toolSearch: boolean
   /** The provider finds MCP tools on demand itself, so Ramu's tools are listed but may not be in view. */
   nativeToolSearch?: boolean
@@ -67,9 +62,7 @@ export function sessionGuidance(sections: GuidanceSections): string {
   if (sections.secrets) instructions += `\n\n${SECRET_PREAMBLE}`
   if (sections.pullRequests) instructions += `\n\n${PULL_REQUEST_WAIT_PREAMBLE}`
   if (sections.goal !== null) instructions += `\n\n${sections.goal}`
-  if (sections.nativeSubagentNote) instructions += `\n\n${NATIVE_SUBAGENT_PREAMBLE}`
   if (sections.memory) instructions += `\n\n${sections.memory}`
-  if (sections.customAgents) instructions += `\n\n${sections.customAgents}`
   instructions += `\n\n${BACKGROUND_TERMINAL_GUIDE}\n\n${USER_TERMINAL_GUIDE}`
   // Whichever search defers the tools, the agent still needs to know artifacts exist.
   if (sections.toolSearch || sections.nativeToolSearch) instructions += `\n\n${ARTIFACTS_SUMMARY}`

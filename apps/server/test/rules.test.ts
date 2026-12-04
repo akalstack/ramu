@@ -127,7 +127,6 @@ it('puts the rules section after the other guidance and omits it when empty', ()
     background: false,
     advisor: false,
     goal: null,
-    nativeSubagentNote: false,
     memory: undefined,
     toolSearch: false,
     learning: undefined,

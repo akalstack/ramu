@@ -82,12 +82,12 @@ describe('Cursor SDK runner', () => {
       false,
       sdk,
     )
-    runner.setTools({ url: 'http://127.0.0.1:1/mcp', token: 't', nativeSubagents: false })
+    runner.setTools({ url: 'http://127.0.0.1:1/mcp', token: 't' })
     await runner.start('hi', null)
     await settle(events)
     expect(calls.create.local).toMatchObject({ cwd: '/work', sandboxOptions: { enabled: true }, autoReview: true })
     expect(calls.create.model).toEqual(cursorModel(''))
-    expect(calls.create.disallowedTools).toEqual(['task'])
+    expect(calls.create.disallowedTools).toBeUndefined()
     expect(calls.sends[0]!.options.mcpServers.ramu).toMatchObject({
       type: 'http',
       headers: { Authorization: 'Bearer t' },
@@ -362,32 +362,23 @@ describe('Cursor SDK runner', () => {
 describe('OpenCode 2 helpers', () => {
   it('adds Ramu tools under mcp.servers without dropping the user config', () => {
     const env = openCodeServerEnv(
-      { url: 'http://127.0.0.1:1/mcp', token: 't', nativeSubagents: false },
+      { url: 'http://127.0.0.1:1/mcp', token: 't' },
       JSON.stringify({ mcp: { servers: { mine: { type: 'remote', url: 'x' } } } }),
     )
     const config = JSON.parse(env.OPENCODE_CONFIG_CONTENT!)
     expect(Object.keys(config.mcp.servers)).toEqual(['mine', 'ramu', 'ramu_tools'])
     expect(config.mcp.servers.ramu.headers).toEqual({ Authorization: 'Bearer t' })
-    // OpenCode 2 ignores the v1 `permission` key; the switch is a session permission.
+    // OpenCode 2 ignores the v1 `permission` key; access is a session permission.
     expect(config.permission).toBeUndefined()
-    expect(openCodePermissions({ url: '', token: '', nativeSubagents: false })).toEqual([
-      { action: 'task', resource: '*', effect: 'deny' },
-    ])
     expect(openCodeServerEnv(undefined, undefined)).toEqual({})
   })
 
   it('maps Full access to OpenCode allow-all with commands still asking, and leaves Auto to approving what OpenCode asks', () => {
-    expect(openCodePermissions(undefined, 'full')).toEqual([
+    expect(openCodePermissions('full')).toEqual([
       { action: '*', resource: '*', effect: 'allow' },
       { action: 'bash', resource: '*', effect: 'ask' },
     ])
-    expect(openCodePermissions(undefined, 'auto')).toEqual([])
-    // The sub-agent switch comes last, so it still wins over allow-all.
-    expect(openCodePermissions({ url: '', token: '', nativeSubagents: false }, 'full')).toEqual([
-      { action: '*', resource: '*', effect: 'allow' },
-      { action: 'bash', resource: '*', effect: 'ask' },
-      { action: 'task', resource: '*', effect: 'deny' },
-    ])
+    expect(openCodePermissions('auto')).toEqual([])
   })
 
   it('splits provider/model and passes effort as the variant', () => {
@@ -757,7 +748,7 @@ describe('Allow edits native policies', () => {
       false,
       async () => client as never,
     )
-    runner.setTools({ url: 'http://localhost/mcp', token: 't', nativeSubagents: false })
+    runner.setTools({ url: 'http://localhost/mcp', token: 't' })
     try {
       await runner.start('Edit the file', resume)
       const config = configurations.find((call) => call.method === (resume ? 'update' : 'create'))!
@@ -772,7 +763,7 @@ describe('Allow edits native policies', () => {
       expect(effect('read')).toBe('allow')
       expect(effect('read', '*.env')).toBe('ask')
       expect(effect('read', '*.env.example')).toBe('allow')
-      expect(effect('task')).toBe('deny')
+      expect(effect('task')).toBe('ask')
       expect(replies).toEqual([])
       expect(events).toContainEqual(expect.objectContaining({ kind: 'permission-request', toolName: 'bash' }))
       runner.replyPermission('p1', false)

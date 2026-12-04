@@ -475,24 +475,11 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   { section: 'workflows', title: 'Custom agents', words: 'custom agent reusable reviewer recipe' },
   {
-    section: 'workflows',
-    title: 'Run custom agents on their own',
-    path: 'subagents.customAgentRuns',
-    help: 'For agents set to run after changes or before a commit or pull request. Ask me first posts a Run or Skip card in the thread. Off leaves them to @name.',
-    words: 'custom agent automatic after changes before commit pull request ship review ask run skip',
-  },
-  {
     section: 'chats',
     title: 'Describe this host',
     path: 'hostDescription',
     help: 'A few words such as GPU box or office network. Continue on another host suggests it when a request mentions them.',
     words: 'host description gpu office network suggest continue',
-  },
-  {
-    section: 'workflows',
-    title: 'Decide before Codex starts its own sub-agents',
-    path: 'subagents.codexHook',
-    words: 'codex hook trust intercept spawn_agent config',
   },
   {
     section: 'workflows',
@@ -700,18 +687,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'new model notification notice announce',
     path: 'newModelNotices',
     help: 'When a provider adds a model you have not had before, each device shows it once and the model list tags it New.',
-  },
-  {
-    section: 'workflows',
-    title: 'Helpers use',
-    words: 'subagent helper model routing cheaper automatic effort type explore plan provider delegate fallback limit',
-    path: 'subagents.model',
-  },
-  {
-    section: 'workflows',
-    title: 'All sub-agents use',
-    words: 'subagent helper model step pick',
-    path: 'subagents.step',
   },
   {
     section: 'browser',

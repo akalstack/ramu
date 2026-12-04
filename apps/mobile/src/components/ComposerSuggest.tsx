@@ -1,13 +1,9 @@
 import { useSay } from '../i18n'
 import { useEffect, useMemo, useState } from 'react'
-import type { DraftMention } from '@ramu/shared/chat/composerDraft'
 import { ActivityIndicator, Alert, Pressable, ScrollView, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { Command, FileText, Sparkles, Users } from '../icons'
-import type { AgentModel, SkillInfo } from '@ramu/shared/types'
-import { customAgentHandle, type CustomAgent } from '@ramu/shared/customAgents'
-import { modelHandle, type AbilityModels } from '@ramu/shared/chat/helperMentions'
-import { providerName } from '@ramu/shared/providers/providers'
+import { Command, FileText, Sparkles } from '../icons'
+import type { SkillInfo } from '@ramu/shared/types'
 import { acceptComposerTrigger, composerTrigger } from '@ramu/shared/chat/composerTrigger'
 import { font, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
@@ -17,22 +13,10 @@ export interface Choice {
   id: string
   label: string
   description: string
-  kind: 'Command' | 'Skill' | 'Learned skill' | 'File' | 'Model' | 'Agent'
+  kind: 'Command' | 'Skill' | 'Learned skill' | 'File'
   insertion?: string
   file?: { repoId: string; path: string }
   run?: () => void
-}
-/**
- * Who `@` at the start of a message can name: models, custom agents and abilities. The message still goes to the main
- * agent, which hands it to a helper of that kind.
- */
-export interface ComposerMentions {
-  models: AgentModel[]
-  agents: CustomAgent[]
-  /** The model each `@ability` handle starts a helper on here. */
-  abilities?: AbilityModels
-  /** Who a message can start with, so `@sonnet-5.5` draws as that model rather than a file. */
-  mentions?: DraftMention[]
 }
 interface Loaded {
   computerId: string
@@ -54,7 +38,6 @@ export function useComposerSuggest({
   compact,
   text,
   caret,
-  mentions,
   onSecret,
 }: {
   computerId: string
@@ -65,7 +48,6 @@ export function useComposerSuggest({
   compact?: boolean
   text: string
   caret: number
-  mentions?: ComposerMentions
   /** Opens the masked secret sheet for `/secret`; absent where the phone cannot send. */
   onSecret?: () => void
 }) {
@@ -128,32 +110,6 @@ export function useComposerSuggest({
   const choices = useMemo<Choice[]>(() => {
     if (!mode) return []
     const go = (to: Parameters<typeof router.push>[0]) => () => router.push(to)
-    // Only a message that starts with the mention goes to a helper, so they are offered only there.
-    const helpers: Choice[] = [
-      ...(mentions?.agents ?? []).map((agent) => ({
-        id: `agent:${agent.id}`,
-        label: `@${customAgentHandle(agent.name)}`,
-        description: agent.description || say('Custom agent'),
-        kind: 'Agent' as const,
-        insertion: `@${customAgentHandle(agent.name)} `,
-      })),
-      ...(Object.entries(mentions?.abilities ?? {}) as [string, AgentModel][]).map(([handle, model]) => ({
-        id: `ability:${handle}`,
-        label: `@${handle}`,
-        description: `${model.name || model.id} · ${providerName(model.provider)}`,
-        kind: 'Model' as const,
-        insertion: `@${handle} `,
-      })),
-      ...(mentions?.models ?? [])
-        .filter((model) => !model.isLegacy)
-        .map((model) => ({
-          id: `model:${model.provider}:${model.id}`,
-          label: `@${modelHandle(model)}`,
-          description: `${model.name || model.id} · ${providerName(model.provider)}`,
-          kind: 'Model' as const,
-          insertion: `@${modelHandle(model)} `,
-        })),
-    ]
     const commands: Choice[] = [
       { id: 'new', label: '/new', description: say('Start a new thread'), kind: 'Command', run: go('/new') },
       {
@@ -304,7 +260,6 @@ export function useComposerSuggest({
     const options: Choice[] =
       mode === '@'
         ? [
-            ...(trigger?.start === 0 ? helpers : []),
             ...(data?.files ?? []).map((file) => ({
               id: `${file.repoId}:${file.path}`,
               label: `${names[file.repoId] ?? ''}${names[file.repoId] ? '/' : ''}${file.path}`,
@@ -327,8 +282,8 @@ export function useComposerSuggest({
     return options
       .filter((choice) => `${choice.label} ${choice.description}`.toLowerCase().includes(query))
       .slice(0, 30)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [mode, query, data, chatId, compact, computerId, mentions, trigger start, language, whether /secret is offered] by design; the values it reads beyond these are current as of that run
-  }, [mode, query, data, chatId, compact, computerId, mentions, trigger?.start, store.language, offersSecret])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [mode, query, data, chatId, compact, computerId, language, whether /secret is offered] by design; the values it reads beyond these are current as of that run
+  }, [mode, query, data, chatId, compact, computerId, store.language, offersSecret])
 
   return {
     // `$` is ordinary text unless a skill matches, so it never shows an empty picker.
@@ -389,8 +344,6 @@ export function SuggestionList({
           >
             {choice.kind === 'File' ? (
               <FileText size={15} color={c.soft} />
-            ) : choice.kind === 'Model' || choice.kind === 'Agent' ? (
-              <Users size={15} color={c.accent} />
             ) : choice.kind === 'Skill' || choice.kind === 'Learned skill' ? (
               <Sparkles size={15} color={c.accent} />
             ) : (

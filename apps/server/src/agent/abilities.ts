@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os'
 import { extname, isAbsolute, join, relative } from 'node:path'
 import { z } from 'zod'
 import {
-  ABILITY_HANDLES,
   ABILITY_LABELS,
   ABILITY_TOOLS,
   DEFAULT_ABILITY_PREFERENCES,
@@ -22,7 +21,6 @@ import {
   type Ability,
   type AbilityCall,
   type AbilityCheck,
-  type AbilityHandle,
   type AbilityListing,
   type AbilityMcpCheck,
   type AbilityMcpTool,
@@ -34,7 +32,6 @@ import {
 import { AGENT_PROVIDERS, providerEnabled, providerName } from '@ramu/shared/providers/providers'
 import type {
   AgentEvent,
-  AgentModel,
   AgentProvider,
   AgentSessionInfo,
   AppPreferences,
@@ -632,12 +629,6 @@ export class AbilityService {
     )
   }
 
-  /** Whether a provider's chosen login passed the check for every listed ability, none of them turned Off. */
-  has(provider: AgentProvider, needs: readonly Ability[]): boolean {
-    const choices = this.preferences().choices
-    return needs.every((ability) => choices[ability] !== 'off' && this.native(provider, ability))
-  }
-
   /** What `agent_models` lists: which provider offers each ability here. Starts checks that are due. */
   listing(): AbilityListing {
     void this.refresh()
@@ -858,63 +849,6 @@ export class AbilityService {
       default:
         return { ok: false, detail: 'Ramu has no check for this ability yet.' }
     }
-  }
-
-  /** The model each `@ability` handle starts a helper on here; a handle no provider can serve is left out. */
-  async mentionModels(): Promise<Partial<Record<AbilityHandle, AgentModel>>> {
-    const models: Partial<Record<AbilityHandle, AgentModel>> = {}
-    for (const [handle, ability] of Object.entries(ABILITY_HANDLES) as [AbilityHandle, Ability][]) {
-      const model = await this.helperModel([ability]).catch(() => null)
-      if (model) models[handle] = model
-    }
-    return models
-  }
-
-  /** The provider and model for a helper whose job needs every listed ability, or an error naming what is missing. */
-  async helperModel(needs: readonly Ability[]): Promise<AgentModel> {
-    const prefs = this.host.preferences()
-    const abilities = this.preferences()
-    const off = needs.filter((ability) => abilities.choices[ability] === 'off')
-    if (off.length)
-      throw new Error(
-        `${off.map((ability) => ABILITY_LABELS[ability]).join(', ')} is turned off in Settings → Models → Abilities.`,
-      )
-    const passed = this.passed()
-    const has = (provider: AgentProvider, ability: Ability) =>
-      passed.some(
-        (check) =>
-          check.provider === provider && check.ability === ability && check.accountId === providerAccountId(provider),
-      )
-    const fixed = needs.flatMap((ability) => {
-      const choice = abilities.choices[ability]
-      return choice && typeof choice === 'object' && 'provider' in choice ? [choice.provider] : []
-    })
-    const routing = prefs.subagents.model === 'pick' && prefs.subagents.step ? [prefs.subagents.step.provider] : []
-    const candidates = [...new Set([...fixed, ...routing, ...this.order()])]
-    const provider = candidates.find((entry) => needs.every((ability) => has(entry, ability)))
-    if (!provider) {
-      const missing = needs.filter((ability) => !candidates.some((entry) => has(entry, ability)))
-      throw new Error(
-        missing.length
-          ? `No signed-in provider here has ${missing.map((ability) => ABILITY_LABELS[ability].toLowerCase()).join(', ')}. Start the helper without needs, or set one up in Settings → Providers.`
-          : `No single provider here has all of ${needs.map((ability) => ABILITY_LABELS[ability].toLowerCase()).join(', ')}. Split the work into helpers that each need fewer.`,
-      )
-    }
-    const models = (await this.host.catalog()).find((catalog) => catalog.provider === provider)?.models ?? []
-    const chosen = needs.flatMap((ability) => {
-      const choice = abilities.choices[ability]
-      return choice && typeof choice === 'object' && 'provider' in choice && choice.provider === provider
-        ? [choice.model]
-        : []
-    })[0]
-    const checked = passed.find((check) => check.provider === provider && check.ability === needs[0])?.model
-    const model =
-      models.find((entry) => entry.id === chosen) ??
-      models.find((entry) => entry.id === checked) ??
-      models.find((entry) => entry.isDefault) ??
-      models[0]
-    if (!model) throw new Error(`${providerName(provider)} lists no models right now. Try again shortly.`)
-    return model
   }
 
   /** One ability tool call from a thread's agent: route, ask if the person wants that, run, save, and record the row. */

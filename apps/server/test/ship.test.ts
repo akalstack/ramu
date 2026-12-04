@@ -105,33 +105,6 @@ describe('project finish line', () => {
   })
 })
 
-describe('before-ship custom agents', () => {
-  it('runs them before handing over the steps, and the steps carry their reports', async () => {
-    const order: string[] = []
-    const agents = { get: () => session, enqueueBackground: enqueue } as unknown as AgentService
-    const reviewed = new ShipService(
-      ws,
-      agents,
-      { watch, status: () => ({ sessionId: null, threads: [] }) },
-      {
-        liveAddress: () => null,
-        viewer: () => viewer,
-        beforeShip: async (sessionId) => {
-          order.push(`check ${sessionId}`)
-          return '[Before-ship check "security-reviewer" completed]\nThe token is logged in auth.ts:12.'
-        },
-      },
-      () => {},
-    )
-    const { instructions } = await reviewed.start('session')
-    order.push('steps')
-    expect(order).toEqual(['check session', 'steps'])
-    expect(instructions).toContain('The token is logged in auth.ts:12.')
-    expect(instructions.indexOf('Push the branch')).toBeLessThan(instructions.indexOf('security-reviewer'))
-    await reviewed.stop()
-  })
-})
-
 describe('what Ship may do without asking', () => {
   it('follows the person’s choices, held to what the repository keeps with a person', async () => {
     expect((await ship.projectStatus('project')).options).toEqual({

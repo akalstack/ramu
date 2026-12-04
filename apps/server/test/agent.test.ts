@@ -25,6 +25,7 @@ import {
   DEFAULT_AGENT_SETTINGS,
   DEFAULT_APP_PREFERENCES,
   type AgentEvent,
+  type AgentSettings,
   type AgentSessionInfo,
   type AgentTask,
   type AppPreferences,
@@ -1021,48 +1022,6 @@ describe('AgentService', () => {
     expect(resumes).toEqual([null, 'delivery-thread'])
     expect(connections).toHaveLength(2)
     for (const connection of connections) expect(connection.instructions).toContain(USER_MESSAGE_PREAMBLE)
-    svc.stopAll()
-  })
-
-  it("names the custom agents the thread's agent starts itself in its own instructions, and not to helpers", async () => {
-    const connections: import('@ramu/shared/types').McpConnection[] = []
-    const factory: import('../src/agent/agentRunner').AgentRunnerFactory = (_scope, _settings, emit) => {
-      let connection!: import('@ramu/shared/types').McpConnection
-      return {
-        setTools: (value) => {
-          connection = value
-        },
-        start: async () => {
-          connections.push({ ...connection })
-          emit({ kind: 'init', providerSessionId: 'guide-thread', model: 'fake', cwd })
-          emit({ kind: 'state', state: 'running' })
-          emit({ kind: 'result', text: 'done', isError: false, costUsd: null })
-        },
-        send: async () => {},
-        steer: async () => {},
-        interrupt: async () => {},
-        stop: async () => {},
-        replyPermission: () => {},
-        replyQuestion: () => {},
-      }
-    }
-    const svc = new AgentService(db, () => {}, fakeQuery([]), factory)
-    vi.spyOn(svc, 'catalog').mockResolvedValue([])
-    svc.toolConnection = () => ({ url: 'http://127.0.0.1:9/mcp', token: 't' })
-    const base = { model: null, readOnly: true, instructions: 'Do it.', updatedAt: 0 }
-    svc.customAgents = () => [
-      { ...base, id: 'a', name: 'second-opinion', description: 'Gives a second look.' },
-      { ...base, id: 'b', name: 'security-reviewer', description: 'Reviews security.', runWhen: 'before-ship' },
-    ]
-    const session = svc.start('t', scopeOf(cwd), 'initial', {
-      ...DEFAULT_AGENT_SETTINGS,
-      access: 'full' as const,
-      provider: 'codex',
-    })
-    await until(() => svc.get(session.id).state === 'idle')
-    expect(connections[0]?.instructions).toContain('- second-opinion: Gives a second look.')
-    expect(connections[0]?.instructions).toContain('instead of your own built-in sub-agent')
-    expect(connections[0]?.instructions).not.toContain('security-reviewer')
     svc.stopAll()
   })
 
@@ -2848,28 +2807,19 @@ describe('switching before a limit', () => {
   })
 })
 
-describe('sub-agents Ramu runs', () => {
-  const codexStep = { id: 'c', provider: 'codex' as const, model: 'codex-test', effort: 'high' as const }
-  const routed = (patch: Partial<AppPreferences['subagents']> = {}, usage: UsageReading[] = []) => {
-    const svc = service()
-    svc.usage = { list: () => usage, update: () => {} }
-    svc.preferences = () => ({
-      ...DEFAULT_APP_PREFERENCES,
-      subagents: { ...DEFAULT_APP_PREFERENCES.subagents, model: 'pick', step: codexStep, ...patch },
-    })
+describe("providers' own sub-agents", () => {
+  const prefs = (svc: AgentService) => {
+    svc.preferences = () => DEFAULT_APP_PREFERENCES
     return svc
   }
-  const parentOf = async (svc: AgentService, access: 'full' | 'edits' = 'full') => {
+  const parentOf = async (svc: AgentService) => {
     const s = svc.start('t', scopeOf(cwd), 'hello', full)
     await until(() => svc.get(s.id).state === 'idle')
-    // Sub-agents inherit the chat's access: ask first, so they wait for approval.
-    if (access === 'edits')
-      db.prepare('UPDATE agent_sessions SET settings = ? WHERE id = ?').run(JSON.stringify({ ...full, access }), s.id)
     return s
   }
 
   it('refuses to start or resume a thread on a provider or login turned off in Settings', async () => {
-    const svc = routed()
+    const svc = prefs(service())
     const parent = await parentOf(svc)
     const off = (patch: Partial<NonNullable<AppPreferences['providerBinaries']['claude-code']>>) => {
       const prefs = svc.preferences!()
@@ -2892,592 +2842,33 @@ describe('sub-agents Ramu runs', () => {
     svc.stopAll()
   })
 
-  it('runs a custom agent named as the type, on its model, read-only, and shows which ran', async () => {
-    const svc = routed()
-    svc.customAgents = () => [
-      {
-        id: 'r',
-        name: 'Explore',
-        description: 'Strict review',
-        instructions: 'Check for missing tests.',
-        model: { provider: 'codex', model: 'codex-test', effort: 'low' },
-        readOnly: true,
-        updatedAt: 0,
-      },
-    ]
-    const parent = await parentOf(svc)
-    const result = await svc.spawnSubagent(parent.id, { description: 'Look', prompt: 'Look around', type: 'Explore' })
-    expect(svc.events(result.agentId).find((event) => event.kind === 'custom-agent')).toMatchObject({
-      name: 'Explore',
-      readOnly: true,
-    })
-    expect(svc.task(parent.id, result.agentId)).toMatchObject({ agentType: 'custom: Explore', model: 'codex-test' })
-    svc.stopAll()
-  })
-
-  it('shows on the card when Ramu started a custom agent on its own', async () => {
-    const svc = routed()
-    svc.customAgents = () => [
-      {
-        id: 'w',
-        name: 'test-writer',
-        description: 'Adds tests',
-        instructions: 'Write tests.',
-        model: null,
-        readOnly: false,
-        runWhen: 'after-changes',
-        updatedAt: 0,
-      },
-    ]
-    const parent = await parentOf(svc)
-    const result = await svc.spawnSubagent(parent.id, {
-      description: 'After changes',
-      prompt: 'Changed files: a.ts',
-      type: 'test-writer',
-      background: true,
-      startedBy: 'after-changes',
-    })
-    expect(svc.task(parent.id, result.agentId)).toMatchObject({
-      agentType: 'custom: test-writer',
-      startedBy: 'after-changes',
-      background: true,
-    })
-    svc.stopAll()
-  })
-
-  it('starts a helper on the model the agent names, keeps the thread access, and replays a resent call', async () => {
-    const svc = routed()
-    const parent = await parentOf(svc)
-    const call = {
-      description: 'Review',
-      prompt: 'Review code',
-      model: 'codex-test',
-      role: 'review' as const,
-      requestId: 'once',
-    }
-    const [first, again] = await Promise.all([svc.spawnSubagent(parent.id, call), svc.spawnSubagent(parent.id, call)])
-    expect(again.agentId).toBe(first.agentId)
-    expect(new Set(svc.helperStatus(parent.id).map((task) => task.agent))).toEqual(new Set([first.agentId]))
-    expect(svc.get(first.agentId).settings).toMatchObject({ provider: 'codex', model: 'codex-test', access: 'full' })
-    expect(svc.events(first.agentId).find((event) => event.kind === 'helper-role')).toMatchObject({ role: 'review' })
-    expect(svc.task(parent.id, first.agentId)).toMatchObject({ role: 'review' })
-    await expect(svc.spawnSubagent(parent.id, { description: 'X', prompt: 'Y', model: 'nope' })).rejects.toThrow(
-      /codex-test/,
+  it("leaves Claude's own Agent tool to Claude", async () => {
+    const calls: Options[] = []
+    const svc = prefs(service(calls))
+    await parentOf(svc)
+    const agentHooks = (calls[0]!.hooks?.PreToolUse ?? []).filter(
+      (entry) => !entry.matcher || new RegExp(entry.matcher).test('Agent'),
     )
-    svc.stopAll()
-  })
-
-  it('starts a helper that needs an ability on a provider that has it, and refuses when none does', async () => {
-    const svc = routed()
-    const codexModel = (await svc.catalog()).flatMap((catalog) => catalog.models).find((m) => m.id === 'codex-test')!
-    svc.abilities = {
-      listing: () => ({ available: [], unavailable: [], off: [] }),
-      helperModel: async (needs) => {
-        if (needs.includes('video_generation')) throw new Error('No signed-in provider here has video generation.')
-        return codexModel
-      },
-      has: (provider) => provider === 'codex',
-    }
-    const parent = await parentOf(svc)
-    const started = await svc.spawnSubagent(parent.id, {
-      description: 'Screenshots',
-      prompt: 'Make six store screenshots',
-      needs: ['image_generation'],
-    })
-    expect(svc.get(started.agentId).settings).toMatchObject({ provider: 'codex', model: 'codex-test', access: 'full' })
-    await expect(
-      svc.spawnSubagent(parent.id, { description: 'X', prompt: 'Y', needs: ['video_generation'] }),
-    ).rejects.toThrow(/video generation/)
-    expect((await svc.agentModels()).abilities).toEqual({ available: [], unavailable: [], off: [] })
-    svc.stopAll()
-  })
-
-  it('lets the lead check and stop only its own helpers, and tells it not to poll', async () => {
-    const svc = routed()
-    const parent = await parentOf(svc, 'edits')
-    const started = await svc.spawnSubagent(
-      parent.id,
-      { description: 'Edit', prompt: 'Change it', background: true },
-      undefined,
-      { step: { ...codexStep }, reason: 'test' },
-    )
-    expect(started.next).toMatch(/do not poll/)
-    await until(() => svc.events(parent.id).some((e) => e.kind === 'permission-request'))
-    expect(svc.helperStatus(parent.id, started.agentId)).toEqual([
-      expect.objectContaining({ agent: started.agentId, name: 'Edit', status: 'running' }),
-    ])
-    expect(() => svc.helperStatus(parent.id, 'someone-else')).toThrow(/not one of your helpers/)
-    expect(await svc.stopHelper(parent.id, started.agentId)).toEqual({ stopped: true, status: 'stopped' })
-    expect(await svc.stopHelper(parent.id, started.agentId)).toEqual({ stopped: false, status: 'stopped' })
-    svc.stopAll()
-  })
-
-  it("chooses each helper's model and effort on the thread's provider", async () => {
-    const svc = routed({ model: 'auto', step: null })
-    const parent = svc.start('t', scopeOf(cwd), 'hello', { ...full, provider: 'codex', model: 'codex-test' })
-    await until(() => svc.get(parent.id).state === 'idle')
-    const analyze = vi.spyOn(svc, 'analyze').mockResolvedValue({
-      message: '{"model":"codex-test","effort":"low"}',
-      provider: 'codex',
-      model: 'codex-test',
-    })
-    const result = await svc.spawnSubagent(parent.id, { description: 'Review', prompt: 'Review code' })
-    expect(analyze).toHaveBeenCalledOnce()
-    expect(svc.get(result.agentId).settings.effort).toBe('low')
-    expect(svc.task(parent.id, result.agentId)).toMatchObject({ model: 'codex-test', effort: 'low' })
-    svc.stopAll()
-  })
-
-  it('reserves a slot while a model is chosen and cancels before starting a stopped parent child', async () => {
-    const svc = routed({ model: 'auto', step: null })
-    const parent = await parentOf(svc)
-    const finishers: ((result: { message: string; provider: 'claude-code'; model: string }) => void)[] = []
-    vi.spyOn(svc, 'analyze').mockImplementation(() => new Promise((resolve) => finishers.push(resolve)))
-    const starts = ['One', 'Two', 'Three'].map((name) =>
-      svc.spawnSubagent(parent.id, { description: name, prompt: 'Review code' }),
-    )
-    await until(() => finishers.length === 3)
-    await expect(svc.spawnSubagent(parent.id, { description: 'Fourth', prompt: 'More' })).rejects.toThrow(
-      /already running/,
-    )
-    svc.stop(parent.id)
-    for (const finish of finishers) finish({ message: 'bad JSON', provider: 'claude-code', model: '' })
-    for (const start of starts) await expect(start).rejects.toThrow(/cancelled/)
-    svc.stopAll()
-  })
-
-  it('runs a foreground sub-agent on another provider and returns its report', async () => {
-    const svc = routed()
-    const parent = await parentOf(svc)
-    const result = await svc.spawnSubagent(parent.id, {
-      description: 'Survey the tests',
-      prompt: 'List the test files',
-      type: 'Explore',
-    })
-    expect(result).toMatchObject({ status: 'completed', provider: 'codex', model: 'codex-test' })
-    expect(result.report).toContain('Fake Codex')
-    // A session of its own, hidden from the chat list, one writer group with its chat.
-    expect(svc.list('t')).toHaveLength(1)
-    expect(svc.get(result.agentId)).toMatchObject({ parentId: parent.id, provider: 'codex', cwd })
-    expect(svc.activeWriter([cwd], parent.id)).toBeNull()
-    // Its work shows in the chat as one card, with its own output tagged to it.
-    const events = svc.events(parent.id)
-    expect(svc.task(parent.id, result.agentId)).toMatchObject({
-      name: 'Survey the tests',
-      status: 'completed',
-      provider: 'codex',
-      model: 'codex-test',
-      canMessage: true,
-      canStop: true,
-      agentType: 'Explore',
-    })
-    expect(events.some((e) => e.kind === 'text' && e.agentId === result.agentId && e.text.includes('Fake Codex'))).toBe(
-      true,
-    )
-    expect(events.some((e) => e.kind === 'tool-use' && e.agentId === result.agentId)).toBe(true)
-    expect(events.filter((e) => e.kind === 'user' && e.text.startsWith('[Sub-agent'))).toHaveLength(0)
-    svc.stopAll()
-  })
-
-  it('tells a helper’s own transcript what it starts without from Shared MCP', async () => {
-    const svc = routed()
-    svc.helperSetupNote = () => 'This helper starts without Shared MCP tools (Tracker).'
-    const parent = await parentOf(svc)
-    const result = await svc.spawnSubagent(parent.id, { description: 'Look', prompt: 'Look around', type: 'Explore' })
-    expect(
-      svc.events(result.agentId).some((e) => e.kind === 'settings' && !e.handoff && e.reason.includes('Tracker')),
-    ).toBe(true)
-    expect(svc.events(parent.id).some((e) => e.kind === 'settings' && e.reason.includes('Tracker'))).toBe(false)
-    svc.stopAll()
-  })
-
-  it('reports a background sub-agent to its thread as a message when it finishes', async () => {
-    const svc = routed()
-    const parent = await parentOf(svc)
-    const started = await svc.spawnSubagent(parent.id, { description: 'Survey', prompt: 'List', background: true })
-    expect(started.status).toBe('running')
-    await until(() =>
-      svc.events(parent.id).some((e) => e.kind === 'user' && e.text.startsWith('[Sub-agent "Survey" finished]')),
-    )
-    expect(svc.task(parent.id, started.agentId)?.status).toBe('completed')
-    svc.stopAll()
-  })
-
-  it('lets a running sub-agent note or ask its thread, and the thread or you answer it', async () => {
-    const svc = routed()
-    const parent = await parentOf(svc, 'edits')
-    const started = await svc.spawnSubagent(
-      parent.id,
-      { description: 'Edit', prompt: 'Change it', background: true },
-      undefined,
-      { step: { ...codexStep }, reason: 'test' },
-    )
-    // The sub-agent is held on an approval, so it is still running.
-    await until(() => svc.events(parent.id).some((e) => e.kind === 'permission-request'))
-    await svc.messageParent(started.agentId, 'Found two call sites')
-    await until(() =>
-      svc
-        .events(parent.id)
-        .some((e) => e.kind === 'user' && e.text === '[Sub-agent "Edit" says]\nFound two call sites'),
-    )
-    const answer = svc.askParent(started.agentId, 'Rename or wrap?')
-    await until(() =>
-      svc
-        .events(parent.id)
-        .some((e) => e.kind === 'user' && e.text.startsWith('[Sub-agent "Edit" asks]\nRename or wrap?')),
-    )
-    await expect(svc.askParent(started.agentId, 'again')).rejects.toThrow(/already waiting/)
-    expect(() => svc.answerSubagent('other', started.agentId, 'x')).toThrow(/Unknown/)
-    svc.answerSubagent(parent.id, started.agentId, ' Wrap it ')
-    expect(await answer).toBe('Wrap it')
-    expect(() => svc.answerSubagent(parent.id, started.agentId, 'late')).toThrow(/not waiting/)
-    // You can answer from the sub-agent's card too.
-    const second = svc.askParent(started.agentId, 'Which file?')
-    await until(() =>
-      svc.events(parent.id).some((e) => e.kind === 'user' && e.text.startsWith('[Sub-agent "Edit" asks]\nWhich file?')),
-    )
-    await svc.messageTask(parent.id, started.agentId, 'a.ts')
-    expect(await second).toBe('a.ts')
-    // Its conversation shows the answer, as it shows any other message to it.
-    expect(
-      svc.events(parent.id).filter((e) => e.kind === 'user' && e.agentId === started.agentId && e.text === 'a.ts'),
-    ).toHaveLength(1)
-    // A finished sub-agent can no longer reach its chat.
-    svc.replyPermission(
-      parent.id,
-      (svc.events(parent.id).find((e) => e.kind === 'permission-request') as { requestId: string }).requestId,
-      true,
-    )
-    await until(() => svc.task(parent.id, started.agentId)?.status === 'completed')
-    await expect(svc.messageParent(started.agentId, 'too late')).rejects.toThrow(/running sub-agent/)
-    svc.stopAll()
-  })
-
-  it("hands a foreground sub-agent's question back as its call result so the blocked thread can answer", async () => {
-    const svc = routed()
-    const parent = await parentOf(svc, 'edits')
-    const call = svc.spawnSubagent(parent.id, { description: 'Edit', prompt: 'Change it' }, undefined, {
-      step: { ...codexStep },
-      reason: 'test',
-    })
-    await until(() => svc.events(parent.id).some((e) => e.kind === 'permission-request'))
-    const agentId = [...svc.events(parent.id)].find((e) => e.kind === 'agent')!.agentId
-    const answer = svc.askParent(agentId, 'Which branch?')
-    const result = await call
-    expect(result).toMatchObject({ status: 'running', report: expect.stringContaining('Which branch?') })
-    expect(result.report).toContain(`answer_subagent, agent "${agentId}"`)
-    svc.answerSubagent(parent.id, agentId, 'main')
-    expect(await answer).toBe('main')
-    svc.stopAll()
-  })
-
-  it("shows a sub-agent's approvals in the thread and sends the answer to it; messages and Stop go straight to it", async () => {
-    const svc = routed()
-    const parent = await parentOf(svc, 'edits')
-    const started = await svc.spawnSubagent(
-      parent.id,
-      { description: 'Edit', prompt: 'Change it', background: true },
-      undefined,
-      { step: { ...codexStep }, reason: 'test' },
-    )
-    await until(() => svc.events(parent.id).some((e) => e.kind === 'permission-request'))
-    const request = svc.events(parent.id).find((e) => e.kind === 'permission-request')
-    expect(request).toMatchObject({ kind: 'permission-request', title: 'Edit: Allow command?' })
-    expect(svc.get(parent.id).state).toBe('idle')
-    svc.replyPermission(parent.id, (request as { requestId: string }).requestId, true)
-    await until(() => svc.task(parent.id, started.agentId)?.status === 'completed')
-    expect(svc.events(parent.id).filter((e) => e.kind === 'request-resolved')).toHaveLength(1)
-    // A message to it is a message in its own session, not a relay through the chat.
-    await svc.messageTask(parent.id, started.agentId, 'Also add a test')
-    await until(() => svc.events(started.agentId).filter((e) => e.kind === 'user').length === 2)
-    expect(
-      svc
-        .events(parent.id)
-        .some((e) => e.kind === 'user' && e.agentId === started.agentId && e.text === 'Also add a test'),
-    ).toBe(true)
-    await until(() => svc.events(parent.id).some((e) => e.kind === 'permission-request' && e !== request))
-    await svc.stopTask(parent.id, started.agentId)
-    expect(svc.task(parent.id, started.agentId)?.status).toBe('stopped')
-    svc.stopAll()
-  })
-
-  it('stops its sub-agents with the thread, and runs at most three at once', async () => {
-    const svc = routed()
-    const parent = await parentOf(svc, 'edits')
-    const started = []
-    for (const name of ['One', 'Two', 'Three'])
-      started.push(await svc.spawnSubagent(parent.id, { description: name, prompt: 'a', background: true }))
-    await expect(svc.spawnSubagent(parent.id, { description: 'Four', prompt: 'b', background: true })).rejects.toThrow(
-      /already running/,
-    )
-    svc.stop(parent.id)
-    for (const first of started) {
-      expect(svc.get(first.agentId).state).toBe('stopped')
-      expect(svc.task(parent.id, first.agentId)?.status).toBe('stopped')
-    }
-  })
-
-  it("lets a helper start helpers one level deep, keeps a read-only helper's helpers read-only", async () => {
-    const svc = routed()
-    const parent = await parentOf(svc)
-    const helper = await svc.spawnSubagent(parent.id, { description: 'Review', prompt: 'Look', role: 'review' })
-    expect(svc.mayStartHelpers(parent.id)).toBe(true)
-    expect(svc.mayStartHelpers(helper.agentId)).toBe(true)
-    await expect(
-      svc.spawnSubagent(helper.agentId, { description: 'Fix', prompt: 'Edit', role: 'implementation' }),
-    ).rejects.toThrow(/read-only, so your helpers are too/)
-    const nested = await svc.spawnSubagent(helper.agentId, { description: 'Dig', prompt: 'Find callers' })
-    expect(nested.status).toBe('completed')
-    expect(svc.get(nested.agentId).parentId).toBe(helper.agentId)
-    expect(svc.events(nested.agentId).find((e) => e.kind === 'helper-role')).toMatchObject({ role: 'research' })
-    // The thread shows it as a helper of its own, and its words are not the helper's report.
-    expect(svc.task(helper.agentId, nested.agentId)).toMatchObject({ status: 'completed', role: 'research' })
-    expect(svc.task(parent.id, nested.agentId)).toMatchObject({ status: 'completed', role: 'research' })
-    expect(
-      svc.events(parent.id).some((e) => e.kind === 'text' && e.agentId === nested.agentId && e.text.includes('Find')),
-    ).toBe(true)
-    expect(
-      svc.events(parent.id).some((e) => e.kind === 'text' && e.agentId === helper.agentId && e.text.includes('Find')),
-    ).toBe(false)
-    expect(svc.list('t')).toHaveLength(1)
-    expect(svc.mayStartHelpers(nested.agentId)).toBe(false)
-    await expect(svc.spawnSubagent(nested.agentId, { description: 'More', prompt: 'x' })).rejects.toThrow(
-      /cannot start more helpers/,
-    )
-    svc.stopAll()
-  })
-
-  it("keeps a helper working while its own helper runs, forwards that helper's approvals, and reports in order", async () => {
-    const svc = routed()
-    const parent = await parentOf(svc, 'edits')
-    const helper = await svc.spawnSubagent(
-      parent.id,
-      { description: 'Lead', prompt: 'Split it', background: true },
-      undefined,
-      { step: { ...codexStep }, reason: 'test' },
-    )
-    await until(() => svc.events(parent.id).some((e) => e.kind === 'permission-request'))
-    const nested = await svc.spawnSubagent(helper.agentId, { description: 'Part', prompt: 'Do part', background: true })
-    // The nested helper's approval reaches the person in the thread, named by both helpers.
-    await until(() =>
-      svc.events(parent.id).some((e) => e.kind === 'permission-request' && e.title.startsWith('Lead: Part:')),
-    )
-    const requests = svc.events(parent.id).filter((e) => e.kind === 'permission-request')
-    const own = requests.find((e) => e.title === 'Lead: Allow command?') as { requestId: string }
-    const forwarded = requests.find((e) => e.title.startsWith('Lead: Part:')) as { requestId: string }
-    svc.replyPermission(parent.id, own.requestId, true)
-    await until(() => svc.get(helper.agentId).state === 'idle')
-    // The helper's turn ended, but its own helper still works, so the helper is not done.
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(svc.task(parent.id, helper.agentId)?.status).toBe('running')
-    svc.replyPermission(parent.id, forwarded.requestId, true)
-    await until(() => svc.task(helper.agentId, nested.agentId)?.status === 'completed')
-    // The nested report starts the helper's next turn, which asks again under this thread's access.
-    const again = () =>
-      svc
-        .events(parent.id)
-        .find(
-          (e) => e.kind === 'permission-request' && e.title === 'Lead: Allow command?' && e.requestId !== own.requestId,
-        )
-    await until(() => !!again())
-    expect(svc.task(parent.id, helper.agentId)?.status).toBe('running')
-    svc.replyPermission(parent.id, (again() as { requestId: string }).requestId, true)
-    // The nested report reaches the helper first; the thread hears from the helper once, after that.
-    await until(() =>
-      svc.events(parent.id).some((e) => e.kind === 'user' && e.text.startsWith('[Sub-agent "Lead" finished]')),
-    )
-    expect(
-      svc.events(helper.agentId).some((e) => e.kind === 'user' && e.text.startsWith('[Sub-agent "Part" finished]')),
-    ).toBe(true)
-    expect(svc.task(parent.id, helper.agentId)?.status).toBe('completed')
-    expect(
-      svc.events(parent.id).filter((e) => e.kind === 'user' && e.text.startsWith('[Sub-agent "Lead" finished]')),
-    ).toHaveLength(1)
-    svc.stopAll()
-  })
-
-  it("stops a helper's own helpers with it, and caps a thread's helpers counting nested ones", async () => {
-    const svc = routed()
-    const parent = await parentOf(svc, 'edits')
-    const forced = { step: { ...codexStep }, reason: 'test' }
-    const leads = []
-    for (const name of ['A', 'B', 'C'])
-      leads.push(
-        await svc.spawnSubagent(parent.id, { description: name, prompt: 'a', background: true }, undefined, forced),
-      )
-    const nested = []
-    for (const [lead, count] of [
-      [leads[0]!, 3],
-      [leads[1]!, 2],
-    ] as const)
-      for (let i = 0; i < count; i++)
-        nested.push(await svc.spawnSubagent(lead.agentId, { description: `N${i}`, prompt: 'b', background: true }))
-    await expect(
-      svc.spawnSubagent(leads[2]!.agentId, { description: 'Ninth', prompt: 'c', background: true }),
-    ).rejects.toThrow(/already runs 8 helpers/)
-    await svc.stopTask(parent.id, leads[0]!.agentId)
-    for (const child of nested.slice(0, 3)) expect(svc.get(child.agentId).state).toBe('stopped')
-    expect(svc.get(nested[3]!.agentId).state).not.toBe('stopped')
-    // The thread's card for a helper's helper stops just that one.
-    await svc.stopTask(parent.id, nested[3]!.agentId)
-    expect(svc.get(nested[3]!.agentId).state).toBe('stopped')
-    expect(svc.get(nested[4]!.agentId).state).not.toBe('stopped')
-    expect(svc.get(leads[1]!.agentId).state).not.toBe('stopped')
-    svc.stop(parent.id)
-    for (const child of nested) expect(svc.get(child.agentId).state).toBe('stopped')
-  })
-
-  it('hands back a result matching returns beside the report, and asks once to fix one that does not match', async () => {
-    const svc = routed()
-    const parent = await parentOf(svc)
-    const returns = {
-      type: 'object' as const,
-      properties: { count: { type: 'integer' } },
-      required: ['count'],
-    }
-    const good = await svc.spawnSubagent(parent.id, {
-      description: 'Count',
-      prompt: 'Count the tests.\n```json\n{"count": 2}\n```',
-      returns,
-    })
-    expect(good).toMatchObject({ status: 'completed', result: { count: 2 } })
-    expect(good.resultError).toBeUndefined()
-    expect(good.report).not.toContain('{"count": 2}')
-    const bad = await svc.spawnSubagent(parent.id, {
-      description: 'Count',
-      prompt: 'Count the tests.\n```json\n{"count": "two"}\n```',
-      returns,
-    })
-    expect(bad.status).toBe('completed')
-    expect(bad.result).toBeUndefined()
-    expect(bad.resultError).toMatch(/count/)
-    const fixes = svc
-      .events(bad.agentId)
-      .filter((e) => e.kind === 'user' && e.text.startsWith('Your result did not match'))
-    expect(fixes).toHaveLength(1)
-    // A background helper's report message carries the result.
-    await svc.spawnSubagent(parent.id, {
-      description: 'Later',
-      prompt: 'Count.\n```json\n{"count": 3}\n```',
-      returns,
-      background: true,
-    })
-    await until(() =>
-      svc
-        .events(parent.id)
-        .some(
-          (e) =>
-            e.kind === 'user' &&
-            e.text.startsWith('[Sub-agent "Later" finished]') &&
-            e.text.includes('Result:\n{"count":3}'),
-        ),
-    )
-    // Without returns nothing changes.
-    const plain = await svc.spawnSubagent(parent.id, { description: 'Plain', prompt: 'x\n```json\n{"count": 2}\n```' })
-    expect(plain.result).toBeUndefined()
-    expect(plain.resultError).toBeUndefined()
-    svc.stopAll()
-  })
-
-  it("chooses where a sub-agent runs: the setting, then the thread's fallback when its provider is nearly out", async () => {
-    const native = routed({ model: 'thread', step: null })
-    const parent = await parentOf(native)
-    expect(await native.subagentSettings(parent.id)).toMatchObject({
-      redirect: false,
-      settings: { provider: 'claude-code' },
-    })
-    const auto = routed({ model: 'auto', step: null })
-    expect(await auto.subagentSettings((await parentOf(auto)).id)).toMatchObject({
-      redirect: true,
-      settings: { provider: 'claude-code' },
-    })
-    const reading = (usedPercent: number): UsageReading => ({
-      provider: 'claude-code',
-      window: 'five_hour',
-      usedPercent,
-      status: 'ok',
-      updatedAt: Date.now(),
-      resetsAt: Date.now() + 1e6,
-    })
-    const pressured = (switchAt: 80 | 90) => {
-      const svc = routed({ model: 'thread', step: null }, [reading(85)])
-      svc.preferences = () => ({
-        ...DEFAULT_APP_PREFERENCES,
-        fallback: { ...DEFAULT_APP_PREFERENCES.fallback, switchAt, order: [codexStep] },
-        subagents: { ...DEFAULT_APP_PREFERENCES.subagents },
-      })
-      return svc
-    }
-    const pressed = pressured(80)
-    expect(await pressed.subagentSettings((await parentOf(pressed)).id)).toMatchObject({
-      redirect: true,
-      settings: { provider: 'codex' },
-      reason: expect.stringContaining('5-hour limit was at 85%'),
-    })
-    // Below the thread's own threshold nothing moves.
-    const calm = pressured(90)
-    expect(await calm.subagentSettings((await parentOf(calm)).id)).toMatchObject({ redirect: false })
-    for (const svc of [native, auto, pressed, calm]) svc.stopAll()
-  })
-
-  it("keeps a helper on its thread's provider until the limit when the thread switches only at the limit", async () => {
-    const reading: UsageReading = {
-      provider: 'claude-code',
-      window: 'five_hour',
-      usedPercent: 99,
-      status: 'warning',
-      updatedAt: Date.now(),
-      resetsAt: Date.now() + 1e6,
-    }
-    const svc = routed({ model: 'thread', step: null }, [reading])
-    svc.preferences = () => ({
-      ...DEFAULT_APP_PREFERENCES,
-      fallback: { ...DEFAULT_APP_PREFERENCES.fallback, switchAt: null },
-      subagents: { ...DEFAULT_APP_PREFERENCES.subagents },
-    })
-    const parent = await parentOf(svc)
-    expect(await svc.subagentSettings(parent.id)).toMatchObject({
-      redirect: false,
-      settings: { provider: 'claude-code' },
-    })
-    reading.status = 'limited'
-    expect(await svc.subagentSettings(parent.id)).toMatchObject({ redirect: true, settings: { provider: 'codex' } })
-    svc.stopAll()
-  })
-
-  it("refuses Claude's own Agent tool when Ramu should run the sub-agent", async () => {
-    const svc = routed()
-    const parent = await parentOf(svc)
-    const hook = (
-      svc as unknown as {
-        subagentHooks(id: string): {
-          PreToolUse: {
-            hooks: ((
-              input: unknown,
-            ) => Promise<{ hookSpecificOutput?: { permissionDecision?: string; permissionDecisionReason?: string } }>)[]
-          }[]
-        }
+    for (const entry of agentHooks)
+      for (const hook of entry.hooks) {
+        const out = (await hook(
+          { hook_event_name: 'PreToolUse', tool_name: 'Agent', tool_input: { subagent_type: 'Explore' } } as never,
+          'tool-1',
+          { signal: new AbortController().signal },
+        )) as { hookSpecificOutput?: { permissionDecision?: string } }
+        expect(out.hookSpecificOutput?.permissionDecision).not.toBe('deny')
       }
-    ).subagentHooks(parent.id)
-    const out = await hook.PreToolUse[0]!.hooks[0]!({
-      hook_event_name: 'PreToolUse',
-      tool_name: 'Agent',
-      tool_input: { subagent_type: 'Explore' },
-    })
-    expect(out.hookSpecificOutput).toMatchObject({
-      permissionDecision: 'deny',
-      permissionDecisionReason: expect.stringContaining('ramu_agent'),
-    })
-    svc.preferences = () => DEFAULT_APP_PREFERENCES
-    expect(
-      await hook.PreToolUse[0]!.hooks[0]!({ hook_event_name: 'PreToolUse', tool_name: 'Agent', tool_input: {} }),
-    ).toEqual({})
+    expect(calls[0]!.disallowedTools ?? []).not.toContain('Agent')
     svc.stopAll()
   })
 
-  it('continues a native sub-agent that hit a limit on the fallback list', async () => {
-    const svc = routed({ model: 'thread', step: null })
+  it('continues a native sub-agent that hit a limit as a thread on the fallback list', async () => {
+    const svc = prefs(service())
     const parent = await parentOf(svc)
+    const continued: { sessionId: string; work: { title: string; prompt: string }; settings: AgentSettings }[] = []
+    svc.continueNativeTask = async (sessionId, work, settings) => {
+      continued.push({ sessionId, work, settings })
+    }
     const update = (patch: Record<string, unknown>) =>
       (svc as unknown as { updateTask(id: string, agentId: string, patch: Record<string, unknown>): void }).updateTask(
         parent.id,
@@ -3492,25 +2883,22 @@ describe('sub-agents Ramu runs', () => {
       canMessage: true,
     })
     update({ status: 'failed', error: 'usage_limit_reached' })
-    await until(() =>
-      svc.events(parent.id).some((e) => e.kind === 'agent' && e.taskType === 'ramu_agent' && e.status === 'completed'),
-    )
+    await until(() => continued.length === 1)
+    expect(continued[0]).toMatchObject({
+      sessionId: parent.id,
+      work: { title: 'Map auth', prompt: expect.stringContaining('Map every auth file') },
+      settings: { provider: 'codex' },
+    })
+    expect(continued[0]!.work.prompt).toContain('<previous-attempt>')
     expect(svc.task(parent.id, 'native-1')).toMatchObject({
       status: 'stopped',
       summary: expect.stringContaining('Continuing on Codex'),
     })
-    const card = svc.events(parent.id).findLast((e) => e.kind === 'agent' && e.taskType === 'ramu_agent')
-    expect(card).toMatchObject({
-      provider: 'codex',
-      name: 'Map auth',
-      steps: [
-        expect.objectContaining({ provider: 'claude-code' }),
-        expect.objectContaining({ provider: 'codex', reason: expect.stringContaining('limit reached') }),
-      ],
-    })
-    await until(() =>
-      svc.events(parent.id).some((e) => e.kind === 'user' && e.text.startsWith('[Sub-agent "Map auth" finished]')),
-    )
+    // The same sub-agent failing again is not continued twice.
+    update({ status: 'running' })
+    update({ status: 'failed', error: 'usage_limit_reached' })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(continued).toHaveLength(1)
     svc.stopAll()
   })
 })
@@ -3598,123 +2986,6 @@ describe('side questions on a fork', () => {
     const svc = service()
     const idle = svc.start('t', scopeOf(cwd), 'hello', { ...full, provider: 'opencode', model: 'x' } as never)
     expect(await svc.forkAnswer(idle.id, 'q')).toBeNull()
-    svc.stopAll()
-  })
-})
-
-describe('isolated sub-agents', () => {
-  it('works in its own copy and applies the changes to the checkout when it finishes', async () => {
-    const { execFileSync } = await import('node:child_process')
-    const { existsSync, mkdirSync, writeFileSync } = await import('node:fs')
-    const sh = (...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: 'pipe' })
-    sh('init', '-q', '-b', 'main')
-    for (const [k, v] of [
-      ['user.email', 'a@b.c'],
-      ['user.name', 'X'],
-      ['commit.gpgsign', 'false'],
-    ])
-      sh('config', k!, v!)
-    writeFileSync(join(cwd, 'app.txt'), 'v1\n')
-    sh('add', '.')
-    sh('commit', '-qm', 'init')
-    const svc = service()
-    svc.isolationRoot = join(cwd, '..', `iso-${Date.now()}`)
-    svc.usage = { list: () => [], update: () => {} }
-    svc.preferences = () => ({
-      ...DEFAULT_APP_PREFERENCES,
-      subagents: {
-        ...DEFAULT_APP_PREFERENCES.subagents,
-        model: 'pick',
-        step: { id: 'c', provider: 'codex', model: 'codex-test', effort: null },
-      },
-    })
-    const parent = svc.start('t', scopeOf(cwd), 'hello', full)
-    await until(() => svc.get(parent.id).state === 'idle')
-    db.prepare('UPDATE agent_sessions SET settings = ? WHERE id = ?').run(
-      JSON.stringify({ ...full, access: 'edits' }),
-      parent.id,
-    )
-    const started = await svc.spawnSubagent(parent.id, {
-      description: 'Edit app',
-      prompt: 'change it',
-      background: true,
-    })
-    // It runs in a worktree, not in the checkout, and waits for approval there.
-    const child = svc.get(started.agentId)
-    expect(child.cwd).not.toBe(cwd)
-    expect(svc.task(parent.id, started.agentId)).toMatchObject({ isolated: true, canMessage: false, status: 'running' })
-    await until(() => svc.events(parent.id).some((e) => e.kind === 'permission-request'))
-    writeFileSync(join(child.cwd, 'app.txt'), 'v1\nby sub-agent\n')
-    writeFileSync(join(child.cwd, 'added.txt'), 'new\n')
-    expect(await import('node:fs').then((fs) => fs.readFileSync(join(cwd, 'app.txt'), 'utf8'))).toBe('v1\n')
-    svc.replyPermission(
-      parent.id,
-      (svc.events(parent.id).find((e) => e.kind === 'permission-request') as { requestId: string }).requestId,
-      true,
-    )
-    await until(() => svc.task(parent.id, started.agentId)?.status === 'completed')
-    expect(svc.task(parent.id, started.agentId)?.summary).toContain('applied to the checkout')
-    expect(await import('node:fs').then((fs) => fs.readFileSync(join(cwd, 'app.txt'), 'utf8'))).toBe(
-      'v1\nby sub-agent\n',
-    )
-    expect(existsSync(join(cwd, 'added.txt'))).toBe(true)
-    expect(existsSync(child.cwd)).toBe(false)
-    expect(sh('worktree', 'list').trim().split('\n')).toHaveLength(1)
-    mkdirSync(join(cwd, '.keep'), { recursive: true })
-    await until(() =>
-      svc.events(parent.id).some((e) => e.kind === 'user' && e.text.includes('applied to the checkout')),
-    )
-    svc.stopAll()
-  })
-})
-
-describe('helpers started together', () => {
-  it('gives each its own copy when two waited-for helpers start in the same step', async () => {
-    const { execFileSync } = await import('node:child_process')
-    const { writeFileSync } = await import('node:fs')
-    const sh = (...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: 'pipe' })
-    sh('init', '-q', '-b', 'main')
-    for (const [k, v] of [
-      ['user.email', 'a@b.c'],
-      ['user.name', 'X'],
-      ['commit.gpgsign', 'false'],
-    ])
-      sh('config', k!, v!)
-    writeFileSync(join(cwd, 'app.txt'), 'v1\n')
-    sh('add', '.')
-    sh('commit', '-qm', 'init')
-    const svc = service()
-    svc.isolationRoot = join(cwd, '..', `iso-pair-${Date.now()}`)
-    svc.usage = { list: () => [], update: () => {} }
-    svc.preferences = () => ({
-      ...DEFAULT_APP_PREFERENCES,
-      subagents: {
-        ...DEFAULT_APP_PREFERENCES.subagents,
-        model: 'pick',
-        step: { id: 'c', provider: 'codex', model: 'codex-test', effort: null },
-      },
-    })
-    const parent = svc.start('t', scopeOf(cwd), 'hello', full)
-    await until(() => svc.get(parent.id).state === 'idle')
-    db.prepare('UPDATE agent_sessions SET settings = ? WHERE id = ?').run(
-      JSON.stringify({ ...full, access: 'edits' }),
-      parent.id,
-    )
-    const pair = [
-      svc.spawnSubagent(parent.id, { description: 'Edit app', prompt: 'change app' }),
-      svc.spawnSubagent(parent.id, { description: 'Edit docs', prompt: 'change docs' }),
-    ]
-    for (const started of pair) started.catch(() => {})
-    await until(() => (svc.events(parent.id).filter((e) => e.kind === 'agent').length ?? 0) >= 2)
-    const helpers = svc
-      .events(parent.id)
-      .flatMap((e) => (e.kind === 'agent' ? [e.agentId] : []))
-      .filter((id, index, all) => all.indexOf(id) === index)
-    expect(helpers).toHaveLength(2)
-    for (const id of helpers) {
-      expect(svc.task(parent.id, id)).toMatchObject({ isolated: true })
-      expect(svc.get(id).cwd).not.toBe(cwd)
-    }
     svc.stopAll()
   })
 })
@@ -4144,41 +3415,7 @@ describe('thread continuation after restart', () => {
   })
 })
 
-describe('Codex sub-agent control', () => {
-  const claudeStep = { id: 'k', provider: 'claude-code' as const, model: 'sonnet', effort: null }
-  // Codex leads the order so these Codex chats aren't moved up to Claude Code.
-  const prefsWith = (patch: Partial<AppPreferences['subagents']>): AppPreferences => ({
-    ...DEFAULT_APP_PREFERENCES,
-    fallback: {
-      ...DEFAULT_APP_PREFERENCES.fallback,
-      order: [
-        { id: 'x', provider: 'codex', model: 'codex-test', effort: null },
-        { id: 'y', provider: 'claude-code', model: 'sonnet', effort: null },
-      ],
-    },
-    subagents: { ...DEFAULT_APP_PREFERENCES.subagents, ...patch },
-  })
-
-  it("answers Codex's hook: refuse and point at ramu_agent when Ramu should run it, otherwise let it through", async () => {
-    const svc = service()
-    svc.usage = { list: () => [], update: () => {} }
-    svc.preferences = () => prefsWith({ model: 'thread' })
-    const s = svc.start('t', scopeOf(cwd), 'hello', { ...full, provider: 'codex', model: 'codex-test' })
-    await until(() => svc.get(s.id).state === 'idle')
-    expect(await svc.codexSpawnDecision(s.id)).toBeNull()
-    svc.preferences = () => prefsWith({ model: 'pick', step: claudeStep })
-    expect(await svc.codexSpawnDecision(s.id)).toMatchObject({
-      deny: true,
-      reason: expect.stringContaining('Claude sonnet'),
-    })
-    svc.preferences = () => prefsWith({ model: 'auto' })
-    expect(await svc.codexSpawnDecision(s.id)).toMatchObject({
-      deny: true,
-      reason: expect.stringContaining('ramu_agent'),
-    })
-    svc.stopAll()
-  })
-
+describe('providers turned off', () => {
   it('hides turned-off providers and accounts from catalogs and refuses to start them', async () => {
     const svc = new AgentService(db, () => {}, fakeQuery([]))
     vi.spyOn(svc as any, 'discoverCatalog').mockResolvedValue([
@@ -4203,111 +3440,6 @@ describe('Codex sub-agent control', () => {
     await expect(svc.validateSettings({ ...full, provider: 'opencode', model: 'a/m' })).resolves.toBeUndefined()
     providerBinaries = {}
     expect((await svc.catalog()).map((entry) => entry.provider)).toContain('codex')
-  })
-
-  it('restarts an idle ACP runtime when sub-agent routing changes, resuming the same session', async () => {
-    const launches: { native?: boolean; resume: string | null }[] = []
-    const factory: import('../src/agent/agentRunner').AgentRunnerFactory = (_scope, _settings, output) => {
-      let connection: { nativeSubagents?: boolean } | undefined
-      return {
-        setTools: (c) => {
-          connection = c
-        },
-        start: async (_prompt, resume) => {
-          launches.push({ native: connection?.nativeSubagents, resume })
-          output({ kind: 'init', providerSessionId: 'acp-session', model: 'm', cwd })
-          output({ kind: 'state', state: 'running' })
-          output({ kind: 'result', isError: false, text: 'ok', costUsd: null })
-        },
-        send: async () => {
-          output({ kind: 'state', state: 'running' })
-          output({ kind: 'result', isError: false, text: 'ok', costUsd: null })
-        },
-        steer: async () => {},
-        interrupt: async () => {},
-        stop: async () => {},
-        replyPermission: () => {},
-        replyQuestion: () => {},
-      }
-    }
-    const svc = new AgentService(db, () => {}, fakeQuery([]), { opencode: factory })
-    vi.spyOn(svc, 'catalog').mockResolvedValue([
-      ...catalog,
-      {
-        provider: 'opencode',
-        models: [{ provider: 'opencode', id: 'a/m', name: 'M', efforts: [], defaultEffort: null, isDefault: true }],
-      },
-    ])
-    svc.toolConnection = () => ({ url: 'http://127.0.0.1:9/mcp', token: 't' })
-    let prefs = prefsWith({ model: 'thread' })
-    svc.preferences = () => prefs
-    const s = svc.start('t', scopeOf(cwd), 'hello', { ...full, provider: 'opencode', model: 'a/m' })
-    await until(() => svc.get(s.id).state === 'idle')
-    await svc.send(s.id, 'again')
-    await until(() => svc.get(s.id).state === 'idle')
-    expect(launches).toEqual([{ native: undefined, resume: null }])
-    prefs = prefsWith({ model: 'pick', step: claudeStep })
-    await svc.send(s.id, 'now with ramu agents')
-    await until(() => svc.get(s.id).state === 'idle' && launches.length === 2)
-    expect(launches[1]).toEqual({ native: false, resume: 'acp-session' })
-    svc.stopAll()
-  })
-
-  it('replaces an idle Codex process when the sub-agent setup changes, so the next message runs with the right tools', async () => {
-    const launches: { nativeSubagents?: boolean; interceptSubagents?: boolean }[] = []
-    const factory: import('../src/agent/agentRunner').AgentRunnerFactory = (_scope, _settings, output) => {
-      let connection: { nativeSubagents?: boolean; interceptSubagents?: boolean } | undefined
-      return {
-        setTools: (c) => {
-          connection = c
-        },
-        start: async () => {
-          launches.push({ ...connection })
-          output({ kind: 'init', providerSessionId: 'codex-resume', model: 'codex-test', cwd })
-          output({ kind: 'state', state: 'running' })
-          output({ kind: 'result', text: 'done', isError: false, costUsd: null })
-        },
-        send: async () => {
-          output({ kind: 'state', state: 'running' })
-          output({ kind: 'result', text: 'done', isError: false, costUsd: null })
-        },
-        steer: async () => {},
-        interrupt: async () => {},
-        stop: async () => {},
-        replyPermission: () => {},
-        replyQuestion: () => {},
-      }
-    }
-    const svc = new AgentService(db, () => {}, fakeQuery([]), factory)
-    vi.spyOn(svc, 'catalog').mockResolvedValue(catalog)
-    svc.toolConnection = () => ({ url: 'http://127.0.0.1:9/mcp', token: 't' })
-    svc.usage = { list: () => [], update: () => {} }
-    let prefs = prefsWith({ model: 'thread' })
-    svc.preferences = () => prefs
-    const s = svc.start('t', scopeOf(cwd), 'hello', { ...full, provider: 'codex', model: 'codex-test' })
-    await until(() => svc.get(s.id).state === 'idle')
-    expect(launches[0]).toMatchObject({ nativeSubagents: undefined, interceptSubagents: false })
-    // Nothing changed: the process stays.
-    await svc.send(s.id, 'again')
-    await until(() => svc.get(s.id).state === 'idle')
-    expect(launches).toHaveLength(1)
-    // Routing now replaces Codex's own sub-agents: the next message starts a process without them.
-    prefs = prefsWith({ model: 'pick', step: claudeStep })
-    await svc.send(s.id, 'now with ramu agents')
-    await until(() => svc.get(s.id).state === 'idle' && launches.length === 2)
-    expect(launches[1]).toMatchObject({ nativeSubagents: false, interceptSubagents: false })
-    expect(svc.get(s.id).providerSessionId).toBeDefined()
-    // Installing the hook needs one restart; native tools stay available for per-type decisions.
-    prefs = prefsWith({ model: 'thread', codexHook: true })
-    await svc.send(s.id, 'hook mode')
-    await until(() => svc.get(s.id).state === 'idle')
-    expect(launches).toHaveLength(3)
-    expect(launches[2]).toMatchObject({ nativeSubagents: undefined, interceptSubagents: true })
-    prefs = prefsWith({ model: 'pick', step: claudeStep, codexHook: true })
-    await svc.send(s.id, 'hook decides')
-    await until(() => svc.get(s.id).state === 'idle')
-    expect(launches).toHaveLength(3)
-    svc.stopAll()
   })
 })
 
@@ -4392,29 +3524,6 @@ describe('questions while work continues', () => {
       outcome: 'answered',
       answers: { approve: 'Approve' },
     })
-    expect(steers).toHaveLength(0)
-    expect(starts).toHaveLength(1)
-    expect(svc.queued(chat.id)).toHaveLength(0)
-    svc.stopAll()
-  })
-
-  it("keeps a custom agent's Run / Skip answer from the agent, which shows only as the card", async () => {
-    const { svc, start, steers, starts } = fixture(),
-      chat = start()
-    const requestId = svc.askCustomAgentRun(
-      chat.id,
-      'run-1',
-      'test-writer',
-      'Run test-writer on the last turn’s changes?',
-    )
-    expect(svc.questionStatus(chat.id, requestId).request).toMatchObject({
-      responseMode: 'message',
-      customAgentRun: 'run-1',
-      questions: [{ options: [{ label: 'Run' }, { label: 'Skip' }] }],
-    })
-    svc.replyQuestion(chat.id, requestId, { approve: 'Run' })
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(svc.questionStatus(chat.id, requestId)).toMatchObject({ outcome: 'answered', answers: { approve: 'Run' } })
     expect(steers).toHaveLength(0)
     expect(starts).toHaveLength(1)
     expect(svc.queued(chat.id)).toHaveLength(0)

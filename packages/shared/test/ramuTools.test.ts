@@ -91,7 +91,7 @@ describe('Ramu tool calls', () => {
   })
 
   it('hides only calls that already have a place in the thread', () => {
-    for (const name of ['ask_user', 'wait_for_answer', 'routine_create', 'ramu_agent', 'advisor'])
+    for (const name of ['ask_user', 'wait_for_answer', 'routine_create', 'advisor'])
       expect(ramuToolHasOwnUi(use(`mcp__ramu__${name}`)), name).toBe(true)
     expect(ramuToolHasOwnUi(use('mcp__ramu__tool_invoke', { name: 'routine_create', arguments: {} }))).toBe(true)
     for (const name of [
@@ -103,7 +103,7 @@ describe('Ramu tool calls', () => {
       'skill_inspect',
       'routine_list',
       'tool_search',
-      'message_parent',
+      'agent_models',
     ])
       expect(ramuToolHasOwnUi(use(`mcp__ramu__${name}`)), name).toBe(false)
     expect(ramuToolHasOwnUi(use('Bash', { command: 'ls' }))).toBe(false)

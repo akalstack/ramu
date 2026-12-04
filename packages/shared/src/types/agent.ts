@@ -372,24 +372,8 @@ export type AgentEvent = AgentEventBody & {
 
 export type AgentTaskStatus = 'running' | 'completed' | 'failed' | 'stopped'
 
-/** What a helper's own session did, read from its events. */
-export interface AgentWork {
-  /** Files its edits and writes changed. */
-  files: number
-  /** The first of those files, as the provider named them. */
-  paths: string[]
-  added: number
-  removed: number
-  /** Turns it finished. */
-  turns: number
-  /** Cost the provider reported for those turns; null when it reported none. */
-  costUsd: number | null
-}
-
 /** A sub-agent or background task the main agent started. Recorded once and updated in place as it progresses. */
 export interface AgentTask {
-  /** Ramu-owned session; absent for native provider helpers without a separate session. */
-  childSessionId?: string
   /** Authoritative dependency state; never inferred from summary wording. */
   waitingFor?: 'provider' | 'input' | null
   /** Explicitly resumed after a terminal task state. */
@@ -400,14 +384,8 @@ export interface AgentTask {
   name: string
   /** Claude subagent type (e.g. "Explore") or Codex agent role. */
   agentType?: string
-  /** What a helper started with `ramu_agent` is for, when the agent said. */
-  role?: import('../chat/helperRoles').HelperRole
-  /** Ramu started this custom agent on its own, and why. */
-  startedBy?: import('../customAgents').CustomAgentTrigger
   /** Claude task kind: local_agent, local_bash, … Absent for Codex sub-agents. */
   taskType?: string
-  /** A helper's changes and usage so far, updated as each turn ends. */
-  work?: AgentWork
   status: AgentTaskStatus
   /** Keeps running after the main turn ends. */
   background?: boolean
@@ -432,10 +410,6 @@ export interface AgentTask {
   recoveryError?: string
   /** Native parent session where recovered helper history belongs, including helpers discovered after fallback. */
   providerSessionId?: string
-  /** Works in its own copy of the checkout; its changes are applied back when it finishes. */
-  isolated?: boolean
-  /** The paired host a `ramu_agent` helper runs on, when it is not this one; its progress is mirrored from there. */
-  host?: string
   /** Where it actually runs, when Ramu chose it (cross-provider or fallback). */
   provider?: AgentProvider
   model?: string
@@ -531,10 +505,6 @@ type AgentEventBody =
   | { kind: 'checkout-clash'; path: string; taskId: string }
   /** Recorded by hosts up to 1.1.0-beta.10, which made commands wait for another thread's; no longer shown. */
   | { kind: 'command-wait'; taskId: string | null }
-  /** Recorded on a helper's session when it runs a custom agent, so its read-only choice holds across restarts. */
-  | { kind: 'custom-agent'; name: string; readOnly: boolean }
-  /** Recorded on a helper's session when the agent gave it a role, so a read-only role holds across restarts. */
-  | { kind: 'helper-role'; role: import('../chat/helperRoles').HelperRole }
   /** This thread continues on another host. The original stays and links to it. */
   | { kind: 'continued'; hostId: string; host: string; taskId: string; title: string }
   | { kind: 'background-terminal-stop'; terminalId: string; command: string }
@@ -625,7 +595,7 @@ type AgentEventBody =
       dependsOn?: string
       /** Set when a schedule run waits on this question between its steps: the answer goes to the run, not the agent. */
       scheduleRunId?: string
-      /** Set when a custom agent waits to be run or skipped: the answer goes to Ramu, not the agent. */
+      /** Set by older hosts when a custom agent waited to be run or skipped: the answer went to Ramu, not the agent. */
       customAgentRun?: string
     }
   /** A secret only the person can give. The value never enters events; the agent gets an owner-only file. */
@@ -750,11 +720,10 @@ export interface Aside {
   createdAt: number
 }
 
-/** The per-chat tool server a provider connects to. `nativeSubagents: false` turns the provider's own sub-agent tools off so Ramu's `ramu_agent` is used instead. */
+/** The per-chat tool server a provider connects to. */
 export interface McpConnection {
   url: string
   token: string
-  nativeSubagents?: boolean
   instructions?: string
   /** Frozen browser routing guidance from the execution host for this provider process. */
   browserInstructions?: string
@@ -768,7 +737,6 @@ export interface McpConnection {
   mcpConfigDirs?: string[]
   /** The project whose per-project sharing choices apply to this chat's shared servers and skills. */
   sharingProjectId?: string
-  /** Codex only: a hook asks Ramu before each of Codex's own sub-agents starts, so Ramu can send it elsewhere. */ interceptSubagents?: boolean
   /** Claude only: Ramu's advisor replaces Claude Code's own, which is turned off. */
   replaceAdvisor?: boolean
   /** Claude only: Ramu's question tools are in use, so Claude Code's own `AskUserQuestion` is turned off. */

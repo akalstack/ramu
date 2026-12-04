@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  DEFAULT_SUBAGENT_PREFERENCES,
-  type AgentModel,
-  type FallbackStep,
-  type ProviderCatalog,
-  type UsageReading,
-} from '../src/types'
+import { type AgentModel, type FallbackStep, type ProviderCatalog, type UsageReading } from '../src/types'
 import {
   accountDisplayName,
   providerAccountOrder,
@@ -27,8 +21,6 @@ import {
   planRoute,
   readingCounts,
   resolveStep,
-  ramuRunsHelpers,
-  subagentTarget,
 } from '../src/providers/routing'
 
 const NOW = 1_800_000_000_000
@@ -207,22 +199,6 @@ describe('planRoute', () => {
     expect(
       planRoute(claude, [step('codex', 'gpt-sol', 'ultra')], { usage, catalogs, switchAt: 90, now: NOW })?.step.effort,
     ).toBe('xhigh')
-  })
-})
-
-describe('sub-agent routing', () => {
-  const prefs = { ...DEFAULT_SUBAGENT_PREFERENCES }
-  it("keeps the providers' own helpers on the thread's model by default", () => {
-    expect(subagentTarget(prefs)).toBeNull()
-    expect(ramuRunsHelpers(prefs)).toBe(false)
-  })
-  it('runs every helper through Ramu for a model picked or chosen per task', () => {
-    const picked = { ...prefs, model: 'pick' as const, step: step('codex', 'gpt-sol') }
-    expect(subagentTarget(picked)?.provider).toBe('codex')
-    expect(ramuRunsHelpers(picked)).toBe(true)
-    expect(ramuRunsHelpers({ ...prefs, model: 'pick' })).toBe(false)
-    expect(subagentTarget({ ...prefs, model: 'auto' })).toBeNull()
-    expect(ramuRunsHelpers({ ...prefs, model: 'auto' })).toBe(true)
   })
 })
 

@@ -309,25 +309,6 @@ it('goes back to the login a limit moved it from once fresh usage shows room, an
   expect(await service.nextRoute(s.id)).toEqual({ state: 'stays' })
 })
 
-it('routes helpers through another parent-provider account before moving to another model', async () => {
-  const usage = new UsageService(
-    () => [reading('claude-code'), reading('claude-code', 'b', 3)],
-    () => {},
-    () => {},
-  )
-  const host = {
-    get: () => ({ provider: 'claude-code', settings: settings('claude-code') }),
-    preferencesSource: () => () => prefs,
-    preferences: () => prefs,
-    usage: () => usage,
-    catalog: async () => catalogs,
-    apiKeyLogins,
-  } as unknown as FallbackRouterHost
-  const result = await new FallbackRouter(host, db).subagentSettings('parent')
-  expect(result.settings).toMatchObject({ provider: 'claude-code', model: 'main', accountId: 'b', effort: 'high' })
-  expect(result.redirect).toBe(true)
-})
-
 it('retries a held thread when another account gains capacity, while its current account stays limited', async () => {
   const runs: string[] = []
   const factory: AgentRunnerFactory = (_scope, current, emit) => ({

@@ -10,15 +10,7 @@ import { latestSurfaces } from '@ramu/shared/chat/inlineUi'
 import { failureEchoes } from '@ramu/shared/chat/turnResult'
 import type { AgentTask } from '@ramu/shared/types'
 
-const SILENT = new Set<AgentEvent['kind']>([
-  'provider-wait',
-  'init',
-  'usage',
-  'title',
-  'context',
-  'custom-agent',
-  'helper-role',
-])
+const SILENT = new Set<AgentEvent['kind']>(['provider-wait', 'init', 'usage', 'title', 'context'])
 
 /** Consecutive tool calls collapse into one line, like "Ran 2 commands". */
 export function toBlocks(events: AgentEvent[]): Block[] {

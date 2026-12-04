@@ -23,7 +23,7 @@ it('Auto permits direct and discovered Ramu tools without interrupting the turn'
   const { call, pending, events, states } = fixture('auto')
   for (const [tool, input] of [
     ['tool_invoke', { name: 'memory_search', arguments: { query: 'project' } }],
-    ['ramu_agent', { prompt: 'Review the changes' }],
+    ['thread_start', { prompt: 'Review the changes' }],
     ['routine_create', { prompt: 'Review tomorrow' }],
     ['memory_save', { content: 'Use pnpm' }],
     ['ask_user', { questions: [] }],

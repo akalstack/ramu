@@ -969,32 +969,6 @@ class AcpSession implements AgentRunner {
       if (event) this.emit(event)
       return
     }
-    // Antigravity asks before its own sub-agents start, so Ramu can refuse them while it routes sub-agents itself.
-    if (
-      m.method === 'session/request_permission' &&
-      this.settings.provider === 'antigravity' &&
-      this.connection?.nativeSubagents === false &&
-      /invoke_subagent/.test(String(p.toolCall?.title ?? ''))
-    ) {
-      const option =
-        (p.options ?? []).find((o: Wire) => o.kind === 'reject_once') ??
-        (p.options ?? []).find((o: Wire) => o.kind === 'reject_always')
-      this.rpc?.write({
-        id: m.id,
-        result: { outcome: option ? { outcome: 'selected', optionId: option.optionId } : { outcome: 'cancelled' } },
-      })
-      const event =
-        typeof p.toolCall?.toolCallId === 'string'
-          ? this.events.updateAgent(p.toolCall.toolCallId, {
-              status: 'stopped',
-              canStop: false,
-              error: 'Sub-agents run through Ramu in this thread',
-              endedAt: Date.now(),
-            })
-          : undefined
-      if (event) this.emit(event)
-      return
-    }
     if (
       m.method === 'session/request_permission' ||
       m.method === 'cursor/ask_question' ||

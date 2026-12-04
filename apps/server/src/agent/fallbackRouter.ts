@@ -25,7 +25,6 @@ import {
 import {
   defaultOrder,
   resolveStep,
-  subagentTarget,
   settingsKey,
   isOver,
   limitReason,
@@ -49,7 +48,6 @@ import type { ProviderWaits } from './providerWait'
 import type { SessionRecorder } from './sessionRecorder'
 import type { SessionRegistry } from './sessionRegistry'
 import type { SessionStore } from './sessionStore'
-import type { SubagentRunner } from './subagentRunner'
 import type { AgentService } from '../agent'
 import type { Db } from '../db'
 
@@ -61,8 +59,7 @@ export interface FallbackRouterHost
     Pick<ProviderWaits, 'waitForGoalProvider'>,
     Pick<SessionRecorder, 'record' | 'setState'>,
     Pick<SessionRegistry, 'draining' | 'revisions' | 'transitioning'>,
-    Pick<SessionStore, 'get' | 'events' | 'hasNativeWork' | 'latestEvent'>,
-    Pick<SubagentRunner, 'settleChild'> {
+    Pick<SessionStore, 'get' | 'events' | 'hasNativeWork' | 'latestEvent'> {
   catalog(refresh?: boolean): Promise<ProviderCatalog[]>
   mcpDestination(): AgentService['mcpDestination']
   preferences(): AppPreferences | undefined
@@ -263,7 +260,6 @@ export class FallbackRouter {
       return this.host.get(id)
     } finally {
       this.host.transitioning.delete(id)
-      this.host.settleChild(id)
     }
   }
 
@@ -658,7 +654,6 @@ export class FallbackRouter {
         if (!this.host.shutdown() && revision === (this.host.revisions.get(id) ?? 0)) this.host.fail(id, e)
       } finally {
         this.host.transitioning.delete(id)
-        this.host.settleChild(id)
       }
     })()
     return true
@@ -849,47 +844,6 @@ export class FallbackRouter {
       if (!this.host.shutdown() && revision === (this.host.revisions.get(id) ?? 0)) this.host.fail(id, e)
     } finally {
       this.host.transitioning.delete(id)
-      this.host.settleChild(id)
-    }
-  }
-
-  /** The settings a new sub-agent of this chat should run on, and whether Ramu (not the provider) must run it. */
-  async subagentSettings(
-    parentId: string,
-  ): Promise<{ settings: AgentSettings; reason?: string; redirect: boolean; from: AgentProvider }> {
-    const parent = this.host.get(parentId)
-    const prefs = this.host.preferences()
-    const catalogs = await this.host.catalog()
-    const base = prefs ? subagentTarget(prefs.subagents) : null
-    const resolved = base ? resolveStep(base, catalogs) : null
-    let settings = resolved ? this.withStep(parent.settings, resolved) : parent.settings
-    let reason: string | undefined
-    // Chosen per task: Ramu runs it so the provider can pick the model and effort (see selectSubagentSettings).
-    let redirect = !!resolved || prefs?.subagents.model === 'auto'
-    const routing = this.routing(settings, parent.taskId)
-    if (routing) {
-      const policy = this.policyOf(catalogs, routing.prefs)
-      const decision = planRoute(settings, policy.order, {
-        usage: routing.usage,
-        accounts: routing.accounts,
-        apiKeyLogins: this.host.apiKeyLogins(),
-        catalogs,
-        switchAt: policy.switchAt,
-        blocked: await this.blockedProviders(),
-      })
-      if (decision) {
-        settings = this.withStep(settings, decision.step)
-        reason = decision.reason
-        redirect = true
-      }
-    }
-    // Auto-resume is not copied: a helper follows its parent's effective value live (see ProviderWaits.autoResumeOf).
-    const { autoResume: _inherited, ...own } = settings
-    return {
-      settings: { ...own, autoFallback: parent.settings.autoFallback },
-      ...(reason ? { reason } : {}),
-      redirect,
-      from: parent.provider,
     }
   }
 }

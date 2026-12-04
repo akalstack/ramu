@@ -91,10 +91,10 @@ it('accepts larger discovery requests from a deferred catalog', async () => {
   }
 })
 
-it('keeps the advisor and sub-agent channel listed when other tools are deferred', async () => {
+it('keeps the advisor listed when other tools are deferred', async () => {
   const server = new McpServer({ name: 'ramu', version: 'test' })
   const registry = new ToolRegistry(server, true)
-  for (const name of ['advisor', 'wait_for_advice', 'ask_parent', 'message_parent', 'answer_subagent', 'memory_read'])
+  for (const name of ['advisor', 'wait_for_advice', 'memory_read'])
     registry.server.registerTool(name, { description: name, inputSchema: {} }, () => ({ content: [] }))
   registry.expose()
   const client = new Client({ name: 'test', version: '1' })
@@ -103,9 +103,6 @@ it('keeps the advisor and sub-agent channel listed when other tools are deferred
   try {
     expect((await client.listTools()).tools.map((tool) => tool.name).sort()).toEqual([
       'advisor',
-      'answer_subagent',
-      'ask_parent',
-      'message_parent',
       'tool_invoke',
       'tool_search',
       'wait_for_advice',

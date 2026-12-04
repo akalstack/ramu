@@ -36,13 +36,12 @@ import { toBase64 } from '@ramu/shared/accountCrypto'
 import { usePastedFiles, type PastedFile } from '../runtime/paste'
 import { MenuView } from '@react-native-menu/menu'
 import { markdownRuns, type MarkdownMark } from '@ramu/shared/chat/markdownRuns'
-import { composerDraft } from '@ramu/shared/chat/composerDraft'
 import { editShown, shownDraft, type ShownAtom } from '../runtime/inlineQuotes'
 import { findCredentials, replaceCredentials, secretReference, type CredentialMatch } from '@ramu/shared/secrets'
 import { SecretGuardNotice, SecretSheet } from './SecretSheet'
 import { fileContextKey } from '@ramu/shared/chat/fileContext'
 import { contextTokensShort } from '@ramu/shared/chat/compaction'
-import { SuggestionList, useComposerSuggest, type ComposerMentions } from './ComposerSuggest'
+import { SuggestionList, useComposerSuggest } from './ComposerSuggest'
 import {
   ArrowUp,
   Pencil,
@@ -71,7 +70,6 @@ import {
   LockOpen,
   Shuffle,
   Zap,
-  Users,
   History,
   Minimize2,
 } from '../icons'
@@ -868,7 +866,6 @@ export function Composer({
   scope,
   chatId,
   onMcp,
-  helpers,
   extraContent,
   onFindQuote,
   compaction,
@@ -939,8 +936,6 @@ export function Composer({
   /** The thread is held at a usage limit: the send button reads Queue and the model chip carries a marker. */
   limited?: boolean
   onCancelEdit?: () => void
-  /** Models, custom agents and abilities a message can start with as `@handle`, to hand it to a helper. */
-  helpers?: ComposerMentions
   /** Something else waits to go with the message (terminal output), so Send works with no words typed. */
   extraContent?: boolean
 }) {
@@ -1036,7 +1031,6 @@ export function Composer({
     compact: limitChat?.provider === 'claude-code',
     text: field.text,
     caret,
-    mentions: helpers,
     onSecret: viewOnly ? undefined : () => setSecretSheet(true),
   })
   // Each change the person makes to the box, so a send put back after failing never covers what they typed since.
@@ -1155,32 +1149,7 @@ export function Composer({
     setCaret(next.caret)
     setForced({ start: next.caret, end: next.caret })
     secretAt.current = next.caret
-    // Picking a helper turns it into the chip straight away.
-    const first = composerDraft(next.text, helpers?.mentions).chips[0]
-    setChipped(first?.kind === 'mention' && first.start === 0 ? (first.target ?? null) : null)
   }
-  const [chipped, setChipped] = useState<string | null>(null)
-  // A message that starts with an @model or @custom-agent shows which helper it asks for as a chip before the text field, with the
-  // model's icon, since a native text field cannot hold one. The field edits what follows; the draft keeps it all.
-  const named = useMemo(() => {
-    const first = composerDraft(field.text, helpers?.mentions).chips[0]
-    return first?.kind === 'mention' && first.start === 0 ? first : null
-  }, [field.text, helpers?.mentions])
-  const lead = named && named.target === chipped ? named : null
-  // Picked from the list it becomes the chip at once. Typed by hand, it does once typing pauses: rewriting a native
-  // field between keystrokes loses or repeats what was typed.
-  useEffect(() => {
-    if (!named || named.target === chipped) return
-    const timer = setTimeout(() => {
-      setChipped(named.target ?? null)
-      setForced({ start: caret, end: caret })
-    }, 700)
-    return () => clearTimeout(timer)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-armed on every edit and caret move by design; the setters are stable
-  }, [named?.target, chipped, text, caret])
-  const prefix = lead ? field.text.slice(0, lead.end + (field.text[lead.end] === ' ' ? 1 : 0)) : ''
-  const fieldText = field.text.slice(prefix.length)
-  const editField = (value: string) => edit(prefix + value)
   // A tap in the field only moves the caret: with the caret on a quote or a tagged file, its chip above can open it.
   const atCaret = (atom: ShownAtom) => caret > atom.start && caret <= atom.end
   const fileAtCaret = field.atoms.find((atom) => atom.kind === 'file' && atCaret(atom))?.target
@@ -1716,65 +1685,16 @@ export function Composer({
           />
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
-          {lead ? (
-            <View
-              accessible
-              accessibilityLabel={translate(store.language, 'Ask {0}', { 0: lead.label })}
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 5,
-                marginLeft: space.m,
-                marginTop: 7,
-                paddingHorizontal: 8,
-                paddingVertical: 3,
-                borderRadius: radius.full,
-                backgroundColor: c.accentSoft,
-                maxWidth: 180,
-              }}
-            >
-              {lead.provider ? (
-                <ProviderIcon provider={lead.provider} size={13} />
-              ) : (
-                <Users size={13} color={c.accent} />
-              )}
-              <Text
-                numberOfLines={1}
-                style={{ color: c.accent, fontSize: font.control, fontWeight: '600', flexShrink: 1 }}
-              >
-                {lead.label}
-              </Text>
-            </View>
-          ) : null}
           <TextInput
             onChangeText={(value) => {
-              if (!editField(value) && forced) setForced(undefined)
-            }}
-            onKeyPress={(event) => {
-              // Backspace at the very start takes the chip away, as deleting the mention's text would.
-              if (
-                lead &&
-                event.nativeEvent.key === 'Backspace' &&
-                caret === prefix.length &&
-                selectionEnd.current === caret
-              ) {
-                edit(fieldText)
-                setChipped(null)
-              }
+              if (!edit(value) && forced) setForced(undefined)
             }}
             onSelectionChange={(event) => {
-              setCaret(event.nativeEvent.selection.start + prefix.length)
-              selectionEnd.current = event.nativeEvent.selection.end + prefix.length
-              if (forced && event.nativeEvent.selection.start + prefix.length === forced.start) setForced(undefined)
+              setCaret(event.nativeEvent.selection.start)
+              selectionEnd.current = event.nativeEvent.selection.end
+              if (forced && event.nativeEvent.selection.start === forced.start) setForced(undefined)
             }}
-            selection={
-              forced
-                ? {
-                    start: Math.max(0, forced.start - prefix.length),
-                    end: Math.max(0, forced.end - prefix.length),
-                  }
-                : undefined
-            }
+            selection={forced}
             multiline
             editable={!busy && !viewOnly && !dictating && !guardBusy}
             ref={textInput}
@@ -1792,7 +1712,6 @@ export function Composer({
               maxHeight: 140,
               minHeight: 40,
               paddingHorizontal: space.m + 2,
-              paddingLeft: lead ? space.s : space.m + 2,
               paddingTop: 6,
               paddingBottom: 6,
             }}
@@ -1800,7 +1719,7 @@ export function Composer({
             {/* Quotes and finished references (@file, $skill, /command) are chips in the text: a quote shows as its first
             words and stands for all of it in the draft, a reference keeps its own text, so the agent still receives it. */}
             <Text style={{ color: c.text }}>
-              {fieldParts(fieldText, field.atoms, prefix.length).map((part, index) =>
+              {fieldParts(field.text, field.atoms).map((part, index) =>
                 typeof part === 'string' ? (
                   <MarkdownText key={index} source={part} />
                 ) : (
@@ -1816,7 +1735,7 @@ export function Composer({
                           }
                     }
                   >
-                    {fieldText.slice(part.start, part.end)}
+                    {field.text.slice(part.start, part.end)}
                   </Text>
                 ),
               )}
@@ -2257,16 +2176,15 @@ const LARGE_ATTACHMENT = /\.(mov|mp4|m4v|webm|glb|gltf)$/i
 /** Each part of a large upload, under the host's limit for one part. */
 const PART_BYTES = 4_000_000
 
-/** The field's text cut at its chips, with each chip's place in the field; `offset` is where the field starts in the shown text. */
-function fieldParts(field: string, atoms: ShownAtom[], offset: number): (string | ShownAtom)[] {
+/** The field's text cut at its chips, with each chip's place in it. */
+function fieldParts(field: string, atoms: ShownAtom[]): (string | ShownAtom)[] {
   const parts: (string | ShownAtom)[] = []
   let at = 0
   for (const atom of atoms) {
-    const start = atom.start - offset
-    if (start < at) continue
-    if (start > at) parts.push(field.slice(at, start))
-    parts.push({ ...atom, start, end: atom.end - offset })
-    at = atom.end - offset
+    if (atom.start < at) continue
+    if (atom.start > at) parts.push(field.slice(at, atom.start))
+    parts.push(atom)
+    at = atom.end
   }
   if (at < field.length) parts.push(field.slice(at))
   return parts

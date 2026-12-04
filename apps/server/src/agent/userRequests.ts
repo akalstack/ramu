@@ -1,4 +1,3 @@
-import type { ForwardedRequest } from './childRequests'
 import { randomUUID } from 'node:crypto'
 import { matchesCommand, PermissionApprovals } from './permissionApprovals'
 import type { AgentEvent, AgentQuestion, AgentSessionInfo, PermissionScope, AppPreferences } from '@ramu/shared/types'
@@ -22,6 +21,13 @@ import type { SessionStore } from './sessionStore'
 import type { AgentService } from '../agent'
 import type { Db } from '../db'
 import type { SecretFiles } from './secretFiles'
+
+/** A request a child session raised that its parent's chat shows; the answer goes back to the child. */
+interface ForwardedRequest {
+  parentId: string
+  childId: string
+  requestId: string
+}
 
 export interface SecretRequestInput {
   label: string
@@ -341,21 +347,10 @@ export class UserRequests {
     ])
   }
 
-  /**
-   * Asks the person whether a custom agent Ramu would start on its own should run, in the thread and in Needs you. The
-   * thread keeps going; Ramu reads the answer when it comes. Returns the request's id.
-   */
-  askCustomAgentRun(id: string, runId: string, header: string, question: string): string {
-    return this.askForRamu(id, { customAgentRun: runId }, header, question, [
-      ['Run', 'It starts as a helper of this thread.'],
-      ['Skip', 'It does not run this time.'],
-    ])
-  }
-
   /** A card whose answer Ramu acts on rather than the agent; its first option is the yes. */
   private askForRamu(
     id: string,
-    owner: { scheduleRunId: string } | { customAgentRun: string },
+    owner: { scheduleRunId: string },
     header: string,
     question: string,
     options: [label: string, description: string][],

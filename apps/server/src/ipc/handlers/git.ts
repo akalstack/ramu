@@ -173,9 +173,6 @@ export const registerGitHandlers: RegisterHandlers = (ctx) => {
         amendHead?: string,
         branchOptions?: CommitBranchOptions,
       ) => {
-        // The person pressed the button, so it goes ahead at once; a before-ship check reads the same change beside it
-        // and its report arrives in the thread. Only an agent shipping with `ship` waits for the report first.
-        void ctx.customAgentRuns?.beforeShipInTask(taskId, 'commit')
         return gitExclusive(ctx, taskId, repoId, async (cwd) => {
           if (expected && (await git.stagedPatch(cwd)).fingerprint !== expected)
             throw new Error(

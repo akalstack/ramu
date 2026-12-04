@@ -38,8 +38,7 @@ type Outcome = { error?: string; interrupted?: boolean }
 
 /**
  * The chat's inline config: the user's own plus Ramu's skills and tool server. OpenCode 2 lists MCP servers under
- * `mcp.servers` and reads this per process, so nothing is written to the user's config or OpenCode's database. The
- * sub-agent switch is a session permission instead (see `openCodePermissions`).
+ * `mcp.servers` and reads this per process, so nothing is written to the user's config or OpenCode's database.
  */
 export function openCodeServerEnv(
   connection: McpConnection | undefined,
@@ -90,7 +89,7 @@ export function openCodeServerEnv(
  * dangerous few. Auto (and anything else) adds nothing:
  * `permission.asked` approves what is emitted and explicit deny rules never reach it, like `opencode --auto`.
  */
-export function openCodePermissions(connection: McpConnection | undefined, access?: AgentSettings['access']) {
+export function openCodePermissions(access?: AgentSettings['access']) {
   const rules: { action: string; resource: string; effect: 'allow' | 'deny' | 'ask' }[] =
     access === 'edits'
       ? [
@@ -114,7 +113,6 @@ export function openCodePermissions(connection: McpConnection | undefined, acces
             { action: 'bash', resource: '*', effect: 'ask' },
           ]
         : []
-  if (connection?.nativeSubagents === false) rules.push({ action: 'task', resource: '*', effect: 'deny' })
   return rules
 }
 
@@ -371,7 +369,6 @@ export class OpenCodeSession implements AgentRunner {
     this.client = client
     await this.subscribe(client)
     const permissions = openCodePermissions(
-      this.connection,
       !this.readOnly && !this.connection?.restricted ? this.settings.access : undefined,
     )
     if (resume) {

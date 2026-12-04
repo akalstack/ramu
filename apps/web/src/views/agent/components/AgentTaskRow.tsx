@@ -21,7 +21,7 @@ import { modelDisplayName } from '../../../models/ModelSets'
 import { toolLabel } from '../lib/toolSummary'
 import { formatDuration } from '../lib/format'
 import { useElapsed } from '../hooks/useElapsed'
-import { taskMeta, workSummary } from './TaskStatus'
+import { taskMeta } from './TaskStatus'
 import { ICON_BUTTON_CLASS } from '../styles'
 
 /** The dot on a helper's avatar: pulsing while it works, amber while it waits on the person, then how it ended. */
@@ -113,7 +113,6 @@ export function AgentTaskRow({
     task.name,
     `${offline ? `${translate('Last known')} · ` : ''}${translate(helperStatusLabel(task))}`,
     taskMeta(task, status),
-    task.work ? workSummary(task.work) : '',
     task.steps?.length
       ? `${task.steps.map((step) => `${providerName(step.provider)}${step.model ? ` ${modelDisplayName(step.model)}` : ''}`).join(' → ')} · ${task.steps.at(-1)!.reason}`
       : '',

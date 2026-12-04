@@ -8,7 +8,7 @@ import type { AgentTask } from '@ramu/shared/types'
 import { helperActive, helperRoster, helperStatusLabel } from '@ramu/shared/chat/helperPresentation'
 import { Button } from '@/components/desktop-button'
 import { t, useLanguage } from '../../../i18n'
-import { RoleTag, workSummary } from './TaskStatus'
+import { RoleTag } from './TaskStatus'
 
 /**
  * The thread's sub-agents, in the composer tray while any is at work, listed as the phone lists them (see
@@ -41,7 +41,6 @@ export function AgentsSection({
         </span>
         <span className="w-full truncate text-caption text-muted-foreground tabular-nums">
           <ActivityText active={helperActive(task)}>{t(helperStatusLabel(task))}</ActivityText>
-          {task.work ? ` · ${workSummary(task.work)}` : ''}
         </span>
       </RowButton>
       {helperActive(task) && !readOnly && (
