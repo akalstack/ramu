@@ -35,7 +35,8 @@ export function wingetManifests(tag, sha256, repo = 'akalstack/ramu') {
       header('version') +
       common +
       `DefaultLocale: en-US\nManifestType: version\nManifestVersion: ${MANIFEST_VERSION}\n`,
-    // Squirrel installs per user into %LocalAppData%\ramu, needs no administrator, and `--silent` hides its window.
+    // Squirrel installs per user into %LocalAppData%\ramu, needs no administrator, and `--silent` hides its window. Its
+    // Apps & features entry is named after the package ("ramu"), which lets winget tell the app is installed.
     [`${dir}/${IDENTIFIER}.installer.yaml`]:
       header('installer') +
       common +
@@ -48,6 +49,7 @@ InstallerSwitches:
   Silent: --silent
   SilentWithProgress: --silent
 UpgradeBehavior: install
+ProductCode: ramu
 Protocols:
   - ramu
 Installers:
