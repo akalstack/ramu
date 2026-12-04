@@ -23,6 +23,7 @@ import { font, radius, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { GlassButton, Header, Screen, useSheetKeyboardOffset, PageScrollView as ScrollView } from '../components/Screen'
 import { ReadableColumn } from '../components/ReadableColumn'
+import { AccountHostsOffer } from '../components/AccountHostsOffer'
 import { Card, T, Toggle, succeeded, tap } from '../components/ui'
 import { showToast } from '../runtime/toast'
 import { animateLayout } from '../components/Motion'
@@ -307,6 +308,7 @@ export default function Pair() {
                           ? t.nearbyNone
                           : ''}
               </T>
+              <AccountHostsOffer />
               {nearby.state.hosts.map((host) => {
                 const route = host.routes[0]
                 const active = selected?.key === host.key
