@@ -79,7 +79,7 @@ export function activateWorkspaceContext(ui: WorkspaceUiState, context: string):
   }
 }
 
-/** No project and Auto have no project pane to open, so their drafts stay on Home. */
+/** No project and Auto have no project pane to open, so their drafts stay on the New thread box. */
 export function composesOnHome(destination: string): boolean {
   return destination === NO_PROJECT || destination === AUTO_PROJECT
 }

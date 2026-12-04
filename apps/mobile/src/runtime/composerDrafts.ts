@@ -28,7 +28,7 @@ export class ExplorerDraftError extends Error {
 export const composerDraftKey = (chat: { computerId: string; taskId: string; id: string }) =>
   `${chat.computerId}:chat:${chat.taskId || chat.id}`
 
-/** A file-started composer keeps its checkout draft separate from an unrelated Home draft. */
+/** A file-started composer keeps its checkout draft separate from an unrelated New thread draft. */
 export function newComposerKey(host: string, projectId: string | null, draftContext?: string): string {
   return `${host}:new:${projectId ?? 'none'}${draftContext ? `:files:${encodeURIComponent(draftContext)}` : ''}`
 }
@@ -111,7 +111,7 @@ export function addExplorerFile(
     ...state.drafts,
     [`${key}:context`]: JSON.stringify(duplicate ? contexts : [...contexts, reference]),
   }
-  // An explicit file-started draft captures checkout intent, without changing the ordinary Home draft.
+  // An explicit file-started draft captures checkout intent, without changing the ordinary New thread draft.
   if (destination.kind === 'new' && !input.composer && !drafts[`${key}:workspace`])
     drafts[`${key}:workspace`] = JSON.stringify({
       version: 1,

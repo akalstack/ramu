@@ -19,7 +19,7 @@ import type { OpenedItem } from '../workspace/forge/github'
 import type { Page } from '@ramu/shared/paging'
 import { pageOf, readCursor } from '../paging'
 import {
-  MAX_SCHEDULE_STEPS,
+  MAX_ROUTINE_STEPS,
   NO_PROJECT,
   type ForgeEvent,
   type Routine,
@@ -131,7 +131,7 @@ export const routineSchema = z.object({
   rule: ruleSchema,
   missedPolicy: z.enum(['latest', 'skip']).default('latest'),
   settings: settingsSchema,
-  steps: z.array(stepSchema).max(MAX_SCHEDULE_STEPS).optional(),
+  steps: z.array(stepSchema).max(MAX_ROUTINE_STEPS).optional(),
   readOnly: z.boolean().optional(),
   thread: z.enum(['auto', 'new']).optional(),
   alsoOn: z.array(forgeRuleSchema).max(2).optional(),
@@ -995,7 +995,7 @@ export class RoutineService {
   // Webhooks. A request arrives with its address token, already read and size-checked by the host; the signature is
   // checked here because only the routine knows its secret.
 
-  /** The schedule a token belongs to, with its secret; null for an unknown token. */
+  /** The routine a token belongs to, with its secret; null for an unknown token. */
   webhookTarget(token: string): { routine: Routine; secret: string | null } | null {
     for (const row of this.db
       .prepare("SELECT * FROM routines WHERE json_extract(data, '$.webhookToken') = ?")

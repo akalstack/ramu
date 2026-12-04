@@ -59,7 +59,7 @@ export type ThreadGroup<T, P> = {
 }
 
 /**
- * Home's project view: every project gets a group (empty ones too, so its menu stays reachable), in the order given,
+ * The thread list's project view: every project gets a group (empty ones too, so its menu stays reachable), in the order given,
  * which is the host's own (the one the desktop shows and reorders), so a new message never moves a project. Threads
  * outside any project come last. Each group shows its newest `limit` threads plus any active one, all of them once
  * expanded, and none while collapsed.

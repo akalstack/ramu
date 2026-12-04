@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { AgentSettings, Attachment } from '@ramu/shared/types'
 
-/** A thread created from Home whose agent is still starting: the first message, and what is happening now. */
+/** A thread created from the New thread box whose agent is still starting: the first message, and what is happening now. */
 export interface StartingThread {
   text: string
   attachments: Attachment[]
@@ -24,7 +24,7 @@ const subscribe = (listener: () => void) => {
 }
 
 /**
- * Threads Home has created and opened while their agent starts, so the thread view shows the first message where it
+ * Threads the New thread box has created and opened while their agent starts, so the thread view shows the first message where it
  * will stay, from the moment it opens until the host's copy of it arrives.
  */
 export const startingThreads = {

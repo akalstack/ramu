@@ -303,10 +303,10 @@ function RoutineEmpty({ viewOnly, onCreate }: { viewOnly: boolean; onCreate: () 
 }
 
 /** What this device last read of a host's routines, so they still list while it is offline. */
-const LAST_SCHEDULES = 'last-routines'
+const LAST_ROUTINES = 'last-routines'
 function lastRoutines(host: string): { routines: Routine[]; runs: RoutineRun[] } | null {
   try {
-    const saved = JSON.parse(storeForHost(host)?.getItem(LAST_SCHEDULES) ?? 'null')
+    const saved = JSON.parse(storeForHost(host)?.getItem(LAST_ROUTINES) ?? 'null')
     return saved && Array.isArray(saved.routines) && Array.isArray(saved.runs) ? saved : null
   } catch {
     return null
@@ -345,7 +345,7 @@ function HostRoutineList({
           setFailover(f)
           setLoaded(true)
           try {
-            storeForHost(host)?.setItem(LAST_SCHEDULES, JSON.stringify({ routines: list, runs: history.slice(0, 200) }))
+            storeForHost(host)?.setItem(LAST_ROUTINES, JSON.stringify({ routines: list, runs: history.slice(0, 200) }))
           } catch {
             // Storage full: the list still shows for this session.
           }
@@ -507,7 +507,7 @@ function RoutineCard({
         <strong className={`min-w-0 truncate text-control font-medium ${idle ? 'text-muted-foreground' : ''}`}>
           {s.name}
         </strong>
-        {/* Running on time is the normal case and says nothing; a schedule that will not fire says why. */}
+        {/* Running on time is the normal case and says nothing; a routine that will not fire says why. */}
         {idle && (
           <Badge variant="outline" className="flex-none rounded-full px-1.5 text-caption text-muted-foreground">
             {s.state === 'paused' ? t('Paused') : t('Completed')}

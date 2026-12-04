@@ -78,7 +78,7 @@ export function StartingTranscript({ thread, start = false }: { thread: Starting
 }
 
 /**
- * A thread Home just created, while setup and the agent start: the thread view's header, transcript and message box,
+ * A thread New thread just created, while setup and the agent start: the thread view's header, transcript and message box,
  * each where the thread will draw it, so opening the thread changes nothing on screen.
  */
 export function StartingThreadView({ thread }: { thread: StartingThread }) {

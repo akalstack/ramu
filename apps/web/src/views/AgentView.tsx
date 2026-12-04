@@ -201,7 +201,7 @@ export const AgentView = memo(function AgentView({
   view: AgentViewDesc
   history?: React.ReactNode
   visible?: boolean
-  /** The first message of a thread Home just started, drawn where it will stay until the host's copy arrives. */
+  /** The first message of a thread New thread just started, drawn where it will stay until the host's copy arrives. */
   opening?: StartingThread
   onOpeningLanded?: () => void
 }) {
@@ -283,11 +283,11 @@ export const AgentView = memo(function AgentView({
   // Steer and Send now move a queued message into the conversation at once; a refusal puts it back.
   const [queueActions, setQueueActions] = useState<Readonly<Record<string, QueueAction>>>({})
   const { tray: trayQueued, steering } = splitSteering(withQueueActions(queued, queueActions))
-  // While the thread is still loading its queued copy is not drawn yet, so the copy Home sent stays until the message
+  // While the thread is still loading its queued copy is not drawn yet, so the copy New thread sent stays until the message
   // itself is here: handing over then left the new thread with no message at all for a few frames.
   const landed = openingLanded(sourceEvents, hydrating ? [] : trayQueued)
   const openingShown = opening && !landed ? opening : undefined
-  // Only the view on screen lets the copy from Home go. A hidden view of the same thread can hear from the host first;
+  // Only the view on screen lets the copy from New thread go. A hidden view of the same thread can hear from the host first;
   // letting go then took the message away from the visible one before its own copy arrived, and the new thread showed
   // nothing for a few frames.
   useEffect(() => {

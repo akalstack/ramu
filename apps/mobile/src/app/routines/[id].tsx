@@ -9,7 +9,7 @@ import { useBackgroundWork } from '../../runtime/backgroundWork'
 import { useCursorPages } from '../../runtime/useCursorPages'
 import {
   NO_PROJECT,
-  VIEW_ONLY_SCHEDULE_NOTICE,
+  VIEW_ONLY_ROUTINE_NOTICE,
   RUN_LABELS,
   describeRule,
   formatWhen,
@@ -123,7 +123,7 @@ function Detail({
         </View>
         {commands.viewOnly && (
           <T tone="muted" accessibilityRole="alert" style={{ paddingHorizontal: space.l }}>
-            {VIEW_ONLY_SCHEDULE_NOTICE[lang]}
+            {VIEW_ONLY_ROUTINE_NOTICE[lang]}
           </T>
         )}
         <View style={{ flexDirection: 'row', gap: space.s, paddingHorizontal: space.l }}>

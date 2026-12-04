@@ -120,11 +120,11 @@ test('runs of one routine list newest first', () => {
 })
 
 test('routine writes require an online non-viewer host, leaving an unreported role to the host', async () => {
-  const { routineWriteProblem, VIEW_ONLY_SCHEDULE_NOTICE } = await import('../src/runtime/routineModel.ts')
+  const { routineWriteProblem, VIEW_ONLY_ROUTINE_NOTICE } = await import('../src/runtime/routineModel.ts')
   assert.equal(routineWriteProblem({ status: 'online', access: 'owner' }, 'en'), null)
   assert.equal(routineWriteProblem({ status: 'online' }, 'en'), null)
-  assert.equal(routineWriteProblem({ status: 'online', access: 'viewer' }, 'en'), VIEW_ONLY_SCHEDULE_NOTICE.en)
-  assert.equal(routineWriteProblem({ status: 'offline', access: 'viewer' }, 'id'), VIEW_ONLY_SCHEDULE_NOTICE.id)
+  assert.equal(routineWriteProblem({ status: 'online', access: 'viewer' }, 'en'), VIEW_ONLY_ROUTINE_NOTICE.en)
+  assert.equal(routineWriteProblem({ status: 'offline', access: 'viewer' }, 'id'), VIEW_ONLY_ROUTINE_NOTICE.id)
   assert.match(routineWriteProblem(undefined, 'en'), /Connect/)
   assert.match(routineWriteProblem({ status: 'offline', access: 'owner' }, 'id'), /Hubungkan/)
 })

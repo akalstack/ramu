@@ -1375,7 +1375,7 @@ export interface RamuMethods extends ArtifactMethods {
     attachments?: string[],
     context?: FileContext[],
   ): { task: Task; session: AgentSessionInfo | null; error?: string }
-  /** Starts one thread in a project on this host for a person on another host's Home, at the project's default checkout. */
+  /** Starts one thread in a project on this host for a person on another host's New thread box, at the project's default checkout. */
   'threads.startInProject'(
     input: { projectId: string; title: string; prompt: string },
     settings: AgentSettings,

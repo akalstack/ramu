@@ -5,7 +5,7 @@ import { useHostOverviews } from '../workspace/hostOverview'
 import { useFailureSeen } from './failureSeen'
 import { lastVisit } from './lastVisit'
 
-/** The Needs you model across every connected host, so Home, Needs you and the badge all give the same answer. */
+/** The Needs you model across every connected host, so Needs you and its badge all give the same answer. */
 export function useNeedsYouModel({
   everyHost = false,
   reviews,

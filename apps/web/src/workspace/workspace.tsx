@@ -113,8 +113,8 @@ export interface WorkspaceApi {
   composing: string | null
   /** Chats that finished (or need you) while you were looking elsewhere; cleared when you open them. */
   unread: ReadonlySet<string>
-  /** Back to the Chats landing: the start box and what needs you, with no chat open. */
-  showHome(): void
+  /** Back to Ramu's chat, with no thread open. */
+  showRamu(): void
   newTask(projectId?: string): void
   cancelNewTask(): void
   /** Opens a project as a workspace: its files, terminals and changes, no task needed. */
@@ -963,7 +963,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
       dirty,
       composing,
       unread,
-      showHome() {
+      showRamu() {
         setComposing(null)
         setComposingWorkspace(null)
         setUi((u) => ({ ...u, activeTaskId: null, sidebar: 'projects' }))

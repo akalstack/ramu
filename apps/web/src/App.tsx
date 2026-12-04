@@ -762,9 +762,9 @@ function Shell() {
                 variant="secondary"
                 type="button"
                 className="bg-fill hover:bg-fill-hover wordmark-link min-w-0 shrink [&:hover:not(:disabled)]:bg-transparent [&:hover:not(:disabled)]:[border:0] [&:hover_.app-wordmark]:opacity-100 bg-transparent [border:0] p-0 min-h-0 rounded-(--radius-s) cursor-pointer [-webkit-app-region:no-drag]"
-                aria-label={t('Home')}
-                title={t('Home')}
-                onClick={() => ws.showHome()}
+                aria-label="Ramu"
+                title="Ramu"
+                onClick={() => ws.showRamu()}
               >
                 <Wordmark className="app-wordmark block max-w-full [opacity:0.94]" height={15} />
               </Button>

@@ -45,7 +45,7 @@
   display: none;
 }
 
-/* Live work and the queue are one row of chips (see TrayStack), like the project and checkout chips on Home. A chip
+/* Live work and the queue are one row of chips (see TrayStack), like the project and checkout chips on the New thread box. A chip
    opens its card above the tray, over the conversation, so opening or switching cards never moves what is being read.
    The tray is the card's positioning box; nothing between them is positioned. */
 .composer-tray-stack {

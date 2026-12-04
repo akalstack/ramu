@@ -466,7 +466,7 @@ kbd {
   }
 }
 
-/* Home, durable routines, and composer discovery. */
+/* The New thread box, durable routines, and composer discovery. */
 .recap-source-highlight {
   @apply [background:var(--accent-wash)];
   @apply rounded-(--radius-s);
@@ -1684,7 +1684,7 @@ button.ghost.danger-text {
   }
 }
 
-/* Files a turn changed: one quiet surface like Home's chat list, hairlines between parts only. */
+/* Files a turn changed: one quiet surface like Work's thread list, hairlines between parts only. */
 .chat-changes-expand svg {
   @apply [transition:transform_150ms_var(--ease)];
 }

@@ -35,7 +35,7 @@ export interface ForgeTrigger {
 export type RoutineStep =
   { kind: 'ask'; prompt: string } | { kind: 'check'; command: string } | { kind: 'approve'; question: string }
 /** The most steps a routine runs after its prompt. */
-export const MAX_SCHEDULE_STEPS = 10
+export const MAX_ROUTINE_STEPS = 10
 export interface RoutineLimit {
   usd?: number
   planPercent?: number

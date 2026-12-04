@@ -15,7 +15,7 @@ import { workspaceVisible, onWorkspaceVisibility } from '../workspace/workspaceL
 import { errorText } from '../lib/errors'
 import { useComputers } from '../workspace/computers'
 
-/** Global activity remains visible on Home and in every checkout. */
+/** Global activity remains visible on Ramu's chat and in every checkout. */
 export function BackgroundActivity() {
   useLanguage()
   // Activity and notices are the host's; the background service status is this window's own (main handles it).

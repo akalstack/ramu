@@ -73,7 +73,7 @@ export class MobilePush {
     private path: string,
     private devices: () => { id: string }[],
     private request: typeof fetch = fetch,
-    private isScheduled: (sessionId: string) => boolean = () => false,
+    private isRoutineRun: (sessionId: string) => boolean = () => false,
     /** Something pushed was dealt with, so phones look again at what they still show. */
     private changed: () => void = () => {},
   ) {
@@ -267,7 +267,7 @@ export class MobilePush {
     await this.route({
       // A question is one event by its own id; a thread's outcome is one per turn that ended so.
       id: key === threadKey(session.id) ? `${key}:${kind}:${event.at ?? Date.now()}` : key,
-      kind: kind !== 'input' && this.isScheduled(session.id) ? 'scheduled' : kind,
+      kind: kind !== 'input' && this.isRoutineRun(session.id) ? 'scheduled' : kind,
       key,
       taskId: session.taskId,
       body:

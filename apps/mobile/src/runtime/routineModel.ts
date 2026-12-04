@@ -8,7 +8,7 @@ import { describeTiming, type Say } from '@ramu/shared/timingWords'
 
 export type Lang = 'en' | 'id'
 
-export const VIEW_ONLY_SCHEDULE_NOTICE: Record<Lang, string> = {
+export const VIEW_ONLY_ROUTINE_NOTICE: Record<Lang, string> = {
   en: 'This device can view routines, but cannot change or run them. Ask the host owner to pair it with full access.',
   id: 'Perangkat ini dapat melihat jadwal, tetapi tidak dapat mengubah atau menjalankannya. Minta pemilik host memasangkannya dengan akses penuh.',
 }
@@ -18,7 +18,7 @@ export function routineWriteProblem(
   computer: { status: string; access?: 'owner' | 'viewer' } | undefined,
   language: Lang,
 ): string | null {
-  if (computer?.access === 'viewer') return VIEW_ONLY_SCHEDULE_NOTICE[language]
+  if (computer?.access === 'viewer') return VIEW_ONLY_ROUTINE_NOTICE[language]
   if (computer?.status !== 'online')
     return language === 'id'
       ? 'Hubungkan ke host ini sebelum mengubah jadwal.'

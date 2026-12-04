@@ -7,7 +7,7 @@ import { shortHostName } from '@ramu/shared/hostLabel'
 import { font, space, useTheme } from '../../theme'
 import { useStore } from '../../runtime/store'
 import { useBackgroundWork } from '../../runtime/backgroundWork'
-import { runsOf, sortRoutines, VIEW_ONLY_SCHEDULE_NOTICE } from '../../runtime/routineModel'
+import { runsOf, sortRoutines, VIEW_ONLY_ROUTINE_NOTICE } from '../../runtime/routineModel'
 import { useT } from '../../i18n'
 import { FloatingActionButton } from '../../components/FloatingActionButton'
 import { GlassButton, Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from '../../components/Screen'
@@ -101,7 +101,7 @@ export default function RoutinesScreen() {
             accessibilityRole="alert"
             style={{ paddingHorizontal: space.l, paddingBottom: space.m }}
           >
-            {VIEW_ONLY_SCHEDULE_NOTICE[store.language]}
+            {VIEW_ONLY_ROUTINE_NOTICE[store.language]}
           </T>
         )}
         {errors.map((error) => (

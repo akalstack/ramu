@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { MAX_SCHEDULE_STEPS, type RoutineStep } from '@ramu/shared/types'
+import { MAX_ROUTINE_STEPS, type RoutineStep } from '@ramu/shared/types'
 import { emptyStep, STEP_KINDS, stepKindLabel, stepText, withStepText } from '@ramu/shared/routineSteps'
 import { Button } from '@/components/desktop-button'
 import { Textarea } from '@/components/ui/textarea'
@@ -93,7 +93,7 @@ export function RoutineStepsEditor({
           </Button>
         </div>
       ) : (
-        steps.length < MAX_SCHEDULE_STEPS && (
+        steps.length < MAX_ROUTINE_STEPS && (
           <Button type="button" size="sm" variant="ghost" className="self-start" onClick={() => setChoosing(true)}>
             <Plus size={14} />
             {t('Add step')}

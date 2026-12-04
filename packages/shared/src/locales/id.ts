@@ -1761,7 +1761,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Your project. Every repo. One workspace.': 'Proyekmu. Semua repo. Satu workspace.',
   'Starting Ramu': 'Memulai Ramu',
   'Animate Ramu logo': 'Animasikan logo Ramu',
-  Home: 'Beranda',
   'Threads home': 'Beranda thread',
   'New thread': 'Thread baru',
   'New thread in this project': 'Thread baru di proyek ini',
@@ -7841,7 +7840,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Add a service to every agent in one install: its skills, MCP servers, sign-in and safe commands.':
     'Tambahkan layanan ke setiap agent dalam sekali pasang: skill, server MCP, login, dan perintah amannya.',
   'Add a skill from its source': 'Tambahkan skill dari sumbernya',
-  'Add the key each one asks for and it is ready.': 'Tambahkan kunci yang diminta tiap plugin dan plugin siap dipakai.',
+  'Add the key each one asks for and it is ready.': 'Tambahkan kunci yang diminta tiap konektor dan konektor siap dipakai.',
   'Add {name}': 'Tambahkan {name}',
   'Advanced: accounts per identity, sign-in by address, and every server setting':
     'Lanjutan: akun per identitas, login lewat alamat, dan semua pengaturan server',

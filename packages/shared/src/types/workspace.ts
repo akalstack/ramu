@@ -288,7 +288,7 @@ export type SaveResult = { ok: true; hash: string } | { ok: false; reason: 'chan
 
 /** Internal scope ID; omitted from the user project list. */
 export const NO_PROJECT = 'no-project'
-/** Home's Auto choice: no project yet; the first prompt picks one. Never stored on a thread. */
+/** New thread's Auto choice: no project yet; the first prompt picks one. Never stored on a thread. */
 export const AUTO_PROJECT = 'auto-project'
 export interface SkillInfo {
   name: string

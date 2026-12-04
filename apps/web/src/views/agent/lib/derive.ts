@@ -77,7 +77,7 @@ export const pageTurnDate = (turnDates: (number | undefined)[], hiddenTurns: num
 
 /**
  * The host has a new thread's first message: as the thread's own message, or held in its queue (shown as the queued
- * opening). Until then the thread draws the copy Home sent.
+ * opening). Until then the thread draws the copy New thread sent.
  */
 export const openingLanded = (events: readonly AgentEvent[], queued: readonly QueuedMessage[]) =>
   queued.length > 0 || events.some((event) => event.kind === 'user' && !event.agentId)

@@ -13,7 +13,7 @@ import { FORGE_EVENTS, FORGE_STARTERS, forgeRule } from '@ramu/shared/forgeTrigg
 import {
   FORGE_LABELS,
   NO_PROJECT,
-  VIEW_ONLY_SCHEDULE_NOTICE,
+  VIEW_ONLY_ROUTINE_NOTICE,
   RULE_KINDS,
   RULE_LABELS,
   addDays,
@@ -229,7 +229,7 @@ export default function RoutineEdit() {
         <Header modal title={existing ? t.editRoutine : t.newRoutine} subtitle={pc?.name} />
         <PageScrollView contentContainerStyle={{ padding: space.l }}>
           <T accessibilityRole="alert" tone="muted">
-            {VIEW_ONLY_SCHEDULE_NOTICE[lang]}
+            {VIEW_ONLY_ROUTINE_NOTICE[lang]}
           </T>
         </PageScrollView>
       </Screen>

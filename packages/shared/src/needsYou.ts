@@ -352,6 +352,6 @@ export function briefRowLook(row: BriefRow): { mark: BriefMark; tone: BriefTone 
 
 export const briefRowHost = (row: BriefRow) => (row.kind === 'low-memory' ? row.memory.computerId : row.chat.computerId)
 
-/** Threads finished since the last visit, for Home's and the Brief's one summary line. */
+/** Threads finished since the last visit, for the Brief's one summary line. */
 export const finishedSince = (model: Pick<NeedsYouModel, 'completed'>, visit: number) =>
   model.completed.filter((chat) => chat.lastActiveAt > visit).length

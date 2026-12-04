@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Pressable, TextInput, View } from 'react-native'
 import { Minus, Plus, X } from '../icons'
-import { MAX_SCHEDULE_STEPS, type RoutineStep } from '@ramu/shared/types'
+import { MAX_ROUTINE_STEPS, type RoutineStep } from '@ramu/shared/types'
 import { emptyStep, STEP_KINDS, stepKindLabel, stepText, withStepText } from '@ramu/shared/routineSteps'
 import { font, radius, space, useTheme } from '../theme'
 import { WEEKDAYS, parseTime, shiftTime, type Lang } from '../runtime/routineModel'
@@ -282,7 +282,7 @@ export function StepsField({ steps, onChange }: { steps: RoutineStep[]; onChange
           )}
           {chip(say('Cancel'), () => setChoosing(false))}
         </View>
-      ) : steps.length < MAX_SCHEDULE_STEPS ? (
+      ) : steps.length < MAX_ROUTINE_STEPS ? (
         <View style={{ alignSelf: 'flex-start' }}>{chip(say('Add step'), () => setChoosing(true), true)}</View>
       ) : null}
     </View>

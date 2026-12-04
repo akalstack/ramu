@@ -1,6 +1,6 @@
 import type { RoutingCandidate } from '@ramu/shared/workspace/projectRouting'
 
-/** A project on another online host, for Home's Auto to weigh beside the selected host's. */
+/** A project on another online host, for New thread's Auto to weigh beside the selected host's. */
 export interface RouteTarget {
   computerId: string
   projectId: string

@@ -1372,7 +1372,7 @@ export function NewThread({
       }}
       onDrop={(event) => {
         setFolderOver(false)
-        // A drop on the message box is an attachment; anywhere else on Home it adds a project.
+        // A drop on the message box is an attachment; anywhere else on the New thread box it adds a project.
         if (event.defaultPrevented || addProject.busy || !event.dataTransfer.files.length) return
         event.preventDefault()
         void addProject.addDropped([...event.dataTransfer.files])

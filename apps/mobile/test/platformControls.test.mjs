@@ -7136,7 +7136,7 @@ for (const os of ['ios', 'android']) {
     const readOnly = render()
     assert.equal(find(readOnly, 'TextField'), undefined)
     assert.equal(find(readOnly, 'GlassButton'), undefined)
-    assert.ok(nodes(readOnly).some((node) => node.props.children === routineModel.VIEW_ONLY_SCHEDULE_NOTICE.en))
+    assert.ok(nodes(readOnly).some((node) => node.props.children === routineModel.VIEW_ONLY_ROUTINE_NOTICE.en))
     computer.access = 'owner'
     assert.equal(
       nodes(render()).find((node) => node.type === 'TextField' && node.props.maxLength === 200).props.value,
@@ -7244,7 +7244,7 @@ for (const os of ['ios', 'android']) {
     const tree = hooks.render(() => RoutinesScreen())
     assert.equal(primary, null)
     assert.equal(find(tree, 'GlassButton'), undefined)
-    assert.ok(nodes(tree).some((node) => node.props.children === routineModel.VIEW_ONLY_SCHEDULE_NOTICE.en))
+    assert.ok(nodes(tree).some((node) => node.props.children === routineModel.VIEW_ONLY_ROUTINE_NOTICE.en))
     hooks.dispose()
   })
 }
