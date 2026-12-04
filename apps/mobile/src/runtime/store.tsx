@@ -423,12 +423,20 @@ function uniqueById<T extends { id: string }>(items: T[]): T[] {
 const uid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
 export const scoped = (computer: string, id: string) => `${computer}:${id}`
 const raw = (id: string) => id.slice(id.indexOf(':') + 1)
+/** The phone's own language, which iOS and Android let people choose; anything Ramu has no copy for reads as English. */
+function systemLanguage(): Language {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().locale.toLowerCase().startsWith('id') ? 'id' : 'en'
+  } catch {
+    return 'en'
+  }
+}
 const defaults: State = {
   computers: [],
   projects: [],
   chats: [],
   selected: '',
-  language: 'en',
+  language: systemLanguage(),
   outbox: [],
   drafts: {},
   usage: {},

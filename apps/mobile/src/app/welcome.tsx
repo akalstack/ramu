@@ -26,7 +26,7 @@ import { GlassButton, Screen, PageScrollView as ScrollView } from '../components
 import { ReadableColumn } from '../components/ReadableColumn'
 import { AnimatedMark } from '../components/AnimatedMark'
 import { RequestPermission } from '../components/DevicePermissions'
-import { Button, Card, Segmented, T, tap } from '../components/ui'
+import { Button, Card, T, tap } from '../components/ui'
 import { fill, useT, type Strings } from '../i18n'
 
 const DOWNLOAD_URL = 'https://getramu.dev/download'
@@ -217,26 +217,12 @@ function Heading({ title, body }: { title: string; body?: string }) {
 }
 
 function WelcomeStep({ t, onNext }: { t: Strings; onNext: () => void }) {
-  const store = useStore()
   return (
     <StepLayout actions={<GlassButton primary title={t.onboardStart} onPress={onNext} />}>
       <View style={{ alignItems: 'center' }}>
         <AnimatedMark size={72} />
       </View>
       <Heading title={t.onboardWelcomeTitle} body={t.welcomeBody} />
-      <View style={{ gap: space.xs }}>
-        <T size={font.control} tone="muted" style={{ textAlign: 'center' }}>
-          {t.onboardLanguage}
-        </T>
-        <Segmented
-          value={store.language}
-          onChange={store.setLanguage}
-          options={[
-            { key: 'en', label: 'English' },
-            { key: 'id', label: 'Bahasa Indonesia' },
-          ]}
-        />
-      </View>
     </StepLayout>
   )
 }

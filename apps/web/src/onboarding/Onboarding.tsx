@@ -11,7 +11,6 @@ import { DEFAULT_APP_PREFERENCES, type AppPreferences } from '@ramu/shared/types
 import { Button } from '@/components/desktop-button'
 import { PRIMARY_ACTION_CLASS } from '@/components/button-classes'
 import { deviceStorage } from '../deviceStorage'
-import { Dropdown } from '../Menu'
 import { effortDisplayName, modelDisplayName, useModelSets } from '../models/ModelSets'
 import { useAppSettings } from '../settings/AppSettings'
 import { invoke } from '../ipc'
@@ -104,7 +103,7 @@ const OWN_ENTER = 'button, a, textarea, [role="combobox"], [role="listbox"], [ro
  * First-run setup, one step at a time: the default agent (and which others run here), model control, a model and
  * effort on one step for each of those agents, token-heavy features, default
  * access, who the host commits as and its GitHub sign-in, connecting a phone (or the optional Ramu account), and a project.
- * Every step is prefilled, so Continue alone finishes it; the language can change from the first step on.
+ * Every step is prefilled, so Continue alone finishes it. The language follows the system; it changes in Settings → Appearance.
  */
 export function Onboarding() {
   useLanguage()
@@ -345,31 +344,6 @@ export function Onboarding() {
             <p className="m-0 min-w-0 flex-1 text-caption text-muted-foreground">
               {t('Welcome to Ramu')} · {t('Step {0} of {1}', { 0: index + 1, 1: steps.length })} · {name(current)}
             </p>
-            {/* Chosen once, on the first step, and saved at once so the rest of setup reads in that language; it
-                stays in Settings → Appearance after that. */}
-            {index === 0 && (
-              <span className="flex-none text-caption text-muted-foreground" aria-hidden="true">
-                {t('App language')}
-              </span>
-            )}
-            {index === 0 && (
-              <Dropdown
-                label={t('App language')}
-                value={app.preferences.language}
-                disabled={busy}
-                className="w-[180px]! flex-none"
-                options={[
-                  { value: 'system', label: t('Follow system') },
-                  { value: 'id', label: 'Bahasa Indonesia' },
-                  { value: 'en', label: 'English' },
-                ]}
-                onChange={(language) =>
-                  void app
-                    .save({ ...app.preferences, language: language as AppPreferences['language'] })
-                    .catch((e: unknown) => setError(errorText(e)))
-                }
-              />
-            )}
           </div>
           <DialogTitle className="m-0 flex items-center gap-2.5 text-heading font-semibold tracking-[-0.01em]">
             {provider && <ProviderIcon provider={provider} size={20} />}
