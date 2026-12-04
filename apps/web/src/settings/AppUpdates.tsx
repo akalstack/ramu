@@ -59,6 +59,24 @@ export function AppUpdates({ value, onChange }: { value: AppPreferences; onChang
       setBusy(false)
     }
   }
+  // "Install it anyway" means install: offer the waiting release, download it and restart into it in one step.
+  const installNow = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      let next = await invoke('updates.skipWait')
+      setState(next)
+      if (next.phase === 'available') {
+        next = await invoke('updates.download')
+        setState(next)
+      }
+      if (next.phase === 'ready') await invoke('updates.restart')
+    } catch (reason) {
+      setError(errorText(reason))
+    } finally {
+      setBusy(false)
+    }
+  }
   const working = busy || state?.phase === 'checking' || state?.phase === 'downloading'
   // Installing a release out less than a day asks once more, on the same button.
   const [confirmNow, setConfirmNow] = useState(false)
@@ -88,7 +106,7 @@ export function AppUpdates({ value, onChange }: { value: AppPreferences; onChang
             onClick={() => {
               if (!confirmNow) return setConfirmNow(true)
               setConfirmNow(false)
-              void act('updates.skipWait')
+              void installNow()
             }}
           >
             {confirmNow ? t('Install it anyway') : t('Update now')}
