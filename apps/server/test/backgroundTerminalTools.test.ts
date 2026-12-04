@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { tmpdir } from 'node:os'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -199,7 +199,10 @@ it.skipIf(process.platform === 'win32')(
   async () => {
     const { call, terminals } = await setup()
     const watcher = terminals.launchBackground('thread', null, tmpdir(), 'echo compiled; sleep 100')
-    await new Promise((resolve) => setTimeout(resolve, 300))
+    // The line must already be in the output before the wait starts, or it counts as new output.
+    await vi.waitFor(() => expect(terminals.inspectBackground('thread', watcher.id).output).toContain('compiled'), {
+      timeout: 10_000,
+    })
     const timedOut = waitResult(
       await call('background_terminal_wait', {
         ids: [watcher.id],
