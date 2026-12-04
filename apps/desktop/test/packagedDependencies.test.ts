@@ -28,7 +28,7 @@ test('every package the server resolves at runtime ships with the desktop app', 
   const resolved = new Set<string>()
   for (const file of sources(serverSource))
     for (const match of readFileSync(file, 'utf8').matchAll(/require\.resolve\(\s*'([^']+)'/g))
-      resolved.add(packageOf(match[1]))
+      resolved.add(packageOf(match[1]!))
   expect(resolved.size).toBeGreaterThan(0)
   expect([...resolved].filter((name) => !(name in manifest.dependencies))).toEqual([])
 })
