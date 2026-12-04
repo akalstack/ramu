@@ -15,7 +15,7 @@ import { ICON_BUTTON_CLASS, pinnedFirst } from './projects/constants'
 import { useProjectsDragDrop } from './projects/dnd'
 import { ProjectGroup } from './projects/ProjectGroup'
 import { SectionHead } from './projects/SectionHead'
-import { OlderDoneRow } from './projects/OlderDoneRow'
+import { DoneThreadList } from './projects/OlderDoneRow'
 import { TaskRow } from './projects/TaskRow'
 import { ThreadList, sectionRows } from './projects/ThreadList'
 import { ThreadSelectionScope } from './projects/ThreadSelectionBar'
@@ -184,11 +184,11 @@ export function ProjectsPanel() {
               controls="done-chats"
             />
             <Collapse open={showDone} id="done-chats" className="task-list">
-              <ThreadList
+              <DoneThreadList
                 rows={sectionRows([{ key: 'done', heading: null, items: done }], (task) => (
                   <TaskRow task={task} projectName={threadProjectName(ws.projects, task.projectId)} />
                 ))}
-                footer={<OlderDoneRow hosts={[ws]} />}
+                hosts={[ws]}
               />
             </Collapse>
           </>

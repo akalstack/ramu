@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { ChevronDown } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { t, useLanguage } from '../../i18n'
+import { ThreadList, type ThreadListRow } from './ThreadList'
+import { ShowMoreRow } from './ThreadPreviewList'
 
 /** Reads the next page of older finished threads from each host that has some, under a Done list. */
 export function OlderDoneRow({ hosts }: { hosts: { doneRemaining: number; loadOlderDone(): Promise<void> }[] }) {
@@ -31,5 +33,30 @@ export function OlderDoneRow({ hosts }: { hosts: { doneRemaining: number; loadOl
           : t('Show {0} more', { '0': remaining })}
       {!loading && <ChevronDown className="size-3.5 flex-none" />}
     </Button>
+  )
+}
+
+/** Finished threads pile up, so the list previews the newest few; Show more reads the loaded rest, then older pages. */
+export const DONE_PREVIEW = 5
+
+export function DoneThreadList({
+  rows,
+  hosts,
+}: {
+  rows: ThreadListRow[]
+  hosts: Parameters<typeof OlderDoneRow>[0]['hosts']
+}) {
+  const [showAll, setShowAll] = useState(false)
+  const bounded = rows.length > DONE_PREVIEW
+  return (
+    <ThreadList
+      rows={showAll ? rows : rows.slice(0, DONE_PREVIEW)}
+      footer={
+        <>
+          {bounded && <ShowMoreRow showAll={showAll} onToggle={() => setShowAll(!showAll)} />}
+          {(showAll || !bounded) && <OlderDoneRow hosts={hosts} />}
+        </>
+      }
+    />
   )
 }

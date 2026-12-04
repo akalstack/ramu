@@ -38,7 +38,7 @@ import { FadeText } from '../FadeText'
 import { ProjectsPanel } from './ProjectsPanel'
 import { ThreadList, sectionRows, type ThreadListRow } from './projects/ThreadList'
 import { TaskRow } from './projects/TaskRow'
-import { OlderDoneRow } from './projects/OlderDoneRow'
+import { DoneThreadList } from './projects/OlderDoneRow'
 import { LiveAppDialog } from './projects/LiveAppDialog'
 import { CiSetupDialog } from './projects/CiSetup'
 import { useContextMenu, type MenuEntry } from '../Menu'
@@ -241,18 +241,21 @@ function OtherHostProjects({ computer }: { computer: Computer }) {
           {action}
         </SectionHead>
         <Collapse id={key} open={open} className="flex flex-col gap-0.5">
-          {body ?? (
-            <ThreadList
-              rows={sectionRows([{ key: id, heading: null, items: tasks }], (task) => (
+          {body ??
+            (() => {
+              const listRows = sectionRows([{ key: id, heading: null, items: tasks }], (task) => (
                 <TaskRow
                   task={task}
                   hidePin={hidePin}
                   projectName={name === 'Threads' ? undefined : threadProjectName(projects, task.projectId)}
                 />
-              ))}
-              footer={shared && rows.store && <OlderDoneRow hosts={[rows.store]} />}
-            />
-          )}
+              ))
+              return shared && rows.store ? (
+                <DoneThreadList rows={listRows} hosts={[rows.store]} />
+              ) : (
+                <ThreadList rows={listRows} />
+              )
+            })()}
         </Collapse>
       </>
     )
@@ -583,7 +586,11 @@ function MergedSection({
         controls={`all-hosts-${id}`}
       />
       <Collapse open={open} id={`all-hosts-${id}`}>
-        <ThreadList rows={rows.map(mergedListRow)} footer={paged && <OlderDoneRow hosts={stores} />} />
+        {paged ? (
+          <DoneThreadList rows={rows.map(mergedListRow)} hosts={stores} />
+        ) : (
+          <ThreadList rows={rows.map(mergedListRow)} />
+        )}
       </Collapse>
     </section>
   )
