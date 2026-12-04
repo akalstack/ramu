@@ -108,7 +108,7 @@ To build Ramu yourself, see [run from source](../../README.md#run-from-source).
 
 ## Moving from Ramu 1.x
 
-Ramu 2 converts a host's data from Ramu 1.1.0-beta.23 the first time it starts: its projects, threads, sessions, routines, reviews, artifacts, memory and settings. Custom agents become skills of your own ([working with agents](working-with-agents.md)). Settings that 2.0 no longer has are dropped, and renamed ones keep their value. A settings export or Ramu account backup from 1.x is converted the same way when you import it.
+Ramu 2 converts a host's data from Ramu 1.1.0-beta.23 the first time it starts: its projects, threads, sessions, routines, reviews, artifacts, memory and settings. Custom agents become skills of your own with their instructions, and a read-only one tells the agent not to edit files; untouched `second-opinion` and `simplifier` starters turn on [Review before pull requests](working-with-agents.md#review-before-pull-requests) instead. Settings that 2.0 no longer has are dropped, and renamed ones keep their value. A settings export or Ramu account backup from 1.x is converted the same way when you import it.
 
 Before converting, Ramu keeps a copy of the 1.x data beside it in its folder (`ramu.db.v1-backup` and `settings.json.v1-backup`). Once your threads and settings look right, delete it with **Remove the 1.x copy** in **Settings → About**. Ramu 1.x cannot open the converted data.
 

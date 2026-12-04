@@ -85,8 +85,6 @@ Turn on **Settings → Review before pull requests** to have another model check
 
 **Review model** picks the model. Left empty, the review runs on a second signed-in provider's default model, so the look comes from a different model; with only one provider it uses the thread's own. A branch that has not changed since its last review is not reviewed again, and later reviews of the same thread continue its review thread while it fits. Changes that touch sign-in, secrets or permissions get the security review skill when one is installed. The review runs even when **Let threads start threads** is off.
 
-Custom agents saved in Ramu 1.x became skills of your own on the first start of 2.0, with their instructions, and a read-only one tells the agent not to edit files. Untouched `second-opinion` and `simplifier` starters turned on **Review before pull requests** instead.
-
 ## Threads started by agents
 
 An agent can start separate threads you own: a follow-up, the matching change in another project, or several parts in parallel. They appear in **Work → Threads** under the thread that started them, report back when they finish or need you, and keep running if the starting thread stops. A report, or a message one thread's agent sends another, shows in the receiving thread as a card naming the sending thread, with what it said folded and **Open thread** beside it, never as a message from you. The receiving agent reads it in full.
