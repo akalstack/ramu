@@ -29,7 +29,6 @@ import {
   Archive,
   ArrowDown,
   CircleArrowUp,
-  CircleCheck,
   Folder,
   GitBranch,
   GitFork,
@@ -2148,43 +2147,36 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
             [
               [
                 {
-                  icon: CircleCheck,
-                  title: 'Commit',
-                  sub: !live
-                    ? 'Open Source Control'
-                    : changed
-                      ? changed === 1
-                        ? '1 file changed'
-                        : tr('{count} files changed', { count: changed })
-                      : 'No changes to commit',
-                  run: openScm,
-                },
-                {
                   icon: CircleArrowUp,
-                  title: 'Commit & push',
+                  title: tr('Commit & push'),
                   sub:
                     live && !live.remote
-                      ? 'This repository has no remote to push to'
-                      : changed
-                        ? 'AI message, commit all, push'
-                        : 'No changes to commit',
+                      ? tr('This repository has no remote to push to')
+                      : !changed
+                        ? tr('No changes to commit')
+                        : live && live.repos > 1
+                          ? tr('Several repositories: choose one in Source Control')
+                          : changed === 1
+                            ? tr('Commit 1 file with an AI message, then push')
+                            : tr('Commit {count} files with an AI message, then push', { count: changed }),
                   run: quickCommit,
                   off: !changed || busy || (live ? !live.remote : false),
                 },
-                { icon: CircleArrowUp, title: 'Push', sub: pushReason, run: push, off: !canPush || busy },
+                { icon: CircleArrowUp, title: tr('Push'), sub: pushReason, run: push, off: !canPush || busy },
               ],
+              // Commit, branches, stashes and history all live on the one Source Control page, so it is one row.
               [
                 {
-                  icon: GitCompareArrows,
-                  title: 'Review changes',
-                  sub: 'Inspect turn diffs and worktree changes',
-                  run: openChanges,
+                  icon: GitBranch,
+                  title: tr('Source Control'),
+                  sub: tr('Commit, switch branches, stash and see history'),
+                  run: openScm,
                 },
                 {
-                  icon: GitBranch,
-                  title: 'Branches and history',
-                  sub: 'Switch, create, stash, and browse commits',
-                  run: openScm,
+                  icon: GitCompareArrows,
+                  title: tr('Review changes'),
+                  sub: tr('See what each run changed, comment or undo it'),
+                  run: openChanges,
                 },
               ],
             ] as const
@@ -2194,8 +2186,8 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
                 <SheetOption
                   key={item.title}
                   icon={item.icon}
-                  title={tr(item.title)}
-                  help={tr(item.sub)}
+                  title={item.title}
+                  help={item.sub}
                   disabled={'off' in item && item.off}
                   onPress={() => {
                     setSheet(false)

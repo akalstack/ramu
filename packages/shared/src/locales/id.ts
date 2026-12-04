@@ -9414,4 +9414,9 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Kiriman harian berikutnya, persis seperti yang keluar dari ponsel ini. ID-nya acak, dibuat untuk instalasi ini, dan diganti jika kamu mematikan lalu menyalakan berbagi lagi.',
   'This build of Ramu doesn’t send usage data.': 'Build Ramu ini tidak mengirim data penggunaan.',
   Privacy: 'Privasi',
+  'Several repositories: choose one in Source Control': 'Beberapa repositori: pilih satu di Source Control',
+  'Commit 1 file with an AI message, then push': 'Commit 1 file dengan pesan dari AI, lalu push',
+  'Commit {count} files with an AI message, then push': 'Commit {count} file dengan pesan dari AI, lalu push',
+  'Commit, switch branches, stash and see history': 'Commit, pindah branch, stash, dan lihat riwayat',
+  'See what each run changed, comment or undo it': 'Lihat perubahan tiap proses, beri komentar, atau urungkan',
 }

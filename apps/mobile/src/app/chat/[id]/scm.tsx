@@ -806,35 +806,17 @@ export default function SourceControl() {
       ],
     )
   const offline = gates.operation ? 'Finish the rebase or merge in progress first.' : 'This branch has no remote.'
-  // Each section is one card in the sheet; an item that cannot run now says why instead of disappearing.
+  // Each section is one card in the sheet; an item that cannot run now says why instead of disappearing. Actions the
+  // page already shows (stage and unstage all on the group headings, sync beside the branch, create branch in the
+  // branch picker) stay off this menu.
   const menu: { title: string; items: MenuItem[] }[] = [
     {
       title: 'Changes',
       items: [
         { icon: RefreshCcw, label: 'Refresh', onPress: () => void run(read, 'Refreshed') },
         {
-          icon: Plus,
-          label: 'Stage all changes',
-          off: unstaged.length ? undefined : 'Nothing to stage.',
-          onPress: () =>
-            setStaged(
-              unstaged.map((f) => f.path),
-              true,
-            ),
-        },
-        {
-          icon: Minus,
-          label: 'Unstage all changes',
-          off: staged.length ? undefined : 'Nothing is staged.',
-          onPress: () =>
-            setStaged(
-              staged.map((f) => f.path),
-              false,
-            ),
-        },
-        {
           icon: Trash2,
-          label: 'Discard all unstaged changes…',
+          label: 'Discard unstaged changes…',
           danger: true,
           off: unstaged.length ? undefined : 'Nothing to discard.',
           onPress: () => discard(unstaged),
@@ -854,9 +836,8 @@ export default function SourceControl() {
       ],
     },
     {
-      title: 'Branch and stash',
+      title: 'Stash',
       items: [
-        { icon: GitBranchPlus, label: 'Create branch…', onPress: () => setSheet('newBranch') },
         {
           icon: Archive,
           label: 'Stash all changes',
@@ -880,7 +861,6 @@ export default function SourceControl() {
     {
       title: 'Remote',
       items: [
-        { icon: RefreshCcw, label: 'Sync changes', off: gates.canRemote ? undefined : offline, onPress: sync },
         {
           icon: ArrowDown,
           label: 'Pull (rebase)',
