@@ -2,6 +2,8 @@
 // takes its working directory from a RepositoryBinding, never from the repo root.
 import { branchForTitle, validBranchName, type BranchChoice } from '@ramu/shared/workspaceDefaults'
 import { forgetReadOnly } from '../agent/readOnlyThreads'
+import { ChoreTrash } from '../background/choreTrash'
+import { allocateFolder, RAMU_CHAT, ramuFolder, threadFolderKey } from './ramuFolder'
 import { KeyedLock } from '../ipc/keyedLock'
 import { randomUUID } from 'node:crypto'
 import { cleanLabel } from '@ramu/shared/text'
@@ -54,7 +56,8 @@ const TASK_COLUMNS = `t.id, t.project_id AS projectId, t.title, t.title_generati
       WHERE e.session_id = s.id AND json_extract(e.event, '$.kind') = 'provider-wait' ORDER BY e.seq DESC LIMIT 1) AS retryAt
     FROM agent_sessions s WHERE s.task_id = t.id AND s.parent_session_id IS NULL) w) AS waitingUntil,
   (SELECT json_extract(value, '$') FROM app_state WHERE key = 'branch-fallback:' || t.id) AS branchNamingFallback,
-  (SELECT 'library-review' FROM library_summary_chats c WHERE c.task_id = t.id) AS kind,
+  COALESCE((SELECT 'library-review' FROM library_summary_chats c WHERE c.task_id = t.id),
+    (SELECT 'ramu-chat' FROM app_state a WHERE a.key = '${RAMU_CHAT}' AND json_extract(a.value, '$') = t.id)) AS kind,
   (SELECT r.schedule_id FROM schedule_runs r WHERE r.task_id = t.id LIMIT 1) AS scheduleId,
   (SELECT json_object('groupId', l.group_id, 'taskId', l.source_task_id, 'title', COALESCE(st.title, l.source_title),
       'host', l.source_host)
@@ -119,11 +122,15 @@ export class Workspace {
   /** Told about each repository a project gains, so threads already working in its folder reach it too. */
   repositoryAdded?: (repo: Repository) => void
   private readonly allocation = new KeyedLock()
+  /** Where chores and deleted threads with no project put files, so they can be undone. */
+  readonly trash: ChoreTrash
   constructor(
     private readonly db: Db,
     /** Directory under which task-owned worktrees are created. */
     private readonly worktreesRoot: string,
-  ) {}
+  ) {
+    this.trash = new ChoreTrash(db)
+  }
 
   // ---- Projects & repositories ----
 
@@ -264,9 +271,8 @@ export class Workspace {
       ctx === `${PROJECT_PREFIX}${NO_PROJECT}` ||
       (!isProjectCtx(ctx) && !isWorktreeCtx(ctx) && this.getTask(ctx).projectId === NO_PROJECT)
     ) {
-      const cwd = join(this.worktreesRoot, '..', 'chats', isProjectCtx(ctx) ? 'general' : this.getTask(ctx).id)
-      mkdirSync(cwd, { recursive: true })
-      return { cwd: realpathSync(cwd), additionalDirs: [], covers: [realpathSync(cwd)] }
+      const cwd = realpathSync(this.noProjectFolder(ctx, true)!)
+      return { cwd, additionalDirs: [], covers: [cwd] }
     }
     const bindings = this.listBindings(ctx)
     if (!bindings.length) throw new Error('This project has no repositories')
@@ -592,6 +598,7 @@ export class Workspace {
       }
       for (const b of owned) await gitCli.worktreeRemove(this.getRepository(b.repoId).root, b.cwd)
     }
+    const folder = this.getAppState<string | null>(threadFolderKey(id), null)
     this.db.exec('BEGIN')
     try {
       this.db
@@ -600,8 +607,8 @@ export class Workspace {
       this.db.prepare('DELETE FROM agent_sessions WHERE task_id = ?').run(id)
       this.db.prepare('DELETE FROM tasks WHERE id = ?').run(id)
       this.db
-        .prepare('DELETE FROM app_state WHERE key IN (?, ?, ?)')
-        .run(`branch-fallback:${id}`, `thread-subject:${id}`, `pull-request-review:${id}`)
+        .prepare('DELETE FROM app_state WHERE key IN (?, ?, ?, ?)')
+        .run(`branch-fallback:${id}`, `thread-subject:${id}`, `pull-request-review:${id}`, threadFolderKey(id))
       forgetReadOnly(this.db, id)
       // Threads it started keep their group; they only lose the link back to a thread that no longer exists.
       this.db.prepare('DELETE FROM thread_links WHERE target_task_id = ?').run(id)
@@ -622,6 +629,11 @@ export class Workspace {
       this.db.exec('ROLLBACK')
       throw err
     }
+    // The thread's own folder in the Ramu folder stays recoverable from the trash rather than lingering or vanishing.
+    if (folder && existsSync(folder))
+      await this.trash
+        .trash(id, [folder], `Folder of the deleted thread "${chat.title}"`, null)
+        .catch((error: unknown) => console.error('Moving a deleted thread’s folder to the trash:', error))
   }
 
   renameProject(id: string, name: string): Project {
@@ -1080,11 +1092,30 @@ export class Workspace {
 
   /** Explorer must never allocate a project-free folder just by opening a read surface. */
   explorerBindings(ctx: string): RepositoryBinding[] {
-    if (this.projectIdOf(ctx) === NO_PROJECT) {
-      const folder = join(this.worktreesRoot, '..', 'chats', isProjectCtx(ctx) ? 'general' : this.getTask(ctx).id)
-      if (!existsSync(folder)) return []
-    }
+    if (this.projectIdOf(ctx) === NO_PROJECT && !this.noProjectFolder(ctx, false)) return []
     return this.fileBindings(ctx)
+  }
+
+  /**
+   * The folder a context with no project works in, or null when it has none yet and `allocate` is off. Ramu's chat and
+   * the No project view use the Ramu folder itself. Each other thread gets `<Ramu folder>/<its title>` the first time it
+   * needs one, remembered so a rename does not move it; a thread that already had a folder among Ramu's data keeps it.
+   */
+  private noProjectFolder(ctx: string, allocate: boolean): string | null {
+    const existing = (folder: string) => {
+      if (allocate) mkdirSync(folder, { recursive: true })
+      return allocate || existsSync(folder) ? folder : null
+    }
+    if (isProjectCtx(ctx) || this.getAppState<string | null>(RAMU_CHAT, null) === ctx) return existing(ramuFolder())
+    const task = this.getTask(ctx)
+    const saved = this.getAppState<string | null>(threadFolderKey(task.id), null)
+    if (saved) return existing(saved)
+    const legacy = join(this.worktreesRoot, '..', 'chats', task.id)
+    if (existsSync(legacy)) return legacy
+    if (!allocate) return null
+    const folder = allocateFolder(ramuFolder(), task.title)
+    this.setAppState(threadFolderKey(task.id), folder)
+    return folder
   }
 
   /** File surfaces also expose each project-free chat's existing working folder. */

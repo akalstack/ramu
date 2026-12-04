@@ -1,0 +1,111 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it } from 'vitest'
+import { openDb, type Db } from '../src/db'
+import { ChoreTrash } from '../src/background/choreTrash'
+
+let tmp: string, ramu: string, work: string, db: Db, trash: ChoreTrash
+const saved = process.env.RAMU_FOLDER
+beforeEach(() => {
+  tmp = mkdtempSync(join(tmpdir(), 'ramu-trash-'))
+  ramu = join(tmp, 'Ramu')
+  work = join(tmp, 'Downloads')
+  mkdirSync(work)
+  process.env.RAMU_FOLDER = ramu
+  db = openDb(':memory:')
+  trash = new ChoreTrash(db)
+})
+afterEach(() => {
+  process.env.RAMU_FOLDER = saved
+  db.close()
+  rmSync(tmp, { recursive: true, force: true })
+})
+
+const file = (name: string, text = name) => {
+  const path = join(work, name)
+  mkdirSync(join(path, '..'), { recursive: true })
+  writeFileSync(path, text)
+  return path
+}
+const never = async () => {
+  throw new Error('A small step must not ask')
+}
+
+it('moves files to the trash with their original paths and puts them back on Undo', async () => {
+  const one = file('setup.dmg')
+  const folder = join(work, 'old')
+  file('old/a.zip')
+  const step = await trash.trash('t1', [one, folder], 'Old installers', never)
+  expect(step).toMatchObject({ taskId: 't1', kind: 'trash', count: 2, why: 'Old installers', undone: false })
+  expect(existsSync(one)).toBe(false)
+  const [date] = readdirSync(join(ramu, '.trash'))
+  const manifest = JSON.parse(readFileSync(join(ramu, '.trash', date!, step.id, 'manifest.json'), 'utf8'))
+  expect(manifest.entries.map((entry: { original: string }) => entry.original)).toEqual([one, folder])
+  expect(trash.steps('t1')).toEqual([step])
+  expect(trash.steps('t2')).toEqual([])
+  expect(await trash.undo(step.id)).toMatchObject({ undone: true })
+  expect(readFileSync(one, 'utf8')).toBe('setup.dmg')
+  expect(readFileSync(join(folder, 'a.zip'), 'utf8')).toBe('old/a.zip')
+  await expect(trash.undo(step.id)).rejects.toThrow('already undone')
+})
+
+it('refuses to undo over a different file in the original place, until it is moved away', async () => {
+  const path = file('notes.txt', 'before')
+  const step = await trash.trash('t1', [path], 'Clean up', never)
+  writeFileSync(path, 'something new')
+  await expect(trash.undo(step.id)).rejects.toThrow('exists again')
+  expect(readFileSync(path, 'utf8')).toBe('something new')
+  rmSync(path)
+  await trash.undo(step.id)
+  expect(readFileSync(path, 'utf8')).toBe('before')
+})
+
+it('backs up originals and copies them back over a change on Undo', async () => {
+  const hosts = file('etc/hosts', '127.0.0.1 localhost\n')
+  const step = await trash.backup('t1', [hosts], 'Add api.local')
+  writeFileSync(hosts, '127.0.0.1 localhost\n127.0.0.1 api.local\n')
+  await trash.undo(step.id)
+  expect(readFileSync(hosts, 'utf8')).toBe('127.0.0.1 localhost\n')
+  await expect(trash.backup('t1', [join(work, 'missing')], 'Nothing')).rejects.toThrow('does not exist')
+})
+
+it('asks before moving more than 20 files at once, in every access mode, and stops when declined', async () => {
+  for (let i = 0; i < 21; i++) file(`photos/${i}.jpg`)
+  const asked: number[] = []
+  await expect(
+    trash.trash('t1', [join(work, 'photos')], 'Duplicates', async (count) => {
+      asked.push(count)
+      return false
+    }),
+  ).rejects.toThrow('chose not to')
+  expect(existsSync(join(work, 'photos', '0.jpg'))).toBe(true)
+  const step = await trash.trash('t1', [join(work, 'photos')], 'Duplicates', async () => true)
+  expect(asked).toEqual([21])
+  expect(step.count).toBe(1)
+  expect(existsSync(join(work, 'photos'))).toBe(false)
+})
+
+it('never takes the Ramu folder, the home folder or the trash itself', async () => {
+  mkdirSync(ramu, { recursive: true })
+  await expect(trash.trash('t1', [ramu], 'Oops', never)).rejects.toThrow('Ramu folder')
+  await expect(trash.trash('t1', [tmp], 'Oops', never)).rejects.toThrow('Ramu folder')
+  const step = await trash.trash('t1', [file('x.txt')], 'x', never)
+  const [date] = readdirSync(join(ramu, '.trash'))
+  await expect(trash.trash('t1', [join(ramu, '.trash', date!, step.id)], 'Again', never)).rejects.toThrow(
+    'already in Ramu',
+  )
+})
+
+it('empties trash older than 30 days and forgets its steps', async () => {
+  const recent = await trash.trash('t1', [file('recent.txt')], 'Recent', never)
+  const stale = join(ramu, '.trash', '2020-01-01', 'lost-step')
+  mkdirSync(stale, { recursive: true })
+  await trash.sweep()
+  expect(existsSync(stale)).toBe(false)
+  expect(trash.steps('t1')).toEqual([recent])
+  await trash.sweep(Date.now() + 31 * 86_400_000)
+  expect(trash.steps('t1')).toEqual([])
+  expect(readdirSync(join(ramu, '.trash'))).toEqual([])
+  await expect(trash.undo(recent.id)).rejects.toThrow('no longer in the trash')
+})

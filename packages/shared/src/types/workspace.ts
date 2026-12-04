@@ -145,8 +145,11 @@ export interface Task {
   executionState?: AgentSessionState
   /** When the turn the main agent is working on began, while it works; the list's "Working for" reads from it. */
   turnStartedAt?: number | null
-  /** A chat started from a "What Ramu learned" summary; it shows a Review label under Chats. */
-  kind?: 'library-review' | null
+  /**
+   * A chat started from a "What Ramu learned" summary, which shows a Review label under Chats, or this host's Ramu chat,
+   * which is not listed with threads.
+   */
+  kind?: 'library-review' | 'ramu-chat' | null
   /** The schedule whose run created this thread. Null for every other thread. */
   scheduleId?: string | null
   /**
@@ -312,4 +315,23 @@ export interface FileContext {
   }
   diff?: { staged: boolean | 'all'; oid?: string; stash?: boolean }
   source: 'tab' | 'mention'
+}
+
+/** This host's Ramu chat: its thread and the Ramu folder it works in. */
+export interface RamuChatInfo {
+  taskId: string
+  folder: string
+}
+
+/** A chore step the host can undo: files moved to the trash, or originals copied before a change. */
+export interface ChoreStep {
+  id: string
+  taskId: string
+  at: number
+  /** Why the agent took the step, in its words. */
+  why: string
+  kind: 'trash' | 'backup'
+  /** How many files or folders the step holds. */
+  count: number
+  undone: boolean
 }

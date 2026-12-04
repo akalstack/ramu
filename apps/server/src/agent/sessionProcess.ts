@@ -26,7 +26,15 @@ import type { QueryFn, PendingRequest } from './types'
 import { InputQueue } from './inputQueue'
 import { errorMessage } from './util'
 import { isReadOnlyThread } from './readOnlyThreads'
-import { alwaysAskHooks, claudeHooks, createCanUseTool, readOnlyBashHooks } from './permissions'
+import {
+  administratorAskHooks,
+  alwaysAskHooks,
+  claudeHooks,
+  createCanUseTool,
+  projectFolderHooks,
+  readOnlyBashHooks,
+} from './permissions'
+import { choreThread, projectRoots } from '../workspace/ramuFolder'
 import { ramuFileHooks } from './ramuFiles'
 import { claudeLaunchOptions } from './claudeOptions'
 import { guidanceBlock, sessionGuidance, type GuidanceSections } from './guidance'
@@ -333,7 +341,7 @@ export class SessionProcess {
     if (!delta && !(!resume && (marked || hasHistory))) return null
     const cause = undelivered ? info.cause : 'resume-unavailable'
     const saved = this.sessions.get(id, s.provider, s.settings.accountId)
-    const sameProvider = cause === 'rewind' || cause === 'resume-unavailable' || cause === 'move'
+    const sameProvider = cause === 'rewind' || cause === 'resume-unavailable' || cause === 'move' || cause === 'fresh'
     const contextTokens =
       (undelivered ? info?.contextWindow : null) ??
       this.host.modelContextWindow(s.settings) ??
@@ -355,16 +363,18 @@ export class SessionProcess {
     }
     const checkpoint = this.host.sessionCheckpoint()?.(id) ?? null
     let native = resume
-    let built = buildHandoff(
-      events,
-      delta ? { ...common, mode: 'delta', fromSeq: info.fromSeq } : { ...common, mode: 'full', checkpoint },
-    )
+    // A fresh session carries the last exchanges verbatim and never an earlier summary.
+    const full =
+      cause === 'fresh' && undelivered
+        ? { ...common, mode: 'full' as const, fromSeq: info.fromSeq }
+        : { ...common, mode: 'full' as const, checkpoint }
+    let built = buildHandoff(events, delta ? { ...common, mode: 'delta', fromSeq: info.fromSeq } : full)
     const fitsNative =
       (saved?.contextUsed ?? 0) + Buffer.byteLength(built.prompt, 'utf8') + inputTokens <=
       (contextTokens ?? DEFAULT_CONTEXT_TOKENS) * 0.75
     if (delta && (built.overBudget || !fitsNative)) {
       native = null
-      built = buildHandoff(events, { ...common, mode: 'full', checkpoint })
+      built = buildHandoff(events, full)
     }
     if (built.overBudget) return 'too-large'
     if (marked && undelivered) {
@@ -456,6 +466,7 @@ export class SessionProcess {
         rules: rulesText,
         browser: connection.browserInstructions,
         noCredits: this.host.preferences()?.removeAgentCredits !== false,
+        chores: s.parentId ? null : choreThread(this.db, s.taskId),
       }
       connection.instructions = sessionGuidance(sections)
       if (s.provider !== 'codex' && s.provider !== 'claude-code')
@@ -579,6 +590,7 @@ export class SessionProcess {
     const input = new InputQueue()
     const abort = new AbortController()
     const pending = new Map<string, PendingRequest>()
+    const chore = choreThread(this.db, s.taskId)
     const canUseTool = createCanUseTool({
       settings: s.settings,
       pending,
@@ -602,6 +614,8 @@ export class SessionProcess {
             !readOnly && !connection?.restricted ? alwaysAskHooks() : undefined,
             readOnly ? readOnlyBashHooks() : undefined,
             ramuFileHooks(s),
+            chore === 'chat' ? projectFolderHooks(s.cwd, () => projectRoots(this.db)) : undefined,
+            chore && !readOnly ? administratorAskHooks() : undefined,
           ),
         }),
         spawnClaudeCodeProcess: claudeSpawn(id),

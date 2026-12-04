@@ -27,6 +27,13 @@ beforeEach(async () => {
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
+/** A thread whose folder is still among Ramu's own data, where other threads' links may not reach. */
+async function legacyThread() {
+  const other = await ws.createTask({ projectId: NO_PROJECT, title: 'Other', mode: 'current' })
+  mkdirSync(join(root, 'chats', other.id), { recursive: true })
+  return other
+}
+
 describe('local file links', () => {
   it('opens relative and absolute encoded paths with line and column references', async () => {
     expect(await resolveFileLink(ws, taskId, 'src/example%20file.ts#L12C3')).toEqual({
@@ -131,7 +138,7 @@ describe('local file links', () => {
   })
   it('rejects missing files, folders, traversal, and links into another thread', async () => {
     const cwd = ws.agentScope(taskId).cwd
-    const other = await ws.createTask({ projectId: NO_PROJECT, title: 'Other', mode: 'current' })
+    const other = await legacyThread()
     const privatePath = join(ws.agentScope(other.id).cwd, 'private.txt')
     writeFileSync(privatePath, 'Another thread')
     symlinkSync(privatePath, join(cwd, 'linked.txt'))
@@ -144,7 +151,7 @@ describe('local file links', () => {
       mkdirSync(join(cwd, folder), { recursive: true })
       writeFileSync(join(cwd, folder, 'README.md'), '# Readme')
     }
-    const other = await ws.createTask({ projectId: NO_PROJECT, title: 'Other', mode: 'current' })
+    const other = await legacyThread()
     const privatePath = join(ws.agentScope(other.id).cwd, 'private.txt')
     writeFileSync(privatePath, 'Another thread')
     const [found, ambiguous, missing, foreign, elsewhere] = await resolveFileLinks(ws, taskId, [

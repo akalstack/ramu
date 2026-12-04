@@ -228,6 +228,11 @@ import { githubCheckouts } from './background/webhookSetup'
 import { WEBHOOK_PATH, WebhookReceiver, readWebhookBody } from './background/webhookReceiver'
 import { PullRequestWatchService } from './background/pullRequestWatches'
 import { ShipService, registerShipTools } from './background/ship'
+import { RamuChat } from './background/ramuChat'
+import { registerChoreTools } from './background/choreTrash'
+import { choreThread, projectRoots } from './workspace/ramuFolder'
+import { projectFolderRefusal } from './agent/permissions'
+import { isReadOnlyThread } from './agent/readOnlyThreads'
 import { LIVE_PULL_REQUEST_PATH, LivePullRequests } from './background/livePullRequests'
 import { GithubAppEvents } from './background/githubAppEvents'
 import { kindOfOrigin } from './workspace/forge/route'
@@ -1910,6 +1915,7 @@ const agentThreads = new AgentThreadService(
   new RemoteThreads(db, agents, agentHosts, changed),
 )
 agents.continueNativeTask = (sessionId, work, settings) => agentThreads.continueNative(sessionId, work, settings)
+const ramuChat = new RamuChat(workspace, agents)
 agentThreads.gitEmail = (place) =>
   place.projectId !== undefined
     ? identities.email(place.projectId === NO_PROJECT ? null : place.projectId)
@@ -2051,6 +2057,7 @@ const dispatcher = createDispatcher(
     ruleFiles,
     notices: inbox,
     agentThreads,
+    ramuChat,
   },
 )
 const startedAt = Date.now()
@@ -2624,6 +2631,15 @@ const mcpHttp = createServer(async (req, res) => {
   if (!review && !source.parentId) registerShipTools(server, ship, source.id)
   if (!review) registerPullRequestTools(server, source.id, pullRequestWrites, agents, workspace, pullRequestIndex)
   if (!review) agentThreads.register(server, source.id)
+  const chore = choreThread(db, source.taskId)
+  if (!review && chore && !isReadOnlyThread(db, source.taskId))
+    registerChoreTools(server, workspace.trash, {
+      taskId: source.taskId,
+      cwd: () => agents.get(source.id).cwd,
+      // Ramu's chat reads project folders but leaves changes to a thread in that project.
+      refusal: (path) => (chore === 'chat' ? projectFolderRefusal(path, '/', projectRoots(db)) : null),
+      ask: (detail, signal) => agents.requestPermission(source.id, 'Moving files to the trash', detail, signal),
+    })
   const deployProject = workspace.getTask(source.taskId).projectId
   if (!review) {
     const pluginProject = deployProject && deployProject !== NO_PROJECT ? deployProject : null

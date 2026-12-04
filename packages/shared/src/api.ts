@@ -1801,6 +1801,14 @@ export interface RamuMethods extends ArtifactMethods {
   'deploy.setUptime'(projectId: string, enabled: boolean): UptimeStatus
   /** Saves the project's live address, which the uptime watch checks; null forgets it. */
   'deploy.setLiveAddress'(projectId: string, address: string | null): UptimeStatus
+  /** This host's Ramu chat and the Ramu folder it works in; created on first call, and again after it was deleted. */
+  'ramuChat.get'(): import('./types/workspace').RamuChatInfo
+  /** Begins a new provider session for Ramu's chat; its next message carries the last few exchanges. */
+  'ramuChat.startFresh'(): import('./types/workspace').RamuChatInfo
+  /** A thread's recent chore steps (files moved to the trash or backed up), newest first. */
+  'chores.steps'(taskId: string): import('./types/workspace').ChoreStep[]
+  /** Undoes a chore step: trashed files move back, backed-up files are copied over the current ones. */
+  'chores.undo'(stepId: string): import('./types/workspace').ChoreStep
   /** What Ship did without being asked in the last week, newest first. */
   'ship.activity'(): import('./types/ship').ShipActivity[]
   /** Reverts one fix Ship pushed with a revert commit, while nothing came after it on the branch. */

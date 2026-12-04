@@ -1,0 +1,77 @@
+import { NO_PROJECT, type RamuChatInfo } from '@ramu/shared/types'
+import { REUSE_CONTEXT_PERCENT } from '@ramu/shared/threadReuse'
+import type { AgentService } from '../agent'
+import type { Workspace } from '../workspace/workspace'
+import { RAMU_CHAT } from '../workspace/ramuFolder'
+
+const BUSY = ['starting', 'running', 'needs-input']
+
+/**
+ * Ramu's chat: one long-lived thread with no project on each host, working in the Ramu folder itself. Its id is kept in
+ * app state, so the same chat opens from every device; a deleted chat is made again the next time it is asked for.
+ * Behind the one chat, provider sessions roll over: a session that began on an earlier day, or whose context is as full
+ * as a thread Ramu would no longer reuse, is replaced before the next message by a fresh one that carries the last few
+ * exchanges.
+ */
+export class RamuChat {
+  private ensuring: Promise<RamuChatInfo> | null = null
+
+  constructor(
+    private readonly workspace: Workspace,
+    private readonly agents: Pick<AgentService, 'list' | 'get' | 'events' | 'context' | 'startFresh'>,
+  ) {}
+
+  /** This host's chat, created on first use. Concurrent first calls share one creation. */
+  ensure(): Promise<RamuChatInfo> {
+    this.ensuring ??= this.findOrCreate().finally(() => {
+      this.ensuring = null
+    })
+    return this.ensuring
+  }
+
+  private async findOrCreate(): Promise<RamuChatInfo> {
+    const saved = this.workspace.getAppState<string | null>(RAMU_CHAT, null)
+    let taskId = saved && this.exists(saved) ? saved : null
+    if (!taskId) {
+      taskId = (await this.workspace.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })).id
+      this.workspace.setAppState(RAMU_CHAT, taskId)
+    }
+    return { taskId, folder: this.workspace.agentScope(taskId).cwd }
+  }
+
+  private exists(taskId: string): boolean {
+    try {
+      this.workspace.getTask(taskId)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /** Begins a new provider session for the chat now; the next message carries the last few exchanges to it. */
+  async startFresh(): Promise<RamuChatInfo> {
+    const chat = await this.ensure()
+    const session = this.agents.list(chat.taskId).at(-1)
+    // Without a session the next message starts a new one anyway.
+    if (session) await this.agents.startFresh(session.id)
+    return chat
+  }
+
+  /** Before a message to the chat: starts a fresh session when the current one is from an earlier day or too full. */
+  async rollIfDue(sessionId: string, now = Date.now()): Promise<boolean> {
+    const session = this.agents.get(sessionId)
+    if (session.parentId || this.workspace.getAppState<string | null>(RAMU_CHAT, null) !== session.taskId) return false
+    if (BUSY.includes(session.state)) return false
+    const events = this.agents.events(sessionId)
+    if (!events.some((e) => e.kind === 'user' && !e.agentId)) return false
+    const fresh = events.findLast((e) => e.kind === 'settings' && e.handoffInfo?.cause === 'fresh')
+    // A fresh session already waits for this message.
+    if (fresh?.kind === 'settings' && fresh.handoffInfo?.toSeq === undefined) return false
+    const began = fresh?.at ?? session.createdAt
+    const earlierDay = new Date(began).toDateString() !== new Date(now).toDateString()
+    const full = (this.agents.context(sessionId)?.percent ?? 0) >= REUSE_CONTEXT_PERCENT
+    if (!earlierDay && !full) return false
+    await this.agents.startFresh(sessionId)
+    return true
+  }
+}

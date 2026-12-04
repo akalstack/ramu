@@ -1,7 +1,9 @@
 import { matchesCommand } from './permissionApprovals'
 import { randomUUID } from 'node:crypto'
 import type { CanUseTool, Options, PermissionResult } from '@anthropic-ai/claude-agent-sdk'
-import { productionDeploy } from './dangerousCommands'
+import { administratorCommand, productionDeploy } from './dangerousCommands'
+import { resolve } from 'node:path'
+import { isInside, ramuFolder, realTarget } from '../workspace/ramuFolder'
 import { readsOnly } from './autoCommandRules'
 import type { AgentEvent, AgentQuestion, AgentSessionState, AgentSettings } from '@ramu/shared/types'
 import { summarizeInput } from './toolSummaries'
@@ -40,6 +42,77 @@ export function alwaysAskHooks(): NonNullable<Options['hooks']> {
                   hookSpecificOutput: {
                     hookEventName: 'PreToolUse' as const,
                     permissionDecision: 'ask' as const,
+                    permissionDecisionReason: reason,
+                  },
+                }
+              : {}
+          },
+        ],
+      },
+    ],
+  }
+}
+
+/**
+ * Ramu's chat and threads with no project run `sudo` and `doas` only after the person sees the exact command, at every
+ * access level, Full access included: such a command can change the whole computer, not just the files of a chore.
+ */
+export function administratorAskHooks(): NonNullable<Options['hooks']> {
+  return {
+    PreToolUse: [
+      {
+        matcher: 'Bash',
+        hooks: [
+          async (input) => {
+            if (input.hook_event_name !== 'PreToolUse') return {}
+            const command = (input.tool_input as { command?: unknown } | undefined)?.command
+            const reason = typeof command === 'string' ? administratorCommand(command) : null
+            return reason
+              ? {
+                  hookSpecificOutput: {
+                    hookEventName: 'PreToolUse' as const,
+                    permissionDecision: 'ask' as const,
+                    permissionDecisionReason: reason,
+                  },
+                }
+              : {}
+          },
+        ],
+      },
+    ],
+  }
+}
+
+const PROJECT_FOLDER_REFUSAL =
+  'This file is in a project folder, which Ramu’s chat only reads. Start a thread in that project with thread_start to change it, so the change gets its own diff and undo.'
+
+/**
+ * Why Ramu's chat may not change `path`, or null: project and repository folders are read-only to it, the Ramu folder
+ * never is (even when a project happens to contain it). Paths are compared with symbolic links resolved.
+ */
+export function projectFolderRefusal(path: unknown, cwd: string, roots: string[], ramu = ramuFolder()): string | null {
+  if (typeof path !== 'string' || !path) return null
+  const target = realTarget(resolve(cwd, path))
+  if (isInside(realTarget(ramu), target)) return null
+  return roots.some((root) => isInside(root, target)) ? PROJECT_FOLDER_REFUSAL : null
+}
+
+/** Claude's file-writing tools refuse project folders in Ramu's chat, in every access mode. */
+export function projectFolderHooks(cwd: string, roots: () => string[]): NonNullable<Options['hooks']> {
+  return {
+    PreToolUse: [
+      {
+        matcher: 'Edit|Write|MultiEdit|NotebookEdit',
+        hooks: [
+          async (input) => {
+            if (input.hook_event_name !== 'PreToolUse') return {}
+            const toolInput = (input.tool_input ?? {}) as { file_path?: unknown; notebook_path?: unknown }
+            const reason = projectFolderRefusal(toolInput.file_path ?? toolInput.notebook_path, cwd, roots())
+            return reason
+              ? {
+                  hookSpecificOutput: {
+                    hookEventName: 'PreToolUse' as const,
+                    permissionDecision: 'deny' as const,
                     permissionDecisionReason: reason,
                   },
                 }

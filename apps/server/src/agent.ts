@@ -1286,6 +1286,38 @@ export class AgentService {
     if (!paused && this.queuePaused(id)) this.resumeQueue(id)
   }
 
+  /**
+   * Starts a new provider session in the same thread, for a long-lived chat whose session is old or full. The
+   * transcript stays; the next message reaches a session handed only the last `exchanges` exchanges, verbatim.
+   */
+  async startFresh(id: string, exchanges = 3): Promise<void> {
+    const s = this.get(id)
+    if (s.parentId) throw new Error('Helper threads follow their parent thread’s session.')
+    if (['starting', 'running', 'needs-input'].includes(s.state))
+      throw new Error('Wait for the current turn to finish before starting fresh.')
+    const paused = this.queuePaused(id)
+    await this.stopAndWait(id)
+    this.db.exec('BEGIN')
+    try {
+      this.db.prepare('UPDATE agent_sessions SET provider_session_id = NULL WHERE id = ?').run(id)
+      this.db.prepare('DELETE FROM session_provider_sessions WHERE session_id = ?').run(id)
+      this.db.exec('COMMIT')
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
+    const asked = this.events(id).flatMap((e, i) => (e.kind === 'user' && !e.agentId ? [i + 1] : []))
+    this.record(id, {
+      kind: 'settings',
+      settings: s.settings,
+      reason: 'Started a fresh session — the last few messages carry over',
+      handoff: true,
+      previous: s.settings,
+      handoffInfo: { cause: 'fresh', mode: 'full', from: s.provider, fromSeq: asked.at(-exchanges) ?? asked[0] ?? 1 },
+    })
+    if (!paused && this.queuePaused(id)) this.resumeQueue(id)
+  }
+
   stopAndWait(...args: Parameters<SessionProcess['stopAndWait']>) {
     return this.parts.process.stopAndWait(...args)
   }

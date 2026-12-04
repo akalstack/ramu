@@ -47,7 +47,7 @@ export interface HandoffOptions {
   from?: AgentProvider
   to?: AgentProvider
   mode?: 'full' | 'delta'
-  /** Delta: carry only events from this 1-based number on. */
+  /** Delta or a fresh session: carry only events from this 1-based number on. */
   fromSeq?: number
   budgetBytes?: number
   /** Destination model's capacity, when known. */
@@ -86,6 +86,8 @@ const CAUSES: Record<HandoffCause, string> = {
     'The host could not resume your saved session, so the conversation is replayed from its record.',
   rewind: 'The thread was rewound to before an edited message; later turns no longer exist.',
   move: 'The thread moved into a new project folder, which is now your working directory. Paths in earlier turns may point to the folder it worked in before.',
+  fresh:
+    'This long-lived chat started a fresh session. Only its last few exchanges are below; find anything earlier with session_recall or session_search.',
 }
 
 type Kind = 'keep' | 'assistant' | 'tool-use' | 'tool-result'
@@ -280,7 +282,7 @@ export function buildHandoff(events: AgentEvent[], options: HandoffOptions = {})
     !delta && options.checkpoint && options.checkpoint.seq > 0 && options.checkpoint.seq <= events.length
       ? options.checkpoint
       : null
-  const fromSeq = delta ? Math.max(1, options.fromSeq ?? 1) : 1
+  const fromSeq = delta || cause === 'fresh' ? Math.max(1, options.fromSeq ?? 1) : 1
   const lastUserSeq = events.findLastIndex((e) => e.kind === 'user' && !e.agentId) + 1
 
   const items: Item[] = []
@@ -298,7 +300,7 @@ export function buildHandoff(events: AgentEvent[], options: HandoffOptions = {})
     delta
       ? `You are continuing your own earlier session on this thread. Only events from ${fromSeq} on are included below; everything before that is already in your session.`
       : '',
-    cause === 'rewind' || cause === 'move'
+    cause === 'rewind' || cause === 'move' || cause === 'fresh'
       ? 'Continue from the conversation above and answer the next request.'
       : 'Continue the unfinished request. First inspect the current files and tool results to avoid repeating completed changes.',
   ]

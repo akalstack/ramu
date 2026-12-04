@@ -55,6 +55,8 @@ const viewerMethods = new Set([
   'tasks.list',
   'tasks.olderDone',
   'tasks.get',
+  // Which chore steps a thread can undo, without undoing them.
+  'chores.steps',
   'tasks.bindings',
   'workspaces.list',
   'ui.get',

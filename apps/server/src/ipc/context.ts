@@ -259,8 +259,15 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
   const refreshUsage = () => void accountUsage.refresh().catch(() => {})
   setTimeout(refreshUsage, 15_000).unref()
   setInterval(refreshUsage, ACCOUNT_USAGE_INTERVAL_MS).unref()
-  setTimeout(() => void cleanupArchived(), 30_000).unref()
-  setInterval(() => void cleanupArchived(), 6 * 3_600_000).unref()
+  // Chores' trash older than 30 days goes with the same periodic cleanup.
+  const cleanup = () => {
+    void cleanupArchived()
+    void Promise.resolve()
+      .then(() => workspace.trash.sweep())
+      .catch((error: unknown) => console.error('Emptying old chore trash:', error))
+  }
+  setTimeout(cleanup, 30_000).unref()
+  setInterval(cleanup, 6 * 3_600_000).unref()
   if (agents) {
     agents.usage = usage
     agents.preferences = loadPreferences

@@ -84,6 +84,20 @@ describe('handoff frame', () => {
     )
     expect(info).toMatchObject({ cause, mode: 'full', fromSeq: 1, toSeq: 1 })
   })
+
+  it('carries only the last exchanges verbatim to a fresh session, never a checkpoint', () => {
+    const events = [user('First question'), text('First answer'), user('Second question'), text('Second answer')]
+    const { prompt, info } = buildHandoff(events, {
+      cause: 'fresh',
+      fromSeq: 3,
+      checkpoint: { seq: 2, summary: 'EARLIER SUMMARY' },
+    })
+    expect(prompt).toContain('started a fresh session')
+    expect(prompt).toContain('Second question')
+    expect(prompt).not.toContain('First question')
+    expect(prompt).not.toContain('EARLIER SUMMARY')
+    expect(info).toMatchObject({ cause: 'fresh', mode: 'full', fromSeq: 3, toSeq: 4 })
+  })
 })
 
 describe('tiered compaction', () => {

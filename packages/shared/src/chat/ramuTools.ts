@@ -124,6 +124,9 @@ const KNOWN = new Set([
   'computer_status',
   'computer_type',
   'draft_review',
+  'files_backup',
+  'files_trash',
+  'files_undo',
   'platform_cli',
   'plugin_create',
   'plugin_install',
@@ -393,6 +396,16 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
         'Starting to ship',
         'review',
       )
+    case 'files_trash':
+      return reply('Moved files to the trash', 'Moving files to the trash', 'wrench', undefined, [
+        { label: 'Why', value: text(args.why) ?? '' },
+      ])
+    case 'files_backup':
+      return reply('Backed up files', 'Backing up files', 'wrench', undefined, [
+        { label: 'Why', value: text(args.why) ?? '' },
+      ])
+    case 'files_undo':
+      return reply('Undid a chore step', 'Undoing a chore step', 'wrench')
     case 'ci_setup':
       return reply(
         data.written === false ? 'Read the CI workflow' : 'Wrote the CI workflow',

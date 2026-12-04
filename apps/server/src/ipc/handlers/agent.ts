@@ -379,9 +379,11 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
         assertOpen(workspace, taskId)
         workspace.setDone(taskId, false)
         t = await withContext(workspace, taskId, t, context)
-        return lockSession(ctx, s, () => {
+        return lockSession(ctx, s, async () => {
           workspace.getTask(taskId)
           ctx.terminals?.assertTaskAvailable(taskId)
+          // Ramu's chat rolls to a fresh session before a message when its session is from an earlier day or too full.
+          await ctx.ramuChat?.rollIfDue(s)
           return agents.submit(s, t, mode, attachmentStore.resolve(attachmentIds), undefined, true)
         })
       },
