@@ -15,6 +15,7 @@ import { isTestDevice, screenWords, showsLocalInputLimit, streamsVideo } from '.
 import { indonesian } from '../src/locales/id'
 
 const base = {
+  screen: 'thread-1',
   target: { id: 'display:main', kind: 'display' as const, name: 'Main display' },
   generation: 1,
   runtime: { id: 'local', name: 'Mac' },

@@ -491,8 +491,8 @@ it('discovers cross-thread recall and skill selection through real deferred MCP 
     const result = await call('session_search', { query: 'authentication' })
     expect(result.matches[0]).toMatchObject({ sessionId: 'other', seq: 1 })
     expect((await call('session_search', { query: 'authentication '.repeat(100), limit: 100 })).matches).toHaveLength(1)
-    expect((await call('session_recall', { sessionId: 'other' })).events[0].event.text).toContain('refresh rotation')
-    expect((await call('session_recall', { sessionId: 'other', limit: 100 })).events).toHaveLength(1)
+    expect((await call('session_recall', { threadId: 'other' })).events[0].event.text).toContain('refresh rotation')
+    expect((await call('session_recall', { threadId: 'other', limit: 100 })).events).toHaveLength(1)
     // The ID "Copy thread ID" gives names the thread; recall reads its latest session and names every one.
     const byThread = await call('session_recall', { threadId: 't' })
     expect(byThread).toMatchObject({ sessionId: 'other', threadSessions: ['s', 'other'] })
@@ -500,7 +500,6 @@ it('discovers cross-thread recall and skill selection through real deferred MCP 
     const byLink = await call('session_recall', { threadId: result.matches[0].link })
     expect(byLink.sessionId).toBe('other')
     expect(byLink).not.toHaveProperty('threadSessions')
-    expect((await call('session_recall', { sessionId: 't' })).sessionId).toBe('other')
     const missing = await client.callTool({
       name: 'tool_invoke',
       arguments: { name: 'session_recall', arguments: { threadId: 'nope' } },

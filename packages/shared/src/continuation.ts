@@ -195,8 +195,7 @@ export async function prepareTargets(
     targets.map(async (id): Promise<[string, TargetPlan | { error: string }]> => {
       if (!pack.repo) return [id, { match: null, settings: pack.settings, parent: '' }]
       try {
-        // Older hosts still require the original's settings; newer ones ignore them and propose their own default.
-        return [id, (await invoke(id, 'threads.prepareContinuation', pack.repo, pack.settings)) as TargetPlan]
+        return [id, (await invoke(id, 'threads.prepareContinuation', pack.repo)) as TargetPlan]
       } catch (error) {
         return [id, { error: error instanceof Error ? error.message : String(error) }]
       }

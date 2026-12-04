@@ -7,6 +7,6 @@ it('asks before a working turn stops, and names the stop only to a host that rep
   expect(doneStopsWork(idle)).toBe(false)
   expect(doneStopsWork({ ...idle, turn: true })).toBe(true)
   expect(doneStopsWork(combinedImpact([idle, { ...idle, turn: true }]))).toBe(true)
-  expect(markDoneArgs('task', idle)).toEqual(['task', true])
+  expect(markDoneArgs('task', idle)).toEqual(['task', true, false])
   expect(markDoneArgs('task', { ...idle, turn: true })).toEqual(['task', true, true])
 })

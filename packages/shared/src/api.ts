@@ -212,12 +212,6 @@ export interface MobileLiveActivityContent {
   /** Up to three threads of this stretch, the most urgent first. */
   rows?: { title: string; status: LiveActivityThreadStatus }[]
 }
-export interface MobileLiveActivityStart {
-  token: string
-  computerId: string
-  locale: 'en' | 'id'
-  environment: 'sandbox' | 'production'
-}
 export interface MobileLiveActivityRegistration {
   activityId: string
   token: string
@@ -228,8 +222,8 @@ export interface MobileLiveActivityRegistration {
 }
 
 export interface ComputerSessionSummary {
-  /** This screen's own name, for every call about it. Absent from older hosts, which know it only by its thread. */
-  screen?: string
+  /** This screen's own name, for every call about it. */
+  screen: string
   target: import('./computerBridge').ComputerTarget
   controller: import('./control/lease').Controller
   generation: number
@@ -1022,11 +1016,7 @@ export interface RamuMethods extends ArtifactMethods {
   'liveActivity.status'(): { enabled: boolean }
   'liveActivity.register'(registration: MobileLiveActivityRegistration): { enabled: boolean }
   'liveActivity.unregister'(activityId: string): void
-  /**
-   * A phone's push-to-start token. Hosts no longer start an activity while Ramu is closed, so it is accepted and not
-   * kept; it stays for phones before 1.1.0-beta.9. Phones take it back with `unregisterStart` from a host that kept it.
-   */
-  'liveActivity.registerStart'(registration: MobileLiveActivityStart): void
+  /** Takes back a push-to-start token a 1.x host kept. A 2.0 host keeps none, so it does nothing. */
   'liveActivity.unregisterStart'(): void
   'background.status'(): BackgroundStatus
   'background.stop'(): void
@@ -1261,12 +1251,15 @@ export interface RamuMethods extends ArtifactMethods {
   'memory.import'(tool: import('./types').MemoryImportTool, notes: MemoryInput[]): { added: number; existing: number }
   /** What Continue on another host shows and sends, read on the thread's own host. */
   'threads.continuationPackage'(taskId: string): import('./continuation').ContinuationPackage
-  /** What this host would do with a continued thread: its project, the model it would run, where a clone would go. */
-  /** `settings` is accepted from older devices and ignored: the plan proposes this host's own default model. */
-  'threads.prepareContinuation'(
-    repo: Pick<import('./continuation').ContinuationRepo, 'remoteUrl' | 'repoName'>,
-    settings?: AgentSettings,
-  ): { match: import('./continuation').ContinuationMatch | null; settings: AgentSettings; parent: string }
+  /**
+   * What this host would do with a continued thread: its project, the model it would run (this host's own default),
+   * where a clone would go.
+   */
+  'threads.prepareContinuation'(repo: Pick<import('./continuation').ContinuationRepo, 'remoteUrl' | 'repoName'>): {
+    match: import('./continuation').ContinuationMatch | null
+    settings: AgentSettings
+    parent: string
+  }
   'threads.continueHere'(start: import('./continuation').ContinuationStart): StartedThread
   /** Continue in a new worktree: a linked thread on a new branch with this conversation and the uncommitted changes. */
   'threads.continueInWorktree'(sessionId: string, settings?: AgentSettings): StartedThread

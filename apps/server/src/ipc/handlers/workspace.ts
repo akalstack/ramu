@@ -220,12 +220,7 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
       run: (taskId: string) => continuations().continuationPackage(taskId),
     },
     'threads.prepareContinuation': {
-      // The original thread's settings are still accepted from older devices, and ignored: a continued thread proposes
-      // this host's own default model.
-      args: z.tuple([
-        z.object({ remoteUrl: z.string().min(1).max(2000), repoName: z.string().min(1).max(200) }),
-        agentSettings.optional(),
-      ]),
+      args: z.tuple([z.object({ remoteUrl: z.string().min(1).max(2000), repoName: z.string().min(1).max(200) })]),
       run: (repo: Pick<ContinuationRepo, 'remoteUrl' | 'repoName'>) => continuations().prepareContinuation(repo),
     },
     'threads.continueHere': {

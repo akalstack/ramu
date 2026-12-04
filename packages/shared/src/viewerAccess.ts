@@ -109,7 +109,6 @@ const viewerMethods = new Set([
   'liveActivity.status',
   'liveActivity.register',
   'liveActivity.unregister',
-  'liveActivity.registerStart',
   'liveActivity.unregisterStart',
 ])
 // A viewer-role device is read-only and holds no device permissions, so the screen itself, which needs Computer use,

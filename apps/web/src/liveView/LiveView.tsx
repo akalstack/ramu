@@ -192,9 +192,7 @@ function Body({
               title: t(screenWords(entry.runtime.id).stopHelp),
               danger: true,
               onSelect: () =>
-                void host
-                  .invoke('computer.revoke', entry.screen ?? taskId)
-                  .catch((error) => notifyError(errorText(error))),
+                void host.invoke('computer.revoke', entry.screen).catch((error) => notifyError(errorText(error))),
             },
           ]
         : [],

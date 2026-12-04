@@ -700,7 +700,7 @@ function ScreenActivity({
   useLanguage()
   const device = isTestDevice(session.runtime.id)
   // Every call names this very screen, so none can reach the thread's other one.
-  const screen = session.screen ?? taskId
+  const screen = session.screen
   const liveView = useAppSettings().preferences.liveViewDesktop
   const { invoke, id: hostId } = useHost()
   const { viewOnly } = useHostWriteAccess()

@@ -10,7 +10,7 @@ export interface ThreadDoneImpact {
   browserTabs: number
   /** Servers the thread's work left running outside its background commands, such as one started with `nohup`. */
   servers?: number
-  /** The thread's own agent is working on a turn, or waiting for an answer in one. Absent from an older host. */
+  /** The thread's own agent is working on a turn, or waiting for an answer in one. */
   turn?: boolean
 }
 
@@ -23,12 +23,12 @@ export const doneStopsWork = (impact: ThreadDoneImpact): boolean =>
   (impact.servers ?? 0) > 0 ||
   !!impact.turn
 
-/**
- * The arguments that mark a thread done once the person has seen `impact`. Only a turn they agreed to stop is stopped,
- * and only a host that reported one is asked to, since an older host refuses the extra argument.
- */
-export const markDoneArgs = (taskId: string, impact: ThreadDoneImpact): [string, boolean, boolean?] =>
-  impact.turn ? [taskId, true, true] : [taskId, true]
+/** The arguments that mark a thread done once the person has seen `impact`: only a turn they agreed to stop is stopped. */
+export const markDoneArgs = (taskId: string, impact: ThreadDoneImpact): [string, boolean, boolean] => [
+  taskId,
+  true,
+  !!impact.turn,
+]
 
 /** Several threads' impacts as one, for marking a selection done. */
 export const combinedImpact = (impacts: ThreadDoneImpact[]): ThreadDoneImpact => ({
