@@ -12,16 +12,7 @@ import {
   providerEnabled,
   type AccountLogin,
 } from '@ramu/shared/providers/providers'
-import {
-  activityAcrossHosts,
-  hostLine,
-  loginRows,
-  loginsWithRoom,
-  providerLoginRows,
-  type ActivityRow,
-  type ActivityTotal,
-  type LoginRow,
-} from '@ramu/shared/usageAcrossHosts'
+import { hostLine, loginRows, loginsWithRoom, providerLoginRows, type LoginRow } from '@ramu/shared/usageAcrossHosts'
 import { summaryUsage, usagePercent, usageStale, usageTone, usageWindow } from '@ramu/shared/usage/presentation'
 import { useStore } from '../runtime/store'
 import { useAccountLogins } from '../runtime/useAccountLogins'
@@ -392,7 +383,6 @@ export function PlanLimits({
           {say('No usage reported yet. It appears once a provider runs.')}
         </T>
       )}
-      {provider ? null : <WeekActivity hosts={hosts} />}
     </>
   )
 }
@@ -542,65 +532,6 @@ function LoginCard({
       </View>
     </View>
   )
-}
-
-/** This week's finished turns, reported cost and tokens, added across hosts; a host not read is named, not zero. */
-function WeekActivity({ hosts }: { hosts: string[] }) {
-  const say = useSay()
-  const store = useStore()
-  const [week, setWeek] = useState<ActivityTotal | null>(null)
-  const name = (id: string) => store.computers.find((pc) => pc.id === id)?.name ?? id
-  const key = hosts.map((id) => `${id}:${store.isOnline(id)}`).join(',')
-  useEffect(() => {
-    let live = true
-    void Promise.all(
-      hosts.map(async (id) => ({
-        host: name(id),
-        rows: store.isOnline(id)
-          ? await (store.invoke(id, 'usage.activity', 7) as Promise<ActivityRow[]>).catch(() => null)
-          : null,
-      })),
-    ).then((rows) => live && setWeek(activityAcrossHosts(rows)))
-    return () => {
-      live = false
-    }
-  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps -- keyed on the hosts and whether each is online
-  if (!week?.turns) return null
-  const locale = store.language === 'id' ? 'id-ID' : 'en-US'
-  const figures = [
-    say('{0} turns', { 0: week.turns }),
-    week.costUsd > 0 ? new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD' }).format(week.costUsd) : '',
-    week.tokens > 0 ? say('{0} tokens', { 0: compactCount(week.tokens, locale) }) : '',
-  ].filter(Boolean)
-  const notes = [
-    week.byHost.length > 1 ? week.byHost.map((entry) => `${entry.host} ${entry.turns}`).join(', ') : '',
-    week.unpricedOn.length ? say('Some providers on {0} report no cost', { 0: week.unpricedOn.join(', ') }) : '',
-    week.tokens > 0 && week.untokenedOn.length
-      ? say('Some providers on {0} report no tokens', { 0: week.untokenedOn.join(', ') })
-      : '',
-    week.missing.length ? say('Not counted: {0}', { 0: week.missing.join(', ') }) : '',
-  ].filter(Boolean)
-  return (
-    <View>
-      <SectionLabel>{say('This week')}</SectionLabel>
-      <Card style={{ marginHorizontal: space.l, padding: space.m, gap: space.xs }}>
-        <T weight="600" style={{ fontVariant: ['tabular-nums'] }}>
-          {figures.join(' · ')}
-        </T>
-        {notes.map((note) => (
-          <T key={note} size={font.caption} tone="muted">
-            {note}
-          </T>
-        ))}
-      </Card>
-    </View>
-  )
-}
-
-/** "51.4M": a large count short enough for one line; Hermes formats compact notation unreliably. */
-function compactCount(count: number, locale: string): string {
-  const [divisor, suffix] = count >= 1e9 ? [1e9, 'B'] : count >= 1e6 ? [1e6, 'M'] : count >= 1e3 ? [1e3, 'K'] : [1, '']
-  return `${(count / divisor).toLocaleString(locale, { maximumFractionDigits: divisor === 1 ? 0 : 1 })}${suffix}`
 }
 
 export function PlanUsageSummary({ hostIds, actionOnly = false }: { hostIds: string[]; actionOnly?: boolean }) {

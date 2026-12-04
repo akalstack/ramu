@@ -1,11 +1,9 @@
 import { keepReading, lastReading } from '../lib/lastReading'
 import {
-  activityAcrossHosts,
   hostLine,
   loginRows,
   loginsWithRoom,
   providerLoginRows,
-  type ActivityTotal,
   type HostLogins as SharedHostLogins,
   type LoginRow as SharedLoginRow,
 } from '@ramu/shared/usageAcrossHosts'
@@ -637,7 +635,6 @@ function UsageDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (ope
         </DialogHeader>
         <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto scroll-fade-y px-5 pt-4 pb-5">
           <PlanLimitList limits={limits} />
-          <WeekActivity />
         </div>
         <footer className="flex flex-none items-center gap-2 border-t border-line px-5 py-2.5 text-caption text-muted-foreground">
           <span className="min-w-0 flex-1">{t('Fallback continues the thread when a usage limit is reached.')}</span>
@@ -658,62 +655,6 @@ function UsageDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (ope
         </footer>
       </DialogContent>
     </Dialog>
-  )
-}
-
-/** This week's finished turns, reported cost and tokens, added across connected hosts; a host not read is named, not zero. */
-function WeekActivity() {
-  const computers = useComputers()
-  const [total, setTotal] = useState<ActivityTotal | null>(null)
-  const hosts = (computers?.computers ?? []).filter((computer) => computer.status !== 'rejected')
-  const key = hosts.map((computer) => `${computer.id}:${computer.status}`).join(',')
-  useEffect(() => {
-    let live = true
-    void Promise.all(
-      hosts.map(async (computer) => ({
-        host: computer.name,
-        rows:
-          computer.status === 'connected' ? await invokeOn(computer.id, 'usage.activity', 7).catch(() => null) : null,
-      })),
-    ).then((rows) => live && setTotal(activityAcrossHosts(rows)))
-    return () => {
-      live = false
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on hosts and their connection state
-  }, [key])
-  if (!total || !total.turns) return null
-  const money =
-    total.costUsd > 0
-      ? ` · ${new Intl.NumberFormat(formatLocale(), { style: 'currency', currency: 'USD' }).format(total.costUsd)}`
-      : ''
-  const tokens =
-    total.tokens > 0
-      ? ` · ${t('{0} tokens', {
-          0: new Intl.NumberFormat(formatLocale(), { notation: 'compact', maximumFractionDigits: 1 }).format(
-            total.tokens,
-          ),
-        })}`
-      : ''
-  const notes = [
-    total.unpricedOn.length > 0 && t('Some providers on {0} report no cost', { 0: total.unpricedOn.join(', ') }),
-    total.tokens > 0 &&
-      total.untokenedOn.length > 0 &&
-      t('Some providers on {0} report no tokens', { 0: total.untokenedOn.join(', ') }),
-    total.missing.length > 0 && t('Not counted: {0}', { 0: total.missing.join(', ') }),
-  ].filter(Boolean)
-  return (
-    <section className="flex flex-col gap-1.5" aria-label={t('This week')}>
-      <h3 className="m-0 text-control font-semibold">{t('This week')}</h3>
-      <div className="flex flex-col gap-1 rounded-(--radius-m) bg-fill px-3 py-2.5">
-        <p className="m-0 text-control">
-          {t('{0} turns', { 0: total.turns })}
-          {money}
-          {tokens}
-          {total.byHost.length > 1 && ` · ${total.byHost.map((entry) => `${entry.host} ${entry.turns}`).join(', ')}`}
-        </p>
-        {notes.length > 0 && <p className="m-0 text-caption text-muted-foreground">{notes.join(' · ')}</p>}
-      </div>
-    </section>
   )
 }
 
