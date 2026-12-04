@@ -47,7 +47,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
   # Windows builds its installer and runs the checks that are about Windows itself: the local service over a named
-  # pipe, finding tools, keeping the host awake, starting at sign-in and the installer's start-up events. The whole suite runs on macOS and
+  # pipe, finding tools, keeping the host awake, starting at sign-in and the installer's start-up events. It then
+  # installs the setup program silently, checks that the installed app starts and stays up, and uninstalls it. The whole suite runs on macOS and
   # Linux above; it has not been run on Windows.
   windows:
     name: Windows installer
@@ -67,6 +68,8 @@ jobs:
       - run: pnpm --filter @ramu/desktop exec vitest run test/squirrel.test.ts test/runtimeLauncher.test.ts test/windowsLogin.test.ts
       - run: pnpm build
       - run: pnpm make --arch=x64 --targets=@electron-forge/maker-squirrel
+      - name: Smoke test installing, starting and uninstalling the app
+        run: ./scripts/smoke/windows-install-smoke.ps1
       - uses: actions/upload-artifact@v7
         with:
           name: windows-installer
