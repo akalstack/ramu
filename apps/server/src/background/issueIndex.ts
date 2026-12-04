@@ -21,6 +21,7 @@ import {
   type Task,
   type TaskPullRequest,
 } from '@ramu/shared/types'
+import type { BuiltInConnector } from '@ramu/shared/connectors'
 import type { Workspace } from '../workspace/workspace'
 import type { ConnectorIssueRow } from '../connectors/service'
 import type { ForgeTrackerRead } from '../workspace/forge/trackerIssues'
@@ -47,8 +48,10 @@ export interface IssueSources {
   repository(root: string, service: ForgeTracker): Promise<(ForgeTrackerRead & { name: string | null }) | null>
   /** Open GitHub issues anywhere that involve the account a checkout signs in with. */
   involved(root: string): Promise<ForgeTrackerRead | null>
-  connectors(): { id: string; label: string }[]
-  connectorIssues(id: string, limit: number): Promise<ConnectorIssueRow[]>
+  /** Connectors that list issues; `tracker` marks Ramu's built-in Jira and Linear. */
+  connectors(): { id: string; label: string; tracker?: BuiltInConnector }[]
+  /** A connector's issues; `closed` adds a built-in tracker's recently finished ones. */
+  connectorIssues(id: string, limit: number, closed: boolean): Promise<ConnectorIssueRow[]>
 }
 
 /** What the index needs of the pull request index: the pull requests it already knows and each thread's own. */
@@ -62,18 +65,34 @@ type ReadIssue = Omit<TrackedIssue, 'threads' | 'pullRequests'>
 
 interface Snapshot {
   at: number
+  /** Whether finished issues were asked for, which built-in trackers read only then. */
+  closed: boolean
   trackers: IssueTracker[]
   issues: ReadIssue[]
   errors: IssueList['errors']
 }
 
 const issueKey = (taskId: string) => `issue:${taskId}`
+const trackerIssueKey = (taskId: string) => `tracker-issue:${taskId}`
+
+/** A built-in tracker's issue a thread was started from, for linking its pull request there. */
+export interface TrackerIssueLink {
+  tracker: BuiltInConnector
+  key: string
+  url: string
+}
+
+/** The built-in tracker's issue a thread was started from, or null. */
+export function trackerIssueOf(workspace: Pick<Workspace, 'getAppState'>, taskId: string): TrackerIssueLink | null {
+  return workspace.getAppState<TrackerIssueLink | null>(trackerIssueKey(taskId), null)
+}
 
 /** The host's own sources: GitHub and GitLab through the forge sign-ins, and the installed connectors. */
 export function hostIssueSources(
   connectors: {
-    issueSources(): { id: string; label: string }[]
+    issueSources(): { id: string; label: string; tracker?: BuiltInConnector }[]
     issues(id: string, limit: number): Promise<ConnectorIssueRow[]>
+    trackerIssues(name: BuiltInConnector, limit: number, closed: boolean): Promise<ConnectorIssueRow[]>
   } | null,
 ): IssueSources {
   return {
@@ -98,8 +117,11 @@ export function hostIssueSources(
     },
     involved: githubInvolvedIssues,
     connectors: () => connectors?.issueSources() ?? [],
-    connectorIssues: (id, limit) =>
-      connectors ? connectors.issues(id, limit) : Promise.reject(new Error('Connectors are unavailable.')),
+    connectorIssues: (id, limit, closed) => {
+      if (!connectors) return Promise.reject(new Error('Connectors are unavailable.'))
+      const tracker = connectors.issueSources().find((source) => source.id === id)?.tracker
+      return tracker ? connectors.trackerIssues(tracker, limit, closed) : connectors.issues(id, limit)
+    },
   }
 }
 
@@ -132,7 +154,7 @@ export class IssueIndex {
   ) {}
 
   async list(filter: IssueFilter, force = false): Promise<IssueList> {
-    const snapshot = await this.current(force)
+    const snapshot = await this.current(force, filter.state === 'closed' || filter.state === 'all')
     const projects = new Map(this.workspace.listProjects().map((project) => [project.id, project.name]))
     const { issues, total } = filterIssues(
       snapshot.issues.map((issue) => ({ ...issue, threads: [], pullRequests: [] })),
@@ -155,8 +177,8 @@ export class IssueIndex {
   /** One issue by its address, read again when the last read does not have it. */
   async find(id: string): Promise<ReadIssue> {
     const found =
-      (await this.current(false)).issues.find((issue) => issue.id === id) ??
-      (await this.current(true)).issues.find((issue) => issue.id === id)
+      (await this.current(false, this.snapshot?.closed ?? false)).issues.find((issue) => issue.id === id) ??
+      (await this.current(true, true)).issues.find((issue) => issue.id === id)
     if (!found) throw new Error('That issue is no longer listed. Refresh the issues and try again.')
     return found
   }
@@ -187,6 +209,10 @@ export class IssueIndex {
       const link: IssueLink = { repoId: issue.repoId, number: issue.number, title: issue.title, url: issue.url }
       this.workspace.setAppState(issueKey(taskId), link)
     }
+    if (issue.tracker === 'jira' || issue.tracker === 'linear') {
+      const link: TrackerIssueLink = { tracker: issue.tracker, key: issue.key, url: issue.url }
+      this.workspace.setAppState(trackerIssueKey(taskId), link)
+    }
   }
 
   /** The issue a thread was started from or is about, as its pull request names it; null when it has none. */
@@ -197,15 +223,26 @@ export class IssueIndex {
     return issue ? { key: issue.key, url: issue.url } : null
   }
 
-  private current(force: boolean): Promise<Snapshot> {
-    if (!force && this.snapshot && Date.now() - this.snapshot.at < FRESH) return Promise.resolve(this.snapshot)
-    this.reading ??= this.read()
-      .then((snapshot) => (this.snapshot = snapshot))
-      .finally(() => (this.reading = null))
-    return this.reading
+  private current(force: boolean, closed: boolean): Promise<Snapshot> {
+    const snapshot = this.snapshot
+    if (!force && snapshot && Date.now() - snapshot.at < FRESH && (snapshot.closed || !closed))
+      return Promise.resolve(snapshot)
+    const reading = this.reading
+    // A read already under way answers too, unless it leaves out the finished issues this one asks for.
+    if (reading && (!closed || this.readingClosed)) return reading
+    this.readingClosed = closed
+    const next = this.read(closed)
+      .then((read) => (this.snapshot = read))
+      .finally(() => {
+        if (this.reading === next) this.reading = null
+      })
+    this.reading = next
+    return next
   }
 
-  private async read(): Promise<Snapshot> {
+  private readingClosed = false
+
+  private async read(closed: boolean): Promise<Snapshot> {
     const trackers = new Map<string, IssueTracker>()
     const errors: IssueList['errors'] = []
     const issues = new Map<string, ReadIssue>()
@@ -290,20 +327,23 @@ export class IssueIndex {
       )
     }
     for (const source of this.sources.connectors()) {
-      const tracker = `connector:${source.id}`
-      trackers.set(tracker, { id: tracker, kind: 'connector', name: source.label })
+      const tracker = source.tracker ?? `connector:${source.id}`
+      trackers.set(tracker, { id: tracker, kind: source.tracker ?? 'connector', name: source.label })
       try {
-        for (const row of await this.sources.connectorIssues(source.id, ISSUES_PER_TRACKER))
+        for (const row of await this.sources.connectorIssues(source.id, ISSUES_PER_TRACKER, closed))
           add({
             id: row.url,
             tracker,
             key: row.key,
             title: row.title,
             url: row.url,
-            state: issueStateOf(row.status, row.closed ?? CLOSED_ISSUE_WORDS),
+            state: row.state ?? issueStateOf(row.status, row.closed ?? CLOSED_ISSUE_WORDS),
             status: row.status,
             assignedToMe: row.assignedToMe,
-            projectId: projectNamed(row.project),
+            projectId: [row.project, ...(row.projectAliases ?? [])].reduce<string | null>(
+              (found, name) => found ?? projectNamed(name),
+              null,
+            ),
             repoId: null,
             number: null,
             updatedAt: row.updatedAt,
@@ -313,7 +353,7 @@ export class IssueIndex {
         errors.push({ tracker, message: message(error) })
       }
     }
-    return { at: Date.now(), trackers: [...trackers.values()], issues: [...issues.values()], errors }
+    return { at: Date.now(), closed, trackers: [...trackers.values()], issues: [...issues.values()], errors }
   }
 
   /** Links each issue to the threads about it and to their pull requests and the pull requests that name it. */

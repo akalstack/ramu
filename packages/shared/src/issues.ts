@@ -4,11 +4,14 @@
 import type { PullRequestSummary } from './types/forge'
 import { withHiddenContext } from './chat/visibleMessage'
 
-export type IssueTrackerKind = 'github' | 'gitlab' | 'connector'
+export type IssueTrackerKind = 'github' | 'gitlab' | 'jira' | 'linear' | 'connector'
 
-/** One place issues come from: GitHub or GitLab through the host's sign-in, or a connector's issue data source. */
+/**
+ * One place issues come from: GitHub or GitLab through the host's sign-in, Ramu's built-in Jira or Linear connector, or
+ * another connector's issue data source.
+ */
 export interface IssueTracker {
-  /** `github`, `gitlab`, or `connector:<data source id>`. */
+  /** `github`, `gitlab`, `jira`, `linear`, or `connector:<data source id>`. */
   id: string
   kind: IssueTrackerKind
   /** The service's name or the connector's label, for the filter and the row. */

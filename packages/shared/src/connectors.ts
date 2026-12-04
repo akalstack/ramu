@@ -15,6 +15,16 @@ export const DEFAULT_CONNECTOR_INDEX = 'https://github.com/akalstack/ramu-plugin
 /** Claude's own plugin directory, listed beside Ramu's: the same marketplace format, read without Akalstack's key. */
 export const CLAUDE_CONNECTOR_INDEX = 'https://github.com/anthropics/claude-plugins-official'
 /**
+ * Where Ramu's built-in connectors are listed: services that ship in Ramu, so they need a sign-in and no install
+ * review. They list beside the indexes' connectors and are added on the first sign-in.
+ */
+export const BUILT_IN_CONNECTOR_INDEX = 'ramu:built-in'
+/** Ramu's built-in connectors, by name: their issues list in Work → Issues once signed in. */
+export const BUILT_IN_CONNECTORS = ['jira', 'linear'] as const
+export type BuiltInConnector = (typeof BUILT_IN_CONNECTORS)[number]
+export const isBuiltInConnector = (name: string): name is BuiltInConnector =>
+  (BUILT_IN_CONNECTORS as readonly string[]).includes(name)
+/**
  * The key Akalstack signs the Ramu index's commits with. A clone of the index whose commit this key did not sign is
  * refused before anything in it is read, so a tampered index or a pushed-over connector never reaches the review.
  */
@@ -747,7 +757,8 @@ export type ConnectorScope =
   { kind: 'all' } | { kind: 'project'; projectId: string } | { kind: 'identity'; identityId: string }
 
 export interface ConnectorSourceInfo {
-  kind: 'git' | 'folder' | 'development'
+  /** `built-in` ships in Ramu and has no source to fetch or update. */
+  kind: 'git' | 'folder' | 'development' | 'built-in'
   /** The Git URL, or the folder on the host. */
   location: string
   /** A folder within the repository, for a connector in a subfolder of an index. */

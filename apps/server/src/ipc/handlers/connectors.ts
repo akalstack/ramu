@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
-import type { ConnectorScope } from '@ramu/shared/connectors'
+import { BUILT_IN_CONNECTORS, type BuiltInConnector, type ConnectorScope } from '@ramu/shared/connectors'
 import type { AgentProvider } from '@ramu/shared/types'
 import { listenForCallback } from '../../connectors/callback'
 import type { ConnectorService } from '../../connectors/service'
@@ -151,6 +151,14 @@ export const registerConnectorHandlers: RegisterHandlers = (ctx) => {
           listener.stop()
           throw error
         }
+      },
+    },
+    'connectors.addBuiltIn': {
+      args: z.tuple([z.enum(BUILT_IN_CONNECTORS)]),
+      run: async (name: BuiltInConnector) => {
+        const connector = await admin().addBuiltIn(name)
+        changed()
+        return connector
       },
     },
     'connectors.addIndex': {

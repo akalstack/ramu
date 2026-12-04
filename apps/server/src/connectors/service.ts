@@ -13,7 +13,12 @@ import type { ToolAuditFile } from '@ramu/shared/toolAudit'
 import type { Rule, RuleInput } from '@ramu/shared/types/rules'
 import { newerVersion } from '@ramu/shared/version'
 import {
+  BUILT_IN_CONNECTORS,
+  BUILT_IN_CONNECTOR_INDEX,
   CLAUDE_CONNECTOR_INDEX,
+  isBuiltInConnector,
+  listingMatches,
+  type BuiltInConnector,
   DEFAULT_CONNECTOR_INDEX,
   checkQuery,
   dataSourceRows,
@@ -46,6 +51,9 @@ import type { AbilityMcpTool } from '@ramu/shared/providers/abilities'
 import { mapConnectorAbilities } from './abilities'
 import { connectorChanges, readConnectorFolder, type ConnectorFingerprint, type ConnectorFolder } from './folder'
 import { fetchGitSource, latestCommit, signerName, signingKey, verifyCommit } from './source'
+import { readBounded } from './bounded'
+import { TRACKERS, writeTrackerFolder } from './trackers'
+import type { IssueState } from '@ramu/shared/issues'
 
 const STATE_KEY = 'connectors:v1'
 const STAGE_MS = 30 * 60_000
@@ -209,6 +217,10 @@ export interface ConnectorIssueRow {
   body: string
   /** The source's own words for a finished issue, or null for the usual ones. */
   closed: string[] | null
+  /** Whether it is finished, when the tracker says so itself instead of in words. */
+  state?: IssueState
+  /** Other names its project goes by, such as a Linear team's key. */
+  projectAliases?: string[]
   assignedToMe: boolean
 }
 
@@ -776,7 +788,11 @@ export class ConnectorService {
     if (slot.pattern && !new RegExp(slot.pattern).test(token))
       throw new Error(`That does not look like a ${slot.label}.`)
     const fields = this.checkFields(slot, input.fields)
-    const account = await this.check(slot, { token, fields })
+    // A built-in connector's key is checked by Ramu's own call to the service, as its issues are read.
+    const account =
+      record.source.kind === 'built-in' && isBuiltInConnector(record.name)
+        ? await TRACKERS[record.name].check({ token, fields }, this.fetcher)
+        : await this.check(slot, { token, fields })
     await this.saved(connectorId, slotId, identity).save({ token, fields, account })
     const current = this.record(connectorId).credentials[slotId]
     this.mark(
@@ -805,7 +821,8 @@ export class ConnectorService {
       if (field.kind === 'url') {
         let url: URL
         try {
-          url = new URL(value)
+          // A site typed without its scheme (acme.atlassian.net) means its https address.
+          url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : `https://${value}`)
         } catch {
           throw new Error(`${field.label} must be an address.`)
         }
@@ -1192,6 +1209,134 @@ export class ConnectorService {
     return this.view(this.record(id))
   }
 
+  // ---- Built in ----
+
+  private builtIn(name: BuiltInConnector): ConnectorRecord | undefined {
+    return this.state().connectors.find((connector) => connector.source.kind === 'built-in' && connector.name === name)
+  }
+
+  /**
+   * Adds one of Ramu's built-in connectors, which ship in Ramu and need no review: its folder is written from Ramu's own
+   * manifest and installed for every project and agent, waiting for its sign-in. Adding it again returns the same one.
+   */
+  async addBuiltIn(name: BuiltInConnector): Promise<InstalledConnector> {
+    const existing = this.builtIn(name)
+    if (existing) return this.view(existing)
+    if (this.state().connectors.some((connector) => connector.name === name))
+      throw new Error(
+        `A connector named ${name} is already added. Remove it to use Ramu’s built-in ${TRACKERS[name].label}.`,
+      )
+    const id = randomUUID()
+    const root = writeTrackerFolder(join(this.host.dir, 'installed', id, 'built-in'), name)
+    const folder = readConnectorFolder(root)
+    const now = Date.now()
+    const record: ConnectorRecord = {
+      id,
+      name,
+      contents: folder.contents,
+      source: {
+        kind: 'built-in',
+        location: `${BUILT_IN_CONNECTOR_INDEX}/${name}`,
+        path: '',
+        commit: null,
+        index: null,
+        signedBy: null,
+      },
+      scope: { kind: 'all' },
+      installedAt: now,
+      updatedAt: now,
+      enabled: true,
+      fingerprint: folder.fingerprint,
+      extension: folder.extension,
+      mcpServers: folder.mcpServers,
+      parts: { skills: [], mcp: {}, rule: null },
+      root,
+      ref: null,
+      signingKey: null,
+      byRamu: true,
+      update: null,
+      credentials: {},
+    }
+    try {
+      await this.apply(record, folder, null)
+    } catch (error) {
+      await this.removeParts(record, null)
+      rmSync(join(this.host.dir, 'installed', id), { recursive: true, force: true })
+      throw error
+    }
+    const state = this.state()
+    this.save({ ...state, connectors: [...state.connectors, record] })
+    return this.view(record)
+  }
+
+  /**
+   * Writes each added built-in connector again from the manifest this version of Ramu ships, in place, so a changed
+   * server address reaches it while its key, sign-in and tool choices stay.
+   */
+  private async refreshBuiltIns() {
+    for (const old of this.state().connectors) {
+      if (old.source.kind !== 'built-in' || !isBuiltInConnector(old.name)) continue
+      const folder = readConnectorFolder(writeTrackerFolder(old.root, old.name))
+      if (JSON.stringify(folder.fingerprint) === JSON.stringify(old.fingerprint)) continue
+      const record: ConnectorRecord = {
+        ...old,
+        contents: folder.contents,
+        fingerprint: folder.fingerprint,
+        extension: folder.extension,
+        mcpServers: folder.mcpServers,
+        parts: { skills: [], mcp: {}, rule: null },
+        updatedAt: Date.now(),
+      }
+      await this.apply(record, folder, old)
+      const state = this.state()
+      this.save({ ...state, connectors: state.connectors.map((entry) => (entry.id === old.id ? record : entry)) })
+      await this.refillSecrets(record)
+    }
+  }
+
+  /** Ramu's built-in connectors as listings, beside the indexes' connectors. */
+  private builtInListings(): ConnectorListing[] {
+    return BUILT_IN_CONNECTORS.map((name) => ({
+      index: BUILT_IN_CONNECTOR_INDEX,
+      indexName: 'Ramu',
+      name,
+      description: String(TRACKERS[name].manifest.description ?? ''),
+      source: `${BUILT_IN_CONNECTOR_INDEX}/${name}`,
+      commit: null,
+      byRamu: true,
+      signed: true,
+      stacks: [],
+      keywords: ['issues', 'tracker'],
+      category: 'productivity',
+      picture: null,
+      installed: !!this.builtIn(name),
+      alternatives: [],
+      companion: null,
+    }))
+  }
+
+  /** The saved key of a built-in connector that is on, or null when it is not signed in here. */
+  private async trackerKey(name: BuiltInConnector) {
+    const record = this.builtIn(name)
+    if (!record?.enabled) return null
+    const slot = record.extension.credentials[0]
+    return slot ? this.secret(record.id, slot.id) : null
+  }
+
+  /** Whether a built-in connector is on and its key is saved, so its issues can be read and linked. */
+  trackerReady(name: BuiltInConnector): boolean {
+    const record = this.builtIn(name)
+    const slot = record?.extension.credentials[0]
+    return !!record?.enabled && !!slot && !!record.credentials[slot.id]?.account
+  }
+
+  /** Links a pull request on a built-in tracker's issue with its saved key. */
+  async linkPullRequest(name: BuiltInConnector, issueKey: string, pr: { url: string; title: string }) {
+    const key = await this.trackerKey(name)
+    if (!key) throw new Error(`${TRACKERS[name].label} is not signed in on this host.`)
+    await TRACKERS[name].linkPullRequest(key, this.fetcher, issueKey, pr)
+  }
+
   // ---- Development ----
 
   /** Installs a folder as a Development connector, reloaded whenever one of its files changes. */
@@ -1226,6 +1371,7 @@ export class ConnectorService {
   start() {
     for (const connector of this.state().connectors) if (connector.source.kind === 'development') this.watch(connector)
     this.settleCommands()
+    void this.refreshBuiltIns().catch(() => {})
     void this.checkUpdates().catch(() => {})
     const timer = setInterval(() => void this.checkUpdates().catch(() => {}), 60 * 60_000)
     timer.unref?.()
@@ -1379,15 +1525,35 @@ export class ConnectorService {
     return dataSourceRows(response, found.source.rows, columns, limit, checked.query)
   }
 
-  /** Enabled connectors' data sources that list issues, for Work → Issues. */
-  issueSources() {
-    return this.state().connectors.flatMap((connector) =>
-      connector.enabled
-        ? connector.extension.dataSources.flatMap((source) =>
-            source.issues ? [{ id: source.id, label: source.label, connector: connector.name }] : [],
-          )
-        : [],
-    )
+  /**
+   * Where Work → Issues reads issues from connectors: each signed-in built-in tracker (Jira, Linear), and enabled
+   * connectors' data sources that list issues.
+   */
+  issueSources(): { id: string; label: string; connector: string; tracker?: BuiltInConnector }[] {
+    return [
+      // A data source's id has no colon, so a built-in tracker's never clashes with one.
+      ...BUILT_IN_CONNECTORS.filter((name) => this.trackerReady(name)).map((name) => ({
+        id: `built-in:${name}`,
+        label: TRACKERS[name].label,
+        connector: name,
+        tracker: name,
+      })),
+      ...this.state().connectors.flatMap((connector) =>
+        connector.enabled
+          ? connector.extension.dataSources.flatMap((source) =>
+              source.issues ? [{ id: source.id, label: source.label, connector: connector.name }] : [],
+            )
+          : [],
+      ),
+    ]
+  }
+
+  /** The issues a signed-in built-in tracker lists: the open ones, and the last month's finished ones when asked. */
+  async trackerIssues(name: BuiltInConnector, limit: number, closed: boolean): Promise<ConnectorIssueRow[]> {
+    const key = await this.trackerKey(name)
+    if (!key) throw new Error(`${TRACKERS[name].label} is not signed in on this host.`)
+    const issues = await TRACKERS[name].issues(key, this.fetcher, { limit, closed })
+    return issues.map((issue) => ({ ...issue, id: issue.url, closed: null }))
   }
 
   /**
@@ -1567,7 +1733,7 @@ export class ConnectorService {
   listed(query = ''): ConnectorListing[] {
     const installed = this.installedNames()
     const words = query.toLowerCase().split(/\s+/).filter(Boolean)
-    const out: ConnectorListing[] = []
+    const out: ConnectorListing[] = this.builtInListings().filter((listing) => listingMatches(listing, query))
     for (const index of this.indexes()) {
       const read = this.listings.get(index.url)
       if (!read) continue
@@ -1640,22 +1806,4 @@ export class ConnectorService {
       byRamu: !!ramu?.byRamu && indexUrl === DEFAULT_CONNECTOR_INDEX,
     }
   }
-}
-
-async function readBounded(response: Response, limit: number): Promise<string> {
-  const reader = response.body?.getReader()
-  if (!reader) return ''
-  const chunks: Uint8Array[] = []
-  let size = 0
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    size += value.byteLength
-    if (size > limit) {
-      await reader.cancel().catch(() => {})
-      throw new Error(`The answer was larger than ${Math.round(limit / 1024 / 1024)} MB.`)
-    }
-    chunks.push(value)
-  }
-  return Buffer.concat(chunks).toString('utf8')
 }

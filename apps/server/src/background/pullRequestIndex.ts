@@ -178,6 +178,21 @@ export class PullRequestIndex {
       this.saveUnlinked({ ...unlinked, [taskId]: unlinked[taskId]!.filter((entry) => entry !== pr.url) })
     }
     if (this.saveLinks({ ...all, [taskId]: next })) this.changed()
+    this.tell(taskId, next)
+  }
+
+  /**
+   * Told a thread's pull requests each time one is linked and on each look at their repository, so work that follows a
+   * pull request (linking it on the issue the thread came from) runs once it exists and can wait for a later look.
+   */
+  onLinked:
+    ((taskId: string, links: { url: string; title: string; state: Link['snapshot']['state'] }[]) => void) | null = null
+
+  private tell(taskId: string, links: readonly Link[]) {
+    this.onLinked?.(
+      taskId,
+      links.map((entry) => ({ url: entry.url, title: entry.snapshot.title, state: entry.snapshot.state })),
+    )
   }
 
   /** The pull requests of every repository the index has read, as last read, with no new read. */
@@ -523,6 +538,8 @@ export class PullRequestIndex {
     if (shared && !Object.values(next).some((links) => links.some((entry) => entry.url === url)))
       next[shared.task.id] = withLink(next[shared.task.id], repoId, shared.pr)
     if (this.saveLinks(next)) this.changed()
+    for (const [taskId, links] of Object.entries(next))
+      if (links.some((entry) => entry.repoId === repoId)) this.tell(taskId, links)
   }
 
   /** Forget links of deleted threads. */

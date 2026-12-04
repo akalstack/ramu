@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Project, PullRequestSummary, Repository, Task, TaskPullRequest } from '@ramu/shared/types'
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
-import { IssueIndex, type IssuePullRequests, type IssueSources } from '../src/background/issueIndex'
+import { IssueIndex, trackerIssueOf, type IssuePullRequests, type IssueSources } from '../src/background/issueIndex'
 import type { ForgeTrackerIssue } from '../src/workspace/forge/trackerIssues'
 import { issueDetails } from '../src/workspace/forge'
 
@@ -267,5 +267,68 @@ describe('Work → Issues', () => {
     })
     await expect(issues.attach('t2', 'https://linear.test/acme/issue/ENG-99')).rejects.toThrow(/no longer listed/)
     await expect(issues.attach('gone', 'https://linear.test/acme/issue/ENG-4')).rejects.toThrow()
+  })
+})
+
+describe('Work → Issues from the built-in Jira and Linear connectors', () => {
+  const linearRow = (overrides: Record<string, unknown> = {}) => ({
+    id: 'https://linear.app/acme/issue/ENG-1',
+    key: 'ENG-1',
+    title: 'Faster builds',
+    url: 'https://linear.app/acme/issue/ENG-1',
+    status: 'In Progress',
+    state: 'open' as const,
+    updatedAt: 500,
+    project: 'Engineering',
+    projectAliases: ['Engineering', 'frontend'],
+    body: '',
+    closed: null,
+    assignedToMe: true,
+    ...overrides,
+  })
+
+  beforeEach(() => {
+    sources.service = vi.fn(async () => null)
+    sources.connectors = vi.fn(() => [{ id: 'built-in:linear', label: 'Linear', tracker: 'linear' as const }])
+    sources.connectorIssues = vi.fn(async (_id: string, _limit: number, closed: boolean) =>
+      closed
+        ? [linearRow(), linearRow({ key: 'ENG-2', url: 'https://linear.app/acme/issue/ENG-2', state: 'closed' })]
+        : [linearRow()],
+    )
+  })
+
+  it('lists a built-in tracker under its own name, mapping a team key to a project alias', async () => {
+    const list = await index().list({})
+    expect(list.trackers).toEqual([{ id: 'linear', kind: 'linear', name: 'Linear' }])
+    expect(list.issues.map((issue) => [issue.tracker, issue.key, issue.projectId])).toEqual([
+      ['linear', 'ENG-1', 'web'],
+    ])
+  })
+
+  it('reads finished issues only when the filter asks for them, then keeps them for a minute', async () => {
+    const issues = index()
+    await issues.list({})
+    expect(sources.connectorIssues).toHaveBeenLastCalledWith('built-in:linear', 200, false)
+    const closed = await issues.list({ state: 'closed' })
+    expect(sources.connectorIssues).toHaveBeenLastCalledWith('built-in:linear', 200, true)
+    expect(closed.issues.map((issue) => issue.key)).toEqual(['ENG-2'])
+    // The tracker's own word for finished wins over the status text.
+    expect(closed.issues[0]!.status).toBe('In Progress')
+    await issues.list({})
+    await issues.list({ state: 'all' })
+    expect(sources.connectorIssues).toHaveBeenCalledTimes(2)
+  })
+
+  it('remembers which tracker issue a thread was started from, for linking its pull request', async () => {
+    tasks = [task('t1', 'Faster builds', 'web')]
+    const issues = index()
+    await issues.list({})
+    expect(trackerIssueOf(ws, 't1')).toBeNull()
+    await issues.attach('t1', 'https://linear.app/acme/issue/ENG-1')
+    expect(trackerIssueOf(ws, 't1')).toEqual({
+      tracker: 'linear',
+      key: 'ENG-1',
+      url: 'https://linear.app/acme/issue/ENG-1',
+    })
   })
 })

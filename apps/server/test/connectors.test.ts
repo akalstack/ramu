@@ -780,3 +780,111 @@ describe('sources', () => {
     expect(await verifyCommit(repo, commit, signingKey(readFileSync(`${other}.pub`, 'utf8')))).toBe(false)
   })
 })
+
+describe('built-in Jira and Linear connectors', () => {
+  it('are listed with no index read, and added once with their MCP server and no review', async () => {
+    const h = host()
+    services.push(h.service)
+    expect(h.service.listed('linear').map((listing) => [listing.name, listing.installed])).toEqual([['linear', false]])
+    const linear = await h.service.addBuiltIn('linear')
+    expect(linear.source.kind).toBe('built-in')
+    expect(linear.credentials).toEqual([
+      expect.objectContaining({ id: 'token', label: 'Linear API key', state: 'missing' }),
+    ])
+    expect(h.connections).toEqual([
+      expect.objectContaining({
+        name: 'linear',
+        transport: expect.objectContaining({ url: 'https://mcp.linear.app/mcp' }),
+      }),
+    ])
+    expect((await h.service.addBuiltIn('linear')).id).toBe(linear.id)
+    expect(h.service.listed('linear')[0]!.installed).toBe(true)
+    const jira = await h.service.addBuiltIn('jira')
+    expect(jira.accounts).toEqual([expect.objectContaining({ server: 'atlassian', signedIn: false })])
+  })
+
+  it('lists no issues until signed in, then reads them with the saved key', async () => {
+    const fetcher = vi.fn<typeof fetch>(async (_input, init) => {
+      const body = JSON.parse(String(init?.body)) as { query: string }
+      return json(
+        body.query.includes('RamuIssues')
+          ? {
+              data: {
+                viewer: { id: 'me' },
+                issues: {
+                  nodes: [
+                    {
+                      identifier: 'ENG-1',
+                      title: 'Faster builds',
+                      url: 'https://linear.app/acme/issue/ENG-1',
+                      updatedAt: '2026-12-01T00:00:00Z',
+                      state: { name: 'Todo', type: 'unstarted' },
+                      assignee: { id: 'me' },
+                      team: { key: 'ENG', name: 'Engineering' },
+                    },
+                  ],
+                },
+              },
+            }
+          : { data: { viewer: { name: 'Ada', email: 'ada@acme.test' } } },
+      )
+    })
+    const h = host(fetcher)
+    services.push(h.service)
+    const linear = await h.service.addBuiltIn('linear')
+    expect(h.service.issueSources()).toEqual([])
+    await expect(h.service.trackerIssues('linear', 50, false)).rejects.toThrow(/not signed in/)
+    await expect(h.service.setCredential(linear.id, 'token', { token: 'not-a-key', fields: {} })).rejects.toThrow(
+      /does not look like a Linear API key/,
+    )
+    const signed = await h.service.setCredential(linear.id, 'token', { token: 'lin_api_abc', fields: {} })
+    expect(signed.credentials[0]).toEqual(expect.objectContaining({ state: 'saved', account: 'ada@acme.test' }))
+    // The same key signs its MCP server in.
+    expect(h.secrets).toContainEqual(
+      expect.objectContaining({ kind: 'header', name: 'Authorization', value: 'Bearer lin_api_abc' }),
+    )
+    expect(h.service.issueSources()).toEqual([
+      { id: 'built-in:linear', label: 'Linear', connector: 'linear', tracker: 'linear' },
+    ])
+    expect(await h.service.trackerIssues('linear', 50, false)).toEqual([
+      expect.objectContaining({ id: 'https://linear.app/acme/issue/ENG-1', key: 'ENG-1', state: 'open' }),
+    ])
+    h.service.setEnabled(linear.id, false)
+    expect(h.service.issueSources()).toEqual([])
+  })
+
+  it('takes a Jira site typed without https and checks the token before keeping it', async () => {
+    const fetcher = vi.fn<typeof fetch>(async (input) =>
+      String(input).startsWith('https://acme.atlassian.net/rest/api/3/myself')
+        ? json({ accountId: 'acc-1', emailAddress: 'ada@acme.test' })
+        : json({}, 404),
+    )
+    const h = host(fetcher)
+    services.push(h.service)
+    const jira = await h.service.addBuiltIn('jira')
+    const signed = await h.service.setCredential(jira.id, 'token', {
+      token: 'atl',
+      fields: { site: 'acme.atlassian.net', email: 'ada@acme.test' },
+    })
+    expect(signed.credentials[0]).toEqual(expect.objectContaining({ state: 'saved', account: 'ada@acme.test' }))
+    fetcher.mockImplementation(async () => json({}, 401))
+    await expect(
+      h.service.setCredential(jira.id, 'token', {
+        token: 'wrong',
+        fields: { site: 'acme.atlassian.net', email: 'a@b.c' },
+      }),
+    ).rejects.toThrow(/Jira refused/)
+  })
+
+  it('refuses to add one beside a connector of the same name', async () => {
+    const h = host()
+    services.push(h.service)
+    const root = write(temp(), {
+      'plugin.json': JSON.stringify({ name: 'linear', description: 'Mine.' }),
+      'AGENTS.md': 'Hi.',
+    })
+    const review = await h.service.stage({ source: root })
+    await h.service.confirm(review.stageId, { scope: { kind: 'all' } })
+    await expect(h.service.addBuiltIn('linear')).rejects.toThrow(/already added/)
+  })
+})

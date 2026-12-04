@@ -239,7 +239,8 @@ import { LIVE_PULL_REQUEST_PATH, LivePullRequests } from './background/livePullR
 import { GithubAppEvents } from './background/githubAppEvents'
 import { kindOfOrigin } from './workspace/forge/route'
 import { PullRequestIndex } from './background/pullRequestIndex'
-import { IssueIndex, hostIssueSources } from './background/issueIndex'
+import { IssueIndex, hostIssueSources, trackerIssueOf } from './background/issueIndex'
+import { IssueWriteBack, writeChoice } from './background/issueWriteBack'
 import { PullRequestDrafts } from './background/pullRequestDrafts'
 import { PullRequestWrites } from './background/pullRequestWrites'
 import { registerPullRequestTools } from './background/pullRequestTools'
@@ -1626,6 +1627,27 @@ const connectors = new ConnectorService({
 })
 connectors.start()
 const issues = new IssueIndex(workspace, hostIssueSources(connectors), pullRequestIndex)
+const issueWriteBack = new IssueWriteBack({
+  issueOf: (taskId) => trackerIssueOf(workspace, taskId),
+  ready: (tracker) => connectors.trackerReady(tracker),
+  choice: (tracker) => {
+    const servers = connectors.list().find((entry) => entry.source.kind === 'built-in' && entry.name === tracker)
+    return writeChoice(
+      getMcpConnector().policy.snapshot().grants,
+      (servers?.mcpConnections ?? []).map((server) => server.id),
+    )
+  },
+  ask: (taskId, subject, detail) => {
+    const session = agents.list(taskId).findLast((entry) => !entry.parentId)
+    if (!session || !['starting', 'running'].includes(session.state)) return null
+    return agents.requestPermission(session.id, subject, detail)
+  },
+  link: (tracker, issueKey, pr) => connectors.linkPullRequest(tracker, issueKey, pr),
+  getState: (key, fallback) => workspace.getAppState(key, fallback),
+  setState: (key, value) => workspace.setAppState(key, value),
+  failed: (message) => console.warn(message),
+})
+pullRequestIndex.onLinked = (taskId, links) => void issueWriteBack.linked(taskId, links)
 let githubCheck: { at: number; signedIn: Promise<boolean> } | null = null
 const suggestedSkills = new SkillDirectory()
 suggestions.service = new ToolSuggestions({
