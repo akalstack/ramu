@@ -28,7 +28,9 @@ it('reuses discovered models across ordinary saves and refreshes them for UI and
       settingsStore: store,
       getAppState: (key: string, fallback: unknown) =>
         key === 'app-preferences' ? store.preferences() : key === 'model-preferences' ? store.models() : fallback,
-      setAppState: (_key: string, value: unknown) => store.set(undefined, value),
+      // Only the preferences live in the settings store; model news keeps its own state.
+      setAppState: (key: string, value: unknown) =>
+        key.startsWith('models:') ? undefined : store.set(undefined, value),
     },
     agents: {
       catalog: () => catalogs.discoverCatalog(false),

@@ -4,7 +4,7 @@ import { forgeChoiceOf } from '@ramu/shared/identities'
 import { fileURLToPath } from 'node:url'
 import { DEFAULT_APP_PREFERENCES } from '@ramu/shared/types'
 import type { AgentProvider, AppPreferences, FileContext, UsageReading, ModelPreferences } from '@ramu/shared/types'
-import { providerAccountRows } from '@ramu/shared/providers/providers'
+import { AGENT_PROVIDERS, providerAccountRows, type ProviderConfiguration } from '@ramu/shared/providers/providers'
 import { withContext as withFileContext } from '../context'
 import { HostFolders } from '../remote/hostFolders'
 import { ActivityService } from '../background/activity'
@@ -198,6 +198,14 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
   const preferencesChanged = (preferences: AppPreferences) => {
     const nextConfiguration = JSON.stringify(preferences.providerBinaries)
     const catalogChanged = nextConfiguration !== catalogConfiguration
+    if (catalogChanged) {
+      // A provider whose logins changed now offers what its new login allows, which is not news.
+      const before = (JSON.parse(catalogConfiguration) ?? {}) as ProviderConfiguration
+      const after = preferences.providerBinaries ?? {}
+      for (const provider of AGENT_PROVIDERS)
+        if (JSON.stringify(before[provider]) !== JSON.stringify(after[provider]))
+          agents.modelNews?.accessChanged(provider)
+    }
     catalogConfiguration = nextConfiguration
     host.send('settings:changed', preferences)
     providers.settingsChanged()
@@ -273,6 +281,7 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
     agents.apiKeyLogins = () => providers.apiKeyLogins()
     // An upgrade or downgrade changes which models a login offers and how its usage is counted: read both again now.
     const planChanged = (provider: AgentProvider, accountId: string) => {
+      agents.modelNews?.accessChanged(provider)
       agents.invalidateCatalog()
       accountUsage.forget(provider, accountId)
       void accountUsage.refresh(provider).catch(() => {})

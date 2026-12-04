@@ -53,3 +53,16 @@ it('tags an announced model New for two weeks when no release date says otherwis
   expect(off.sent).toEqual([])
   expect(off.news.notices()).toEqual([])
 })
+
+it('learns quietly what a provider offers after its login or plan changes, then announces releases again', () => {
+  const { news, sent } = setup()
+  news.observe([catalog('codex', [model('gpt-5.5')])])
+  news.accessChanged('codex')
+  // A failed read after the change says nothing about the new login yet.
+  news.observe([{ provider: 'codex', models: [], error: 'offline' }])
+  news.observe([catalog('codex', [model('gpt-5.5'), model('gpt-6'), model('gpt-6.2')])])
+  expect(sent).toEqual([])
+  expect(news.tag(catalog('codex', [model('gpt-6')])).models[0]!.releasedAt).toBeUndefined()
+  news.observe([catalog('codex', [model('gpt-5.5'), model('gpt-6'), model('gpt-6.2'), model('gpt-7')])])
+  expect(news.notices().map((notice) => notice.model)).toEqual(['gpt-7'])
+})

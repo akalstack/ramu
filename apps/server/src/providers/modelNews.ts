@@ -1,12 +1,15 @@
 // New models as a person meets them: the host remembers which models each provider offers, tells every device once when
 // a provider it already knew starts offering another, and tags such a model as New for two weeks when no public release
-// date says otherwise.
+// date says otherwise. Models a provider offers only because its login or plan changed are learned quietly: moving from
+// a Free login back to a paid one shows models that are not new.
 import type { AgentModel, ModelNotice, ProviderCatalog } from '@ramu/shared/types'
 
 const SEEN_KEY = 'models:first-seen:v1'
 const NEWS_KEY = 'models:news:v1'
 /** When each model was announced: only these, not the ones learned quietly, can read as New from a sighting. */
 const ANNOUNCED_KEY = 'models:announced:v1'
+/** Providers whose login or plan changed: their next catalog read is learned quietly. Kept across restarts. */
+const QUIET_KEY = 'models:quiet:v1'
 /** Notices kept until dismissed; the oldest go first past this many. */
 const MAX_NOTICES = 20
 /** How long a model first seen here, with no public release date, reads as New. */
@@ -36,6 +39,13 @@ export class ModelNews {
   observe(catalogs: readonly ProviderCatalog[]): void {
     const seen = { ...this.state.get<Record<string, number>>(SEEN_KEY, {}) }
     const known = new Set(Object.keys(seen).map((key) => key.slice(0, key.indexOf(':'))))
+    const quiet = this.state.get<string[]>(QUIET_KEY, [])
+    // A failed or empty read says nothing about the new login, so the provider stays quiet until a read lists models.
+    const learned = new Set<string>(
+      catalogs
+        .filter((catalog) => quiet.includes(catalog.provider) && !catalog.error && catalog.models.length)
+        .map((catalog) => catalog.provider),
+    )
     const at = this.now()
     const added: ModelNotice[] = []
     for (const catalog of catalogs)
@@ -43,10 +53,15 @@ export class ModelNews {
         const key = keyOf(catalog.provider, model.id)
         if (key in seen) continue
         seen[key] = at
-        if (known.has(catalog.provider) && !model.isLegacy)
+        if (known.has(catalog.provider) && !learned.has(catalog.provider) && !model.isLegacy)
           added.push({ provider: catalog.provider, model: model.id, name: model.name, at })
       }
     if (Object.keys(seen).length !== Object.keys(this.state.get(SEEN_KEY, {})).length) this.state.set(SEEN_KEY, seen)
+    if (learned.size)
+      this.state.set(
+        QUIET_KEY,
+        quiet.filter((provider) => !learned.has(provider)),
+      )
     if (!added.length) return
     this.state.set(ANNOUNCED_KEY, {
       ...this.state.get<Record<string, number>>(ANNOUNCED_KEY, {}),
@@ -56,6 +71,12 @@ export class ModelNews {
     const notices = [...this.notices(), ...added].slice(-MAX_NOTICES)
     this.state.set(NEWS_KEY, notices)
     this.changed(notices)
+  }
+
+  /** The provider's login or plan changed: the models its next catalog adds are learned without an announcement. */
+  accessChanged(provider: string): void {
+    const quiet = this.state.get<string[]>(QUIET_KEY, [])
+    if (!quiet.includes(provider)) this.state.set(QUIET_KEY, [...quiet, provider])
   }
 
   /** New models no device has dismissed yet. Empty while the setting is off. */
