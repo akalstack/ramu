@@ -80,7 +80,7 @@ export interface SubagentRunnerHost
 /** Sub-agents Ramu runs as sessions of their own: spawning, reporting back, mirroring into the parent chat, and redirecting native sub-agent tools. */
 /** A result that is not the report ends with this, so the agent waits instead of polling for it. */
 export const HELPER_NEXT =
-  'The report arrives as a message. End your turn and do not poll; use ramu_agent_status only if the person asks.'
+  'The report arrives as a message. Carry on with other work or end your turn; do not poll or redo the work. Use ramu_agent_status only if the person asks.'
 
 /** A read-only custom agent or role reads and reports; it never edits and never needs its own checkout. */
 function helperReadOnly(input: SubagentInput): boolean {
@@ -88,7 +88,7 @@ function helperReadOnly(input: SubagentInput): boolean {
 }
 
 const NESTED_HELPERS =
-  'You may start helpers of your own with ramu_agent for a separate part that is better done in parallel or on another model; their reports come back to you, and you finish only after they have. Do small parts yourself.'
+  'You may start helpers of your own with ramu_agent for a separate part that is better done in parallel or on another model; their reports come back to you, and you finish only after they have. Do small parts yourself. Brief them as you were briefed: they know only your prompt.'
 const LAST_HELPER = 'Do this task yourself: you cannot start helpers through Ramu.'
 
 function customPreamble(agent: CustomAgent): string {

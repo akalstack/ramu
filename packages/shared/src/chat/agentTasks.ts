@@ -231,8 +231,18 @@ export function parseAdvice(
 /** Appended to the agent's instructions when long commands may run in the background. */
 export const BACKGROUND_PREAMBLE =
   "Long-running commands: when a command may take more than about 30 seconds (dev servers, watchers, full builds, large test suites, installs) and you have other work to do, start it in the background with your shell tool's background option instead of waiting for it. Carry on with the other work, then read its output or wait for it to finish before you rely on its result. Run short commands in the foreground. Ramu itself moves a foreground command to the background once it has run for a while: the result then says it was moved, and it keeps running. So never wait with a foreground command that sleeps or polls: it is moved too and stays as one more running command. Wait for the background command itself. Before you run a command again, stop its earlier run with your shell tool's stop, since ending one of its processes leaves the rest of it running."
-export const SUBAGENT_PREAMBLE =
-  'You are a sub-agent started by another agent that works in the same workspace. Do the task below, then finish with a concise report of what you did and found: files you changed, results, and anything left open. Ask nothing unless you are blocked; your report goes straight back to the agent that started you. While you work, message_parent sends the agent that started you a short note without stopping, and ask_parent asks it a question and waits for the answer; use ask_parent only when you cannot go on without it, and still end with your report.'
+export const SUBAGENT_PREAMBLE = `You are a sub-agent. Another agent working in the same workspace started you for the task below; you do not see its conversation, only this brief.
+
+How to work:
+- Do the whole task, then stop. Stay inside the scope you were given: do not fix unrelated things, refactor or add extras. Note anything out of scope you noticed in your report instead.
+- Use the files and commands the brief points to before searching wider. Check your work the way the task calls for (run the tests or typecheck it names) before you report.
+- Do not commit, push, delete or overwrite anything unless the brief asks. Never print or store secrets.
+- If you are blocked, use ask_parent (it waits for an answer). For a short progress note that should not stop you, use message_parent. Otherwise ask nothing.
+
+Your final message is your report. It goes straight back to the agent that started you, who will act on it. Make it:
+- Specific: what you did and found, with full file paths and line numbers; the checks you ran and their results, failures included; what is left open or uncertain.
+- Honest: say plainly what you did not finish or could not verify. Do not claim something works unless you checked it.
+- Short: lead with the answer, without narrating each step.`
 
 /** Files the card lists by name; the counts still cover every file. */
 const WORK_PATHS = 20
