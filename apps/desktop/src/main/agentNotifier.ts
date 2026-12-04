@@ -65,8 +65,7 @@ export function createAgentNotifier(options: {
       const prefs = options.preferences
         ? await options.preferences()
         : ((await options.invoke('settings.app.get')) as AppPreferences)
-      // A host from before notification preferences has none to apply.
-      if (prefs.notifications?.muted.includes(kind)) return
+      if (prefs.notifications.muted.includes(kind)) return
       const session = (await options.invoke('agent.get', [sessionId])) as AgentSessionInfo
       if (kind === 'done') {
         const goal = (await options.invoke('agent.goal', [sessionId])) as ChatGoal | null

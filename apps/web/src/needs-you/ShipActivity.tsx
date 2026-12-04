@@ -29,7 +29,7 @@ export function ShipActivityList() {
   useEffect(() => {
     if (viewOnly) return
     let current = true
-    // An older host has no Ship, and lists nothing.
+    // A host that cannot be read lists nothing.
     const read = () =>
       void invoke('ship.activity').then(
         (next) => current && setEntries(next),

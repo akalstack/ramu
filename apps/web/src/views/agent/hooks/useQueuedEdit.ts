@@ -124,7 +124,7 @@ export function useQueuedEdit({
           sessionId,
           current.id,
           replaceVisibleMessage(current.raw, next),
-          // Left out when unchanged, as an older host takes only the text.
+          // Left out when unchanged, so the host keeps the files it already holds.
           ...(sameFiles ? [] : ([ids] as const)),
         ),
       )

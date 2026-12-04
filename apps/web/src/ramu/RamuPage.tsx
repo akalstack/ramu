@@ -20,7 +20,7 @@ const RECENT_STEPS = 3
 
 /**
  * The host's own Ramu chat: the host makes it on first ask (and again if it was deleted), so the page only needs its
- * thread. An older host without one says so through the error.
+ * thread.
  */
 export function useRamuChat(enabled: boolean) {
   const host = useHost()

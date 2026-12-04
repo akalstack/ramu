@@ -102,7 +102,7 @@ export function useRoutines() {
   }, [reload, on])
   return { routines, runs, failover, reload, loading }
 }
-/** Where a host's routines fail over to; null from a host too old to move routines. */
+/** Where a host's routines fail over to; null when it could not be read. */
 const readFailover = (invoke: ReturnType<typeof useHost>['invoke']) => invoke('routines.failover').catch(() => null)
 export function RoutinesPage({
   createRequested = false,
@@ -849,7 +849,7 @@ function RoutineEditor({
   }, [input.projectId, runsOn])
   const repoSlugs =
     input.projectId === NO_PROJECT ? [] : githubRepos?.projectId === input.projectId ? githubRepos.slugs : null
-  // The linked hosts the routine can stand by on, read from the host it runs on; an older host has none to offer.
+  // The linked hosts the routine can stand by on, read from the host it runs on.
   const [failover, setFailover] = useState<RoutineFailoverStatus | null>(null)
   useEffect(() => {
     let disposed = false

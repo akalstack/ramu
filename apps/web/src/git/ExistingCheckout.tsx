@@ -42,7 +42,7 @@ export function ExistingCheckout({
   // Asked before anything is cloned or added: the folder a new clone goes in, or none for a clone already here.
   const [asking, setAsking] = useState<{ parent: string; name: string } | 'existing' | null>(null)
   const clone = useClone(host.id)
-  // A host from before this feature answers with an error: choosing by hand would fail there too, so nothing shows.
+  // A host that cannot look answers with an error: choosing by hand would fail there too, so nothing shows.
   const found = useQuery({
     queryKey: ipcQueryKeyOn(host.id, 'folders.findCheckouts', repository, origin),
     queryFn: () => host.invoke('folders.findCheckouts', repository, origin),

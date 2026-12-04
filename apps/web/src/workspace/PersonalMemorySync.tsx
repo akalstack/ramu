@@ -42,7 +42,7 @@ export function PersonalMemorySync() {
           ),
         )
       ).filter((entry): entry is HostMemories => !!entry)
-      // A host that refuses (view-only, memory turned off, an older Ramu) keeps what it has; the others still converge.
+      // A host that refuses (view-only, memory turned off) keeps what it has; the others still converge.
       for (const delivery of personalMemoryPlan(hosts))
         await invokeOn(delivery.to, 'memory.adopt', delivery.notes, names.get(delivery.from) ?? delivery.from).catch(
           () => {},
