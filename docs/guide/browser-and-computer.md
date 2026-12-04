@@ -6,7 +6,7 @@ The agent's work never takes you away from the thread. While it uses a browser, 
 
 ## Browser
 
-**Settings → Browser** chooses the agent's browser: Ramu's integrated browser (default) or the provider's own tools.
+**Agent browser** in **Settings → Browser** chooses the agent's browser: **Ramu integrated browser** (the default) or **Provider browser setup**, the provider's own tools.
 
 - In Full access the agent opens tabs, reads pages and clicks, types and scrolls. Other modes ask once per turn.
 - To check a responsive layout, the agent can resize a tab it controls to a phone, tablet or desktop size. The page returns to its normal layout when you start using it.
@@ -14,7 +14,7 @@ The agent's work never takes you away from the thread. While it uses a browser, 
 - **Control follows use,** in the browser, on a computer's screen and on test devices, on the desktop and the phone. A tab or screen nobody is driving is yours as soon as you click, type or tap, with no step first; on the phone, opening the browser viewer takes a free tab. The agent takes a free tab or screen when it acts, and takes one back by itself once you have left it alone for 15 seconds (or the device you used it from went away); while you are still using it, the agent is told to wait. **Take over** stops the agent on a page or screen it is using, and **Let the agent continue** hands it back at once. The person at the computer itself always wins: using its own mouse or keyboard pauses the agent there.
 - The agent closes its own tabs when it is done, even ones an earlier turn opened, but never a tab you control.
 - **Profiles:** **Default** keeps sign-ins on this host. **Temporary** is cleared after each run. **Import…** copies sign-in cookies from Chrome, Edge, Brave, Vivaldi, Arc (macOS) or Firefox into a new profile. On Windows only Firefox can be imported.
-- **Engine:** **Automatic** uses the desktop app's own browser when Ramu is open on the host, and the host's Chromium otherwise (as on a headless server).
+- **Browser engine:** **Automatic** uses the desktop app's own browser when Ramu is open on the host, and the host's Chromium otherwise (as on a headless server). **Host Chromium** always uses the host's Chromium, so tabs and sign-ins are the same from the desktop, a phone or a remote thread.
 - When the agent wants you to see a page (a result to review, a sign-in to finish), the Browser chip reads **Browser: page ready for you** and the page's row says **Ready for you to look**. The page opens when you choose it; opening the Browser pane clears the mark. On the phone, the Browser pill reads **Browser: page ready for you** until you open the browser viewer. A page the agent showed before your last message no longer marks the phone's pill.
 - The Browser pane lists its pages as tabs, styled like the workspace's own, only once it has more than one; a single page needs no second row, so **New tab** and **Close tab** sit in the toolbar. A tab's close button shows on the tab in use, on hover and on keyboard focus.
 - **Downloads** need your approval first and are never opened automatically. **Uploads** take files from inside the workspace.

@@ -1,6 +1,6 @@
 # Packaging
 
-Electron Forge builds the desktop installers. Official releases are built by `.github/workflows/release.yml` for macOS arm64 and x64 and Linux x64 and arm64, each with SHA-256 checksums. CI also builds a Windows x64 Squirrel installer (`Ramu-Setup.exe`) on every push, installs it silently, checks that the installed app starts and stays up, uninstalls it, and keeps the setup program as the `windows-installer` artifact. The release workflow does the same and attaches the setup program with the full update package (`ramu-<version>-full.nupkg`) and its `RELEASES` index; a failure there does not hold back the macOS and Linux installers. The Windows installer is signed through SignPath once its settings are in place ([Sign a Windows build](#sign-a-windows-build)); until then it is unsigned and Windows asks before running it. Nobody has yet tried it on a real machine ([roadmap](../roadmap.md#to-build)).
+Electron Forge builds the desktop installers. Official releases are built by `.github/workflows/release.yml` for macOS arm64 and x64 and Linux x64 and arm64, each with SHA-256 checksums. CI also builds a Windows x64 Squirrel installer (`Ramu-Setup.exe`) on every push, installs it silently, checks that the installed app starts and stays up, uninstalls it, and keeps the setup program as the `windows-installer` artifact. The release workflow does the same and attaches the setup program with the full update package (`ramu-<version>-full.nupkg`) and its `RELEASES` index; a failure there does not hold back the macOS and Linux installers. The Windows installer is signed through SignPath once its settings are in place ([Sign a Windows build](#sign-a-windows-build)); until then it is unsigned and Windows asks before running it. What Windows still needs is on the [roadmap](../roadmap.md#to-build).
 
 ## Build installers
 
@@ -145,7 +145,7 @@ flatpak run --command=flatpak-builder-lint org.flatpak.Builder repo repo
 flatpak run dev.getramu.Ramu
 ```
 
-The linter's lasting finding is `finish-args-flatpak-spawn-access`, which needs Flathub's exception, as Visual Studio Code and other development tools have. Until `packaging/flatpak` is on `main`, its screenshot and help URLs don't resolve, so the linters also report the screenshot as missing.
+The linter's lasting finding is `finish-args-flatpak-spawn-access`, which needs Flathub's exception, as Visual Studio Code and other development tools have.
 
 To submit (once):
 

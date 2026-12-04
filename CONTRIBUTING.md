@@ -25,7 +25,7 @@ pnpm dev
 
 `pnpm dev` runs as **Ramu Dev**, with its own data folder (`~/Library/Application Support/Ramu Dev` on macOS) and its own keychain item, so it never touches the Ramu you use or asks for your keychain password. `RAMU_USER_DATA=/path` points it at another folder. To work without signing in to a paid provider, start with `RAMU_FAKE_AGENT=1 pnpm dev`: every provider is simulated.
 
-Project search uses your `rg` if installed, otherwise the ripgrep inside the bundled Claude Code binary. Native dependencies may need Python 3 and a C/C++ toolchain. Keep the hoisted dependency layout in `pnpm-workspace.yaml`. Electron Forge depends on it.
+Project search uses your `rg` if installed, otherwise the ripgrep inside your installed Claude Code. Native dependencies may need Python 3 and a C/C++ toolchain. Keep the hoisted dependency layout in `pnpm-workspace.yaml`. Electron Forge depends on it.
 
 ## Checks
 
@@ -46,10 +46,11 @@ A pnpm workspace. Each package has its own `src`, `test`, and `typecheck`/`test`
 | `apps/server` | Workspace server and `ramu` CLI: agents, providers, files, Git, terminals, routines, database |
 | `apps/mobile` | Expo phone app for iOS and Android ([README](apps/mobile/README.md)) |
 | `apps/site` | The getramu.dev website |
+| `apps/link` | Ramu Link relay, a Cloudflare Worker ([README](apps/link/README.md)) |
 | `packages/contracts` | Wire protocol: versions, capabilities, request encoding |
 | `packages/client-runtime` | Node client for a workspace server (local socket or authenticated WebSocket) |
 | `packages/shared` | Domain types, the API method table, and pure helpers |
-| `scripts/smoke` | One desktop startup smoke test |
+| `scripts/smoke` | The desktop startup smoke test and the Linux and Windows install smokes |
 | `scripts/release` | Packaging and release tooling |
 
 Read the [architecture overview](docs/contributing/architecture.md) before a large change. It shows how a call travels from the UI to the server and where new code belongs. Import shared code as `@ramu/shared/<module>`. Server code must not import Electron or `apps/desktop`. The desktop reaches the server through `@ramu/client-runtime`. See [headless server](docs/guide/remote-hosts.md).

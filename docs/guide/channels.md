@@ -5,13 +5,13 @@ A channel is a connector with Chat: it links a chat app to Ramu's chat on one ho
 ## Linking Telegram
 
 1. In Telegram, message [@BotFather](https://t.me/BotFather), send `/newbot` and copy the token it gives you. To use the bot in groups, also send `/setprivacy` and turn privacy off, so it can read a group's recent messages when it is called.
-2. On the computer running the host, open **Settings → Work and tools → Connectors → Channels**, choose **Link Telegram** and paste the token. Ramu checks it with Telegram and keeps it in the host's credential store. Only the bot's name is shown again.
+2. On the computer running the host, open **Settings → Connectors → Channels**, choose **Link Telegram** and paste the token. Ramu checks it with Telegram and keeps it in the host's credential store. Only the bot's name is shown again.
 3. The channel shows a six-digit code. Send it to your bot from your own Telegram account (**Open in Telegram** does this for you). That account becomes the channel's **Owner**.
 
 ## Linking Discord
 
 1. In the [Discord Developer Portal](https://discord.com/developers/applications), make an application and open **Bot**. Turn on **Message Content Intent** (under Privileged Gateway Intents), then **Reset Token** and copy it.
-2. In **Settings → Work and tools → Connectors → Channels**, choose **Link Discord** and paste the token.
+2. In **Settings → Connectors → Channels**, choose **Link Discord** and paste the token.
 3. **Add to a server** adds the bot to a server you are in, with permission to read and send messages and add reactions. Discord lets you message a bot only when you share a server with it.
 4. Send the channel's code to the bot in a direct message from your own account. That account becomes the **Owner**.
 
@@ -21,7 +21,7 @@ Discord channels in a server count as groups.
 
 Slack is reached over Socket Mode, so the host needs no public address.
 
-1. Choose **Link Slack** in **Settings → Work and tools → Connectors → Channels**. It shows an app manifest with **Copy**: it asks for the permissions to read messages where the app is added, answer, react and look up names, subscribes to direct messages, mentions and channel messages, turns on buttons and Socket Mode, and lets people message the app directly.
+1. Choose **Link Slack** in **Settings → Connectors → Channels**. It shows an app manifest with **Copy**: it asks for the permissions to read messages where the app is added, answer, react and look up names, subscribes to direct messages, mentions and channel messages, turns on buttons and Socket Mode, and lets people message the app directly.
 2. **Open Slack apps**, choose **Create New App → From a manifest**, pick your workspace and paste the manifest. Install the app to the workspace.
 3. Copy the **Bot User OAuth Token** (`xoxb-…`) from **OAuth & Permissions**. Under **Basic Information → App-Level Tokens**, make a token with `connections:write` (`xapp-…`). Paste both into Ramu. Ramu checks them with Slack and keeps them in the host's credential store.
 4. Send the channel's code to the app in a direct message from your own account (**Open in Slack** opens it). That account becomes the **Owner**.

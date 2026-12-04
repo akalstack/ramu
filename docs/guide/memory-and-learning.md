@@ -45,7 +45,7 @@ To bring over skills, use **Settings → Skills → Add → From Hermes or OpenC
 - **Memories** come from what you said in the thread, not from the agent's own opinions. A preference you state about how agents should work is saved for all projects; anything else stays with the project. The review updates or splits an existing note rather than adding a near-duplicate, and never changes a note you wrote.
 - **Skills** are only for a procedure of several steps that worked in the thread and will recur, such as a release or a test setup. A one-off fix or a single fact is saved as a memory, and a change to a task an existing skill covers updates that skill.
 
- A line under the turn it learned from says what it saved, such as "Learned 2 notes · 1 updated skill", with **Undo** and **Details**. Undo takes back exactly what that review saved and leaves alone anything changed since.
+A line under the turn it learned from says what it saved, such as "Learned 2 notes · 1 updated skill", with **Undo** and **Details**. Undo takes back exactly what that review saved and leaves alone anything changed since.
 
 - **Save automatically** saves notes, new skills and changes to existing skills at once, and the line offers **Undo**. A review proposes at most one new skill.
 - **Ask me first** saves nothing until you choose **Apply** or **Dismiss** on the line.
@@ -69,7 +69,7 @@ Every proposal is checked for credentials before it can be saved. Model-written 
 ## Skills
 
 - **Settings → Skills** lists the skills you wrote and the ones you installed. As you type it searches the open directory at [skills.sh](https://skills.sh), with its most installed skills under **Popular on skills.sh**. Clicking a skill opens its details, or its install review when you don't have it yet (same as **Install** on its row).
-  - The install review shows SKILL.md (what every agent is told) formatted, with **Show source**, and a list of the skill's other files. Each file opens on a click, and scripts are marked. It also shows which **Agents** (every agent by default) and **Projects** (all projects by default) use the skill, and **Check with AI**, a safety read of its instructions and scripts by the host's maintenance model. An update marks the files it adds or changes.
+  - The install review shows SKILL.md (what every agent is told) formatted, with **Show source**, and a list of the skill's other files. Each file opens on a click, and scripts are marked. It also shows which **Agents** (every agent by default) and **Projects** (all projects by default) use the skill, and **Check with AI**, a safety read of its instructions and scripts by the **Upkeep model** (**Settings → Models**). An update marks the files it adds or changes.
   - A skill's details show the same files under **Show what it tells agents**, with the same **Agents**, **Projects** and safety check, and let you update, copy, turn off or remove it.
   - **Add** writes a skill or installs one from a repository, address or folder. **Advanced** keeps copies' source changes and supporting files.
 - **Ramu's skills** are the ones Ramu learns or you write. **Settings → Skills** lists them under **Learned by Ramu**, with their history. Each shows the projects and providers it applies to. They load through each provider's own skill system for that thread, without touching your provider folders. Pin a skill to keep it from being archived.

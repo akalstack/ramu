@@ -1,6 +1,6 @@
 # Ramu, Work and Needs you
 
-On the desktop, the rail along the window's left edge has three places: **Ramu**, **Work** and **Needs you**. Below them are **Connect phone** and the account button, whose menu opens **Settings…** (⌘,), **Usage** (⌘⇧U) and **Customize**. A page fills the window beside the rail; the thread list beside it shows while a thread or project is open, for moving between open threads.
+On the desktop, the rail along the window's left edge has three places: **Ramu**, **Work** and **Needs you**. Below them are **Connect a phone** and the account button, whose menu opens **Settings…** (⌘,), **Usage** (⌘⇧U, which opens **Settings → Usage and limits**) and **Connectors**. A page fills the window beside the rail; the thread list beside it shows while a thread or project is open, for moving between open threads.
 
 The phone has the same places as its tabs: **Ramu**, **Work**, **Needs you** and **Settings**.
 
@@ -28,7 +28,7 @@ With one of Ramu's stacks or **No generator**, Ramu creates the project itself (
 
 **Other framework…**: type any framework, such as SvelteKit, Laravel or Kotlin. The agent looks up its official create command on the web and shows you the commands, with the documentation they came from, before anything runs. A SwiftUI or Android app, or Kotlin Multiplatform, starts from Xcode's, Android Studio's or JetBrains' own wizard rather than a command, so the agent writes the project's files itself.
 
-The folder goes where your projects go (see below). **Change…** next to it opens the host's folder browser to put it somewhere else. **Start from a design** picks one of your Design artifacts instead: the project starts with it in `design/` and the agent builds the screens it shows.
+The folder goes where your projects go (see below). **Change…** next to it opens the host's folder browser to put it somewhere else.
 
 **Where a new project goes.** The host proposes the folder you last chose, else the folder that holds most of your projects, else a projects folder you already have (`~/Projects`, `~/Developer`, `~/Code`, `~/src` and the like), else a new `~/Projects`. It never puts a project straight into your home folder. When an agent creates the project, a card in the thread shows the folder with **Change…**, **Create project** and **Not now**, on the desktop and the phone. The host remembers the folder you approve or pick, so the next project goes there from any device. With Full access the card appears only the first time on a host. After that the agent creates the project in the remembered folder and says where it went. Other access modes always ask.
 
@@ -72,16 +72,16 @@ The day's [morning brief](#morning-brief) comes first. **Reminders** from your r
 
 **Needs you** lists what needs you, most urgent first, without a model call:
 
-1. Approvals and questions
-2. Failed threads you haven't opened
-3. Usage limits and paused goals
+1. Approvals, connector sign-ins and questions
+2. Failed threads you haven't opened, and pull requests waiting on you: replies ready to send, ready to merge, in conflict, or with nobody asked to review
+3. Goals that failed their check, are blocked, reached their turn limit or are paused
 4. A host low on memory
 
-The usual next step is one tap: **Allow once** for an approval, an option for a single-choice question, **Retry** or **Mark done** for a failure, **Stop idle** for a host low on memory. Other questions expand in place. Each thread takes one row, its most urgent reason, with **+N more** for the rest. Opening a row goes where its next step is: an approval or question opens the thread that asked, scrolled to the request; a pull request opens its review; a failure opens its thread, which ends on the error. Five rows show, then **See all**. Viewer devices see rows without buttons. When what lets a thread continue is up to you, such as resuming a goal at its turn limit, its hover card says so.
+The usual next step is one tap: **Allow once** for an approval, an option for a single-choice question, **Retry** or **Mark done** for a failure, **Review and send** for drafted replies, **Request review** for a pull request nobody was asked to review, **Stop idle** for a host low on memory. Other questions open in place with **Answer**. Each thread takes one row, its most urgent reason, with **+N more** for the rest. Opening a row goes where its next step is: an approval or question opens the thread that asked, scrolled to the request; a pull request opens its review; a failure opens its thread, which ends on the error. Five rows show, then **See all**. Viewer devices see rows without buttons. When what lets a thread continue is up to you, such as resuming a goal at its turn limit, its hover card says so.
 
 A paired phone gets a push when a thread finishes, stops with an error or needs you, except about a thread you are looking at: open on the phone with Ramu in front, or on screen in a focused desktop window. Notifications follow you to the device you are using. While you are using the desktop app (its window in front, and a key or the pointer touched in the last two minutes), the phone gets no push from that host at all: the app's own notifications show what happened. While the phone app is open and in front, it shows its own in-app banners instead of pushes, and the desktop raises no system notification. Opening a thread on the phone also clears its pushes from the notification list.
 
-Notifications about a thread clear once they're dealt with on any device. One that says a thread finished, failed or needs you goes when its notice is read or cleared, or when the thread starts working again. A question the agent can keep working without has its own, which stays until that question is answered, dismissed or no longer needed. Deleting a thread clears its pushes. If Ramu was closed on the phone, its pushes clear the next time it's open and reaches the host. The desktop clears only the notifications it has shown since it opened. A push from an artifact, or about a routine run that couldn't start, stays until you clear it. The phone and host both need a version with this.
+Notifications about a thread clear once they're dealt with on any device. One that says a thread finished, failed or needs you goes when its notice is read or cleared, or when the thread starts working again. A question the agent can keep working without has its own, which stays until that question is answered, dismissed or no longer needed. Deleting a thread clears its pushes. If Ramu was closed on the phone, its pushes clear the next time it's open and reaches the host. The desktop clears only the notifications it has shown since it opened. A push from an artifact, or about a routine run that couldn't start, stays until you clear it.
 
 On an iPhone, one **Live Activity** follows the work on the host you follow. In the Dynamic Island it shows Ramu's mark in white, and beside it how long the work has run, in purple, a hand and the number waiting for you in amber, or the state's symbol: red when one failed, green when all of it is done. Expanded and on the Lock Screen it says how many threads run, need you, failed or finished (never a zero) and lists up to three of them, the most urgent first, each with what it is doing: **Working**, **Needs approval**, **Question**, **Limit reached**, **Needs you**, **Failed** or **Done**. Tapping it opens the thread it lists first.
 
@@ -102,7 +102,7 @@ Each host decides where every notice goes, with no model call:
 - **Your pull requests.** From the pull request lists the host already reads, it tells you once when checks fail on a new commit of your pull request, or when a review is asked of you. The notice opens the pull request and leaves on its own once the checks pass or the review is no longer asked. A repository the host reads for the first time tells you nothing about what was already so.
 - **Don't tell me about this** on a notice in the desktop's notification list mutes its kind.
 
-**Settings → Notifications**, on the desktop and the phone, holds **Morning brief**, **Reach me on**, **Quiet hours** (off by default; times on the host's clock), **Second try for approvals and questions** (on by default) and a switch for each kind. Each host keeps its own. The phone's own **Background alerts** switches still choose which pushes it shows.
+**Settings → Notifications**, on the desktop and the phone, holds **Morning brief**, **Reach me on**, **Quiet hours** (off by default; times on the host's clock), **Second try for approvals and questions** (on by default) and **Muted notifications**, with a switch for each kind. Each host keeps its own. The phone's own **Background alerts** switches still choose which pushes it shows.
 
 Each host sends its own notices; two hosts that watch the same pull request each tell you.
 
@@ -115,7 +115,7 @@ On the phone, **Resources** in **Work → Threads** shows, on owner devices, wha
 
 Expand a thread to see its agent, terminals, commands, test devices and servers, each with **Stop**. A command still alive under finished work reads **Still running**. Figures are approximate and are read only while the tab is open. Ramu never stops work by itself.
 
-On the phone, the host's own work (such as learning or memory cleanup) is listed under **On the computer** in **Needs you**, with **Stop** for work that can be stopped safely.
+On the phone, the host's own work (such as learning or memory cleanup) is listed under **On the host** in **Needs you**, with **Stop** for work that can be stopped safely.
 
 ### Learned and Done for you
 

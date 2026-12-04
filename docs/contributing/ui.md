@@ -20,7 +20,7 @@ The desktop renderer (`apps/web`) uses shadcn/ui on Base UI, Tailwind 4 and Ramu
 - Base UI triggers use `render`, not `asChild`. Dialogs use `onOpenChange(open, details)`.
 - `ui.css` maps colors and type to tokens and `styles.css` holds shared sizing. Tailwind preflight is off because Monaco and xterm style themselves.
 - Brand marks: `ProviderIcon` for agent providers, `DeviceIcon` for operating systems and `BrandIcon` (`components/brand-icon.tsx`) for forges, hosting platforms and services, typed by `BrandId` in `packages/shared/src/brands.ts`. A mark sits beside the brand's name, never instead of it. Add a mark to `apps/web/src/assets/brands/` with its source in its `SOURCES.md`, then run `node apps/mobile/scripts/gen-assets.mjs` so the phone gets it too.
-- Settings wait for **Save changes**. Settings stored outside app preferences stage through `useStagedValue` (`settings/stagedChanges.tsx`). Lists use `SettingsCard` and `usePaged`.
+- Settings sections and their four groups (You, Work and tools, Hosts and devices, App) are listed once in `packages/shared/src/settingsMenu.ts`, which the desktop and the phone both draw. Settings wait for **Save changes**. Settings stored outside app preferences stage through `useStagedValue` (`settings/stagedChanges.tsx`). Lists use `SettingsCard` and `usePaged`.
 
 ## Reading text
 
@@ -54,7 +54,7 @@ Commands and their keys live in `apps/web/src/commands.tsx`. Show the shortcut i
 
 ## Isolated content
 
-Theme previews run on a `ramu-theme:` origin and interactive documents on `ramu-content:`. Never render generated documents through terminal or Markdown HTML ([Artifacts](../guide/artifacts.md)).
+Theme previews run on a `ramu-theme:` origin and artifacts (Pages and Docs) on `ramu-content:`. Never render generated documents through terminal or Markdown HTML ([Artifacts](../guide/artifacts.md)).
 
 ## Testing UI
 

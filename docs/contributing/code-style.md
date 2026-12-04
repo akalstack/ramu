@@ -57,7 +57,7 @@ Rules for human and agent contributors. `pnpm check` enforces what tools can (Pr
 
 People install Ramu, keep their data in it, and pair phones and hosts that update at different times. Keep what they already have working:
 
-- A schema change updates `SCHEMA` in `apps/server/src/db.ts` and adds an entry to `MIGRATIONS` in the same change, so existing profiles upgrade in place. Don't edit a released migration or drop people's data.
+- A schema change updates `SCHEMA` in `apps/server/src/db.ts` (what a new profile is created with) and appends an entry to `MIGRATIONS` (what an existing 2.0 profile needs) in the same change, so existing profiles upgrade in place. Each entry raises the stamped version by one above the 2.0 baseline of 2000. A 1.x profile is converted once by `v1Profile.ts` and stamped with the latest version without running `MIGRATIONS`, so make sure the conversion ends with the same tables. Don't edit a released migration, add 1.x handling anywhere else, or drop people's data.
 - The host's API, agent tools, links (`ramu://`), push payloads and saved settings are contracts with other devices and older versions. To rename or remove one, keep the old name working beside the new one and remove it in a later release on purpose.
 - Say in the pull request when a change can't stay compatible, and why.
 

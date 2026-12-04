@@ -9,14 +9,14 @@ An **identity** groups the accounts that belong together, such as Work and Perso
 ### Which identity a project uses
 
 - **Rules** pick it: a folder (`~/work/**`) or a remote (`github.com/acme`, or `gitlab.acme.com/*` for a whole server). The more specific rule wins: a remote owner over a whole server, a remote over a folder, and a deeper folder over a shallower one.
-- **Pinning** a project from its menu (**Identity** on the desktop, **Use ‹identity› for this project** in its actions on the phone, or **Projects** in Settings) overrides the rules. **Follow its rules** clears the pin.
+- **Pinning** a project from its menu (**Identity** on the desktop, **Use ‹identity› for this project** in its actions on the phone, or **Projects** in **Settings → Identities**) overrides the rules. **Follow its rules** clears the pin.
 - When a project's remote owner matches no rule yet, Settings offers it as a rule under **Suggested:** beside each identity's rules.
 
 The identity is looked up when an action runs, never stored on a thread, routine or artifact, so pinning a project takes effect everywhere at once. With two or more identities, a project's row and its threads' headers show a small chip in the identity's color, on the desktop and the phone.
 
 ### Accounts: shared unless split
 
-Every account is for all identities until you put it in one. With two or more identities, each account shows a small identity chip where it is connected: provider logins in **Settings → Accounts and providers**, GitHub tokens and `gh` sign-ins under **Details** in **Settings → Git**, media keys in **Providers → Media**, MCP connectors in **Settings → Connectors → MCP servers**, connectors in **Settings → Connectors**, and host browser profiles in **Settings → Browser**. The chip shows the identity's color and name, or **All**. Choosing another identity takes effect on **Save changes**. Adding another account of a kind (**Add account** for a provider, a second GitHub token, a browser profile) offers **For**, preset to the identity that has no account of that kind yet. The first account of a kind is for all identities.
+Every account is for all identities until you put it in one. With two or more identities, each account shows a small identity chip where it is connected: provider logins in **Settings → Accounts and providers**, GitHub tokens and `gh` sign-ins under **Details** in **Settings → Git**, media keys under **Media** in **Settings → Accounts and providers**, MCP connectors in **Settings → Connectors → MCP servers**, connectors in **Settings → Connectors**, and host browser profiles in **Settings → Browser**. The chip shows the identity's color and name, or **All**. Choosing another identity takes effect on **Save changes**. Adding another account of a kind (**Add account** for a provider, a second GitHub token, a browser profile) offers **For**, preset to the identity that has no account of that kind yet. The first account of a kind is for all identities.
 
 An identity uses its own account of a kind when it has one, otherwise one that is for all identities, and never one put in another identity. A person with one Claude login and two identities uses it in both. Putting a second Claude login in Personal changes Claude only.
 

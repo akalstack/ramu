@@ -24,7 +24,7 @@ Sub-agents started together read as one row, such as **3 agents** with how many 
 
 Threads in the same checkout work at the same time. A message waits only for the few seconds an undo or restore rewrites that checkout's files. See [Threads sharing a checkout](working-with-agents.md#threads-sharing-a-checkout) for how each thread keeps its own changes apart.
 
-On the phone, **Settings → Threads** sets the choice, and the warning before changing model, for **All devices** (the host's own setting), **All mobile devices** (every phone paired with that host) or **This phone**. The narrowest one set wins, and the page shows where the current value comes from.
+On the phone, **Settings → Threads** sets the choice for **All devices** (the host's own setting), **All mobile devices** (every phone paired with that host) or **This phone**. The narrowest one set wins, and the page shows where the current value comes from.
 
 ## Background commands
 
@@ -44,15 +44,24 @@ Instead of sleeping and checking again, an agent waits on a command until it exi
 
 ## Routines
 
-Routines run once, daily, weekly, monthly or every few minutes (at least five). **Run now** runs one immediately, and **Pause** stops future runs. Missed runs either run once or are skipped. Each run records how it ended: completed, failed, needs input, cancelled, interrupted or missed. Three failed runs in a row pause the routine, so a broken task stops spending tokens.
+A routine is anything standing: a job that repeats, one that starts on an event, or a reminder. Routines are in **Work → Routines** on the desktop and the phone. Ask for one in any thread ("every weekday at 9, check the open pull requests") and the agent sets it up (`routine_create`), saying the timing back in words with the next times.
 
-Each run starts a new thread, unless the routine is set on a thread. **Schedule a message…** in a thread's menu, on the desktop or the phone, opens a schedule that sends its prompt into that thread on each run, with the thread's own agent and settings. A run waits behind a turn already at work. An agent asked to check back later can set one on its own thread. **Start a new thread each run** in the editor turns a routine back into one that starts new threads.
+Routines run once, daily, weekly, monthly or every few minutes (at least five). **Run now** runs one immediately, and **Pause** stops future runs. Missed runs either run once or are skipped. Each run records how it ended: completed, failed, needs input, cancelled, interrupted or missed. Three failed runs in a row pause the routine, so a broken task stops spending tokens, and so does nobody opening its results for 14 days.
+
+A run continues the routine's last thread when it is about the same subject (the same pull request, issue or webhook subject), picks up that thread's unfinished work from the last day, or follows while its prompt cache is still warm. Otherwise it starts a new thread. **Schedule a message…** in a thread's menu, on the desktop or the phone, opens a routine that sends its prompt into that thread on each run, with the thread's own agent and settings. A run waits behind a turn already at work. An agent asked to check back later can set one on its own thread. **Start a new thread each run** in the editor turns a routine back into one that uses its own threads.
 
 The host also follows deployed apps without a routine. After a push or merge from a thread, it wakes that thread once when the checks on the commit (platform deploys included) finish ([After a push](deploy.md#after-a-push)). It checks each watched live address every five minutes and opens an incident thread when it stops answering ([Live address and uptime](deploy.md#live-address-and-uptime)).
 
-On the phone, routines are in **Work → Routines**. With several hosts connected, **Runs on** saves a routine on another host, and Routines lists each host's routines. A routine always runs on its own host.
+With several hosts connected, **Runs on** saves a routine on another host, and Routines lists each host's routines. A routine always runs on its own host.
 
 A routine's runs list its whole history, newest first: **Show earlier runs** reads the next ones from its host, on the desktop and the phone.
+
+### Reminders, timing and limits
+
+- **Reminders:** a routine can hold a message for you instead of, or beside, a prompt. The message is sent as written at each time, with no model call, even when the prompt's run fails. It arrives once, where you are ([How notices reach you](needs-you.md#how-notices-reach-you)), and waits under **Reminders** in **Needs you** with **Done** and **Snooze**.
+- **Any timing you say:** the agent turns the words into a rule once, and the host works out every later time itself: every N minutes (five at least), hours, days, weeks, months or years, at one or several times a day, different times on different days, the second Tuesday, the last working day of the month, a number of times or an end date, a heads-up before each time, or "every 30 minutes until I do it" (24 hours at most). Working days skip weekends and the public holidays of **Holiday country** (**Settings → Routines**). Repeating more often than hourly asks you first.
+- **Limits:** a routine can have a monthly limit, in dollars on a login that pays per token or as a share of the plan's weekly usage on a subscription. A run at the limit doesn't start, and the routine pauses. Your own threads never count against it.
+- **Scope:** a routine can be read-only, keep to one identity, and also start for each new issue or pull request beside its clock.
 
 ### Standby host
 

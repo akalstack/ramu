@@ -9,7 +9,7 @@ A goal keeps a thread working toward an objective across turns, even when the pr
 /goal clear
 ```
 
-The goal bar has Pause, Resume and Clear. **Stop** interrupts the current turn and pauses the goal. A met goal stays in the transcript as **Goal completed**.
+The goal bar has **Pause goal** (**Resume goal** once paused), **Clear goal**, **Turn limit for this goal** and the goal's [verification command](#verification-command). **Stop** interrupts the current turn and pauses the goal. A met goal stays in the transcript as **Goal completed**.
 
 ## Settings
 

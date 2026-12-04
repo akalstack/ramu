@@ -10,7 +10,7 @@ The iOS and Android app for a Ramu host. The host runs your agents, providers, G
 
 ## Connect a phone
 
-1. Start Ramu on the host (`pnpm build`, then the desktop app or `ramu serve`). Its setup shows a pairing QR code; later, **Settings → Devices & access → Connect a device…** shows one. Headless: `ramu serve --listen 0.0.0.0:7788 --private-network`, then `ramu pair`. Read [remote access](../../docs/security-model.md#remote-access) first.
+1. Start Ramu on the host (`pnpm build`, then the desktop app or `ramu serve`). Its setup shows a pairing QR code; later, the phone button at the foot of the rail, or **Connect a device…** in **Settings → Hosts and phones**, shows one. Headless: `ramu serve --listen 0.0.0.0:7788 --private-network`, then `ramu pair`. Read [remote access](../../docs/security-model.md#remote-access) first.
 2. Install the app from a store. From source, install a development build once (`pnpm --filter @ramu/mobile eas:ios`, `eas:android`, or locally `build:ios`, `build:android`) and run `pnpm dev:mobile` first.
 3. Open it. A phone with no host starts a short setup, one step per screen. **Look around first** (or **Skip** once paired) leaves it, and the **Pair a host** chip brings it back. A reopened app resumes at the step it left.
    1. **Welcome:** what the phone is for, and the language.
@@ -22,7 +22,8 @@ The iOS and Android app for a Ramu host. The host runs your agents, providers, G
       - **No Ramu on a computer yet?** shares the download link.
    3. **Connected:** names the host and how the phone reaches it. When it works only at home, **Reach it from anywhere** turns on [Ramu Link](../../docs/guide/remote-hosts.md#ramu-link) on that host (it needs the **settings** permission, which the step can request). When Ramu Link is full, the step says the host is on the waitlist and what to set up on the computer instead. A phone not signed in to the Ramu account is offered that too.
    4. **Notifications:** why they matter, then the system prompt, or **Not now**.
-   5. **Done:** **Open Ramu** opens Ramu's chat on the new host.
+   5. **Help improve Ramu?** (only in builds that send usage data): **Share anonymous usage** or **Don't share**, with nothing chosen for you. **Settings → About** changes it later.
+   6. **Done:** **Open Ramu** opens Ramu's chat on the new host.
 
 A code over plain HTTP, or a link opened from another app, opens the form to review before pairing. If pairing fails, the screen says why and what to do next, such as asking the host for a new code.
 
@@ -30,14 +31,15 @@ Use the host's LAN or VPN address, never `localhost`. The host must stay awake a
 
 ## What you can do
 
-The tabs are the desktop's places: **Ramu**, **Work** (with **Threads**, **Routines**, **Pull requests** and **Artifacts**), **Needs you** and **Settings**.
+The tabs are the desktop's places: **Ramu**, **Work** (with **Threads**, **Routines**, **Issues** once a tracker is connected, **Pull requests** and **Artifacts**), **Needs you** and **Settings**.
 
 - **Ramu:** Ramu's chat on the selected host, with **Start fresh**, a host picker when several hosts are reachable, the morning brief above the message box and **Undo** for the chat's newest file chores. See [Ramu](../../docs/guide/needs-you.md#ramu).
 - **Work → Threads:** one card per project, standalone threads last. Swipe a thread to mark it done or archive it, with **Undo**. Each row shows the title, the latest reply (or the step while it works), and at its end the agents that worked in it, overlapping, with a breathing mark while it works or a target while a goal runs. Outside a project group a third line names the host, project and branch.
-- **New thread** (in **Work → Threads**): pick a project, **Auto**, **Standalone**, or **New project** (**Start something new** on a host with no projects), where the agent asks what to build, creates the project and moves the thread into it. See [Home](../../docs/guide/needs-you.md#ramu).
+- **New thread** (in **Work → Threads**): pick a project, **Auto**, **Standalone**, or **New project** (**Start something new** on a host with no projects), where the agent asks what to build, creates the project and moves the thread into it. See [Starting a thread yourself](../../docs/guide/needs-you.md#starting-a-thread-yourself).
 - **Chat:** live transcripts, models and access, queue and steer (with **Move up** and **Move down** in a queued message's menu), stop, approvals, questions and forms, goals and helpers. An agent's question opens in a sheet over the message box, once by itself while its thread is on screen; its card in the thread opens it again and keeps what you typed, and the next waiting question opens after it. A running Claude command offers **Run in background** so the agent carries on. Terminal output, artifacts and review comments sent with a message show under it, as on the desktop. When a usage limit would move the next message to the fallback, a chip above the message box names it, and tapping it keeps the current provider for this message or this thread. Ability rows show the image or answer with **Make another** and **Use another provider**, and **Settings → Models** shows each ability's choice read-only. **Add to message** attaches a file, a photo from the library or the camera, or **Paste a picture** when one is on the clipboard. Tapping a picture in a thread opens it full screen, as Photos does: swipe sideways through the thread's other pictures, pinch or double-tap to zoom and drag around a zoomed one, swipe down to close, tap to hide the bars, and **Share** or **Save to Photos** the one on screen.
 - **Needs you:** the morning brief, reminders with **Done** and **Snooze**, and what needs you across every host, plus Learned. The tab and app icon badges count what needs you.
 - **Work → Routines:** see, run, pause and edit routines, on any host.
+- **Work → Issues:** issues from every connected tracker, with **New thread** on each. See [Issues](../../docs/guide/needs-you.md#issues).
 - **Work → Artifacts:** every artifact on your hosts, opened full screen without its thread, with the same values as the desktop. Add records offline and they sync when the host is back. **Add to Home Screen or share** shares a `ramu://artifact/…` link that opens it in Ramu. A doc's **Edit text** opens its headings, paragraphs, list items, tasks and quotes as formatted fields (or its Markdown) and saves a version marked Edited by you. **Kind** filters the list to Pages or Docs once there are both. See [Artifacts](../../docs/guide/artifacts.md).
 - **Search:** threads on every host.
 - **Source Control:** status, staging, commits with AI drafts, branches, sync, stashes and undo. A repository with no remote offers **Publish to GitHub** (private by default), which creates it, adds it as origin and pushes the branch. The branch's pull request shows its checks, where a connected platform reports its preview, and review state.
@@ -57,7 +59,7 @@ A viewer pairing can read and answer requests but change nothing. A device's acc
 
 Opt in under **Settings → Notifications**, with a switch per kind: needs you, failed (including a deployed app that stopped answering), finished, routine runs and artifacts. The same page holds the host's morning brief, **Reach me on**, quiet hours, the second try and muted kinds, as on the desktop. Pushes never carry prompts or transcript text. An artifact's notification carries the words that artifact sends, and only from an artifact you allowed to notify.
 
-On iOS, **Settings → Live Activity** shows running and waiting counts on the Lock Screen and in the Dynamic Island.
+On iOS, **Live Activities** in **Settings → Notifications** shows running and waiting counts on the Lock Screen and in the Dynamic Island.
 
 `google-services.json` for the official app is committed. A fork builds against its own projects with `EXPO_PUBLIC_EAS_PROJECT_ID=<id>` and `RAMU_GOOGLE_SERVICES_FILE=<path>`. Background Live Activity updates need an APNs key on each host (`RAMU_APNS_KEY_PATH`, `RAMU_APNS_KEY_ID`, `RAMU_APNS_TEAM_ID`). Delivery needs a physical phone and a signed build. See [Expo push setup](https://docs.expo.dev/push-notifications/push-notifications-setup/).
 
