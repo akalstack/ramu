@@ -28,8 +28,9 @@ export function collectAssets(source, destination, platform, arch) {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const path = join(dir, entry.name)
       if (entry.isDirectory()) visit(path)
-      // Squirrel writes a .nupkg and a RELEASES index beside its setup program; only the program is an installer.
-      else if (/\.(zip|dmg|deb|rpm|AppImage|exe)$/.test(entry.name)) files.push(path)
+      // Beside its setup program Squirrel writes the full .nupkg and its RELEASES index, which installed Windows apps
+      // update from. A delta package needs the previous release's files and is never built here.
+      else if (/\.(zip|dmg|deb|rpm|AppImage|exe)$|-full\.nupkg$|^RELEASES$/.test(entry.name)) files.push(path)
     }
   }
   visit(source)
@@ -158,7 +159,7 @@ export function run(args) {
       .split('\n')
       .find((name) => /^v\d+\.\d+\.\d+(?:-|$)/.test(name))
     const log = git('log', '--format=- %s (%h)', ...(previous ? [`${previous}..HEAD`] : ['HEAD']))
-    const notes = `# Ramu ${tag}\n\n## Changes\n\n${log || '- Initial release.'}\n\n## Downloads\n\nChoose the installer matching your OS and CPU: macOS arm64 (Apple Silicon), macOS x64 (Intel), or Linux x64 or arm64 (.deb, .rpm, AppImage or ZIP). SHA256SUMS files accompany the downloads.\n\n## Known limitations\n\nDesktop alpha. macOS builds update themselves; Linux installs outside a package manager update by hand. Windows releases are not available yet. Agent providers require their own installation and authentication.\n`
+    const notes = `# Ramu ${tag}\n\n## Changes\n\n${log || '- Initial release.'}\n\n## Downloads\n\nChoose the installer matching your OS and CPU: macOS arm64 (Apple Silicon), macOS x64 (Intel), Linux x64 or arm64 (.deb, .rpm, AppImage or ZIP), or Windows x64 (Ramu-Setup.exe). SHA256SUMS files accompany the downloads.\n\n## Known limitations\n\nmacOS, Windows and AppImage installs update themselves; .deb and .rpm installs update through apt, dnf or the AUR; a Linux ZIP updates by hand. Agent providers require their own installation and authentication.\n`
     if (dryRun) {
       console.log(
         `Would set package.json versions (root and workspace packages) to ${version} and write ${notesPath}\n\n${notes}`,

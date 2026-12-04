@@ -13,7 +13,7 @@ test('rejects malformed versions and tag/path injection', () => {
     assert.throws(() => versionOf(value))
   assert.equal(versionOf('v1.2.3-beta.1'), '1.2.3-beta.1')
 })
-test('collects the Windows setup program and leaves Squirrel’s own update files out', () => {
+test('collects the Windows setup program with the full package and index that installed apps update from', () => {
   const root = mkdtempSync(join(tmpdir(), 'ramu-assets-win-'))
   try {
     const source = join(root, 'make', 'squirrel.windows', 'x64'),
@@ -21,11 +21,17 @@ test('collects the Windows setup program and leaves Squirrel’s own update file
     mkdirSync(source, { recursive: true })
     writeFileSync(join(source, 'Ramu-Setup.exe'), 'setup')
     writeFileSync(join(source, 'ramu-1.1.0-full.nupkg'), 'package')
+    writeFileSync(join(source, 'ramu-1.1.0-delta.nupkg'), 'delta')
     writeFileSync(join(source, 'RELEASES'), 'index')
     collectAssets(join(root, 'make'), destination, 'win32', 'x64')
+    const sum = (text, name) => `${createHash('sha256').update(text).digest('hex')}  ${name}`
     assert.equal(
       readFileSync(join(destination, 'SHA256SUMS-win32-x64.txt'), 'utf8'),
-      `${createHash('sha256').update('setup').digest('hex')}  win32-x64-Ramu-Setup.exe\n`,
+      [
+        sum('index', 'win32-x64-RELEASES'),
+        sum('setup', 'win32-x64-Ramu-Setup.exe'),
+        sum('package', 'win32-x64-ramu-1.1.0-full.nupkg'),
+      ].join('\n') + '\n',
     )
   } finally {
     rmSync(root, { recursive: true, force: true })
