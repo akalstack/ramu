@@ -86,7 +86,7 @@ In a project with a repository on GitHub, a schedule can start from new issues o
 - **Filters:** **Only with one of these labels** takes items carrying any of the labels when the host first sees them; a label added later does not count. **Skip issues I opened** (or pull requests) leaves out items opened by the account Ramu reads the repository with. **Skip draft pull requests** is on by default.
 - **The run:** its thread is titled after the item, and its prompt is the schedule's prompt followed by the item's repository, number, title, link, author, labels and the start of its description, fenced as untrusted data the agent is told not to follow. At most five runs wait behind a running one.
 
-An agent can set one up with `schedule_create`, using the rule `{ kind: 'forge', event: 'issue-opened' }` or `'pull-request-opened'`, with optional `labels`, `skipOwn` and `skipDrafts`.
+An agent can set one up with `routine_create`, using the rule `{ kind: 'forge', event: 'issue-opened' }` or `'pull-request-opened'`, with optional `labels`, `skipOwn` and `skipDrafts`.
 
 ## Reviews and undo
 

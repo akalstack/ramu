@@ -82,7 +82,7 @@ rl.on('line', line => {
       ask(921, 'ramu', 'ask_user', {});
       ask(922, 'shared_mcp', 'Linear-abc123__list_issues', {});
       ask(923, 'ramu', 'tool_invoke', {name:'browser_click',arguments:{}});
-      ask(924, 'ramu', 'schedule_create', {});
+      ask(924, 'ramu', 'routine_create', {});
       ask(925, 'github', 'create_issue', {});
       return;
     }

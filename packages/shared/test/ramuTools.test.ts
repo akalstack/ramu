@@ -91,9 +91,9 @@ describe('Ramu tool calls', () => {
   })
 
   it('hides only calls that already have a place in the thread', () => {
-    for (const name of ['ask_user', 'wait_for_answer', 'schedule_create', 'ramu_agent', 'advisor'])
+    for (const name of ['ask_user', 'wait_for_answer', 'routine_create', 'ramu_agent', 'advisor'])
       expect(ramuToolHasOwnUi(use(`mcp__ramu__${name}`)), name).toBe(true)
-    expect(ramuToolHasOwnUi(use('mcp__ramu__tool_invoke', { name: 'schedule_create', arguments: {} }))).toBe(true)
+    expect(ramuToolHasOwnUi(use('mcp__ramu__tool_invoke', { name: 'routine_create', arguments: {} }))).toBe(true)
     for (const name of [
       'set_goal',
       'get_goal',
@@ -101,7 +101,7 @@ describe('Ramu tool calls', () => {
       'test_device_open',
       'memory_save',
       'skill_inspect',
-      'schedule_list',
+      'routine_list',
       'tool_search',
       'message_parent',
     ])
@@ -144,7 +144,7 @@ describe('Ramu tool calls', () => {
       describeRamuTool({ name: 'skill_inspect', args: { id: 's1' } }, JSON.stringify({ name: 'Release steps' }))
         .subject,
     ).toBe('“Release steps”')
-    expect(describeRamuTool({ name: 'schedule_pause', args: { paused: false } }).done).toBe('Resumed a schedule')
+    expect(describeRamuTool({ name: 'routine_update', args: { paused: false } }).done).toBe('Resumed a routine')
     expect(describeRamuTool({ name: 'memory_read', args: { id: 'm1' } }, 'not json').subject).toBeUndefined()
   })
 

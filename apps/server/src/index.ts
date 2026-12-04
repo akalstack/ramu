@@ -2680,9 +2680,10 @@ const mcpHttp = createServer(async (req, res) => {
           sourceTaskId: scope.id,
         }
   const descriptions = {
-    schedule_create:
-      "Create a one-time or repeating agent schedule when the user requests it. Interpret dates using the current time and requested timezone. Ask about ambiguous timing. Defaults to the current thread scope: each run starts a new thread there. Set inThisThread to send the prompt into this thread instead, on each run, with this thread's own agent and settings (for check-ins and follow-ups on this work). To start a run for each new issue or pull request on the project's GitHub repositories, use the rule {kind:'forge', event:'issue-opened' or 'pull-request-opened'}, optionally with labels (any of them), skipOwn and skipDrafts; no webhook is needed. Return the saved schedule and next run.",
-    schedule_update: 'Edit an existing schedule using its ID and full replacement configuration.',
+    routine_create:
+      "Create a routine when the person asks for something standing: a reminder, a repeating job or one that starts on an event. Call routine_list first for the current time, timezone and projects. A routine has a message for the person (sent as written at each time, with no model call), a prompt (work for a thread), or both. For any timing the person says, use the rule {kind:'timing', every:{unit:'minute'|'hour'|'day'|'week'|'month'|'year', count}, start (ISO with offset), times ['HH:mm'], weekdays [{day 1-7 (Monday is 1), times?}], monthDays (-1 last), nthWeekdays [{nth 1-5 or -1, day}], lastWorkingDay, months, workingDays (skips weekends and public holidays), skipHolidays, exceptWeekdays, exceptDates ['yyyy-MM-dd'], limit (times in all), end, untilDone (repeats until Done, 24 hours at most), headsUp [minutes before]}. Repeating more often than hourly needs the person to confirm first. Ask once when the time is missing. Defaults to the current thread's project: each run with a prompt starts a new thread there. Set inThisThread to send the prompt into this thread instead. To start a run for each new issue or pull request on the project's GitHub repositories, use the rule {kind:'forge', event:'issue-opened' or 'pull-request-opened'}, optionally with labels, skipOwn and skipDrafts. The result says the timing back in words with the next times: confirm to the person in one line with them.",
+    routine_update:
+      'Change a routine by its ID. Pass input for a full replacement ("all from now"), skipNext to skip only its next time, moveNextTo (ISO) to move only its next time (routines with only a message), paused to pause or resume, done when the person marked a reminder done, or snoozeUntil (ISO) to send its message again later. When several routines match what the person said, list them numbered and let the person pick.',
   }
   const stepsHelp =
     ' steps (optional, at most 10) run in order after the prompt in the same thread, each once the one before has finished: {kind:"ask",prompt} sends another message, {kind:"check",command} runs a shell command in the thread\'s folder (a failure goes back to the agent to fix, twice at most, then the run fails), {kind:"approve",question} waits until the person approves; declining ends the run.'
@@ -2724,23 +2725,45 @@ const mcpHttp = createServer(async (req, res) => {
     },
   )
   server.registerTool(
-    'schedule_create',
-    { description: descriptions.schedule_create + stepsHelp, inputSchema: input.shape },
+    'routine_create',
+    { description: descriptions.routine_create + stepsHelp, inputSchema: input.shape },
     async (value) => {
       await approveChecks(value.steps)
       const saved = schedules.save(resolve(value))
       agents.scheduleSaved(source.id, saved)
-      return result(saved)
+      return result(schedules.said(saved))
     },
   )
   server.registerTool(
-    'schedule_update',
-    { description: descriptions.schedule_update + stepsHelp, inputSchema: { id: z.string(), input } },
-    async (value) => {
-      await approveChecks(value.input.steps, schedules.get(value.id).steps)
-      const saved = schedules.save(resolve(value.input), value.id)
-      agents.scheduleSaved(source.id, saved)
-      return result(saved)
+    'routine_update',
+    {
+      description: descriptions.routine_update + stepsHelp,
+      inputSchema: {
+        id: z.string().max(100),
+        input: input.optional(),
+        skipNext: z.boolean().optional(),
+        moveNextTo: z.string().max(40).optional(),
+        paused: z.boolean().optional(),
+        done: z.boolean().optional(),
+        snoozeUntil: z.string().max(40).optional(),
+      },
+    },
+    async ({ id, input: replacement, skipNext, moveNextTo, paused, done, snoozeUntil }) => {
+      const at = (iso: string) => {
+        const ms = Date.parse(iso)
+        if (!Number.isFinite(ms)) throw new Error('Use an ISO time with an offset')
+        return ms
+      }
+      if (replacement) {
+        await approveChecks(replacement.steps, schedules.get(id).steps)
+        agents.scheduleSaved(source.id, schedules.save(resolve(replacement), id))
+      }
+      if (skipNext || moveNextTo) schedules.skipNext(id)
+      if (moveNextTo) schedules.snooze(id, at(moveNextTo))
+      if (paused !== undefined) schedules.pause(id, paused)
+      if (done) schedules.markDone(id)
+      if (snoozeUntil) schedules.snooze(id, at(snoozeUntil))
+      return result(schedules.said(schedules.get(id)))
     },
   )
   // Codex asks this before one of its own sub-agents starts (see CODEX_HOOK_CONFIG); the answer is the hook's JSON output.
@@ -2976,48 +2999,39 @@ Options: description is a short label (3-5 words) and prompt the brief; type a c
       },
     )
   server.registerTool(
-    'schedule_list',
-    { description: 'List saved schedules and next execution times.', inputSchema: {} },
-    async () => result(schedules.list()),
-  )
-  server.registerTool(
-    'schedule_pause',
-    { description: 'Pause or resume a schedule.', inputSchema: { id: z.string(), paused: z.boolean() } },
-    async ({ id, paused }) => result(schedules.pause(id, paused)),
-  )
-  server.registerTool(
-    'schedule_run_now',
-    { description: 'Run a schedule now without changing its recurrence.', inputSchema: { id: z.string() } },
-    async ({ id }) => result(schedules.runNow(id)),
-  )
-  server.registerTool(
-    'schedule_delete',
+    'routine_list',
     {
-      description: 'Delete a schedule when requested. Existing run threads remain available.',
-      inputSchema: { id: z.string() },
-    },
-    async ({ id }) => {
-      schedules.delete(id)
-      return result({ deleted: id })
-    },
-  )
-  server.registerTool(
-    'schedule_context',
-    {
-      description: 'Get current time, timezone, project and isolated workspace choices before creating a schedule.',
+      description:
+        "List routines and reminders with their timing in words and next times, plus the current time, timezone, this thread's project and settings, and the projects and workspaces a routine can use.",
       inputSchema: {},
     },
     async () =>
       result({
         now: new Date().toISOString(),
-        preferences: workspace.getAppState('app-preferences', {}),
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         currentProjectId: scope.projectId,
         currentWorkspaceId: scope.workspaceId,
         currentSettings: source.settings,
-        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         projects: workspace.listProjects(),
         workspaces: workspace.listWorkspaces(),
+        routines: schedules.list().map((routine) => schedules.said(routine)),
       }),
+  )
+  server.registerTool(
+    'routine_run_now',
+    { description: 'Run a routine now without changing its timing.', inputSchema: { id: z.string().max(100) } },
+    async ({ id }) => result(schedules.runNow(id)),
+  )
+  server.registerTool(
+    'routine_delete',
+    {
+      description: 'Delete a routine or reminder when the person asks. Threads its runs started stay.',
+      inputSchema: { id: z.string().max(100) },
+    },
+    async ({ id }) => {
+      schedules.delete(id)
+      return result({ deleted: id })
+    },
   )
   registry.expose()
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })

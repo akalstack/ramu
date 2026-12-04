@@ -599,6 +599,15 @@ describe('reminders', () => {
     expect(service.runs(s.id)[0]?.taskId).not.toBeNull()
   })
 
+  it('says a routine back in words with its next times, and skips only the next one', () => {
+    const s = service.save(reminder(timing({ workingDays: true })), undefined, at('2026-12-01T00:00:00Z'))
+    const said = service.said(s, at('2026-12-01T00:00:00Z'))
+    expect(said.timing).toBe('Every working day at 09:00')
+    expect(said.nextTimes).toEqual(['Tue 1 Dec 2026 09:00', 'Wed 2 Dec 2026 09:00', 'Thu 3 Dec 2026 09:00'])
+    service.skipNext(s.id, at('2026-12-01T00:00:00Z'))
+    expect(service.said(service.get(s.id), at('2026-12-01T00:00:00Z')).nextTimes[0]).toBe('Wed 2 Dec 2026 09:00')
+  })
+
   it('refuses a routine with neither a prompt nor a message', () => {
     expect(() => service.save({ ...input(timing()), prompt: '' })).toThrow(/prompt, a message/)
   })

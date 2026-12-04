@@ -134,10 +134,10 @@ async function fakeTools(text: string, connection?: McpConnection): Promise<void
       if (published.isError) throw new Error(JSON.stringify(published.content))
     }
     if (text.includes('[schedule tool]')) {
-      const context = await call({ name: 'schedule_context', arguments: {} })
+      const context = await call({ name: 'routine_list', arguments: {} })
       const data = JSON.parse((context.content as { text: string }[])[0]!.text)
       const result = await call({
-        name: 'schedule_create',
+        name: 'routine_create',
         arguments: {
           name: 'Created through thread tools',
           prompt: 'Summarize this thread',

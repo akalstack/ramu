@@ -586,7 +586,7 @@ const ramuConnection = { url: 'http://127.0.0.1:1/mcp', token: 'test' }
 it.each([
   ['cursor', { rawInput: { _toolName: 'mcp__ramu__tool_invoke' } }],
   ['opencode', { name: 'ramu_memory_search' }],
-  ['antigravity', { _meta: { claudeCode: { toolName: 'mcp__ramu__schedule_create' } } }],
+  ['antigravity', { _meta: { claudeCode: { toolName: 'mcp__ramu__routine_create' } } }],
   ['antigravity', { title: 'Run mcp_ramu_tool_invoke?' }],
 ] as const)('Auto approves qualified Ramu calls from %s', async (provider, call) => {
   vi.stubEnv('RAMU_PERMISSION_CALL', JSON.stringify(call))
@@ -630,8 +630,8 @@ it.each([
 })
 
 it.each([
-  { _meta: { claudeCode: { toolName: 'mcp__ramu__schedule_create' } } },
-  { rawInput: { _toolName: 'mcp__ramu__tool_invoke', name: 'schedule_create', arguments: {} } },
+  { _meta: { claudeCode: { toolName: 'mcp__ramu__routine_create' } } },
+  { rawInput: { _toolName: 'mcp__ramu__tool_invoke', name: 'routine_create', arguments: {} } },
   { name: 'mcp__external__ask_user' },
   { kind: 'execute', title: 'Run mcp_ramu_ask_user?', rawInput: { command: 'echo hello' } },
 ])('Allow edits still asks for Ramu changes and other tools: %j', async (call) => {

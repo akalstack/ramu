@@ -3,7 +3,8 @@ import { withUsableLogin } from '../providers/providerBinaries'
 import { cleanLabel, clipText } from '@ramu/shared/text'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { DateTime } from 'luxon'
-import { nextTiming, nextTimingEvent, timingRuleSchema, type HolidayCheck } from './timing'
+import { nextTiming, nextTimingEvent, timingRuleSchema, upcomingTimings, type HolidayCheck } from './timing'
+import { describeTiming } from '@ramu/shared/timingWords'
 import { z } from 'zod'
 import type { Db } from '../db'
 import type { AgentService } from '../agent'
@@ -363,6 +364,41 @@ export class ScheduleService {
       .run(next, id)
     this.changed()
     return this.get(id)
+  }
+  /**
+   * A routine as an agent says it back: its timing in plain words and its next three times in its own timezone, so a
+   * misheard rule is caught at once.
+   */
+  said(s: Schedule, now = Date.now()): Schedule & { timing?: string; nextTimes: string[] } {
+    const times =
+      s.rule.kind === 'timing'
+        ? upcomingTimings(s.rule, s.timezone, now, 3, this.holiday)
+        : previewOccurrences(s.rule, s.timezone, now, 3)
+    return {
+      ...s,
+      ...(s.rule.kind === 'timing' ? { timing: describeTiming(s.rule) } : {}),
+      nextTimes: times.map((at) => DateTime.fromMillis(at, { zone: s.timezone }).toFormat('ccc d LLL yyyy HH:mm')),
+    }
+  }
+  /** Skips only the routine's next time ("skip the next one"); a timing rule records that day as an exception. */
+  skipNext(id: string, now = Date.now()): Schedule {
+    const s = this.get(id)
+    if (s.rule.kind !== 'timing') throw new Error('Only a routine with a timing rule can skip one time.')
+    const next = nextTiming(s.rule, s.timezone, now, this.holiday)
+    if (next === null) throw new Error('This routine has no next time.')
+    const day = DateTime.fromMillis(next, { zone: s.timezone }).toFormat('yyyy-MM-dd')
+    const {
+      id: _id,
+      state: _state,
+      nextRunAt: _next,
+      createdAt: _created,
+      webhook: _webhook,
+      snoozedUntil: _snooze,
+      pausedReason: _reason,
+      failuresAfter: _failures,
+      ...input
+    } = s
+    return this.save({ ...input, rule: { ...s.rule, exceptDates: [...(s.rule.exceptDates ?? []), day] } }, id, now)
   }
   /** Works out every active timing rule's next time again, after the holiday list changed. */
   refreshTimes(now = Date.now()): void {

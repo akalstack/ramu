@@ -8,7 +8,7 @@ describe('mcpCallSkipsCard', () => {
   })
 
   it('trusts every Ramu tool in Auto and Full, and in Allow edits only those that ask or only manage the chat', () => {
-    expect(mcpCallSkipsCard('auto', 'ramu', 'schedule_create')).toBe(true)
+    expect(mcpCallSkipsCard('auto', 'ramu', 'routine_create')).toBe(true)
     expect(mcpCallSkipsCard('full', 'ramu', 'memory_save')).toBe(true)
     for (const tool of [
       'ask_user',
@@ -23,7 +23,7 @@ describe('mcpCallSkipsCard', () => {
     ])
       expect(mcpCallSkipsCard('edits', 'ramu', tool), tool).toBe(true)
     for (const tool of [
-      'schedule_create',
+      'routine_create',
       'memory_save',
       'generate_image',
       'test_device_open',
@@ -42,7 +42,7 @@ describe('mcpCallSkipsCard', () => {
 describe('selfGatedRamuTool', () => {
   it('judges a deferred call by the tool it invokes', () => {
     expect(selfGatedRamuTool('tool_invoke', { name: 'set_goal', arguments: {} })).toBe(true)
-    expect(selfGatedRamuTool('tool_invoke', { name: 'schedule_create', arguments: {} })).toBe(false)
+    expect(selfGatedRamuTool('tool_invoke', { name: 'routine_create', arguments: {} })).toBe(false)
     expect(selfGatedRamuTool('tool_invoke', {})).toBe(false)
   })
 })

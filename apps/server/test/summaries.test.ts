@@ -733,7 +733,7 @@ describe('review thread tools', () => {
   it('does not register tools through the filtered server', () => {
     const register = vi.fn()
     const filtered = withoutTools({ registerTool: register, other: 1 } as unknown as McpServer)
-    filtered.registerTool('schedule_create', {} as never, (() => ({ content: [] })) as never)
+    filtered.registerTool('routine_create', {} as never, (() => ({ content: [] })) as never)
     expect(register).not.toHaveBeenCalled()
     expect((filtered as unknown as { other: number }).other).toBe(1)
   })

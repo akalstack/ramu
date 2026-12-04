@@ -56,13 +56,11 @@ const KNOWN = new Set([
   'session_search',
   'review_reply',
   'change_review_reply',
-  'schedule_create',
-  'schedule_update',
-  'schedule_list',
-  'schedule_pause',
-  'schedule_run_now',
-  'schedule_delete',
-  'schedule_context',
+  'routine_create',
+  'routine_update',
+  'routine_list',
+  'routine_run_now',
+  'routine_delete',
   'ramu_agent',
   'ramu_agent_status',
   'ramu_agent_stop',
@@ -198,8 +196,8 @@ const OWN_UI = new Set([
   'wait_for_advice',
   // The card itself shows what the call drew.
   'show_ui',
-  'schedule_create',
-  'schedule_update',
+  'routine_create',
+  'routine_update',
   'ramu_agent',
   'codex_pre_tool_use',
   // Ability calls record their own row, refusals and failures included.
@@ -472,18 +470,12 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
       return reply('Replied in review', 'Replying in review', 'review', undefined, [
         { label: 'Reply', value: text(args.reply) ?? text(args.body) ?? text(args.text) ?? text(args.message) ?? '' },
       ])
-    case 'schedule_list':
-      return reply('Listed schedules', 'Listing schedules', 'calendar')
-    case 'schedule_pause':
-      return args.paused === false
-        ? reply('Resumed a schedule', 'Resuming a schedule', 'calendar')
-        : reply('Paused a schedule', 'Pausing a schedule', 'calendar')
-    case 'schedule_run_now':
-      return reply('Ran a schedule', 'Running a schedule', 'calendar')
-    case 'schedule_delete':
-      return reply('Deleted a schedule', 'Deleting a schedule', 'calendar')
-    case 'schedule_context':
-      return reply('Checked schedule options', 'Checking schedule options', 'calendar')
+    case 'routine_list':
+      return reply('Listed routines', 'Listing routines', 'calendar')
+    case 'routine_run_now':
+      return reply('Ran a routine', 'Running a routine', 'calendar')
+    case 'routine_delete':
+      return reply('Deleted a routine', 'Deleting a routine', 'calendar')
     case 'tool_search':
       return reply('Looked up Ramu tools', 'Looking up Ramu tools', 'search', quote(query))
     case 'message_parent':
@@ -520,10 +512,14 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
       return reply('Updated the goal', 'Updating the goal', 'sparkles', text(args.status) ?? text(data.status), [
         { label: 'Why', value: text(args.reason) ?? '' },
       ])
-    case 'schedule_create':
-      return reply('Created a schedule', 'Creating a schedule', 'calendar')
-    case 'schedule_update':
-      return reply('Updated a schedule', 'Updating a schedule', 'calendar')
+    case 'routine_create':
+      return reply('Created a routine', 'Creating a routine', 'calendar', text(data.timing) ?? text(args.name))
+    case 'routine_update':
+      return args.paused === false
+        ? reply('Resumed a routine', 'Resuming a routine', 'calendar')
+        : args.paused
+          ? reply('Paused a routine', 'Pausing a routine', 'calendar')
+          : reply('Updated a routine', 'Updating a routine', 'calendar', text(data.timing))
     case 'ramu_agent':
       return reply('Started an agent', 'Starting an agent', 'message')
     case 'ramu_agent_status':

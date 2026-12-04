@@ -24,7 +24,7 @@ it('Auto permits direct and discovered Ramu tools without interrupting the turn'
   for (const [tool, input] of [
     ['tool_invoke', { name: 'memory_search', arguments: { query: 'project' } }],
     ['ramu_agent', { prompt: 'Review the changes' }],
-    ['schedule_create', { prompt: 'Review tomorrow' }],
+    ['routine_create', { prompt: 'Review tomorrow' }],
     ['memory_save', { content: 'Use pnpm' }],
     ['ask_user', { questions: [] }],
   ] as const) {
@@ -49,7 +49,7 @@ it.each(['auto', 'edits'] as const)('%s still asks for commands and tools from o
 
 it('Allow edits keeps approval for Ramu mutations, and Full access permits them', async () => {
   const edits = fixture('edits')
-  const result = edits.call('mcp__ramu__tool_invoke', { name: 'schedule_create', arguments: {} })
+  const result = edits.call('mcp__ramu__tool_invoke', { name: 'routine_create', arguments: {} })
   expect(edits.events).toEqual([expect.objectContaining({ kind: 'permission-request' })])
   ;[...edits.pending.values()][0]!.resolve({ behavior: 'deny', message: 'Declined' })
   expect(await result).toMatchObject({ behavior: 'deny' })
