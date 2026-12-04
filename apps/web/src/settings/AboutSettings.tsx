@@ -6,6 +6,7 @@ import { BrandIcon } from '@/components/brand-icon'
 import { Button } from '@/components/desktop-button'
 import { SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { AnimatedMark } from '../Brand'
+import { Dialog as ConfirmDialog } from '../Menu'
 import { notifyError } from '../chat/Notifications'
 import { t, useLanguage } from '../i18n'
 import { copyText, ramu } from '../ipc'
@@ -28,6 +29,51 @@ function LinkRow({ icon, title, help, url }: { icon: ReactNode; title: string; h
         <ExternalLink size={13} />
         {t('Open')}
       </Button>
+    </SettingsRow>
+  )
+}
+
+/**
+ * The copy of this host's 1.x data that converting it to Ramu 2 kept, shown until the person removes it: it holds the
+ * whole old database, so it is worth deleting once the converted threads and settings look right.
+ */
+function V1Copy({ invoke }: { invoke: ReturnType<typeof useSettingsInvoke> }) {
+  const [kept, setKept] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  useEffect(() => {
+    void invoke('updates.v1Copy').then(setKept, () => {})
+  }, [invoke])
+  if (!kept) return null
+  const remove = () =>
+    void invoke('updates.removeV1Copy').then(
+      () => setKept(false),
+      (e) => notifyError(errorText(e)),
+    )
+  return (
+    <SettingsRow>
+      <SettingsLabel
+        title={t('Copy of your 1.x data')}
+        help={t('Kept when Ramu 2 converted this host’s threads and settings. Remove it once everything looks right.')}
+      />
+      <Button variant="outline" size="sm" onClick={() => setConfirming(true)}>
+        {t('Remove the 1.x copy')}
+      </Button>
+      {confirming && (
+        <ConfirmDialog
+          title={t('Remove the 1.x copy?')}
+          confirmLabel={t('Remove')}
+          danger
+          onCancel={() => setConfirming(false)}
+          onConfirm={() => {
+            setConfirming(false)
+            remove()
+          }}
+        >
+          <p className="m-0 text-caption text-muted-foreground">
+            {t('Ramu 1.x can no longer open this host’s data afterwards. Your threads and settings in Ramu 2 stay.')}
+          </p>
+        </ConfirmDialog>
+      )}
     </SettingsRow>
   )
 }
@@ -82,6 +128,7 @@ export function AboutSettings({
 
       <SettingsGroupTitle>{t('Updates')}</SettingsGroupTitle>
       <AppUpdates value={draft} onChange={onChange} />
+      <V1Copy invoke={invoke} />
 
       <SettingsGroupTitle className="mt-4">{t('Help & feedback')}</SettingsGroupTitle>
       <div>

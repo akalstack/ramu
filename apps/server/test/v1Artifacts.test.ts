@@ -6,6 +6,7 @@ import { afterEach, expect, it } from 'vitest'
 import { openDb } from '../src/db'
 import { pageCapabilitiesOf } from '../src/interactive/capabilities'
 import { stripRetiredCapabilities } from '../src/interactive/v1Artifacts'
+import { createV1Profile } from './fixtures/v1Profile'
 
 const ledger = { spent: { fields: { amount: 'number' as const } } }
 
@@ -14,13 +15,12 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
-/** A profile from before the conversion, holding one artifact of each given v1 kind. */
+/** A profile the last 1.x release wrote, holding one artifact of each given v1 kind. */
 function v1Profile(artifacts: { id: string; kind: string; files?: { path: string; content: string }[] }[]) {
   const dir = mkdtempSync(join(tmpdir(), 'ramu-v1-'))
   dirs.push(dir)
   const path = join(dir, 'ramu.db')
-  openDb(path, []).close()
-  const raw = new DatabaseSync(path)
+  const raw = createV1Profile(path)
   raw.exec('PRAGMA foreign_keys = OFF')
   for (const { id, kind, files } of artifacts) {
     const data = {

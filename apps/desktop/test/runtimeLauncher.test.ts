@@ -185,6 +185,32 @@ it('reports a service that exits during startup at once instead of waiting out t
   }
 })
 
+it('shows why a service could not open its profile instead of pointing to the log', async () => {
+  const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const { ensureRuntime } = await import('../src/main/runtimeLauncher')
+  const directory = mkdtempSync(join(tmpdir(), 'ramu-refused-profile-'))
+  try {
+    const daemon = join(directory, 'daemon.js')
+    const reason = join(directory, 'background-start-error.txt')
+    // A reason left by an earlier start is not this start's.
+    writeFileSync(reason, 'An earlier reason')
+    writeFileSync(daemon, 'process.exit(1)')
+    await expect(ensureRuntime(directory, daemon, process.execPath, 60_000)).rejects.toThrow(
+      'Background service could not start',
+    )
+    const refusal = 'ramu.db is from a Ramu older than 1.1.0-beta.23.'
+    writeFileSync(
+      daemon,
+      `require('node:fs').writeFileSync(${JSON.stringify(reason)}, ${JSON.stringify(refusal)}); process.exit(1)`,
+    )
+    await expect(ensureRuntime(directory, daemon, process.execPath, 60_000)).rejects.toThrow(refusal)
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
+
 it('keeps the service running after the app closes unless the person turned that off', () => {
   const userData = mkdtempSync(join(tmpdir(), 'ramu-keep-'))
   try {

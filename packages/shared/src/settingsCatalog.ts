@@ -137,6 +137,12 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'telemetry analytics usage statistics privacy posthog improve anonymous what is sent',
   },
   {
+    section: 'about',
+    title: 'Remove the 1.x copy',
+    help: 'Kept when Ramu 2 converted this host’s threads and settings. Remove it once everything looks right.',
+    words: 'ramu 1 v1 old version backup copy data migration convert delete disk space',
+  },
+  {
     section: 'git',
     title: 'Default workspace for new threads',
     path: 'defaultCheckoutMode',

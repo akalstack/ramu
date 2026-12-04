@@ -15,7 +15,7 @@ import {
 import { homedir } from 'node:os'
 import { join, dirname, relative } from 'node:path'
 import { createHash } from 'node:crypto'
-import { runtimeBuild, runtimeVersion } from '@ramu/server/build'
+import { runtimeBuild, runtimeVersion, startFailurePath } from '@ramu/server/build'
 import { runtimeInvoke, runtimeSocket, forgetHostSocket } from '@ramu/client-runtime'
 import { installedLauncher, loginCommand, setWindowsLogin, windowsLogin } from './windowsLogin'
 
@@ -84,6 +84,9 @@ export async function ensureRuntime(
   try {
     unlinkSync(socketPath)
   } catch {}
+  try {
+    unlinkSync(startFailurePath(userData))
+  } catch {}
   const log = openSync(join(userData, 'background.log'), 'a', 0o600)
   const pinned = pinnedRuntime(userData, daemonPath, executable)
   const child = spawn(pinned.executable, [pinned.daemonPath], {
@@ -115,7 +118,18 @@ export async function ensureRuntime(
       return socketPath
     } catch {}
   }
-  throw new Error(`Background service could not start. See ${join(userData, 'background.log')}`)
+  throw new Error(
+    startFailure(userData) ?? `Background service could not start. See ${join(userData, 'background.log')}`,
+  )
+}
+
+/** The reason the service gave for not opening its profile (a 1.x profile too old to convert, say), if it gave one. */
+function startFailure(userData: string): string | null {
+  try {
+    return readFileSync(startFailurePath(userData), 'utf8').trim() || null
+  } catch {
+    return null
+  }
 }
 /**
  * Waits for a service told to restart to let go of its socket. It drains running agents and jobs first and stops

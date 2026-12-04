@@ -21,7 +21,6 @@ import {
 import { terminalThreadRequest } from './background/agentThreads'
 import { NO_PROJECT_GUIDE, projectFactsText } from './workspace/projectCreate'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
-import { convertCustomAgents } from './agent/customAgentConversion'
 import { TEST_DEVICE_GUIDE, TestDevices } from './testDevice/testDevices'
 import { ramuMessage } from '@ramu/shared/chat/visibleMessage'
 import { currentBranch } from './workspace/git'
@@ -246,7 +245,7 @@ import { AgentThreadService, hostThreadRequest } from './background/agentThreads
 import { describeValidationError } from './validation'
 import { RemoteThreads } from './background/remoteThreads'
 import { AgentHostService } from './remote/agentHosts'
-import { runtimeBuild, runtimeVersion } from './build'
+import { runtimeBuild, runtimeVersion, startFailurePath } from './build'
 import { claimSocketPath } from './socketClaim'
 import { ownerIsLive } from './runtimeOwner'
 import { ReviewService } from './review/reviews'
@@ -548,7 +547,16 @@ const send = (channel: string, payload: unknown) => {
   }
 }
 const changed = () => send('automation:changed', {})
-const db = openDb(join(userData, 'ramu.db'))
+const db = (() => {
+  const failure = startFailurePath(userData)
+  rmSync(failure, { force: true })
+  try {
+    return openDb(join(userData, 'ramu.db'))
+  } catch (error) {
+    writeFileSync(failure, error instanceof Error ? error.message : String(error), { mode: 0o600 })
+    throw error
+  }
+})()
 const root = process.env.RAMU_WORKTREES ?? join(homedir(), '.ramu', 'worktrees')
 mkdirSync(root, { recursive: true })
 const workspace = new Workspace(db, root)
@@ -1310,7 +1318,6 @@ const learning = new LearningService(
       agents.preferences?.()?.fallback.switchAt ?? DEFAULT_FALLBACK_PREFERENCES.switchAt,
     ),
 )
-convertCustomAgents(workspace, learning)
 learning.identityOf = memory.identityOf
 learning.sameIdentity = (projectId) => {
   if (identities.settings().identities.length < 2) return null

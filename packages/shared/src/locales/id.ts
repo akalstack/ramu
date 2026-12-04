@@ -950,6 +950,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Off by default. Keeps sanitized service errors and Electron crash dumps on this device, never uploaded. Restart Ramu to apply. Native dumps may hold process memory and are left out of copied diagnostics.':
     'Mati secara bawaan. Menyimpan error layanan yang sudah disanitasi dan dump crash Electron di perangkat ini, tanpa diunggah. Restart Ramu untuk menerapkan. Dump native bisa berisi memori proses dan tidak ikut saat diagnostik disalin.',
   'Copy sanitized diagnostics': 'Salin diagnostik tanpa data pribadi',
+  'Copy of your 1.x data': 'Salinan data 1.x-mu',
+  'Kept when Ramu 2 converted this host’s threads and settings. Remove it once everything looks right.':
+    'Disimpan saat Ramu 2 mengonversi thread dan pengaturan host ini. Hapus setelah semuanya terlihat benar.',
+  'Remove the 1.x copy': 'Hapus salinan 1.x',
+  'Remove the 1.x copy?': 'Hapus salinan 1.x?',
+  'Ramu 1.x can no longer open this host’s data afterwards. Your threads and settings in Ramu 2 stay.':
+    'Setelah itu Ramu 1.x tidak bisa lagi membuka data host ini. Thread dan pengaturanmu di Ramu 2 tetap ada.',
   'Clear diagnostics': 'Hapus diagnostik',
   'Pull requests': 'Pull request',
   'Automatically watch pull requests': 'Pantau pull request secara otomatis',

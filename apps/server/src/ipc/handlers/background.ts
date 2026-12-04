@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { BackgroundActivity } from '@ramu/shared/chat/activity'
 import { id } from '../schemas'
 import type { RegisterHandlers } from '../types'
+import { hasV1Copy, removeV1Copy } from '../../v1Profile'
 
 /** Background work the app reports on: activity, app updates, keep-awake and notices. */
 export const registerBackgroundHandlers: RegisterHandlers = ({
@@ -64,6 +65,8 @@ export const registerBackgroundHandlers: RegisterHandlers = ({
   },
   'updates.status': { args: z.tuple([]), run: () => updates.status() },
   'updates.check': { args: z.tuple([]), run: () => updates.check() },
+  'updates.v1Copy': { args: z.tuple([]), run: () => hasV1Copy(host.userData) },
+  'updates.removeV1Copy': { args: z.tuple([]), run: () => removeV1Copy(host.userData) },
   'updates.download': { args: z.tuple([]), run: () => updates.download() },
   'updates.skipWait': { args: z.tuple([]), run: () => updates.skipWait() },
   'updates.apply': {

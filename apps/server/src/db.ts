@@ -1,83 +1,21 @@
 // SQLite metadata store (node:sqlite, built into Node and Electron).
 // Source files stay on disk; only projects, tasks, bindings, sessions and UI state live here.
 import { DatabaseSync } from 'node:sqlite'
-import { convertV1Artifacts } from './interactive/v1Artifacts'
-
-/** The schema version the first public release (0.1.0) stamps; profiles from earlier builds are not read. */
-const BASELINE = 36
+import { V1_LAST_RELEASE, convertV1Profile, isV1Schema, keepV1Copy } from './v1Profile'
 
 /**
- * Schema changes since the first public release, oldest first: entry `i` upgrades a profile from version
- * `BASELINE + i` to the next, in the same transaction as the new version stamp. Change SCHEMA (what a new profile is
- * created with) and add an entry here (what an existing profile needs) together, and never edit a released entry:
- * people's threads and settings live in these files.
+ * `PRAGMA user_version` of a 2.0 profile: 2000 plus the migrations below it has run. 1.x stamped 36 to 44, so a number
+ * alone says which generation wrote a file, and the 1.x range is converted once rather than migrated step by step.
  */
-const MIGRATIONS: ((db: DatabaseSync) => void)[] = [
-  // Listing every review sorted its whole JSON into a temporary file on each call: tens of MB written per refresh.
-  // A released build may already have had it added by hand to stop the writes, so it can exist before this runs.
-  (db) => db.exec('CREATE INDEX IF NOT EXISTS reviews_by_time ON change_reviews(created_at)'),
-  // Daily recaps were removed: their items, and the state that scheduled and gated them, have no reader left.
-  (db) =>
-    db.exec(
-      "DROP TABLE IF EXISTS recap_items; DELETE FROM app_state WHERE key LIKE 'recap-%' OR key = 'input-gate:recap'",
-    ),
-  // Each streamed piece of a reply or its thinking finds the row it updates by message id, which read every event of
-  // the session as JSON: work that grew with the thread on every token.
-  (db) =>
-    db.exec(
-      "CREATE INDEX IF NOT EXISTS agent_events_message ON agent_events(session_id, json_extract(event, '$.messageId'))",
-    ),
-  // The same for each tool call and its result, found by the call's id: every one read all the session's tool output.
-  (db) =>
-    db.exec(
-      "CREATE INDEX IF NOT EXISTS agent_events_tool ON agent_events(session_id, json_extract(event, '$.toolUseId'), json_extract(event, '$.kind'))",
-    ),
-  // Model calls Ramu makes for its own work (titles, commit messages, reviews, memory upkeep) live in no thread, so
-  // the cost report counts them from here.
-  (db) => db.exec(OWN_WORK_USAGE),
-  // Cleanup archives a thread done a week without being opened and deletes one archived for a month, so each thread
-  // keeps when it was last opened and archived; a deleted thread leaves a small record session search still finds.
-  (db) => {
-    const columns = (db.prepare('PRAGMA table_info(tasks)').all() as { name: string }[]).map((column) => column.name)
-    for (const column of ['opened_at', 'archived_at'])
-      if (!columns.includes(column)) db.exec(`ALTER TABLE tasks ADD COLUMN ${column} INTEGER`)
-    db.exec(DELETED_THREADS)
-  },
-  // Routines fail over between linked hosts: each run records which term of its routine queued it, and a standby keeps
-  // copies of the routines it stands by for.
-  (db) => {
-    const columns = db.prepare('PRAGMA table_info(schedule_runs)').all() as { name: string }[]
-    if (!columns.some((column) => column.name === 'term'))
-      db.exec('ALTER TABLE schedule_runs ADD COLUMN term INTEGER NOT NULL DEFAULT 0')
-    db.exec(ROUTINE_COPIES)
-  },
-  // Ramu 2 keeps two artifact kinds, Page and Doc: every version of another kind opens as one of them.
-  (db) => convertV1Artifacts(db),
-]
+const BASELINE = 2000
 
-const ROUTINE_COPIES = `
-CREATE TABLE IF NOT EXISTS routine_copies (
-    id TEXT PRIMARY KEY, host_id TEXT NOT NULL, term INTEGER NOT NULL, data TEXT NOT NULL, received_at INTEGER NOT NULL,
-    last_reached_at INTEGER NOT NULL
-  );
-`
-
-const OWN_WORK_USAGE = `
-CREATE TABLE IF NOT EXISTS own_work_usage (
-    id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, purpose TEXT NOT NULL, provider TEXT NOT NULL,
-    model TEXT NOT NULL, account_id TEXT NOT NULL, input INTEGER, output INTEGER, cache_read INTEGER, cache_write INTEGER,
-    cost REAL
-  );
-CREATE INDEX IF NOT EXISTS own_work_usage_by_time ON own_work_usage(at);
-`
-
-const DELETED_THREADS = `
-CREATE TABLE IF NOT EXISTS deleted_threads (
-    task_id TEXT PRIMARY KEY, project_id TEXT NOT NULL, project_name TEXT, title TEXT NOT NULL, result TEXT,
-    links TEXT NOT NULL DEFAULT '[]', deleted_at INTEGER NOT NULL
-  );
-CREATE INDEX IF NOT EXISTS deleted_threads_by_time ON deleted_threads(deleted_at);
-`
+/**
+ * Schema changes since 2.0, oldest first: entry `i` upgrades a profile from version `BASELINE + i` to the next, in the
+ * same transaction as the new version stamp. Change SCHEMA (what a new profile is created with) and add an entry here
+ * (what an existing profile needs) together, and never edit a released entry: people's threads and settings live in
+ * these files.
+ */
+const MIGRATIONS: ((db: DatabaseSync) => void)[] = []
 
 const SCHEMA = `
 CREATE TABLE projects (
@@ -172,7 +110,10 @@ CREATE TABLE schedules (id TEXT PRIMARY KEY, data TEXT NOT NULL, state TEXT NOT 
 CREATE TABLE schedule_runs (id TEXT PRIMARY KEY, schedule_id TEXT NOT NULL REFERENCES schedules(id) ON DELETE CASCADE,
     due_at INTEGER NOT NULL, task_id TEXT, session_id TEXT, status TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
     retry_at INTEGER, error TEXT, created_at INTEGER NOT NULL, term INTEGER NOT NULL DEFAULT 0, UNIQUE(schedule_id, due_at));
-${ROUTINE_COPIES}
+CREATE TABLE routine_copies (
+    id TEXT PRIMARY KEY, host_id TEXT NOT NULL, term INTEGER NOT NULL, data TEXT NOT NULL, received_at INTEGER NOT NULL,
+    last_reached_at INTEGER NOT NULL
+  );
 
 CREATE TABLE change_reviews (id TEXT PRIMARY KEY, task_id TEXT NOT NULL, session_id TEXT, state TEXT NOT NULL, data TEXT NOT NULL, created_at INTEGER NOT NULL);
 
@@ -347,8 +288,17 @@ CREATE TABLE interactive_exports (
 CREATE TABLE session_context (
     session_id TEXT PRIMARY KEY REFERENCES agent_sessions(id) ON DELETE CASCADE, selection TEXT NOT NULL, data TEXT NOT NULL
   );
-${OWN_WORK_USAGE}
-${DELETED_THREADS}
+CREATE TABLE own_work_usage (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, purpose TEXT NOT NULL, provider TEXT NOT NULL,
+    model TEXT NOT NULL, account_id TEXT NOT NULL, input INTEGER, output INTEGER, cache_read INTEGER, cache_write INTEGER,
+    cost REAL
+  );
+CREATE INDEX own_work_usage_by_time ON own_work_usage(at);
+CREATE TABLE deleted_threads (
+    task_id TEXT PRIMARY KEY, project_id TEXT NOT NULL, project_name TEXT, title TEXT NOT NULL, result TEXT,
+    links TEXT NOT NULL DEFAULT '[]', deleted_at INTEGER NOT NULL
+  );
+CREATE INDEX deleted_threads_by_time ON deleted_threads(deleted_at);
 CREATE INDEX artifact_records_by_artifact ON artifact_records(artifact_id, collection, created_at);
 CREATE INDEX artifact_runs_by_artifact ON artifact_runs(artifact_id, created_at);
 
@@ -433,20 +383,28 @@ export function openDb(path: string, migrations = MIGRATIONS): Db {
     refuse(
       `${path} was written by a newer Ramu (schema ${version}; this build reads up to ${latest}). Update Ramu to open it.`,
     )
-  if (version !== 0 && version < BASELINE)
-    refuse(`${path} is from a Ramu build before 0.1.0 (schema ${version}). Move the file aside to start fresh.`)
-  if (version !== latest) {
-    db.exec('BEGIN')
-    try {
-      if (version === 0) db.exec(SCHEMA)
-      else for (const migrate of migrations.slice(version - BASELINE)) migrate(db)
-      db.exec(`PRAGMA user_version = ${latest}`)
-      db.exec('COMMIT')
-    } catch (err) {
-      db.exec('ROLLBACK')
-      db.close()
-      throw err
-    }
+  const fromV1 = isV1Schema(version)
+  if (version !== 0 && version < BASELINE && !fromV1)
+    refuse(
+      `${path} is from a Ramu older than ${V1_LAST_RELEASE}. Install Ramu ${V1_LAST_RELEASE} and open it once to update your data, then open this version again.`,
+    )
+  if (version === latest) {
+    db.exec('PRAGMA foreign_keys = ON;')
+    return db
+  }
+  // VACUUM cannot run inside the transaction, and the copy has to be of the profile as 1.x left it.
+  if (fromV1 && path !== ':memory:') keepV1Copy(db, path)
+  db.exec('BEGIN')
+  try {
+    if (version === 0) db.exec(SCHEMA)
+    else if (fromV1) convertV1Profile(db, path)
+    else for (const migrate of migrations.slice(version - BASELINE)) migrate(db)
+    db.exec(`PRAGMA user_version = ${latest}`)
+    db.exec('COMMIT')
+  } catch (err) {
+    db.exec('ROLLBACK')
+    db.close()
+    throw err
   }
   db.exec('PRAGMA foreign_keys = ON;')
   return db

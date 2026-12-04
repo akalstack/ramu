@@ -33,3 +33,6 @@ export function runtimeVersion(daemonPath: string): string {
   }
   return process.env.RAMU_APP_VERSION ?? 'development'
 }
+
+/** Why the service last failed to open its profile (one it cannot read), so the app shows that instead of a log path. */
+export const startFailurePath = (userData: string) => join(userData, 'background-start-error.txt')

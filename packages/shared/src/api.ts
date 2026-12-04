@@ -974,6 +974,10 @@ export interface RamuMethods extends ArtifactMethods {
   'activity.cancel'(id: string): void
   'updates.status'(): Promise<AppUpdateStatus>
   'updates.check'(): Promise<AppUpdateStatus>
+  /** Whether the copy of this host's 1.x data, kept when Ramu 2 converted it, is still there. */
+  'updates.v1Copy'(): boolean
+  /** Deletes that copy; the converted data is not touched. Owner devices only. */
+  'updates.removeV1Copy'(): void
   'updates.download'(): Promise<AppUpdateStatus>
   /**
    * Installs a downloaded update and restarts the app, after a confirmation. `idle` installs only if Auto-update is on
