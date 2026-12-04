@@ -17,9 +17,18 @@ function Invoke-Program([string]$File, [string[]]$Arguments, [string]$What) {
   if (-not $process.WaitForExit(300000)) { throw "$What did not finish within 5 minutes" }
   if ($process.ExitCode -ne 0) { throw "$What exited with $($process.ExitCode)" }
 }
+# Stops every process started from the install, not only the window: the background service and helpers keep files
+# in the app folder open, and Squirrel cannot delete a folder in use.
 function Stop-Ramu {
   Get-Process -Name Ramu -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+  Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($root, [StringComparison]::OrdinalIgnoreCase) -and $_.Name -ne 'Update' -and $_.Id -ne $PID } |
+    Stop-Process -Force -ErrorAction SilentlyContinue
   Start-Sleep -Seconds 2
+}
+# An app folder Squirrel could not delete yet is marked with a .dead file and removed the next time Update.exe runs.
+function Test-AppRemoved {
+  $left = Get-ChildItem $root -Directory -Filter 'app-*' -ErrorAction SilentlyContinue
+  -not ($left | Where-Object { -not (Test-Path (Join-Path $_.FullName '.dead')) })
 }
 
 $setup = Get-ChildItem dist/make/squirrel.windows/x64/*.exe | Select-Object -First 1
@@ -54,8 +63,18 @@ Stop-Ramu
 Remove-Item Env:RAMU_USER_DATA, Env:RAMU_WORKTREES, Env:RAMU_FAKE_AGENT
 
 # Uninstalling runs the app's --squirrel-uninstall event, which removes the shortcut, then deletes the app.
+Stop-Ramu
 Invoke-Program (Join-Path $root 'Update.exe') @('--uninstall', '-s') 'Uninstall'
-Wait-Until { -not (Get-ChildItem $root -Directory -Filter 'app-*' -ErrorAction SilentlyContinue) } 60 'the app to be removed'
+try {
+  Wait-Until { Stop-Ramu; Test-AppRemoved } 60 'the app to be removed'
+} catch {
+  Write-Host 'Still running from the install:'
+  Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($root, [StringComparison]::OrdinalIgnoreCase) } |
+    Format-Table Id, Name, Path -AutoSize | Out-String | Write-Host
+  Write-Host 'Left in the install folder:'
+  Get-ChildItem $root -Recurse -Depth 1 -ErrorAction SilentlyContinue | Select-Object -First 40 -ExpandProperty FullName | Write-Host
+  throw
+}
 Wait-Until { -not (& $shortcut) } 30 'the Start menu shortcut to be removed'
 Remove-Item $profileDir -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host 'Uninstalled cleanly'
