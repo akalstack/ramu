@@ -92,7 +92,7 @@ test('a message on its way is the sent message’s own bubble and footer, with t
 })
 
 for (const os of ['ios', 'android']) {
-  test(`${os}: cancelling a queued message offers edit, delete and keep in the phone's language`, () => {
+  test(`${os}: cancelling a queued message offers edit in place, delete and keep in the phone's language`, () => {
     const shown = []
     const ran = []
     const native = {
@@ -105,7 +105,7 @@ for (const os of ['ios', 'android']) {
     const say = (text) => `id:${text}`
     load({ native }).confirmCancel(
       { id: 'm1', kind: 'message', state: 'waiting' },
-      (text) => ran.push(`edit:${text}`),
+      (item) => ran.push(`edit:${item.id}`),
       (id) => (ran.push(`cancel:${id}`), 'draft'),
       say,
     )
@@ -127,6 +127,7 @@ for (const os of ['ios', 'android']) {
       assert.equal(buttons[2].style, 'destructive')
       buttons[1].onPress()
     }
-    assert.deepEqual(ran, ['cancel:m1', 'edit:draft'])
+    // Edit opens the message where it is: it is not taken out of the outbox and sent again as a new one.
+    assert.deepEqual(ran, ['edit:m1'])
   })
 }

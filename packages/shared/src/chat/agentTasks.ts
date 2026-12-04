@@ -44,9 +44,43 @@ export function isStaleProgress(
   )
 }
 
-/** The latest state of every sub-agent in a transcript, in the order they started. */
+// Claude Code delivers a report a sub-agent hands back with SubagentHandback as a message of its own, and leaves this
+// note in its place as the task's summary.
+const HANDBACK_NOTE = /^This agent's report was delivered to you as a message from /
+
+/** Whether a sub-agent's summary is only Claude Code's note that its report was delivered as a separate message. */
+export const isHandbackNote = (text: string | undefined): boolean => !!text && HANDBACK_NOTE.test(text.trimStart())
+
+/** The report in a sub-agent's SubagentHandback call. */
+function handbackText(event: AgentEvent): string | undefined {
+  if (event.kind !== 'tool-use' || event.name !== 'SubagentHandback' || !event.input) return undefined
+  try {
+    const message = (JSON.parse(event.input) as { message?: unknown }).message
+    return typeof message === 'string' && message.trim() ? message : undefined
+  } catch {
+    // A report too long to keep whole is cut, and its JSON with it; the agent's own transcript still has it.
+    return undefined
+  }
+}
+
+/** The report a sub-agent handed back with SubagentHandback, its latest when it handed back more than once. */
+export function handbackReport(events: readonly AgentEvent[], agentId: string): string | undefined {
+  for (let index = events.length - 1; index >= 0; index--) {
+    const event = events[index]!
+    if (event.agentId !== agentId) continue
+    const report = handbackText(event)
+    if (report) return report
+  }
+  return undefined
+}
+
+/**
+ * The latest state of every sub-agent in a transcript, in the order they started. A summary that only says the report
+ * was delivered elsewhere is replaced by that report.
+ */
 export function latestTasks(events: AgentEvent[]): AgentTask[] {
   const tasks = new Map<string, AgentTask>()
+  const reports = new Map<string, string>()
   for (const event of events)
     if (event.kind === 'agent') {
       const task: AgentTask & { kind?: string; at?: number } = { ...event }
@@ -55,8 +89,16 @@ export function latestTasks(events: AgentEvent[]): AgentTask[] {
       const previous = tasks.get(task.agentId)
       if (isStaleProgress(previous, task)) continue
       tasks.set(task.agentId, task)
+    } else if (event.agentId) {
+      const report = handbackText(event)
+      if (report) reports.set(event.agentId, report)
     }
-  return [...tasks.values()]
+  return [...tasks.values()].map((task) => {
+    if (!isHandbackNote(task.summary)) return task
+    const { summary: _, ...rest } = task
+    const report = reports.get(task.agentId)
+    return report ? { ...rest, summary: report } : rest
+  })
 }
 
 /** An advisor consultation's own transcript. */
@@ -116,7 +158,7 @@ export function helperThread(
     (task.startedAt !== undefined && task.durationMs !== undefined ? task.startedAt + task.durationMs : undefined) ??
     conversation.findLast((event) => event.at !== undefined)?.at
   const stamp = at !== undefined ? { at } : {}
-  const summary = task.summary?.trim() ?? ''
+  const summary = isHandbackNote(task.summary) ? '' : (task.summary?.trim() ?? '')
   const reported =
     status === 'completed' &&
     summary &&

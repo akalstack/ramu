@@ -241,6 +241,12 @@ export function useContextMenu(label: string, items: MenuEntry[]) {
     const rect = event.currentTarget.getBoundingClientRect()
     setPosition({ x: rect.left + 12, y: rect.bottom + 4 })
   }
+  /** Opens the menu under an element, as a choice its click asks for. */
+  const openBelow = (element: HTMLElement) => {
+    target.current = element
+    const rect = element.getBoundingClientRect()
+    setPosition({ x: rect.left, y: rect.bottom + 4 })
+  }
   useEffect(() => {
     if (!position) return
     const close = () => setPosition(null)
@@ -274,7 +280,7 @@ export function useContextMenu(label: string, items: MenuEntry[]) {
       </DropdownMenu>,
       document.body,
     )
-  return { onContextMenu, onKeyDown, menu }
+  return { onContextMenu, onKeyDown, openBelow, menu }
 }
 
 function navigateMenu(event: React.KeyboardEvent) {

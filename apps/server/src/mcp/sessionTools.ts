@@ -11,7 +11,7 @@ import {
   type Tool,
 } from '@modelcontextprotocol/sdk/types.js'
 import type { SharedMcpConnection } from '@ramu/shared/mcp'
-import { redactSecrets } from '../memory/secrets'
+import { redactSecrets } from '@ramu/shared/secrets'
 import type { ExternalMcpGateway } from './gateway'
 import type { ExternalMcpSession } from './policy'
 import type { SharedMcpService } from './service'

@@ -38,6 +38,8 @@ import { MenuView } from '@react-native-menu/menu'
 import { markdownRuns, type MarkdownMark } from '@ramu/shared/chat/markdownRuns'
 import { composerDraft } from '@ramu/shared/chat/composerDraft'
 import { editShown, shownDraft, type ShownAtom } from '../runtime/inlineQuotes'
+import { findCredentials, replaceCredentials, secretReference, type CredentialMatch } from '@ramu/shared/secrets'
+import { SecretGuardNotice, SecretSheet } from './SecretSheet'
 import { fileContextKey } from '@ramu/shared/chat/fileContext'
 import { contextTokensShort } from '@ramu/shared/chat/compaction'
 import { SuggestionList, useComposerSuggest, type ComposerMentions } from './ComposerSuggest'
@@ -1012,6 +1014,7 @@ export function Composer({
   const origin = useRef(draftKey)
   origin.current = draftKey
   const pc = computerId ?? store.selected
+  const viewOnly = store.computers?.find((computer) => computer.id === pc)?.access === 'viewer'
   const files = useOpenFile(chatId && taskId ? { id: chatId, computerId: pc, taskId } : undefined)
   const attachmentOwner = useRef('')
   const draftOwner = JSON.stringify([pc, draftKey])
@@ -1022,6 +1025,9 @@ export function Composer({
   const field = useMemo(() => shownDraft(text), [text])
   const fieldNow = useRef(field)
   fieldNow.current = field
+  // `/secret` opens a sheet; the reference goes where the command was typed.
+  const [secretSheet, setSecretSheet] = useState(false)
+  const secretAt = useRef(0)
   const suggest = useComposerSuggest({
     computerId: pc,
     scope: scope ?? taskId,
@@ -1031,6 +1037,7 @@ export function Composer({
     text: field.text,
     caret,
     mentions: helpers,
+    onSecret: viewOnly ? undefined : () => setSecretSheet(true),
   })
   // Each change the person makes to the box, so a send put back after failing never covers what they typed since.
   const edits = useRef(0)
@@ -1147,6 +1154,7 @@ export function Composer({
     edit(next.text)
     setCaret(next.caret)
     setForced({ start: next.caret, end: next.caret })
+    secretAt.current = next.caret
     // Picking a helper turns it into the chip straight away.
     const first = composerDraft(next.text, helpers?.mentions).chips[0]
     setChipped(first?.kind === 'mention' && first.start === 0 ? (first.target ?? null) : null)
@@ -1332,7 +1340,6 @@ export function Composer({
   // The route chip already says why the next message moves; the notice below covers a limit that was reached.
   const near = useNearLimit(routeChat?.computerId ?? '', model, !!routeChat && !nextRoute.chip && !limited)
   const has = text.trim().length > 0 || attachments.length > 0 || context.length > 0 || !!extraContent
-  const viewOnly = store.computers?.find((computer) => computer.id === pc)?.access === 'viewer'
   const composed = useRef({ text, attachments: '', context: '', mentions: '' })
   composed.current = {
     text,
@@ -1368,8 +1375,71 @@ export function Composer({
   useEffect(() => {
     if (!text) emptied.current?.()
   })
+  /** Stores values on the host and returns their references, for the thread this box sends to or, before it exists, the host. */
+  const saveSecrets = async (secrets: { label: string; secret: string }[]) =>
+    (await store.invoke(pc, 'agent.saveSecrets', taskId ?? null, secrets)).map(secretReference)
+  const insertSecret = async (label: string, secret: string) => {
+    const [reference] = await saveSecrets([{ label, secret }])
+    const shown = fieldNow.current.text
+    const at = Math.min(secretAt.current, shown.length)
+    const next = editShown(
+      fieldNow.current,
+      `${shown.slice(0, at)}${at && !/\s$/.test(shown.slice(0, at)) ? ' ' : ''}${reference!} ${shown.slice(at)}`,
+    )
+    save(next.draft)
+    // The reference shows as the secret's name, so the caret goes after that, not after the text it stands for.
+    const placed = shownDraft(next.draft).atoms.find((atom) => atom.kind === 'secret' && atom.source === reference)
+    const after = placed ? placed.end + 1 : at
+    setCaret(after)
+    setForced({ start: after, end: after })
+  }
+  // A draft that looks like it holds a credential waits for the person: save it securely, send it anyway, or edit.
+  const [guard, setGuard] = useState<{ text: string; matches: CredentialMatch[]; mode: 'queue' | 'steer' } | null>(null)
+  const [guardBusy, setGuardBusy] = useState(false)
+  /** The draft the person chose to send as it is. */
+  const sendAsIs = useRef<string | null>(null)
+  const guarding = guard?.text === text ? guard : null
+  const saveGuarded = async () => {
+    if (!guarding) return
+    setGuardBusy(true)
+    try {
+      const references = await saveSecrets(
+        guarding.matches.map((match) => ({ label: match.label, secret: guarding.text.slice(match.start, match.end) })),
+      )
+      const next = replaceCredentials(
+        guarding.text,
+        guarding.matches.map((match, index) => ({ match, reference: references[index]! })),
+      )
+      setGuard(null)
+      save(next)
+      const end = shownDraft(next).text.length
+      setCaret(end)
+      setForced({ start: end, end })
+    } catch (error) {
+      Alert.alert(say('Could not save the secret'), error instanceof Error ? error.message : String(error))
+    } finally {
+      setGuardBusy(false)
+    }
+  }
+  const sendGuarded = () => {
+    if (!guarding) return
+    sendAsIs.current = guarding.text
+    setGuard(null)
+    void submit(guarding.mode)
+  }
+  const editGuarded = () => {
+    setGuard(null)
+    textInput.current?.focus()
+  }
   const submit = async (sendMode: 'queue' | 'steer' = mode) => {
-    if (!has || viewOnly || sending.current || uploading || dictating) return
+    if (!has || viewOnly || sending.current || uploading || dictating || guardBusy) return
+    const credentials = sendAsIs.current === text ? [] : findCredentials(text)
+    if (credentials.length) {
+      setGuard({ text, matches: credentials, mode: sendMode })
+      return
+    }
+    sendAsIs.current = null
+    setGuard(null)
 
     sending.current = true
     setBusy(true)
@@ -1583,6 +1653,7 @@ export function Composer({
         </View>
       ) : null}
       <AttachmentTextSheet computerId={pc} file={reading} onClose={() => setReading(null)} />
+      <SecretSheet open={secretSheet && !viewOnly} onClose={() => setSecretSheet(false)} onSave={insertSecret} />
       {editing ? (
         <View
           style={{
@@ -1609,6 +1680,15 @@ export function Composer({
       ) : null}
       {suggest.visible ? (
         <SuggestionList choices={suggest.choices} loading={suggest.loading} error={suggest.error} onChoose={pick} />
+      ) : null}
+      {guarding ? (
+        <SecretGuardNotice
+          kinds={guarding.matches.map((match) => match.kind)}
+          busy={guardBusy}
+          onSave={() => void saveGuarded()}
+          onSendAnyway={sendGuarded}
+          onEdit={editGuarded}
+        />
       ) : null}
       {viewOnly ? (
         <T tone="muted" size={font.caption} style={{ paddingTop: space.s }} accessibilityRole="alert">
@@ -1696,7 +1776,7 @@ export function Composer({
                 : undefined
             }
             multiline
-            editable={!busy && !viewOnly && !dictating}
+            editable={!busy && !viewOnly && !dictating && !guardBusy}
             ref={textInput}
             placeholder={
               dictation.snapshot.state.phase === 'recording'

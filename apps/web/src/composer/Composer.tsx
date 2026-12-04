@@ -40,6 +40,8 @@ import { useViewOnly } from './useViewOnly'
 import { DictationStatus, MicButton } from '../voice/DictationControls'
 import { useDictation, useMicControl, useVoiceCapability, useVoiceSettings } from '../voice/useDictation'
 import { dictationBusy } from '@ramu/shared/voice/dictation'
+import { findCredentials, replaceCredentials, secretReference, type CredentialMatch } from '@ramu/shared/secrets'
+import { SecretEntry, SecretGuard } from './SecretPanel'
 
 /** A file on its way to the host: shown in the message box before the host has answered with the attachment. */
 type ArrivingFile = { key: string; name: string; isImage: boolean }
@@ -126,7 +128,19 @@ export function Composer({
   const threadId = scope && ws.task(scope) ? scope : undefined
   const openFileLink = useOpenFileLink(threadId)
   const [caret, setCaret] = useState(value.length)
-  const suggestions = useComposerSuggestions(value, caret, scopeId, chat, helpers)
+  const viewOnly = useViewOnly()
+  // `/secret` opens a masked entry above the box; its reference goes where the command was typed.
+  const [secretEntry, setSecretEntry] = useState(false)
+  const secretAt = useRef(0)
+  const openSecretEntry = useCallback(() => setSecretEntry(true), [])
+  const suggestions = useComposerSuggestions(
+    value,
+    caret,
+    scopeId,
+    chat,
+    helpers,
+    viewOnly ? undefined : openSecretEntry,
+  )
   // A prediction shows only in an empty box; Escape hides this turn's until the next one arrives.
   const [dismissed, setDismissed] = useState<string[] | null>(null)
   const predicted = !value && !disabled && nextMessages?.length && nextMessages !== dismissed ? nextMessages : []
@@ -154,7 +168,6 @@ export function Composer({
   // Attachments upload to the host the composer sends to; the native picker runs on this window's own host.
   const { id: checkpointHost, isLocal, invoke } = useHost()
   const skillsOf = useCallback(() => invoke('skills.list', scope!), [invoke, scope])
-  const viewOnly = useViewOnly()
   const scopeKey = JSON.stringify([checkpointHost, suggestions.scope])
   // Dictation: a take belongs to this host's draft and the revision it started from. An edit, restored draft or
   // another thread never receives its text; the draft is frozen while a take runs. Choices are device-local.
@@ -345,6 +358,7 @@ export function Composer({
     const choice = suggestions.choices[index]
     if (!choice) return
     const next = suggestions.choose(choice)
+    secretAt.current = next.caret
     onChange(next.value)
     setCaret(next.caret)
     requestAnimationFrame(() => {
@@ -352,9 +366,29 @@ export function Composer({
       ref.current?.setSelectionRange(next.caret, next.caret)
     })
   }
-  const send = async (handler: (context: FileContext[]) => void | Promise<void>) => {
+  // A draft that looks like it holds a credential waits for the person: save it securely, send it anyway, or edit.
+  const [guard, setGuard] = useState<{ value: string; matches: CredentialMatch[]; alternate: boolean } | null>(null)
+  const [guardBusy, setGuardBusy] = useState(false)
+  const [guardError, setGuardError] = useState<string | null>(null)
+  /** The draft the person chose to send as it is. */
+  const sendAsIs = useRef<string | null>(null)
+  const guarding = guard?.value === value ? guard : null
+  // Another thread or host has its own draft: neither the entry nor a warning about the last draft carries over.
+  useEffect(() => {
+    setSecretEntry(false)
+    setGuard(null)
+  }, [scopeKey])
+  const send = async (handler: (context: FileContext[]) => void | Promise<void>, alternate = false) => {
     // Lock immediately: repeated Enter presses can arrive before React renders the disabled button.
     if (viewOnly || submissionPending.current) return
+    const matches = sendAsIs.current === value ? [] : findCredentials(value)
+    if (matches.length) {
+      setGuardError(null)
+      setGuard({ value, matches, alternate })
+      return
+    }
+    sendAsIs.current = null
+    setGuard(null)
     submissionPending.current = true
     submissionOrigin.current = currentScope.current
     flushSync(() => setSubmitting(true))
@@ -382,7 +416,66 @@ export function Composer({
     void send(onSubmit)
   }
   const alternate = () => {
-    if (onAlternateSubmit) void send(onAlternateSubmit)
+    if (onAlternateSubmit) void send(onAlternateSubmit, true)
+  }
+  const saveGuarded = async () => {
+    if (!guarding) return
+    setGuardBusy(true)
+    setGuardError(null)
+    try {
+      const saved = await invoke(
+        'agent.saveSecrets',
+        threadId ?? null,
+        guarding.matches.map((match) => ({
+          label: match.label,
+          secret: guarding.value.slice(match.start, match.end),
+        })),
+      )
+      const next = replaceCredentials(
+        guarding.value,
+        guarding.matches.map((match, index) => ({ match, reference: secretReference(saved[index]!) })),
+      )
+      setGuard(null)
+      onChange(next)
+      setCaret(next.length)
+      requestAnimationFrame(() => {
+        ref.current?.focus()
+        ref.current?.setSelectionRange(next.length, next.length)
+      })
+    } catch (error) {
+      setGuardError(errorText(error))
+    } finally {
+      setGuardBusy(false)
+    }
+  }
+  const sendGuarded = () => {
+    if (!guarding) return
+    sendAsIs.current = guarding.value
+    setGuard(null)
+    if (guarding.alternate && onAlternateSubmit) void send(onAlternateSubmit, true)
+    else void send(onSubmit)
+  }
+  const editGuarded = () => {
+    const first = guarding?.matches[0]
+    setGuard(null)
+    requestAnimationFrame(() => {
+      ref.current?.focus()
+      if (first) ref.current?.setSelectionRange(first.start, first.end)
+    })
+  }
+  const insertSecret = (reference: string) => {
+    setSecretEntry(false)
+    const input = ref.current
+    const current = latestValue.current
+    const at = Math.min(secretAt.current, current.length)
+    const insertion = `${at && !/\s$/.test(current.slice(0, at)) ? ' ' : ''}${reference} `
+    if (input) input.setRangeText(insertion, at, at)
+    else onChange(current.slice(0, at) + insertion + current.slice(at))
+    setCaret(at + insertion.length)
+    requestAnimationFrame(() => {
+      ref.current?.focus()
+      ref.current?.setSelectionRange(at + insertion.length, at + insertion.length)
+    })
   }
   const [modHeld, setModHeld] = useState(false)
   const hasAlternate = !!onAlternateSubmit && !!alternateLabel
@@ -482,7 +575,7 @@ export function Composer({
     window.addEventListener('ramu:chat-drop', onChatDrop)
     return () => window.removeEventListener('ramu:chat-drop', onChatDrop)
   }, [])
-  const canSend = !submitting && !disabled && !viewOnly && !uploading && !dictating && hasContent
+  const canSend = !submitting && !disabled && !viewOnly && !uploading && !dictating && !guardBusy && hasContent
   return (
     <>
       <div
@@ -511,6 +604,26 @@ export function Composer({
         }}
       >
         {suggestions.visible && <ComposerSuggestions suggestions={suggestions} onChoose={choose} />}
+        {secretEntry && !viewOnly && (
+          <SecretEntry
+            taskId={threadId ?? null}
+            onSaved={insertSecret}
+            onCancel={() => {
+              setSecretEntry(false)
+              requestAnimationFrame(() => ref.current?.focus())
+            }}
+          />
+        )}
+        {guarding && (
+          <SecretGuard
+            kinds={guarding.matches.map((match) => match.kind)}
+            busy={guardBusy}
+            error={guardError}
+            onSave={() => void saveGuarded()}
+            onSendAnyway={sendGuarded}
+            onEdit={editGuarded}
+          />
+        )}
         {predicted.length > 1 && (
           // One line, so the composer never grows a row for them. A short suggestion takes only its own width, and the
           // long ones share the rest, each ending in "…".
@@ -662,7 +775,7 @@ export function Composer({
             onOpenFile={threadId ? openFileLink : undefined}
             onFindQuote={onShowQuote}
             skills={scope ? skillsOf : undefined}
-            readOnly={dictating || submitting}
+            readOnly={dictating || submitting || guardBusy}
             autoFocus={autoFocus}
             value={
               submitting &&

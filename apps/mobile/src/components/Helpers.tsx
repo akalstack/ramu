@@ -8,10 +8,13 @@ import {
   helperActive,
   helperCounts,
   helperElapsed,
+  helperGroupStartsOpen,
+  helperResult,
   helperRole,
   helperRoster,
   helperStatusLabel,
   REPORT_STATUS,
+  reportPreview,
   sortHelpers,
 } from '@ramu/shared/chat/helperPresentation'
 import { translate } from '@ramu/shared/i18n'
@@ -78,8 +81,10 @@ export function HelperTime({ task, online }: { task: AgentTask; online: boolean 
 }
 
 /**
- * One helper as a compact row: its model's icon, its name and how it stands on the first line; its role, what it last
- * did and how long it has run on one muted line under the name. Tapping it opens the agent.
+ * One helper as a compact row: its model's icon, its name and how it stands on the first line; what it is doing or
+ * the first line of its report, and how long it has run, on one muted line under the name. A sub-agent's role is left
+ * to the group, which already says these are agents; only its type (Explore) or another kind of helper is named.
+ * Tapping it opens the agent.
  */
 function HelperRow({
   helper,
@@ -94,10 +99,12 @@ function HelperRow({
   const say = useSay()
   const { language } = useStore()
   const time = useHelperTime(helper, online)
-  const { label, detail } = helperRole(helper)
+  const { role, label, detail } = helperRole(helper)
   const facts = [
-    translate(language, label) + (detail ? ` · ${translate(language, detail)}` : ''),
-    (helper.status === 'failed' ? helper.error : undefined) ?? helper.summary ?? helper.lastTool,
+    role === 'subagent' ? detail && translate(language, detail) : translate(language, label),
+    helper.status === 'running'
+      ? reportPreview(helper.summary ?? '') || helper.lastTool
+      : helperResult(helper) || (helper.status === 'completed' ? say('Finished') : undefined),
     time,
   ]
     .filter(Boolean)
@@ -112,7 +119,7 @@ function HelperRow({
       }}
       style={({ pressed }) => ({
         paddingHorizontal: space.m,
-        paddingVertical: space.s + 2,
+        paddingVertical: space.s,
         minHeight: 44,
         gap: 2,
         backgroundColor: pressed ? c.pressed : undefined,
@@ -155,6 +162,9 @@ function useOpenHelper(chat: Chat) {
   }
 }
 
+/** Agent groups the person opened or closed, by thread and group. */
+const chosenOpen = new Map<string, boolean>()
+
 export function Helpers({ item, chat }: { item: Extract<TranscriptItem, { kind: 'agents' }>; chat: Chat }) {
   const { c } = useTheme()
   const store = useStore()
@@ -163,13 +173,14 @@ export function Helpers({ item, chat }: { item: Extract<TranscriptItem, { kind: 
   const openHelper = useOpenHelper(chat)
   const agents = item.agents.map((task) => ({ ...task, agentId: task.agentId ?? task.id }))
   const counts = helperCounts(agents)
-  // As on the desktop: agents at work or one that failed open the group, whenever that happens, and it stays open once
-  // it has been, so rows being read do not fold away. The person's own choice always wins.
-  const [chosen, setChosen] = useState<boolean | null>(null)
-  const [opened, setOpened] = useState(false)
-  const attention = (online && counts.active > 0) || counts.failed > 0
-  if (attention && !opened) setOpened(true)
-  const open = chosen ?? (opened || attention)
+  // As on the desktop: several agents start as one line saying how they stand, so they do not push the conversation
+  // away, and the person's choice is remembered while the app runs, through rows being recycled.
+  const memory = `${chat.id}:${item.id}`
+  const [open, setOpenState] = useState(() => chosenOpen.get(memory) ?? helperGroupStartsOpen(agents))
+  const setOpen = (next: boolean) => {
+    chosenOpen.set(memory, next)
+    setOpenState(next)
+  }
   const names = [
     counts.active ? say('{0} active', { 0: counts.active }) : '',
     counts.waiting ? say('{0} waiting', { 0: counts.waiting }) : '',
@@ -193,7 +204,7 @@ export function Helpers({ item, chat }: { item: Extract<TranscriptItem, { kind: 
         accessibilityState={{ expanded: open }}
         onPress={() => {
           tap()
-          setChosen(!open)
+          setOpen(!open)
         }}
         style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, padding: space.m, minHeight: 44 }}
       >

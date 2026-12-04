@@ -49,6 +49,8 @@ export function useComposerSuggestions(
   scopeId?: string,
   chat = false,
   helpers?: ComposerHelpers,
+  /** Opens the masked secret entry for `/secret`; absent where the person cannot send. */
+  onSecret?: () => void,
 ) {
   const language = useLanguage()
 
@@ -165,6 +167,18 @@ export function useComposerSuggestions(
               description: t('Clear goal'),
               kind: 'Command' as const,
               insertion: '/goal clear',
+            },
+          ]
+        : []),
+      ...(onSecret
+        ? [
+            {
+              id: 'secret',
+              label: '/secret',
+              description: t('Give the agent a secret without putting it in the message'),
+              kind: 'Command' as const,
+              insertion: '',
+              action: onSecret,
             },
           ]
         : []),
@@ -320,6 +334,7 @@ export function useComposerSuggestions(
     preferences.intelligence.learning,
     helpers,
     trigger?.start,
+    onSecret,
   ])
   const hydrate = (): FileContext[] => {
     const state = scope ? ws.taskUi[scope] : undefined

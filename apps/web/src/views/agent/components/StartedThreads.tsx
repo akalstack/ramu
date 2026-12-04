@@ -44,18 +44,21 @@ export function ThreadOriginChip({ taskId }: { taskId: string | undefined }) {
   )
 }
 
-/** The card in the starting thread listing the threads its agent started, each one a click away. */
+/**
+ * The threads the starting thread's agent started, each one a click away: a quiet heading and one line per thread with
+ * how it is doing, like the agents it starts, since this is progress to glance at rather than something to decide.
+ */
 export function ThreadsStartedCard({ threads }: { threads: StartedThread[] }) {
   useLanguage()
   const ws = useWorkspace()
   const title = threads.length === 1 ? t('Started a thread') : t('Started {0} threads', { '0': threads.length })
   return (
-    <div className="m-[12px_0] rounded-(--radius-m) bg-fill p-[10px_8px]" role="group" aria-label={title}>
-      <div className="flex items-center gap-2 px-[7px] pb-1 text-caption text-muted-foreground">
+    <div className="my-1 text-control" role="group" aria-label={title}>
+      <div className="flex min-h-7 items-center gap-2 px-1.5 text-muted-foreground">
         <GitFork size={14} className="flex-none" aria-hidden="true" />
-        <span className="font-medium">{title}</span>
+        <span className="font-medium text-soft">{title}</span>
       </div>
-      <ul className="m-0 flex list-none flex-col p-0">
+      <ul className="m-0 ml-3 flex list-none flex-col [border-left:1px_solid_var(--line)] py-0 pr-0 pl-1.5">
         {threads.map((thread, index) => {
           const task = thread.taskId && !thread.host ? ws.tasks.find((each) => each.id === thread.taskId) : undefined
           const status = task ? STATUS[task.status] : undefined
@@ -69,16 +72,25 @@ export function ThreadsStartedCard({ threads }: { threads: StartedThread[] }) {
           const body = (
             <>
               <span className="min-w-0 flex-1 text-left">
-                <span className="block truncate text-foreground">{task?.title || thread.title}</span>
-                <span className="block truncate text-caption font-normal text-muted-foreground">
-                  {status && <span className={status.tone}>{t(status.label)} · </span>}
-                  {meta}
+                <span className="flex min-w-0 items-baseline gap-2">
+                  <span className="min-w-0 max-w-[60%] flex-none truncate font-medium text-foreground">
+                    {task?.title || thread.title}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-caption font-normal text-muted-foreground">
+                    {status && (
+                      <span className={status.tone}>
+                        {t(status.label)}
+                        {meta ? ' · ' : ''}
+                      </span>
+                    )}
+                    {meta}
+                  </span>
                 </span>
                 {thread.error && (
                   <span className="block text-caption font-normal whitespace-normal text-bad">{thread.error}</span>
                 )}
               </span>
-              {task && <ChevronRight size={14} className="flex-none text-muted-foreground" aria-hidden="true" />}
+              {task && <ChevronRight size={13} className="flex-none text-muted-foreground" aria-hidden="true" />}
             </>
           )
           return (
@@ -86,14 +98,14 @@ export function ThreadsStartedCard({ threads }: { threads: StartedThread[] }) {
               {task ? (
                 <Button
                   variant="ghost"
-                  className="h-auto w-full min-w-0 justify-start gap-2 px-[7px] py-1.5 font-normal"
+                  className="h-auto min-h-7 w-full min-w-0 justify-start gap-2 px-1.5 py-1 text-control font-normal"
                   title={t('Open thread')}
                   onClick={() => ws.openTask(task.id)}
                 >
                   {body}
                 </Button>
               ) : (
-                <div className="flex min-w-0 items-center gap-2 px-[7px] py-1.5">{body}</div>
+                <div className="flex min-h-7 min-w-0 items-center gap-2 px-1.5 py-1">{body}</div>
               )}
             </li>
           )

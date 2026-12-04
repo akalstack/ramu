@@ -443,3 +443,32 @@ it('lists a long agent history in the tray as the phone does: at work first, fiv
   ;(find(draw(), 'Stop Working').onClick as () => void)()
   expect(onStop).toHaveBeenCalledWith(agents.at(-1))
 })
+
+it('lists the agents panel as running, then done, one wrapping row each', () => {
+  state.index = 0
+  const tasks: AgentTask[] = [
+    { agentId: 'd', name: 'Finished one', status: 'completed', endedAt: 1 },
+    { agentId: 'r', name: 'Working one', status: 'running', canStop: true },
+  ]
+  const tree = AgentTaskPanel({
+    sessionId: 's',
+    tasks,
+    openId: '*',
+    events: [],
+    results: new Map(),
+    cwd: '',
+    live: true,
+    onSelect: vi.fn(),
+    onClose: vi.fn(),
+    onStop: vi.fn(),
+    onMessage: vi.fn(),
+  })
+  const sections = nodes(tree).filter((props) => props['aria-label'] === 'Running' || props['aria-label'] === 'Done')
+  expect(sections.map((props) => props['aria-label'])).toEqual(['Running', 'Done'])
+  const rows = sections.map((section) =>
+    nodes(section.children as ReactNode)
+      .filter((props) => props.task)
+      .map((props) => [(props.task as AgentTask).name, props.wrap]),
+  )
+  expect(rows).toEqual([[['Working one', true]], [['Finished one', true]]])
+})

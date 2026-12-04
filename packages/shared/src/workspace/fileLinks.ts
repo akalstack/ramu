@@ -6,6 +6,9 @@ import type { RepositoryBinding } from '../types'
  */
 export const HOST_FILES_REPO = 'host-files'
 
+/** How many links `files.resolveLinks` checks in one call: a long reply's paths, sent in several calls past that. */
+export const MAX_FILE_LINK_CHECK = 100
+
 export function hostFilesBinding(taskId: string): RepositoryBinding {
   return {
     taskId,

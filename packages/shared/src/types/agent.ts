@@ -268,6 +268,16 @@ export type SecretAnswer =
   | { type: 'save'; secret: string; remember?: boolean; more?: { secret: string; remember?: boolean }[] }
   | { type: 'decline' }
 
+/**
+ * A secret a person gives an agent without being asked (the composer's /secret, or a credential caught before sending):
+ * what to call it, the value, and an environment variable to also keep it as for new threads.
+ */
+export interface SecretInput {
+  label: string
+  secret: string
+  keepAs?: string
+}
+
 export interface AgentQuestion {
   id?: string
   question: string

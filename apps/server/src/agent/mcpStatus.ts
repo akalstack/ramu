@@ -1,5 +1,5 @@
 import type { AgentMcpServer } from '@ramu/shared/types'
-import { redactSecrets } from '../memory/secrets'
+import { redactSecrets } from '@ramu/shared/secrets'
 
 /** Only display fields cross the client boundary; never return MCP configs, headers or tool definitions. */
 export function mcpServerDetails(

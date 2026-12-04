@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { nativeMarkdownSource, splitCodeFences } from '../src/runtime/nativeMarkdownSource.ts'
+import { markdownFileHrefs, nativeMarkdownSource, splitCodeFences } from '../src/runtime/nativeMarkdownSource.ts'
 
 test('file and skill references become links the native view can open; code keeps them as written', () => {
   assert.equal(
@@ -57,4 +57,19 @@ test('an image alone on its line becomes its own part; one inside a sentence or 
   ])
   assert.deepEqual(splitCodeFences('See ![x](a.png) here'), [{ kind: 'text', source: 'See ![x](a.png) here' }])
   assert.deepEqual(splitCodeFences('```md\n![x](a.png)\n```'), [{ kind: 'code', source: '![x](a.png)', lang: 'md' }])
+})
+
+test('a path the host does not find stays code, and a link to one keeps only its words', () => {
+  const text = 'See `src/app.ts`, `other/telemetry.ts` and [the notes](docs/notes.md) or [site](https://example.com)'
+  assert.deepEqual(markdownFileHrefs(text), ['src/app.ts', 'other/telemetry.ts', 'docs/notes.md'])
+  assert.equal(
+    nativeMarkdownSource(text, (href) => href === 'src/app.ts'),
+    'See [src/app.ts](ramu-file:src%2Fapp.ts), `other/telemetry.ts` and the notes or [site](https://example.com)',
+  )
+  // While the host is asked nothing reads as a link; `@file` references are the person's own picks and stay.
+  assert.equal(
+    nativeMarkdownSource('Open @src/app.ts and `src/app.ts`', () => false),
+    'Open [@src/app.ts](ramu-file:src%2Fapp.ts) and `src/app.ts`',
+  )
+  assert.deepEqual(markdownFileHrefs('```\n`src/app.ts`\n```\n`[x](a/b.ts)`'), [])
 })

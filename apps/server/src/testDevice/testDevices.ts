@@ -23,7 +23,7 @@ import {
   type TestDeviceWaiting,
   type TestPlatform,
 } from '@ramu/shared/testDevices'
-import { redactSecrets } from '../memory/secrets'
+import { redactSecrets } from '@ramu/shared/secrets'
 import { AgentDeviceSession, elementsText, type DeviceElement } from './agentDevice'
 import { DeviceVideoFeed } from './deviceVideo'
 import { DeviceInput } from './deviceInput'

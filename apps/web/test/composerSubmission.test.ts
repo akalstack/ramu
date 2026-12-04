@@ -18,6 +18,7 @@ const state = vi.hoisted(() => ({
   cleared: vi.fn(),
   voicePhase: 'idle',
   voiceStop: vi.fn(),
+  invoke: vi.fn(),
 }))
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
@@ -63,7 +64,10 @@ vi.mock('../src/voice/useDictation', () => ({
 vi.mock('../src/i18n', () => ({ useLanguage() {}, t: (value: string) => value }))
 vi.mock('../src/lib/errors', () => ({ errorText: (error: Error) => error.message }))
 vi.mock('../src/ipc', () => ({ ramu: {}, invoke() {} }))
-vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: state.host, isLocal: false, invoke() {} }) }))
+vi.mock('../src/workspace/HostProvider', () => ({
+  useHost: () => ({ id: state.host, isLocal: false, invoke: state.invoke }),
+}))
+vi.mock('../src/composer/SecretPanel', () => ({ SecretEntry: 'secret-entry', SecretGuard: 'secret-guard' }))
 vi.mock('../src/voice/useDictation', () => ({
   useVoiceSettings: () => [{}, () => {}],
   useVoiceCapability: () => undefined,
@@ -168,6 +172,8 @@ beforeEach(() => {
   state.scope = 'project:p'
   state.pinned = [{ repoId: 'repo', path: 'login.ts' }]
   state.cleared.mockClear()
+  state.invoke.mockReset()
+  vi.stubGlobal('requestAnimationFrame', () => 0)
 })
 afterEach(() => {
   for (const effect of state.effects) effect.cleanup?.()
@@ -314,4 +320,69 @@ it('invites speech in the empty box only while the microphone is listening', () 
   expect(placeholder('recording')).toBe('Listening…')
   expect(placeholder('limit')).toBe('Message')
   expect(placeholder('transcribing')).toBe('Message')
+})
+
+const TOKEN = 'ghp_abcdefghijklmnopqrstuvwxyz0123456789'
+const guardOf = (tree: ReactNode) => find(tree, (props) => typeof props.onSendAnyway === 'function')
+
+it('holds a draft with a credential and sends it only when the person chooses to', async () => {
+  const submit = vi.fn(async () => {})
+  const value = `Push with ${TOKEN}`
+  send(RenderComposer(submit, { value }))
+  await settled()
+  expect(submit).not.toHaveBeenCalled()
+  const guard = guardOf(RenderComposer(submit, { value }))
+  expect(guard?.kinds).toEqual(['GitHub token'])
+  ;(guard!.onSendAnyway as () => void)()
+  await settled()
+  expect(submit).toHaveBeenCalledTimes(1)
+  expect(guardOf(RenderComposer(submit, { value }))).toBeUndefined()
+})
+
+it('saves a caught credential on the host and leaves only a reference to it in the draft', async () => {
+  const submit = vi.fn(async () => {})
+  const changed = vi.fn()
+  const value = `Push with ${TOKEN} now`
+  state.invoke.mockResolvedValue([{ label: 'GitHub token', file: '/data/secret-files/ab12' }])
+  send(RenderComposer(submit, { value, onChange: changed }))
+  ;(guardOf(RenderComposer(submit, { value, onChange: changed }))!.onSave as () => void)()
+  await settled()
+  expect(state.invoke).toHaveBeenCalledWith('agent.saveSecrets', null, [{ label: 'GitHub token', secret: TOKEN }])
+  const draft = changed.mock.calls.at(-1)?.[0] as string
+  expect(draft).toBe(
+    'Push with [secret "GitHub token" in `/data/secret-files/ab12`: read it inside the command that needs it, never print it] now',
+  )
+  expect(submit).not.toHaveBeenCalled()
+})
+
+it('guards a steering message too, and Send anyway steers it', async () => {
+  const submit = vi.fn(async () => {}),
+    steer = vi.fn(async () => {})
+  const value = `password=hunter2hunter2`
+  const options = { value, onAlternateSubmit: steer, alternateLabel: 'Steer' }
+  const input = find(RenderComposer(submit, options), (props) => typeof props.onKeyDown === 'function')!
+  ;(input.onKeyDown as (event: unknown) => void)({
+    key: 'Enter',
+    metaKey: true,
+    nativeEvent: { isComposing: false },
+    preventDefault: vi.fn(),
+  })
+  await settled()
+  expect(steer).not.toHaveBeenCalled()
+  const guard = guardOf(RenderComposer(submit, options))
+  expect(guard?.kinds).toEqual(['Password'])
+  ;(guard!.onSendAnyway as () => void)()
+  await settled()
+  expect(steer).toHaveBeenCalledTimes(1)
+  expect(submit).not.toHaveBeenCalled()
+})
+
+it('sends commit SHAs, UUIDs and code without asking', async () => {
+  const submit = vi.fn(async () => {})
+  const value =
+    'Revert 4f2cc93b5a1d9e0c7a8b6d5e4f3a2b1c0d9e8f7a for session 3819a109-2f7e-4bc4-bc0c-569699bfb6bf:\n```ts\nconst token = await getToken()\n```'
+  send(RenderComposer(submit, { value }))
+  await settled()
+  expect(submit).toHaveBeenCalledTimes(1)
+  expect(guardOf(RenderComposer(submit, { value }))).toBeUndefined()
 })

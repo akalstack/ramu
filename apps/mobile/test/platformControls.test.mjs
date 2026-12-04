@@ -1,3 +1,4 @@
+import { posix } from 'node:path'
 import { runsBy } from '../src/runtime/groupRuns.ts'
 import * as hostConnection from '../src/runtime/hostConnection.ts'
 import * as toolActivity from '../../../packages/shared/src/chat/toolActivity.ts'
@@ -358,6 +359,9 @@ function load(file, os, given = {}, globals = {}) {
       if (id === '@ramu/shared/chat/fileContext') return fileContextKeys
       if (id === '@ramu/shared/chat/replyPreview') return replyPreviews
       if (id === '@ramu/shared/chat/composerTrigger') return composerTriggers
+      // The send guard reads the draft with the real detection rules.
+      if (id === '@ramu/shared/secrets' || id === '../secrets')
+        return load('../../../packages/shared/src/secrets.ts', os, {}, globals)
       // The next-message route asks the host; the composer tests run without one.
       if (id.endsWith('/ProviderRouteChip'))
         return { ProviderRouteChip: 'ProviderRouteChip', useNextRoute: () => ({ chip: null, reload() {} }) }
@@ -2842,6 +2846,124 @@ test('the account row keeps its place for a model with one login, and then has n
   assert.equal(row('codex').props.onPress, undefined)
   configured = { 'claude-code': ['default'], codex: ['default'] }
   assert.equal(row('claude-code'), null)
+})
+
+test('/secret is offered where the phone can send, and choosing it opens the sheet in place of the typed command', async () => {
+  const hooks = hookHarness()
+  const store = { appPreferences: {}, isOnline: () => true, mayUse: () => true, invoke: async () => [] }
+  const { useComposerSuggest } = load('components/ComposerSuggest.tsx', 'ios', {
+    react: hooks.react,
+    '../runtime/store': { useStore: () => store },
+  })
+  let opened = 0
+  let props = { computerId: 'a', scope: 'task', text: '/sec', caret: 4, onSecret: () => opened++ }
+  const render = () => hooks.render(() => useComposerSuggest(props))
+  await settle()
+  const suggest = render()
+  const secret = suggest.choices.find((choice) => choice.label === '/secret')
+  assert.ok(secret)
+  assert.equal(suggest.choose(secret).text, '')
+  assert.equal(opened, 1)
+  props = { ...props, onSecret: undefined }
+  assert.equal(
+    render().choices.some((choice) => choice.label === '/secret'),
+    false,
+  )
+  hooks.dispose()
+})
+
+test('a credential in the draft waits for the person: saved securely, sent anyway, or sent while steering', async () => {
+  const hooks = hookHarness()
+  const token = 'ghp_abcdefghijklmnopqrstuvwxyz0123456789'
+  const calls = []
+  const store = {
+    selected: 'a',
+    computers: [{ id: 'a', status: 'online' }],
+    projects: [{ id: 'a:p', computerId: 'a' }],
+    chats: [{ id: 'a:chat', taskId: 'task', computerId: 'a', projectId: 'a:p' }],
+    missingMethods: {},
+    appPreferences: {},
+    drafts: { 'a:chat:task': `Push with ${token}` },
+    isOnline: () => true,
+    mayUse: () => true,
+    setDraft: (key, value) => {
+      store.drafts[key] = value
+    },
+    clearComposerDraft: () => true,
+    invoke: async (...args) => {
+      calls.push(args)
+      return [{ label: 'GitHub token', file: '/data/secret-files/ab12' }]
+    },
+  }
+  const { Composer } = load('components/Composer.tsx', 'ios', {
+    react: hooks.react,
+    'expo-router': { useFocusEffect() {} },
+    './ui': new Proxy({}, { get: (_, key) => (key === 'tap' ? () => {} : String(key)) }),
+    // The reference a saved secret leaves is drawn as the real draft rules draw it.
+    '@ramu/shared/chat/composerDraft': sharedModule('chat/composerDraft'),
+    '../runtime/store': { useStore: () => store },
+    '../i18n': { useT: () => ({ steer: 'Steer', queue: 'Queue' }) },
+    '../runtime/goalVerify': { canEditVerify: () => false },
+    './ComposerSuggest': { useComposerSuggest: () => ({ visible: false }) },
+  })
+  const sent = []
+  const props = {
+    computerId: 'a',
+    taskId: 'task',
+    draftKey: 'a:chat:task',
+    running: false,
+    model: { provider: 'claude-code', model: 'opus' },
+    onModel() {},
+    onSend: async (text, mode) => {
+      sent.push([text, mode])
+    },
+  }
+  const render = () => hooks.render(() => Composer(props))
+  const press = () =>
+    nodes(render())
+      .find((node) => node.type === 'Pressable' && node.props.accessibilityLabel === 'Send')
+      .props.onPress()
+  press()
+  await settle()
+  assert.deepEqual(sent, [])
+  const guard = find(render(), 'SecretGuardNotice')
+  assert.deepEqual([...guard.props.kinds], ['GitHub token'])
+  guard.props.onSave()
+  await settle()
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
+    ['a', 'agent.saveSecrets', 'task', [{ label: 'GitHub token', secret: token }]],
+  ])
+  const saved = store.drafts['a:chat:task']
+  assert.equal(
+    saved,
+    'Push with [secret "GitHub token" in `/data/secret-files/ab12`: read it inside the command that needs it, never print it]',
+  )
+  assert.equal(find(render(), 'SecretGuardNotice'), undefined)
+  press()
+  await settle()
+  assert.deepEqual(sent, [[saved, 'send']])
+
+  // While the agent works, a held message keeps how it was going to go when it is sent anyway.
+  props.running = true
+  const typed = 'password=hunter2hunter2'
+  store.drafts['a:chat:task'] = typed
+  props.draftKey = 'a:chat:other'
+  render()
+  props.draftKey = 'a:chat:task'
+  render()
+  await settle()
+  nodes(render())
+    .find((node) => node.type === 'Pressable' && ['Steer', 'Queue'].includes(node.props.accessibilityLabel))
+    .props.onPress()
+  await settle()
+  const held = find(render(), 'SecretGuardNotice')
+  assert.deepEqual([...held.props.kinds], ['Password'])
+  held.props.onSendAnyway()
+  await settle()
+  assert.equal(sent.length, 2)
+  assert.equal(sent[1][0], typed)
+  assert.ok(['steer', 'queue'].includes(sent[1][1]))
+  hooks.dispose()
 })
 
 test('Send clears the message box even when the saved draft no longer matches it', async () => {
@@ -6320,6 +6442,47 @@ test('the agents pill counts agents at work and its card lists a long history as
   card.dispose()
 })
 
+test('several agents in the transcript start as one closed line, and a finished one shows its report', () => {
+  const card = hookHarness()
+  const chat = { id: 'chat-many', computerId: 'a', sessionId: 's', queue: [], items: [] }
+  const store = { language: 'en', isOnline: () => true, computers: [{ id: 'a', status: 'online', access: 'owner' }] }
+  const { Helpers } = load('components/Helpers.tsx', 'ios', {
+    react: { ...card.react, createContext: require('react').createContext, useContext: () => null },
+    './ui': { Card: 'Card', Divider: 'Divider', T: 'T', tap() {} },
+    '../runtime/store': { useStore: () => store },
+  })
+  const agents = [
+    { id: 'a', name: 'Check the tests', status: 'running' },
+    { id: 'b', name: 'Read the docs', status: 'running' },
+    {
+      id: 'c',
+      name: 'Find the bug',
+      status: 'completed',
+      summary: '**Found it:** a stale cache.\n\nMore detail.',
+      startedAt: 1_000,
+      endedAt: 50_000,
+    },
+  ]
+  const item = { kind: 'agents', id: 'g', agents }
+  const draw = () => card.render(() => Helpers({ item, chat }))
+  let tree = draw()
+  const header = nodes(tree).find((node) => node.props?.accessibilityState)
+  assert.equal(header.props.accessibilityState.expanded, false)
+  assert.ok(nodes(tree).some((node) => [node.props?.children].flat().includes('2 active · 1 completed')))
+  assert.equal(
+    nodes(tree).find((node) => 'open' in (node.props ?? {}) && node.props.children !== undefined).props.open,
+    false,
+  )
+  header.props.onPress()
+  tree = draw()
+  assert.equal(nodes(tree).find((node) => node.props?.accessibilityState).props.accessibilityState.expanded, true)
+  // A finished agent's row reads the first line of its report and how long it ran, without a Sub-agent badge.
+  const finished = nodes(tree).find((node) => node.props?.helper?.name === 'Find the bug')
+  const row = card.render(() => finished.type(finished.props))
+  assert.equal(row.props.accessibilityLabel, 'Find the bug, Completed, Found it: a stale cache. · 49s')
+  card.dispose()
+})
+
 test('an activity sheet closes by itself once its last item is gone, such as a cleared goal', () => {
   const hooks = hookHarness()
   let secondary = ['goal', 'queue']
@@ -7060,7 +7223,7 @@ function sharedModule(path) {
       module,
       exports: module.exports,
       URL,
-      require: (id) => sharedModule(id.replace(/^\.\//, `${path.split('/')[0]}/`)),
+      require: (id) => sharedModule(posix.normalize(posix.join(posix.dirname(path), id))),
     },
   )
   return module.exports

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { continuationFacts, fetchedBranch } from '../src/workspace/git'
-import { redactSecrets } from '../src/memory/secrets'
+import { redactSecrets } from '@ramu/shared/secrets'
 
 const dirs: string[] = []
 afterEach(() => {

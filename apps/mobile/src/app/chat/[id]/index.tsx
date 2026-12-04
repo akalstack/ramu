@@ -1,6 +1,6 @@
 import { projectIdentity, useHostIdentities } from '../../../runtime/identities'
 import { arrivedRow, handOver } from '../../../runtime/sentRow'
-import { deliveryVisible, visibleText } from '../../../runtime/transcript'
+import { deliveryVisible, outboxAsQueued, visibleText } from '../../../runtime/transcript'
 import { createRowVisibility } from '../../../runtime/rowVisibility'
 import { dismissLiveUse, newLiveUse } from '../../../runtime/liveSurface'
 import { goBackOrHome, type ThreadArrival } from '../../../runtime/navigation'
@@ -488,16 +488,21 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [hostId, viewer] by design; the store is current as of that run
   }, [hostId, viewer])
   const chatDraftKey = chat ? `${chat.computerId}:chat:${chat.taskId || chat.id}` : ''
-  // A queued message or waiting steer being changed opens in the message box, on a draft of its own.
+  // A queued message or waiting steer being changed opens in the message box, on a draft of its own. So does one still
+  // on this phone, which is held and changed here, in its place, rather than on the host.
+  const waitingHere = chat ? shown.outbox.filter((o) => o.chatId === chat.id && o.kind === 'message') : []
+  const onPhone = (id: string) => waitingHere.some((o) => o.id === id)
   const queuedEdit = useQueuedEdit({
     draftKey: chatDraftKey,
-    queue: chat?.queue ?? [],
+    queue: [...(chat?.queue ?? []), ...waitingHere.map(outboxAsQueued)],
     setDraft: store.setDraft,
     hold: (id, held) => {
-      if (chat) store.holdQueued(chat.id, id, held)
+      if (onPhone(id)) store.holdOutbox(id, held)
+      else if (chat) store.holdQueued(chat.id, id, held)
     },
     save: (id, text, attachments) => {
-      if (chat) store.editQueued(chat.id, id, text, attachments)
+      if (onPhone(id)) store.editOutbox(id, text, attachments)
+      else if (chat) store.editQueued(chat.id, id, text, attachments)
     },
   })
   const composerMentions = useMemo(
@@ -1027,7 +1032,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
           date: formatChatDate(firstPending.createdAt, Date.now(), shown.language),
         }
       : undefined
-  const editPending = (text: string) => setRestore((r) => ({ text, n: (r?.n ?? 0) + 1 }))
+  const editPending = (item: OutboxItem) => queuedEdit.open(outboxAsQueued(item))
   const editQueued: QueuedEdit = {
     hold: (id, held) => store.holdQueued(chat.id, id, held),
     open: queuedEdit.open,

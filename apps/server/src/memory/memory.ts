@@ -28,7 +28,7 @@ import { fingerprint, InputGate } from '../background/inputGate'
 import { noteKey } from './memoryImport'
 import { isPersonal } from '@ramu/shared/personalMemory'
 import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'
-import { containsSecret } from './secrets'
+import { containsSecret } from '@ramu/shared/secrets'
 import {
   ARCHIVE_FILE,
   MEMORY_FILE,

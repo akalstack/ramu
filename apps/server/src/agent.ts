@@ -730,6 +730,10 @@ export class AgentService {
     return this.parts.requests.answerSecret(...args)
   }
 
+  writeSecrets(...args: Parameters<UserRequests['writeSecrets']>) {
+    return this.parts.requests.writeSecrets(...args)
+  }
+
   /** Where answered secrets are written for the agents' commands. */
   set secretFiles(files: import('./agent/secretFiles').SecretFiles) {
     this.parts.requests.secretFiles = files

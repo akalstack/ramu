@@ -1,8 +1,9 @@
 import type { AgentProvider } from '../types'
 import { chatReferences } from './chatReferences'
+import { SECRET_REFERENCE } from '../secrets'
 
 export interface DraftChip {
-  kind: 'skill' | 'file' | 'command' | 'quote' | 'mention'
+  kind: 'skill' | 'file' | 'command' | 'quote' | 'mention' | 'secret'
   start: number
   end: number
   source: string
@@ -54,6 +55,19 @@ export function composerDraft(value: string, mentions: readonly DraftMention[] =
       end: match.index! + match[0].length,
       source: match[0],
       label: match[0].replace(/^> ?/gm, '').trim(),
+    })
+  }
+  // A saved secret shows as its name; the reference it stands for tells the agent where the value is.
+  for (const match of value.matchAll(SECRET_REFERENCE)) {
+    const start = match.index
+    if ([...code, ...chips].some((chip) => start >= chip.start && start < chip.end)) continue
+    chips.push({
+      kind: 'secret',
+      start,
+      end: start + match[0].length,
+      source: match[0],
+      label: match[1]!,
+      target: match[2]!,
     })
   }
   let offset = 0

@@ -74,6 +74,30 @@ test('one backspace takes a whole quote or a whole reference, and other deletion
   })
 })
 
+test('a saved secret shows as its name, stands for its whole reference and is taken away whole', () => {
+  const reference =
+    '[secret "Vercel token" in `/data/secret-files/ab12`: read it inside the command that needs it, never print it]'
+  const draft = `Deploy with ${reference} now`
+  const shown = shownDraft(draft)
+  assert.equal(shown.text, 'Deploy with 🔑 Vercel token now')
+  assert.deepEqual(plain(shown.atoms.map(({ kind, label, target }) => ({ kind, label, target }))), [
+    { kind: 'secret', label: 'Vercel token', target: '/data/secret-files/ab12' },
+  ])
+  // Typing after it keeps the reference whole in the draft.
+  assert.deepEqual(plain(editShown(shown, `${shown.text}!`)), { draft: `${draft}!` })
+  // One backspace at its end takes the whole reference.
+  const end = shown.atoms[0].end
+  assert.deepEqual(plain(editShown(shown, shown.text.slice(0, end - 1) + shown.text.slice(end))), {
+    draft: 'Deploy with  now',
+    caret: 12,
+  })
+  // Typing inside its name goes after it.
+  assert.deepEqual(plain(editShown(shown, `${shown.text.slice(0, 16)}x${shown.text.slice(16)}`)), {
+    draft: `Deploy with ${reference}x now`,
+    caret: end + 1,
+  })
+})
+
 test('a sent quote becomes one link on one line whose words name no file and break no Markdown', () => {
   assert.equal(
     quoteLink('Run `npm test` on [a] @src/a.ts\nfor $5 *now*', 2),

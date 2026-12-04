@@ -1,5 +1,5 @@
 import { Text, View } from 'react-native'
-import { FileText, Folder, Quote, SquareTerminal, Users, WandSparkles } from '../icons'
+import { FileText, Folder, KeyRound, Quote, SquareTerminal, Users, WandSparkles } from '../icons'
 import type { ReferenceChip } from '@ramu/shared/chat/referenceChip'
 import { REFERENCE_APPEARANCE } from '@ramu/shared/chat/presentation'
 import { useTheme } from '../theme'
@@ -16,6 +16,7 @@ const KIND_ICON: Record<ReferenceChip['kind'], Icon> = {
   command: SquareTerminal,
   quote: Quote,
   mention: Users,
+  secret: KeyRound,
 }
 
 /** Native inline counterpart of desktop ReferenceChipView: accent text with its icon, no pill, and the full link label. */

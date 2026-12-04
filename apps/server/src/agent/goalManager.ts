@@ -14,7 +14,7 @@ import { goalContinues, goalReason, isLimitHold } from '@ramu/shared/chat/goalHo
 import { goalContinuation } from './goals'
 import { changedSince, evidenceProblem, fingerprintOf, turnActivity, unlistedChanges } from './goalEvidence'
 import type { GoalProbes, WorkspaceSnapshot } from './goalProbes'
-import { redactSecrets } from '../memory/secrets'
+import { redactSecrets } from '@ramu/shared/secrets'
 import { WRITING_STATES } from './constants'
 import { errorMessage } from './util'
 import type { MessageDispatcher } from './messageDispatcher'

@@ -27,6 +27,10 @@ export interface OutboxItem {
   /** `failed` waits for Retry or Remove: the host may or may not have received it. */
   state: 'waiting' | 'sending' | 'failed'
   error?: string
+  /** Open in the message box to be changed; it and the messages behind it wait until it is saved or let go. */
+  held?: boolean
+  /** The operation key it goes out under, once an edit gave it its own; otherwise its id. */
+  key?: string
 }
 
 export type Submit = (item: OutboxItem) => Promise<unknown>
@@ -48,13 +52,16 @@ export function createOutbox({
     try {
       const saved = JSON.parse(store?.getItem(KEY) ?? '[]') as OutboxItem[]
       if (!Array.isArray(saved)) return []
-      // A send cut off by closing the window may have reached the host, so it needs a person to decide.
+      // A send cut off by closing the window may have reached the host, so it needs a person to decide. An edit the
+      // window closed on is let go: the message goes out as it was, in its place.
       return saved
         .filter(
           (item) =>
             item && typeof item.id === 'string' && typeof item.sessionId === 'string' && typeof item.text === 'string',
         )
-        .map((item) => (item.state === 'sending' ? { ...item, state: 'failed', error: CUT_OFF_SEND } : item))
+        .map(({ held: _held, ...item }) =>
+          item.state === 'sending' ? { ...item, state: 'failed' as const, error: CUT_OFF_SEND } : item,
+        )
     } catch {
       return []
     }
@@ -144,12 +151,36 @@ export function createOutbox({
       void flush()
       return true
     },
-    /** Takes a message back, for editing or deleting. One being sent right now can't be recalled. */
+    /** Deletes a message that has not gone out. One being sent right now can't be recalled. */
     remove(id: string): OutboxItem | undefined {
       const item = items.find((entry) => entry.id === id)
       if (!item || item.state === 'sending') return undefined
       write(items.filter((entry) => entry.id !== id))
       return item
+    },
+    /** Keeps a message from going out while it is edited; letting go sends it in its place. */
+    hold(id: string, held: boolean) {
+      const item = items.find((entry) => entry.id === id)
+      if (!item || item.state === 'sending' || !!item.held === held) return
+      const { held: _held, ...rest } = item
+      write(items.map((entry) => (entry.id === id ? (held ? { ...rest, held: true } : rest) : entry)))
+      if (!held) void flush()
+    },
+    /**
+     * Changes a message where it is: it keeps its id, place and time, and its context. Saving sends it in its usual
+     * order, a failed one included, under a key of its own so a host that took the old words still takes the new ones.
+     */
+    edit(id: string, text: string, attachments: Attachment[]): boolean {
+      const item = items.find((entry) => entry.id === id)
+      if (!item || item.state === 'sending') return false
+      const { held: _held, error: _error, ...rest } = item
+      write(
+        items.map((entry) =>
+          entry.id === id ? { ...rest, text, attachments, state: 'waiting' as const, key: uid() } : entry,
+        ),
+      )
+      void flush()
+      return true
     },
     retry(id: string) {
       if (items.find((item) => item.id === id)?.state === 'failed') {
@@ -184,7 +215,7 @@ export function outbox(host = ownHostId()): Outbox {
     // host that already took it answers with the first result instead of queueing the message twice.
     submit: (item) =>
       ramu.invokeOnce(
-        item.id,
+        item.key ?? item.id,
         host,
         'agent.submit',
         item.sessionId,

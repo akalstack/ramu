@@ -37,3 +37,11 @@ it('puts unsent words back above anything typed since', () => {
   expect(putBackUnsent('  ', 'Fix it')).toBe('Fix it')
   expect(putBackUnsent('And lint', 'Fix it')).toBe('Fix it\n\nAnd lint')
 })
+
+it('waits on an entry being edited, and keeps the entries behind it waiting for it', () => {
+  const items = [{ ...item('a1', 'a'), held: true }, item('a2', 'a'), item('b1', 'b')]
+  const group = (entry: { group: string }) => entry.group
+  expect(nextToSend(items, (entry) => entry.group === 'a')).toBeUndefined()
+  expect(nextToSendAcross(items, group)?.id).toBe('b1')
+  expect(nextToSendAcross([{ ...items[0]!, held: false }, ...items.slice(1)], group)?.id).toBe('a1')
+})

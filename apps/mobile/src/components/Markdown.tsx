@@ -1,4 +1,13 @@
-import { createContext, memo, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  memo,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react'
 import { Image, ScrollView, StyleSheet, Text, View, type TextStyle } from 'react-native'
 import { openLink } from '../runtime/feedback'
 import { ReferenceBadge } from './ReferenceChip'
@@ -9,13 +18,14 @@ import { parseBlocks, splitLongParagraph, type Block } from '../runtime/markdown
 import { chatReferences } from '@ramu/shared/chat/chatReferences'
 import { draftChip, skillChip } from '@ramu/shared/chat/referenceChip'
 import { inlineCodeFileLink, localFileLink } from '@ramu/shared/workspace/fileLinks'
+import { fileLinkLook, type FileLinkChecks } from '@ramu/shared/workspace/fileLinkChecks'
 import { TEXT_SCALE, font, radius, useTheme } from '../theme'
 import type { ProseDensity } from '@ramu/shared/prose'
 import { phoneProse, type PhoneProse } from '../runtime/prose'
 import { ImagePreview } from './ImagePreview'
 import { NativeMarkdown, TextMarkContext, nativeMarkdown } from './NativeMarkdown'
 import { markSource } from '../runtime/textMark'
-import { QUOTE_SCHEME, nativeMarkdownSource, splitCodeFences } from '../runtime/nativeMarkdownSource'
+import { QUOTE_SCHEME, markdownFileHrefs, nativeMarkdownSource, splitCodeFences } from '../runtime/nativeMarkdownSource'
 import { markdownBlocks } from '@ramu/shared/chat/markdownBlocks'
 
 // Markdown on the phone. The native Markdown view (NativeMarkdown) draws it in every app build, with native selection and
@@ -35,6 +45,10 @@ export interface ReferenceActions {
   /** A workspace image path to something drawable (a data URL fetched from the computer). */ image?(
     href: string,
   ): Promise<string | null>
+  /** Asks the host which paths a reply names open anything, so only those read as links. */
+  linkChecks?: FileLinkChecks
+  /** Whether a path in the message being drawn reads as a link; set by that message from `linkChecks`. */
+  linked?(href: string): boolean
 }
 export const ReferenceContext = createContext<ReferenceActions>({
   openFile: () => {},
@@ -105,7 +119,7 @@ function inline(
       if (p.startsWith('`') && p.endsWith('`') && p.length > 1) {
         // Agents name files in backticks more often than as links; a path there opens like a linked file.
         const path = inlineCodeFileLink(p.slice(1, -1))
-        if (path)
+        if (path && (actions.linked?.(path) ?? true))
           return (
             <ReferenceBadge
               key={k}
@@ -146,7 +160,9 @@ function inline(
             />
           )
         if (localFileLink(url) && !/^https?:/i.test(url))
-          return (
+          return !(actions.linked?.(url) ?? true) ? (
+            label
+          ) : (
             <ReferenceBadge
               key={k}
               chip={{ ...draftChip({ kind: 'file', label, target: url }), label }}
@@ -483,14 +499,17 @@ export function Markdown({
   /** The reply started while the chat was open, so even its first block fades in (a reopened chat shows it settled). */
   fresh?: boolean
 }) {
-  const actions = useContext(ReferenceContext)
+  const actions = useFileLinkLooks(useContext(ReferenceContext), text)
   const { textSize } = useTheme()
   const inherited = useContext(ProseContext)
   const prose = useMemo(
     () => (density || !inherited ? phoneProse(density ?? 'reply', TEXT_SCALE[textSize], font) : inherited),
     [density, textSize, inherited],
   )
-  const source = useMemo(() => (nativeMarkdown ? nativeMarkdownSource(text) : null), [text])
+  const source = useMemo(
+    () => (nativeMarkdown ? nativeMarkdownSource(text, actions.linked) : null),
+    [text, actions.linked],
+  )
   const marks = useContext(TextMarkContext)
   const blocks = useMemo(
     () => (source === null ? parseBlocks(streaming ? closePartial(text) : text) : []),
@@ -508,26 +527,50 @@ export function Markdown({
     fresh ? 0 : (nativeBlocks?.length ?? (source !== null ? markdownBlocks(source).length : blocks.length)),
   )
   return (
-    <ProseContext.Provider value={prose}>
-      {source !== null && nativeBlocks ? (
-        <View>
-          {nativeBlocks.map((block, index) => (
-            <Arrive key={index} animate={index >= settledCount}>
-              <StreamedBlock source={block} muted={muted} actions={actions} />
-            </Arrive>
-          ))}
-        </View>
-      ) : source !== null ? (
-        <NativeParts source={source} marks={streaming ? null : marks} muted={muted} actions={actions} />
-      ) : (
-        <View style={{ gap: prose.blockGap, opacity: muted ? 0.8 : 1 }}>
-          {blocks.map((block, index) => (
-            <Arrive key={index} animate={Boolean(streaming) && index >= settledCount}>
-              <BlockView block={block} />
-            </Arrive>
-          ))}
-        </View>
-      )}
-    </ProseContext.Provider>
+    <ReferenceContext.Provider value={actions}>
+      <ProseContext.Provider value={prose}>
+        {source !== null && nativeBlocks ? (
+          <View>
+            {nativeBlocks.map((block, index) => (
+              <Arrive key={index} animate={index >= settledCount}>
+                <StreamedBlock source={block} muted={muted} actions={actions} />
+              </Arrive>
+            ))}
+          </View>
+        ) : source !== null ? (
+          <NativeParts source={source} marks={streaming ? null : marks} muted={muted} actions={actions} />
+        ) : (
+          <View style={{ gap: prose.blockGap, opacity: muted ? 0.8 : 1 }}>
+            {blocks.map((block, index) => (
+              <Arrive key={index} animate={Boolean(streaming) && index >= settledCount}>
+                <BlockView block={block} />
+              </Arrive>
+            ))}
+          </View>
+        )}
+      </ProseContext.Provider>
+    </ReferenceContext.Provider>
   )
+}
+
+const ignore = () => () => {}
+
+/**
+ * A message's references, with which of the paths it names read as links: until the host answers they read as code, and
+ * a path that opens nothing stays that way. Without checks (a screen with no thread) every path is a link.
+ */
+function useFileLinkLooks(actions: ReferenceActions, text: string): ReferenceActions {
+  const checks = actions.linkChecks
+  const hrefs = useMemo(() => (checks ? markdownFileHrefs(text) : []), [checks, text])
+  useEffect(() => checks?.request(hrefs), [checks, hrefs])
+  // Only this message's own paths, as one string, so an answer about another message's paths draws nothing here.
+  const linkedHrefs = useSyncExternalStore(checks?.subscribe ?? ignore, () => {
+    const known = checks?.snapshot()
+    return known ? hrefs.filter((href) => fileLinkLook(known.get(href) ?? 'pending') !== 'plain').join('\n') : null
+  })
+  return useMemo(() => {
+    if (linkedHrefs === null) return actions
+    const linked = new Set(linkedHrefs.split('\n'))
+    return { ...actions, linked: (href: string) => linked.has(href) }
+  }, [actions, linkedHrefs])
 }

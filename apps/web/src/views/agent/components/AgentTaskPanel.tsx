@@ -48,7 +48,7 @@ import { toTurns } from '../lib/turns'
 import { HelperIcon, RoleTag, TaskStatusIcon, taskMeta } from './TaskStatus'
 import { ActivityText } from '../../../chat/ActivityText'
 import { cn } from 'cn'
-import { AgentTaskCard } from './AgentTaskCard'
+import { AgentTaskRow } from './AgentTaskRow'
 import { TranscriptTurn } from './TranscriptTurn'
 import {
   GHOST_TEXT_BUTTON_CLASS,
@@ -153,8 +153,18 @@ export function AgentTaskPanel({
   const [showHistory, setShowHistory] = useState(false)
   // Listed as the agents chip lists them, so a long history stays short until asked for.
   const roster = helperRoster(tasks)
-  const listed = [...roster.running, ...roster.recent]
   const historical = roster.earlier
+  const row = (entry: AgentTask) => (
+    <AgentTaskRow
+      key={entry.agentId}
+      task={entry}
+      live={live}
+      wrap
+      onOpen={() => onSelect(entry.agentId)}
+      onStop={onStop}
+      readOnly={readOnly}
+    />
+  )
   const { draft, setDraft, putBack } = usePanelDraft(`agent:${sessionId}:${openId}`)
   const [pending, setPending] = useState<PendingTaskMessage[]>([])
   const sending = useRef(false)
@@ -376,52 +386,38 @@ export function AgentTaskPanel({
         </Button>
       </header>
       {!task ? (
-        <div className={`${PANEL_BODY_CLASS} agent-panel-list gap-2 pt-3`}>
-          {listed.map((entry) => (
-            <AgentTaskCard
-              key={entry.agentId}
-              task={entry}
-              live={live}
-              onOpen={() => onSelect(entry.agentId)}
-              onStop={onStop}
-              readOnly={readOnly}
-            />
-          ))}
+        <div className={`${PANEL_BODY_CLASS} agent-panel-list gap-0.5 pt-2`}>
+          {(
+            [
+              ['Running', roster.running],
+              ['Done', roster.recent],
+            ] as const
+          ).map(
+            ([heading, group]) =>
+              group.length > 0 && (
+                <section key={heading} aria-label={translate(heading)} className="flex flex-col gap-px pb-2">
+                  <h3 className="m-0 px-1.5 pb-1 text-caption font-medium text-muted-foreground">
+                    {translate(heading)} · {group.length}
+                  </h3>
+                  {group.map(row)}
+                </section>
+              ),
+          )}
           {historical.length > 0 && (
             <>
               <Button
                 variant="ghost"
                 size="sm"
+                className="justify-start px-1.5 text-caption text-muted-foreground"
                 aria-expanded={showHistory}
                 onClick={() => setShowHistory((value) => !value)}
               >
                 {translate('Earlier agents ({0})', { 0: historical.length })}
               </Button>
-              {showHistory &&
-                historical.map((entry) => (
-                  <AgentTaskCard
-                    key={entry.agentId}
-                    task={entry}
-                    live={live}
-                    onOpen={() => onSelect(entry.agentId)}
-                    onStop={onStop}
-                    readOnly={readOnly}
-                  />
-                ))}
+              {showHistory && historical.map(row)}
             </>
           )}
-          {tasks
-            .filter((entry) => entry.taskType === 'advisor')
-            .map((entry) => (
-              <AgentTaskCard
-                key={entry.agentId}
-                task={entry}
-                live={live}
-                onOpen={() => onSelect(entry.agentId)}
-                onStop={onStop}
-                readOnly={readOnly}
-              />
-            ))}
+          {tasks.filter((entry) => entry.taskType === 'advisor').map(row)}
         </div>
       ) : (
         <>

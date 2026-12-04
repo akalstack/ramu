@@ -1,7 +1,7 @@
 import { toolInputText, toolOutput } from '@ramu/shared/chat/toolLog'
 import { mcpToolWords } from '@ramu/shared/chat/mcpToolWords'
 import { commandLine } from '@ramu/shared/chat/commandLine'
-import type { AgentContent, AgentEvent } from '@ramu/shared/types'
+import type { AgentContent, AgentEvent, QueuedMessage } from '@ramu/shared/types'
 import { interactiveRevisions, interactiveSuccessor, interactiveUpdates } from '@ramu/shared/interactiveRevisions'
 import { foregroundCommands, helperGroups } from '@ramu/shared/chat/helperPresentation'
 import { toolKind } from '@ramu/shared/chat/agentTools'
@@ -653,6 +653,61 @@ export function reconcileDelivered(outbox: OutboxItem[], chats: Chat[], now = Da
   // Runs on every change to the store: a new list each time made each one look like a message on its way, which saved
   // every transcript a moment after each live update.
   return kept.length === outbox.length ? outbox : kept
+}
+
+/** Whether a message still on this phone may be held or changed: one on its way, or the host's already, may not. */
+const editable = (item: OutboxItem) => item.state !== 'sending' && item.state !== 'accepted'
+
+/**
+ * A message on this phone as the message box edits it, like one the host queued. Every file it carries opens with it,
+ * by name where this phone still knows it.
+ */
+export function outboxAsQueued(item: OutboxItem): QueuedMessage {
+  const files = (item.attachments ?? []).map(
+    (id) => item.files?.find((file) => file.id === id) ?? { id, name: id, size: 0, mimeType: '', path: '' },
+  )
+  return {
+    id: item.id,
+    text: item.text,
+    mode: item.mode === 'steer' ? 'steer' : 'queue',
+    ...(files.length ? { attachments: files } : {}),
+    ...(item.held ? { held: true } : {}),
+  }
+}
+
+/** Keeps a message from going out while it is edited; it and the messages behind it in its thread wait for it. */
+export function holdOutboxItem(outbox: OutboxItem[], id: string, held: boolean): OutboxItem[] {
+  return outbox.map((item) => {
+    if (item.id !== id || !editable(item)) return item
+    const { held: _held, ...rest } = item
+    return held ? { ...rest, held: true } : rest
+  })
+}
+
+/**
+ * A message changed where it is: it keeps its id, place, time, mode and context, and goes out in its usual order. One
+ * whose delivery was in doubt or turned down goes out again with the new words. Its files stay unless `files` gives the
+ * new ones. Null when it can no longer change.
+ */
+export function editOutboxItem(
+  outbox: OutboxItem[],
+  id: string,
+  chat: Chat,
+  text: string,
+  files?: { attachments: string[]; files: NonNullable<OutboxItem['files']> },
+): OutboxItem[] | null {
+  const item = outbox.find((entry) => entry.id === id)
+  if (!item || !editable(item)) return null
+  const { held: _held, error: _error, ...rest } = item
+  const edited: OutboxItem = {
+    ...rest,
+    text,
+    ...(files ? { attachments: files.attachments, files: files.files.length ? files.files : undefined } : {}),
+    // A message in doubt or refused is sent again; one waiting for review keeps waiting for it.
+    state: item.state === 'review' ? 'review' : 'waiting',
+    ...(item.deliveryBaseline ? { deliveryBaseline: deliveryBaseline(chat, text) } : {}),
+  }
+  return outbox.map((entry) => (entry.id === id ? edited : entry))
 }
 
 /**

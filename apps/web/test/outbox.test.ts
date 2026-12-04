@@ -93,7 +93,7 @@ it('retries a failed message on request', async () => {
   expect(sent).toEqual(['a:hello'])
 })
 
-it('refuses beyond the per-thread limit and returns removed messages for editing', () => {
+it('refuses beyond the per-thread limit and returns removed messages', () => {
   const { box } = setup()
   for (let index = 0; index < OUTBOX_LIMIT; index++) expect(box.add('a', `m${index}`)).toBe(true)
   expect(box.add('a', 'one too many')).toBe(false)
@@ -118,6 +118,71 @@ it('survives a restart, and a send cut off by closing needs a decision', () => {
     ['was sending', 'failed'],
     ['still waiting', 'waiting'],
   ])
+})
+
+it('edits a waiting message in its place, keeping its id, time and context, and sends it in order', async () => {
+  const file = (id: string) => ({ id, name: `${id}.txt`, mimeType: 'text/plain', size: 1, path: `/tmp/${id}.txt` })
+  const context = [{ repoId: 'r', path: 'src/a.ts', source: 'tab' as const }]
+  const { box, sent, store, goOnline } = setup()
+  box.add('a', 'first', [file('f')], context)
+  box.add('a', 'second')
+  box.add('a', 'third')
+  const [first] = box.list('a')
+  box.hold(first!.id, true)
+  expect(box.edit(first!.id, 'first, edited', [file('f'), file('g')])).toBe(true)
+  const edited = box.list('a')[0]!
+  expect(box.list('a').map((item) => item.text)).toEqual(['first, edited', 'second', 'third'])
+  expect(edited).toMatchObject({ id: first!.id, createdAt: first!.createdAt, context, state: 'waiting' })
+  expect(edited.held).toBeUndefined()
+  expect(edited.attachments.map((entry) => entry.id)).toEqual(['f', 'g'])
+  // The saved order is the one a restart reads back.
+  const restarted = createOutbox({ store, submit: async () => {}, connected: () => false })
+  expect(restarted.list('a').map((item) => item.text)).toEqual(['first, edited', 'second', 'third'])
+  await goOnline()
+  expect(sent).toEqual(['a:first, edited', 'a:second', 'a:third'])
+})
+
+it('holds a message while it is edited, and the messages behind it with it', async () => {
+  const { box, sent, store, goOnline } = setup()
+  box.add('a', 'first')
+  box.add('a', 'second')
+  box.add('b', 'other thread')
+  box.hold(box.list('a')[0]!.id, true)
+  await goOnline()
+  expect(sent).toEqual(['b:other thread'])
+  // An edit the window closed on is let go, so the message is not stuck after a restart.
+  const restarted = createOutbox({ store, submit: async () => {}, connected: () => false })
+  expect(restarted.list('a')[0]!.held).toBeUndefined()
+  box.hold(box.list('a')[0]!.id, false)
+  await box.flush()
+  expect(sent).toEqual(['b:other thread', 'a:first', 'a:second'])
+})
+
+it('sends an edited failed message again in its place under a key of its own', async () => {
+  let fail = true
+  const keys: string[] = []
+  const box = createOutbox({
+    store: memory(),
+    connected: () => true,
+    uid: (() => {
+      let id = 0
+      return () => `k${++id}`
+    })(),
+    submit: async (item) => {
+      keys.push(item.key ?? item.id)
+      if (fail) throw new Error('host said no')
+    },
+  })
+  box.add('a', 'typo')
+  box.add('a', 'after')
+  await box.flush()
+  const [failed] = box.list('a')
+  expect(failed!.state).toBe('failed')
+  fail = false
+  box.edit(failed!.id, 'fixed', [])
+  await box.flush()
+  expect(keys).toEqual(['k1', 'k3', 'k2'])
+  expect(box.list('a')).toEqual([])
 })
 
 it('ignores corrupt storage', () => {

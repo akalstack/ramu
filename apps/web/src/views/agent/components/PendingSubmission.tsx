@@ -12,15 +12,18 @@ import { useSentRise } from '../../../chat/ChatMotion'
 
 /**
  * A message shown the moment it is sent; the host's copy replaces it without a second one. A send that failed stays in
- * place, dimmed and marked, with Retry, Edit (back into the message box) and Remove.
+ * place, dimmed and marked, with Retry, Edit (in the message box, sent again in its place once saved) and Remove.
  */
 export function PendingSubmission({
   submission,
   onRetry,
+  editing = false,
   onEdit,
   onRemove,
 }: {
   submission: Submission
+  /** Open in the message box, so it is not sent again until it is saved. */
+  editing?: boolean
   onRetry: () => void
   onEdit: () => void
   onRemove: () => void
@@ -32,10 +35,10 @@ export function PendingSubmission({
         <div className="flex flex-wrap items-center justify-end gap-1 text-control text-muted-foreground" role="alert">
           <CircleAlert size={13} className="flex-none text-bad" aria-hidden="true" />
           <span className="min-w-0 [overflow-wrap:anywhere]">{unsentReason(submission.error)}</span>
-          <Button variant="ghost" size="xs" onClick={onRetry}>
+          <Button variant="ghost" size="xs" disabled={editing} onClick={onRetry}>
             {translate('Retry')}
           </Button>
-          <Button variant="ghost" size="xs" onClick={onEdit}>
+          <Button variant="ghost" size="xs" disabled={editing} onClick={onEdit}>
             {translate('Edit')}
           </Button>
           <Button variant="ghost" size="xs" onClick={onRemove}>

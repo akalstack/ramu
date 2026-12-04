@@ -104,7 +104,7 @@ import { draftChip } from '@ramu/shared/chat/referenceChip'
 import { hasSentContext, sentContext, type SentReviewComment } from '@ramu/shared/chat/sentContext'
 import { terminalAttachmentLabel } from '@ramu/shared/chat/terminalContext'
 import { composerDraft, type DraftChip, type DraftMention } from '@ramu/shared/chat/composerDraft'
-import { useOpenFile } from '../runtime/openFile'
+import { fileLinkChecksFor, useOpenFile } from '../runtime/openFile'
 import { Button, Card, Chip, SHEET_SETTLE_MS, Sheet, SheetScrollView, T, tap, type Icon } from './ui'
 import type { ElicitationField } from '@ramu/shared/types'
 import { ActivityText, Arrive, Breathe, Collapse, Disclosure, Shimmer } from './Motion'
@@ -159,8 +159,15 @@ export function ChatReferences({ chat, children }: { chat: Chat; children: React
   const latest = useRef(files)
   latest.current = files
   const { computerId, taskId } = chat
+  const linkChecks = useMemo(
+    () => (taskId ? fileLinkChecksFor(latestStore, computerId, taskId) : undefined),
+    [computerId, taskId, latestStore],
+  )
+  // Files change while the thread is away; what a reply names is checked again as it is drawn on the next visit.
+  useEffect(() => () => linkChecks?.invalidate(), [linkChecks])
   const actions = useMemo(
     () => ({
+      linkChecks,
       image: async (href: string) => {
         const store = latestStore()
         // A picture a tool returned, left out of the thread until its row is opened.
@@ -197,7 +204,7 @@ export function ChatReferences({ chat, children }: { chat: Chat; children: React
         )
       },
     }),
-    [computerId, taskId, latestStore],
+    [computerId, taskId, latestStore, linkChecks],
   )
   const { sessionId } = chat
   const writable = useStoreValue(
@@ -1520,7 +1527,10 @@ export function UserBubble({
     hasText && (nativeMarkdown || segments.every((part) => part.kind === 'text'))
       ? segments
           .map((part, index) => {
-            if (part.kind !== 'quote') return part.kind === 'text' ? words(part.source, index) : part.source
+            if (part.kind === 'text') return words(part.source, index)
+            // A saved secret reads as its name, as in the message box; its file is for the agent.
+            if (part.kind === 'secret') return `🔑 ${part.label.replace(/[\\`*_[\]<>]/g, '\\$&')}`
+            if (part.kind !== 'quote') return part.source
             const before = segments[index - 1]
             // Its own paragraph: a line right above it would otherwise run into the chip.
             const lead = before?.kind === 'text' && before.source.trim() && !before.source.endsWith('\n\n') ? '\n' : ''

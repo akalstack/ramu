@@ -15,7 +15,8 @@ vi.mock('../src/chat/MarkdownText', async () => {
   return { MarkdownText: ({ className: _class, ...props }: Record<string, unknown>) => createElement(Markdown, props) }
 })
 vi.mock('../src/i18n', () => ({ t: (text: string) => text, useLanguage() {} }))
-vi.mock('../src/workspace/useOpenFileLink', () => ({ useOpenFileLink: () => vi.fn() }))
+vi.mock('../src/workspace/useOpenFileLink', () => ({ useOpenFileLink: () => vi.fn(), useOpenFileMatch: () => vi.fn() }))
+vi.mock('../src/workspace/useFileLinkCheck', () => ({ useFileLinkCheck: () => 'unchecked' }))
 vi.mock('../src/workspace/workspace', () => ({ useWorkspace: () => ({}) }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 import { ReferenceText, ShowQuote } from '../src/chat/ChatReferences'

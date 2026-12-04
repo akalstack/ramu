@@ -28,6 +28,8 @@ export interface PendingSubmission {
   sentAt: number
   state: 'sending' | 'sent' | 'failed'
   error?: string
+  /** The operation key its message goes out under, once an edit gave it its own; otherwise its id. */
+  key?: string
   payload: SubmissionPayload
 }
 

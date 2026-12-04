@@ -1,5 +1,6 @@
 import type { AgentEvent, AgentTask } from '../types'
 import {
+  isHandbackNote,
   latestTasks,
   parseAdvice,
   parseTaskMessage,
@@ -261,3 +262,23 @@ export function reportPreview(report: string): string {
     .replace(/\s+/g, ' ')
     .trim()
 }
+
+/** A report that only names how the helper ended says nothing its status does not. */
+const ONLY_STATUS = /^(?:done|completed|finished|failed|stopped)\.?$/i
+
+/**
+ * What a helper that has ended came back with, as one plain line: the first paragraph of its error or report, or
+ * nothing when it left none, so its row can say "Finished" and how long it took instead.
+ */
+export function helperResult(task: Pick<AgentTask, 'status' | 'summary' | 'error'>): string {
+  if (task.status === 'running') return ''
+  const report = isHandbackNote(task.summary) ? '' : (task.summary ?? '')
+  const line = reportPreview((task.status === 'failed' ? task.error || report : report || task.error) ?? '')
+  return ONLY_STATUS.test(line) ? '' : line
+}
+
+/**
+ * Whether a run of helpers in the transcript starts open: one is a row of its own, and several start as one line that
+ * says how they stand, so a burst of agents does not push the conversation out of view.
+ */
+export const helperGroupStartsOpen = (tasks: readonly unknown[]): boolean => tasks.length < 2

@@ -4,9 +4,11 @@
 interface Queued {
   /** Absent or `waiting` may be sent; anything else (being sent, failed, in doubt, held for review) may not. */
   state?: string
+  /** Open in the message box to be changed: it waits in its place, and the entries behind it wait for it. */
+  held?: boolean
 }
 
-const sendable = (item: Queued) => item.state === undefined || item.state === 'waiting'
+const sendable = (item: Queued) => !item.held && (item.state === undefined || item.state === 'waiting')
 
 /**
  * The next entry of one group (a thread, a host) that may be sent. A group goes strictly in order: its first entry

@@ -124,6 +124,8 @@ import { newerTaskSnapshot } from '@ramu/shared/chat/threadStatus'
 import {
   ACCEPTED_HOLD_MS,
   deliveryBaseline,
+  editOutboxItem,
+  holdOutboxItem,
   holdsQueue,
   reconcileDelivered,
   transcript,
@@ -188,6 +190,8 @@ export interface OutboxItem {
   context?: FileContext[]
   /** The model picked for this message: the host takes it first, and without it the message does not go out. */
   configure?: ModelChange
+  /** Open in the message box to be changed; it and the messages behind it in its thread wait until it is saved. */
+  held?: boolean
 }
 
 /** A model choice with the options picked with it. */
@@ -305,6 +309,10 @@ export interface Store extends State {
   previewOutbox(id: string): Promise<WorktreePlanEntry[]>
   resumeOutbox(id: string, plan: WorktreePlanEntry[]): Promise<void>
   cancelOutbox(id: string): string | undefined
+  /** Keeps a message on this phone from going out while it is edited; letting go sends it in its place. */
+  holdOutbox(id: string, held: boolean): void
+  /** Changes a message on this phone where it is; `attachments` are its new files, left out when they did not change. */
+  editOutbox(id: string, text: string, attachments?: string[]): void
   stop(id: string): void
   answer(id: string, request: string, answers: Record<string, string>): void
   /**
@@ -470,9 +478,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       ready: false,
       chats: uniqueById(saved.chats),
       computers: uniqueById(saved.computers).map((c) => ({ ...c, status: restoredStatus(c.status) })),
+      // An edit the app closed on is let go: the message goes out as it was, in its place.
       outbox: uniqueById(
         restoreOutbox(savedOutbox(readOutbox<OutboxItem>(), saved.outbox, saved.computers), sendJournal),
-      ),
+      ).map(({ held: _held, ...item }) => item),
       // The drafts file is newer than the profile's copy whenever both exist.
       drafts: readDrafts() ?? saved.drafts,
     }
@@ -2637,6 +2646,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // It may have been holding back the rest of its thread.
       void flush(item.computerId)
       return item.text
+    },
+    holdOutbox: (id, held) => {
+      const item = ref.current.outbox.find((o) => o.id === id)
+      if (!item) return
+      change((s) => ({ ...s, outbox: holdOutboxItem(s.outbox, id, held) }))
+      if (!held) void flush(item.computerId)
+    },
+    editOutbox: (id, text, attachments) => {
+      const item = ref.current.outbox.find((o) => o.id === id)
+      const chat = item && ref.current.chats.find((c) => c.id === item.chatId)
+      if (!item || !chat) return
+      const files = attachments && {
+        attachments,
+        files: attachments.flatMap((file) => attachmentsOf([file])[0] ?? item.files?.find((f) => f.id === file) ?? []),
+      }
+      change((s) => ({ ...s, outbox: editOutboxItem(s.outbox, id, chat, text, files) ?? s.outbox }))
+      void flush(item.computerId)
     },
     stop: (id) => sessionAction(id, (pc, session) => invoke(pc, 'agent.stop', session)),
     answer: (id, request, answers) =>

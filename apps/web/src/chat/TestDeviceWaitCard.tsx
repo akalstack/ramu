@@ -44,24 +44,22 @@ export function TestDeviceWaitCard({ taskId, platform }: { taskId: string; platf
       : place?.state === 'held'
         ? place.name
         : t('No longer waiting')
+  // Background status, so one quiet line like the tool rows around it; Stop waiting stays at its end.
   return (
-    <div className="m-[12px_0] flex items-center gap-3 rounded-(--radius-m) bg-fill p-[15px]">
+    <div className="my-1 flex min-h-7 min-w-0 flex-wrap items-center gap-x-2 px-1.5 text-control text-muted-foreground">
       {waiting ? (
-        <Hourglass size={16} className="flex-none" aria-hidden="true" />
+        <Hourglass size={14} className="flex-none" aria-hidden="true" />
       ) : (
-        <Smartphone size={16} className="flex-none" aria-hidden="true" />
+        <Smartphone size={14} className="flex-none" aria-hidden="true" />
       )}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <strong>{what}</strong>
-        <span className="text-caption text-muted-foreground" role="status">
-          {place ? detail : t('Getting a device ready')}
-        </span>
-        {error && <span className="text-caption text-bad">{error}</span>}
-      </div>
+      <span className="flex-none font-medium text-soft">{what}</span>
+      <span className="min-w-0 flex-1 truncate text-caption" role="status">
+        {place ? detail : t('Getting a device ready')}
+      </span>
       {waiting && (
         <Button
           variant="ghost"
-          size="sm"
+          size="xs"
           onClick={() =>
             void invoke('testDevices.stop', taskId).then(
               () => setPlace({ state: 'none' }),
@@ -72,6 +70,7 @@ export function TestDeviceWaitCard({ taskId, platform }: { taskId: string; platf
           {t('Stop waiting')}
         </Button>
       )}
+      {error && <span className="basis-full pl-[22px] text-caption text-bad">{error}</span>}
     </div>
   )
 }

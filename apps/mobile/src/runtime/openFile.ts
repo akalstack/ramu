@@ -1,9 +1,10 @@
 import { useSay } from '../i18n'
-import { Alert, Linking } from 'react-native'
+import { ActionSheetIOS, Alert, Linking, Platform } from 'react-native'
 import { useRouter } from 'expo-router'
 import { localFileLink } from '@ramu/shared/workspace/fileLinks'
+import { FileLinkChecks, type FileLinkMatch } from '@ramu/shared/workspace/fileLinkChecks'
 import { isTerminalUrl, terminalPathTargets, type TerminalLinkKind } from '@ramu/shared/workspace/terminalLinks'
-import { useLatestStore } from './store'
+import { useLatestStore, type Store } from './store'
 import type { Chat } from './types'
 
 export type FileMode = 'file' | 'changes' | 'staged' | 'all'
@@ -13,6 +14,49 @@ export type FileMode = 'file' | 'changes' | 'staged' | 'all'
  * project's folders, as the desktop does: a file goes to `openFile`, a folder is revealed in the Explorer. Returns
  * whether it opened something. `quiet` skips the alert for a path that is not there, for text that only looks like one,
  * such as a word tapped in a terminal.
+ */
+const checks = new Map<string, FileLinkChecks>()
+
+/** Which paths a thread's replies name open anything, kept per thread for as long as the app runs. */
+export function fileLinkChecksFor(store: () => Store, computerId: string, taskId: string): FileLinkChecks {
+  const key = `${computerId}\0${taskId}`
+  let found = checks.get(key)
+  if (!found) {
+    found = new FileLinkChecks((hrefs) =>
+      store().invoke(computerId, 'files.resolveLinks', taskId, hrefs, { folders: true }),
+    )
+    checks.set(key, found)
+  }
+  return found
+}
+
+/** The place a path names that the person picks, when it names several: one row per place, under its repository. */
+function chooseMatch(matches: FileLinkMatch[], say: ReturnType<typeof useSay>): Promise<FileLinkMatch | null> {
+  const rows = matches.map((match) => `${match.path} · ${match.repoName ?? say('Outside this thread’s folders')}`)
+  return new Promise((pick) => {
+    if (Platform.OS === 'ios')
+      ActionSheetIOS.showActionSheetWithOptions(
+        { title: say('Choose a file to open'), options: [...rows, say('Cancel')], cancelButtonIndex: rows.length },
+        (index) => pick(matches[index] ?? null),
+      )
+    else
+      Alert.alert(
+        say('Choose a file to open'),
+        undefined,
+        [
+          ...rows.map((text, index) => ({ text, onPress: () => pick(matches[index]!) })),
+          { text: say('Cancel'), style: 'cancel' as const, onPress: () => pick(null) },
+        ],
+        { cancelable: true, onDismiss: () => pick(null) },
+      )
+  })
+}
+
+/**
+ * Resolves a path as written in text (`src/a.ts`, `repo/src/a.ts:12`, `docs/`, `file:///…`) against a thread's or
+ * project's folders, as the desktop does: a file goes to `openFile`, a folder is revealed in the Explorer, and a path
+ * that names several places asks which. Returns whether it opened something. `quiet` skips the alert for a path that
+ * is not there, for text that only looks like one, such as a word tapped in a terminal.
  */
 export function useOpenLink(
   computerId: string | undefined,
@@ -34,8 +78,25 @@ export function useOpenLink(
       const target = binding
         ? `${binding.cwd}/${local.path.slice(binding.repoName.length + 1)}${local.line ? `:${local.line}:${local.column ?? 1}` : ''}`
         : href
-      const file = await store.invoke(computerId, 'files.resolveLink', contextId, target, { folders: true })
-      if (!file) throw new Error('This path was not found in this thread’s folders, or it matches more than one place.')
+      // Asked again on a tap: the file may have gone since the reply was drawn. A host without the batch check still
+      // answers the single one.
+      const matches = await store.invoke(computerId, 'files.resolveLinks', contextId, [target], { folders: true }).then(
+        (found) => found[0] ?? [],
+        async () => {
+          const file = await store.invoke(computerId, 'files.resolveLink', contextId, target, { folders: true })
+          return file ? [file] : []
+        },
+      )
+      if (!matches.length) {
+        if (!quiet)
+          Alert.alert(
+            say('Couldn’t open {0}', { '0': local.path }),
+            say('It isn’t in this thread’s folders. It may have been moved or deleted.'),
+          )
+        return false
+      }
+      const file = matches.length === 1 ? matches[0]! : quiet ? null : await chooseMatch(matches, say)
+      if (!file) return false
       if (file.kind === 'folder')
         router.push({
           pathname: '/explorer',
@@ -50,7 +111,11 @@ export function useOpenLink(
       else openFile(file.repoId, file.path, file.line)
       return true
     } catch (error) {
-      if (!quiet) Alert.alert(say('Could not open file'), error instanceof Error ? error.message : String(error))
+      if (!quiet)
+        Alert.alert(
+          say('Couldn’t open {0}', { '0': local.path }),
+          error instanceof Error ? error.message : String(error),
+        )
       return false
     }
   }

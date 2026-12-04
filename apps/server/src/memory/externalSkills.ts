@@ -21,7 +21,7 @@ import { ensureToolsOnPath, findExecutable } from '../providers/providerBinaries
 import { readSkillFolder, skillMetadata } from './skillFiles'
 import { toolKey } from '@ramu/shared/toolSync'
 import { setToolAvailability } from '../toolSync'
-import { containsSecret } from './secrets'
+import { containsSecret } from '@ramu/shared/secrets'
 
 export const SKILLS_CLI_VERSION = '1.7.2'
 

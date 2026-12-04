@@ -25,7 +25,7 @@ vi.mock('../src/Changes', () => ({ TurnChanges: () => createElement('aside', {},
 vi.mock('../src/learning/TurnLearning', () => ({ TurnLearning: () => null }))
 vi.mock('../src/views/agent/components/AdvisorActivity', () => ({ AdvisorActivity: () => null }))
 vi.mock('../src/views/agent/components/AgentGroup', () => ({ AgentGroup: () => null }))
-vi.mock('../src/views/agent/components/AgentTaskCard', () => ({ AgentTaskCard: () => null }))
+vi.mock('../src/views/agent/components/AgentTaskRow', () => ({ AgentTaskRow: () => null }))
 vi.mock('../src/views/agent/components/ToolGroup', () => ({ ToolGroup: () => createElement('div', {}, 'Tool work') }))
 vi.mock('../src/views/agent/components/TurnSummary', () => ({
   TurnSummary: ({ label, children }: PropsWithChildren<{ label: string }>) =>

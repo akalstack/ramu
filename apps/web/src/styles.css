@@ -1662,7 +1662,7 @@ button.ghost.danger-text {
   }
 }
 
-/* Transcript text shares one size: messages, tool rows, thinking, tool output and sub-agent cards all follow the chat size. Timestamps and hover meta stay small. */
+/* Transcript text shares one size: messages, tool rows, thinking and tool output all follow the chat size. Sub-agent lines, timestamps and hover meta stay small. */
 :is(
   .msg.user,
   .msg.assistant,
@@ -1671,7 +1671,6 @@ button.ghost.danger-text {
   .tool-card-title,
   .tool-card .tool-output,
   .thinking-body,
-  .agent-task-detail,
   .compaction-separator,
   .turn-summary-body
 ) {

@@ -2,7 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { AgentSessionInfo } from '@ramu/shared/types'
 import { terminalTail } from '@ramu/shared/workspace/terminalText'
 import { z } from 'zod'
-import { redactSecrets } from '../memory/secrets'
+import { redactSecrets } from '@ramu/shared/secrets'
 import type { TerminalService } from '../workspace/pty'
 
 export const USER_TERMINAL_GUIDE = `The person's own terminals in this thread are readable with terminal_list and terminal_read. When they mention an error, a failing command or output they see in their terminal, read it yourself instead of asking them to paste it. These tools only read; never type into the person's terminals. Values that look like secrets are redacted.`

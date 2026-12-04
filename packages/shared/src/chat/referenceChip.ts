@@ -3,11 +3,11 @@ import type { DraftChip } from './composerDraft'
 import { localFileLink } from '../workspace/fileLinks'
 
 /**
- * The chip a reference in chat becomes (an `@file`, a folder, a `$skill`, a `/command`, a quote). Desktop and phone
+ * The chip a reference in chat becomes (an `@file`, a folder, a `$skill`, a `/command`, a quote, a saved secret). Desktop and phone
  * draw it with their own inline widgets, using chat/presentation as the shared visual reference. What the chip says, which kind it is and
  * what it opens come from here, so the two cannot drift apart.
  */
-export type ReferenceChipKind = 'file' | 'folder' | 'skill' | 'command' | 'quote' | 'mention'
+export type ReferenceChipKind = 'file' | 'folder' | 'skill' | 'command' | 'quote' | 'mention' | 'secret'
 
 export interface ReferenceChip {
   kind: ReferenceChipKind
@@ -58,5 +58,7 @@ export function draftChip(part: Pick<DraftChip, 'kind' | 'label' | 'target' | 'p
   if (part.kind === 'skill') return skillChip(part.target ?? part.label)
   if (part.kind === 'file')
     return fileChip(part.target ?? part.label) ?? { kind: 'file', label: part.label, title: part.label }
+  // Its tooltip says where the value is; the value itself was never in the message.
+  if (part.kind === 'secret') return { kind: 'secret', label: part.label, title: part.target ?? part.label }
   return { kind: part.kind, label: part.label.replace(/\s*\n\s*/g, ' '), title: part.label }
 }

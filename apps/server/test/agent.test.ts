@@ -2097,6 +2097,32 @@ describe('busy agent messages', () => {
     service.stopAll()
   })
 
+  it('keeps an edited message in the middle of the queue in its place, with its files, across a restart', async () => {
+    const { service, session } = setup()
+    const file = (id: string) => ({ id, name: `${id}.txt`, mimeType: 'text/plain', size: 1, path: `/tmp/${id}.txt` })
+    for (const text of ['first', 'second', 'third'])
+      await service.submit(session.id, text, 'queue', [], undefined, true)
+    await service.submit(session.id, 'fourth', 'queue', [file('a')], undefined, true)
+    const before = service.queued(session.id)
+    service.holdQueued(session.id, before[1]!.id, true)
+    service.editQueued(session.id, before[1]!.id, 'second, edited')
+    service.holdQueued(session.id, before[3]!.id, true)
+    service.editQueued(session.id, before[3]!.id, 'fourth, edited')
+    const after = service.queued(session.id)
+    expect(after.map((message) => message.id)).toEqual(before.map((message) => message.id))
+    expect(after.map((message) => message.text)).toEqual(['first', 'second, edited', 'third', 'fourth, edited'])
+    expect(after[3]!.attachments?.map((entry) => entry.id)).toEqual(['a'])
+    service.stopAll()
+    const restored = new AgentService(db, () => {}, fakeQuery([]))
+    expect(restored.queued(session.id).map((message) => message.text)).toEqual([
+      'first',
+      'second, edited',
+      'third',
+      'fourth, edited',
+    ])
+    restored.stopAll()
+  })
+
   it('holds messages from other agents on a done thread until the person continues it', async () => {
     const { service, session, send, complete } = setup()
     complete()

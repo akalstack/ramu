@@ -1,5 +1,5 @@
 import { chatReferences } from '@ramu/shared/chat/chatReferences'
-import { inlineCodeFileLink } from '@ramu/shared/workspace/fileLinks'
+import { inlineCodeFileLink, localFileLink } from '@ramu/shared/workspace/fileLinks'
 
 export const FILE_SCHEME = 'ramu-file:'
 export const SKILL_SCHEME = 'ramu-skill:'
@@ -33,8 +33,9 @@ const IMAGE_LINE = /^\s*!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+["'][^"']*["'])?\s
  * Explicit references (`@file`, `$skill`) become links, so the native view draws and opens them; fenced and inline code
  * are left alone, as chatReferences skips them. Workspace images need the host to fetch them, which this view cannot,
  * so a reply with one inside a paragraph keeps the React Native renderer; one alone on its line is split out instead.
+ * `linked` says whether a path the reply names opens anything; one that does not stays code, or the words of its link.
  */
-export function nativeMarkdownSource(text: string): string | null {
+export function nativeMarkdownSource(text: string, linked: (href: string) => boolean = () => true): string | null {
   const inline = text
     .split('\n')
     .some((line) => !IMAGE_LINE.test(line) && /!\[[^\]]*\]\((?!https?:|data:image\/)/i.test(line))
@@ -42,7 +43,7 @@ export function nativeMarkdownSource(text: string): string | null {
   return chatReferences(text)
     .map((part) =>
       part.kind === 'text'
-        ? linkInlineFiles(part.text)
+        ? linkInlineFiles(part.text, linked)
         : part.kind === 'skill'
           ? `[${part.text}](${SKILL_SCHEME}${encodeURIComponent(part.target)})`
           : `[${part.text}](${FILE_SCHEME}${encodeURIComponent(part.target)})`,
@@ -50,19 +51,70 @@ export function nativeMarkdownSource(text: string): string | null {
     .join('')
 }
 
-/** A file named in backticks opens like a linked one; fenced code is left exactly as written. */
-function linkInlineFiles(text: string): string {
+const FENCED = /(^(?:```|~~~)[^\n]*\n[\s\S]*?(?:^(?:```|~~~)[^\n]*$|(?![\s\S])))/m
+/** Inline code (its backticks, its text), or a Markdown link (its words, where it points), whichever comes first. */
+const INLINE_PART = /(`+)([^`\n]+?)\1(?!`)|\[([^\]\n]+)\]\(([^)\s]+)\)/g
+
+/** A link's target that is a path on the host rather than a web address or one of the app's own references. */
+const localTarget = (href: string) => !/^[a-z][a-z\d+.-]*:\/\//i.test(href) && !!localFileLink(href)
+
+/**
+ * Each path in prose between fenced code blocks: a file in single backticks (`code`) or a Markdown link to a local path
+ * (`link`, not an image), with what replaces it in the text.
+ */
+function eachPath(
+  text: string,
+  replace: (path: { kind: 'code' | 'link'; href: string; words: string }) => string | null,
+) {
   return text
-    .split(/(^(?:```|~~~)[^\n]*\n[\s\S]*?(?:^(?:```|~~~)[^\n]*$|(?![\s\S])))/m)
+    .split(FENCED)
     .map((piece, index) =>
       index % 2
         ? piece
-        : piece.replace(/(^|[^`])`([^`\n]+)`(?!`)/g, (whole, before: string, code: string) => {
-            const path = inlineCodeFileLink(code)
-            return path ? `${before}[${path}](${FILE_SCHEME}${encodeURIComponent(path)})` : whole
-          }),
+        : piece.replace(
+            INLINE_PART,
+            (whole, ticks: string | undefined, code: string, words: string, href: string, at: number) => {
+              if (ticks !== undefined) {
+                const path = ticks.length === 1 ? inlineCodeFileLink(code) : null
+                return (path && replace({ kind: 'code', href: path, words: code })) ?? whole
+              }
+              if (/[!\\]/.test(piece[at - 1] ?? '') || !localTarget(href)) return whole
+              return replace({ kind: 'link', href, words }) ?? whole
+            },
+          ),
     )
     .join('')
+}
+
+/**
+ * The paths a reply names that the host is asked about before they read as links: files in backticks and Markdown links
+ * to local paths. Explicit `@file` references are the person's own picks and are not asked about.
+ */
+export function markdownFileHrefs(text: string): string[] {
+  const hrefs = new Set<string>()
+  for (const part of chatReferences(text))
+    if (part.kind === 'text')
+      eachPath(part.text, ({ href }) => {
+        hrefs.add(href)
+        return null
+      })
+  return [...hrefs]
+}
+
+/**
+ * A file named in backticks opens like a linked one, once `linked` says it opens; a Markdown link to a path that does
+ * not keeps only its words. Fenced code is left exactly as written.
+ */
+function linkInlineFiles(text: string, linked: (href: string) => boolean): string {
+  return eachPath(text, ({ kind, href, words }) =>
+    kind === 'code'
+      ? linked(href)
+        ? `[${href}](${FILE_SCHEME}${encodeURIComponent(href)})`
+        : null
+      : linked(href)
+        ? null
+        : words,
+  )
 }
 
 export type MarkdownPart =

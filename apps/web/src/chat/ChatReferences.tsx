@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useRef, type ReactNode } from 'react'
+import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from 'react'
 import { defaultUrlTransform, type Components } from 'react-markdown'
 import { chatMarkdownComponents } from './ChatMarkdown'
 import { MarkdownText } from './MarkdownText'
@@ -7,9 +7,13 @@ import { draftChip, fileChip, skillChip } from '@ramu/shared/chat/referenceChip'
 import { parseThreadReference, SKILL_REFERENCE_PREFIX } from '@ramu/shared/chat/chatReferences'
 import { composerDraft, type DraftChip, type DraftMention } from '@ramu/shared/chat/composerDraft'
 import { localFileLink } from '@ramu/shared/workspace/fileLinks'
+import { fileLinkLook, type FileLinkMatch } from '@ramu/shared/workspace/fileLinkChecks'
+import type { ReferenceChip } from '@ramu/shared/chat/referenceChip'
 import { InlineChip } from '../composer/ComposerInput'
 import { t, useLanguage } from '../i18n'
-import { useOpenFileLink } from '../workspace/useOpenFileLink'
+import { useOpenFileLink, useOpenFileMatch } from '../workspace/useOpenFileLink'
+import { useFileLinkCheck } from '../workspace/useFileLinkCheck'
+import { useContextMenu } from '../Menu'
 import { useWorkspace } from '../workspace/workspace'
 import { notifyError } from './Notifications'
 
@@ -19,10 +23,95 @@ function SkillReference({ name }: { name: string }) {
   return <ReferenceChipView chip={chip} title={`${t('Skill')}: ${name}`} />
 }
 
-export function ChatLink({ href, children, taskId }: { href?: string; children: ReactNode; taskId?: string }) {
+/**
+ * A path in a reply: a link only once the host says it opens something in the thread, so a path from another project
+ * or one that is gone reads as plain code (`code`) or plain words (`text`). One that names several places asks which.
+ */
+function FileLink({
+  href,
+  chip,
+  children,
+  taskId,
+  check,
+}: {
+  href: string
+  chip: ReferenceChip
+  children: ReactNode
+  taskId?: string
+  check?: 'code' | 'text'
+}) {
+  useLanguage()
+  const openFileLink = useOpenFileLink(taskId)
+  const openMatch = useOpenFileMatch(taskId)
+  const checked = useFileLinkCheck(check ? taskId : undefined, href)
+  const look = check ? fileLinkLook(checked) : 'link'
+  const [choices, setChoices] = useState<FileLinkMatch[]>([])
+  const chooser = useContextMenu(t('Choose a file to open'), [
+    { key: 'heading', heading: t('Choose a file to open') },
+    ...choices.map((match) => ({
+      key: `${match.repoId}:${match.path}`,
+      label: (
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate">{match.path}</span>
+          <span className="truncate text-caption text-muted-foreground">
+            {match.repoName ?? t('Outside this thread’s folders')}
+          </span>
+        </span>
+      ),
+      title: match.path,
+      onSelect: () => openMatch(match),
+    })),
+  ])
+  if (look === 'plain')
+    return check === 'code' ? (
+      <code className={typeof children === 'string' && children.length <= 48 ? 'whitespace-nowrap' : undefined}>
+        {children}
+      </code>
+    ) : (
+      <>{children}</>
+    )
+  return (
+    <>
+      <ReferenceChipView
+        chip={chip}
+        // A reference written as `@path` shows the file's name; a Markdown link keeps the words its author chose.
+        label={typeof children === 'string' && !children.startsWith('@') ? children : undefined}
+        href={href}
+        title={
+          look === 'choose'
+            ? t('{0} is in more than one place. Choose which to open.', { '0': href })
+            : chip.kind === 'folder'
+              ? t('Show {0} in Explorer', { '0': href })
+              : t('Open {0} in editor', { '0': href })
+        }
+        onOpen={(event) => {
+          event.preventDefault()
+          const anchor = event.currentTarget
+          openFileLink(href, (matches) => {
+            setChoices(matches)
+            chooser.openBelow(anchor)
+          })
+        }}
+      />
+      {chooser.menu}
+    </>
+  )
+}
+
+export function ChatLink({
+  href,
+  children,
+  taskId,
+  check,
+}: {
+  href?: string
+  children: ReactNode
+  taskId?: string
+  /** Shows a local path as a link only once it resolves, and until then as plain code or plain text. */
+  check?: 'code' | 'text'
+}) {
   useLanguage()
   const ws = useWorkspace()
-  const openFileLink = useOpenFileLink(taskId)
   const thread = href && parseThreadReference(href)
   if (thread)
     return (
@@ -59,19 +148,9 @@ export function ChatLink({ href, children, taskId }: { href?: string; children: 
   const chip = href ? fileChip(href) : null
   if (href && local && chip)
     return (
-      <ReferenceChipView
-        chip={chip}
-        // A reference written as `@path` shows the file's name; a Markdown link keeps the words its author chose.
-        label={typeof children === 'string' && !children.startsWith('@') ? children : undefined}
-        href={href}
-        title={
-          chip.kind === 'folder' ? t('Show {0} in Explorer', { '0': href }) : t('Open {0} in editor', { '0': href })
-        }
-        onOpen={(event) => {
-          event.preventDefault()
-          openFileLink(href)
-        }}
-      />
+      <FileLink href={href} chip={chip} taskId={taskId} check={check}>
+        {children}
+      </FileLink>
     )
   const external = href && /^https?:\/\//i.test(href)
   return (

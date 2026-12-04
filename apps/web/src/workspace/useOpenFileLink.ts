@@ -1,21 +1,73 @@
 import { HOST_FILES_REPO } from '@ramu/shared/workspace/fileLinks'
 import { useCallback } from 'react'
 import { localFileLink } from '@ramu/shared/workspace/fileLinks'
+import type { FileLinkMatch } from '@ramu/shared/workspace/fileLinkChecks'
 import { t } from '../i18n'
 import { notifyError } from '../chat/Notifications'
+import { invokeUncachedOn } from '../ipc'
+import { ipcQueryKeyOn, queryClient } from '../dataQueries'
 import { useHost } from './HostProvider'
 import { errorText } from '../lib/errors'
 import { useWorkspace } from './workspace'
 
-/**
- * Opens a path as written in chat, the composer or a Markdown file (`src/a.ts:12`, `repo/docs/`, `file:///…`): a file
- * opens in the editor at its line, a folder is revealed in the Explorer.
- */
-export function useOpenFileLink(taskId: string | undefined) {
+/** Called with every place a path names when it names more than one, so the person picks the one they meant. */
+type ChooseFileMatch = (matches: FileLinkMatch[]) => void
+
+/** Opens one place a path names: a file in the editor at its line, a folder in the Explorer. */
+export function useOpenFileMatch(taskId: string | undefined) {
   const ws = useWorkspace()
   const { invoke } = useHost()
   return useCallback(
-    (href: string) => {
+    (file: FileLinkMatch) => {
+      if (!taskId) return
+      // A folder outside this thread's folders, such as a repository the agent just cloned: its project opens when
+      // Ramu has it, and otherwise the host's file manager shows it.
+      if (file.kind === 'folder' && file.repoId === HOST_FILES_REPO) {
+        const project = ws.projects.find((entry) => entry.root?.replace(/\/+$/, '') === `/${file.path}`)
+        if (project) return void ws.newTask(project.id)
+        return void invoke('files.reveal', taskId, HOST_FILES_REPO, file.path).catch((error) =>
+          notifyError(errorText(error), t('Couldn’t open {0}', { '0': file.path })),
+        )
+      }
+      if (file.kind === 'folder') {
+        ws.setSidebar('explorer')
+        requestAnimationFrame(() =>
+          window.dispatchEvent(
+            new CustomEvent('ramu:explorer-reveal', { detail: { repoId: file.repoId, path: file.path } }),
+          ),
+        )
+        return
+      }
+      ws.openView(taskId, {
+        kind: 'file',
+        repoId: file.repoId,
+        path: file.path,
+        ...(file.line
+          ? {
+              selection: {
+                line: file.line,
+                column: file.column ?? 1,
+                endColumn: file.column ?? 1,
+                requestId: crypto.randomUUID(),
+              },
+            }
+          : {}),
+      })
+    },
+    [taskId, ws, invoke],
+  )
+}
+
+/**
+ * Opens a path as written in chat, the composer or a Markdown file (`src/a.ts:12`, `repo/docs/`, `file:///…`). A path
+ * that names several places asks `choose`; without it, the person is told it does.
+ */
+export function useOpenFileLink(taskId: string | undefined) {
+  const ws = useWorkspace()
+  const { id: host, invoke } = useHost()
+  const openMatch = useOpenFileMatch(taskId)
+  return useCallback(
+    (href: string, choose?: ChooseFileMatch) => {
       const local = localFileLink(href)
       if (!taskId || !local) return
       // Composer mentions carry a repository name; resolve that prefix to the checkout first.
@@ -25,44 +77,26 @@ export function useOpenFileLink(taskId: string | undefined) {
       const target = binding
         ? `${binding.cwd}/${local.path.slice(binding.repoName.length + 1)}${local.line ? `:${local.line}:${local.column ?? 1}` : ''}`
         : href
-      void invoke('files.resolveLink', taskId, target, { folders: true })
-        .then((file) => {
-          if (!file)
-            throw new Error(t('This path was not found in this thread’s folders, or it matches more than one place.'))
-          // A folder outside this thread's folders, such as a repository the agent just cloned: its project opens
-          // when Ramu has it, and otherwise the host's file manager shows it.
-          if (file.kind === 'folder' && file.repoId === HOST_FILES_REPO) {
-            const project = ws.projects.find((entry) => entry.root?.replace(/\/+$/, '') === `/${file.path}`)
-            if (project) return ws.newTask(project.id)
-            return invoke('files.reveal', taskId, HOST_FILES_REPO, file.path)
-          }
-          if (file.kind === 'folder') {
-            ws.setSidebar('explorer')
-            requestAnimationFrame(() =>
-              window.dispatchEvent(
-                new CustomEvent('ramu:explorer-reveal', { detail: { repoId: file.repoId, path: file.path } }),
-              ),
-            )
-            return
-          }
-          ws.openView(taskId, {
-            kind: 'file',
-            repoId: file.repoId,
-            path: file.path,
-            ...(file.line
-              ? {
-                  selection: {
-                    line: file.line,
-                    column: file.column ?? 1,
-                    endColumn: file.column ?? 1,
-                    requestId: crypto.randomUUID(),
-                  },
-                }
-              : {}),
-          })
+      const failed = t('Couldn’t open {0}', { '0': local.path })
+      // Asked again on a click: the file may have gone since the reply was drawn. A host without the batch check
+      // still answers the single one.
+      void invokeUncachedOn(host, 'files.resolveLinks', taskId, [target], { folders: true })
+        .then(
+          (found) => found[0] ?? [],
+          () => invoke('files.resolveLink', taskId, target, { folders: true }).then((file) => (file ? [file] : [])),
+        )
+        .then((matches) => {
+          // A path drawn as a link reads as what it is now, so one that has gone stops looking like a link.
+          queryClient.setQueryData(ipcQueryKeyOn(host, 'files.resolveLinks', taskId, href), matches)
+          const [only] = matches
+          if (!only)
+            return notifyError(failed, t('It isn’t in this thread’s folders. It may have been moved or deleted.'))
+          if (matches.length === 1) return openMatch(only)
+          if (choose) return choose(matches)
+          notifyError(failed, t('It matches more than one file in this thread’s folders.'))
         })
-        .catch((error) => notifyError(errorText(error), 'Open file'))
+        .catch((error) => notifyError(failed, errorText(error)))
     },
-    [taskId, ws, invoke],
+    [taskId, ws, host, invoke, openMatch],
   )
 }

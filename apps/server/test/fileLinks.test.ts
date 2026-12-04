@@ -3,7 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HOST_FILES_REPO, localFileLink } from '@ramu/shared/workspace/fileLinks'
-import { resolveFileLink, withheldPath } from '../src/workspace/fileLinks'
+import { resolveFileLink, resolveFileLinks, withheldPath } from '../src/workspace/fileLinks'
+import { registerFileHandlers } from '../src/ipc/handlers/files'
+import type { HandlerContext } from '../src/ipc/types'
 import { openDb } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import { NO_PROJECT } from '@ramu/shared/types'
@@ -135,5 +137,53 @@ describe('local file links', () => {
     symlinkSync(privatePath, join(cwd, 'linked.txt'))
     for (const href of ['missing.txt', 'src', privatePath, 'linked.txt', '../outside.txt'])
       expect(await resolveFileLink(ws, taskId, href)).toBeNull()
+  })
+  it('checks a message’s paths together, listing every place an ambiguous one names', async () => {
+    const cwd = ws.agentScope(taskId).cwd
+    for (const folder of ['apps/mobile', 'docs/mobile']) {
+      mkdirSync(join(cwd, folder), { recursive: true })
+      writeFileSync(join(cwd, folder, 'README.md'), '# Readme')
+    }
+    const other = await ws.createTask({ projectId: NO_PROJECT, title: 'Other', mode: 'current' })
+    const privatePath = join(ws.agentScope(other.id).cwd, 'private.txt')
+    writeFileSync(privatePath, 'Another thread')
+    const [found, ambiguous, missing, foreign, elsewhere] = await resolveFileLinks(ws, taskId, [
+      'src/example%20file.ts:3',
+      'mobile/README.md',
+      'apps/server/src/telemetry/AnalyticsService.ts',
+      privatePath,
+      'Thread files/src/example file.ts',
+    ])
+    expect(found).toEqual([{ repoId: 'general', path: 'src/example file.ts', line: 3, column: 1 }])
+    expect(ambiguous!.map((match) => match.path).sort()).toEqual(['apps/mobile/README.md', 'docs/mobile/README.md'])
+    expect(missing).toEqual([])
+    expect(foreign).toEqual([])
+    // A composer mention names the repository first.
+    expect(elsewhere).toMatchObject([{ repoId: 'general', path: 'src/example file.ts' }])
+    // The single resolve still refuses to guess between them.
+    expect(await resolveFileLink(ws, taskId, 'mobile/README.md')).toBeNull()
+  })
+  it('bounds the batch check and names each match’s repository', async () => {
+    const context = { workspace: ws, host: { userData: join(root, 'data') } } as unknown as HandlerContext
+    const method = registerFileHandlers(context)['files.resolveLinks']!
+    expect(method.args.safeParse([taskId, ['a.ts']]).success).toBe(true)
+    expect(method.args.safeParse([taskId, []]).success).toBe(false)
+    expect(method.args.safeParse([taskId, Array.from({ length: 101 }, (_, index) => `f${index}.ts`)]).success).toBe(
+      false,
+    )
+    expect(method.args.safeParse([taskId, ['x'.repeat(8193)]]).success).toBe(false)
+    expect(method.args.safeParse([taskId, ['a.ts'], { folders: true, extra: 1 }]).success).toBe(false)
+    expect(await method.run(taskId, ['src/example file.ts', 'missing.ts'])).toEqual([
+      [
+        {
+          repoId: 'general',
+          repoName: 'Thread files',
+          path: 'src/example file.ts',
+          line: undefined,
+          column: undefined,
+        },
+      ],
+      [],
+    ])
   })
 })

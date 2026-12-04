@@ -8,7 +8,7 @@ import {
   type HTMLAttributes,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { Folder, Quote, SquareTerminal, Users, WandSparkles } from '@/icons'
+import { Folder, KeyRound, Quote, SquareTerminal, Users, WandSparkles } from '@/icons'
 import { Badge } from '@/components/ui/badge'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Button } from '@/components/desktop-button'
@@ -123,11 +123,15 @@ export function focusComposer(root: Element | null, caret?: number) {
   if (input && caret !== undefined) selectComposerInput(input, caret)
 }
 
-/** What a chip stands for, in full, for its popover: a quote's text, a file's path, a skill's or command's name. */
+/**
+ * What a chip stands for, in full, for its popover: a quote's text, a file's path, where a secret is, a skill's or
+ * command's name.
+ */
 function chipDetail(chip: DraftChip) {
   if (chip.kind === 'quote') return chip.label
   if (chip.kind === 'mention') return t('This message goes to {0}', { '0': chip.label })
   if (chip.kind === 'file') return localFileLink(chip.target!)?.path ?? chip.target!
+  if (chip.kind === 'secret') return t('The agent reads this secret from {0}', { 0: chip.target! })
   return chip.source
 }
 
@@ -183,6 +187,8 @@ export function InlineChip({
         <FileIcon path={path!} />
       ) : chip.kind === 'quote' ? (
         <Quote data-icon="inline-start" aria-hidden="true" />
+      ) : chip.kind === 'secret' ? (
+        <KeyRound data-icon="inline-start" aria-hidden="true" />
       ) : chip.kind === 'mention' ? (
         chip.provider ? (
           <ProviderIcon provider={chip.provider} size={14} />

@@ -7,6 +7,18 @@ import { listFolderFiles, resolveInRoot } from './files'
 import { listFiles } from './git'
 import type { Workspace } from './workspace'
 
+type FileLinkMatch = { repoId: string; path: string; line?: number; column?: number; kind?: 'file' | 'folder' }
+type Bindings = ReturnType<Workspace['fileBindings']>
+/** Lists a checkout's files, shared across the links of one batch so a checkout is listed once. */
+type ListFiles = (binding: Bindings[number]) => Promise<string[]>
+
+/** How many places an ambiguous link names at most; past that, a person would search instead of choosing. */
+const MAX_LINK_MATCHES = 10
+
+const listCheckout: ListFiles = (binding) =>
+  binding.folderOnly ? listFolderFiles(binding.cwd) : listFiles(binding.cwd)
+
+/** The one place a link in chat names, or null when it names none or more than one. */
 export async function resolveFileLink(
   workspace: Workspace,
   taskId: string,
@@ -14,19 +26,54 @@ export async function resolveFileLink(
   options: { folders?: boolean } = {},
   withheld: string[] = [],
 ) {
+  const matches = await fileLinkMatches(workspace, taskId, href, options, withheld)
+  return matches.length === 1 ? matches[0]! : null
+}
+
+/**
+ * Every place each link names, in order: none when it names nothing this thread can open, several when it matches more
+ * than one. Checkouts are listed once for the whole batch.
+ */
+export async function resolveFileLinks(
+  workspace: Workspace,
+  taskId: string,
+  hrefs: string[],
+  options: { folders?: boolean } = {},
+  withheld: string[] = [],
+) {
+  const listings = new Map<string, Promise<string[]>>()
+  const list: ListFiles = (binding) => {
+    let listing = listings.get(binding.cwd)
+    if (!listing) listings.set(binding.cwd, (listing = listCheckout(binding)))
+    return listing
+  }
+  return Promise.all(hrefs.map((href) => fileLinkMatches(workspace, taskId, href, options, withheld, list)))
+}
+
+async function fileLinkMatches(
+  workspace: Workspace,
+  taskId: string,
+  href: string,
+  options: { folders?: boolean },
+  withheld: string[],
+  list: ListFiles = listCheckout,
+): Promise<FileLinkMatch[]> {
   const written = localFileLink(href)
-  if (!written) return null
+  if (!written) return []
   // A path from the home folder, as agents and shells write it, is that folder on this host.
   const target = /^~[\\/]/.test(written.path) ? { ...written, path: join(homedir(), written.path.slice(2)) } : written
   const bindings = workspace.fileBindings(taskId),
     scope = workspace.agentScope(taskId)
   const candidates = isAbsolute(target.path)
     ? [target.path]
-    : [...new Set([scope.cwd, ...bindings.map((binding) => binding.cwd)])].map((cwd) => resolve(cwd, target.path))
-  const matches = new Map<
-    string,
-    { repoId: string; path: string; line?: number; column?: number; kind?: 'file' | 'folder' }
-  >()
+    : [
+        ...[...new Set([scope.cwd, ...bindings.map((binding) => binding.cwd)])].map((cwd) => resolve(cwd, target.path)),
+        // Composer mentions start with the repository's name, which is no folder in its checkout.
+        ...bindings
+          .filter((binding) => binding.repoName && target.path.startsWith(`${binding.repoName}/`))
+          .map((binding) => resolve(binding.cwd, target.path.slice(binding.repoName.length + 1))),
+      ]
+  const matches = new Map<string, FileLinkMatch>()
   for (const candidate of candidates)
     for (const binding of bindings) {
       if (binding.setupState !== 'ready') continue
@@ -47,7 +94,7 @@ export async function resolveFileLink(
         /* Missing files and references outside this chat's folders are not editor targets. */
       }
     }
-  if (matches.size) return matches.size === 1 ? [...matches.values()][0]! : null
+  if (matches.size) return [...matches.values()].slice(0, MAX_LINK_MATCHES)
   // A file beside the repositories, such as a draft in the project folder, or one the agent wrote elsewhere on the host.
   const outside = await hostFile(
     isAbsolute(target.path) ? target.path : resolve(scope.cwd, target.path),
@@ -55,10 +102,10 @@ export async function resolveFileLink(
     [...workspace.managedFolders(), ...withheld],
     options.folders === true,
   )
-  if (outside) return outside
+  if (outside) return [outside]
   return isAbsolute(target.path) || /^\.{1,2}[\\/]/.test(target.path)
-    ? null
-    : endingWith(bindings, target, options.folders === true)
+    ? []
+    : endingWith(bindings, target, options.folders === true, list)
 }
 
 async function hostFile(
@@ -110,21 +157,23 @@ export function withheldPath(absolute: string, roots: string[]): boolean {
 /**
  * Agents often write a path from somewhere inside the project rather than its root (`mobile/README.md` for
  * `apps/mobile/README.md`, `releases/x.md` under `docs/`). When the path is not found as written, the one file (or
- * folder) in this thread's checkouts whose path ends with it is the one meant; more than one is left unresolved.
+ * folder) in this thread's checkouts whose path ends with it is the one meant. When several do, each is a match for
+ * the person to choose from.
  */
 async function endingWith(
-  bindings: ReturnType<Workspace['fileBindings']>,
+  bindings: Bindings,
   target: { path: string; line?: number; column?: number },
   folders: boolean,
-) {
+  list: ListFiles,
+): Promise<FileLinkMatch[]> {
   const wanted = target.path.replace(/\\/g, '/').replace(/\/+$/, '')
-  if (!wanted.includes('/') && !folders) return null
-  const found = new Map<string, { repoId: string; path: string; line?: number; column?: number; kind?: 'folder' }>()
+  if (!wanted.includes('/') && !folders) return []
+  const found = new Map<string, FileLinkMatch>()
   for (const binding of bindings) {
     if (binding.setupState !== 'ready') continue
     let paths: string[]
     try {
-      paths = await (binding.folderOnly ? listFolderFiles(binding.cwd) : listFiles(binding.cwd))
+      paths = await list(binding)
     } catch {
       continue
     }
@@ -143,8 +192,8 @@ async function endingWith(
           found.set(`${binding.repoId}:${folder}/`, { repoId: binding.repoId, path: folder, kind: 'folder' })
         }
       }
-      if (found.size > 1) return null
+      if (found.size >= MAX_LINK_MATCHES) return [...found.values()]
     }
   }
-  return found.size === 1 ? [...found.values()][0]! : null
+  return [...found.values()]
 }

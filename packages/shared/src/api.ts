@@ -2161,6 +2161,23 @@ export interface RamuMethods extends ArtifactMethods {
     /** `folders` also resolves directories (`kind: 'folder'`); without it only files match. */
     options?: { folders?: boolean },
   ): { repoId: string; path: string; line?: number; column?: number; kind?: 'file' | 'folder' } | null
+  /**
+   * Every place each of up to 100 links in a message names, in order, so chat shows as links only the paths that open.
+   * An empty list names nothing this thread can open; more than one asks the person to choose. `repoName` is the
+   * repository's name, absent for a file outside the thread's folders.
+   */
+  'files.resolveLinks'(
+    taskId: string,
+    hrefs: string[],
+    options?: { folders?: boolean },
+  ): {
+    repoId: string
+    repoName?: string
+    path: string
+    line?: number
+    column?: number
+    kind?: 'file' | 'folder'
+  }[][]
   'agent.send'(sessionId: string, text: string): void
   'agent.submit'(
     sessionId: string,
@@ -2330,6 +2347,14 @@ export interface RamuMethods extends ArtifactMethods {
   /** A button pressed on an inline card; it reaches the agent as the person's message. */
   'agent.inlineUiAction'(sessionId: string, action: import('./chat/inlineUi').InlineUiActionEvent): void
   'agent.answerSecret'(sessionId: string, requestId: string, answer: import('./types').SecretAnswer): void
+  /**
+   * Stores secrets a person typed in owner-only files on the host, all or none, and returns where each is, for the
+   * message to name instead of the value. `taskId` is the thread the message goes to, or null before it exists.
+   */
+  'agent.saveSecrets'(
+    taskId: string | null,
+    secrets: import('./types').SecretInput[],
+  ): import('./secrets').SecretReference[]
 }
 
 export type PushEvents = {

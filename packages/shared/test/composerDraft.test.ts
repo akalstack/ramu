@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { composerDraft, deleteDraftAtom } from '../src/chat/composerDraft'
+import { secretReference } from '../src/secrets'
 
 describe('inline composer atoms', () => {
   it('keeps skills, files and ordinary text in their original order', () => {
@@ -46,5 +47,21 @@ describe('inline composer atoms', () => {
     const value = '`$imagegen` and $100\n```sh\n$HOME\n```'
     expect(composerDraft(value).chips).toHaveLength(0)
     expect(composerDraft(value).segments).toEqual([{ kind: 'text', source: value }])
+  })
+  it('shows a saved secret as its name, keeps the reference whole and removes it as one unit', () => {
+    const reference = secretReference({
+      label: 'Vercel token',
+      file: '/data/secret-files/ab12',
+      savedAs: 'VERCEL_TOKEN',
+    })
+    const value = `Deploy with ${reference} now`
+    const draft = composerDraft(value)
+    expect(draft.chips).toEqual([
+      expect.objectContaining({ kind: 'secret', label: 'Vercel token', target: '/data/secret-files/ab12' }),
+    ])
+    expect(draft.segments.map((segment) => segment.source).join('')).toBe(value)
+    const end = 'Deploy with '.length + reference.length
+    expect(deleteDraftAtom(value, end, 'Backspace')).toEqual({ value: 'Deploy with  now', caret: 12 })
+    expect(composerDraft(`\`\`\`\n${reference}\n\`\`\``).chips).toEqual([])
   })
 })

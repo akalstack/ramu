@@ -14,7 +14,7 @@ import type {
   Project,
 } from '@ramu/shared/types'
 import { MEMORY_KINDS } from '@ramu/shared/types'
-import { containsSecret } from './secrets'
+import { containsSecret } from '@ramu/shared/secrets'
 import { skillMetadata } from './skillFiles'
 
 // Reads what other memory tools keep on this host. Nothing here writes: their files and databases are only read, and

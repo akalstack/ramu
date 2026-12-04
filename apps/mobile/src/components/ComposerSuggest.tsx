@@ -55,6 +55,7 @@ export function useComposerSuggest({
   text,
   caret,
   mentions,
+  onSecret,
 }: {
   computerId: string
   scope?: string
@@ -65,6 +66,8 @@ export function useComposerSuggest({
   text: string
   caret: number
   mentions?: ComposerMentions
+  /** Opens the masked secret sheet for `/secret`; absent where the phone cannot send. */
+  onSecret?: () => void
 }) {
   const store = useStore()
   const say = useSay()
@@ -79,6 +82,7 @@ export function useComposerSuggest({
   const signature = `${caret}:${mode}:${query}`
   const visible = Boolean(mode) && dismissed !== signature
   const online = store.isOnline(computerId)
+  const offersSecret = !!onSecret
   useEffect(() => {
     setDismissed(null)
   }, [mode, query])
@@ -159,6 +163,18 @@ export function useComposerSuggest({
         kind: 'Command',
         insertion: '/goal ',
       },
+      ...(onSecret
+        ? [
+            {
+              id: 'secret',
+              label: '/secret',
+              description: say('Give the agent a secret without putting it in the message'),
+              kind: 'Command' as const,
+              insertion: '',
+              run: onSecret,
+            },
+          ]
+        : []),
       ...(chatId
         ? [
             {
@@ -311,8 +327,8 @@ export function useComposerSuggest({
     return options
       .filter((choice) => `${choice.label} ${choice.description}`.toLowerCase().includes(query))
       .slice(0, 30)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [mode, query, data, chatId, compact, computerId, mentions, trigger start, language] by design; the values it reads beyond these are current as of that run
-  }, [mode, query, data, chatId, compact, computerId, mentions, trigger?.start, store.language])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [mode, query, data, chatId, compact, computerId, mentions, trigger start, language, whether /secret is offered] by design; the values it reads beyond these are current as of that run
+  }, [mode, query, data, chatId, compact, computerId, mentions, trigger?.start, store.language, offersSecret])
 
   return {
     // `$` is ordinary text unless a skill matches, so it never shows an empty picker.

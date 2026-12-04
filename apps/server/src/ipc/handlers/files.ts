@@ -2,8 +2,8 @@ import { rm } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 import { z } from 'zod'
 import { editorConfigFor } from '../../workspace/editorconfig'
-import { resolveFileLink, withheldPath } from '../../workspace/fileLinks'
-import { HOST_FILES_REPO } from '@ramu/shared/workspace/fileLinks'
+import { resolveFileLink, resolveFileLinks, withheldPath } from '../../workspace/fileLinks'
+import { HOST_FILES_REPO, MAX_FILE_LINK_CHECK } from '@ramu/shared/workspace/fileLinks'
 import * as files from '../../workspace/files'
 import * as git from '../../workspace/git'
 import {
@@ -228,6 +228,23 @@ export const registerFileHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id, z.string().min(1).max(8192), z.object({ folders: z.boolean().optional() }).optional()]),
       run: (taskId: string, href: string, options?: { folders?: boolean }) =>
         resolveFileLink(workspace, taskId, href, options, [host.userData]),
+    },
+    'files.resolveLinks': {
+      args: z.tuple([
+        id,
+        z.array(z.string().min(1).max(8192)).min(1).max(MAX_FILE_LINK_CHECK),
+        z.object({ folders: z.boolean().optional() }).strict().optional(),
+      ]),
+      run: async (taskId: string, hrefs: string[], options?: { folders?: boolean }) => {
+        const names = new Map(workspace.fileBindings(taskId).map((binding) => [binding.repoId, binding.repoName]))
+        const found = await resolveFileLinks(workspace, taskId, hrefs, options, [host.userData])
+        return found.map((matches) =>
+          matches.map((match) => {
+            const repoName = match.repoId === HOST_FILES_REPO ? undefined : names.get(match.repoId)
+            return repoName ? { ...match, repoName } : match
+          }),
+        )
+      },
     },
     'files.all': {
       args: z.tuple([id]),

@@ -27,7 +27,8 @@ import { AGENT_HEADER_CLASS, GHOST_TEXT_BUTTON_CLASS, ICON_BUTTON_CLASS } from '
 
 /**
  * The toolbar above a chat: thread-level actions only (changes, checkpoint, state, Questions while any wait, Aside,
- * find and more). Live helpers and background work are in the composer tray, beside the message box.
+ * the agents panel with how many are at work, find and more). Live helpers and background work are also in the
+ * composer tray, beside the message box.
  */
 export function AgentHeader({
   history,
@@ -41,7 +42,9 @@ export function AgentHeader({
   onToggleAside,
   readOnly = false,
   agentCount,
-  onShowAgents,
+  agentsRunning,
+  agentsOpen,
+  onToggleAgents,
   onFind,
   taskId,
   canContinue,
@@ -62,9 +65,11 @@ export function AgentHeader({
   asideMark: 'unread' | 'present' | null
   onToggleAside: () => void
   readOnly?: boolean
-  /** Every helper the thread has had; the live ones are in the composer tray. */
+  /** Every helper the thread has had, and how many are at work now. */
   agentCount: number
-  onShowAgents: () => void
+  agentsRunning: number
+  agentsOpen: boolean
+  onToggleAgents: () => void
   onFind: () => void
   /** The chat's checkout, for Changes and Commit & push. */
   taskId?: string
@@ -184,6 +189,24 @@ export function AgentHeader({
           )}
         </span>
       </Button>
+      {agentCount > 0 && (
+        <Button
+          variant="ghost"
+          size={agentsRunning ? 'sm' : 'icon-xs'}
+          className={`${agentsRunning ? GHOST_TEXT_BUTTON_CLASS : ICON_BUTTON_CLASS} agents-chip tabular-nums aria-pressed:bg-hover aria-pressed:text-foreground`}
+          aria-pressed={agentsOpen}
+          aria-label={
+            agentsRunning
+              ? translate('Agents, {0} running', { 0: agentsRunning })
+              : translate('Agents, {0} in this thread', { 0: agentCount })
+          }
+          title={`${translate('All agents in this thread')} (${formatKeys('mod+alt+a')})`}
+          onClick={onToggleAgents}
+        >
+          <Bot size={14} />
+          {agentsRunning > 0 && <span className="text-caption text-brand">{agentsRunning}</span>}
+        </Button>
+      )}
       <Button
         variant="ghost"
         size="icon-xs"
@@ -196,7 +219,7 @@ export function AgentHeader({
       </Button>
       {/* Always in its place, waiting while the thread loads: appearing later moved every button beside it. */}
       <Menu
-        disabled={!canContinue && agentCount === 0}
+        disabled={!canContinue}
         label={translate('More actions')}
         icon={
           continuing ? (
@@ -208,19 +231,6 @@ export function AgentHeader({
         className={ICON_BUTTON_CLASS}
         align="end"
         items={[
-          ...(agentCount > 0
-            ? [
-                {
-                  key: 'agents',
-                  label: (
-                    <>
-                      <Bot size={13} /> {translate('All agents · {0}', { 0: agentCount })}
-                    </>
-                  ),
-                  onSelect: onShowAgents,
-                },
-              ]
-            : []),
           ...(canContinue ? continueItems : []),
           ...(canContinue && onMakePage && !readOnly
             ? [

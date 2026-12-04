@@ -1,6 +1,5 @@
 import type { ForwardedRequest } from './childRequests'
 import { randomUUID } from 'node:crypto'
-import { rm } from 'node:fs/promises'
 import { matchesCommand, PermissionApprovals } from './permissionApprovals'
 import type { AgentEvent, AgentQuestion, AgentSessionInfo, PermissionScope, AppPreferences } from '@ramu/shared/types'
 import {
@@ -272,14 +271,7 @@ export class UserRequests {
       )
     const values = answer.map((value) => ({ ...value, secret: value.secret.trim() }))
     if (values.some((value) => !value.secret)) throw new Error('Enter the secret, or decline.')
-    if (!this.secretFiles) throw new Error('This host cannot store secrets.')
-    const files: string[] = []
-    try {
-      for (const value of values) files.push(await this.secretFiles.write(value.secret))
-    } catch (error) {
-      await Promise.all(files.map((file) => rm(file, { force: true })))
-      throw error
-    }
+    const files = await this.writeSecrets(values.map((value) => value.secret))
     const saved = values.map((value, index) => ({
       label: fields[index]!.label,
       file: files[index]!,
@@ -295,9 +287,18 @@ export class UserRequests {
         ...(more.length ? { more } : {}),
       })
     ) {
-      await Promise.all(files.map((file) => rm(file, { force: true })))
+      await this.secretFiles!.remove(files)
       throw new Error('This secret request is no longer active.')
     }
+  }
+
+  /**
+   * Stores values in owner-only files, one each, all or none, and returns their paths. Answers to a secret card and
+   * secrets a person gives a thread unasked (the composer's /secret and its send guard) both come through here.
+   */
+  async writeSecrets(values: string[]): Promise<string[]> {
+    if (!this.secretFiles) throw new Error('This host cannot store secrets.')
+    return this.secretFiles.writeAll(values)
   }
 
   /** A child's pending approval or question, by request id: the parent's chat shows it and replies go to the child. */

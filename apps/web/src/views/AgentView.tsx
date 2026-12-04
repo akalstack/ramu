@@ -769,13 +769,17 @@ export const AgentView = memo(function AgentView({
     return () => window.removeEventListener(TERMINAL_CONTEXT_EVENT, receive)
   }, [host.id, view.sessionId, viewOnly, setTerminalAttachments])
 
-  const recallIntoComposer = (files: Attachment[], text: string) => {
-    setAttachments((current) => [...current, ...files.filter((file) => !current.some((entry) => entry.id === file.id))])
-    draft.set((current) => (current ? `${current}\n${text}` : text))
-  }
   const queuedEdit = useQueuedEdit({
     sessionId: view.sessionId,
-    queued,
+    // A message kept on this device (offline, or a send that failed) is edited where it is, like one the host queued.
+    queued: [...queued, ...pending, ...submissions.filter((item) => item.state === 'failed')],
+    local: {
+      outbox: {
+        hold: (id, held) => outbox(host.id).hold(id, held),
+        save: (id, text, files) => void outbox(host.id).edit(id, text, files),
+      },
+      unsent: { hold: () => {}, save: (id, text, files) => resendEdited(id, text, files) },
+    },
     draft: draft.get,
     setDraft: draft.set,
     attachments,
@@ -932,6 +936,8 @@ export const AgentView = memo(function AgentView({
         return finish({ state: 'failed', error: translate('The message before it was not sent.') })
       const payload: SubmissionPayload = item.payload
       const files = item.attachments.map((file) => file.id)
+      // An edit sends new words, so they go under a new key; the compaction before them stays the one already asked for.
+      const key = item.key ?? id
       try {
         await applySettingsRef.current()
         // The message queues behind the compaction and goes out once it finishes, as after a typed /compact.
@@ -943,7 +949,7 @@ export const AgentView = memo(function AgentView({
           // Review comments go out with this message, as one request to the agent.
           for (const [at, group] of payload.reviews.entries())
             await bridge.invokeOnce(
-              `${id}-review-${at}`,
+              `${key}-review-${at}`,
               host.id,
               'reviews.sendComments',
               group.reviewId,
@@ -954,7 +960,7 @@ export const AgentView = memo(function AgentView({
             )
         } else
           await bridge.invokeOnce(
-            id,
+            key,
             host.id,
             'agent.submit',
             view.sessionId,
@@ -984,10 +990,20 @@ export const AgentView = memo(function AgentView({
     submissionsRef.current = submissionsRef.current.filter((item) => item.id !== id)
     setSubmissions(submissionsRef.current)
   }
-  const editSubmission = (item: Submission) => {
-    removeSubmission(item.id)
-    recallIntoComposer(item.attachments, item.text)
-    requestAnimationFrame(() => focusComposer(root.current))
+  /**
+   * A failed send changed where it is and sent again in its place. It goes under a key of its own, so a host that took
+   * the old words still takes the new ones.
+   */
+  const resendEdited = (id: string, outgoing: string, files: Attachment[]) => {
+    const item = submissionsRef.current.find((entry) => entry.id === id)
+    if (!item || item.state !== 'failed' || viewOnly) return
+    updateSubmission(id, {
+      text: visibleText(outgoing),
+      attachments: files,
+      key: crypto.randomUUID(),
+      payload: { ...item.payload, outgoing },
+    })
+    retrySubmission(id)
   }
 
   const resuming = useRef(false)
@@ -1159,7 +1175,10 @@ export const AgentView = memo(function AgentView({
             <PendingSubmission
               submission={item}
               onRetry={() => retrySubmission(item.id)}
-              onEdit={() => editSubmission(item)}
+              editing={queuedEdit.edit?.id === item.id}
+              onEdit={() =>
+                queuedEdit.start({ id: item.id, text: item.payload.outgoing, attachments: item.attachments }, 'unsent')
+              }
               onRemove={() => removeSubmission(item.id)}
             />
           </div>
@@ -1236,8 +1255,10 @@ export const AgentView = memo(function AgentView({
             asideMark={asideMarkNow}
             onToggleAside={toggleAside}
             readOnly={viewOnly}
-            agentCount={helperSelection.selected.length}
-            onShowAgents={() => setOpenAgent('*')}
+            agentCount={tasks.length}
+            agentsRunning={runningTasks.length}
+            agentsOpen={openAgent === '*' || tasks.some((task) => task.agentId === openAgent)}
+            onToggleAgents={() => setOpenAgent((current) => (current === '*' ? null : '*'))}
             onFind={() => openFind()}
             taskId={session?.taskId}
             canContinue={!!session && events.length > 0}
@@ -1516,7 +1537,7 @@ export const AgentView = memo(function AgentView({
                             configuring={configuring}
                             act={act}
                             onSend={sendQueued}
-                            onRecall={recallIntoComposer}
+                            onEditPending={(item) => queuedEdit.start(item, 'outbox')}
                             editingId={queuedEdit.edit?.id ?? null}
                             onEdit={(message) => queuedEdit.start(message, 'queued')}
                           />

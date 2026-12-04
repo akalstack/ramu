@@ -9,7 +9,7 @@ import type { AsideTarget } from '../types'
 
 /**
  * The sub-agent panel and the aside panel beside a chat: which one is open (never both), the asides of the
- * chat, and the commands that open them (the Aside button, ⌘⇧A and `ramu:chat-panel`).
+ * chat, and the commands that open them (the Aside and Agents buttons, ⌘⇧A, ⌘⌥A and `ramu:chat-panel`).
  */
 export function useSidePanels({
   sessionId,
@@ -90,7 +90,7 @@ export function useSidePanels({
       if (!root.current?.checkVisibility()) return
       const panel = (event as CustomEvent<{ panel: string }>).detail.panel
       if (panel === 'aside') toggleAside()
-      else if (panel === 'agents' && tasks.length) setOpenAgent('*')
+      else if (panel === 'agents' && tasks.length) setOpenAgent(openAgent === '*' ? null : '*')
     }
     window.addEventListener('ramu:chat-panel', openPanel)
     return () => window.removeEventListener('ramu:chat-panel', openPanel)

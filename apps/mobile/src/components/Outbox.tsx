@@ -11,10 +11,10 @@ import { T, tap } from './ui'
 import { MessageActions, MessageFooter, UserBubble } from './Transcript'
 import { visibleText } from '../runtime/transcript'
 
-/** Asks how to cancel an outbox item: edit puts the text back in the composer, delete drops it. */
+/** Asks how to cancel an outbox item: edit opens it in the message box where it stays in its place, delete drops it. */
 export function confirmCancel(
   item: OutboxItem,
-  onEdit: ((text: string) => void) | undefined,
+  onEdit: ((item: OutboxItem) => void) | undefined,
   cancel: ((id: string) => string | undefined) | undefined,
   say: (text: string) => string,
 ) {
@@ -31,10 +31,7 @@ export function confirmCancel(
           ? say("It hasn't reached the host yet, so the thread is discarded.")
           : say("It hasn't been sent yet.")
   const remove = () => cancel?.(item.id)
-  const edit = () => {
-    const text = cancel?.(item.id)
-    if (text != null) onEdit?.(text)
-  }
+  const edit = () => onEdit?.(item)
   const actions = [
     ...(onEdit && !first ? [{ label: say('Edit message'), run: edit }] : []),
     { label: say('Delete'), run: remove },
@@ -101,15 +98,20 @@ export function PendingBubble({
 }: {
   item: OutboxItem
   computer: string
-  onEdit: (text: string) => void
+  /** Opens the message in the message box; it waits in its place until it is saved. */
+  onEdit: (item: OutboxItem) => void
 }) {
   const { c } = useTheme()
   const store = useStore()
   const { cancelOutbox } = store
   const viewOnly = store.computers?.find((host) => host.id === item.computerId)?.access === 'viewer'
+  // One open in the message box waits in its place, so it reads as waiting even with the host there.
   const delivering =
     item.state === 'accepted' ||
-    (!viewOnly && store.isOnline(item.computerId) && (item.state === 'sending' || item.state === 'waiting'))
+    (!viewOnly &&
+      !item.held &&
+      store.isOnline(item.computerId) &&
+      (item.state === 'sending' || item.state === 'waiting'))
   const t = useT()
   const say = useSay()
   const [reviewing, setReviewing] = useState(false)
@@ -151,9 +153,11 @@ export function PendingBubble({
               ·{' '}
               {viewOnly
                 ? VIEW_ONLY_WRITE_NOTICE[store.language]
-                : item.state === 'uncertain' || item.state === 'refused' || item.state === 'review'
-                  ? item.error && say(item.error)
-                  : say('sends when {0} is back', { 0: computer })}{' '}
+                : item.held
+                  ? say('Editing in the message box')
+                  : item.state === 'uncertain' || item.state === 'refused' || item.state === 'review'
+                    ? item.error && say(item.error)
+                    : say('sends when {0} is back', { 0: computer })}{' '}
               ·{' '}
               <T size={font.caption} tone="accent" weight="600">
                 {say('Cancel')}

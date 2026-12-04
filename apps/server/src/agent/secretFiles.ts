@@ -29,6 +29,22 @@ export class SecretFiles {
     return file
   }
 
+  /** One file per value, all or none: a value that cannot be written takes back the ones written before it. */
+  async writeAll(values: string[]): Promise<string[]> {
+    const files: string[] = []
+    try {
+      for (const value of values) files.push(await this.write(value))
+    } catch (error) {
+      await this.remove(files)
+      throw error
+    }
+    return files
+  }
+
+  async remove(files: string[]): Promise<void> {
+    await Promise.all(files.map((file) => rm(file, { force: true })))
+  }
+
   async sweep(now = Date.now()): Promise<number> {
     let names: string[]
     try {

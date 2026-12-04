@@ -31,7 +31,7 @@ import {
   Send,
   Trash2,
 } from '@/icons'
-import type { Attachment, QueuedMessage } from '@ramu/shared/types'
+import type { QueuedMessage } from '@ramu/shared/types'
 import { queuedText } from '@ramu/shared/chat/queueActions'
 import { parseTaskMessage } from '@ramu/shared/chat/agentTasks'
 import { Attachments } from '../../../composer/Attachments'
@@ -218,21 +218,19 @@ function OutboxRow({
   hostName,
   hostOffline,
   readOnly,
-  onRecall,
+  editing,
+  onEdit,
 }: {
   item: OutboxItem
   hostName: string
   hostOffline: boolean
   readOnly: boolean
-  onRecall: (attachments: Attachment[], text: string) => void
+  /** This message is open in the message box, held on this device until it is saved or cancelled. */
+  editing: boolean
+  onEdit: () => void
 }) {
   const host = useHost().id
   const text = visibleText(item.text) || translate('Attachments')
-  const recall = () => {
-    const taken = outbox(host).remove(item.id)
-    if (!taken) return
-    onRecall(taken.attachments, text)
-  }
   const sending = item.state === 'sending',
     failed = item.state === 'failed'
   const status = sending
@@ -241,7 +239,7 @@ function OutboxRow({
       ? unsentReason(item.error)
       : translate('Sends when {0} is back', { 0: hostName })
   return (
-    <div className={QUEUED_MESSAGE_CLASS}>
+    <div className={QUEUED_MESSAGE_CLASS} aria-current={editing || undefined}>
       {sending ? (
         <LoaderCircle
           size={15}
@@ -254,6 +252,7 @@ function OutboxRow({
         <ListEnd size={15} className="queued-icon flex-none text-muted-foreground" aria-hidden="true" />
       )}
       <span className="queued-text" title={`${text}\n\n${status}`}>
+        {editing ? <span className="text-primary">{translate('Editing in the message box')} · </span> : null}
         {text}
         {item.attachments.length ? <Attachments files={item.attachments} size="small" /> : null}
         <span className="sr-only">{status}</span>
@@ -265,7 +264,7 @@ function OutboxRow({
             size="icon-xs"
             className={`${ICON_BUTTON_CLASS} queued-steer gap-[5px] text-soft disabled:pointer-events-none`}
             aria-label={translate('Retry')}
-            disabled={hostOffline || readOnly}
+            disabled={hostOffline || readOnly || editing}
             onClick={() => outbox(host).retry(item.id)}
           >
             <RotateCcw size={14} />
@@ -275,8 +274,8 @@ function OutboxRow({
       <QueuedRowActions
         removeDisabled={sending}
         onRemove={() => outbox(host).remove(item.id)}
-        editDisabled={sending}
-        onEdit={recall}
+        editDisabled={sending || editing || readOnly}
+        onEdit={onEdit}
       />
     </div>
   )
@@ -284,8 +283,8 @@ function OutboxRow({
 
 /**
  * The messages waiting to be sent: those the host queued, then those held on this device while the host is
- * unreachable. Editing opens a message in the message box: the host's stays held in its place until saved, and one held on
- * this device moves back into the box through `onRecall`.
+ * unreachable. Editing opens a message in the message box; it stays held in its place, on the host or on this device,
+ * until it is saved there.
  */
 export function QueuedMessages({
   sessionId,
@@ -300,9 +299,9 @@ export function QueuedMessages({
   readOnly = false,
   act,
   onSend,
-  onRecall,
   editingId,
   onEdit,
+  onEditPending,
 }: {
   sessionId: string
   queued: QueuedMessage[]
@@ -317,11 +316,12 @@ export function QueuedMessages({
   act: Act
   /** Sends a queued message now or steers it; `interrupt` stops the running turn first. */
   onSend: (messageId: string, interrupt: boolean) => void
-  onRecall: (attachments: Attachment[], text: string) => void
-  /** The queued message open in the message box, if any. */
+  /** The queued or waiting message open in the message box, if any. */
   editingId: string | null
   /** Opens a queued message in the message box to change it. */
   onEdit: (message: QueuedMessage) => void
+  /** Opens a message waiting on this device in the message box to change it. */
+  onEditPending: (item: OutboxItem) => void
 }) {
   useLanguage()
   const { invoke } = useHost()
@@ -402,7 +402,8 @@ export function QueuedMessages({
             hostName={hostName}
             hostOffline={hostOffline}
             readOnly={readOnly}
-            onRecall={onRecall}
+            editing={editingId === item.id}
+            onEdit={() => onEditPending(item)}
           />
         ))}
       </div>

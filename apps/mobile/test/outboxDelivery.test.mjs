@@ -4,7 +4,10 @@ import {
   ACCEPTED_HOLD_MS,
   deliveryBaseline,
   deliveryVisible,
+  editOutboxItem,
+  holdOutboxItem,
   holdsQueue,
+  outboxAsQueued,
   reconcileDelivered,
   toolImages,
 } from '../src/runtime/transcript.ts'
@@ -91,4 +94,70 @@ test('a tool’s picture is the same object each time its thread is rebuilt', ()
   const second = toolImages(content, null).images
   assert.deepEqual(first, [{ uri: 'data:image/png;base64,AAAA' }, { uri: 'data:image/jpeg;base64,BBBB', alt: 'Shot' }])
   assert.ok(first.every((image, index) => image === second[index]))
+})
+
+test('an edited message on the phone keeps its id, place, time, mode, context and files', () => {
+  const thread = chat()
+  const file = (id) => ({ id, name: `${id}.png`, size: 1, mimeType: 'image/png', path: `/tmp/${id}.png` })
+  const waiting = (id, text, extra = {}) => ({
+    id,
+    chatId: 'thread',
+    computerId: 'host',
+    kind: 'message',
+    text,
+    mode: 'queue',
+    createdAt: Number(id.slice(1)),
+    state: 'waiting',
+    deliveryBaseline: deliveryBaseline(thread, text),
+    ...extra,
+  })
+  const context = [{ repoId: 'r', path: 'src/a.ts' }]
+  const outbox = [
+    waiting('m1', 'first'),
+    waiting('m2', 'second\n\n<ramu-context>\nopen files\n</ramu-context>', {
+      mode: 'steer',
+      context,
+      attachments: ['f'],
+      files: [file('f')],
+    }),
+    waiting('m3', 'third'),
+  ]
+  const held = holdOutboxItem(outbox, 'm2', true)
+  assert.equal(held[1].held, true)
+  assert.equal(outboxAsQueued(held[1]).held, true)
+  const edited = editOutboxItem(held, 'm2', thread, 'second, edited\n\n<ramu-context>\nopen files\n</ramu-context>')
+  assert.deepEqual(
+    edited.map((item) => item.id),
+    ['m1', 'm2', 'm3'],
+  )
+  const [, changed] = edited
+  assert.equal(changed.text, 'second, edited\n\n<ramu-context>\nopen files\n</ramu-context>')
+  assert.equal(changed.createdAt, 2)
+  assert.equal(changed.mode, 'steer')
+  assert.deepEqual(changed.context, context)
+  assert.deepEqual(changed.attachments, ['f'])
+  assert.equal(changed.held, undefined)
+  assert.equal(changed.state, 'waiting')
+  // New files replace the old ones only when the edit gives them.
+  const refiled = editOutboxItem(edited, 'm2', thread, 'second', { attachments: [], files: [] })
+  assert.deepEqual(refiled[1].attachments, [])
+  assert.equal(refiled[1].files, undefined)
+})
+
+test('an edit sends a message in doubt again, and never changes one already on its way', () => {
+  const item = (id, state) => ({
+    id,
+    chatId: 'thread',
+    kind: 'message',
+    text: 'old',
+    mode: 'queue',
+    createdAt: 1,
+    state,
+  })
+  const outbox = [item('a', 'uncertain'), item('b', 'sending'), item('c', 'accepted')]
+  const edited = editOutboxItem(outbox, 'a', chat(), 'new')
+  assert.equal(edited[0].state, 'waiting')
+  assert.equal(editOutboxItem(outbox, 'b', chat(), 'new'), null)
+  assert.equal(editOutboxItem(outbox, 'c', chat(), 'new'), null)
+  assert.equal(holdOutboxItem(outbox, 'b', true)[1].held, undefined)
 })

@@ -33,7 +33,7 @@ import type { AgentService } from '../agent'
 import { confirmed, ESSENTIAL, oversized, rank, type Actor, type MemoryService } from './memory'
 import type { LearningService } from './learning'
 import { fingerprint, InputGate } from '../background/inputGate'
-import { containsSecret, redactSecrets } from './secrets'
+import { containsSecret, redactSecrets } from '@ramu/shared/secrets'
 
 const DAY = 86_400_000
 export const SUMMARY_INTERVALS = { daily: DAY, weekly: 7 * DAY } as const

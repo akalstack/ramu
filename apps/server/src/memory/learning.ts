@@ -47,7 +47,7 @@ import {
   splitPartsSchema,
   TITLE_RULE,
 } from './memory'
-import { findSecret, redactSecrets } from './secrets'
+import { findSecret, redactSecrets } from '@ramu/shared/secrets'
 
 const skillSchema = z.object({
   id: z.string().max(100).optional(),

@@ -1,6 +1,6 @@
 import { REFERENCE_APPEARANCE } from '@ramu/shared/chat/presentation'
 import type { ReactNode } from 'react'
-import { Folder, Quote, SquareTerminal, Users, WandSparkles } from '@/icons'
+import { Folder, KeyRound, Quote, SquareTerminal, Users, WandSparkles } from '@/icons'
 import type { ReferenceChip } from '@ramu/shared/chat/referenceChip'
 import { localFileLink } from '@ramu/shared/workspace/fileLinks'
 import { Badge } from '@/components/ui/badge'
@@ -20,6 +20,8 @@ export function ReferenceChipIcon({ chip }: { chip: ReferenceChip }) {
       return <Quote aria-hidden="true" />
     case 'command':
       return <SquareTerminal aria-hidden="true" />
+    case 'secret':
+      return <KeyRound aria-hidden="true" />
     case 'mention':
       return chip.provider ? <ProviderIcon provider={chip.provider} size={14} /> : <Users aria-hidden="true" />
   }

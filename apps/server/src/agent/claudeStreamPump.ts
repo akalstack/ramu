@@ -5,7 +5,7 @@ import type { Query, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { AgentTaskStatus, AgentEvent, TurnTokens } from '@ramu/shared/types'
 import { claudeReadings, type ClaudeRateLimitInfo } from '../providers/usage'
 import { ClaudeTextStream } from '../providers/claudeTextStream'
-import { latestTasks } from '@ramu/shared/chat/agentTasks'
+import { handbackReport, isHandbackNote, latestTasks } from '@ramu/shared/chat/agentTasks'
 import { str } from './util'
 import { summarizeInput, summarizeToolResult, subagentOf, serverToolUse, serverToolResult } from './toolSummaries'
 import { classifyLimit } from '../providers/limitClassifier'
@@ -375,7 +375,12 @@ export class ClaudeStreamPump {
     } else if (m.subtype === 'task_notification') {
       const status: AgentTaskStatus =
         m.status === 'completed' ? 'completed' : m.status === 'failed' ? 'failed' : 'stopped'
-      this.host.updateTask(id, agentId, { status, summary: m.summary || undefined, endedAt: Date.now(), ...usage })
+      // A report handed back with SubagentHandback arrives as the sub-agent's own call; the summary only points at it.
+      // Without that call it is cleared, so its last progress line does not read as its result.
+      const summary = isHandbackNote(m.summary)
+        ? (handbackReport(this.host.eventsOfKinds(id, ['tool-use']), agentId) ?? '')
+        : m.summary || undefined
+      this.host.updateTask(id, agentId, { status, summary, endedAt: Date.now(), ...usage })
     }
   }
 }

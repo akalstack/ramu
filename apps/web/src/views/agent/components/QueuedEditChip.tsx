@@ -3,12 +3,13 @@ import { Pencil, X } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { t as translate, useLanguage } from '../../../i18n'
 import { ICON_BUTTON_CLASS } from '../styles'
+import type { QueuedEdit } from '../hooks/useQueuedEdit'
 
 /**
- * Says the message box holds a queued message or a waiting steer being changed, so Save replaces it instead of sending
- * another. Escape anywhere in the chat cancels, like the inline editor it replaces.
+ * Says the message box holds a waiting message being changed (queued, steering, or not yet sent from this device), so
+ * Save replaces it in its place instead of sending another. Escape anywhere in the chat cancels, like the inline editor it replaces.
  */
-export function QueuedEditChip({ kind, onCancel }: { kind: 'queued' | 'steer'; onCancel: () => void }) {
+export function QueuedEditChip({ kind, onCancel }: { kind: QueuedEdit['kind']; onCancel: () => void }) {
   useLanguage()
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -24,7 +25,11 @@ export function QueuedEditChip({ kind, onCancel }: { kind: 'queued' | 'steer'; o
     >
       <Pencil size={13} className="flex-none text-primary" aria-hidden="true" />
       <span className="truncate">
-        {kind === 'steer' ? translate('Editing a steering message') : translate('Editing a queued message')}
+        {kind === 'steer'
+          ? translate('Editing a steering message')
+          : kind === 'unsent'
+            ? translate('Editing an unsent message')
+            : translate('Editing a queued message')}
       </span>
       <span className="text-muted-foreground">· {translate('held until you save')}</span>
       <Button

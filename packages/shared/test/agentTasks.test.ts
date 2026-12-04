@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentEvent, AgentTask } from '../src/types'
 import {
+  handbackReport,
   helperConversation,
   helperThread,
+  isHandbackNote,
   isStaleProgress,
   latestTasks,
   pendingTaskMessage,
@@ -10,6 +12,7 @@ import {
   taskMessagePrompt,
   withPendingMessages,
 } from '../src/chat/agentTasks'
+import { helperGroupStartsOpen, helperResult } from '../src/chat/helperPresentation'
 
 describe('isStaleProgress', () => {
   it('rejects running progress after a helper ended, unless it resumed later', () => {
@@ -116,5 +119,40 @@ describe('withPendingMessages', () => {
     expect(withPendingMessages([sent('Go on'), sent('Go on')], pending, 'a')).toHaveLength(3)
     expect(withPendingMessages([sent('Go on'), sent('Go on'), sent('Go on')], pending, 'a')).toHaveLength(3)
     expect(withPendingMessages([], pending, 'b')).toEqual([])
+  })
+})
+
+describe('a report handed back with SubagentHandback', () => {
+  const note =
+    'This agent\'s report was delivered to you as a message from "fix" (its SubagentHandback call). Read it there; it is not repeated here.\n'
+  const handback = (message: string): AgentEvent => ({
+    kind: 'tool-use',
+    toolUseId: 'h',
+    name: 'SubagentHandback',
+    summary: '',
+    input: JSON.stringify({ message }),
+    agentId: 'a',
+  })
+  it('stands in for the note Claude Code leaves as the summary', () => {
+    const events: AgentEvent[] = [
+      { kind: 'agent', agentId: 'a', name: 'Fix', status: 'running' },
+      handback('Fixed the flaky test.\n\nIt waited on a timer.'),
+      { kind: 'agent', agentId: 'a', name: 'Fix', status: 'completed', summary: note },
+    ]
+    expect(handbackReport(events, 'a')).toBe('Fixed the flaky test.\n\nIt waited on a timer.')
+    expect(latestTasks(events)[0]!.summary).toBe('Fixed the flaky test.\n\nIt waited on a timer.')
+    expect(helperResult(latestTasks(events)[0]!)).toBe('Fixed the flaky test.')
+  })
+  it('leaves no summary when the report is not in the thread, so the row says it finished', () => {
+    const [task] = latestTasks([{ kind: 'agent', agentId: 'a', name: 'Fix', status: 'completed', summary: note }])
+    expect(task!.summary).toBeUndefined()
+    expect(helperResult(task!)).toBe('')
+    expect(isHandbackNote(note)).toBe(true)
+    expect(helperResult({ status: 'completed', summary: 'Done.' })).toBe('')
+    expect(helperResult({ status: 'failed', summary: 'Partial', error: 'Ran out of time' })).toBe('Ran out of time')
+  })
+  it('starts several agents closed and one open', () => {
+    expect(helperGroupStartsOpen([1])).toBe(true)
+    expect(helperGroupStartsOpen([1, 2])).toBe(false)
   })
 })

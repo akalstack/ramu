@@ -10,7 +10,7 @@ import { isLiveText } from '../lib/liveText'
 import type { Turn, TranscriptContext } from '../types'
 import { AdvisorActivity } from './AdvisorActivity'
 import { AgentGroup } from './AgentGroup'
-import { AgentTaskCard } from './AgentTaskCard'
+import { AgentTaskRow } from './AgentTaskRow'
 import { EventRow } from './EventRow'
 import { ToolGroup } from './ToolGroup'
 import { Marker, MarkerContent } from '@/components/ui/marker'
@@ -82,7 +82,7 @@ function TranscriptBlock({
               onOpen={() => ctx.onOpenAgent(b.event.kind === 'agent' ? b.event.agentId : null)}
             />
           ) : (
-            <AgentTaskCard
+            <AgentTaskRow
               task={b.event}
               live={ctx.live}
               onOpen={() => ctx.onOpenAgent(b.event.kind === 'agent' ? b.event.agentId : null)}
@@ -193,7 +193,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
       latest={latest}
     />
   )
-  // Several sub-agents in a row read as one line with a summary, expanding to their cards.
+  // Several sub-agents in a row read as one line with a summary, expanding to a line per agent.
   const renderList = (list: Block[]) =>
     groupToolThinking(groupAgentRuns(list)).map((item) =>
       Array.isArray(item) ? (
@@ -206,6 +206,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
           assistantActions={false}
         >
           <AgentGroup
+            memoryKey={`${ctx.sessionId}:${agentOf(item[0]!).agentId}`}
             tasks={item.map(agentOf)}
             live={ctx.live}
             onOpen={ctx.onOpenAgent}

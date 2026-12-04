@@ -47,7 +47,7 @@ export const AssistantText = memo(function AssistantText({
     () => ({
       ...chatMarkdownComponents,
       a: ({ href, children }) => (
-        <ChatLink href={href} taskId={taskId}>
+        <ChatLink href={href} taskId={taskId} check="text">
           {children}
         </ChatLink>
       ),
@@ -61,7 +61,7 @@ export const AssistantText = memo(function AssistantText({
         const text = node?.children.map((child) => (child.type === 'text' ? child.value : '')).join('') ?? ''
         const path = !className ? inlineCodeFileLink(text) : null
         return path ? (
-          <ChatLink href={path} taskId={taskId}>
+          <ChatLink href={path} taskId={taskId} check="code">
             {path}
           </ChatLink>
         ) : (

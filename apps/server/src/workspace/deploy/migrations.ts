@@ -3,7 +3,7 @@
 import { execFile } from 'node:child_process'
 import { commandLine } from '@ramu/shared/stacks'
 import { HostCredentialStore } from '../../credentials/store'
-import { redactSecrets } from '../../memory/secrets'
+import { redactSecrets } from '@ramu/shared/secrets'
 import { SavedCredential } from '../forge/savedCredential'
 
 const TIMEOUT_MS = 10 * 60_000

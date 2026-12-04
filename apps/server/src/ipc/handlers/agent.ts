@@ -2,9 +2,12 @@ import { MAX_WORK_ROWS } from '@ramu/shared/chat/earlierWork'
 import { changesOf, tailOf } from '../../agent/transcriptQueries'
 import { toolPictureOf, toolTextOf, type ToolPicture } from '@ramu/shared/chat/toolPictures'
 import { readFileSync, statSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
 import { z } from 'zod'
-import type { AgentSettings, FileContext, PermissionScope, SecretAnswer } from '@ramu/shared/types'
+import type { AgentSettings, FileContext, PermissionScope, SecretAnswer, SecretInput } from '@ramu/shared/types'
+import type { SecretReference } from '@ramu/shared/secrets'
+import { ENVIRONMENT_KEY_PATTERN, reservedEnvironmentKey } from '@ramu/shared/providers/environment'
 import type { ModelViewerLabels } from '@ramu/shared/interactive'
 import { INLINE_UI_LIMITS, type InlineUiActionEvent } from '@ramu/shared/chat/inlineUi'
 import { MAX_VIDEO_BYTES, attachmentLimit } from '../../attachments'
@@ -55,6 +58,19 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
     abilities: async () => (ctx.abilities ? ctx.abilities.mentionModels() : {}),
   }
   // Just that one event, read as a thread's are, so a reference reaches nothing a reader of the thread could not.
+  /** Secrets also kept as environment variables of new threads, replacing any of the same name. */
+  const keepVariables = async (kept: { key: string; value: string }[]) => {
+    if (!kept.length) return
+    // Like API keys, kept variables are entered only on the host running Ramu.
+    if (host.canAdministerIntegrations?.() !== true) throw new Error(ADMINISTER_REFUSAL)
+    const status = environment.status(true)
+    if (status.state === 'unavailable') throw new Error('The host credential store is locked. Unlock it and try again.')
+    const current = status.values ?? {}
+    await environment.save({
+      ...current,
+      global: [...(current.global ?? []).filter((entry) => !kept.some((keep) => keep.key === entry.key)), ...kept],
+    })
+  }
   const toolEvent = ({ sessionId, seq }: ToolPicture) =>
     agents.changes(sessionId, 0, 0, 1, undefined, true, seq - 1).events.find((row) => row.seq === seq)?.event
   return {
@@ -581,6 +597,48 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id, z.string().min(1).max(300)]),
       run: (s: string, r: string) => agents.closeQuestion(s, r, 'dismissed'),
     },
+    // Owner devices only (absent from the viewer allowlist). Values are never logged or recorded in a thread: the
+    // composer puts the returned paths in the message instead.
+    'agent.saveSecrets': {
+      args: z.tuple([
+        id.nullable(),
+        z
+          .array(
+            z.object({
+              label: z.string().trim().min(1).max(100),
+              secret: z
+                .string()
+                .max(64 * 1024)
+                .refine((value) => value.trim().length > 0, 'Enter the secret.'),
+              keepAs: z
+                .string()
+                .regex(ENVIRONMENT_KEY_PATTERN)
+                .refine((name) => !reservedEnvironmentKey(name), 'RAMU_ variables are reserved')
+                .optional(),
+            }),
+          )
+          .min(1)
+          .max(10),
+      ]),
+      run: async (taskId: string | null, secrets: SecretInput[]): Promise<SecretReference[]> => {
+        if (taskId !== null) assertOpen(workspace, taskId)
+        const values = secrets.map((entry) => ({ ...entry, secret: entry.secret.trim() }))
+        const files = await agents.writeSecrets(values.map((entry) => entry.secret))
+        try {
+          await keepVariables(
+            values.flatMap((entry) => (entry.keepAs ? [{ key: entry.keepAs, value: entry.secret }] : [])),
+          )
+        } catch (error) {
+          await Promise.all(files.map((file) => rm(file, { force: true })))
+          throw error
+        }
+        return values.map((entry, index) => ({
+          label: entry.label,
+          file: files[index]!,
+          ...(entry.keepAs ? { savedAs: entry.keepAs } : {}),
+        }))
+      },
+    },
     // Owner devices only (absent from the viewer allowlist). The value is never logged or recorded in the thread.
     'agent.answerSecret': {
       args: z.tuple([
@@ -630,21 +688,7 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
           if (!name) throw new Error('This request has no environment variable to keep.')
           return [{ key: name, value: value.secret }]
         })
-        if (kept.length) {
-          // Like API keys, kept variables are entered only on the host running Ramu.
-          if (host.canAdministerIntegrations?.() !== true) throw new Error(ADMINISTER_REFUSAL)
-          const status = environment.status(true)
-          if (status.state === 'unavailable')
-            throw new Error('The host credential store is locked. Unlock it and try again.')
-          const current = status.values ?? {}
-          await environment.save({
-            ...current,
-            global: [
-              ...(current.global ?? []).filter((entry) => !kept.some((keep) => keep.key === entry.key)),
-              ...kept,
-            ],
-          })
-        }
+        await keepVariables(kept)
         return agents.answerSecret(
           s,
           r,
