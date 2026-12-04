@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Check, ChevronDown, RefreshCw, Server, Share2 } from '@/icons'
 import {
+  BUILT_IN_CONNECTOR_INDEX,
   CLAUDE_CONNECTOR_INDEX,
+  isBuiltInConnector,
   DEFAULT_CONNECTOR_INDEX,
   listingMatches,
   type InstalledConnector,
@@ -204,12 +206,37 @@ export function ConnectorsSection({
         await invoke('mcpConnectors.turnOn', server.id, logins, tool.servers[server.name], 'off').catch(() => {})
     }
   }
+  // A built-in connector being signed in to: once its key is saved, its next step (an account sign-in, then its tools)
+  // follows as after an install.
+  const [following, setFollowing] = useState<string | null>(null)
+  useEffect(() => {
+    const connector = following ? installed?.find((entry) => entry.id === following) : undefined
+    if (!connector || connector.credentials.some((slot) => slot.state !== 'saved')) return
+    setFollowing(null)
+    nextStep([connector])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the list each save reloads
+  }, [installed, following])
+  /** Ramu's built-in connectors need no review: added at once, they open on their sign-in. */
+  const signInBuiltIn = (name: string) => {
+    if (!isBuiltInConnector(name)) return
+    void act(`listing:${name}`, async () => {
+      const connector = await invoke('connectors.addBuiltIn', name)
+      load()
+      setOpenId(connector.id)
+      setFollowing(connector.id)
+    })
+  }
   const openListing = (listing: ConnectorListing) => {
+    if (listing.index === BUILT_IN_CONNECTOR_INDEX) return signInBuiltIn(listing.name)
     setReviewing(listing)
     void stage(`listing:${listing.name}`, { source: listing.name, index: listing.index })
   }
   useEffect(() => {
-    if (install) void stage(`listing:${install.name}`, { source: install.name, index: install.index })
+    if (install?.index === BUILT_IN_CONNECTOR_INDEX) {
+      const added = installed?.find((entry) => entry.source.kind === 'built-in' && entry.name === install.name)
+      if (added) setOpenId(added.id)
+      else signInBuiltIn(install.name)
+    } else if (install) void stage(`listing:${install.name}`, { source: install.name, index: install.index })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- opens once for each request
   }, [install])
   // A getramu.dev install link that arrived before this opened goes straight to its review.
@@ -286,12 +313,16 @@ export function ConnectorsSection({
         <Button
           size="sm"
           variant="secondary"
-          aria-label={t('Install {name}', { name: listing.name })}
+          aria-label={
+            listing.index === BUILT_IN_CONNECTOR_INDEX
+              ? t('Sign in to {name}', { name: displayName(listing.name) })
+              : t('Install {name}', { name: listing.name })
+          }
           disabled={busy !== null}
           onClick={() => openListing(listing)}
         >
           {busy === `listing:${listing.name}` && <RefreshCw size={13} className="animate-spin" aria-hidden />}
-          {t('Install')}
+          {listing.index === BUILT_IN_CONNECTOR_INDEX ? t('Sign in') : t('Install')}
         </Button>
       }
     />

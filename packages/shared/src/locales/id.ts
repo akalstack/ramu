@@ -9553,4 +9553,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Issues assigned to you, mentioning you or in your projects are listed here.':
     'Issue yang ditugaskan kepadamu, menyebutmu, atau ada di proyekmu tampil di sini.',
   'Open {0} in the browser': 'Buka {0} di browser',
+  'Sign in to {name}': 'Masuk ke {name}',
+  'Built into Ramu': 'Bawaan Ramu',
+  'Connect Jira or Linear': 'Hubungkan Jira atau Linear',
+  'Sign in once and the issues assigned to you there are listed here too.':
+    'Masuk sekali, dan issue yang ditugaskan kepadamu di sana juga tampil di sini.',
+  'Sign in to Jira': 'Masuk ke Jira',
+  'Sign in to Linear': 'Masuk ke Linear',
+  'To list Jira or Linear issues here, sign in to them in Settings → Connectors on the computer running Ramu.':
+    'Untuk menampilkan issue Jira atau Linear di sini, masuk ke keduanya di Pengaturan → Konektor pada komputer yang menjalankan Ramu.',
 }

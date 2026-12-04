@@ -172,7 +172,11 @@ export function ConnectorHeading({
         <div className="flex flex-wrap items-center gap-1">
           {byRamu && <Badge variant="secondary">{t('By Ramu')}</Badge>}
           <Badge variant="outline">
-            {source.signedBy ? t('Signed by {name}', { name: source.signedBy }) : t('Unsigned')}
+            {source.kind === 'built-in'
+              ? t('Built into Ramu')
+              : source.signedBy
+                ? t('Signed by {name}', { name: source.signedBy })
+                : t('Unsigned')}
           </Badge>
           <span className="text-caption text-muted-foreground">
             {[
@@ -191,6 +195,7 @@ export function ConnectorHeading({
 
 /** Where the connector comes from, in one quiet line under the details. */
 export function ConnectorSource({ source }: { source: ConnectorSourceInfo }) {
+  if (source.kind === 'built-in') return null
   return (
     <p className="m-0 truncate text-caption text-muted-foreground" title={source.location}>
       {[

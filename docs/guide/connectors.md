@@ -31,6 +31,22 @@ The review shows one kind per row, with the first few of a long list and the res
 
 A connector's MCP servers are listed under **Settings → Connectors → MCP servers** with the connector's mark and turned on the same way. **Choose tools** on the connector's card opens each one. The connector owns what they run, so they show **Open connector** instead of **Remove** and **Edit**. A local command is saved with its lasting path, so a version manager's per-shell folder (fnm's) going away after a restart doesn't break it. An ability a connector maps (an image generator, a search tool) is offered in **Settings → Models → Abilities**, and Auto tries it for an ability you haven't chosen once its live check passes.
 
+### Built in: Jira and Linear
+
+Jira and Linear ship in Ramu. They lead **Recommended** with **Sign in** instead of **Install**, and **Connect Jira or Linear** in [Work → Issues](needs-you.md#issues) opens the same sign-in. There is no review: the card opens on its key, and the issues assigned to you list in Work → Issues once it is saved.
+
+| | Linear | Jira (Cloud) |
+| --- | --- | --- |
+| Sign in | A personal API key from [Linear's security settings](https://linear.app/settings/account/security) | Your site (`acme.atlassian.net`), the email you sign in with and an [API token](https://id.atlassian.com/manage-profile/security/api-tokens) |
+| Issues | Open issues assigned to you or in your teams | Open issues assigned to you, reported by you or watched by you |
+| Tools for threads | Linear's MCP server (`mcp.linear.app`), signed in with the same key | Atlassian's MCP server (`mcp.atlassian.com`), with **Sign in** for your Atlassian account, which opens next |
+
+The key is checked with the service before it's kept, and the card shows whose it is. After it, the card asks for what is left: the Atlassian sign-in for Jira's tools, then **Choose tools**, where reading runs and writing asks by default. Atlassian's MCP server takes an API token only where an organization admin allows it, so Jira's tools sign in on their own while the token reads issues.
+
+When a thread started from a Jira or Linear issue has a pull request, Ramu links the pull request on the issue: a remote link on Jira, an attachment on Linear, once per pull request. It follows the connector's choice for its comment tool in **Choose tools**: **Allow** links straight away; otherwise the thread shows an approval card, and once it is declined Ramu never asks about that pull request again. A thread that isn't running when its pull request appears is asked the next time it runs.
+
+The switch on the card stops its issues, tools and links; **Remove** takes out the key and the sign-in. A connector you added yourself under the name `jira` or `linear` has to be removed first.
+
 ### Updates and removal
 
 Ramu checks each connector's source once a day (and on **Check for updates**). The card shows **Update** with what changed. Updating opens the review again, and a change to an MCP server's command, a credential, the commands that run without asking, or a script asks for approval again. Nothing updates by itself.

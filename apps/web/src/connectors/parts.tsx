@@ -11,7 +11,12 @@ import { useHost } from '../workspace/HostProvider'
 /** A connector's or server's brand, when its name is one Ramu has a mark for. */
 export function brandOf(name: string): BrandId | null {
   const key = name.toLowerCase().replace(/[^a-z0-9-]/g, '')
-  const aliases: Record<string, BrandId> = { flyio: 'fly', godotengine: 'godot', githubcopilot: 'github' }
+  const aliases: Record<string, BrandId> = {
+    flyio: 'fly',
+    godotengine: 'godot',
+    githubcopilot: 'github',
+    jira: 'atlassian',
+  }
   if (aliases[key]) return aliases[key]
   if ((BRAND_IDS as readonly string[]).includes(key)) return key as BrandId
   // "fly-cli" or "grafana-mcp" is still Fly.io's or Grafana's.

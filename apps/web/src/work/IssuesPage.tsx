@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import { mergedIssueRows, type IssueRow, type IssueState, type TrackedIssue } from '@ramu/shared/issues'
 import { forgeBrand } from '@ramu/shared/brands'
+import { BUILT_IN_CONNECTOR_INDEX } from '@ramu/shared/connectors'
 import type { Computer } from '@ramu/shared/types'
 import { CircleDot, ExternalLink, GitPullRequest, MessageCircle, RefreshCw, SquarePen } from '@/icons'
 import { Button } from '@/components/desktop-button'
@@ -18,6 +19,7 @@ import { queryInvokerFor } from '../git/hostQuery'
 import { showPullRequest } from '../git/PullRequestsPage'
 import { useHostThreads } from '../sidebar/HostProjects'
 import { newThreadFromIssue } from '../NewThread'
+import { reviewConnectorInstall } from '../connectors/openToolSettings'
 import { ramu } from '../ipc'
 import { errorText } from '../lib/errors'
 
@@ -165,7 +167,30 @@ export function IssuesPage() {
             detail={t('Issues assigned to you, mentioning you or in your projects are listed here.')}
           />
         )}
+        {!loading && !trackers.some((entry) => entry.kind === 'jira' || entry.kind === 'linear') && <ConnectTrackers />}
       </div>
+    </div>
+  )
+}
+
+/** Jira and Linear are built into Ramu: one sign-in in Connectors and their issues list here. */
+function ConnectTrackers() {
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-(--radius-m) bg-fill px-3 py-2.5">
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="text-control text-foreground">{t('Connect Jira or Linear')}</span>
+        <span className="text-caption text-muted-foreground">
+          {t('Sign in once and the issues assigned to you there are listed here too.')}
+        </span>
+      </span>
+      <Button size="sm" variant="secondary" onClick={() => reviewConnectorInstall(BUILT_IN_CONNECTOR_INDEX, 'jira')}>
+        <BrandIcon brand="atlassian" size={12} />
+        {t('Sign in to Jira')}
+      </Button>
+      <Button size="sm" variant="secondary" onClick={() => reviewConnectorInstall(BUILT_IN_CONNECTOR_INDEX, 'linear')}>
+        <BrandIcon brand="linear" size={12} />
+        {t('Sign in to Linear')}
+      </Button>
     </div>
   )
 }
@@ -173,6 +198,8 @@ export function IssuesPage() {
 function TrackerMark({ issue }: { issue: TrackedIssue }) {
   if (issue.tracker === 'github' || issue.tracker === 'gitlab')
     return <BrandIcon brand={forgeBrand(issue.tracker)} size={12} className="flex-none" />
+  if (issue.tracker === 'jira' || issue.tracker === 'linear')
+    return <BrandIcon brand={issue.tracker === 'jira' ? 'atlassian' : 'linear'} size={12} className="flex-none" />
   return <CircleDot size={12} className="flex-none text-muted-foreground" aria-hidden />
 }
 
