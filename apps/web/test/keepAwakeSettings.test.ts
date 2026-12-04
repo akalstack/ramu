@@ -12,22 +12,16 @@ vi.mock('../src/settings/SettingsScope', async () => ({
 }))
 vi.mock('../src/i18n', () => ({ useLanguage() {}, t: (text: string) => text }))
 
-it('edits the shared keep-awake preference and preserves its power policy', () => {
-  const draft = { ...DEFAULT_APP_PREFERENCES, keepAwake: false, keepAwakeWhen: 'plugged-in' as const }
+it('turns keeping the host working on and off as one switch', () => {
+  const draft = { ...DEFAULT_APP_PREFERENCES, keepAwake: false }
   const onChange = vi.fn()
-  const children = KeepAwakeSettings({ draft, onChange, busy: false })!.props.children
-  const toggle = children[0]
+  const toggle = KeepAwakeSettings({ draft, onChange, busy: false })!
   const switchControl = ToggleRow(toggle.props).props.children[1]
   switchControl.props.onCheckedChange(true)
   expect(onChange).toHaveBeenCalledWith({ ...draft, keepAwake: true })
-  const off = renderToStaticMarkup(createElement(KeepAwakeSettings, { draft, onChange, busy: false }))
-  expect(off).toContain('aria-label="Keep host awake"')
-  expect(off).not.toContain('When to keep awake')
-  const on = renderToStaticMarkup(
-    createElement(KeepAwakeSettings, { draft: { ...draft, keepAwake: true }, onChange, busy: false }),
-  )
-  expect(on).toContain('When to keep awake')
-  expect(on).toContain('Plugged in, or while agents work (recommended)')
+  const html = renderToStaticMarkup(createElement(KeepAwakeSettings, { draft, onChange, busy: false }))
+  expect(html).toContain('aria-label="Keep working while I’m away"')
+  expect(html).not.toContain('<select')
 })
 
 it('leaves the row out on a host that cannot keep itself awake', () => {

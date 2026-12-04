@@ -93,7 +93,7 @@ interface RowBase {
   help?: string
   /** Extra search terms. */
   words?: string
-  /** Shown only while another setting has this value, like the desktop's "When to keep awake". */
+  /** Shown only while another setting has this value, like a custom commit style's instructions. */
   when?: { path: string; equals: Value }
   /** Few people change it, so it sits under the page's closed Advanced fold, as on the desktop. */
   advanced?: true
@@ -779,21 +779,9 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
         {
           kind: 'toggle',
           path: 'keepAwake',
-          title: 'Keep host awake',
-          help: 'Stop the host sleeping from idle while the service runs. Display sleep and manual sleep still work.',
-          words: 'sleep awake caffeinate power battery background installed login',
-        },
-        {
-          kind: 'choice',
-          path: 'keepAwakeWhen',
-          title: 'When to keep awake',
-          help: 'On battery, recommended keeps the host awake only while agents work, and a minute after.',
-          words: 'battery power plugged in',
-          options: [
-            { value: 'plugged-in', label: 'Plugged in, or while agents work' },
-            { value: 'always', label: 'Always' },
-          ],
-          when: { path: 'keepAwake', equals: true },
+          title: 'Keep working while I’m away',
+          help: 'Keeps this host awake while it is plugged in, and on battery while agents work, so threads and routines go on. The display can still turn off.',
+          words: 'keep host awake sleep caffeinate power battery plugged in background installed login away',
         },
       ],
     },

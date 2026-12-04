@@ -376,10 +376,10 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'system',
-    title: 'Keep host awake',
+    title: 'Keep working while I’m away',
     path: 'keepAwake',
-    help: 'Stop the host sleeping from idle while the service runs. The display can still turn off.',
-    words: 'sleep awake caffeinate power battery background installed login',
+    help: 'Keeps this host awake while it is plugged in, and on battery while agents work, so threads and routines go on. The display can still turn off.',
+    words: 'keep host awake sleep caffeinate power battery plugged in background installed login away',
   },
   { section: 'system', title: 'Background service', words: 'daemon login startup' },
   { section: 'about', title: 'About Ramu', words: 'version release notes what is new website about' },
@@ -631,13 +631,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'feature branch current main push',
   },
   { section: 'system', title: 'Start at login', words: 'startup launch macos linux systemd service' },
-  {
-    section: 'system',
-    title: 'When to keep awake',
-    path: 'keepAwakeWhen',
-    help: 'On battery, recommended keeps the host awake only while agents work, and a minute after.',
-    words: 'battery power plugged in',
-  },
+
   {
     section: 'about',
     title: 'Wait a day before offering updates',

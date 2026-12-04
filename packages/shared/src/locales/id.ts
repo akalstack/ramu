@@ -860,6 +860,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Other features that spend tokens keep their defaults. Change any of them later in Settings.': 'Fitur lain yang memakai token tetap di bawaannya. Ubah kapan saja nanti di Pengaturan.',
   'Keep working while I’m away': 'Tetap bekerja saat aku pergi',
   'Ramu starts at login and keeps this computer awake while it is plugged in, so threads and routines go on when the app is closed.': 'Ramu mulai saat login dan menjaga komputer ini tetap menyala selama tersambung ke listrik, jadi thread dan rutinitas tetap berjalan saat aplikasi ditutup.',
+  'Keeps this host awake while it is plugged in, and on battery while agents work, so threads and routines go on. The display can still turn off.':
+    'Menjaga host ini tetap menyala selama tersambung ke listrik, dan saat memakai baterai selama agent bekerja, jadi thread dan rutinitas tetap berjalan. Layar tetap bisa mati.',
+  'Start the background service when you sign in. The first time, Keep working while I’m away turns on too.':
+    'Jalankan layanan latar belakang saat kamu masuk. Pertama kali, Tetap bekerja saat aku pergi juga ikut menyala.',
   'Tell me when an agent finishes, needs input or fails.': 'Beri tahu aku saat agent selesai, butuh masukan, atau gagal.',
   'Using the fewest tokens': 'Memakai token paling sedikit',
   'Use the fewest tokens': 'Pakai token paling sedikit',
@@ -1118,8 +1122,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Lanjutkan thread yang belum selesai saat layanan restart. Thread yang dihentikan atau selesai tetap berhenti.',
   'Send the active file or selection with each message, plus the paths of other open tabs. Unsaved edits are included.':
     'Kirim file atau seleksi aktif di setiap pesan, beserta path tab lain yang terbuka. Perubahan yang belum disimpan ikut dikirim.',
-  'Stop the host sleeping from idle while the service runs. The display can still turn off.':
-    'Cegah host tidur saat idle selama layanan berjalan. Layar tetap bisa mati.',
   'Applies to project notes that were never used. Notes you wrote and essential memories are kept.':
     'Berlaku untuk catatan proyek yang tidak pernah dipakai. Catatan yang kamu tulis dan memori penting tetap disimpan.',
   'Goals resume after a usage limit resets, and Stop pauses them. Changes also apply to goals already running.':
@@ -1274,11 +1276,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Settings in this section will return to their defaults. Save changes to apply the reset.':
     'Pengaturan di bagian ini akan kembali ke bawaan. Simpan perubahan untuk menerapkannya.',
 
-  'When to keep awake': 'Kapan tetap aktif',
-  'Plugged in, or while agents work (recommended)': 'Saat terhubung ke listrik, atau saat agen bekerja (disarankan)',
-  'Plugged in, or while agents work': 'Saat terhubung ke listrik, atau saat agen bekerja',
-  'On battery, recommended keeps the host awake only while agents work, and a minute after.':
-    'Saat memakai baterai, pilihan yang disarankan membuat host tetap aktif hanya saat agen bekerja, dan satu menit setelahnya.',
   Updates: 'Pembaruan',
   'Updates come from published GitHub releases.': 'Pembaruan diambil dari rilis GitHub.',
   'Check for updates': 'Periksa pembaruan',
@@ -1393,7 +1390,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'The background service is restarting with the new version.':
     'Layanan latar belakang dimulai ulang dengan versi baru.',
   'Installing the update downloaded while Ramu was closed.': 'Memasang pembaruan yang diunduh saat Ramu ditutup.',
-  'Keep host awake': 'Jaga host tetap aktif',
   'Prevent idle sleep on macOS while the service runs. Display sleep and manual sleep still work.':
     'Cegah macOS tidur saat idle selama layanan berjalan. Layar mati dan tidur manual tetap berfungsi.',
   'Commit on new branch': 'Commit di branch baru',
@@ -8145,8 +8141,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Host alerts': 'Peringatan host',
   'Off by default. Keep sanitized service errors and local crash dumps on the host. Nothing is uploaded.':
     'Mati secara bawaan. Simpan error layanan yang sudah dibersihkan dan crash dump lokal di host. Tidak ada yang diunggah.',
-  'Stop the host sleeping from idle while the service runs. Display sleep and manual sleep still work.':
-    'Cegah host tidur karena diam selama layanan berjalan. Layar tidur dan tidur manual tetap berfungsi.',
   'Look for new Ramu releases on the host.': 'Cari rilis Ramu baru di host.',
   'Install updates automatically': 'Pasang pembaruan otomatis',
   'Download and install new Ramu releases on the host when they are found.':
@@ -8779,8 +8773,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Jalankan layanan latar belakang Ramu saat kamu masuk, dan jaga host ini tetap menyala selama terhubung ke listrik, agar perangkatmu bisa menjangkaunya setelah restart.',
   'Keep the background service running when Ramu closes, start it when you sign in, and keep this host awake while plugged in, so your devices reach it.':
     'Biarkan layanan latar belakang tetap berjalan saat Ramu ditutup, jalankan saat kamu masuk, dan jaga host ini tetap menyala selama terhubung ke listrik, agar perangkatmu bisa menjangkaunya.',
-  'Start the background service when you sign in. The first time, Keep host awake turns on too, while plugged in.':
-    'Jalankan layanan latar belakang saat kamu masuk. Pertama kali, Jaga host tetap menyala juga ikut aktif, selama terhubung ke listrik.',
   'Terminal command': 'Perintah terminal',
   'Not available on this computer': 'Tidak tersedia di komputer ini',
   'Use Ramu from your terminal': 'Pakai Ramu dari terminal',

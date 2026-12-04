@@ -142,8 +142,8 @@ export interface AppPreferences extends WorkspaceDefaults {
   fontSmoothing: boolean
   /** Disable interface animations in addition to the system motion preference. */
   reduceMotion: boolean
+  /** Keep working while I'm away: the host stays awake while plugged in, and on battery while agents work. */
   keepAwake: boolean
-  keepAwakeWhen: 'plugged-in' | 'always'
   testDevices: TestDevicePreferences
   fallback: FallbackPreferences
   subagents: SubagentPreferences
@@ -225,7 +225,6 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   updateWait: true,
   appAutoUpdate: true,
   keepAwake: false,
-  keepAwakeWhen: 'plugged-in',
   testDevices: DEFAULT_TEST_DEVICE_PREFERENCES,
   fallback: DEFAULT_FALLBACK_PREFERENCES,
   subagents: DEFAULT_SUBAGENT_PREFERENCES,

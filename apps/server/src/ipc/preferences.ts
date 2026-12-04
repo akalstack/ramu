@@ -249,7 +249,6 @@ export const appPreferences = z.object({
   updateWait: z.boolean().default(true),
   appAutoUpdate: z.boolean().default(true),
   keepAwake: z.boolean().default(false),
-  keepAwakeWhen: z.enum(['plugged-in', 'always']).default('plugged-in'),
   testDevices: z
     .object({
       iosModel: z.string().trim().min(1).max(120).nullable().default(null),
