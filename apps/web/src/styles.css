@@ -32,7 +32,7 @@
   --muted: #a1a1a8;
   /* Reading text sits a step below --text, which stays for headings, bold and titles. */
   --text-body: #e4e4e7;
-  --placeholder: #6c6c72;
+  --placeholder: #909096;
   --primary: #7652d4;
   --primary-hover: #8060d8;
   --accent: #b7a6f3;
@@ -100,7 +100,7 @@
   --soft: #46464d;
   --muted: #62626a;
   --text-body: #26262b;
-  --placeholder: #8a8a92;
+  --placeholder: #6e6e76;
   --ok: #1a7f37;
   --ok-wash: #1a7f3714;
   --warn: #9a5b00;
