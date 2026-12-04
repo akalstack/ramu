@@ -508,7 +508,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       run: () => ws.setSidebar('work'),
     },
     {
-      id: 'view.customize',
+      id: 'view.connectors',
       title: t('Show connectors'),
       category: t('View'),
       run: () => window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'connectors' } })),

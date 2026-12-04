@@ -21,7 +21,7 @@ import { errorText } from '../lib/errors'
 import { useComputers } from '../workspace/computers'
 import { useHost } from '../workspace/HostProvider'
 import { onHostEvent, useHostRuntime } from '../workspace/workspace'
-import { openCustomize } from './openCustomize'
+import { openToolSettings } from './openToolSettings'
 import { ExtensionGrid, ExtensionItem, SectionTitle } from './parts'
 
 export { mcpLogins } from '@ramu/shared/toolSync'
@@ -59,7 +59,7 @@ const stateText = (entry: WaitingTool) => {
 }
 
 /**
- * Tools another host sent, at the top of their Customize section: each opens the same review an install from here
+ * Tools another host sent, at the top of their Settings section: each opens the same review an install from here
  * does, and nothing is installed until it is approved. One the other host removed asks to be removed here too.
  */
 export function WaitingTools({
@@ -298,7 +298,7 @@ export function AvailableOn({ toolKey, status }: { toolKey: string; status: Tool
 }
 
 /**
- * Removing a tool here, and asking this host's other hosts to remove it too: each of them confirms on its own Customize
+ * Removing a tool here, and asking this host's other hosts to remove it too: each of them confirms on its own Settings
  * page, and a host that connects later is asked then. Checked when the tool is kept on other hosts.
  */
 export function useRemoveElsewhere(toolKey: string, status: ToolSyncStatus | null) {
@@ -441,7 +441,7 @@ export function ToolSyncDelivery() {
                   ? t('{0} from {1} is ready to review', { 0: first.name, 1: source.status.hostName })
                   : t('{0} tools from {1} are ready to review', { 0: waiting, 1: source.status.hostName }),
               actionLabel: t('Review'),
-              onAction: () => openCustomize(SECTION[first.kind]),
+              onAction: () => openToolSettings(SECTION[first.kind]),
             })
           }
         }

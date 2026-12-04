@@ -6,7 +6,7 @@ import { ConnectorsSection } from './ConnectorsSection'
 import { ChannelsSection } from './ChannelsSection'
 import { SkillsSection } from './SkillsSection'
 import { ProviderFound } from './ProviderFound'
-import { useCustomizeTarget } from './openCustomize'
+import { useToolSettingsTarget } from './openToolSettings'
 
 type ConnectorView = 'connectors' | 'mcp' | 'channels'
 const CONNECTOR_SECTIONS = ['connectors', 'mcp'] as const
@@ -18,7 +18,7 @@ const SKILL_SECTIONS = ['skills'] as const
  */
 export function ConnectorSettings({ show }: { show?: { view: ConnectorView } }) {
   useLanguage()
-  const target = useCustomizeTarget(CONNECTOR_SECTIONS)
+  const target = useToolSettingsTarget(CONNECTOR_SECTIONS)
   const [view, setView] = useState<ConnectorView>(
     () => show?.view ?? (target?.section === 'mcp' ? 'mcp' : 'connectors'),
   )
@@ -62,7 +62,7 @@ export function ConnectorSettings({ show }: { show?: { view: ConnectorView } }) 
 /** Settings → Skills: Ramu's skills, the directory to add from, and what each agent's own folders already declare. */
 export function SkillSettings({ onOpenConnectors }: { onOpenConnectors: () => void }) {
   useLanguage()
-  const target = useCustomizeTarget(SKILL_SECTIONS)
+  const target = useToolSettingsTarget(SKILL_SECTIONS)
   return (
     <div className="@container flex flex-col">
       <SkillsSection onOpenConnectors={onOpenConnectors} install={target?.installSkill ?? null} />

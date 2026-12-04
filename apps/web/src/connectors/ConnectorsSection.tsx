@@ -23,9 +23,9 @@ import { AccountSignIn, Credential, startAccountSignIn } from '../settings/Conne
 import { takePendingConnectorSource } from '../settings/connectorLinks'
 import { errorText } from '../lib/errors'
 import { t, useLanguage } from '../i18n'
-import { CustomizeHeader, displayName, ExtensionGrid, ExtensionItem, Quiet, SectionTitle } from './parts'
+import { ToolSettingsHeader, displayName, ExtensionGrid, ExtensionItem, Quiet, SectionTitle } from './parts'
 import { ConnectorHeading, ConnectorParts, ConnectorSource } from './ConnectorParts'
-import { openCustomize } from './openCustomize'
+import { openToolSettings } from './openToolSettings'
 import { AvailableOn, mcpLogins, RemoveElsewhere, useRemoveElsewhere, useToolSync, WaitingTools } from './toolSync'
 import { useAppSettings } from '../settings/AppSettings'
 import { SafetyCheck } from './SafetyCheck'
@@ -154,7 +154,7 @@ export function ConnectorsSection({
       // A service that signs in with its own account opens its sign-in page straight away, as a key would be asked for.
       setOpenId(account.connector.id)
       void startAccountSignIn(invoke, account.entry.connectionId!).catch((reason) => setError(errorText(reason)))
-    } else if (server) openCustomize('mcp', server.id)
+    } else if (server) openToolSettings('mcp', server.id)
   }
   /** The connector a review's connector pairs with, unless it is installed already. */
   const companionFor = (staged: ConnectorReview) => {
@@ -297,7 +297,7 @@ export function ConnectorsSection({
   )
   return (
     <div className="flex flex-col">
-      <CustomizeHeader
+      <ToolSettingsHeader
         title={t('Connectors')}
         description={t(
           'Add a service to every agent in one install: its skills, MCP servers, sign-in and safe commands.',
@@ -787,7 +787,7 @@ function ConnectorDetail({
                     <span className="text-muted-foreground">{t('Choose which tools ask before they run')}</span>
                   </span>
                 </span>
-                <Button size="sm" variant="secondary" onClick={() => openCustomize('mcp', server.id)}>
+                <Button size="sm" variant="secondary" onClick={() => openToolSettings('mcp', server.id)}>
                   {t('Choose tools')}
                 </Button>
               </li>

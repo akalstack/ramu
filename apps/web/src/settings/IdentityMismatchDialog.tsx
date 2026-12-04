@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { IdentityMismatch } from '@ramu/shared/identities'
-import { accountCustomizeSection, accountSection } from './AccountIdentity'
-import { openCustomize } from '../customize/openCustomize'
+import { accountToolSettingsSection, accountSection } from './AccountIdentity'
+import { openToolSettings } from '../connectors/openToolSettings'
 import { Button } from '@/components/desktop-button'
 import { Dialog } from '../Menu'
 import { t, useLanguage } from '../i18n'
@@ -48,8 +48,8 @@ export function IdentityMismatchDialog() {
       onConfirm={() => {
         close()
         // Opens where that kind of account is connected, so the right one can be put in this identity there.
-        const customize = accountCustomizeSection(mismatch.accountKey)
-        if (customize) openCustomize(customize)
+        const section = accountToolSettingsSection(mismatch.accountKey)
+        if (section) openToolSettings(section)
         else
           window.dispatchEvent(
             new CustomEvent('ramu:settings', { detail: { section: accountSection(mismatch.accountKey) } }),

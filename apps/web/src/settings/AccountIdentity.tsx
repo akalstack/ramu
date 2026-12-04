@@ -47,8 +47,8 @@ export function useAccountIdentities() {
   }
 }
 
-/** The Customize section an account of this key is connected in on the desktop, or null for a Settings page. */
-export function accountCustomizeSection(accountKey: string): 'mcp' | 'connectors' | null {
+/** The Settings section an account of this key is connected in on the desktop, or null for a Settings page. */
+export function accountToolSettingsSection(accountKey: string): 'mcp' | 'connectors' | null {
   const kind = accountKey.slice(0, accountKey.indexOf(':'))
   return kind === 'mcp' ? 'mcp' : kind === 'plugin' ? 'connectors' : null
 }

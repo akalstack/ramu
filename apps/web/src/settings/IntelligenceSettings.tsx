@@ -1,5 +1,5 @@
 import { upkeepChoice } from '@ramu/shared/providers/workModel'
-import { openCustomize } from '../customize/openCustomize'
+import { openToolSettings } from '../connectors/openToolSettings'
 import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { SettingsScopeContext, useSettingsEvents, useSettingsInvoke } from './SettingsScope'
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
@@ -255,7 +255,7 @@ export function LearningSettings({ value, onChange, memory }: Props & { memory: 
       </div>
       <div className="mt-5 flex items-center justify-between gap-3 rounded-(--radius-m) bg-fill px-3 py-2.5">
         <span className="text-control text-soft">{t('Skills Ramu learned, with their history, are in Skills.')}</span>
-        <Button size="sm" variant="secondary" onClick={() => openCustomize('skills')}>
+        <Button size="sm" variant="secondary" onClick={() => openToolSettings('skills')}>
           {t('Open Skills')}
         </Button>
       </div>

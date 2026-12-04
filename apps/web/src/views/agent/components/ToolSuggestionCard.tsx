@@ -8,8 +8,8 @@ import { mcpLogins } from '@ramu/shared/toolSync'
 import { reasonCopy, type ToolSuggestionView } from '@ramu/shared/toolSuggestions'
 import { Button } from '@/components/desktop-button'
 import { BrandIcon } from '@/components/brand-icon'
-import { brandOf } from '../../../customize/parts'
-import { openCustomize, reviewConnectorInstall, reviewSkillInstall } from '../../../customize/openCustomize'
+import { brandOf } from '../../../connectors/parts'
+import { openToolSettings, reviewConnectorInstall, reviewSkillInstall } from '../../../connectors/openToolSettings'
 import { ipcQueryKeyOn } from '../../../dataQueries'
 import { queryInvokerFor } from '../../../git/hostQuery'
 import { t, useLanguage } from '../../../i18n'
@@ -22,7 +22,7 @@ import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
 
 /**
  * A tool Ramu suggests from what this thread did: what it does, why, and the way to turn it on here or everywhere.
- * Turning it on is Customize's own path, so a connector opens its install review and a server asks for its sign-in.
+ * Turning it on is Settings' own path, so a connector opens its install review and a server asks for its sign-in.
  */
 export function ToolSuggestionCard({ cardId }: { cardId: string }) {
   useLanguage()
@@ -35,7 +35,7 @@ export function ToolSuggestionCard({ cardId }: { cardId: string }) {
   })
   const { refetch } = query
   useEffect(() => {
-    // Turning the tool on in Customize, here or on another device, changes what the card shows.
+    // Turning the tool on in Settings → Connectors, here or on another device, changes what the card shows.
     const stops = (['workspace:changed', 'connectors:changed', 'mcp:changed'] as const).map((channel) =>
       on(channel, () => void refetch()),
     )
@@ -68,7 +68,7 @@ function Suggestion({ view, onChange }: { view: ToolSuggestionView; onChange: ()
     },
     [onChange],
   )
-  /** Gives the server to every signed-in login, as Customize does once a server is added. */
+  /** Gives the server to every signed-in login, as Settings → Connectors does once a server is added. */
   const giveToAgents = useCallback(
     async (connection: Pick<McpConnectorConnection, 'id' | 'providers'>) => {
       const logins = mcpLogins(preferences, connection)
@@ -212,7 +212,7 @@ function Suggestion({ view, onChange }: { view: ToolSuggestionView; onChange: ()
               variant="default"
               size="sm"
               disabled={busy}
-              onClick={() => openCustomize('connectors', status.connectorId)}
+              onClick={() => openToolSettings('connectors', status.connectorId)}
             >
               {t('Finish setup')}
             </Button>

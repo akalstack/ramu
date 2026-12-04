@@ -58,7 +58,7 @@ function ProposalChanges({ proposal, skills }: { proposal: LearningProposal; ski
 
 /**
  * What one review saved and what still waits for Apply. Saved items are listed by name, since the notes and skills
- * themselves live in Memory and Customize → Skills and may have changed since.
+ * themselves live in Memory and Settings → Skills and may have changed since.
  */
 export function LearningDetailsDialog({ host, job, onClose }: { host: string; job: LearningJob; onClose: () => void }) {
   useLanguage()

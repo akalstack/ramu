@@ -45,7 +45,7 @@ import { SystemSettings } from './SystemSettings'
 import { ToggleRow } from './ToggleRow'
 import { NotificationSettings } from './NotificationSettings'
 import { AgentSetup, type SetupView } from './AgentSetup'
-import { ConnectorSettings, SkillSettings } from '../customize/CustomizeSettings'
+import { ConnectorSettings, SkillSettings } from '../connectors/ToolSettings'
 import { CostPage } from '../usage/CostPage'
 import { settingsSectionOf } from '@ramu/shared/settingsMenu'
 import { RoutineSettings } from './RoutineSettings'
@@ -126,7 +126,7 @@ export function SettingsPanel({
       .map((field) => field.path) ?? []
   const modelsChanged = !sameValue(draft, scope.models)
   const environment = useProviderEnvironment(scope, page === 'agent-setup')
-  // Search and Customize land on a tab of Agent setup by its title; a new object each time, as `jump` is.
+  // Search and Connectors land on a tab of Agent setup by its title; a new object each time, as `jump` is.
   const setupTab = useMemo(() => {
     const view = jump && SETUP_TABS[jump.title]
     return view ? { view } : undefined

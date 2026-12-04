@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { expect, it, vi } from 'vitest'
 import type { ProjectMcpServer, ProjectSetup } from '@ramu/shared/mcp'
-import { ProviderFound } from '../src/customize/ProviderFound'
+import { ProviderFound } from '../src/connectors/ProviderFound'
 import { AgentSetup } from '../src/settings/AgentSetup'
 
 let viewOnly = false

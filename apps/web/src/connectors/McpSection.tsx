@@ -29,7 +29,7 @@ import { useHostRuntime, useWorkspace } from '../workspace/workspace'
 import { useAppSettings } from '../settings/AppSettings'
 import { ConnectionEditor, McpSettings, type Definition } from '../settings/McpSettings'
 import { errorText } from '../lib/errors'
-import { openCustomize, reviewConnectorInstall } from './openCustomize'
+import { openToolSettings, reviewConnectorInstall } from './openToolSettings'
 import { AvailableOn, mcpLogins, RemoveElsewhere, useRemoveElsewhere, useToolSync, WaitingTools } from './toolSync'
 import { t, useLanguage } from '../i18n'
 import { SafetyCheck } from './SafetyCheck'
@@ -37,7 +37,7 @@ import { EVERY_USE, UseFor, type UseChoice } from './UseFor'
 import {
   Advanced,
   brandOf,
-  CustomizeHeader,
+  ToolSettingsHeader,
   displayName,
   ExtensionGrid,
   ExtensionItem,
@@ -225,7 +225,7 @@ export function McpSection({ open: requested }: { open?: { id: string } | null }
   }
   return (
     <div className="flex flex-col">
-      <CustomizeHeader
+      <ToolSettingsHeader
         title={t('MCP servers')}
         description={t('Tools from other services, for every agent. Each tool asks before it runs unless you let it.')}
         query={query}
@@ -671,7 +671,7 @@ function ServerDetail({
       footerLeading={
         entry.connector ? (
           // What it runs comes from the connector, so removing or changing it happens there.
-          <Button size="sm" variant="ghost" onClick={() => openCustomize('connectors', entry.connector!.id)}>
+          <Button size="sm" variant="ghost" onClick={() => openToolSettings('connectors', entry.connector!.id)}>
             <Puzzle size={13} />
             {t('Open connector')}
           </Button>

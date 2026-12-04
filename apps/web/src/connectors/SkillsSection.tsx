@@ -15,7 +15,7 @@ import { InstalledSkills } from '../settings/InstalledSkills'
 import { SkillFiles } from './SkillFiles'
 import { SkillsElsewhere } from './SkillsElsewhere'
 import type { WaitingTool } from '@ramu/shared/toolSync'
-import { Advanced, CustomizeHeader, ExtensionGrid, ExtensionItem, Quiet, SectionTitle } from './parts'
+import { Advanced, ToolSettingsHeader, ExtensionGrid, ExtensionItem, Quiet, SectionTitle } from './parts'
 import { AvailableOn, RemoveElsewhere, useRemoveElsewhere, useToolSync, WaitingTools } from './toolSync'
 import { SafetyCheck } from './SafetyCheck'
 import { EVERY_USE, UseFor, type UseChoice } from './UseFor'
@@ -207,7 +207,7 @@ export function SkillsSection({
   )
   return (
     <div className="flex flex-col">
-      <CustomizeHeader
+      <ToolSettingsHeader
         title={t('Skills')}
         description={t('Instructions an agent picks up when a task needs them. Search to find more on skills.sh.')}
         query={query}

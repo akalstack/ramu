@@ -174,7 +174,7 @@ export function SectionTitle({
 }
 
 /** The page's title, what it is for, its search and its Add actions. */
-export function CustomizeHeader({
+export function ToolSettingsHeader({
   title,
   description,
   query,
@@ -212,7 +212,7 @@ export function CustomizeHeader({
 }
 
 /**
- * The full manager for a part of Customize, folded away: identity accounts, sign-in by address, copies' source
+ * The full manager for a part of Connectors or Skills, folded away: identity accounts, sign-in by address, copies' source
  * changes and the rest that most people never need.
  */
 export function Advanced({ title, children }: { title: string; children: ReactNode }) {

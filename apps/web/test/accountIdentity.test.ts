@@ -27,7 +27,7 @@ vi.mock('../src/Menu', () => ({
     ),
 }))
 
-const { AccountIdentityPicker, accountCustomizeSection, accountSection } =
+const { AccountIdentityPicker, accountToolSettingsSection, accountSection } =
   await import('../src/settings/AccountIdentity')
 
 const identity = (id: string, name: string): Identity => ({
@@ -77,8 +77,8 @@ it('sends a guardrail card to the page where that kind of account is connected',
   expect(accountSection('plugin:vercel-cli')).toBe('connectors')
   expect(accountSection('media:gemini')).toBe('providers')
   expect(accountSection('browser:default')).toBe('browser')
-  // MCP servers and connectors are in Customize on the desktop, where the card opens instead.
-  expect(accountCustomizeSection('mcp:linear')).toBe('mcp')
-  expect(accountCustomizeSection('plugin:vercel-cli')).toBe('connectors')
-  expect(accountCustomizeSection('provider:claude-code:default')).toBeNull()
+  // MCP servers and connectors are in Settings → Connectors on the desktop, where the card opens instead.
+  expect(accountToolSettingsSection('mcp:linear')).toBe('mcp')
+  expect(accountToolSettingsSection('plugin:vercel-cli')).toBe('connectors')
+  expect(accountToolSettingsSection('provider:claude-code:default')).toBeNull()
 })

@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 
-export type CustomizeSection = 'connectors' | 'skills' | 'mcp'
+export type ToolSettingsSection = 'connectors' | 'skills' | 'mcp'
 
 /** Asks the Connectors or Skills section of Settings, when it is showing, to open on a target. */
-const IN_SETTINGS_EVENT = 'ramu:customize-in-settings'
-/** What a Customize link asks for: a section, and optionally one connector or MCP server in it opened on its details. */
-export interface CustomizeTarget {
-  section: CustomizeSection
+const IN_SETTINGS_EVENT = 'ramu:tool-settings-target'
+/** What a link to Connectors or Skills asks for: a section, and optionally one connector or MCP server in it opened on its details. */
+export interface ToolSettingsTarget {
+  section: ToolSettingsSection
   /** A connector's id in Connectors, or an MCP connection's id in MCP servers. */
   item?: string
   /** A listed connector to open the install review of, in Connectors, chosen for one project when `projectId` is set. */
@@ -16,26 +16,26 @@ export interface CustomizeTarget {
 }
 
 // The target asked for before its Settings section was showing; that section takes it when it opens.
-let pending: CustomizeTarget | null = null
+let pending: ToolSettingsTarget | null = null
 
 /**
  * Opens Settings on the section that holds a target: Skills for skills, Connectors for connectors and MCP servers. The
  * section takes the target when it is already showing, or as it opens.
  */
-function show(target: CustomizeTarget) {
+function show(target: ToolSettingsTarget) {
   pending = target
   window.dispatchEvent(
     new CustomEvent('ramu:settings', { detail: { section: target.section === 'skills' ? 'skills' : 'connectors' } }),
   )
-  window.dispatchEvent(new CustomEvent<CustomizeTarget>(IN_SETTINGS_EVENT, { detail: target }))
+  window.dispatchEvent(new CustomEvent<ToolSettingsTarget>(IN_SETTINGS_EVENT, { detail: target }))
 }
 
 /**
  * The latest target asked for one of `sections` while the calling Settings section shows: the one waiting when it
  * opened, then each one asked for after. A new object each time, so asking for the same one again reopens it.
  */
-export function useCustomizeTarget(sections: readonly CustomizeSection[]): CustomizeTarget | null {
-  const [target, setTarget] = useState<CustomizeTarget | null>(() =>
+export function useToolSettingsTarget(sections: readonly ToolSettingsSection[]): ToolSettingsTarget | null {
+  const [target, setTarget] = useState<ToolSettingsTarget | null>(() =>
     pending && sections.includes(pending.section) ? { ...pending } : null,
   )
   const key = sections.join(' ')
@@ -43,7 +43,7 @@ export function useCustomizeTarget(sections: readonly CustomizeSection[]): Custo
     // Taken once it is showing, so a later visit opens on the section's own start.
     if (pending && key.split(' ').includes(pending.section)) pending = null
     const take = (event: Event) => {
-      const next = (event as CustomEvent<CustomizeTarget | undefined>).detail
+      const next = (event as CustomEvent<ToolSettingsTarget | undefined>).detail
       if (!next || !key.split(' ').includes(next.section)) return
       pending = null
       setTarget({ ...next })
@@ -66,6 +66,6 @@ export function reviewSkillInstall(source: string, skill: string, projectId?: st
   show({ section: 'skills', installSkill: { source, skill, ...(projectId ? { projectId } : {}) } })
 }
 /** Opens a section from anywhere, such as a thread's "Set up a 3D service" or a link in Memory and learning. */
-export function openCustomize(section: CustomizeSection, item?: string) {
+export function openToolSettings(section: ToolSettingsSection, item?: string) {
   show({ section, ...(item ? { item } : {}) })
 }

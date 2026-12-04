@@ -4,7 +4,7 @@ import { SwitchBranchDialog, switchBranch } from './git/SwitchBranchDialog'
 import { FinishThreadDialog } from './chat/FinishThreadDialog'
 import { receiveConnectorLink } from './settings/connectorLinks'
 import { PendingThreadDelivery } from './composer/WaitingThreads'
-import { ToolSyncDelivery } from './customize/toolSync'
+import { ToolSyncDelivery } from './connectors/toolSync'
 import { PersonalMemorySync } from './workspace/PersonalMemorySync'
 import { useHostWriteAccess } from './composer/useHostWriteAccess'
 import { ownHostId } from './hosts'
@@ -120,7 +120,7 @@ import { useHost } from './workspace/HostProvider'
 import { useProjectIdentity } from './workspace/identities'
 import { IdentityChip } from './settings/IdentityChip'
 import { TaskPane } from './workspace/TaskPane'
-import { openCustomize } from './customize/openCustomize'
+import { openToolSettings } from './connectors/openToolSettings'
 import {
   isWorkspaceCtx,
   worktreeCtx,
@@ -289,7 +289,7 @@ function Shell() {
       window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'remote' } }))
     })
     const offConnectorLink = ramu.on('connector:link', ({ link }) => {
-      if (receiveConnectorLink(link)) openCustomize('connectors')
+      if (receiveConnectorLink(link)) openToolSettings('connectors')
     })
     // Settings closes when an action inside it moves the person to a thread, such as starting a theme thread.
     const close = () => setSettingsOpen(false)

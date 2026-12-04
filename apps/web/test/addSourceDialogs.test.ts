@@ -40,8 +40,8 @@ vi.mock('../src/settings/Connectors', () => ({
   Credential: 'credential',
   startAccountSignIn: async () => true,
 }))
-vi.mock('../src/customize/SkillFiles', () => ({ SkillFiles: 'skill-files' }))
-vi.mock('../src/customize/toolSync', () => ({
+vi.mock('../src/connectors/SkillFiles', () => ({ SkillFiles: 'skill-files' }))
+vi.mock('../src/connectors/toolSync', () => ({
   useToolSync: () => ({ status: null, reload() {} }),
   WaitingTools: 'waiting-tools',
   AvailableOn: 'available-on',
@@ -49,8 +49,8 @@ vi.mock('../src/customize/toolSync', () => ({
 }))
 vi.mock('../src/settings/AppSettings', () => ({ useAppSettings: () => ({ preferences: {} }) }))
 
-import { SkillsSection } from '../src/customize/SkillsSection'
-import { ConnectorsSection } from '../src/customize/ConnectorsSection'
+import { SkillsSection } from '../src/connectors/SkillsSection'
+import { ConnectorsSection } from '../src/connectors/ConnectorsSection'
 
 type Props = Record<string, unknown> & { children?: ReactNode }
 function* walk(node: ReactNode): Generator<ReactElement<Props>> {

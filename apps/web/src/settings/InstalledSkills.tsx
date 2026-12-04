@@ -17,7 +17,7 @@ import { useWorkspace } from '../workspace/workspace'
 import { AGENT_PROVIDERS, providerName } from '@ramu/shared/providers/providers'
 import { t } from '../i18n'
 import { errorText } from '../lib/errors'
-import { openCustomize } from '../customize/openCustomize'
+import { openToolSettings } from '../connectors/openToolSettings'
 
 export function InstalledSkills() {
   const invoke = useSettingsInvoke(),
@@ -380,7 +380,7 @@ export function InstalledSkills() {
                     variant="ghost"
                     size="sm"
                     title={t('Comes with a connector: it updates, turns off and is removed with it.')}
-                    onClick={() => openCustomize('connectors')}
+                    onClick={() => openToolSettings('connectors')}
                   >
                     {t('Manage in Connectors')}
                   </Button>

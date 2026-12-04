@@ -23,9 +23,9 @@ vi.mock('../src/settings/AppSettings', () => ({ useAppSettings: () => ({ prefere
 vi.mock('../src/git/hostQuery', () => ({ queryInvokerFor: () => vi.fn() }))
 vi.mock('../src/dataQueries', () => ({ ipcQueryKeyOn: (...key: unknown[]) => key }))
 vi.mock('../src/ipc', () => ({ ramu: { invoke: vi.fn() } }))
-vi.mock('../src/customize/parts', () => ({ brandOf: () => null }))
-vi.mock('../src/customize/openCustomize', () => ({
-  openCustomize: vi.fn(),
+vi.mock('../src/connectors/parts', () => ({ brandOf: () => null }))
+vi.mock('../src/connectors/openToolSettings', () => ({
+  openToolSettings: vi.fn(),
   reviewConnectorInstall: (...args: unknown[]) => state.reviews.push(args),
   reviewSkillInstall: (...args: unknown[]) => state.skillReviews.push(args),
 }))
@@ -80,7 +80,7 @@ it('offers both ways to turn a tool on, and Not now, on the computer running the
   expect(html).toContain('This project uses Django.')
 })
 
-it('opens the connector’s install review for this project, through Customize', () => {
+it('opens the connector’s install review for this project, through Settings', () => {
   render(view())
   state.buttons[2]!.onClick?.({} as never)
   expect(state.reviews).toEqual([['https://github.com/akalstack/ramu-plugins', 'fly-cli', 'project-1']])

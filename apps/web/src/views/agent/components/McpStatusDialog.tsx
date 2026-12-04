@@ -7,7 +7,7 @@ import { Input } from '@/components/desktop-input'
 import { ramu } from '../../../ipc'
 import { RefreshCw, Settings } from '@/icons'
 import { useHost } from '../../../workspace/HostProvider'
-import { openCustomize } from '../../../customize/openCustomize'
+import { openToolSettings } from '../../../connectors/openToolSettings'
 import { t, useLanguage } from '../../../i18n'
 import { errorText } from '../../../lib/errors'
 import { AgentSetupSection } from './AgentSetupSection'
@@ -141,7 +141,7 @@ export function McpStatusDialog({ sessionId, onClose }: { sessionId: string; onC
           className="mr-auto"
           onClick={() => {
             onClose()
-            openCustomize('mcp')
+            openToolSettings('mcp')
           }}
         >
           <Settings size={14} />

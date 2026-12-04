@@ -28,7 +28,7 @@ import { AccountIdentityPicker, IdentityDropdown, IdentityName, useAccountIdenti
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import { revocationNotice } from './mcpRevocation'
-import { openCustomize } from '../customize/openCustomize'
+import { openToolSettings } from '../connectors/openToolSettings'
 import { ramu } from '../ipc'
 import { useWorkspace } from '../workspace/workspace'
 import { useModelSets } from '../models/ModelSets'
@@ -874,7 +874,7 @@ export function McpSettings() {
                   {t('Disconnect')}
                 </Button>
                 {connector ? (
-                  <Button size="sm" variant="ghost" onClick={() => openCustomize('connectors', connector.id)}>
+                  <Button size="sm" variant="ghost" onClick={() => openToolSettings('connectors', connector.id)}>
                     {t('Open connector')}
                   </Button>
                 ) : (
