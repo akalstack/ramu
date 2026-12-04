@@ -631,3 +631,46 @@ describe('reminders', () => {
     expect(() => service.save({ ...input(timing()), prompt: '' })).toThrow(/prompt, a message/)
   })
 })
+
+describe('monthly limits', () => {
+  const daily = { kind: 'daily', time: '09:00' } as const
+  it('refuses a start at the limit before any spend, pauses the routine and still sends its message', async () => {
+    const reached: string[] = []
+    const sent: string[] = []
+    service.limitReached = (routine) => reached.push(routine.id)
+    service.remind = (routine) => sent.push(routine.id)
+    service.meter = { usd: () => 12, billed: () => true, planPercent: () => null }
+    const s = service.save(
+      { ...input(daily), message: 'Nightly check', limit: { usd: 10 } },
+      undefined,
+      at('2026-12-01T00:00:00Z'),
+    )
+    // A first run must exist this month for its threads to count.
+    db.prepare(
+      "INSERT INTO schedule_runs (id,schedule_id,due_at,status,created_at,session_id) VALUES ('old',?,?,'completed',?,'s1')",
+    ).run(s.id, at('2026-12-01T00:30:00Z'), at('2026-12-01T00:30:00Z'))
+    await service.tick(at('2026-12-01T02:00:00Z'))
+    const run = service.runs(s.id).find((r) => r.id !== 'old')
+    expect(run).toMatchObject({ status: 'missed', error: 'Monthly limit reached', taskId: null })
+    expect(service.get(s.id)).toMatchObject({ state: 'paused', pausedReason: expect.stringContaining('monthly limit') })
+    expect(reached).toEqual([s.id])
+    expect(sent).toEqual([s.id])
+    expect(service.spent(service.get(s.id), at('2026-12-01T02:00:00Z'))).toEqual({
+      usd: 12,
+      planPercent: 0,
+      billed: true,
+    })
+  })
+
+  it("counts a run's share of the plan's weekly window from start to end", async () => {
+    let percent = 10
+    service.meter = { usd: () => 0, billed: () => false, planPercent: () => percent }
+    const s = service.save({ ...input(daily), limit: { planPercent: 3 } }, undefined, at('2026-12-01T00:00:00Z'))
+    await service.tick(at('2026-12-01T02:00:00Z'))
+    expect(service.runs(s.id)[0]?.status).toBe('running')
+    percent = 14
+    expect(service.spent(service.get(s.id), at('2026-12-01T03:00:00Z')).planPercent).toBe(4)
+    // A month later the count starts again.
+    expect(service.spent(service.get(s.id), at('2027-01-02T03:00:00Z')).planPercent).toBe(0)
+  })
+})

@@ -225,6 +225,8 @@ import { createDispatcher } from './ipc'
 import { OperationLog, runOnce } from './ipc/operationLog'
 import { ScheduleService, scheduleSchema } from './background/schedules'
 import { HolidayList, localeCountry } from './background/holidays'
+import { signalKey } from './providers/modelSignals'
+import { tokenCost } from '@ramu/shared/usageCost'
 import { ForgeTriggers } from './background/forgeTriggers'
 import { githubCheckouts } from './background/webhookSetup'
 import { WEBHOOK_PATH, WebhookReceiver, readWebhookBody } from './background/webhookReceiver'
@@ -1053,6 +1055,39 @@ schedules.unreadPaused = (schedule) =>
     kind: 'reminder',
     title: schedule.name,
     body: schedule.pausedReason ?? 'Paused',
+    at: Date.now(),
+  })
+// A routine's limit reads its threads' turns at API prices, and its share of the plan from the login's weekly window.
+schedules.meter = {
+  usd: (sessions, since) => {
+    const signals = agents.modelSignals?.() ?? {}
+    return agents.costRows(since, sessions).reduce((sum, row) => {
+      const price = row.model ? (signals[signalKey(row.model)]?.price ?? null) : null
+      return sum + ((price ? tokenCost(row, price) : row.reportedUsd) ?? 0)
+    }, 0)
+  },
+  billed: (provider, accountId) => agents.apiKeyLogins?.().has(`${provider}:${accountId ?? 'default'}`) ?? false,
+  planPercent: (provider, accountId) => {
+    const readings = (agents.usage?.all?.() ?? []).filter(
+      (reading) =>
+        reading.provider === provider &&
+        (reading.accountId ?? 'default') === (accountId ?? 'default') &&
+        reading.window === 'weekly' &&
+        !reading.scope &&
+        reading.source !== 'notice',
+    )
+    return readings.length ? Math.max(...readings.map((reading) => reading.usedPercent)) : null
+  },
+}
+schedules.limitReached = (schedule) =>
+  inbox.raise({
+    id: `routine-limit:${schedule.id}`,
+    taskId: '',
+    sessionId: '',
+    scheduleId: schedule.id,
+    kind: 'reminder',
+    title: schedule.name,
+    body: schedule.pausedReason ?? 'Paused at its monthly limit',
     at: Date.now(),
   })
 const webhooks = new WebhookReceiver(schedules)

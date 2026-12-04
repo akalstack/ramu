@@ -36,6 +36,17 @@ export type ScheduleStep =
   { kind: 'ask'; prompt: string } | { kind: 'check'; command: string } | { kind: 'approve'; question: string }
 /** The most steps a schedule runs after its prompt. */
 export const MAX_SCHEDULE_STEPS = 10
+export interface RoutineLimit {
+  usd?: number
+  planPercent?: number
+}
+/** What a routine's runs used this calendar month, in the units its limit uses. */
+export interface RoutineSpend {
+  usd: number
+  planPercent: number
+  /** Whether the routine's login pays per token, so dollars mean something to the person. */
+  billed: boolean
+}
 export interface ScheduleInput {
   name: string
   /** What a run asks a thread to do; empty for a reminder that is only a message. */
@@ -57,6 +68,12 @@ export interface ScheduleInput {
   rule: ScheduleRule
   missedPolicy: 'latest' | 'skip'
   settings: AgentSettings
+  /**
+   * The most a routine's runs may use in a calendar month: `usd` (estimated at API prices) on a login that pays per
+   * token, `planPercent` (points of the plan's weekly usage window) on a subscription. A start at the limit is refused
+   * and the routine pauses; the person's own work never counts against it.
+   */
+  limit?: RoutineLimit
   /** Run after the prompt, which is step 1. Without them a run ends with the prompt's turn. */
   steps?: ScheduleStep[]
 }

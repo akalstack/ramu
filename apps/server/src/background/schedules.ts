@@ -20,6 +20,8 @@ import {
   type ForgeEvent,
   type Schedule,
   type ScheduleInput,
+  type AgentProvider,
+  type RoutineSpend,
   type ScheduleRule,
   type ScheduleRun,
   type ScheduleStep,
@@ -125,6 +127,12 @@ export const scheduleSchema = z.object({
   missedPolicy: z.enum(['latest', 'skip']).default('latest'),
   settings: settingsSchema,
   steps: z.array(stepSchema).max(MAX_SCHEDULE_STEPS).optional(),
+  limit: z
+    .object({
+      usd: z.number().min(0.01).max(100000).optional(),
+      planPercent: z.number().min(0.1).max(100).optional(),
+    })
+    .optional(),
 })
 
 /** Calendar rules preserve wall-clock time. DST gaps shift forward; folds use the earlier instant.
@@ -254,6 +262,25 @@ const stepsKey = (runId: string) => `schedule-run-steps:${runId}`
 /** The run lists read each run's steps beside it, so the list shows which step a run is on. */
 const RUNS_WITH_STEPS = `SELECT ${RUN_COLUMNS}, app_state.value AS stepState FROM schedule_runs LEFT JOIN app_state ON app_state.key = 'schedule-run-steps:' || schedule_runs.id`
 
+/** A run's place in its login's weekly usage window, so its share of the plan counts against the routine's limit. */
+interface RunPlanUse {
+  provider: AgentProvider
+  accountId?: string
+  /** The window's used percent as the run started. */
+  start: number
+  /** Points of the window the run used, set once it ended. */
+  used?: number
+}
+const planKey = (runId: string) => `routine-run-plan:${runId}`
+/** What a routine's runs used, read from the host's cost report and the logins' usage readings. */
+export interface RoutineMeter {
+  /** Estimated dollars, at API prices, that these threads used since `since`. */
+  usd(sessionIds: string[], since: number): number
+  /** Whether the login pays per token. */
+  billed(provider: AgentProvider, accountId?: string): boolean
+  /** The login's weekly window's used percent now, or null when the provider reports none. */
+  planPercent(provider: AgentProvider, accountId?: string): number | null
+}
 /** Where a run of a schedule with steps is, kept in app_state so a restart picks the run up where it was. */
 interface RunSteps {
   /** The steps as they were when the run started; an edit applies from the next run. */
@@ -371,7 +398,7 @@ export class ScheduleService {
    * A routine as an agent says it back: its timing in plain words and its next three times in its own timezone, so a
    * misheard rule is caught at once.
    */
-  said(s: Schedule, now = Date.now()): Schedule & { timing?: string; nextTimes: string[] } {
+  said(s: Schedule, now = Date.now()): Schedule & { timing?: string; nextTimes: string[]; spent: RoutineSpend } {
     const times =
       s.rule.kind === 'timing'
         ? upcomingTimings(s.rule, s.timezone, now, 3, this.holiday)
@@ -380,6 +407,7 @@ export class ScheduleService {
       ...s,
       ...(s.rule.kind === 'timing' ? { timing: describeTiming(s.rule) } : {}),
       nextTimes: times.map((at) => DateTime.fromMillis(at, { zone: s.timezone }).toFormat('ccc d LLL yyyy HH:mm')),
+      spent: this.spent(s, now),
     }
   }
   /** Skips only the routine's next time ("skip the next one"); a timing rule records that day as an exception. */
@@ -419,6 +447,65 @@ export class ScheduleService {
       .prepare('SELECT schedule_id AS id FROM schedule_runs WHERE session_id=? LIMIT 1')
       .get(sessionId) as { id: string } | undefined
     if (row) this.opened(row.id, now)
+  }
+  /** Reads what routines' threads used; the host sets it from its cost report and usage readings. */
+  meter: RoutineMeter = { usd: () => 0, billed: () => false, planPercent: () => null }
+  /** Called when a routine paused at its monthly limit, so the person can raise it. */
+  limitReached: (schedule: Schedule) => void = () => {}
+  /** What a routine's runs used since the start of this calendar month in its timezone. */
+  spent(s: Schedule, now = Date.now()): RoutineSpend {
+    const since = DateTime.fromMillis(now, { zone: s.timezone }).startOf('month').toMillis()
+    const runs = this.db
+      .prepare('SELECT id, session_id AS sessionId FROM schedule_runs WHERE schedule_id=? AND created_at>=?')
+      .all(s.id, since) as { id: string; sessionId: string | null }[]
+    const sessions = runs.flatMap((run) => (run.sessionId ? [run.sessionId] : []))
+    let planPercent = 0
+    for (const run of runs) {
+      const use = this.workspace.getAppState<RunPlanUse | null>(planKey(run.id), null)
+      if (!use) continue
+      const now = use.used ?? this.planDelta(use)
+      planPercent += now
+    }
+    return {
+      usd: sessions.length ? this.meter.usd(sessions, since) : 0,
+      planPercent: Math.round(planPercent * 10) / 10,
+      billed: this.meter.billed(s.settings.provider, s.settings.accountId),
+    }
+  }
+  private planDelta(use: RunPlanUse): number {
+    const current = this.meter.planPercent(use.provider, use.accountId)
+    // A window that reset during the run reads lower than at the start; what was used before the reset is lost.
+    return current === null ? 0 : Math.max(0, current - use.start)
+  }
+  /** Whether the routine has used its monthly limit. */
+  private atLimit(s: Schedule, now = Date.now()): boolean {
+    if (!s.limit?.usd && !s.limit?.planPercent) return false
+    const spent = this.spent(s, now)
+    return Boolean(
+      (s.limit.usd && spent.usd >= s.limit.usd) || (s.limit.planPercent && spent.planPercent >= s.limit.planPercent),
+    )
+  }
+  private pauseAtLimit(s: Schedule): void {
+    if (this.get(s.id).state === 'active') this.pause(s.id, true)
+    this.patchData(s.id, { pausedReason: 'Paused at its monthly limit. Raise the limit or wait for next month.' })
+    this.changed()
+    try {
+      this.limitReached(this.get(s.id))
+    } catch {}
+  }
+  /** Notes where the run's plan window stood as it started, so its share can be counted when it ends. */
+  private startPlanUse(runId: string, s: Schedule): void {
+    const start = this.meter.planPercent(s.settings.provider, s.settings.accountId)
+    if (start !== null)
+      this.workspace.setAppState(planKey(runId), {
+        provider: s.settings.provider,
+        accountId: s.settings.accountId,
+        start,
+      } satisfies RunPlanUse)
+  }
+  private endPlanUse(runId: string): void {
+    const use = this.workspace.getAppState<RunPlanUse | null>(planKey(runId), null)
+    if (use && use.used === undefined) this.workspace.setAppState(planKey(runId), { ...use, used: this.planDelta(use) })
   }
   /** Called when a routine paused itself because nobody opened its results. */
   unreadPaused: (schedule: Schedule) => void = () => {}
@@ -1015,6 +1102,7 @@ export class ScheduleService {
   }
   private setRun(runId: string, status: ScheduleRun['status'], error: string | null = null): void {
     this.db.prepare('UPDATE schedule_runs SET status=?, error=COALESCE(?, error) WHERE id=?').run(status, error, runId)
+    if (status !== 'running' && status !== 'queued') this.endPlanUse(runId)
     if (status === 'failed') {
       const row = this.db.prepare('SELECT schedule_id AS id FROM schedule_runs WHERE id=?').get(runId) as
         { id: string } | undefined
@@ -1246,6 +1334,12 @@ export class ScheduleService {
         )
           continue
         const s = this.get(run.scheduleId)
+        if (s.prompt && !run.sessionId && this.atLimit(s, now)) {
+          // Refused before any spend; the message, if the routine has one, already went out at its time.
+          this.setRun(run.id, 'missed', 'Monthly limit reached')
+          this.pauseAtLimit(s)
+          continue
+        }
         if (!s.prompt) {
           this.db.prepare("UPDATE schedule_runs SET status='completed', attempts=attempts+1 WHERE id=?").run(run.id)
           this.sendMessage(s, run.dueAt, null)
@@ -1289,6 +1383,7 @@ export class ScheduleService {
               "UPDATE schedule_runs SET session_id=?, status='running', attempts=attempts+1, retry_at=NULL, error=NULL WHERE id=?",
             )
             .run(session.id, run.id)
+          this.startPlanUse(run.id, s)
           this.beginSteps(run.id, s)
         } catch (error) {
           const attempts = run.attempts + 1
@@ -1318,6 +1413,15 @@ export class ScheduleService {
       for (const run of active) {
         if (this.stopping) break
         const steps = this.stepState(run.id)
+        // At its limit a run finishes the step it is on, then stops before the next, and the routine pauses.
+        if (steps && steps.phase !== 'agent' && steps.phase !== 'check') {
+          const routine = this.find(run.scheduleId)
+          if (routine && this.atLimit(routine, now)) {
+            this.setRun(run.id, 'cancelled', 'Monthly limit reached')
+            this.pauseAtLimit(routine)
+            continue
+          }
+        }
         if (steps) {
           try {
             await this.followSteps(run, steps)
@@ -1333,6 +1437,7 @@ export class ScheduleService {
           this.db
             .prepare('UPDATE schedule_runs SET status=?, error=COALESCE(?, error) WHERE id=?')
             .run(status, error, run.id)
+          if (status !== 'running') this.endPlanUse(run.id)
           if (status === 'failed') this.pauseAfterFailures(run.scheduleId)
           this.changed()
         }

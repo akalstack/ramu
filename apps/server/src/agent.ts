@@ -1207,8 +1207,8 @@ export class AgentService {
   }
 
   /** Finished turns since `since` by day, provider, model and login, with their tokens and any reported cost. */
-  costRows(since: number): StoredCostRow[] {
-    return storedCostRows(this.db, since)
+  costRows(since: number, sessions?: readonly string[]): StoredCostRow[] {
+    return storedCostRows(this.db, since, sessions)
   }
 
   /** Custom agents the lead may use; set by the host, so tests and a bare service run without any. */
