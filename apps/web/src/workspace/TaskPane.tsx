@@ -4,6 +4,7 @@ import { StartingThreadView } from '../views/agent/components/StartingThread'
 import { cachedDataOn } from '../dataQueries'
 import { errorText, isOfflineError } from '../lib/errors'
 import { visibleName } from '@ramu/shared/text'
+import { isRamuChat } from '@ramu/shared/workThreads'
 import { t, useLanguage, formatLocale } from '../i18n'
 import { FileIcon, fileToneClass } from '../editor/FileIcon'
 import { createPortal } from 'react-dom'
@@ -339,6 +340,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
                   <ErrorBoundary resetKey={v.id}>
                     <AgentView
                       view={v}
+                      ramuChat={!!ws.task(taskId) && isRamuChat(ws.task(taskId)!)}
                       visible={visible && chatView?.id === v.id}
                       opening={startingThread}
                       onOpeningLanded={openingLanded}

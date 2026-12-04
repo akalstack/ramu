@@ -193,12 +193,15 @@ const rememberNextMessages = (sessionId: string, at: number, list: string[]) => 
 
 export const AgentView = memo(function AgentView({
   view,
+  ramuChat = false,
   history,
   visible = true,
   opening,
   onOpeningLanded,
 }: {
   view: AgentViewDesc
+  /** Ramu's chat picks models and access for the threads it starts, so its own message box has no pickers. */
+  ramuChat?: boolean
   history?: React.ReactNode
   visible?: boolean
   /** The first message of a thread New thread just started, drawn where it will stay until the host's copy arrives. */
@@ -1597,7 +1600,8 @@ export const AgentView = memo(function AgentView({
                         }
                         disabled={!session}
                         controls={
-                          session && (
+                          session &&
+                          !ramuChat && (
                             <AgentControls
                               settings={pendingSettings ?? session.settings}
                               current={session.settings}
