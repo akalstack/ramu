@@ -180,6 +180,8 @@ export function loginSupported(): boolean {
   // The startup entry opens the installed app, and cannot name another profile.
   if (process.platform === 'win32') return !process.defaultApp && !process.env.RAMU_USER_DATA
   if (process.platform !== 'linux') return false
+  // The host's systemd cannot start an app that lives inside a Flatpak sandbox.
+  if (process.env.FLATPAK_ID) return false
   try {
     systemctl('show-environment')
     return true

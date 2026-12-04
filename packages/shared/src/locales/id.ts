@@ -8782,6 +8782,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Terminal command': 'Perintah terminal',
   'Not available on this computer': 'Tidak tersedia di komputer ini',
   'Use Ramu from your terminal': 'Pakai Ramu dari terminal',
+  'In the Flatpak, run flatpak run --command=ramu-cli dev.getramu.Ramu in a terminal.':
+    'Di Flatpak, jalankan flatpak run --command=ramu-cli dev.getramu.Ramu di terminal.',
   'An AppImage moves each time it opens. Install the .deb or .rpm package to get the ramu command.':
     'AppImage berpindah tempat setiap kali dibuka. Pasang paket .deb atau .rpm untuk mendapatkan perintah ramu.',
   'Move Ramu to your Applications folder and open it again, then install the ramu command here.':

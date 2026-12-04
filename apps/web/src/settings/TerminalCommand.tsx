@@ -49,6 +49,8 @@ const folder = (path: string) => path.replace(/\/ramu$/, '').replace(/^\/(?:User
 export function terminalCommandHelp(status: TerminalCommandStatus): string {
   if (status.unavailable === 'appimage')
     return t('An AppImage moves each time it opens. Install the .deb or .rpm package to get the ramu command.')
+  if (status.unavailable === 'flatpak')
+    return t('In the Flatpak, run flatpak run --command=ramu-cli dev.getramu.Ramu in a terminal.')
   if (status.unavailable === 'translocated')
     return t('Move Ramu to your Applications folder and open it again, then install the ramu command here.')
   if (status.taken) return t('{0} belongs to another program, so Ramu leaves it alone.', { 0: status.path })

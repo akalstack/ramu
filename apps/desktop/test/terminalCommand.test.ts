@@ -34,6 +34,9 @@ it('offers the command only from an installed app that stays where it is', () =>
   expect(commandTarget({ ...base, platform: 'linux', env: { APPIMAGE: '/home/me/Ramu.AppImage' } })).toEqual({
     unavailable: 'appimage',
   })
+  expect(commandTarget({ ...base, platform: 'linux', env: { FLATPAK_ID: 'dev.getramu.Ramu' } })).toEqual({
+    unavailable: 'flatpak',
+  })
   expect(
     commandTarget({ ...base, executable: '/private/var/folders/x/AppTranslocation/1/d/Ramu.app/Contents/MacOS/Ramu' }),
   ).toEqual({ unavailable: 'translocated' })

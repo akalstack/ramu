@@ -41,7 +41,7 @@ export interface TerminalCommandStatus {
    * Why this app cannot install it: a development run, a copy whose path changes each launch (an AppImage, or a Mac app
    * opened straight from Downloads, which macOS runs from a random copy) or Windows.
    */
-  unavailable?: 'development' | 'appimage' | 'translocated' | 'platform'
+  unavailable?: 'development' | 'appimage' | 'flatpak' | 'translocated' | 'platform'
   installed: boolean
   /** Where the command is, or would be, written. */
   path: string

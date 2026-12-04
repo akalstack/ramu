@@ -14,7 +14,8 @@ const DOWNLOADS = 'https://github.com/akalstack/ramu/releases'
 const NPM_PACKAGE = '@akalstack/ramu'
 
 export type CommandTarget =
-  { executable: string; cli: string } | { unavailable: 'development' | 'appimage' | 'translocated' | 'platform' }
+  | { executable: string; cli: string }
+  | { unavailable: 'development' | 'appimage' | 'flatpak' | 'translocated' | 'platform' }
 
 /** What the command runs, or why this app cannot offer one. */
 export function commandTarget(options: {
@@ -29,6 +30,8 @@ export function commandTarget(options: {
   // An AppImage mounts at a new path each launch, and macOS runs an app opened straight from Downloads from a random
   // translocated copy; either way a launcher would point nowhere once the app quits.
   if (options.env.APPIMAGE) return { unavailable: 'appimage' }
+  // A Flatpak's files are only inside its sandbox; a terminal on the host runs its own command instead (ramu-cli).
+  if (options.env.FLATPAK_ID) return { unavailable: 'flatpak' }
   if (options.executable.includes('/AppTranslocation/')) return { unavailable: 'translocated' }
   return { executable: options.executable, cli: options.cli }
 }
