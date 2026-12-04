@@ -235,6 +235,14 @@ export function memoryIndex(
   return { pinned: pins, index, shown }
 }
 
+const PREFERENCE =
+  /\b(from now on|going forward|next time|always|never|stop (?:doing|using|adding)|i prefer|prefer to|remember (?:that|to)|mulai sekarang|lain kali|selalu|jangan|ingat)\b|\b(?:do not|don't|dont) (?:ever )?(?:use|add|commit|push|ask|run|make|put|create)\b/i
+
+/** Whether a message reads like a standing preference or correction, so the agent is reminded to keep it now, not only at the end-of-task review. */
+export function statesPreference(message: string): boolean {
+  return PREFERENCE.test(message.slice(0, RELEVANT_QUERY))
+}
+
 /**
  * Notes about what the message asks that the session index left out. The title or tags must share a word with the message,
  * since words like "answer" or the project's name match many bodies; a single shared word counts only when few notes use it.
@@ -1530,9 +1538,16 @@ ${this.dir ? `- The notes are also stored as markdown in ${this.dir} (USER.md fo
     const now = Date.now()
     const memories = this.active(projectId)
     const hits = relevantMemories(memories, message, memoryIndex(memories, now).shown, now)
-    return hits.length
-      ? `Ramu memories that may apply to this message. memory_read the ones that do; ignore the rest.\n${hits.map((m) => `- ${label(m)}`).join('\n')}`
-      : ''
+    const lines = hits.length
+      ? [
+          `Ramu memories that may apply to this message. memory_read the ones that do; ignore the rest.\n${hits.map((m) => `- ${label(m)}`).join('\n')}`,
+        ]
+      : []
+    if (statesPreference(message))
+      lines.push(
+        'If this message sets a lasting preference or corrects how agents should work, save it now with memory_save (or memory_update an existing note on it), in the person’s words.',
+      )
+    return lines.join('\n')
   }
 }
 

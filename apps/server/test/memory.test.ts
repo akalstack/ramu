@@ -4,7 +4,15 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
-import { MemoryService, memoryIndex, rank, registerMemoryTools, staleAt, strength } from '../src/memory/memory'
+import {
+  MemoryService,
+  memoryIndex,
+  rank,
+  registerMemoryTools,
+  staleAt,
+  statesPreference,
+  strength,
+} from '../src/memory/memory'
 import type { AgentService } from '../src/agent'
 import type { AgentSessionInfo, Memory } from '@ramu/shared/types'
 import { memoryCopy } from '@ramu/shared/personalMemory'
@@ -346,6 +354,20 @@ it('matches plurals and points a message at memories the index left out, without
   expect(memory.get(bun.id).useCount).toBe(1) // only the explicit search above counted
   ws.setAppState('app-preferences', { memory: { enabled: false, dream: true, staleAfterDays: 90 } })
   expect(memory.relevant(null, 'add a dependency with bun')).toBe('')
+})
+
+it('reminds the agent to save a standing preference when a message states one', () => {
+  for (const message of [
+    'From now on commit straight to main',
+    "Don't add AI attribution to commits",
+    'next time run the smoke test first',
+    'jangan push sebelum saya cek',
+  ])
+    expect(statesPreference(message)).toBe(true)
+  for (const message of ['Fix the search icon overlap', 'Why does the build fail?', 'add a cost chart'])
+    expect(statesPreference(message)).toBe(false)
+  expect(memory.relevant(null, 'From now on reply in Indonesian')).toContain('memory_save')
+  expect(memory.relevant(null, 'Fix the search icon overlap')).toBe('')
 })
 
 it('exposes MCP tools scoped to the session project', async () => {

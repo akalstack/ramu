@@ -95,3 +95,20 @@ it('handles punctuation and unicode as literal search terms and paginates determ
   expect(search.search('s', '"*():', 'project', 2, 0).matches).toEqual([])
   expect(search.search('global', 'autentikasi', 'project', 5, 0).matches).toEqual([])
 })
+
+it('gives each matched thread’s saved progress summary once, without a model call', () => {
+  event('past', 1, { kind: 'user', text: 'Fix authentication refresh tokens' })
+  event('past', 2, { kind: 'text', text: 'Authentication now rotates refresh tokens.' })
+  event('other', 1, { kind: 'text', text: 'Authentication in the other project.' })
+  db.prepare('INSERT INTO session_checkpoints VALUES (?, ?)').run(
+    'past',
+    JSON.stringify({ sessionId: 'past', seq: 2, summary: '## Done\n- Rotating refresh tokens', updatedAt: 1 }),
+  )
+  const { matches } = search.search('s', 'authentication', 'all', 5, 0)
+  const past = matches.filter((match) => match.sessionId === 'past')
+  expect(past).toHaveLength(2)
+  expect(past.filter((match) => 'threadSummary' in match)).toEqual([
+    expect.objectContaining({ threadSummary: '## Done\n- Rotating refresh tokens' }),
+  ])
+  expect(matches.find((match) => match.sessionId === 'other')).not.toHaveProperty('threadSummary')
+})

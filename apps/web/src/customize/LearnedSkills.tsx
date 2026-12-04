@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { DateTime } from 'luxon'
 import { BookOpen } from '@/icons'
 import type { ManagedSkill, Project } from '@ramu/shared/types'
 import { providerName } from '@ramu/shared/providers/providers'
@@ -103,7 +104,14 @@ export function LearnedSkillDetail({
           ) : null}
           {skill.status !== 'active' && <Badge variant="secondary">{t(skill.status)}</Badge>}
           {skill.pinned && <Badge variant="outline">{t('Pinned')}</Badge>}
-          <span className="text-caption text-muted-foreground">{t('Read {0} times', { 0: skill.useCount })}</span>
+          <span className="text-caption text-muted-foreground">
+            {skill.lastUsedAt
+              ? t('Used {0} times, last {1}', {
+                  0: skill.useCount,
+                  1: DateTime.fromMillis(skill.lastUsedAt).toRelative() ?? '',
+                })
+              : t('Not used yet')}
+          </span>
         </div>
         {showText ? (
           <pre className="m-0 max-h-72 overflow-auto whitespace-pre-wrap text-caption text-muted-foreground">

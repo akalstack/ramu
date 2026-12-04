@@ -5,7 +5,7 @@ import { SKILL_ACTION_LABELS, skillActions, type SkillAction } from '@ramu/share
 import { font, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { canWriteHost } from '../runtime/viewerAccess'
-import { useSay } from '../i18n'
+import { ago, useSay } from '../i18n'
 import { showError } from '../runtime/toast'
 import { RowLabel } from './SettingRows'
 import { Button, Card, Chip, Divider, Row, SectionLabel, Sheet, T } from './ui'
@@ -126,7 +126,9 @@ export function ManagedSkills({ hostId, locked }: { hostId: string; locked: bool
                 help={[
                   skill.status === 'disabled' ? say('Off') : null,
                   skill.pinned ? say('Pinned') : null,
-                  say('Read {0} times', { 0: skill.useCount }),
+                  skill.lastUsedAt
+                    ? say('Used {0} times, last {1}', { 0: skill.useCount, 1: ago(skill.lastUsedAt) })
+                    : say('Not used yet'),
                 ]
                   .filter(Boolean)
                   .join(' · ')}

@@ -1131,7 +1131,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Optional installed skill, matched by name in the thread scope.':
     'Skill terpasang opsional, dicocokkan berdasarkan nama dalam cakupan thread.',
   'Ramu tool search': 'Pencarian tool Ramu',
-  'Read {0} times': 'Dibaca {0} kali',
   'Restore revision': 'Pulihkan revisi',
   'Review completed work for durable memories and reusable skills. Uses model tokens while idle.':
     'Tinjau pekerjaan yang selesai untuk mencari memori penting dan skill yang bisa dipakai ulang. Memakai token model saat idle.',
@@ -8961,6 +8960,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Learned {0}': 'Dipelajari: {0}',
   'A skill fixed while in use': 'Skill yang diperbaiki saat dipakai',
   'Skill fixed while in use: {0}': 'Skill diperbaiki saat dipakai: {0}',
+  'Used {0} times, last {1}': 'Dipakai {0} kali, terakhir {1}',
+  'Not used yet': 'Belum pernah dipakai',
   'Ramu can save {0}': 'Ramu dapat menyimpan {0}',
   'Saved, then undone': 'Disimpan, lalu dibatalkan',
   'What it wrote': 'Yang ditulisnya',
