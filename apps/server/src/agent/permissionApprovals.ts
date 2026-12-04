@@ -79,7 +79,7 @@ export class PermissionApprovals {
             provider,
             scope,
             ...(projectId ? { projectId, projectName: project?.name ?? projectId } : {}),
-            label: meta.label ?? 'Exact request (previous version)',
+            label: meta.label,
             pattern: meta.pattern,
             behavior: meta.behavior,
             autoOnly: meta.autoOnly,

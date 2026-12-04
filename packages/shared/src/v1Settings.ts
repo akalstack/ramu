@@ -14,12 +14,13 @@ const REMOVED = [
   'followPushChecks',
   'notifyAgentDone',
   'keepAwakeWhen',
+  // How helpers Ramu ran itself were routed; 2.0 has no such helpers.
+  'subagents',
 ]
 
-/** Settings inside a group that 2.0 removed with thread summaries and custom agents. */
+/** Settings inside a group that 2.0 removed with thread summaries and the advisor's in-thread consultations. */
 const REMOVED_INSIDE: Record<string, string[]> = {
   intelligence: ['summaryInterval', 'summaryMemory', 'summarySkills'],
-  subagents: ['customAgentRuns', 'runWhen'],
   // An advisor runs as a review thread that reports back, so there is no waiting for it to choose.
   advisor: ['wait'],
 }

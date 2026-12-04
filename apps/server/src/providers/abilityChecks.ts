@@ -168,14 +168,7 @@ export class AbilityChecks {
       (entry) => entry.provider !== target.provider || entry.accountId !== target.accountId || current(entry),
     )
     // A check that found no model made no request, so it runs again: the model list may have changed since.
-    // Older hosts also stored Claude checks that failed looking for an omitted optional native binary.
-    const retryMissingBinary = (entry: Stored) =>
-      !entry.ok &&
-      entry.provider === 'claude-code' &&
-      /pathToClaudeCodeExecutable|Native CLI binary/i.test(entry.detail ?? '')
-    kept = kept.filter(
-      (entry) => !(current(entry) && (force || (!entry.ok && !entry.model) || retryMissingBinary(entry))),
-    )
+    kept = kept.filter((entry) => !(current(entry) && (force || (!entry.ok && !entry.model))))
     const done = new Set(kept.filter(current).map((entry) => entry.ability))
     const results: Stored[] = []
     const passed = (ability: Ability) =>

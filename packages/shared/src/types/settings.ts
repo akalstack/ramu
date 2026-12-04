@@ -7,14 +7,8 @@ import {
   DEFAULT_ADVISOR_PREFERENCES,
   DEFAULT_FALLBACK_PREFERENCES,
   DEFAULT_PULL_REQUEST_REVIEW_PREFERENCES,
-  DEFAULT_SUBAGENT_PREFERENCES,
 } from './fallback'
-import type {
-  AdvisorPreferences,
-  FallbackPreferences,
-  PullRequestReviewPreferences,
-  SubagentPreferences,
-} from './fallback'
+import type { AdvisorPreferences, FallbackPreferences, PullRequestReviewPreferences } from './fallback'
 import type { CommitAction, CommitStyle, PullMode } from './git'
 import { DEFAULT_GOAL_PREFERENCES } from './goal'
 import type { GoalPreferences } from './goal'
@@ -146,7 +140,6 @@ export interface AppPreferences extends WorkspaceDefaults {
   keepAwake: boolean
   testDevices: TestDevicePreferences
   fallback: FallbackPreferences
-  subagents: SubagentPreferences
   /** Which provider runs each ability for threads on other providers. */
   abilities: AbilityPreferences
   advisor: AdvisorPreferences
@@ -227,7 +220,6 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   keepAwake: false,
   testDevices: DEFAULT_TEST_DEVICE_PREFERENCES,
   fallback: DEFAULT_FALLBACK_PREFERENCES,
-  subagents: DEFAULT_SUBAGENT_PREFERENCES,
   abilities: DEFAULT_ABILITY_PREFERENCES,
   advisor: DEFAULT_ADVISOR_PREFERENCES,
   pullRequestReview: DEFAULT_PULL_REQUEST_REVIEW_PREFERENCES,

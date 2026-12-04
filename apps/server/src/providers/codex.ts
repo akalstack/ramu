@@ -204,9 +204,7 @@ export async function codexUsage(accountId?: string): Promise<UsageReading[]> {
   }
 }
 
-// Compatibility aliases for existing Codex factories.
-export type { AgentRunnerFactory as CodexFactory } from '../agent/agentRunner'
-import type { AgentRunner as CodexRunner, AgentRunnerFactory as CodexFactory } from '../agent/agentRunner'
+import type { AgentRunner, AgentRunnerFactory } from '../agent/agentRunner'
 import { SessionInUse } from '../agent/agentRunner'
 import { deliverLoopbackCallback, loopbackRedirect } from '../agent/mcpCallback'
 
@@ -215,9 +213,9 @@ const startOf = (file: string, args: string[]) => {
   return [start.file, start.args] as const
 }
 
-export const createCodexRunner: CodexFactory = (scope, settings, emit, readOnly, onTitle) =>
+export const createCodexRunner: AgentRunnerFactory = (scope, settings, emit, readOnly, onTitle) =>
   new CodexSession(scope, settings, emit, readOnly, onTitle)
-class CodexSession implements CodexRunner {
+class CodexSession implements AgentRunner {
   private readonly requestScope = randomUUID()
   private rpc!: CodexRpc
   private connection?: McpConnection

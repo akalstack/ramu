@@ -24,7 +24,6 @@ it('drops the settings 2.0 removed and keeps the rest', () => {
     accent: 'teal',
     keepAwake: true,
     intelligence: { autoTitles: false },
-    subagents: { model: 'auto' },
     advisor: { enabled: true },
   })
 })

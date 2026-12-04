@@ -11,7 +11,6 @@ import {
   DEFAULT_MEMORY_PREFERENCES,
   DEFAULT_FALLBACK_PREFERENCES,
   DEFAULT_SIDEBAR_WIDTH,
-  DEFAULT_SUBAGENT_PREFERENCES,
   DEFAULT_ADVISOR_PREFERENCES,
   DEFAULT_PULL_REQUEST_REVIEW_PREFERENCES,
   SIDEBAR_WIDTH_RANGE,
@@ -99,11 +98,6 @@ const fallbackPreferences = z.object({
   switchAt: threshold.default(DEFAULT_FALLBACK_PREFERENCES.switchAt),
   order: order.optional(),
   autoResume: z.boolean().default(true),
-})
-const subagentPreferences = z.object({
-  model: z.enum(['thread', 'auto', 'pick']).default('thread'),
-  step: fallbackStep.nullable().default(null),
-  codexHook: z.boolean().default(false),
 })
 const mcpTool = z.object({
   connectionId: z.string().min(1).max(200),
@@ -258,7 +252,6 @@ export const appPreferences = z.object({
     })
     .default(DEFAULT_TEST_DEVICE_PREFERENCES),
   fallback: fallbackPreferences.default(DEFAULT_FALLBACK_PREFERENCES),
-  subagents: subagentPreferences.default(DEFAULT_SUBAGENT_PREFERENCES),
   abilities: abilityPreferences.default(DEFAULT_ABILITY_PREFERENCES),
   advisor: advisorPreferences.default(DEFAULT_ADVISOR_PREFERENCES),
   pullRequestReview: pullRequestReviewPreferences.default(DEFAULT_PULL_REQUEST_REVIEW_PREFERENCES),

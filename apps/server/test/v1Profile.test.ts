@@ -251,6 +251,23 @@ it('opens the saved window layout on the 2.0 place for the 1.x page it was on', 
   db.close()
 })
 
+it('drops saved approvals for renamed tools, and labels ones saved without a label', () => {
+  const dir = v1Folder()
+  const setup = new DatabaseSync(join(dir, 'ramu.db'))
+  const key = (action: string) => `permission-approval:v1:${JSON.stringify(['claude-code', action, 'user', null])}`
+  const state = setup.prepare('INSERT INTO app_state (key, value) VALUES (?, ?)')
+  state.run(key('a'), JSON.stringify({ createdAt: 1, label: 'mcp__ramu__plugin_install: vercel' }))
+  state.run(key('b'), JSON.stringify({ createdAt: 2, label: 'Bash: npm test' }))
+  state.run(key('c'), JSON.stringify({ createdAt: 3 }))
+  setup.close()
+  openDb(join(dir, 'ramu.db')).close()
+  const db = new DatabaseSync(join(dir, 'ramu.db'))
+  expect(stateOf(db, key('a'))).toBeUndefined()
+  expect(stateOf(db, key('b'))).toEqual({ createdAt: 2, label: 'Bash: npm test' })
+  expect(stateOf(db, key('c'))).toEqual({ createdAt: 3, label: 'Exact request (previous version)' })
+  db.close()
+})
+
 it('keeps a copy of the 1.x profile beside it until it is removed', () => {
   const dir = v1Folder()
   const original = readFileSync(join(dir, 'settings.json'), 'utf8')

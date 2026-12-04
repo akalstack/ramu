@@ -60,6 +60,7 @@ export function convertV1Profile(db: DatabaseSync, path: string) {
   const review = convertCustomAgents(db)
   convertStoredPreferences(db, review)
   convertWindowLayout(db)
+  convertSavedApprovals(db)
   if (directory) {
     moveConnectorsFolder(directory)
     convertSettingsFile(join(directory, SETTINGS), review)
@@ -302,6 +303,30 @@ function convertWindowLayout(db: DatabaseSync) {
   if (!layout || typeof layout !== 'object' || typeof layout.sidebar !== 'string') return
   const page = V1_PAGES[layout.sidebar]
   if (page) writeState(db, 'workspace', { ...layout, sidebar: page })
+}
+
+/**
+ * Saved approvals match an exact request by a hash of its tool and input, so one for a tool 2.0 renamed (the
+ * `plugin_*` tools are `connector_*`) can never match again and is dropped. Approvals saved before they carried a
+ * label get the one Settings shows for them.
+ */
+function convertSavedApprovals(db: DatabaseSync) {
+  const rows = db.prepare("SELECT key, value FROM app_state WHERE key LIKE 'permission-approval:v1:%'").all() as {
+    key: string
+    value: string
+  }[]
+  for (const row of rows) {
+    let meta: Record<string, unknown>
+    try {
+      meta = JSON.parse(row.value) as Record<string, unknown>
+    } catch {
+      continue
+    }
+    if (typeof meta.label === 'string' && /^mcp__ramu__plugin_/.test(meta.label))
+      db.prepare('DELETE FROM app_state WHERE key = ?').run(row.key)
+    else if (typeof meta.label !== 'string')
+      writeState(db, row.key, { ...meta, label: 'Exact request (previous version)' })
+  }
 }
 
 /** Preferences kept in the database (a host with no settings file) and the phone's preference layer. */

@@ -260,7 +260,7 @@ describe('ability checks', () => {
     })
   })
 
-  it('passes pathToClaudeCodeExecutable when running a Claude ability and retries cached missing-binary failures', async () => {
+  it('passes pathToClaudeCodeExecutable when running a Claude ability', async () => {
     const calls: { pathToClaudeCodeExecutable?: string }[] = []
     configureProviderBinaries({ 'claude-code': { enabled: true, binary: '/custom/claude' } })
     try {
@@ -288,24 +288,6 @@ describe('ability checks', () => {
     } finally {
       configureProviderBinaries({})
     }
-
-    stored.push({
-      ability: 'web_search',
-      provider: 'claude-code',
-      accountId: 'default',
-      version: '2.1.333',
-      login: 'me@example.com|pro|',
-      model: 'small',
-      ok: false,
-      detail:
-        'Not available: Native CLI binary for darwin-arm64 not found. Reinstall @anthropic-ai/claude-agent-sdk without --omit=optional, or set options.pathToClaudeCodeExecutable.',
-    })
-    const probe = vi.fn(working)
-    const abilities = service(probe, 'codex', { codex: '1.0.0', 'claude-code': '2.1.333' })
-    await abilities.refresh()
-    expect(abilities.checks.list('claude-code').find((entry) => entry.ability === 'web_search')).toMatchObject({
-      ok: true,
-    })
   })
 
   it('never runs on a simulated host', async () => {

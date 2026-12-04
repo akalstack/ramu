@@ -21,15 +21,6 @@ export interface FallbackPreferences {
   autoResume: boolean
 }
 /**
- * How helpers Ramu ran itself were routed. Nothing reads it any more; it stays in saved preferences because paired
- * devices on older releases expect it when they read them.
- */
-export interface SubagentPreferences {
-  model: 'thread' | 'auto' | 'pick'
-  step: FallbackStep | null
-  codexHook: boolean
-}
-/**
  * Ramu's advisor: a model on any provider that main threads can consult, in a read-only review thread that reports back.
  * While on, Claude Code's own advisor serves a Claude step in Claude threads and is off otherwise.
  */
@@ -48,11 +39,6 @@ export interface PullRequestReviewPreferences {
 }
 export const DEFAULT_PULL_REQUEST_REVIEW_PREFERENCES: PullRequestReviewPreferences = { enabled: false, step: null }
 export const DEFAULT_FALLBACK_PREFERENCES: FallbackPreferences = { switchAt: null, autoResume: true }
-export const DEFAULT_SUBAGENT_PREFERENCES: SubagentPreferences = {
-  model: 'thread',
-  step: null,
-  codexHook: false,
-}
 
 /**
  * Where a thread's next message would run, derived by the host from the same routing the send uses.
