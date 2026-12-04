@@ -49,7 +49,6 @@ const viewerMethods = new Set([
   'recaps.get',
   // Only that a recording is under way, never its picture; its finished video is read like the rest of the thread.
   'recordings.current',
-  'summaries.get',
   'schedules.list',
   'schedules.runs',
   'schedules.runsPage',

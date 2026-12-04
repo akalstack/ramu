@@ -3,11 +3,8 @@ import { useInboxModel } from './useBrief'
 import { useState } from 'react'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { Sparkles } from '@/icons'
-import { HostNotice, InboxEmpty, InboxList, InboxMark, InboxRow, InboxTabsList } from './InboxParts'
-import { useHostSelection } from '../workspace/HostSelection'
+import { HostNotice, InboxEmpty, InboxTabsList } from './InboxParts'
 import { t, useLanguage } from '../i18n'
-import { timeAgo } from '../Menu'
-import { StateDot } from '../sidebar/projects/TaskStateIcon'
 import { saveNeedsYouTab, savedNeedsYouTab, type NeedsYouTab } from './navigation'
 import { LearningReviewList } from './LearningReviews'
 import { useLearningReviews } from '../learning/learningQueries'
@@ -20,7 +17,6 @@ import { ShipActivityList } from './ShipActivity'
 /** All sections are derived after host filtering, including counts and limits. Actions always carry the owning host. */
 export function HostsInbox() {
   useLanguage()
-  const { select } = useHostSelection()
   // Only hosts that answer are asked; an offline host's waiting reviews return with it.
   const reviews = useLearningReviews(
     (useComputers()?.computers ?? []).filter((c) => c.status === 'connected').map((c) => c.id),
@@ -34,7 +30,6 @@ export function HostsInbox() {
   }
   const pc = (id: string) => computers?.computers.find((c) => c.id === id)
   const data = (id: string) => hosts.find((entry) => entry.id === id)?.data
-  const where = (id: string) => pc(id)?.name ?? ''
   const available = (id: string) => pc(id)?.status === 'connected'
   const scopedHosts = hosts.filter((entry) => !host || entry.id === host)
   const pending = scopedHosts.some((entry) => available(entry.id) && entry.isPending)
@@ -88,42 +83,11 @@ export function HostsInbox() {
                 available={available}
               />
             )}
-            {tab === 'learned' && model.summaries.length > 0 && (
-              <InboxList>
-                {model.summaries.map(({ computerId, summary }) => (
-                  <InboxRow
-                    key={JSON.stringify([computerId, summary.id])}
-                    mark={
-                      <InboxMark>
-                        <Sparkles />
-                      </InboxMark>
-                    }
-                    title={summary.headline}
-                    meta={[t('{0} changes', { 0: summary.items.length }), where(computerId)].join(' · ')}
-                    at={summary.periodEnd}
-                    {...(summary.status === 'unread'
-                      ? {
-                          trailing: (
-                            <span className="flex flex-none items-center gap-2">
-                              <StateDot kind="dot unread" label={t('Unread')} />
-                              <span className="min-w-6 text-right text-caption text-muted-foreground tabular-nums">
-                                {timeAgo(summary.periodEnd)}
-                              </span>
-                            </span>
-                          ),
-                        }
-                      : {})}
-                    disabled={!available(computerId)}
-                    onOpen={() => select(computerId, { kind: 'summary', summaryId: summary.id })}
-                  />
-                ))}
-              </InboxList>
-            )}
-            {!pending && tab === 'learned' && !model.summaries.length && !model.learningReviews.length && (
+            {!pending && tab === 'learned' && !model.learningReviews.length && (
               <InboxEmpty
                 icon={<Sparkles />}
-                title={t('No summaries yet')}
-                detail={t('Ramu summarizes the memories and skills it saves from your threads.')}
+                title={t('Nothing to review')}
+                detail={t('When Ramu asks before saving what it learned from a thread, the review waits here.')}
               />
             )}
           </TabsContent>

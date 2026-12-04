@@ -4,13 +4,13 @@ import { HostNavigation } from '../src/main/hostNavigation'
 
 it('keeps successful sections when one fails', async () => {
   const invoke = vi.fn(async (method: string) => {
-    if (method === 'summaries.get') throw new Error('Memory is unavailable')
+    if (method === 'agent.all') throw new Error('Agents are unavailable')
     if (method === 'tasks.list') return [{ id: 'remote-task' }]
     return []
   })
   const data = await readHostOverview(invoke)
   expect(data.tasks).toEqual([{ id: 'remote-task' }])
-  expect(data.errors).toEqual(['summaries: Memory is unavailable'])
+  expect(data.errors).toEqual(['agents: Agents are unavailable'])
 })
 
 it('bounds reads across hosts, joins duplicate requests, and continues after a failure', async () => {
@@ -23,7 +23,7 @@ it('bounds reads across hosts, joins duplicate requests, and continues after a f
     await new Promise<void>((resolve) => releases.push(resolve))
     active--
     if (id === 'bad') throw new Error('Disconnected')
-    return { tasks: [], projects: [], summaries: [], agents: [], errors: [] }
+    return { tasks: [], projects: [], agents: [], errors: [] }
   }, 2)
   const a = queue.read('a')
   expect(queue.read('a')).toBe(a)
@@ -42,10 +42,10 @@ it('keeps only the latest shell selection and waits through a renderer reload', 
   const send = vi.fn()
   const navigation = new HostNavigation(send)
   navigation.request('a', { kind: 'task', taskId: 'same' })
-  navigation.request('b', { kind: 'summary', summaryId: 'latest' })
+  navigation.request('b', { kind: 'project', projectId: 'latest' })
   expect(send).not.toHaveBeenCalled()
   navigation.ready()
-  expect(send).toHaveBeenLastCalledWith('b', { kind: 'summary', summaryId: 'latest' })
+  expect(send).toHaveBeenLastCalledWith('b', { kind: 'project', projectId: 'latest' })
   navigation.suspend()
   navigation.request('a', { kind: 'new' })
   expect(send).toHaveBeenCalledTimes(1)

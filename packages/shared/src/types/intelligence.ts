@@ -8,16 +8,12 @@ export interface IntelligencePreferences {
   /** Writes learning reviews, memory cleanup, branch names and suggestions; null is the default model. */
   maintenanceModel: WorkModelChoice
   /**
-   * The model for Ramu's work outside any thread: memory cleanup, summaries, tool reviews and theme drafts. Null
+   * The model for Ramu's work outside any thread: memory cleanup, tool reviews and theme drafts. Null
    * follows Background model when it names a model, else the default model.
    */
   upkeepModel: WorkModelChoice
   dailyReviews: number
   archiveSkillDays: number
-  /** How often "What Ramu learned" is written. */
-  summaryInterval: 'off' | 'daily' | 'weekly'
-  summaryMemory: boolean
-  summarySkills: boolean
 }
 export const DEFAULT_INTELLIGENCE_PREFERENCES: IntelligencePreferences = {
   toolSearch: true,
@@ -29,9 +25,6 @@ export const DEFAULT_INTELLIGENCE_PREFERENCES: IntelligencePreferences = {
   upkeepModel: null,
   dailyReviews: 5,
   archiveSkillDays: 90,
-  summaryInterval: 'weekly',
-  summaryMemory: true,
-  summarySkills: true,
 }
 export interface ManagedSkill {
   /** Present only for approved external installs. Supporting files are base64, never executed by Ramu. */

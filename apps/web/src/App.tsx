@@ -74,7 +74,6 @@ import { PairBackDialog } from './settings/PairBackDialog'
 import { IdentityMismatchDialog } from './settings/IdentityMismatchDialog'
 import { Notifications, notifyError } from './chat/Notifications'
 import { WindowViewerLayer } from './chat/WindowViewerLayer'
-import { SummaryHost } from './summaries/SummaryHost'
 import { TitleTooltips } from './TitleTooltips'
 import { AppSettingsProvider, useAppSettings } from './settings/AppSettings'
 import { ModelSetsProvider } from './models/ModelSets'
@@ -940,7 +939,6 @@ function Shell() {
       <TitleTooltips />
       <Fragment key={`dialogs:${shownHost}`}>
         <ProviderSetupTerminal />
-        <SummaryHost />
         <CommitBranchDialog />
         <ProtectedSyncDialog />
         <SwitchBranchDialog />

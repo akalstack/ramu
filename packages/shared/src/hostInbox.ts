@@ -1,4 +1,4 @@
-import type { ChatGoal, LearningJob, LibrarySummary, TaskPullRequest, TaskStatus, ThreadInputSummary } from './types'
+import type { ChatGoal, LearningJob, TaskPullRequest, TaskStatus, ThreadInputSummary } from './types'
 import { waitingReviews } from '@ramu/shared/learningReviews'
 import { pullRequestNeedsReviewer, stageNeedsYou } from '@ramu/shared/pullRequests'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
@@ -131,10 +131,6 @@ export const blockerTallyLine = (
 /** Threads needed before a summary line is worth showing; two rows can simply be read. */
 export const TALLY_MIN_THREADS = 3
 
-export interface InboxSummary {
-  computerId: string
-  summary: LibrarySummary
-}
 /** A learning review on one host; only those waiting for the person are listed. */
 export interface InboxReview {
   computerId: string
@@ -144,7 +140,6 @@ export interface InboxReview {
 /** Threads finished within this many days (counting today) are listed under Completed. */
 export const COMPLETED_DAYS = 7
 export const COMPLETED_MAX = 50
-export const LEARNED_MAX = 20
 
 const DAY = 86_400_000
 
@@ -163,7 +158,6 @@ export function buildInbox(input: {
   chats: InboxChat[]
   /** Null or omitted means all hosts. Filter before limits and counts are calculated. */
   computerId?: string | null
-  summaries: InboxSummary[]
   /** Learning reviews; those waiting for Apply lead Learned and count toward its tab. */
   reviews?: InboxReview[]
   /** A failure the person already opened on this device no longer asks for them. */
@@ -213,14 +207,9 @@ export function buildInbox(input: {
     )
     .sort((a, b) => b.lastActiveAt - a.lastActiveAt)
   const lowMemory = (input.lowMemory ?? []).filter((entry) => inScope(entry.computerId))
-  const summaries = input.summaries
-    .filter((s) => inScope(s.computerId) && s.summary.status !== 'dismissed')
-    .sort((a, b) => b.summary.periodEnd - a.summary.periodEnd)
-    .slice(0, LEARNED_MAX)
   const scopedReviews = (input.reviews ?? []).filter((review) => inScope(review.computerId))
   const waitingJobs = waitingReviews(scopedReviews.map((review) => review.job))
   const learningReviews = waitingJobs.flatMap((job) => scopedReviews.filter((review) => review.job === job))
-  const unreadSummaries = summaries.filter((s) => s.summary.status === 'unread').length
   const today = startOfDay(now)
   const since = today - (COMPLETED_DAYS - 1) * DAY
   const completed = live
@@ -251,11 +240,9 @@ export function buildInbox(input: {
     pullRequests,
     lowMemory,
     running,
-    summaries,
-    unreadSummaries,
     learningReviews,
-    /** What the Learned tab counts: unread summaries and reviews waiting for Apply. */
-    learnedCount: unreadSummaries + learningReviews.length,
+    /** What the Learned tab counts: reviews waiting for Apply. */
+    learnedCount: learningReviews.length,
     completed,
     days,
     /**
@@ -271,7 +258,6 @@ export function buildInbox(input: {
       !pullRequests.length &&
       !lowMemory.length &&
       !running.length &&
-      !summaries.length &&
       !learningReviews.length &&
       !completed.length,
   }

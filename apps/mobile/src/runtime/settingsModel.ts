@@ -662,35 +662,6 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
       ],
     },
     {
-      title: 'What Ramu learned',
-      rows: [
-        {
-          kind: 'choice',
-          path: 'intelligence.summaryInterval',
-          title: 'Learning summaries',
-          help: 'How often Ramu writes up what it learned. Uses model tokens.',
-          words: 'recap summary daily weekly digest learned',
-          options: [
-            { value: 'off', label: 'Off' },
-            { value: 'daily', label: 'Daily' },
-            { value: 'weekly', label: 'Weekly' },
-          ],
-        },
-        {
-          kind: 'toggle',
-          path: 'intelligence.summaryMemory',
-          title: 'Include memories',
-          words: 'summary recap memories',
-        },
-        {
-          kind: 'toggle',
-          path: 'intelligence.summarySkills',
-          title: 'Include skills',
-          words: 'summary recap skills',
-        },
-      ],
-    },
-    {
       title: 'Skills',
       rows: [
         {
@@ -735,7 +706,7 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           path: 'intelligence.upkeepModel',
           withoutThread: true,
           title: 'Upkeep model',
-          help: 'Cleans up memories, writes summaries, reviews tools and drafts themes, outside any thread. Default model is your model set’s default step and its login.',
+          help: 'Cleans up memories, reviews tools and drafts themes, outside any thread. Default model is your model set’s default step and its login.',
           words: 'memory cleanup summary maintenance theme tool review model account login default',
         },
         {

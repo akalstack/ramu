@@ -9,8 +9,7 @@ import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Archive, Copy, History, Pencil, Plus, RotateCcw, Trash2 } from '@/icons'
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { takeLibraryFocus } from '../summaries/libraryFocus'
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { DateTime } from 'luxon'
 import { t } from '../i18n'
 import { Dropdown, Menu } from '../Menu'
@@ -122,7 +121,6 @@ export function MemoryBrowser() {
       (scopeFilter === 'all' || (scopeFilter === GLOBAL ? m.projectId === null : m.projectId === scopeFilter)),
     filterKey: `${scopeFilter}|${status}|${multi ? hostFilter : ''}`,
   })
-  const { setQuery } = view
   const [editing, setEditing] = useState<{ id?: string; hostId: string; input: MemoryInput } | null>(null)
   const [importing, setImporting] = useState(false)
   const reload = useCallback(
@@ -142,37 +140,6 @@ export function MemoryBrowser() {
   )
   const snapshot =
     hosts?.find((host) => host.hostId === (multi ? currentId : hostIds[0]))?.snapshot ?? hosts?.[0]?.snapshot
-  // A summary item that was clicked: show just that note, wherever it is.
-  const focused = useRef<{ id: string; title: string } | null>(null)
-  const [focusedId, setFocusedId] = useState<string | null>(null)
-  useEffect(() => {
-    const take = () => {
-      const item = takeLibraryFocus('memory')
-      if (!item) return
-      focused.current = item
-      setQuery(item.title)
-      setScope('all')
-      setHostFilter('all')
-    }
-    take()
-    window.addEventListener('ramu:library-focus', take)
-    return () => window.removeEventListener('ramu:library-focus', take)
-  }, [setQuery])
-  useEffect(() => {
-    const target = focused.current && rows.find((row) => row.memory.id === focused.current!.id)?.memory
-    if (!target) return
-    focused.current = null
-    setStatus(target.status)
-    setFocusedId(target.id)
-  }, [rows])
-  useEffect(() => {
-    if (!focusedId) return
-    const card = document.getElementById(`memory-${focusedId}`)
-    card?.scrollIntoView({ block: 'center', behavior: 'smooth' })
-    card?.classList.add('flash')
-    const timer = window.setTimeout(() => card?.classList.remove('flash'), 1400)
-    return () => window.clearTimeout(timer)
-  }, [focusedId, status])
   useEffect(() => {
     void reload().catch((e) => notifyError(errorText(e), 'Memory'))
     const stops = hostKey
@@ -393,8 +360,7 @@ export function MemoryBrowser() {
         ) : (
           <article
             key={`${row.hostId}:${m.id}`}
-            id={`memory-${m.id}`}
-            className="memory-card [&.flash]:[animation:settings-flash_1.4s_ease-out] group bg-fill rounded-(--radius-m) px-3 py-2 [border:1px_solid_transparent]"
+            className="memory-card group bg-fill rounded-(--radius-m) px-3 py-2 [border:1px_solid_transparent]"
           >
             <div className="flex min-h-7 items-center gap-2">
               <Badge variant="secondary">{t(KIND_LABELS[m.kind])}</Badge>

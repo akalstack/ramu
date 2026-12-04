@@ -32,7 +32,6 @@ import { registerArtifactHandlers } from './handlers/artifacts'
 import { registerSearchHandlers } from './handlers/search'
 import { registerSettingsHandlers } from './handlers/settings'
 import { registerRuleHandlers } from './handlers/rules'
-import { registerSummaryHandlers } from './handlers/summaries'
 import { registerTerminalHandlers } from './handlers/terminals'
 import { registerUiHandlers } from './handlers/ui'
 import { registerThreadStartHandlers } from './handlers/threadStart'
@@ -116,7 +115,6 @@ export const registerHandlers = (ctx: HandlerContext): MethodTable => {
     registerToolAuditHandlers(ctx),
     registerToolSuggestionHandlers(ctx),
     registerAccountHandlers(ctx),
-    registerSummaryHandlers(ctx),
     registerRuleHandlers(ctx),
     registerSettingsHandlers(ctx),
     registerProviderHandlers(ctx),

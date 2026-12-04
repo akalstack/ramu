@@ -13,14 +13,13 @@ import {
   Sparkles,
   X,
 } from '../icons'
-import type { LibrarySummary } from '@ramu/shared/types'
 import { font, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { useAutomation } from '../runtime/automation'
 import { ShipActivityList } from './ShipActivity'
 import { buildInbox, INBOX_TABS, inboxTabOf, type InboxChat, type InboxTab } from '../runtime/inbox'
 import { STANDALONE, type Chat } from '../runtime/types'
-import { ago, useSay, useT, type Strings } from '../i18n'
+import { useSay, useT, type Strings } from '../i18n'
 import { showError } from '../runtime/toast'
 import { Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from './Screen'
 import { TopFade } from './Glass'
@@ -63,9 +62,6 @@ export function InboxList({ pane }: { pane?: boolean }) {
   const inbox = buildInbox({
     computerId: host,
     chats: store.chats,
-    summaries: store.computers.flatMap((pc) =>
-      (auto.of(pc.id).summaries?.summaries ?? []).map((summary) => ({ computerId: pc.id, summary })),
-    ),
     reviews: store.computers.flatMap((pc) =>
       (auto.of(pc.id).learning?.jobs ?? []).map((job) => ({ computerId: pc.id, job })),
     ),
@@ -113,41 +109,6 @@ export function InboxList({ pane }: { pane?: boolean }) {
       })}
     </View>
   )
-  const summary = (entry: { computerId: string; summary: LibrarySummary }, index: number) => {
-    const { summary: s } = entry
-    return (
-      <View key={`${entry.computerId}:${s.id}`}>
-        {index ? <Divider inset={ROW_INSET} /> : null}
-        <Row
-          onPress={() => {
-            tap()
-            router.push({ pathname: '/inbox/summary', params: { computer: entry.computerId, id: s.id } })
-          }}
-          style={{ paddingVertical: 11 }}
-        >
-          <Sparkles size={15} color={c.muted} />
-          <T
-            numberOfLines={2}
-            weight={s.status === 'unread' ? '600' : '400'}
-            tone={s.status === 'unread' ? 'text' : 'soft'}
-            style={{ flex: 1 }}
-          >
-            {s.headline}
-          </T>
-          <T size={font.caption} tone="muted">
-            {`${s.items.length} ${t.changesN}`}
-          </T>
-          {s.status === 'unread' ? (
-            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.accent }} />
-          ) : (
-            <T size={font.caption} tone="muted">
-              {ago(s.periodEnd)}
-            </T>
-          )}
-        </Row>
-      </View>
-    )
-  }
   // Notices a computer keeps for every device until the thread is looked at, as the old activity sheet listed them.
   const missed = store.computers
     .filter((pc) => !host || pc.id === host)
@@ -290,37 +251,23 @@ export function InboxList({ pane }: { pane?: boolean }) {
         ) : null}
       </>
     ),
-    learned:
-      inbox.summaries.length || inbox.learningReviews.length ? (
-        <>
-          {inbox.learningReviews.length ? (
-            <Section title={say('Waiting for you')} count={inbox.learningReviews.length}>
-              <View>
-                {inbox.learningReviews.map(({ computerId, job }, index) => (
-                  <WaitingReviewRow
-                    key={`${computerId}:${job.id}`}
-                    computerId={computerId}
-                    job={job}
-                    host={multi ? computerName(computerId) : undefined}
-                    divider={index > 0}
-                  />
-                ))}
-              </View>
-            </Section>
-          ) : null}
-          {inbox.summaries.length ? (
-            inbox.learningReviews.length ? (
-              <Section title={say('Summaries')}>
-                <View>{inbox.summaries.map(summary)}</View>
-              </Section>
-            ) : (
-              <View>{inbox.summaries.map(summary)}</View>
-            )
-          ) : null}
-        </>
-      ) : (
-        <Nothing icon={Sparkles} title={t.noSummaries} detail={t.noSummariesHint} />
-      ),
+    learned: inbox.learningReviews.length ? (
+      <Section title={say('Waiting for you')} count={inbox.learningReviews.length}>
+        <View>
+          {inbox.learningReviews.map(({ computerId, job }, index) => (
+            <WaitingReviewRow
+              key={`${computerId}:${job.id}`}
+              computerId={computerId}
+              job={job}
+              host={multi ? computerName(computerId) : undefined}
+              divider={index > 0}
+            />
+          ))}
+        </View>
+      </Section>
+    ) : (
+      <Nothing icon={Sparkles} title={t.nothingToReview} detail={t.nothingToReviewHint} />
+    ),
     completed: inbox.days.length ? (
       <>
         <ShipActivityList hostId={host} />

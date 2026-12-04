@@ -14,11 +14,7 @@ const chat = (over = {}) => ({
   sessionId: `s${n}`,
   ...over,
 })
-const summary = (over = {}, computerId = 'pc') => ({
-  computerId,
-  summary: { id: `m${++n}`, periodStart: 0, periodEnd: NOW, status: 'unread', items: [], ...over },
-})
-const build = (input) => buildInbox({ summaries: [], now: NOW, ...input })
+const build = (input) => buildInbox({ now: NOW, ...input })
 
 test('needs-you counts each waiting thread once and ignores archived and outbox threads', () => {
   const model = build({
@@ -56,22 +52,6 @@ test('completed lists only finished threads from the last 7 days, grouped by day
       ['earlier', 1],
     ],
   )
-})
-
-test('learned hides dismissed summaries, counts unread and puts the newest first', () => {
-  const model = build({
-    chats: [],
-    summaries: [
-      summary({ periodEnd: 1, status: 'read' }),
-      summary({ periodEnd: 3 }),
-      summary({ periodEnd: 2, status: 'dismissed' }),
-    ],
-  })
-  assert.deepEqual(
-    model.summaries.map((s) => s.summary.periodEnd),
-    [3, 1],
-  )
-  assert.equal(model.unreadSummaries, 1)
 })
 
 test('an inbox with nothing in it is empty', () => {

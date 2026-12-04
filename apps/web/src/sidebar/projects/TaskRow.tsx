@@ -158,11 +158,6 @@ export function TaskRow({
           aria-label={threadOriginLabel(task.startedFrom, t)}
         />
       )}
-      {task.kind === 'library-review' && (
-        <span className="task-kind flex-none rounded-full bg-fill px-1.5 text-caption text-muted-foreground">
-          {t('Review')}
-        </span>
-      )}
       {task.pinnedAt && !archived && !hidePin && (
         <Pin size={12} className="task-pin muted text-muted-foreground mode-icon flex-none" aria-label={t('Pinned')} />
       )}

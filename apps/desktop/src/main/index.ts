@@ -872,7 +872,7 @@ async function main() {
   let activityTimer: NodeJS.Timeout | undefined
   const observeHostActivity = (id: string, ...[channel, payload]: PushArgs) => {
     if (
-      !['workspace:changed', 'automation:changed', 'summaries:changed', 'background:connection'].includes(channel) &&
+      !['workspace:changed', 'automation:changed', 'background:connection'].includes(channel) &&
       !(channel === 'agent:event' && payload.event.kind === 'state')
     )
       return

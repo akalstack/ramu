@@ -10,9 +10,6 @@ export const intelligenceSchema = z.object({
   upkeepModel: workModelChoice.default(null),
   dailyReviews: z.number().int().min(1).max(50).default(5),
   archiveSkillDays: z.number().int().min(7).max(3650).default(90),
-  summaryInterval: z.enum(['off', 'daily', 'weekly']).default(DEFAULT_INTELLIGENCE_PREFERENCES.summaryInterval),
-  summaryMemory: z.boolean().default(true),
-  summarySkills: z.boolean().default(true),
 })
 
 export const NATIVE_TOOL_DISCOVERY_INSTRUCTIONS =

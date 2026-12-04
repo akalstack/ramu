@@ -102,7 +102,7 @@ On the phone, the host's own work (such as learning or memory cleanup) is listed
 
 ### Learned and Done
 
-- **Learned** lists "What Ramu learned" summaries ([Learning](memory-and-learning.md)).
+- **Learned** lists [learning reviews](memory-and-learning.md) waiting for you to apply or dismiss them.
 - **Done**, on the phone, shows threads finished in the last 7 days.
 - **Done for you**, under **Needs you** on the desktop and at the top of **Done** on the phone, lists what [shipping](git-hosting.md#shipping-a-change) did without asking in the last week, such as "Fixed failing checks on #42" or "Replied to reviewers on #42". A row opens its thread. **Undo** on a fix pushes a commit that reverts it and tells the thread not to push it again. It works while nothing came after the fix on the branch and the checkout has no uncommitted changes; otherwise undo it from the thread. **Undo** on replies deletes the replies Ramu posted; the fixes stay pushed.
 

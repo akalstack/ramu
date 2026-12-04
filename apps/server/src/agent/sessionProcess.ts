@@ -454,10 +454,10 @@ export class SessionProcess {
             ? 'async'
             : 'blocking',
         background: (this.host.preferences()?.autoBackgroundSeconds ?? 1) !== 0,
-        backgroundWait: tracksBackgroundCommands(s) && !connection.restricted,
+        backgroundWait: tracksBackgroundCommands(s),
         advisor: pins.advisor,
         secrets: !s.parentId,
-        pullRequests: !s.parentId && !connection.restricted,
+        pullRequests: !s.parentId,
         goal: goalPolicy,
         memory: this.host.memoryInstructions()?.(s),
         toolSearch: usesRamuToolSearch(this.host.preferences()?.intelligence?.toolSearch !== false, s),
@@ -596,7 +596,6 @@ export class SessionProcess {
       pending,
       record: (event) => this.host.record(id, event),
       setState: (state) => this.host.setState(id, state),
-      restricted: connection?.restricted,
       readOnly,
     })
     const query = this.host.providerQuery({
@@ -611,7 +610,7 @@ export class SessionProcess {
           resume,
           preferences: this.host.preferencesSource(),
           hooks: claudeHooks(
-            !readOnly && !connection?.restricted ? alwaysAskHooks() : undefined,
+            !readOnly ? alwaysAskHooks() : undefined,
             readOnly ? readOnlyBashHooks() : undefined,
             ramuFileHooks(s),
             chore === 'chat' ? projectFolderHooks(s.cwd, () => projectRoots(this.db)) : undefined,

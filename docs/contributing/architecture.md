@@ -148,7 +148,6 @@ Host preferences and model sets live in `userData/settings.json` through `settin
 | `sidebar/` | Projects, Explorer, Source Control and Search panels, each in its own subfolder. |
 | `inbox/` | The Inbox page (Brief, Running with Resources, Learned, Completed) and the cross-host Inbox. |
 | `liveView/` | Float: the live view card and the window above other apps. |
-| `summaries/` | The "What Ramu learned" card, host and notice. |
 | `palette/` | The command palette and its sources (see [UI development](ui.md#command-palette)). |
 | `editor/` | Monaco setup and editor buffers. |
 | `lib/` | Small framework-free helpers and hooks. |

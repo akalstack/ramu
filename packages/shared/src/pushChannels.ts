@@ -23,7 +23,6 @@ export const HOST_PUSH_CHANNELS = [
   'context:changed',
   'memory:changed',
   'artifacts:changed',
-  'summaries:changed',
   'rules:changed',
   'channels:changed',
   'plugins:changed',

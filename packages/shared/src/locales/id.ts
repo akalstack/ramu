@@ -2477,8 +2477,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   '(optional)': '(opsional)',
   '1 attachment': '1 lampiran',
   '1 file was left as it is': '1 file dibiarkan apa adanya',
-  'A short, read-only summary of the memories and skills Ramu saved, merged or archived on its own. Uses model tokens only when something changed.':
-    'Ringkasan singkat (hanya baca) tentang memori dan skill yang disimpan, digabung, atau diarsipkan Ramu sendiri. Memakai token model hanya saat ada perubahan.',
   'Add to message': 'Tambahkan ke pesan',
   'After committing': 'Setelah commit',
   'Agent audio': 'Audio agent',
@@ -2496,8 +2494,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Hanya berlaku di perangkat ini. Kotak alamat memakainya untuk mencari saat kamu mengetik kata, bukan alamat.',
   'Archive selected': 'Arsipkan yang dipilih',
   'As shown': 'Seperti ditampilkan',
-  'Ask about these changes, or tell Ramu what to fix':
-    'Tanya soal perubahan ini, atau beri tahu Ramu apa yang perlu diperbaiki',
   'Audio preview unavailable': 'Preview audio tidak tersedia',
   'Binary asset · bundled into the document': 'Aset biner · disertakan dalam dokumen',
   'Binary resource': 'Sumber daya biner',
@@ -2586,8 +2582,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Import signed-in sessions': 'Impor sesi yang sudah login',
   'Import signed-in sessions from {0}': 'Impor sesi yang sudah login dari {0}',
   'Import…': 'Impor…',
-  'Include memories': 'Sertakan memori',
-  'Include skills': 'Sertakan skill',
   'Install & set up': 'Pasang & siapkan',
   'It stops at once without cleaning up. Unsaved work in the command is lost.':
     'Perintah langsung berhenti tanpa sempat membereskan. Pekerjaan yang belum disimpan di perintah itu akan hilang.',
@@ -2610,16 +2604,12 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Diberi nama dari perubahanmu saat commit. File yang di-stage dan belum di-stage tetap ada.',
   'Names for Auto…': 'Nama untuk Otomatis…',
   'New branch (you are on {0})': 'Branch baru (kamu di {0})',
-  'Next summary around {0}': 'Ringkasan berikutnya sekitar {0}',
   'No branch': 'Tanpa branch',
   'No changes': 'Tidak ada perubahan',
   'No file changes to restore': 'Tidak ada perubahan file untuk dipulihkan',
   'No profiles were found. Close {0} and try again, or sign in manually.':
     'Profil tidak ditemukan. Tutup {0} lalu coba lagi, atau login manual.',
-  'No summaries yet. The first appears once there is something new to report.':
-    'Belum ada ringkasan. Yang pertama muncul saat ada hal baru untuk dilaporkan.',
   'No target': 'Tanpa target',
-  'Notes Ramu saved, merged or archived.': 'Catatan yang disimpan, digabung, atau diarsipkan Ramu.',
   'Nothing is staged, so every change is committed': 'Tidak ada yang di-stage, jadi semua perubahan di-commit',
   'Off. The agent stops at the lock screen.': 'Mati. Agent berhenti di layar kunci.',
   'On, but not ready: {0}': 'Aktif, tapi belum siap: {0}',
@@ -2695,7 +2685,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Simpan atau tutup file yang belum disimpan sebelum mengubah file atau branch.',
   'Save or close unsaved files before reverting files.':
     'Simpan atau tutup file yang belum disimpan sebelum mengembalikan file.',
-  'Save your changes first': 'Simpan perubahanmu dulu',
   'Saved progress for this thread · {0}': 'Progres tersimpan untuk thread ini · {0}',
   'Saved {0}': 'Tersimpan {0}',
   'Search branches…': 'Cari branch…',
@@ -2721,7 +2710,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Could not load older threads. Try again': 'Thread lama tidak bisa dimuat. Coba lagi',
   'Showing the first {0}. Narrow your search to see the rest.':
     'Menampilkan {0} pertama. Persempit pencarian untuk melihat sisanya.',
-  'Skills Ramu created, updated or archived.': 'Skill yang dibuat, diperbarui, atau diarsipkan Ramu.',
   'Snapshot branch context': 'Konteks branch snapshot',
   'Something went wrong': 'Terjadi kesalahan',
   'Staged · {0}': 'Di-stage · {0}',
@@ -2777,7 +2765,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'What Ramu learned': 'Yang dipelajari Ramu',
   'Worth a look': 'Layak dilihat',
   'Write my own': 'Tulis sendiri',
-  'Writing summary…': 'Menulis ringkasan…',
   Yes: 'Ya',
   'You are on {0}. Continue on this branch or create a feature branch before you commit and push.':
     'Kamu di {0}. Lanjutkan di branch ini atau buat branch fitur sebelum commit dan push.',
@@ -2786,7 +2773,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'macOS meminta izin Perekaman Layar dan Aksesibilitas saat pertama kali. Jika didukung, kendali layar berhenti sementara saat kamu memakai mouse atau keyboard. Pilih Ambil kendali untuk mengambil alih. Mematikan ini mengakhiri akses semua thread.',
   'pushed to': 'di-push ke',
   synced: 'disinkronkan',
-  '{0} changes': '{0} perubahan',
   '{0} files were left as they are': '{0} file dibiarkan apa adanya',
   '{0} has no branch with a remote to push to.': '{0} tidak punya branch dengan remote untuk di-push.',
   '{0} is offline. Connect it to rewind.': '{0} offline. Hubungkan dulu untuk memundurkan.',
@@ -2794,8 +2780,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} of {1} eligible files selected': '{0} dari {1} file yang memenuhi syarat dipilih',
   '{0} of {1} files': '{0} dari {1} file',
   '{0} selected': '{0} dipilih',
-  '{0} when nothing needs changing. A review thread can edit memories and skills, and everything stays restorable.':
-    '{0} saat tidak ada yang perlu diubah. Thread tinjauan bisa mengedit memori dan skill, dan semuanya tetap bisa dipulihkan.',
   '· refreshes when this provider next runs': '· diperbarui saat provider ini berjalan lagi',
   'Disconnected. The service was also asked to revoke Ramu’s sign-in.':
     'Terputus. Layanan juga diminta mencabut login Ramu.',
@@ -3578,9 +3562,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'No agents running': 'Tidak ada agent yang berjalan',
   'Threads and sub-agents that are working or waiting on a usage limit appear here.':
     'Thread dan sub-agent yang sedang bekerja atau menunggu batas pemakaian muncul di sini.',
-  'No summaries yet': 'Belum ada ringkasan pembelajaran',
-  'Ramu summarizes the memories and skills it saves from your threads.':
-    'Ramu merangkum memori dan skill yang ia simpan dari thread-mu.',
+  'Nothing to review': 'Tidak ada yang perlu ditinjau',
+  'When Ramu asks before saving what it learned from a thread, the review waits here.':
+    'Saat Ramu bertanya sebelum menyimpan yang dipelajarinya dari thread, tinjauannya menunggu di sini.',
   'or drop a folder here': 'atau seret folder ke sini',
   'Quit Ramu': 'Keluar dari Ramu',
   Today: 'Hari ini',
@@ -3903,7 +3887,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'API token': 'API token',
   'Connect Bitbucket in Settings → Git, or set BITBUCKET_EMAIL and BITBUCKET_API_TOKEN on the host.':
     'Hubungkan Bitbucket di Pengaturan → Git, atau atur BITBUCKET_EMAIL dan BITBUCKET_API_TOKEN di host.',
-  Summaries: 'Ringkasan',
   'Google account': 'Akun Google',
   'Sign in with Google in your browser.': 'Masuk dengan Google di browser-mu.',
   'Gemini Enterprise': 'Gemini Enterprise',
@@ -8128,9 +8111,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   Recall: 'Ingat kembali',
   'Let agents search and recall your earlier threads. Turning it off blocks new recalls at once and keeps your history.':
     'Izinkan agent mencari dan mengingat thread-mu sebelumnya. Mematikannya langsung memblokir pengingatan baru dan tetap menyimpan riwayatmu.',
-  'Learning summaries': 'Ringkasan pembelajaran',
-  'How often Ramu writes up what it learned. Uses model tokens.':
-    'Seberapa sering Ramu menuliskan apa yang dipelajarinya. Memakai token model.',
   'Let Ramu turn finished threads into skills and memories.':
     'Izinkan Ramu mengubah thread yang selesai menjadi skill dan memori.',
   'Ask first': 'Tanya dulu',
@@ -9312,8 +9292,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Ganti nama, file, terminal, dan tindakan proyek lainnya di host ini',
   'Send it now, without waiting for the running tool': 'Kirim sekarang, tanpa menunggu alat yang sedang berjalan',
   'Upkeep model': 'Model perawatan',
-  'Cleans up memories, writes summaries, reviews tools and drafts themes, outside any thread. Default model is your model set’s default step and its login.':
-    'Merapikan memori, menulis ringkasan, meninjau alat, dan membuat draf tema, di luar thread mana pun. Model bawaan adalah langkah bawaan set model Anda beserta login-nya.',
+  'Cleans up memories, reviews tools and drafts themes, outside any thread. Default model is your model set’s default step and its login.':
+    'Merapikan memori, meninjau alat, dan membuat draf tema, di luar thread mana pun. Model bawaan adalah langkah bawaan set model Anda beserta login-nya.',
   'Names threads, writes commit messages, pull requests, branch names, learning reviews and suggestions, and answers side questions. Same as thread uses that thread’s model and account.':
     'Menamai thread, menulis pesan commit, pull request, nama branch, tinjauan pembelajaran, dan saran, serta menjawab pertanyaan sampingan. Sama dengan thread memakai model dan akun thread itu.',
   'The model, effort and login a new thread starts on.': 'Model, effort, dan login yang dipakai thread baru.',
@@ -9391,7 +9371,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'No changes to save yet.': 'Belum ada perubahan untuk disimpan.',
   'No repository here can sync: each needs a branch with a remote and no merge or rebase in progress.':
     'Tidak ada repositori di sini yang bisa disinkronkan: masing-masing perlu branch dengan remote dan tanpa merge atau rebase yang sedang berjalan.',
-  'Summary is off. Choose Daily or Weekly, then save.': 'Ringkasan mati. Pilih Harian atau Mingguan, lalu simpan.',
   'The automatic set follows your providers and cannot be removed.':
     'Set otomatis mengikuti provider-mu dan tidak bisa dihapus.',
   'This file was deleted, so there is nothing to open.': 'File ini sudah dihapus, jadi tidak ada yang bisa dibuka.',

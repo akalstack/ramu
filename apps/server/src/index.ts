@@ -271,8 +271,6 @@ import { ensureToolsOnPath, setAccountRestriction } from './providers/providerBi
 import { accountKey } from '@ramu/shared/identities'
 import { setConnectionIdentityScope } from './mcp/policy'
 import { RAMU_INDEX_KEY } from '@ramu/shared/plugins'
-import { SummaryService, registerLibraryTools, withoutTools } from './memory/summaries'
-import { discoverSkills } from './context'
 import { NO_PROJECT, type AgentSessionInfo, type ScheduleInput, type SetupOmission } from '@ramu/shared/types'
 
 const config = loadConfig()
@@ -1343,15 +1341,9 @@ learning.sharedSkills = ({ projectId, provider, accountId, cwd }) => {
     projectId,
   })
 }
-const summaries = new SummaryService(db, workspace, agents, memory, learning, (created) =>
-  send('summaries:changed', { created }),
-)
 agents.sessionCheckpoint = (id) => learning.checkpoint(id)
 agents.onRewound = (sessionId, seq) => send('agent:rewound', { sessionId, seq })
-agents.learningInstructions = (session) =>
-  [summaries.isReviewChat(session.taskId) ? '' : learning.instructions(), summaries.instructions(session)]
-    .filter(Boolean)
-    .join('\n\n')
+agents.learningInstructions = () => learning.instructions()
 const projectOf = (session: AgentSessionInfo) => {
   try {
     return workspace.getTask(session.taskId).projectId
@@ -1785,8 +1777,8 @@ const externalSource = (session: AgentSessionInfo): ExternalSessionSource => {
     provider: session.provider,
     accountId: session.settings.accountId ?? 'default',
     projectId: project && project !== NO_PROJECT ? project : null,
-    // Review chats are restricted; sub-agents are helpers and never inherit external access by default.
-    role: summaries.isReviewChat(session.taskId) ? 'restricted' : 'interactive',
+    // Sub-agents are helpers and never inherit external access by default.
+    role: 'interactive',
     externalToolsAllowed: !session.parentId,
     // A connection the thread chose to take from the provider's own copy is not offered a second time.
     connectionIds: allowedConnections(
@@ -2002,7 +1994,6 @@ const dispatcher = createDispatcher(
     externalSkills,
     diagnostics,
     telemetry,
-    summaries,
     rules,
     ruleFiles,
     notices: inbox,
@@ -2051,7 +2042,7 @@ async function stop(intentional = false, exitCode = 0) {
   agents.stopAll(!intentional)
   await Promise.all(workspace.listTasks().flatMap((task) => agents.list(task.id).map((s) => agents.stopAndWait(s.id))))
   await Promise.all(workspace.listTasks().flatMap((task) => agents.list(task.id).map((s) => reviews.complete(s.id))))
-  await Promise.all([reviews.settle(), memory.settle(), learning.settle(), summaries.settle()])
+  await Promise.all([reviews.settle(), memory.settle(), learning.settle()])
   terminals.closeAll()
   await externalTools.close()
   await sharedMcp?.close()
@@ -2489,127 +2480,106 @@ const mcpHttp = createServer(async (req, res) => {
     connection!.toolSearch,
     subset === 'always' || subset === 'deferred' ? subset : undefined,
   )
-  // A review chat about learned memories gets Ramu's memory and skill tools and nothing else: later registrations are ignored.
-  const review = summaries.isReviewChat(source.taskId)
-  if (review)
-    registerLibraryTools(
-      registry.server,
-      { memory, learning, db, installedSkills: () => discoverSkills(workspace.agentScope(source.taskId)) },
-      source,
-    )
-  const server = review ? withoutTools(registry.server) : registry.server
-  if (!review) {
-    const browser = connection!.browser ?? DEFAULT_AGENT_BROWSER_PREFERENCES
-    registerToolGuides(server, {
-      artifacts: ARTIFACT_TOOL_GUIDE,
-      ...((browser.providerOverrides[source.provider] ?? browser.agentBrowser) === 'integrated'
-        ? { browser: INTEGRATED_BROWSER_GUIDE }
-        : {}),
-      computer: COMPUTER_GUIDE,
-      ...(workspace.getAppState<boolean>('test-devices:enabled', false) ? { 'test-device': TEST_DEVICE_GUIDE } : {}),
-    })
-  }
-  if (!review)
-    registerInteractiveTools(server, interactive, source.id, {
-      pages,
-      ai: pageAi,
-      attachment: async (id) => readFileSync(abilities.heldFile(source.id, id).path),
-      projectId: () => {
-        const projectId = workspace.getTask(source.taskId).projectId
-        return projectId === NO_PROJECT ? null : projectId
-      },
-      projectNamed: (name) => {
-        const wanted = name.trim().toLowerCase()
-        const project = workspace
-          .listProjects()
-          .find((entry) => entry.id === name || entry.name.toLowerCase() === wanted)
-        if (!project) throw new Error(`There is no project named ${name}. Check the name with project_list.`)
-        return project.id
-      },
-      folder: () => agents.get(source.id).cwd,
-    })
-  if (!review)
-    registerBackgroundTerminalTools(
-      server,
-      terminals,
-      source,
-      () => agents.get(source.id),
-      (detail, signal) => agents.requestPermission(source.id, 'Background command', detail, signal),
-    )
-  if (!review && tracksBackgroundCommands(source))
+  const server = registry.server
+  const browser = connection!.browser ?? DEFAULT_AGENT_BROWSER_PREFERENCES
+  registerToolGuides(server, {
+    artifacts: ARTIFACT_TOOL_GUIDE,
+    ...((browser.providerOverrides[source.provider] ?? browser.agentBrowser) === 'integrated'
+      ? { browser: INTEGRATED_BROWSER_GUIDE }
+      : {}),
+    computer: COMPUTER_GUIDE,
+    ...(workspace.getAppState<boolean>('test-devices:enabled', false) ? { 'test-device': TEST_DEVICE_GUIDE } : {}),
+  })
+  registerInteractiveTools(server, interactive, source.id, {
+    pages,
+    ai: pageAi,
+    attachment: async (id) => readFileSync(abilities.heldFile(source.id, id).path),
+    projectId: () => {
+      const projectId = workspace.getTask(source.taskId).projectId
+      return projectId === NO_PROJECT ? null : projectId
+    },
+    projectNamed: (name) => {
+      const wanted = name.trim().toLowerCase()
+      const project = workspace.listProjects().find((entry) => entry.id === name || entry.name.toLowerCase() === wanted)
+      if (!project) throw new Error(`There is no project named ${name}. Check the name with project_list.`)
+      return project.id
+    },
+    folder: () => agents.get(source.id).cwd,
+  })
+  registerBackgroundTerminalTools(
+    server,
+    terminals,
+    source,
+    () => agents.get(source.id),
+    (detail, signal) => agents.requestPermission(source.id, 'Background command', detail, signal),
+  )
+  if (tracksBackgroundCommands(source))
     registerBackgroundWaitTools(server, (taskIds, waiting) => agents.awaitCommands(source.id, taskIds, waiting))
-  if (!review) registerUserTerminalTools(server, terminals, source, () => agents.get(source.id))
-  if (!review)
-    registerThemeTools(
-      server,
-      (theme, assets) => agents.themeProposed(source.id, theme, assets),
-      async (ref) => {
-        const found = await abilities.image(source, ref)
-        // An attachment the thread holds is fetched by the device as is; a file in its folder becomes one.
-        if (/^[a-f0-9-]{36}$/.test(ref)) return readPicture(found.path, found.name, ref)
-        const read = readPicture(found.path, found.name)
-        return { ...read, attachment: abilityAttachments.add(found.name, read.bytes).id }
-      },
-    )
-  if (!review) registerSettingsTools(server, source.id, settingsChanges)
-  if (!review) registerAbilityTools(server, abilities, source)
+  registerUserTerminalTools(server, terminals, source, () => agents.get(source.id))
+  registerThemeTools(
+    server,
+    (theme, assets) => agents.themeProposed(source.id, theme, assets),
+    async (ref) => {
+      const found = await abilities.image(source, ref)
+      // An attachment the thread holds is fetched by the device as is; a file in its folder becomes one.
+      if (/^[a-f0-9-]{36}$/.test(ref)) return readPicture(found.path, found.name, ref)
+      const read = readPicture(found.path, found.name)
+      return { ...read, attachment: abilityAttachments.add(found.name, read.bytes).id }
+    },
+  )
+  registerSettingsTools(server, source.id, settingsChanges)
+  registerAbilityTools(server, abilities, source)
   // Only where a script has something to call: Shared MCP tools this chat may use, on a provider without its own scripts.
-  if (!review && usesRamuToolScripts(source) && hasExternalConnections(getSharedMcp(), externalSource(source)))
+  if (usesRamuToolScripts(source) && hasExternalConnections(getSharedMcp(), externalSource(source)))
     registerScriptTools(server, (name, args, signal) =>
       externalTools.invokeByName(externalSource(source), name, args, signal),
     )
-  if (!review)
-    registerBrowserTools(
-      server,
-      browserBroker,
-      source,
-      () => agents.get(source.id),
-      connection!.browser,
-      () => toolTokens.active(source.id, token),
-      (detail, signal) => agents.requestPermission(source.id, 'Ramu integrated browser', detail, signal),
-      () => browserAccessEpochs.get(source.id) ?? 0,
-      (run, name, next) =>
-        startRecording(
-          run,
-          browserSource(name, next, () => recordings.endSource(run.taskId, 'browser')),
-        ),
-    )
-  if (!review)
-    registerComputerTools(
-      server,
-      computer,
-      source,
-      () => agents.get(source.id),
-      () => toolTokens.active(source.id, token),
-      {
-        enabled: () => workspace.getAppState<boolean>('computer:enabled', false) === true,
-        request: (detail, signal) => agents.requestPermission(source.id, 'Computer use', detail, signal),
-        grant: async (app) => {
-          await origin.run({ network: false }, () => dispatcher.invoke('computer.setEnabled', [true]))
-          await origin.run({ network: false }, () =>
-            dispatcher.invoke('computer.grant', [
-              source.taskId,
-              { observe: true, input: true, ...(app ? { app } : {}) },
-            ]),
-          )
-        },
+  registerBrowserTools(
+    server,
+    browserBroker,
+    source,
+    () => agents.get(source.id),
+    connection!.browser,
+    () => toolTokens.active(source.id, token),
+    (detail, signal) => agents.requestPermission(source.id, 'Ramu integrated browser', detail, signal),
+    () => browserAccessEpochs.get(source.id) ?? 0,
+    (run, name, next) =>
+      startRecording(
+        run,
+        browserSource(name, next, () => recordings.endSource(run.taskId, 'browser')),
+      ),
+  )
+  registerComputerTools(
+    server,
+    computer,
+    source,
+    () => agents.get(source.id),
+    () => toolTokens.active(source.id, token),
+    {
+      enabled: () => workspace.getAppState<boolean>('computer:enabled', false) === true,
+      request: (detail, signal) => agents.requestPermission(source.id, 'Computer use', detail, signal),
+      grant: async (app) => {
+        await origin.run({ network: false }, () => dispatcher.invoke('computer.setEnabled', [true]))
+        await origin.run({ network: false }, () =>
+          dispatcher.invoke('computer.grant', [source.taskId, { observe: true, input: true, ...(app ? { app } : {}) }]),
+        )
       },
-      testDeviceScreens,
-    )
-  if (!review)
-    registerTestDeviceTools(
-      server,
-      source,
-      () => agents.get(source.id),
-      () => toolTokens.active(source.id, token),
-    )
-  if (!review) externalSkills.register(server, agents, source.id)
-  if (!review) pullRequestWatches.register(server, source.id)
-  if (!review && !source.parentId) registerShipTools(server, ship, source.id)
-  if (!review) registerPullRequestTools(server, source.id, pullRequestWrites, agents, workspace, pullRequestIndex)
-  if (!review) agentThreads.register(server, source.id)
+    },
+    testDeviceScreens,
+  )
+  registerTestDeviceTools(
+    server,
+    source,
+    () => agents.get(source.id),
+    () => toolTokens.active(source.id, token),
+  )
+  externalSkills.register(server, agents, source.id)
+  pullRequestWatches.register(server, source.id)
+  if (!source.parentId) registerShipTools(server, ship, source.id)
+  registerPullRequestTools(server, source.id, pullRequestWrites, agents, workspace, pullRequestIndex)
+  agentThreads.register(server, source.id)
   const chore = choreThread(db, source.taskId)
-  if (!review && chore && !isReadOnlyThread(db, source.taskId))
+  if (chore && !isReadOnlyThread(db, source.taskId))
     registerChoreTools(server, workspace.trash, {
       taskId: source.taskId,
       cwd: () => agents.get(source.id).cwd,
@@ -2618,34 +2588,32 @@ const mcpHttp = createServer(async (req, res) => {
       ask: (detail, signal) => agents.requestPermission(source.id, 'Moving files to the trash', detail, signal),
     })
   const deployProject = workspace.getTask(source.taskId).projectId
-  if (!review) {
-    const pluginProject = deployProject && deployProject !== NO_PROJECT ? deployProject : null
-    registerPluginCliTools(
-      server,
-      { clis: () => plugins.clis(pluginProject), secret: (id, slot) => plugins.secret(id, slot, pluginProject) },
-      source,
-      () => agents.get(source.id),
-      (detail, signal) => agents.requestPermission(source.id, 'Platform CLI', detail, signal),
-      (detail, signal) => agents.approveProductionDeploy(source.id, 'Platform CLI', detail, signal),
-    )
-    registerPluginTools(
-      server,
-      plugins,
-      (detail, signal) => agents.requestPermission(source.id, 'Plugin', detail, signal),
-      () => send('plugins:changed', null),
-      draftPluginsFolder,
-      (name) => {
-        setToolAvailability(workspace, toolKey({ kind: 'plugin', name }), { all: true })
-        send('toolSync:changed', null)
-      },
-    )
-    // Cards belong to the thread the person reads, not to a helper's own transcript.
-    if (!source.parentId && suggestions.service) registerSuggestTool(server, suggestions.service, source.id)
-  }
-  if (!review) registerCiTools(server, source, () => agents.get(source.id))
-  if (!review && !source.parentId) registerSecretTools(server, agents, source.id)
+  const pluginProject = deployProject && deployProject !== NO_PROJECT ? deployProject : null
+  registerPluginCliTools(
+    server,
+    { clis: () => plugins.clis(pluginProject), secret: (id, slot) => plugins.secret(id, slot, pluginProject) },
+    source,
+    () => agents.get(source.id),
+    (detail, signal) => agents.requestPermission(source.id, 'Platform CLI', detail, signal),
+    (detail, signal) => agents.approveProductionDeploy(source.id, 'Platform CLI', detail, signal),
+  )
+  registerPluginTools(
+    server,
+    plugins,
+    (detail, signal) => agents.requestPermission(source.id, 'Plugin', detail, signal),
+    () => send('plugins:changed', null),
+    draftPluginsFolder,
+    (name) => {
+      setToolAvailability(workspace, toolKey({ kind: 'plugin', name }), { all: true })
+      send('toolSync:changed', null)
+    },
+  )
   // Cards belong to the thread the person reads, not to a helper's own transcript.
-  if (!review && !source.parentId) registerInlineUiTools(server, agents, source.id)
+  if (!source.parentId && suggestions.service) registerSuggestTool(server, suggestions.service, source.id)
+  registerCiTools(server, source, () => agents.get(source.id))
+  if (!source.parentId) registerSecretTools(server, agents, source.id)
+  // Cards belong to the thread the person reads, not to a helper's own transcript.
+  if (!source.parentId) registerInlineUiTools(server, agents, source.id)
   // A chat keeps the settings it launched with, so its tools match its instructions until it relaunches. Turning a
   // setting off mid-thread keeps its tools listed, and their handlers refuse.
   const launched = agents.launchSettings(source.id)
@@ -2862,14 +2830,11 @@ agents.toolConnection = (session) => {
   sessions.set(token, {
     session,
     browser: browserPreferences,
-    toolSearch:
-      !summaries.isReviewChat(session.taskId) &&
-      usesRamuToolSearch(
-        workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).intelligence?.toolSearch ?? true,
-        session,
-      ),
+    toolSearch: usesRamuToolSearch(
+      workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).intelligence?.toolSearch ?? true,
+      session,
+    ),
   })
-  const review = summaries.isReviewChat(session.taskId)
   const projectId = projectOf(session)
   const projectRoot = workspace.listProjects().find((project) => project.id === projectId)?.root
   const mcpConfigDirs =
@@ -2879,15 +2844,16 @@ agents.toolConnection = (session) => {
           ...workspace.listBindings(session.taskId).map((binding) => workspace.getRepository(binding.repoId).root),
         ]
       : []
-  const skillsDir = review
-    ? null
-    : learning.exportDir(projectOf(session), session.provider, session.cwd, session.settings.accountId ?? 'default')
+  const skillsDir = learning.exportDir(
+    projectOf(session),
+    session.provider,
+    session.cwd,
+    session.settings.accountId ?? 'default',
+  )
   return {
     url: `http://127.0.0.1:${address.port}/mcp`,
     token,
-    ...(review ? { restricted: true } : {}),
     ...(() => {
-      if (review) return {}
       const integrated =
         (browserPreferences?.providerOverrides[session.provider] ?? browserPreferences?.agentBrowser) === 'integrated'
       const parts = [
@@ -3384,7 +3350,6 @@ const tick = setInterval(() => {
   void channels.tick().catch(console.error)
   void memory.tick().catch(console.error)
   void learning.tick().catch(console.error)
-  void summaries.tick().catch(console.error)
 }, 5000)
 // Each look asks every linked host who it is, so it runs once a minute rather than with the schedule tick.
 const failoverTick = setInterval(() => void routineFailover.tick().catch(console.error), 60_000)

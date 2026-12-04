@@ -2,12 +2,11 @@ import type { HostOverview } from '@ramu/shared/hostOverview'
 
 /** Reads one explicit endpoint. A failed section cannot hide successful sections or fall back to another host. */
 export async function readHostOverview(invoke: (method: string) => Promise<unknown>): Promise<HostOverview> {
-  const result: HostOverview = { projects: [], tasks: [], agents: [], summaries: [], errors: [] }
+  const result: HostOverview = { projects: [], tasks: [], agents: [], errors: [] }
   const reads = [
     ['projects', () => invoke('projects.list')],
     ['tasks', () => invoke('tasks.list')],
     ['agents', () => invoke('agent.all')],
-    ['summaries', async () => ((await invoke('summaries.get')) as { summaries: unknown }).summaries],
   ] as const
   await Promise.all(
     reads.map(async ([key, read]) => {

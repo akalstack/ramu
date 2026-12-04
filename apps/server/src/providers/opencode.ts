@@ -368,9 +368,7 @@ export class OpenCodeSession implements AgentRunner {
     const client = await (this.connect?.() ?? this.startServer())
     this.client = client
     await this.subscribe(client)
-    const permissions = openCodePermissions(
-      !this.readOnly && !this.connection?.restricted ? this.settings.access : undefined,
-    )
+    const permissions = openCodePermissions(!this.readOnly ? this.settings.access : undefined)
     if (resume) {
       try {
         await client.session.get({ sessionID: resume })
@@ -683,7 +681,6 @@ export class OpenCodeSession implements AgentRunner {
           (this.settings.access === 'full' ||
             this.settings.access === 'auto' ||
             this.readOnly ||
-            this.connection?.restricted ||
             // The calls Ramu decides on the host need no card, the same way for every provider.
             (!!this.connection &&
               (({ server, tool }) => mcpCallSkipsCard(this.settings.access, server, tool))(openCodeMcpCall(d.action))))
@@ -692,7 +689,7 @@ export class OpenCodeSession implements AgentRunner {
             .reply({
               sessionID: this.sessionId,
               requestID: d.id,
-              decision: this.readOnly || this.connection?.restricted ? 'reject' : 'once',
+              decision: this.readOnly ? 'reject' : 'once',
             } as never)
             .catch(() => {})
           return

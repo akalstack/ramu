@@ -44,7 +44,7 @@ export function WorkModelSettings({ draft, onChange }: { draft: AppPreferences; 
         <SettingsLabel
           title={t('Upkeep model')}
           help={t(
-            'Cleans up memories, writes summaries, reviews tools and drafts themes, outside any thread. Default model is your model set’s default step and its login.',
+            'Cleans up memories, reviews tools and drafts themes, outside any thread. Default model is your model set’s default step and its login.',
           )}
         />
         <ModelChoice

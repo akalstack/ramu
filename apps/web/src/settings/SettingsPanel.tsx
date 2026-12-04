@@ -15,7 +15,6 @@ import { resetPanelLayouts } from '../workspace/panelLayout'
 import { DEFAULT_SIDEBAR_WIDTH, type AppPreferences, type ModelPreferences } from '@ramu/shared/types'
 import { GoalSettings } from './GoalSettings'
 import { MemoryBrowser, MemorySettings } from './MemorySettings'
-import { SummarySettings } from '../summaries/SummarySettings'
 import { AdvisorSettings, PullRequestReviewSettings } from './FallbackSettings'
 import { AbilitySettings } from './AbilitySettings'
 import { MediaSettings } from './MediaSettings'
@@ -308,11 +307,6 @@ export function SettingsPanel({
                       value={appDraft.intelligence}
                       cleanup={appDraft.memory.enabled && appDraft.memory.dream}
                       onOpenModels={openWorkModels}
-                    />
-                    <SummarySettings
-                      value={appDraft.intelligence}
-                      onChange={(intelligence) => setAppDraft({ ...appDraft, intelligence })}
-                      hasChanges={hasChanges}
                     />
                     <MemoryAdvancedSettings
                       memory={appDraft.memory}

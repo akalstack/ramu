@@ -50,11 +50,7 @@ export type DestinationTarget = Pick<
 >
 
 /** Applies a destination to the store that owns it. Returns false when the thread is not on that host. */
-export function applyDestination(
-  ws: DestinationTarget,
-  destination: HostDestination,
-  { openSummary }: { openSummary(summaryId: string): void },
-): boolean {
+export function applyDestination(ws: DestinationTarget, destination: HostDestination): boolean {
   switch (destination.kind) {
     case 'host':
       return true
@@ -78,9 +74,6 @@ export function applyDestination(
       return true
     case 'new':
       ws.newTask(destination.projectId)
-      return true
-    case 'summary':
-      openSummary(destination.summaryId)
       return true
     case 'inbox':
       ws.setSidebar('needs-you')

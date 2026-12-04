@@ -122,7 +122,7 @@ export function assembleBrief(input: {
     const task = byId.get(taskId)!
     return { taskId, title: task.title, project: project(task), at, kind, ...(blocker ? { blocker } : {}) }
   }
-  const model = buildInbox({ chats: tasks.map(chatOf), summaries: [], now: input.now })
+  const model = buildInbox({ chats: tasks.map(chatOf), now: input.now })
   const waitingIds = new Set<string>()
   const waiting: BriefItem[] = []
   for (const chat of model.waiting) {

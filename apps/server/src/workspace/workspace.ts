@@ -56,8 +56,7 @@ const TASK_COLUMNS = `t.id, t.project_id AS projectId, t.title, t.title_generati
       WHERE e.session_id = s.id AND json_extract(e.event, '$.kind') = 'provider-wait' ORDER BY e.seq DESC LIMIT 1) AS retryAt
     FROM agent_sessions s WHERE s.task_id = t.id AND s.parent_session_id IS NULL) w) AS waitingUntil,
   (SELECT json_extract(value, '$') FROM app_state WHERE key = 'branch-fallback:' || t.id) AS branchNamingFallback,
-  COALESCE((SELECT 'library-review' FROM library_summary_chats c WHERE c.task_id = t.id),
-    (SELECT 'ramu-chat' FROM app_state a WHERE a.key = '${RAMU_CHAT}' AND json_extract(a.value, '$') = t.id)) AS kind,
+  (SELECT 'ramu-chat' FROM app_state a WHERE a.key = '${RAMU_CHAT}' AND json_extract(a.value, '$') = t.id) AS kind,
   (SELECT r.schedule_id FROM schedule_runs r WHERE r.task_id = t.id LIMIT 1) AS scheduleId,
   (SELECT json_object('groupId', l.group_id, 'taskId', l.source_task_id, 'title', COALESCE(st.title, l.source_title),
       'host', l.source_host)

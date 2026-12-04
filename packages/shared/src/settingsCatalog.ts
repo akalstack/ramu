@@ -244,7 +244,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'models',
     title: 'Upkeep model',
     path: 'intelligence.upkeepModel',
-    help: 'Cleans up memories, writes summaries, reviews tools and drafts themes, outside any thread. Default model is your model set’s default step and its login.',
+    help: 'Cleans up memories, reviews tools and drafts themes, outside any thread. Default model is your model set’s default step and its login.',
     words: 'memory cleanup summary maintenance theme tool review model account login default',
   },
   {
@@ -720,27 +720,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'search history cross thread previous conversations remember',
     path: 'intelligence.crossThreadRecall',
     help: 'Let agents search earlier threads across providers. Turning this off keeps your history and same-thread recall. Applies when a thread starts or restarts.',
-  },
-  {
-    section: 'memory',
-    title: 'Summary',
-    words: 'recap summary daily weekly digest learned',
-    path: 'intelligence.summaryInterval',
-    help: 'A short, read-only summary of the memories and skills Ramu saved, merged or archived on its own. Uses model tokens only when something changed.',
-  },
-  {
-    section: 'memory',
-    title: 'Include memories',
-    words: 'summary recap memories',
-    path: 'intelligence.summaryMemory',
-    help: 'Notes Ramu saved, merged or archived.',
-  },
-  {
-    section: 'memory',
-    title: 'Include skills',
-    words: 'summary recap skills',
-    path: 'intelligence.summarySkills',
-    help: 'Skills Ramu created, updated or archived.',
   },
 ]
 

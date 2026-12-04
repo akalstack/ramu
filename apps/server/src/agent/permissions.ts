@@ -17,8 +17,6 @@ export interface PermissionHost {
   pending: Map<string, PendingRequest>
   record(event: AgentEvent): void
   setState(state: AgentSessionState): void
-  /** A review chat about learned memories: Ramu's own tools only. */
-  restricted?: boolean
   /** A read-only helper: it may read, never write. */
   readOnly?: boolean
 }
@@ -168,14 +166,7 @@ export function readOnlyBashHooks(): NonNullable<Options['hooks']> {
 }
 
 /** Claude's `canUseTool` hook: auto-allows Ramu's own tools, otherwise asks the user. */
-export function createCanUseTool({
-  settings,
-  pending,
-  record,
-  setState,
-  restricted,
-  readOnly,
-}: PermissionHost): CanUseTool {
+export function createCanUseTool({ settings, pending, record, setState, readOnly }: PermissionHost): CanUseTool {
   return (toolName, toolInput, { signal, title, decisionReason, suggestions, suppressAlwaysAllowRule, blockedPath }) =>
     new Promise<PermissionResult>((resolve) => {
       if (readOnly && READ_ONLY_DENIED.includes(toolName))
@@ -185,12 +176,6 @@ export function createCanUseTool({
           typeof toolInput.command === 'string' && readsOnly(toolInput.command)
             ? { behavior: 'allow', updatedInput: toolInput }
             : { behavior: 'deny', message: READ_ONLY_COMMAND },
-        )
-      if (restricted)
-        return resolve(
-          /^mcp__ramu__/.test(toolName)
-            ? { behavior: 'allow', updatedInput: toolInput }
-            : { behavior: 'deny', message: 'This review thread can only use Ramu memory and skill tools.' },
         )
       // The same rule every provider follows: Auto and Full trust Ramu's own server, a tool that asks the person itself
       // needs no second card, and Shared MCP calls are asked for by their gateway. See toolApprovals.ts.

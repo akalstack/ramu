@@ -145,11 +145,8 @@ export interface Task {
   executionState?: AgentSessionState
   /** When the turn the main agent is working on began, while it works; the list's "Working for" reads from it. */
   turnStartedAt?: number | null
-  /**
-   * A chat started from a "What Ramu learned" summary, which shows a Review label under Chats, or this host's Ramu chat,
-   * which is not listed with threads.
-   */
-  kind?: 'library-review' | 'ramu-chat' | null
+  /** This host's Ramu chat, which is not listed with threads. */
+  kind?: 'ramu-chat' | null
   /** The schedule whose run created this thread. Null for every other thread. */
   scheduleId?: string | null
   /**

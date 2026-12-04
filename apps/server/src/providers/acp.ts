@@ -621,7 +621,7 @@ class AcpSession implements AgentRunner {
           : { sessionId: this.sessionId, modeId: mode },
       )
     }
-    if (!this.readOnly && !this.connection?.restricted) {
+    if (!this.readOnly) {
       // Antigravity's native edit mode avoids permission prompts before they reach the client.
       const preferred =
         provider === 'antigravity'
@@ -1008,8 +1008,7 @@ class AcpSession implements AgentRunner {
                 options: (q.options ?? []).map((o: Wire) => ({ label: o.label, description: '' })),
               })),
         })
-      } else if (this.readOnly || this.connection?.restricted) {
-        // A review chat about learned memories may only use Ramu's own tools, which need no approval.
+      } else if (this.readOnly) {
         this.replyPermission(id, false)
         return
       } else if (

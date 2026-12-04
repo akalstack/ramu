@@ -58,7 +58,7 @@ An agent that follows a skill Ramu learned and finds one of its steps wrong, out
 
 Each thread that follows a skill counts as a use, so a skill you rely on isn't archived for being unchanged.
 
-Reviews waiting for you are also listed at the top of **Learned** in **Needs you** on the desktop and in the phone's Inbox, and count toward its tab. Reviews wait until no agent is working, share a daily limit (five by default) and skip tasks with nothing new. A review that fails is tried once more on its own.
+Reviews waiting for you are also listed in **Learned** in **Needs you** on the desktop and in the phone's Inbox, and count toward its tab. Reviews wait until no agent is working, share a daily limit (five by default) and skip tasks with nothing new. A review that fails is tried once more on its own.
 
 ## Session checkpoint
 
@@ -78,9 +78,6 @@ Every proposal is checked for credentials before it can be saved. Model-written 
 - **On your other hosts:** **Available on** in a skill's details sends an installed skill, or one you wrote, to your other hosts for review there ([On your other hosts](plugins.md#on-your-other-hosts)). Learned skills stay with the host that learned them.
 - **Skills in your provider folders and projects** are listed at the end of **Settings → Skills** (on the phone, **Settings → Connectors**), with which providers load each one and the files it comes from, and a switch that shares it with all of them. Two places holding different content under one name are flagged.
 
-## What Ramu learned
-
-A periodic summary (weekly by default) of what learning saved, merged and archived, listed in **Learned** (**Needs you** on the desktop, Inbox on the phone). **Looks good** dismisses it. Typing in its box starts a review thread that can fix memories and skills with your approval.
 
 ## Recalling past work
 
