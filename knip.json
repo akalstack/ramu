@@ -46,7 +46,7 @@
       "entry": ["src/worker.ts"]
     },
     "apps/server": {
-      "ignoreBinaries": ["ssh-keygen", "ffprobe"],
+      "ignoreBinaries": ["ffprobe"],
       "ignoreDependencies": ["@dagrejs/dagre", "chart.js", "react", "react-dom"]
     }
   },

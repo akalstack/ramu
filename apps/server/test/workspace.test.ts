@@ -530,8 +530,12 @@ describe('task lifecycle', () => {
     expect(ws.renameTask(task.id, '  New title ').title).toBe('New title')
     expect(ws.setArchived(task.id, true).status).toBe('archived')
     expect(ws.setArchived(task.id, false).status).toBe('idle')
+    const markers = ['read-only-thread', 'thread-subject', 'pull-request-review'].map((kind) => `${kind}:${task.id}`)
+    for (const key of markers) ws.setAppState(key, true)
     await ws.deleteTask(task.id, true)
     expect(ws.listTasks()).toEqual([])
+    // A deleted thread leaves none of its markers behind.
+    expect(markers.map((key) => ws.getAppState(key, null))).toEqual([null, null, null])
     expect(fingerprint(web)).toEqual(before)
     expect(() => ws.removeProject(project.id)).not.toThrow()
   })

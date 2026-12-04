@@ -1,6 +1,7 @@
 // Project / task / binding model. Every surface (editor, diff, terminal, agent)
 // takes its working directory from a RepositoryBinding, never from the repo root.
 import { branchForTitle, validBranchName, type BranchChoice } from '@ramu/shared/workspaceDefaults'
+import { forgetReadOnly } from '../agent/readOnlyThreads'
 import { KeyedLock } from '../ipc/keyedLock'
 import { randomUUID } from 'node:crypto'
 import { cleanLabel } from '@ramu/shared/text'
@@ -598,7 +599,10 @@ export class Workspace {
         .run(id)
       this.db.prepare('DELETE FROM agent_sessions WHERE task_id = ?').run(id)
       this.db.prepare('DELETE FROM tasks WHERE id = ?').run(id)
-      this.db.prepare('DELETE FROM app_state WHERE key = ?').run(`branch-fallback:${id}`)
+      this.db
+        .prepare('DELETE FROM app_state WHERE key IN (?, ?, ?)')
+        .run(`branch-fallback:${id}`, `thread-subject:${id}`, `pull-request-review:${id}`)
+      forgetReadOnly(this.db, id)
       // Threads it started keep their group; they only lose the link back to a thread that no longer exists.
       this.db.prepare('DELETE FROM thread_links WHERE target_task_id = ?').run(id)
       this.db

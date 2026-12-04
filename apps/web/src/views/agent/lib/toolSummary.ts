@@ -2,12 +2,10 @@ import { isViewImageTool, toolImageName } from './toolImage'
 import { t as translate } from '../../../i18n'
 import { toolKind } from '@ramu/shared/chat/agentTools'
 import { fileToolLine } from '@ramu/shared/chat/fileTools'
-import { summarizeTools, toolFallbackLine, toolLabel } from '@ramu/shared/chat/toolSummary'
+import { summarizeTools, toolFallbackLine } from '@ramu/shared/chat/toolSummary'
 import { describeRamuTool, ramuTool } from '@ramu/shared/chat/ramuTools'
 import { toolIsRunning } from '@ramu/shared/chat/toolStatus'
 import { type ToolResult, type ToolUse } from '../types'
-
-export { toolLabel }
 
 /**
  * The headline for a tool the provider gave no title: tool search says what it looked for, and a tool whose summary is just its
