@@ -1,0 +1,27 @@
+name: Homebrew
+# The cask lives in akalstack/homebrew-tap, whose own "Update Ramu" workflow points it at the newest published release.
+# GitHub runs that workflow's schedule only now and then, so a release starts it here at once.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: homebrew
+  cancel-in-progress: false
+jobs:
+  update-tap:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Start the tap's update
+        env:
+          # A fine-grained token for akalstack/homebrew-tap with Actions: read and write.
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::notice::No HOMEBREW_TAP_TOKEN secret; the tap's schedule updates the cask later."
+            exit 0
+          fi
+          gh workflow run update.yml --repo akalstack/homebrew-tap --ref main
