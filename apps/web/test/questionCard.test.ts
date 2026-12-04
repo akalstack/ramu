@@ -134,6 +134,7 @@ it.each(['', '   ', 'The app closed instead of saving.'])(
     expect(html).toContain('Send answer')
     const sendButton = html.match(/<button[^>]*>Send answer<\/button>/)?.[0]
     expect(sendButton).toBeDefined()
-    expect(/\sdisabled(?:=|\s|>)/.test(sendButton!)).toBe(!draft.trim())
+    // A disabled button with a reason stays focusable, so it is marked aria-disabled rather than natively disabled.
+    expect(/\s(?:disabled(?:=|\s|>)|aria-disabled="true")/.test(sendButton!)).toBe(!draft.trim())
   },
 )

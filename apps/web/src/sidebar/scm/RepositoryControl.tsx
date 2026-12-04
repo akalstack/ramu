@@ -99,7 +99,19 @@ export function RepositoryControl({
   const conflicts = status?.entries.filter((e) => e.staged === 'unmerged') ?? []
   const unstaged = status?.entries.filter((e) => e.unstaged && e.unstaged !== 'unmerged') ?? []
   const changes = unstaged
-  const canStash = !!status?.oid && !!status.entries.length && !conflicts.length && !status.operation
+  // Why the changes can't be stashed now, shown on the stash buttons; null when they can.
+  const stashBlocked = !status
+    ? t('Loading changes…')
+    : !status.oid
+      ? t('No commits yet.')
+      : conflicts.length
+        ? t('Resolve the conflicts first')
+        : status.operation
+          ? t('Finish the {0} in progress first', { '0': status.operation })
+          : !status.entries.length
+            ? t('Nothing to stash')
+            : null
+  const canStash = !stashBlocked
   const { resolving, resolveWithAi } = useResolveWithAi({
     taskId,
     binding,
@@ -252,7 +264,7 @@ export function RepositoryControl({
             collapsed={collapsed}
             entryCount={status?.entries.length ?? 0}
             busy={busy}
-            canStash={canStash}
+            stashBlocked={stashBlocked}
             onToggle={onToggle}
             onStash={() => ask({ kind: 'stash' })}
             onRefresh={() => void load()}
@@ -388,7 +400,7 @@ export function RepositoryControl({
             stashes={stashes}
             loading={loading}
             busy={busy}
-            canStash={canStash}
+            stashBlocked={stashBlocked}
             canUndo={canUndo}
             open={historyOpen}
             tab={gitTab}

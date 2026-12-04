@@ -487,7 +487,18 @@ export function PullRequestView({
               </Button>
             ) : (
               open && (
-                <Button size="sm" disabled={!!busy || (pr.fork && !mine)} onClick={() => void openThread('work')}>
+                <Button
+                  size="sm"
+                  disabled={!!busy || (pr.fork && !mine)}
+                  title={
+                    pr.fork && !mine
+                      ? t(
+                          'This pull request comes from a fork. An agent can review it here, but only its author can push to it.',
+                        )
+                      : undefined
+                  }
+                  onClick={() => void openThread('work')}
+                >
                   <MessagesSquare size={13} />
                   {busy === 'work' ? t('Starting…') : t('Open in thread')}
                 </Button>

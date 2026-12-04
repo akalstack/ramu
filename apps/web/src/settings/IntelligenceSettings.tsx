@@ -230,6 +230,13 @@ export function LearningSettings({ value, onChange, memory }: Props & { memory: 
       <div className="mt-3 mb-1 flex flex-wrap items-center gap-3">
         <Button
           disabled={viewOnly || busy || snapshot?.running || (!learning && !memory)}
+          title={
+            viewOnly
+              ? t(VIEW_ONLY_WRITE_NOTICE)
+              : !learning && !memory
+                ? t('Turn on memory or automatic learning first.')
+                : undefined
+          }
           variant="secondary"
           className="bg-fill hover:bg-fill-hover"
           onClick={() =>

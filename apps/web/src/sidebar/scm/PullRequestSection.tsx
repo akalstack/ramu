@@ -258,6 +258,7 @@ export function PullRequestSection({
               size="sm"
               className="h-(--action-size) min-h-(--action-size) w-full justify-center gap-2 rounded-(--radius-s) border border-line bg-transparent! text-control text-foreground hover:bg-hover! disabled:opacity-50"
               disabled={busy || !!status.operation}
+              title={status.operation ? t('Finish the {0} in progress first', { '0': status.operation }) : undefined}
               onClick={() => setCreating(true)}
             >
               <GitPullRequest size={13} />

@@ -17,10 +17,24 @@ const NOWHERE = 'nowhere'
 const failure = (reason: unknown) =>
   errorText(reason).includes('Unknown method') ? t('Update this host to import memories.') : errorText(reason)
 
-/** Brings notes over from another memory tool: choose where from, then exactly which ones to save and for what. */
-export function MemoryImport({ projects, onClose }: { projects: { id: string; name: string }[]; onClose: () => void }) {
+type SettingsInvoke = ReturnType<typeof useSettingsInvoke>
+
+/**
+ * Brings notes over from another memory tool: choose where from, then exactly which ones to save and for what. `on`
+ * calls one chosen host when Settings covers several; otherwise the import runs on the settings' host.
+ */
+export function MemoryImport({
+  projects,
+  on,
+  onClose,
+}: {
+  projects: { id: string; name: string }[]
+  on?: SettingsInvoke
+  onClose: () => void
+}) {
   useLanguage()
-  const invoke = useSettingsInvoke()
+  const scoped = useSettingsInvoke()
+  const invoke = on ?? scoped
   const [sources, setSources] = useState<MemoryImportSource[] | null>(null)
   const [path, setPath] = useState('')
   const [from, setFrom] = useState<MemoryImportTool>('file')
@@ -262,15 +276,14 @@ export function MemoryImport({ projects, onClose }: { projects: { id: string; na
             )}
           </span>
         </section>
-        <ImportSkill />
+        <ImportSkill invoke={invoke} />
       </div>
     </Dialog>
   )
 }
 
 /** For any other tool: a skill that has an agent turn that tool's memories into a file this import reads. */
-function ImportSkill() {
-  const invoke = useSettingsInvoke()
+function ImportSkill({ invoke }: { invoke: SettingsInvoke }) {
   const [state, setState] = useState<'loading' | 'missing' | 'off' | 'adding' | 'here'>('loading')
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {

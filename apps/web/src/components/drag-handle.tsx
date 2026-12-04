@@ -13,6 +13,8 @@ export function DragHandle({
   return (
     <Button
       {...props}
+      // The title only names the handle, and drag sensors rely on a busy handle being natively disabled.
+      focusableWhenDisabled={props.focusableWhenDisabled ?? false}
       type="button"
       variant="ghost"
       size="icon-xs"

@@ -11,7 +11,7 @@ export function RepoHeader({
   collapsed,
   entryCount,
   busy,
-  canStash,
+  stashBlocked,
   onToggle,
   onStash,
   onRefresh,
@@ -21,7 +21,8 @@ export function RepoHeader({
   collapsed: boolean
   entryCount: number
   busy: boolean
-  canStash: boolean
+  /** Why changes can't be stashed now; null when they can. */
+  stashBlocked: string | null
   onToggle?: () => void
   onStash: () => void
   onRefresh: () => void
@@ -51,9 +52,9 @@ export function RepoHeader({
         variant="ghost"
         size="icon-xs"
         className={ICON_BUTTON}
-        title={t('Stash all changes…')}
+        title={stashBlocked ?? t('Stash all changes…')}
         aria-label={t('Stash all changes')}
-        disabled={busy || !canStash}
+        disabled={busy || !!stashBlocked}
         onClick={onStash}
       >
         <Archive size={13} />

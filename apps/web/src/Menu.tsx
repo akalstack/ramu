@@ -128,6 +128,8 @@ export function Menu({
     <TriggerButton
       variant={standard ? 'ghost' : 'secondary'}
       disabled={disabled}
+      // Its title only names the menu, and the menu trigger's own handlers expect a natively disabled button.
+      focusableWhenDisabled={false}
       className={`${className}${open ? ' on' : ''}${standard ? ' hover:bg-fill-hover dark:hover:bg-fill-hover' : ''}`}
       aria-label={label}
       title={label}
@@ -355,6 +357,8 @@ export function MenuItems({ items, close }: { items: MenuEntry[]; close: () => v
               data-search-choice={it.searchChoice === false ? 'false' : undefined}
               aria-haspopup={hasSub ? 'menu' : undefined}
               disabled={it.disabled}
+              // Arrow keys and the opening focus skip items by `:disabled`, so a disabled item stays natively disabled.
+              focusableWhenDisabled={false}
               className={`menu-item [&_svg]:w-3.5 [&_svg]:h-3.5 [&_svg]:[stroke-width:1.6] [&_svg]:flex-none [&_svg]:text-soft [&:hover:not(:disabled)]:bg-hover [&:hover:not(:disabled)]:[border:none] [&:focus-visible]:bg-hover [&:focus-visible]:[border:none] [&:disabled]:[opacity:0.4] [&_.muted]:ml-auto [&_.muted]:text-caption [&_.muted]:pl-2.5 [&_.block]:text-caption [&_.block]:leading-[16px] [&_.block]:font-normal [&_.block]:m-[1px_0_0] [&_.block]:pl-0 [&_.block]:whitespace-normal [&_.block]:max-w-[225px] [&.danger]:text-bad [&.danger_svg]:text-bad [.model-menu_&]:whitespace-normal [.dropdown-menu_&]:gap-2 [&.selected]:bg-accent [&.selected:hover:not(:disabled)]:bg-accent [&.selected:focus-visible]:bg-accent [.access-menu_&]:p-2 [.access-menu_&]:whitespace-normal [.access-menu_&_.block]:max-w-[none] [.access-menu_&_.block]:m-0 [.access-menu_&_.block]:leading-[18px] [.project-switch-menu_&]:min-h-[30px] [.project-switch-menu_&]:p-[6px_8px] [.project-switch-menu_&]:gap-2.5 [.project-switch-menu_&]:items-center [.chat-switch-menu_&]:min-h-[30px] [.chat-switch-menu_&]:p-[6px_8px] [.chat-switch-menu_&]:gap-2.5 [.chat-switch-menu_&]:items-center [.project-switch-menu_&:has(.block)]:items-start [.project-switch-menu_&:has(.block)]:min-h-[44px] [.chat-switch-menu_&:has(.block)]:items-start [.chat-switch-menu_&:has(.block)]:min-h-[44px] [.project-switch-menu_&:has(.block)_>_svg]:mt-0.5 [.chat-switch-menu_&:has(.block)_>_svg]:mt-0.5 [.project-switch-menu_&_>_svg:last-child:not(:first-child)]:ml-auto [.project-switch-menu_&_>_svg:last-child:not(:first-child)]:text-soft [.chat-switch-menu_&_>_svg:last-child:not(:first-child)]:ml-auto [.chat-switch-menu_&_>_svg:last-child:not(:first-child)]:text-soft [.project-switch-menu_&.selected]:bg-accent [.chat-switch-menu_&.selected]:bg-accent [.project-switch-menu_&:hover:not(:disabled,_.selected)]:bg-hover [.chat-switch-menu_&:hover:not(:disabled,_.selected)]:bg-hover rounded-(--radius-s) w-full flex items-center gap-2 bg-transparent [border:none] p-[4px_8px] min-h-7 rounded-(--radius-s) text-foreground text-control leading-[20px] font-normal tracking-[-0.006em] whitespace-nowrap text-left justify-start${it.danger ? ' danger' : ''}${it.selected ? ' selected' : ''}`}
               onClick={(e) => {
                 e.stopPropagation()

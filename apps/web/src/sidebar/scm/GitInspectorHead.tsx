@@ -74,7 +74,7 @@ export function GitInspectorHead({
         size="icon-xs"
         className={ICON_BUTTON}
         aria-label={t('Fetch repository')}
-        title={t('Fetch from remote')}
+        title={status && !status.remote ? t('Local only. Add a remote to fetch.') : t('Fetch from remote')}
         disabled={busy || !status?.remote}
         onClick={onFetch}
       >
@@ -86,13 +86,19 @@ export function GitInspectorHead({
         className={ICON_BUTTON}
         aria-label={t('Sync repository')}
         title={
-          status?.upstream
-            ? t('Sync changes: pull {0} ({1}), then push {2}', {
-                '0': status.behind,
-                '1': PULL_NAME[preferences.pullMode],
-                '2': status.ahead,
-              })
-            : t('Publish branch')
+          status && !status.branch
+            ? t('Not on a branch. Switch to one to commit and sync.')
+            : status?.operation
+              ? t('Finish the {0} in progress first', { '0': status.operation })
+              : status && !status.remote
+                ? t('Local only. Add a remote to push.')
+                : status?.upstream
+                  ? t('Sync changes: pull {0} ({1}), then push {2}', {
+                      '0': status.behind,
+                      '1': PULL_NAME[preferences.pullMode],
+                      '2': status.ahead,
+                    })
+                  : t('Publish branch')
         }
         disabled={busy || !status?.branch || !!status.operation || !status.remote}
         onClick={onSync}

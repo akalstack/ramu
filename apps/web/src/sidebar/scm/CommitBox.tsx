@@ -105,7 +105,13 @@ export function CommitBox({
           size="icon-xs"
           className={`${ICON_BUTTON} commit-ai absolute right-1.5 top-1.5`}
           title={
-            stagedCount ? t('Draft a commit message from staged changes') : t('Draft a commit message from all changes')
+            conflictCount
+              ? t('Resolve the conflicts first')
+              : !(stagedCount || unstagedCount)
+                ? t('There is nothing to commit.')
+                : stagedCount
+                  ? t('Draft a commit message from staged changes')
+                  : t('Draft a commit message from all changes')
           }
           aria-label={t('AI commit message for {0}', { '0': repoName })}
           disabled={busy || generating || !(stagedCount || unstagedCount) || !!conflictCount}

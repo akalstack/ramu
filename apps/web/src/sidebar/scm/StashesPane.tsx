@@ -15,7 +15,7 @@ export function StashesPane({
   stashes,
   loading,
   busy,
-  canStash,
+  stashBlocked,
   onApply,
   onPop,
   onDrop,
@@ -26,7 +26,8 @@ export function StashesPane({
   stashes: GitStash[]
   loading: boolean
   busy: boolean
-  canStash: boolean
+  /** Why changes can't be stashed now; null when they can. */
+  stashBlocked: string | null
   onApply: (stash: GitStash) => void
   onPop: (stash: GitStash) => void
   onDrop: (stash: GitStash) => void
@@ -84,8 +85,8 @@ export function StashesPane({
           variant="ghost"
           size="sm"
           className="git-stash-new w-full justify-start"
-          disabled={busy || !canStash}
-          title={canStash ? undefined : t('Nothing to stash')}
+          disabled={busy || !!stashBlocked}
+          title={stashBlocked ?? undefined}
           onClick={onStash}
         >
           <Plus size={13} />

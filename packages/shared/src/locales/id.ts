@@ -9369,4 +9369,30 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Run {0} on the last turn’s changes?': 'Jalankan {0} pada perubahan dari giliran terakhir?',
   'Run {0} before this commit or pull request?': 'Jalankan {0} sebelum commit atau pull request ini?',
   'It runs on {0}, another provider.': 'Agen ini berjalan di {0}, provider lain.',
+  'Add another set before removing this one.': 'Tambahkan set lain sebelum menghapus yang ini.',
+  'Allow settings access on the host first.': 'Izinkan akses pengaturan di host dulu.',
+  'Choose a host in the Host filter to import into.': 'Pilih host di filter Host sebagai tujuan impor.',
+  'Choose at least one file to commit.': 'Pilih setidaknya satu file untuk di-commit.',
+  'Commit your changes first, then publish them to GitHub.':
+    'Commit perubahanmu dulu, lalu publikasikan ke GitHub.',
+  'Enable this server first.': 'Aktifkan server ini dulu.',
+  'Keep at least one identity. Add another before removing this one.':
+    'Sisakan setidaknya satu identitas. Tambahkan yang lain sebelum menghapus yang ini.',
+  'Imports to {0}': 'Mengimpor ke {0}',
+  'Local only. Add a remote to fetch.': 'Hanya lokal. Tambahkan remote untuk fetch.',
+  'No changes in this file': 'Tidak ada perubahan di file ini',
+  'No changes to save yet.': 'Belum ada perubahan untuk disimpan.',
+  'No repository here can sync: each needs a branch with a remote and no merge or rebase in progress.':
+    'Tidak ada repositori di sini yang bisa disinkronkan: masing-masing perlu branch dengan remote dan tanpa merge atau rebase yang sedang berjalan.',
+  'Summary is off. Choose Daily or Weekly, then save.': 'Ringkasan mati. Pilih Harian atau Mingguan, lalu simpan.',
+  'The automatic set follows your providers and cannot be removed.':
+    'Set otomatis mengikuti provider-mu dan tidak bisa dihapus.',
+  'This file was deleted, so there is nothing to open.': 'File ini sudah dihapus, jadi tidak ada yang bisa dibuka.',
+  'This is the only login turned on. Turn on another before removing it.':
+    'Ini satu-satunya login yang aktif. Aktifkan login lain sebelum menghapusnya.',
+  'Turn on memory or automatic learning first.': 'Aktifkan memori atau pembelajaran otomatis dulu.',
+  'Up to {0} fallbacks. Remove one to add another.': 'Paling banyak {0} fallback. Hapus satu untuk menambah yang lain.',
+  'Up to {0} sets. Remove one to add another.': 'Paling banyak {0} set. Hapus satu untuk menambah yang lain.',
+  'Write a branch name, or choose AI to name it.': 'Tulis nama branch, atau pilih AI untuk menamainya.',
+  'Write the first message, then generate a name from it.': 'Tulis pesan pertama, lalu buat nama dari pesan itu.',
 }

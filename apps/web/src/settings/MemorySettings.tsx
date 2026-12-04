@@ -202,6 +202,8 @@ export function MemoryBrowser() {
     id ? (projectsOf(hostId).find((p) => p.id === id)?.name ?? t('Removed project')) : t('All projects')
   // Where a new note is saved: the host the list is filtered to, otherwise this one.
   const addHost = multi ? (hostFilter !== 'all' ? hostFilter : currentId) : hostIds[0]!
+  // Import lists notes against one host's projects, so under All hosts it waits for the Host filter to pick one.
+  const importHost = multi ? (hostFilter !== 'all' ? hostFilter : null) : hostIds[0]!
   const others = (hostId: string) =>
     (computers?.computers ?? []).filter((computer) => computer.id !== hostId && computer.status === 'connected')
   /**
@@ -299,8 +301,14 @@ export function MemoryBrowser() {
             <Button
               variant="secondary"
               className="bg-fill hover:bg-fill-hover flex-none h-8! min-h-8!"
-              disabled={multi}
-              title={multi ? t('Choose one host in the settings header for this action.') : undefined}
+              disabled={!importHost}
+              title={
+                !importHost
+                  ? t('Choose a host in the Host filter to import into.')
+                  : multi
+                    ? t('Imports to {0}', { 0: hostName(importHost) })
+                    : undefined
+              }
               onClick={() => setImporting(true)}
             >
               {t('Import…')}
@@ -555,9 +563,10 @@ export function MemoryBrowser() {
         )
       })}
       {paged.more}
-      {importing && (
+      {importing && importHost && (
         <MemoryImport
-          projects={projectsOf(hostIds[0]!)}
+          projects={projectsOf(importHost)}
+          on={multi ? callOn(importHost) : undefined}
           onClose={() => {
             setImporting(false)
             void act(async () => {})

@@ -92,7 +92,13 @@ export function SummarySettings({ value, onChange, hasChanges }: Props) {
           variant="secondary"
           className="bg-fill hover:bg-fill-hover"
           disabled={busy || snapshot?.running || off || hasChanges}
-          title={hasChanges ? t('Save your changes first') : undefined}
+          title={
+            hasChanges
+              ? t('Save your changes first')
+              : off
+                ? t('Summary is off. Choose Daily or Weekly, then save.')
+                : undefined
+          }
           onClick={() => void run()}
         >
           {snapshot?.running ? t('Writing summary…') : t('Run now')}

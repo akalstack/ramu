@@ -82,13 +82,18 @@ export function SyncButton({
     )
   if (!status.branch) return null
   if (!status.remote)
-    return onPublishRepository && status.oid ? (
+    // Before the first commit there is nothing to push; the button stays in view and says what comes first.
+    return onPublishRepository ? (
       <Button
         variant="secondary"
         className={`ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover sync-button ${className}`}
-        disabled={busy}
+        disabled={busy || !status.oid}
         aria-label={t('Publish to GitHub')}
-        title={t('Create a GitHub repository for this folder and push {0}', { '0': status.branch })}
+        title={
+          status.oid
+            ? t('Create a GitHub repository for this folder and push {0}', { '0': status.branch })
+            : t('Commit your changes first, then publish them to GitHub.')
+        }
         onClick={onPublishRepository}
       >
         {showLabel ? <BrandIcon brand="github" size={13} /> : <CloudUpload size={13} />}

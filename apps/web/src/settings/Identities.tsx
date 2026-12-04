@@ -265,7 +265,11 @@ function IdentityCard({
             size="icon-sm"
             variant="ghost"
             aria-label={t('Remove {name}', { name: identity.name })}
-            title={t('Remove {name}', { name: identity.name })}
+            title={
+              snapshot.settings.identities.length < 2
+                ? t('Keep at least one identity. Add another before removing this one.')
+                : t('Remove {name}', { name: identity.name })
+            }
             disabled={viewOnly || busy || snapshot.settings.identities.length < 2}
             onClick={onRemove}
           >

@@ -23,7 +23,7 @@ export function GitInspector({
   stashes,
   loading,
   busy,
-  canStash,
+  stashBlocked,
   canUndo,
   open,
   tab,
@@ -48,7 +48,7 @@ export function GitInspector({
   stashes: GitStash[]
   loading: boolean
   busy: boolean
-  canStash: boolean
+  stashBlocked: string | null
   canUndo: boolean
   open: boolean
   tab: GitTab
@@ -138,7 +138,7 @@ export function GitInspector({
             stashes={stashes}
             loading={loading}
             busy={busy}
-            canStash={canStash}
+            stashBlocked={stashBlocked}
             onApply={onApplyStash}
             onPop={onPopStash}
             onDrop={onDropStash}

@@ -728,6 +728,7 @@ export function McpSettings() {
                 <Button
                   size="sm"
                   disabled={!canAdminister || busy || !connection.enabled}
+                  title={canAdminister && !connection.enabled ? t('Enable this server first.') : undefined}
                   onClick={() => check(connection)}
                 >
                   {t(
@@ -767,6 +768,7 @@ export function McpSettings() {
                     size="sm"
                     variant="ghost"
                     disabled={!canAdminister || busy || !connection.enabled || signingIn === connection.id}
+                    title={canAdminister && !connection.enabled ? t('Enable this server first.') : undefined}
                     onClick={() =>
                       void act(async () => {
                         const started = await invoke('mcp.signIn', connection.id)

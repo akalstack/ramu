@@ -80,3 +80,19 @@ it('stays in place when pressed, like the menu buttons beside it', () => {
     expect(list).not.toContain('active:not-aria-[haspopup]:translate-y-px')
   }
 })
+
+it('keeps a disabled button with a reason reachable so its tooltip can say why', () => {
+  const html = renderToStaticMarkup(
+    createElement(Button, { disabled: true, title: 'Choose a host in the Host filter to import into.' }, 'Import…'),
+  )
+  expect(html).not.toMatch(/\sdisabled=""/)
+  expect(html).toContain('aria-disabled="true"')
+  expect(html).toContain('tabindex="0"')
+  expect(html).toContain('title="Choose a host in the Host filter to import into."')
+  expect(html).toContain('data-disabled:opacity-40')
+  // Without a reason, or when the caller opts out, the button stays natively disabled.
+  expect(renderToStaticMarkup(createElement(Button, { disabled: true }, 'Import…'))).toMatch(/\sdisabled=""/)
+  expect(
+    renderToStaticMarkup(createElement(Button, { disabled: true, title: 'Reorder', focusableWhenDisabled: false })),
+  ).toMatch(/\sdisabled=""/)
+})

@@ -312,6 +312,7 @@ function OrderEditor({
         size="sm"
         className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover small text-caption fallback-add mt-1 -ml-2 self-start gap-1.5 text-soft"
         disabled={disabled || chain.length >= 10}
+        title={chain.length >= 10 ? t('Up to {0} fallbacks. Remove one to add another.', { 0: 10 }) : undefined}
         onClick={add}
       >
         <Plus size={13} />

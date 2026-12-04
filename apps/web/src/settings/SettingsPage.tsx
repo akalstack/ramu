@@ -347,6 +347,19 @@ export function SettingsPage({
               !!scope?.permissionHosts.length ||
               undefined
             }
+            title={
+              busy
+                ? undefined
+                : scope && !scope.ready
+                  ? t('Loading settings…')
+                  : scope?.readOnlyHosts.length
+                    ? t(VIEW_ONLY_WRITE_NOTICE)
+                    : scope?.permissionHosts.length
+                      ? t('Allow settings access on the host first.')
+                      : !hasChanges
+                        ? t('No changes to save yet.')
+                        : undefined
+            }
             onClick={onSave}
           >
             {busy ? t('Saving…') : t('Save changes')}

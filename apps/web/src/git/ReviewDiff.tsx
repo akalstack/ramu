@@ -589,6 +589,7 @@ export function ReviewDiff({
           className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
           aria-label={t('Previous change')}
           disabled={!hasChanges}
+          title={hasChanges ? undefined : t('No changes in this file')}
           onClick={() => navigate('previous')}
         >
           <ChevronUp size={14} />
@@ -599,6 +600,7 @@ export function ReviewDiff({
           className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
           aria-label={t('Next change')}
           disabled={!hasChanges}
+          title={hasChanges ? undefined : t('No changes in this file')}
           onClick={() => navigate('next')}
         >
           <ChevronDown size={14} />

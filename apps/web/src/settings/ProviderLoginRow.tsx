@@ -245,7 +245,11 @@ export function ProviderLoginRow({
               size="icon-sm"
               className="size-7 flex-none text-muted-foreground"
               aria-label={t('Remove {0}', { '0': row.name })}
-              title={t('Remove')}
+              title={
+                !off && onlyOn
+                  ? t('This is the only login turned on. Turn on another before removing it.')
+                  : t('Remove')
+              }
               disabled={!off && onlyOn}
               onClick={() => setRemoving(true)}
             >

@@ -287,7 +287,11 @@ export function ReviewFileCard({
           size="icon-xs"
           className={ICON_BUTTON_CLASS}
           aria-label={t('Open {0} in editor', { '0': file.path })}
-          title={t('Open file in editor')}
+          title={
+            file.status === 'deleted'
+              ? t('This file was deleted, so there is nothing to open.')
+              : t('Open file in editor')
+          }
           disabled={file.status === 'deleted'}
           onClick={() => {
             if (file.status !== 'deleted') {

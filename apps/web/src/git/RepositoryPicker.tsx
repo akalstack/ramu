@@ -76,6 +76,13 @@ export function RepositoryPicker({
             variant="ghost"
             className="min-h-6 gap-1.5 px-1.5 py-0 text-caption!"
             disabled={syncing || !syncable.length}
+            title={
+              syncable.length
+                ? undefined
+                : t(
+                    'No repository here can sync: each needs a branch with a remote and no merge or rebase in progress.',
+                  )
+            }
             onClick={() => {
               onSyncAll(syncable)
             }}

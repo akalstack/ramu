@@ -33,12 +33,29 @@ const LINK =
   'h-auto min-h-0 p-0 align-baseline text-[length:inherit] leading-[inherit] text-brand bg-transparent shadow-none underline-offset-2 hover:bg-transparent hover:underline aria-expanded:bg-transparent aria-expanded:text-brand'
 
 /**
+ * A disabled button that carries a `title` stays hoverable and focusable so its tooltip can say why it is unavailable;
+ * a natively disabled button gets no pointer events or focus, so its title would never show. Clicks and keys are still
+ * swallowed by Base UI. These classes keep it looking disabled and stop the hover fill.
+ */
+const EXPLAINED_DISABLED: Record<string, string> = {
+  secondary: 'data-disabled:hover:bg-fill',
+  ghost: 'data-disabled:hover:bg-transparent',
+  default: 'data-disabled:hover:bg-primary',
+  outline: 'data-disabled:hover:bg-background',
+  destructive: 'data-disabled:hover:bg-destructive/10',
+  link: 'data-disabled:hover:no-underline',
+}
+
+/**
  * Keep desktop density and the user's font size while composing the registry Button. A press leaves the button where it
  * is: the registry nudges every button but a menu trigger down a pixel, so neighbouring buttons in a toolbar moved
  * differently under the pointer.
  */
 export function Button({ className, size, variant = 'secondary', ...props }: ComponentProps<typeof NativeButton>) {
   const field = useSettingsField()
+  const disabled = props.disabled || field?.disabled
+  const explained =
+    !!disabled && props.focusableWhenDisabled === undefined && typeof props.title === 'string' && !!props.title.trim()
   return (
     <NativeButton
       variant={variant}
@@ -50,9 +67,12 @@ export function Button({ className, size, variant = 'secondary', ...props }: Com
         variant === 'link' && LINK,
         typeof className === 'string' ? textSizes(className) : className,
         variant === 'ghost' && ghostHover(className),
+        explained &&
+          cn('data-disabled:opacity-40 data-disabled:cursor-default', variant && EXPLAINED_DISABLED[variant]),
       )}
       {...props}
-      disabled={props.disabled || field?.disabled}
+      disabled={disabled}
+      focusableWhenDisabled={explained || props.focusableWhenDisabled}
     />
   )
 }

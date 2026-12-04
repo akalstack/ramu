@@ -79,6 +79,7 @@ export function BranchNameEditor({
             size="sm"
             variant="secondary"
             disabled={busy || generating || !title}
+            title={title ? undefined : t('Write the first message, then generate a name from it.')}
             onClick={async () => {
               const token = ++epoch.current
               const requestId = crypto.randomUUID()

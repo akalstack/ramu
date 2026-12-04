@@ -196,6 +196,11 @@ export function ModelSetsEditor({
               variant="ghost"
               className={GHOST_BUTTON_CLASS}
               disabled={busy || draft.sets.length >= MAX_MODEL_SETS}
+              title={
+                draft.sets.length >= MAX_MODEL_SETS
+                  ? t('Up to {0} sets. Remove one to add another.', { 0: MAX_MODEL_SETS })
+                  : undefined
+              }
               onClick={() => {
                 const id = crypto.randomUUID()
                 const steps = [{ ...set.steps[0]!, id: crypto.randomUUID() }]
@@ -210,7 +215,13 @@ export function ModelSetsEditor({
               variant="ghost"
               size="icon-xs"
               className={GHOST_ICON_BUTTON_CLASS}
-              title={t('Remove set')}
+              title={
+                automatic
+                  ? t('The automatic set follows your providers and cannot be removed.')
+                  : draft.sets.length < 2
+                    ? t('Add another set before removing this one.')
+                    : t('Remove set')
+              }
               aria-label={t('Remove model set')}
               disabled={busy || automatic || draft.sets.length < 2}
               onClick={() => {

@@ -417,6 +417,13 @@ function CommitForm({
             variant="default"
             className="primary whitespace-nowrap bg-primary font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
             disabled={!selected.length || !branchInfo || (wantsBranch && ownName && !branchName.trim())}
+            title={
+              !selected.length
+                ? t('Choose at least one file to commit.')
+                : wantsBranch && ownName && !branchName.trim()
+                  ? t('Write a branch name, or choose AI to name it.')
+                  : undefined
+            }
             autoFocus
             onClick={submit}
           >
