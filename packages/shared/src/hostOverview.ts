@@ -21,6 +21,7 @@ export type HostDestination =
   | { kind: 'new'; projectId?: string }
   | { kind: 'summary'; summaryId: string }
   | { kind: 'inbox' }
+  | { kind: 'ramu' }
   | { kind: 'host' }
 
 export function isHostDestination(value: unknown): value is HostDestination {
@@ -43,6 +44,7 @@ export function isHostDestination(value: unknown): value is HostDestination {
     case 'summary':
       return id('summaryId')
     case 'inbox':
+    case 'ramu':
     case 'host':
       return true
     default:

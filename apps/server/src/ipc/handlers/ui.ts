@@ -95,8 +95,11 @@ const taskUiSchema = z.object({
 const workspaceUiSchema = z.object({
   openTaskIds: z.array(id).max(100),
   activeTaskId: id.nullable(),
-  // Every page the window can open; a page missing here made saving the layout fail while it was open.
-  sidebar: z.enum(['projects', 'explorer', 'search', 'scm', ...GLOBAL_PAGES]),
+  // Every page the window can open; a page missing here made saving the layout fail while it was open. Inbox is
+  // still accepted from older apps and layouts saved by them, and opens Needs you, which took its place.
+  sidebar: z
+    .enum(['projects', 'explorer', 'search', 'scm', ...GLOBAL_PAGES, 'inbox'])
+    .transform((page) => (page === 'inbox' ? 'needs-you' : page)),
   collapsed: z.array(z.string().max(200)).max(500).optional(),
 })
 

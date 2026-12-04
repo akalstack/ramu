@@ -11,3 +11,8 @@ it('saves the layout while any page that fills the main area is open', () => {
     expect(methods['ui.setWorkspace']!.args.safeParse(layout(page)).success).toBe(true)
   expect(methods['ui.setWorkspace']!.args.safeParse(layout('elsewhere')).success).toBe(false)
 })
+
+it('opens Needs you for a layout saved while the Inbox page was open', () => {
+  const parsed = methods['ui.setWorkspace']!.args.safeParse(layout('inbox'))
+  expect(parsed.success && (parsed.data as [{ sidebar: string }])[0].sidebar).toBe('needs-you')
+})
