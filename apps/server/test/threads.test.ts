@@ -9,12 +9,7 @@ import { DEFAULT_AGENT_SETTINGS, NO_PROJECT } from '@ramu/shared/types'
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import type { AgentService } from '../src/agent'
-import {
-  ThreadService,
-  briefOf,
-  MAX_MESSAGES_PER_HOUR,
-  MAX_THREADS_PER_HOUR,
-} from '../src/background/threads'
+import { ThreadService, briefOf, MAX_MESSAGES_PER_HOUR, MAX_THREADS_PER_HOUR } from '../src/background/threads'
 import { PENDING_MS, REMOTE_POLL_MS, RemoteThreads, type RemoteRequest } from '../src/background/remoteThreads'
 import type { AgentHostService } from '../src/remote/agentHosts'
 import type { DeviceInfo } from '../src/remote/devices'
