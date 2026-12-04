@@ -37,6 +37,7 @@ import { usePastedFiles, type PastedFile } from '../runtime/paste'
 import { MenuView } from '@react-native-menu/menu'
 import { markdownRuns, type MarkdownMark } from '@ramu/shared/chat/markdownRuns'
 import { composerDraft } from '@ramu/shared/chat/composerDraft'
+import { editShown, shownDraft, type ShownAtom } from '../runtime/inlineQuotes'
 import { fileContextKey } from '@ramu/shared/chat/fileContext'
 import { contextTokensShort } from '@ramu/shared/chat/compaction'
 import { SuggestionList, useComposerSuggest, type ComposerMentions } from './ComposerSuggest'
@@ -1018,18 +1019,19 @@ export function Composer({
   const arrivingHere = arriving.owner === draftOwner ? arriving.files : []
   // The Auto-resume choice belongs to the thread's session, so it is offered once the thread has one.
   const limitChat = chatId ? store.chats.find((entry) => entry.id === chatId) : undefined
-  const split = useMemo(() => splitQuotes(text), [text])
+  const field = useMemo(() => shownDraft(text), [text])
+  const fieldNow = useRef(field)
+  fieldNow.current = field
   const suggest = useComposerSuggest({
     computerId: pc,
     scope: scope ?? taskId,
     chatId,
     onMcp,
     compact: limitChat?.provider === 'claude-code',
-    text: split.body,
+    text: field.text,
     caret,
     mentions: helpers,
   })
-  // Takes the editable body (without quotes) and keeps the quotes in front of it in the draft.
   // Each change the person makes to the box, so a send put back after failing never covers what they typed since.
   const edits = useRef(0)
   const save = (next: string) => {
@@ -1037,20 +1039,21 @@ export function Composer({
     setText(next)
     if (draftKey) store.setDraft(draftKey, next)
   }
-  const edit = (value: string) =>
-    save(
-      joinQuotes(
-        split.quotes.map((quote) => quote.source),
-        value,
-      ),
-    )
-  const removeQuote = (index: number) =>
-    save(
-      joinQuotes(
-        split.quotes.filter((_, i) => i !== index).map((quote) => quote.source),
-        split.body,
-      ),
-    )
+  // Takes the text as the box shows it, where a quote is a short token, and keeps the draft whole. When a change took a
+  // whole quote or reference, the field is drawn again with the caret where the change was; true then.
+  const edit = (value: string) => {
+    const next = editShown(fieldNow.current, value)
+    save(next.draft)
+    if (next.caret === undefined) return false
+    setCaret(next.caret)
+    setForced({ start: next.caret, end: next.caret })
+    return true
+  }
+  const quotes = field.atoms.filter((atom) => atom.kind === 'quote')
+  const removeQuote = (index: number) => {
+    const quote = quotes[index]
+    if (quote) edit(field.text.slice(0, quote.start) + field.text.slice(quote.end))
+  }
   // Dictation: a take belongs to this host's draft and the revision it started from, so an edit, restored draft or
   // another thread never receives its text. Voice choices are device-local (never host preferences).
   const [voiceSettings] = useVoiceSettings()
@@ -1059,8 +1062,8 @@ export function Composer({
   const mic = useMicControl(voiceSettings, voiceCapability)
   const revision = useRef(0)
   const selectionEnd = useRef(0)
-  const bodyText = useRef(split.body)
-  bodyText.current = split.body
+  const bodyText = useRef(field.text)
+  bodyText.current = field.text
   const dictationKey = `${pc}:${draftKey ?? 'composer'}`
   const dictation = useDictation({
     draftKey: dictationKey,
@@ -1145,16 +1148,16 @@ export function Composer({
     setCaret(next.caret)
     setForced({ start: next.caret, end: next.caret })
     // Picking a helper turns it into the chip straight away.
-    const first = composerDraft(splitQuotes(next.text).body, helpers?.mentions).chips[0]
+    const first = composerDraft(next.text, helpers?.mentions).chips[0]
     setChipped(first?.kind === 'mention' && first.start === 0 ? (first.target ?? null) : null)
   }
   const [chipped, setChipped] = useState<string | null>(null)
   // A message that starts with an @model or @custom-agent shows which helper it asks for as a chip before the text field, with the
   // model's icon, since a native text field cannot hold one. The field edits what follows; the draft keeps it all.
   const named = useMemo(() => {
-    const first = composerDraft(split.body, helpers?.mentions).chips[0]
+    const first = composerDraft(field.text, helpers?.mentions).chips[0]
     return first?.kind === 'mention' && first.start === 0 ? first : null
-  }, [split.body, helpers?.mentions])
+  }, [field.text, helpers?.mentions])
   const lead = named && named.target === chipped ? named : null
   // Picked from the list it becomes the chip at once. Typed by hand, it does once typing pauses: rewriting a native
   // field between keystrokes loses or repeats what was typed.
@@ -1167,18 +1170,17 @@ export function Composer({
     return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- re-armed on every edit and caret move by design; the setters are stable
   }, [named?.target, chipped, text, caret])
-  const prefix = lead ? split.body.slice(0, lead.end + (split.body[lead.end] === ' ' ? 1 : 0)) : ''
-  const fieldText = split.body.slice(prefix.length)
+  const prefix = lead ? field.text.slice(0, lead.end + (field.text[lead.end] === ' ' ? 1 : 0)) : ''
+  const fieldText = field.text.slice(prefix.length)
   const editField = (value: string) => edit(prefix + value)
-  const chips = useMemo(() => composerDraft(fieldText).segments, [fieldText])
-  const fieldCaret = caret - prefix.length
-  const fileAtCaret = composerDraft(fieldText).chips.find(
-    (part) => part.kind === 'file' && fieldCaret > part.start && fieldCaret <= part.end,
-  )?.target
+  // A tap in the field only moves the caret: with the caret on a quote or a tagged file, its chip above can open it.
+  const atCaret = (atom: ShownAtom) => caret > atom.start && caret <= atom.end
+  const fileAtCaret = field.atoms.find((atom) => atom.kind === 'file' && atCaret(atom))?.target
+  const quoteAtCaret = quotes.findIndex(atCaret)
   const [quoteOpen, setQuoteOpen] = useState<number | null>(null)
   /** The suggested message shown in full. */
   const [suggestion, setSuggestion] = useState<string>()
-  const openQuote = quoteOpen === null ? undefined : split.quotes[quoteOpen]
+  const openQuote = quoteOpen === null ? undefined : quotes[quoteOpen]
   const append = (value: string) => {
     edits.current++
     const next = text + value
@@ -1517,22 +1519,21 @@ export function Composer({
       )}
       {attachments.length ||
       context.length ||
-      split.quotes.length ||
+      quoteAtCaret >= 0 ||
       arrivingHere.length ||
       (fileAtCaret && chatId && taskId) ? (
         <View
           style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: space.m, paddingTop: space.s }}
         >
-          {split.quotes.map((quote, index) => (
+          {quoteAtCaret >= 0 ? (
             <ContextChip
-              key={`quote-${index}`}
               icon={Quote}
-              label={quote.label.replace(/\s+/g, ' ')}
-              detail={quote.label}
-              open={() => setQuoteOpen(index)}
-              remove={() => removeQuote(index)}
+              label={quotes[quoteAtCaret]!.label.replace(/\s+/g, ' ')}
+              detail={quotes[quoteAtCaret]!.label}
+              open={() => setQuoteOpen(quoteAtCaret)}
+              remove={() => removeQuote(quoteAtCaret)}
             />
-          ))}
+          ) : null}
           {/* A tagged file sits in the text, where a tap only moves the cursor: with the cursor in it, it can open. */}
           {fileAtCaret && chatId && taskId ? (
             <ContextChip
@@ -1667,8 +1668,7 @@ export function Composer({
           ) : null}
           <TextInput
             onChangeText={(value) => {
-              editField(value)
-              if (forced) setForced(undefined)
+              if (!editField(value) && forced) setForced(undefined)
             }}
             onKeyPress={(event) => {
               // Backspace at the very start takes the chip away, as deleting the mention's text would.
@@ -1717,14 +1717,26 @@ export function Composer({
               paddingBottom: 6,
             }}
           >
-            {/* Finished references (@file, $skill, /command, quotes) show as badges; the text itself is unchanged, so the agent still receives it. */}
+            {/* Quotes and finished references (@file, $skill, /command) are chips in the text: a quote shows as its first
+            words and stands for all of it in the draft, a reference keeps its own text, so the agent still receives it. */}
             <Text style={{ color: c.text }}>
-              {chips.map((part, index) =>
-                part.kind === 'text' ? (
-                  <MarkdownText key={index} source={part.source} />
+              {fieldParts(fieldText, field.atoms, prefix.length).map((part, index) =>
+                typeof part === 'string' ? (
+                  <MarkdownText key={index} source={part} />
                 ) : (
-                  <Text key={index} style={{ color: c.accent, fontWeight: REFERENCE_APPEARANCE.fontWeight }}>
-                    {part.source}
+                  <Text
+                    key={index}
+                    style={
+                      part.kind === 'quote'
+                        ? { color: c.soft, backgroundColor: c.fill }
+                        : {
+                            color: c.accent,
+                            backgroundColor: c.accentSoft,
+                            fontWeight: REFERENCE_APPEARANCE.fontWeight,
+                          }
+                    }
+                  >
+                    {fieldText.slice(part.start, part.end)}
                   </Text>
                 ),
               )}
@@ -2165,21 +2177,20 @@ const LARGE_ATTACHMENT = /\.(mov|mp4|m4v|webm|glb|gltf)$/i
 /** Each part of a large upload, under the host's limit for one part. */
 const PART_BYTES = 4_000_000
 
-/** Quoted passages ("> line" blocks) leave the text field and show as chips above it, as on the desktop; the body is what stays editable. */
-function splitQuotes(text: string) {
-  const quotes = composerDraft(text).chips.filter((chip) => chip.kind === 'quote')
-  if (!quotes.length) return { quotes, body: text }
-  let body = '',
-    cursor = 0
-  for (const quote of quotes) {
-    body += text.slice(cursor, quote.start)
-    cursor = quote.end
-    const gap = /^\n{1,2}/.exec(text.slice(cursor))
-    if (gap) cursor += gap[0].length
+/** The field's text cut at its chips, with each chip's place in the field; `offset` is where the field starts in the shown text. */
+function fieldParts(field: string, atoms: ShownAtom[], offset: number): (string | ShownAtom)[] {
+  const parts: (string | ShownAtom)[] = []
+  let at = 0
+  for (const atom of atoms) {
+    const start = atom.start - offset
+    if (start < at) continue
+    if (start > at) parts.push(field.slice(at, start))
+    parts.push({ ...atom, start, end: atom.end - offset })
+    at = atom.end - offset
   }
-  return { quotes, body: body + text.slice(cursor) }
+  if (at < field.length) parts.push(field.slice(at))
+  return parts
 }
-const joinQuotes = (quotes: string[], body: string) => quotes.map((quote) => `${quote.trimEnd()}\n\n`).join('') + body
 
 /** A picture waiting to be sent, as a thumbnail with its own remove button. */
 function AttachmentThumb({ uri, name, remove }: { uri: string; name: string; remove: () => void }) {

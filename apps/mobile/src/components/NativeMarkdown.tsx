@@ -1,15 +1,20 @@
 import { createContext, useContext, useMemo, type ComponentProps } from 'react'
-import { Platform, StyleSheet, UIManager, View } from 'react-native'
-import { EnrichedMarkdownText, type MarkdownStyle } from 'react-native-enriched-markdown'
+import { Image, Platform, StyleSheet, UIManager, View } from 'react-native'
+import { EnrichedMarkdownText, type LinkPillContent, type MarkdownStyle } from 'react-native-enriched-markdown'
 
 type ContextMenuItem = NonNullable<ComponentProps<typeof EnrichedMarkdownText>['contextMenuItems']>[number]
 import { localFileLink } from '@ramu/shared/workspace/fileLinks'
+import { fileChip } from '@ramu/shared/chat/referenceChip'
 import { copyText } from '../runtime/feedback'
 import { useSay } from '../i18n'
-import { FILE_SCHEME, SKILL_SCHEME } from '../runtime/nativeMarkdownSource'
+import { FILE_SCHEME, QUOTE_SCHEME, SKILL_SCHEME } from '../runtime/nativeMarkdownSource'
 import { useTheme } from '../theme'
 import type { PhoneProse } from '../runtime/prose'
 import type { ReferenceActions } from './Markdown'
+import fileIcon from '../../assets/chips/file.png'
+import folderIcon from '../../assets/chips/folder.png'
+import quoteIcon from '../../assets/chips/quote.png'
+import skillIcon from '../../assets/chips/skill.png'
 
 /**
  * Whether this app binary has the native Markdown view. Builds made before it was added do not, and drawing it there
@@ -23,6 +28,40 @@ export const nativeMarkdown = (() => {
     return false
   }
 })()
+
+// The native view draws a chip's icon from an image, not from the icon components the rest of the app uses: these are
+// the same Lucide icons as white glyphs, tinted to the theme where they are drawn.
+const CHIP_ICONS = { file: fileIcon, folder: folderIcon, skill: skillIcon, quote: quoteIcon }
+const chipIcon = (kind: keyof typeof CHIP_ICONS) => Image.resolveAssetSource(CHIP_ICONS[kind])?.uri ?? ''
+
+const REFERENCE_LINK = new RegExp(`\\]\\(((?:${FILE_SCHEME}|${SKILL_SCHEME})[^)\\s]+)\\)`, 'g')
+
+/**
+ * What each reference chip in `source` shows: a file's name, with a folder's icon for a folder, and a skill's name. The
+ * link keeps the reference as written, which is what copying a selection gives back.
+ */
+export function referencePills(source: string, folderTint: string): Record<string, LinkPillContent> {
+  const pills: Record<string, LinkPillContent> = {}
+  for (const [, url] of source.matchAll(REFERENCE_LINK)) {
+    let target: string
+    try {
+      target = decodeURIComponent(url!.slice(url!.indexOf(':') + 1))
+    } catch {
+      continue
+    }
+    if (url!.startsWith(SKILL_SCHEME)) {
+      pills[url!] = { label: target }
+      continue
+    }
+    const chip = fileChip(target)
+    if (chip)
+      pills[url!] = {
+        label: chip.label,
+        ...(chip.kind === 'folder' ? { iconUri: chipIcon('folder'), iconTintColor: folderTint } : {}),
+      }
+  }
+  return pills
+}
 
 /** What a selection inside a message can do, beside the system's Copy. Provided by the message around the text. */
 export interface MessageSelectionMenu {
@@ -84,6 +123,7 @@ export function NativeMarkdown({
       borderWidth: StyleSheet.hairlineWidth,
     }
     const dark = scheme === 'dark'
+    const pill = { borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1, maxWidth: 260 }
     return {
       paragraph: body,
       h1: heading(1),
@@ -166,8 +206,27 @@ export function NativeMarkdown({
       },
       taskList: { checkedColor: c.accent, checkedTextColor: c.body, borderColor: c.muted, checkedStrikethrough: false },
       highlight: { color: c.text, backgroundColor: c.mark },
+      // References and quotes are chips, as the desktop draws them: an icon and a short name in one unit.
+      linkVariants: {
+        [`^${FILE_SCHEME}`]: {
+          color: c.accent,
+          backgroundColor: c.accentSoft,
+          pill: { ...pill, iconUri: chipIcon('file'), iconTintColor: c.accent },
+        },
+        [`^${SKILL_SCHEME}`]: {
+          color: c.accent,
+          backgroundColor: c.accentSoft,
+          pill: { ...pill, iconUri: chipIcon('skill'), iconTintColor: c.accent },
+        },
+        [`^${QUOTE_SCHEME}`]: {
+          color: c.soft,
+          backgroundColor: c.fill,
+          pill: { ...pill, iconUri: chipIcon('quote'), iconTintColor: c.muted },
+        },
+      },
     } as MarkdownStyle
   }, [c, scheme, prose])
+  const pills = useMemo(() => referencePills(source, c.accent), [source, c.accent])
   const menuItems = useMemo<ContextMenuItem[] | undefined>(
     () =>
       menu
@@ -189,6 +248,7 @@ export function NativeMarkdown({
       <EnrichedMarkdownText
         markdown={source}
         markdownStyle={style}
+        linkPillContent={pills}
         flavor="github"
         md4cFlags={marked ? { highlight: true } : undefined}
         selectable
@@ -201,6 +261,7 @@ export function NativeMarkdown({
           if (url.startsWith(SKILL_SCHEME))
             return actions.openSkill?.(decodeURIComponent(url.slice(SKILL_SCHEME.length)))
           if (url.startsWith(FILE_SCHEME)) return actions.openFile(decodeURIComponent(url.slice(FILE_SCHEME.length)))
+          if (url.startsWith(QUOTE_SCHEME)) return actions.openQuote?.(Number(url.slice(QUOTE_SCHEME.length)))
           if (/^https?:\/\//i.test(url)) return actions.openUrl(url)
           if (localFileLink(url)) actions.openFile(url)
         }}

@@ -8,6 +8,7 @@ import { commandLine } from '@ramu/shared/chat/commandLine'
 import { ImagePreview } from './ImagePreview'
 import { GalleryItem } from './ImageGallery'
 import { QuoteSheet } from './QuoteSheet'
+import { quoteLink, shortQuote } from '../runtime/nativeMarkdownSource'
 import { ToolLogPreview, ToolLogSheet, type LogTab } from './ToolLog'
 import { CommandSheet } from './CommandSheet'
 import { MessageSelectionMenuContext, TextMarkContext, nativeMarkdown } from './NativeMarkdown'
@@ -29,6 +30,7 @@ import { changedFile } from '../runtime/diff'
 import { Helpers, ReportCard } from './Helpers'
 import { InteractiveContent, InteractiveOlderVersion } from './InteractiveContent'
 import {
+  Fragment,
   createContext,
   memo,
   useCallback,
@@ -101,7 +103,7 @@ import { Markdown, ReferenceBadge, ReferenceContext } from './Markdown'
 import { draftChip } from '@ramu/shared/chat/referenceChip'
 import { hasSentContext, sentContext, type SentReviewComment } from '@ramu/shared/chat/sentContext'
 import { terminalAttachmentLabel } from '@ramu/shared/chat/terminalContext'
-import { composerDraft, type DraftMention } from '@ramu/shared/chat/composerDraft'
+import { composerDraft, type DraftChip, type DraftMention } from '@ramu/shared/chat/composerDraft'
 import { useOpenFile } from '../runtime/openFile'
 import { Button, Card, Chip, SHEET_SETTLE_MS, Sheet, SheetScrollView, T, tap, type Icon } from './ui'
 import type { ElicitationField } from '@ramu/shared/types'
@@ -1470,30 +1472,60 @@ export function UserBubble({
   const row = useContext(GalleryItem)
   const actions = useContext(ReferenceContext)
   const segments = composerDraft(text + ' ', useContext(ChatMentions)).segments
-  // Quotes stand above the message as their own block, like the desktop's quoted reply; the rest flows as text with badges.
-  const quotes = segments.filter(
-    (part): part is import('@ramu/shared/chat/composerDraft').DraftChip => part.kind === 'quote',
+  const quotes = segments.filter((part): part is DraftChip => part.kind === 'quote')
+  const quoteLabels = useRef<string[]>([])
+  quoteLabels.current = quotes.map((part) => part.label)
+  // The same actions while the message is, so its Markdown is not drawn again on every render.
+  const quoteActions = useMemo(
+    () => ({
+      ...actions,
+      openQuote: (index: number) => {
+        tap()
+        setQuoteOpen(quoteLabels.current[index])
+      },
+    }),
+    [actions],
   )
-  const rest = segments.filter((part) => part.kind !== 'quote')
-  const body = rest.map((part, index) =>
-    part.kind === 'text' ? (
-      (index === rest.length - 1 ? part.source.slice(0, -1) : part.source).replace(
-        /^\n+/,
-        quotes.length && index === 0 ? '' : '$&',
+  // A quote is a chip where it was written, as on the desktop, and what was written after it starts below it.
+  const afterQuote = (index: number) => segments[index - 1]?.kind === 'quote'
+  const last = segments.length - 1
+  const words = (source: string, index: number) =>
+    (index === last ? source.slice(0, -1) : source).replace(/^\n+/, afterQuote(index) ? '' : '$&')
+  let quoteIndex = 0
+  const body = segments.map((part, index) => {
+    if (part.kind === 'text') return words(part.source, index)
+    if (part.kind === 'quote') {
+      const at = quoteIndex++
+      return (
+        <Fragment key={index}>
+          <ReferenceBadge
+            chip={{ ...draftChip(part), label: shortQuote(part.label), title: `${say('Quote')}: ${part.label}` }}
+            onPress={() => quoteActions.openQuote(at)}
+          />
+          {index < last ? '\n' : null}
+        </Fragment>
       )
-    ) : part.kind === 'file' ? (
+    }
+    return part.kind === 'file' ? (
       <ReferenceBadge key={index} chip={draftChip(part)} onPress={() => actions.openFile(part.target ?? part.label)} />
     ) : (
       <ReferenceBadge key={index} chip={draftChip(part)} />
-    ),
-  )
-  const hasText = rest.some((part) => part.kind !== 'text' || part.source.trim())
-  // Markdown lays out blocks, so a message with inline badges stays one line of text and keeps them in place.
-  // The native Markdown view draws file and skill references as links, so a message with them stays selectable too.
+    )
+  })
+  const hasText = segments.some((part) => part.kind !== 'text' || part.source.trim())
+  // Markdown lays out blocks, so a message with inline badges stays one line of text and keeps them in place. The native
+  // Markdown view draws references and quotes as chips itself, so there the message stays Markdown and selectable.
+  quoteIndex = 0
   const plain =
-    hasText && (nativeMarkdown || rest.every((part) => part.kind === 'text'))
-      ? rest
-          .map((part) => part.source)
+    hasText && (nativeMarkdown || segments.every((part) => part.kind === 'text'))
+      ? segments
+          .map((part, index) => {
+            if (part.kind !== 'quote') return part.kind === 'text' ? words(part.source, index) : part.source
+            const before = segments[index - 1]
+            // Its own paragraph: a line right above it would otherwise run into the chip.
+            const lead = before?.kind === 'text' && before.source.trim() && !before.source.endsWith('\n\n') ? '\n' : ''
+            return `${lead}${quoteLink(part.label, quoteIndex++)}${index < last ? '\n\n' : ''}`
+          })
           .join('')
           .trim()
       : null
@@ -1516,7 +1548,7 @@ export function UserBubble({
           ))}
         </View>
       ) : null}
-      {quotes.length || hasText ? (
+      {hasText ? (
         <View
           style={{
             backgroundColor: c.bubble,
@@ -1532,38 +1564,19 @@ export function UserBubble({
             borderColor: waiting ? c.lineStrong : 'transparent',
           }}
         >
-          {quotes.map((part, index) => (
-            <Pressable
-              key={index}
-              accessibilityRole="button"
-              accessibilityLabel={`${say('Quote')}: ${part.label}`}
-              onPress={() => {
-                tap()
-                setQuoteOpen(part.label)
-              }}
-              style={({ pressed }) => ({
-                borderLeftWidth: 2,
-                borderLeftColor: c.lineStrong,
-                paddingLeft: space.s,
-                opacity: pressed ? 0.6 : 1,
-              })}
-            >
-              <T size={font.control} tone="muted" numberOfLines={6}>
-                {part.label}
-              </T>
-            </Pressable>
-          ))}
           {plain !== null ? (
-            <LongMessage
-              text={plain}
-              expanded={expanded}
-              label={expanded ? say('Show less') : say('Show more')}
-              accent={c.accent}
-              onToggle={() => {
-                tap()
-                setExpanded((open) => !open)
-              }}
-            />
+            <ReferenceContext.Provider value={quoteActions}>
+              <LongMessage
+                text={plain}
+                expanded={expanded}
+                label={expanded ? say('Show less') : say('Show more')}
+                accent={c.accent}
+                onToggle={() => {
+                  tap()
+                  setExpanded((open) => !open)
+                }}
+              />
+            </ReferenceContext.Provider>
           ) : hasText ? (
             <T tone="text" size={prose.size} style={{ lineHeight: prose.lineHeight }}>
               {body}

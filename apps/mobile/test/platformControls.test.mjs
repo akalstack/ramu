@@ -303,6 +303,9 @@ function load(file, os, given = {}, globals = {}) {
       if (id === '@ramu/shared/browserBridge') return browserBridge
       if (id === '@ramu/shared/chat/toolActivity') return toolActivity
       if (id.endsWith('/runtime/feedback')) return load('runtime/feedback.ts', os, overrides, globals)
+      // The message box's chips and a sent quote's link are plain text rules, used as they are.
+      if (id.endsWith('/inlineQuotes')) return load('runtime/inlineQuotes.ts', os, overrides, globals)
+      if (id.endsWith('/nativeMarkdownSource')) return load('runtime/nativeMarkdownSource.ts', os, {}, globals)
       // The toasts themselves have no React Native in them, so a screen that shows one needs no stand-in.
       if (id === './toast' || id.endsWith('/runtime/toast')) return load('runtime/toast.ts', os, {}, globals)
       if (id.endsWith('/attachmentPreviews')) return load('runtime/attachmentPreviews.ts', os, {}, globals)
@@ -2899,6 +2902,67 @@ test('Send clears the message box even when the saved draft no longer matches it
   assert.deepEqual(sent, ['Ship it'])
   assert.equal(store.drafts['a:chat:task'], '')
   assert.equal(find(tree, 'TextInput').props.value ?? '', '')
+  hooks.dispose()
+})
+
+test('a quote and a tagged file sit inline in the message box, and one backspace takes a whole quote away', async () => {
+  const hooks = hookHarness()
+  const store = {
+    selected: 'a',
+    computers: [{ id: 'a', status: 'online' }],
+    projects: [{ id: 'a:p', computerId: 'a' }],
+    chats: [{ id: 'a:chat', taskId: 'task', computerId: 'a', projectId: 'a:p' }],
+    missingMethods: {},
+    appPreferences: {},
+    drafts: { 'a:chat:task': '> The passage\n> in full\n\nAbout @src/a.ts now' },
+    isOnline: () => true,
+    mayUse: () => true,
+    setDraft: (key, value) => {
+      store.drafts[key] = value
+    },
+    clearComposerDraft: () => true,
+  }
+  const { Composer } = load('components/Composer.tsx', 'ios', {
+    react: hooks.react,
+    'expo-router': { useFocusEffect() {} },
+    './ui': new Proxy({}, { get: (_, key) => (key === 'tap' ? () => {} : String(key)) }),
+    '@ramu/shared/chat/composerDraft': sharedModule('chat/composerDraft'),
+    '../runtime/store': { useStore: () => store },
+    '../i18n': { useT: () => ({}) },
+    '../runtime/goalVerify': { canEditVerify: () => false },
+    './ComposerSuggest': { useComposerSuggest: () => ({ visible: false }) },
+  })
+  const sent = []
+  const render = () =>
+    hooks.render(() =>
+      Composer({
+        computerId: 'a',
+        taskId: 'task',
+        draftKey: 'a:chat:task',
+        running: false,
+        model: { provider: 'claude-code', model: 'opus' },
+        onModel() {},
+        onSend: async (text) => void sent.push(text),
+      }),
+    )
+  const field = () => find(render(), 'TextInput')
+  const chip = (text) => nodes(field()).find((node) => node.type === 'Text' && node.props.children === text)
+  // The quote is its first words on a line of its own, the file reference keeps its text; both are chips.
+  assert.ok(chip('“The passage in full”\n').props.style.backgroundColor)
+  assert.ok(chip('@src/a.ts').props.style.backgroundColor)
+  // No box of quotes above the field: the quote's chip there shows only with the caret on it.
+  assert.equal(nodes(render()).filter((node) => node.props?.icon === 'Quote').length, 0)
+  const shown = '“The passage in full”\nAbout @src/a.ts now'
+  field().props.onSelectionChange({ nativeEvent: { selection: { start: 3, end: 3 } } })
+  assert.equal(nodes(render()).filter((node) => node.props?.icon === 'Quote').length, 1)
+  // Typing changes only the words; the draft keeps the whole quote.
+  field().props.onChangeText(`${shown}!`)
+  assert.equal(store.drafts['a:chat:task'], '> The passage\n> in full\n\nAbout @src/a.ts now!')
+  assert.equal(field().props.selection, undefined)
+  // A backspace right after the quote takes all of it, and the caret stays where it was.
+  field().props.onChangeText(`“The passage in full”About @src/a.ts now!`)
+  assert.equal(store.drafts['a:chat:task'], 'About @src/a.ts now!')
+  assert.deepEqual({ ...field().props.selection }, { start: 0, end: 0 })
   hooks.dispose()
 })
 
@@ -7016,6 +7080,9 @@ for (const os of ['ios', 'android']) {
         './ui': { ...components, tap() {}, SHEET_SETTLE_MS: 400 },
         './QuoteSheet': { QuoteSheet: 'QuoteSheet' },
         '@ramu/shared/chat/composerDraft': sharedModule('chat/composerDraft'),
+        '@ramu/shared/chat/referenceChip': {
+          draftChip: (part) => ({ kind: part.kind, label: part.label, title: part.label }),
+        },
         '../runtime/prose': { phoneProse: () => ({ size: 16, lineHeight: 24 }) },
       },
       { setTimeout: (run, ms) => waits.push([run, ms]) },
@@ -7023,9 +7090,19 @@ for (const os of ['ios', 'android']) {
     const render = (text) => hooks.render(() => UserBubble({ text, chat: { id: 'chat', computerId: 'a' } }))
     assert.equal(find(render('Nothing quoted'), 'QuoteSheet'), undefined)
     const text = '> The passage\n> in full\n\nAbout this'
-    const quote = nodes(render(text)).find((node) => node.props?.accessibilityLabel === 'Quote: The passage\nin full')
+    // The quote is a chip where it was written, on one line, and the words after it start below it.
+    const line = nodes(render(text)).find((node) => node.props?.tone === 'text')
+    const parts = (node) =>
+      typeof node === 'string'
+        ? [node]
+        : [node?.props?.children].flat(Infinity).flatMap((child) => (child ? parts(child) : []))
+    const badge = nodes(line).find((node) => node.type === 'ReferenceBadge')
+    assert.equal(badge.props.chip.kind, 'quote')
+    assert.equal(badge.props.chip.label, 'The passage in full')
+    assert.equal(badge.props.chip.title, 'Quote: The passage\nin full')
+    assert.deepEqual(parts(line), ['\n', 'About this'])
     assert.equal(find(render(text), 'QuoteSheet').props.quote, undefined)
-    quote.props.onPress()
+    badge.props.onPress()
     const sheet = find(render(text), 'QuoteSheet')
     assert.equal(sheet.props.quote, 'The passage\nin full')
     assert.equal(sheet.props.onRemove, undefined)
@@ -7036,6 +7113,44 @@ for (const os of ['ios', 'android']) {
     assert.equal(waits[0][1], 400)
     waits[0][0]()
     assert.equal(shown[0][0], 'The passage\nin full')
+    hooks.dispose()
+  })
+}
+
+for (const os of ['ios', 'android']) {
+  test(`${os} the native Markdown view gets a sent quote as a chip link in its place, and the chip opens the quote`, () => {
+    const hooks = hookHarness()
+    const React = require('react')
+    const References = React.createContext({ openFile() {} })
+    const { UserBubble } = load('components/Transcript.tsx', os, {
+      react: { ...React, ...hooks.react, useContext: () => ({ openFile() {}, openUrl() {} }) },
+      './ui': { ...components, tap() {}, SHEET_SETTLE_MS: 400 },
+      './QuoteSheet': { QuoteSheet: 'QuoteSheet' },
+      './Markdown': { ReferenceContext: References, ReferenceBadge: 'ReferenceBadge', Markdown: 'Markdown' },
+      './NativeMarkdown': {
+        nativeMarkdown: true,
+        MessageSelectionMenuContext: React.createContext(null),
+        TextMarkContext: React.createContext(null),
+      },
+      '@ramu/shared/chat/composerDraft': sharedModule('chat/composerDraft'),
+      '@ramu/shared/chat/referenceChip': { draftChip: (part) => part },
+      '../runtime/prose': { phoneProse: () => ({ size: 16, lineHeight: 24 }) },
+    })
+    const render = () =>
+      hooks.render(() =>
+        UserBubble({
+          text: 'Before\n> The [passage] @src/b.ts\n\nSee @src/a.ts',
+          chat: { id: 'chat', computerId: 'a' },
+        }),
+      )
+    const provider = nodes(render()).find((node) => node.type === References.Provider || node.type === References)
+    // Its own paragraph, its words escaped so they name no file, and the reference left for the native view's chip.
+    assert.equal(
+      provider.props.children.props.text,
+      'Before\n\n[The (passage) \\@src/b.ts](ramu-quote:0)\n\nSee @src/a.ts',
+    )
+    provider.props.value.openQuote(0)
+    assert.equal(find(render(), 'QuoteSheet').props.quote, 'The [passage] @src/b.ts')
     hooks.dispose()
   })
 }

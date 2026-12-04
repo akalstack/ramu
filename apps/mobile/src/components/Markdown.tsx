@@ -15,7 +15,7 @@ import { phoneProse, type PhoneProse } from '../runtime/prose'
 import { ImagePreview } from './ImagePreview'
 import { NativeMarkdown, TextMarkContext, nativeMarkdown } from './NativeMarkdown'
 import { markSource } from '../runtime/textMark'
-import { nativeMarkdownSource, splitCodeFences } from '../runtime/nativeMarkdownSource'
+import { QUOTE_SCHEME, nativeMarkdownSource, splitCodeFences } from '../runtime/nativeMarkdownSource'
 import { markdownBlocks } from '@ramu/shared/chat/markdownBlocks'
 
 // Markdown on the phone. The native Markdown view (NativeMarkdown) draws it in every app build, with native selection and
@@ -28,6 +28,8 @@ export interface ReferenceActions {
   /** Shows what a skill a message names does, with a way to open its SKILL.md; absent where there is no host. */
   openSkill?(name: string): void
   openUrl(url: string): void
+  /** Opens the `index`th quote of the sent message being drawn in full; provided by that message. */
+  openQuote?(index: number): void
   /** The whole of a tool output whose start alone is in the thread, by its reference. */
   toolText?(reference: string): Promise<string | null>
   /** A workspace image path to something drawable (a data URL fetched from the computer). */ image?(
@@ -135,6 +137,14 @@ function inline(
       const url = link ? link[2]! : /^<https?:\/\//.test(p) ? p.slice(1, -1) : /^https?:\/\//.test(p) ? p : null
       if (url) {
         const label = link ? link[1]! : url
+        if (url.startsWith(QUOTE_SCHEME))
+          return (
+            <ReferenceBadge
+              key={k}
+              chip={{ kind: 'quote', label: label.replace(/\\(.)/g, '$1'), title: label }}
+              onPress={() => actions.openQuote?.(Number(url.slice(QUOTE_SCHEME.length)))}
+            />
+          )
         if (localFileLink(url) && !/^https?:/i.test(url))
           return (
             <ReferenceBadge

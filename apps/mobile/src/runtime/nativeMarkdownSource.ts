@@ -3,6 +3,28 @@ import { inlineCodeFileLink } from '@ramu/shared/workspace/fileLinks'
 
 export const FILE_SCHEME = 'ramu-file:'
 export const SKILL_SCHEME = 'ramu-skill:'
+export const QUOTE_SCHEME = 'ramu-quote:'
+
+const QUOTE_LENGTH = 60
+
+/** A quote on one line, short enough for a chip, in a sent message and in the message box. */
+export function shortQuote(label: string): string {
+  const line = label.replace(/\s+/g, ' ').trim()
+  return line.length > QUOTE_LENGTH ? `${line.slice(0, QUOTE_LENGTH - 1).trimEnd()}…` : line
+}
+
+/**
+ * The `index`th quote of a sent message as a link the native view draws as a chip. Its words are escaped so they read
+ * as written and name no file, and stay on one line short enough that a long message's preview never cuts the link.
+ */
+export function quoteLink(label: string, index: number): string {
+  const words = shortQuote(label)
+    .replace(/\[/g, '(')
+    .replace(/]/g, ')')
+    .replace(/`/g, "'")
+    .replace(/[\\*_~<>#!|$@=]/g, '\\$&')
+  return `[${words}](${QUOTE_SCHEME}${index})`
+}
 
 /** An image alone on its line; it is drawn as its own tappable image between the text, never by the native view. */
 const IMAGE_LINE = /^\s*!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+["'][^"']*["'])?\s*\)\s*$/
