@@ -1,8 +1,7 @@
-import { isModelListed, type VisibleModels } from '@ramu/shared/providers/modelVisibility'
 import type { AgentModel, AgentProvider, ModelPreferences, ModelStep, ReasoningEffort } from '@ramu/shared/types'
 import { MAX_SET_STEPS } from '../settings/constants'
 
-/** The model and effort new threads start on, as onboarding picks them. */
+/** The model and effort new threads start on, as setup picks them. */
 export interface DefaultModelChoice {
   provider: AgentProvider
   model: string
@@ -11,21 +10,15 @@ export interface DefaultModelChoice {
 
 const LADDER: ReasoningEffort[] = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']
 
-/** The models onboarding offers for a provider: current, listed ones first, with the provider's default on top. */
-export function onboardingModels(models: AgentModel[], provider: AgentProvider, visible: VisibleModels): AgentModel[] {
-  const own = models.filter((model) => model.provider === provider)
-  const current = own.filter((model) => !model.isLegacy && isModelListed(visible, model))
-  return [...(current.length ? current : own)].sort((a, b) => Number(b.isDefault) - Number(a.isDefault))
-}
-
-/** The efforts worth a step of their own: a model with one effort or none has nothing to choose. */
-export const choosableEfforts = (model: AgentModel | undefined) =>
-  model && new Set(model.efforts).size > 1
-    ? [...new Set(model.efforts)].sort((a, b) => LADDER.indexOf(a) - LADDER.indexOf(b))
-    : []
-
-/** Where onboarding starts: the saved default when its provider can run here, else that provider's own default. */
-function initialChoice(saved: DefaultModelChoice, provider: AgentProvider, models: AgentModel[]): DefaultModelChoice {
+/**
+ * A provider's model as setup saves it: the saved default when it is this provider's, else the provider's recommended
+ * model at its recommended effort.
+ */
+export function providerChoice(
+  saved: DefaultModelChoice,
+  provider: AgentProvider,
+  models: AgentModel[],
+): DefaultModelChoice {
   const own = models.filter((model) => model.provider === provider)
   const kept =
     saved.provider === provider
@@ -37,7 +30,7 @@ function initialChoice(saved: DefaultModelChoice, provider: AgentProvider, model
 }
 
 /**
- * The providers onboarding sets a model for, in the order it asks: installed, turned on and offering models, with the
+ * The providers setup sets a model for, in this order: installed, turned on and offering models, with the
  * one new threads start on first.
  */
 export function activeProviders(
@@ -49,23 +42,8 @@ export function activeProviders(
   return offered.includes(lead) ? [lead, ...offered.filter((provider) => provider !== lead)] : offered
 }
 
-/**
- * A provider's choice as onboarding shows it: what the person picked for it, else the saved default when it is this
- * provider's, else the provider's recommended model at its recommended effort.
- */
-export function providerChoice(
-  saved: DefaultModelChoice,
-  provider: AgentProvider,
-  models: AgentModel[],
-  picked?: DefaultModelChoice,
-): DefaultModelChoice {
-  const known = (choice: DefaultModelChoice | undefined) =>
-    choice?.provider === provider && models.some((model) => model.provider === provider && model.id === choice.model)
-  return picked && known(picked) ? picked : initialChoice(saved, provider, models)
-}
-
-/** Switching model keeps the effort when the new model supports it, else takes the model's own default. */
-export function withModel(model: AgentModel, effort: ReasoningEffort | null): DefaultModelChoice {
+/** A model's choice at an effort it supports, else at the model's own default effort. */
+function withModel(model: AgentModel, effort: ReasoningEffort | null): DefaultModelChoice {
   return {
     provider: model.provider,
     model: model.id,
