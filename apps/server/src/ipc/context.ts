@@ -148,8 +148,9 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
     desktopAttached: () => host.desktopApp?.attached() === true,
     installOnDesktop: (version) =>
       host.desktopApp ? host.desktopApp.installUpdate(version) : Promise.reject(new Error('No desktop app here')),
-    // A service a packaged macOS app started knows that app; opened with this flag it installs what was downloaded.
-    ...(process.platform === 'darwin' && process.env.RAMU_DESKTOP_APP
+    // A service a packaged app started knows that app (its executable, or its AppImage); opened with this flag it
+    // installs what was downloaded. An app a package manager owns, or an unpacked ZIP, installs nothing itself.
+    ...(process.env.RAMU_DESKTOP_APP && startingAppUpdates(process.platform, process.env.RAMU_DESKTOP_APP).installs
       ? { openDesktopToInstall: () => openDesktopApp(process.env.RAMU_DESKTOP_APP!, ['--install-update']) }
       : {}),
     sourceRoot: sourceCheckout(dirname(fileURLToPath(import.meta.url))),
