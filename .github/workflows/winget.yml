@@ -1,0 +1,50 @@
+name: winget
+# Opens a pull request to microsoft/winget-pkgs for each release. winget-releaser updates a package that is already
+# there, so the first version (Akalstack.Ramu) goes in by hand: see docs/contributing/packaging.md.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release whose Windows setup program winget should offer
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: winget
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      TAG: ${{ inputs.tag || github.event.release.tag_name }}
+    steps:
+      - name: Check for a token and a Windows setup program
+        id: check
+        env:
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$WINGET_TOKEN" ]; then
+            echo "::notice::No WINGET_TOKEN secret; nothing was sent to winget."
+            exit 0
+          fi
+          # The Windows build may fail without holding back the release, so a release can have no setup program.
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' |
+            grep -qx 'win32-x64-Ramu-Setup.exe'; then
+            echo "::notice::$TAG has no Windows setup program; nothing was sent to winget."
+            exit 0
+          fi
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+      - uses: vedantmgoyal9/winget-releaser@v2
+        if: steps.check.outputs.publish == 'true'
+        with:
+          identifier: Akalstack.Ramu
+          release-tag: ${{ env.TAG }}
+          installers-regex: '^win32-x64-Ramu-Setup\.exe$'
+          # A classic token with public_repo, from the account that holds the winget-pkgs fork.
+          token: ${{ secrets.WINGET_TOKEN }}
+          fork-user: ${{ vars.WINGET_FORK_USER || github.repository_owner }}
