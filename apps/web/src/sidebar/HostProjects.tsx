@@ -18,6 +18,7 @@ import {
   type LucideIcon,
   CircleCheck,
   SquarePen,
+  Target,
 } from '@/icons'
 import { NO_PROJECT, type Computer, type Project, type Task } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
@@ -38,7 +39,8 @@ import { ThreadList, sectionRows, type ThreadListRow } from './projects/ThreadLi
 import { TaskRow } from './projects/TaskRow'
 import { DoneThreadList } from './projects/OlderDoneRow'
 import { CiSetupDialog } from './projects/CiSetup'
-import { useContextMenu, type MenuEntry } from '../Menu'
+import { Dialog, useContextMenu, type MenuEntry } from '../Menu'
+import { ShipSection } from '../live/ShipSection'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { SectionHead } from './projects/SectionHead'
 import { Collapse } from './projects/Collapse'
@@ -346,10 +348,11 @@ function OtherHostProject({
   const open = tree.isExpanded(key)
   const preview = useThreadPreview(host, all, project.id, limit)
   const openProject = () => select(host, { kind: 'project', projectId: project.id })
-  // Set up CI from this row needs no switch to that host: it runs there, as on its own projects.
+  // Finish line and Set up CI from this row need no switch to that host: they run there, as on its own projects.
   const repos = useWorkspaceOf(host)?.repos[project.id] ?? []
   const { viewOnly, canWrite } = useHostWriteAccess()
   const [settingUpCi, setSettingUpCi] = useState(false)
+  const [choosingFinishLine, setChoosingFinishLine] = useState(false)
   const items: MenuEntry[] = [
     {
       key: 'new',
@@ -362,6 +365,17 @@ function OtherHostProject({
     },
     ...(available && !viewOnly
       ? [
+          {
+            key: 'finish-line',
+            label: (
+              <>
+                <Target size={14} /> {t(' Finish line…')}
+              </>
+            ),
+            onSelect: () => {
+              if (canWrite()) setChoosingFinishLine(true)
+            },
+          },
           {
             key: 'ci',
             label: (
@@ -450,6 +464,17 @@ function OtherHostProject({
       </div>
       {open && <ThreadPreviewList nested preview={preview} />}
       {settingUpCi && <CiSetupDialog project={project} repos={repos} onClose={() => setSettingUpCi(false)} />}
+      {choosingFinishLine && (
+        <Dialog
+          title={t('Finish line · {0}', { 0: project.name })}
+          confirmLabel={t('Done')}
+          cancellable={false}
+          onConfirm={() => setChoosingFinishLine(false)}
+          onCancel={() => setChoosingFinishLine(false)}
+        >
+          <ShipSection projectId={project.id} />
+        </Dialog>
+      )}
     </section>
   )
 }

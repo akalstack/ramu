@@ -19,7 +19,7 @@ import { useHost } from '../workspace/HostProvider'
 const SUGGESTED = 'suggested'
 
 /**
- * The Live card's finish line: how far an agent asked to ship carries a change on its own. Ramu suggests one from
+ * A project's finish line, on its Live card and its project menu: how far an agent asked to ship carries a change on its own. Ramu suggests one from
  * the repository, and a limit committed in the repository's `ramu.json` keeps later lines out of reach.
  */
 export function ShipSection({ projectId }: { projectId: string }) {

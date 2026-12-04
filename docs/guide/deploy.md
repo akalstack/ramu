@@ -23,7 +23,7 @@ The card's **⋯** menu holds the project's live settings:
 - **Set live address…** or **Edit live address…**, and **Forget live address**.
 - **Watch the live address**, on by default.
 - **Deploy to production without asking again**, for a thread [shipping](git-hosting.md#shipping-a-change) to **Live in production**.
-- **Finish line…**: where shipping a change stops ([Shipping a change](git-hosting.md#shipping-a-change)).
+- **Finish line…**: where shipping a change stops, also in the project's own menu for a project with nothing live yet ([Shipping a change](git-hosting.md#shipping-a-change)).
 - **Check it daily**: saves a read-only [routine](background-work.md#routines) on the project that smoke-tests the live address every morning at 09:00 and reports in a line or two. Once it exists, the item becomes **Open daily check**.
 - **Production database…** ([Migrations first](#migrations-first)).
 - **Set up CI…** ([Set up CI](git-hosting.md#set-up-ci)).

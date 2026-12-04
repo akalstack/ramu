@@ -19,6 +19,7 @@ import {
   Route,
   Plus,
   SquarePen,
+  Target,
   X,
   UsersRound,
 } from '@/icons'
@@ -38,6 +39,7 @@ import { InlineEdit } from './InlineEdit'
 import { ProjectHoverCard } from './ProjectHoverCard'
 import { ProjectRoutingDialog } from './ProjectRoutingDialog'
 import { CiSetupDialog } from './CiSetup'
+import { ShipSection } from '../../live/ShipSection'
 import { useSidebarExpansion } from './sidebarExpansion'
 import { PROJECT_THREAD_LIMIT, ThreadPreviewList, useThreadPreview } from './ThreadPreviewList'
 import { useSlideMount } from './useSlideMount'
@@ -83,6 +85,7 @@ export function ProjectGroup({
   const [renaming, setRenaming] = useState(false)
   const [routing, setRouting] = useState(false)
   const [settingUpCi, setSettingUpCi] = useState(false)
+  const [choosingFinishLine, setChoosingFinishLine] = useState(false)
   const [removing, setRemoving] = useState(false)
   const [removeBusy, setRemoveBusy] = useState(false)
   const {
@@ -213,6 +216,18 @@ export function ProjectGroup({
           } as MenuEntry,
         ]
       : []),
+    {
+      // Every project has a finish line, live app or not, so it stays here as well as on the Live card.
+      key: 'finish-line',
+      label: (
+        <>
+          <Target size={14} /> {t(' Finish line…')}
+        </>
+      ),
+      onSelect: () => {
+        if (canWrite()) setChoosingFinishLine(true)
+      },
+    },
     {
       key: 'ci',
       label: (
@@ -435,6 +450,17 @@ export function ProjectGroup({
         />
       )}
       {settingUpCi && <CiSetupDialog project={project} repos={repos} onClose={() => setSettingUpCi(false)} />}
+      {choosingFinishLine && (
+        <Dialog
+          title={t('Finish line · {0}', { 0: project.name })}
+          confirmLabel={t('Done')}
+          cancellable={false}
+          onConfirm={() => setChoosingFinishLine(false)}
+          onCancel={() => setChoosingFinishLine(false)}
+        >
+          <ShipSection projectId={project.id} />
+        </Dialog>
+      )}
       {removing && (
         <Dialog
           title={t('Remove “{0}”?', { 0: project.name })}
