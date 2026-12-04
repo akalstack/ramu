@@ -15,6 +15,8 @@ const hosts: Record<string, ComputerStatus> = {
   nas: 'paused',
   old: 'rejected',
   pending: 'connecting',
+  stale: 'hostOutdated',
+  newer: 'appOutdated',
 }
 const routing = (self = 'local') => ({
   self,
@@ -46,6 +48,20 @@ describe('routeInvoke', () => {
     expect(() => routeInvoke('pending', 'tasks.list', routing())).toThrow('not reachable')
     expect(() => routeInvoke('nas', 'tasks.list', routing())).toThrow('paused')
     expect(() => routeInvoke('old', 'tasks.list', routing())).toThrow('Forget it')
+  })
+
+  it('reaches a host on an older Ramu only to read and install its update', () => {
+    for (const method of ['background.status', 'updates.status', 'updates.check', 'updates.apply'])
+      expect(routeInvoke('stale', method, routing())).toEqual({ host: 'stale', direct: true })
+    for (const method of ['tasks.list', 'agent.send', 'providers.update', 'settings.app.get'])
+      expect(() => routeInvoke('stale', method, routing())).toThrow(
+        'This host runs an older Ramu. Update this host to connect.',
+      )
+  })
+
+  it('tells this device to update when the host runs a newer Ramu', () => {
+    for (const method of ['tasks.list', 'updates.apply'])
+      expect(() => routeInvoke('newer', method, routing())).toThrow('Update Ramu to connect')
   })
 
   it('refuses methods outside the allow-list on another host', () => {

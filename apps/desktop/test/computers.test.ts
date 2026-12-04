@@ -107,6 +107,20 @@ it('tracks each host’s connection independently, including a rejected token', 
   expect(deps.changed).toHaveBeenCalled()
 })
 
+it('shows a host on another Ramu version as such, and reads nothing from it until it reconnects on this one', () => {
+  const { servers, streams, registry, deps } = setup()
+  const a = servers.add('10.0.0.2:7788', 'Studio', 'a'),
+    b = servers.add('10.0.0.3:7788', 'Server', 'b')
+  registry.start()
+  streams.get('http://10.0.0.2:7788')!('background:connection', { connected: false, outdated: 'host' })
+  streams.get('http://10.0.0.3:7788')!('background:connection', { connected: false, outdated: 'app' })
+  expect([registry.status(a.id), registry.status(b.id)]).toEqual(['hostOutdated', 'appOutdated'])
+  expect(deps.invoke).not.toHaveBeenCalled()
+  // Updated, it restarts and connects on this version like any host.
+  streams.get('http://10.0.0.2:7788')!('background:connection', { connected: true })
+  expect(registry.status(a.id)).toBe('connected')
+})
+
 it('shows this host as connecting, not offline, while the app restarts its service', () => {
   const { registry } = setup()
   const local = () => registry.list(LOCAL).computers.find((c) => c.id === LOCAL)!.status

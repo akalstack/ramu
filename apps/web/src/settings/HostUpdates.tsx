@@ -38,9 +38,11 @@ function reportRamu(host: string, result: HostUpdateResult) {
   if (result.notesUrl) void ramu.invoke('app.openExternal', result.notesUrl).catch(() => {})
 }
 
-const confirmText = (computer: Computer, version: string) =>
+const confirmText = (computer: Computer, version: string | null) =>
   [
-    t('Ramu {0} installs on {1}, which restarts and reconnects.', { 0: version, 1: computer.name }),
+    version
+      ? t('Ramu {0} installs on {1}, which restarts and reconnects.', { 0: version, 1: computer.name })
+      : t('The newest Ramu installs on {0}, which restarts and reconnects.', { 0: computer.name }),
     computer.running
       ? t(
           '{0} threads are working there. Threads continue after the restart when Continue threads after restart is on.',
@@ -53,19 +55,25 @@ const confirmText = (computer: Computer, version: string) =>
 
 /**
  * One host's line under Hosts you use: its Ramu version and provider CLIs, with Update for each when something is newer.
- * Works the same for this computer and any connected host; the host itself decides how it can install Ramu.
+ * Works the same for this computer and any connected host; the host itself decides how it can install Ramu. A host on
+ * an older Ramu can do nothing else, so it offers Update this host whatever its release check says, and installs a
+ * release still in its first day too.
  */
 export function HostUpdateLine({ computer, onChanged }: { computer: Computer; onChanged?: () => void }) {
   useLanguage()
   const [summary, setSummary] = useState<HostUpdateSummary | null>(null)
   const [busy, setBusy] = useState<'ramu' | 'providers' | null>(null)
   const [confirming, setConfirming] = useState(false)
-  const reachable = computer.local || computer.status === 'connected'
+  const outdated = computer.status === 'hostOutdated'
+  const reachable = computer.local || computer.status === 'connected' || outdated
   const load = useCallback(() => {
     if (reachable) void readSummary(computer.id).then(setSummary)
   }, [computer.id, reachable])
   useEffect(load, [load])
   if (!reachable || !summary) return null
+  const nextVersion =
+    summary.nextVersion ??
+    (outdated ? (summary.waiting.find((entry) => entry.provider === 'ramu')?.version ?? null) : null)
   const providers = summary.providers.map((entry) => providerName(entry.provider)).join(', ')
   const parts = [
     summary.currentVersion ? t('Ramu {0}', { 0: summary.currentVersion }) : null,
@@ -78,7 +86,7 @@ export function HostUpdateLine({ computer, onChanged }: { computer: Computer; on
       if (part === 'providers') {
         const failed = await updateProviders(computer.id, summary)
         if (failed.length) notifyError(failed.join('\n'), computer.name)
-      } else reportRamu(computer.name, await invokeUncachedOn(computer.id, 'updates.apply'))
+      } else reportRamu(computer.name, await invokeUncachedOn(computer.id, 'updates.apply', outdated))
     } catch (reason) {
       notifyError(errorText(reason), computer.name)
     } finally {
@@ -90,10 +98,10 @@ export function HostUpdateLine({ computer, onChanged }: { computer: Computer; on
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2 text-caption text-muted-foreground">
       <span className="min-w-0 truncate">{parts.join(' · ') || t('Up to date')}</span>
-      {summary.nextVersion && (
+      {(nextVersion || outdated) && (
         <Button variant="secondary" size="xs" disabled={!!busy} onClick={() => setConfirming(true)}>
           <Download size={12} />
-          {busy === 'ramu' ? t('Updating…') : t('Update Ramu')}
+          {busy === 'ramu' ? t('Updating…') : outdated ? t('Update this host') : t('Update Ramu')}
         </Button>
       )}
       {summary.providers.length > 0 && (
@@ -101,17 +109,17 @@ export function HostUpdateLine({ computer, onChanged }: { computer: Computer; on
           {busy === 'providers' ? t('Updating…') : t('Update providers')}
         </Button>
       )}
-      {confirming && summary.nextVersion && (
+      {confirming && (
         <ConfirmDialog
           title={t('Update {0}?', { 0: computer.name })}
-          confirmLabel={t('Update Ramu')}
+          confirmLabel={outdated ? t('Update this host') : t('Update Ramu')}
           onCancel={() => setConfirming(false)}
           onConfirm={() => {
             setConfirming(false)
             void run('ramu')
           }}
         >
-          <p className="m-0 text-caption text-muted-foreground">{confirmText(computer, summary.nextVersion)}</p>
+          <p className="m-0 text-caption text-muted-foreground">{confirmText(computer, nextVersion)}</p>
         </ConfirmDialog>
       )}
     </div>

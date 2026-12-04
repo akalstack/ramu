@@ -169,7 +169,15 @@ export class ComputerRegistry {
       (...[channel, payload]) => {
         if (this.live.get(id) !== live) return
         if (channel === 'background:connection') {
-          live.status = payload.rejected ? 'rejected' : payload.connected ? 'connected' : 'offline'
+          live.status = payload.rejected
+            ? 'rejected'
+            : payload.outdated === 'host'
+              ? 'hostOutdated'
+              : payload.outdated === 'app'
+                ? 'appOutdated'
+                : payload.connected
+                  ? 'connected'
+                  : 'offline'
           live.waiting = payload.waiting
           live.retryAt = payload.retryAt
           if (payload.connected) {
@@ -188,7 +196,9 @@ export class ComputerRegistry {
             void this.renewIfDue(id)
             void this.readName(id, current)
           } else if (!payload.connected) {
-            if (!payload.rejected && !payload.paused) this.routeWork('try', id, 60_000, (host) => this.tryRoutes(host))
+            // A host that answered on another protocol is reachable where it is; only an update changes it.
+            if (!payload.rejected && !payload.paused && !payload.outdated)
+              this.routeWork('try', id, 60_000, (host) => this.tryRoutes(host))
             this.clearCount(id)
             live.running = 0
             live.needsInput = 0
@@ -391,7 +401,7 @@ export class ComputerRegistry {
   /** True from a pairing that could not be confirmed until the host first answers; a refusal clears it too. */
   private grantedUnreachable(id: string, status: ComputerStatus | undefined): boolean {
     if (!this.unverified.has(id)) return false
-    if (status === 'connected' || status === 'rejected') {
+    if (status === 'connected' || status === 'rejected' || status === 'hostOutdated' || status === 'appOutdated') {
       this.unverified.delete(id)
       return false
     }
@@ -428,17 +438,14 @@ export class ComputerRegistry {
     onCode: (code: string) => void,
     signal: AbortSignal,
   ): Promise<Computer> {
-    const [{ parseRemoteUrl }, { requestPairing }, { randomBytes }] = await Promise.all([
-      import('@ramu/contracts'),
-      import('@ramu/shared/pairRequest'),
-      import('node:crypto'),
-    ])
+    const [{ parseRemoteUrl, PROTOCOL_HEADER, PROTOCOL_VERSION }, { requestPairing }, { randomBytes }] =
+      await Promise.all([import('@ramu/contracts'), import('@ramu/shared/pairRequest'), import('node:crypto')])
     const url = parseRemoteUrl(address)
     const result = await requestPairing({
       post: async (path, body, aborted) => {
         const response = await fetch(new URL(path, url), {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', [PROTOCOL_HEADER]: String(PROTOCOL_VERSION) },
           body: JSON.stringify(body),
           signal: aborted,
         })

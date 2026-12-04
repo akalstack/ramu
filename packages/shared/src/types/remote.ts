@@ -235,9 +235,12 @@ export interface PairingOffer {
 }
 /**
  * `connecting`: reaching it now. `offline`: not answering; it keeps retrying. `rejected`: it no longer accepts this
- * device (revoked), so it has to be paired again. This computer is always `connected`.
+ * device (revoked), so it has to be paired again. `hostOutdated`: it runs an older Ramu and can only be updated.
+ * `appOutdated`: it runs a newer Ramu than this app, which has to be updated to connect. This computer is always
+ * `connected`.
  */
-export type ComputerStatus = 'connecting' | 'connected' | 'offline' | 'rejected' | 'paused'
+export type ComputerStatus =
+  'connecting' | 'connected' | 'offline' | 'rejected' | 'paused' | 'hostOutdated' | 'appOutdated'
 /** A computer whose Ramu this app is connected to: this one, or one it was paired with. Tokens stay in the main process. */
 export interface Computer {
   /** `local` for the computer running this app. */

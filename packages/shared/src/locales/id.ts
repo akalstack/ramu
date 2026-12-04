@@ -146,6 +146,13 @@ export const indonesian: Readonly<Record<string, string>> = {
     'CLI provider diperbarui di tiap host. Lalu Ramu diperbarui di host yang punya rilis lebih baru dan dimulai ulang di sana.',
   'Ramu {0} installs on {1}, which restarts and reconnects.':
     'Ramu {0} dipasang di {1}, yang dimulai ulang dan tersambung lagi.',
+  'The newest Ramu installs on {0}, which restarts and reconnects.':
+    'Ramu terbaru dipasang di {0}, yang dimulai ulang dan tersambung lagi.',
+  'Update this host': 'Perbarui host ini',
+  'Runs an older Ramu': 'Menjalankan Ramu lama',
+  'Update Ramu to connect': 'Perbarui Ramu untuk terhubung',
+  'This host runs an older Ramu. Update this host to connect.':
+    'Host ini menjalankan Ramu lama. Perbarui host ini untuk terhubung.',
   'Update all': 'Perbarui semua',
   'Update all hosts ({0})': 'Perbarui semua host ({0})',
   'Update providers': 'Perbarui provider',
@@ -8409,12 +8416,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Missing device credential. Pair again.': 'Kredensial perangkat tidak ada. Pasangkan lagi.',
   'Host unreachable. Checking saved addresses again shortly.':
     'Host tidak dapat dijangkau. Alamat tersimpan akan dicek lagi sebentar lagi.',
-  'Update Ramu on this host: its protocol is incompatible.': 'Perbarui Ramu di host ini: protokolnya tidak cocok.',
   'Host unreachable': 'Host tidak dapat dijangkau',
   'This build cannot connect to a host. Update Ramu and try again.':
     'Build ini tidak dapat terhubung ke host. Perbarui Ramu lalu coba lagi.',
   'Pairing was revoked. Pair this host again.': 'Pemasangan dicabut. Pasangkan host ini lagi.',
-  'Update Ramu on this host and try again.': 'Perbarui Ramu di host ini lalu coba lagi.',
   'Connection suspended. Check delivery before retrying.': 'Koneksi ditangguhkan. Cek pengiriman sebelum mencoba lagi.',
   'The host is reachable but this network blocks live connections. Try another network or route.':
     'Host dapat dijangkau, tetapi jaringan ini memblokir koneksi langsung. Coba jaringan atau rute lain.',

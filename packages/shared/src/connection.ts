@@ -2,7 +2,7 @@
 // being up to date: after a gap the device reads again what it shows, and until that ends what is on screen may be old.
 
 /** The link itself, as each client's own connection code reports it. */
-export type HostLink = 'connected' | 'connecting' | 'offline' | 'rejected' | 'paused'
+export type HostLink = 'connected' | 'connecting' | 'offline' | 'rejected' | 'paused' | 'hostOutdated' | 'appOutdated'
 
 export type ConnectionState =
   /** Connected, and what is shown is what the host has. */
@@ -15,6 +15,10 @@ export type ConnectionState =
   | 'rejected'
   /** The person switched this connection off. */
   | 'paused'
+  /** The host runs an older Ramu: only updating it helps. */
+  | 'hostOutdated'
+  /** The host runs a newer Ramu: only updating this app helps. */
+  | 'appOutdated'
 
 export function connectionState(link: HostLink, caughtUp: boolean): ConnectionState {
   if (link === 'connected') return caughtUp ? 'current' : 'synchronizing'

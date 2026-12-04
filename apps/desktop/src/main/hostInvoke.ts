@@ -1,3 +1,4 @@
+import { OLDER_HOST_METHODS, UPDATE_APP_MESSAGE, UPDATE_HOST_MESSAGE } from '@ramu/contracts'
 import type { ComputerStatus } from '@ramu/shared/types'
 import { isHostTaskCommand } from '@ramu/shared/hostOverview'
 
@@ -133,6 +134,12 @@ export function routeInvoke(requested: unknown, method: string, routing: HostRou
   if (status === 'rejected')
     throw new Error(say('That host no longer accepts this device. Forget it, then pair again.'))
   if (status === 'paused') throw new Error(say('This connection is paused. Resume it in Devices & access.'))
+  if (status === 'appOutdated') throw new Error(say(UPDATE_APP_MESSAGE))
+  // A host on an older protocol is reached only to read and install its update.
+  if (status === 'hostOutdated') {
+    if (!OLDER_HOST_METHODS.has(method)) throw new Error(say(UPDATE_HOST_MESSAGE))
+    return { host: requested, direct: true }
+  }
   if (status !== 'connected') throw new Error(say('That host is not reachable right now.'))
   if (!isHostInvokeAllowed(method)) throw new Error(say('That action is not available on another host'))
   return { host: requested, direct: true }

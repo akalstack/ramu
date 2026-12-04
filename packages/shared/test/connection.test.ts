@@ -11,4 +11,6 @@ it('names a link that is down by why, whatever was read before', () => {
   expect(connectionState('connecting', false)).toBe('connecting')
   expect(connectionState('rejected', true)).toBe('rejected')
   expect(connectionState('paused', true)).toBe('paused')
+  expect(connectionState('hostOutdated', true)).toBe('hostOutdated')
+  expect(connectionState('appOutdated', false)).toBe('appOutdated')
 })
