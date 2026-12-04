@@ -299,7 +299,7 @@ export function TestDeviceSettings({ hostId }: { hostId: string }) {
     <>
       <Card style={{ marginHorizontal: space.l }}>
         <ToggleRow
-          title={say('Let agents use test devices')}
+          title={say('Let threads use test devices')}
           help={testDeviceSummary(status)
             .parts.map((part) => say(part.text, part.values))
             .join(' · ')}

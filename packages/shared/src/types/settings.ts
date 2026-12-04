@@ -102,7 +102,7 @@ export interface AppPreferences extends WorkspaceDefaults {
   /** Send the files open in editor tabs along with each message. */
   includeTabContext: boolean
   /** Agents may start threads the person owns, here and on other hosts, and a paired host's agents may start them here. */
-  agentThreads: boolean
+  threadsStartThreads: boolean
   /** The host reads public model catalogs (models.dev, LiteLLM) daily for release and retirement dates. */
   modelCatalogLookups: boolean
   /** Every device is told once when a provider starts offering a model the host has not seen it offer before. */
@@ -235,7 +235,7 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   memory: DEFAULT_MEMORY_PREFERENCES,
   intelligence: DEFAULT_INTELLIGENCE_PREFERENCES,
   includeTabContext: true,
-  agentThreads: true,
+  threadsStartThreads: true,
   modelCatalogLookups: true,
   newModelNotices: true,
   hostDescription: '',

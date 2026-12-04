@@ -58,8 +58,8 @@ export function ChatsSettings({ draft, onChange, busy }: DraftProps) {
       </SettingsRow>
       <ToggleRow
         {...toggleProps}
-        setting="agentThreads"
-        title="Let agents start threads"
+        setting="threadsStartThreads"
+        title="Let threads start threads"
         description="Agents can start threads in this project, other projects and hosts added for agents. A paired host's agents can also start threads here. Sub-agents are not affected. Turn off so only you start threads."
       />
       <ToggleRow

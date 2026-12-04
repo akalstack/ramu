@@ -11,7 +11,7 @@ export type ToggleKey =
   | 'removeAgentCredits'
   | 'includeTabContext'
   | 'autoTitles'
-  | 'agentThreads'
+  | 'threadsStartThreads'
   | 'modelCatalogLookups'
   | 'newModelNotices'
   | 'liveViewDesktop'

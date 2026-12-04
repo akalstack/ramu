@@ -12212,7 +12212,7 @@ for (const access of ['full', 'viewer']) {
     const tree = render()
     const toggle = find(tree, 'ToggleRow')
     const stops = nodes(tree).filter((node) => node.props?.onStop && !node.props.waiting)
-    assert.equal(toggle.props.title, 'Let agents use test devices')
+    assert.equal(toggle.props.title, 'Let threads use test devices')
     assert.equal(toggle.props.help, 'Off')
     // The thread holding a device offers Stop, and each platform says what it still needs.
     assert.equal(stops.length, 1)

@@ -41,7 +41,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'devices',
-    title: 'Let agents use test devices',
+    title: 'Let threads use test devices',
     words: 'test devices simulator emulator ios android iphone ipad pixel phone app mobile check',
   },
   {
@@ -688,9 +688,9 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'chats',
-    title: 'Let agents start threads',
+    title: 'Let threads start threads',
     words: 'agent thread start delegate host',
-    path: 'agentThreads',
+    path: 'threadsStartThreads',
     help: "Agents can start threads in this project, other projects and hosts added for agents. A paired host's agents can also start threads here. Sub-agents are not affected. Turn off so only you start threads.",
   },
   {

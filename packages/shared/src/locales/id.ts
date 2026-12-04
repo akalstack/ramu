@@ -62,7 +62,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Menghentikan pekerjaan agen di thread ini. Akses ke perangkat uji tetap ada.',
   'Click to use your mouse and keyboard on this test device. Click outside to stop.':
     'Klik untuk memakai mouse dan keyboard Anda di perangkat uji ini. Klik di luar untuk berhenti.',
-  'Let agents use test devices': 'Izinkan agent memakai perangkat uji',
+  'Let threads use test devices': 'Izinkan thread memakai perangkat uji',
   'Keep on top of other apps': 'Tetap di atas aplikasi lain',
   'Hide from screen sharing': 'Sembunyikan dari berbagi layar',
   'Changes apply to the connected host. Offline hosts keep their settings.':
@@ -2830,7 +2830,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Started by the agent in {0}': 'Dimulai oleh agent di {0}',
   'Started a thread': 'Memulai satu thread',
   'Started {0} threads': 'Memulai {0} thread',
-  'Let agents start threads': 'Izinkan agent memulai thread',
+  'Let threads start threads': 'Izinkan thread memulai thread',
   "Agents can start threads in this project, other projects and hosts added for agents. A paired host's agents can also start threads here. Sub-agents are not affected. Turn off so only you start threads.":
     'Agent bisa memulai thread di proyek ini, proyek lain, dan host yang ditambahkan untuk agent. Agent dari host yang dipasangkan juga bisa memulai thread di sini. Sub-agent tidak terpengaruh. Matikan agar hanya kamu yang memulai thread.',
   'Most access for its threads': 'Akses maksimal untuk thread-nya',

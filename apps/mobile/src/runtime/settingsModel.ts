@@ -329,8 +329,8 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
         },
         {
           kind: 'toggle',
-          path: 'agentThreads',
-          title: 'Let agents start threads',
+          path: 'threadsStartThreads',
+          title: 'Let threads start threads',
           help: "Agents can start threads in this project, other projects and hosts added for agents. A paired host's agents can also start threads here. Sub-agents are not affected. Turn off so only you start threads.",
           words: 'agent thread start delegate host',
         },
@@ -811,7 +811,7 @@ const PHONE_ENTRIES: { section: SettingsSection; title: string; words: string }[
   },
   {
     section: 'devices',
-    title: 'Let agents use test devices',
+    title: 'Let threads use test devices',
     words: 'test devices simulator emulator ios android iphone pixel phone app setup xcode in use stop',
   },
   { section: 'plugins', title: 'MCP servers', words: 'shared tools external service connection skills' },

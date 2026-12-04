@@ -60,7 +60,7 @@ it('refuses settings only the person may change, and still finds them with the p
   await expect(
     changes.request('session', [{ path: 'defaultAccess', value: 'full' }], 'Asked for Full access'),
   ).rejects.toThrow(/Only the person can change “Default access”.*Rules and environment/)
-  await expect(changes.request('session', [{ path: 'agentThreads', value: false }], 'x')).rejects.toThrow(
+  await expect(changes.request('session', [{ path: 'threadsStartThreads', value: false }], 'x')).rejects.toThrow(
     /Only the person/,
   )
   expect(shown).toEqual([])
