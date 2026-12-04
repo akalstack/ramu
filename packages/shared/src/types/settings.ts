@@ -115,6 +115,8 @@ export interface AppPreferences extends WorkspaceDefaults {
   newModelNotices: boolean
   /** A few words the person writes about this host (`GPU box`, `office network`), matched when suggesting one. */
   hostDescription: string
+  /** ISO 3166 country whose public holidays working-day routines skip; null follows the host's locale. */
+  holidayCountry: string | null
   /** Float, the small live view of a thread's Browser, Computer or test device on the desktop. */
   liveViewDesktop: boolean
   /** Opt-in until integrated runtime/provider acceptance passes; website identities stay on the runtime's desktop. */
@@ -257,6 +259,7 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   modelCatalogLookups: true,
   newModelNotices: true,
   hostDescription: '',
+  holidayCountry: null,
   liveViewDesktop: true,
   sidebarWidth: DEFAULT_SIDEBAR_WIDTH,
   busyMessageAction: 'steer',

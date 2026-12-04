@@ -1005,7 +1005,7 @@ const schedules = new ScheduleService(
 )
 const holidays = new HolidayList(
   workspace,
-  () => localeCountry(),
+  () => workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).holidayCountry ?? localeCountry(),
   () => schedules.refreshTimes(),
 )
 schedules.holiday = holidays.check

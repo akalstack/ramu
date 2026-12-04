@@ -203,6 +203,11 @@ export const appPreferences = z.object({
   modelCatalogLookups: z.boolean().default(true),
   newModelNotices: z.boolean().default(true),
   hostDescription: z.string().trim().max(80).default(''),
+  holidayCountry: z
+    .string()
+    .regex(/^[A-Z]{2}$/)
+    .nullable()
+    .default(null),
   liveViewDesktop: z.boolean().default(true),
   agentBrowser: z
     .object({

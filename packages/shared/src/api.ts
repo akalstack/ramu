@@ -1261,6 +1261,9 @@ export interface RamuMethods extends ArtifactMethods {
   'schedules.save'(input: ScheduleInput, id?: string): Schedule
   'schedules.pause'(id: string, paused: boolean): Schedule
   'schedules.delete'(id: string): void
+  /** A reminder or untilDone routine is done for this occurrence. */
+  'schedules.markDone'(id: string): Schedule
+  'schedules.snooze'(id: string, until: number): Schedule
   'schedules.runNow'(id: string): ScheduleRun
   'schedules.runs'(id?: string): ScheduleRun[]
   /** One schedule's whole run history, newest first, a page at a time; `cursor` is the previous page's `next`. */

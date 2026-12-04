@@ -24,6 +24,21 @@ export const registerScheduleHandlers: RegisterHandlers = ({ schedules, workspac
       args: z.tuple([id, z.boolean()]),
       run: (scheduleId: string, paused: boolean) => schedules.pause(scheduleId, paused),
     },
+    'schedules.markDone': {
+      args: z.tuple([id]),
+      run: (scheduleId: string) => schedules.markDone(scheduleId),
+    },
+    'schedules.snooze': {
+      // Up to a year ahead: snoozing further is pausing.
+      args: z.tuple([
+        id,
+        z
+          .number()
+          .int()
+          .refine((until) => until <= Date.now() + 366 * 24 * 60 * 60_000),
+      ]),
+      run: (scheduleId: string, until: number) => schedules.snooze(scheduleId, until),
+    },
     'schedules.delete': {
       args: z.tuple([id]),
       run: async (scheduleId: string) => {
