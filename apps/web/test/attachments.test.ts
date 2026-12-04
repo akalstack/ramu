@@ -5,7 +5,7 @@ import type { Attachment } from '@ramu/shared/types'
 
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
-  useState: (initial: unknown) => [initial, vi.fn()],
+  useState: (initial: unknown) => [typeof initial === 'function' ? initial() : initial, vi.fn()],
   useEffect() {},
   useRef: (initial: unknown) => ({ current: initial }),
 }))
@@ -15,9 +15,14 @@ vi.mock('../src/i18n', () => ({
     text.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key])),
 }))
 vi.mock('../src/ipc', () => ({ invoke: vi.fn() }))
-vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ invoke: vi.fn(), isLocal: false }) }))
+vi.mock('../src/workspace/HostProvider', () => ({
+  HostProvider: ({ children }: { children: ReactNode }) => children,
+  useHost: () => ({ id: 'host', invoke: vi.fn(), isLocal: false }),
+}))
 vi.mock('../src/chat/Notifications', () => ({ notifyError() {} }))
 import { Attachments } from '../src/composer/Attachments'
+import { keepAttachmentImage } from '../src/composer/attachmentImages'
+import { attachWindowViewer, closeWindowViewer, shownWindowViewer } from '../src/chat/windowViewer'
 
 const file: Attachment = {
   id: 'image',
@@ -53,4 +58,19 @@ it('removes only the requested file and stops the preview click from bubbling', 
   ;(remove.onClick as (event: unknown) => void)({ stopPropagation })
   expect(stopPropagation).toHaveBeenCalledOnce()
   expect(onRemove).toHaveBeenCalledExactlyOnceWith('image')
+})
+it('draws a picture this window already holds at once, before the host sends its preview', () => {
+  keepAttachmentImage('host', 'image', 'data:image/png;base64,iVBORw0KGgo=')
+  const html = renderToStaticMarkup(createElement(Attachments, { files: [file] }))
+  expect(html).toContain('src="data:image/png;base64,iVBORw0KGgo="')
+})
+it("opens the preview in the window's viewer, which outlives the files it was opened from", () => {
+  const detach = attachWindowViewer()
+  const group = Attachments({ files: [file] })
+  const itemElement = group.props.children[0][0]
+  itemElement.props.onPreview({ closest: () => null })
+  // The message's files are drawn again as it is sent; the viewer was never theirs, so it is still open.
+  expect(shownWindowViewer()).not.toBeNull()
+  closeWindowViewer()
+  detach()
 })

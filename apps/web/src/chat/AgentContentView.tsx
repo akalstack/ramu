@@ -4,7 +4,7 @@ import { ChatLink } from './ChatReferences'
 import { parseThreadReference, remarkChatReferences, SKILL_REFERENCE_PREFIX } from '@ramu/shared/chat/chatReferences'
 import { localFileLink } from '@ramu/shared/workspace/fileLinks'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { defaultUrlTransform } from 'react-markdown'
+import { defaultUrlTransform, type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { FileText, Image as ImageIcon, SquareTerminal } from '@/icons'
 import type { AgentContent } from '@ramu/shared/types'
@@ -179,6 +179,21 @@ export function AgentContentView({
   plainText?: boolean
 }) {
   useLanguage()
+  // Stable component identities: fresh ones on every render would remount each picture, closing its open viewer.
+  const components = useMemo<Components>(
+    () => ({
+      ...chatMarkdownComponents,
+      a: ({ href, children }) => (
+        <ChatLink href={href} taskId={taskId}>
+          {children}
+        </ChatLink>
+      ),
+      img: ({ src, alt }) => (
+        <ChatMarkdownImage src={typeof src === 'string' ? src : undefined} alt={alt} taskId={taskId} />
+      ),
+    }),
+    [taskId],
+  )
   const drawText = (text: string) =>
     plainText ? (
       <pre className="agent-content-text m-0 font-mono whitespace-pre-wrap break-words max-h-64 overflow-auto text-caption">
@@ -195,17 +210,7 @@ export function AgentContentView({
             ? url
             : defaultUrlTransform(url)
         }
-        components={{
-          ...chatMarkdownComponents,
-          a: ({ href, children }) => (
-            <ChatLink href={href} taskId={taskId}>
-              {children}
-            </ChatLink>
-          ),
-          img: ({ src, alt }) => (
-            <ChatMarkdownImage src={typeof src === 'string' ? src : undefined} alt={alt} taskId={taskId} />
-          ),
-        }}
+        components={components}
       >
         {text}
       </MarkdownText>

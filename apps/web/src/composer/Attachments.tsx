@@ -24,7 +24,9 @@ import { useContextMenu } from '../Menu'
 import { copyImage } from '../chat/copyImage'
 import { ImageCanvas } from '../chat/ImageCanvas'
 import { ViewerAction, ViewerDialog } from '../chat/ViewerDialog'
-import { useHost } from '../workspace/HostProvider'
+import { HostProvider, useHost } from '../workspace/HostProvider'
+import { attachmentImage, forgetAttachmentImage, loadAttachmentImage } from './attachmentImages'
+import { showInWindow } from '../chat/windowViewer'
 import { useComputers } from '../workspace/computers'
 import { playableMedia } from '@ramu/shared/playableMedia'
 import { notifyError } from '../chat/Notifications'
@@ -41,7 +43,7 @@ function useAttachmentActions(file: Attachment) {
   const host = useHost()
   return {
     copyImage: async () => {
-      const source = await host.invoke('attachments.preview', file.id)
+      const source = await loadAttachmentImage(host.id, file.id, () => host.invoke('attachments.preview', file.id))
       if (!source) throw new Error(t('This image could not be copied'))
       await copyImage(source)
     },
@@ -67,21 +69,31 @@ function AttachmentPreview({
   useLanguage()
   const host = useHost()
   const file = files[index]!
+  const kept = () => (isImage(file) ? attachmentImage(host.id, file.id) : undefined)
+  // A picture already in this window shows at once; only one not seen here waits on the host.
   const [content, setContent] = useState<{
     image?: string | null
     text?: string | null
     model?: true
     media?: string
-  } | null>(null)
+  } | null>(() => {
+    const image = kept()
+    return image ? { image } : null
+  })
   const computers = useComputers()
   const [loadError, setLoadError] = useState(false)
   const [size, setSize] = useState<{ width: number; height: number } | null>(null)
   const actions = useAttachmentActions(file)
   useEffect(() => {
     let active = true
-    setContent(null)
     setLoadError(false)
     setSize(null)
+    const image = kept()
+    if (image) {
+      setContent({ image })
+      return
+    }
+    setContent(null)
     const load = isModelFile(file)
       ? Promise.resolve({ model: true as const })
       : playableMedia(file.mimeType)
@@ -93,7 +105,9 @@ function AttachmentPreview({
             return { media }
           })
         : isImage(file)
-          ? host.invoke('attachments.preview', file.id).then((image) => ({ image }))
+          ? loadAttachmentImage(host.id, file.id, () => host.invoke('attachments.preview', file.id)).then((image) => ({
+              image,
+            }))
           : host.invoke('attachments.text', file.id).then((text) => ({ text }))
     void load.then(
       (value) => {
@@ -112,6 +126,7 @@ function AttachmentPreview({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [file.id, host.invoke] by design; the values it reads beyond these are current as of that run
   }, [file.id, host.invoke])
   const failed = () => {
+    forgetAttachmentImage(host.id, file.id)
     setContent({})
     setLoadError(true)
   }
@@ -134,7 +149,12 @@ function AttachmentPreview({
       facts={facts}
       // Kept while a picture loads, so going from one to the next does not resize the window.
       fill={isImage(file) && !loadError}
-      finalFocus={() => (opener?.isConnected ? opener : false)}
+      // A message that went from sending to sent drew its files again; focus returns to the same file there.
+      finalFocus={() =>
+        opener?.isConnected
+          ? opener
+          : (document.querySelector<HTMLElement>(`[data-attachment-id="${CSS.escape(file.id)}"]`) ?? false)
+      }
       onClose={onClose}
       onKeyDown={(event) => {
         // A picture's own canvas takes the arrows: they move it once it is zoomed.
@@ -255,13 +275,13 @@ function AttachmentItem({
 }) {
   useLanguage()
   const host = useHost()
-  const [thumb, setThumb] = useState<string | null>(null)
+  const [thumb, setThumb] = useState<string | null>(() => (isImage(file) && attachmentImage(host.id, file.id)) || null)
   const [broken, setBroken] = useState(false)
   useEffect(() => {
     setBroken(false)
     let active = true
     if (isImage(file))
-      void host.invoke('attachments.preview', file.id).then(
+      void loadAttachmentImage(host.id, file.id, () => host.invoke('attachments.preview', file.id)).then(
         (image) => {
           if (active) setThumb(image)
         },
@@ -270,8 +290,8 @@ function AttachmentItem({
     return () => {
       active = false
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [file.id, file.mimeType, host.invoke] by design; the values it reads beyond these are current as of that run
-  }, [file.id, file.mimeType, host.invoke])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [file.id, file.mimeType, host.id, host.invoke] by design; the values it reads beyond these are current as of that run
+  }, [file.id, file.mimeType, host.id, host.invoke])
   const actions = useAttachmentActions(file)
   const card = useRef<HTMLDivElement>(null)
   const act = (label: string, run: () => Promise<unknown>) => () =>
@@ -314,7 +334,14 @@ function AttachmentItem({
       >
         <AttachmentMedia variant={showThumb ? 'image' : 'icon'} className={tile ? 'rounded-[inherit]' : undefined}>
           {showThumb ? (
-            <img src={thumb!} alt="" onError={() => setBroken(true)} />
+            <img
+              src={thumb!}
+              alt=""
+              onError={() => {
+                forgetAttachmentImage(host.id, file.id)
+                setBroken(true)
+              }}
+            />
           ) : image ? (
             <ImageIcon />
           ) : isModelFile(file) ? (
@@ -334,6 +361,7 @@ function AttachmentItem({
           aria-label={t('Preview {0}', { '0': file.name })}
           title={`${file.name} · ${kb(file)}`}
           aria-haspopup="dialog"
+          data-attachment-id={file.id}
           className="rounded-[inherit] focus-visible:ring-2 focus-visible:ring-ring/50"
           onClick={(event) => onPreview(event.currentTarget)}
         />
@@ -377,6 +405,7 @@ export function Attachments({
   className?: string
 }) {
   useLanguage()
+  const host = useHost()
   const [previewId, setPreviewId] = useState<string | null>(null)
   const opener = useRef<HTMLElement | null>(null)
   const index = files.findIndex((file) => file.id === previewId)
@@ -394,6 +423,10 @@ export function Attachments({
           names={names}
           onRemove={onRemove ? () => onRemove(file.id) : undefined}
           onPreview={(element) => {
+            const shown = showInWindow(element, (close) => (
+              <WindowAttachmentPreview hostId={host.id} files={files} id={file.id} opener={element} onClose={close} />
+            ))
+            if (shown) return
             opener.current = element
             setPreviewId(file.id)
           }}
@@ -409,5 +442,35 @@ export function Attachments({
         />
       )}
     </AttachmentGroup>
+  )
+}
+
+/** The viewer opened in the window's layer: it keeps its own place in `files`, as the files it came from may be gone. */
+function WindowAttachmentPreview({
+  hostId,
+  files,
+  id,
+  opener,
+  onClose,
+}: {
+  hostId: string
+  files: Attachment[]
+  id: string
+  opener: HTMLElement
+  onClose: () => void
+}) {
+  const [shownId, setShownId] = useState(id)
+  const index = files.findIndex((file) => file.id === shownId)
+  if (index < 0) return null
+  return (
+    <HostProvider hostId={hostId}>
+      <AttachmentPreview
+        files={files}
+        index={index}
+        onIndexChange={(next) => setShownId(files[next]?.id ?? shownId)}
+        onClose={onClose}
+        opener={opener}
+      />
+    </HostProvider>
   )
 }

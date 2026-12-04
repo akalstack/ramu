@@ -10,6 +10,7 @@ import { copyImage } from './copyImage'
 import { ImageCanvas } from './ImageCanvas'
 import { ViewerAction, ViewerDialog } from './ViewerDialog'
 import { useContextMenu, type MenuEntry } from '../Menu'
+import { showInWindow } from './windowViewer'
 import { t, useLanguage } from '../i18n'
 
 const REMOTE = /^(https?:|data:image\/|blob:)/i
@@ -81,10 +82,111 @@ export function conversationImages(opener: HTMLElement | null, own: Shown): { im
   return { images: found.map(({ src, alt }) => ({ src, alt })), index }
 }
 
+type Gallery = { images: Shown[]; index: number }
+
+/** Right-click on a picture, in the thread or the viewer, offers what the viewer's bar does. */
+const imageActions = (image: Shown, open?: () => void): MenuEntry[] => [
+  ...(open ? [{ key: 'open', label: t('Open larger'), onSelect: open }] : []),
+  { key: 'copy', label: t('Copy image'), onSelect: () => void copyImage(image.src).catch(() => {}) },
+  ...(image.src.startsWith('data:image/')
+    ? [
+        {
+          key: 'save',
+          label: t('Save as…'),
+          onSelect: () => void invoke('attachments.saveImage', image.alt || t('Image'), image.src).catch(() => {}),
+        },
+      ]
+    : /^https?:/i.test(image.src)
+      ? [
+          {
+            key: 'address',
+            label: t('Copy image address'),
+            onSelect: () => void navigator.clipboard.writeText(image.src).catch(() => {}),
+          },
+        ]
+      : []),
+]
+
+/** The viewer a picture opens in, stepping through the others of its conversation. */
+function ChatImageViewer({
+  initial,
+  opener,
+  onClose,
+}: {
+  initial: Gallery
+  opener: HTMLElement | null
+  onClose: () => void
+}) {
+  useLanguage()
+  const [gallery, setGallery] = useState(initial)
+  const [size, setSize] = useState<{ width: number; height: number } | null>(null)
+  const shown = gallery.images[gallery.index]!
+  const count = gallery.images.length
+  const shownMenu = useContextMenu(t('Image actions'), imageActions(shown))
+  const step = (direction: 1 | -1) => {
+    if (!gallery.images[gallery.index + direction]) return
+    setSize(null)
+    setGallery({ ...gallery, index: gallery.index + direction })
+  }
+  return (
+    <ViewerDialog
+      title={shown.alt || t('Image')}
+      facts={[size ? `${size.width} × ${size.height}` : '', count > 1 ? `${gallery.index + 1} / ${count}` : '']
+        .filter(Boolean)
+        .join(' · ')}
+      fill
+      finalFocus={() => (opener?.isConnected ? opener : false)}
+      onClose={onClose}
+      actions={
+        <>
+          <ViewerAction icon={<Copy size={14} />} label={t('Copy image')} run={() => copyImage(shown.src)} />
+          {shown.src.startsWith('data:image/') && (
+            <ViewerAction
+              icon={<Download size={14} />}
+              label={t('Save as…')}
+              run={() => invoke('attachments.saveImage', shown.alt || t('Image'), shown.src)}
+            />
+          )}
+        </>
+      }
+    >
+      <div className="relative flex min-h-0 flex-1 flex-col" onContextMenu={shownMenu.onContextMenu}>
+        {shownMenu.menu}
+        <ImageCanvas
+          key={`${gallery.index}:${shown.src}`}
+          src={shown.src}
+          alt={shown.alt || t('Image')}
+          onSize={setSize}
+          onStep={count > 1 ? step : undefined}
+        />
+        {count > 1 &&
+          ([-1, 1] as const).map((direction) => (
+            <Button
+              key={direction}
+              variant="secondary"
+              size="icon"
+              className={cn(
+                'absolute top-1/2 -translate-y-1/2 rounded-full [box-shadow:var(--shadow-float)] disabled:opacity-0',
+                direction < 0 ? 'left-3' : 'right-3',
+              )}
+              aria-label={t(direction < 0 ? 'Previous image' : 'Next image')}
+              title={t(direction < 0 ? 'Previous image' : 'Next image')}
+              disabled={!gallery.images[gallery.index + direction]}
+              onClick={() => step(direction)}
+            >
+              {direction < 0 ? <ChevronLeft size={18} /> : <ChevronRight size={18} />}
+            </Button>
+          ))}
+      </div>
+    </ViewerDialog>
+  )
+}
+
 /**
  * An image in agent output that opens larger when clicked, at its own size up to the window, so a screenshot or a
  * diagram can be read without saving it first. With other pictures in the conversation, the viewer steps to them with
- * its arrows or the arrow keys.
+ * its arrows or the arrow keys. The viewer opens in the window's layer, so it stays open while the reply around the
+ * picture is still arriving and its row is drawn again.
  */
 export function ChatImage({
   src,
@@ -99,41 +201,18 @@ export function ChatImage({
 }) {
   useLanguage()
   const opener = useRef<HTMLButtonElement>(null)
-  const [gallery, setGallery] = useState<{ images: Shown[]; index: number } | null>(null)
-  const [size, setSize] = useState<{ width: number; height: number } | null>(null)
+  // Only where the window has no viewer layer of its own.
+  const [local, setLocal] = useState<Gallery | null>(null)
   const label = alt || t('Image')
-  const shown = gallery ? gallery.images[gallery.index]! : { src, alt: label }
-  const count = gallery?.images.length ?? 1
-  const open = () => setGallery(conversationImages(opener.current, { src, alt: label }))
-  // Right-click on the picture, in the thread or the viewer, offers what the viewer's bar does.
-  const imageActions = (image: Shown, opening: boolean): MenuEntry[] => [
-    ...(opening ? [{ key: 'open', label: t('Open larger'), onSelect: open }] : []),
-    { key: 'copy', label: t('Copy image'), onSelect: () => void copyImage(image.src).catch(() => {}) },
-    ...(image.src.startsWith('data:image/')
-      ? [
-          {
-            key: 'save',
-            label: t('Save as…'),
-            onSelect: () => void invoke('attachments.saveImage', image.alt || t('Image'), image.src).catch(() => {}),
-          },
-        ]
-      : /^https?:/i.test(image.src)
-        ? [
-            {
-              key: 'address',
-              label: t('Copy image address'),
-              onSelect: () => void navigator.clipboard.writeText(image.src).catch(() => {}),
-            },
-          ]
-        : []),
-  ]
-  const thumbMenu = useContextMenu(t('Image actions'), imageActions({ src, alt: label }, true))
-  const shownMenu = useContextMenu(t('Image actions'), imageActions(shown, false))
-  const step = (direction: 1 | -1) => {
-    if (!gallery?.images[gallery.index + direction]) return
-    setSize(null)
-    setGallery({ ...gallery, index: gallery.index + direction })
+  const open = () => {
+    const element = opener.current
+    const gallery = conversationImages(element, { src, alt: label })
+    const shown = showInWindow(element, (close) => (
+      <ChatImageViewer initial={gallery} opener={element} onClose={close} />
+    ))
+    if (!shown) setLocal(gallery)
   }
+  const thumbMenu = useContextMenu(t('Image actions'), imageActions({ src, alt: label }, open))
   return (
     <>
       <Button
@@ -149,58 +228,7 @@ export function ChatImage({
         <img src={src} alt={label} data-chat-image className={className} onError={onError} />
       </Button>
       {thumbMenu.menu}
-      {gallery && (
-        <ViewerDialog
-          title={shown.alt || t('Image')}
-          facts={[size ? `${size.width} × ${size.height}` : '', count > 1 ? `${gallery.index + 1} / ${count}` : '']
-            .filter(Boolean)
-            .join(' · ')}
-          fill
-          finalFocus={() => (opener.current?.isConnected ? opener.current : false)}
-          onClose={() => setGallery(null)}
-          actions={
-            <>
-              <ViewerAction icon={<Copy size={14} />} label={t('Copy image')} run={() => copyImage(shown.src)} />
-              {shown.src.startsWith('data:image/') && (
-                <ViewerAction
-                  icon={<Download size={14} />}
-                  label={t('Save as…')}
-                  run={() => invoke('attachments.saveImage', shown.alt || t('Image'), shown.src)}
-                />
-              )}
-            </>
-          }
-        >
-          <div className="relative flex min-h-0 flex-1 flex-col" onContextMenu={shownMenu.onContextMenu}>
-            {shownMenu.menu}
-            <ImageCanvas
-              key={`${gallery.index}:${shown.src}`}
-              src={shown.src}
-              alt={shown.alt || t('Image')}
-              onSize={setSize}
-              onStep={count > 1 ? step : undefined}
-            />
-            {count > 1 &&
-              ([-1, 1] as const).map((direction) => (
-                <Button
-                  key={direction}
-                  variant="secondary"
-                  size="icon"
-                  className={cn(
-                    'absolute top-1/2 -translate-y-1/2 rounded-full [box-shadow:var(--shadow-float)] disabled:opacity-0',
-                    direction < 0 ? 'left-3' : 'right-3',
-                  )}
-                  aria-label={t(direction < 0 ? 'Previous image' : 'Next image')}
-                  title={t(direction < 0 ? 'Previous image' : 'Next image')}
-                  disabled={!gallery.images[gallery.index + direction]}
-                  onClick={() => step(direction)}
-                >
-                  {direction < 0 ? <ChevronLeft size={18} /> : <ChevronRight size={18} />}
-                </Button>
-              ))}
-          </div>
-        </ViewerDialog>
-      )}
+      {local && <ChatImageViewer initial={local} opener={opener.current} onClose={() => setLocal(null)} />}
     </>
   )
 }

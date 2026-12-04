@@ -77,6 +77,7 @@ import { PairBackDialog } from './settings/PairBackDialog'
 import { CostPage } from './usage/CostPage'
 import { IdentityMismatchDialog } from './settings/IdentityMismatchDialog'
 import { Notifications, notifyError } from './chat/Notifications'
+import { WindowViewerLayer } from './chat/WindowViewerLayer'
 import { SummaryHost } from './summaries/SummaryHost'
 import { TitleTooltips } from './TitleTooltips'
 import { AppSettingsProvider, useAppSettings } from './settings/AppSettings'
@@ -934,6 +935,7 @@ function Shell() {
       {searchingChats && <SearchChats onClose={() => setSearchingChats(false)} />}
       {archivedOpen && <ArchivedThreadsDialog key={`archived:${shownHost}`} onClose={() => setArchivedOpen(false)} />}
       <Notifications />
+      <WindowViewerLayer />
       <PageNotices />
       <PendingThreadDelivery />
       <ToolSyncDelivery />

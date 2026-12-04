@@ -29,6 +29,7 @@ import {
   type ComposerHelpers,
 } from './ComposerSuggestions'
 import { Attachments } from './Attachments'
+import { keepAttachmentImage } from './attachmentImages'
 import { registerWorkspaceCheckpoint } from '../workspace/workspaceCheckpoint'
 import { useHost } from '../workspace/HostProvider'
 import { useWorkspace } from '../workspace/workspace'
@@ -44,7 +45,8 @@ import { findCredentials, replaceCredentials, secretReference, type CredentialMa
 import { SecretEntry, SecretGuard } from './SecretPanel'
 
 /** A file on its way to the host: shown in the message box before the host has answered with the attachment. */
-type ArrivingFile = { key: string; name: string; isImage: boolean }
+/** A file still on its way to the host; a picture shows from this computer's copy (`preview`, an object URL) meanwhile. */
+type ArrivingFile = { key: string; name: string; preview?: string; isImage: boolean }
 
 const CHIPS_SHOWN = 4
 // Keep long documents out of the prompt box while leaving ordinary pastes inline.
@@ -297,6 +299,7 @@ export function Composer({
         key: crypto.randomUUID(),
         name: file.name,
         isImage: file.type.startsWith('image/'),
+        preview: file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined,
       }))
     if (arriving.length) setArrivingFiles((current) => [...current, ...arriving])
     const operation = uploadQueue.current.then(async () => {
@@ -331,7 +334,12 @@ export function Composer({
                   reader.onerror = () => reject(new Error(t('Could not read {0}', { 0: file.name })))
                   reader.readAsDataURL(file)
                 })
-                return invoke('attachments.add', file.name, encoded)
+                const attachment = await invoke('attachments.add', file.name, encoded)
+                // The host keeps these very bytes, so its preview would be this same address: shown at once wherever
+                // the file appears, without asking for it back.
+                if (attachment.mimeType.startsWith('image/'))
+                  keepAttachmentImage(checkpointHost, attachment.id, `data:${attachment.mimeType};base64,${encoded}`)
+                return attachment
               }),
             )
           : await ownInvoke('attachments.pick')
@@ -345,6 +353,7 @@ export function Composer({
       } finally {
         if (arriving.length) {
           setArrivingFiles((current) => current.filter((file) => !arriving.includes(file)))
+          for (const file of arriving) if (file.preview) URL.revokeObjectURL(file.preview)
         }
         if (--pendingUploads.current === 0) setUploading(false)
       }
@@ -716,7 +725,9 @@ export function Composer({
                 key={file.key}
                 className="inline-flex h-8 max-w-[220px] items-center gap-1.5 rounded-(--radius-s) bg-fill px-2 text-caption text-muted-foreground"
               >
-                {file.isImage ? (
+                {file.preview ? (
+                  <img src={file.preview} alt="" className="size-5 flex-none rounded-(--radius-xs) object-cover" />
+                ) : file.isImage ? (
                   <ImageIcon size={14} className="flex-none text-muted-foreground" aria-hidden />
                 ) : (
                   <GenericFileIcon size={14} className="flex-none text-muted-foreground" aria-hidden />
