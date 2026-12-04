@@ -17,7 +17,7 @@ import { join, dirname, relative } from 'node:path'
 import { createHash } from 'node:crypto'
 import { runtimeBuild, runtimeVersion } from '@ramu/server/build'
 import { runtimeInvoke, runtimeSocket, forgetHostSocket } from '@ramu/client-runtime'
-import { loginCommand, setWindowsLogin, windowsLogin } from './windowsLogin'
+import { installedLauncher, loginCommand, setWindowsLogin, windowsLogin } from './windowsLogin'
 
 /** A packaged daemon must not lazy-load code from an app bundle being updated. */
 export function pinnedRuntime(
@@ -148,8 +148,13 @@ export async function waitForRuntimeExit(socketPath: string, timeoutMs = 120_000
 const desktopApp = (): Record<string, string> =>
   process.defaultApp || !process.versions.electron
     ? {}
-    : // An AppImage runs from a mount that is gone once it quits; the image file itself opens it again.
-      { RAMU_DESKTOP_APP: process.env.APPIMAGE ?? process.execPath }
+    : // An AppImage runs from a mount that is gone once it quits; the image file itself opens it again. A Windows
+      // update deletes the folder this copy runs from, so the service keeps Squirrel's launcher, which outlives it.
+      {
+        RAMU_DESKTOP_APP:
+          process.env.APPIMAGE ??
+          (process.platform === 'win32' ? installedLauncher(process.execPath) : process.execPath),
+      }
 const xml = (text: string) =>
   text.replace(/[<>&"']/g, (s) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' })[s]!)
 const serviceLabel = (userData: string) =>

@@ -20,12 +20,18 @@ const runReg: Reg = (args) =>
   })
 
 /**
- * The command Windows runs at sign-in. Each update installs into a folder of its own and older ones are deleted, so it
- * names the launcher Squirrel keeps above them, which opens the newest; a copy that was not installed has none.
+ * What opens the installed app after updates too. Each update installs into a folder of its own and older ones are
+ * deleted, so this is the launcher Squirrel keeps above them, which opens the newest; a copy that was not installed
+ * has none and opens itself.
  */
-export function loginCommand(executable: string, exists: (path: string) => boolean = existsSync): string {
+export function installedLauncher(executable: string, exists: (path: string) => boolean = existsSync): string {
   const launcher = win32.join(win32.dirname(executable), '..', win32.basename(executable))
-  return `"${exists(launcher) ? launcher : executable}" ${START_SERVICE}`
+  return exists(launcher) ? launcher : executable
+}
+
+/** The command Windows runs at sign-in. */
+export function loginCommand(executable: string, exists: (path: string) => boolean = existsSync): string {
+  return `"${installedLauncher(executable, exists)}" ${START_SERVICE}`
 }
 
 export function setWindowsLogin(name: string, command: string | null, reg: Reg = runReg): void {

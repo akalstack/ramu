@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { win32 } from 'node:path'
 import { expect, it } from 'vitest'
-import { loginCommand, setWindowsLogin, windowsLogin, type Reg } from '../src/main/windowsLogin'
+import { installedLauncher, loginCommand, setWindowsLogin, windowsLogin, type Reg } from '../src/main/windowsLogin'
 
 /** `reg` over a registry held in memory, which fails as the real one does when there is no such value. */
 function registry() {
@@ -25,6 +25,9 @@ it('starts the launcher that updates keep, or this copy when it was not installe
   const launcher = 'C:\\Users\\A B\\AppData\\Local\\ramu\\Ramu.exe'
   expect(loginCommand(exe, (path) => path === launcher)).toBe(`"${launcher}" --start-service`)
   expect(loginCommand(exe, () => false)).toBe(`"${exe}" --start-service`)
+  // The service opens the app through the same launcher, since an update deletes the folder this copy runs from.
+  expect(installedLauncher(exe, (path) => path === launcher)).toBe(launcher)
+  expect(installedLauncher(exe, () => false)).toBe(exe)
 })
 
 it('adds and removes the startup entry, and removing one that is not there is fine', () => {
