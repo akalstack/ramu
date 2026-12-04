@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>dev.getramu.Ramu</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <!-- Ramu is MIT. The app also bundles the Claude Agent SDK and the Cursor SDK, which their makers license on their
+       own terms, so Flathub shows the whole package as partly proprietary. -->
+  <project_license>MIT AND LicenseRef-proprietary</project_license>
+  <name>Ramu</name>
+  <summary>Every coding agent in one workspace</summary>
+  <developer id="dev.getramu">
+    <name>Akalstack</name>
+  </developer>
+  <description>
+    <p>
+      Ramu puts Claude Code, Codex, OpenCode, Cursor and Antigravity in one window with an editor, terminals, Git and
+      review. Ramu drives the agents you already use with your own accounts; it sells no tokens.
+    </p>
+    <ul>
+      <li>When one plan reaches its usage limit, the thread moves to the next agent with its context</li>
+      <li>Each thread can work in its own Git worktree; review the changes, then commit, push and open a pull request</li>
+      <li>The phone app shows the same threads, so you can answer an agent away from your desk</li>
+      <li>Schedules, goals and background work keep agents going while you do something else</li>
+    </ul>
+    <p>
+      Ramu needs at least one coding agent installed and signed in on this computer. The Flatpak can see your home
+      folder; agents and terminals run inside its sandbox unless you turn on the host shell, described on the website.
+    </p>
+  </description>
+  <launchable type="desktop-id">dev.getramu.Ramu.desktop</launchable>
+  <url type="homepage">https://getramu.dev</url>
+  <url type="bugtracker">https://github.com/akalstack/ramu/issues</url>
+  <url type="vcs-browser">https://github.com/akalstack/ramu</url>
+  <url type="help">https://github.com/akalstack/ramu/blob/main/docs/guide/install.md#flatpak</url>
+  <url type="donation">https://github.com/sponsors/akalstack</url>
+  <url type="contribute">https://github.com/akalstack/ramu/blob/main/CONTRIBUTING.md</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>A finished Claude Code thread with the changed project open in the Explorer</caption>
+      <image>https://raw.githubusercontent.com/akalstack/ramu/main/packaging/flatpak/screenshots/main.png</image>
+    </screenshot>
+  </screenshots>
+  <branding>
+    <color type="primary" scheme_preference="light">#c4b5fd</color>
+    <color type="primary" scheme_preference="dark">#4c1d95</color>
+  </branding>
+  <content_rating type="oars-1.1"/>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">768</display_length>
+  </requires>
+  <categories>
+    <category>Development</category>
+    <category>IDE</category>
+  </categories>
+  <keywords>
+    <keyword>AI</keyword>
+    <keyword>agent</keyword>
+    <keyword>Claude Code</keyword>
+    <keyword>Codex</keyword>
+    <keyword>Git</keyword>
+  </keywords>
+  <releases>
+    <release version="1.1.0-beta.20" date="2026-12-03" type="development">
+      <url type="details">https://github.com/akalstack/ramu/releases/tag/v1.1.0-beta.20</url>
+    </release>
+  </releases>
+</component>

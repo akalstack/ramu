@@ -1,0 +1,87 @@
+# Ramu on Flathub. The Flathub repository (github.com/flathub/dev.getramu.Ramu) holds a copy of this folder;
+# docs/contributing/packaging.md#flathub describes the submission and how a release reaches it.
+#
+# The app is the release's Linux ZIP for each architecture, not a build from source: the same files as the .deb, .rpm and
+# AppImage, which Flathub's external data checker moves to each new release (see x-checker-data below).
+app-id: dev.getramu.Ramu
+# The SDK as the runtime, like Visual Studio Code's Flatpak: agents run git, compilers, make and Python inside the
+# sandbox, and the plain Platform has none of them.
+runtime: org.freedesktop.Sdk
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+base: org.electronjs.Electron2.BaseApp
+base-version: '26.08'
+command: ramu
+separate-locales: false
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # Dictation records from the microphone.
+  - --socket=pulseaudio
+  # Projects live anywhere in the home folder, and agents read their own logins there (~/.claude, ~/.codex, ~/.ssh).
+  - --filesystem=home
+  # Git over SSH and agents' SSH remote hosts.
+  - --socket=ssh-auth
+  # Provider keys and paired-device secrets go to the desktop keyring.
+  - --talk-name=org.freedesktop.secrets
+  - --talk-name=org.kde.kwalletd5
+  - --talk-name=org.kde.kwalletd6
+  - --talk-name=org.freedesktop.Notifications
+  # flatpak-spawn --host: a terminal on the host (RAMU_FLATPAK_HOST_SHELL=1) and host tools from Ramu's terminals.
+  - --talk-name=org.freedesktop.Flatpak
+  - --env=ELECTRON_TRASH=gio
+modules:
+  - name: ramu
+    buildsystem: simple
+    build-commands:
+      - cp -a ramu /app/ramu
+      # Zypak (from the Electron base app) sandboxes Chromium's helpers; a setuid sandbox cannot work in a Flatpak.
+      - rm -f /app/ramu/chrome-sandbox
+      - install -Dm755 ramu.sh /app/bin/ramu
+      - install -Dm755 ramu-cli.sh /app/bin/ramu-cli
+      - install -Dm755 host-shell.sh /app/libexec/ramu/host-shell
+      - install -Dm755 node.sh /app/libexec/ramu/node/node
+      - install -Dm644 dev.getramu.Ramu.svg /app/share/icons/hicolor/scalable/apps/dev.getramu.Ramu.svg
+      - install -Dm644 dev.getramu.Ramu.desktop /app/share/applications/dev.getramu.Ramu.desktop
+      - install -Dm644 dev.getramu.Ramu.metainfo.xml /app/share/metainfo/dev.getramu.Ramu.metainfo.xml
+    sources:
+      - type: archive
+        only-arches: [x86_64]
+        dest: ramu
+        url: https://github.com/akalstack/ramu/releases/download/v1.1.0-beta.20/linux-x64-Ramu-linux-x64-1.1.0-beta.20.zip
+        sha256: 3d3f48835f43d8db9b9a167d2f2a31b37cade03ab08feab1b5da7f2500213d6c
+        x-checker-data:
+          type: json
+          url: https://api.github.com/repos/akalstack/ramu/releases/latest
+          version-query: .tag_name | sub("^v"; "")
+          timestamp-query: .published_at
+          url-query: '"https://github.com/akalstack/ramu/releases/download/v" + $version + "/linux-x64-Ramu-linux-x64-" + $version + ".zip"'
+          is-main-source: true
+      - type: archive
+        only-arches: [aarch64]
+        dest: ramu
+        url: https://github.com/akalstack/ramu/releases/download/v1.1.0-beta.20/linux-arm64-Ramu-linux-arm64-1.1.0-beta.20.zip
+        sha256: 3afac1f1af1ebc734f9e3f1ae16140566157119074f0a515a8ad5a5d8dce77e5
+        x-checker-data:
+          type: json
+          url: https://api.github.com/repos/akalstack/ramu/releases/latest
+          version-query: .tag_name | sub("^v"; "")
+          timestamp-query: .published_at
+          url-query: '"https://github.com/akalstack/ramu/releases/download/v" + $version + "/linux-arm64-Ramu-linux-arm64-" + $version + ".zip"'
+      - type: file
+        path: ramu.sh
+      - type: file
+        path: ramu-cli.sh
+      - type: file
+        path: host-shell.sh
+      - type: file
+        path: node.sh
+      - type: file
+        path: dev.getramu.Ramu.svg
+      - type: file
+        path: dev.getramu.Ramu.desktop
+      - type: file
+        path: dev.getramu.Ramu.metainfo.xml

@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Ramu
+GenericName=Coding Agent Workspace
+Comment=Run Claude Code, Codex and other coding agents in one workspace
+Exec=ramu %U
+Icon=dev.getramu.Ramu
+Terminal=false
+Categories=Development;IDE;
+Keywords=ai;agent;claude;codex;opencode;cursor;git;editor;terminal;
+MimeType=x-scheme-handler/ramu;
+StartupNotify=true
+StartupWMClass=Ramu
