@@ -12,6 +12,7 @@ import type {
 import { HostCredentialStore } from '../credentials/store'
 import { SavedCredential } from '../workspace/forge/savedCredential'
 import type { ChannelHost } from './chatBridge'
+import { DISCORD_PERMISSIONS } from './discord'
 import type { ChannelTransport, IncomingChoice, IncomingEvent, IncomingMessage } from './transport'
 
 const CHANNELS = 'channels'
@@ -24,12 +25,14 @@ const IGNORED_FOR = 7 * 24 * 60 * 60_000
 const ANSWER_WAIT = 24 * 60 * 60_000
 /** The line a Can ask sender's thread ends with when the request needs something changed. */
 const OWNER_LINE = /^\s*NEEDS OWNER:\s*(.+)$/im
-const APP_NAMES: Record<ChannelKind, string> = { telegram: 'Telegram' }
+const APP_NAMES: Record<ChannelKind, string> = { telegram: 'Telegram', discord: 'Discord' }
 
 interface SavedChannel {
   id: string
   kind: ChannelKind
   account: string
+  /** The bot's own id in the app. */
+  botId: string
   owner: ChannelEntry | null
   /** The owner's direct conversation, where notes for the owner go. */
   ownerChat: string | null
@@ -146,6 +149,7 @@ export class ChannelService {
       id: channel.id,
       kind: channel.kind,
       account: channel.account,
+      link: appLink(channel),
       owner: channel.owner,
       linkCode: channel.owner ? null : channel.linkCode,
       canAsk: channel.canAsk,
@@ -174,6 +178,7 @@ export class ChannelService {
       id,
       kind,
       account: bot.name,
+      botId: bot.id,
       owner: null,
       ownerChat: null,
       linkCode: linkCode(),
@@ -594,6 +599,13 @@ function recent(context: IncomingMessage[]): string[] {
       .map((entry) => `${entry.sender.name}: ${clipText(entry.text.replace(/\s+/g, ' '), 400)}`)
       .join('\n')}`,
   ]
+}
+
+function appLink(channel: SavedChannel): string {
+  if (channel.kind === 'discord')
+    return `https://discord.com/oauth2/authorize?client_id=${channel.botId}&scope=bot&permissions=${DISCORD_PERMISSIONS}`
+  const chat = `https://t.me/${channel.account.replace(/^@/, '')}`
+  return channel.owner || !channel.linkCode ? chat : `${chat}?start=${channel.linkCode}`
 }
 
 function linkCode(): string {

@@ -108,7 +108,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   {
     section: 'plugins',
     title: 'Channels',
-    words: 'telegram chat app bot channel allowlist owner can ask group reactions',
+    words: 'telegram discord chat app bot channel allowlist owner can ask group reactions',
   },
   { section: 'skills', title: 'Skills', words: 'installed skills your own skill install preview copy archive' },
   { section: 'plugins', title: 'Install from a source', words: 'git folder plugin.json claude code codex' },

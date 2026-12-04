@@ -1,5 +1,5 @@
 /** Chat apps a host can link as a channel to its Ramu chat. */
-export const CHANNEL_KINDS = ['telegram'] as const
+export const CHANNEL_KINDS = ['telegram', 'discord'] as const
 export type ChannelKind = (typeof CHANNEL_KINDS)[number]
 
 /** `status`: 👀 on a message while its work runs, then a done or failed mark. `off`: no reactions. */
@@ -23,6 +23,11 @@ export interface ChannelInfo {
   kind: ChannelKind
   /** The bot's name in the app, such as `@ramu_bot`. */
   account: string
+  /**
+   * Where the person opens the bot: its Telegram chat (carrying the link code while no owner is linked), or Discord's
+   * page that adds it to a server, which a direct message to it needs first.
+   */
+  link: string
   /** The person's own account in the app, linked with a one-time code; their messages go to Ramu's chat. */
   owner: ChannelEntry | null
   /** The code the person sends the bot to link their own account; null once an owner is linked. */

@@ -232,6 +232,7 @@ import { RamuChat } from './background/ramuChat'
 import { ChannelService } from './channels/service'
 import { ChatBridge } from './channels/chatBridge'
 import { TelegramTransport } from './channels/telegram'
+import { DiscordTransport } from './channels/discord'
 import { registerChoreTools } from './background/choreTrash'
 import { choreThread, projectRoots } from './workspace/ramuFolder'
 import { projectFolderRefusal } from './agent/permissions'
@@ -1933,7 +1934,7 @@ const channels = new ChannelService(
   ),
   (key, fallback) => workspace.getAppState(key, fallback),
   (key, value) => workspace.setAppState(key, value),
-  (_kind, token) => new TelegramTransport(token),
+  (kind, token) => (kind === 'discord' ? new DiscordTransport(token) : new TelegramTransport(token)),
   () => send('channels:changed', null),
   () => (workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).language === 'id' ? 'id' : 'en'),
 )

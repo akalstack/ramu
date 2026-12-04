@@ -1,0 +1,155 @@
+import { describe, expect, it } from 'vitest'
+import { DiscordTransport, type SocketFactory } from '../src/channels/discord'
+import type { IncomingEvent } from '../src/channels/transport'
+
+type Call = { method: string; path: string; body: unknown; auth: string | null }
+
+function fakeRest(answers: Record<string, unknown> = {}) {
+  const calls: Call[] = []
+  const request = (async (url: string | URL | Request, init?: RequestInit) => {
+    const path = String(url).replace('https://discord.com/api/v10', '')
+    const method = init?.method ?? 'GET'
+    calls.push({
+      method,
+      path,
+      body: init?.body ? JSON.parse(String(init.body)) : undefined,
+      auth: new Headers(init?.headers).get('authorization'),
+    })
+    const answer = answers[`${method} ${path}`]
+    if (answer instanceof Response) return answer
+    if (answer === undefined) return new Response(null, { status: 204 })
+    return Response.json(answer)
+  }) as typeof fetch
+  return { calls, request }
+}
+
+/** A gateway that sends what the test scripts and records what the bot sends. */
+class FakeGateway {
+  sent: { op: number; d: unknown }[] = []
+  url = ''
+  private listeners = new Map<string, ((event: unknown) => void)[]>()
+  factory: SocketFactory = (url) => {
+    this.url = url
+    queueMicrotask(() => this.frame({ op: 10, d: { heartbeat_interval: 60_000 } }))
+    return {
+      send: (data: string) => void this.sent.push(JSON.parse(data) as { op: number; d: unknown }),
+      close: () => {},
+      addEventListener: (type: string, listener: (event: unknown) => void) =>
+        this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]),
+    } as unknown as ReturnType<SocketFactory>
+  }
+  frame(frame: unknown) {
+    for (const listener of this.listeners.get('message') ?? []) listener({ data: JSON.stringify(frame) })
+  }
+  close(code: number) {
+    for (const listener of this.listeners.get('close') ?? []) listener({ code })
+  }
+}
+
+const ME = { id: '99', username: 'ramu', bot: true }
+
+describe('Discord channel', () => {
+  it('identifies with message content and reads messages, mentions, replies and button taps', async () => {
+    const { calls, request } = fakeRest({
+      'GET /users/@me': ME,
+      'GET /gateway/bot': { url: 'wss://gateway.discord.gg' },
+      'GET /channels/300': { name: 'team' },
+    })
+    const gateway = new FakeGateway()
+    const transport = new DiscordTransport('bot-secret', request, gateway.factory)
+    expect(await transport.connect()).toEqual({ id: '99', name: '@ramu' })
+    const stop = new AbortController()
+    const events: IncomingEvent[] = []
+    const listening = transport.listen((event) => events.push(event), stop.signal)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(gateway.url).toBe('wss://gateway.discord.gg/?v=10&encoding=json')
+    expect(gateway.sent[0]).toMatchObject({ op: 2, d: { token: 'bot-secret', intents: 37376 } })
+    gateway.frame({
+      op: 0,
+      s: 1,
+      t: 'MESSAGE_CREATE',
+      d: {
+        id: '11',
+        channel_id: '300',
+        guild_id: '1',
+        author: { id: '600', username: 'budi', global_name: 'Budi' },
+        content: '<@99> can you fix this?',
+        timestamp: '2026-12-05T12:00:00.000Z',
+        mentions: [ME],
+        referenced_message: { id: '10', channel_id: '300', author: ME, content: 'Done.', timestamp: '' },
+      },
+    })
+    gateway.frame({
+      op: 0,
+      s: 2,
+      t: 'MESSAGE_CREATE',
+      d: { id: '12', channel_id: '1', author: { id: '5', username: 'x', bot: true }, content: 'bot', timestamp: '' },
+    })
+    gateway.frame({
+      op: 0,
+      s: 3,
+      t: 'INTERACTION_CREATE',
+      d: {
+        id: 'i1',
+        token: 'tok',
+        type: 3,
+        channel_id: '400',
+        user: { id: '500', username: 'ana' },
+        data: { custom_id: 'run:1' },
+      },
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(events).toEqual([
+      {
+        kind: 'message',
+        message: {
+          id: '11',
+          conversation: { id: '300', kind: 'group', name: '#team' },
+          sender: { id: '600', name: 'Budi' },
+          text: '<@99> can you fix this?',
+          at: Date.parse('2026-12-05T12:00:00.000Z'),
+          mentionsBot: true,
+          replyTo: { id: '10', fromBot: true, sender: 'ramu', text: 'Done.' },
+        },
+      },
+      { kind: 'choice', choice: { conversationId: '400', sender: { id: '500', name: 'ana' }, data: 'run:1' } },
+    ])
+    expect(calls.find((call) => call.path === '/interactions/i1/tok/callback')?.body).toEqual({ type: 6 })
+    expect(calls.every((call) => call.auth === 'Bot bot-secret')).toBe(true)
+    stop.abort()
+    await listening
+  })
+
+  it('says how to turn on message content when Discord refuses the intent', async () => {
+    const { request } = fakeRest({ 'GET /users/@me': ME, 'GET /gateway/bot': { url: 'wss://g' } })
+    const gateway = new FakeGateway()
+    const transport = new DiscordTransport('bot-secret', request, gateway.factory)
+    const listening = transport.listen(() => {}, new AbortController().signal)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    gateway.close(4014)
+    await expect(listening).rejects.toThrow(/Message Content Intent/)
+  })
+
+  it('replies quoting the message with buttons and no pings, and swaps its status reaction', async () => {
+    const { calls, request } = fakeRest()
+    const transport = new DiscordTransport('bot-secret', request)
+    await transport.send('300', 'Hi @everyone', { replyTo: '11', choices: [{ label: 'Run it', data: 'run:1' }] })
+    expect(calls[0]).toMatchObject({
+      method: 'POST',
+      path: '/channels/300/messages',
+      body: {
+        content: 'Hi @everyone',
+        allowed_mentions: { parse: [] },
+        message_reference: { message_id: '11', fail_if_not_exists: false },
+        components: [{ type: 1, components: [{ type: 2, style: 1, label: 'Run it', custom_id: 'run:1' }] }],
+      },
+    })
+    await transport.mark('300', '11', 'working')
+    await transport.mark('300', '11', 'done')
+    expect(calls.slice(1).map((call) => `${call.method} ${decodeURIComponent(call.path)}`)).toEqual([
+      'PUT /channels/300/messages/11/reactions/👀/@me',
+      'DELETE /channels/300/messages/11/reactions/👀/@me',
+      'PUT /channels/300/messages/11/reactions/✅/@me',
+    ])
+  })
+})

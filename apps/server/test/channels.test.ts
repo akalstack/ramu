@@ -109,6 +109,8 @@ describe('channels', () => {
   it('keeps the token in the credential store and only its name in state', async () => {
     const { state, secrets, channel } = await setup()
     expect(channel.account).toBe('@ramu_bot')
+    // The bot's chat opens with the link code, so linking is one tap in Telegram.
+    expect(channel.link).toBe(`https://t.me/ramu_bot?start=${channel.linkCode}`)
     expect(JSON.stringify([...state.values()])).not.toContain('token-value')
     expect([...secrets.values()].join()).toContain('token-value')
   })

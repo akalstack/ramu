@@ -1,7 +1,14 @@
 import { useContext, useEffect, useId, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ExternalLink, X } from '@/icons'
-import type { ChannelEntry, ChannelInfo, ChannelsSummary, ChannelUpdate } from '@ramu/shared/types'
+import {
+  CHANNEL_KINDS,
+  type ChannelEntry,
+  type ChannelInfo,
+  type ChannelKind,
+  type ChannelsSummary,
+  type ChannelUpdate,
+} from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
 import { Badge } from '@/components/ui/badge'
@@ -18,7 +25,38 @@ import {
   SettingsSectionHead,
 } from '../settings/cards'
 
-const BOT_FATHER = 'https://t.me/BotFather'
+/** What each app needs to link: where its bot is made, what to do there, and what its user IDs are called. */
+const APPS: Record<
+  ChannelKind,
+  { name: string; link: string; setup: string; open: string; tokenCheck: string; userId: string; send: string }
+> = {
+  telegram: {
+    name: 'Telegram',
+    link: 'Link Telegram',
+    setup:
+      'In Telegram, message @BotFather, send /newbot and paste the token it gives you. To use it in groups, send /setprivacy and turn privacy off, so it can read the recent messages when it is called.',
+    open: 'Open @BotFather',
+    tokenCheck:
+      'The token goes straight to the host’s credential store, is checked with Telegram, and is never shown again.',
+    userId: 'Telegram user ID',
+    send: 'Send this code to {0} from your own Telegram account:',
+  },
+  discord: {
+    name: 'Discord',
+    link: 'Link Discord',
+    setup:
+      'In the Discord Developer Portal, make an application, open Bot, turn on Message Content Intent, then reset the token and paste it here. Add the bot to a server you are in, so you can message it.',
+    open: 'Open the Developer Portal',
+    tokenCheck:
+      'The token goes straight to the host’s credential store, is checked with Discord, and is never shown again.',
+    userId: 'Discord user ID',
+    send: 'Send this code to {0} in a direct message from your own Discord account:',
+  },
+}
+const SETUP_PAGES: Record<ChannelKind, string> = {
+  telegram: 'https://t.me/BotFather',
+  discord: 'https://discord.com/developers/applications',
+}
 
 /**
  * Settings → Connectors → Channels: chat apps linked to this host's Ramu chat, each with who may talk there (the
@@ -34,7 +72,7 @@ export function ChannelsSection() {
   const channels = useQuery({ queryKey: key, queryFn: () => invoke('channels.list') })
   const refetch = channels.refetch
   useEffect(() => on('channels:changed', () => void refetch()), [on, refetch])
-  const [adding, setAdding] = useState(false)
+  const [adding, setAdding] = useState<ChannelKind | null>(null)
   const summary = channels.data
   const put = (next: ChannelsSummary) => queries.setQueryData(key, next)
   return (
@@ -44,9 +82,13 @@ export function ChannelsSection() {
         help={t('Talk to Ramu’s chat on this host from a chat app. Ramu acts only for people on each channel’s list.')}
         action={
           summary?.canAdminister && !adding ? (
-            <Button variant="secondary" size="sm" onClick={() => setAdding(true)}>
-              {t('Link Telegram')}
-            </Button>
+            <span className="flex flex-none items-center gap-2">
+              {CHANNEL_KINDS.map((kind) => (
+                <Button key={kind} variant="secondary" size="sm" onClick={() => setAdding(kind)}>
+                  {t(APPS[kind].link)}
+                </Button>
+              ))}
+            </span>
           ) : undefined
         }
       />
@@ -56,9 +98,10 @@ export function ChannelsSection() {
         </p>
       )}
       {adding && (
-        <LinkTelegram
+        <LinkApp
+          kind={adding}
           onDone={(added) => {
-            setAdding(false)
+            setAdding(null)
             if (added && summary) put({ ...summary, channels: [...summary.channels, added] })
           }}
         />
@@ -78,7 +121,7 @@ export function ChannelsSection() {
         {summary && !summary.channels.length && !adding && (
           <SettingsEmpty>
             {summary.canAdminister
-              ? t('No chat apps linked. Link a Telegram bot to reach Ramu from Telegram.')
+              ? t('No chat apps linked. Link a Telegram or Discord bot to reach Ramu from there.')
               : t('Link chat apps in Ramu on the machine running this host.')}
           </SettingsEmpty>
         )}
@@ -87,7 +130,8 @@ export function ChannelsSection() {
   )
 }
 
-function LinkTelegram({ onDone }: { onDone: (added: ChannelInfo | null) => void }) {
+function LinkApp({ kind, onDone }: { kind: ChannelKind; onDone: (added: ChannelInfo | null) => void }) {
+  const app = APPS[kind]
   const invoke = useSettingsInvoke()
   const [token, setToken] = useState('')
   const [busy, setBusy] = useState(false)
@@ -96,13 +140,13 @@ function LinkTelegram({ onDone }: { onDone: (added: ChannelInfo | null) => void 
   return (
     <form
       className="mb-3 flex flex-col gap-3 rounded-(--radius-m) bg-fill p-3"
-      aria-label={t('Link Telegram')}
+      aria-label={t(app.link)}
       onSubmit={(event) => {
         event.preventDefault()
         if (busy || token.trim().length < 8) return
         setBusy(true)
         setError(null)
-        invoke('channels.add', 'telegram', token.trim()).then(
+        invoke('channels.add', kind, token.trim()).then(
           (added) => onDone(added),
           (reason) => {
             setError(errorText(reason))
@@ -112,18 +156,14 @@ function LinkTelegram({ onDone }: { onDone: (added: ChannelInfo | null) => void 
       }}
     >
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <p className="m-0 min-w-0 flex-1 basis-64 text-caption text-muted-foreground">
-          {t(
-            'In Telegram, message @BotFather, send /newbot and paste the token it gives you. To use it in groups, send /setprivacy and turn privacy off, so it can read the recent messages when it is called.',
-          )}
-        </p>
+        <p className="m-0 min-w-0 flex-1 basis-64 text-caption text-muted-foreground">{t(app.setup)}</p>
         <Button
           type="button"
           variant="secondary"
           size="sm"
-          onClick={() => void openOnThisComputer('app.openExternal', BOT_FATHER)}
+          onClick={() => void openOnThisComputer('app.openExternal', SETUP_PAGES[kind])}
         >
-          {t('Open @BotFather')}
+          {t(app.open)}
           <ExternalLink data-icon="inline-end" />
         </Button>
       </div>
@@ -150,11 +190,7 @@ function LinkTelegram({ onDone }: { onDone: (added: ChannelInfo | null) => void 
         </p>
       )}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <p className="m-0 min-w-0 flex-1 basis-64 text-caption text-muted-foreground">
-          {t(
-            'The token goes straight to the host’s credential store, is checked with Telegram, and is never shown again.',
-          )}
-        </p>
+        <p className="m-0 min-w-0 flex-1 basis-64 text-caption text-muted-foreground">{t(app.tokenCheck)}</p>
         <span className="flex items-center gap-2">
           <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => onDone(null)}>
             {t('Cancel')}
@@ -194,9 +230,11 @@ function ChannelCard({
   const ignoredSenders = new Set(channel.ignored.map((entry) => entry.id)).size
   const ignoredCount = channel.ignored.reduce((sum, entry) => sum + entry.count, 0)
   const disabled = busy || !canAdminister
+  const app = APPS[channel.kind]
+  const openApp = () => void openOnThisComputer('app.openExternal', channel.link)
   return (
     <SettingsCard
-      title={`Telegram · ${channel.account}`}
+      title={`${app.name} · ${channel.account}`}
       badges={
         channel.state === 'connected' ? (
           <Badge variant="secondary">{t('Connected')}</Badge>
@@ -229,20 +267,10 @@ function ChannelCard({
         {channel.linkCode && (
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span>
-              {t('Send this code to {0} from your own Telegram account:', { 0: channel.account })}{' '}
-              <strong className="font-mono">{channel.linkCode}</strong>
+              {t(app.send, { 0: channel.account })} <strong className="font-mono">{channel.linkCode}</strong>
             </span>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() =>
-                void openOnThisComputer(
-                  'app.openExternal',
-                  `https://t.me/${channel.account.replace(/^@/, '')}?start=${channel.linkCode}`,
-                )
-              }
-            >
-              {t('Open in Telegram')}
+            <Button variant="secondary" size="sm" onClick={openApp}>
+              {channel.kind === 'discord' ? t('Add to a server') : t('Open in Telegram')}
               <ExternalLink data-icon="inline-end" />
             </Button>
           </div>
@@ -261,7 +289,7 @@ function ChannelCard({
           entries={channel.canAsk}
           disabled={disabled}
           onChange={(canAsk) => change({ canAsk })}
-          addLabel={t('Telegram user ID')}
+          addLabel={t(app.userId)}
         />
         <EntryList
           title={t('Groups')}

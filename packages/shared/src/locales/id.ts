@@ -1036,13 +1036,23 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Talk to Ramu’s chat on this host from a chat app. Ramu acts only for people on each channel’s list.':
     'Bicara dengan chat Ramu di host ini dari aplikasi chat. Ramu hanya bertindak untuk orang di daftar tiap kanal.',
   'Link Telegram': 'Tautkan Telegram',
-  'No chat apps linked. Link a Telegram bot to reach Ramu from Telegram.':
-    'Belum ada aplikasi chat yang ditautkan. Tautkan bot Telegram untuk menghubungi Ramu dari Telegram.',
+  'No chat apps linked. Link a Telegram or Discord bot to reach Ramu from there.':
+    'Belum ada aplikasi chat yang ditautkan. Tautkan bot Telegram atau Discord untuk menghubungi Ramu dari sana.',
   'Link chat apps in Ramu on the machine running this host.':
     'Tautkan aplikasi chat di Ramu pada mesin yang menjalankan host ini.',
   'In Telegram, message @BotFather, send /newbot and paste the token it gives you. To use it in groups, send /setprivacy and turn privacy off, so it can read the recent messages when it is called.':
     'Di Telegram, kirim pesan ke @BotFather, kirim /newbot, lalu tempel token yang diberikannya. Untuk dipakai di grup, kirim /setprivacy dan matikan privasi, agar bot bisa membaca pesan terbaru saat dipanggil.',
   'Open @BotFather': 'Buka @BotFather',
+  'Link Discord': 'Tautkan Discord',
+  'In the Discord Developer Portal, make an application, open Bot, turn on Message Content Intent, then reset the token and paste it here. Add the bot to a server you are in, so you can message it.':
+    'Di Discord Developer Portal, buat aplikasi, buka Bot, nyalakan Message Content Intent, lalu reset token dan tempel di sini. Tambahkan bot ke server tempatmu bergabung, agar kamu bisa mengirim pesan ke bot.',
+  'Open the Developer Portal': 'Buka Developer Portal',
+  'The token goes straight to the host’s credential store, is checked with Discord, and is never shown again.':
+    'Token langsung masuk ke penyimpanan kredensial host, diperiksa dengan Discord, dan tidak pernah ditampilkan lagi.',
+  'Discord user ID': 'ID pengguna Discord',
+  'Send this code to {0} in a direct message from your own Discord account:':
+    'Kirim kode ini ke {0} lewat pesan langsung dari akun Discord-mu sendiri:',
+  'Add to a server': 'Tambahkan ke server',
   'Bot token': 'Token bot',
   'The token goes straight to the host’s credential store, is checked with Telegram, and is never shown again.':
     'Token langsung masuk ke penyimpanan kredensial host, diperiksa dengan Telegram, dan tidak pernah ditampilkan lagi.',
