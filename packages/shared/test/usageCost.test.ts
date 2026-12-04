@@ -3,6 +3,7 @@ import {
   convertUsd,
   costAccounts,
   costSummary,
+  dayRange,
   filterCostReports,
   localCurrency,
   modelTitle,
@@ -77,21 +78,23 @@ it('sums days, models and tokens, keeps billed apart from plan work, and values 
   expect(summary.unpriced).toBe(1)
   expect(summary.untokened).toBe(1)
   expect(summary.tokens).toEqual({ input: 900, output: 300, cacheRead: 600, cacheWrite: 0 })
-  // Ultra costs $200 a month, $20 for these 3 days; a plan without a known price is left out.
+  // Ultra costs $200 a month: first used on the period's second day, it counts for those 2 days, $13.33. A plan
+  // without a known price is left out.
   expect(summary.plans).toEqual([
     {
       provider: 'claude-code',
-      accountId: 'default',
+      accountId: '@a@example.com',
       plan: 'max_20x',
       name: 'a@example.com',
+      from: '2026-12-01',
+      to: '2026-12-02',
       monthlyUsd: 200,
-      planUsd: 20,
+      planUsd: expect.closeTo(40 / 3),
       valueUsd: 50,
-      savedUsd: 30,
+      savedUsd: expect.closeTo(50 - 40 / 3),
     },
   ])
-  expect(summary.plansUsd).toBe(20)
-  expect(summary.savedUsd).toBe(30)
+  expect(summary.plansUsd).toBeCloseTo(40 / 3)
   expect(summary.models[0]).toMatchObject({ model: 'claude-opus-5-5', turns: 6, estimatedUsd: 55, billedUsd: 4 })
   expect(summary.models[0]!.logins).toEqual([
     { billed: false, plan: 'max_20x' },
@@ -141,13 +144,17 @@ it('narrows the figures to one provider or one login, and lists each login once 
     ]),
   ]
   expect(costAccounts(reports).map((account) => [account.provider, account.accountId, account.turns])).toEqual([
-    ['claude-code', 'work', 4],
+    ['claude-code', '@work@example.com', 4],
     ['claude-code', 'home', 1],
     ['codex', 'default', 2],
   ])
   expect(costSummary(filterCostReports(reports, { provider: 'claude-code', accountId: null })).estimatedUsd).toBe(5)
-  const work = costSummary(filterCostReports(reports, { provider: 'claude-code', accountId: 'work' }))
-  expect([work.estimatedUsd, work.turns, work.plans.map((plan) => plan.accountId)]).toEqual([4, 4, ['work']])
+  const work = costSummary(filterCostReports(reports, { provider: 'claude-code', accountId: '@work@example.com' }))
+  expect([work.estimatedUsd, work.turns, work.plans.map((plan) => plan.accountId)]).toEqual([
+    4,
+    4,
+    ['@work@example.com'],
+  ])
   expect(costSummary(filterCostReports(reports, { provider: null, accountId: null })).turns).toBe(7)
 })
 
@@ -178,4 +185,34 @@ it('counts Ramu’s own work in every total and apart from agents, by purpose', 
   // A purpose this build does not know, from a newer host, still counts as Ramu's work.
   const newer = costSummary([{ ...report, rows: [row({ purpose: 'later' as never, estimatedUsd: 2 })] }])
   expect(newer.own.purposes).toEqual([{ purpose: 'other', turns: 1, tokens: 0, estimatedUsd: 2 }])
+})
+
+it('counts one login signed in on two hosts once, with one plan price, however each host names it', () => {
+  const since = new Date(2026, 11, 1).getTime()
+  const reports: CostReport[] = [
+    {
+      since,
+      days: 30,
+      logins: [{ provider: 'claude-code', accountId: 'default', billed: false, plan: 'ultra', name: 'Me@Work.com' }],
+      rows: [row({ accountId: 'default', day: '2026-12-01', turns: 2, estimatedUsd: 100 })],
+    },
+    {
+      since,
+      days: 30,
+      logins: [{ provider: 'claude-code', accountId: 'a1b2', billed: false, plan: 'ultra', name: 'me@work.com' }],
+      rows: [row({ accountId: 'a1b2', day: '2026-12-02', turns: 1, estimatedUsd: 50 })],
+    },
+  ]
+  const summary = costSummary(reports)
+  expect(summary.plans).toHaveLength(1)
+  expect(summary.plans[0]).toMatchObject({ valueUsd: 150, from: '2026-12-01', to: '2026-12-30', planUsd: 200 })
+  expect(summary.plansUsd).toBe(200)
+  expect(costAccounts(reports)).toEqual([expect.objectContaining({ accountId: '@me@work.com', turns: 3 })])
+  const one = costSummary(filterCostReports(reports, { provider: 'claude-code', accountId: '@me@work.com' }))
+  expect(one.turns).toBe(3)
+})
+
+it('names a plan’s days as a short range', () => {
+  expect(dayRange('2026-11-28', '2026-12-04', 'en-US')).toBe('Nov 28 – Dec 4')
+  expect(dayRange('2026-12-04', '2026-12-04', 'en-US')).toBe('Dec 4')
 })

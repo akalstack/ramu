@@ -7,6 +7,7 @@ import {
   convertUsd,
   costAccounts,
   costSummary,
+  dayRange,
   filterCostReports,
   localCurrency,
   modelTitle,
@@ -16,13 +17,14 @@ import {
   type CostSummary,
   type ExchangeRates,
 } from '@ramu/shared/usageCost'
-import { ChevronRight } from '../icons'
+import { ChevronRight, Eye, EyeOff } from '../icons'
+import { setUsageReveal, useUsageReveal } from '../runtime/usageReveal'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { useStore } from '../runtime/store'
 import { useSay } from '../i18n'
 import { font, space, useTheme } from '../theme'
 import { ProviderIcon } from './Logos'
-import { Card, Divider, Row, SectionLabel, Segmented, Sheet, T } from './ui'
+import { Card, Chip, Divider, Row, SectionLabel, Segmented, Sheet, T } from './ui'
 import { RowLabel } from './SettingRows'
 import { Hint } from './SettingRows'
 
@@ -116,6 +118,8 @@ export function CostDashboard() {
   const [host, setHost] = useState<string | null>(null)
   const [chosen, setChosen] = useState<CostFilter>(ALL_COSTS)
   const [choosing, setChoosing] = useState<'account' | 'host' | null>(null)
+  const reveal = useUsageReveal()
+  const nameOf = (name: string) => (reveal ? name : maskEmail(name))
   const hostReports = useMemo(
     () => (read?.reports ?? []).filter((entry) => !host || entry.hostId === host).map((entry) => entry.report),
     [read, host],
@@ -136,7 +140,7 @@ export function CostDashboard() {
   )
   const accountLabel = (account: (typeof accounts)[number]) =>
     [
-      account.name ? maskEmail(account.name) : account.billed ? say('API key') : null,
+      account.name ? nameOf(account.name) : account.billed ? say('API key') : null,
       account.plan ? planName(account.plan) : null,
     ]
       .filter(Boolean)
@@ -172,6 +176,16 @@ export function CostDashboard() {
           onChange={setRange}
           options={RANGES.map((key) => ({ key, label: key === '1' ? say('Today') : say('{0} days', { 0: key }) }))}
         />
+        <View style={{ flexDirection: 'row', marginTop: space.s }}>
+          <Chip
+            small
+            fill
+            icon={reveal ? EyeOff : Eye}
+            label={reveal ? say('Hide accounts') : say('Show accounts')}
+            accessibilityLabel={reveal ? say('Hide account names and emails') : say('Show account names and emails')}
+            onPress={() => setUsageReveal(!reveal)}
+          />
+        </View>
       </View>
       {accounts.length > 1 || hostChoices.length > 1 ? (
         <Card style={{ marginHorizontal: space.l, marginTop: space.m }}>
@@ -291,9 +305,10 @@ export function CostDashboard() {
                           <ProviderIcon provider={plan.provider} size={16} />
                           <View style={{ flex: 1 }}>
                             <T weight="500">{`${providerName(plan.provider)} ${planName(plan.plan)}`}</T>
-                            <T size={font.caption} tone="muted" numberOfLines={1}>
+                            <T size={font.caption} tone="muted" numberOfLines={2}>
                               {[
-                                plan.name ? maskEmail(plan.name) : null,
+                                plan.name ? nameOf(plan.name) : null,
+                                dayRange(plan.from, plan.to, locale),
                                 say('{0} at API prices', {
                                   0: [money(plan.valueUsd), currency.local(plan.valueUsd)].filter(Boolean).join(' · '),
                                 }),

@@ -164,7 +164,10 @@ export interface PlanValue {
   accountId: string
   plan: string
   name?: string
-  /** The plan's price for the period: its monthly price for the days counted. */
+  /** The first and last local day the plan is counted for, YYYY-MM-DD: from its first work in the period to its end. */
+  from: string
+  to: string
+  /** The plan's price for those days, from its monthly price. */
   planUsd: number
   monthlyUsd: number
   /** The login's work at API prices in the period. */
@@ -218,6 +221,28 @@ export interface CostSummary {
 
 const loginKey = (provider: string, accountId: string) => `${provider}:${accountId}`
 
+/**
+ * Which login a host's account is, across hosts: the same e-mail signed in on several hosts is one login with one plan,
+ * though each host gave it its own id. Without an e-mail the host's id stands.
+ */
+function loginIdentity(login: { accountId: string; name?: string } | undefined, accountId: string): string {
+  const email = login?.name?.includes('@') ? login.name.trim().toLowerCase() : null
+  return email ? `@${email}` : accountId
+}
+
+/** Each of a report's logins by the id it has on its host, keyed to the login it is across hosts. */
+function identities(report: CostReport): Map<string, string> {
+  const byHostId = new Map(report.logins.map((login) => [loginKey(login.provider, login.accountId), login]))
+  const out = new Map<string, string>()
+  const add = (provider: AgentProvider, accountId: string) => {
+    const key = loginKey(provider, accountId)
+    if (!out.has(key)) out.set(key, loginIdentity(byHostId.get(key), accountId))
+  }
+  for (const login of report.logins) add(login.provider, login.accountId)
+  for (const row of report.rows) add(row.provider, row.accountId)
+  return out
+}
+
 /** Every local day from `since` for `days` days, so a quiet day shows as zero rather than missing. */
 function dayList(since: number, days: number): string[] {
   const out: string[] = []
@@ -243,6 +268,8 @@ export function costSummary(reports: readonly CostReport[]): CostSummary {
   const tokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
   const models = new Map<string, ModelCost>()
   const loginValue = new Map<string, number>()
+  /** Each plan login's first day of work in the period. */
+  const loginStart = new Map<string, string>()
   const logins = new Map<string, CostLogin>()
   const agents: WorkCost = { turns: 0, tokens: 0, estimatedUsd: 0 }
   const own: WorkCost = { turns: 0, tokens: 0, estimatedUsd: 0 }
@@ -253,8 +280,23 @@ export function costSummary(reports: readonly CostReport[]): CostSummary {
     unpriced = 0,
     untokened = 0
   for (const report of reports) {
-    for (const login of report.logins) logins.set(loginKey(login.provider, login.accountId), login)
+    const identity = identities(report)
+    const accountOf = (provider: AgentProvider, accountId: string) =>
+      identity.get(loginKey(provider, accountId)) ?? accountId
+    for (const login of report.logins) {
+      const accountId = accountOf(login.provider, login.accountId)
+      const key = loginKey(login.provider, accountId)
+      const held = logins.get(key)
+      // A host that knows the plan or name fills in what another host left out.
+      logins.set(key, {
+        ...login,
+        accountId,
+        plan: login.plan ?? held?.plan ?? null,
+        ...((login.name ?? held?.name) ? { name: login.name ?? held?.name } : {}),
+      })
+    }
     for (const row of report.rows) {
+      const accountId = accountOf(row.provider, row.accountId)
       const billed = row.billed ? (row.reportedUsd ?? row.estimatedUsd ?? 0) : 0
       const estimate = row.estimatedUsd ?? 0
       const day = days.get(row.day) ?? { day: row.day, billedUsd: 0, estimatedUsd: 0, turns: 0 }
@@ -273,8 +315,10 @@ export function costSummary(reports: readonly CostReport[]): CostSummary {
       tokens.cacheRead += row.cacheRead
       tokens.cacheWrite += row.cacheWrite
       if (!row.billed) {
-        const key = loginKey(row.provider, row.accountId)
+        const key = loginKey(row.provider, accountId)
         loginValue.set(key, (loginValue.get(key) ?? 0) + estimate)
+        const start = loginStart.get(key)
+        if (!start || row.day < start) loginStart.set(key, row.day)
       }
       const modelKey = `${row.provider}:${row.model}`
       const model = models.get(modelKey) ?? {
@@ -292,7 +336,7 @@ export function costSummary(reports: readonly CostReport[]): CostSummary {
       model.estimatedUsd += estimate
       model.billedUsd += billed
       if (row.estimatedUsd === null) model.unpriced += row.turns
-      const plan = row.billed ? null : (logins.get(loginKey(row.provider, row.accountId))?.plan ?? null)
+      const plan = row.billed ? null : (logins.get(loginKey(row.provider, accountId))?.plan ?? null)
       if (!model.logins.some((login) => login.billed === row.billed && login.plan === plan))
         model.logins.push({ billed: row.billed, plan })
       models.set(modelKey, model)
@@ -310,19 +354,25 @@ export function costSummary(reports: readonly CostReport[]): CostSummary {
       } else share(agents)
     }
   }
-  const period = first?.days ?? 30
+  const periodDays = first ? dayList(first.since, first.days) : []
+  const periodEnd = periodDays.at(-1) ?? ''
   const plans: PlanValue[] = []
   for (const [key, valueUsd] of loginValue) {
     const login = logins.get(key)
     if (!login?.plan || login.billed) continue
     const monthlyUsd = planMonthlyPrice(login.provider, login.plan)
     if (monthlyUsd === null) continue
-    const planUsd = (monthlyUsd * period) / 30
+    // A plan first used partway through the period is counted from that day, not for days before it was in use.
+    const from = loginStart.get(key) ?? periodDays[0] ?? ''
+    const days = Math.max(1, periodDays.filter((day) => day >= from).length)
+    const planUsd = (monthlyUsd * days) / 30
     plans.push({
       provider: login.provider,
       accountId: login.accountId,
       plan: login.plan,
       ...(login.name ? { name: login.name } : {}),
+      from,
+      to: periodEnd || from,
       planUsd,
       monthlyUsd,
       valueUsd,
@@ -351,10 +401,20 @@ export function costSummary(reports: readonly CostReport[]): CostSummary {
   }
 }
 
+/** Two local days, YYYY-MM-DD, as a short range such as "Nov 28 – Dec 4"; one day when they are the same. */
+export function dayRange(from: string, to: string, locale: string): string {
+  const format = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' })
+  const date = (day: string) => {
+    const [year, month, date] = day.split('-').map(Number)
+    return format.format(new Date(year!, (month ?? 1) - 1, date ?? 1))
+  }
+  return from === to ? date(from) : `${date(from)} – ${date(to)}`
+}
+
 /** Which work the page counts: everything, one provider's logins, or one login. */
 export interface CostFilter {
   provider: AgentProvider | null
-  /** One login of `provider`; null counts all of its logins. */
+  /** One login of `provider`, as costAccounts names it across hosts; null counts all of its logins. */
   accountId: string | null
 }
 
@@ -363,9 +423,14 @@ export const ALL_COSTS: CostFilter = { provider: null, accountId: null }
 /** The reports narrowed to a provider or one of its logins, so totals, plans and tokens add up only that work. */
 export function filterCostReports(reports: readonly CostReport[], filter: CostFilter): CostReport[] {
   if (!filter.provider) return [...reports]
-  const keep = (entry: { provider: AgentProvider; accountId: string }) =>
-    entry.provider === filter.provider && (filter.accountId === null || entry.accountId === filter.accountId)
-  return reports.map((report) => ({ ...report, rows: report.rows.filter(keep), logins: report.logins.filter(keep) }))
+  return reports.map((report) => {
+    const identity = identities(report)
+    const keep = (entry: { provider: AgentProvider; accountId: string }) =>
+      entry.provider === filter.provider &&
+      (filter.accountId === null ||
+        (identity.get(loginKey(entry.provider, entry.accountId)) ?? entry.accountId) === filter.accountId)
+    return { ...report, rows: report.rows.filter(keep), logins: report.logins.filter(keep) }
+  })
 }
 
 /** A login that did work in the period, with how many turns, for choosing which work to show. */
@@ -373,20 +438,35 @@ export interface CostAccount extends CostLogin {
   turns: number
 }
 
-/** Every login that did work in the reports, once each across hosts: by provider, then the busiest first. */
+/**
+ * Every login that did work in the reports, once each across hosts (the same e-mail on several hosts is one): by
+ * provider, then the busiest first. Its accountId is what a CostFilter names it by.
+ */
 export function costAccounts(reports: readonly CostReport[]): CostAccount[] {
   const accounts = new Map<string, CostAccount>()
   for (const report of reports) {
+    const identity = identities(report)
+    const accountOf = (provider: AgentProvider, accountId: string) =>
+      identity.get(loginKey(provider, accountId)) ?? accountId
     for (const login of report.logins) {
-      const key = loginKey(login.provider, login.accountId)
+      const accountId = accountOf(login.provider, login.accountId)
+      const key = loginKey(login.provider, accountId)
       const held = accounts.get(key)
-      accounts.set(key, { ...held, ...login, name: login.name ?? held?.name, turns: held?.turns ?? 0 })
+      accounts.set(key, {
+        ...held,
+        ...login,
+        accountId,
+        plan: login.plan ?? held?.plan ?? null,
+        name: login.name ?? held?.name,
+        turns: held?.turns ?? 0,
+      })
     }
     for (const row of report.rows) {
-      const key = loginKey(row.provider, row.accountId)
+      const accountId = accountOf(row.provider, row.accountId)
+      const key = loginKey(row.provider, accountId)
       const held = accounts.get(key) ?? {
         provider: row.provider,
-        accountId: row.accountId,
+        accountId,
         billed: row.billed,
         plan: null,
         turns: 0,

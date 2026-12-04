@@ -5167,7 +5167,7 @@ describe('activity', () => {
     await until(() => svc.get(s.id).state === 'idle')
     const record = (event: AgentEvent) =>
       (svc as unknown as { record(id: string, event: AgentEvent): void }).record(s.id, event)
-    const result = { kind: 'result' as const, isError: false, text: 'done', costUsd: 0.5 }
+    const result = { kind: 'result' as const, isError: false, text: 'done', costUsd: 0.5, turnCost: true as const }
     record({
       ...result,
       model: 'claude-opus-5-5',

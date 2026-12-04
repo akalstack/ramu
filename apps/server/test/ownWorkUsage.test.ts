@@ -1,4 +1,4 @@
-import type { SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
+import type { Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { costSummary } from '@ramu/shared/usageCost'
 import { DEFAULT_AGENT_SETTINGS, type ProviderCatalog } from '@ramu/shared/types'
@@ -193,4 +193,66 @@ it('adds own work to the agents’ turns in the report, split by purpose, and fo
     ['title', 2],
     ['aside', 1],
   ])
+})
+
+it('records what each Claude turn cost, not its process’s running total', async () => {
+  let total = 0
+  const runningTotal: QueryFn = ({ prompt }) => {
+    async function* run(): AsyncGenerator<SDKMessage, void> {
+      for await (const _m of prompt as AsyncIterable<SDKUserMessage>) {
+        total += total ? 0.03 : 0.01
+        yield {
+          type: 'result',
+          subtype: 'success',
+          is_error: false,
+          result: 'done',
+          total_cost_usd: total,
+        } as unknown as SDKMessage
+      }
+    }
+    return Object.assign(run(), { interrupt: async () => undefined }) as unknown as Query
+  }
+  service = new AgentService(
+    db,
+    () => {},
+    runningTotal,
+    () => {
+      throw new Error('Unexpected runner')
+    },
+  )
+  vi.spyOn(service, 'catalog').mockResolvedValue(catalog)
+  const session = service.start('t', { cwd: '/tmp', additionalDirs: [], covers: ['/tmp'] }, 'first', {
+    ...DEFAULT_AGENT_SETTINGS,
+    provider: 'claude-code',
+    model: 'sonnet',
+  })
+  const results = () => service!.events(session.id).filter((event) => event.kind === 'result')
+  await vi.waitFor(() => expect(results()).toHaveLength(1), { timeout: 5000 })
+  await service.send(session.id, 'second')
+  await vi.waitFor(() => expect(results()).toHaveLength(2), { timeout: 5000 })
+  expect(results().map((event) => (event.kind === 'result' ? event.costUsd : null))).toEqual([
+    0.01,
+    expect.closeTo(0.03),
+  ])
+  expect(storedCostRows(db, 0)[0]!.reportedUsd).toBeCloseTo(0.04)
+})
+
+it('counts a Claude turn recorded with its process’s running total as only what that turn added', () => {
+  db.exec(`INSERT INTO agent_sessions (id, task_id, provider, cwd, state, created_at, settings)
+    VALUES ('c', 't', 'claude-code', '/tmp', 'idle', 0, '{"model":"","accountId":"default"}')`)
+  const insert = db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, ?, ?)')
+  const at = new Date(2026, 10, 29, 12).getTime()
+  // Running totals 2, 5, the same 5 again for a repeated result, then 1.5 after the process restarted; then a turn
+  // recorded with its own cost.
+  const results = [{ costUsd: 2 }, { costUsd: 5 }, { costUsd: 5 }, { costUsd: 1.5 }, { costUsd: 0.25, turnCost: true }]
+  results.forEach((result, index) =>
+    insert.run(
+      'c',
+      index + 1,
+      JSON.stringify({ kind: 'result', isError: false, text: 'done', at: at + index, ...result }),
+    ),
+  )
+  const [row] = storedCostRows(db, 0)
+  expect(row).toMatchObject({ provider: 'claude-code', turns: 5 })
+  expect(row!.reportedUsd).toBeCloseTo(2 + 3 + 0 + 1.5 + 0.25)
 })

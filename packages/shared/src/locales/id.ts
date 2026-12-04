@@ -9205,7 +9205,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Tokens': 'Token',
   'Turns': 'Giliran',
   'Value at API prices': 'Nilai dengan harga API',
-  'Work at API prices against each plan’s price for {0} days': 'Kerja dengan harga API dibanding harga tiap paket selama {0} hari',
+  'Work at API prices against each plan’s price for the days it was used':
+    'Kerja dengan harga API dibanding harga tiap paket selama hari-hari paket itu dipakai',
   '{0} estimated, {1} billed, {2} turns': '{0} perkiraan, {1} ditagih, {2} giliran',
   '{0} in {1} turns': '{0} dalam {1} giliran',
   '{0} short · {1}×': 'Kurang {0} · {1}×',

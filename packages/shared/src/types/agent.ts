@@ -650,6 +650,8 @@ type AgentEventBody =
       isError: boolean
       text: string
       costUsd: number | null
+      /** costUsd is this turn's alone. Claude results recorded without it carry the process's running total. */
+      turnCost?: true
       /** A failure of a retry Ramu made by itself (a thread waiting at a usage limit), not of something the person sent. */
       ownRetry?: boolean
       /** Tokens the turn used, where the provider reports them; input includes cached reads. */

@@ -80,15 +80,25 @@ export function storedCostRows(db: DatabaseSync, since: number): StoredCostRow[]
          COALESCE(SUM(cacheRead), 0) AS cacheRead, COALESCE(SUM(cacheWrite), 0) AS cacheWrite,
          SUM(input IS NULL OR output IS NULL) AS untokened, SUM(cost) AS reportedUsd
        FROM (
-         SELECT date(json_extract(e.event, '$.at') / 1000, 'unixepoch', 'localtime') AS day, s.provider AS provider,
-           COALESCE(json_extract(e.event, '$.model'), json_extract(s.settings, '$.model'), '') AS model,
-           COALESCE(json_extract(e.event, '$.accountId'), json_extract(s.settings, '$.accountId'), 'default') AS accountId,
-           json_extract(e.event, '$.costUsd') AS cost,
-           json_extract(e.event, '$.tokens.input') AS input, json_extract(e.event, '$.tokens.output') AS output,
-           json_extract(e.event, '$.tokens.cacheRead') AS cacheRead,
-           json_extract(e.event, '$.tokens.cacheWrite') AS cacheWrite, NULL AS purpose
-         FROM agent_events e JOIN agent_sessions s ON s.id = e.session_id
-         WHERE json_extract(e.event, '$.kind') = 'result' AND json_extract(e.event, '$.at') >= ?
+         SELECT date(json_extract(event, '$.at') / 1000, 'unixepoch', 'localtime') AS day, provider,
+           COALESCE(json_extract(event, '$.model'), json_extract(settings, '$.model'), '') AS model,
+           COALESCE(json_extract(event, '$.accountId'), json_extract(settings, '$.accountId'), 'default') AS accountId,
+           CASE WHEN runningTotal AND cost >= previous THEN cost - previous ELSE cost END AS cost,
+           json_extract(event, '$.tokens.input') AS input, json_extract(event, '$.tokens.output') AS output,
+           json_extract(event, '$.tokens.cacheRead') AS cacheRead,
+           json_extract(event, '$.tokens.cacheWrite') AS cacheWrite, NULL AS purpose
+         FROM (
+           -- Claude results recorded before turnCost, and Antigravity results from builds that read its cost, carry
+           -- the process's running total, so each turn is what it added to the one before; a total lower than the
+           -- last means the process restarted.
+           SELECT e.event, s.provider, s.settings, json_extract(e.event, '$.costUsd') AS cost,
+             s.provider IN ('claude-code', 'antigravity') AND json_extract(e.event, '$.turnCost') IS NULL AS runningTotal,
+             COALESCE(LAG(json_extract(e.event, '$.costUsd')) OVER (PARTITION BY e.session_id ORDER BY e.seq), 0)
+               AS previous
+           FROM agent_events e JOIN agent_sessions s ON s.id = e.session_id
+           WHERE json_extract(e.event, '$.kind') = 'result'
+         )
+         WHERE json_extract(event, '$.at') >= ?
          UNION ALL
          SELECT date(json_extract(e.event, '$.at') / 1000, 'unixepoch', 'localtime'),
            json_extract(e.event, '$.call.provider'), COALESCE(json_extract(e.event, '$.call.model'), ''), 'default',

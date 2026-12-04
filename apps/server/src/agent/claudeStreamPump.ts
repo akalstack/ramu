@@ -36,6 +36,9 @@ export interface ClaudeStreamPumpHost
 
 /** Reads a Claude SDK query to its end and turns its messages into recorded events. */
 export class ClaudeStreamPump {
+  /** Each Claude process's cost so far, from its last result. */
+  private readonly costSoFar = new WeakMap<Query, number>()
+
   constructor(
     private readonly host: ClaudeStreamPumpHost,
     private readonly db: Db,
@@ -285,11 +288,17 @@ export class ClaudeStreamPump {
       }
       case 'result': {
         textStream.finishMainTurn()
+        // Claude reports what its process has cost so far; the turn cost what it added since the last result.
+        const query = this.host.live.get(id)?.query
+        const total = typeof msg.total_cost_usd === 'number' ? msg.total_cost_usd : null
+        const before = (query && this.costSoFar.get(query)) ?? 0
+        if (query && total !== null) this.costSoFar.set(query, total)
         const { result, state } = this.host.turnResult(id, {
           kind: 'result',
           isError: msg.is_error,
           text: msg.subtype === 'success' ? msg.result : msg.subtype,
-          costUsd: msg.total_cost_usd ?? null,
+          costUsd: total === null ? null : Math.max(0, total - before),
+          turnCost: true,
           ...claudeTokens(msg.usage),
           ...claudeTurnModel(msg.modelUsage, this.host.get(id).settings.model),
           accountId: this.host.get(id).settings.accountId ?? 'default',
