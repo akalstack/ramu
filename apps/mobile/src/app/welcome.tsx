@@ -25,6 +25,7 @@ import { showError } from '../runtime/toast'
 import { GlassButton, Screen, PageScrollView as ScrollView } from '../components/Screen'
 import { ReadableColumn } from '../components/ReadableColumn'
 import { AnimatedMark } from '../components/AnimatedMark'
+import { AccountSettings } from '../components/AccountSettings'
 import { RequestPermission } from '../components/DevicePermissions'
 import { Button, Card, T, tap } from '../components/ui'
 import { fill, useT, type Strings } from '../i18n'
@@ -229,6 +230,8 @@ function WelcomeStep({ t, onNext }: { t: Strings; onNext: () => void }) {
 
 function ConnectStep({ t }: { t: Strings }) {
   const router = useRouter()
+  // Sign-in happens right here: the account's own form replaces the hint, and a host it lists connects this phone.
+  const [signingIn, setSigningIn] = useState(false)
   const native = Platform.OS !== 'web'
   const pairWith = (method: 'qr' | 'nearby' | 'manual') =>
     router.push({ pathname: '/pair', params: { method, from: 'onboarding' } })
@@ -239,13 +242,9 @@ function ConnectStep({ t }: { t: Strings }) {
           {native ? (
             <GlassButton primary icon={ScanQrCode} title={t.welcomeScan} onPress={() => pairWith('qr')} />
           ) : null}
-          <GlassButton
-            icon={UserRound}
-            title={t.welcomeAccount}
-            onPress={() =>
-              router.push({ pathname: '/settings/[section]', params: { section: 'account', from: 'onboarding' } })
-            }
-          />
+          {signingIn ? null : (
+            <GlassButton icon={UserRound} title={t.welcomeAccount} onPress={() => setSigningIn(true)} />
+          )}
           {native ? <GlassButton icon={Radar} title={t.welcomeNearby} onPress={() => pairWith('nearby')} /> : null}
           <Button kind="ghost" title={t.welcomeManual} onPress={() => pairWith('manual')} />
         </>
@@ -253,7 +252,13 @@ function ConnectStep({ t }: { t: Strings }) {
     >
       <Heading title={t.welcomeTitle} />
       <Note icon={ScanQrCode}>{t.welcomeWhere}</Note>
-      <Note icon={UserRound}>{t.welcomeAccountHint}</Note>
+      {signingIn ? (
+        <View style={{ marginHorizontal: -space.l }}>
+          <AccountSettings />
+        </View>
+      ) : (
+        <Note icon={UserRound}>{t.welcomeAccountHint}</Note>
+      )}
       <View style={{ gap: space.xs, alignItems: 'center' }}>
         <T size={font.control} tone="muted">
           {t.onboardNoComputer}
