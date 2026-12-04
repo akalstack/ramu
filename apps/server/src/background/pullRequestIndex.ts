@@ -180,6 +180,13 @@ export class PullRequestIndex {
     if (this.saveLinks({ ...all, [taskId]: next })) this.changed()
   }
 
+  /** The pull requests of every repository the index has read, as last read, with no new read. */
+  known(): { repoId: string; pr: PullRequestSummary }[] {
+    return [...this.entries].flatMap(([repoId, entry]) =>
+      (entry.list?.pullRequests ?? []).map((pr) => ({ repoId, pr })),
+    )
+  }
+
   /** Threads already working on this pull request, newest link last. */
   threadsFor(url: string): string[] {
     return Object.entries(this.links())

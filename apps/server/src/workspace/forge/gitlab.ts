@@ -1,5 +1,6 @@
 // GitLab merge requests, pipelines and issues through the REST API (v4), with a token saved in Settings, the user's
 // own `glab` sign-in or a `GITLAB_TOKEN`. Like github.ts, Git runs with argument arrays only; the token is sent only to the project's origin.
+import type { ForgeTrackerIssue, ForgeTrackerRead } from './trackerIssues'
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
@@ -550,6 +551,45 @@ export async function listIssues(cwd: string, search: string): Promise<IssueSumm
     labels: issue.labels ?? [],
     updatedAt: issue.updated_at ? Date.parse(issue.updated_at) : 0,
   }))
+}
+
+interface RawTrackerIssue extends RawIssue {
+  state?: string
+  assignees?: { username: string }[]
+  references?: { full?: string }
+}
+
+const trackerIssue = (raw: RawTrackerIssue, fallback: string): ForgeTrackerIssue => ({
+  number: raw.iid,
+  // `group/project#12`: the path is what comes before the last `#`.
+  repository: raw.references?.full?.replace(/#\d+$/, '') || fallback,
+  title: raw.title,
+  url: raw.web_url,
+  state: raw.state === 'closed' ? 'closed' : 'open',
+  status: raw.state === 'closed' ? 'Closed' : 'Open',
+  assignees: (raw.assignees ?? []).map((user) => user.username),
+  updatedAt: raw.updated_at ? Date.parse(raw.updated_at) || 0 : 0,
+  body: raw.description ?? '',
+})
+
+/**
+ * Work → Issues for a GitLab checkout: the project's open issues and the open issues assigned to the signed-in account
+ * on the same server.
+ */
+export async function listTrackerIssues(cwd: string): Promise<ForgeTrackerRead> {
+  const a = await access(cwd)
+  const [user, project, mine] = await Promise.all([
+    viewerOf(a),
+    projectApi<RawTrackerIssue[]>(a, '/issues?state=opened&order_by=updated_at&per_page=50'),
+    gitlabApi<RawTrackerIssue[]>(
+      { ...a, origin: a.project.origin },
+      '/issues?scope=assigned_to_me&state=opened&order_by=updated_at&per_page=50',
+    ).catch(() => [] as RawTrackerIssue[]),
+  ])
+  return {
+    viewer: user?.username ?? null,
+    issues: [...project, ...mine].map((raw) => trackerIssue(raw, a.project.path)),
+  }
 }
 
 export async function issueDetails(cwd: string, number: number) {

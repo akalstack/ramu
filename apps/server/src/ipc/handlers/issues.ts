@@ -1,0 +1,36 @@
+import { z } from 'zod'
+import { ISSUE_PAGE_MAX, type IssueFilter } from '@ramu/shared/issues'
+import { id } from '../schemas'
+import type { RegisterHandlers } from '../types'
+
+const filter = z.strictObject({
+  tracker: z.string().min(1).max(60).optional(),
+  projectId: id.optional(),
+  state: z.enum(['open', 'closed', 'all']).optional(),
+  mine: z.boolean().optional(),
+  limit: z.number().int().min(1).max(ISSUE_PAGE_MAX).optional(),
+  page: z.number().int().min(0).max(1_000).optional(),
+})
+const issueId = z.string().url().max(2000)
+
+/** Work → Issues: every connected tracker's issues in one list, and threads started from them. */
+export const registerIssueHandlers: RegisterHandlers = (ctx) => {
+  const index = () => {
+    if (!ctx.issues) throw new Error('Issues are unavailable on this host.')
+    return ctx.issues
+  }
+  return {
+    'issues.list': {
+      args: z.tuple([filter, z.boolean().optional()]),
+      run: (input: IssueFilter, force?: boolean) => index().list(input, force === true),
+    },
+    'issues.brief': {
+      args: z.tuple([issueId]),
+      run: (issue: string) => index().brief(issue),
+    },
+    'issues.attach': {
+      args: z.tuple([id, issueId]),
+      run: (taskId: string, issue: string) => index().attach(taskId, issue),
+    },
+  }
+}

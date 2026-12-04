@@ -84,6 +84,8 @@ export interface Services {
   channels?: import('../connectors/channels/service').ChannelService
   livePullRequests?: import('../background/livePullRequests').LivePullRequests
   pullRequestIndex?: import('../background/pullRequestIndex').PullRequestIndex
+  /** Work → Issues: every connected tracker's issues in one list. */
+  issues?: import('../background/issueIndex').IssueIndex
   pullRequestDrafts?: import('../background/pullRequestDrafts').PullRequestDrafts
   pullRequestWrites?: import('../background/pullRequestWrites').PullRequestWrites
   settingsChanges?: import('../settings/settingsChanges').SettingsChanges

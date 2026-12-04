@@ -190,6 +190,26 @@ function linkedIssue(ctx: HandlerContext, cwd: string, repoId: string): IssueLin
   return null
 }
 
+/**
+ * The tracker issue (Jira, Linear, any connector's) behind the work in this checkout: the most recently active thread
+ * started from one in Work → Issues that works in the same checkout. Its pull request names the issue, which links the
+ * two on trackers that read pull requests.
+ */
+function linkedTrackerIssue(ctx: HandlerContext, cwd: string, repoId: string): { key: string; url: string } | null {
+  if (!ctx.issues) return null
+  const tasks = [...ctx.workspace.listTasks()].sort((a, b) => b.lastActiveAt - a.lastActiveAt)
+  for (const task of tasks) {
+    const reference = ctx.issues.referenceOf(task.id)
+    if (!reference) continue
+    try {
+      if (ctx.workspace.getBinding(task.id, repoId).cwd === cwd) return reference
+    } catch {
+      // A worktree that is gone or not ready is not this checkout.
+    }
+  }
+  return null
+}
+
 /** Pull requests for a checkout's branch and issues for a repository, through the GitHub CLI. */
 export const registerForgeHandlers: RegisterHandlers = (ctx) => {
   const { workspace, gitCwdOf, forgeAccounts, agents } = ctx
@@ -265,8 +285,13 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
       run: async (taskId: string, repoId: string) => {
         const cwd = gitCwdOf(taskId, repoId)
         const issue = linkedIssue(ctx, cwd, repoId)
+        const tracked = issue ? null : linkedTrackerIssue(ctx, cwd, repoId)
+        const refers = tracked ? `Refs ${tracked.key}: ${tracked.url}` : ''
+        const withReference = (body: string) =>
+          refers && !body.includes(tracked!.url) ? `${body}\n\n${refers}`.trim() : body
         // The commit list makes a usable draft on its own; the writing model improves it when it answers.
-        const draft = await forge.pullRequestDraft(cwd, issue)
+        const listed = await forge.pullRequestDraft(cwd, issue)
+        const draft = { ...listed, body: withReference(listed.body) }
         const prefs = ctx.storedPreferences()
         // The thread's main agent: by default its model and login write the draft.
         const thread = ctx.agents.list(taskId).findLast((entry) => !entry.parentId)?.settings
@@ -282,7 +307,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
           })
           const closes = issue ? `Closes #${issue.number}` : ''
           const body = closes && !written.body.includes(closes) ? `${written.body}\n\n${closes}`.trim() : written.body
-          return clean({ ...draft, title: written.title, body })
+          return clean({ ...draft, title: written.title, body: withReference(body) })
         } catch {
           return clean(draft)
         }

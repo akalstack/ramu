@@ -1979,6 +1979,15 @@ export interface RamuMethods extends ArtifactMethods {
   /** Records the issue a chat was started from, so its pull request can close it. */
   'forge.linkIssue'(taskId: string, link: IssueLink | null): void
   'forge.issueLink'(taskId: string): IssueLink | null
+  /**
+   * Work → Issues: issues from every tracker connected here (GitHub, GitLab, connectors whose data lists issues) in one
+   * list, read with no model call. `force` skips the host's short cache.
+   */
+  'issues.list'(filter: import('./issues').IssueFilter, force?: boolean): import('./issues').IssueList
+  /** The first message of a thread started from an issue, and the project it opens in when one matches. */
+  'issues.brief'(id: string): { prompt: string; projectId: string | null }
+  /** Links a thread to the issue it was started from: its subject, and its pull request's reference to the issue. */
+  'issues.attach'(taskId: string, id: string): void
   'term.open'(taskId: string, repoId: string | null, cols: number, rows: number): TerminalInfo
   'term.openSetup'(cols: number, rows: number): TerminalInfo
   'term.write'(termId: string, data: string): void

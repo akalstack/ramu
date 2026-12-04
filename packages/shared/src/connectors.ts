@@ -276,6 +276,28 @@ const rows = z.discriminatedUnion('shape', [
   }),
 ])
 
+const fieldPath = z.string().min(1).max(200)
+
+/**
+ * A data source that lists issues, for Work → Issues: where each issue's fields are in a row, read by dot path from the
+ * objects the source returns.
+ */
+const issueFields = z.strictObject({
+  id: fieldPath.optional(),
+  key: fieldPath,
+  title: fieldPath,
+  url: fieldPath,
+  status: fieldPath.optional(),
+  updatedAt: fieldPath.optional(),
+  /** The tracker's project or team, matched to a Ramu project of the same name. */
+  project: fieldPath.optional(),
+  body: fieldPath.optional(),
+  /** Statuses that mean finished, compared without case; the usual words when not given. */
+  closed: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
+  /** The source's query asks only for the person's own issues, so every one it lists is assigned to them. */
+  assignedToMe: z.boolean().default(false),
+})
+
 const dataSource = z.strictObject({
   /** What a dashboard's table names, such as `grafana`. Unique across installed connectors. */
   id: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/),
@@ -287,6 +309,7 @@ const dataSource = z.strictObject({
   readOnly: z.boolean().default(false),
   query: z.array(queryField).max(20).default([]),
   rows,
+  issues: issueFields.optional(),
 })
 
 const ramuExtension = z
@@ -357,6 +380,12 @@ const ramuExtension = z
         })
       const problem = slot ? requestProblem(source.request, slot) : null
       if (problem) context.addIssue({ code: 'custom', path: ['dataSources', index, 'request'], message: problem })
+      if (source.issues && source.rows.shape !== 'objects')
+        context.addIssue({
+          code: 'custom',
+          path: ['dataSources', index, 'issues'],
+          message: `${source.id} lists issues, so its rows must have the objects shape.`,
+        })
       for (const field of source.query)
         if (field.pattern && !validPattern(field.pattern))
           context.addIssue({

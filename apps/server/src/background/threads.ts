@@ -92,7 +92,7 @@ const hostFacts = () => ({ platform: process.platform, arch: process.arch })
 const EFFORT = agentSettings.shape.effort.unwrap()
 /** A model an agent names by handle (agent_models lists them) and its effort, resolved on the host that runs it. */
 /** What a thread an agent started is about, so a later start on the same subject can continue it. */
-const subjectKey = (taskId: string) => `thread-subject:${taskId}`
+export const subjectKey = (taskId: string) => `thread-subject:${taskId}`
 /** The branch state last sent for review, so an unchanged branch is not reviewed twice. */
 const reviewKey = (taskId: string) => `pull-request-review:${taskId}`
 /** The most of the asking thread's conversation an advisor's brief carries: its newest part. */

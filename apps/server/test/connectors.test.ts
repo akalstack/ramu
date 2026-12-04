@@ -616,6 +616,71 @@ describe('data sources', () => {
     await expect(h.service.query('grafana', {}, ['name'], 100)).rejects.toThrow(/No added connector/)
   })
 
+  it('lists issues from a data source that maps them, skipping rows without an address', async () => {
+    const fetcher = vi.fn<typeof fetch>(async () =>
+      json({
+        issues: [
+          {
+            key: 'ABC-1',
+            fields: { summary: 'Fix sign-in', status: { name: 'In Progress' }, project: { name: 'web' } },
+            self: 'https://acme.tracker.test/browse/ABC-1',
+            updated: '2026-11-01T10:00:00Z',
+          },
+          { key: 'ABC-2', fields: { summary: 'No address' } },
+        ],
+      }),
+    )
+    const h = host(fetcher)
+    services.push(h.service)
+    const root = write(temp(), {
+      'plugin.json': JSON.stringify({
+        name: 'tracker',
+        extensions: {
+          'dev.getramu': {
+            credentials: [{ id: 'token', label: 'Tracker token', env: 'TRACKER_TOKEN', kind: 'token' }],
+            dataSources: [
+              {
+                id: 'tracker-issues',
+                label: 'Tracker',
+                credential: 'token',
+                request: { url: 'https://acme.tracker.test/rest/search?jql=assignee%3DcurrentUser()' },
+                rows: { shape: 'objects', path: 'issues' },
+                issues: {
+                  key: 'key',
+                  title: 'fields.summary',
+                  url: 'self',
+                  status: 'fields.status.name',
+                  project: 'fields.project.name',
+                  updatedAt: 'updated',
+                  assignedToMe: true,
+                },
+              },
+            ],
+          },
+        },
+      }),
+    })
+    const review = await h.service.stage({ source: root })
+    const connector = await h.service.confirm(review.stageId, { scope: { kind: 'all' } })
+    await h.service.setCredential(connector.id, 'token', { token: 'secret', fields: {} })
+    expect(h.service.issueSources()).toEqual([{ id: 'tracker-issues', label: 'Tracker', connector: 'tracker' }])
+    expect(await h.service.issues('tracker-issues', 50)).toEqual([
+      {
+        id: 'https://acme.tracker.test/browse/ABC-1',
+        key: 'ABC-1',
+        title: 'Fix sign-in',
+        url: 'https://acme.tracker.test/browse/ABC-1',
+        status: 'In Progress',
+        updatedAt: Date.parse('2026-11-01T10:00:00Z'),
+        project: 'web',
+        body: '',
+        closed: null,
+        assignedToMe: true,
+      },
+    ])
+    await expect(h.service.issues('render', 10)).rejects.toThrow(/lists issues/)
+  })
+
   it('reaches a url field’s origin only', async () => {
     const fetcher = vi.fn<typeof fetch>(async () => json({ ok: true }))
     const h = host(fetcher)

@@ -197,6 +197,21 @@ function serverAddress(url: string) {
   }
 }
 
+/** One issue a connector's issue data source listed, as its fields map it. */
+export interface ConnectorIssueRow {
+  id: string
+  key: string
+  title: string
+  url: string
+  status: string
+  updatedAt: number
+  project: string
+  body: string
+  /** The source's own words for a finished issue, or null for the usual ones. */
+  closed: string[] | null
+  assignedToMe: boolean
+}
+
 export class ConnectorService {
   private staged = new Map<string, Staged>()
   private watchers = new Map<string, FSWatcher>()
@@ -1362,6 +1377,62 @@ export class ConnectorService {
       )
     const response = await this.request(found.slot, found.source.request, secret, checked.query)
     return dataSourceRows(response, found.source.rows, columns, limit, checked.query)
+  }
+
+  /** Enabled connectors' data sources that list issues, for Work → Issues. */
+  issueSources() {
+    return this.state().connectors.flatMap((connector) =>
+      connector.enabled
+        ? connector.extension.dataSources.flatMap((source) =>
+            source.issues ? [{ id: source.id, label: source.label, connector: connector.name }] : [],
+          )
+        : [],
+    )
+  }
+
+  /**
+   * The issues an issue data source lists, at most `limit`, read with its query's defaults and the connector's saved
+   * credential. Rows missing a key, title or web address are skipped.
+   */
+  async issues(id: string, limit: number): Promise<ConnectorIssueRow[]> {
+    const fields = this.dataSource(id)?.source.issues
+    if (!fields) throw new Error(`No added connector lists issues as ${id}.`)
+    const paths = [
+      fields.id,
+      fields.key,
+      fields.title,
+      fields.url,
+      fields.status,
+      fields.updatedAt,
+      fields.project,
+      fields.body,
+    ].filter((path): path is string => !!path)
+    const rows = await this.query(id, {}, [...new Set(paths)], limit)
+    const text = (row: Record<string, unknown>, path: string | undefined) => {
+      const value = path ? row[path] : null
+      return value === null || value === undefined ? '' : String(value)
+    }
+    return rows.flatMap((row) => {
+      const key = text(row, fields.key)
+      const title = text(row, fields.title)
+      const url = text(row, fields.url)
+      if (!key || !title || !/^https?:\/\//.test(url)) return []
+      const updated = fields.updatedAt ? row[fields.updatedAt] : null
+      return [
+        {
+          id: text(row, fields.id) || url,
+          key,
+          title,
+          url,
+          status: text(row, fields.status),
+          updatedAt: typeof updated === 'number' ? updated : Date.parse(String(updated ?? '')) || 0,
+          project: text(row, fields.project),
+          body: text(row, fields.body),
+          closed: fields.closed ?? null,
+          assignedToMe: fields.assignedToMe,
+        },
+      ]
+    })
   }
 
   dataSources() {
