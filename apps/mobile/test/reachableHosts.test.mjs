@@ -7,6 +7,7 @@ import * as hostRoutes from '../src/runtime/hostRoutes.ts'
 import * as transport from '../src/runtime/transport.ts'
 import * as contract from '@ramu/shared/discovery/contract'
 import * as proofs from '@ramu/shared/hostProof'
+import * as contracts from '@ramu/contracts'
 const module = { exports: {} }
 runInNewContext(
   ts.transpileModule(readFileSync(new URL('../src/runtime/reachableHosts.ts', import.meta.url), 'utf8'), {
@@ -24,6 +25,7 @@ runInNewContext(
         './transport': transport,
         '@ramu/shared/discovery/contract': contract,
         '@ramu/shared/hostProof': proofs,
+        '@ramu/contracts': contracts,
       })[id],
   },
 )
@@ -102,7 +104,7 @@ test('a new development host is listed by address only and is never marked as pa
       async (url, init) => {
         assert.equal(url, vpn + '/health')
         assert.equal(init.headers, undefined)
-        return answer({ ok: true, protocol: 1 })
+        return answer({ ok: true, protocol: 2 })
       },
       [],
     ),
@@ -130,7 +132,7 @@ test('discovery cancellation prevents late results, and an unresponsive health r
   })
   t.mock.timers.tick(4000)
   await pending
-  finish(answer({ ok: true, protocol: 1 }))
+  finish(answer({ ok: true, protocol: 2 }))
   await Promise.resolve()
   await Promise.resolve()
   assert.deepEqual(found, [])

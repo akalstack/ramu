@@ -13,7 +13,8 @@ import { T } from './ui'
 /**
  * A host's Ramu version and provider CLIs on its card, with Update for each when something is newer. The phone asks the
  * host; the host decides how it can install Ramu (its desktop app, or rebuilding a headless checkout) and says why not.
- * A device that may only view gets no answer from the host, so it shows nothing here.
+ * A device that may only view gets no answer from the host, so it shows nothing here. A host on an older Ramu can do
+ * nothing else, so it offers Update this host whatever its release check says, and installs a release in its first day.
  */
 export function HostUpdates({ hostId, name, running }: { hostId: string; name: string; running: number }) {
   const say = useSay()
@@ -22,17 +23,21 @@ export function HostUpdates({ hostId, name, running }: { hostId: string; name: s
   const [summary, setSummary] = useState<HostUpdateSummary | null>(null)
   // What is updating: Ramu, every provider, or one provider by name.
   const [busy, setBusy] = useState<'ramu' | 'providers' | AgentProvider | null>(null)
-  const online = store.isOnline(hostId)
+  const outdated = store.computers.find((computer) => computer.id === hostId)?.status === 'hostOutdated'
+  const online = store.isOnline(hostId) || outdated
   const load = useCallback(() => {
     if (!online) return
     void Promise.all([
       store.invoke(hostId, 'updates.status').catch(() => null),
       store.invoke(hostId, 'providers.updates').catch(() => []),
-    ]).then(([app, providers]) => setSummary(app ? hostUpdateSummary(app, providers) : null))
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [hostId, online]; the store is current as of that run
-  }, [hostId, online])
+    ]).then(([app, providers]) => setSummary(app || outdated ? hostUpdateSummary(app, providers) : null))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [hostId, online, outdated]; the store is current as of that run
+  }, [hostId, online, outdated])
   useEffect(load, [load])
   if (!summary) return null
+  const nextVersion =
+    summary.nextVersion ??
+    (outdated ? (summary.waiting.find((entry) => entry.provider === 'ramu')?.version ?? null) : null)
   const report = (result: HostUpdateResult) =>
     Alert.alert(name, result.message, [
       ...(result.notesUrl ? [{ text: say('Open release'), onPress: () => void openLink(result.notesUrl!) }] : []),
@@ -42,7 +47,9 @@ export function HostUpdates({ hostId, name, running }: { hostId: string; name: s
     Alert.alert(
       say('Update {0}?', { 0: name }),
       [
-        say('Ramu {0} installs on {1}, which restarts and reconnects.', { 0: summary.nextVersion!, 1: name }),
+        nextVersion
+          ? say('Ramu {0} installs on {1}, which restarts and reconnects.', { 0: nextVersion, 1: name })
+          : say('The newest Ramu installs on {0}, which restarts and reconnects.', { 0: name }),
         running
           ? say(
               '{0} threads are working there. Threads continue after the restart when Continue threads after restart is on.',
@@ -55,11 +62,11 @@ export function HostUpdates({ hostId, name, running }: { hostId: string; name: s
       [
         { text: say('Cancel'), style: 'cancel' },
         {
-          text: say('Update Ramu'),
+          text: outdated ? say('Update this host') : say('Update Ramu'),
           onPress: () => {
             setBusy('ramu')
             store
-              .invoke(hostId, 'updates.apply')
+              .invoke(hostId, 'updates.apply', outdated)
               .then(report, (error) => Alert.alert(name, error instanceof Error ? error.message : String(error)))
               .finally(() => {
                 setBusy(null)
@@ -161,10 +168,10 @@ export function HostUpdates({ hostId, name, running }: { hostId: string; name: s
       <T size={font.caption} tone="muted">
         {line.join(' · ') || (count || summary.waiting.length ? '' : say('Up to date'))}
       </T>
-      {summary.nextVersion
+      {nextVersion || outdated
         ? row(
             'ramu',
-            say('Ramu {0}', { 0: summary.nextVersion }),
+            nextVersion ? say('Ramu {0}', { 0: nextVersion }) : say('Update this host'),
             say('Restarts {0}', { 0: name }),
             busy === 'ramu',
             updateRamu,

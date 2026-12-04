@@ -9750,7 +9750,7 @@ function deliveryStoreHarness(client) {
           HostError,
           SuspendedError: class extends HostError {},
           HostClient: client?.(invoke),
-          readConnectionStatus: async () => ({ protocol: 1 }),
+          readConnectionStatus: async () => ({ protocol: 2 }),
         }
       })(),
       ...(client

@@ -4,8 +4,10 @@ import {
   connectionPending,
   failureStatus,
   mayConnect,
+  protocolStatus,
   restoredStatus,
 } from './hostConnection'
+import { PROTOCOL_HEADER, PROTOCOL_VERSION, UPDATE_APP_MESSAGE, UPDATE_HOST_MESSAGE } from '@ramu/contracts'
 import type { ThreadListRead } from './threadsSync'
 import { withoutToolPictures as withoutPictureData } from '@ramu/shared/chat/toolPictures'
 import { changeArgs, pagingOf, readTranscriptChanges, readTranscriptTail } from '@ramu/shared/transcriptChanges'
@@ -1795,7 +1797,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       const info = await readConnectionStatus(connection.client, connection.controller.signal)
       if (!current()) return
-      if (info.protocol !== 1) throw new HostError('Update Ramu on this host: its protocol is incompatible.', 426)
+      const reached = protocolStatus(info.protocol)
+      if (reached === 'appOutdated') throw new HostError(UPDATE_APP_MESSAGE, 426)
       change((s) => ({
         ...s,
         computers: s.computers.map((c) =>
@@ -1810,6 +1813,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             : c,
         ),
       }))
+      if (reached === 'hostOutdated') {
+        // Kept open for its update alone, and looked at again shortly, so the host is used once it runs this protocol.
+        status(computer.id, 'hostOutdated', UPDATE_HOST_MESSAGE)
+        const timer = setTimeout(() => {
+          reconnectTimers.current.delete(computer.id)
+          const saved = ref.current.computers.find((c) => c.id === computer.id)
+          if (current() && saved?.status === 'hostOutdated') void connect(saved, false, 1).catch(report)
+        }, 30_000)
+        reconnectTimers.current.set(computer.id, timer)
+        return
+      }
       // The host shows this phone with its own icon and OS.
       void connection.client.invoke('device.describe', thisDeviceOs()).catch(() => {})
       // Rotate the device token weekly, and at once when it is not bound to this phone's key yet; a failure only
@@ -1869,8 +1883,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const wasLive = !!connection.live
       connection.live = false
       if (!current()) return
-      if (error instanceof HostError && [401, 426].includes(error.status)) {
+      if (error instanceof HostError && error.status === 401) {
         status(computer.id, 'revoked', error.message)
+        return
+      }
+      // A host newer than this app: nothing helps until the app is updated, which restarts it and connects again.
+      if (error instanceof HostError && error.status === 426) {
+        status(computer.id, 'appOutdated', error.message)
         return
       }
       status(computer.id, failureStatus(wasLive), error instanceof Error ? error.message : 'Host unreachable')
@@ -2184,7 +2203,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       try {
         const response = await expoFetch(`${url}/pair`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-ramu-protocol': '1' },
+          headers: { 'Content-Type': 'application/json', [PROTOCOL_HEADER]: String(PROTOCOL_VERSION) },
           body: JSON.stringify({ name: Device.deviceName || Device.modelName || 'Ramu phone', code }),
           signal: controller.signal,
         })
@@ -2243,7 +2262,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         post: async (path, body, aborted) => {
           const response = await expoFetch(`${url}${path}`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'x-ramu-protocol': '1' },
+            headers: { 'Content-Type': 'application/json', [PROTOCOL_HEADER]: String(PROTOCOL_VERSION) },
             body: JSON.stringify(body),
             signal: aborted,
           })
@@ -2319,8 +2338,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               connection.client.currentToken() === token,
           )
           if (existing) {
-            const info = await existing.client.invoke('background.status')
-            return info.protocol === 1
+            // An older host answers too: it is at this address, and connecting offers its update.
+            return !!(await existing.client.invoke('background.status'))
           }
           return checkHostConnection(address, token, expoFetch as typeof globalThis.fetch, probeSignal)
         },

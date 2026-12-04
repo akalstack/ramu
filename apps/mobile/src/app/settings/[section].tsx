@@ -425,13 +425,13 @@ function Computers() {
               </>
             ) : null}
           </Card>
-          {pc.status === 'online' ? (
+          {pc.status === 'online' || pc.status === 'hostOutdated' ? (
             <View style={{ marginHorizontal: space.l, marginTop: space.m }}>
               <HostUpdates hostId={pc.id} name={pc.name} running={running} />
             </View>
           ) : null}
           <Card style={{ marginHorizontal: space.l, marginTop: space.l }}>
-            {pc.status === 'revoked' || pc.error ? (
+            {pc.status === 'revoked' || (pc.error && pc.status !== 'hostOutdated' && pc.status !== 'appOutdated') ? (
               <>
                 <Row onPress={() => router.push('/pair')}>
                   <RowLabel title={say('Pair again')} />

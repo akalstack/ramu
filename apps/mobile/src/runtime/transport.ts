@@ -1,4 +1,11 @@
-import { PROTOCOL_HEADER, PROTOCOL_VERSION, RECOVERABLE_MUTATIONS, isLoopbackHost } from '@ramu/contracts'
+import {
+  PROTOCOL_HEADER,
+  PROTOCOL_VERSION,
+  RECOVERABLE_MUTATIONS,
+  UPDATE_APP_MESSAGE,
+  isLoopbackHost,
+  protocolMatch,
+} from '@ramu/contracts'
 import type { RamuMethods } from '@ramu/shared/api'
 import { pushMessage, type PushArgs } from '@ramu/shared/pushChannels'
 
@@ -88,14 +95,11 @@ const socketOf = (address: string, token: string): HostSocket => {
   if (!socketProvider) throw new HostError('This build cannot connect to a host. Update Ramu and try again.')
   return socketProvider(address, token)
 }
-/** Waiting for the socket fails the way an HTTP answer would have: a refused token or a host without a socket. */
+/** Waiting for the socket fails the way an HTTP answer would have: a refused token, or a host newer than this app. */
 function connectionError(error: unknown): HostError {
   const failure = error as { status?: number; message?: string }
-  if (failure?.status === 401 || failure?.status === 426)
-    return new HostError(
-      failure.status === 401 ? 'Pairing was revoked. Pair this host again.' : 'Update Ramu on this host and try again.',
-      failure.status,
-    )
+  if (failure?.status === 401) return new HostError('Pairing was revoked. Pair this host again.', 401)
+  if (failure?.status === 426) return new HostError(UPDATE_APP_MESSAGE, 426)
   return new HostError(
     error instanceof Error && (error as { notSent?: boolean }).notSent
       ? 'Host unreachable'
@@ -208,10 +212,14 @@ export class HostClient {
         // Still refused for its proof: the pairing stands, so the connection keeps trying instead of asking to pair.
         if (refused) return known
         if (response.status === 401) return new HostError('Pairing was revoked. Pair this host again.', 401)
-        if (response.ok)
+        if (response.ok) {
+          // A host on a newer protocol refuses the socket, which this platform cannot see; its session names it.
+          const session = (await response.json().catch(() => null)) as { protocol?: unknown } | null
+          if (protocolMatch(session?.protocol) === 'newer-host') return new HostError(UPDATE_APP_MESSAGE, 426)
           return new HostError(
             'The host is reachable but this network blocks live connections. Try another network or route.',
           )
+        }
       } catch {}
       return known
     }
@@ -320,8 +328,11 @@ export async function checkHostConnection(
   const close = () => probe.close()
   signal.addEventListener('abort', close, { once: true })
   try {
-    const info = await probe.invoke('background.status')
-    return info.protocol === 1
+    // A host on another protocol is still at this address; connecting then says which side to update.
+    return !!(await probe.invoke('background.status'))
+  } catch (error) {
+    if (error instanceof HostError && error.status === 426) return true
+    throw error
   } finally {
     signal.removeEventListener('abort', close)
     close()

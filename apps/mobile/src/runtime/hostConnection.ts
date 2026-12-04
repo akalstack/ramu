@@ -1,3 +1,4 @@
+import { protocolMatch } from '@ramu/contracts'
 import type { ComputerStatus } from './types'
 
 /**
@@ -7,15 +8,22 @@ import type { ComputerStatus } from './types'
 export const restoredStatus = (status: ComputerStatus): ComputerStatus =>
   status === 'revoked' || status === 'paused' ? status : 'connecting'
 
-/** Whether the app may connect to, or retry, a host on its own. */
-export const mayConnect = (status: ComputerStatus) => status !== 'revoked' && status !== 'paused'
+/** Whether the app may connect to, or retry, a host on its own. A host newer than this app waits for the app's update. */
+export const mayConnect = (status: ComputerStatus) =>
+  status !== 'revoked' && status !== 'paused' && status !== 'appOutdated'
 
 /**
  * The status to show as an attempt starts. A background retry of a host already shown offline keeps "Offline", so the
  * status does not flicker between Connecting and Offline on every retry; only a first or manual attempt says Connecting.
  */
 export const attemptStatus = (current: ComputerStatus, retry: boolean): ComputerStatus | null =>
-  retry && current === 'offline' ? null : 'connecting'
+  retry && (current === 'offline' || current === 'hostOutdated') ? null : 'connecting'
+
+/** Where a host that answered stands, by the protocol it named: connected, only to be updated, or ahead of this app. */
+export function protocolStatus(protocol: unknown): 'online' | 'hostOutdated' | 'appOutdated' {
+  const match = protocolMatch(protocol)
+  return match === 'same' ? 'online' : match === 'older-host' ? 'hostOutdated' : 'appOutdated'
+}
 
 /** The status after a failed attempt: a link that was just live is reconnecting, not yet offline. */
 export const failureStatus = (wasLive: boolean): ComputerStatus => (wasLive ? 'connecting' : 'offline')

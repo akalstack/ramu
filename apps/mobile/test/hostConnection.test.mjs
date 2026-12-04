@@ -6,6 +6,7 @@ import {
   connectionPending,
   failureStatus,
   mayConnect,
+  protocolStatus,
   restoredStatus,
 } from '../src/runtime/hostConnection.ts'
 
@@ -85,4 +86,17 @@ test('a connection that never opens stops holding the call after the wait, and a
   gate.settle('other')
   assert.equal(await waiting, undefined)
   assert.ok(Date.now() - started >= 15)
+})
+
+test('a host is used only on this protocol: an older one is kept for its update, a newer one waits for this app', () => {
+  assert.equal(protocolStatus(2), 'online')
+  assert.equal(protocolStatus(1), 'hostOutdated')
+  assert.equal(protocolStatus(undefined), 'hostOutdated')
+  assert.equal(protocolStatus(3), 'appOutdated')
+  // Checked again in the background without flickering, until it updates.
+  assert.equal(mayConnect('hostOutdated'), true)
+  assert.equal(attemptStatus('hostOutdated', true), null)
+  // Nothing on this phone changes a newer host's answer until the app updates, which starts it again.
+  assert.equal(mayConnect('appOutdated'), false)
+  assert.equal(restoredStatus('appOutdated'), 'connecting')
 })

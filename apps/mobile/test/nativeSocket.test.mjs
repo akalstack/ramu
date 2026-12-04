@@ -15,6 +15,7 @@ test('native connections suppress synthesized browser origins and retain device 
     exports: module.exports,
     require(name) {
       if (name === '@ramu/client-runtime/socket') return { RuntimeSocket: class {} }
+      if (name === '@ramu/contracts') return {}
       if (name === './hostSubscription') return {}
       if (name === './transport') return { registerSocketProvider() {}, registerRequestProof() {} }
       if (name === './deviceKey') return { phoneProver: () => null }

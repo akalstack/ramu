@@ -419,9 +419,15 @@ export function Pill({ children, tone = 'muted', wash }: { children: ReactNode; 
 
 export function ConnectionDot({ status, size = 8 }: { status: ComputerStatus; size?: number }) {
   const { c } = useTheme()
-  const color = { online: c.ok, connecting: c.warn, offline: c.placeholder, revoked: c.bad, paused: c.placeholder }[
-    status
-  ]
+  const color = {
+    online: c.ok,
+    connecting: c.warn,
+    offline: c.placeholder,
+    revoked: c.bad,
+    paused: c.placeholder,
+    hostOutdated: c.warn,
+    appOutdated: c.warn,
+  }[status]
   return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: color }} />
 }
 

@@ -1,3 +1,4 @@
+import { protocolMatch } from '@ramu/contracts'
 import { RuntimeSocket, type SocketFactory } from '@ramu/client-runtime/socket'
 import { hostSubscription, type Interest } from './hostSubscription'
 import { registerRequestProof, registerSocketProvider, type HostSocket } from './transport'
@@ -132,11 +133,20 @@ registerSocketProvider(
     try {
       if (signal.aborted) return false
       socket.start()
-      await socket.whenReady(3000, signal)
-      const info = (await socket.invoke('background.status', [], { signal, timeoutMs: 3000 })) as {
-        protocol?: number
-      } | null
-      return info?.protocol === 1
+      try {
+        await socket.whenReady(3000, signal)
+      } catch (error) {
+        // A host on another protocol is still at this address: connecting then says which side to update. A newer one
+        // refuses this app's socket in a way this platform cannot see, so its health answer is read instead.
+        if ((error as { status?: number }).status === 426) return true
+        const health = (await fetch(`${address}/health`, { signal })
+          .then((response) => response.json())
+          .catch(() => null)) as { protocol?: unknown } | null
+        if (protocolMatch(health?.protocol) === 'newer-host') return true
+        throw error
+      }
+      // An older host answers too, so connecting offers its update.
+      return !!(await socket.invoke('background.status', [], { signal, timeoutMs: 3000 }))
     } finally {
       signal.removeEventListener('abort', close)
       close()

@@ -1,5 +1,6 @@
 // Direct discovery complements multicast: only saved routes and the private development-computer hint are probed.
 // A saved computer is recognized only by its device proof, never by its IP or an unauthenticated health response.
+import { PROTOCOL_VERSION } from '@ramu/contracts'
 import { learnedRoutes } from '@ramu/shared/hostProof'
 import { MAX_DISCOVERY_HOSTS } from '@ramu/shared/discovery/contract'
 import type { NearbyHost } from '@ramu/shared/discovery/tracker'
@@ -108,7 +109,13 @@ export async function probeReachableHosts(input: {
         const response = await input.fetch(`${address}/health`, { signal: controller.signal })
         if (!response.ok) return
         const body = await response.json()
-        if (!body || body.ok !== true || body.protocol !== 1 || input.signal.aborted || controller.signal.aborted)
+        if (
+          !body ||
+          body.ok !== true ||
+          body.protocol !== PROTOCOL_VERSION ||
+          input.signal.aborted ||
+          controller.signal.aborted
+        )
           return
         const hostname = new URL(address).hostname
         developmentHost = {
