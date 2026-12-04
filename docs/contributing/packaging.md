@@ -145,7 +145,7 @@ flatpak run --command=flatpak-builder-lint org.flatpak.Builder repo repo
 flatpak run dev.getramu.Ramu
 ```
 
-The linter's only finding is `finish-args-flatpak-spawn-access`, which needs Flathub's exception, as Visual Studio Code and other development tools have. The screenshot and help URLs in the metainfo resolve once `packaging/flatpak` is on `main`.
+The linter's lasting finding is `finish-args-flatpak-spawn-access`, which needs Flathub's exception, as Visual Studio Code and other development tools have. Until `packaging/flatpak` is on `main`, its screenshot and help URLs don't resolve, so the linters also report the screenshot as missing.
 
 To submit (once):
 
@@ -156,7 +156,7 @@ To submit (once):
 
    > Ramu (https://getramu.dev, https://github.com/akalstack/ramu, MIT) is a desktop workspace for coding agents (Claude Code, Codex, OpenCode, Cursor, Antigravity) with an editor, terminals, Git and review. The submitter is a maintainer of the upstream project.
    >
-   > The app repackages the Linux ZIPs from upstream's GitHub releases, which are also published as .deb, .rpm and AppImage; `x-checker-data` follows new releases. It bundles the Claude Agent SDK and the Cursor SDK, which are licensed by their makers, hence `MIT AND LicenseRef-proprietary`.
+   > The app repackages the Linux ZIPs from upstream's GitHub releases, which are also published as .deb, .rpm and AppImage; `x-checker-data` follows new releases. It bundles the Claude Agent SDK and the Cursor SDK, which are licensed by their makers, hence `LicenseRef-proprietary` with their terms next to `MIT`.
    >
    > Permissions: `--filesystem=home` because people open projects from their home folder and agents read their own logins there (`~/.claude`, `~/.codex`, `~/.ssh`); `--socket=ssh-auth` for Git over SSH; `--talk-name=org.freedesktop.secrets` and KWallet for stored keys; `--socket=pulseaudio` for dictation. `--talk-name=org.freedesktop.Flatpak` is requested for the same reason as Visual Studio Code: coding agents run the person's build tools, and with `RAMU_FLATPAK_HOST_SHELL=1` Ramu's terminals and agents' commands run in the person's own shell through `flatpak-spawn --host`. Without it, everything runs inside the sandbox, using the freedesktop SDK as the runtime like `com.visualstudio.code`.
 
