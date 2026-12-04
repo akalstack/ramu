@@ -14,6 +14,7 @@ import {
   githubReadToken,
   listOpened,
   productionAddress,
+  pullRequestStatus,
   publishRepository,
   updateRepoHook,
   viewerLogin,
@@ -806,7 +807,8 @@ async function adoptClones(sessionId: string, state: string) {
   }
 }
 // A `git push` an agent runs itself is followed from the checkout it ran in, as Source Control's push is; after it, or
-// after a `gh pr` command, the checkout's pull request is read again and every client shows the change at once.
+// after a `gh pr` command, the checkout's pull request is read again and every client shows the change at once. A pull
+// request the agent opened is followed by its thread, as one created in Source Control is.
 const shellPushes = new ShellPushes((sessionId, change) => {
   const session = agents.get(sessionId)
   for (const binding of workspace.listBindings(session.taskId))
@@ -817,6 +819,12 @@ const shellPushes = new ShellPushes((sessionId, change) => {
       }
       forgetPullRequestStatus(binding.cwd)
       send('forge:changed', { cwd: binding.cwd })
+      if (change === 'opened')
+        void pullRequestStatus(binding.cwd)
+          .then(({ pullRequest }) =>
+            pullRequestWatches.watchCreated(session.taskId, binding.cwd, binding.repoId, pullRequest),
+          )
+          .catch((error: unknown) => console.error('Could not follow the opened pull request:', error))
     }
 })
 const threadTitles = new ThreadTitles(
@@ -2587,7 +2595,15 @@ const mcpHttp = createServer(async (req, res) => {
   externalSkills.register(server, agents, source.id)
   pullRequestWatches.register(server, source.id)
   if (!source.parentId) registerShipTools(server, ship, source.id)
-  registerPullRequestTools(server, source.id, pullRequestWrites, agents, workspace, pullRequestIndex)
+  registerPullRequestTools(
+    server,
+    source.id,
+    pullRequestWrites,
+    agents,
+    workspace,
+    pullRequestIndex,
+    pullRequestWatches,
+  )
   agentThreads.register(server, source.id)
   const chore = choreThread(db, source.taskId)
   if (chore && !isReadOnlyThread(db, source.taskId))

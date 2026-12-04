@@ -9,6 +9,7 @@ import type { Workspace } from '../workspace/workspace'
 import * as forge from '../workspace/forge'
 import type { PullRequestWrites } from './pullRequestWrites'
 import type { PullRequestIndex } from './pullRequestIndex'
+import type { PullRequestWatchService } from './pullRequestWatches'
 
 const GUIDE =
   'Pull request tools work on GitHub, GitLab, Bitbucket and Azure DevOps alike, as the account of the thread’s repository. Use them for every pull request action instead of gh, glab or the website: each write appears in a card in this thread showing exactly what goes out. In Full access comments, replies, line comments, resolving, reactions, reviewers and edits post at once and the card offers Undo; otherwise they wait for the person to press Post. Approving, requesting changes, withdrawing a review, merging, closing and changing the base branch always wait for the person, in every mode: say it is waiting, never claim it was done. A tool that answers that the service lacks something means exactly that; tell the person in those words and post nothing else instead.'
@@ -42,6 +43,7 @@ export function registerPullRequestTools(
   agents: AgentService,
   workspace: Workspace,
   index: PullRequestIndex,
+  watches: Pick<PullRequestWatchService, 'status' | 'watch'>,
 ) {
   const result = async (work: () => unknown) => {
     try {
@@ -113,17 +115,19 @@ export function registerPullRequestTools(
     'pull_request_link',
     {
       description:
-        'Links a pull request to this thread, by its link or number, so the thread’s row, inbox and Ramu’s pull request page show it as this thread’s work; its branch need not be checked out. Without a pull request it only lists the ones linked. Returns the thread’s linked pull requests. Link one when the person asks, or when this thread works on a pull request Ramu did not link already.',
+        'Links a pull request to this thread, by its link or number, so the thread’s row, inbox and Ramu’s pull request page show it as this thread’s work; its branch need not be checked out. When it is open, checked out here and no other thread follows it, this thread also follows it: new failing checks and review comments arrive here. Without a pull request it only lists the ones linked. Returns the thread’s linked pull requests. Link one when the person asks, or when this thread works on a pull request Ramu did not link already.',
       inputSchema: { pullRequest: reference.optional() },
     },
     ({ pullRequest }) =>
       result(async () => {
-        if (pullRequest) {
-          const taskId = agents.get(sessionId).taskId
-          const place = await writes.place(sessionId, pullRequest)
-          index.link(taskId, place.repoId, { url: place.url, number: place.number, title: place.title })
-        }
-        return { linked: linked() }
+        if (!pullRequest) return { linked: linked() }
+        const taskId = agents.get(sessionId).taskId
+        const place = await writes.place(sessionId, pullRequest)
+        index.link(taskId, place.repoId, { url: place.url, number: place.number, title: place.title })
+        // A pull request another thread follows stays with that thread; one not checked out here cannot be followed.
+        if (watches.status(place.cwd, place.url).sessionId === null)
+          await watches.watch(place.cwd, place.repoId, place.url, sessionId).catch(() => {})
+        return { linked: linked(), following: watches.status(place.cwd, place.url).sessionId === sessionId }
       }),
   )
   server.registerTool(

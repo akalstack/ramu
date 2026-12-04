@@ -130,6 +130,6 @@ it('tells only threads that can watch a pull request to wait for it that way', (
     toolSearch: false,
     learning: undefined,
   }
-  expect(sessionGuidance(sections)).not.toContain('watch_pull_request')
-  expect(sessionGuidance({ ...sections, pullRequests: true })).toContain('watch_pull_request')
+  expect(sessionGuidance(sections)).not.toContain('gh --watch')
+  expect(sessionGuidance({ ...sections, pullRequests: true })).toContain('gh --watch')
 })

@@ -25,7 +25,6 @@ import type { PullRequestDrafts } from './pullRequestDrafts'
 import type { PullRequestIndex } from './pullRequestIndex'
 import { fingerprint } from './inputGate'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import { z } from 'zod'
 import { coversPath } from '../agent/covers'
 
 const KEY = 'pull-request-watches'
@@ -121,7 +120,7 @@ export interface ShipRounds {
   after(watch: Pick<Watch, 'sessionId' | 'cwd' | 'branch' | 'url'>, kind: PullRequestFeedbackKind): void
 }
 
-/** Opt-in PR feedback, owned by a thread and polled by the service rather than a window. */
+/** Pull request feedback for the thread that opened or follows it, polled by the service rather than a window. */
 export class PullRequestWatchService {
   /** Set at startup: where replies are drafted and which pull request each thread works on. */
   drafts: PullRequestDrafts | null = null
@@ -129,55 +128,8 @@ export class PullRequestWatchService {
   ship: ShipRounds | null = null
 
   register(server: McpServer, sessionId: string): void {
-    const session = this.agents.get(sessionId)
-    if (session.parentId) return
+    if (this.agents.get(sessionId).parentId) return
     this.drafts?.register(server, sessionId)
-    const result = async (work: () => unknown) => {
-      try {
-        return { content: [{ type: 'text' as const, text: JSON.stringify(await work()) }] }
-      } catch (e) {
-        return { isError: true, content: [{ type: 'text' as const, text: e instanceof Error ? e.message : String(e) }] }
-      }
-    }
-    server.registerTool(
-      'watch_pull_request',
-      {
-        description:
-          'Watch this thread’s checked-out pull request when the user asks to watch or monitor it. New failing checks and new review comments enter this same thread’s queue; answer comments with review_reply. Never pushes. With several repositories, ask which one before supplying repoId.',
-        inputSchema: { repoId: z.string().max(100).optional(), url: z.string().url().max(2000).optional() },
-      },
-      ({ repoId, url }) =>
-        result(async () => {
-          const bindings = this.workspace
-            .listBindings(session.taskId)
-            .filter(
-              (binding) =>
-                !binding.folderOnly &&
-                coversPath(session.covers, binding.cwd) &&
-                (!repoId || binding.repoId === repoId),
-            )
-          if (bindings.length !== 1) throw new Error('Choose one repository in this thread and supply its repoId.')
-          const binding = bindings[0]!,
-            status = await pullRequestStatus(binding.cwd)
-          if (!status.pullRequest || status.pullRequest.state !== 'open' || (url && status.pullRequest.url !== url))
-            throw new Error('Check out the branch of that open pull request first.')
-          await this.watch(binding.cwd, binding.repoId, status.pullRequest.url, sessionId)
-          return { watching: true, url: status.pullRequest.url, sessionId }
-        }),
-    )
-    server.registerTool(
-      'unwatch_pull_request',
-      {
-        description:
-          'End this thread’s pull request watches when the user asks to stop monitoring. Already queued feedback stays visible.',
-        inputSchema: {},
-      },
-      () =>
-        result(() => {
-          this.stopForSession(sessionId)
-          return { watching: false }
-        }),
-    )
   }
   private running: Promise<void> | null = null
   private stopping = false
@@ -242,7 +194,7 @@ export class PullRequestWatchService {
     this.changed()
   }
 
-  /** A newly created PR is watched for its originating thread; opening a PR never starts a watch. */
+  /** A pull request a thread just opened, from Source Control or its own shell, is followed by that thread. */
   async watchCreated(taskId: string, cwd: string, repoId: string, pr: PullRequestInfo | null): Promise<void> {
     if (!pr || pr.state !== 'open' || this.stopping) return
     // Project/worktree views have no originating thread. Do not guess among other threads in the checkout.

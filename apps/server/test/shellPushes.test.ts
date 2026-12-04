@@ -42,10 +42,24 @@ it('reports gh pr commands that change a pull request, apart from pushes, and no
   shell.observe('s1', use('a', 'gh pr view --json state'))
   shell.observe('s1', result('a'))
   expect(changed).not.toHaveBeenCalled()
-  shell.observe('s1', use('b', 'gh pr create --fill'))
+  shell.observe('s1', use('b', 'gh pr edit 12 --title x'))
   shell.observe('s1', result('b'))
   expect(changed).toHaveBeenCalledWith('s1', 'pull-request')
   shell.observe('s1', use('c', 'gh pr merge 12 --squash'))
   shell.observe('s1', result('c', true))
   expect(changed).toHaveBeenCalledOnce()
+})
+
+it('reports a pull request the agent opened, after the push of the same line', () => {
+  const changed = vi.fn()
+  const shell = new ShellPushes(changed)
+  shell.observe('s1', use('a', 'git push -u origin feature && gh pr create --fill'))
+  shell.observe('s1', result('a'))
+  expect(changed.mock.calls).toEqual([
+    ['s1', 'push'],
+    ['s1', 'opened'],
+  ])
+  shell.observe('s1', use('b', 'gh pr create --fill'))
+  shell.observe('s1', result('b', true))
+  expect(changed).toHaveBeenCalledTimes(2)
 })
