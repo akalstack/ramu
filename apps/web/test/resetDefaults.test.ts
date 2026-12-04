@@ -52,8 +52,8 @@ it('restores each provider binding to its defaults, keeping its other fields', (
 })
 
 it('matches setting paths to the section that resets them', () => {
-  expect(resetSection({ ...changed(), autoWatchPullRequests: true }, 'git').autoWatchPullRequests).toBe(false)
-  expect(inResetSection('git', 'autoWatchPullRequests')).toBe(true)
+  expect(resetSection({ ...changed(), autoPull: false }, 'git').autoPull).toBe(true)
+  expect(inResetSection('git', 'autoPull')).toBe(true)
   expect(inResetSection('chats', 'suggestNextMessage')).toBe(true)
   expect(inResetSection('chats', 'intelligence.toolSearch')).toBe(true)
   expect(inResetSection('chats', 'intelligence.learning')).toBe(false)

@@ -179,8 +179,6 @@ export const appPreferences = z.object({
   previewTabs: z.boolean().default(DEFAULT_APP_PREFERENCES.previewTabs),
   pullMode: pullMode.default('rebase'),
   autoPull: z.boolean().default(true),
-  autoWatchPullRequests: z.boolean().default(false),
-  followPushChecks: z.boolean().default(true),
   removeAgentCredits: z.boolean().default(true),
   localCrashReports: z.boolean().default(false),
   shareUsage: z.boolean().default(false).meta(personOnly),

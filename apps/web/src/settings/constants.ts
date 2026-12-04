@@ -64,8 +64,6 @@ export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[
     'worktreeBranchInstructions',
     'pullMode',
     'autoPull',
-    'autoWatchPullRequests',
-    'followPushChecks',
     'removeAgentCredits',
     'commitStyle',
     'commitInstructions',

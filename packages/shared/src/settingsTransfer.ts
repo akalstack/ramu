@@ -75,8 +75,6 @@ export const TRANSFER_GROUPS = [
       'pullMode',
       'autoPull',
       'removeAgentCredits',
-      'autoWatchPullRequests',
-      'followPushChecks',
       'commitStyle',
       'commitInstructions',
       'defaultCommitAction',

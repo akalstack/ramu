@@ -86,9 +86,9 @@ it('reuses discovered models across ordinary saves and refreshes them for UI and
     expect(saved.models?.mobileBarMode).toBeUndefined()
     expect(saved.models?.sets).toEqual(external.sets)
     expect(discovery).toHaveBeenCalledTimes(1)
-    for (const value of [true, false, true]) {
-      saved = await patch(saved, 'autoWatchPullRequests', value)
-      expect(saved.preferences?.autoWatchPullRequests).toBe(value)
+    for (const value of [false, true, false]) {
+      saved = await patch(saved, 'autoPull', value)
+      expect(saved.preferences?.autoPull).toBe(value)
       expect(saved.catalogs).toEqual(catalog.fakeCatalogs())
       expect(discovery).toHaveBeenCalledTimes(1)
     }

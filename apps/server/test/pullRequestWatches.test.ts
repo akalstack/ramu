@@ -273,22 +273,17 @@ describe('persistent PR watches', () => {
 
 describe('automatic watches on PR creation', () => {
   const created = () => service.watchCreated('task', '/repo', 'repo', pr)
-  it('defaults off for existing profiles and opts in only future PR creations', async () => {
-    await created()
-    expect(service.status('/repo', pr.url).sessionId).toBeNull()
-    ws.setAppState('app-preferences', { autoWatchPullRequests: true })
+  it('watches every open pull request a thread creates, for that thread', async () => {
     expect(service.status('/repo', pr.url).sessionId).toBeNull()
     await created()
-    expect(service.status('/repo', pr.url).sessionId).toBe('session')
-    ws.setAppState('app-preferences', { autoWatchPullRequests: false })
     expect(service.status('/repo', pr.url).sessionId).toBe('session')
     pr.url = 'https://github.com/o/r/pull/8'
+    pr.state = 'closed'
     await created()
     expect(service.status('/repo', pr.url).sessionId).toBeNull()
   })
 
   it('does not guess a thread for project views, empty threads or other checkouts', async () => {
-    ws.setAppState('app-preferences', { autoWatchPullRequests: true })
     gone = true
     await created()
     gone = false
@@ -301,7 +296,6 @@ describe('automatic watches on PR creation', () => {
 
   it('keeps an explicit watch choice and ends watches when the thread is stopped', async () => {
     await watch()
-    ws.setAppState('app-preferences', { autoWatchPullRequests: true })
     await created()
     await service.tick(0)
     await created()
@@ -364,15 +358,6 @@ describe('pushes from a thread', () => {
     await service.tick(60_000)
     expect(enqueue).toHaveBeenCalledOnce()
     expect(String(enqueue.mock.calls[0]![1])).toContain('Feedback: checks')
-  })
-
-  it('follows no push while Follow checks after a push is off', async () => {
-    ws.setAppState('app-preferences', { followPushChecks: false })
-    vi.mocked(commitChecks).mockResolvedValue(failing)
-    await push()
-    await service.tick(0)
-    await service.tick(60_000)
-    expect(enqueue).not.toHaveBeenCalled()
   })
 
   it('wakes the pull request’s thread when CI fails on the commit a merge made, and only for the default branch', async () => {

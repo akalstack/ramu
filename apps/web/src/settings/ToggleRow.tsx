@@ -8,8 +8,6 @@ export type ToggleKey =
   | 'autoPull'
   | 'localCrashReports'
   | 'shareUsage'
-  | 'autoWatchPullRequests'
-  | 'followPushChecks'
   | 'removeAgentCredits'
   | 'includeTabContext'
   | 'autoTitles'

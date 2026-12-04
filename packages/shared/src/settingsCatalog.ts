@@ -182,20 +182,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'git',
-    title: 'Automatically watch pull requests',
-    path: 'autoWatchPullRequests',
-    help: 'Watch each pull request a thread opens until it is merged or closed. New failing checks and requested changes go back to that thread, and you review and push. Manage watches in Source Control.',
-    words: 'pr auto checks reviews feedback thread background',
-  },
-  {
-    section: 'git',
-    title: 'Follow checks after a push',
-    path: 'followPushChecks',
-    help: 'For a push with no watched pull request, wake the thread once the checks on that commit finish: a failure with its logs, or a deploy with its address. A watched pull request reports its own checks, so a thread is never woken twice.',
-    words: 'ci checks push deploy github actions gitlab pipeline auto follow wake',
-  },
-  {
-    section: 'git',
     title: 'Live pull request updates',
     help: 'Reviews, finished checks and merges show at once instead of at the next check. Uses the Ramu GitHub App where it is installed, and otherwise adds a webhook to the repository, which needs admin rights there and a public address for this computer (Ramu Link).',
     words: 'pr webhook github app realtime instant events checks reviews',

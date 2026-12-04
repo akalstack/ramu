@@ -956,9 +956,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Setelah itu Ramu 1.x tidak bisa lagi membuka data host ini. Thread dan pengaturanmu di Ramu 2 tetap ada.',
   'Clear diagnostics': 'Hapus diagnostik',
   'Pull requests': 'Pull request',
-  'Automatically watch pull requests': 'Pantau pull request secara otomatis',
-  'Watch each pull request a thread opens until it is merged or closed. New failing checks and requested changes go back to that thread, and you review and push. Manage watches in Source Control.':
-    'Pantau setiap pull request yang dibuka sebuah thread sampai di-merge atau ditutup. Check baru yang gagal dan perubahan yang diminta dikirim kembali ke thread itu, lalu kamu meninjau dan push. Kelola pantauan di Source Control.',
   'Remove agent credits': 'Hapus kredit agent',
   'Keep AI agent Co-authored-by trailers and Generated with lines out of commits and pull requests. Agents are told not to add them, and Ramu strips any that remain. Credits for people stay.':
     'Jangan sertakan trailer Co-authored-by dan baris Generated with untuk agent AI di commit dan pull request. Agent diminta tidak menambahkannya, dan Ramu menghapus sisanya. Kredit untuk orang tetap ada.',
@@ -4881,11 +4878,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} agents at work': '{0} agent sedang bekerja',
   '1 command running': '1 perintah berjalan',
   '{0} commands running': '{0} perintah berjalan',
-  'Follow checks after a push': 'Ikuti pemeriksaan setelah push',
-  'For a push with no watched pull request, wake the thread once the checks on that commit finish: a failure with its logs, or a deploy with its address. A watched pull request reports its own checks, so a thread is never woken twice.':
-    'Untuk push tanpa pull request yang dipantau, bangunkan thread setelah check pada commit itu selesai: kegagalan beserta log-nya, atau deploy beserta alamatnya. Pull request yang dipantau melaporkan check-nya sendiri, jadi thread tidak pernah dibangunkan dua kali.',
-  'After a thread pushes, follow the checks on the pushed commit, CI and deploys alike, and wake that thread once they finish.':
-    'Setelah thread melakukan push, ikuti pemeriksaan pada commit yang di-push, baik CI maupun deploy, dan bangunkan thread itu setelah selesai.',
   'Change this on the host, or from a device with full access and Change settings over an encrypted connection (HTTPS, Ramu Link or Tailscale).':
     'Ubah ini di host, atau dari perangkat dengan akses penuh dan izin Ubah pengaturan melalui koneksi terenkripsi (HTTPS, Ramu Link, atau Tailscale).',
   Connecting: 'Menyambungkan',
@@ -8121,8 +8113,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Git namespace for new worktree branches, such as ramu/ or feature/. Empty means no prefix.':
     'Namespace Git untuk branch worktree baru, seperti ramu/ atau feature/. Kosong berarti tanpa awalan.',
   Rebase: 'Rebase',
-  'Watch pull requests you create from a thread. New failures and requested changes return to that thread. You review and push.':
-    'Pantau pull request yang kamu buat dari thread. Kegagalan baru dan permintaan perubahan kembali ke thread itu. Kamu yang meninjau dan push.',
   'Default commit action': 'Aksi commit bawaan',
   'What the commit dialog does first: commit only, commit and push, or commit and sync.':
     'Yang dilakukan dialog commit lebih dulu: commit saja, commit dan push, atau commit dan sinkronkan.',
