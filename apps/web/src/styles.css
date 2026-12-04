@@ -6,9 +6,9 @@
   --window: #050506;
   --canvas: #0d0d0f;
   --sidebar: var(--window);
-  --bubble: #1f1f23;
-  --raised: #19191c;
-  --raised-2: #131316;
+  --bubble: #252529;
+  --raised: #1f1f22;
+  --raised-2: #161619;
   /* Filled-but-quiet surfaces (secondary buttons, user bubbles, muted blocks): raised on dark, tinted on light. */
   --subtle: var(--raised);
   --code-bg: #09090b;

@@ -32,9 +32,9 @@ import { Appearance, Platform, useColorScheme } from 'react-native'
 const dark = {
   window: '#000000',
   canvas: '#0d0d0f',
-  raised: '#1f1f23',
+  raised: '#1f1f22',
   raised2: '#16161a',
-  bubble: '#1f1f23',
+  bubble: '#252529',
   code: '#0d0d0f',
   fill: 'rgba(255,255,255,0.06)',
   pressed: 'rgba(255,255,255,0.1)',

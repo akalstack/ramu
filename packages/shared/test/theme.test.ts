@@ -95,13 +95,13 @@ describe('theme', () => {
 describe('card surface', () => {
   it('matches the hand-tuned default in light and stays one step from it in dark', () => {
     expect(cardSurface(DEFAULT_LIGHT)).toBe('#f8f8f9')
-    expect(cardSurface(DEFAULT_DARK)).toBe('#131316')
+    expect(cardSurface(DEFAULT_DARK)).toBe('#161619')
   })
 
   it('takes its color from each theme instead of keeping the default gray', () => {
     const midnight = themePreset('ramu-midnight')!
-    expect(themeCssVariables(midnight.dark)['--raised-2']).toBe('#1c222e')
-    expect(themeCssVariables(midnight.light)['--raised-2']).toBe('#f5f6fb')
+    expect(themeCssVariables(midnight.dark)['--raised-2']).toBe('#12161f')
+    expect(themeCssVariables(midnight.light)['--raised-2']).toBe('#f5f7fc')
     expect(themeCssVariables(midnight.dark)['--brand-mark']).toBe(midnight.dark.colors.textBody)
   })
 })
