@@ -87,7 +87,7 @@ it('removes disabled tools from new registrations and rejects an earlier search 
     recall = handlers.get('session_recall')!
   workspace.setAppState('app-preferences', { intelligence: { crossThreadRecall: false } })
   expect(() => search({ query: 'test', scope: 'project', limit: 5, offset: 0 })).toThrow('turned off')
-  expect(() => recall({ sessionId: 'other', scope: 'all', startSeq: 1, limit: 5 })).toThrow('turned off')
+  expect(() => recall({ threadId: 'other', scope: 'all', startSeq: 1, limit: 5 })).toThrow('turned off')
   expect(() => recall({ startSeq: 1, limit: 5 })).not.toThrow()
   handlers.clear()
   service.register(server, 's')

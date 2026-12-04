@@ -1,5 +1,6 @@
 import type { BrowserWindow } from 'electron'
 import { expect, it, vi } from 'vitest'
+import { DEFAULT_NOTIFICATION_PREFERENCES } from '@ramu/shared/chat/noticeRouting'
 
 const system = vi.hoisted(() => ({ supported: false, shown: [] as { close: () => void; closed: boolean }[] }))
 vi.mock('electron', () => ({
@@ -48,7 +49,7 @@ function setup(
     window,
     send,
     invoke,
-    preferences: async () => ({ notifications }) as never,
+    preferences: async () => ({ notifications: notifications ?? DEFAULT_NOTIFICATION_PREFERENCES }) as never,
   })
   return { notifier, send }
 }

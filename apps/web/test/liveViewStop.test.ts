@@ -61,11 +61,7 @@ const nodes = (value: unknown): Node[] =>
     : !value || typeof value !== 'object'
       ? []
       : [value as Node, ...nodes((value as Node).props?.children)]
-const screen = (id: string, key?: string) => ({
-  runtime: { id },
-  target: { name: id },
-  ...(key ? { screen: key } : {}),
-})
+const screen = (id: string, key: string) => ({ runtime: { id }, target: { name: id }, screen: key })
 /** Draws the view until it has read the thread's screens, and returns its ⋯ menu. */
 async function menu(): Promise<{ key: string; label: string; onSelect(): void }[]> {
   const draw = () => {
@@ -112,13 +108,13 @@ it('ends the access of each screen in use, whichever one is on show', async () =
   ])
 })
 
-it('stops by the thread on a host that does not name its screens, and says when it fails', async () => {
-  answer({ task: screen('test-device:task') })
+it('says when stopping fails', async () => {
+  answer({ task: screen('test-device:task', 'test-device:task') })
   const stop = (await menu()).find((entry) => entry.key.startsWith('stop:'))!
   state.invoke.mockRejectedValueOnce(new Error('The host did not answer.'))
   stop.onSelect()
   await new Promise((resolve) => setTimeout(resolve))
-  expect(state.invoke).toHaveBeenLastCalledWith('computer.revoke', 'task')
+  expect(state.invoke).toHaveBeenLastCalledWith('computer.revoke', 'test-device:task')
   expect(state.notify).toHaveBeenCalledWith('The host did not answer.')
 })
 

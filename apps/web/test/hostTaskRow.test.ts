@@ -120,7 +120,7 @@ it('runs pin and done with the row host’s own invoke and refreshes only that h
   expect(state.hostInvoke).toHaveBeenCalledWith('tasks.pin', 'same-id', true)
   const done = buttons.find((node) => node.props['aria-label'] === 'Mark thread done')!
   ;(done.props.onClick as (e: { stopPropagation(): void }) => void)({ stopPropagation() {} })
-  await vi.waitFor(() => expect(state.hostInvoke).toHaveBeenCalledWith('tasks.done', 'same-id', true))
+  await vi.waitFor(() => expect(state.hostInvoke).toHaveBeenCalledWith('tasks.done', 'same-id', true, false))
   expect(state.ownInvoke).not.toHaveBeenCalled()
   expect(state.forget).not.toHaveBeenCalled()
 })

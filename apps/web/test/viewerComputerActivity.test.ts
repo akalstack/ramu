@@ -239,20 +239,6 @@ it('opens the computer, never the test device, from the Computer button', async 
   expect((drawn.dialog as Node).props.open).toBe(true)
 })
 
-it('still reaches a test device on a host that knows it only by its thread', async () => {
-  state.viewer = false
-  onHost({ task: { ...device, screen: undefined } })
-  Render()
-  await flush()
-  expect(state.invoke.mock.calls.filter(([method]) => method === 'computer.session')).toEqual([
-    ['computer.session', 'task'],
-  ])
-  const menu = nodes(Render().tray).find((node) => node.type === 'Menu')!
-  menu.props.items.find((item: { key: string }) => item.key === 'revoke').onSelect()
-  await flush()
-  expect(state.invoke).toHaveBeenCalledWith('computer.revoke', 'task')
-})
-
 it('sends a click refused for a stale picture once more while this device controls the screen, showing nothing', async () => {
   state.viewer = false
   const controlled = {
