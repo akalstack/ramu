@@ -29,24 +29,26 @@ Ask the project's agent to deploy. It picks a platform that suits the stack (Ver
 
 ## 5. What the app needs
 
-**Live app…** in the project's menu covers the rest:
+The project's [Live card](deploy.md#the-live-card) on **Work** covers the rest from its **⋯** menu:
 
 - **Live address:** where people use the app, which the host watches ([Live address and uptime](deploy.md#live-address-and-uptime)). A deploy made while shipping to **Live in production** saves it for you.
 - **Production database:** the address migrations run against ([Migrations first](deploy.md#migrations-first)).
-- **Checks:** **Set up CI** opens a pull request with a workflow made from the project's own scripts ([Set up CI](git-hosting.md#set-up-ci)).
+- **Checks:** **Set up CI…** opens a pull request with a workflow made from the project's own scripts ([Set up CI](git-hosting.md#set-up-ci)).
 
 ## 6. Every later change
 
 The agent works on a branch and opens a pull request. Ask it to ship and it also fixes checks and handles review rounds until the project's finish line ([Shipping a change](git-hosting.md#shipping-a-change)). Its card in Source Control and on the phone shows the checks, including the preview a platform connected to the repository reports ([The Pull requests page](git-hosting.md#the-pull-requests-page)). With the platform connected to the repository, merging deploys it.
 
 - **After a push or merge from a thread**, Ramu follows the checks on that commit and wakes the thread once, with the failing logs or a deploy's links ([After a push](deploy.md#after-a-push)).
-- **Latest deploy** in **Live app…** shows the checks on the default branch's newest commit ([The latest deploy](deploy.md#the-latest-deploy)).
+- **The Live card** shows the checks on the default branch's newest commit ([The latest deploy](deploy.md#the-latest-deploy)).
 
 ## 7. Keep it running
 
-- **Uptime:** the host checks the live address every five minutes. Two failed checks open a **Down:** thread and notify your phone. Its agent finds the latest deploy and can offer a rollback, which asks you ([Live address and uptime](deploy.md#live-address-and-uptime)).
-- **On the phone:** **Live app** in a project's menu shows the latest deploy, the uptime watch and the production database's state ([On the phone](deploy.md#on-the-phone)).
+- **Uptime:** the host checks the live address every five minutes. Two failed checks make Ramu start a **Down:** thread, notify you once, and list the app in **Needs you** with **Open** and **Fix it**. Its agent finds the latest deploy and can offer a rollback, which asks you ([Live address and uptime](deploy.md#live-address-and-uptime)).
+- **Check it daily** in the Live card's menu adds a routine that smoke-tests the app every morning.
+- **Ask Ramu** how the app is doing and it answers with the Live card, in its chat or in a channel.
+- **On the phone:** the Work tab shows the same Live cards ([On the phone](deploy.md#on-the-phone)).
 
 ## Coming from an existing project
 
-Every step works on its own: ask any project's agent to deploy, open **Live app…**, or run **Set up CI…** alone.
+Every step works on its own: ask any project's agent to deploy, use its Live card on **Work**, or run **Set up CI…** alone.

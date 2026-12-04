@@ -68,7 +68,7 @@ When a thread addresses review comments, the agent records an outcome for each t
 
 Ask a thread's agent to ship ("ship it", "get this to review", "put it live") and it carries the change to the project's finish line without you pressing each step. It works on a branch, reviews its own diff, pushes and opens the pull request, and Ramu watches it: failing checks come back to the agent, which fixes and pushes them, and review comments come back as rounds, once the reviewer has left no new comment for five minutes, so the agent answers the whole review at once. Ramu tells the agent when the pull request is approved, merged or at the finish line, and the agent says so in one line.
 
-Choose the finish line under **Ship** in the project's **Live app…** sheet, on the desktop or the phone:
+Choose the finish line with **Finish line…** in the project's [Live card](deploy.md#the-live-card) menu on Work:
 
 - **Pull request:** stops once the pull request is open, out of draft, and its checks pass.
 - **Ready for review:** handles fix and reply rounds until the pull request is approved, and never merges.
@@ -151,7 +151,7 @@ Azure Repos remotes (`dev.azure.com`, `*.visualstudio.com` and their SSH forms) 
 
 ## Set up CI
 
-**Set up CI…** in a project's menu, or **Set up CI** under **Checks** in its **Live app…** sheet, adds a CI workflow to a GitHub or GitLab repository: `.github/workflows/ci.yml` (GitHub Actions) or `.gitlab-ci.yml` (GitLab CI). The sheet first says what it will do, read from the default branch:
+**Set up CI…** in a project's menu, or in its [Live card](deploy.md#the-live-card) menu, adds a CI workflow to a GitHub or GitLab repository: `.github/workflows/ci.yml` (GitHub Actions) or `.gitlab-ci.yml` (GitLab CI). The sheet first says what it will do, read from the default branch:
 
 - **Install** with the package manager the lockfile names (npm, pnpm, Yarn, Bun, uv, pip, Bundler or Go modules), cached between runs.
 - **Then** the lint, typecheck, test and build steps the project has: its `package.json` scripts, the Python tools it declares (Ruff, mypy, pytest, or Django's tests), RuboCop and Rails or RSpec tests, or `go vet`, `go test` and `go build`. The build and test commands in `ramu.json` ([Configuration](configuration.md)) take the place of the detected ones.
