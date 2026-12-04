@@ -721,13 +721,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'chats',
-    title: 'Warn before changing model',
-    words: 'model switch cache usage warning',
-    path: 'warnModelChange',
-    help: "A new model can't reuse the cache of a conversation in progress, so the first message after switching uses more of your usage.",
-  },
-  {
-    section: 'chats',
     title: 'Let agents start threads',
     words: 'agent thread start delegate host',
     path: 'agentThreads',

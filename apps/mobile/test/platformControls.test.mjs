@@ -9356,7 +9356,7 @@ test('native profile saves serialize async writes, freeze snapshots, and recover
 })
 
 for (const os of ['ios', 'android']) {
-  test(`${os} busy messages and the model warning are set for all devices, all phones or this phone`, async () => {
+  test(`${os} busy messages are set for all devices, all phones or this phone`, async () => {
     const hooks = hookHarness()
     const drafts = {},
       calls = [],
@@ -9370,7 +9370,7 @@ for (const os of ['ios', 'android']) {
       computers: [{ id: 'host', access: 'owner' }],
       drafts,
       mobileLayers: { host: { v: 1, fields: {} } },
-      appPreferences: { host: { busyMessageAction: 'queue', warnModelChange: false } },
+      appPreferences: { host: { busyMessageAction: 'queue' } },
       setDraft: (key, value) => {
         drafts[key] = value
       },
@@ -9418,21 +9418,16 @@ for (const os of ['ios', 'android']) {
             return { scope, value, tree }
           })
       })
-    let [busy, warning] = render()
-    // The computer's own setting is in effect, so each row opens on All devices with its value.
+    let [busy] = render()
+    // The computer's own setting is in effect, so the row opens on All devices with its value.
     assert.equal(busy.scope.props.value, 'all')
     assert.equal(busy.value.props.value, 'queue')
-    assert.equal(warning.value.props.value, 'off')
     assert.ok(nodes(busy.tree).some((node) => node.props?.children === 'scopeOfflineBlocked'))
 
     busy.scope.props.onChange('device')
-    ;[busy, warning] = render()
+    ;[busy] = render()
     busy.value.props.onChange('steer')
-    warning.scope.props.onChange('device')
-    ;[, warning] = render()
-    warning.value.props.onChange('on')
     assert.equal(drafts[phoneBehavior.BUSY_MODE_DEVICE_KEY], 'steer')
-    assert.equal(drafts[phoneBehavior.MODEL_WARNING_DEVICE_KEY], 'on')
     assert.equal(store.appPreferences.host.busyMessageAction, 'queue', 'a phone choice never changes the host setting')
     ;[busy] = render()
     assert.equal(busy.value.props.value, 'steer')
@@ -9460,15 +9455,9 @@ for (const os of ['ios', 'android']) {
       set: (path, value) => hostWrites.push([path, value]),
     }
     busy.scope.props.onChange('all')
-    ;[busy, warning] = render()
+    ;[busy] = render()
     busy.value.props.onChange('steer')
-    warning.scope.props.onChange('all')
-    ;[, warning] = render()
-    warning.value.props.onChange('on')
-    assert.deepEqual(hostWrites, [
-      ['busyMessageAction', 'steer'],
-      ['warnModelChange', true],
-    ])
+    assert.deepEqual(hostWrites, [['busyMessageAction', 'steer']])
     assert.equal(settingsModel.searchSettings('steer', []).length, 1)
     hooks.dispose()
   })

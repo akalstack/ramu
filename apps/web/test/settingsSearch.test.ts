@@ -32,10 +32,10 @@ it('only points at pages the menu has', () => {
 })
 
 it('finds rows agents can change by the same titles the page shows', () => {
-  expect(first('warn before changing')).toMatchObject({
+  expect(first('suggest next')).toMatchObject({
     kind: 'page',
     section: 'chats',
-    title: 'Warn before changing model',
+    title: 'Suggest next message',
   })
   expect(first('terminal position')).toMatchObject({
     kind: 'page',

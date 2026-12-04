@@ -3263,14 +3263,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Ringkas thread terbaru dan pekerjaan yang belum selesai di Home. Menggunakan token model.',
   'Show provider usage in the sidebar or status bar.': 'Tampilkan penggunaan provider di sidebar atau status bar.',
   'Include open tabs as context': 'Sertakan tab terbuka sebagai konteks',
-  'Warn before changing model': 'Peringatkan sebelum mengganti model',
-  "A new model can't reuse the cache of a conversation in progress, so the first message after switching uses more of your usage.":
-    'Model baru tidak bisa memakai cache percakapan yang sedang berjalan, jadi pesan pertama setelah ganti model memakai lebih banyak kuota.',
-  'Change model mid-conversation?': 'Ganti model di tengah percakapan?',
   'Change model': 'Ganti model',
-  "The new model can't reuse the cache built for this conversation, so the first message after the change uses more of your usage than usual.":
-    'Model baru tidak bisa memakai cache percakapan ini, jadi pesan pertama setelah perubahan memakai kuota lebih banyak dari biasanya.',
-  "Don't show this again": 'Jangan tampilkan lagi',
   'Include the active file or selection with each message. Other open tabs are listed by path. Unsaved edits are included.':
     'Sertakan file aktif atau teks terpilih pada setiap pesan. Tab lain dicantumkan sebagai path. Edit yang belum disimpan ikut disertakan.',
   'Show Staged only when the index contains changes.': 'Tampilkan Staged hanya saat indeks berisi perubahan.',
@@ -8049,10 +8042,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Perangkat ini bisa melihat layar yang dibagikan pemilik host ke thread ini. Mengendalikannya butuh akses penuh.',
   'Opening your workspace…': 'Membuka workspace-mu…',
   'No recorded changes for this thread yet.': 'Belum ada perubahan tercatat untuk thread ini.',
-  'The new model cannot reuse the cache built for this conversation, so the first message after the change uses more of your usage than usual.':
-    'Model baru tidak bisa memakai ulang cache percakapan ini, jadi pesan pertama setelah diganti memakai kuota lebih banyak dari biasanya.',
   Change: 'Ganti',
-  "Change, don't warn again": 'Ganti, jangan ingatkan lagi',
   'Commit & push 1 change?': 'Commit & push 1 perubahan?',
   'Commit & push {0} changes?': 'Commit & push {0} perubahan?',
   'Ramu drafts the message with AI, commits every change, and pushes to origin.':

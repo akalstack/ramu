@@ -58,7 +58,6 @@ export const TRANSFER_GROUPS = [
       'defaultAutoFallback',
       'busyMessageAction',
       'includeTabContext',
-      'warnModelChange',
       'agentThreads',
       'asyncQuestions',
       'suggestNextMessage',

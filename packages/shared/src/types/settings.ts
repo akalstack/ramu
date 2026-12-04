@@ -105,8 +105,6 @@ export interface AppPreferences extends WorkspaceDefaults {
   busyMessageAction: 'queue' | 'steer'
   /** Send the files open in editor tabs along with each message. */
   includeTabContext: boolean
-  /** Ask before changing a chat's model mid-conversation: the new model has no cache of it, so the next message costs more. */
-  warnModelChange: boolean
   /** Agents may start threads the person owns, here and on other hosts, and a paired host's agents may start them here. */
   agentThreads: boolean
   /** The host reads public model catalogs (models.dev, LiteLLM) daily for release and retirement dates. */
@@ -250,7 +248,6 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   memory: DEFAULT_MEMORY_PREFERENCES,
   intelligence: DEFAULT_INTELLIGENCE_PREFERENCES,
   includeTabContext: true,
-  warnModelChange: true,
   agentThreads: true,
   modelCatalogLookups: true,
   newModelNotices: true,

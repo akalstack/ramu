@@ -138,10 +138,10 @@ test('setHostSetting reads the host first, then patches it', async () => {
   const invoke = async (computer, method, ...args) => {
     calls.push([computer, method])
     return method === 'settings.app.snapshot'
-      ? snapshot(setting('warnModelChange', true))
-      : snapshot(setting('warnModelChange', args[0][0].value))
+      ? snapshot(setting('suggestNextMessage', true))
+      : snapshot(setting('suggestNextMessage', args[0][0].value))
   }
-  await setHostSetting(invoke, 'pc', 'warnModelChange', false)
+  await setHostSetting(invoke, 'pc', 'suggestNextMessage', false)
   assert.deepEqual(calls, [
     ['pc', 'settings.app.snapshot'],
     ['pc', 'settings.app.patch'],

@@ -344,10 +344,6 @@ const en = {
   yourPreferences: 'Your preferences',
   sharedNeedsHost: 'Update Ramu on this host to share this setting across your phones.',
   sharedSaving: 'Saving for all your phones…',
-  modelWarnOn: 'Warn',
-  modelWarnOff: 'Don’t warn',
-  modelWarnHint:
-    'A new model can’t reuse the cache of an ongoing conversation, so the first message after switching uses more of your limit.',
   busyHint:
     'Steer sends your message after the current tools finish. Queue waits for the whole turn. The other option stays next to Send.',
   queued: 'Queued',
@@ -890,10 +886,6 @@ const id: typeof en = {
   yourPreferences: 'Preferensimu',
   sharedNeedsHost: 'Perbarui Ramu di host ini agar pengaturan ini berlaku di semua ponselmu.',
   sharedSaving: 'Menyimpan untuk semua ponselmu…',
-  modelWarnOn: 'Peringatkan',
-  modelWarnOff: 'Jangan peringatkan',
-  modelWarnHint:
-    'Model baru tidak bisa memakai ulang cache percakapan yang sedang berjalan, jadi pesan pertama setelah ganti model memakai lebih banyak jatahmu.',
   busyHint:
     'Arahkan mengirim pesanmu setelah alat yang berjalan selesai. Antrekan menunggu seluruh giliran. Opsi lainnya tetap ada di samping Kirim.',
   queued: 'Dalam antrean',

@@ -5,14 +5,14 @@ import { SHARED_MOBILE_FIELDS, isSharedMobileField, planLayerSync, sharedValue }
 
 describe('shared mobile fields', () => {
   it('knows exactly the fields the host will carry, and checks each value against its own field', () => {
-    expect(Object.keys(SHARED_MOBILE_FIELDS)).toEqual(['modelFlow', 'queueWhileBusy', 'modelChangeWarning'])
+    expect(Object.keys(SHARED_MOBILE_FIELDS)).toEqual(['modelFlow', 'queueWhileBusy'])
     expect(isSharedMobileField('queueWhileBusy')).toBe(true)
     expect(isSharedMobileField('toString')).toBe(false)
     expect(isSharedMobileField('appearance')).toBe(false)
     expect(SHARED_MOBILE_FIELDS.queueWhileBusy('queue')).toBe(true)
     expect(SHARED_MOBILE_FIELDS.queueWhileBusy('effort')).toBe(false)
-    expect(SHARED_MOBILE_FIELDS.modelChangeWarning(false)).toBe(true)
-    expect(SHARED_MOBILE_FIELDS.modelChangeWarning('false')).toBe(false)
+    expect(SHARED_MOBILE_FIELDS.modelFlow('effort')).toBe(true)
+    expect(SHARED_MOBILE_FIELDS.modelFlow(false)).toBe(false)
   })
 
   it('reads a stored value only when it is valid for its field; anything else reads as not set', () => {
@@ -20,8 +20,8 @@ describe('shared mobile fields', () => {
       applyLayerEdit(emptyLayer(), id, { value: value as never, at: 1, by: 'p' }).layer
     expect(sharedValue(set('queueWhileBusy', 'queue'), 'queueWhileBusy')).toBe('queue')
     expect(sharedValue(set('queueWhileBusy', 'sideways'), 'queueWhileBusy')).toBeUndefined()
-    expect(sharedValue(set('modelChangeWarning', false), 'modelChangeWarning')).toBe(false)
-    expect(sharedValue(null, 'modelChangeWarning')).toBeUndefined()
+    expect(sharedValue(set('modelFlow', 'effort'), 'modelFlow')).toBe('effort')
+    expect(sharedValue(null, 'modelFlow')).toBeUndefined()
     expect(sharedValue(emptyLayer(), 'modelFlow')).toBeUndefined()
   })
 })
@@ -59,13 +59,13 @@ describe('planLayerSync', () => {
 
   it('spreads a clear instead of bringing the cleared value back', () => {
     const plan = planLayerSync({
-      a: layer([['modelChangeWarning', false, 5]]),
+      a: layer([['modelFlow', 'effort', 5]]),
       b: layer([
-        ['modelChangeWarning', false, 5],
-        ['modelChangeWarning', undefined, 8],
+        ['modelFlow', 'effort', 5],
+        ['modelFlow', undefined, 8],
       ]),
     })
-    expect(plan.a).toEqual([{ id: 'modelChangeWarning', at: 8, by: 'p' }])
+    expect(plan.a).toEqual([{ id: 'modelFlow', at: 8, by: 'p' }])
     expect(plan.b).toBeUndefined()
   })
 

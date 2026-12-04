@@ -200,7 +200,6 @@ export const appPreferences = z.object({
   defaultAutoFallback: z.boolean().default(DEFAULT_APP_PREFERENCES.defaultAutoFallback),
   busyMessageAction: z.enum(['queue', 'steer']).default('steer'),
   includeTabContext: z.boolean().default(true),
-  warnModelChange: z.boolean().default(true),
   agentThreads: z.boolean().default(true).meta(personOnly),
   modelCatalogLookups: z.boolean().default(true),
   newModelNotices: z.boolean().default(true),

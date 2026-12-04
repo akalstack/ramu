@@ -21,14 +21,7 @@ import { sectionById, type SettingsSection } from '../../runtime/settingsModel'
 import { settingsSectionOf } from '@ramu/shared/settingsMenu'
 import { useHostSettings } from '../../runtime/useHostSettings'
 import { translate } from '@ramu/shared/i18n'
-import {
-  BUSY_MODE_DEVICE_KEY,
-  MODEL_WARNING_DEVICE_KEY,
-  readBusyMode,
-  readModelWarning,
-  type BusyMode,
-  type ModelWarning,
-} from '../../runtime/busyMode'
+import { BUSY_MODE_DEVICE_KEY, readBusyMode, type BusyMode } from '../../runtime/busyMode'
 import { useScopedChoice } from '../../runtime/useScopedChoice'
 import { ScopedChoiceRow } from '../../components/ScopedChoiceRow'
 import {
@@ -139,8 +132,8 @@ function AppearancePage() {
 }
 
 /**
- * How a message sent while the agent works, and the warning before a model change, behave: for all devices (the
- * computer's own setting), all your phones (kept on the computer), or this phone alone.
+ * How a message sent while the agent works behaves: for all devices (the computer's own setting), all your phones
+ * (kept on the computer), or this phone alone.
  */
 function BusyBehavior({ host, locked }: { host: ReturnType<typeof useHostSettings>; locked: boolean }) {
   const { appPreferences } = useStore()
@@ -149,8 +142,6 @@ function BusyBehavior({ host, locked }: { host: ReturnType<typeof useHostSetting
   const ready = host.state.status === 'ready'
   const allBlocked = locked ? ('permission' as const) : ready ? undefined : ('offline' as const)
   // The live snapshot shows a save at once; the store's copy covers the moment before it loads.
-  const hostValue = (path: 'busyMessageAction' | 'warnModelChange') =>
-    ready ? host.read(path) : appPreferences[computerId]?.[path]
   const busy = useScopedChoice<BusyMode>({
     computerId,
     field: 'queueWhileBusy',
@@ -159,25 +150,11 @@ function BusyBehavior({ host, locked }: { host: ReturnType<typeof useHostSetting
     read: readBusyMode,
     toShared: (value) => value,
     all: {
-      value: hostValue('busyMessageAction'),
+      value: ready ? host.read('busyMessageAction') : appPreferences[computerId]?.busyMessageAction,
       blocked: allBlocked,
       save: (value) => host.set('busyMessageAction', value),
     },
   })
-  const warning = useScopedChoice<ModelWarning>({
-    computerId,
-    field: 'modelChangeWarning',
-    deviceKey: MODEL_WARNING_DEVICE_KEY,
-    fallback: 'on',
-    read: readModelWarning,
-    toShared: (value) => value === 'on',
-    all: {
-      value: hostValue('warnModelChange'),
-      blocked: allBlocked,
-      save: (value) => host.set('warnModelChange', value === 'on'),
-    },
-  })
-
   return (
     <>
       <SectionLabel>{t.yourPreferences}</SectionLabel>
@@ -189,16 +166,6 @@ function BusyBehavior({ host, locked }: { host: ReturnType<typeof useHostSetting
           options={[
             { key: 'steer', label: t.steer },
             { key: 'queue', label: t.queue },
-          ]}
-        />
-        <Divider inset={space.l} />
-        <ScopedChoiceRow<ModelWarning>
-          title="Warn before changing model"
-          help={t.modelWarnHint}
-          control={warning}
-          options={[
-            { key: 'on', label: t.modelWarnOn },
-            { key: 'off', label: t.modelWarnOff },
           ]}
         />
       </Card>

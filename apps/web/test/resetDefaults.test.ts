@@ -8,7 +8,7 @@ const other = (value: 'auto' | 'off' | 'review') => (value === 'off' ? 'auto' : 
 
 const changed = (): AppPreferences => ({
   ...DEFAULT_APP_PREFERENCES,
-  warnModelChange: !DEFAULT_APP_PREFERENCES.warnModelChange,
+  suggestNextMessage: !DEFAULT_APP_PREFERENCES.suggestNextMessage,
   keepAwake: !DEFAULT_APP_PREFERENCES.keepAwake,
   intelligence: {
     ...DEFAULT_APP_PREFERENCES.intelligence,
@@ -20,7 +20,7 @@ const changed = (): AppPreferences => ({
 
 it('resets only the preferences a section owns', () => {
   const next = resetSection(changed(), 'chats')
-  expect(next.warnModelChange).toBe(DEFAULT_APP_PREFERENCES.warnModelChange)
+  expect(next.suggestNextMessage).toBe(DEFAULT_APP_PREFERENCES.suggestNextMessage)
   expect(next.keepAwake).toBe(!DEFAULT_APP_PREFERENCES.keepAwake)
 })
 
@@ -54,13 +54,13 @@ it('restores each provider binding to its defaults, keeping its other fields', (
 it('matches setting paths to the section that resets them', () => {
   expect(resetSection({ ...changed(), autoWatchPullRequests: true }, 'git').autoWatchPullRequests).toBe(false)
   expect(inResetSection('git', 'autoWatchPullRequests')).toBe(true)
-  expect(inResetSection('chats', 'warnModelChange')).toBe(true)
+  expect(inResetSection('chats', 'suggestNextMessage')).toBe(true)
   expect(inResetSection('chats', 'intelligence.toolSearch')).toBe(true)
   expect(inResetSection('chats', 'intelligence.learning')).toBe(false)
   expect(inResetSection('memory', 'memory.enabled')).toBe(true)
   expect(inResetSection('memory', 'intelligence.crossThreadRecall')).toBe(true)
   expect(inResetSection('memory', 'memoryExtra')).toBe(false)
-  expect(inResetSection('shortcuts', 'warnModelChange')).toBe(false)
+  expect(inResetSection('shortcuts', 'suggestNextMessage')).toBe(false)
 })
 
 it("lets each page's Reset to defaults reach every setting on that page", () => {

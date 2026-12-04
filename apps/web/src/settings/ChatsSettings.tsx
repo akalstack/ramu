@@ -31,12 +31,6 @@ export function ChatsSettings({ draft, onChange, busy }: DraftProps) {
       </SettingsRow>
       <ToggleRow
         {...toggleProps}
-        setting="warnModelChange"
-        title="Warn before changing model"
-        description="A new model can't reuse the cache of a conversation in progress, so the first message after switching uses more of your usage."
-      />
-      <ToggleRow
-        {...toggleProps}
         setting="autoTitles"
         title="Name threads automatically"
         description="Gives each new thread a short title from its first exchange. Off keeps the first message as the title; Rename with AI still works."

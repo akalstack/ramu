@@ -68,8 +68,8 @@ it('refuses settings only the person may change, and still finds them with the p
   const found = await changes.find('default access')
   expect(found[0]).toMatchObject({ path: 'defaultAccess', change: 'yourself', page: 'Rules and environment' })
   expect((await changes.find('connect device'))[0]).toMatchObject({ title: 'Connect a device', change: 'yourself' })
-  expect((await changes.find('warn model'))[0]).toMatchObject({
-    path: 'warnModelChange',
+  expect((await changes.find('suggest next message'))[0]).toMatchObject({
+    path: 'suggestNextMessage',
     change: 'agent',
     current: true,
   })
@@ -87,22 +87,22 @@ it('waits for Apply outside Full access, then saves and marks the rows with the 
   const outcome = await changes.request(
     'session',
     [
-      { path: 'warnModelChange', value: false },
+      { path: 'suggestNextMessage', value: false },
       { path: 'editorFontSize', value: 12 },
     ],
-    'You asked to stop the model warning',
+    'You asked to stop next-message suggestions',
   )
   expect(outcome).toMatchObject({ state: 'waiting' })
-  expect(saved.warnModelChange).toBe(true)
+  expect(saved.suggestNextMessage).toBe(true)
   const card = await changes.apply(shown[0]!)
   expect(card.state).toBe('applied')
-  expect(saved).toMatchObject({ warnModelChange: false, editorFontSize: 12 })
+  expect(saved).toMatchObject({ suggestNextMessage: false, editorFontSize: 12 })
   expect(changes.marks().map((mark) => [mark.path, mark.thread])).toEqual([
-    ['warnModelChange', 'Tidy settings'],
+    ['suggestNextMessage', 'Tidy settings'],
     ['editorFontSize', 'Tidy settings'],
   ])
   await personSaves('editorFontSize', 18)
-  expect(changes.marks().map((mark) => mark.path)).toEqual(['warnModelChange'])
+  expect(changes.marks().map((mark) => mark.path)).toEqual(['suggestNextMessage'])
 })
 
 it('refuses Apply for a row that changed after the agent asked', async () => {
@@ -115,12 +115,12 @@ it('refuses Apply for a row that changed after the agent asked', async () => {
 
 it('applies at once in Full access, and Undo restores the values from before', async () => {
   access = 'full'
-  const outcome = await changes.request('session', [{ path: 'warnModelChange', value: false }], 'x')
+  const outcome = await changes.request('session', [{ path: 'suggestNextMessage', value: false }], 'x')
   expect(outcome).toMatchObject({ state: 'applied' })
-  expect(saved.warnModelChange).toBe(false)
+  expect(saved.suggestNextMessage).toBe(false)
   const card = await changes.undo(shown[0]!)
   expect(card.state).toBe('undone')
-  expect(saved.warnModelChange).toBe(true)
+  expect(saved.suggestNextMessage).toBe(true)
   expect(changes.marks()).toEqual([])
 })
 
@@ -146,7 +146,7 @@ it('waits for Apply even in Full access for an agent’s own limits, its browser
     const outcome = await changes.request(
       'session',
       [
-        { path: 'warnModelChange', value: false },
+        { path: 'suggestNextMessage', value: false },
         { path, value },
       ],
       'x',
@@ -155,7 +155,7 @@ it('waits for Apply even in Full access for an agent’s own limits, its browser
     expect(saved).toEqual(before)
   }
   expect((await changes.find('web search'))[0]).toMatchObject({ change: 'agent', alwaysAsks: true })
-  expect((await changes.find('warn model'))[0]).not.toHaveProperty('alwaysAsks')
+  expect((await changes.find('suggest next message'))[0]).not.toHaveProperty('alwaysAsks')
   expect((await changes.apply(shown.at(-1)!)).state).toBe('applied')
   expect(saved.abilities.choices.web_search).toEqual({ provider: 'codex', model: 'gpt-b' })
   expect((await changes.undo(shown.at(-1)!)).state).toBe('undone')

@@ -54,8 +54,7 @@ import { useAutomation } from '../../../runtime/automation'
 import { useChat, useLatestStore, useStoreFields, type OutboxItem } from '../../../runtime/store'
 import { scrollBusy } from '../../../runtime/scrollBusy'
 import { useDelayedStatus } from '../../../runtime/useDelayedStatus'
-import { MODEL_WARNING_DEVICE_KEY, resolveModelChangeWarning } from '../../../runtime/busyMode'
-import { sharedValue } from '@ramu/shared/sharedFields'
+
 import { foldTurns, rowsShowRun } from '../../../runtime/turns'
 import { withChangeCards } from '../../../runtime/changeCards'
 import { withLearningLines } from '../../../runtime/learningLines'
@@ -863,46 +862,13 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
   const compactOffer =
     compactTokens !== null && !editing && staged?.chatId !== chat.id && !shown.command ? compactTokens : null
   const compactFirst = compactOffer !== null && keepHistoryFor !== chat.id
-  const applyModel = (m: import('../../../components/Composer').ModelChoice) => {
+  const changeModel = (m: import('../../../components/Composer').ModelChoice) => {
     // As on the desktop: while the agent works, or is held at a usage limit (a change made to get unblocked, which the
     // next try or automatic resume must use), the change applies now; otherwise it waits for the next message.
     if (running || limitWait || !chat.sessionId) {
       setStaged(null)
       void store.setModel(chat.id, m.provider, m.model, m.effort, m.settings)
     } else setStaged(keepsSettings(chat, m) ? null : { chatId: chat.id, model: m })
-  }
-  // Another model has no cached copy of this conversation, so the first message after a switch is billed in full.
-  const changeModel = (m: import('../../../components/Composer').ModelChoice) => {
-    const switching =
-      (m.provider !== chat.provider || m.model !== chat.model) && !(m.provider === chat.provider && !chat.model)
-    const started = chat.sessionId && rows.some((item) => item.kind === 'user' || item.kind === 'summary')
-    if (
-      !switching ||
-      !started ||
-      !resolveModelChangeWarning(
-        latest().drafts?.[MODEL_WARNING_DEVICE_KEY],
-        sharedValue(latest().mobileLayers?.[chat.computerId], 'modelChangeWarning'),
-        latest().appPreferences[chat.computerId]?.warnModelChange,
-      ).warn
-    )
-      return applyModel(m)
-    Alert.alert(
-      tr('Change model mid-conversation?'),
-      tr(
-        'The new model cannot reuse the cache built for this conversation, so the first message after the change uses more of your usage than usual.',
-      ),
-      [
-        { text: tr('Cancel'), style: 'cancel' },
-        { text: tr('Change'), onPress: () => applyModel(m) },
-        {
-          text: tr("Change, don't warn again"),
-          onPress: () => {
-            store.setDraft(MODEL_WARNING_DEVICE_KEY, 'off')
-            applyModel(m)
-          },
-        },
-      ],
-    )
   }
   /** After Edit from here rewound the thread, the changed message goes out as an ordinary one, with the attachments it kept. */
   const submitEdit = async (
