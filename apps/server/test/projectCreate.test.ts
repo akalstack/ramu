@@ -38,7 +38,7 @@ it('runs the stack generator in the new folder, records the stack in ramu.json a
   expect(await git(folder.path, ['status', '--porcelain'])).toBe('')
   expect(await git(folder.path, ['log', '--format=%s'])).toContain('Start shop with Vite + React')
   expect(projectFactsText(config)).toContain('Build: npm run build')
-  expect(projectFactsText(config)).toContain("Deploys: with the hosting platform's own plugin")
+  expect(projectFactsText(config)).toContain("Deploys: with the hosting platform's own connector")
   expect(projectFactsText(config)).toContain('a production deploy, however you make it, asks the person')
 })
 
