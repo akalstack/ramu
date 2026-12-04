@@ -539,9 +539,8 @@ export function PlanUsageSummary({ hostIds, actionOnly = false }: { hostIds: str
   const say = useSay()
   const { c } = useTheme()
   const [open, setOpen] = useState(false)
-  const hosts = hostIds.filter((id) => store.appPreferences[id]?.showUsageLimits !== false)
   const summary = summaryUsage(
-    hosts.map((id) => ({
+    hostIds.map((id) => ({
       id,
       online: store.isOnline(id),
       readings: (store.usage[id] ?? []).filter((r) =>
@@ -550,7 +549,7 @@ export function PlanUsageSummary({ hostIds, actionOnly = false }: { hostIds: str
     })),
     Date.now(),
   )
-  if (!hosts.length) return null
+  if (!hostIds.length) return null
   const percent = summary ? usagePercent(summary.reading) : null
   const label = say('Plan usage')
   const value = !summary

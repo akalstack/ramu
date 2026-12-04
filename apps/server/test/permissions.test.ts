@@ -3,7 +3,7 @@ import { DEFAULT_AGENT_SETTINGS, type AgentEvent, type AgentSettings, type Agent
 import { alwaysAskHooks, claudeHooks, createCanUseTool, readOnlyBashHooks } from '../src/agent/permissions'
 import type { PendingRequest } from '../src/agent/types'
 
-function fixture(access: AgentSettings['access'], restricted = false) {
+function fixture(access: AgentSettings['access']) {
   const pending = new Map<string, PendingRequest>()
   const events: AgentEvent[] = []
   const states: AgentSessionState[] = []
@@ -12,7 +12,6 @@ function fixture(access: AgentSettings['access'], restricted = false) {
     pending,
     record: (event) => events.push(event),
     setState: (state) => states.push(state),
-    restricted,
   })
   const call = (name: string, input: Record<string, unknown> = {}) =>
     canUseTool(name, input, { signal: new AbortController().signal, toolUseID: name, requestId: name })
@@ -62,14 +61,6 @@ it('Auto keeps native questions as questions rather than approving them', async 
   expect(events).toEqual([expect.objectContaining({ kind: 'question' })])
   ;[...pending.values()][0]!.resolve({ behavior: 'allow', updatedInput: { answers: {} } })
   expect(await result).toMatchObject({ updatedInput: { answers: {} } })
-})
-
-it('restricted reviews continue to deny non-Ramu tools even in Auto', async () => {
-  const { call, events } = fixture('auto', true)
-  expect(await call('Bash')).toMatchObject({ behavior: 'deny' })
-  expect(await call('mcp__external__tool_invoke')).toMatchObject({ behavior: 'deny' })
-  expect(await call('mcp__ramu__memory_read')).toMatchObject({ behavior: 'allow' })
-  expect(events).toEqual([])
 })
 
 it('uses Claude SDK command suggestions and preserves the native once-only restriction', async () => {

@@ -53,7 +53,7 @@ it('sends nothing without consent, and nothing from a build without a key', asyn
 })
 
 it('posts only allowlisted properties to the EU batch endpoint, once a day, and resets counts after a send', async () => {
-  consent(true, { recentChatMode: true })
+  consent(true)
   const telemetry = service()
   telemetry.device({ appearance: 'light', theme: 'custom', hosts: 4 })
   telemetry.record('thread.start', [{ projectId: 'p', title: 'Secret plan', mode: 'worktree' }, [], 'hi', {}, ['a']])
@@ -74,7 +74,7 @@ it('posts only allowlisted properties to the EU batch endpoint, once a day, and 
         key in TELEMETRY_EVENTS[event] || ['$process_person_profile', '$geoip_disable', '$lib'].includes(key),
       ).toBe(true)
   expect(batch[0]!.properties).toMatchObject({
-    sidebar_list: 'recent',
+    keep_awake: false,
     appearance: 'light',
     theme: 'custom',
     hosts: '3-5',

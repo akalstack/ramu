@@ -83,7 +83,7 @@ On the desktop, live work above the message box is one row of chips: **Agents**,
 
 Turn on **Settings → Review before pull requests** to have another model check every branch before its pull request opens. The agent commits its change and asks for the review; a read-only thread reads the same checkout in place, cannot change it, and reports back into the thread as one short message of `path:line` findings, problems first. The agent fixes what it agrees with and then opens the pull request; Ship's steps include the review while the setting is on.
 
-**Review model** picks the model. Left empty, the review runs on a second signed-in provider's default model, so the look comes from a different model; with only one provider it uses the thread's own. A branch that has not changed since its last review is not reviewed again, and later reviews of the same thread continue its review thread while it fits. Changes that touch sign-in, secrets or permissions get the security review skill when one is installed. The review runs even when **Let agents start threads** is off.
+**Review model** picks the model. Left empty, the review runs on a second signed-in provider's default model, so the look comes from a different model; with only one provider it uses the thread's own. A branch that has not changed since its last review is not reviewed again, and later reviews of the same thread continue its review thread while it fits. Changes that touch sign-in, secrets or permissions get the security review skill when one is installed. The review runs even when **Let threads start threads** is off.
 
 Custom agents saved in Ramu 1.x became skills of your own on the first start of 2.0, with their instructions, and a read-only one tells the agent not to edit files. Untouched `second-opinion` and `simplifier` starters turned on **Review before pull requests** instead.
 
@@ -100,7 +100,7 @@ An agent can start separate threads you own: a follow-up, the matching change in
   - Asked from a thread in another project, a linked thread starts in the new project with the brief and that goal.
   - Outside Full access it asks first, naming the folder and the generator.
 - Asked to work on a repository that isn't a project yet, the agent can add it. A Git URL is cloned beside your other repositories (or in the folder you name) with the host's own Git credentials, and a folder on the host is registered. A project that already has that remote is reused. Outside Full access it asks first. A repository cloned straight into a project's folder, by that tool or by the agent's own `git clone`, joins that project when the turn ends. The Explorer shows it once, as its own checkout, not also as a folder inside the project folder.
-- **Let agents start threads** (Settings → Threads) turns this off.
+- **Let threads start threads** (Settings → Threads) turns this off.
 
 ### On another host
 

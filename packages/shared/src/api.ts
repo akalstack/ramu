@@ -1255,12 +1255,6 @@ export interface RamuMethods extends ArtifactMethods {
   }): import('./types').MemoryImportPreview
   /** Saves the notes chosen from a preview, except any Ramu has since got. */
   'memory.import'(tool: import('./types').MemoryImportTool, notes: MemoryInput[]): { added: number; existing: number }
-  'summaries.get'(): import('./types').SummariesSnapshot
-  'summaries.read'(id: string): import('./types').LibrarySummary
-  'summaries.dismiss'(id: string): void
-  'summaries.run'(): import('./types').SummaryRunResult
-  /** Starts a review chat seeded with the summary and links it back. */
-  'summaries.discuss'(id: string, text: string, settings?: AgentSettings): { taskId: string; sessionId: string }
   /** What Continue on another host shows and sends, read on the thread's own host. */
   'threads.continuationPackage'(taskId: string): import('./continuation').ContinuationPackage
   /** What this host would do with a continued thread: its project, the model it would run, where a clone would go. */
@@ -2334,8 +2328,6 @@ export type PushEvents = {
     run?: import('./artifacts').ArtifactRun
     notice?: { title: string; body: string }
   }
-  /** `created` is the id of a summary that just became ready, so clients can raise one notification. */
-  'summaries:changed': { created: string | null }
   'rules:changed': Record<string, never>
   /** A linked chat app connected, failed, or changed who may talk there. */
   'channels:changed': null

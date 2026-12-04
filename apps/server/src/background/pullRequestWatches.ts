@@ -1,7 +1,6 @@
 import { ramuMessage, withHiddenContext } from '@ramu/shared/chat/visibleMessage'
 import { randomUUID } from 'node:crypto'
 import type {
-  AppPreferences,
   ForgeCheck,
   PullRequestFeedbackKind,
   PullRequestInfo,
@@ -243,11 +242,9 @@ export class PullRequestWatchService {
     this.changed()
   }
 
-  /** Only a newly created PR and its originating thread opt in; opening a PR never starts a watch. */
+  /** A newly created PR is watched for its originating thread; opening a PR never starts a watch. */
   async watchCreated(taskId: string, cwd: string, repoId: string, pr: PullRequestInfo | null): Promise<void> {
-    const enabled = () =>
-      this.workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).autoWatchPullRequests === true
-    if (!enabled() || !pr || pr.state !== 'open' || this.stopping) return
+    if (!pr || pr.state !== 'open' || this.stopping) return
     // Project/worktree views have no originating thread. Do not guess among other threads in the checkout.
     try {
       if (this.workspace.getTask(taskId).status === 'archived') return
@@ -257,7 +254,7 @@ export class PullRequestWatchService {
     const session = this.agents.list(taskId).findLast((session) => !session.parentId && coversPath(session.covers, cwd))
     if (!session || session.state === 'stopped') return
     const branch = await currentBranch(cwd)
-    if (!branch || !enabled() || this.stopping) return
+    if (!branch || this.stopping) return
     // Preserve any explicit watch choice already made for this PR.
     if (this.list().some((watch) => watch.cwd === cwd && watch.url === pr.url)) return
     const connectionId = await resolvedConnectionId(cwd)
@@ -302,7 +299,6 @@ export class PullRequestWatchService {
    */
   async watchPush(taskId: string, cwd: string, repoId: string): Promise<void> {
     if (this.stopping) return
-    if (this.workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).followPushChecks === false) return
     const { branch } = await commitBranchInfo(cwd)
     if (!branch || this.list().some((watch) => watch.cwd === cwd && watch.branch === branch)) return
     const sha = await headOid(cwd)

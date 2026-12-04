@@ -14,9 +14,9 @@ export const SECONDARY_BUTTON_CLASS = 'bg-fill hover:bg-fill-hover'
 // Preferences each section's "Reset to defaults" restores.
 export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[]>> = {
   devices: ['testDevices'],
-  system: ['keepAwake', 'keepAwakeWhen'],
+  system: ['keepAwake'],
   about: ['appUpdateChecks', 'updateWait', 'appAutoUpdate', 'localCrashReports', 'shareUsage'],
-  providers: ['providerBinaries', 'providerUpdateChecks', 'showUsageLimits'],
+  providers: ['providerBinaries', 'providerUpdateChecks'],
   appearance: ['language', 'accent', 'fontFamily', 'fontSize', 'fontSmoothing', 'reduceMotion', 'sidebarWidth'],
   editor: [
     'defaultMarkdownView',
@@ -40,16 +40,14 @@ export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[
   ],
   workflows: ['goals', 'advisor'],
   review: ['pullRequestReview'],
-  notifications: ['notifyAgentDone', 'morningBrief', 'notifications'],
+  notifications: ['morningBrief', 'notifications'],
   routines: ['holidayCountry'],
   memory: ['memory'],
   chats: [
     'autoTitles',
     'busyMessageAction',
     'includeTabContext',
-    'warnModelChange',
-    'autoProjectSelection',
-    'agentThreads',
+    'threadsStartThreads',
     'hostDescription',
     'liveViewDesktop',
     'resumeChatsOnRestart',
@@ -57,8 +55,6 @@ export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[
     'suggestNextMessage',
     'suggestTools',
     'autoBackgroundSeconds',
-    'recentChatMode',
-    'recentChats',
     'cleanupArchivedDays',
   ],
   git: [
@@ -68,8 +64,6 @@ export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[
     'worktreeBranchInstructions',
     'pullMode',
     'autoPull',
-    'autoWatchPullRequests',
-    'followPushChecks',
     'removeAgentCredits',
     'commitStyle',
     'commitInstructions',
@@ -81,15 +75,7 @@ export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[
 // Chats and Memory each own part of `intelligence`; reset only their own fields.
 export const CHATS_INTELLIGENCE_KEYS = ['toolSearch'] as const
 export const MODELS_INTELLIGENCE_KEYS = ['maintenanceModel', 'upkeepModel'] as const
-export const MEMORY_INTELLIGENCE_KEYS = [
-  'crossThreadRecall',
-  'learning',
-  'dailyReviews',
-  'archiveSkillDays',
-  'summaryInterval',
-  'summaryMemory',
-  'summarySkills',
-] as const
+export const MEMORY_INTELLIGENCE_KEYS = ['crossThreadRecall', 'learning', 'dailyReviews', 'archiveSkillDays'] as const
 
 export const MAX_MODEL_SETS = 20
 export const MAX_SET_STEPS = 20

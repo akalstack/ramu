@@ -1,28 +1,19 @@
 import { scheduleWriteProblem } from './scheduleModel'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AppState } from 'react-native'
-import type {
-  AgentSettings,
-  LearningSnapshot,
-  LibrarySummary,
-  Schedule,
-  ScheduleInput,
-  ScheduleRun,
-  SummariesSnapshot,
-} from '@ramu/shared/types'
+import type { LearningSnapshot, Schedule, ScheduleInput, ScheduleRun } from '@ramu/shared/types'
 import type { HostResources } from '@ramu/shared/resources'
 import { readFailuresSeen, readLastVisit, saveFailuresSeen, saveLastVisit } from '../storage'
 import { useStore } from './store'
 import { buildInbox, type InboxModel } from './inbox'
 
-// What the computers keep beyond threads: what Ramu learned (summaries and reviews), and schedules. Every online computer is read
+// What the computers keep beyond threads: what Ramu learned (learning reviews), and schedules. Every online computer is read
 // at once (Inbox shows what needs you on all of them) and refreshed when the computer says automation changed.
 
 const FAILURES_KEPT = 300
 const RESOURCES_MS = 60_000
 
 export interface Automation {
-  summaries: SummariesSnapshot | null
   /** Learning reviews and skills; null where the host refuses them, as it does a view-only device. */
   learning: LearningSnapshot | null
   schedules: Schedule[]
@@ -32,7 +23,6 @@ export interface Automation {
   error: string | null
 }
 const empty: Automation = {
-  summaries: null,
   learning: null,
   schedules: [],
   runs: [],
@@ -50,12 +40,8 @@ interface AutomationStore {
   /** Opening a failed thread is seeing it: it stops asking in the Brief and the badge. */
   seeFailure: (chat: { id: string; lastActiveAt: number }) => void
   reload(computerId: string): Promise<void>
-  readSummary(computerId: string, id: string): Promise<LibrarySummary>
-  dismissSummary(computerId: string, id: string): Promise<void>
   /** Apply, dismiss or undo a learning review; resolves with how many items Undo left because they changed since. */
   actLearning(computerId: string, action: 'apply' | 'dismiss' | 'undo', jobId: string): Promise<number>
-  runSummaries(computerId: string): Promise<void>
-  discussSummary(computerId: string, id: string, text: string, settings?: AgentSettings): Promise<{ taskId: string }>
   saveSchedule(computerId: string, input: ScheduleInput, id?: string): Promise<Schedule>
   pauseSchedule(computerId: string, id: string, paused: boolean): Promise<void>
   deleteSchedule(computerId: string, id: string): Promise<void>
@@ -105,18 +91,15 @@ export function AutomationProvider({ children }: { children: ReactNode }) {
   }
 
   const load = useCallback(
-    async (id: string, what: ('summaries' | 'learning' | 'schedules')[] = ['summaries', 'learning', 'schedules']) => {
+    async (id: string, what: ('learning' | 'schedules')[] = ['learning', 'schedules']) => {
       const call = storeRef.current.invoke
       try {
-        const [summaries, learning, schedules, runs] = await Promise.all([
-          // Older computers do not have summaries; that is not an error for the rest.
-          what.includes('summaries') ? call(id, 'summaries.get').catch(() => undefined) : undefined,
+        const [learning, schedules, runs] = await Promise.all([
           what.includes('learning') ? call(id, 'learning.get').catch(() => null) : undefined,
           what.includes('schedules') ? call(id, 'schedules.list') : undefined,
           what.includes('schedules') ? call(id, 'schedules.runs') : undefined,
         ])
         patch(id, {
-          ...(summaries ? { summaries } : {}),
           ...(learning !== undefined ? { learning } : {}),
           ...(schedules ? { schedules } : {}),
           ...(runs ? { runs } : {}),
@@ -154,7 +137,6 @@ export function AutomationProvider({ children }: { children: ReactNode }) {
       }
       const off = storeRef.current.subscribe(id, (...[channel]) => {
         if (channel === 'automation:changed') soon(['schedules'])
-        else if (channel === 'summaries:changed') soon(['summaries'])
         else if (channel === 'memory:changed') soon(['learning'])
       })
       return () => {
@@ -185,9 +167,6 @@ export function AutomationProvider({ children }: { children: ReactNode }) {
         }),
       inbox: buildInbox({
         chats: store.chats,
-        summaries: store.computers.flatMap((c) =>
-          (state[c.id]?.summaries?.summaries ?? []).map((summary) => ({ computerId: c.id, summary })),
-        ),
         reviews: store.computers.flatMap((c) =>
           (state[c.id]?.learning?.jobs ?? []).map((job) => ({ computerId: c.id, job })),
         ),
@@ -198,11 +177,6 @@ export function AutomationProvider({ children }: { children: ReactNode }) {
         }),
       }),
       reload: (id) => load(id),
-      readSummary: (id, summaryId) => call(id, (invoke) => invoke(id, 'summaries.read', summaryId)),
-      dismissSummary: async (id, summaryId) => {
-        await call(id, (invoke) => invoke(id, 'summaries.dismiss', summaryId))
-        await load(id, ['summaries'])
-      },
       actLearning: async (id, action, jobId) => {
         try {
           if (action === 'undo') return (await call(id, (invoke) => invoke(id, 'learning.undo', jobId))).kept
@@ -214,12 +188,6 @@ export function AutomationProvider({ children }: { children: ReactNode }) {
           void load(id, ['learning'])
         }
       },
-      runSummaries: async (id) => {
-        await call(id, (invoke) => invoke(id, 'summaries.run'))
-        await load(id, ['summaries'])
-      },
-      discussSummary: (id, summaryId, text, settings) =>
-        call(id, (invoke) => invoke(id, 'summaries.discuss', summaryId, text, settings)),
       saveSchedule: async (id, input, scheduleId) => {
         requireScheduleWrite(id)
         const saved = await call(id, (invoke) => invoke(id, 'schedules.save', input, scheduleId))

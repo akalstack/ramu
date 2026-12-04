@@ -214,7 +214,7 @@ const HOUR = 60 * 60_000
 const ACCESS_RANK: Record<AgentSettings['access'], number> = { edits: 0, auto: 1, full: 2 }
 const REPORT_LIMIT = 4000
 const OFF =
-  'Starting threads from agents is turned off on this host. The person can turn on Let agents start threads in Settings → Threads.'
+  'Starting threads from agents is turned off on this host. The person can turn on Let threads start threads in Settings → Threads.'
 
 type Invoke = (method: string, args: unknown[]) => Promise<unknown>
 
@@ -339,7 +339,7 @@ export class AgentThreadService {
   ) {}
 
   private enabled(): boolean {
-    return this.workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).agentThreads !== false
+    return this.workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).threadsStartThreads !== false
   }
 
   /**

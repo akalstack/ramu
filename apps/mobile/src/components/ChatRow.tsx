@@ -30,7 +30,7 @@ import { marksGoal, threadStatus } from '@ramu/shared/chat/threadStatus'
 import { Breathe } from './Motion'
 import { inboxBlocker } from '@ramu/shared/hostInbox'
 import { inboxBlockerText } from '../runtime/inboxBlockerText'
-import { Divider, Pill, Row, T, tap } from './ui'
+import { Divider, Row, T, tap } from './ui'
 import { ChatActionsSheet, useChatCommands } from './ChatActions'
 import { SwipeRow } from './SwipeRow'
 import { useComputerUse } from '../runtime/computerUse'
@@ -297,7 +297,6 @@ export const ChatRow = memo(function ChatRow({
               {chat.startedFrom ? (
                 <GitFork size={12} color={c.muted} accessibilityLabel={threadOriginLabel(chat.startedFrom, say)} />
               ) : null}
-              {chat.kind === 'library-review' ? <Pill>{say('Review')}</Pill> : null}
               {chat.titleGenerationState === 'pending' ? (
                 <Sparkles size={12} color={c.muted} accessibilityLabel={say('Naming thread')} />
               ) : null}

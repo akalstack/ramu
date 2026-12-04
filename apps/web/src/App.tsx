@@ -74,7 +74,6 @@ import { PairBackDialog } from './settings/PairBackDialog'
 import { IdentityMismatchDialog } from './settings/IdentityMismatchDialog'
 import { Notifications, notifyError } from './chat/Notifications'
 import { WindowViewerLayer } from './chat/WindowViewerLayer'
-import { SummaryHost } from './summaries/SummaryHost'
 import { TitleTooltips } from './TitleTooltips'
 import { AppSettingsProvider, useAppSettings } from './settings/AppSettings'
 import { ModelSetsProvider } from './models/ModelSets'
@@ -95,7 +94,6 @@ import { AUTO_PROJECT, DEFAULT_SIDEBAR_WIDTH, NO_PROJECT, SIDEBAR_WIDTH_RANGE, i
 import { SettingsPanel } from './settings/SettingsPanel'
 import { ArchivedThreadsDialog } from './sidebar/ArchivedThreads'
 import { openArchivedThreads } from './sidebar/projects/threadLists'
-import { UsageFooter, UsageRings } from './settings/Usage'
 import { CheckoutSwitcher, ProjectSwitcher } from './workspace/ProjectSwitcher'
 import { runProjectAction, useProjectActions, WindowActions } from './WindowActions'
 import { SearchChats } from './chat/SearchChats'
@@ -860,9 +858,6 @@ function Shell() {
                   <div className="sidebar-body [&:has(.scm-panel)]:flex [&:has(.scm-panel)]:overflow-hidden [&:has(.explorer-panel)]:flex [&:has(.explorer-panel)]:overflow-hidden flex-1 overflow-auto min-h-0">
                     <HostProjects />
                   </div>
-                  <div className="sidebar-footer flex flex-col gap-1.5 p-[6px_8px_8px_2px] flex-none">
-                    {!sidebarCollapsed && <UsageFooter />}
-                  </div>
                 </div>
               </div>
             </aside>
@@ -910,7 +905,7 @@ function Shell() {
                   ))}
               </div>
               {ramuChatId && <ChoreSteps key={`chores:${shownHost}`} taskId={ramuChatId} />}
-              <StatusBar key={`status:${shownHost}`} usage={sidebarCollapsed ? <UsageRings /> : null} />
+              <StatusBar key={`status:${shownHost}`} />
             </main>
           </ResizablePanel>
         </ResizablePanelGroup>
@@ -944,7 +939,6 @@ function Shell() {
       <TitleTooltips />
       <Fragment key={`dialogs:${shownHost}`}>
         <ProviderSetupTerminal />
-        <SummaryHost />
         <CommitBranchDialog />
         <ProtectedSyncDialog />
         <SwitchBranchDialog />
@@ -1146,7 +1140,7 @@ function TaskHeader({ starting, tools }: { starting: boolean; tools?: ReactNode 
   )
 }
 
-function StatusBar({ usage }: { usage?: ReactNode }) {
+function StatusBar() {
   useLanguage()
 
   const ws = useWorkspace()
@@ -1242,7 +1236,6 @@ function StatusBar({ usage }: { usage?: ReactNode }) {
     return (
       <footer className="status-bar [&_.strong]:text-soft [&_>_.strong]:flex-none [&_.status-branch]:max-w-[220px] [&_.status-branch]:[border:0] [&_.status-branch]:rounded-(--radius-s) [&_.status-branch]:bg-transparent [&_.status-branch]:text-caption [&_.status-branch]:leading-[18px] [&_.status-branch]:text-soft [&_.status-branch]:w-auto [&_.status-branch]:flex-initial [&_.status-branch]:gap-[5px] [&_.status-branch]:h-[22px] [&_.status-branch]:min-h-[22px] [&_.status-branch]:p-[0_6px] [&_.path]:min-w-0 [&_.path]:overflow-hidden [&_.path]:text-ellipsis [&_.path]:whitespace-nowrap [&_>_.status-project]:max-w-[220px] [&_>_.status-project]:min-w-0 [&_>_.status-project]:overflow-hidden [&_>_.status-project]:text-ellipsis [&_>_.status-project]:whitespace-nowrap [&_>_.status-project]:flex-none [&_>_.status-project]:inline-flex [&_>_.status-project]:items-center [&_>_.status-project]:h-[22px] [&_>_.status-project]:p-[0_6px] [&_>_.status-project]:leading-[18px] [&_[data-slot='select-trigger'].status-branch]:w-auto [&_[data-slot='select-trigger'].status-branch]:flex-initial [&_[data-slot='select-trigger'].status-branch]:gap-[5px] [&_[data-slot='select-trigger'].status-branch]:h-[22px] [&_[data-slot='select-trigger'].status-branch]:min-h-[22px] [&_[data-slot='select-trigger'].status-branch]:p-[0_6px] [&_.status-branch_[data-slot=select-value]]:flex-initial [&_.status-branch_>_svg:last-child]:ml-0 [&_.sync-button]:h-[22px] [&_.sync-button]:min-h-[22px] [&_.sync-button]:p-[0_6px] [&_.sync-button]:gap-[5px] [&_.sync-button]:rounded-(--radius-s) [&_.sync-button]:text-caption [&_.sync-button]:text-soft [&_.sync-button]:tabular-nums [&_.sync-button]:flex-none [&_.sync-button:hover:not(:disabled)]:text-foreground [&_.status-repo]:w-auto [&_.status-repo]:flex-initial [&_.status-repo]:h-[22px] [&_.status-repo]:min-h-[22px] [&_.status-repo]:p-[0_6px] [&_.status-repo]:gap-[5px] [&_.status-repo]:max-w-[240px] [&_.status-repo]:[border:0] [&_.status-repo]:rounded-(--radius-s) [&_.status-repo]:bg-transparent [&_.status-repo]:text-caption [&_.status-repo]:font-semibold [&_[data-slot='select-trigger'].status-repo]:w-auto [&_[data-slot='select-trigger'].status-repo]:flex-initial [&_[data-slot='select-trigger'].status-repo]:h-[22px] [&_[data-slot='select-trigger'].status-repo]:min-h-[22px] [&_[data-slot='select-trigger'].status-repo]:p-[0_6px] [&_[data-slot='select-trigger'].status-repo]:gap-[5px] [&_[data-slot='select-trigger'].status-repo]:max-w-[240px] [&_[data-slot='select-trigger'].status-repo]:[border:0] [&_[data-slot='select-trigger'].status-repo]:rounded-(--radius-s) [&_[data-slot='select-trigger'].status-repo]:bg-transparent [&_[data-slot='select-trigger'].status-repo]:text-caption [&_[data-slot='select-trigger'].status-repo]:font-semibold [&_.status-repo:hover]:bg-hover [&_.status-checkout]:inline-flex [&_.status-checkout]:items-center [&_.status-checkout]:h-[22px] [&_.status-checkout]:p-[0_6px] [&_.status-checkout]:leading-[18px] tabular-nums flex items-center text-caption flex-none text-muted-foreground min-w-0 h-7 bg-transparent gap-0.5 p-[0_6px] [border-top:1px_solid_var(--line)]">
         <span className="grow flex-1 min-w-0 text-left" />
-        {usage}
         <AppUpdateButton />
         <ResourcesStatus />
         <BackgroundActivity />
@@ -1310,7 +1303,6 @@ function StatusBar({ usage }: { usage?: ReactNode }) {
       )}
       <CheckoutSwitcher taskId={taskId} isolated={binding.mode !== 'current'} path={binding.cwd} />
       <span className="grow flex-1 min-w-0 text-left" />
-      {usage}
       <AppUpdateButton />
       <ResourcesStatus />
       <BackgroundActivity />

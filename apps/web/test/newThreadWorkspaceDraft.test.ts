@@ -50,7 +50,7 @@ vi.mock('../src/i18n', () => ({
     value.replace(/\{(\w+)\}/g, (_, key: string) => args[key] ?? `{${key}}`),
 }))
 vi.mock('../src/settings/AppSettings', () => ({
-  useAppSettings: () => ({ preferences: { autoProjectSelection: true } }),
+  useAppSettings: () => ({ preferences: {} }),
 }))
 vi.mock('../src/models/ModelSets', () => ({
   useModelSets: () => ({ initialSettings: DEFAULT_AGENT_SETTINGS, catalogs: [] }),

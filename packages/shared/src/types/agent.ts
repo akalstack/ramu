@@ -736,8 +736,6 @@ export interface McpConnection {
   instructions?: string
   /** Frozen browser routing guidance from the execution host for this provider process. */
   browserInstructions?: string
-  /** Review chats about learned memories: Ramu memory and skill tools only, no built-in file, shell or Git tools. */
-  restricted?: boolean
   /** Ramu's exported managed skills for this chat's scope, set only for providers that load them through their own skill system. */
   skillsDir?: string
   /** Shared MCP tools this chat may use, served on their own endpoint and server name (never as `ramu`). */

@@ -62,7 +62,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Menghentikan pekerjaan agen di thread ini. Akses ke perangkat uji tetap ada.',
   'Click to use your mouse and keyboard on this test device. Click outside to stop.':
     'Klik untuk memakai mouse dan keyboard Anda di perangkat uji ini. Klik di luar untuk berhenti.',
-  'Let agents use test devices': 'Izinkan agent memakai perangkat uji',
+  'Let threads use test devices': 'Izinkan thread memakai perangkat uji',
   'Keep on top of other apps': 'Tetap di atas aplikasi lain',
   'Hide from screen sharing': 'Sembunyikan dari berbagi layar',
   'Changes apply to the connected host. Offline hosts keep their settings.':
@@ -397,9 +397,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   "{name}'s model default can't be used. Choose a model, then send again.":
     'Model bawaan {name} tidak dapat dipakai. Pilih model, lalu kirim lagi.',
   'The message changed while choosing a project. Send again.': 'Pesan berubah saat memilih proyek. Kirim lagi.',
-  'Choose the project automatically': 'Pilih proyek secara otomatis',
-  'Home picks the project from your first message and asks when more than one fits. Turn off to always choose the project yourself.':
-    'Beranda memilih proyek dari pesan pertamamu dan bertanya jika lebih dari satu cocok. Matikan untuk selalu memilih proyek sendiri.',
   ' Names for Auto…': ' Nama untuk Otomatis…',
   'Help Auto find {0}': 'Bantu Otomatis menemukan {0}',
   'Auto matches these names in your first message. The description is shared with the model that chooses.':
@@ -870,6 +867,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Other features that spend tokens keep their defaults. Change any of them later in Settings.': 'Fitur lain yang memakai token tetap di bawaannya. Ubah kapan saja nanti di Pengaturan.',
   'Keep working while I’m away': 'Tetap bekerja saat aku pergi',
   'Ramu starts at login and keeps this computer awake while it is plugged in, so threads and routines go on when the app is closed.': 'Ramu mulai saat login dan menjaga komputer ini tetap menyala selama tersambung ke listrik, jadi thread dan rutinitas tetap berjalan saat aplikasi ditutup.',
+  'Keeps this host awake while it is plugged in, and on battery while agents work, so threads and routines go on. The display can still turn off.':
+    'Menjaga host ini tetap menyala selama tersambung ke listrik, dan saat memakai baterai selama agent bekerja, jadi thread dan rutinitas tetap berjalan. Layar tetap bisa mati.',
+  'Start the background service when you sign in. The first time, Keep working while I’m away turns on too.':
+    'Jalankan layanan latar belakang saat kamu masuk. Pertama kali, Tetap bekerja saat aku pergi juga ikut menyala.',
   'Tell me when an agent finishes, needs input or fails.': 'Beri tahu aku saat agent selesai, butuh masukan, atau gagal.',
   'Using the fewest tokens': 'Memakai token paling sedikit',
   'Use the fewest tokens': 'Pakai token paling sedikit',
@@ -966,9 +967,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Setelah itu Ramu 1.x tidak bisa lagi membuka data host ini. Thread dan pengaturanmu di Ramu 2 tetap ada.',
   'Clear diagnostics': 'Hapus diagnostik',
   'Pull requests': 'Pull request',
-  'Automatically watch pull requests': 'Pantau pull request secara otomatis',
-  'Watch each pull request a thread opens until it is merged or closed. New failing checks and requested changes go back to that thread, and you review and push. Manage watches in Source Control.':
-    'Pantau setiap pull request yang dibuka sebuah thread sampai di-merge atau ditutup. Check baru yang gagal dan perubahan yang diminta dikirim kembali ke thread itu, lalu kamu meninjau dan push. Kelola pantauan di Source Control.',
   'Remove agent credits': 'Hapus kredit agent',
   'Keep AI agent Co-authored-by trailers and Generated with lines out of commits and pull requests. Agents are told not to add them, and Ramu strips any that remain. Credits for people stay.':
     'Jangan sertakan trailer Co-authored-by dan baris Generated with untuk agent AI di commit dan pull request. Agent diminta tidak menambahkannya, dan Ramu menghapus sisanya. Kredit untuk orang tetap ada.',
@@ -1125,16 +1123,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Restore model sets': 'Pulihkan set model',
   'Let the agent continue independent work while it waits for your answer. Applies when a thread starts or restarts.':
     'Agent melanjutkan pekerjaan lain yang independen sambil menunggu jawabanmu. Berlaku saat thread dimulai atau restart.',
-  'Notify when an agent finishes, needs input, or fails.':
-    'Kirim notifikasi saat agent selesai, butuh masukan, atau gagal.',
   'Pull when the checkout is clean and can fast-forward. Skipped while an agent is working, files are unsaved, or Git is busy.':
     'Pull saat checkout bersih dan bisa fast-forward. Dilewati saat agent bekerja, ada file belum disimpan, atau Git sedang sibuk.',
   'Resume unfinished threads when the service restarts. Stopped and completed threads stay stopped.':
     'Lanjutkan thread yang belum selesai saat layanan restart. Thread yang dihentikan atau selesai tetap berhenti.',
   'Send the active file or selection with each message, plus the paths of other open tabs. Unsaved edits are included.':
     'Kirim file atau seleksi aktif di setiap pesan, beserta path tab lain yang terbuka. Perubahan yang belum disimpan ikut dikirim.',
-  'Stop the host sleeping from idle while the service runs. The display can still turn off.':
-    'Cegah host tidur saat idle selama layanan berjalan. Layar tetap bisa mati.',
   'Applies to project notes that were never used. Notes you wrote and essential memories are kept.':
     'Berlaku untuk catatan proyek yang tidak pernah dipakai. Catatan yang kamu tulis dan memori penting tetap disimpan.',
   'Goals resume after a usage limit resets, and Stop pauses them. Changes also apply to goals already running.':
@@ -1289,11 +1283,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Settings in this section will return to their defaults. Save changes to apply the reset.':
     'Pengaturan di bagian ini akan kembali ke bawaan. Simpan perubahan untuk menerapkannya.',
 
-  'When to keep awake': 'Kapan tetap aktif',
-  'Plugged in, or while agents work (recommended)': 'Saat terhubung ke listrik, atau saat agen bekerja (disarankan)',
-  'Plugged in, or while agents work': 'Saat terhubung ke listrik, atau saat agen bekerja',
-  'On battery, recommended keeps the host awake only while agents work, and a minute after.':
-    'Saat memakai baterai, pilihan yang disarankan membuat host tetap aktif hanya saat agen bekerja, dan satu menit setelahnya.',
   Updates: 'Pembaruan',
   'Updates come from published GitHub releases.': 'Pembaruan diambil dari rilis GitHub.',
   'Check for updates': 'Periksa pembaruan',
@@ -1408,7 +1397,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'The background service is restarting with the new version.':
     'Layanan latar belakang dimulai ulang dengan versi baru.',
   'Installing the update downloaded while Ramu was closed.': 'Memasang pembaruan yang diunduh saat Ramu ditutup.',
-  'Keep host awake': 'Jaga host tetap aktif',
   'Prevent idle sleep on macOS while the service runs. Display sleep and manual sleep still work.':
     'Cegah macOS tidur saat idle selama layanan berjalan. Layar mati dan tidur manual tetap berfungsi.',
   'Commit on new branch': 'Commit di branch baru',
@@ -1652,7 +1640,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Interface font': 'Font aplikasi',
   'Interface font size': 'Ukuran font aplikasi',
   'Crisper text': 'Teks lebih tajam',
-  'Thread list shows': 'Daftar thread menampilkan',
   'Use lighter text rendering on macOS.': 'Pakai rendering teks yang lebih tipis di macOS.',
   'Layout sizes': 'Ukuran tata letak',
   'Ramu · This device': 'Ramu · Perangkat ini',
@@ -1850,8 +1837,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Earlier conversations': 'Thread sebelumnya',
   Recent: 'Terbaru',
   'Recent threads': 'Thread terbaru',
-  'Recent threads per project': 'Thread terbaru per proyek',
-  'Older threads stay available under Show more.': 'Thread lama tetap bisa dibuka lewat Lihat lebih banyak.',
   'Show more': 'Lihat lebih banyak',
   'Show less': 'Lihat lebih sedikit',
   Newer: 'Lebih baru',
@@ -2347,7 +2332,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Keeping {0}': 'Tetap di {0}',
   'Next message moves up to {0}, higher in your fallback order':
     'Pesan berikutnya naik ke {0}, lebih tinggi di urutan fallback',
-  'Show usage limits': 'Tampilkan batas pemakaian',
   'Plan usage': 'Pemakaian paket',
   '{0} logins · {1} with room': '{0} login · {1} masih ada kuota',
   'No usage yet. It appears after this login runs again.': 'Belum ada data. Muncul setelah login ini dipakai lagi.',
@@ -2357,7 +2341,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Setiap login di host ini. Saat batas tercapai, fallback hanya memindahkan thread ke login dengan API key.',
   'Reading usage…': 'Membaca pemakaian…',
   'No usage reported yet. It appears once a provider runs.': 'Belum ada pemakaian. Muncul setelah provider berjalan.',
-  'Fallback settings': 'Pengaturan fallback',
   'Threads on {0} use this login': 'Thread di {0} memakai login ini',
   '{0} · in use': '{0} · dipakai',
   '+{0} hosts': '+{0} host',
@@ -2424,8 +2407,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0}% of the quota used': '{0}% kuota terpakai',
   'Account · {0}': 'Akun · {0}',
   Limited: 'Dibatasi',
-  'Fallback continues the thread when a usage limit is reached.':
-    'Fallback melanjutkan thread saat batas pemakaian tercapai.',
   Native: 'Bawaan provider',
   'Per provider': 'Per provider',
   'One provider for all': 'Satu provider untuk semua',
@@ -2434,7 +2415,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Update the CLI when a newer one is out.': 'Perbarui CLI saat versi lebih baru tersedia.',
   'Update the runtime when a newer one is out.': 'Perbarui runtime saat versi lebih baru tersedia.',
   'Copy from main': 'Salin dari agent utama',
-  'Agent notifications': 'Notifikasi agent',
   'Morning brief': 'Ringkasan pagi',
   'What finished, what waits on you, what is running and today’s routines, once a day at this time on the host.':
     'Apa yang selesai, apa yang menunggumu, apa yang berjalan, dan rutinitas hari ini, sekali sehari pada jam ini di host.',
@@ -2504,8 +2484,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   '(optional)': '(opsional)',
   '1 attachment': '1 lampiran',
   '1 file was left as it is': '1 file dibiarkan apa adanya',
-  'A short, read-only summary of the memories and skills Ramu saved, merged or archived on its own. Uses model tokens only when something changed.':
-    'Ringkasan singkat (hanya baca) tentang memori dan skill yang disimpan, digabung, atau diarsipkan Ramu sendiri. Memakai token model hanya saat ada perubahan.',
   'Add to message': 'Tambahkan ke pesan',
   'After committing': 'Setelah commit',
   'Agent audio': 'Audio agent',
@@ -2523,8 +2501,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Hanya berlaku di perangkat ini. Kotak alamat memakainya untuk mencari saat kamu mengetik kata, bukan alamat.',
   'Archive selected': 'Arsipkan yang dipilih',
   'As shown': 'Seperti ditampilkan',
-  'Ask about these changes, or tell Ramu what to fix':
-    'Tanya soal perubahan ini, atau beri tahu Ramu apa yang perlu diperbaiki',
   'Audio preview unavailable': 'Preview audio tidak tersedia',
   'Binary asset · bundled into the document': 'Aset biner · disertakan dalam dokumen',
   'Binary resource': 'Sumber daya biner',
@@ -2613,8 +2589,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Import signed-in sessions': 'Impor sesi yang sudah login',
   'Import signed-in sessions from {0}': 'Impor sesi yang sudah login dari {0}',
   'Import…': 'Impor…',
-  'Include memories': 'Sertakan memori',
-  'Include skills': 'Sertakan skill',
   'Install & set up': 'Pasang & siapkan',
   'It stops at once without cleaning up. Unsaved work in the command is lost.':
     'Perintah langsung berhenti tanpa sempat membereskan. Pekerjaan yang belum disimpan di perintah itu akan hilang.',
@@ -2637,16 +2611,12 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Diberi nama dari perubahanmu saat commit. File yang di-stage dan belum di-stage tetap ada.',
   'Names for Auto…': 'Nama untuk Otomatis…',
   'New branch (you are on {0})': 'Branch baru (kamu di {0})',
-  'Next summary around {0}': 'Ringkasan berikutnya sekitar {0}',
   'No branch': 'Tanpa branch',
   'No changes': 'Tidak ada perubahan',
   'No file changes to restore': 'Tidak ada perubahan file untuk dipulihkan',
   'No profiles were found. Close {0} and try again, or sign in manually.':
     'Profil tidak ditemukan. Tutup {0} lalu coba lagi, atau login manual.',
-  'No summaries yet. The first appears once there is something new to report.':
-    'Belum ada ringkasan. Yang pertama muncul saat ada hal baru untuk dilaporkan.',
   'No target': 'Tanpa target',
-  'Notes Ramu saved, merged or archived.': 'Catatan yang disimpan, digabung, atau diarsipkan Ramu.',
   'Nothing is staged, so every change is committed': 'Tidak ada yang di-stage, jadi semua perubahan di-commit',
   'Off. The agent stops at the lock screen.': 'Mati. Agent berhenti di layar kunci.',
   'On, but not ready: {0}': 'Aktif, tapi belum siap: {0}',
@@ -2722,7 +2692,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Simpan atau tutup file yang belum disimpan sebelum mengubah file atau branch.',
   'Save or close unsaved files before reverting files.':
     'Simpan atau tutup file yang belum disimpan sebelum mengembalikan file.',
-  'Save your changes first': 'Simpan perubahanmu dulu',
   'Saved progress for this thread · {0}': 'Progres tersimpan untuk thread ini · {0}',
   'Saved {0}': 'Tersimpan {0}',
   'Search branches…': 'Cari branch…',
@@ -2748,7 +2717,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Could not load older threads. Try again': 'Thread lama tidak bisa dimuat. Coba lagi',
   'Showing the first {0}. Narrow your search to see the rest.':
     'Menampilkan {0} pertama. Persempit pencarian untuk melihat sisanya.',
-  'Skills Ramu created, updated or archived.': 'Skill yang dibuat, diperbarui, atau diarsipkan Ramu.',
   'Snapshot branch context': 'Konteks branch snapshot',
   'Something went wrong': 'Terjadi kesalahan',
   'Staged · {0}': 'Di-stage · {0}',
@@ -2804,7 +2772,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'What Ramu learned': 'Yang dipelajari Ramu',
   'Worth a look': 'Layak dilihat',
   'Write my own': 'Tulis sendiri',
-  'Writing summary…': 'Menulis ringkasan…',
   Yes: 'Ya',
   'You are on {0}. Continue on this branch or create a feature branch before you commit and push.':
     'Kamu di {0}. Lanjutkan di branch ini atau buat branch fitur sebelum commit dan push.',
@@ -2813,7 +2780,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'macOS meminta izin Perekaman Layar dan Aksesibilitas saat pertama kali. Jika didukung, kendali layar berhenti sementara saat kamu memakai mouse atau keyboard. Pilih Ambil kendali untuk mengambil alih. Mematikan ini mengakhiri akses semua thread.',
   'pushed to': 'di-push ke',
   synced: 'disinkronkan',
-  '{0} changes': '{0} perubahan',
   '{0} files were left as they are': '{0} file dibiarkan apa adanya',
   '{0} has no branch with a remote to push to.': '{0} tidak punya branch dengan remote untuk di-push.',
   '{0} is offline. Connect it to rewind.': '{0} offline. Hubungkan dulu untuk memundurkan.',
@@ -2821,8 +2787,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} of {1} eligible files selected': '{0} dari {1} file yang memenuhi syarat dipilih',
   '{0} of {1} files': '{0} dari {1} file',
   '{0} selected': '{0} dipilih',
-  '{0} when nothing needs changing. A review thread can edit memories and skills, and everything stays restorable.':
-    '{0} saat tidak ada yang perlu diubah. Thread tinjauan bisa mengedit memori dan skill, dan semuanya tetap bisa dipulihkan.',
   '· refreshes when this provider next runs': '· diperbarui saat provider ini berjalan lagi',
   'Disconnected. The service was also asked to revoke Ramu’s sign-in.':
     'Terputus. Layanan juga diminta mencabut login Ramu.',
@@ -2873,7 +2837,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Started by the agent in {0}': 'Dimulai oleh agent di {0}',
   'Started a thread': 'Memulai satu thread',
   'Started {0} threads': 'Memulai {0} thread',
-  'Let agents start threads': 'Izinkan agent memulai thread',
+  'Let threads start threads': 'Izinkan thread memulai thread',
   "Agents can start threads in this project, other projects and hosts added for agents. A paired host's agents can also start threads here. Sub-agents are not affected. Turn off so only you start threads.":
     'Agent bisa memulai thread di proyek ini, proyek lain, dan host yang ditambahkan untuk agent. Agent dari host yang dipasangkan juga bisa memulai thread di sini. Sub-agent tidak terpengaruh. Matikan agar hanya kamu yang memulai thread.',
   'Most access for its threads': 'Akses maksimal untuk thread-nya',
@@ -3274,16 +3238,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Izinkan agent melanjutkan pekerjaan lain sambil menunggu jawaban. Pekerjaan yang perlu jawaban tetap menunggu.',
   'Summarize recent threads and unfinished work on Home. Uses model tokens.':
     'Ringkas thread terbaru dan pekerjaan yang belum selesai di Home. Menggunakan token model.',
-  'Show provider usage in the sidebar or status bar.': 'Tampilkan penggunaan provider di sidebar atau status bar.',
   'Include open tabs as context': 'Sertakan tab terbuka sebagai konteks',
-  'Warn before changing model': 'Peringatkan sebelum mengganti model',
-  "A new model can't reuse the cache of a conversation in progress, so the first message after switching uses more of your usage.":
-    'Model baru tidak bisa memakai cache percakapan yang sedang berjalan, jadi pesan pertama setelah ganti model memakai lebih banyak kuota.',
-  'Change model mid-conversation?': 'Ganti model di tengah percakapan?',
   'Change model': 'Ganti model',
-  "The new model can't reuse the cache built for this conversation, so the first message after the change uses more of your usage than usual.":
-    'Model baru tidak bisa memakai cache percakapan ini, jadi pesan pertama setelah perubahan memakai kuota lebih banyak dari biasanya.',
-  "Don't show this again": 'Jangan tampilkan lagi',
   'Include the active file or selection with each message. Other open tabs are listed by path. Unsaved edits are included.':
     'Sertakan file aktif atau teks terpilih pada setiap pesan. Tab lain dicantumkan sebagai path. Edit yang belum disimpan ikut disertakan.',
   'Show Staged only when the index contains changes.': 'Tampilkan Staged hanya saat indeks berisi perubahan.',
@@ -3339,7 +3295,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Open editor {0}': 'Buka editor {0}',
   'Open {0}': 'Buka {0}',
   'Open {0} in editor': 'Buka {0} di editor',
-  'Plan usage. {0}': 'Pemakaian paket. {0}',
   'Pop {0}': 'Terapkan dan hapus {0}',
   'Preview {0}': 'Preview {0}',
   'Publish {0} to the remote': 'Publikasikan {0} ke remote',
@@ -3614,9 +3569,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'No agents running': 'Tidak ada agent yang berjalan',
   'Threads and sub-agents that are working or waiting on a usage limit appear here.':
     'Thread dan sub-agent yang sedang bekerja atau menunggu batas pemakaian muncul di sini.',
-  'No summaries yet': 'Belum ada ringkasan pembelajaran',
-  'Ramu summarizes the memories and skills it saves from your threads.':
-    'Ramu merangkum memori dan skill yang ia simpan dari thread-mu.',
+  'Nothing to review': 'Tidak ada yang perlu ditinjau',
+  'When Ramu asks before saving what it learned from a thread, the review waits here.':
+    'Saat Ramu bertanya sebelum menyimpan yang dipelajarinya dari thread, tinjauannya menunggu di sini.',
   'or drop a folder here': 'atau seret folder ke sini',
   'Quit Ramu': 'Keluar dari Ramu',
   Today: 'Hari ini',
@@ -3939,7 +3894,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'API token': 'API token',
   'Connect Bitbucket in Settings → Git, or set BITBUCKET_EMAIL and BITBUCKET_API_TOKEN on the host.':
     'Hubungkan Bitbucket di Pengaturan → Git, atau atur BITBUCKET_EMAIL dan BITBUCKET_API_TOKEN di host.',
-  Summaries: 'Ringkasan',
   'Google account': 'Akun Google',
   'Sign in with Google in your browser.': 'Masuk dengan Google di browser-mu.',
   'Gemini Enterprise': 'Gemini Enterprise',
@@ -4907,11 +4861,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} agents at work': '{0} agent sedang bekerja',
   '1 command running': '1 perintah berjalan',
   '{0} commands running': '{0} perintah berjalan',
-  'Follow checks after a push': 'Ikuti pemeriksaan setelah push',
-  'For a push with no watched pull request, wake the thread once the checks on that commit finish: a failure with its logs, or a deploy with its address. A watched pull request reports its own checks, so a thread is never woken twice.':
-    'Untuk push tanpa pull request yang dipantau, bangunkan thread setelah check pada commit itu selesai: kegagalan beserta log-nya, atau deploy beserta alamatnya. Pull request yang dipantau melaporkan check-nya sendiri, jadi thread tidak pernah dibangunkan dua kali.',
-  'After a thread pushes, follow the checks on the pushed commit, CI and deploys alike, and wake that thread once they finish.':
-    'Setelah thread melakukan push, ikuti pemeriksaan pada commit yang di-push, baik CI maupun deploy, dan bangunkan thread itu setelah selesai.',
   'Change this on the host, or from a device with full access and Change settings over an encrypted connection (HTTPS, Ramu Link or Tailscale).':
     'Ubah ini di host, atau dari perangkat dengan akses penuh dan izin Ubah pengaturan melalui koneksi terenkripsi (HTTPS, Ramu Link, atau Tailscale).',
   Connecting: 'Menyambungkan',
@@ -7669,9 +7618,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Ramu signs in to the service the first time an agent uses it, if it asks.':
     'Ramu masuk ke layanan saat agen pertama kali memakainya, jika diminta.',
   Sidebar: 'Sidebar',
-  'Sidebar shows': 'Sidebar menampilkan',
-  'Projects groups threads under their project. Recent threads lists every thread by latest activity.':
-    'Proyek mengelompokkan thread di bawah proyeknya. Thread terbaru menampilkan semua thread menurut aktivitas terakhir.',
   'Choose a browser': 'Pilih browser',
   'Copy sign-ins from a browser on this computer into a new profile, once. Nothing is read until you choose, and that browser is never changed.':
     'Salin login dari browser di komputer ini ke profil baru, sekali saja. Tidak ada yang dibaca sampai kamu memilih, dan browser itu tidak pernah diubah.',
@@ -8065,10 +8011,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Perangkat ini bisa melihat layar yang dibagikan pemilik host ke thread ini. Mengendalikannya butuh akses penuh.',
   'Opening your workspace…': 'Membuka workspace-mu…',
   'No recorded changes for this thread yet.': 'Belum ada perubahan tercatat untuk thread ini.',
-  'The new model cannot reuse the cache built for this conversation, so the first message after the change uses more of your usage than usual.':
-    'Model baru tidak bisa memakai ulang cache percakapan ini, jadi pesan pertama setelah diganti memakai kuota lebih banyak dari biasanya.',
   Change: 'Ganti',
-  "Change, don't warn again": 'Ganti, jangan ingatkan lagi',
   'Commit & push 1 change?': 'Commit & push 1 perubahan?',
   'Commit & push {0} changes?': 'Commit & push {0} perubahan?',
   'Ramu drafts the message with AI, commits every change, and pushes to origin.':
@@ -8153,8 +8096,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Git namespace for new worktree branches, such as ramu/ or feature/. Empty means no prefix.':
     'Namespace Git untuk branch worktree baru, seperti ramu/ atau feature/. Kosong berarti tanpa awalan.',
   Rebase: 'Rebase',
-  'Watch pull requests you create from a thread. New failures and requested changes return to that thread. You review and push.':
-    'Pantau pull request yang kamu buat dari thread. Kegagalan baru dan permintaan perubahan kembali ke thread itu. Kamu yang meninjau dan push.',
   'Default commit action': 'Aksi commit bawaan',
   'What the commit dialog does first: commit only, commit and push, or commit and sync.':
     'Yang dilakukan dialog commit lebih dulu: commit saja, commit dan push, atau commit dan sinkronkan.',
@@ -8167,7 +8108,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Berlaku di host yang dipilih, yang harus tetap membuka Ramu desktop. Perubahan berlaku saat provider dijalankan berikutnya.',
   'Keep optional Ramu tools out of the prompt until the agent needs them. Saves tokens.':
     'Simpan alat Ramu opsional di luar prompt sampai agent membutuhkannya. Menghemat token.',
-  'Show the 5-hour and weekly plan usage gauges.': 'Tampilkan pengukur pemakaian paket 5 jam dan mingguan.',
   'Tell this host to check for newer provider CLIs.': 'Minta host ini memeriksa CLI provider yang lebih baru.',
   "Agents of every provider read and write Ramu's shared memory.":
     'Agent dari setiap provider membaca dan menulis memori bersama Ramu.',
@@ -8178,9 +8118,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   Recall: 'Ingat kembali',
   'Let agents search and recall your earlier threads. Turning it off blocks new recalls at once and keeps your history.':
     'Izinkan agent mencari dan mengingat thread-mu sebelumnya. Mematikannya langsung memblokir pengingatan baru dan tetap menyimpan riwayatmu.',
-  'Learning summaries': 'Ringkasan pembelajaran',
-  'How often Ramu writes up what it learned. Uses model tokens.':
-    'Seberapa sering Ramu menuliskan apa yang dipelajarinya. Memakai token model.',
   'Let Ramu turn finished threads into skills and memories.':
     'Izinkan Ramu mengubah thread yang selesai menjadi skill dan memori.',
   'Ask first': 'Tanya dulu',
@@ -8189,13 +8126,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Skills that no thread has used are archived after this long.':
     'Skill yang tidak dipakai thread mana pun diarsipkan setelah selama ini.',
   'Host alerts': 'Peringatan host',
-  'Notifications on the host': 'Notifikasi di host',
-  'Show desktop notifications on this host when an agent finishes, needs input, or fails. Phone alerts are controlled above.':
-    'Tampilkan notifikasi desktop di host ini saat agent selesai, butuh masukan, atau gagal. Peringatan ponsel diatur di atas.',
   'Off by default. Keep sanitized service errors and local crash dumps on the host. Nothing is uploaded.':
     'Mati secara bawaan. Simpan error layanan yang sudah dibersihkan dan crash dump lokal di host. Tidak ada yang diunggah.',
-  'Stop the host sleeping from idle while the service runs. Display sleep and manual sleep still work.':
-    'Cegah host tidur karena diam selama layanan berjalan. Layar tidur dan tidur manual tetap berfungsi.',
   'Look for new Ramu releases on the host.': 'Cari rilis Ramu baru di host.',
   'Install updates automatically': 'Pasang pembaruan otomatis',
   'Download and install new Ramu releases on the host when they are found.':
@@ -8826,8 +8758,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Jalankan layanan latar belakang Ramu saat kamu masuk, dan jaga host ini tetap menyala selama terhubung ke listrik, agar perangkatmu bisa menjangkaunya setelah restart.',
   'Keep the background service running when Ramu closes, start it when you sign in, and keep this host awake while plugged in, so your devices reach it.':
     'Biarkan layanan latar belakang tetap berjalan saat Ramu ditutup, jalankan saat kamu masuk, dan jaga host ini tetap menyala selama terhubung ke listrik, agar perangkatmu bisa menjangkaunya.',
-  'Start the background service when you sign in. The first time, Keep host awake turns on too, while plugged in.':
-    'Jalankan layanan latar belakang saat kamu masuk. Pertama kali, Jaga host tetap menyala juga ikut aktif, selama terhubung ke listrik.',
   'Terminal command': 'Perintah terminal',
   'Not available on this computer': 'Tidak tersedia di komputer ini',
   'Use Ramu from your terminal': 'Pakai Ramu dari terminal',
@@ -9367,8 +9297,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Ganti nama, file, terminal, dan tindakan proyek lainnya di host ini',
   'Send it now, without waiting for the running tool': 'Kirim sekarang, tanpa menunggu alat yang sedang berjalan',
   'Upkeep model': 'Model perawatan',
-  'Cleans up memories, writes summaries, reviews tools and drafts themes, outside any thread. Default model is your model set’s default step and its login.':
-    'Merapikan memori, menulis ringkasan, meninjau alat, dan membuat draf tema, di luar thread mana pun. Model bawaan adalah langkah bawaan set model Anda beserta login-nya.',
+  'Cleans up memories, reviews tools and drafts themes, outside any thread. Default model is your model set’s default step and its login.':
+    'Merapikan memori, meninjau alat, dan membuat draf tema, di luar thread mana pun. Model bawaan adalah langkah bawaan set model Anda beserta login-nya.',
   'Names threads, writes commit messages, pull requests, branch names, learning reviews and suggestions, and answers side questions. Same as thread uses that thread’s model and account.':
     'Menamai thread, menulis pesan commit, pull request, nama branch, tinjauan pembelajaran, dan saran, serta menjawab pertanyaan sampingan. Sama dengan thread memakai model dan akun thread itu.',
   'The model, effort and login a new thread starts on.': 'Model, effort, dan login yang dipakai thread baru.',
@@ -9446,7 +9376,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'No changes to save yet.': 'Belum ada perubahan untuk disimpan.',
   'No repository here can sync: each needs a branch with a remote and no merge or rebase in progress.':
     'Tidak ada repositori di sini yang bisa disinkronkan: masing-masing perlu branch dengan remote dan tanpa merge atau rebase yang sedang berjalan.',
-  'Summary is off. Choose Daily or Weekly, then save.': 'Ringkasan mati. Pilih Harian atau Mingguan, lalu simpan.',
   'The automatic set follows your providers and cannot be removed.':
     'Set otomatis mengikuti provider-mu dan tidak bisa dihapus.',
   'This file was deleted, so there is nothing to open.': 'File ini sudah dihapus, jadi tidak ada yang bisa dibuka.',

@@ -23,7 +23,6 @@ import type { ScheduleService } from '../background/schedules'
 import type { PullRequestWatchService } from '../background/pullRequestWatches'
 import type { ReviewService } from '../review/reviews'
 import type { MemoryService } from '../memory/memory'
-import type { SummaryService } from '../memory/summaries'
 import type { RuleStore } from '../rules/rules'
 import type { RuleFiles } from '../rules/ruleFiles'
 import type { KeyedLock } from './keyedLock'
@@ -92,7 +91,6 @@ export interface Services {
   toolSuggestions?: import('../plugins/toolSuggestions').ToolSuggestions
   learning?: LearningService
   memory?: MemoryService
-  summaries?: SummaryService
   agentThreads?: import('../background/agentThreads').AgentThreadService
   rules?: RuleStore
   /** Claude Code's copies of path rules; synced whenever rules or a project's repositories change. */

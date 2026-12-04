@@ -1,16 +1,7 @@
 import { translate } from '@ramu/shared/i18n'
 import { projectIdentity, useHostIdentities } from '../../../runtime/identities'
 import { recentThreads } from '../../../runtime/recentThreads'
-import {
-  THREAD_LIST_KEY,
-  groupKeys,
-  groupThreads,
-  readThreadList,
-  splitDone,
-  type ThreadGroup,
-} from '../../../runtime/threadGroups'
-import { resolveLayered } from '../../../runtime/busyMode'
-import { sharedValue } from '@ramu/shared/sharedFields'
+import { groupKeys, groupThreads, splitDone, type ThreadGroup } from '../../../runtime/threadGroups'
 import { collapseScheduleRuns } from '@ramu/shared/chat/scheduleRuns'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
@@ -29,7 +20,6 @@ import {
   FolderGit2,
   MessagesSquare,
   Search,
-  Gauge,
   MemoryStick,
   SquarePen,
   Ellipsis,
@@ -53,7 +43,7 @@ import {
   useScrolledUnderBar,
   PageLegendList,
 } from '../../../components/Screen'
-import { PlanUsageSheet } from '../../../components/PlanUsage'
+
 import { HostResources } from '../../../components/HostResources'
 import { FloatingActionButton } from '../../../components/FloatingActionButton'
 import { ChatRow } from '../../../components/ChatRow'
@@ -140,7 +130,7 @@ export default function Threads() {
     })
     return () => back.remove()
   }, [selection.on])
-  const [usageOpen, setUsageOpen] = useState(false)
+
   // Pulling down reads the shown hosts' threads again.
   const [pulling, setPulling] = useState(false)
   const pullToRefresh = () => {
@@ -196,16 +186,7 @@ export default function Threads() {
   )
   // A re-read that finishes at once stays silent, so returning to the app does not flash a line above the list.
   const refreshing = useDelayedStatus('threads', sync === 'refreshing' ? sync : null)
-  // Settings → Threads picks it as on the desktop: this phone's choice, then all your phones, then the host's own setting.
-  const recentMode =
-    resolveLayered(
-      {
-        device: readThreadList(store.drafts?.[THREAD_LIST_KEY]),
-        mobile: readThreadList(sharedValue(store.mobileLayers?.[selected], 'recentChatMode')),
-        all: readThreadList(store.appPreferences?.[selected]?.recentChatMode),
-      },
-      'projects',
-    ).value === 'recent'
+
   // Grouping and narrowing by identity, once the shown host has two or more; search still finds every thread.
   const identities = useHostIdentities(merged ? undefined : selected)
   const identityList = identities && identities.settings.identities.length >= 2 ? identities.settings.identities : null
@@ -296,17 +277,14 @@ export default function Threads() {
         )
       }
     }
-    if (filtering || recentMode) {
-      // A status filter answers "which threads are …?", and recent mode asks what moved last, so each is one flat list
-      // labelled by project.
+    if (filtering) {
+      // A status filter answers "which threads are …?", so it is one flat list labelled by project.
       const recent = recentThreads(unpinned, historyLimit)
       if (recent.threads.length) {
         out.push({
           key: 'label:recent',
           kind: 'label',
-          text: filtering
-            ? (chips.find((chip) => chip.key === filter)?.label ?? t.homeAll)
-            : translate(store.language, 'Recent threads'),
+          text: chips.find((chip) => chip.key === filter)?.label ?? t.homeAll,
         })
         group(
           'recent',
@@ -314,8 +292,6 @@ export default function Threads() {
         )
         if (recent.more) group('more', [{ key: 'more', kind: 'more' }])
       }
-      // A filter asks about open work only; recent mode still lists what is finished.
-      if (!filtering) pushDone(recent.threads.length ? space.m : 0)
       return out
     }
     // Otherwise each project is its own section, the most recently active first, so its menu and new-thread action are always one tap away.
@@ -395,7 +371,6 @@ export default function Threads() {
     historyLimit,
     filtering,
     filter,
-    recentMode,
     merged,
     projects,
     identities,
@@ -662,17 +637,6 @@ export default function Threads() {
   // Material puts a top bar's actions after the title, so on Android they join Search and Settings on the right.
   const hostTools = (
     <>
-      {computers.some(
-        (host) => (merged || host.id === selected) && store.appPreferences?.[host.id]?.showUsageLimits !== false,
-      ) ? (
-        <HeaderButton
-          actionId="tab-usage"
-          icon={Gauge}
-          label={say('Plan usage')}
-          systemIcon="gauge.with.dots.needle.50percent"
-          onPress={() => setUsageOpen(true)}
-        />
-      ) : null}
       {/* What each host's threads hold in memory, and Stop: the desktop's status-bar Resources. */}
       {computers.some((host) => (merged || host.id === selected) && host.access !== 'viewer') ? (
         <HeaderButton
@@ -783,7 +747,7 @@ export default function Threads() {
               contentContainerStyle={{ paddingHorizontal: space.l, paddingTop: space.m, gap: space.s }}
             >
               <HostChip all={merged} onAll={multi ? setAllHosts : undefined} />
-              {identityList && !recentMode ? (
+              {identityList ? (
                 <>
                   <Chip
                     label={say('By identity')}
@@ -863,11 +827,7 @@ export default function Threads() {
           <HostResources host={merged ? null : selected} onClose={() => setResourcesOpen(false)} />
         ) : null}
       </Sheet>
-      <PlanUsageSheet
-        hosts={merged ? computers.map((host) => host.id) : [selected]}
-        open={usageOpen}
-        onClose={() => setUsageOpen(false)}
-      />
+
       {selection.on ? null : (
         <FloatingActionButton icon={SquarePen} label={t.newChat} onPress={() => router.push('/new')} />
       )}

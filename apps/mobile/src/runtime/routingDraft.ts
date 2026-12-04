@@ -25,7 +25,6 @@ export function readRoutingSelection(
   drafts: Record<string, string>,
   host: string,
   eligible: string[],
-  defaultAuto: boolean,
 ): RoutingSelection {
   try {
     const value = JSON.parse(drafts[routingSelectionKey(host)] ?? 'null')
@@ -41,7 +40,7 @@ export function readRoutingSelection(
         startsNew: !value.auto && value.projectId === 'no-project' && value.startsNew === true,
       }
   } catch {}
-  return { auto: defaultAuto, projectId: null, startsNew: false }
+  return { auto: true, projectId: null, startsNew: false }
 }
 
 export interface PendingRouteChoice {

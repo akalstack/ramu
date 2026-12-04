@@ -9,7 +9,6 @@ import {
   inboxBlocker,
   inboxTabOf,
   type InboxChat,
-  type InboxSummary,
 } from '../src/hostInbox'
 import { hostInboxInput, isHostDestination, type HostOverview } from '../src/hostOverview'
 
@@ -35,7 +34,7 @@ it('keeps unfinished goals out of Completed between turns and offers held goals 
     status: 'ready-for-review',
     goalState: { status: 'paused', pausedBy: 'provider-limit' },
   })
-  const result = buildInbox({ chats, summaries: [], now })
+  const result = buildInbox({ chats, now })
   expect(result.running.map((item) => item.taskId)).toEqual(['active', 'limit'])
   expect(result.waiting.map((item) => item.taskId)).toEqual(['paused', 'blocked', 'turn-limit'])
   expect(result.completed.map((item) => item.taskId)).toEqual(['completed'])
@@ -50,7 +49,6 @@ it('keeps a thread with independent helpers still running out of Completed, like
       { ...idle, taskId: 'asks', id: 'asks', status: 'needs-input' as const, helperSummary: { active: 1 } },
     ],
 
-    summaries: [],
     now,
   })
   expect(result.running.map((item) => item.taskId)).toEqual(['helpers'])
@@ -67,7 +65,6 @@ it('prefers a refreshed mobile goal over a stale task summary, including an expl
       { ...base, id: 'completed', goal: { status: 'completed' } },
     ],
 
-    summaries: [],
     now,
   })
   expect(result.running).toEqual([])
@@ -81,41 +78,19 @@ it('filters every inbox section and badge by the owning host even when resource 
     { ...chat('a', 'failed'), status: 'failed' as const },
     { ...chat('b', 'failed'), status: 'failed' as const },
   ]
-  const summaries = ['a', 'b'].map((computerId) => ({
-    computerId,
-    summary: {
-      id: 'same',
-      status: 'unread',
-      periodEnd: now,
-    } as HostOverview['summaries'][number],
-  }))
-  const all = buildInbox({ chats, summaries, now })
+  const all = buildInbox({ chats, now })
   expect(all.needsYou).toBe(4)
-  const filtered = buildInbox({ chats, summaries, computerId: 'b', now })
+  const filtered = buildInbox({ chats, computerId: 'b', now })
   expect(filtered.needsYou).toBe(2)
   expect(filtered.waiting.map((c) => c.computerId)).toEqual(['b'])
   expect(filtered.failed.map((c) => c.computerId)).toEqual(['b'])
-  expect(filtered.summaries.map((s) => s.computerId)).toEqual(['b'])
   expect(chats).toHaveLength(4)
 })
 
-it('applies host filtering before learned/completed limits and day grouping', () => {
-  const summaries: InboxSummary[] = Array.from({ length: 30 }, (_, i) => ({
-    computerId: 'a',
-    summary: {
-      id: `${i}`,
-      periodEnd: now + i,
-      status: 'unread',
-    } as InboxSummary['summary'],
-  }))
-  summaries.push({
-    computerId: 'b',
-    summary: { id: 'older', periodEnd: now - 1000, status: 'unread' } as InboxSummary['summary'],
-  })
+it('applies host filtering before completed limits and day grouping', () => {
   const chats = Array.from({ length: 60 }, (_, i) => ({ ...chat('a', `${i}`), status: 'idle' as const }))
   chats.push({ ...chat('b'), status: 'idle', lastActiveAt: now - 1000 })
-  const result = buildInbox({ chats, summaries, computerId: 'b', now })
-  expect(result.summaries.map((s) => s.summary.id)).toEqual(['older'])
+  const result = buildInbox({ chats, computerId: 'b', now })
   expect(result.completed.map((c) => c.computerId)).toEqual(['b'])
   expect(result.days.flatMap((day) => day.items)).toHaveLength(1)
 })
@@ -124,7 +99,6 @@ it('uses active agent state and routes native helpers to their parent session on
   const data = {
     projects: [],
 
-    summaries: [],
     errors: [],
     tasks: [{ id: 'same', projectId: 'p', title: 'Task', status: 'idle', lastActiveAt: now }],
     agents: [
@@ -155,7 +129,6 @@ it('validates navigation destinations before IPC dispatch', () => {
     { kind: 'new', projectId: 'p' },
     { kind: 'task', taskId: 't' },
     { kind: 'task', taskId: 't', sessionId: 'helper', requestId: 'r' },
-    { kind: 'summary', summaryId: 's' },
     { kind: 'project', projectId: 'p' },
   ])
     expect(isHostDestination(destination)).toBe(true)
@@ -179,7 +152,6 @@ it('preserves done markers when adapting desktop tasks into the shared inbox', (
     projects: [],
     agents: [],
 
-    summaries: [],
     errors: [],
     tasks: [{ id: 'done', status: 'needs-input', lastActiveAt: now, doneAt: now }],
   } as unknown as HostOverview
@@ -221,14 +193,12 @@ it('puts async questions and approvals in Waiting even when execution continues,
       inputSummary: { ...summary, approvals: 0 },
     },
   ]
-  const result = buildInbox({ chats, summaries: [] })
+  const result = buildInbox({ chats })
   expect(result.waiting.map((chat) => chat.id)).toEqual(['live', 'idle'])
   expect(result.running).toEqual([])
   expect(result.days.flatMap((day) => day.items)).toEqual([])
   const cleared = buildInbox({
     chats: chats.map((chat) => ({ ...chat, inputSummary: null })),
-
-    summaries: [],
   })
   expect(cleared.waiting).toEqual([])
   expect(cleared.running.map((chat) => chat.id)).toEqual(['live'])
@@ -238,7 +208,6 @@ it('treats a host that sends no goal summary as unknown rather than inventing a 
   const data = {
     projects: [],
 
-    summaries: [],
     errors: [],
     tasks: [{ id: 't', projectId: 'p', title: 'Old host task', status: 'ready-for-review', lastActiveAt: now }],
     agents: [{ id: 's', taskId: 't', createdAt: 1, state: 'idle' }],
@@ -347,7 +316,7 @@ it('orders the Brief: requests, failures, then limits, and counts failures until
     ...chat('a', 'approval'),
     inputSummary: { count: 1, approvals: 1, connectors: 0, requests: [] },
   }
-  const input = { chats: [blocked, failed, approval], summaries: [], now }
+  const input = { chats: [blocked, failed, approval], now }
   const model = buildInbox(input)
   expect(
     briefRows(model).map(
@@ -369,7 +338,7 @@ it('opens unknown tabs on the Brief', () => {
 
 it('counts finished threads since the last visit', () => {
   const finished = { ...chat('a', 'done'), status: 'ready-for-review' as const, lastActiveAt: now - 10 }
-  const model = buildInbox({ chats: [finished], summaries: [], now })
+  const model = buildInbox({ chats: [finished], now })
   expect(finishedSince(model, now - 20)).toBe(1)
   expect(finishedSince(model, now)).toBe(0)
 })
@@ -387,7 +356,6 @@ it('asks for pull requests whose next step is the person’s, after requests and
   const model = buildInbox({
     chats: [pr('replies', 'replies-ready'), pr('merge', 'ready'), pr('waiting', 'checks-pending'), approval],
 
-    summaries: [],
     now,
   })
   expect(model.pullRequests.map((entry) => entry.taskId).sort()).toEqual(['merge', 'replies'])
@@ -411,7 +379,7 @@ it('asks for a pull request that waits on review with nobody asked, and not for 
       waiting: { ...waiting, from },
     },
   })
-  const model = buildInbox({ chats: [pr('nobody', []), pr('asked', ['ana'])], summaries: [], now })
+  const model = buildInbox({ chats: [pr('nobody', []), pr('asked', ['ana'])], now })
   expect(model.pullRequests.map((entry) => entry.taskId)).toEqual(['nobody'])
 })
 
@@ -453,11 +421,11 @@ it('leads Learned with reviews waiting for Apply on the hosts in scope, and coun
     { computerId: 'a', job: job('saved', 'applied', 3) },
     { computerId: 'b', job: job('elsewhere', 'pending', 4) },
   ]
-  const all = buildInbox({ chats: [], summaries: [], reviews, now })
+  const all = buildInbox({ chats: [], reviews, now })
   expect(all.learningReviews.map((review) => review.job.id)).toEqual(['elsewhere', 'new', 'old'])
   expect(all.learnedCount).toBe(3)
   expect(all.empty).toBe(false)
-  const scoped = buildInbox({ chats: [], summaries: [], reviews, computerId: 'a', now })
+  const scoped = buildInbox({ chats: [], reviews, computerId: 'a', now })
   expect(scoped.learningReviews.map((review) => review.job.id)).toEqual(['new', 'old'])
-  expect(buildInbox({ chats: [], summaries: [], now }).learnedCount).toBe(0)
+  expect(buildInbox({ chats: [], now }).learnedCount).toBe(0)
 })

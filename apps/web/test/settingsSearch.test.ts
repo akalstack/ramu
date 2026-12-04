@@ -18,10 +18,10 @@ it('finds archived threads as the sidebar view, not a settings page', () => {
 })
 
 it('matches translated titles and names the page each result is on', () => {
-  const id = (text: string) => (text === 'Let agents use test devices' ? 'Izinkan agent memakai perangkat uji' : text)
+  const id = (text: string) => (text === 'Let threads use test devices' ? 'Izinkan thread memakai perangkat uji' : text)
   const hit = first('perangkat uji', id)
   expect(hit).toMatchObject({ kind: 'page', section: 'devices', label: 'Test devices' })
-  expect(hit?.title).toBe('Izinkan agent memakai perangkat uji')
+  expect(hit?.title).toBe('Izinkan thread memakai perangkat uji')
   expect(searchSettings('   ', id, label)).toEqual([])
 })
 
@@ -32,10 +32,10 @@ it('only points at pages the menu has', () => {
 })
 
 it('finds rows agents can change by the same titles the page shows', () => {
-  expect(first('warn before changing')).toMatchObject({
+  expect(first('suggest next')).toMatchObject({
     kind: 'page',
     section: 'chats',
-    title: 'Warn before changing model',
+    title: 'Suggest next message',
   })
   expect(first('terminal position')).toMatchObject({
     kind: 'page',

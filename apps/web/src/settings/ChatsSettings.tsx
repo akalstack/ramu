@@ -31,21 +31,9 @@ export function ChatsSettings({ draft, onChange, busy }: DraftProps) {
       </SettingsRow>
       <ToggleRow
         {...toggleProps}
-        setting="warnModelChange"
-        title="Warn before changing model"
-        description="A new model can't reuse the cache of a conversation in progress, so the first message after switching uses more of your usage."
-      />
-      <ToggleRow
-        {...toggleProps}
         setting="autoTitles"
         title="Name threads automatically"
         description="Gives each new thread a short title from its first exchange. Off keeps the first message as the title; Rename with AI still works."
-      />
-      <ToggleRow
-        {...toggleProps}
-        setting="autoProjectSelection"
-        title="Choose the project automatically"
-        description="Home picks the project from your first message and asks when more than one fits. Turn off to always choose the project yourself."
       />
       <ToggleRow
         {...toggleProps}
@@ -70,8 +58,8 @@ export function ChatsSettings({ draft, onChange, busy }: DraftProps) {
       </SettingsRow>
       <ToggleRow
         {...toggleProps}
-        setting="agentThreads"
-        title="Let agents start threads"
+        setting="threadsStartThreads"
+        title="Let threads start threads"
         description="Agents can start threads in this project, other projects and hosts added for agents. A paired host's agents can also start threads here. Sub-agents are not affected. Turn off so only you start threads."
       />
       <ToggleRow
@@ -104,40 +92,11 @@ export function ChatsSettings({ draft, onChange, busy }: DraftProps) {
         title="Suggest tools while threads run"
         description="Show a card in a thread when the agent or a link you share points to a tool that isn’t on. Turning one on is up to you."
       />
-      <SettingsGroupTitle>{t('Sidebar')}</SettingsGroupTitle>
-      <SettingsRow setting="recentChatMode">
-        <SettingsLabel
-          title={t('Sidebar shows')}
-          help={t('Projects groups threads under their project. Recent threads lists every thread by latest activity.')}
-        />
-        <Dropdown
-          label={t('Sidebar shows')}
-          value={draft.recentChatMode ? 'recent' : 'projects'}
-          options={[
-            { value: 'projects', label: t('Projects') },
-            { value: 'recent', label: t('Recent threads') },
-          ]}
-          onChange={(value) => onChange({ ...draft, recentChatMode: value === 'recent' })}
-        />
-      </SettingsRow>
+
       <EfficiencySettings value={draft.intelligence} onChange={setIntelligence} />
       <SettingsAdvanced>
         <SettingsGroupTitle>{t('Thread history')}</SettingsGroupTitle>
-        <SettingsRow setting="recentChats">
-          <SettingsLabel
-            title={t('Recent threads per project')}
-            help={t('Older threads stay available under Show more.')}
-          />
-          <Dropdown
-            label={t('Recent threads per project')}
-            value={String(draft.recentChats)}
-            options={Array.from({ length: 18 }, (_, index) => ({
-              value: String(index + 3),
-              label: String(index + 3),
-            }))}
-            onChange={(value) => onChange({ ...draft, recentChats: Number(value) })}
-          />
-        </SettingsRow>
+
         <SettingsRow setting="cleanupArchivedDays">
           <SettingsLabel
             title={t('Delete archived threads after')}

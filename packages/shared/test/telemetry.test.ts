@@ -16,7 +16,6 @@ const id = '3f2b8c4e-9a1d-4c6e-8b7a-1d2e3f4a5b6c'
 it('keeps only catalogued properties with allowed values', () => {
   expect(
     telemetryProperties('preferences', {
-      sidebar_list: 'recent',
       memory: true,
       language: 'fr',
       hosts: '3-5',
@@ -28,7 +27,6 @@ it('keeps only catalogued properties with allowed values', () => {
       memory_count: 4,
     }),
   ).toEqual({
-    sidebar_list: 'recent',
     memory: true,
     hosts: '3-5',
     providers: ['claude-code', 'codex'],

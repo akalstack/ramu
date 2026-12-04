@@ -114,8 +114,6 @@ export function claudeLaunchOptions({
     abortController: abort,
     canUseTool,
     permissionMode: baseMode(s.settings),
-    // A review chat about learned memories has no built-in file, shell or Git tools, only Ramu's own.
-    ...(connection?.restricted ? { tools: [] } : {}),
     // Ramu's ask_user serves every question, so the model has no second tool to pick for the same job.
     ...(connection?.replaceQuestions ? { disallowedTools: ['AskUserQuestion'] } : {}),
     ...(s.settings.access === 'full' ? { allowDangerouslySkipPermissions: true } : {}),

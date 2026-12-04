@@ -1445,10 +1445,10 @@ test('new thread switches projects and composer in one flow without losing the d
     projects: [{ id: 'a:ramu', name: 'ramu', computerId: 'a', root: '/work/ramu', kind: 'repository' }],
     invoke: async () => ({}),
     subscribe: () => () => {},
-    drafts: {},
+    // A saved choice other than Auto: with Auto the screen opens on the composer instead of this picker.
+    drafts: { 'a:new:routing-selection': JSON.stringify({ version: 1, auto: false, projectId: null }) },
     defaults: {},
-    // Auto off: with Auto on the screen opens on the composer instead of this picker.
-    appPreferences: { a: { autoProjectSelection: false } },
+    appPreferences: { a: {} },
     isOnline: () => true,
     mayUse: () => true,
     setDraft: (key, value) => {
@@ -9356,7 +9356,7 @@ test('native profile saves serialize async writes, freeze snapshots, and recover
 })
 
 for (const os of ['ios', 'android']) {
-  test(`${os} busy messages and the model warning are set for all devices, all phones or this phone`, async () => {
+  test(`${os} busy messages are set for all devices, all phones or this phone`, async () => {
     const hooks = hookHarness()
     const drafts = {},
       calls = [],
@@ -9370,7 +9370,7 @@ for (const os of ['ios', 'android']) {
       computers: [{ id: 'host', access: 'owner' }],
       drafts,
       mobileLayers: { host: { v: 1, fields: {} } },
-      appPreferences: { host: { busyMessageAction: 'queue', warnModelChange: false } },
+      appPreferences: { host: { busyMessageAction: 'queue' } },
       setDraft: (key, value) => {
         drafts[key] = value
       },
@@ -9393,7 +9393,6 @@ for (const os of ['ios', 'android']) {
       '../../runtime/store': { useStore: () => store },
       '../../runtime/useHostSettings': { useHostSettings: () => host },
       '../../runtime/busyMode': phoneBehavior,
-      '../../runtime/threadGroups': threadGroups,
       '../../runtime/useScopedChoice': load('runtime/useScopedChoice.ts', os, {
         react: hooks.react,
         './store': { useStore: () => store },
@@ -9419,27 +9418,16 @@ for (const os of ['ios', 'android']) {
             return { scope, value, tree }
           })
       })
-    let [busy, warning, threadList] = render()
-    // The computer's own setting is in effect, so each row opens on All devices with its value.
+    let [busy] = render()
+    // The computer's own setting is in effect, so the row opens on All devices with its value.
     assert.equal(busy.scope.props.value, 'all')
     assert.equal(busy.value.props.value, 'queue')
-    assert.equal(warning.value.props.value, 'off')
-    // The thread list matches the desktop's Sidebar shows, which this host leaves on Projects.
-    assert.equal(threadList.value.props.value, 'projects')
-    threadList.scope.props.onChange('device')
-    ;[, , threadList] = render()
-    threadList.value.props.onChange('recent')
-    assert.equal(drafts[threadGroups.THREAD_LIST_KEY], 'recent')
     assert.ok(nodes(busy.tree).some((node) => node.props?.children === 'scopeOfflineBlocked'))
 
     busy.scope.props.onChange('device')
-    ;[busy, warning] = render()
+    ;[busy] = render()
     busy.value.props.onChange('steer')
-    warning.scope.props.onChange('device')
-    ;[, warning] = render()
-    warning.value.props.onChange('on')
     assert.equal(drafts[phoneBehavior.BUSY_MODE_DEVICE_KEY], 'steer')
-    assert.equal(drafts[phoneBehavior.MODEL_WARNING_DEVICE_KEY], 'on')
     assert.equal(store.appPreferences.host.busyMessageAction, 'queue', 'a phone choice never changes the host setting')
     ;[busy] = render()
     assert.equal(busy.value.props.value, 'steer')
@@ -9467,15 +9455,9 @@ for (const os of ['ios', 'android']) {
       set: (path, value) => hostWrites.push([path, value]),
     }
     busy.scope.props.onChange('all')
-    ;[busy, warning] = render()
+    ;[busy] = render()
     busy.value.props.onChange('steer')
-    warning.scope.props.onChange('all')
-    ;[, warning] = render()
-    warning.value.props.onChange('on')
-    assert.deepEqual(hostWrites, [
-      ['busyMessageAction', 'steer'],
-      ['warnModelChange', true],
-    ])
+    assert.deepEqual(hostWrites, [['busyMessageAction', 'steer']])
     assert.equal(settingsModel.searchSettings('steer', []).length, 1)
     hooks.dispose()
   })
@@ -10227,7 +10209,7 @@ test('Settings uses a native scroll edge and gains a raised background after con
   assert.equal(find(scrolled, 'StackScreen').props.options.scrollEdgeEffects.top, 'soft')
 })
 
-test('Threads uses native toolbar buttons and its usage action opens the shared dialog', () => {
+test('Threads uses native toolbar buttons', () => {
   const hooks = hookHarness()
   let threadReads = {}
   const react = { ...require('react'), ...hooks.react }
@@ -10265,7 +10247,6 @@ test('Threads uses native toolbar buttons and its usage action opens the shared 
     '../../../i18n': { useT: () => ({ chats: 'Threads', empty: 'No threads yet' }) },
     '../../../components/Screen': screen,
     '../../../components/Overlays': { useTabActions: () => actions },
-    '../../../components/PlanUsage': { PlanUsageSheet: 'PlanUsageSheet' },
   })
   const render = () => hooks.render(() => Threads())
   const tree = render()
@@ -10283,14 +10264,9 @@ test('Threads uses native toolbar buttons and its usage action opens the shared 
     nodes(native)
       .filter((node) => node.type === 'ToolbarButton')
       .map((node) => node.props.accessibilityLabel),
-    ['Plan usage', 'Resources', 'Search', 'Settings'],
+    ['Resources', 'Search', 'Settings'],
   )
   assert.ok(!nodes(native).some((node) => node.type === 'ToolbarView'))
-  const usage = nodes(native).find(
-    (node) => node.type === 'ToolbarButton' && node.props.accessibilityLabel === 'Plan usage',
-  )
-  usage.props.onPress()
-  assert.equal(find(render(), 'PlanUsageSheet').props.open, true)
   assert.equal(find(native, 'StackScreen').props.options.headerTransparent, true)
   assert.equal(find(native, 'StackScreen').props.options.scrollEdgeEffects.top, 'soft')
   hooks.dispose()
@@ -11609,14 +11585,14 @@ test('a row an agent changed carries that thread’s mark, and other rows none',
         {
           title: null,
           rows: [
-            { path: 'warnModelChange', kind: 'toggle', title: 'Warn' },
-            { path: 'recentChats', kind: 'toggle', title: 'Recent' },
+            { path: 'suggestNextMessage', kind: 'toggle', title: 'Suggest' },
+            { path: 'autoTitles', kind: 'toggle', title: 'Titles' },
           ],
         },
       ],
     },
   })
-  const mark = { path: 'warnModelChange', taskId: 't-1', thread: 'Tidy settings', at: 1 }
+  const mark = { path: 'suggestNextMessage', taskId: 't-1', thread: 'Tidy settings', at: 1 }
   const host = { state: { status: 'ready', settings: [], marks: [mark] }, read: () => {}, computerId: 'c' }
   const marks = nodes(HostGroups({ section: 'chats', host }))
     .filter((node) => node.props && 'mark' in node.props)
@@ -12236,7 +12212,7 @@ for (const access of ['full', 'viewer']) {
     const tree = render()
     const toggle = find(tree, 'ToggleRow')
     const stops = nodes(tree).filter((node) => node.props?.onStop && !node.props.waiting)
-    assert.equal(toggle.props.title, 'Let agents use test devices')
+    assert.equal(toggle.props.title, 'Let threads use test devices')
     assert.equal(toggle.props.help, 'Off')
     // The thread holding a device offers Stop, and each platform says what it still needs.
     assert.equal(stops.length, 1)
@@ -12981,10 +12957,10 @@ test('the image viewer says an image was saved or copied, or why not, above the 
   ])
 })
 
-test('a thread near its usage limit warns above the message box only while limits are shown and the host answers', () => {
+test('a thread near its usage limit warns above the message box only while the host answers', () => {
   const reading = { provider: 'claude-code', window: 'five_hour', usedPercent: 91, status: 'ok' }
   const asked = []
-  const near = ({ preferences = { showUsageLimits: true }, online = true, enabled = true, peak = reading } = {}) => {
+  const near = ({ preferences = {}, online = true, enabled = true, peak = reading } = {}) => {
     const { useNearLimit } = load('components/UsageLimitChip.tsx', 'ios', {
       '../runtime/store': {
         useStore: () => ({ appPreferences: { a: preferences }, catalogs: {}, isOnline: () => online }),
@@ -13012,8 +12988,8 @@ test('a thread near its usage limit warns above the message box only while limit
   assert.equal(near(), reading)
   assert.equal(near({ peak: { ...reading, usedPercent: 40 } }), null)
   asked.length = 0
-  assert.equal(near({ preferences: { showUsageLimits: false } }), null)
-  assert.equal(near({ preferences: undefined, online: false }), null)
+  assert.equal(near({ preferences: null }), null)
+  assert.equal(near({ online: false }), null)
   assert.equal(near({ enabled: false }), null)
   assert.deepEqual(asked, [false, false, false], 'usage is not read when nothing would show it')
 })

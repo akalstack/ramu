@@ -4,9 +4,9 @@ import { join, win32 } from 'node:path'
 
 const SYSTEMD_INHIBIT = ['/usr/bin/systemd-inhibit', '/bin/systemd-inhibit'].find((path) => existsSync(path))
 const POWER_SUPPLY = '/sys/class/power_supply'
-// Linux has no "only on AC" sleep lock, so Plugged in only re-reads the power source this often.
+// Linux has no "only on AC" sleep lock, so the power source is re-read this often.
 const POWER_POLL_MS = 60_000
-// On battery, Plugged in only still keeps the host awake while agents work, read this often.
+// On battery the host is still kept awake while agents work, read this often.
 const WORK_POLL_MS = 15_000
 /** How long the lock outlives the last running agent, so a machine does not sleep between back-to-back runs. */
 export const WORK_GRACE_MS = 60_000
@@ -67,14 +67,13 @@ export function keepAwakeCommand(
 }
 
 /**
- * A daemon-owned idle-sleep lock that survives closing the Electron window. On macOS `caffeinate -w`, on Windows a
- * PowerShell loop, on Linux a systemd-inhibit lock held by `tail --pid`; each ends on its own if the daemon crashes or
- * is killed.
+ * A daemon-owned idle-sleep lock that survives closing the Electron window, held while the host is plugged in. On macOS
+ * `caffeinate -w`, on Windows a PowerShell loop, on Linux a systemd-inhibit lock held by `tail --pid`; each ends on its
+ * own if the daemon crashes or is killed.
  */
 export class KeepAwakeService {
   private child?: ChildProcess
   private error: string | null = null
-  private mode: 'plugged-in' | 'always' = 'plugged-in'
   private poll?: NodeJS.Timeout
   /**
    * logind lets only processes inside a login session block sleep, so a service started at login by systemd is refused.
@@ -82,9 +81,9 @@ export class KeepAwakeService {
    */
   private linuxLock: 'sleep' | 'idle' = 'sleep'
   /**
-   * Plugged in only, on battery: the host stays awake while agents work, as T3 Code does, and for a minute after, so
-   * a run that a laptop's owner left going is not cut off by idle sleep. On macOS and Windows a second lock, held on
-   * either power source.
+   * On battery the host stays awake while agents work, as T3 Code does, and for a minute after, so a run that a
+   * laptop's owner left going is not cut off by idle sleep. On macOS and Windows a second lock, held on either power
+   * source.
    */
   private workChild?: ChildProcess
   private working = false
@@ -93,7 +92,6 @@ export class KeepAwakeService {
   readonly supported: boolean
   constructor(
     private enabled: () => boolean,
-    private when: () => 'plugged-in' | 'always' = () => 'plugged-in',
     private platform: NodeJS.Platform = process.platform,
     private mains: () => boolean = onMainsPower,
     private busy: () => boolean = () => false,
@@ -112,7 +110,7 @@ export class KeepAwakeService {
     else this.syncWorkLock()
   }
   private syncWorkLock() {
-    const wanted = this.working && this.mode === 'plugged-in' && this.enabled() && this.supported
+    const wanted = this.working && this.enabled() && this.supported
     if (wanted && !this.workChild) {
       const command = keepAwakeCommand(this.platform, 'always', process.pid)!
       const child = spawn(command.file, command.args, { stdio: 'ignore', windowsHide: true })
@@ -143,24 +141,21 @@ export class KeepAwakeService {
       this.workPoll.unref()
     }
     if (this.platform === 'linux') {
-      this.mode = this.when()
       this.syncLinux()
-      if (!this.poll && this.mode === 'plugged-in') {
+      if (!this.poll) {
         this.poll = setInterval(() => this.syncLinux(), POWER_POLL_MS)
         this.poll.unref()
-      } else if (this.poll && this.mode === 'always') this.stopPolling()
+      }
       return
     }
-    if (this.child && this.mode === this.when()) return
-    this.release()
-    this.mode = this.when()
-    const command = keepAwakeCommand(this.platform, this.mode, process.pid)!
+    if (this.child) return
+    const command = keepAwakeCommand(this.platform, 'plugged-in', process.pid)!
     this.hold(command.file, command.args)
     this.syncWorkLock()
   }
-  /** Holds the Linux lock while the chosen power policy allows it and lets go on battery under Plugged in only. */
+  /** Holds the Linux lock on mains power or while agents work, and lets go on battery otherwise. */
   private syncLinux() {
-    const wanted = this.mode === 'always' || this.mains() || this.working
+    const wanted = this.mains() || this.working
     if (wanted && !this.child)
       this.hold(SYSTEMD_INHIBIT!, [
         `--what=${this.linuxLock}`,
@@ -215,7 +210,6 @@ export class KeepAwakeService {
       active: (!!this.child && !this.child.killed) || !!this.workChild,
       supported: this.supported,
       error: this.error,
-      when: this.when(),
       pid: this.child?.pid ?? null,
     }
   }

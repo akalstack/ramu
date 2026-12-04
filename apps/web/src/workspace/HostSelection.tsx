@@ -9,11 +9,9 @@ import {
   type ReactNode,
 } from 'react'
 import type { HostDestination } from '@ramu/shared/hostOverview'
-import { invokerFor } from '../ipc'
 import { ownHostId } from '../hosts'
 import { notifyError } from '../chat/Notifications'
 import { t } from '../i18n'
-import { openSummary } from '../summaries/openSummary'
 import { useComputers } from './computers'
 import { applyDestination, needsRefresh, routeSelection } from './selectionRoute'
 import { hasOfflineCopy, openWithoutCopy } from './offlineCopy'
@@ -124,12 +122,7 @@ export function HostSelectionProvider({ children }: { children: (activeHost: str
     }
     setPending(null)
     if (pending.host !== activeHost) setActiveHost(pending.host)
-    if (
-      !applyDestination(store, pending.destination, {
-        openSummary: (id) => openSummary(id, invokerFor(pending.host), pending.host),
-      })
-    )
-      notifyError(t('Thread not found'))
+    if (!applyDestination(store, pending.destination)) notifyError(t('Thread not found'))
   }, [pending, target, activeHost])
 
   // Switching to a host whose store never loads (it went offline) gives up instead of waiting forever.

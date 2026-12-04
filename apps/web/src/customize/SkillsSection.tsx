@@ -27,7 +27,6 @@ import {
   learnedByRamu,
   type LearnedStatus,
 } from './LearnedSkills'
-import { takeLibraryFocus } from '../summaries/libraryFocus'
 
 const fromPlugin = (skill: ManagedSkill) => skill.installation?.source.startsWith('plugin:') === true
 const words = (query: string) => query.toLowerCase().split(/\s+/).filter(Boolean)
@@ -85,18 +84,6 @@ export function SkillsSection({
     void invoke('projects.list').then(setProjects, () => {})
     invoke('skills.popular').then(setPopular, (reason) => setDirectoryError(errorText(reason)))
   }, [load, invoke])
-  // A skill named in a summary of what Ramu learned opens on its details, whatever its status.
-  useEffect(() => {
-    const take = () => {
-      const item = takeLibraryFocus('skill')
-      if (!item) return
-      setLearnedStatus('all')
-      setOpenId(item.id)
-    }
-    take()
-    window.addEventListener('ramu:library-focus', take)
-    return () => window.removeEventListener('ramu:library-focus', take)
-  }, [])
   // The directory is searched once typing pauses, and only for two letters or more.
   const latest = useRef('')
   useEffect(() => {

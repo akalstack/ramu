@@ -127,7 +127,7 @@ import {
 import type { AgentViewDesc, MessageEdit, TranscriptContext } from './agent/types'
 import { AgentHeader } from './agent/components/AgentHeader'
 import { ContinueChatDialog } from './agent/components/ContinueChatDialog'
-import { ModelChangeDialog } from './agent/components/ModelChangeDialog'
+
 import { PendingQuestionsBar } from './agent/components/PendingQuestionsBar'
 import { QueuedMessages } from './agent/components/QueuedMessages'
 import { QueuedOpening } from './agent/components/QueuedOpening'
@@ -210,7 +210,7 @@ export const AgentView = memo(function AgentView({
   // Every call of this chat goes to its own host.
   const { invoke } = host
   const viewOnly = useViewOnly()
-  const { preferences, save } = useAppSettings()
+  const { preferences } = useAppSettings()
   const { reviews } = useReviews()
   const {
     loadEarlierWork,
@@ -593,24 +593,12 @@ export const AgentView = memo(function AgentView({
   const supportsSteering = !!session
   const action = supportsSteering ? preferences.busyMessageAction : 'queue'
   const opposite = action === 'queue' ? 'steer' : 'queue'
-  const {
-    pendingSettings,
-    setPendingSettings,
-    modelWarning,
-    setModelWarning,
-    dontWarn,
-    setDontWarn,
-    changeSettings,
-    applySettings,
-  } = useModelChange({
+  const { pendingSettings, setPendingSettings, changeSettings } = useModelChange({
     sessionId: view.sessionId,
-    session,
     setSession,
-    events,
     // At a usage limit nothing is running, but a change is made to get unblocked: it applies at once, so the next try or
     // automatic resume uses it.
     applyNow: busyAgent || !!providerWait,
-    warnModelChange: preferences.warnModelChange,
   })
   const context = useContextUsage(view.sessionId)
   const compactTokens = useCompactOffer(
@@ -1271,22 +1259,7 @@ export const AgentView = memo(function AgentView({
               {finding && (
                 <ChatFind root={scroller} focusRequest={findRequest} initialQuery={findQuery} onClose={closeFind} />
               )}
-              {modelWarning && (
-                <ModelChangeDialog
-                  dontWarn={dontWarn}
-                  onDontWarnChange={setDontWarn}
-                  onCancel={() => setModelWarning(null)}
-                  onConfirm={() => {
-                    const next = modelWarning
-                    setModelWarning(null)
-                    if (dontWarn)
-                      void save({ ...preferences, warnModelChange: false }).catch((error) =>
-                        notifyError(errorText(error), 'Settings'),
-                      )
-                    applySettings(next)
-                  }}
-                />
-              )}
+
               {confirmContinue && (
                 <ContinueChatDialog
                   busy={continuing}

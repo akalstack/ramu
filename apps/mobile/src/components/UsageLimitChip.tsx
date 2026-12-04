@@ -12,13 +12,13 @@ import { PlanUsageSheet } from './PlanUsage'
 import { Chip } from './ui'
 
 /**
- * The limit the next message's login and model are near, by the desktop chip's rule, or null when none is, the host is
- * unreachable or Show usage limits is off.
+ * The limit the next message's login and model are near, by the desktop chip's rule, or null when none is or the host
+ * is unreachable.
  */
 export function useNearLimit(computerId: string, choice: ModelChoice, enabled: boolean): UsageReading | null {
   const store = useStore()
   const preferences = store.appPreferences[computerId]
-  const on = enabled && !!preferences && preferences.showUsageLimits !== false && store.isOnline(computerId)
+  const on = enabled && !!preferences && store.isOnline(computerId)
   const usage = useAccountUsage(computerId, on)
   if (!on) return null
   const peak = ownPeak(

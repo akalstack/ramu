@@ -291,7 +291,7 @@ function TestDeviceSettings({
       {/* Not a host preference: it is turned on with its own call, so the row names no setting path. */}
       <SettingsRow className="settings-toggle">
         <SettingsLabel
-          title={t('Let agents use test devices')}
+          title={t('Let threads use test devices')}
           help={
             summary
               ? summary.parts.map((part) => t(part.text, part.values)).join(' · ')
@@ -301,7 +301,7 @@ function TestDeviceSettings({
         <Switch
           checked={!!status?.enabled}
           disabled={readOnly || !status}
-          aria-label={t('Let agents use test devices')}
+          aria-label={t('Let threads use test devices')}
           onCheckedChange={(checked) => call(invokeOn(hostId, 'testDevices.setEnabled', checked))}
         />
       </SettingsRow>

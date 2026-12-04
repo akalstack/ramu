@@ -8,7 +8,6 @@ import { DEFAULT_APP_PREFERENCES } from '@ramu/shared/types'
 
 it('defaults to off before first background-service installation', () => {
   expect(DEFAULT_APP_PREFERENCES.keepAwake).toBe(false)
-  expect(DEFAULT_APP_PREFERENCES.keepAwakeWhen).toBe('plugged-in')
   const service = new KeepAwakeService(() => false)
   try {
     expect(service.status().active).toBe(false)
@@ -17,13 +16,10 @@ it('defaults to off before first background-service installation', () => {
   }
 })
 it.skipIf(process.platform !== 'darwin')(
-  'holds and releases a real macOS idle-sleep assertion without requiring login installation',
+  'holds and releases a real macOS sleep assertion without requiring login installation',
   async () => {
     let enabled = true
-    const service = new KeepAwakeService(
-      () => enabled,
-      () => 'always',
-    )
+    const service = new KeepAwakeService(() => enabled)
     try {
       const start = Date.now()
       let asserted = false
@@ -32,8 +28,7 @@ it.skipIf(process.platform !== 'darwin')(
         asserted = assertions
           .split('\n')
           .some(
-            (line) =>
-              line.includes(`pid ${service.status().pid}(caffeinate)`) && line.includes('PreventUserIdleSystemSleep'),
+            (line) => line.includes(`pid ${service.status().pid}(caffeinate)`) && line.includes('PreventSystemSleep'),
           )
         if (asserted) break
         await new Promise((resolve) => setTimeout(resolve, 50))
@@ -67,11 +62,10 @@ it('treats a Linux machine as plugged in unless it has a battery and no mains su
   }
 })
 
-it('lets go of the Linux sleep lock on battery under Plugged in only and takes it again on mains', async () => {
+it('lets go of the Linux sleep lock on battery and takes it again on mains', async () => {
   let mains = true
   const service = new KeepAwakeService(
     () => true,
-    () => 'plugged-in',
     'linux',
     () => mains,
   )
@@ -90,13 +84,12 @@ it('lets go of the Linux sleep lock on battery under Plugged in only and takes i
 })
 
 it.skipIf(process.platform !== 'darwin')(
-  'Plugged in only also keeps a Mac awake while agents work, and lets go a grace period after the last one',
+  'keeps a Mac awake while agents work, and lets go a grace period after the last one',
   () => {
     let busy = false
     let now = 1_000_000
     const service = new KeepAwakeService(
       () => true,
-      () => 'plugged-in',
       'darwin',
       undefined,
       () => busy,

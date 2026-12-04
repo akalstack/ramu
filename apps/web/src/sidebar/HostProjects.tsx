@@ -26,7 +26,6 @@ import { useComputers, statusText } from '../workspace/computers'
 import { rememberHostRows, useHostOverviews } from '../workspace/hostOverview'
 import { HostScope, useWorkspaceOf, useWorkspacesOf } from '../workspace/workspace'
 import { useHostSelection } from '../workspace/HostSelection'
-import { useAppSettings } from '../settings/AppSettings'
 import { useAddProject } from '../workspace/addProject'
 import { LOCAL_HOST } from '../hosts'
 import { useFolderDrop } from './projects/dnd'
@@ -49,7 +48,13 @@ import { ICON_BUTTON_CLASS, ROW_ACTIONS_CLASS, pinnedFirst, STICKY_PROJECT_CLASS
 import { ThreadSelectionScope } from './projects/ThreadSelectionBar'
 import { mergedThreads, sidebarThreads, standaloneThreadPreview, threadProjectName } from './projects/threadLists'
 import { useSharedSidebarSection, useSidebarExpansion } from './projects/sidebarExpansion'
-import { EMBEDDED_THREAD_LIMIT, ShowMoreRow, ThreadPreviewList, useThreadPreview } from './projects/ThreadPreviewList'
+import {
+  EMBEDDED_THREAD_LIMIT,
+  PROJECT_THREAD_LIMIT,
+  ShowMoreRow,
+  ThreadPreviewList,
+  useThreadPreview,
+} from './projects/ThreadPreviewList'
 import { hostRows } from './hostRows'
 import { hostOrders, orderGroups, projectGroups, type SharedProject } from './projectsByHost'
 import { ProjectGroup } from './projects/ProjectGroup'
@@ -67,11 +72,6 @@ function useHostGroupRows(id: string) {
   }, [id, store?.tasks, store?.projects])
   return { store, ...hostRows({ store, overview }) }
 }
-
-/** Where Add project adds: the host on screen, or a connected one when that host is away. */
-const addTarget = (computers: Computer[], activeHost: string) =>
-  computers.find((computer) => computer.id === activeHost && computer.status === 'connected') ??
-  computers.find((computer) => computer.status === 'connected')
 
 /** Add project for one host, named in its label when the list shows more than one. */
 function AddProjectButton({ host, name, disabled = false }: { host?: Computer; name?: boolean; disabled?: boolean }) {
@@ -115,7 +115,6 @@ function FirstProject({ host }: { host?: Computer }) {
 export function HostProjects() {
   useLanguage()
   const state = useComputers()
-  const { preferences } = useAppSettings()
   const { activeHost } = useHostSelection()
   const sources = useHostThreads(state?.computers ?? [])
   // Relative labels keep aging even when no provider event re-renders the list.
@@ -152,27 +151,21 @@ export function HostProjects() {
         {state.computers.map((computer) => (
           <PendingThreadsSection key={computer.id} hostId={computer.id} />
         ))}
-        {preferences.recentChatMode ? (
-          <MergedRecent computers={state.computers} target={addTarget(state.computers, activeHost)} />
-        ) : (
-          <>
-            <MergedSection
-              computers={state.computers}
-              id="pinned"
-              title={t('Pinned')}
-              icon={Pin}
-              threads={(source) => source.active.filter((task) => task.pinnedAt)}
-              order={pinnedFirst}
-            />
-            <ProjectsAcrossHosts
-              groups={projectGroups(sources)}
-              sources={sources}
-              computers={state.computers}
-              activeHost={activeHost}
-            />
-            <StandaloneAcrossHosts sources={sources} computers={state.computers} activeHost={activeHost} />
-          </>
-        )}
+        <MergedSection
+          computers={state.computers}
+          id="pinned"
+          title={t('Pinned')}
+          icon={Pin}
+          threads={(source) => source.active.filter((task) => task.pinnedAt)}
+          order={pinnedFirst}
+        />
+        <ProjectsAcrossHosts
+          groups={projectGroups(sources)}
+          sources={sources}
+          computers={state.computers}
+          activeHost={activeHost}
+        />
+        <StandaloneAcrossHosts sources={sources} computers={state.computers} activeHost={activeHost} />
       </ThreadSelectionScope>
       <MergedDone computers={state.computers} />
       {/* The Archived view lists the host on screen, as in one host's own list. */}
@@ -204,7 +197,6 @@ function OtherHostProjects({ computer }: { computer: Computer }) {
   const tree = useSidebarExpansion(computer.id)
   const identityView = useIdentityView(computer.id)
   const { select } = useHostSelection()
-  const { preferences } = useAppSettings()
   const rows = useHostGroupRows(computer.id)
   const available = computer.status === 'connected'
   // Away, but kept here: its threads open from this device's copy, and new ones wait in the outbox.
@@ -283,8 +275,8 @@ function OtherHostProjects({ computer }: { computer: Computer }) {
         <PendingThreadsSection hostId={computer.id} />
         {section('Pinned', 'section:pinned', pinned, { hidePin: true })}
         <SectionHead
-          title={preferences.recentChatMode ? t('Recent threads') : t('Projects')}
-          icon={preferences.recentChatMode ? MessageCircle : FolderClosed}
+          title={t('Projects')}
+          icon={FolderClosed}
           open={projectsOpen}
           onToggle={() => tree.setExpanded('section:projects', !projectsOpen)}
           controls={projectsDomId}
@@ -293,52 +285,37 @@ function OtherHostProjects({ computer }: { computer: Computer }) {
           <AddProjectButton host={computer} disabled={!available} />
         </SectionHead>
         <Collapse open={projectsOpen} id={projectsDomId}>
-          {preferences.recentChatMode ? (
-            <ThreadList
-              rows={sectionRows(
-                identityView.sections(
-                  active.filter((task) => !task.pinnedAt).sort(pinnedFirst),
-                  (task) => task.projectId,
-                ),
-                (task) => (
-                  <TaskRow task={task} projectName={threadProjectName(projects, task.projectId)} />
-                ),
-              )}
-            />
-          ) : (
-            identityView.arrange(
-              projects,
-              (project) => project.id,
-              (project) => (
-                <OtherHostProject
-                  key={project.id}
-                  host={computer.id}
-                  project={project}
-                  tasks={all}
-                  available={available}
-                  openable={openable}
-                  limit={preferences.recentChats}
-                />
-              ),
-            )
+          {identityView.arrange(
+            projects,
+            (project) => project.id,
+            (project) => (
+              <OtherHostProject
+                key={project.id}
+                host={computer.id}
+                project={project}
+                tasks={all}
+                available={available}
+                openable={openable}
+                limit={PROJECT_THREAD_LIMIT}
+              />
+            ),
           )}
         </Collapse>
-        {!preferences.recentChatMode &&
-          section('Threads', 'section:chats', loose, {
-            body: <ThreadPreviewList preview={loosePreview} />,
-            action: (
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                className={ICON_BUTTON_CLASS}
-                disabled={!openable}
-                aria-label={t('New thread without a project')}
-                onClick={() => select(computer.id, { kind: 'new', projectId: NO_PROJECT })}
-              >
-                <Plus size={14} />
-              </Button>
-            ),
-          })}
+        {section('Threads', 'section:chats', loose, {
+          body: <ThreadPreviewList preview={loosePreview} />,
+          action: (
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className={ICON_BUTTON_CLASS}
+              disabled={!openable}
+              aria-label={t('New thread without a project')}
+              onClick={() => select(computer.id, { kind: 'new', projectId: NO_PROJECT })}
+            >
+              <Plus size={14} />
+            </Button>
+          ),
+        })}
         {section('Done', 'section:done', done)}
         {rows.known && !rows.projects.length && !all.length && (
           <p className="px-2 py-1 text-caption text-muted-foreground">{t('No threads yet')}</p>
@@ -528,31 +505,6 @@ const mergedListRow = ({ task, source }: { task: Task; source: HostThreads }): T
   render: () => <MergedRow task={task} source={source} />,
 })
 
-/** Activity mode with every host selected: one list by recency, each row naming its project and host. */
-function MergedRecent({ computers, target }: { computers: Computer[]; target?: Computer }) {
-  const { open, setOpen } = useSharedSidebarSection('section:shared-projects')
-  const rows = mergedThreads(useHostThreads(computers), (source) => source.active).sort(
-    (a, b) => Number(!!b.task.pinnedAt) - Number(!!a.task.pinnedAt) || b.task.lastActiveAt - a.task.lastActiveAt,
-  )
-  return (
-    <section className="min-w-0">
-      {/* As in one host's own list: a heading, with Add project, over the threads by recency. */}
-      <SectionHead
-        title={t('Recent threads')}
-        icon={MessageCircle}
-        open={open}
-        onToggle={() => setOpen(!open)}
-        controls="all-hosts-recent"
-      >
-        <AddProjectButton host={target} name />
-      </SectionHead>
-      <Collapse open={open} id="all-hosts-recent">
-        <ThreadList rows={rows.map(mergedListRow)} />
-      </Collapse>
-    </section>
-  )
-}
-
 /** One collapsible list drawn from every host. Absent while it would be empty. */
 function MergedSection({
   computers,
@@ -633,8 +585,7 @@ function ProjectsAcrossHosts({
   const target =
     computers.find((computer) => computer.id === activeHost && computer.status === 'connected') ??
     computers.find((computer) => computer.status === 'connected')
-  const { preferences } = useAppSettings()
-  const limit = Math.min(preferences.recentChats, EMBEDDED_THREAD_LIMIT)
+  const limit = EMBEDDED_THREAD_LIMIT
   const saved = useSavedProjectOrder()
   const ordered = orderGroups(groups, saved.keys)
   const keys = ordered.map((group) => group.key)
@@ -712,14 +663,13 @@ function StandaloneAcrossHosts({
   // Kept the other way round, as each project's Show more is: a list starts bounded, and only a change is stored.
   const bounded = useSharedSidebarSection('preview:shared-chats')
   const { select } = useHostSelection()
-  const { preferences } = useAppSettings()
   const preview = standaloneThreadPreview(
     sources.map((source) => ({
       ...source,
       activeId: source.host === activeHost ? source.store?.ui.activeTaskId : null,
       unread: source.store?.unread,
     })),
-    Math.min(preferences.recentChats, EMBEDDED_THREAD_LIMIT),
+    EMBEDDED_THREAD_LIMIT,
     !bounded.open,
   )
   if (!preview.rows.length) return null
@@ -766,7 +716,6 @@ function StandaloneAcrossHosts({
 function SharedProjectRow({ group, sources }: { group: SharedProject; sources: HostThreads[] }) {
   const { open, setOpen } = useSharedSidebarSection(`shared:${group.key}`)
   const { select } = useHostSelection()
-  const { preferences } = useAppSettings()
   const rows = mergedThreads(
     sources.filter((source) => group.members.some((member) => member.host === source.host)),
     (source) =>
@@ -825,7 +774,7 @@ function SharedProjectRow({ group, sources }: { group: SharedProject; sources: H
       onSelect: () => setOpen(!open),
     },
   ])
-  const merged = rows.slice(0, preferences.recentChats).map(({ task, source }) => (
+  const merged = rows.slice(0, PROJECT_THREAD_LIMIT).map(({ task, source }) => (
     <HostScope key={`${source.host}:${task.id}`} host={source.host} store={source.store}>
       <TaskRow task={task} nested />
     </HostScope>

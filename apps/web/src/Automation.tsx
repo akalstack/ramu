@@ -1388,7 +1388,7 @@ export function BackgroundControls({ compact = false, onInstalled }: { compact?:
               {!keepRunning
                 ? t('Needs Keep running when Ramu closes.')
                 : t(
-                    'Start the background service when you sign in. The first time, Keep host awake turns on too, while plugged in.',
+                    'Start the background service when you sign in. The first time, Keep working while I’m away turns on too.',
                   )}
             </span>
           </span>

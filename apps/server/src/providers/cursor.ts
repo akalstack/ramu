@@ -240,7 +240,7 @@ export class CursorSession implements AgentRunner {
       model: cursorModel(this.settings.model, this.settings.effort, this.settings.serviceTier === 'fast'),
       local: {
         cwd: this.scope.cwd,
-        autoReview: this.settings.access === 'auto' && !this.readOnly && !this.connection?.restricted,
+        autoReview: this.settings.access === 'auto' && !this.readOnly,
         ...(this.scope.additionalDirs.length ? { dirs: this.scope.additionalDirs } : {}),
         // Team rules, managed policy and plugins apply as in Cursor itself.
         settingSources: ['project', 'user', 'team', 'mdm', 'plugins'],

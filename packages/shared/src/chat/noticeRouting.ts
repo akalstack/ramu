@@ -56,6 +56,18 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
   muted: [],
 }
 
+/** A thread's own notices: it finished, failed or needs input. */
+const THREAD_NOTICES: NoticeKind[] = ['done', 'failed', 'input']
+
+/** Whether any of a thread's own notices reach the person, the one choice setup offers. */
+export const threadNoticesOn = (muted: NoticeKind[]) => THREAD_NOTICES.some((kind) => !muted.includes(kind))
+
+/** The muted kinds with a thread's own notices all turned on or all off, other kinds as they were. */
+export function withThreadNotices(muted: NoticeKind[], on: boolean): NoticeKind[] {
+  const others = muted.filter((kind) => !THREAD_NOTICES.includes(kind))
+  return on ? others : [...others, ...THREAD_NOTICES]
+}
+
 /** Notices this close to the last one sent arrive together as one. */
 export const MERGE_MS = 2 * 60_000
 /** How long an approval or question waits before its second try. */

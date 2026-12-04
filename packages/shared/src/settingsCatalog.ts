@@ -41,7 +41,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'devices',
-    title: 'Let agents use test devices',
+    title: 'Let threads use test devices',
     words: 'test devices simulator emulator ios android iphone ipad pixel phone app mobile check',
   },
   {
@@ -182,20 +182,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'git',
-    title: 'Automatically watch pull requests',
-    path: 'autoWatchPullRequests',
-    help: 'Watch each pull request a thread opens until it is merged or closed. New failing checks and requested changes go back to that thread, and you review and push. Manage watches in Source Control.',
-    words: 'pr auto checks reviews feedback thread background',
-  },
-  {
-    section: 'git',
-    title: 'Follow checks after a push',
-    path: 'followPushChecks',
-    help: 'For a push with no watched pull request, wake the thread once the checks on that commit finish: a failure with its logs, or a deploy with its address. A watched pull request reports its own checks, so a thread is never woken twice.',
-    words: 'ci checks push deploy github actions gitlab pipeline auto follow wake',
-  },
-  {
-    section: 'git',
     title: 'Live pull request updates',
     help: 'Reviews, finished checks and merges show at once instead of at the next check. Uses the Ramu GitHub App where it is installed, and otherwise adds a webhook to the repository, which needs admin rights there and a public address for this computer (Ramu Link).',
     words: 'pr webhook github app realtime instant events checks reviews',
@@ -258,7 +244,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'models',
     title: 'Upkeep model',
     path: 'intelligence.upkeepModel',
-    help: 'Cleans up memories, writes summaries, reviews tools and drafts themes, outside any thread. Default model is your model set’s default step and its login.',
+    help: 'Cleans up memories, reviews tools and drafts themes, outside any thread. Default model is your model set’s default step and its login.',
     words: 'memory cleanup summary maintenance theme tool review model account login default',
   },
   {
@@ -296,13 +282,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     help: 'Applies to project notes that were never used. Notes you wrote and essential memories are kept.',
     words: 'memory stale decay archive expire days',
   },
-  {
-    section: 'notifications',
-    title: 'Agent notifications',
-    path: 'notifyAgentDone',
-    help: 'Notify when an agent finishes, needs input, or fails.',
-    words: 'notify notification alert done finished system toast',
-  },
+
   {
     section: 'notifications',
     title: 'Morning brief',
@@ -396,10 +376,10 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'system',
-    title: 'Keep host awake',
+    title: 'Keep working while I’m away',
     path: 'keepAwake',
-    help: 'Stop the host sleeping from idle while the service runs. The display can still turn off.',
-    words: 'sleep awake caffeinate power battery background installed login',
+    help: 'Keeps this host awake while it is plugged in, and on battery while agents work, so threads and routines go on. The display can still turn off.',
+    words: 'keep host awake sleep caffeinate power battery plugged in background installed login away',
   },
   { section: 'system', title: 'Background service', words: 'daemon login startup' },
   { section: 'about', title: 'About Ramu', words: 'version release notes what is new website about' },
@@ -579,20 +559,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     help: 'Pause until advice arrives. When off, the agent keeps working on other things.',
     words: 'advisor block blocking async wait continue',
   },
-  {
-    section: 'providers',
-    title: 'Show usage limits',
-    path: 'showUsageLimits',
-    help: 'Show provider usage in the sidebar or status bar.',
-    words: 'usage gauge 5-hour weekly plan quota',
-  },
-  {
-    section: 'chats',
-    title: 'Sidebar shows',
-    path: 'recentChatMode',
-    help: 'Projects groups threads under their project. Recent threads lists every thread by latest activity.',
-    words: 'sidebar projects recent threads activity view list group switch mode',
-  },
+
   {
     section: 'chats',
     title: 'Messages while working',
@@ -664,13 +631,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'feature branch current main push',
   },
   { section: 'system', title: 'Start at login', words: 'startup launch macos linux systemd service' },
-  {
-    section: 'system',
-    title: 'When to keep awake',
-    path: 'keepAwakeWhen',
-    help: 'On battery, recommended keeps the host awake only while agents work, and a minute after.',
-    words: 'battery power plugged in',
-  },
+
   {
     section: 'about',
     title: 'Wait a day before offering updates',
@@ -693,13 +654,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     help: 'How Pull and Sync combine local and remote commits. Tracked edits are stashed and restored for you.',
     words: 'rebase merge fast-forward sync',
   },
-  {
-    section: 'chats',
-    title: 'Recent threads per project',
-    path: 'recentChats',
-    help: 'Older threads stay available under Show more.',
-    words: 'sidebar count project',
-  },
+
   { section: 'shortcuts', title: 'Keyboard shortcuts', words: 'keys commands bindings' },
   {
     section: 'remote',
@@ -733,23 +688,9 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'chats',
-    title: 'Warn before changing model',
-    words: 'model switch cache usage warning',
-    path: 'warnModelChange',
-    help: "A new model can't reuse the cache of a conversation in progress, so the first message after switching uses more of your usage.",
-  },
-  {
-    section: 'chats',
-    title: 'Choose the project automatically',
-    words: 'project auto routing home',
-    path: 'autoProjectSelection',
-    help: 'Home picks the project from your first message and asks when more than one fits. Turn off to always choose the project yourself.',
-  },
-  {
-    section: 'chats',
-    title: 'Let agents start threads',
+    title: 'Let threads start threads',
     words: 'agent thread start delegate host',
-    path: 'agentThreads',
+    path: 'threadsStartThreads',
     help: "Agents can start threads in this project, other projects and hosts added for agents. A paired host's agents can also start threads here. Sub-agents are not affected. Turn off so only you start threads.",
   },
   {
@@ -779,27 +720,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'search history cross thread previous conversations remember',
     path: 'intelligence.crossThreadRecall',
     help: 'Let agents search earlier threads across providers. Turning this off keeps your history and same-thread recall. Applies when a thread starts or restarts.',
-  },
-  {
-    section: 'memory',
-    title: 'Summary',
-    words: 'recap summary daily weekly digest learned',
-    path: 'intelligence.summaryInterval',
-    help: 'A short, read-only summary of the memories and skills Ramu saved, merged or archived on its own. Uses model tokens only when something changed.',
-  },
-  {
-    section: 'memory',
-    title: 'Include memories',
-    words: 'summary recap memories',
-    path: 'intelligence.summaryMemory',
-    help: 'Notes Ramu saved, merged or archived.',
-  },
-  {
-    section: 'memory',
-    title: 'Include skills',
-    words: 'summary recap skills',
-    path: 'intelligence.summarySkills',
-    help: 'Skills Ramu created, updated or archived.',
   },
 ]
 

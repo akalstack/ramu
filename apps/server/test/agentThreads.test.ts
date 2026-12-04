@@ -664,8 +664,8 @@ describe('project_create', () => {
 })
 
 describe('Review before pull requests', () => {
-  const reviewOn = (agentThreads = true) =>
-    ws.setAppState('app-preferences', { agentThreads, pullRequestReview: { enabled: true, step: null } })
+  const reviewOn = (threadsStartThreads = true) =>
+    ws.setAppState('app-preferences', { threadsStartThreads, pullRequestReview: { enabled: true, step: null } })
   const reviewer = async () => {
     const { session: caller } = await callerIn(api)
     caller.cwd = apiRoot
@@ -696,8 +696,8 @@ describe('Review before pull requests', () => {
   })
 })
 
-describe('Let agents start threads', () => {
-  const off = () => ws.setAppState('app-preferences', { agentThreads: false })
+describe('Let threads start threads', () => {
+  const off = () => ws.setAppState('app-preferences', { threadsStartThreads: false })
 
   it('offers no tools to a thread that launches with it off', async () => {
     await callerIn(api)

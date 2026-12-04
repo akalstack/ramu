@@ -138,10 +138,10 @@ test('setHostSetting reads the host first, then patches it', async () => {
   const invoke = async (computer, method, ...args) => {
     calls.push([computer, method])
     return method === 'settings.app.snapshot'
-      ? snapshot(setting('warnModelChange', true))
-      : snapshot(setting('warnModelChange', args[0][0].value))
+      ? snapshot(setting('suggestNextMessage', true))
+      : snapshot(setting('suggestNextMessage', args[0][0].value))
   }
-  await setHostSetting(invoke, 'pc', 'warnModelChange', false)
+  await setHostSetting(invoke, 'pc', 'suggestNextMessage', false)
   assert.deepEqual(calls, [
     ['pc', 'settings.app.snapshot'],
     ['pc', 'settings.app.patch'],
@@ -154,8 +154,6 @@ test('search finds host and phone settings by title, words and section', () => {
   const hit = (query, settings = null) => searchSettings(query, settings).map((entry) => entry.title)
   assert.ok(hit('pull').includes('Automatic pull'))
   assert.ok(hit('haptic').includes('Haptic feedback'))
-  assert.ok(hit('recent threads').includes('Thread list shows'))
-  assert.ok(hit('grouped').includes('Thread list shows'))
   assert.ok(hit('dynamic island').includes('Live Activities'))
   assert.ok(hit('git commit').includes('Style'))
   assert.deepEqual(hit('   '), [])
@@ -446,7 +444,6 @@ test('each provider can override the agent browser, and Use default removes its 
 
 test('tuning rows sit under Advanced and keep their group, while the rest of the page stays in view', () => {
   const settings = [
-    setting('recentChats', 10),
     setting('cleanupArchivedDays', 0),
     setting('autoBackgroundSeconds', 60),
     setting('resumeChatsOnRestart', true),
@@ -454,7 +451,7 @@ test('tuning rows sit under Advanced and keep their group, while the rest of the
   const { main, advanced } = splitAdvanced(visibleGroups('chats', settings))
   const paths = (groups) => groups.flatMap((group) => group.rows.map((row) => row.path))
   assert.deepEqual(paths(main), ['resumeChatsOnRestart'])
-  assert.deepEqual(paths(advanced), ['autoBackgroundSeconds', 'recentChats', 'cleanupArchivedDays'])
+  assert.deepEqual(paths(advanced), ['autoBackgroundSeconds', 'cleanupArchivedDays'])
   assert.deepEqual(
     advanced.map((group) => group.title),
     ['While agents work', 'Thread history'],
@@ -463,8 +460,7 @@ test('tuning rows sit under Advanced and keep their group, while the rest of the
 
 test("a page's Reset defaults puts back only rows that differ from the host's advertised defaults", () => {
   const settings = [
-    setting('recentChats', 5, { type: 'integer', default: 10 }),
-    setting('cleanupArchivedDays', 0, { type: 'integer', default: 0 }),
+    setting('cleanupArchivedDays', 7, { type: 'integer', default: 90 }),
     setting('autoBackgroundSeconds', 30, { type: 'integer' }),
     setting('defaultAutoFallback', false, { type: 'boolean', default: true }),
     setting('fallback.autoResume', false, { type: 'boolean', default: true }),
@@ -474,7 +470,7 @@ test("a page's Reset defaults puts back only rows that differ from the host's ad
     (group) => group.rows,
   )
   assert.deepEqual(rowDefaultEdits(rows, settings, read), [
-    ['recentChats', 10],
+    ['cleanupArchivedDays', 90],
     ['defaultAutoFallback', true],
     ['fallback.autoResume', true],
   ])

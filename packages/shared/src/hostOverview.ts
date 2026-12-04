@@ -1,11 +1,10 @@
-import type { AgentSessionInfo, LibrarySummary, Project, Task } from './types'
+import type { AgentSessionInfo, Project, Task } from './types'
 
 /** Every row is addressed by host and resource ID together. */
 export interface HostOverview {
   projects: Project[]
   tasks: Task[]
   agents: AgentSessionInfo[]
-  summaries: LibrarySummary[]
   errors: string[]
   /** Null when the host refuses or lacks the reading; a viewer device never has it. */
   resources?: import('./resources').HostResources | null
@@ -19,7 +18,6 @@ export type HostDestination =
   | { kind: 'task'; taskId: string; sessionId?: string; requestId?: string; sourceSeq?: number }
   | { kind: 'project'; projectId: string }
   | { kind: 'new'; projectId?: string }
-  | { kind: 'summary'; summaryId: string }
   | { kind: 'inbox' }
   | { kind: 'ramu' }
   | { kind: 'host' }
@@ -41,8 +39,6 @@ export function isHostDestination(value: unknown): value is HostDestination {
       return id('projectId')
     case 'new':
       return d.projectId === undefined || id('projectId')
-    case 'summary':
-      return id('summaryId')
     case 'inbox':
     case 'ramu':
     case 'host':
@@ -90,7 +86,6 @@ export function hostInboxInput(hosts: { id: string; data?: HostOverview }[]) {
         }
       }),
     ),
-    summaries: hosts.flatMap(({ id, data }) => (data?.summaries ?? []).map((summary) => ({ computerId: id, summary }))),
     lowMemory: hosts.flatMap(({ id, data }) => {
       const low = data?.resources?.low
       return low ? [{ computerId: id, low }] : []

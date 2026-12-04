@@ -721,14 +721,6 @@ it.each([false, true])('selects native Antigravity edit mode on resume (legacy: 
   await until(() => events.some((event) => event.kind === 'result'))
 })
 
-it('does not select native edit mode in restricted threads', async () => {
-  vi.stubEnv('RAMU_EXTRA_MODES', JSON.stringify([{ value: 'auto_edit', name: 'Auto Edit' }]))
-  await start('tool', 'antigravity', 'edits', null, false, { ...ramuConnection, restricted: true })
-  await until(() => events.some((event) => event.kind === 'result'))
-  expect(log().some((message) => message.params?.value === 'auto_edit')).toBe(false)
-  expect(log().find((message) => message.id === 900).result.outcome.optionId).toBe('no')
-})
-
 it.each([
   ['pnpm test', false],
   ['npx vercel deploy --prod', true],

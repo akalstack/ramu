@@ -70,10 +70,6 @@ export interface AppPreferences extends WorkspaceDefaults {
   autoPull: boolean
   /** Keep agents' Co-authored-by trailers and "Generated with" footers out of commits and pull requests. */
   removeAgentCredits: boolean
-  /** Watch newly created PRs in their originating thread. Existing watches are controlled per PR. */
-  autoWatchPullRequests: boolean
-  /** After a thread pushes, follow the pushed commit's checks and wake that thread once they finish. */
-  followPushChecks: boolean
   localCrashReports: boolean
   /** Send anonymous usage counts once a day (`telemetry.ts` lists every value); off until the person turns it on. */
   shareUsage: boolean
@@ -93,7 +89,6 @@ export interface AppPreferences extends WorkspaceDefaults {
   autoTitles: boolean
   /** The model and login thread titles are written with; null uses the thread's own. */
   titleModel: WorkModelChoice
-  recentChats: number
   /** Threads archived this many days are deleted automatically; 0 keeps them forever. */
   cleanupArchivedDays: number
   /** When the host sends the morning brief, as `HH:MM` in its time zone, or `off`. */
@@ -106,12 +101,8 @@ export interface AppPreferences extends WorkspaceDefaults {
   busyMessageAction: 'queue' | 'steer'
   /** Send the files open in editor tabs along with each message. */
   includeTabContext: boolean
-  /** Ask before changing a chat's model mid-conversation: the new model has no cache of it, so the next message costs more. */
-  warnModelChange: boolean
-  /** Home starts in Auto: Ramu picks the project from the first prompt and asks when it is unclear. */
-  autoProjectSelection: boolean
   /** Agents may start threads the person owns, here and on other hosts, and a paired host's agents may start them here. */
-  agentThreads: boolean
+  threadsStartThreads: boolean
   /** The host reads public model catalogs (models.dev, LiteLLM) daily for release and retirement dates. */
   modelCatalogLookups: boolean
   /** Every device is told once when a provider starts offering a model the host has not seen it offer before. */
@@ -130,8 +121,6 @@ export interface AppPreferences extends WorkspaceDefaults {
   favoriteModels: string[]
   /** Models listed per provider in pickers and dropdowns; a provider with no entry lists all of its models. */
   visibleModels: Partial<Record<AgentProvider, string[]>>
-  /** Tell me when an agent finishes, needs input or fails: a system notification when Ramu is in the background, a toast when it is open. */
-  notifyAgentDone: boolean
   /** Where notices reach the person when they are away, quiet hours, the second try and muted kinds. */
   notifications: import('../chat/noticeRouting').NotificationPreferences
   /** Resume interrupted chats when the background service starts again. */
@@ -149,19 +138,13 @@ export interface AppPreferences extends WorkspaceDefaults {
   /** Offer a provider CLI or Ramu release only once it has been out a day (`UPDATE_WAIT_MS`). */
   updateWait: boolean
   appAutoUpdate: boolean
-  /** Sidebar chat list: one flat list by recent activity, with project names, instead of groups per project. */
-  recentChatMode: boolean
-  /** Kept for released apps, where it adds the branch line that thread rows now always have. */
-  threadRowBranches: boolean
   /** Render text with thin grayscale antialiasing instead of the macOS default. */
   fontSmoothing: boolean
   /** Disable interface animations in addition to the system motion preference. */
   reduceMotion: boolean
+  /** Keep working while I'm away: the host stays awake while plugged in, and on battery while agents work. */
   keepAwake: boolean
-  keepAwakeWhen: 'plugged-in' | 'always'
   testDevices: TestDevicePreferences
-  /** Show the 5-hour and weekly plan usage gauges. */
-  showUsageLimits: boolean
   fallback: FallbackPreferences
   subagents: SubagentPreferences
   /** Which provider runs each ability for threads on other providers. */
@@ -205,8 +188,6 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   fontSize: 14,
   fontSmoothing: true,
   reduceMotion: false,
-  recentChatMode: false,
-  threadRowBranches: false,
   defaultMarkdownView: 'preview',
   editorFontSize: 13,
   terminalFontSize: 12,
@@ -214,8 +195,6 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   pullMode: 'rebase',
   autoPull: true,
   removeAgentCredits: true,
-  autoWatchPullRequests: false,
-  followPushChecks: true,
   localCrashReports: false,
   shareUsage: false,
   commitStyle: 'conventional',
@@ -226,7 +205,6 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   asideModel: null,
   autoTitles: true,
   titleModel: null,
-  recentChats: 10,
   cleanupArchivedDays: 30,
   morningBrief: '08:00',
   terminalTabPosition: 'top',
@@ -235,7 +213,6 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   defaultAutoFallback: true,
   favoriteModels: [],
   visibleModels: {},
-  notifyAgentDone: true,
   notifications: DEFAULT_NOTIFICATION_PREFERENCES,
   resumeChatsOnRestart: true,
   asyncQuestions: true,
@@ -248,9 +225,7 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   updateWait: true,
   appAutoUpdate: true,
   keepAwake: false,
-  keepAwakeWhen: 'plugged-in',
   testDevices: DEFAULT_TEST_DEVICE_PREFERENCES,
-  showUsageLimits: true,
   fallback: DEFAULT_FALLBACK_PREFERENCES,
   subagents: DEFAULT_SUBAGENT_PREFERENCES,
   abilities: DEFAULT_ABILITY_PREFERENCES,
@@ -260,9 +235,7 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   memory: DEFAULT_MEMORY_PREFERENCES,
   intelligence: DEFAULT_INTELLIGENCE_PREFERENCES,
   includeTabContext: true,
-  warnModelChange: true,
-  autoProjectSelection: true,
-  agentThreads: true,
+  threadsStartThreads: true,
   modelCatalogLookups: true,
   newModelNotices: true,
   hostDescription: '',

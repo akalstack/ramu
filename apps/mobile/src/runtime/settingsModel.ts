@@ -93,7 +93,7 @@ interface RowBase {
   help?: string
   /** Extra search terms. */
   words?: string
-  /** Shown only while another setting has this value, like the desktop's "When to keep awake". */
+  /** Shown only while another setting has this value, like a custom commit style's instructions. */
   when?: { path: string; equals: Value }
   /** Few people change it, so it sits under the page's closed Advanced fold, as on the desktop. */
   advanced?: true
@@ -210,25 +210,7 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
         },
       ],
     },
-    {
-      title: 'Pull requests',
-      rows: [
-        {
-          kind: 'toggle',
-          path: 'autoWatchPullRequests',
-          title: 'Automatically watch pull requests',
-          help: 'Watch pull requests you create from a thread. New failures and requested changes return to that thread. You review and push.',
-          words: 'pr auto checks reviews feedback thread background',
-        },
-        {
-          kind: 'toggle',
-          path: 'followPushChecks',
-          title: 'Follow checks after a push',
-          help: 'After a thread pushes, follow the checks on the pushed commit, CI and deploys alike, and wake that thread once they finish.',
-          words: 'ci checks push deploy actions pipeline follow wake',
-        },
-      ],
-    },
+
     {
       title: 'Commits',
       rows: [
@@ -338,13 +320,6 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           words: 'thread title name rename automatic ai',
         },
         {
-          kind: 'toggle',
-          path: 'autoProjectSelection',
-          title: 'Choose the project automatically',
-          help: 'Home picks the project from your first message and asks when more than one fits. Turn off to always choose the project yourself.',
-          words: 'project auto routing home',
-        },
-        {
           kind: 'text',
           path: 'hostDescription',
           title: 'Describe this host',
@@ -354,8 +329,8 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
         },
         {
           kind: 'toggle',
-          path: 'agentThreads',
-          title: 'Let agents start threads',
+          path: 'threadsStartThreads',
+          title: 'Let threads start threads',
           help: "Agents can start threads in this project, other projects and hosts added for agents. A paired host's agents can also start threads here. Sub-agents are not affected. Turn off so only you start threads.",
           words: 'agent thread start delegate host',
         },
@@ -415,18 +390,6 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
     {
       title: 'Thread history',
       rows: [
-        {
-          kind: 'choice',
-          path: 'recentChats',
-          advanced: true,
-          title: 'Recent threads per project',
-          help: 'Older threads stay available under Show more.',
-          words: 'sidebar count project',
-          options: choice(
-            Array.from({ length: 18 }, (_, index) => index + 3),
-            (n) => count(Number(n)),
-          ),
-        },
         {
           kind: 'choice',
           path: 'cleanupArchivedDays',
@@ -514,13 +477,6 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
     {
       title: 'Usage',
       rows: [
-        {
-          kind: 'toggle',
-          path: 'showUsageLimits',
-          title: 'Show usage limits',
-          help: 'Show the 5-hour and weekly plan usage gauges.',
-          words: 'usage gauge 5-hour weekly plan quota',
-        },
         {
           kind: 'toggle',
           path: 'providerUpdateChecks',
@@ -706,35 +662,6 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
       ],
     },
     {
-      title: 'What Ramu learned',
-      rows: [
-        {
-          kind: 'choice',
-          path: 'intelligence.summaryInterval',
-          title: 'Learning summaries',
-          help: 'How often Ramu writes up what it learned. Uses model tokens.',
-          words: 'recap summary daily weekly digest learned',
-          options: [
-            { value: 'off', label: 'Off' },
-            { value: 'daily', label: 'Daily' },
-            { value: 'weekly', label: 'Weekly' },
-          ],
-        },
-        {
-          kind: 'toggle',
-          path: 'intelligence.summaryMemory',
-          title: 'Include memories',
-          words: 'summary recap memories',
-        },
-        {
-          kind: 'toggle',
-          path: 'intelligence.summarySkills',
-          title: 'Include skills',
-          words: 'summary recap skills',
-        },
-      ],
-    },
-    {
       title: 'Skills',
       rows: [
         {
@@ -779,7 +706,7 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           path: 'intelligence.upkeepModel',
           withoutThread: true,
           title: 'Upkeep model',
-          help: 'Cleans up memories, writes summaries, reviews tools and drafts themes, outside any thread. Default model is your model set’s default step and its login.',
+          help: 'Cleans up memories, reviews tools and drafts themes, outside any thread. Default model is your model set’s default step and its login.',
           words: 'memory cleanup summary maintenance theme tool review model account login default',
         },
         {
@@ -798,13 +725,6 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
     {
       title: 'Host alerts',
       rows: [
-        {
-          kind: 'toggle',
-          path: 'notifyAgentDone',
-          title: 'Notifications on the host',
-          help: 'Show desktop notifications on this host when an agent finishes, needs input, or fails. Phone alerts are controlled above.',
-          words: 'notify notification alert done finished system toast',
-        },
         {
           kind: 'choice',
           path: 'morningBrief',
@@ -830,21 +750,9 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
         {
           kind: 'toggle',
           path: 'keepAwake',
-          title: 'Keep host awake',
-          help: 'Stop the host sleeping from idle while the service runs. Display sleep and manual sleep still work.',
-          words: 'sleep awake caffeinate power battery background installed login',
-        },
-        {
-          kind: 'choice',
-          path: 'keepAwakeWhen',
-          title: 'When to keep awake',
-          help: 'On battery, recommended keeps the host awake only while agents work, and a minute after.',
-          words: 'battery power plugged in',
-          options: [
-            { value: 'plugged-in', label: 'Plugged in, or while agents work' },
-            { value: 'always', label: 'Always' },
-          ],
-          when: { path: 'keepAwake', equals: true },
+          title: 'Keep working while I’m away',
+          help: 'Keeps this host awake while it is plugged in, and on battery while agents work, so threads and routines go on. The display can still turn off.',
+          words: 'keep host awake sleep caffeinate power battery plugged in background installed login away',
         },
       ],
     },
@@ -884,17 +792,6 @@ const PHONE_ENTRIES: { section: SettingsSection; title: string; words: string }[
     title: 'Messages while working',
     words: 'queue steer steering enter busy this phone all phones all devices',
   },
-  {
-    section: 'chats',
-    title: 'Thread list shows',
-    words:
-      'sidebar projects recent threads activity view list group grouped switch mode this phone all phones all devices',
-  },
-  {
-    section: 'chats',
-    title: 'Warn before changing model',
-    words: 'model switch cache usage warning this phone all phones all devices',
-  },
   { section: 'appearance', title: 'Theme', words: 'light dark system appearance mode' },
   { section: 'appearance', title: 'Language', words: 'bahasa indonesia english' },
   { section: 'appearance', title: 'Haptic feedback', words: 'vibration taps feel' },
@@ -914,7 +811,7 @@ const PHONE_ENTRIES: { section: SettingsSection; title: string; words: string }[
   },
   {
     section: 'devices',
-    title: 'Let agents use test devices',
+    title: 'Let threads use test devices',
     words: 'test devices simulator emulator ios android iphone pixel phone app setup xcode in use stop',
   },
   { section: 'plugins', title: 'MCP servers', words: 'shared tools external service connection skills' },

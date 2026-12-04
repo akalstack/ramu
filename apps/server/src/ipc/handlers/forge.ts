@@ -721,7 +721,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
             ctx.pullRequestDrafts?.beginReview({ url, number: pr.number, repoId, sessionId: session.id })
           return
         }
-        if (ctx.storedPreferences().autoWatchPullRequests && pr.state === 'open')
+        if (pr.state === 'open')
           await ctx.pullRequestWatches?.watch(cwd, repoId, url, session.id).catch((error) => {
             console.error('Could not start pull request watch:', error)
           })
