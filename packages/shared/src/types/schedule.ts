@@ -80,6 +80,8 @@ export interface ScheduleInput {
    * by the rule in `threadReuse.ts`. `new` always starts one. A `targetTaskId` always sends into that thread.
    */
   thread?: 'auto' | 'new'
+  /** More events that start runs besides `rule`, such as a nightly rule that also runs for each new issue. */
+  alsoOn?: ForgeTrigger[]
   /** Every run only reads: its thread cannot change files or run commands that write, whatever the defaults allow. */
   readOnly?: boolean
   /** Runs only in this identity's projects, on its logins and with its notes; unset follows each project's identity. */
@@ -142,6 +144,8 @@ export interface ScheduleRun {
   retryAt: number | null
   error: string | null
   createdAt: number
+  /** What started it: a webhook or event (`issue-opened`, `pull-request-opened`); absent for the clock or Run now. */
+  trigger?: string
   /** Where a run of a schedule with steps is: `at` 1 is the prompt, so `count` is the steps plus one. */
   step?: { at: number; count: number; kind: 'prompt' | ScheduleStep['kind'] }
 }

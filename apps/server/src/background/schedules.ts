@@ -91,6 +91,13 @@ const webhookRuleSchema = z.object({
   coalesceSeconds: z.number().int().min(10).max(3600).default(120),
   fields: z.array(webhookPath).max(40),
 })
+const forgeRuleSchema = z.object({
+  kind: z.literal('forge'),
+  event: z.enum(['issue-opened', 'pull-request-opened']),
+  labels: z.array(z.string().trim().min(1).max(100)).max(20).default([]),
+  skipOwn: z.boolean().default(false),
+  skipDrafts: z.boolean().default(true),
+})
 export const ruleSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('once'), at: instant }),
   z.object({ kind: z.literal('daily'), time }),
@@ -99,13 +106,7 @@ export const ruleSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('interval'), minutes: z.number().int().min(5).max(525600), anchor: instant }),
   timingRuleSchema,
   webhookRuleSchema,
-  z.object({
-    kind: z.literal('forge'),
-    event: z.enum(['issue-opened', 'pull-request-opened']),
-    labels: z.array(z.string().trim().min(1).max(100)).max(20).default([]),
-    skipOwn: z.boolean().default(false),
-    skipDrafts: z.boolean().default(true),
-  }),
+  forgeRuleSchema,
 ])
 /** A check's command is the person's own shell text, run the way a goal's `verify:` command runs. */
 const stepSchema = z.discriminatedUnion('kind', [
@@ -131,6 +132,7 @@ export const scheduleSchema = z.object({
   steps: z.array(stepSchema).max(MAX_SCHEDULE_STEPS).optional(),
   readOnly: z.boolean().optional(),
   thread: z.enum(['auto', 'new']).optional(),
+  alsoOn: z.array(forgeRuleSchema).max(2).optional(),
   identityId: z.string().min(1).max(100).optional(),
   limit: z
     .object({
@@ -197,6 +199,8 @@ interface StoredWebhook {
   githubHook?: import('../workspace/forge/github').RepoHook & { repoId: string }
   /** A new issue or pull request schedule's place in each repository; see `ForgeSeen`. */
   forgeSeen?: ForgeSeen
+  /** The same, for each event in `alsoOn`. */
+  forgeSeenAlso?: Partial<Record<ForgeEvent, ForgeSeen>>
 }
 /**
  * How far a new issue or pull request schedule has read. Items opened before `since` (when the rule was saved or the
@@ -215,6 +219,7 @@ const mapSchedule = (r: ScheduleRow): Schedule => {
     webhookSecret,
     githubHook,
     forgeSeen: _forgeSeen,
+    forgeSeenAlso: _forgeSeenAlso,
     ...data
   } = JSON.parse(r.data) as ScheduleInput & StoredWebhook
   return {
@@ -265,9 +270,11 @@ const logKey = (scheduleId: string) => `webhook-log:${scheduleId}`
 const promptKey = (runId: string) => `schedule-run-prompt:${runId}`
 /** What a run was about (a webhook's subject, a new issue), so the next run on the same subject continues its thread. */
 const subjectKey = (runId: string) => `schedule-run-subject:${runId}`
+/** Which trigger started a run: a webhook or an event; a run without one came from the clock or Run now. */
+const triggerKey = (runId: string) => `schedule-run-trigger:${runId}`
 const stepsKey = (runId: string) => `schedule-run-steps:${runId}`
 /** The run lists read each run's steps beside it, so the list shows which step a run is on. */
-const RUNS_WITH_STEPS = `SELECT ${RUN_COLUMNS}, app_state.value AS stepState FROM schedule_runs LEFT JOIN app_state ON app_state.key = 'schedule-run-steps:' || schedule_runs.id`
+const RUNS_WITH_STEPS = `SELECT ${RUN_COLUMNS}, app_state.value AS stepState, trigger_state.value AS triggerState FROM schedule_runs LEFT JOIN app_state ON app_state.key = 'schedule-run-steps:' || schedule_runs.id LEFT JOIN app_state AS trigger_state ON trigger_state.key = 'schedule-run-trigger:' || schedule_runs.id`
 
 /** A run's place in its login's weekly usage window, so its share of the plan counts against the routine's limit. */
 interface RunPlanUse {
@@ -317,8 +324,12 @@ function stepOf(state: RunSteps): NonNullable<ScheduleRun['step']> {
     kind: state.at === 0 ? 'prompt' : (state.steps[state.at - 1]?.kind ?? 'prompt'),
   }
 }
-const withStep = ({ stepState, ...run }: ScheduleRun & { stepState: string | null }): ScheduleRun =>
-  stepState ? { ...run, step: stepOf(JSON.parse(stepState) as RunSteps) } : run
+type RunRow = ScheduleRun & { stepState: string | null; triggerState: string | null }
+const withStep = ({ stepState, triggerState, ...run }: RunRow): ScheduleRun => ({
+  ...run,
+  ...(stepState ? { step: stepOf(JSON.parse(stepState) as RunSteps) } : {}),
+  ...(triggerState ? { trigger: JSON.parse(triggerState) as string } : {}),
+})
 
 export class ScheduleService {
   /** The host's addresses a sender could reach, set by the server once its routes are known. */
@@ -572,7 +583,7 @@ export class ScheduleService {
     return (
       this.db
         .prepare(`${RUNS_WITH_STEPS} ${id ? 'WHERE schedule_id = ?' : ''} ORDER BY created_at DESC LIMIT 200`)
-        .all(...(id ? [id] : [])) as unknown as (ScheduleRun & { stepState: string | null })[]
+        .all(...(id ? [id] : [])) as unknown as RunRow[]
     ).map(withStep)
   }
   /** One schedule's runs, newest first, a page at a time: its whole history, not only what the recent list keeps. */
@@ -584,7 +595,7 @@ export class ScheduleService {
       )
       .all(
         ...(after ? [scheduleId, Number(after[0]), Number(after[0]), after[1]!, limit + 1] : [scheduleId, limit + 1]),
-      ) as unknown as (ScheduleRun & { stepState: string | null })[]
+      ) as unknown as RunRow[]
     return pageOf(
       rows.map(withStep),
       limit,
@@ -602,6 +613,11 @@ export class ScheduleService {
       throw new Error('Steps and a target thread need a prompt.')
     if (!value.message) delete value.message
     if (!value.readOnly) delete value.readOnly
+    if (!value.alsoOn?.length) delete value.alsoOn
+    const events = [value.rule, ...(value.alsoOn ?? [])].flatMap((rule) => (rule.kind === 'forge' ? [rule.event] : []))
+    if (new Set(events).size !== events.length) throw new Error('Each event can start a routine once.')
+    if (value.alsoOn?.length && value.projectId === NO_PROJECT)
+      throw new Error('New issue and pull request triggers need a project whose repository is on GitHub.')
     if (value.readOnly && value.targetTaskId)
       throw new Error('A read-only routine starts its own threads; it cannot send into an existing one.')
     this.checkIdentity(value)
@@ -624,7 +640,14 @@ export class ScheduleService {
     if (at === null && !webhook && value.rule.kind !== 'forge') throw new Error('Choose a future execution time')
     // An edit keeps the address senders already have; a secret is made once a signature is chosen.
     const stored = old ? this.stored(old.id) : {}
-    const keys: StoredWebhook = webhook
+    // Each event besides the main rule keeps its own place, kept across an edit that keeps the event.
+    const also = Object.fromEntries(
+      (value.alsoOn ?? []).map((rule) => [
+        rule.event,
+        stored.forgeSeenAlso?.[rule.event] ?? { event: rule.event, since: now, repos: {} },
+      ]),
+    ) as StoredWebhook['forgeSeenAlso']
+    const keysMain: StoredWebhook = webhook
       ? {
           webhookToken: stored.webhookToken ?? newToken(),
           webhookSecret:
@@ -639,6 +662,7 @@ export class ScheduleService {
                 : { event: value.rule.event, since: now, repos: {} },
           }
         : {}
+    const keys: StoredWebhook = value.alsoOn?.length ? { ...keysMain, forgeSeenAlso: also } : keysMain
     // An edit may be the fix for what failed, so earlier failures stop counting; a pause and its reason stay until resumed.
     const extras = {
       failuresAfter: this.lastRunMark(),
@@ -691,7 +715,7 @@ export class ScheduleService {
       ? { taskId: s.targetTaskId, runId: null as string | null, sessionId: null as string | null }
       : (this.db
           .prepare(
-            'SELECT task_id AS taskId, id AS runId, session_id AS sessionId FROM schedule_runs WHERE schedule_id=? AND id!=? AND task_id IS NOT NULL ORDER BY created_at DESC LIMIT 1',
+            'SELECT task_id AS taskId, id AS runId, session_id AS sessionId FROM schedule_runs WHERE schedule_id=? AND id!=? AND task_id IS NOT NULL ORDER BY created_at DESC, due_at DESC LIMIT 1',
           )
           .get(s.id, run.id) as { taskId: string; runId: string | null; sessionId: string | null } | undefined)
     const candidate = last ? this.candidate(last.taskId, last.runId) : null
@@ -802,6 +826,12 @@ export class ScheduleService {
     // What was opened while paused stays unread, as a webhook schedule ignores requests while paused.
     if (!paused && s.rule.kind === 'forge')
       this.patchData(id, { forgeSeen: { event: s.rule.event, since: Date.now(), repos: {} } })
+    if (!paused && s.alsoOn?.length)
+      this.patchData(id, {
+        forgeSeenAlso: Object.fromEntries(
+          s.alsoOn.map((rule) => [rule.event, { event: rule.event, since: Date.now(), repos: {} }]),
+        ),
+      })
     if (paused)
       this.db
         .prepare(
@@ -947,7 +977,7 @@ export class ScheduleService {
     )
       return skip('duplicate', 'The sender sent this delivery again; it already arrived.')
     if (schedule.state !== 'active') return skip('paused', 'The schedule is paused.')
-    return this.queueFromDelivery(schedule, request, base, 'started', now)
+    return this.queueFromDelivery(schedule, request, base, 'started', now, base.excerpt, rule)
   }
 
   /** Queues a run for a delivery, or folds it into a run still waiting for the same subject. */
@@ -958,8 +988,9 @@ export class ScheduleService {
     outcome: 'started' | 'test' | 'replayed',
     now: number,
     requestExcerpt = base.excerpt,
+    /** Which of the routine's triggers this came from; its main rule unless an `alsoOn` event. */
+    rule: ScheduleRule = schedule.rule,
   ): WebhookDelivery {
-    const rule = schedule.rule
     // A new issue or pull request arrives once, so only webhook requests have a subject to fold together.
     const coalesceKey = rule.kind === 'webhook' && rule.coalesceKey ? renderKey(rule.coalesceKey, request) : null
     const coalesceSeconds = rule.kind === 'webhook' ? rule.coalesceSeconds : 0
@@ -1011,6 +1042,7 @@ export class ScheduleService {
       .prepare("INSERT INTO schedule_runs (id,schedule_id,due_at,status,created_at) VALUES (?,?,?,'queued',?)")
       .run(runId, schedule.id, due, now)
     this.workspace.setAppState(promptKey(runId), prompt)
+    this.workspace.setAppState(triggerKey(runId), rule.kind === 'forge' ? rule.event : rule.kind)
     const delivery = this.record({ ...base, outcome, detail: null, runId })
     void this.tick()
     return delivery
@@ -1035,14 +1067,19 @@ export class ScheduleService {
   // New issues and pull requests. The host's look at the repositories (`ForgeTriggers`) finds them; what each one does
   // is decided and logged here, the same way as a webhook request.
 
-  forgeSeen(id: string): ForgeSeen | null {
-    return this.stored(id).forgeSeen ?? null
+  /** A trigger's place: the main rule's, or one in `alsoOn`. */
+  forgeSeen(id: string, event: ForgeEvent): ForgeSeen | null {
+    const stored = this.stored(id)
+    return stored.forgeSeen?.event === event ? stored.forgeSeen : (stored.forgeSeenAlso?.[event] ?? null)
   }
   /** Moves a schedule's place in one repository forward, never back, so a slow look cannot undo a newer one. */
-  markForgeSeen(id: string, slug: string, number: number): void {
-    const seen = this.stored(id).forgeSeen
+  markForgeSeen(id: string, slug: string, number: number, event: ForgeEvent): void {
+    const stored = this.stored(id)
+    const seen = this.forgeSeen(id, event)
     if (!seen || (seen.repos[slug] ?? -1) >= number) return
-    this.patchData(id, { forgeSeen: { ...seen, repos: { ...seen.repos, [slug]: number } } })
+    const next = { ...seen, repos: { ...seen.repos, [slug]: number } }
+    if (stored.forgeSeen?.event === event) this.patchData(id, { forgeSeen: next })
+    else this.patchData(id, { forgeSeenAlso: { ...stored.forgeSeenAlso, [event]: next } })
   }
   /**
    * One issue or pull request a schedule found opened: logged like a webhook delivery, and run unless `skip` says why
@@ -1054,8 +1091,8 @@ export class ScheduleService {
     item: OpenedItem,
     skip: string | null,
     now = Date.now(),
+    rule: ScheduleRule = schedule.rule,
   ): WebhookDelivery {
-    const rule = schedule.rule
     if (rule.kind !== 'forge') throw new Error('This schedule does not start from new issues or pull requests')
     const issue = rule.event === 'issue-opened'
     const request: WebhookRequest = {
@@ -1085,7 +1122,7 @@ export class ScheduleService {
     if (this.log(schedule.id).some((entry) => entry.replayKey === item.url))
       return record('duplicate', 'This item already started a run.')
     if (schedule.state !== 'active') return record('paused', 'The schedule is paused.')
-    return this.queueFromDelivery(schedule, request, base, 'started', now)
+    return this.queueFromDelivery(schedule, request, base, 'started', now, base.excerpt, rule)
   }
 
   sendTest(id: string, now = Date.now()): WebhookDelivery {

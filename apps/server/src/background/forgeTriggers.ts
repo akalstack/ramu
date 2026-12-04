@@ -65,27 +65,27 @@ export class ForgeTriggers {
   /** One look at every active new-item schedule. Schedules watching the same repository and event share one read. */
   async poll(now = Date.now()): Promise<void> {
     const reads = new Map<string, Promise<OpenedItem[]>>()
-    for (const schedule of this.schedules.list()) {
-      const rule = schedule.rule
-      if (this.stopping) return
-      if (rule.kind !== 'forge' || schedule.state !== 'active') continue
-      // The schedule's first look reads from when it was saved; a repository added to the project later starts from
-      // now, so its existing items do not all run at once.
-      const started = Object.keys(this.schedules.forgeSeen(schedule.id)?.repos ?? {}).length > 0
-      try {
-        for (const repo of await this.host.repositories(schedule.projectId)) {
-          const key = `${repo.slug}\n${rule.event}`
-          let read = reads.get(key)
-          if (!read) {
-            read = this.host.opened(repo, rule.event)
-            reads.set(key, read)
+    for (const schedule of this.schedules.list())
+      for (const rule of [schedule.rule, ...(schedule.alsoOn ?? [])]) {
+        if (this.stopping) return
+        if (rule.kind !== 'forge' || schedule.state !== 'active') continue
+        // The schedule's first look reads from when it was saved; a repository added to the project later starts from
+        // now, so its existing items do not all run at once.
+        const started = Object.keys(this.schedules.forgeSeen(schedule.id, rule.event)?.repos ?? {}).length > 0
+        try {
+          for (const repo of await this.host.repositories(schedule.projectId)) {
+            const key = `${repo.slug}\n${rule.event}`
+            let read = reads.get(key)
+            if (!read) {
+              read = this.host.opened(repo, rule.event)
+              reads.set(key, read)
+            }
+            await this.absorb(schedule.id, rule, repo, await read, started ? now : null, now)
           }
-          await this.absorb(schedule.id, rule, repo, await read, started ? now : null, now)
+        } catch (error) {
+          console.error('New issue and pull request schedules:', error instanceof Error ? error.message : error)
         }
-      } catch (error) {
-        console.error('New issue and pull request schedules:', error instanceof Error ? error.message : error)
       }
-    }
   }
 
   async stop(): Promise<void> {
@@ -102,24 +102,24 @@ export class ForgeTriggers {
     cutoff: number | null,
     now: number,
   ): Promise<void> {
-    const seen = this.schedules.forgeSeen(scheduleId)
+    const seen = this.schedules.forgeSeen(scheduleId, rule.event)
     // Saving a new event resets the place; a read begun before that edit belongs to the old one.
-    if (!seen || seen.event !== rule.event) return
+    if (!seen) return
     let mark = seen.repos[repo.slug]
     if (mark === undefined) {
       // The first look: everything opened before the schedule was saved is already there and never runs.
       const since = cutoff ?? seen.since
       mark = Math.max(0, ...items.filter((item) => item.createdAt <= since).map((item) => item.number))
-      this.schedules.markForgeSeen(scheduleId, repo.slug, mark)
+      this.schedules.markForgeSeen(scheduleId, repo.slug, mark, rule.event)
     }
     const fresh = items.filter((item) => item.number > mark).sort((a, b) => a.number - b.number)
     for (const item of fresh) {
       if (this.stopping) return
       const viewer = rule.skipOwn ? await this.viewer(repo, now) : null
       // The place moves first: a crash in between loses this item rather than starting it twice.
-      this.schedules.markForgeSeen(scheduleId, repo.slug, item.number)
+      this.schedules.markForgeSeen(scheduleId, repo.slug, item.number, rule.event)
       const schedule = this.schedules.get(scheduleId)
-      this.schedules.forgeOpened(schedule, repo.slug, item, skipReason(rule, item, viewer), now)
+      this.schedules.forgeOpened(schedule, repo.slug, item, skipReason(rule, item, viewer), now, rule)
     }
   }
 

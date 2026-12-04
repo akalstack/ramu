@@ -721,7 +721,7 @@ describe('choosing the thread for each run', () => {
     await service.tick(at('2026-10-10T02:00:00Z'))
     expect(start).toHaveBeenCalledTimes(1)
     expect(submit).toHaveBeenCalledTimes(1)
-    expect(service.runs(s.id)[0]?.sessionId).toBe('thread-session')
+    expect(service.runs(s.id).find((run) => run.dueAt === at('2026-10-10T02:00:00Z'))?.sessionId).toBe('thread-session')
     await service.tick(at('2026-10-10T02:01:00Z'))
     await service.tick(at('2026-10-10T04:00:00Z'))
     expect(start).toHaveBeenCalledTimes(2)
