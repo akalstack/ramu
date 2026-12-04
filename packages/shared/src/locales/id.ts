@@ -1210,8 +1210,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Download installer ↗': 'Unduh installer ↗',
   'Download update': 'Unduh pembaruan',
   'No newer release is available for this platform.': 'Belum ada rilis lebih baru untuk platform ini.',
-  'Your package manager (apt, dnf or the AUR) installs Ramu updates with your other updates.':
-    'Package manager kamu (apt, dnf atau AUR) memasang pembaruan Ramu bersama pembaruan lainnya.',
+  'Your package manager (apt, dnf, the AUR or Flatpak) installs Ramu updates with your other updates.':
+    'Package manager kamu (apt, dnf, AUR atau Flatpak) memasang pembaruan Ramu bersama pembaruan lainnya.',
   'This build cannot install updates itself, so new releases install by hand. A signed macOS app, the Windows installer and an AppImage in a folder you can write to update themselves.':
     'Build ini tidak bisa memasang pembaruan sendiri, jadi rilis baru dipasang manual. Aplikasi macOS yang ditandatangani, installer Windows, dan AppImage di folder yang bisa kamu tulisi memperbarui diri sendiri.',
   'Set up package updates ↗': 'Siapkan pembaruan lewat paket ↗',

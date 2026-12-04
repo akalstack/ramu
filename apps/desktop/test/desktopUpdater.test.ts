@@ -123,6 +123,11 @@ it('picks how this app installs updates from its platform and where it runs', ()
     kind: 'package',
     supported: false,
   })
+  // A Flatpak runs from /app, and `flatpak update` brings each release.
+  expect(updateMethod({ ...machine, platform: 'linux', execPath: '/app/ramu/Ramu' })).toEqual({
+    kind: 'package',
+    supported: false,
+  })
   expect(updateMethod({ ...machine, platform: 'linux', execPath: '/home/a/Ramu-linux-x64/Ramu' })).toEqual({
     kind: 'zip',
     supported: false,

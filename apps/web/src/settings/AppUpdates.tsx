@@ -161,7 +161,7 @@ export function AppUpdates({ value, onChange }: { value: AppPreferences; onChang
       {(!APP_AUTO_UPDATE || state?.supported === false) && (
         <p className="muted text-muted-foreground small text-caption">
           {state?.packageManager
-            ? t('Your package manager (apt, dnf or the AUR) installs Ramu updates with your other updates.')
+            ? t('Your package manager (apt, dnf, the AUR or Flatpak) installs Ramu updates with your other updates.')
             : t(
                 'This build cannot install updates itself, so new releases install by hand. A signed macOS app, the Windows installer and an AppImage in a folder you can write to update themselves.',
               )}
@@ -202,7 +202,7 @@ export function AppUpdates({ value, onChange }: { value: AppPreferences; onChang
 
 type UpdateMethod = 'updates.check' | 'updates.download' | 'updates.restart'
 
-/** The apt, dnf and AUR setup that brings each release to a `.deb` or `.rpm` install. */
+/** The apt, dnf, AUR and Flathub setup that brings each release to a package install. */
 const PACKAGE_SETUP_URL = 'https://github.com/akalstack/ramu#get-started'
 
 const TONE_ICON = {

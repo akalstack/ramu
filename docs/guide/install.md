@@ -42,7 +42,7 @@ sudo dnf install ramu
 yay -S ramu-bin
 ```
 
-The repositories are signed with the key `DE55 0338 6280 8E58 6EA4 6C27 FE5E 25A5 B9CC AEEE` (Ramu packages), and your system's updates bring each release. Builds are for x64 and arm64. An AppImage needs FUSE 2 (`sudo apt install libfuse2t64` on Ubuntu 24.04 and later, `libfuse2` on 22.04, `sudo pacman -S fuse2` on Arch) and updates by hand: run the script again.
+The repositories are signed with the key `DE55 0338 6280 8E58 6EA4 6C27 FE5E 25A5 B9CC AEEE` (Ramu packages), and your system's updates bring each release. Builds are for x64 and arm64. An AppImage needs FUSE 2 (`sudo apt install libfuse2t64` on Ubuntu 24.04 and later, `libfuse2` on 22.04, `sudo pacman -S fuse2` on Arch) and updates itself when its folder is one you can write to, such as `~/.local/bin`.
 
 ### Flatpak
 
@@ -62,7 +62,7 @@ flatpak install flathub dev.getramu.Ramu
 
 ## Windows
 
-Each release has a setup program for Windows x64 on [GitHub Releases](https://github.com/akalstack/ramu/releases). It installs for your account without administrator rights. It isn't code-signed yet, so Windows asks before running it.
+Each release has a setup program for Windows x64 on [GitHub Releases](https://github.com/akalstack/ramu/releases). It installs for your account without administrator rights. It isn't code-signed yet, so Windows asks before running it. Once installed, Ramu updates itself.
 
 winget lists Ramu as `Akalstack.Ramu` once Microsoft approves its first submission, which is pending. Then:
 

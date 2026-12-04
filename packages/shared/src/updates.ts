@@ -35,11 +35,12 @@ export const defaultInstallKind = (platform: string): AppInstallKind => (platfor
 
 /**
  * How the app at `executable` takes updates. On Linux an AppImage replaces itself, and an app under `/usr/lib` or
- * `/opt` came from a `.deb`, `.rpm` or the AUR, so the package manager owns it; anything else there is an unpacked ZIP.
+ * `/opt` came from a `.deb`, `.rpm` or the AUR, and one under `/app` is a Flatpak, so the package manager owns it;
+ * anything else there is an unpacked ZIP.
  */
 export function installKindOf(platform: string, executable: string, appImage: boolean): AppInstallKind {
   if (platform === 'linux' && appImage) return 'appimage'
-  if (platform === 'linux' && /^\/(?:usr\/lib|opt)\//.test(executable)) return 'package'
+  if (platform === 'linux' && /^\/(?:usr\/lib|opt|app)\//.test(executable)) return 'package'
   return defaultInstallKind(platform)
 }
 

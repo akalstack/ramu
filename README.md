@@ -64,9 +64,9 @@ The install script picks what suits your system: Homebrew on a Mac that has it, 
 | Fedora, RHEL | DNF repository | [Add the repository](docs/guide/install.md#linux), then `sudo dnf install ramu` | `dnf upgrade` |
 | Arch | AUR (pending first upload) | `yay -S ramu-bin` | Your AUR helper |
 | Any Linux | Flathub (pending review) | `flatpak install flathub dev.getramu.Ramu` | `flatpak update` |
-| Any Linux | AppImage | [GitHub Releases](https://github.com/akalstack/ramu/releases/latest) | Run the install script again |
+| Any Linux | AppImage | [GitHub Releases](https://github.com/akalstack/ramu/releases/latest) | The app updates itself |
 | Windows | winget (pending first approval) | `winget install Akalstack.Ramu` | `winget upgrade` |
-| Windows | Setup program | [GitHub Releases](https://github.com/akalstack/ramu/releases/latest) | Download the new one |
+| Windows | Setup program | [GitHub Releases](https://github.com/akalstack/ramu/releases/latest) | The app updates itself |
 | Server | npm, Node.js 26 | `npx --allow-scripts=node-pty,esbuild @akalstack/ramu serve` | [Headless server](docs/guide/remote-hosts.md#headless-server) |
 
 The Flatpak runs in a sandbox that changes how agents reach your system's tools; [install and update](docs/guide/install.md) explains that, the repository signing key and every option.

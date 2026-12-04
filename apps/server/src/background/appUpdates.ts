@@ -381,7 +381,7 @@ export class AppUpdateService {
     if (this.downloading) return this.downloading
     if (this.closed) return Promise.reject(new Error('Update service is stopping'))
     if (this.kind === 'package')
-      return Promise.reject(new Error('Your package manager installs Ramu updates here (apt, dnf or the AUR).'))
+      return Promise.reject(new Error('Your package manager installs Ramu updates here (apt, dnf, the AUR or Flatpak).'))
     const release = this.state.release
     if (!release) return Promise.reject(new Error('Check for an update first'))
     if (this.state.phase === 'ready') return Promise.resolve(this.status())
