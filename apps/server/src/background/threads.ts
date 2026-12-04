@@ -55,6 +55,8 @@ import { threadOutcome, type ThreadOutcome } from './threadOutcome'
 import { threadCandidate } from './threadCandidate'
 import { chooseThread } from '@ramu/shared/threadReuse'
 import { markReadOnly } from '../agent/readOnlyThreads'
+import { ADVISOR_TOOL_DESCRIPTION, advisorBrief } from '../agent/advisor'
+import { transcriptOf } from '../agent/handoff'
 import { remoteThreadId, type RemoteRequest, type RemoteStatus, type RemoteThreads } from './remoteThreads'
 import type { DeviceInfo } from '../remote/devices'
 import { agentSettings } from '../ipc/schemas'
@@ -93,6 +95,8 @@ const EFFORT = agentSettings.shape.effort.unwrap()
 const subjectKey = (taskId: string) => `thread-subject:${taskId}`
 /** The branch state last sent for review, so an unchanged branch is not reviewed twice. */
 const reviewKey = (taskId: string) => `pull-request-review:${taskId}`
+/** The most of the asking thread's conversation an advisor's brief carries: its newest part. */
+const ADVISOR_TRANSCRIPT_LIMIT = 60_000
 
 const REVIEW_PROMPT = [
   'Review the change on this branch before its pull request opens. You are read-only: do not edit, commit or push.',
@@ -386,10 +390,11 @@ export class ThreadService {
     return this.result(requestId ? () => this.replays.run(`${sessionId}:${tool}:${requestId}`, work) : work)
   }
 
-  private async result(work: () => unknown) {
+  /** `own`: a tool the person turned on with a setting of its own, which runs even where threads may not start threads. */
+  private async result(work: () => unknown, own = false) {
     try {
       // Turned off mid-thread: the tools stay listed until it relaunches, and refuse.
-      if (!this.enabled()) throw new Error(OFF)
+      if (!own && !this.enabled()) throw new Error(OFF)
       return { content: [{ type: 'text' as const, text: JSON.stringify(await work()) }] }
     } catch (e) {
       return { isError: true, content: [{ type: 'text' as const, text: e instanceof Error ? e.message : String(e) }] }
@@ -400,7 +405,7 @@ export class ThreadService {
     const session = this.agents.get(sessionId)
     if (session.parentId) return
     const result = (work: () => unknown) => this.result(work)
-    // The person turned reviews on themselves, so they run even where agents may not start threads.
+    // The person turned reviews and the advisor on themselves, so they run even where agents may not start threads.
     if (this.reviewPreferences().enabled)
       server.registerTool(
         'review_before_pull_request',
@@ -409,7 +414,14 @@ export class ThreadService {
             'Before you open a pull request (or ship one), call this once the change is committed: a read-only review thread on a second model checks this branch and reports back here with file-and-line findings. End your turn after calling it; fix what it reports that you agree with, then open the pull request. An unchanged branch is not reviewed twice.',
           inputSchema: {},
         },
-        () => result(() => this.reviewBranch(sessionId)),
+        () => this.result(() => this.reviewBranch(sessionId), true),
+      )
+    // Listed as the thread launched, to match its instructions; turned off since, it refuses.
+    if (this.agents.launchSettings(sessionId).advisor)
+      server.registerTool(
+        'advisor',
+        { description: ADVISOR_TOOL_DESCRIPTION, inputSchema: { focus: z.string().max(4000).optional() } },
+        ({ focus }) => this.result(() => this.advise(sessionId, focus), true),
       )
     if (!this.enabled()) return
     server.registerTool(
@@ -1617,6 +1629,55 @@ export class ThreadService {
       reviewing: started[0]!.taskId,
       model: `${providerName(settings.provider)} ${settings.model ?? ''}`.trim(),
       next: 'End your turn; the review reports back here.',
+    }
+  }
+
+  /**
+   * The advisor: a read-only thread on the advisor model reads the asking thread's conversation and its checkout in
+   * place, and reports its advice back. Consultations from one thread share a subject, so a later one continues the
+   * first while it fits.
+   */
+  async advise(sessionId: string, focus?: string): Promise<Record<string, unknown>> {
+    const step = this.agents.advisorStep(sessionId)
+    if (!step) throw new Error('The advisor is turned off in Settings.')
+    const caller = this.agents.get(sessionId)
+    const callerTask = this.workspace.getTask(caller.taskId)
+    const settings = await this.reviewSettings(caller.settings, step)
+    const transcript = transcriptOf(this.agents.events(sessionId))
+    const [planned] = await this.plan(
+      [
+        {
+          title: `Advice: ${callerTask.title}`,
+          prompt: advisorBrief(
+            transcript.length > ADVISOR_TRANSCRIPT_LIMIT
+              ? `[Earlier conversation omitted]\n${transcript.slice(-ADVISOR_TRANSCRIPT_LIMIT)}`
+              : transcript,
+            focus,
+          ),
+          readOnly: true,
+          subject: `advisor:${caller.taskId}`,
+        },
+      ],
+      callerTask,
+      settings,
+    )
+    if (!planned) throw new Error('Could not plan the advisor thread.')
+    const next = 'The advice reports back here. Continue only with work it cannot change, or end your turn.'
+    const into = await this.continueSubject(callerTask, planned, settings)
+    if (into) return { advising: into.threadId, next }
+    const started = await this.start([planned], {
+      source: { taskId: caller.taskId, sessionId },
+      settings,
+      context: this.contextOf(caller, callerTask),
+      depth: this.depthOf(caller.taskId) + 1,
+    })
+    const failed = started.find((thread) => thread.error)
+    if (failed?.error) throw new Error(failed.error)
+    this.agents.threadsStarted(sessionId, started)
+    return {
+      advising: started[0]!.taskId,
+      model: `${providerName(settings.provider)} ${settings.model ?? ''}`.trim(),
+      next,
     }
   }
 

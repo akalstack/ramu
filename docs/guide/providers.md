@@ -88,7 +88,7 @@ Approvals default to **Allow once**. For a command you can save a prefix rule (s
 **Settings → Usage and limits** shows usage across every connected host on one page, as does **Usage** in the account menu at the foot of the rail (Cmd/Ctrl+Shift+U, or **Show usage** in the command palette). It has two parts:
 
 - **Plan limits now:** the login cards described under [Plan usage](#plan-usage), with **Show accounts**.
-- **Cost & tokens:** what agents' finished turns and Ramu's own model calls would cost at each model's public API price, beside what API keys were really billed. It shows how much each subscription saved against its price, the daily cost, the tokens (fresh input, cache reads and writes, output) and the cost by model. Each turn or call is counted by the model and login it ran on. **Agents and Ramu** splits the work into agents' turns and **Ramu's own work**: thread titles, commit messages, pull request drafts, branch names, asides, next-message suggestions, the advisor, change and learning reviews, memory cleanup, tool reviews, theme drafts, page AI, project and model choices and ability checks, each with its own line. A host keeps its own calls for as long as the longest period.
+- **Cost & tokens:** what agents' finished turns and Ramu's own model calls would cost at each model's public API price, beside what API keys were really billed. It shows how much each subscription saved against its price, the daily cost, the tokens (fresh input, cache reads and writes, output) and the cost by model. Each turn or call is counted by the model and login it ran on. **Agents and Ramu** splits the work into agents' turns and **Ramu's own work**: thread titles, commit messages, pull request drafts, branch names, asides, next-message suggestions, change and learning reviews, memory cleanup, tool reviews, theme drafts, page AI, project and model choices and ability checks, each with its own line. A host keeps its own calls for as long as the longest period.
 
 Choose **Today**, **7 days**, **30 days** or **90 days**. **Account** narrows every figure to one provider or one of its logins, and with several hosts, **Host** narrows them to one host. The period and filters are remembered on this device, as is the second currency shown beside US dollars.
 
@@ -98,7 +98,7 @@ On the phone, **Usage** opens from **Needs you**, under **Routines**, and from *
 
 ## Advisor
 
-**Settings → What Ramu can do → Advisor** lets the agent ask a second model for an opinion. Each consultation sends the thread to that model and uses its tokens. Turn on **Always wait for advice** to pause while it answers.
+**Settings → What Ramu can do → Advisor** lets the agent ask a second model for an opinion. Asking starts a read-only thread on that model, briefed with the conversation so far; it reads the asking thread's checkout in place, cannot change anything, and reports its advice back into the asking thread, which shows it as a card you can open. Later questions from the same thread go to the same advisor thread while it fits. When the advisor model is a Claude model and the thread runs on Claude Code, Claude Code's own advisor answers inside the thread instead.
 
 ## Provider notes
 

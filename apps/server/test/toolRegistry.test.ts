@@ -94,7 +94,7 @@ it('accepts larger discovery requests from a deferred catalog', async () => {
 it('keeps the advisor listed when other tools are deferred', async () => {
   const server = new McpServer({ name: 'ramu', version: 'test' })
   const registry = new ToolRegistry(server, true)
-  for (const name of ['advisor', 'wait_for_advice', 'memory_read'])
+  for (const name of ['advisor', 'memory_read'])
     registry.server.registerTool(name, { description: name, inputSchema: {} }, () => ({ content: [] }))
   registry.expose()
   const client = new Client({ name: 'test', version: '1' })
@@ -105,7 +105,6 @@ it('keeps the advisor listed when other tools are deferred', async () => {
       'advisor',
       'tool_invoke',
       'tool_search',
-      'wait_for_advice',
     ])
   } finally {
     await client.close()

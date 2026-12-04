@@ -22,7 +22,6 @@ export const ALWAYS_LOADED: ReadonlySet<string> = new Set([
   'update_goal',
   // Registered only when the advisor setting is on, whose instructions ask for calls at fixed points in every task.
   'advisor',
-  'wait_for_advice',
   // Only registered where the provider runs background commands Ramu tracks. It is called as a reply ends, when an
   // agent that has to search for it ends the reply without it.
   'background_wait',

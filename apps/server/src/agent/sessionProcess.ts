@@ -472,8 +472,6 @@ export class SessionProcess {
       if (s.provider !== 'codex' && s.provider !== 'claude-code')
         this.firstMessageGuidance.set(id, (goal, rules) => sessionGuidance({ ...sections, goal, rules }))
     }
-    if (connection && s.provider === 'claude-code' && this.host.claudeAdvisorModel(id) === '')
-      connection.replaceAdvisor = true
     if (connection && s.provider === 'claude-code' && usesRamuQuestionTools(pins.asyncQuestions, s))
       connection.replaceQuestions = true
     const request = explicitGoal ? prompt.replace(/^\s*\/goal\s+/, 'Work toward this Ramu goal: ') : prompt

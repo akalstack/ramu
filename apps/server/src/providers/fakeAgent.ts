@@ -110,7 +110,7 @@ async function fakeTools(text: string, connection?: McpConnection): Promise<void
     if (text.includes('[advisor')) {
       const reply = await call({
         name: 'advisor',
-        arguments: { focus: 'Is the plan sound?', wait: !text.includes('[advisor async]') },
+        arguments: { focus: 'Is the plan sound?' },
       })
       if (reply.isError) throw new Error(JSON.stringify(reply.content))
     }
@@ -201,8 +201,6 @@ export function fakeAnalysis(prompt: string): string {
     return '{"checkpoint":"Completed simulated work; verify real changes separately.","memories":[],"skills":[],"archive":[]}'
   if (prompt.startsWith('aside:'))
     return `Side answer: ${prompt.match(/<question>\n([\s\S]*?)\n<\/question>/)?.[1] ?? ''}`.trim()
-  if (prompt.startsWith('advisor:'))
-    return `Advisor review: ${prompt.match(/<agent-focus>\n([\s\S]*?)\n<\/agent-focus>/)?.[1] ?? 'general check'}. Verify the tests before declaring done.`
   if (prompt.startsWith('theme-draft:')) {
     // A warm paper-and-ink fixture that passes the readability checks, so the AI theme flow is testable offline.
     const seed = JSON.parse(prompt.match(/<seed-theme>\n([\s\S]*?)\n<\/seed-theme>/)![1]!)

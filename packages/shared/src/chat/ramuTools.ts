@@ -21,7 +21,6 @@ const KNOWN = new Set([
   'wait_for_answer',
   'close_question',
   'advisor',
-  'wait_for_advice',
   'set_goal',
   'get_goal',
   'update_goal',
@@ -179,7 +178,6 @@ const OWN_UI = new Set([
   'wait_for_answer',
   'close_question',
   'advisor',
-  'wait_for_advice',
   // The card itself shows what the call drew.
   'show_ui',
   'routine_create',
@@ -463,8 +461,6 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
       return reply('Listed models', 'Listing models', 'search', quote(text(args.query)))
     case 'advisor':
       return reply('Asked the advisor', 'Asking the advisor', 'message')
-    case 'wait_for_advice':
-      return reply('Waited for advice', 'Waiting for advice', 'message')
     case 'background_terminal_launch':
       return reply('Started in the background', 'Starting in the background', 'terminal', command(args.command))
     case 'background_terminal_list':

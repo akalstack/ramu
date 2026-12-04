@@ -29,14 +29,15 @@ export interface SubagentPreferences {
   step: FallbackStep | null
   codexHook: boolean
 }
-/** Ramu's advisor: a model on any provider that main chat agents can consult. While on, Claude Code's own advisor is off in Ramu's Claude chats. */
+/**
+ * Ramu's advisor: a model on any provider that main threads can consult, in a read-only review thread that reports back.
+ * While on, Claude Code's own advisor serves a Claude step in Claude threads and is off otherwise.
+ */
 export interface AdvisorPreferences {
   enabled: boolean
   step: FallbackStep | null
-  /** Agents always wait for advice; otherwise they may keep doing work the advice cannot change. */
-  wait: boolean
 }
-export const DEFAULT_ADVISOR_PREFERENCES: AdvisorPreferences = { enabled: false, step: null, wait: false }
+export const DEFAULT_ADVISOR_PREFERENCES: AdvisorPreferences = { enabled: false, step: null }
 /**
  * Review before pull requests: a read-only thread checks a branch before its pull request opens. step null runs a
  * second provider's model when one is signed in, since the value is a look by a different model.
@@ -46,15 +47,6 @@ export interface PullRequestReviewPreferences {
   step: FallbackStep | null
 }
 export const DEFAULT_PULL_REQUEST_REVIEW_PREFERENCES: PullRequestReviewPreferences = { enabled: false, step: null }
-/** Result of an advisor request, as the agent's tool sees it. */
-export interface AdviceStatus {
-  requestId: string
-  status: 'pending' | 'ready' | 'failed'
-  advice?: string
-  advisor?: string
-  error?: string
-  note?: string
-}
 export const DEFAULT_FALLBACK_PREFERENCES: FallbackPreferences = { switchAt: null, autoResume: true }
 export const DEFAULT_SUBAGENT_PREFERENCES: SubagentPreferences = {
   model: 'thread',

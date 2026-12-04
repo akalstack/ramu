@@ -139,7 +139,6 @@ import {
   usesRamuToolScripts,
   usesRamuToolSearch,
 } from './agent/nativeFeatures'
-import { registerAdvisorTools } from './agent/advisor'
 import { registerGoalTools } from './agent/goals'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { z } from 'zod'
@@ -2653,7 +2652,6 @@ const mcpHttp = createServer(async (req, res) => {
   // With async questions off, Claude and Codex ask through their own blocking question tools instead.
   if (usesRamuQuestionTools(launched.asyncQuestions, source)) registerQuestionTools(server, agents, source.id)
   if (!source.parentId) registerGoalTools(server, agents, source.id)
-  if (launched.advisor) registerAdvisorTools(server, agents, source.id)
   if (launched.memory) registerMemoryTools(server, memory, source, projectOf(source))
   const result = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] })
   const scope = workspace.getTask(source.taskId)

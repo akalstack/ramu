@@ -460,20 +460,6 @@ export function AdvisorSettings({
           onChange={(step) => set({ step })}
         />
       </SettingsRow>
-      <SettingsRow setting="advisor.wait" className="settings-toggle">
-        <span>
-          <SettingsTitle>{t('Always wait for advice')}</SettingsTitle>
-          <span className="muted text-muted-foreground block block small text-caption">
-            {t('Pause until advice arrives. When off, the agent keeps working on other things.')}
-          </span>
-        </span>
-        <Switch
-          aria-label={t('Always wait for advice')}
-          checked={advisor.wait}
-          disabled={busy || !advisor.enabled}
-          onCheckedChange={(wait) => set({ wait })}
-        />
-      </SettingsRow>
       {claude && (
         <p className="muted text-muted-foreground small text-caption advisor-claude-note">
           {advisor.enabled

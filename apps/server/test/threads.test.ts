@@ -3,7 +3,14 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AgentEvent, AgentSessionInfo, AgentSettings, MessageOrigin, ProviderCatalog } from '@ramu/shared/types'
+import type {
+  AgentEvent,
+  AgentSessionInfo,
+  AgentSettings,
+  FallbackStep,
+  MessageOrigin,
+  ProviderCatalog,
+} from '@ramu/shared/types'
 import { modelHandle } from '@ramu/shared/chat/modelChoice'
 import { DEFAULT_AGENT_SETTINGS, NO_PROJECT } from '@ramu/shared/types'
 import { openDb, type Db } from '../src/db'
@@ -50,6 +57,7 @@ let hostCalls: { id: string; method: string; args: unknown[]; key?: string }[]
 let interrupted: string[]
 let hostFails: Error | null
 let startedWith: unknown[] | undefined
+let advisorStep: FallbackStep | null
 const opus = {
   provider: 'claude-code',
   id: 'opus',
@@ -122,6 +130,7 @@ beforeEach(async () => {
   recorded = []
   calls = []
   goals = []
+  advisorStep = null
   const root = mkdtempSync(join(tmpdir(), 'ramu-agent-threads-'))
   for (const name of ['api', 'web']) mkdirSync(join(root, name))
   apiRoot = join(root, 'api')
@@ -144,6 +153,8 @@ beforeEach(async () => {
     },
     list: (taskId: string) => [...sessions.values()].filter((s) => s.taskId === taskId),
     events: (id: string) => events.get(id) ?? [],
+    launchSettings: () => ({ advisor: advisorStep !== null }),
+    advisorStep: () => advisorStep,
     requestPermission: vi.fn(
       async (
         _id: string,
@@ -688,6 +699,89 @@ describe('Review before pull requests', () => {
     reviewOn(false)
     const { registered } = await reviewer()
     expect(Object.keys(registered)).toEqual(['review_before_pull_request'])
+  })
+})
+
+describe('Advisor', () => {
+  const advisorOn = () => (advisorStep = { id: 'a', provider: 'codex', model: 'gpt-5.5', effort: 'high' })
+  const asker = async () => {
+    const { task, session: caller } = await callerIn(api)
+    caller.cwd = apiRoot
+    events.set('caller', [
+      { kind: 'user', text: 'Add dueDate to the API' } as AgentEvent,
+      { kind: 'text', text: 'I will add a nullable column.' } as AgentEvent,
+    ])
+    return { task, ...tools('caller') }
+  }
+
+  it('offers no advisor tool while the setting is off', async () => {
+    expect(Object.keys((await asker()).registered)).not.toContain('advisor')
+  })
+
+  it("starts a read-only review thread on the advisor's model, briefed with the conversation and the question", async () => {
+    advisorOn()
+    const { task, call } = await asker()
+    const out = await call('advisor', { focus: 'Is a nullable column right?' })
+    expect(out).toMatchObject({ model: 'Codex gpt-5.5' })
+    const advice = ws.getTask(out.advising)
+    expect(advice.title).toBe('Advice: Plan the dueDate field')
+    expect(isReadOnlyThread(db, advice.id)).toBe(true)
+    // It reads the asking thread's own checkout in place.
+    expect(advice.mode).toBe(task.mode)
+    expect(advice.workspaceId).toBe(task.workspaceId)
+    const started = [...sessions.values()].find((entry) => entry.taskId === advice.id)!
+    expect(started.settings).toMatchObject({ provider: 'codex', model: 'gpt-5.5', effort: 'high' })
+    const brief = (events.get(started.id)![0] as { text: string }).text
+    expect(brief).toContain('ASSISTANT: I will add a nullable column.')
+    expect(brief).toContain('<agent-focus>\nIs a nullable column right?\n</agent-focus>')
+    // The asking thread shows the thread it started as a card that opens it.
+    expect(recorded).toEqual([{ id: 'caller', threads: [expect.objectContaining({ taskId: advice.id })] }])
+  })
+
+  it('reports the advice back into the asking thread', async () => {
+    advisorOn()
+    const { call } = await asker()
+    const out = await call('advisor', {})
+    const advisorSession = [...sessions.values()].find((entry) => entry.taskId === out.advising)!
+    advisorSession.state = 'idle'
+    db.exec('PRAGMA foreign_keys = OFF')
+    db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, 1, ?)').run(
+      advisorSession.id,
+      JSON.stringify({ kind: 'text', text: 'Make the column non-null with a default.' }),
+    )
+    await service.tick()
+    await service.tick()
+    expect(submitted).toHaveLength(1)
+    expect(submitted[0]).toMatchObject({ id: 'caller', mode: 'queue' })
+    expect(submitted[0]!.text).toContain('Make the column non-null with a default.')
+    expect(submitted[0]!.from).toMatchObject({ kind: 'thread-report', taskId: out.advising, outcome: 'completed' })
+  })
+
+  it('asks the same advisor thread again while the reuse rule says it fits, and a new one when it does not', async () => {
+    advisorOn()
+    const { call } = await asker()
+    const first = await call('advisor', {})
+    const advisorSession = [...sessions.values()].find((entry) => entry.taskId === first.advising)!
+    // Idle with a warm cache: the next question goes to the same thread.
+    advisorSession.state = 'idle'
+    const again = await call('advisor', { focus: 'And the index?' })
+    expect(again.advising).toBe(first.advising)
+    expect(submitted.at(-1)).toMatchObject({ id: advisorSession.id, mode: 'queue' })
+    expect(submitted.at(-1)!.text).toContain('And the index?')
+    // On another provider's model, it starts fresh.
+    advisorStep = { id: 'b', provider: 'claude-code', model: 'opus', effort: 'medium' }
+    const fresh = await call('advisor', {})
+    expect(fresh.advising).not.toBe(first.advising)
+  })
+
+  it('still advises when agents may not start threads, and refuses once the advisor is turned off', async () => {
+    advisorOn()
+    ws.setAppState('app-preferences', { threadsStartThreads: false })
+    const { call, registered } = await asker()
+    expect(Object.keys(registered)).toEqual(['advisor'])
+    expect((await call('advisor', {})).advising).toEqual(expect.any(String))
+    advisorStep = null
+    await expect(call('advisor', {})).rejects.toThrow(/turned off/)
   })
 })
 

@@ -20,6 +20,8 @@ const REMOVED = [
 const REMOVED_INSIDE: Record<string, string[]> = {
   intelligence: ['summaryInterval', 'summaryMemory', 'summarySkills'],
   subagents: ['customAgentRuns', 'runWhen'],
+  // An advisor runs as a review thread that reports back, so there is no waiting for it to choose.
+  advisor: ['wait'],
 }
 
 /** Settings 2.0 names for the words the person sees. */

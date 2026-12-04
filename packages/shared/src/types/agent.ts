@@ -744,8 +744,6 @@ export interface McpConnection {
   mcpConfigDirs?: string[]
   /** The project whose per-project sharing choices apply to this chat's shared servers and skills. */
   sharingProjectId?: string
-  /** Claude only: Ramu's advisor replaces Claude Code's own, which is turned off. */
-  replaceAdvisor?: boolean
   /** Claude only: Ramu's question tools are in use, so Claude Code's own `AskUserQuestion` is turned off. */
   replaceQuestions?: boolean
 }

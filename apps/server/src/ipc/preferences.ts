@@ -155,7 +155,6 @@ const abilityPreferences = z.object({
 const advisorPreferences = z.object({
   enabled: z.boolean().default(false),
   step: fallbackStep.nullable().default(null),
-  wait: z.boolean().default(false),
 })
 const pullRequestReviewPreferences = z.object({
   enabled: z.boolean().default(false),

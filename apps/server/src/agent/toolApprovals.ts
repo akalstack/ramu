@@ -15,7 +15,6 @@ const SELF_GATED = new Set([
   'wait_for_answer',
   'close_question',
   'advisor',
-  'wait_for_advice',
   'set_goal',
   'get_goal',
   'update_goal',

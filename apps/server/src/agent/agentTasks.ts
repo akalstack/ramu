@@ -3,7 +3,6 @@ import type { AgentTask } from '@ramu/shared/types'
 import { isStaleProgress, taskMessagePrompt, taskStopPrompt } from '@ramu/shared/chat/agentTasks'
 import { WRITING_STATES } from './constants'
 import { isUsageLimit } from './usageLimit'
-import type { AdvisorService } from './advisorService'
 import type { MessageDispatcher } from './messageDispatcher'
 import type { ClaudeStreamPump } from './claudeStreamPump'
 import type { SessionRecorder } from './sessionRecorder'
@@ -15,7 +14,6 @@ import type { Db } from '../db'
 /** What AgentTasks needs from the rest of the service. */
 export interface AgentTasksHost
   extends
-    Pick<AdvisorService, 'abortAdvice'>,
     Pick<MessageDispatcher, 'submit' | 'wakeWorkspaceQueue'>,
     Pick<ClaudeStreamPump, 'agentCalls'>,
     Pick<SessionRecorder, 'finalize' | 'record' | 'syncTaskStatus'>,
@@ -72,7 +70,6 @@ export class AgentTasks {
       .all(id) as { event: string }[]
     for (const row of rows) {
       const agentId = (JSON.parse(row.event) as AgentTask).agentId
-      this.host.abortAdvice(agentId)
       this.updateTask(id, agentId, { status: 'stopped', awaited: false, endedAt: Date.now() })
     }
     this.host.agentCalls.delete(id)
@@ -115,11 +112,6 @@ export class AgentTasks {
     const task = this.host.task(id, agentId)
     if (!task || task.status !== 'running') throw new Error('That agent is not running.')
     if (task.canStop !== true) throw new Error('This agent cannot be stopped directly.')
-    if (task.taskType === 'advisor') {
-      this.updateTask(id, agentId, { status: 'stopped', summary: '', endedAt: Date.now() })
-      this.host.abortAdvice(agentId)
-      return
-    }
     const live = this.host.live.get(id)
     if (live) {
       await live.query.stopTask(agentId)

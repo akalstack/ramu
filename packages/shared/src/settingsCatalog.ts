@@ -553,13 +553,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     path: 'advisor.step',
     words: 'advisor reviewer model effort provider',
   },
-  {
-    section: 'workflows',
-    title: 'Always wait for advice',
-    path: 'advisor.wait',
-    help: 'Pause until advice arrives. When off, the agent keeps working on other things.',
-    words: 'advisor block blocking async wait continue',
-  },
 
   {
     section: 'chats',

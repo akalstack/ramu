@@ -232,23 +232,12 @@ export function parseTaskReport(text: string): { name: string; verb: string; bod
   return match ? { name: match[1]!, verb: match[2]!, body: match[3]!.replace(ANSWER_HINT, '') } : null
 }
 
-// Ramu's advisor shows as a card like a sub-agent; advice it delivers later arrives as a message the chat shows as a link to that card.
+// An advisor consultation recorded inside a thread shows as a card like a sub-agent, and the advice it delivered is a
+// message the thread shows as a link to that card.
 export const advisorAgentId = (requestId: string) => `advisor-${requestId}`
 const ADVICE = /^Advice from Ramu's advisor \((.+), request ([\w-]+)\)\. [^\n]*\n\n([\s\S]*)$/
 const ADVICE_FAILED =
   /^Ramu's advisor could not answer request ([\w-]+): ([\s\S]*?)\. Continue with your own judgment\.$/
-
-export function adviceMessage(status: {
-  requestId: string
-  status: 'ready' | 'failed' | 'pending'
-  advice?: string
-  advisor?: string
-  error?: string
-}): string {
-  return status.status === 'ready'
-    ? `Advice from Ramu's advisor (${status.advisor}, request ${status.requestId}). Weigh it against what you have since learned; if work is already complete, explain any changes it calls for.\n\n${status.advice}`
-    : `Ramu's advisor could not answer request ${status.requestId}: ${status.error}. Continue with your own judgment.`
-}
 
 export function parseAdvice(
   text: string,

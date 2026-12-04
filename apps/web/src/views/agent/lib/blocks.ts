@@ -1,4 +1,4 @@
-import { isAbilityToolCall, ramuTool, ramuToolHasOwnUi } from '@ramu/shared/chat/ramuTools'
+import { isAbilityToolCall, ramuToolHasOwnUi } from '@ramu/shared/chat/ramuTools'
 import { requestOutcomes } from '@ramu/shared/chat/questions'
 import type { AgentEvent } from '@ramu/shared/types'
 import { type ChatBlock as Block } from '@ramu/shared/chat/chatFolding'
@@ -57,8 +57,8 @@ export function toBlocks(events: AgentEvent[]): Block[] {
     }
     // Background commands use their Bash row.
     if (event.kind === 'agent' && event.taskType === 'local_bash') continue
-    // The advisor's card stands for its tool calls, and an ability row for its call.
-    if (event.kind === 'tool-use' && (isAdvisorTool(event) || isAbilityToolCall(event))) continue
+    // An ability row stands for its call.
+    if (event.kind === 'tool-use' && isAbilityToolCall(event)) continue
     // Questions, goals, routines and sub-agents have their own place in the chat; a failed call stays, since nothing else shows it.
     if (
       event.kind === 'tool-use' &&
@@ -156,12 +156,6 @@ export const movedOn = (index: number, blocks: Block[]) => positionsIn(blocks).l
 /** When a block happened, if the provider said. */
 export const blockAt = (block: Block): number | undefined =>
   block.kind === 'event' ? block.event.at : block.tools[0]?.at
-
-/** Ramu's advisor tools: mcp__ramu__advisor from Claude, `advisor` on the ramu server from Codex. */
-const isAdvisorTool = (e: { name: string; summary: string; input?: string }) => {
-  const call = ramuTool(e)
-  return call?.name === 'advisor' || call?.name === 'wait_for_advice'
-}
 
 /** Shows paths inside the agent's directory relative to it; the header carries the full path. */
 export function relativize(e: AgentEvent, cwd: string): AgentEvent {

@@ -11,7 +11,7 @@ const chat = (provider: AgentSessionInfo['provider'], parentId?: string) =>
   ({ provider, ...(parentId ? { parentId } : {}) }) as AgentSessionInfo
 const advisor = (provider: AgentSessionInfo['provider']): AppPreferences => ({
   ...DEFAULT_APP_PREFERENCES,
-  advisor: { enabled: true, wait: false, step: { id: 's', provider, model: 'opus', effort: null } },
+  advisor: { enabled: true, step: { id: 's', provider, model: 'opus', effort: null } },
 })
 
 describe('native-first provider features', () => {

@@ -4,16 +4,11 @@ import { join } from 'node:path'
 import type { Options, Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentService, type QueryFn } from '../src/agent'
-import { ADVISOR_PREAMBLE, advisorPrompt, claudeAdvisorModel } from '../src/agent/advisor'
+import { ADVISOR_PREAMBLE, advisorBrief, claudeAdvisorModel } from '../src/agent/advisor'
+import { markReadOnly } from '../src/agent/readOnlyThreads'
 import { openDb, type Db } from '../src/db'
 import { fakeCodex } from '../src/providers/fakeAgent'
-import {
-  adviceMessage,
-  advisorAgentId,
-  advisorTranscript,
-  latestTasks,
-  parseAdvice,
-} from '@ramu/shared/chat/agentTasks'
+import { advisorAgentId, advisorTranscript, parseAdvice } from '@ramu/shared/chat/agentTasks'
 import {
   DEFAULT_AGENT_SETTINGS,
   DEFAULT_APP_PREFERENCES,
@@ -84,9 +79,9 @@ const catalog: ProviderCatalog[] = [
   },
 ]
 const codexStep: FallbackStep = { id: 'a', provider: 'codex', model: 'codex-test', effort: 'high' }
-const advisorOn = (patch: Partial<AppPreferences['advisor']> = {}): AppPreferences => ({
+const advisorOn = (step: FallbackStep = codexStep): AppPreferences => ({
   ...DEFAULT_APP_PREFERENCES,
-  advisor: { enabled: true, step: codexStep, wait: false, ...patch },
+  advisor: { enabled: true, step },
 })
 const until = async (cond: () => boolean, ms = 5000) => {
   const start = Date.now()
@@ -135,7 +130,7 @@ describe('advisor', () => {
     expect(advisorTranscript([...own, { kind: 'text', text: 'Lead reply' }], agentId)).toEqual([own[1]])
   })
   it('is off by default', () => {
-    expect(DEFAULT_APP_PREFERENCES.advisor).toEqual({ enabled: false, step: null, wait: false })
+    expect(DEFAULT_APP_PREFERENCES.advisor).toEqual({ enabled: false, step: null })
   })
 
   it("reads Claude Code's own advisor model from the user settings", () => {
@@ -170,16 +165,10 @@ describe('advisor', () => {
     expect(await calls[1]!.canUseTool!('mcp__ramu__advisor', {}, { signal, toolUseID: 'a' } as never)).toMatchObject({
       behavior: 'allow',
     })
-    expect(
-      await calls[1]!.canUseTool!('mcp__ramu__wait_for_advice', { requestId: 'x' }, {
-        signal,
-        toolUseID: 'b',
-      } as never),
-    ).toMatchObject({ behavior: 'allow' })
     svc.stopAll()
   })
 
-  it('does not give the advisor to sub-agents', () => {
+  it('does not give the advisor to sub-agents or read-only threads, and lets Claude advise itself', () => {
     const svc = service()
     svc.preferences = () => advisorOn()
     const create = (
@@ -197,6 +186,16 @@ describe('advisor', () => {
     const child = create('t', scope(), DEFAULT_AGENT_SETTINGS, 'idle', parent.id)
     expect(svc.advisorStep(parent.id)).toEqual(codexStep)
     expect(svc.advisorStep(child.id)).toBeNull()
+    // A Claude step in a Claude thread is Claude Code's own advisor, with no review thread.
+    svc.preferences = () => advisorOn({ id: 'b', provider: 'claude-code', model: 'opus', effort: 'high' })
+    expect(svc.advisorStep(parent.id)).toBeNull()
+    // A read-only thread may be advising another, so it never asks an advisor itself.
+    svc.preferences = () => advisorOn()
+    db.exec(
+      "INSERT INTO tasks (id, project_id, title, mode, status, created_at) VALUES ('review', 'p', 'Advice: T', 'current', 'idle', 0)",
+    )
+    markReadOnly(db, 'review')
+    expect(svc.advisorStep(create('review', scope(), DEFAULT_AGENT_SETTINGS, 'idle').id)).toBeNull()
   })
 
   it("turns Claude's own advisor off in background analysis", async () => {
@@ -206,145 +205,25 @@ describe('advisor', () => {
     expect(calls[0]!.settings).toEqual({ advisorModel: '' })
   })
 
-  it("builds the prompt from the transcript and the agent's focus", () => {
-    const prompt = advisorPrompt('/repo', 'USER: add login', 'Is JWT right here?')
-    expect(prompt.startsWith('advisor:')).toBe(true)
-    expect(prompt).toContain('<conversation>\nUSER: add login\n</conversation>')
-    expect(prompt).toContain('<agent-focus>\nIs JWT right here?\n</agent-focus>')
-    expect(advisorPrompt('/repo', 'x')).not.toContain('agent-focus')
+  it("briefs the review thread with the transcript and the agent's focus", () => {
+    const brief = advisorBrief('USER: add login', 'Is JWT right here?')
+    expect(brief).toContain('<conversation>\nUSER: add login\n</conversation>')
+    expect(brief).toContain('<agent-focus>\nIs JWT right here?\n</agent-focus>')
+    expect(brief).toContain('cannot change anything')
+    expect(advisorBrief('x')).not.toContain('agent-focus')
   })
 
-  it('answers on another provider, waiting or delivering the advice as a message', async () => {
-    vi.stubEnv('RAMU_FAKE_AGENT', '1')
-    const svc = service()
-    svc.preferences = () => advisorOn()
-    const chat = svc.start('t', scope(), 'Plan the login flow', { ...DEFAULT_AGENT_SETTINGS, access: 'full' })
-    await until(() => svc.get(chat.id).state === 'idle')
-
-    const waited = await svc.consultAdvisor(chat.id, { focus: 'Is the plan sound?', wait: true })
-    expect(waited).toMatchObject({ status: 'ready', advisor: 'codex-test · Codex' })
-    expect(waited.advice).toContain('Is the plan sound?')
-    expect(await svc.waitForAdvice(chat.id, waited.requestId)).toEqual(waited)
-
-    const pending = await svc.consultAdvisor(chat.id, {})
-    expect(pending.status).toBe('pending')
-    expect(pending.note).toContain('wait_for_advice')
-    await until(() =>
-      events.some(
-        ({ id, event }) =>
-          id === chat.id && event.kind === 'user' && event.text.includes(`request ${pending.requestId}`),
+  it('recognises advice recorded in a thread so it shows as a link to its card', () => {
+    expect(
+      parseAdvice(
+        "Advice from Ramu's advisor (opus · Claude, request r-1). Weigh it against what you have since learned.\n\nCheck the tests.\n\nThen ship.",
       ),
-    )
-    // Advice the agent waited for is not delivered a second time.
+    ).toEqual({ requestId: 'r-1', advisor: 'opus · Claude', body: 'Check the tests.\n\nThen ship.', failed: false })
     expect(
-      events.filter(({ event }) => event.kind === 'user' && event.text.includes(`request ${waited.requestId}`)),
-    ).toEqual([])
-    await expect(svc.waitForAdvice(chat.id, 'unknown')).rejects.toThrow('Unknown advisor request')
-
-    // Each consultation is a card like a sub-agent, with the question and the advice as its own transcript.
-    const cards = latestTasks(svc.events(chat.id)).filter((task) => task.taskType === 'advisor')
-    expect(cards.map((task) => [task.agentId, task.status, task.background])).toEqual([
-      [advisorAgentId(waited.requestId), 'completed', false],
-      [advisorAgentId(pending.requestId), 'completed', true],
-    ])
-    expect(cards[0]).toMatchObject({
-      name: 'Advisor',
-      provider: 'codex',
-      model: 'codex-test',
-      summary: waited.advice,
-      canMessage: false,
-    })
-    const own = svc
-      .events(chat.id)
-      .filter((event) => event.agentId === advisorAgentId(waited.requestId) && event.kind !== 'agent')
-    expect(
-      own.map((event) => (event.kind === 'user' || event.kind === 'text' ? [event.kind, event.text] : [event.kind])),
-    ).toEqual([
-      ['user', 'Is the plan sound?'],
-      ['text', waited.advice],
-    ])
-    svc.stopAll()
-  })
-
-  it('stops a consultation from its card without delivering advice', async () => {
-    vi.stubEnv('RAMU_FAKE_AGENT', '1')
-    const svc = service()
-    svc.preferences = () => advisorOn()
-    const chat = svc.start('t', scope(), 'Work', { ...DEFAULT_AGENT_SETTINGS, access: 'full' })
-    await until(() => svc.get(chat.id).state === 'idle')
-    let release!: () => void
-    const original = svc.analyze.bind(svc)
-    vi.spyOn(svc, 'analyze').mockImplementation(async (prompt, settings, max, options) => {
-      await new Promise<void>((resolve) => {
-        release = resolve
-        options?.signal?.addEventListener('abort', () => resolve())
-      })
-      if (options?.signal?.aborted) throw new Error('Background analysis stopped')
-      return original(prompt, settings, max, options)
-    })
-    const pending = await svc.consultAdvisor(chat.id, {})
-    await svc.stopTask(chat.id, advisorAgentId(pending.requestId))
-    expect(await svc.waitForAdvice(chat.id, pending.requestId)).toMatchObject({ status: 'failed' })
-    release?.()
-    expect(svc.task(chat.id, advisorAgentId(pending.requestId))?.status).toBe('stopped')
-    await new Promise((r) => setTimeout(r, 50))
-    expect(
-      events.some(({ event }) => event.kind === 'user' && !event.agentId && event.text.includes(pending.requestId)),
-    ).toBe(false)
-    svc.stopAll()
-  })
-
-  it('does not restart a limited advisor as a sub-agent or name the thread after its question', async () => {
-    vi.stubEnv('RAMU_FAKE_AGENT', '1')
-    const svc = service()
-    svc.preferences = () => advisorOn()
-    const chat = svc.start('t', scope(), 'Add login', { ...DEFAULT_AGENT_SETTINGS, access: 'full', autoFallback: true })
-    await until(() => svc.get(chat.id).state === 'idle')
-    vi.spyOn(svc, 'analyze').mockRejectedValueOnce(new Error('usage_limit_reached'))
-    const failed = await svc.consultAdvisor(chat.id, { focus: 'Name me', wait: true })
-    expect(failed.status).toBe('failed')
-    await new Promise((r) => setTimeout(r, 50))
-    expect(latestTasks(svc.events(chat.id)).map((task) => [task.taskType, task.status])).toEqual([
-      ['advisor', 'failed'],
-    ])
-    expect(svc.list('t')).toHaveLength(1)
-    vi.mocked(svc.analyze).mockImplementation(async (prompt) => ({
-      message: prompt.includes('Name me') ? 'Wrong title' : 'Add login',
-      provider: 'codex',
-      model: 'codex-test',
-    }))
-    expect(await svc.draftTitle('t', DEFAULT_AGENT_SETTINGS)).toBe('Add login')
-    svc.stopAll()
-  })
-
-  it('recognises delivered advice so the thread can show it as a link to the card', () => {
-    const ready = adviceMessage({
-      requestId: 'r-1',
-      status: 'ready',
-      advisor: 'opus · Claude',
-      advice: 'Check the tests.\n\nThen ship.',
-    })
-    expect(parseAdvice(ready)).toEqual({
-      requestId: 'r-1',
-      advisor: 'opus · Claude',
-      body: 'Check the tests.\n\nThen ship.',
-      failed: false,
-    })
-    expect(
-      parseAdvice(adviceMessage({ requestId: 'r-2', status: 'failed', error: 'Background analysis timed out' })),
+      parseAdvice(
+        "Ramu's advisor could not answer request r-2: Background analysis timed out. Continue with your own judgment.",
+      ),
     ).toEqual({ requestId: 'r-2', body: 'Background analysis timed out', failed: true })
     expect(parseAdvice('Advice from a friend')).toBeNull()
-  })
-
-  it('always waits when the setting asks for it, and refuses when off', async () => {
-    vi.stubEnv('RAMU_FAKE_AGENT', '1')
-    const svc = service()
-    svc.preferences = () => advisorOn({ wait: true })
-    const chat = svc.start('t', scope(), 'Work', { ...DEFAULT_AGENT_SETTINGS, access: 'full' })
-    await until(() => svc.get(chat.id).state === 'idle')
-    expect((await svc.consultAdvisor(chat.id, {})).status).toBe('ready')
-    svc.preferences = () => DEFAULT_APP_PREFERENCES
-    await expect(svc.consultAdvisor(chat.id, {})).rejects.toThrow('turned off')
-    svc.stopAll()
   })
 })

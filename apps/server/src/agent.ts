@@ -174,7 +174,6 @@ export class AgentService {
     // Collaborators reach each other (and the settings above) only through this one object.
     const parts = {} as Collaborators
     const host: AgentHost = {
-      abortAdvice: (...a) => parts.advisor.abortAdvice(...a),
       get activeTools() {
         return parts.recorder.activeTools
       },
@@ -363,7 +362,7 @@ export class AgentService {
     parts.catalogs = new CatalogService(host)
     parts.router = new FallbackRouter(host, this.db)
     parts.analysis = new BackgroundAnalysis(host)
-    parts.advisor = new AdvisorService(host)
+    parts.advisor = new AdvisorService(host, this.db)
     parts.native = new NativeSubagents(host)
     parts.tasks = new AgentTasks(host, this.db)
     parts.process = new SessionProcess(host, this.db)
@@ -1097,14 +1096,6 @@ export class AgentService {
 
   advisorStep(...args: Parameters<AdvisorService['advisorStep']>) {
     return this.parts.advisor.advisorStep(...args)
-  }
-
-  consultAdvisor(...args: Parameters<AdvisorService['consultAdvisor']>) {
-    return this.parts.advisor.consultAdvisor(...args)
-  }
-
-  waitForAdvice(...args: Parameters<AdvisorService['waitForAdvice']>) {
-    return this.parts.advisor.waitForAdvice(...args)
   }
 
   draftTitle(...args: Parameters<BackgroundAnalysis['draftTitle']>) {

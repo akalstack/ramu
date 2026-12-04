@@ -18,8 +18,15 @@ it('drops the settings 2.0 removed and keeps the rest', () => {
       keepAwakeWhen: 'always',
       intelligence: { summaryInterval: 'weekly', summaryMemory: true, summarySkills: true, autoTitles: false },
       subagents: { model: 'auto', customAgentRuns: 'ask' },
+      advisor: { enabled: true, wait: true },
     }),
-  ).toEqual({ accent: 'teal', keepAwake: true, intelligence: { autoTitles: false }, subagents: { model: 'auto' } })
+  ).toEqual({
+    accent: 'teal',
+    keepAwake: true,
+    intelligence: { autoTitles: false },
+    subagents: { model: 'auto' },
+    advisor: { enabled: true },
+  })
 })
 
 it('moves Let agents start threads to its 2.0 name without overwriting a value already there', () => {
