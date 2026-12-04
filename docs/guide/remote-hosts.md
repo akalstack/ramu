@@ -184,6 +184,8 @@ The desktop app installs its own background service with **Settings → Keep wor
 - **A headless host running from a checkout** (as above) moves to the release tag, runs `pnpm install` and `pnpm build`, and restarts if a service manager will start it again (systemd, launchd, or `RAMU_SUPERVISED=1`); otherwise it asks you to restart the service. A checkout with local changes is left alone, and a failed build is put back on the version that ran.
 - A release that failed to install on a host is not retried from another device; retry it on the host.
 
+A phone or computer connects only to a host on the same Ramu protocol. A host on an older Ramu shows **Runs an older Ramu** with **Update this host**, which installs the newer Ramu there even in its first day, and nothing else works on it until it restarts on the new version and reconnects. A device older than its host shows **Update Ramu to connect**: update Ramu on that device.
+
 ## Threads from a terminal
 
 Claude Code, Codex or a script on the host can place work where you'll see it:

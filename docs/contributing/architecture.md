@@ -70,6 +70,7 @@ A follow-up waits for the review capture alone. That capture also starts the nex
 
 - **Discovery:** a discoverable host advertises its name, a random identifier, protocol version and port over mDNS (`_ramu._tcp`), nothing else. Finding a host grants nothing. The desktop also gives hosts a UDP port for short signed "reconnect" announcements when their network changes.
 - **Protocol:** `packages/contracts` defines the wire format. `GET /socket` upgrades to the one WebSocket for calls and events, authenticated by the `Authorization` header. Frames: `invoke` (with an optional `operationKey` so a retried mutation runs once), `subscribe`, `ack` and `ping`. The host answers `ready`, `result`, `error` and `event`. HTTP stays for `POST /pair`, `POST /renew`, `GET /health` and `GET /session`.
+- **Versions:** clients send `PROTOCOL_VERSION` in the `x-ramu-protocol` header. A host answers `426` with **Update Ramu to connect** to pairing, renewal and the socket from any other version; `GET /health` and `GET /session` name the host's version. The `ready` frame carries the host's `protocol`; a client meeting an older host (or one that names none) keeps the socket for `OLDER_HOST_METHODS` alone, so the host can still be updated, and a client meeting a newer host stops and asks to update itself (`protocolMatch` in `packages/contracts`).
 - **Limits:** the desktop starts at most eight handshakes and runs sixteen remote calls at once, keeps up to four remote views warm, and releases idle hidden views after ten minutes unless they hold unsaved work.
 
 ## Hosts and windows
