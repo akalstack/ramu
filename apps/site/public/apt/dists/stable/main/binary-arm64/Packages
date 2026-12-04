@@ -1,19 +1,19 @@
 Package: ramu
 Architecture: arm64
-Version: 1.1.0~beta.20
+Version: 1.1.0~beta.21
 Priority: optional
 Section: utils
 Maintainer: Ramu contributors
-Installed-Size: 451736
+Installed-Size: 451737
 Depends: libgtk-3-0, libnotify4, libnss3, xdg-utils, libatspi2.0-0, libdrm2, libgbm1, libxcb-dri3-0, libsecret-1-0, kde-cli-tools | kde-runtime | trash-cli | libglib2.0-bin | gvfs
 Recommends: libasound2t64 | libasound2 | pulseaudio
 Suggests: gnome-keyring, lsb-release
-Filename: pool/v1.1.0-beta.20/linux-arm64-ramu_1.1.0.beta.20_arm64.deb
-Size: 117677620
-MD5sum: 125d931f55ecdfdf0d68ea8b6aa3833a
-SHA1: a9edb83b5bd51d4558d1cbffa727165b42aa0c40
-SHA256: 7cc12c104179f2df4ecb4758a9a9072f14e64c7e1fc9def890f67614b710f6b3
-SHA512: 93046eb106673362d32ebb62a834df89f9ebe1f11dbcc61f852c1ef48c723b53e0927a56bfc92f1a67d64f33732a6557230c05646bf2ddd6028ae91ec4ff3c82
+Filename: pool/v1.1.0-beta.21/linux-arm64-ramu_1.1.0.beta.21_arm64.deb
+Size: 117689672
+MD5sum: a5e57ad42c7038ed659563082277e666
+SHA1: cdbce986ebb22734d64e3094dfde5d4ebbbc7c2d
+SHA256: 9e4a90cb6877e3c02dc779f8389a15d21875484e1dda829ff19860bc62d3dc2c
+SHA512: 61bfaa9f2f291371d2fb75e5d1067cff60a3870cf19e73d15c0e395672c6b70ef9be83a228c4b6fe6ca62249bbb40370059a5d6ee9033c76ac19cb6c186f02d8
 Homepage: https://getramu.dev
 Description: Ramu desktop app: an open-source workspace for coding with agents.
  Ramu desktop app: an open-source workspace for coding with agents.
