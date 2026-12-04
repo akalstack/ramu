@@ -2,13 +2,15 @@
 
 On the desktop, the rail along the window's left edge has three places: **Ramu**, **Work** and **Needs you**. Below them are **Connect phone** and the account button, whose menu opens **Settings…** (⌘,), **Usage** (⌘⇧U) and **Customize**. A page fills the window beside the rail; the thread list beside it shows while a thread or project is open, for moving between open threads.
 
+The phone has the same places as its tabs: **Ramu**, **Work**, **Needs you** and **Settings**.
+
 ## Ramu
 
-The app opens on **Ramu**: the chat with Ramu on the host on screen. The header names the host, with a picker when more than one host is reachable. **Start fresh** begins a new session; the next message carries the last few exchanges. When the chat moves files to the trash or backs them up before a change, the newest steps are listed under it with **Undo**.
+The app opens on **Ramu**: the chat with Ramu on the host on screen. The header names the host, with a picker when more than one host is reachable. **Start fresh** begins a new session; the next message carries the last few exchanges. When the chat moves files to the trash or backs them up before a change, the newest steps are listed under it with **Undo**. On the phone, **Ramu** is the first tab, with the same header, **Start fresh** and **Undo** (the steps sit above the message box).
 
 ### Morning brief
 
-Once a day at the time in **Settings → Notifications → Morning brief** (08:00 in the host's time zone unless you change it, or **Off**), each host sends a brief: a notification, and a card at the top of **Ramu** and **Needs you**. It lists what finished since the brief before, what waits on you (the same threads **Needs you** lists), what is running and the routines still to run today, each thread with **Open**. On Mondays it also says what [cleanup](working-with-agents.md#cleanup-without-asking) did in the last week, such as "Cleaned 31 threads, 9 worktrees, 4.2 GB", with **Undo** for the threads it archived. The host fills the card from its own state, with no model call; it shows the current state each time you look, and **×** puts it away on every device until the next day.
+Once a day at the time in **Settings → Notifications → Morning brief** (08:00 in the host's time zone unless you change it, or **Off**), each host sends a brief: a notification, and a card at the top of **Ramu** and **Needs you** (on the phone, **Ramu** shows it as a line above the message box that opens the card). It lists what finished since the brief before, what waits on you (the same threads **Needs you** lists), what is running and the routines still to run today, each thread with **Open**. On Mondays it also says what [cleanup](working-with-agents.md#cleanup-without-asking) did in the last week, such as "Cleaned 31 threads, 9 worktrees, 4.2 GB", with **Undo** for the threads it archived. The host fills the card from its own state, with no model call; it shows the current state each time you look, and **×** puts it away on every device until the next day.
 
 ## Starting a thread yourself
 
@@ -45,7 +47,7 @@ On the phone, the project list has **New project**, shown as **Start something n
 
 ## Needs you
 
-**Needs you** (⌘⇧I) shows what needs you across every connected host. On the desktop its tabs are **Needs you** and **Learned**; running and finished threads are in **Work → Threads**. On the phone, **Needs you** has the tabs **Needs you**, **Running**, **Learned** and **Done**. The badge counts the threads **Needs you** lists, each once.
+**Needs you** (⌘⇧I) shows what needs you across every connected host. Its tabs are **Needs you** and **Learned**, on the desktop and the phone; running and finished threads are in **Work → Threads**. The badge counts the threads **Needs you** lists, each once.
 
 The day's [morning brief](#morning-brief) comes first. **Reminders** from your routines follow, each with **Done** (the routine moves on to its next time), **Snooze** (in 1 hour, tomorrow at 9:00 or next week) and **Open**. A reminder also shows as a notification with **Done** and **Snooze 1 hour**.
 
@@ -85,25 +87,24 @@ Each host decides where every notice goes, with no model call:
 - **Your pull requests.** From the pull request lists the host already reads, it tells you once when checks fail on a new commit of your pull request, or when a review is asked of you. The notice opens the pull request and leaves on its own once the checks pass or the review is no longer asked. A repository the host reads for the first time tells you nothing about what was already so.
 - **Don't tell me about this** on a notice in the desktop's notification list mutes its kind.
 
-**Settings → Threads** holds **Reach me on**, **Quiet hours** (off by default; times on the host's clock), **Second try for approvals and questions** (on by default) and a switch for each kind. Each host keeps its own. The phone's own **Background alerts** switches still choose which pushes it shows.
+**Settings → Notifications**, on the desktop and the phone, holds **Morning brief**, **Reach me on**, **Quiet hours** (off by default; times on the host's clock), **Second try for approvals and questions** (on by default) and a switch for each kind. Each host keeps its own. The phone's own **Background alerts** switches still choose which pushes it shows.
 
 Each host sends its own notices; two hosts that watch the same pull request each tell you.
 
 ### Running and Resources
 
-On the phone, **Running** lists working threads. On owner devices it also shows what they use:
+On the phone, **Resources** in **Work → Threads** shows, on owner devices, what working threads use:
 
 - A memory bar per host: Ramu's threads, Ramu itself, other apps and what is available, with Ramu's share of the CPU and **Low memory**.
 - Threads, heaviest first, each with a memory bar next to the heaviest thread's and a CPU bar where full is one busy core. A thread with servers shows how many.
 
 Expand a thread to see its agent, terminals, commands, test devices and servers, each with **Stop**. A command still alive under finished work reads **Still running**. Figures are approximate and are read only while the tab is open. Ramu never stops work by itself.
 
-On the phone, the host's own work (such as learning or memory cleanup) is listed under **On the computer**, with **Stop** for work that can be stopped safely.
+On the phone, the host's own work (such as learning or memory cleanup) is listed under **On the computer** in **Needs you**, with **Stop** for work that can be stopped safely.
 
-### Learned and Done
+### Learned and Done for you
 
 - **Learned** lists [learning reviews](memory-and-learning.md) waiting for you to apply or dismiss them.
-- **Done**, on the phone, shows threads finished in the last 7 days.
-- **Done for you**, under **Needs you** on the desktop and at the top of **Done** on the phone, lists what [shipping](git-hosting.md#shipping-a-change) did without asking in the last week, such as "Fixed failing checks on #42" or "Replied to reviewers on #42". A row opens its thread. **Undo** on a fix pushes a commit that reverts it and tells the thread not to push it again. It works while nothing came after the fix on the branch and the checkout has no uncommitted changes; otherwise undo it from the thread. **Undo** on replies deletes the replies Ramu posted; the fixes stay pushed.
+- **Done for you**, under **Needs you**, lists what [shipping](git-hosting.md#shipping-a-change) did without asking in the last week, such as "Fixed failing checks on #42" or "Replied to reviewers on #42". A row opens its thread. **Undo** on a fix pushes a commit that reverts it and tells the thread not to push it again. It works while nothing came after the fix on the branch and the checkout has no uncommitted changes; otherwise undo it from the thread. **Undo** on replies deletes the replies Ramu posted; the fixes stay pushed.
 
 Nothing needs clearing. Rows leave as you answer or finish them.

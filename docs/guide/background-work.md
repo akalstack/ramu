@@ -50,7 +50,7 @@ Each run starts a new thread, unless the routine is set on a thread. **Schedule 
 
 The host also follows deployed apps without a routine. After a push or merge from a thread, it wakes that thread once when the checks on the commit (platform deploys included) finish ([After a push](deploy.md#after-a-push)). It checks each watched live address every five minutes and opens an incident thread when it stops answering ([Live address and uptime](deploy.md#live-address-and-uptime)).
 
-On the phone, **Routines** opens from the top of **Needs you**. With several hosts connected, **Runs on** saves a routine on another host, and Routines lists each host's routines. A routine always runs on its own host.
+On the phone, routines are in **Work → Routines**. With several hosts connected, **Runs on** saves a routine on another host, and Routines lists each host's routines. A routine always runs on its own host.
 
 A routine's runs list its whole history, newest first: **Show earlier runs** reads the next ones from its host, on the desktop and the phone.
 
