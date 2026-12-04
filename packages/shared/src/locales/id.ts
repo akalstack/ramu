@@ -1215,6 +1215,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'This build cannot install updates itself, so new releases install by hand. A signed macOS app, the Windows installer and an AppImage in a folder you can write to update themselves.':
     'Build ini tidak bisa memasang pembaruan sendiri, jadi rilis baru dipasang manual. Aplikasi macOS yang ditandatangani, installer Windows, dan AppImage di folder yang bisa kamu tulisi memperbarui diri sendiri.',
   'Set up package updates ↗': 'Siapkan pembaruan lewat paket ↗',
+  'Ramu {0} is out. Your package manager installs it with your other updates.':
+    'Ramu {0} sudah rilis. Package manager kamu memasangnya bersama pembaruan lainnya.',
   'Your package manager installs it with your other updates. You have {1}.':
     'Package manager kamu memasangnya bersama pembaruan lainnya. Kamu memakai {1}.',
   'Matches the installed app. App-only restarts keep threads running.':

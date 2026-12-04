@@ -364,7 +364,18 @@ export function AppUpdateButton() {
         className={className}
         nativeButton={false}
         render={
-          <a href={release.notesUrl} target="_blank" rel="noreferrer" title={t('Ramu {0}', { '0': release.version })} />
+          <a
+            href={release.notesUrl}
+            target="_blank"
+            rel="noreferrer"
+            title={
+              state.packageManager
+                ? t('Ramu {0} is out. Your package manager installs it with your other updates.', {
+                    '0': release.version,
+                  })
+                : t('Ramu {0}', { '0': release.version })
+            }
+          />
         }
       >
         <Download size={13} />
