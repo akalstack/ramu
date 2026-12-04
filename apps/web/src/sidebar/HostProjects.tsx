@@ -174,14 +174,13 @@ export function HostProjects() {
   )
 }
 
-/** The foot of the thread lists, opening the Archived view. Absent while nothing is archived. */
+/** The foot of the thread lists, opening Work's archived threads. Absent while nothing is archived. */
 function ArchivedLink({ count }: { count: number }) {
   if (!count) return null
   return (
     <div className="flex min-h-8 items-center px-2 pb-1 pt-3 text-caption font-medium text-muted-foreground">
       <SidebarDisclosureButton
         className="-ml-1 h-6 w-auto min-w-0 shrink gap-1.5 px-1 py-0 text-[length:var(--font-caption)]"
-        aria-haspopup="dialog"
         onClick={openArchivedThreads}
       >
         <Archive size={13} className="flex-none" aria-hidden="true" />

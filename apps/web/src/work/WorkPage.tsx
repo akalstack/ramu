@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import { NO_PROJECT, type Computer, type GlobalPage, type Task } from '@ramu/shared/types'
 import { formatChatDay } from '@ramu/shared/chat/chatDates'
@@ -21,7 +21,7 @@ import { withDayHeadings } from './dayHeadings'
 import { ThreadList, type ThreadListRow } from '../sidebar/projects/ThreadList'
 import { DoneThreadList } from '../sidebar/projects/OlderDoneRow'
 import { ThreadSelectionScope } from '../sidebar/projects/ThreadSelectionBar'
-import { archivedThreads } from '../sidebar/projects/threadLists'
+import { archivedThreads, takeArchivedRequest } from '../sidebar/projects/threadLists'
 import { pinnedFirst } from '../sidebar/projects/constants'
 
 /** Work's tabs are the pages they replaced, so links to those pages open the matching tab. */
@@ -106,7 +106,14 @@ function WorkThreads() {
   const computers = useComputers()?.computers ?? []
   const sources = useHostThreads(computers)
   const routineName = useRoutineNames(computers)
-  const [state, setState] = useState<ThreadState>('active')
+  const [state, setState] = useState<ThreadState>(() => (takeArchivedRequest() ? 'archived' : 'active'))
+  useEffect(() => {
+    const show = () => {
+      if (takeArchivedRequest()) setState('archived')
+    }
+    window.addEventListener('ramu:archived', show)
+    return () => window.removeEventListener('ramu:archived', show)
+  }, [])
   const [host, setHost] = useState(ALL)
   const [project, setProject] = useState(ALL)
   const shown = sources.filter((source) => host === ALL || source.host === host)

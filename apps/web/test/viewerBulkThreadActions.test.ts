@@ -160,23 +160,3 @@ it('keeps a routing draft and blocks an old Save callback when the dialog become
   expect(save).toHaveBeenCalledWith(['Draft alias'], '')
   expect(close).toHaveBeenCalledOnce()
 })
-
-it('blocks an archived-history deletion confirmation retained across a viewer change', async () => {
-  const { ArchivedThreads } = await import('../src/sidebar/ArchivedThreads')
-  state.rows = tasks.map((task) => ({ ...task, status: 'archived' }))
-  const nodes = (node: any): any[] =>
-    !node || typeof node !== 'object' ? [] : [node, ...[node.props?.children].flat(Infinity).flatMap(nodes)]
-  const RenderHistory = () => {
-    state.cursor = 0
-    return ArchivedThreads({})
-  }
-  const remove = nodes(RenderHistory()).find((node) => node.props?.children === 'Delete all archived threads')
-  remove.props.onClick()
-  const confirm = nodes(RenderHistory()).find((node) => node.type === 'Dialog').props.onConfirm
-  state.viewer = true
-  const viewer = RenderHistory()
-  expect(nodes(viewer).find((node) => node.type === 'Dialog').props.confirmDisabled).toBe(true)
-  await confirm()
-  expect(state.host.invoke).not.toHaveBeenCalled()
-  expect(state.forget).not.toHaveBeenCalled()
-})

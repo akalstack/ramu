@@ -1,88 +1,99 @@
+import { useState } from 'react'
+import { Tabs, TabsContent } from '@/components/ui/tabs'
+import { Sparkles } from '@/icons'
 import { Brief } from './Brief'
 import { useInboxModel } from './useBrief'
-import { useHost } from '../workspace/HostProvider'
-import { useComputers } from '../workspace/computers'
-import { HostsInbox } from './HostsInbox'
-import { useState } from 'react'
-import { Sparkles } from '@/icons'
-import { Tabs, TabsContent } from '@/components/ui/tabs'
-import { InboxEmpty, InboxTabsList } from './InboxParts'
+import { HostNotice, InboxEmpty, InboxTabsList } from './InboxParts'
 import { t, useLanguage } from '../i18n'
-import { useAgentOverview } from '../HomeAgents'
 import { saveNeedsYouTab, savedNeedsYouTab, type NeedsYouTab } from './navigation'
 import { LearningReviewList } from './LearningReviews'
 import { useLearningReviews } from '../learning/learningQueries'
+import { useComputers } from '../workspace/computers'
 import { Reminders } from './Reminders'
 import { HeldThreads } from './HeldThreads'
 import { MorningBriefCards } from '../ramu/MorningBriefCard'
 import { ShipActivityList } from './ShipActivity'
 
 /**
- * The one queue of what waits on the person: reminders, approvals, questions, failures and pull requests on the first
- * tab, and learning reviews waiting for Apply on the second.
+ * The one queue of what waits on the person, across every host: reminders, approvals, questions, failures and pull
+ * requests on the first tab, and learning reviews waiting for Apply on the second. Counts and limits are derived after
+ * host filtering, and actions always carry the owning host.
  */
 export function NeedsYouPage() {
-  const computers = useComputers()
-  return computers && computers.computers.length > 1 ? <HostsInbox /> : <CurrentHostInbox />
-}
-
-function CurrentHostInbox() {
   useLanguage()
-  const { groups, error } = useAgentOverview()
-  const host = useHost()
-  const reviews = useLearningReviews([host.id])
-  const { model } = useInboxModel({ reviews })
+  // Only hosts that answer are asked; an offline host's waiting reviews return with it.
+  const reviews = useLearningReviews(
+    (useComputers()?.computers ?? []).filter((c) => c.status === 'connected').map((c) => c.id),
+  )
+  const { model, hosts, computers } = useInboxModel({ reviews })
+  const host = computers?.scope ?? null
+  const many = (computers?.computers.length ?? 0) > 1
   const [tab, setTab] = useState<NeedsYouTab>(savedNeedsYouTab)
-  const choose = (next: NeedsYouTab) => {
-    setTab(next)
-    saveNeedsYouTab(next)
+  const choose = (value: NeedsYouTab) => {
+    setTab(value)
+    saveNeedsYouTab(value)
   }
+  const pc = (id: string) => computers?.computers.find((c) => c.id === id)
+  const data = (id: string) => hosts.find((entry) => entry.id === id)?.data
+  const available = (id: string) => pc(id)?.status === 'connected'
+  const scopedHosts = hosts.filter((entry) => !host || entry.id === host)
+  const pending = scopedHosts.some((entry) => available(entry.id) && entry.isPending)
   const tabs: { id: NeedsYouTab; label: string; count: number }[] = [
     { id: 'brief', label: t('Needs you'), count: model.needsYou },
     { id: 'learned', label: t('Learned'), count: model.learnedCount },
   ]
   return (
-    <div className="inbox-page flex min-h-0 flex-1 flex-col overflow-auto">
+    <div className="flex min-h-0 flex-1 flex-col overflow-auto">
       <div className="mx-auto flex w-full max-w-[760px] flex-col gap-5 px-6 pt-6 pb-10">
-        {error && (
-          <p role="alert" className="text-bad small text-caption">
-            {String(error)}
-          </p>
-        )}
         <Tabs value={tab} onValueChange={(value) => choose(value as NeedsYouTab)} className="flex-col gap-5">
           <InboxTabsList tabs={tabs} />
-
-          <TabsContent value="brief" className="flex flex-col gap-6">
+          <TabsContent value={tab} className="flex flex-col gap-5">
+            {scopedHosts.map((entry) => {
+              const computer = pc(entry.id)
+              if (!computer || (available(entry.id) && !entry.error && !entry.data?.errors.length)) return null
+              return (
+                <HostNotice
+                  key={entry.id}
+                  name={computer.name}
+                  status={computer.status}
+                  stale={!available(entry.id) && !!entry.data}
+                  failed={available(entry.id)}
+                  {...(available(entry.id) ? { onRetry: () => void entry.refetch() } : {})}
+                />
+              )
+            })}
+            {pending && (
+              <p role="status" className="text-caption text-muted-foreground">
+                {t('Loading…')}
+              </p>
+            )}
             {tab === 'brief' && (
               <>
-                <MorningBriefCards hosts={[host.id]} />
+                <MorningBriefCards
+                  hosts={scopedHosts.filter((entry) => available(entry.id)).map((entry) => entry.id)}
+                />
                 <Reminders />
                 <HeldThreads />
                 <Brief />
                 <ShipActivityList />
               </>
             )}
-          </TabsContent>
-
-          <TabsContent value="learned" className="flex flex-col gap-6">
             {tab === 'learned' && (
-              <>
-                <LearningReviewList
-                  reviews={model.learningReviews}
-                  taskOf={(_, sessionId) =>
-                    Object.values(groups)
-                      .flat()
-                      .find((agent) => agent.id === sessionId)?.taskId
-                  }
-                />
-                {!model.learningReviews.length && (
-                  <InboxEmpty
-                    icon={<Sparkles />}
-                    title={t('Nothing to review')}
-                    detail={t('When Ramu asks before saving what it learned from a thread, the review waits here.')}
-                  />
-                )}
-              </>
+              <LearningReviewList
+                reviews={model.learningReviews}
+                taskOf={(computerId, sessionId) =>
+                  data(computerId)?.agents.find((agent) => agent.id === sessionId)?.taskId
+                }
+                {...(many ? { where: (computerId: string) => pc(computerId)?.name ?? '' } : {})}
+                available={available}
+              />
+            )}
+            {!pending && tab === 'learned' && !model.learningReviews.length && (
+              <InboxEmpty
+                icon={<Sparkles />}
+                title={t('Nothing to review')}
+                detail={t('When Ramu asks before saving what it learned from a thread, the review waits here.')}
+              />
             )}
           </TabsContent>
         </Tabs>

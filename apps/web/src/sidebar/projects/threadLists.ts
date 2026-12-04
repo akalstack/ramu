@@ -18,8 +18,20 @@ export const archivedThreads = (tasks: Task[]) =>
     .filter((task) => task.status === 'archived' && !isRamuChat(task))
     .sort((a, b) => b.lastActiveAt - a.lastActiveAt)
 
-/** Opens the Archived view: the sidebar's foot, the command menu and Settings search all lead here. */
-export const openArchivedThreads = () => window.dispatchEvent(new Event('ramu:archived'))
+let archivedRequested = false
+
+/** Opens Work → Threads on its Archived filter: the sidebar's foot, the command menu and Settings search lead here. */
+export const openArchivedThreads = () => {
+  archivedRequested = true
+  window.dispatchEvent(new Event('ramu:archived'))
+}
+
+/** Whether Work was opened for its archived threads since this was last asked; asking clears it. */
+export const takeArchivedRequest = () => {
+  const requested = archivedRequested
+  archivedRequested = false
+  return requested
+}
 
 /** The project a row names in a list across projects; a thread outside any project says so rather than naming none. */
 export const threadProjectName = (projects: Project[], projectId: string) =>

@@ -92,7 +92,6 @@ import { LiveView } from './liveView/LiveView'
 import { openComputer } from './chat/openComputer'
 import { AUTO_PROJECT, DEFAULT_SIDEBAR_WIDTH, NO_PROJECT, SIDEBAR_WIDTH_RANGE, isGlobalPage } from '@ramu/shared/types'
 import { SettingsPanel } from './settings/SettingsPanel'
-import { ArchivedThreadsDialog } from './sidebar/ArchivedThreads'
 import { openArchivedThreads } from './sidebar/projects/threadLists'
 import { CheckoutSwitcher, ProjectSwitcher } from './workspace/ProjectSwitcher'
 import { runProjectAction, useProjectActions, WindowActions } from './WindowActions'
@@ -249,7 +248,6 @@ function Shell() {
   const [settingsHost, setSettingsHost] = useState<string | undefined>()
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [searchingChats, setSearchingChats] = useState(false)
-  const [archivedOpen, setArchivedOpen] = useState(false)
   const [connectingPhone, setConnectingPhone] = useState(false)
   useEffect(() => {
     const open = () => setConnectingPhone(true)
@@ -257,10 +255,10 @@ function Shell() {
     return () => window.removeEventListener('ramu:connect-phone', open)
   }, [])
   useEffect(() => {
-    const open = () => setArchivedOpen(true)
+    const open = () => ws.setSidebar('work')
     window.addEventListener('ramu:archived', open)
     return () => window.removeEventListener('ramu:archived', open)
-  }, [])
+  }, [ws])
   useEffect(() => {
     const open = (event: Event) => {
       const detail = (event as CustomEvent<{ section?: SettingsSection; target?: string; host?: string }>).detail
@@ -924,7 +922,6 @@ function Shell() {
       )}
       {palette && <Palette ws={ws} commands={commands} mode={palette} onClose={() => setPalette(null)} />}
       {searchingChats && <SearchChats onClose={() => setSearchingChats(false)} />}
-      {archivedOpen && <ArchivedThreadsDialog key={`archived:${shownHost}`} onClose={() => setArchivedOpen(false)} />}
       <Notifications />
       <WindowViewerLayer />
       <PageNotices />

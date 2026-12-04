@@ -2,13 +2,12 @@ import { Sparkles } from '@/icons'
 import type { InboxReview } from '@ramu/shared/hostInbox'
 import { learningLine } from '@ramu/shared/learningReviews'
 import { useViewOnly } from '../composer/useViewOnly'
-import { FeedSection } from '../HomeSection'
 import { t, useLanguage } from '../i18n'
 import { LearningReviewActions } from '../learning/LearningReviewActions'
 import { learningLineText } from '../learning/learningText'
 import { HostProvider } from '../workspace/HostProvider'
 import { useHostSelection } from '../workspace/HostSelection'
-import { InboxList, InboxMark, InboxRow } from './InboxParts'
+import { FeedSection, InboxList, InboxMark, InboxRow } from './InboxParts'
 
 /**
  * Reviews waiting for the person, above what Ramu learned: the thread each came from, what it would save, and Apply,

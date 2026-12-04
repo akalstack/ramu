@@ -1387,7 +1387,7 @@ export function NewThread({
         className={
           pending
             ? 'flex flex-col flex-1 min-h-0 w-full'
-            : 'home-start [&_.start-view]:min-h-[min(560px,_72vh)] [.home-page:has(.home-section)_&_.start-view]:min-h-[min(400px,_50vh)] [&_.start-view]:pt-2 [&_.start-hero]:mb-[22px] [&_.start-hero_h1]:text-hero [&_.start-mark]:block [&_.start-dock]:pl-0 [&_.start-dock]:pr-0 [&_.start-dock]:max-w-[none] w-full max-w-[760px] m-[0_auto] [border:0]'
+            : 'home-start [&_.start-view]:min-h-[min(560px,_72vh)] [&_.start-view]:pt-2 [&_.start-hero]:mb-[22px] [&_.start-hero_h1]:text-hero [&_.start-mark]:block [&_.start-dock]:pl-0 [&_.start-dock]:pr-0 [&_.start-dock]:max-w-[none] w-full max-w-[760px] m-[0_auto] [border:0]'
         }
       >
         {start}

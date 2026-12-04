@@ -172,12 +172,11 @@ export function ProjectsPanel() {
             </Collapse>
           </>
         )}
-        {/* Archived threads are a list, not a setting: their view opens from the foot of the thread lists. */}
+        {/* Archived threads are a list, not a setting: Work's Archived filter opens from the foot of the thread lists. */}
         {archivedCount > 0 && (
           <div className="flex min-h-8 items-center px-2 pb-1 pt-3 text-caption font-medium text-muted-foreground">
             <SidebarDisclosureButton
               className="-ml-1 h-6 w-auto min-w-0 shrink gap-1.5 px-1 py-0 text-[length:var(--font-caption)]"
-              aria-haspopup="dialog"
               onClick={openArchivedThreads}
             >
               <Archive size={13} className="flex-none" aria-hidden="true" />

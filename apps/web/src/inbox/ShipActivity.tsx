@@ -5,13 +5,12 @@ import type { ShipActivity } from '@ramu/shared/types/ship'
 import { Button } from '@/components/desktop-button'
 import { Dialog } from '../Menu'
 import { useViewOnly } from '../composer/useViewOnly'
-import { FeedSection } from '../HomeSection'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import { useHost } from '../workspace/HostProvider'
 import { useHostSelection } from '../workspace/HostSelection'
 import { useHostRuntime } from '../workspace/workspace'
-import { InboxList, InboxMark, InboxRow } from './InboxParts'
+import { FeedSection, InboxList, InboxMark, InboxRow } from './InboxParts'
 
 /**
  * On Needs you, under what waits: what Ship did without asking, such as a check fix it pushed, with Open for the thread and Undo, which
