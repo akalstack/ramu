@@ -530,3 +530,76 @@ describe('run history pages', () => {
     expect(() => service.runsPage(s.id, 'not-a-cursor', 10)).toThrow('This list changed')
   })
 })
+
+describe('reminders', () => {
+  const timing = (fields: Record<string, unknown> = {}) =>
+    ({
+      kind: 'timing',
+      every: { unit: 'day', count: 1 },
+      start: '2026-12-01T00:00:00+07:00',
+      times: ['09:00'],
+      ...fields,
+    }) as ScheduleInput['rule']
+  const reminder = (rule: ScheduleInput['rule']): ScheduleInput => ({
+    ...input(rule),
+    prompt: '',
+    message: 'Review #491',
+  })
+
+  it('sends a message-only reminder at its time with no thread and no model call', async () => {
+    const sent: { occurrence: number; headsUp: number | null }[] = []
+    service.remind = (_s, reminderAt) => sent.push(reminderAt)
+    const s = service.save(reminder(timing({ limit: 1 })), undefined, at('2026-12-01T00:00:00Z'))
+    await service.tick(at('2026-12-01T02:00:00Z'))
+    expect(sent).toEqual([{ occurrence: at('2026-12-01T02:00:00Z'), headsUp: null }])
+    expect(service.runs(s.id)).toMatchObject([{ status: 'completed', taskId: null, sessionId: null }])
+    expect(ws.listTasks()).toHaveLength(0)
+    expect(service.get(s.id).state).toBe('completed')
+  })
+
+  it('sends heads-ups before the time, then the time itself', async () => {
+    const sent: (number | null)[] = []
+    service.remind = (_s, { headsUp }) => sent.push(headsUp)
+    const s = service.save(reminder(timing({ headsUp: [60], limit: 1 })), undefined, at('2026-11-30T00:00:00Z'))
+    expect(service.get(s.id).nextRunAt).toBe(at('2026-12-01T01:00:00Z'))
+    await service.tick(at('2026-12-01T01:00:00Z'))
+    expect(service.runs(s.id)).toHaveLength(0)
+    expect(service.get(s.id).nextRunAt).toBe(at('2026-12-01T02:00:00Z'))
+    await service.tick(at('2026-12-01T02:00:00Z'))
+    expect(sent).toEqual([60, null])
+  })
+
+  it('sends a snoozed reminder again, and Done ends one that repeats until done', async () => {
+    const sent: number[] = []
+    service.remind = () => sent.push(1)
+    const s = service.save(
+      reminder(timing({ every: { unit: 'minute', count: 30 }, untilDone: true, start: '2026-12-01T09:00:00+07:00' })),
+      undefined,
+      at('2026-12-01T01:00:00Z'),
+    )
+    await service.tick(at('2026-12-01T02:00:00Z'))
+    service.snooze(s.id, at('2026-12-01T02:10:00Z'), at('2026-12-01T02:01:00Z'))
+    expect(service.get(s.id).nextRunAt).toBe(at('2026-12-01T02:10:00Z'))
+    await service.tick(at('2026-12-01T02:10:00Z'))
+    expect(sent).toHaveLength(2)
+    expect(service.get(s.id).nextRunAt).toBe(at('2026-12-01T02:30:00Z'))
+    expect(service.markDone(s.id).state).toBe('completed')
+  })
+
+  it('still sends the message when the run with a prompt is queued', async () => {
+    const sent: number[] = []
+    service.remind = () => sent.push(1)
+    const s = service.save(
+      { ...input(timing({ limit: 1 })), message: 'Release notes are ready' },
+      undefined,
+      at('2026-12-01T00:00:00Z'),
+    )
+    await service.tick(at('2026-12-01T02:00:00Z'))
+    expect(sent).toHaveLength(1)
+    expect(service.runs(s.id)[0]?.taskId).not.toBeNull()
+  })
+
+  it('refuses a routine with neither a prompt nor a message', () => {
+    expect(() => service.save({ ...input(timing()), prompt: '' })).toThrow(/prompt, a message/)
+  })
+})

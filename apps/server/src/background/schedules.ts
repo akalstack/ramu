@@ -3,7 +3,7 @@ import { withUsableLogin } from '../providers/providerBinaries'
 import { cleanLabel, clipText } from '@ramu/shared/text'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { DateTime } from 'luxon'
-import { nextTiming, timingRuleSchema, type HolidayCheck } from './timing'
+import { nextTiming, nextTimingEvent, timingRuleSchema, type HolidayCheck } from './timing'
 import { z } from 'zod'
 import type { Db } from '../db'
 import type { AgentService } from '../agent'
@@ -110,7 +110,8 @@ const stepSchema = z.discriminatedUnion('kind', [
 ])
 export const scheduleSchema = z.object({
   name: z.string().trim().min(1).max(200),
-  prompt: z.string().trim().min(1).max(100000),
+  prompt: z.string().trim().max(100000).default(''),
+  message: z.string().trim().max(4000).optional(),
   projectId: z.string().min(1).max(100).default(NO_PROJECT),
   workspaceId: z.string().max(100).nullable().optional(),
   sourceTaskId: z.string().max(100).nullable().optional(),
@@ -302,6 +303,81 @@ export class ScheduleService {
     /** A run gave up (three failed starts) before any thread existed, so no thread event can announce it. Called once per run. */
     private readonly startFailed?: (run: ScheduleRun) => void,
   ) {}
+  /** Whether a date is a public holiday where the person lives; the host's holiday list sets it. */
+  holiday: HolidayCheck = () => false
+  /**
+   * Delivers a routine's message to the person, at its time or as a heads-up before it, with no model call. The run
+   * still goes ahead when it has a prompt, and the message goes out even when that run fails.
+   */
+  remind: (schedule: Schedule, reminder: { occurrence: number; headsUp: number | null }) => void = () => {}
+
+  /** The next moment something is due: a time, or a heads-up or snoozed message before it. */
+  private nextDue(s: Pick<ScheduleInput, 'rule' | 'timezone'> & { snoozedUntil?: number }, after: number) {
+    const due =
+      s.rule.kind === 'timing'
+        ? (nextTimingEvent(s.rule, s.timezone, after, this.holiday)?.at ?? null)
+        : nextOccurrence(s.rule, s.timezone, after, this.holiday)
+    const snooze = s.snoozedUntil && s.snoozedUntil > after ? s.snoozedUntil : null
+    return snooze !== null && (due === null || snooze < due) ? snooze : due
+  }
+  /** What is due at `at`: a heads-up before a time, a snoozed message, or the time itself (`null`). */
+  private dueKind(
+    s: Schedule,
+    at: number,
+  ): { kind: 'heads-up'; occurrence: number; minutes: number } | { kind: 'snooze' } | null {
+    if (s.snoozedUntil === at) return { kind: 'snooze' }
+    if (s.rule.kind !== 'timing') return null
+    const event = nextTimingEvent(s.rule, s.timezone, at - 1, this.holiday)
+    return event && event.at === at && event.headsUp !== null
+      ? { kind: 'heads-up', occurrence: event.occurrence, minutes: event.headsUp }
+      : null
+  }
+  /**
+   * The person marked a reminder done: one that repeats until done ends, and the message waiting in **Needs you** is
+   * dealt with. Other repeating routines carry on.
+   */
+  markDone(id: string): Schedule {
+    const s = this.get(id)
+    this.patchData(id, { snoozedUntil: undefined })
+    const untilDone = s.rule.kind === 'timing' && s.rule.untilDone
+    if (untilDone || s.nextRunAt === null)
+      this.db.prepare("UPDATE schedules SET state='completed', next_run_at=NULL WHERE id=?").run(id)
+    else
+      this.db
+        .prepare('UPDATE schedules SET next_run_at=? WHERE id=?')
+        .run(this.nextDue({ ...s, snoozedUntil: undefined }, Date.now()), id)
+    this.changed()
+    return this.get(id)
+  }
+  /** Sends a routine's message again at `until`, without moving its other times. */
+  snooze(id: string, until: number, now = Date.now()): Schedule {
+    const s = this.get(id)
+    if (!s.message) throw new Error('Only a routine with a message can be snoozed.')
+    if (until <= now) throw new Error('Snooze until a later time.')
+    this.patchData(id, { snoozedUntil: until })
+    const next = this.nextDue({ ...s, snoozedUntil: until }, now)
+    this.db
+      .prepare(
+        "UPDATE schedules SET next_run_at=?, state=CASE WHEN state='completed' THEN 'active' ELSE state END WHERE id=?",
+      )
+      .run(next, id)
+    this.changed()
+    return this.get(id)
+  }
+  /** Works out every active timing rule's next time again, after the holiday list changed. */
+  refreshTimes(now = Date.now()): void {
+    for (const s of this.list())
+      if (s.state === 'active' && s.rule.kind === 'timing' && s.nextRunAt !== null && s.nextRunAt > now)
+        this.db.prepare('UPDATE schedules SET next_run_at=? WHERE id=?').run(this.nextDue(s, now), s.id)
+    this.changed()
+  }
+  private sendMessage(s: Schedule, occurrence: number, headsUp: number | null): void {
+    if (!s.message) return
+    try {
+      this.remind(s, { occurrence, headsUp })
+    } catch {}
+  }
+
   list(): Schedule[] {
     return (this.db.prepare('SELECT * FROM schedules ORDER BY created_at DESC').all() as unknown as ScheduleRow[]).map(
       mapSchedule,
@@ -349,6 +425,10 @@ export class ScheduleService {
     // An empty list is dropped, so a schedule without steps stores the same data as one that never had them.
     const value: ScheduleInput = { ...parsed, name: cleanLabel(parsed.name), ...(steps?.length ? { steps } : {}) }
     if (!value.name) throw new Error("A schedule's name can't be empty.")
+    if (!value.prompt && !value.message) throw new Error('Give a routine a prompt, a message for the person, or both.')
+    if (!value.prompt && (value.steps?.length || value.targetTaskId))
+      throw new Error('Steps and a target thread need a prompt.')
+    if (!value.message) delete value.message
     if (value.projectId !== NO_PROJECT && !this.workspace.listProjects().some((p) => p.id === value.projectId))
       throw new Error('Unknown project')
     if (value.workspaceId && this.workspace.getWorktreeWorkspace(value.workspaceId).projectId !== value.projectId)
@@ -363,7 +443,7 @@ export class ScheduleService {
   save(input: ScheduleInput, id?: string, now = Date.now()): Schedule {
     const value = this.validate(input),
       old = id ? this.get(id) : null
-    const at = nextOccurrence(value.rule, value.timezone, now)
+    const at = this.nextDue(value, now)
     const webhook = value.rule.kind === 'webhook'
     if (at === null && !webhook && value.rule.kind !== 'forge') throw new Error('Choose a future execution time')
     // An edit keeps the address senders already have; a secret is made once a signature is chosen.
@@ -468,7 +548,7 @@ export class ScheduleService {
   }
   pause(id: string, paused: boolean): Schedule {
     const s = this.get(id)
-    const at = paused ? s.nextRunAt : nextOccurrence(s.rule, s.timezone, Date.now())
+    const at = paused ? s.nextRunAt : this.nextDue(s, Date.now())
     // A webhook or new-item schedule has no next time, and resuming makes it listen again rather than complete.
     const untimed = s.rule.kind === 'webhook' || s.rule.kind === 'forge'
     const state = paused ? 'paused' : at === null && !untimed ? 'completed' : 'active'
@@ -493,7 +573,7 @@ export class ScheduleService {
   }
   private patchData(
     id: string,
-    patch: Partial<Pick<Schedule, 'pausedReason' | 'failuresAfter'> & StoredWebhook>,
+    patch: Partial<Pick<Schedule, 'pausedReason' | 'failuresAfter' | 'snoozedUntil'> & StoredWebhook>,
   ): void {
     const row = this.db.prepare('SELECT data FROM schedules WHERE id = ?').get(id) as { data: string } | undefined
     if (row)
@@ -1019,6 +1099,24 @@ export class ScheduleService {
     try {
       for (const s of this.list()) {
         if (s.state !== 'active' || s.nextRunAt === null || s.nextRunAt > now) continue
+        const due = this.dueKind(s, s.nextRunAt)
+        if (due) {
+          // A heads-up or a snoozed message is only a message: it starts no run and costs no model call.
+          const occurrence = due.kind === 'heads-up' ? due.occurrence : s.nextRunAt
+          if (due.kind === 'snooze') this.patchData(s.id, { snoozedUntil: undefined })
+          // A heads-up that a downtime pushed past its time is dropped; the time itself still fires.
+          if (due.kind === 'snooze' || occurrence > now)
+            this.sendMessage(s, occurrence, due.kind === 'heads-up' ? due.minutes : null)
+          const next = this.nextDue(
+            { ...s, snoozedUntil: undefined },
+            due.kind === 'heads-up' && occurrence <= now ? occurrence - 1 : s.nextRunAt,
+          )
+          this.db
+            .prepare('UPDATE schedules SET next_run_at=?, state=? WHERE id=?')
+            .run(next, next === null ? 'completed' : 'active', s.id)
+          this.changed()
+          continue
+        }
         let latest = s.nextRunAt
         // Coalesce downtime to the latest occurrence, without flooding the agent queue.
         if (s.rule.kind === 'interval')
@@ -1027,20 +1125,25 @@ export class ScheduleService {
           const start = DateTime.fromMillis(now, { zone: s.timezone })
             .minus({ months: s.rule.kind === 'monthly' ? 2 : 0, days: s.rule.kind === 'monthly' ? 0 : 8 })
             .toMillis()
-          let candidate = nextOccurrence(s.rule, s.timezone, Math.max(s.nextRunAt - 1, start))
+          let candidate = nextOccurrence(s.rule, s.timezone, Math.max(s.nextRunAt - 1, start), this.holiday)
           while (candidate !== null && candidate <= now) {
             latest = candidate
-            candidate = nextOccurrence(s.rule, s.timezone, candidate)
+            candidate = nextOccurrence(s.rule, s.timezone, candidate, this.holiday)
           }
         }
         this.db.exec('BEGIN IMMEDIATE')
         try {
           const run = this.enqueue(s.id, latest)
-          if (s.missedPolicy === 'skip' && now - latest > 60000)
+          const skipped = s.missedPolicy === 'skip' && now - latest > 60000
+          if (skipped)
             this.db
               .prepare("UPDATE schedule_runs SET status='missed', error='Skipped missed occurrence' WHERE id=?")
               .run(run.id)
-          const next = nextOccurrence(s.rule, s.timezone, now)
+          // A message alone is the whole run: it is sent as written, with no thread and no model call.
+          else if (!s.prompt)
+            this.db.prepare("UPDATE schedule_runs SET status='completed', attempts=1 WHERE id=?").run(run.id)
+          if (!skipped) this.sendMessage(s, latest, null)
+          const next = this.nextDue(s, now)
           this.db
             .prepare('UPDATE schedules SET next_run_at=?, state=? WHERE id=?')
             .run(next, next === null ? 'completed' : 'active', s.id)
@@ -1069,6 +1172,12 @@ export class ScheduleService {
         )
           continue
         const s = this.get(run.scheduleId)
+        if (!s.prompt) {
+          this.db.prepare("UPDATE schedule_runs SET status='completed', attempts=attempts+1 WHERE id=?").run(run.id)
+          this.sendMessage(s, run.dueAt, null)
+          this.changed()
+          continue
+        }
         try {
           const fromWebhook = this.workspace.getAppState<RunPrompt | null>(promptKey(run.id), null)
           if (s.targetTaskId) {

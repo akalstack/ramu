@@ -38,7 +38,13 @@ export type ScheduleStep =
 export const MAX_SCHEDULE_STEPS = 10
 export interface ScheduleInput {
   name: string
+  /** What a run asks a thread to do; empty for a reminder that is only a message. */
   prompt: string
+  /**
+   * A message for the person, sent at each time (and as each heads-up) with no model call, even when the run's prompt
+   * fails. A routine with only a message is a reminder.
+   */
+  message?: string
   projectId: string
   workspaceId?: string | null
   sourceTaskId?: string | null
@@ -59,6 +65,8 @@ export interface Schedule extends ScheduleInput {
   state: 'active' | 'paused' | 'completed'
   nextRunAt: number | null
   createdAt: number
+  /** When **Snooze** sends the message again; cleared once it has. */
+  snoozedUntil?: number
   /** Set when repeated failures paused the schedule; cleared when it is resumed. */
   pausedReason?: string
   /** Failed runs up to this point in the run history no longer count towards pausing (set on an edit or a resume). */

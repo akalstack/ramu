@@ -254,6 +254,19 @@ export class MobilePush {
     }))
   }
   /** A scheduled run gave up before any thread existed, so there is nothing to open but the schedules. Generic text only. */
+  /** A routine's message for the person, as written when it was set. */
+  async deliverReminder(title: string, body: string) {
+    await this.send(
+      'scheduled',
+      body,
+      (registration) => ({
+        computerId: registration.computerId,
+        kind: 'scheduled',
+        target: 'schedules' satisfies PushTarget,
+      }),
+      title,
+    )
+  }
   async deliverScheduleFailure() {
     await this.send('scheduled', 'A scheduled run could not start.', (registration) => ({
       computerId: registration.computerId,

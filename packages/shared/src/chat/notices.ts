@@ -7,7 +7,9 @@ export interface InboxNotice {
   id: string
   taskId: string
   sessionId: string
-  kind: 'done' | 'input' | 'failed' | 'usage'
+  kind: 'done' | 'input' | 'failed' | 'usage' | 'reminder'
+  /** The routine a `reminder` came from, for **Done** and **Snooze**. */
+  scheduleId?: string
   title: string
   body: string
   at: number

@@ -224,6 +224,7 @@ import { TerminalService } from './workspace/pty'
 import { createDispatcher } from './ipc'
 import { OperationLog, runOnce } from './ipc/operationLog'
 import { ScheduleService, scheduleSchema } from './background/schedules'
+import { HolidayList, localeCountry } from './background/holidays'
 import { ForgeTriggers } from './background/forgeTriggers'
 import { githubCheckouts } from './background/webhookSetup'
 import { WEBHOOK_PATH, WebhookReceiver, readWebhookBody } from './background/webhookReceiver'
@@ -1012,6 +1013,30 @@ const schedules = new ScheduleService(
   changed,
   () => void mobilePush.deliverScheduleFailure().catch(() => {}),
 )
+const holidays = new HolidayList(
+  workspace,
+  () => localeCountry(),
+  () => schedules.refreshTimes(),
+)
+schedules.holiday = holidays.check
+// A reminder is a notice in the inbox and a push to the phone, written by the host with no model call.
+schedules.remind = (schedule, { occurrence, headsUp }) => {
+  const message = schedule.message ?? schedule.name
+  const body = headsUp
+    ? `${message} (${new Date(occurrence).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })})`
+    : message
+  inbox.raise({
+    id: `reminder:${schedule.id}`,
+    taskId: schedule.targetTaskId ?? schedule.sourceTaskId ?? '',
+    sessionId: '',
+    scheduleId: schedule.id,
+    kind: 'reminder',
+    title: schedule.name,
+    body,
+    at: Date.now(),
+  })
+  void mobilePush.deliverReminder(schedule.name, body).catch(() => {})
+}
 const webhooks = new WebhookReceiver(schedules)
 // Where a sender can reach this host: every address the listener serves.
 schedules.webhookBases = () =>
@@ -3536,6 +3561,7 @@ const heartbeat = setInterval(() => {
 const tick = setInterval(() => {
   void agents.resumeInterruptedChats().catch(console.error)
   void schedules.tick().catch(console.error)
+  void holidays.refresh().catch(() => {})
   void forgeTriggers.tick().catch(console.error)
   void pullRequestWatches.tick().catch(console.error)
   void ship.tick().catch(console.error)
