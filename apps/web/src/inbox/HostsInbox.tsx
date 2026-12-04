@@ -13,6 +13,8 @@ import { LearningReviewList } from './LearningReviews'
 import { useLearningReviews } from '../learning/learningQueries'
 import { useComputers } from '../workspace/computers'
 import { Reminders } from './Reminders'
+import { HeldThreads } from './HeldThreads'
+import { MorningBriefCards } from '../ramu/MorningBriefCard'
 import { ShipActivityList } from './ShipActivity'
 
 /** All sections are derived after host filtering, including counts and limits. Actions always carry the owning host. */
@@ -67,7 +69,11 @@ export function HostsInbox() {
             )}
             {tab === 'brief' && (
               <>
+                <MorningBriefCards
+                  hosts={scopedHosts.filter((entry) => available(entry.id)).map((entry) => entry.id)}
+                />
                 <Reminders />
+                <HeldThreads />
                 <Brief />
                 <ShipActivityList />
               </>

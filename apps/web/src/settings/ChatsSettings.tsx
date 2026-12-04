@@ -139,7 +139,10 @@ export function ChatsSettings({ draft, onChange, busy }: DraftProps) {
           />
         </SettingsRow>
         <SettingsRow setting="cleanupArchivedDays">
-          <SettingsLabel title={t('Delete archived threads after')} help={t('Worktrees and branches are kept.')} />
+          <SettingsLabel
+            title={t('Delete archived threads after')}
+            help={t('Their worktrees go too once everything in them is committed and pushed. Branches are kept.')}
+          />
           <Dropdown
             label={t('Delete archived threads after')}
             value={String(draft.cleanupArchivedDays)}

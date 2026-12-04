@@ -85,6 +85,7 @@ import { NeedsYouPage } from './inbox/NeedsYouPage'
 import { showPullRequest } from './git/PullRequestsPage'
 import { WorkPage, isWorkTab } from './work/WorkPage'
 import { ChoreSteps, RamuChatStatus, RamuHeader, useRamuChat } from './ramu/RamuPage'
+import { MorningBriefCards } from './ramu/MorningBriefCard'
 import { LINK_TARGET_KEY, linkTargetFrom, pullRequestLinkKey } from '@ramu/shared/browserLinks'
 import { deviceStorage } from './deviceStorage'
 import { useInboxModel } from './inbox/useBrief'
@@ -878,6 +879,13 @@ function Shell() {
           )}
           <ResizablePanel id="main" minSize={360}>
             <main className="main flex flex-col min-w-0 min-h-0 overflow-hidden mt-[var(--titlebar-h)] mr-[var(--island-gap)] h-[calc(100%_-_var(--titlebar-h)_-_var(--island-gap))] bg-canvas rounded-(--radius-m) [box-shadow:inset_0_1px_0_rgb(var(--ink)_/_0.025),_0_8px_28px_rgba(0,_0,_0,_0.28)]">
+              {ramuChatId && (
+                <MorningBriefCards
+                  key={`brief:${shownHost}`}
+                  hosts={[shownHost]}
+                  className="flex-none max-h-[45%] overflow-auto px-4 pt-3"
+                />
+              )}
               <div key={`task-area:${shownHost}`} className="task-area flex-1 min-h-0 flex">
                 {ramuPage && !ramuChatId && <RamuChatStatus error={ramuChat.error} />}
                 {landing && ws.composing && (

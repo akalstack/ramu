@@ -236,6 +236,7 @@ import {
   SquareTerminal as BaseSquareTerminal,
   Star as BaseStar,
   Strikethrough as BaseStrikethrough,
+  Sunrise as BaseSunrise,
   SwatchBook as BaseSwatchBook,
   Table as BaseTable,
   Tablet as BaseTablet,
@@ -497,6 +498,7 @@ export const SquarePen = themed('SquarePen', BaseSquarePen)
 export const SquareTerminal = themed('SquareTerminal', BaseSquareTerminal)
 export const Star = themed('Star', BaseStar)
 export const Strikethrough = themed('Strikethrough', BaseStrikethrough)
+export const Sunrise = themed('Sunrise', BaseSunrise)
 export const SwatchBook = themed('SwatchBook', BaseSwatchBook)
 export const Table = themed('Table', BaseTable)
 export const Tablet = themed('Tablet', BaseTablet)

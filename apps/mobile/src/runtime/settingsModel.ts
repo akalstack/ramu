@@ -125,6 +125,8 @@ export interface RowGroup {
 const choice = (values: Value[], label: (value: Value) => string): Option[] =>
   values.map((value) => ({ value, label: label(value) }))
 const count = (n: number) => String(n)
+/** The morning brief's choices; the host takes any `HH:MM`, and an agent may set another. */
+const BRIEF_TIMES = ['off', '06:00', '07:00', '08:00', '09:00', '10:00']
 const days = (n: Value) => (n === 0 ? 'Never' : n === 365 ? '1 year' : `${n} days`)
 const afterSeconds = (n: Value) =>
   n === 0
@@ -430,7 +432,7 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           path: 'cleanupArchivedDays',
           advanced: true,
           title: 'Delete archived threads after',
-          help: 'Worktrees and branches are kept.',
+          help: 'Their worktrees go too once everything in them is committed and pushed. Branches are kept.',
           words: 'cleanup retention history delete days',
           options: choice([0, 7, 30, 90, 365], days),
         },
@@ -802,6 +804,14 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           title: 'Notifications on the host',
           help: 'Show desktop notifications on this host when an agent finishes, needs input, or fails. Phone alerts are controlled above.',
           words: 'notify notification alert done finished system toast',
+        },
+        {
+          kind: 'choice',
+          path: 'morningBrief',
+          title: 'Morning brief',
+          help: 'What finished, what waits on you, what is running and today’s routines, once a day at this time on the host.',
+          words: 'brief morning daily summary digest time notification',
+          options: choice(BRIEF_TIMES, (value) => (value === 'off' ? 'Off' : String(value))),
         },
       ],
     },

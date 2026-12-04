@@ -1,0 +1,171 @@
+import { useState } from 'react'
+import { useQueries, useQueryClient } from '@tanstack/react-query'
+import { briefEmpty, type BriefItem, type BriefPart, type MorningBrief } from '@ramu/shared/morningBrief'
+import { Button } from '@/components/desktop-button'
+import { CalendarClock, Sunrise, Undo2, X } from '@/icons'
+import { t, useLanguage } from '../i18n'
+import { errorText } from '../lib/errors'
+import { ipcQueryKeyOn } from '../dataQueries'
+import { queryInvokerFor } from '../git/hostQuery'
+import { invokeOn } from '../ipc'
+import { notifyError } from '../chat/Notifications'
+import { showRoutine } from '../routineLinks'
+import { useViewOnly } from '../composer/useViewOnly'
+import { useComputers } from '../workspace/computers'
+import { useHostSelection } from '../workspace/HostSelection'
+import { useWorkspace } from '../workspace/workspace'
+import { InboxList, InboxMark, InboxRow } from '../inbox/InboxParts'
+import { briefItemDetail, cleanupLine } from './briefText'
+
+/** The brief is read again now and then, so a card left open keeps up with what finishes and starts. */
+const BRIEF_REFRESH_MS = 60_000
+
+/**
+ * Today's morning brief from each of `hosts`, as cards: what finished since the brief before, what waits on the
+ * person, what is running, today's routines and, once a week, what cleanup did. Every fact is the host's; nothing is
+ * written by a model. Absent before the brief goes out and once the person puts it away.
+ */
+export function MorningBriefCards({ hosts, className }: { hosts: string[]; className?: string }) {
+  useLanguage()
+  const briefs = useQueries({
+    queries: hosts.map((host) => ({
+      queryKey: ipcQueryKeyOn(host, 'threads.brief'),
+      queryFn: () => queryInvokerFor(host)('threads.brief'),
+      refetchInterval: BRIEF_REFRESH_MS,
+    })),
+  })
+  const shown = hosts.flatMap((host, index) => {
+    const brief = briefs[index]?.data
+    return brief && !briefEmpty(brief) ? [{ host, brief }] : []
+  })
+  if (!shown.length) return null
+  return (
+    <div className={`flex flex-col gap-3 ${className ?? ''}`}>
+      {shown.map(({ host, brief }) => (
+        <BriefCard key={`${host}:${brief.day}`} host={host} brief={brief} named={hosts.length > 1} />
+      ))}
+    </div>
+  )
+}
+
+function BriefCard({ host, brief, named }: { host: string; brief: MorningBrief; named: boolean }) {
+  const queries = useQueryClient()
+  const { select, activeHost } = useHostSelection()
+  const ws = useWorkspace()
+  const viewOnly = useViewOnly()
+  const computers = useComputers()?.computers ?? []
+  const name = named ? computers.find((computer) => computer.id === host)?.name : undefined
+  const [busy, setBusy] = useState(false)
+  const act = (work: () => Promise<unknown>) => {
+    setBusy(true)
+    void work()
+      .then(() => queries.invalidateQueries({ queryKey: ipcQueryKeyOn(host, 'threads.brief') }))
+      .catch((error) => notifyError(errorText(error), t('Morning brief')))
+      .finally(() => setBusy(false))
+  }
+  const open = (item: BriefItem) => select(host, { kind: 'task', taskId: item.taskId })
+  const part = (label: string, entry: BriefPart) =>
+    entry.count > 0 && (
+      <div className="flex flex-col gap-1.5">
+        <h3 className="m-0 text-caption font-medium text-muted-foreground">
+          {label} · {entry.count}
+        </h3>
+        <InboxList>
+          {entry.items.map((item) => (
+            <InboxRow
+              key={item.taskId}
+              title={item.title}
+              meta={[briefItemDetail(item), item.project].filter(Boolean).join(' · ')}
+              at={item.at}
+              onOpen={() => open(item)}
+              actions={
+                <Button variant="ghost" size="xs" onClick={() => open(item)}>
+                  {t('Open')}
+                </Button>
+              }
+              actionsOnHover
+            />
+          ))}
+        </InboxList>
+        {entry.count > entry.items.length && (
+          <p className="m-0 text-caption text-muted-foreground">
+            {t('+{0} more', { 0: entry.count - entry.items.length })}
+          </p>
+        )}
+      </div>
+    )
+  return (
+    <section
+      aria-label={t('Morning brief')}
+      className="flex flex-col gap-4 rounded-(--radius-m) border border-(--line) bg-canvas p-4"
+    >
+      <header className="flex items-center gap-2">
+        <InboxMark tone="ok">
+          <Sunrise />
+        </InboxMark>
+        <h2 className="m-0 flex-1 truncate text-body font-medium">
+          {t('Morning brief')}
+          {name ? <span className="text-muted-foreground"> · {name}</span> : null}
+        </h2>
+        {!viewOnly && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t('Dismiss')}
+            title={t('Dismiss')}
+            disabled={busy}
+            onClick={() => act(() => invokeOn(host, 'threads.dismissBrief', brief.day))}
+          >
+            <X size={14} />
+          </Button>
+        )}
+      </header>
+      {part(t('Waiting on you'), brief.waiting)}
+      {part(t('Finished since the last brief'), brief.finished)}
+      {part(t('Running now'), brief.running)}
+      {brief.routines.length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          <h3 className="m-0 text-caption font-medium text-muted-foreground">{t('Today’s routines')}</h3>
+          <InboxList>
+            {brief.routines.map((routine) => (
+              <InboxRow
+                key={routine.scheduleId}
+                mark={
+                  <InboxMark>
+                    <CalendarClock />
+                  </InboxMark>
+                }
+                title={routine.name}
+                trailing={
+                  <span className="flex-none text-caption text-muted-foreground tabular-nums">
+                    {new Date(routine.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
+                  </span>
+                }
+                onOpen={() =>
+                  host === activeHost ? showRoutine(ws, routine.scheduleId) : select(host, { kind: 'host' })
+                }
+              />
+            ))}
+          </InboxList>
+        </div>
+      )}
+      {brief.cleanup && (
+        <div className="flex min-h-7 items-center gap-2 text-caption text-muted-foreground">
+          <span className="min-w-0 flex-1">{cleanupLine(brief.cleanup)}</span>
+          {brief.cleanup.undoable > 0 && !viewOnly && (
+            <Button
+              variant="ghost"
+              size="xs"
+              disabled={busy}
+              title={t('Bring back the threads cleanup archived this week')}
+              onClick={() => act(() => invokeOn(host, 'threads.undoCleanup'))}
+            >
+              <Undo2 data-icon="inline-start" />
+              {t('Undo')}
+            </Button>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}

@@ -4,7 +4,7 @@ import { UpdateNotices } from './UpdateNotices'
 import { NewModelsDialog, showNewModels } from '../models/NewModelsDialog'
 import { ProviderIcon } from '../models/ProviderIcon'
 import { AppToaster, notify, type AppToastData } from '@/components/app-toaster'
-import { BellRing, MessageCircleQuestion } from '@/icons'
+import { BellRing, MessageCircleQuestion, Sunrise } from '@/icons'
 import { useEffect, useMemo, useRef } from 'react'
 import { useAppSettings } from '../settings/AppSettings'
 import { errorText } from '../lib/errors'
@@ -228,8 +228,10 @@ export function Notifications() {
     notices.setHost(
       list.map((entry): import('./notificationCenter').CenterNotice => {
         // A reminder is about a routine, not a session: it opens its thread when it has one, else the routine.
+        // The morning brief is a card on Ramu's page.
         const open = () => {
-          if (entry.kind !== 'reminder') openChat(entry.taskId, entry.sessionId)
+          if (entry.kind === 'brief') select(hostId, { kind: 'ramu' })
+          else if (entry.kind !== 'reminder') openChat(entry.taskId, entry.sessionId)
           else if (entry.taskId) ws.openTask(entry.taskId)
           else if (entry.scheduleId) showRoutine(ws, entry.scheduleId)
           notify.close(entry.id)
@@ -264,11 +266,16 @@ export function Notifications() {
               <MessageCircleQuestion size={16} />
             ) : entry.kind === 'reminder' ? (
               <BellRing size={16} />
+            ) : entry.kind === 'brief' ? (
+              <Sunrise size={16} />
             ) : undefined,
           at: entry.at,
           ...(done && snooze
             ? { actionLabel: t('Done'), onAction: done, secondaryLabel: t('Snooze 1 hour'), onSecondary: snooze }
-            : { actionLabel: entry.kind === 'reminder' ? t('Open') : t('Open thread'), onAction: open }),
+            : {
+                actionLabel: entry.kind === 'reminder' || entry.kind === 'brief' ? t('Open') : t('Open thread'),
+                onAction: open,
+              }),
           onDismiss: () => dismissHost(entry.id),
           taskId: entry.taskId,
           sessionId: entry.sessionId,

@@ -18,6 +18,8 @@ import { saveNeedsYouTab, savedNeedsYouTab, type NeedsYouTab } from './navigatio
 import { LearningReviewList } from './LearningReviews'
 import { useLearningReviews } from '../learning/learningQueries'
 import { Reminders } from './Reminders'
+import { HeldThreads } from './HeldThreads'
+import { MorningBriefCards } from '../ramu/MorningBriefCard'
 import { ShipActivityList } from './ShipActivity'
 
 /** What Ramu learned, one row per summary: the headline, how many changes, and its age or an unread dot. */
@@ -98,7 +100,9 @@ function CurrentHostInbox() {
           <TabsContent value="brief" className="flex flex-col gap-6">
             {tab === 'brief' && (
               <>
+                <MorningBriefCards hosts={[host.id]} />
                 <Reminders />
+                <HeldThreads />
                 <Brief />
                 <ShipActivityList />
               </>

@@ -44,6 +44,7 @@ import { inResetSection, resetSection } from './resetDefaults'
 import { ShortcutsSettings, type Shortcut } from './ShortcutsSettings'
 import { SystemSettings } from './SystemSettings'
 import { ToggleRow } from './ToggleRow'
+import { NotificationSettings } from './NotificationSettings'
 import { AgentSetup, type SetupView } from './AgentSetup'
 import { ConnectorSettings, SkillSettings } from '../customize/CustomizeSettings'
 import { CostPage } from '../usage/CostPage'
@@ -290,16 +291,7 @@ export function SettingsPanel({
                 {page === 'skills' && <SkillSettings onOpenConnectors={() => openAt('plugins', 'Plugins')} />}
                 {page === 'usage' && <CostPage embedded />}
                 {page === 'routines' && <RoutineSettings draft={appDraft} onChange={setAppDraft} />}
-                {page === 'notifications' && (
-                  <div className={SETTINGS_FORM_CLASS}>
-                    <ToggleRow
-                      {...draftProps}
-                      setting="notifyAgentDone"
-                      title="Agent notifications"
-                      description="Notify when an agent finishes, needs input, or fails."
-                    />
-                  </div>
-                )}
+                {page === 'notifications' && <NotificationSettings {...draftProps} />}
                 {page === 'identities' && <IdentitySettings />}
                 {page === 'system' && <SystemSettings {...draftProps} />}
                 {page === 'about' && <AboutSettings {...draftProps} />}
