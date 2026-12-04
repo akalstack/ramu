@@ -28,6 +28,8 @@ import { AnimatedMark } from '../components/AnimatedMark'
 import { AccountSettings } from '../components/AccountSettings'
 import { RequestPermission } from '../components/DevicePermissions'
 import { Button, Card, T, tap } from '../components/ui'
+import { UsageSharingRows } from '../components/UsageSharing'
+import { PHONE_USAGE_KEY } from '../runtime/usageSharing'
 import { fill, useT, type Strings } from '../i18n'
 
 const DOWNLOAD_URL = 'https://getramu.dev/download'
@@ -477,6 +479,12 @@ function DoneStep({ t, name, onOpen }: { t: Strings; name: string; onOpen: () =>
         <AnimatedMark size={64} />
       </View>
       <Heading title={t.onboardDoneTitle} body={fill(t.onboardDoneBody, name)} />
+      {/* Asked once, at the end, and off until switched on; Settings › About changes it later. */}
+      {PHONE_USAGE_KEY ? (
+        <Card>
+          <UsageSharingRows />
+        </Card>
+      ) : null}
     </StepLayout>
   )
 }

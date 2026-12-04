@@ -32,12 +32,20 @@ export function createDispatcher(host: RuntimeHost, services: Services) {
       const run = () => {
         try {
           const value = checked(method, m.run(...parsed.data))
-          return value instanceof Promise
-            ? value.catch((error) => {
-                services.diagnostics?.record('service-error', error)
-                throw error
-              })
-            : value
+          if (!(value instanceof Promise)) {
+            services.telemetry?.record(method, parsed.data)
+            return value
+          }
+          return value.then(
+            (result) => {
+              services.telemetry?.record(method, parsed.data)
+              return result
+            },
+            (error) => {
+              services.diagnostics?.record('service-error', error)
+              throw error
+            },
+          )
         } catch (error) {
           services.diagnostics?.record('service-error', error)
           throw error

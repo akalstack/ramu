@@ -32,6 +32,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { Platform } from 'react-native'
 import { setHapticsEnabled } from '../components/ui'
 import { StoreProvider, useStore } from '../runtime/store'
+import { usePhoneUsageSharing } from '../runtime/usageSharing'
 import { AutomationProvider } from '../runtime/automation'
 import { WELCOME_DISMISSED, showWelcome } from '../runtime/pairingModel'
 import { ONBOARDING_STEP, resumesOnboarding } from '../runtime/onboardingModel'
@@ -52,6 +53,7 @@ function WelcomeGate() {
   const router = useRouter()
   const path = usePathname()
   const checked = useRef(false)
+  usePhoneUsageSharing(store.ready, store.language, store.computers.length)
   useEffect(() => {
     if (!store.ready || checked.current) return
     checked.current = true

@@ -7,6 +7,7 @@ export type ToggleKey =
   | 'previewTabs'
   | 'autoPull'
   | 'localCrashReports'
+  | 'shareUsage'
   | 'autoWatchPullRequests'
   | 'followPushChecks'
   | 'removeAgentCredits'

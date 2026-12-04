@@ -753,6 +753,14 @@ export interface RamuMethods extends ArtifactMethods {
   'diagnostics.export'(): string
   'diagnostics.clear'(): void
   'diagnostics.nativeEvent'(kind: 'renderer-crash' | 'desktop-crash'): void
+  /** Anonymous usage sharing: whether this build can send, whether the person turned it on, and the last send. */
+  'telemetry.status'(): { available: boolean; enabled: boolean; lastSentAt: number | null }
+  /** The exact JSON the next send would post, for "Show what's sent". */
+  'telemetry.preview'(): string
+  /** One use of a feature only the interface sees; ignored while sharing is off. */
+  'telemetry.count'(feature: import('./telemetry').UiTelemetryFeature): void
+  /** The desktop's own choices for the daily snapshot; ignored while sharing is off. */
+  'telemetry.device'(device: import('./telemetry').TelemetryDevice): void
   /** Skills the person has in other tools on this host, each installed by staging its folder. */
   'skills.importable'(): import('./types').ImportableSkill[]
   'skills.availability'(): { available: boolean; installUrl: string }

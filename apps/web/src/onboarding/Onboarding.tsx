@@ -1,6 +1,7 @@
 import { LimitChoiceRow } from '../settings/LimitChoiceRow'
 import { FallbackSettings } from '../settings/FallbackSettings'
 import { SETTINGS_FORM_CLASS } from '../settings/constants'
+import { UsageSharingChoice } from '../settings/UsageSharing'
 import { useCallback, useEffect, useState } from 'react'
 import { cn } from 'cn'
 import type { IdentitySnapshot } from '@ramu/shared/identities'
@@ -445,6 +446,17 @@ export function Onboarding() {
           {key === 'reach' && <ReachStep onError={setError} />}
           {key === 'project' && (
             <ProjectStep projects={ws.projects} busy={add.busy} onAdd={() => void add.add()} onError={setError} />
+          )}
+          {key === 'project' && (
+            // Asked once, on the last step, and off until switched on; it saves at once, like turning an agent on.
+            <UsageSharingChoice
+              checked={app.preferences.shareUsage}
+              disabled={busy}
+              onCheckedChange={(on) =>
+                void app.save({ ...app.preferences, shareUsage: on }).catch((e: unknown) => setError(errorText(e)))
+              }
+              invoke={invoke}
+            />
           )}
         </div>
         {error && (

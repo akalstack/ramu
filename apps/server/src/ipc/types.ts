@@ -69,6 +69,8 @@ export interface Services {
   /** Addresses a sender can reach this host's page webhooks at. */
   artifactWebhookBases?: () => string[]
   diagnostics?: import('../background/diagnostics').LocalDiagnostics
+  /** Anonymous, opt-in usage sharing. */
+  telemetry?: import('../background/telemetry').TelemetryService
   externalSkills?: import('../memory/externalSkills').ExternalSkills
   workspace: Workspace
   terminals: TerminalService

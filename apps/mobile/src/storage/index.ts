@@ -309,6 +309,19 @@ export function saveLogWrap(wrap: boolean) {
   }
 }
 
+const usageSharingKey = 'ramu.mobile.usage-sharing'
+/** This phone's anonymous usage sharing (`usageSharingModel.ts`), as saved text; null when never set. */
+export function readUsageSharing(): string | null {
+  return readSmall(usageSharingKey)
+}
+export function saveUsageSharing(text: string) {
+  try {
+    writeSmall(usageSharingKey, text)
+  } catch {
+    // Not saving it leaves sharing as it was; an install id that is not kept is made again next time.
+  }
+}
+
 /** A separate, bounded content cache; never rewrites account/draft storage. */
 export const contentStorage = {
   getItem(key: string): string | null {

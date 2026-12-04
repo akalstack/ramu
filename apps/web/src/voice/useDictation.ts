@@ -3,6 +3,7 @@ import { createVoiceLease, type VoiceCapability, type VoiceEngine } from '@ramu/
 import { createVoiceSession, type VoiceDraft, type VoiceSession, type VoiceSnapshot } from '@ramu/shared/voice/session'
 import { micControl, parseVoiceSettings, type MicControl, type VoiceSettings } from '@ramu/shared/voice/settings'
 import { deviceStorage } from '../deviceStorage'
+import { reportFeature } from '../telemetry'
 import { createDesktopVoiceEngine } from './desktopEngine'
 
 export const VOICE_SETTINGS_KEY = 'voice-settings'
@@ -84,7 +85,10 @@ export function useDictation(options: {
         getDraft: () => latest.current.getDraft(),
         getLanguage: () => latest.current.settings.language,
         getInputDeviceId: () => latest.current.settings.inputDeviceId,
-        onInsert: (result) => latest.current.onInsert(result),
+        onInsert: (result) => {
+          reportFeature('voice_input')
+          latest.current.onInsert(result)
+        },
       }),
     [],
   )

@@ -9395,4 +9395,17 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Up to {0} sets. Remove one to add another.': 'Paling banyak {0} set. Hapus satu untuk menambah yang lain.',
   'Write a branch name, or choose AI to name it.': 'Tulis nama branch, atau pilih AI untuk menamainya.',
   'Write the first message, then generate a name from it.': 'Tulis pesan pertama, lalu buat nama dari pesan itu.',
+  'Share anonymous usage to help improve Ramu': 'Bagikan penggunaan anonim untuk membantu memperbaiki Ramu',
+  'Off by default. Once a day, sends which options and features are used, as counts and choices, to help improve Ramu. Never names, paths, prompts, code or your account.':
+    'Mati secara bawaan. Sekali sehari, mengirim opsi dan fitur yang dipakai, berupa hitungan dan pilihan, untuk membantu memperbaiki Ramu. Tidak pernah nama, path, prompt, kode, atau akunmu.',
+  'Off by default. Once a day, this phone sends its appearance, text size, language and number of hosts. Never names, addresses, messages or your account.':
+    'Mati secara bawaan. Sekali sehari, ponsel ini mengirim tampilan, ukuran teks, bahasa, dan jumlah host-nya. Tidak pernah nama, alamat, pesan, atau akunmu.',
+  'Show what’s sent': 'Lihat yang dikirim',
+  'What’s sent': 'Yang dikirim',
+  'The next daily send, exactly as it leaves this host. The ID is random, made for this install, and replaced if you turn sharing off and on again.':
+    'Kiriman harian berikutnya, persis seperti yang keluar dari host ini. ID-nya acak, dibuat untuk instalasi ini, dan diganti jika kamu mematikan lalu menyalakan berbagi lagi.',
+  'The next daily send, exactly as it leaves this phone. The ID is random, made for this install, and replaced if you turn sharing off and on again.':
+    'Kiriman harian berikutnya, persis seperti yang keluar dari ponsel ini. ID-nya acak, dibuat untuk instalasi ini, dan diganti jika kamu mematikan lalu menyalakan berbagi lagi.',
+  'This build of Ramu doesn’t send usage data.': 'Build Ramu ini tidak mengirim data penggunaan.',
+  Privacy: 'Privasi',
 }

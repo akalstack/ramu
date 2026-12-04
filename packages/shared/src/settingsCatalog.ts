@@ -125,6 +125,13 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'diagnostics privacy errors crash local export',
   },
   {
+    section: 'about',
+    title: 'Share anonymous usage to help improve Ramu',
+    path: 'shareUsage',
+    help: 'Off by default. Once a day, sends which options and features are used, as counts and choices, to help improve Ramu. Never names, paths, prompts, code or your account.',
+    words: 'telemetry analytics usage statistics privacy posthog improve anonymous what is sent',
+  },
+  {
     section: 'git',
     title: 'Default workspace for new threads',
     path: 'defaultCheckoutMode',

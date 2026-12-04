@@ -22,7 +22,7 @@ For people using Ramu.
 - [Remote hosts](guide/remote-hosts.md): connect devices, run a headless server, start threads from a terminal.
 - [Appearance and themes](guide/themes.md): light and dark, fonts, and built-in or custom themes.
 - [Configuration](guide/configuration.md): `settings.json`, agents changing settings, and `ramu.json` team defaults.
-- [Diagnostics](guide/diagnostics.md): local-only crash reports.
+- [Diagnostics](guide/diagnostics.md): local-only crash reports and opt-in anonymous usage sharing.
 - [Mobile app](../apps/mobile/README.md): install the phone app and connect it to your computer.
 
 ## Contributing

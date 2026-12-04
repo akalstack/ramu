@@ -10,6 +10,7 @@ import { invoke, ramu } from '../ipc'
 import { notifyError } from '../chat/Notifications'
 import { SANS_STACK, fontStack } from '@ramu/shared/themeStyle'
 import { stableContext } from '../lib/stableContext'
+import { useUsageSharing } from '../telemetry'
 
 const Context = stableContext<{
   preferences: AppPreferences
@@ -33,6 +34,7 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
   const [loaded, setLoaded] = useState(false)
   const appearance = useResolvedAppearance()
   const theme = useEffectiveTheme()
+  useUsageSharing(preferences.shareUsage)
   useEffect(() => {
     void Promise.all([invoke('settings.app.get'), invoke('app.systemLanguages').catch(() => navigator.languages)])
       .then(

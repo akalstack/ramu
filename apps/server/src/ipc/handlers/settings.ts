@@ -14,6 +14,7 @@ import { parseLayer, type PreferenceLayer } from '@ramu/shared/preferenceScopes'
 import { migrateModelDefaults, recommendedSets } from '@ramu/shared/providers/modelDefaults'
 import { applySettingEdits, validateSettingModels } from '../../sharedSettings'
 import { appPreferences, appPreferencesSchema, modelPreferences } from '../preferences'
+import { UI_TELEMETRY_FEATURES, type TelemetryDevice, type UiTelemetryFeature } from '@ramu/shared/telemetry'
 import type { RegisterHandlers } from '../types'
 
 /** App preferences (including the portable settings snapshot and patching) and model sets. */
@@ -24,6 +25,7 @@ export const registerSettingsHandlers: RegisterHandlers = ({
   loadPreferences,
   savePreferences,
   diagnostics,
+  telemetry,
   settingsChanges,
 }) => {
   const modelSettingsSchema = z.toJSONSchema(modelPreferences.nullable(), { unrepresentable: 'any' }) as SettingSchema
@@ -144,6 +146,25 @@ export const registerSettingsHandlers: RegisterHandlers = ({
     'diagnostics.nativeEvent': {
       args: z.tuple([z.enum(['renderer-crash', 'desktop-crash'])]),
       run: (kind: 'renderer-crash' | 'desktop-crash') => diagnostics?.record(kind),
+    },
+    'telemetry.status': {
+      args: z.tuple([]),
+      run: () => telemetry?.status() ?? { available: false, enabled: false, lastSentAt: null },
+    },
+    'telemetry.preview': { args: z.tuple([]), run: () => telemetry?.preview() ?? '{}' },
+    'telemetry.count': {
+      args: z.tuple([z.enum(UI_TELEMETRY_FEATURES)]),
+      run: (feature: UiTelemetryFeature) => telemetry?.count(feature),
+    },
+    'telemetry.device': {
+      args: z.tuple([
+        z.object({
+          appearance: z.enum(['system', 'light', 'dark']),
+          theme: z.enum(['built_in', 'custom']),
+          hosts: z.number().int().min(0).max(1000),
+        }),
+      ]),
+      run: (device: TelemetryDevice) => telemetry?.device(device),
     },
     'settings.app.get': { args: z.tuple([]), run: loadPreferences },
     'settings.app.snapshot': { args: z.tuple([]), run: () => settingsSnapshot() },

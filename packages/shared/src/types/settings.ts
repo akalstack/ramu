@@ -64,6 +64,8 @@ export interface AppPreferences extends WorkspaceDefaults {
   /** After a thread pushes, follow the pushed commit's checks and wake that thread once they finish. */
   followPushChecks: boolean
   localCrashReports: boolean
+  /** Send anonymous usage counts once a day (`telemetry.ts` lists every value); off until the person turns it on. */
+  shareUsage: boolean
   /** Wording rules for AI-drafted commit messages. */
   commitStyle: CommitStyle
   /** Used when commitStyle is custom. */
@@ -197,6 +199,7 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   autoWatchPullRequests: false,
   followPushChecks: true,
   localCrashReports: false,
+  shareUsage: false,
   commitStyle: 'conventional',
   commitInstructions: '',
   defaultCommitAction: 'commit',

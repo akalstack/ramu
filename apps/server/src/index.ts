@@ -40,6 +40,8 @@ import { DEFAULT_AGENT_BROWSER_PREFERENCES } from '@ramu/shared/browser'
 import { providerAdapter } from './providers/adapters'
 import { claudeConfigHome } from './providers/adapters/claude-code'
 import { LocalDiagnostics } from './background/diagnostics'
+import { TelemetryService } from './background/telemetry'
+import { telemetryKey } from '@ramu/shared/telemetry'
 import {
   accountEnvironment,
   configureMcpSharing,
@@ -991,6 +993,17 @@ const inbox = new NoticeInbox(
 )
 const diagnostics = new LocalDiagnostics(workspace)
 process.on('uncaughtExceptionMonitor', (error) => diagnostics.record('service-crash', error))
+const telemetry = new TelemetryService({
+  getAppState: (key, fallback) => workspace.getAppState(key, fallback),
+  setAppState: (key, value) => workspace.setAppState(key, value),
+  preferences: () => ({
+    ...DEFAULT_APP_PREFERENCES,
+    ...workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}),
+  }),
+  apiKey: telemetryKey(process.env.RAMU_POSTHOG_KEY),
+  version: serviceVersion,
+})
+telemetry.start()
 const schedules = new ScheduleService(
   db,
   workspace,
@@ -1990,6 +2003,7 @@ const dispatcher = createDispatcher(
     learning,
     externalSkills,
     diagnostics,
+    telemetry,
     summaries,
     rules,
     ruleFiles,
@@ -2024,6 +2038,7 @@ async function stop(intentional = false, exitCode = 0) {
   // Capture after the scheduler drains, so a chat that finished during that wait is not resumed.
   if (!intentional) agents.prepareForRestart()
   reviews.stop()
+  telemetry.close()
   await threadTitles?.stop()
   computerVideo.closeAll()
   // The app-control helper is a child process; end it with the server.

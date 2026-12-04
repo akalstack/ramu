@@ -212,6 +212,7 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
     awake.settingsChanged()
     host.send('usage:changed', usage.list())
     updates.settingsChanged()
+    services.telemetry?.settingsChanged()
     // Ordinary preference saves must not launch provider discovery for the returned settings snapshot.
     if (catalogChanged) {
       agents.invalidateCatalog()

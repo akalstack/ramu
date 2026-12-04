@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { formatKeys } from '../../../commands'
 import { createPortal } from 'react-dom'
 import { SELECTION_ACTION_CLASS } from '../styles'
+import { reportFeature } from '../../../telemetry'
 
 /** Selected chat text gets a split button: Quote into the message box, or Ask aside without touching the chat. */
 export function SelectionActions({
@@ -87,6 +88,7 @@ export function SelectionActions({
   }, [scroller])
   const quote = () => {
     if (pick) {
+      reportFeature('quote_reply')
       onQuote(pick.text)
       document.getSelection()?.removeAllRanges()
       setPick(null)

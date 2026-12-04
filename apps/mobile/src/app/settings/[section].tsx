@@ -58,6 +58,7 @@ import { ThemeLibrary } from '../../components/ThemeLibrary'
 import { Hint, HostGroups, RowLabel, ToggleRow } from '../../components/SettingRows'
 import { PermissionNeeded } from '../../components/DevicePermissions'
 import { SavedApprovals } from '../../components/SavedApprovals'
+import { UsageSharingRows } from '../../components/UsageSharing'
 import { ManagedSkills } from '../../components/ManagedSkills'
 import { BrowserDefaultProfile } from '../../components/BrowserDefaultProfile'
 import { ScopeControl } from '../../components/ScopeControl'
@@ -505,6 +506,10 @@ function About() {
             </Row>
           </View>
         ))}
+      </Card>
+      <SectionLabel>{say('Privacy')}</SectionLabel>
+      <Card style={{ marginHorizontal: space.l }}>
+        <UsageSharingRows />
       </Card>
     </>
   )

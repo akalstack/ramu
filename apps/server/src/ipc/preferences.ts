@@ -176,6 +176,7 @@ export const appPreferences = z.object({
   followPushChecks: z.boolean().default(true),
   removeAgentCredits: z.boolean().default(true),
   localCrashReports: z.boolean().default(false),
+  shareUsage: z.boolean().default(false).meta(personOnly),
   commitStyle: z.enum(['conventional', 'repository', 'custom']).default('conventional'),
   commitInstructions: z.string().max(2000).default(''),
   defaultCommitAction: z.enum(['commit', 'push', 'sync']).default('commit'),

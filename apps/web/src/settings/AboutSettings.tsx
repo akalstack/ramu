@@ -15,6 +15,7 @@ import { REPO, SITE, bugReportUrl, releaseNotesUrl } from './aboutLinks'
 import { SETTINGS_FORM_CLASS, type DraftSetter } from './constants'
 import { useSettingsInvoke } from './SettingsScope'
 import { ToggleRow } from './ToggleRow'
+import { USAGE_SHARING_HELP, USAGE_SHARING_TITLE, UsageSharingPreview, useUsageSharingAvailable } from './UsageSharing'
 
 const open = (url: string) => void ramu.invoke('app.openExternal', url).catch(() => {})
 
@@ -33,7 +34,8 @@ function LinkRow({ icon, title, help, url }: { icon: ReactNode; title: string; h
 
 /**
  * Settings › About: which Ramu this is and its updates, where to get help or report a problem, the diagnostics a report
- * can carry, and the license. Updates and diagnostics are per host, so they follow the host the page shows.
+ * can carry, anonymous usage sharing, and the license. Updates, diagnostics and usage sharing are per host, so they
+ * follow the host the page shows.
  */
 export function AboutSettings({
   draft,
@@ -53,6 +55,7 @@ export function AboutSettings({
       () => {},
     )
   }, [invoke])
+  const available = useUsageSharingAvailable(invoke)
   const platform = navigator.userAgent.includes('Mac') ? 'macOS' : 'Linux'
   return (
     <div className={SETTINGS_FORM_CLASS}>
@@ -117,7 +120,20 @@ export function AboutSettings({
         title="Keep local crash reports"
         description="Off by default. Keeps sanitized service errors and Electron crash dumps on this device, never uploaded. Restart Ramu to apply. Native dumps may hold process memory and are left out of copied diagnostics."
       />
+      {available === false ? (
+        <p className="muted text-caption">{t('This build of Ramu doesn’t send usage data.')}</p>
+      ) : (
+        <ToggleRow
+          draft={draft}
+          onChange={onChange}
+          busy={busy}
+          setting="shareUsage"
+          title={USAGE_SHARING_TITLE}
+          description={USAGE_SHARING_HELP}
+        />
+      )}
       <div className="mb-4 flex gap-2">
+        <UsageSharingPreview invoke={invoke} />
         <Button
           variant="outline"
           size="sm"
