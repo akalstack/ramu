@@ -25,7 +25,7 @@ On the desktop and the phone, the reset button at the foot of a Settings page as
 
 ### Asking an agent to change a setting
 
-Say what you want ("stop warning before I change model", "keep 12 recent threads per project") and the thread's agent changes it:
+Say what you want ("stop suggesting my next message", "delete archived threads after 30 days") and the thread's agent changes it:
 
 - `settings_find` searches the same titles and words as Settings search and returns each row's page, help, current value and allowed values.
 - `settings_change` puts the change in a card in the thread: each row's title, old value → new value, its page, and the agent's reason. In **Full access** it applies at once and the card offers **Undo**. Goal limits, the agent's browser and its sign-ins, and abilities always wait for **Apply**, in Full access too. In the other access modes every card waits for **Apply**, **Open in Settings** or **Dismiss**. Undo is refused, with **Open in Settings**, if you changed that row since. Apply is refused the same way if the row changed after the agent asked.

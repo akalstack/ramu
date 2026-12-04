@@ -77,7 +77,6 @@ export const TELEMETRY_EVENTS = {
   /** A once-a-day snapshot of options people choose. */
   preferences: {
     ...common,
-    sidebar_list: oneOf('projects', 'recent'),
     learning: oneOf('off', 'review', 'auto'),
     memory: flag,
     recall: flag,

@@ -26,12 +26,7 @@ it('finds the default commit action and terminal tab position on the pages that 
   expect(tabs.filter((entry) => /terminal tabs/i.test(entry.title))).toHaveLength(1)
 })
 
-it('keeps credential-like, per-device layout and legacy settings away from agents', () => {
-  for (const path of [
-    'providerBinaries.codex.binary',
-    'providerBinaries.codex.accountId',
-    'sidebarWidth',
-    'threadRowBranches',
-  ])
+it('keeps credential-like and per-device layout settings away from agents', () => {
+  for (const path of ['providerBinaries.codex.binary', 'providerBinaries.codex.accountId', 'sidebarWidth'])
     expect([path, catalogEntryFor(path)]).toEqual([path, undefined])
 })

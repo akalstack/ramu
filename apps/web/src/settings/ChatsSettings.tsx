@@ -98,40 +98,11 @@ export function ChatsSettings({ draft, onChange, busy }: DraftProps) {
         title="Suggest tools while threads run"
         description="Show a card in a thread when the agent or a link you share points to a tool that isn’t on. Turning one on is up to you."
       />
-      <SettingsGroupTitle>{t('Sidebar')}</SettingsGroupTitle>
-      <SettingsRow setting="recentChatMode">
-        <SettingsLabel
-          title={t('Sidebar shows')}
-          help={t('Projects groups threads under their project. Recent threads lists every thread by latest activity.')}
-        />
-        <Dropdown
-          label={t('Sidebar shows')}
-          value={draft.recentChatMode ? 'recent' : 'projects'}
-          options={[
-            { value: 'projects', label: t('Projects') },
-            { value: 'recent', label: t('Recent threads') },
-          ]}
-          onChange={(value) => onChange({ ...draft, recentChatMode: value === 'recent' })}
-        />
-      </SettingsRow>
+
       <EfficiencySettings value={draft.intelligence} onChange={setIntelligence} />
       <SettingsAdvanced>
         <SettingsGroupTitle>{t('Thread history')}</SettingsGroupTitle>
-        <SettingsRow setting="recentChats">
-          <SettingsLabel
-            title={t('Recent threads per project')}
-            help={t('Older threads stay available under Show more.')}
-          />
-          <Dropdown
-            label={t('Recent threads per project')}
-            value={String(draft.recentChats)}
-            options={Array.from({ length: 18 }, (_, index) => ({
-              value: String(index + 3),
-              label: String(index + 3),
-            }))}
-            onChange={(value) => onChange({ ...draft, recentChats: Number(value) })}
-          />
-        </SettingsRow>
+
         <SettingsRow setting="cleanupArchivedDays">
           <SettingsLabel
             title={t('Delete archived threads after')}

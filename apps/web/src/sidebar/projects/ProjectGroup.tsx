@@ -32,7 +32,6 @@ import { pickHostFolder } from '../../workspace/addProject'
 import { Dialog, useContextMenu, type MenuEntry } from '../../Menu'
 import { errorText } from '../../workspace/TaskPane'
 import { projectCtx, useWorkspace } from '../../workspace/workspace'
-import { useAppSettings } from '../../settings/AppSettings'
 import { FadeText } from '../../FadeText'
 import { ICON_BUTTON_CLASS, ROW_ACTIONS_CLASS, ROW_ERROR_CLASS, STICKY_PROJECT_CLASS } from './constants'
 import { useSortableProject } from './sortableProject'
@@ -42,7 +41,7 @@ import { ProjectRoutingDialog } from './ProjectRoutingDialog'
 import { LiveAppDialog } from './LiveAppDialog'
 import { CiSetupDialog } from './CiSetup'
 import { useSidebarExpansion } from './sidebarExpansion'
-import { ThreadPreviewList, useThreadPreview } from './ThreadPreviewList'
+import { PROJECT_THREAD_LIMIT, ThreadPreviewList, useThreadPreview } from './ThreadPreviewList'
 import { useSlideMount } from './useSlideMount'
 import { useHost } from '../../workspace/HostProvider'
 import { refreshIdentities, useIdentities, useProjectIdentity } from '../../workspace/identities'
@@ -73,8 +72,7 @@ export function ProjectGroup({
   // Artifacts made for this project, found from its menu as well as from Artifacts.
   const projectPages = [...usePageIndex().pages.values()].filter((page) => page.projectId === project.id)
   const repos = ws.repos[project.id] ?? []
-  const { preferences } = useAppSettings()
-  const recent = Math.min(preferences.recentChats, previewLimit ?? Infinity)
+  const recent = previewLimit ?? PROJECT_THREAD_LIMIT
   const all = ws.tasks.filter((t) => t.projectId === project.id)
   const preview = useThreadPreview(host.id, ws.tasks, project.id, recent, ws.ui.activeTaskId)
   const { tasks } = preview

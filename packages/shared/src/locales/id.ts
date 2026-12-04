@@ -1642,7 +1642,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Interface font': 'Font aplikasi',
   'Interface font size': 'Ukuran font aplikasi',
   'Crisper text': 'Teks lebih tajam',
-  'Thread list shows': 'Daftar thread menampilkan',
   'Use lighter text rendering on macOS.': 'Pakai rendering teks yang lebih tipis di macOS.',
   'Layout sizes': 'Ukuran tata letak',
   'Ramu · This device': 'Ramu · Perangkat ini',
@@ -1840,8 +1839,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Earlier conversations': 'Thread sebelumnya',
   Recent: 'Terbaru',
   'Recent threads': 'Thread terbaru',
-  'Recent threads per project': 'Thread terbaru per proyek',
-  'Older threads stay available under Show more.': 'Thread lama tetap bisa dibuka lewat Lihat lebih banyak.',
   'Show more': 'Lihat lebih banyak',
   'Show less': 'Lihat lebih sedikit',
   Newer: 'Lebih baru',
@@ -7659,9 +7656,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Ramu signs in to the service the first time an agent uses it, if it asks.':
     'Ramu masuk ke layanan saat agen pertama kali memakainya, jika diminta.',
   Sidebar: 'Sidebar',
-  'Sidebar shows': 'Sidebar menampilkan',
-  'Projects groups threads under their project. Recent threads lists every thread by latest activity.':
-    'Proyek mengelompokkan thread di bawah proyeknya. Thread terbaru menampilkan semua thread menurut aktivitas terakhir.',
   'Choose a browser': 'Pilih browser',
   'Copy sign-ins from a browser on this computer into a new profile, once. Nothing is read until you choose, and that browser is never changed.':
     'Salin login dari browser di komputer ini ke profil baru, sekali saja. Tidak ada yang dibaca sampai kamu memilih, dan browser itu tidak pernah diubah.',

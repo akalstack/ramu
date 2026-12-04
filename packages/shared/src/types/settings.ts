@@ -93,7 +93,6 @@ export interface AppPreferences extends WorkspaceDefaults {
   autoTitles: boolean
   /** The model and login thread titles are written with; null uses the thread's own. */
   titleModel: WorkModelChoice
-  recentChats: number
   /** Threads archived this many days are deleted automatically; 0 keeps them forever. */
   cleanupArchivedDays: number
   /** When the host sends the morning brief, as `HH:MM` in its time zone, or `off`. */
@@ -147,10 +146,6 @@ export interface AppPreferences extends WorkspaceDefaults {
   /** Offer a provider CLI or Ramu release only once it has been out a day (`UPDATE_WAIT_MS`). */
   updateWait: boolean
   appAutoUpdate: boolean
-  /** Sidebar chat list: one flat list by recent activity, with project names, instead of groups per project. */
-  recentChatMode: boolean
-  /** Kept for released apps, where it adds the branch line that thread rows now always have. */
-  threadRowBranches: boolean
   /** Render text with thin grayscale antialiasing instead of the macOS default. */
   fontSmoothing: boolean
   /** Disable interface animations in addition to the system motion preference. */
@@ -203,8 +198,6 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   fontSize: 14,
   fontSmoothing: true,
   reduceMotion: false,
-  recentChatMode: false,
-  threadRowBranches: false,
   defaultMarkdownView: 'preview',
   editorFontSize: 13,
   terminalFontSize: 12,
@@ -224,7 +217,6 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   asideModel: null,
   autoTitles: true,
   titleModel: null,
-  recentChats: 10,
   cleanupArchivedDays: 30,
   morningBrief: '08:00',
   terminalTabPosition: 'top',

@@ -33,7 +33,6 @@ export const TRANSFER_GROUPS = [
       'terminalTabPosition',
       'defaultTerminalDock',
       'sidebarWidth',
-      'recentChatMode',
       'showUsageLimits',
     ],
   },

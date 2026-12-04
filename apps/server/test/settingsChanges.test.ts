@@ -77,7 +77,7 @@ it('refuses settings only the person may change, and still finds them with the p
 
 it('refuses unknown settings and values the setting does not allow, changing nothing', async () => {
   await expect(changes.request('session', [{ path: 'sidebarWidth', value: 300 }], 'x')).rejects.toThrow(/settings_find/)
-  await expect(changes.request('session', [{ path: 'recentChats', value: 99 }], 'x')).rejects.toThrow(
+  await expect(changes.request('session', [{ path: 'editorFontSize', value: 99 }], 'x')).rejects.toThrow(
     /Nothing was changed/,
   )
   expect(shown).toEqual([])
@@ -88,7 +88,7 @@ it('waits for Apply outside Full access, then saves and marks the rows with the 
     'session',
     [
       { path: 'warnModelChange', value: false },
-      { path: 'recentChats', value: 12 },
+      { path: 'editorFontSize', value: 12 },
     ],
     'You asked to stop the model warning',
   )
@@ -96,21 +96,21 @@ it('waits for Apply outside Full access, then saves and marks the rows with the 
   expect(saved.warnModelChange).toBe(true)
   const card = await changes.apply(shown[0]!)
   expect(card.state).toBe('applied')
-  expect(saved).toMatchObject({ warnModelChange: false, recentChats: 12 })
+  expect(saved).toMatchObject({ warnModelChange: false, editorFontSize: 12 })
   expect(changes.marks().map((mark) => [mark.path, mark.thread])).toEqual([
     ['warnModelChange', 'Tidy settings'],
-    ['recentChats', 'Tidy settings'],
+    ['editorFontSize', 'Tidy settings'],
   ])
-  await personSaves('recentChats', 8)
+  await personSaves('editorFontSize', 18)
   expect(changes.marks().map((mark) => mark.path)).toEqual(['warnModelChange'])
 })
 
 it('refuses Apply for a row that changed after the agent asked', async () => {
-  await changes.request('session', [{ path: 'recentChats', value: 12 }], 'x')
-  await personSaves('recentChats', 7)
+  await changes.request('session', [{ path: 'editorFontSize', value: 12 }], 'x')
+  await personSaves('editorFontSize', 17)
   const card = await changes.apply(shown[0]!)
   expect(card).toMatchObject({ state: 'waiting', error: expect.stringMatching(/changed after the agent asked/) })
-  expect(saved.recentChats).toBe(7)
+  expect(saved.editorFontSize).toBe(17)
 })
 
 it('applies at once in Full access, and Undo restores the values from before', async () => {
@@ -126,11 +126,11 @@ it('applies at once in Full access, and Undo restores the values from before', a
 
 it('refuses Undo once the person changed the row, leaving their value', async () => {
   access = 'full'
-  await changes.request('session', [{ path: 'recentChats', value: 12 }], 'x')
-  await personSaves('recentChats', 15)
+  await changes.request('session', [{ path: 'editorFontSize', value: 12 }], 'x')
+  await personSaves('editorFontSize', 15)
   const card = await changes.undo(shown[0]!)
   expect(card).toMatchObject({ state: 'applied', error: expect.stringMatching(/Open it in Settings/) })
-  expect(saved.recentChats).toBe(15)
+  expect(saved.editorFontSize).toBe(15)
 })
 
 it('waits for Apply even in Full access for an agent’s own limits, its browser and its tools', async () => {

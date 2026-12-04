@@ -586,13 +586,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     help: 'Show provider usage in the sidebar or status bar.',
     words: 'usage gauge 5-hour weekly plan quota',
   },
-  {
-    section: 'chats',
-    title: 'Sidebar shows',
-    path: 'recentChatMode',
-    help: 'Projects groups threads under their project. Recent threads lists every thread by latest activity.',
-    words: 'sidebar projects recent threads activity view list group switch mode',
-  },
+
   {
     section: 'chats',
     title: 'Messages while working',
@@ -693,13 +687,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     help: 'How Pull and Sync combine local and remote commits. Tracked edits are stashed and restored for you.',
     words: 'rebase merge fast-forward sync',
   },
-  {
-    section: 'chats',
-    title: 'Recent threads per project',
-    path: 'recentChats',
-    help: 'Older threads stay available under Show more.',
-    words: 'sidebar count project',
-  },
+
   { section: 'shortcuts', title: 'Keyboard shortcuts', words: 'keys commands bindings' },
   {
     section: 'remote',

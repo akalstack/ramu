@@ -410,18 +410,6 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
       rows: [
         {
           kind: 'choice',
-          path: 'recentChats',
-          advanced: true,
-          title: 'Recent threads per project',
-          help: 'Older threads stay available under Show more.',
-          words: 'sidebar count project',
-          options: choice(
-            Array.from({ length: 18 }, (_, index) => index + 3),
-            (n) => count(Number(n)),
-          ),
-        },
-        {
-          kind: 'choice',
           path: 'cleanupArchivedDays',
           advanced: true,
           title: 'Delete archived threads after',
@@ -876,12 +864,6 @@ const PHONE_ENTRIES: { section: SettingsSection; title: string; words: string }[
     section: 'chats',
     title: 'Messages while working',
     words: 'queue steer steering enter busy this phone all phones all devices',
-  },
-  {
-    section: 'chats',
-    title: 'Thread list shows',
-    words:
-      'sidebar projects recent threads activity view list group grouped switch mode this phone all phones all devices',
   },
   {
     section: 'chats',

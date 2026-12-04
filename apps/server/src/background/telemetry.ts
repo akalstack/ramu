@@ -150,7 +150,6 @@ export class TelemetryService {
       event: 'preferences',
       properties: {
         ...common,
-        sidebar_list: preferences.recentChatMode ? 'recent' : 'projects',
         learning: preferences.intelligence?.learning,
         memory: preferences.memory?.enabled,
         recall: preferences.intelligence?.crossThreadRecall,
