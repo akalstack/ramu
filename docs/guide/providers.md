@@ -63,7 +63,7 @@ Cursor, Antigravity and OpenCode offer web search, long documents and reading im
 
 ## Artifacts using a provider
 
-An artifact you allow to use AI calls the host's signed-in providers, never a key of its own. **Fast** uses the maintenance model and **Smart** the default model. Each call counts against the artifact's daily limit, follows the same usage-limit fallback as other background work, and shows in **Activity** with the artifact's name. It is refused with a clear error when the provider is signed out or limited. See [Artifacts](artifacts.md#what-an-artifact-may-use).
+An artifact you allow to use AI calls the host's signed-in providers, never a key of its own. **Fast** uses the maintenance model and **Smart** the default model. Each call counts against the artifact's daily limit, follows the same usage-limit fallback as other background work, and shows in **Activity** with the artifact's name. It is refused with a clear error when the provider is signed out or limited. See [Artifacts](artifacts.md#what-a-page-may-use).
 
 ## Environment variables
 
