@@ -471,18 +471,17 @@ function Node({ id, scope, context, depth }: { id: string; scope: InlineUiScope;
   }
 }
 
-/** What a pressed button asks of the card's owner: a thread sends it to the agent, a Card artifact saves a record. */
+/** What a pressed button asks of the card's owner: an action the thread sends to the agent. */
 export type InlineUiRequest = Exclude<InlineUiOutcome, { kind: 'open' } | { kind: 'none' }>
 
 /**
  * A2UI surface drawn with the phone's own controls. Entries are kept as a draft on this phone until a button uses them,
- * and survive the card changing unless that same value changed. `extra` joins the data model, as records do at /records.
+ * and survive the card changing unless that same value changed.
  */
 export function InlineUiSurface({
   surface,
   draftKey,
   canAct,
-  extra,
   label,
   footer,
   onRequest,
@@ -490,10 +489,9 @@ export function InlineUiSurface({
   surface: InlineSurface
   draftKey: string
   canAct: boolean
-  extra?: Record<string, unknown>
   label: string
   footer?: ReactNode
-  /** Resolves true when the entries were used and the form should start over, as after saving a record. */
+  /** Resolves true when the entries were used and the form should start over. */
   onRequest(request: InlineUiRequest): Promise<boolean>
 }) {
   const store = useStore()
@@ -518,10 +516,7 @@ export function InlineUiSurface({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- saves on [draftKey, edits]; the store's setter is stable in effect
   }, [draftKey, edits])
   const byId = useMemo(() => new Map(surface.components.map((c) => [c.id, c])), [surface.components])
-  const model = useMemo(
-    () => withEdits(extra ? { ...surface.dataModel, ...extra } : surface.dataModel, edits),
-    [surface.dataModel, extra, edits],
-  )
+  const model = useMemo(() => withEdits(surface.dataModel, edits), [surface.dataModel, edits])
   if (surface.deleted || !byId.has('root')) return null
   const locale = store.language === 'id' ? 'id-ID' : 'en-US'
   const context: Context = {

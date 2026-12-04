@@ -109,7 +109,6 @@ import {
   FolderPlus as BaseFolderPlus,
   FolderSearch as BaseFolderSearch,
   FolderTree as BaseFolderTree,
-  Frame as BaseFrame,
   Gauge as BaseGauge,
   GitBranch as BaseGitBranch,
   GitCommitHorizontal as BaseGitCommitHorizontal,
@@ -137,7 +136,6 @@ import {
   Keyboard as BaseKeyboard,
   Laptop as BaseLaptop,
   Layers as BaseLayers,
-  LayoutDashboard as BaseLayoutDashboard,
   LayoutGrid as BaseLayoutGrid,
   LayoutList as BaseLayoutList,
   Lightbulb as BaseLightbulb,
@@ -371,7 +369,6 @@ export const FolderOpen = themed('FolderOpen', BaseFolderOpen)
 export const FolderPlus = themed('FolderPlus', BaseFolderPlus)
 export const FolderSearch = themed('FolderSearch', BaseFolderSearch)
 export const FolderTree = themed('FolderTree', BaseFolderTree)
-export const Frame = themed('Frame', BaseFrame)
 export const Gauge = themed('Gauge', BaseGauge)
 export const GitBranch = themed('GitBranch', BaseGitBranch)
 export const GitCommitHorizontal = themed('GitCommitHorizontal', BaseGitCommitHorizontal)
@@ -399,7 +396,6 @@ export const KeyRound = themed('KeyRound', BaseKeyRound)
 export const Keyboard = themed('Keyboard', BaseKeyboard)
 export const Laptop = themed('Laptop', BaseLaptop)
 export const Layers = themed('Layers', BaseLayers)
-export const LayoutDashboard = themed('LayoutDashboard', BaseLayoutDashboard)
 export const LayoutGrid = themed('LayoutGrid', BaseLayoutGrid)
 export const LayoutList = themed('LayoutList', BaseLayoutList)
 export const Lightbulb = themed('Lightbulb', BaseLightbulb)

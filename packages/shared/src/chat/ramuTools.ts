@@ -77,6 +77,7 @@ const KNOWN = new Set([
   'terminal_read',
   'artifact_preview',
   'artifact_publish',
+  'artifact_show',
   'artifact_read',
   'artifact_versions',
   'artifact_list',
@@ -550,6 +551,10 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
       return reply('Previewed an artifact', 'Previewing an artifact', 'sparkles', quote(text(args.title)))
     case 'artifact_publish':
       return reply('Published an artifact', 'Publishing an artifact', 'sparkles', quote(text(args.title)), [
+        { label: 'Changes', value: text(args.changes) ?? '' },
+      ])
+    case 'artifact_show':
+      return reply('Showed an artifact', 'Showing an artifact', 'sparkles', quote(text(args.title)), [
         { label: 'Changes', value: text(args.changes) ?? '' },
       ])
     case 'artifact_read':

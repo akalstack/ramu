@@ -19,7 +19,6 @@ const field = z.enum([
   'json?',
 ])
 const json: z.ZodType<unknown> = z.unknown()
-const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM')
 
 export const pageCapabilitiesSchema = z
   .object({
@@ -50,35 +49,6 @@ export const pageCapabilitiesSchema = z
       .record(name, z.object({ label: z.string().trim().min(1).max(60), prompt: z.string().trim().min(3).max(2000) }))
       .refine((runs) => Object.keys(runs).length <= 8, 'At most 8 runs')
       .optional(),
-    schedules: z
-      .array(z.object({ run: name, every: z.enum(['hourly', 'daily', 'weekly']), at: time.optional() }))
-      .max(4)
-      .optional(),
-    triggers: z
-      .array(
-        z.object({
-          collection: name,
-          when: z.object({
-            field: name,
-            op: z.enum(['>', '>=', '<', '<=', '=', '!=']),
-            value: z.union([z.string().max(200), z.number(), z.boolean()]),
-          }),
-          run: name.optional(),
-          notify: z.string().trim().max(200).optional(),
-        }),
-      )
-      .max(8)
-      .optional(),
-    widget: z
-      .object({
-        title: z.string().trim().min(1).max(40),
-        collection: name,
-        kind: z.enum(['number', 'list']),
-        sum: name.optional(),
-        label: name.optional(),
-      })
-      .optional(),
-    webhook: z.object({ collection: name }).optional(),
     folder: z
       .object({
         path: z
@@ -109,26 +79,12 @@ export const pageCapabilitiesSchema = z
   })
   .strict()
   .superRefine((value, ctx) => {
-    const runs = new Set(Object.keys(value.runs ?? {}))
-    const collections = new Set(Object.keys(value.records ?? {}))
-    for (const schedule of value.schedules ?? [])
-      if (!runs.has(schedule.run))
-        ctx.addIssue({ code: 'custom', message: `Schedule names unknown run ${schedule.run}` })
-    for (const trigger of value.triggers ?? []) {
-      if (!collections.has(trigger.collection))
-        ctx.addIssue({ code: 'custom', message: `Trigger names unknown collection ${trigger.collection}` })
-      if (trigger.run && !runs.has(trigger.run))
-        ctx.addIssue({ code: 'custom', message: `Trigger names unknown run ${trigger.run}` })
-      if (!trigger.run && !trigger.notify)
-        ctx.addIssue({ code: 'custom', message: 'A trigger starts a run, sends a notification, or both' })
-      if (trigger.notify && !value.notify)
-        ctx.addIssue({ code: 'custom', message: 'Declare notify to send notifications from a trigger' })
-    }
-    for (const name of [value.widget?.collection, value.webhook?.collection])
-      if (name && !collections.has(name)) ctx.addIssue({ code: 'custom', message: `Unknown collection ${name}` })
-    if ((value.runs || value.schedules) && !value.ai)
+    if (value.runs && !value.ai)
       ctx.addIssue({ code: 'custom', message: 'Runs use a model; declare ai with its purpose' })
   })
+
+/** What an artifact once ran by itself; a routine does it now. */
+const TIMED = ['schedules', 'triggers', 'webhook', 'widget']
 
 const decode = (text: string) =>
   text
@@ -158,6 +114,11 @@ export function pageCapabilitiesOf(input: Pick<InteractiveInput, 'html' | 'files
   } catch {
     throw new Error('ramu capabilities are not valid JSON.')
   }
+  const own = parsed && typeof parsed === 'object' ? Object.keys(parsed).filter((key) => TIMED.includes(key)) : []
+  if (own.length)
+    throw new Error(
+      `ramu capabilities: an artifact has no ${own.join(' or ')} of its own. Make a routine that changes it on a schedule or trigger instead.`,
+    )
   const result = pageCapabilitiesSchema.safeParse(parsed)
   if (!result.success)
     throw new Error(

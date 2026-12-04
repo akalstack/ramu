@@ -292,44 +292,11 @@ interface ArtifactMethods {
   'artifacts.versions'(artifactId: string): import('./artifacts').ArtifactVersion[]
   'artifacts.document'(artifactId: string, version?: number): import('./interactive').InteractiveDocument
   /**
-   * Saves the person's own edit of a doc's Markdown or a Mermaid diagram's source as a new version on top of `base`;
-   * refused if another came since.
+   * Saves the person's own edit of a doc's Markdown as a new version on top of `base`, with no model turn; an edit made
+   * from an earlier version merges onto the current one, and is refused when both changed the same lines.
    */
   'artifacts.editSource'(artifactId: string, base: number, text: string): import('./artifacts').ArtifactInfo
-  /** The design system that applies to a project (its own, else the host's), or null. */
-  'artifacts.designSystem'(projectId?: string | null): string | null
-  /** Draws a deck, dashboard or design again with the host's design system, as a new version on top of `base`. */
-  'artifacts.restyle'(artifactId: string, base: number): import('./artifacts').ArtifactInfo
-  /** Makes a design with tokens the design system of a project (or the host), or stops using one with null. */
-  'artifacts.setDesignSystem'(artifactId: string | null, projectId?: string | null): void
-  /** Sets how often a dashboard's live tables are read again, as a new version on top of `base`. */
-  'artifacts.setRefresh'(artifactId: string, base: number, minutes: number): import('./artifacts').ArtifactInfo
-  /** Shows only a dashboard's last `days` of dated rows (all of them when null), as a new version on top of `base`. */
-  'artifacts.setRange'(artifactId: string, base: number, days: number | null): import('./artifacts').ArtifactInfo
-  /** The plugin data sources a dashboard's tables read, by id, and the ones the person allowed it to read. */
-  'artifacts.services'(artifactId: string): { needed: string[]; allowed: string[] }
-  /** Allows a dashboard to read a plugin data source with the credential saved for its plugin, or stops it. */
-  'artifacts.allowService'(
-    artifactId: string,
-    service: string,
-    allowed: boolean,
-  ): { needed: string[]; allowed: string[] }
-  /** Says this device is (or stopped) editing an artifact's text, and returns the other devices editing it now. */
-  /** `part` is where this device is: the heading above its last change, or the slide it changed. */
-  'artifacts.editing'(artifactId: string, editing: boolean, part?: string | null): string[]
-  /** Saves the person's text for each slide of a deck as a new version on top of `base`; refused if another came since. */
-  'artifacts.editSlides'(
-    artifactId: string,
-    base: number,
-    edits: import('./artifactSource').SlideTextEdit[],
-  ): import('./artifacts').ArtifactInfo
-  /** Saves the person's words for each design frame's text runs as a new version on top of `base`. */
-  'artifacts.editDesign'(
-    artifactId: string,
-    base: number,
-    texts: import('./designText').DesignTextEdit,
-  ): import('./artifacts').ArtifactInfo
-  /** A PDF, PowerPoint or slide images the host makes from a version (the current one when absent), kept with it. */
+  /** A PDF or Word file the host makes from a version (the current one when absent), kept with it. */
   'artifacts.export'(
     artifactId: string,
     version: number | undefined,
@@ -399,8 +366,6 @@ interface ArtifactMethods {
   'artifacts.clearError'(artifactId: string): void
   'artifacts.exportRecords'(artifactId: string): { json: string; csv: Record<string, string> }
   'artifacts.importCsv'(artifactId: string, collection: string, text: string): { added: number }
-  'artifacts.widget'(artifactId: string): { title: string; value: string; items: string[] } | null
-  'artifacts.webhookUrls'(artifactId: string): string[]
   /** Hands work the artifact cannot do itself to a new thread, with the artifact attached. */
   /** `selector` is an element Edit pointed at; the host attaches its screenshot. */
   'artifacts.startThread'(artifactId: string, prompt: string, selector?: string): StartedThread
@@ -408,45 +373,10 @@ interface ArtifactMethods {
     artifactId: string,
     destination?: ArtifactProjectDestination,
   ): { projectId: string; folder: string; thread: StartedThread | null }
-  /** A motion scene's narration spoken on this computer, as a WAV data URL to hear before keeping it. */
-  'artifacts.narrationPreview'(text: string): string
-  /** Sets how loud a motion's music and each scene's sound play (0 to 1), or removes one with null, as a new version. */
-  'artifacts.editSound'(
-    artifactId: string,
-    base: number,
-    levels: { music: number | null; sounds: (number | null)[] },
-  ): import('./artifacts').ArtifactInfo
-  /** Saves each scene's narration (an empty line removes it) as a new version on top of `base`. */
-  'artifacts.editNarration'(artifactId: string, base: number, lines: string[]): import('./artifacts').ArtifactInfo
-  /** A share link; `editor` names the one person it lets edit a doc's, diagram's or deck's text. */
+  /** A share link; `editor` names the one person it lets edit a doc's text. */
   'artifacts.share'(artifactId: string, canAdd: boolean, editor?: string): import('./artifacts').ArtifactShare
-  /** The editor a share link names saves a doc's or diagram's text through it, merged like any edit. */
+  /** The editor a share link names saves a doc's text through it, merged like any edit. */
   'artifacts.shareEditSource'(token: string, base: number, text: string): import('./artifacts').ArtifactInfo
-  /** The same for a deck's slide text. */
-  'artifacts.shareEditSlides'(
-    token: string,
-    base: number,
-    edits: import('./artifactSource').SlideTextEdit[],
-  ): import('./artifacts').ArtifactInfo
-  /** Joins live typing on a doc's or diagram's text: the shared document's state and the version it started from. */
-  'artifacts.liveJoin'(artifactId: string): { state: string; version: number }
-  /** Sends what this editor typed since its last sync (or null) with its state, and returns what it lacks. */
-  'artifacts.liveSync'(
-    artifactId: string,
-    update: string | null,
-    stateVector: string,
-  ): import('./liveText').LiveTextReply
-  /** The same two through an editing share link, as the person it names. */
-  'artifacts.shareLiveJoin'(token: string): { state: string; version: number }
-  'artifacts.shareLiveSync'(
-    token: string,
-    update: string | null,
-    stateVector: string,
-  ): import('./liveText').LiveTextReply
-  /** Cancel: drops what this device typed since the last save, unless someone else typed in it too. */
-  'artifacts.liveDiscard'(artifactId: string): void
-  /** Says the link's editor is (or stopped) editing, and returns the others editing the same text now. */
-  'artifacts.shareEditing'(token: string, editing: boolean, part?: string | null): string[]
   'artifacts.shares'(artifactId: string): import('./artifacts').ArtifactShare[]
   'artifacts.revokeShare'(token: string): void
   'artifacts.renewShare'(token: string): import('./artifacts').ArtifactShare

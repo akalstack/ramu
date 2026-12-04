@@ -11,36 +11,10 @@ export interface ArtifactCollection {
   migrate?: Record<string, { from?: string; default?: JsonValue }>
 }
 
-/** A flow the artifact offers as a toolbar button, schedules can run and agents can start with artifact_run. */
+/** A flow the artifact offers as a toolbar button and agents can start with artifact_run. */
 export interface ArtifactRunDeclaration {
   label: string
   prompt: string
-}
-
-export interface ArtifactSchedule {
-  /** A declared run, started on the host without the artifact being open. */
-  run: string
-  every: 'hourly' | 'daily' | 'weekly'
-  /** Local time for daily and weekly runs, HH:MM. */
-  at?: string
-}
-
-export interface ArtifactTrigger {
-  collection: string
-  when: { field: string; op: '>' | '>=' | '<' | '<=' | '=' | '!='; value: string | number | boolean }
-  /** A declared run to start, a notification to send, or both. */
-  run?: string
-  notify?: string
-}
-
-export interface ArtifactWidget {
-  title: string
-  collection: string
-  kind: 'number' | 'list'
-  /** For number: the field to add up (count when absent) over the current month. */
-  sum?: string
-  /** For list: the field shown for the newest records. */
-  label?: string
 }
 
 /** What an artifact declares it uses, in ramu.json or a `<meta name="ramu-capabilities">` tag. */
@@ -60,11 +34,6 @@ export interface ArtifactCapabilities {
   camera?: { purpose: string }
   notify?: { purpose: string; daily?: number }
   runs?: Record<string, ArtifactRunDeclaration>
-  schedules?: ArtifactSchedule[]
-  triggers?: ArtifactTrigger[]
-  widget?: ArtifactWidget
-  /** Records a webhook may add from outside, checked against the schema. */
-  webhook?: { collection: string }
   /** One project folder the artifact may read, never write. */
   folder?: { path: string }
   /** Figures the person already sees in Ramu, read-only, each source granted on its own. */
@@ -79,8 +48,7 @@ export interface ArtifactCapabilities {
 /** Ramu's own figures an artifact may read: token activity by day, thread titles and states, and pull requests. */
 export type RamuDataSource = 'activity' | 'threads' | 'pullRequests'
 
-export type ArtifactCapability =
-  'records' | 'ai' | 'camera' | 'notify' | 'schedules' | 'triggers' | 'webhook' | 'folder' | 'ramu' | 'services'
+export type ArtifactCapability = 'records' | 'ai' | 'camera' | 'notify' | 'folder' | 'ramu' | 'services'
 
 /** What the person allowed. A capability the artifact declares and is not granted fails with a clear error. */
 export interface ArtifactGrants {
@@ -90,9 +58,6 @@ export interface ArtifactGrants {
   ai?: { model: 'fast' | 'smart'; daily: number; web?: boolean; mcp?: string[]; mcpReads?: string[] } | false
   camera?: boolean
   notify?: boolean
-  schedules?: boolean
-  triggers?: boolean
-  webhook?: { token: string } | false
   folder?: boolean
   /** The Ramu data sources allowed, or false when the person said no. */
   ramu?: RamuDataSource[] | false
@@ -119,61 +84,32 @@ export interface ArtifactPublication {
   siteId?: string
 }
 
-/**
- * What an artifact is: an App is interactive web content, a Doc is writing to keep, a Diagram is a drawing, Slides is a
- * deck.
- */
 /** What **Make an artifact from this thread** sends, on the desktop and the phone alike. */
 export const MAKE_PAGE_PROMPT =
-  'Make an artifact I can keep from what this thread found or built (results, comparisons, checklists, numbers): use the real data from this conversation, preview it, and publish it with artifact: true, a short title and one emoji icon.'
+  'Make an artifact I can keep from what this thread found or built (results, comparisons, checklists, numbers): use the real data from this conversation, preview it with artifact_preview, and show it with artifact_show and a short title.'
 
-export const ARTIFACT_KINDS = ['app', 'doc', 'diagram', 'slides', 'dashboard', 'design', 'motion', 'card'] as const
+/** What an artifact is: a Page is HTML (a chart, report layout, mockup, deck, dashboard or app), a Doc is Markdown. */
+export const ARTIFACT_KINDS = ['page', 'doc'] as const
 export type ArtifactKind = (typeof ARTIFACT_KINDS)[number]
 
-/** A stored or received kind; anything this build does not know opens as the web page every kind renders as. */
+/**
+ * A stored or received kind as one of the two. Ramu 1 had eight: its diagrams were Mermaid and read as a Doc, and its
+ * app, slides, dashboard, design, motion and card kinds were drawn as HTML and open as a Page.
+ */
 export function artifactKind(value: unknown): ArtifactKind {
-  return (ARTIFACT_KINDS as readonly unknown[]).includes(value) ? (value as ArtifactKind) : 'app'
+  return value === 'doc' || value === 'diagram' ? 'doc' : 'page'
 }
 
-/** Kinds whose source reads as something a person wrote. The others keep a data file that only Ramu draws. */
-export const hasReadableSource = (kind: ArtifactKind): boolean => kind === 'app' || kind === 'doc' || kind === 'diagram'
+/** Where a Doc version keeps its Markdown. */
+export const DOC_SOURCE_FILE = 'document.md'
 
-/** Kinds with controls whose values are kept on the device, so there is something to reset. */
-export const keepsValues = (kind: ArtifactKind): boolean => kind === 'app'
-
-/** How a Diagram is written. */
-export type DiagramFormat = 'mermaid' | 'svg'
-
-/**
- * The files a Doc, Diagram or Slides version keeps as its source. A Mermaid diagram also keeps its drawing as SVG, and a
- * deck keeps its images beside its slide list.
- */
-export const ARTIFACT_SOURCE_FILES = {
-  doc: 'document.md',
-  mermaid: 'diagram.mmd',
-  svg: 'diagram.svg',
-  slides: 'slides.json',
-  dashboard: 'dashboard.json',
-  design: 'design.json',
-  motion: 'motion.json',
-  card: 'card.json',
-} as const
-
-/**
- * The text a person edits in place for a doc (its Markdown) or a diagram written in Mermaid (its source, labels
- * included); null for kinds edited another way, or not at all.
- */
+/** The Markdown a person edits in place for a Doc; null for a Page, whose code changes only by asking. */
 export function editableSource(document: {
   reference: { kind?: ArtifactKind }
   files?: { path: string; content: string }[]
 }): string | null {
-  const path =
-    document.reference.kind === 'doc'
-      ? ARTIFACT_SOURCE_FILES.doc
-      : document.reference.kind === 'diagram'
-        ? ARTIFACT_SOURCE_FILES.mermaid
-        : null
-  return (path && document.files?.find((file) => file.path === path)?.content) ?? null
+  if (document.reference.kind !== 'doc') return null
+  return document.files?.find((file) => file.path === DOC_SOURCE_FILE)?.content ?? null
 }
 
 export interface ArtifactInfo {
@@ -245,7 +181,7 @@ export interface ArtifactRun {
   changes: number
   startedAt: number
   finishedAt?: number
-  source: 'artifact' | 'schedule' | 'trigger' | 'agent' | 'question'
+  source: 'artifact' | 'agent' | 'question'
   /** An artifact function the open artifact should run now, answered with artifacts.runReply. */
   call?: { id: string; name: string; input: Record<string, JsonValue> }
   /** Something only the person may allow, asked in the artifact's toolbar and answered with artifacts.runConfirm. */
@@ -286,9 +222,6 @@ export function declaredCapabilities(capabilities: ArtifactCapabilities): Artifa
   if (capabilities.ai) list.push('ai')
   if (capabilities.camera) list.push('camera')
   if (capabilities.notify) list.push('notify')
-  if (capabilities.schedules?.length) list.push('schedules')
-  if (capabilities.triggers?.length) list.push('triggers')
-  if (capabilities.webhook) list.push('webhook')
   if (capabilities.folder) list.push('folder')
   if (capabilities.ramu?.sources.length) list.push('ramu')
   if (capabilities.services?.services.length) list.push('services')
@@ -386,27 +319,4 @@ export function parseArtifactLink(url: string): ArtifactLink | null {
     // A malformed percent escape is not a link.
     return null
   }
-}
-
-/** Where the host keeps which design artifact is its design system; a project's own adds `:<projectId>`. */
-export const DESIGN_SYSTEM_KEY = 'design-system'
-export const designSystemKey = (projectId: string | null) =>
-  projectId ? `${DESIGN_SYSTEM_KEY}:${projectId}` : DESIGN_SYSTEM_KEY
-
-/** The design system that applies to a project: its own, else the host's; null when neither is chosen. */
-export function appliedDesignSystem(read: (key: string) => string | null, projectId: string | null): string | null {
-  return (projectId ? read(designSystemKey(projectId)) : null) ?? read(DESIGN_SYSTEM_KEY)
-}
-
-/** A design version's tokens, when it sets them; only such a design can be the design system. */
-export function designTokensOf(document: {
-  reference: { kind?: ArtifactKind }
-  files?: { path: string; content: string }[]
-}): import('./artifactSource').DesignTokens | null {
-  if (document.reference.kind !== 'design') return null
-  const stored = document.files?.find((file) => file.path === ARTIFACT_SOURCE_FILES.design)?.content
-  const tokens = stored
-    ? (JSON.parse(stored) as { tokens?: import('./artifactSource').DesignTokens }).tokens
-    : undefined
-  return tokens ?? null
 }

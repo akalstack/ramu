@@ -1,14 +1,4 @@
-import {
-  AppWindow,
-  Clapperboard,
-  FileText,
-  Frame,
-  LayoutDashboard,
-  LayoutList,
-  Presentation,
-  Workflow,
-  type LucideIcon,
-} from '@/icons'
+import { AppWindow, FileText, type LucideIcon } from '@/icons'
 import type { ArtifactKind } from '@ramu/shared/artifacts'
 import type { InteractiveDocument } from '@ramu/shared/interactive'
 import {
@@ -24,33 +14,10 @@ import { notifyError } from '../chat/Notifications'
 import { errorText } from '../lib/errors'
 import { t } from '../i18n'
 
-const KIND_ICONS: Record<ArtifactKind, LucideIcon> = {
-  app: AppWindow,
-  doc: FileText,
-  diagram: Workflow,
-  slides: Presentation,
-  dashboard: LayoutDashboard,
-  design: Frame,
-  motion: Clapperboard,
-  card: LayoutList,
-}
+const KIND_ICONS: Record<ArtifactKind, LucideIcon> = { page: AppWindow, doc: FileText }
 
 export function artifactKindLabel(kind: ArtifactKind): string {
-  return kind === 'doc'
-    ? t('Doc')
-    : kind === 'diagram'
-      ? t('Diagram')
-      : kind === 'slides'
-        ? t('Slides')
-        : kind === 'dashboard'
-          ? t('Dashboard')
-          : kind === 'design'
-            ? t('Design')
-            : kind === 'motion'
-              ? t('Motion')
-              : kind === 'card'
-                ? t('Card')
-                : t('App')
+  return kind === 'doc' ? t('Doc') : t('Page')
 }
 
 /**
@@ -91,14 +58,11 @@ export function saveFile(file: ExportedFile) {
 const EXPORT_LABELS: Record<KindExportFormat, () => string> = {
   markdown: () => t('Export Markdown'),
   html: () => t('Export HTML'),
-  svg: () => t('Export SVG'),
-  mermaid: () => t('Export Mermaid'),
-  csv: () => t('Export CSV'),
 }
 
 /**
- * A Doc's or Diagram's own exports for a menu, in the palette the reader is looking at; empty for an App, which keeps
- * its HTML and source exports.
+ * A Doc's own exports for a menu, in the palette the reader is looking at; empty for a Page, which keeps its HTML and
+ * source exports.
  */
 export function kindExportEntries(document: InteractiveDocument | null, theme: Record<string, string>): MenuEntry[] {
   if (!document) return []
@@ -110,17 +74,13 @@ export function kindExportEntries(document: InteractiveDocument | null, theme: R
 }
 
 const HOST_EXPORT_LABELS: Record<HostExportFormat, () => string> = {
-  pptx: () => t('Export PowerPoint'),
   pdf: () => t('Export PDF'),
-  png: () => t('Export slide images'),
   docx: () => t('Export Word'),
-  webm: () => t('Export WebM video'),
-  mp4: () => t('Export MP4 video'),
 }
 
 /**
- * The files the host makes for a kind (PDF for every kind, PowerPoint and slide images for a deck, Word for a doc, PNG for a diagram) for a menu. Making
- * one can take a few seconds the first time, so a toast says so until it is saved.
+ * The files the host makes for a kind (PDF for both, Word for a doc) for a menu. Making one can take a few seconds the
+ * first time, so a toast says so until it is saved.
  */
 export function hostExportEntries(
   kind: ArtifactKind,
@@ -130,14 +90,7 @@ export function hostExportEntries(
 ): MenuEntry[] {
   return hostExportFormats(kind).map((format) => ({
     key: `export-${format}`,
-    label:
-      format === 'png' && kind === 'design'
-        ? t('Export frame images')
-        : format === 'png' && kind === 'motion'
-          ? t('Export poster image')
-          : format === 'png' && kind !== 'slides'
-            ? t('Export PNG')
-            : HOST_EXPORT_LABELS[format](),
+    label: HOST_EXPORT_LABELS[format](),
     disabled,
     onSelect: () => {
       const toast = notify.add({ type: 'loading', title: t('Making the export…'), description: title, timeout: 0 })

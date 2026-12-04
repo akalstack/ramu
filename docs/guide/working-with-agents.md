@@ -53,7 +53,7 @@ Some providers can do things others can't. Codex can search the web and, on logi
 
   Each call is one bounded run with no files, shell, Git or MCP, and only the caller's prompt and the inputs it names are sent. A thread whose own provider has the ability natively doesn't get the tool and uses its own. `agent_models` lists which provider offers each ability on this host.
 
-- **In artifacts:** a deck, design, doc or app can use an image made or edited this way. The agent names the image's attachment for one of the artifact's files and the host embeds its bytes. Only an image attachment that thread holds (one you sent or one an ability made there) can be named.
+- **In artifacts:** a page or doc can use an image made or edited this way. The agent names the image's attachment for one of the artifact's files and the host embeds its bytes. Only an image attachment that thread holds (one you sent or one an ability made there) can be named.
 - **The row:** each call shows as one row on the desktop and the phone, such as **Image made with Codex**. It has the model, time, tokens, the reported cost, **chosen as the cheapest good enough** when Auto picked it over a pricier provider, what was sent, and the result: the image (open it full size), or the answer and its sources. **Make another** runs the same request again, and **Use another provider** runs it on a different provider. When no provider has the ability, the agent is told to carry on without it and say so. The row then offers **Set up a provider**, or **Add a media key** (opening **Media** under **Settings → Accounts and providers**) for video, speech, music and sound effects.
 - **Settings → Models → Abilities:** each ability is **Auto**, one provider and model, or **Off**.
   - **Auto** tries every provider whose check passed, cheapest good-enough one first. Each check scores the provider on fixed sample tasks with known answers: five sites to find, five notes to recall from a document of about 50,000 tokens, and three pictures to make (such as three blue circles), which the same login then reads back with no tool and answers two questions about. A provider within 20 points of the best score counts as good enough.
@@ -198,9 +198,9 @@ Agents can also read your terminals in the thread themselves. When you write "fi
 
 Agents work with artifacts through tools:
 
-- `kind` picks the artifact's kind: an `app`, a `doc` in Markdown, a `diagram` in Mermaid or SVG, `slides`, a `dashboard` over tables that can read the project's uptime checks, threads, pull requests or a file in it, a `design` of fixed-size frames, or a `motion` of timed scenes.
+- An artifact is a Page (HTML) or a Doc (Markdown, with Mermaid blocks for diagrams).
 - The words you edited are kept in a version marked "Edited by you".
-- `artifact_preview` checks it. `artifact_publish` publishes it to keep (`artifact: true`, or an artifact's id for a new version from any thread).
+- `artifact_preview` checks it. `artifact_show` shows and keeps it from Ramu's chat or any thread, or adds a version to an existing artifact by its id.
 - `artifact_list` and `artifact_get` find artifacts, `artifact_records` works with an artifact's records, and `artifact_run` starts its runs.
 - `artifact_published` records where one is live after an agent deployed it from a project. An artifact publishes itself through **Publish to the web**.
 
@@ -216,7 +216,7 @@ For a quick choice, a short form, a confirmation or a status summary, the agent 
 - A phone paired as a viewer sees cards but can't press their buttons.
 - A card with a link opens it in your browser. Only web addresses open.
 
-Cards are for things you use once in the conversation. **Keep as artifact** on a card asks the agent to make it a [Card artifact](artifacts.md#kinds): kept under **Artifacts**, drawn the same way, and saving what you enter as records without waking the agent. Ask for an [artifact](artifacts.md) for anything else to keep, share or open later.
+Cards are for things you use once in the conversation. **Keep as artifact** on a card asks the agent to make it a [Page](artifacts.md#kinds) that does the same, kept under **Artifacts** and saving what you enter as records without waking the agent. Ask for an [artifact](artifacts.md) for anything else to keep, share or open later.
 
 Agents draw cards with `show_ui`, which takes [A2UI](https://a2ui.org) v1.0 messages (`createSurface`, `updateComponents`, `updateDataModel` and `deleteSurface`) against the `getramu.dev:inline/v1` catalog. The catalog is A2UI's basic catalog without images, video, audio, modals and `regex` checks. Ramu checks a call as a whole and changes nothing when part of it is invalid, telling the agent what to fix. A button's action reaches the agent as A2UI's action message, with its context resolved. A thread shows up to 20 cards with up to 200 parts each.
 

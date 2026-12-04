@@ -1,4 +1,3 @@
-import { PageWidgetSync } from '../components/PageWidgetSync'
 import { PhoneBackup } from '../components/PhoneBackup'
 import { PhoneThemeSync } from '../components/PhoneThemeSync'
 import { AccountHosts } from '../components/AccountHosts'
@@ -97,7 +96,6 @@ function Navigator() {
       <ModelNewsToast />
       <PushRouting />
       <LiveActivityMonitor />
-      <PageWidgetSync />
       <PhoneBackup />
       <PhoneThemeSync />
       <AccountHosts />

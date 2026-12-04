@@ -14,37 +14,18 @@ export function NewProjectFields({
   value,
   onChange,
   disabled,
-  designs = [],
-  onFromDesign,
   location,
 }: {
   value: NewProjectDraft
   onChange: (value: NewProjectDraft) => void
   disabled: boolean
-  /** Design artifacts a project can start from: its first screens are built to match. */
-  designs?: { id: string; title: string }[]
-  onFromDesign?: (designId: string) => void
-  /** Where Ramu puts the project's folder, shown once a name or design means Ramu makes it. */
+  /** Where Ramu puts the project's folder, shown once a name means Ramu makes it. */
   location: ReturnType<typeof useProjectParent>
 }) {
   const named = !!value.name.trim()
   const known = catalogStack(value)
   return (
     <div className="flex flex-wrap items-center gap-2 px-3" role="group" aria-label={t('New project')}>
-      {designs.length > 0 && onFromDesign && (
-        <Combobox
-          label={t('Start from a design')}
-          className="min-h-7 w-[200px]"
-          disabled={disabled}
-          value=""
-          searchPlaceholder={t('Search designs…')}
-          options={[
-            { value: '', label: t('Start from a design…') },
-            ...designs.map((design) => ({ value: design.id, label: design.title })),
-          ]}
-          onChange={(designId) => designId && onFromDesign(designId)}
-        />
-      )}
       <Input
         className="h-7 w-[200px]"
         value={value.name}
@@ -108,7 +89,7 @@ export function NewProjectFields({
                 ? t('The agent looks up its official setup and shows you the commands first')
                 : t('The agent asks what it needs and recommends a stack')}
       </span>
-      {(named || designs.length > 0) && <ProjectParentField location={location} disabled={disabled} />}
+      {named && <ProjectParentField location={location} disabled={disabled} />}
     </div>
   )
 }

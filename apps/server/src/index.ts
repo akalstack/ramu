@@ -1,8 +1,6 @@
 import { MEDIA_SERVICES } from '@ramu/shared/types/media'
 import { managedByServiceManager, RESTART_EXIT_CODE } from './serviceManager'
 import { resolveWorkModel, upkeepChoice, withWorkModel } from '@ramu/shared/providers/workModel'
-import { ServiceGrants } from './interactive/serviceGrants'
-import { DASHBOARD_ROWS_MAX } from '@ramu/shared/artifactSource'
 import { LastingAddresses } from './workspace/deploy/namedTunnel'
 import { TranscriptReader } from './agent/transcriptReader'
 import { ShellPushes } from './agent/shellPushes'
@@ -78,11 +76,10 @@ import { ArtifactExports } from './interactive/exports'
 import { PageAi, webSearch, type PageExternal, type PageExternalTool } from './interactive/pageAi'
 import type { JsonValue } from '@ramu/shared/interactive'
 import { PublicPages } from './interactive/publicPages'
-import { PageAutomation, recheckLibraries } from './interactive/pageAutomation'
+import { PageLibraryChecks, recheckLibraries } from './interactive/pageLibraryChecks'
 import { compileInteractive, pinnedLibraries } from './interactive/compile'
 import { resolveInteractiveKit } from './interactive/kit'
 import { previewInteractive } from './interactive/preview'
-import { openHeadlessPage } from './interactive/pageHeadless'
 import type { ArtifactInfo } from '@ramu/shared/artifacts'
 import type { AgentSessionState, PairingOffer, TunnelChoice } from '@ramu/shared/types'
 import type { InstalledApp } from '@ramu/shared/updates'
@@ -100,10 +97,6 @@ import { ProjectWake } from './workspace/deploy/wake'
 import { lentMediaKey } from './media/lentKeys'
 import { MediaAccounts } from './media/mediaAccounts'
 import { LocalApps, type SavedApp } from './workspace/deploy/localApp'
-import { LiveDashboards, dataSourceTable, watchDashboards } from './interactive/liveDashboard'
-import { tableFromFile } from './interactive/dashboardFile'
-import { readText } from './workspace/files'
-import { appliedDesignSystem, designTokensOf } from '@ramu/shared/artifacts'
 import { ProductionMigrations } from './workspace/deploy/migrations'
 import { registerPluginCliTools } from './plugins/cli'
 import { draftPluginsFolder, registerPluginTools } from './plugins/tools'
@@ -1523,32 +1516,21 @@ const notifyPage = (page: ArtifactInfo, title: string, body: string) => {
   send('artifacts:changed', { artifactId: page.id, notice: { title: title.slice(0, 80), body: body.slice(0, 240) } })
   void mobilePush.deliverArtifact(page.id, title, body).catch(() => {})
 }
-const pageAutomation = new PageAutomation(
-  pages,
-  pageAi,
-  (page, title, body) => notifyPage(page, title, body),
-  {
-    read: () => workspace.getAppState<Record<string, number>>('artifact-schedule-marks', {}),
-    write: (marks) => workspace.setAppState('artifact-schedule-marks', marks),
+const pageLibraryChecks = new PageLibraryChecks(pages, {
+  pinned: pinnedLibraries,
+  check: (page) =>
+    recheckLibraries(
+      pages,
+      page.id,
+      interactive.media(page.id, page.version).checks,
+      async (files, entry) => resolveInteractiveKit(await compileInteractive(files, entry)),
+      (html, checks, network) => previewInteractive(html, checks, undefined, network),
+    ),
+  seen: {
+    read: () => workspace.getAppState<Record<string, string>>('artifact-library-checks', {}),
+    write: (seen) => workspace.setAppState('artifact-library-checks', seen),
   },
-  (page) => openHeadlessPage(page, pages),
-  {
-    pinned: pinnedLibraries,
-    check: (page) =>
-      recheckLibraries(
-        pages,
-        page.id,
-        interactive.media(page.id, page.version).checks,
-        async (files, entry) => resolveInteractiveKit(await compileInteractive(files, entry)),
-        (html, checks, network) => previewInteractive(html, checks, undefined, network),
-      ),
-    seen: {
-      read: () => workspace.getAppState<Record<string, string>>('artifact-library-checks', {}),
-      write: (seen) => workspace.setAppState('artifact-library-checks', seen),
-    },
-  },
-)
-pages.onRecord = (artifactId, record) => pageAutomation.recordChanged(artifactId, record)
+})
 /** The tunnel a public page uses: the host's ngrok when it has no fixed domain, else a Cloudflare quick tunnel. */
 const publicPageTunnel = (): TunnelChoice =>
   network.tunnel?.kind === 'ngrok' && !network.tunnel.domain ? { kind: 'ngrok' } : { kind: 'quick' }
@@ -1562,111 +1544,6 @@ const publicPages = new PublicPages(
   (artifactId) => send('artifacts:changed', { artifactId }),
 )
 void publicPages.restore(publicPageTunnel())
-// A dashboard's live tables, read from its own project: its live address checks or threads in each source's fixed
-// column order, or a file in its folder, read only.
-const isoTime = (at: number) => new Date(at).toISOString()
-const serviceGrants = new ServiceGrants(
-  (key, fallback) => workspace.getAppState(key, fallback),
-  (key, value) => workspace.setAppState(key, value),
-)
-const liveDashboards = new LiveDashboards(
-  async (projectId, { source, file, records, mcp, service, columns }, artifactId) => {
-    if (service) {
-      // A plugin's data source is read only for a kept dashboard the person allowed to read it, with the credential
-      // saved for that plugin.
-      if (!artifactId || !serviceGrants.allowed(artifactId).includes(service.id)) return []
-      return dataSourceTable(await plugins.query(service.id, service, columns, DASHBOARD_ROWS_MAX, projectId), columns)
-    }
-    if (mcp && projectId) {
-      // Only a tool the server marks read-only, on a server Shared MCP approved for this project, is called.
-      const signal = AbortSignal.timeout(30_000)
-      const opened = await pageExternal.open(
-        { id: `dashboard-${projectId}`, projectId } as ArtifactInfo,
-        pageSettings('fast'),
-        [mcp.server],
-        signal,
-      )
-      try {
-        const tool = opened.tools.find((entry) => entry.name === mcp.tool && entry.readOnly)
-        if (!tool) return []
-        const content = (await tool.call(mcp.arguments ?? {}, signal)) as { type?: string; text?: string }[]
-        const text = content.map((part) => (part.type === 'text' ? (part.text ?? '') : '')).join('')
-        return tableFromFile('result.json', text, columns)
-      } finally {
-        await opened.close()
-      }
-    }
-    if (records) {
-      // Only an App in the dashboard's own project (or, for a dashboard in no project, an App in none) is read.
-      if (!pages.has(records.artifact) || (pages.get(records.artifact).projectId ?? null) !== projectId) return []
-      return pages.records(records.artifact, records.collection).map((record) =>
-        columns.map((column) => {
-          if (column === 'createdAt') return isoTime(record.createdAt)
-          const value = column === 'id' ? record.id : record.data[column]
-          if (value === undefined || value === null) return null
-          if (typeof value === 'number' || typeof value === 'string')
-            return typeof value === 'string' ? value.slice(0, 200) : value
-          return JSON.stringify(value).slice(0, 200)
-        }),
-      )
-    }
-    if (source === 'activity') {
-      const since = new Date()
-      since.setHours(0, 0, 0, 0)
-      since.setDate(since.getDate() - 29)
-      return agents
-        .activity(since.getTime())
-        .map((row) => [row.day, row.provider, row.turns, row.costUsd, row.tokens ?? null])
-    }
-    if (!projectId) return []
-    if (source === 'threads' || source === 'pullRequests') {
-      const tasks = workspace.listTasks(projectId).slice(0, 500)
-      if (source === 'threads')
-        return tasks.map((task) => [task.title, task.status, task.doneAt ? 1 : 0, isoTime(task.lastActiveAt)])
-      return tasks.flatMap((task) => {
-        const pull = pullRequestIndex.forTask(task)
-        return pull ? [[task.title, pull.number, pull.title, pull.state, pull.stage, pull.url]] : []
-      })
-    }
-    if (file) {
-      const root = workspace.listProjects().find((project) => project.id === projectId)?.root
-      if (!root) return []
-      return tableFromFile(file, (await readText(root, file)).content, columns)
-    }
-    const last = uptime.status(projectId).last
-    return last ? [[isoTime(last.at), last.result, last.status, last.ms]] : []
-  },
-)
-// Dashboards with watched figures are read again every ten minutes; a change is told to the person's devices.
-const dashboardWatch = setInterval(
-  () =>
-    void watchDashboards({
-      dashboards: () => pages.list().filter((page) => page.kind === 'dashboard'),
-      document: (artifactId) => pages.document(artifactId),
-      live: liveDashboards,
-      memory: {
-        read: () => workspace.getAppState('dashboard-watch', {}),
-        write: (values) => workspace.setAppState('dashboard-watch', values),
-      },
-      notify: (artifactId, body) => notifyPage(pages.get(artifactId), pages.get(artifactId).title, body),
-    }).catch(() => {}),
-  10 * 60_000,
-)
-dashboardWatch.unref()
-// New Design, Slides and Dashboard artifacts are drawn with the host's design system, when one is chosen.
-interactive.designSystem = (sessionId) => {
-  let projectId: string | null = null
-  try {
-    projectId = workspace.getTask(agents.get(sessionId).taskId).projectId
-  } catch {
-    // A thread without a project follows the host's design system.
-  }
-  const artifactId = appliedDesignSystem(
-    (key) => workspace.getAppState<string | null>(key, null),
-    projectId && projectId !== NO_PROJECT ? projectId : null,
-  )
-  return artifactId && pages.has(artifactId) ? designTokensOf(pages.document(artifactId)) : null
-}
 // Apps published from this computer get tunnels of their own, of the same kind as pages opened to anyone.
 // A lasting address: a named Cloudflare Tunnel that never reaches Ramu's own port.
 const lastingAddresses = new LastingAddresses({
@@ -1683,7 +1560,7 @@ const localApps = new LocalApps({
   choice: publicPageTunnel,
   changed: () => send('workspace:changed', {}),
 })
-pageAutomation.start()
+pageLibraryChecks.start()
 let sharedMcp: SharedMcpService | undefined
 const getSharedMcp = () => {
   try {
@@ -2093,14 +1970,11 @@ const dispatcher = createDispatcher(
     interactive,
     pages,
     artifactExports: new ArtifactExports(db),
-    liveDashboards,
-    serviceGrants,
     pageAi,
     abilities,
     notifyPage,
     publicPages,
     publicPageTunnel,
-    artifactWebhookBases: () => schedules.webhookBases?.().map((base) => base.url.replace(/\/$/, '')) ?? [],
     schedules,
     routineFailover,
     pullRequestWatches,
@@ -2530,14 +2404,6 @@ const handle = () => async (req: import('node:http').IncomingMessage, res: Serve
     }
     // A webhook carries no device token: its unguessable address and the schedule's signature check stand in for one.
     const hookPath = (req.url ?? '').split('?')[0] ?? ''
-    if (req.method === 'POST' && hookPath.startsWith(`${WEBHOOK_PATH}artifact/`)) {
-      const raw = await readWebhookBody(req)
-      const answer = raw
-        ? pageAutomation.receive(decodeURIComponent(hookPath.slice(`${WEBHOOK_PATH}artifact/`.length)), raw)
-        : { status: 413, body: { error: 'The request is too large' } }
-      res.writeHead(answer.status, json).end(JSON.stringify(answer.body))
-      return
-    }
     if (req.method === 'POST' && hookPath.startsWith(LIVE_PULL_REQUEST_PATH)) {
       const raw = await readWebhookBody(req)
       const answer = raw
@@ -2645,6 +2511,15 @@ const mcpHttp = createServer(async (req, res) => {
         const projectId = workspace.getTask(source.taskId).projectId
         return projectId === NO_PROJECT ? null : projectId
       },
+      projectNamed: (name) => {
+        const wanted = name.trim().toLowerCase()
+        const project = workspace
+          .listProjects()
+          .find((entry) => entry.id === name || entry.name.toLowerCase() === wanted)
+        if (!project) throw new Error(`There is no project named ${name}. Check the name with project_list.`)
+        return project.id
+      },
+      folder: () => agents.get(source.id).cwd,
     })
   if (!review)
     registerBackgroundTerminalTools(

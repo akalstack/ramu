@@ -483,13 +483,12 @@ const isSavedEdits = (value: unknown): value is SavedEdits =>
       Array.isArray((entry[1] as { tokens?: unknown }).tokens),
   )
 
-/** What a pressed button asks of the card's owner: a thread sends it to the agent, a Card artifact saves a record. */
+/** What a pressed button asks of the card's owner: an action the thread sends to the agent. */
 export type InlineUiRequest = Exclude<InlineUiOutcome, { kind: 'open' } | { kind: 'none' }>
 
 /**
  * A2UI surface drawn with the app's own controls. What the person enters stays on this device as a draft until a button
- * uses it; when the card changes, entries stay unless that same value changed. `extra` joins the data model, as a Card
- * artifact's records do at /records.
+ * uses it; when the card changes, entries stay unless that same value changed. `extra` joins the data model.
  */
 export function InlineUiSurface({
   surface,
@@ -506,7 +505,7 @@ export function InlineUiSurface({
   extra?: Record<string, unknown>
   label: string
   footer?: ReactNode
-  /** Resolves true when the entries were used and the form should start over, as after saving a record. */
+  /** Resolves true when the entries were used and the form should start over. */
   onRequest(request: InlineUiRequest): Promise<boolean>
 }) {
   const language = useLanguage()

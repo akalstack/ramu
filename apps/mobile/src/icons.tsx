@@ -91,7 +91,6 @@ import {
   FolderOpen as BaseFolderOpen,
   FolderPlus as BaseFolderPlus,
   FolderSearch as BaseFolderSearch,
-  Frame as BaseFrame,
   Gauge as BaseGauge,
   GitBranch as BaseGitBranch,
   GitBranchPlus as BaseGitBranchPlus,
@@ -119,8 +118,6 @@ import {
   KeyboardOff as BaseKeyboardOff,
   Laptop as BaseLaptop,
   Layers as BaseLayers,
-  LayoutDashboard as BaseLayoutDashboard,
-  LayoutList as BaseLayoutList,
   Lightbulb as BaseLightbulb,
   Link2 as BaseLink2,
   ListChecks as BaseListChecks,
@@ -218,7 +215,6 @@ import {
   UsersRound as BaseUsersRound,
   WandSparkles as BaseWandSparkles,
   WifiOff as BaseWifiOff,
-  Workflow as BaseWorkflow,
   WrapText as BaseWrapText,
   Wrench as BaseWrench,
   X as BaseX,
@@ -315,7 +311,6 @@ export const FolderInput = themed('FolderInput', BaseFolderInput)
 export const FolderOpen = themed('FolderOpen', BaseFolderOpen)
 export const FolderPlus = themed('FolderPlus', BaseFolderPlus)
 export const FolderSearch = themed('FolderSearch', BaseFolderSearch)
-export const Frame = themed('Frame', BaseFrame)
 export const Gauge = themed('Gauge', BaseGauge)
 export const GitBranch = themed('GitBranch', BaseGitBranch)
 export const GitBranchPlus = themed('GitBranchPlus', BaseGitBranchPlus)
@@ -343,8 +338,6 @@ export const Keyboard = themed('Keyboard', BaseKeyboard)
 export const KeyboardOff = themed('KeyboardOff', BaseKeyboardOff)
 export const Laptop = themed('Laptop', BaseLaptop)
 export const Layers = themed('Layers', BaseLayers)
-export const LayoutDashboard = themed('LayoutDashboard', BaseLayoutDashboard)
-export const LayoutList = themed('LayoutList', BaseLayoutList)
 export const Lightbulb = themed('Lightbulb', BaseLightbulb)
 export const Link2 = themed('Link2', BaseLink2)
 export const ListChecks = themed('ListChecks', BaseListChecks)
@@ -442,7 +435,6 @@ export const Users = themed('Users', BaseUsers)
 export const UsersRound = themed('UsersRound', BaseUsersRound)
 export const WandSparkles = themed('WandSparkles', BaseWandSparkles)
 export const WifiOff = themed('WifiOff', BaseWifiOff)
-export const Workflow = themed('Workflow', BaseWorkflow)
 export const WrapText = themed('WrapText', BaseWrapText)
 export const Wrench = themed('Wrench', BaseWrench)
 export const X = themed('X', BaseX)

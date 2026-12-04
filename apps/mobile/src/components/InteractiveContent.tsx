@@ -1,5 +1,5 @@
 import { shareFile } from './interactiveShare'
-import { ArtifactKindMark, hostShareLabel, kindLabel, SHARE_LABELS } from './ArtifactKindMark'
+import { ArtifactKindMark, HOST_SHARE_LABELS, kindLabel, SHARE_LABELS } from './ArtifactKindMark'
 import {
   hostExportFormats,
   interactiveExport,
@@ -7,7 +7,7 @@ import {
   type ExportedFile,
   type HostExportFormat,
 } from '@ramu/shared/interactiveExport'
-import { artifactKind, hasReadableSource, keepsValues } from '@ramu/shared/artifacts'
+import { artifactKind } from '@ramu/shared/artifacts'
 import { interactiveVersions, canCopyInteractiveState } from '@ramu/shared/interactiveVersions'
 import { InteractiveVisibility } from './InteractiveVisibility'
 import { translate } from '@ramu/shared/i18n'
@@ -441,20 +441,19 @@ export function InteractiveDocumentCard({
             />
           </Card>
           <Card>
-            {hasReadableSource(kind) ? (
-              <ContentAction
-                title={mode === 'preview' ? t('View code') : t('View preview')}
-                disabled={!document}
-                onPress={() =>
-                  capture(() => {
-                    setActionsOpen(false)
-                    setMode(mode === 'preview' ? 'code' : 'preview')
-                    setGeneration((n) => n + 1)
-                  })
-                }
-              />
-            ) : null}
-            {keepsValues(kind) ? (
+            <ContentAction
+              title={mode === 'preview' ? t('View code') : t('View preview')}
+              disabled={!document}
+              onPress={() =>
+                capture(() => {
+                  setActionsOpen(false)
+                  setMode(mode === 'preview' ? 'code' : 'preview')
+                  setGeneration((n) => n + 1)
+                })
+              }
+            />
+            {/* A Page's controls keep their values on the device, so there is something to reset. */}
+            {kind === 'page' ? (
               <ContentAction
                 title={t('Reset')}
                 onPress={() => {
@@ -498,10 +497,10 @@ export function InteractiveDocumentCard({
             )}
             {online && (
               <View style={{ gap: 0 }}>
-                {hostExportFormats(artifactKind(reference.kind)).map((format) => (
+                {hostExportFormats(kind).map((format) => (
                   <ContentAction
                     key={format}
-                    title={t(hostShareLabel(format, artifactKind(reference.kind)))}
+                    title={t(HOST_SHARE_LABELS[format])}
                     disabled={sharing}
                     onPress={() => shareMade(format)}
                   />

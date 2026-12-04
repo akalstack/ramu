@@ -46,10 +46,7 @@ export interface Services {
   threadTitles?: import('../agent/threadTitles').ThreadTitles
   interactive?: import('../interactive/store').InteractiveStore
   pages?: import('../interactive/pages').PageStore
-  liveDashboards?: import('../interactive/liveDashboard').LiveDashboards
-  /** Which named services each kept dashboard may read. */
-  serviceGrants?: import('../interactive/serviceGrants').ServiceGrants
-  /** PDF, PowerPoint and slide images made from a version and kept with it. */
+  /** PDF and Word files made from a version and kept with it. */
   artifactExports?: import('../interactive/exports').ArtifactExports
   /** Each project's live address watch. */
   uptime?: import('../workspace/deploy/uptime').UptimeWatches
@@ -66,8 +63,6 @@ export interface Services {
   /** Pages opened to people without Ramu, each on its own listener and tunnel. */
   publicPages?: import('../interactive/publicPages').PublicPages
   publicPageTunnel?: () => import('@ramu/shared/types').TunnelChoice
-  /** Addresses a sender can reach this host's page webhooks at. */
-  artifactWebhookBases?: () => string[]
   diagnostics?: import('../background/diagnostics').LocalDiagnostics
   /** Anonymous, opt-in usage sharing. */
   telemetry?: import('../background/telemetry').TelemetryService

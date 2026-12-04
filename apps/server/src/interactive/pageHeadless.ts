@@ -15,12 +15,9 @@ export interface HeadlessPage {
   close(): Promise<void>
 }
 
-/** Whether a page offers functions to its runs, so a scheduled run needs the page loaded to use them. */
-export const registersFunctions = (html: string) => /ramuContent\.ai\.tool\s*\(/.test(html)
-
 /**
- * Loads a page in the sandboxed preview browser for a run nobody started from a device (a schedule or a trigger), so
- * the run can use the functions the page registers. The frame reads its records through the host with the same grants;
+ * Loads a page in the sandboxed preview browser on the host, where no device has it open: for a picture of what a
+ * person pointed at with Edit, or a function the page registers. The frame reads its records through the host with the same grants;
  * it has no network, and anything else it asks for is refused.
  */
 export async function openHeadlessPage(

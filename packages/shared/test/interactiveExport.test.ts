@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { hostExportFormats, interactiveExport, kindExports, slideCount } from '../src/interactiveExport'
+import { hostExportFormats, interactiveExport, kindExports } from '../src/interactiveExport'
 import type { InteractiveDocument } from '../src/interactive'
 const document: InteractiveDocument = {
   reference: {
@@ -33,7 +33,7 @@ it("exports styled source and a runnable snapshot in the reader's theme, with a 
   expect(interactiveExport(document, { custom: 'invalid' }).html).toContain('initial=null')
 })
 
-it('exports a doc as Markdown and HTML and a diagram as SVG and Mermaid, from the sources its version keeps', () => {
+it('exports a doc as Markdown and HTML from the source its version keeps, and a page through the host', () => {
   const doc: InteractiveDocument = {
     ...document,
     reference: { ...document.reference, kind: 'doc', title: 'Plan: Q3/Q4' },
@@ -46,41 +46,7 @@ it('exports a doc as Markdown and HTML and a diagram as SVG and Mermaid, from th
   ])
   expect(kindExports(doc)[0]!.file.content).toBe('# Plan')
   expect(kindExports(doc)[1]!.file.content).toContain(`<body>${doc.html}</body>`)
-  const diagram = (files: InteractiveDocument['files']): InteractiveDocument => ({
-    ...document,
-    reference: { ...document.reference, kind: 'diagram', title: 'Sync' },
-    files,
-  })
-  expect(
-    kindExports(
-      diagram([
-        { path: 'diagram.mmd', content: 'flowchart LR' },
-        { path: 'diagram.svg', content: '<svg/>' },
-      ]),
-    ).map(({ format, file }) => [format, file.name, file.content]),
-  ).toEqual([
-    ['svg', 'Sync.svg', '<svg/>'],
-    ['mermaid', 'Sync.mmd', 'flowchart LR'],
-  ])
-  expect(kindExports(diagram([{ path: 'diagram.svg', content: '<svg/>' }])).map(({ format }) => format)).toEqual([
-    'svg',
-  ])
   expect(kindExports(document)).toEqual([])
-})
-
-it('exports a deck as HTML on the device and asks the host for PowerPoint, PDF and slide images', () => {
-  const deck: InteractiveDocument = {
-    ...document,
-    reference: { ...document.reference, kind: 'slides', title: 'Review' },
-    html: '<div class="ramu-deck"></div>',
-    files: [{ path: 'slides.json', content: JSON.stringify({ slides: [{}, {}, {}], theme: { appearance: 'auto' } }) }],
-  }
-  expect(kindExports(deck).map(({ format, file }) => [format, file.name])).toEqual([['html', 'Review.html']])
-  expect(slideCount(deck)).toBe(3)
-  expect(slideCount({ ...deck, files: [{ path: 'slides.json', content: '{' }] })).toBe(0)
-  expect(slideCount(document)).toBe(0)
-  expect(hostExportFormats('slides')).toEqual(['pptx', 'pdf', 'png'])
-  expect(hostExportFormats('app')).toEqual(['pdf'])
+  expect(hostExportFormats('page')).toEqual(['pdf'])
   expect(hostExportFormats('doc')).toEqual(['docx', 'pdf'])
-  expect(hostExportFormats('diagram')).toEqual(['png', 'pdf'])
 })

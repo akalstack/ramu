@@ -1,20 +1,14 @@
 import { micromark } from 'micromark'
 import { gfm, gfmHtml } from 'micromark-extension-gfm'
 import type { RenderOptions } from 'pele'
-import { ARTIFACT_SOURCE_FILES, type DiagramFormat } from '@ramu/shared/artifacts'
-import type { ArtifactSource } from '@ramu/shared/artifactSource'
+import { DOC_SOURCE_FILE } from '@ramu/shared/artifacts'
 import type { InteractiveFile } from '@ramu/shared/interactive'
-import { renderDashboard } from './dashboard'
-import { renderDesign } from './design'
-import { renderMotion } from './motion'
-import { renderCard } from './card'
 import { INTERACTIVE_KIT_CSS } from './kit'
-import { renderSlides } from './slides'
 import { docImagePath, docImages } from './docImages'
 import { cleanSvg } from './svg'
 
-/** What a Doc, Diagram or deck becomes: the HTML the frame runs, the files its version keeps, and what its checks found. */
-export interface RenderedKind {
+/** What a Doc becomes: the HTML the frame runs, the files its version keeps, and what its checks found. */
+export interface RenderedDoc {
   html: string
   files: InteractiveFile[]
   problems: string[]
@@ -68,7 +62,11 @@ async function drawMermaid(source: string): Promise<string> {
 
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error)).trim()
 
-async function renderDoc(markdown: string, files: InteractiveFile[]): Promise<RenderedKind> {
+/**
+ * Draws a Doc's Markdown as the HTML the sandboxed frame runs, with its Mermaid blocks drawn as diagrams. It has no
+ * script and loads nothing; its images come from `files`.
+ */
+export async function renderDoc(markdown: string, files: InteractiveFile[] = []): Promise<RenderedDoc> {
   const problems: string[] = []
   // Raw HTML in the Markdown is shown as text, and unsafe link protocols are dropped, by micromark's defaults.
   let html = micromark(markdown, { extensions: [gfm()], htmlExtensions: [gfmHtml()] })
@@ -129,59 +127,9 @@ async function renderDoc(markdown: string, files: InteractiveFile[]): Promise<Re
   return {
     html: `<style>${INTERACTIVE_KIT_CSS}${DIAGRAM_CSS}${DOC_CSS}</style><article class="ramu-doc">${html}</article>`,
     files: [
-      { path: ARTIFACT_SOURCE_FILES.doc, content: markdown },
+      { path: DOC_SOURCE_FILE, content: markdown },
       ...[...used].map((path) => ({ path, content: images.get(path)!.content, encoding: 'base64' as const })),
     ],
     problems: [...new Set(problems)].slice(0, 20),
   }
-}
-
-async function renderDiagram(format: DiagramFormat, source: string, title: string): Promise<RenderedKind> {
-  const label = escapeHtml(title)
-  const page = (svg: string) =>
-    `<style>${DIAGRAM_CSS}</style><figure class="ramu-diagram" role="img" aria-label="${label}">${svg}</figure>`
-  if (format === 'svg') {
-    const clean = cleanSvg(source)
-    return {
-      html: page(clean.svg),
-      files: [{ path: ARTIFACT_SOURCE_FILES.svg, content: clean.svg }],
-      problems: clean.removed.length
-        ? [`The SVG uses ${clean.removed.join(', ')}, which diagrams do not allow. Remove them.`]
-        : [],
-    }
-  }
-  try {
-    const svg = await drawMermaid(source)
-    return {
-      html: page(svg),
-      files: [
-        { path: ARTIFACT_SOURCE_FILES.mermaid, content: source },
-        { path: ARTIFACT_SOURCE_FILES.svg, content: svg },
-      ],
-      problems: [],
-    }
-  } catch (error) {
-    return {
-      html: page(''),
-      files: [{ path: ARTIFACT_SOURCE_FILES.mermaid, content: source }],
-      problems: [`The diagram does not parse: ${reason(error)}`],
-    }
-  }
-}
-
-/**
- * Draws a Doc, Diagram or deck as the HTML the sandboxed frame runs. It has no script and loads nothing; a doc's or
- * deck's images come from `files`.
- */
-export async function renderArtifactSource(
-  source: ArtifactSource,
-  title: string,
-  files: InteractiveFile[] = [],
-): Promise<RenderedKind> {
-  if (source.kind === 'slides') return renderSlides(source, title, files)
-  if (source.kind === 'dashboard') return renderDashboard(source, title)
-  if (source.kind === 'design') return renderDesign(source, title, files)
-  if (source.kind === 'motion') return renderMotion(source, title, files)
-  if (source.kind === 'card') return renderCard(source, title)
-  return source.kind === 'doc' ? renderDoc(source.source, files) : renderDiagram(source.format, source.source, title)
 }

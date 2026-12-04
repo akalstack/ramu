@@ -145,10 +145,10 @@ it('lists reviews newest first without sorting their data into a temporary file'
   db.close()
 })
 
-it('reads an artifact as an App unless it says otherwise', () => {
+it('reads an artifact as a Page unless it says otherwise', () => {
   const db = openDb(profile())
   db.exec("INSERT INTO artifacts (id, data, current_version, created_at, changed_at) VALUES ('a', '{}', 1, 0, 0)")
-  expect(db.prepare("SELECT kind FROM artifacts WHERE id = 'a'").get()).toEqual({ kind: 'app' })
+  expect(db.prepare("SELECT kind FROM artifacts WHERE id = 'a'").get()).toEqual({ kind: 'page' })
   db.close()
 })
 

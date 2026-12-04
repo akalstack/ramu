@@ -36,20 +36,6 @@ export function capabilityLine(name: ArtifactCapability, page: Pick<ArtifactInfo
       return t('Sends notifications: {purpose}. Their text reaches your phone through its push service.', {
         purpose: c.notify?.purpose ?? '',
       })
-    case 'schedules':
-      return t('Runs on its own: {list}', {
-        list: (c.schedules ?? [])
-          .map((s) => `${c.runs?.[s.run]?.label ?? s.run} · ${everyLabel(s.every)}${s.at ? ` ${s.at}` : ''}`)
-          .join(', '),
-      })
-    case 'triggers':
-      return t('Acts when records match: {list}', {
-        list: (c.triggers ?? [])
-          .map((tr) => `${tr.collection}.${tr.when.field} ${tr.when.op} ${tr.when.value}`)
-          .join(', '),
-      })
-    case 'webhook':
-      return t('Accepts records from outside services into {collection}', { collection: c.webhook?.collection ?? '' })
     case 'folder':
       return t('Reads one project folder: {path}', { path: c.folder?.path ?? '' })
     case 'ramu':
@@ -61,9 +47,6 @@ export function capabilityLine(name: ArtifactCapability, page: Pick<ArtifactInfo
       })
   }
 }
-
-const everyLabel = (every: 'hourly' | 'daily' | 'weekly') =>
-  every === 'hourly' ? t('Every hour') : every === 'daily' ? t('Every day') : t('Every week')
 
 export const runStatusLabel = (status: ArtifactRun['status']) =>
   ({
@@ -100,7 +83,6 @@ function grantsOf(
               : {}),
           }
         : false
-    else if (name === 'webhook') grants.webhook = on ? { token: '' } : false
     else if (name === 'ramu')
       grants.ramu = on ? (page.capabilities.ramu?.sources ?? []).filter((source) => chosen[`ramu:${source}`]) : false
     // Each declared service is allowed unless its box was cleared.
@@ -289,7 +271,7 @@ export function GrantSheet({ page, onDone }: { page: ArtifactInfo; onDone(): voi
   )
 }
 
-/** Grants, usage, run history with Undo, share links, the webhook address and records export and import. */
+/** Grants, usage, run history with Undo, share links and records export and import. */
 export function PageSettings({ page, onClose }: { page: ArtifactInfo; onClose(): void }) {
   useLanguage()
   const { invoke, id: hostId } = useHost()
@@ -315,7 +297,6 @@ export function PageSettings({ page, onClose }: { page: ArtifactInfo; onClose():
   const [runs, setRuns] = useState<ArtifactRun[]>([])
   const [shares, setShares] = useState<ArtifactShare[]>([])
   const [editorName, setEditorName] = useState('')
-  const [hooks, setHooks] = useState<string[]>([])
   const [open, setOpen] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState('')
@@ -329,9 +310,6 @@ export function PageSettings({ page, onClose }: { page: ArtifactInfo; onClose():
         .catch(() => {})
       void invoke('artifacts.shares', page.id)
         .then(setShares)
-        .catch(() => {})
-      void invoke('artifacts.webhookUrls', page.id)
-        .then(setHooks)
         .catch(() => {})
     }
     load()
@@ -385,23 +363,6 @@ export function PageSettings({ page, onClose }: { page: ArtifactInfo; onClose():
         ) : (
           <p className="m-0 text-muted-foreground">{t('This artifact uses nothing beyond its own frame.')}</p>
         )}
-        {hooks.length > 0 && (
-          <section>
-            <h4 className="m-0 mb-1.5 text-body font-medium text-foreground">{t('Webhook')}</h4>
-            {hooks.map((url) => (
-              <div key={url} className="flex items-center gap-2">
-                <code className="min-w-0 flex-1 truncate text-caption">{url}</code>
-                <Button
-                  variant="ghost"
-                  className={GHOST_TEXT_BUTTON_CLASS}
-                  onClick={() => void navigator.clipboard?.writeText(url)}
-                >
-                  {t('Copy')}
-                </Button>
-              </div>
-            ))}
-          </section>
-        )}
         <PublicPageSection page={page} />
         <section>
           <h4 className="m-0 mb-1.5 text-body font-medium text-foreground">{t('Share links')}</h4>
@@ -418,7 +379,7 @@ export function PageSettings({ page, onClose }: { page: ArtifactInfo; onClose():
               </Button>
             )}
           </div>
-          {(page.kind === 'doc' || page.kind === 'diagram' || page.kind === 'slides') && (
+          {page.kind === 'doc' && (
             <form
               className="mt-2 flex items-end gap-2"
               onSubmit={(event) => {

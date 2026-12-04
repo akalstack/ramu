@@ -94,29 +94,25 @@ it('shows each card once, at its newest version, and drops a deleted card', () =
   ).toBe(false)
 })
 
-it('draws a Card artifact’s records and totals from /records', () => {
-  const result = applyInlineUi(
-    new Map(),
-    [
-      {
-        version: '1.0',
-        createSurface: {
-          surfaceId: 'trip',
-          components: [
-            { id: 'root', component: 'Column', children: ['total', 'list'] },
-            {
-              id: 'total',
-              component: 'Text',
-              text: { '@call': 'sum', args: { values: { '@path': '/records/spend' }, field: 'amount' } },
-            },
-            { id: 'list', component: 'List', children: { componentId: 'row', path: '/records/spend' } },
-            { id: 'row', component: 'Text', text: { '@path': 'note' } },
-          ],
-        },
+it('draws totals and lists over data joined to the model', () => {
+  const result = applyInlineUi(new Map(), [
+    {
+      version: '1.0',
+      createSurface: {
+        surfaceId: 'trip',
+        components: [
+          { id: 'root', component: 'Column', children: ['total', 'list'] },
+          {
+            id: 'total',
+            component: 'Text',
+            text: { '@call': 'sum', args: { values: { '@path': '/records/spend' }, field: 'amount' } },
+          },
+          { id: 'list', component: 'List', children: { componentId: 'row', path: '/records/spend' } },
+          { id: 'row', component: 'Text', text: { '@path': 'note' } },
+        ],
       },
-    ],
-    { collections: new Set(['spend']) },
-  )
+    },
+  ])
   if (!result.ok) throw new Error(result.error)
   const html = renderToStaticMarkup(
     createElement(InlineUiSurface, {

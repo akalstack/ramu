@@ -1,4 +1,3 @@
-import { PageSchedules } from './pages/PageSchedules'
 import { showRoutine } from './routineLinks'
 import { PRIMARY_ACTION_CLASS } from '@/components/button-classes'
 import { useSettingsEvents, useSettingsInvoke } from './settings/SettingsScope'
@@ -249,7 +248,6 @@ export function SchedulesPage({
           </div>
         )}
         {!editing && showOwn && failover && failover.copies.length > 0 && <StandbyCopies status={failover} />}
-        {!editing && showOwn && <PageSchedules />}
         {!editing &&
           others.map((computer) => (
             <HostProvider key={computer.id} hostId={computer.id}>

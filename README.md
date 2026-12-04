@@ -109,8 +109,8 @@ Ramu is in **beta**: a beta install follows beta and stable releases.
 
 **📄 Artifacts you keep**
 
-- Agents make apps, docs, diagrams, slide decks, dashboards, designs and short motion videos, right in the thread.
-- Keep them under **Artifacts**, edit them in place, open them on your phone, and export to Word, PowerPoint, PDF or video. [Artifacts →](docs/guide/artifacts.md)
+- Agents make pages (apps, charts, decks, dashboards, mockups) and docs (with diagrams), in Ramu's chat or any thread.
+- Keep them under **Artifacts**, edit them in place, open them on your phone, and export to Word, PDF or HTML. [Artifacts →](docs/guide/artifacts.md)
 
 **🛠️ A full workspace**
 

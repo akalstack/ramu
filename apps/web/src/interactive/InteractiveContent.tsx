@@ -20,7 +20,7 @@ import { Button } from '../components/desktop-button'
 import { GHOST_ICON_BUTTON_CLASS, GHOST_TEXT_BUTTON_CLASS } from '../components/button-classes'
 import { Menu, type MenuEntry } from '../Menu'
 import { ChatCodeBlock } from '../chat/ChatCodeBlock'
-import { artifactKind, hasReadableSource, keepsValues, type ArtifactInfo } from '@ramu/shared/artifacts'
+import { artifactKind, type ArtifactInfo } from '@ramu/shared/artifacts'
 import { usePageIndex } from '../pages/pageIndex'
 import { openPage } from '../pages/openPage'
 import { ArtifactKindMark, artifactKindLabel, hostExportEntries, kindExportEntries } from '../pages/ArtifactKindMark'
@@ -289,8 +289,8 @@ function InteractiveDocumentCard({
   }
   const files = document?.files ?? []
   const kind = artifactKind(reference.kind)
-  // Widths are for looking closely at something that lays itself out again; a design's frames keep their size.
-  const widths = expanded && view === 'preview' && kind === 'app'
+  // Widths are for looking closely at a page that lays itself out again; a doc keeps its reading width.
+  const widths = expanded && view === 'preview' && kind === 'page'
   const notes = [
     ...(page && !page.info && reference.artifactId ? [t('Artifact deleted')] : []),
     ...(page?.elsewhere ? [t('Updated in another thread')] : []),
@@ -320,7 +320,7 @@ function InteractiveDocumentCard({
           stage(state.current ? t('Current values') : t('As shown'), interactiveFollowup(reference, state.current)),
         ),
     },
-    ...(files.length && hasReadableSource(kind)
+    ...(files.length
       ? [
           {
             key: 'code',
@@ -329,7 +329,8 @@ function InteractiveDocumentCard({
           },
         ]
       : []),
-    ...(keepsValues(kind) ? [{ key: 'reset', label: t('Reset'), disabled: !document, onSelect: reset }] : []),
+    // Only a page has controls whose values are kept on the device, so there is something to reset.
+    ...(kind === 'page' ? [{ key: 'reset', label: t('Reset'), disabled: !document, onSelect: reset }] : []),
     ...(versions
       ? [
           { key: 'versions-sep', separator: true as const },
@@ -337,7 +338,7 @@ function InteractiveDocumentCard({
         ]
       : []),
     { key: 'export-sep', separator: true },
-    ...(reference.kind
+    ...(kind === 'doc'
       ? kindExportEntries(document, appThemeVariables())
       : [
           { key: 'export', label: t('Export HTML'), disabled: !document, onSelect: () => download() },
@@ -348,7 +349,7 @@ function InteractiveDocumentCard({
             onSelect: () => download(true),
           },
         ]),
-    ...hostExportEntries(artifactKind(reference.kind), reference.title, (format) =>
+    ...hostExportEntries(kind, reference.title, (format) =>
       invoke('interactive.export', reference.sessionId, reference.id, reference.version, format),
     ),
   ]

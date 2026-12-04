@@ -31,18 +31,17 @@ afterEach(() => {
 })
 
 const remembered: string[] = []
-function context(kind: 'design' | 'app', projectRoot?: string) {
+function context(projectRoot?: string) {
   const startInProject = vi.fn(async () => ({ taskId: 't1', sessionId: 's1' }))
   const addProjectFromFolder = vi.fn(async () => ({ project: { id: 'p-new' } }))
   const markGrewInto = vi.fn()
   const ctx = {
     pages: {
-      get: () => ({ id: 'a', title: 'Pricing', version: 2, kind, grants: {}, capabilities: {} }),
+      get: () => ({ id: 'a', title: 'Pricing', version: 2, kind: 'page', grants: {}, capabilities: {} }),
       document: () => ({
-        reference: { id: 'a', version: 2, kind, title: 'Pricing', network: { resources: [], connect: [] } },
-        html: kind === 'design' ? '<div class="ramu-canvas">frames</div>' : '<h1>Pricing</h1>',
+        reference: { id: 'a', version: 2, title: 'Pricing', network: { resources: [], connect: [] } },
+        html: '<h1>Pricing</h1>',
         preview: null,
-        files: kind === 'design' ? [{ path: 'design.json', content: '{"frames":[]}' }] : undefined,
       }),
       markGrewInto,
     },
@@ -64,19 +63,8 @@ function context(kind: 'design' | 'app', projectRoot?: string) {
 const briefOf = (start: ReturnType<typeof vi.fn>) =>
   (start.mock.calls[0] as unknown as [{ title: string; prompt: string }])[0]
 
-it('starts a project from a design with its frames as the reference, and asks for screens that match', async () => {
-  const { ctx, startInProject } = context('design')
-  const made = await makePageProject(ctx, 'a')
-  expect(made.folder).toBe(join(base, 'pricing'))
-  expect(readFileSync(join(made.folder, 'design', 'design.json'), 'utf8')).toBe('{"frames":[]}')
-  expect(readFileSync(join(made.folder, 'design', 'frames.html'), 'utf8')).toContain('frames')
-  expect(existsSync(join(made.folder, 'index.html'))).toBe(false)
-  expect(briefOf(startInProject).title).toBe('Build Pricing')
-  expect(briefOf(startInProject).prompt).toContain('keep design/ as the design reference')
-})
-
 it('puts a new project in the chosen parent under the chosen name, numbering it when the folder holds files', async () => {
-  const { ctx, addProjectFromFolder } = context('app')
+  const { ctx, addProjectFromFolder } = context()
   const parent = join(base, 'work')
   mkdirSync(join(parent, 'pricing-site'), { recursive: true })
   writeFileSync(join(parent, 'pricing-site', 'keep.txt'), 'mine')
@@ -90,7 +78,7 @@ it('puts a new project in the chosen parent under the chosen name, numbering it 
 })
 
 it('refuses a new project parent outside the host browse roots', async () => {
-  const { ctx } = context('app')
+  const { ctx } = context()
   await expect(makePageProject(ctx, 'a', { kind: 'new', parent: outside })).rejects.toThrow(/outside the host/)
   expect(existsSync(join(outside, 'pricing'))).toBe(false)
 })
@@ -98,7 +86,7 @@ it('refuses a new project parent outside the host browse roots', async () => {
 it('exports into a folder of an existing project without adding a project, and starts a thread there', async () => {
   const root = join(base, 'shop')
   mkdirSync(root)
-  const { ctx, addProjectFromFolder, startInProject, markGrewInto } = context('app', root)
+  const { ctx, addProjectFromFolder, startInProject, markGrewInto } = context(root)
   const made = await makePageProject(ctx, 'a', { kind: 'project', projectId: 'p1', folder: 'src/pricing' })
   expect(made.folder).toBe(join(root, 'src', 'pricing'))
   expect(made.projectId).toBe('p1')
@@ -112,7 +100,7 @@ it('exports into a project without a thread when asked, and never writes through
   const root = join(base, 'shop')
   mkdirSync(root)
   symlinkSync(outside, join(root, 'escape'))
-  const { ctx, startInProject } = context('app', root)
+  const { ctx, startInProject } = context(root)
   const made = await makePageProject(ctx, 'a', { kind: 'project', projectId: 'p1', startThread: false })
   expect(made.thread).toBeNull()
   expect(made.folder).toBe(join(root, 'pricing'))

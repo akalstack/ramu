@@ -22,114 +22,24 @@ import { bundleInteractive } from './bundle'
 import { resolveInteractiveKit } from './kit'
 import { compileInteractive, INTERACTIVE_MAX_ARTIFACT, pinnedLibraries } from './compile'
 import { pageCapabilitiesOf } from './capabilities'
-import { renderArtifactSource } from './kinds'
+import { renderDoc } from './doc'
 import { ARTIFACT_KINDS } from '@ramu/shared/artifacts'
-import {
-  DESIGN_FRAMES_MAX,
-  MOTION_SCENES_MAX,
-  designFrameSchema,
-  motionAudio,
-  motionSceneSchema,
-  dashboardChartSchema,
-  DASHBOARD_RANGE_MAX,
-  designTokenCss,
-  designTokensSchema,
-  type DesignTokens,
-  dashboardDatasetSchema,
-  dashboardFigureSchema,
-  parseArtifactSource,
-  slideSchema,
-  slideThemeSchema,
-  SLIDES_MAX,
-} from '@ramu/shared/artifactSource'
+import { parseDocSource } from '@ramu/shared/artifactSource'
 
 export const interactiveInput = z.object({
   kind: z
     .enum(ARTIFACT_KINDS)
     .optional()
     .describe(
-      'app (default): interactive HTML in html or files. doc: writing to keep (a report, plan, spec, notes) as Markdown in source. diagram: a flowchart, sequence, state or concept diagram as Mermaid or SVG in source, with format. slides: a deck as slides and theme, with its images in files. dashboard: figures and charts over tables, in datasets, figures and charts. design: screens or mockups as fixed-size frames of HTML and CSS, in frames. motion: a short animated explainer as timed scenes, in scenes. card: a small native tool to keep, such as a tracker, checklist or log, as A2UI messages in messages with its record collections in records; drawn with the app’s own controls, no code.',
+      'page (default): HTML in html or files, for a chart, report layout, mockup, deck, dashboard or app. doc: writing to keep (a report, note, spec or plan) as Markdown in source, with ```mermaid blocks for diagrams.',
     ),
   source: z
     .string()
     .max(300_000)
     .optional()
     .describe(
-      'The Doc or Diagram itself. Doc: Markdown with GFM tables, task lists, footnotes and ```mermaid blocks; raw HTML shows as text. Diagram: Mermaid text, or one <svg> element.',
+      'The Doc itself: Markdown with GFM tables, task lists, footnotes, images and ```mermaid blocks; raw HTML shows as text.',
     ),
-  format: z.enum(['mermaid', 'svg']).optional().describe('How a diagram is written; required with kind diagram.'),
-  messages: z
-    .array(z.record(z.string(), z.unknown()))
-    .max(20)
-    .optional()
-    .describe(
-      'The card (kind card): A2UI v1.0 messages building one surface, as show_ui takes. Buttons save with {"functionCall":{"@call":"addRecord","args":{"collection":"expenses","values":{"amount":{"@path":"/form/amount"}}}}} and remove with deleteRecord {collection, id:{"@path":"id"}}; each collection is read at /records/<collection> (newest first, each record with id, createdAt and its fields); sum {values, field} and count {values} total them. Event actions are for threads only.',
-    ),
-  records: z
-    .record(z.string(), z.object({ fields: z.record(z.string(), z.string()) }))
-    .optional()
-    .describe(
-      'The record collections a card keeps (kind card), such as {"expenses":{"fields":{"amount":"number","note":"string?","day":"date"}}}. Field types: string, number, boolean, date, json, with ? for optional.',
-    ),
-  slides: z
-    .array(slideSchema)
-    .max(SLIDES_MAX)
-    .optional()
-    .describe(`The slides of a deck (kind slides), in order, at most ${SLIDES_MAX}.`),
-  theme: slideThemeSchema.optional().describe('The colors of a deck or dashboard (kind slides or dashboard).'),
-  datasets: z
-    .array(dashboardDatasetSchema)
-    .max(8)
-    .optional()
-    .describe('The tables a dashboard works from (kind dashboard), each with its columns, rows and when it was read.'),
-  figures: z
-    .array(dashboardFigureSchema)
-    .max(12)
-    .optional()
-    .describe('Headline numbers of a dashboard: one column of one table, summed, averaged, counted, min, max or last.'),
-  tokens: designTokensSchema
-    .optional()
-    .describe(
-      'A design system’s colors, type and radius (kind design); a design with tokens can be chosen as the design system.',
-    ),
-  frames: z
-    .array(designFrameSchema)
-    .max(DESIGN_FRAMES_MAX)
-    .optional()
-    .describe('The frames of a design (kind design): screens, mockups or a one-pager, each at a fixed size.'),
-  scenes: z
-    .array(motionSceneSchema)
-    .max(MOTION_SCENES_MAX)
-    .optional()
-    .describe('The scenes of a motion (kind motion), in order, at most two minutes together.'),
-  music: motionAudio
-    .optional()
-    .describe(
-      "A motion's background music: an audio file in files (make_music's attachment), looped under the video and quieter under narration.",
-    ),
-  refreshMinutes: z
-    .number()
-    .int()
-    .min(5)
-    .max(1440)
-    .optional()
-    .describe(
-      'How often a dashboard with live tables reads them again: on opening and for watched figures (default 5).',
-    ),
-  rangeDays: z
-    .number()
-    .int()
-    .min(1)
-    .max(DASHBOARD_RANGE_MAX)
-    .optional()
-    .describe(
-      'Show only the last this many days of a dashboard’s dated tables (such as 30), counted from when it is drawn.',
-    ),
-  charts: z
-    .array(dashboardChartSchema)
-    .max(12)
-    .optional()
-    .describe('Charts of a dashboard: one table, x as the categories, y as number columns added up per category.'),
   network: z
     .object({
       resources: z
@@ -207,18 +117,8 @@ export const interactiveInput = z.object({
 })
 export type InteractiveInput = z.infer<typeof interactiveInput>
 /** Exactly one of a single document or a project; the runnable document is always one bundled HTML string. */
-/** A page with a design system's style placed inside its head, or first when it has none, never before a doctype. */
-export function withDesignTokens(html: string, style: string): string {
-  if (!style) return html
-  const head = /<head\b[^>]*>/i.exec(html) ?? /<html\b[^>]*>/i.exec(html)
-  return head
-    ? `${html.slice(0, head.index + head[0].length)}${style}${html.slice(head.index + head[0].length)}`
-    : `${style}${html}`
-}
-
 export function interactiveDocumentHtml(input: InteractiveInput): string {
-  if (input.kind && input.kind !== 'app')
-    throw new Error('A doc or diagram is drawn when it is previewed. Preview it again.')
+  if (input.kind === 'doc') throw new Error('A doc is drawn when it is previewed. Preview it again.')
   if (!input.html === !input.files) throw new Error('Provide either html or files, not both.')
   if (input.files) {
     if (interactiveSourceBytes(input.files) > INTERACTIVE_MAX_HTML)
@@ -271,12 +171,6 @@ const entryFirst = <T extends { path: string }>(files: T[], entry = 'index.html'
   ...files.filter((file) => file.path !== entry),
 ]
 export class InteractiveStore {
-  /**
-   * The design system for a thread, when one is chosen: its project's own, else the host's. New visual artifacts and
-   * apps from that thread are drawn with its tokens.
-   */
-  designSystem: (session: string) => DesignTokens | null = () => null
-
   constructor(
     private readonly db: Db,
     private readonly record: (session: string, ref: InteractiveReference) => void,
@@ -310,29 +204,17 @@ export class InteractiveStore {
     const kept = this.keptChecks(revision?.previous, parsed, revision?.dropChecks)
     const input = kept.length ? { ...parsed, checks: [...parsed.checks, ...kept].slice(0, 24) } : parsed
     if (signal?.aborted) throw new Error('Preview cancelled')
-    if (input.kind && input.kind !== 'app') return this.previewKind(session, input, signal, kept)
-    if (
-      input.source !== undefined ||
-      input.slides !== undefined ||
-      input.datasets !== undefined ||
-      input.frames !== undefined ||
-      input.scenes !== undefined ||
-      input.messages !== undefined
-    )
-      throw new Error(
-        'Set kind to doc, diagram, slides or dashboard to publish source, slides or datasets; apps use html or files.',
-      )
+    if (input.kind === 'doc') return this.previewDoc(session, input, signal, kept)
+    if (input.source !== undefined)
+      throw new Error('Set kind to doc to publish Markdown in source; pages use html or files.')
     if (!input.html === !input.files) throw new Error('Provide either html or files, not both.')
     // A declaration that does not validate fails here, before any browser starts.
     pageCapabilitiesOf(input)
     if (input.files && interactiveSourceBytes(input.files) > INTERACTIVE_MAX_HTML)
       throw new Error('Interactive project files exceed 512 KB in total')
-    const compiled = input.files
+    const html = input.files
       ? resolveInteractiveKit(await compileInteractive(input.files, input.entry ?? 'index.html'))
       : interactiveDocumentHtml(input)
-    // Apps follow the host's design system too: its tokens take the place of the theme's in the page.
-    const system = this.designSystem(session)
-    const html = system ? withDesignTokens(compiled, designTokenCss(system)) : compiled
     if (Buffer.byteLength(html) > INTERACTIVE_MAX_ARTIFACT + interactiveAssetAllowance(input.files ?? []))
       throw new Error('Compiled interactive content exceeds 1.5 MB.')
     rejectViewportHeights(html)
@@ -341,50 +223,22 @@ export class InteractiveStore {
     return this.savePreview(session, input, html, output, kept, null)
   }
   /**
-   * A Doc, Diagram or deck is drawn into HTML on the host and checked like any page, with its kind's own checks: a
-   * diagram parses, every heading of a doc has an anchor of its own, and every slide's text fits its box.
+   * A Doc is drawn into HTML on the host and checked like any page, with its own checks: every Mermaid block parses,
+   * every image it shows is among its files, and every heading has an anchor of its own.
    */
-  private async previewKind(
+  private async previewDoc(
     session: string,
     input: InteractiveInput,
     signal: AbortSignal | undefined,
     kept: InteractiveInput['checks'],
   ) {
-    // Docs and decks carry their images in files, designs their images and fonts, and a motion its music and sounds.
-    if (
-      input.html !== undefined ||
-      (input.files !== undefined &&
-        input.kind !== 'doc' &&
-        input.kind !== 'slides' &&
-        input.kind !== 'design' &&
-        input.kind !== 'motion')
-    )
-      throw new Error(
-        input.kind === 'slides'
-          ? 'A deck is written in slides; html is for apps.'
-          : input.kind === 'dashboard'
-            ? 'A dashboard is written in datasets, figures and charts; html and files are for apps.'
-            : input.kind === 'design'
-              ? 'A design is written in frames, each with its own html and css; html and files are for apps.'
-              : input.kind === 'motion'
-                ? 'A motion is written in scenes, each with its seconds, html and css; html is for apps.'
-                : input.kind === 'card'
-                  ? 'A card is written in messages, with its record collections in records; html and files are for apps.'
-                  : input.kind === 'doc'
-                    ? 'A doc is written in source, with its images in files; html is for apps.'
-                    : `A ${input.kind} is written in source; html and files are for apps.`,
-      )
-    const source = parseArtifactSource({ ...input, kind: input.kind ?? 'app' })
+    if (input.html !== undefined)
+      throw new Error('A doc is written in source, with its images in files; html is for pages.')
     const offline = { ...input, network: OFFLINE_NETWORK }
-    const rendered = await renderArtifactSource(source, input.title, input.files)
-    // A design that sets its own tokens keeps them; the other visual kinds follow the host's design system.
-    const system =
-      (source.kind === 'slides' || source.kind === 'dashboard' || (source.kind === 'design' && !source.tokens)) &&
-      this.designSystem(session)
-    if (system) rendered.html = designTokenCss(system) + rendered.html
+    const rendered = await renderDoc(parseDocSource(input.source), input.files)
     if (signal?.aborted) throw new Error('Preview cancelled')
     if (Buffer.byteLength(rendered.html) > INTERACTIVE_MAX_ARTIFACT)
-      throw new Error(`This ${input.kind} draws to more than 1.5 MB. Split it or simplify its diagrams.`)
+      throw new Error('This doc draws to more than 1.5 MB. Split it or simplify its diagrams.')
     const output = await this.previewer(rendered.html, offline.checks, signal, OFFLINE_NETWORK)
     if (signal?.aborted) throw new Error('Preview cancelled')
     output.errors = [...rendered.problems, ...output.errors].slice(0, 20)
@@ -480,8 +334,8 @@ export class InteractiveStore {
       id = previous.id
       version = previous.version + 1
     }
-    // A deck's files are its images, kept with its drawn source rather than as an app's project.
-    const project = input.kind && input.kind !== 'app' ? undefined : input.files
+    // A doc's files are its images, kept with its drawn source rather than as a page's project.
+    const project = input.kind === 'doc' ? undefined : input.files
     const reference: InteractiveReference = {
       id,
       version,
@@ -495,7 +349,7 @@ export class InteractiveStore {
       ...(project ? { libraries: pinnedLibraries() } : {}),
       ...(input.stateSchema ? { stateSchema: input.stateSchema } : {}),
       ...(project ? { files: entryFirst(project, input.entry).map((file) => file.path) } : {}),
-      ...(input.kind && input.kind !== 'app' ? { kind: input.kind } : {}),
+      ...(input.kind === 'doc' ? { kind: 'doc' as const } : {}),
       ...(preview.sourceFiles ? { files: preview.sourceFiles.map((file) => file.path) } : {}),
       ...(previous ? { changes: options.changes!.trim().slice(0, 300) } : {}),
       ...(options.restoredFrom ? { restoredFrom: options.restoredFrom } : {}),

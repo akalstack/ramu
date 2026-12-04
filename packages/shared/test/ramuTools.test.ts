@@ -35,6 +35,7 @@ describe('Ramu tool calls', () => {
     for (const name of [
       'artifact_preview',
       'artifact_publish',
+      'artifact_show',
       'artifact_read',
       'artifact_versions',
       'artifact_list',

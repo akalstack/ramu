@@ -24,8 +24,8 @@ export interface InteractiveReference {
   restoredFrom?: number
   /** The kept page that owns this document, when there is one. */
   artifactId?: string
-  /** A Doc, Diagram or Slides; absent for an App. Every kind runs as the same bundled HTML. */
-  kind?: Exclude<ArtifactKind, 'app'>
+  /** A Doc; absent for a Page. Both run as the same sandboxed HTML. */
+  kind?: Exclude<ArtifactKind, 'page'>
 }
 export interface InteractiveNetwork {
   resources: string[]

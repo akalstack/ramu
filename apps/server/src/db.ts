@@ -1,6 +1,7 @@
 // SQLite metadata store (node:sqlite, built into Node and Electron).
 // Source files stay on disk; only projects, tasks, bindings, sessions and UI state live here.
 import { DatabaseSync } from 'node:sqlite'
+import { convertV1Artifacts } from './interactive/v1Artifacts'
 
 /** The schema version the first public release (0.1.0) stamps; profiles from earlier builds are not read. */
 const BASELINE = 36
@@ -50,6 +51,8 @@ const MIGRATIONS: ((db: DatabaseSync) => void)[] = [
       db.exec('ALTER TABLE schedule_runs ADD COLUMN term INTEGER NOT NULL DEFAULT 0')
     db.exec(ROUTINE_COPIES)
   },
+  // Ramu 2 keeps two artifact kinds, Page and Doc: every version of another kind opens as one of them.
+  (db) => convertV1Artifacts(db),
 ]
 
 const ROUTINE_COPIES = `
@@ -310,7 +313,7 @@ CREATE TABLE interactive_media (
     PRIMARY KEY(id,version)
   );
 CREATE TABLE artifacts (
-    id TEXT PRIMARY KEY, kind TEXT NOT NULL DEFAULT 'app', data TEXT NOT NULL, current_version INTEGER NOT NULL,
+    id TEXT PRIMARY KEY, kind TEXT NOT NULL DEFAULT 'page', data TEXT NOT NULL, current_version INTEGER NOT NULL,
     pinned INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, changed_at INTEGER NOT NULL
   );
 CREATE TABLE artifact_versions (

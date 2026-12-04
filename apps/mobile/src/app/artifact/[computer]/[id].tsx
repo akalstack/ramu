@@ -1,24 +1,10 @@
-import { joinedText, LiveTextEditor, syncLiveText } from '@ramu/shared/liveText'
-import { deckText, slideWords } from '@ramu/shared/deckText'
-import { caretAfter, changedAt, headingAt } from '@ramu/shared/editingPart'
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ComponentRef } from 'react'
-import { Alert, Image, PanResponder, Pressable, Text, TextInput, View, useWindowDimensions } from 'react-native'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Alert, Image, Pressable, Text, TextInput, View, useWindowDimensions } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, MoreHorizontal } from '../../../icons'
-import type { Slide } from '@ramu/shared/artifactSource'
-import { designTexts } from '@ramu/shared/designText'
-import { mermaidLabels, withMermaidLabels } from '@ramu/shared/mermaidLabels'
+import { MoreHorizontal } from '../../../icons'
 import { docBlocks, withDocBlocks, type DocBlock } from '@ramu/shared/docBlocks'
 import { inlineRuns } from '@ramu/shared/inlineMarks'
-import {
-  DASHBOARD_RANGE_CHOICES,
-  DASHBOARD_REFRESH_CHOICES,
-  dashboardControls,
-  dashboardRangeLabel,
-  dashboardRefreshLabel,
-} from '@ramu/shared/dashboardControls'
 import { shareContent } from '../../../runtime/feedback'
-import { SheetGroup, SheetOption } from '../../../components/SheetOptions'
 import {
   interactiveHtml,
   readInteractiveState,
@@ -27,10 +13,10 @@ import {
 } from '@ramu/shared/interactive'
 import { interactiveThemeVariables } from '@ramu/shared/interactiveTheme'
 import {
-  ARTIFACT_SOURCE_FILES,
   artifactLink,
   editableSource,
   declaredCapabilities,
+  type ArtifactCapability,
   type ArtifactInfo,
   type ArtifactRun,
   type ArtifactVersion,
@@ -40,17 +26,14 @@ import { useStore } from '../../../runtime/store'
 import { useSay } from '../../../i18n'
 import { contentStorage } from '../../../storage'
 import { Header, HeaderButton, Screen } from '../../../components/Screen'
-import { Button, Card, IconButton, Row, SHEET_SETTLE_MS, Sheet, SheetScrollView, T } from '../../../components/ui'
+import { Button, Card, Row, SHEET_SETTLE_MS, Sheet, SheetScrollView, T } from '../../../components/ui'
 import InteractiveFrame from '../../../components/InteractiveFrame'
-import { CardArtifact } from '../../../components/CardArtifact'
 import { ArtifactSettings } from '../../../components/ArtifactSettings'
 import { MakeProjectSheet } from '../../../components/MakeProjectSheet'
-import MotionVideo from '../../../components/MotionVideo'
-import { hostShareLabel, SHARE_LABELS } from '../../../components/ArtifactKindMark'
+import { HOST_SHARE_LABELS, SHARE_LABELS } from '../../../components/ArtifactKindMark'
 import { shareFile } from '../../../components/interactiveShare'
-import { hostExportFormats, kindExports, slideCount } from '@ramu/shared/interactiveExport'
+import { hostExportFormats, kindExports } from '@ramu/shared/interactiveExport'
 import { pageRunActivity } from '../../../runtime/pageRunActivity'
-import { WIDGET_PAGE_KEY, widgetPage } from '../../../components/PageWidgetSync'
 import {
   QUEUEABLE,
   pageCopy,
@@ -74,72 +57,9 @@ const unreachable = (error: unknown) =>
   /offline|not connected|unreachable|timed out|network|socket/i.test(reason(error))
 
 /**
- * One page, full screen: the same frame and bridge as the desktop, loaded from the host by id so it works without its
- * thread. Records added without a connection wait on the phone and sync when the host answers.
+ * One artifact, full screen: the same frame and bridge as the desktop, loaded from the host by id so it works without
+ * its thread. Records added without a connection wait on the phone and sync when the host answers.
  */
-/**
- * An open edit built on the version the host's live copy was last saved as (after a quiet minute, or a merge with an
- * agent's version), so Save does not take the person's own typing for someone else's. Never moves back.
- */
-function movedBase<T extends { base: number }>(current: T | null, version: number): T | null {
-  return current && current.base < version ? { ...current, base: version } : current
-}
-
-type Caret = { start: number; end: number }
-
-/**
- * One formatted block's text box. Others' typing merged into the block moves the caret only when it lands before it:
- * left alone, iOS keeps the caret's distance from the end, so it jumped whenever someone typed later in the block.
- */
-function BlockInput({
-  text,
-  onChangeText,
-  ...props
-}: Omit<ComponentProps<typeof TextInput>, 'value' | 'selection' | 'onChangeText'> & {
-  text: string
-  onChangeText: (text: string) => void
-}) {
-  const input = useRef<ComponentRef<typeof TextInput>>(null)
-  // What this box last typed, so only text from elsewhere moves the caret; and where the caret is while focused.
-  const sent = useRef(text)
-  const caret = useRef<Caret | null>(null)
-  const [shown, setShown] = useState(text)
-  const [moveTo, setMoveTo] = useState<Caret | null>(null)
-  if (text !== shown) {
-    setShown(text)
-    const at = caret.current
-    if (text !== sent.current && at)
-      setMoveTo({ start: caretAfter(shown, text, at.start), end: caretAfter(shown, text, at.end) })
-  }
-  // Placed a frame after the merged text lands: iOS applies the new text after any selection sent with it, and moving
-  // the caret again for that text would undo the placement.
-  useEffect(() => {
-    if (!moveTo) return
-    const frame = requestAnimationFrame(() => {
-      input.current?.setSelection(moveTo.start, moveTo.end)
-      caret.current = moveTo
-      setMoveTo(null)
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [moveTo])
-  return (
-    <TextInput
-      {...props}
-      ref={input}
-      onSelectionChange={(event) => {
-        caret.current = event.nativeEvent.selection
-      }}
-      onBlur={() => {
-        caret.current = null
-      }}
-      onChangeText={(next) => {
-        sent.current = next
-        onChangeText(next)
-      }}
-    />
-  )
-}
-
 export default function PageScreen() {
   const params = useLocalSearchParams<{ computer: string; id: string; share?: string }>()
   const computerId = String(params.computer ?? '')
@@ -156,9 +76,6 @@ export default function PageScreen() {
   const viewer = store.computers.find((x) => x.id === computerId)?.access === 'viewer'
   const [page, setPage] = useState<ArtifactInfo | null>(null)
   const [shared, setShared] = useState<Shared | null>(null)
-  // The editing share link's token: a string, so live editing restarts only when the link changes, not whenever the
-  // page reloads and makes a new share object.
-  const shareEditor = shared?.editor ? shared.token : null
   const [document, setDocument] = useState<InteractiveDocument | null>(() =>
     pageCopy(contentStorage, computerId, artifactId),
   )
@@ -166,8 +83,6 @@ export default function PageScreen() {
   const [error, setError] = useState('')
   const [messages, setMessages] = useState<{ id: number; data: object }[]>([])
   const [menu, setMenu] = useState(false)
-  // A dashboard's refresh interval or range, chosen in its own sheet from the actions menu.
-  const [dashboardChoice, setDashboardChoice] = useState<'refresh' | 'range' | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [makingProject, setMakingProject] = useState(false)
   const [versions, setVersions] = useState<ArtifactVersion[] | null>(null)
@@ -179,23 +94,10 @@ export default function PageScreen() {
   const [question, setQuestion] = useState('')
   const [answer, setAnswer] = useState<ArtifactRun | null>(null)
   const [conflicts, setConflicts] = useState<string[]>([])
-  // A doc's Markdown while the person edits it on the phone, and the version that edit started from.
-  // A doc's or diagram's text while the person edits it; a doc's blocks when edited as formatted text.
+  // A Doc's Markdown while the person edits it, its blocks when edited as formatted text, and the version it started
+  // from: the host merges a save with edits made since then, or refuses it when they overlap.
   const [editing, setEditing] = useState<{ base: number; text: string; blocks?: DocBlock[] } | null>(null)
-  const [editingSlides, setEditingSlides] = useState<{ base: number; slides: (Slide & { from: number })[] } | null>(
-    null,
-  )
-  // A motion played as the host's MP4 in the phone's own video player.
-  const [playing, setPlaying] = useState(false)
-  // A flowchart's labels while the person changes its words without its Mermaid syntax.
-  const [editingLabels, setEditingLabels] = useState<{ base: number; source: string; labels: string[] } | null>(null)
   const [savingEdit, setSavingEdit] = useState(false)
-  // The person's other devices editing this text too; saving merges edits that changed different lines.
-  const [alsoEditing, setAlsoEditing] = useState<string[]>([])
-  const editingText = !!editing
-  const dashboard = dashboardControls(
-    document?.files?.find((file) => file.path === ARTIFACT_SOURCE_FILES.dashboard)?.content,
-  )
   // A row that opens a sheet or the share sheet waits for the menu to leave the screen: on iOS a sheet presented while
   // another is still closing never appears.
   const menuTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -205,201 +107,6 @@ export default function PageScreen() {
     clearTimeout(menuTimer.current)
     menuTimer.current = setTimeout(run, SHEET_SETTLE_MS)
   }
-  const editingNowRef = useRef(editing)
-  editingNowRef.current = editing
-  // Where this phone last typed (a heading, or a slide), sent with its presence so others see the part it is on. The
-  // doc's part comes from what changed since the last look, which moves on whenever others' typing is merged in.
-  const partNow = useRef<string | null>(null)
-  const seenText = useRef<string | null>(null)
-  const editingAny = editingText || !!editingSlides
-  useEffect(() => {
-    if (!editingAny) return
-    let live = true
-    partNow.current = null
-    seenText.current = null
-    const token = shareEditor
-    const mark = () => {
-      const current = editingNowRef.current
-      if (current) {
-        const text = current.blocks ? withDocBlocks(current.text, current.blocks) : current.text
-        const at = seenText.current === null ? null : changedAt(seenText.current, text)
-        if (at !== null) partNow.current = headingAt(text, at)
-        seenText.current = text
-      }
-      void (
-        token
-          ? invoke(computerId, 'artifacts.shareEditing', token, true, partNow.current)
-          : invoke(computerId, 'artifacts.editing', artifactId, true, partNow.current)
-      ).then(
-        (others) => live && setAlsoEditing(others),
-        () => {},
-      )
-    }
-    mark()
-    const timer = setInterval(mark, 5000)
-    return () => {
-      live = false
-      clearInterval(timer)
-      setAlsoEditing([])
-      void (
-        token
-          ? invoke(computerId, 'artifacts.shareEditing', token, false)
-          : invoke(computerId, 'artifacts.editing', artifactId, false)
-      ).catch(() => {})
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- marks once per opened editor; the store object changes on every update
-  }, [editingAny, computerId, artifactId, shareEditor])
-  // Live typing: the text is synced with the host's shared copy about once a second, so others' words appear as
-  // they type them; the host saves a version once nobody types for a minute, or Save does.
-  const editingNow = useRef(editing)
-  editingNow.current = editing
-  useEffect(() => {
-    if (!editingText) return
-    let stopped = false
-    let editor: LiveTextEditor | null = null
-    let busy = false
-    const token = shareEditor
-    const textOf = (value: NonNullable<typeof editing>) =>
-      value.blocks ? withDocBlocks(value.text, value.blocks) : value.text
-    const opened = editingNow.current ? textOf(editingNow.current) : ''
-    void (
-      token
-        ? invoke(computerId, 'artifacts.shareLiveJoin', token)
-        : invoke(computerId, 'artifacts.liveJoin', artifactId)
-    ).then(
-      (joined) => {
-        if (stopped) return
-        editor = new LiveTextEditor(joined.state)
-        const fromHost = editor.text
-        setEditing((current) => {
-          if (!current) return current
-          const typed = textOf(current)
-          const text = joinedText(opened, fromHost, typed)
-          return {
-            ...current,
-            text,
-            base: joined.version,
-            ...(current.blocks && text !== typed ? { blocks: docBlocks(text) } : {}),
-          }
-        })
-      },
-      () => {},
-    )
-    const timer = setInterval(() => {
-      if (!editor || busy) return
-      busy = true
-      void syncLiveText(
-        editor,
-        () => (editingNow.current ? textOf(editingNow.current) : null),
-        (update, stateVector) =>
-          (token
-            ? invoke(computerId, 'artifacts.shareLiveSync', token, update, stateVector)
-            : invoke(computerId, 'artifacts.liveSync', artifactId, update, stateVector)
-          ).then((reply) => {
-            if (reply.version !== undefined && !stopped) setEditing((current) => movedBase(current, reply.version!))
-            return reply
-          }),
-      )
-        .then((merged) => {
-          if (merged === null || stopped) return
-          seenText.current = merged
-          setEditing((current) =>
-            current ? { ...current, text: merged, ...(current.blocks ? { blocks: docBlocks(merged) } : {}) } : current,
-          )
-        })
-        .catch(() => {})
-        .finally(() => {
-          busy = false
-        })
-    }, 1000)
-    return () => {
-      stopped = true
-      clearInterval(timer)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- syncs once per opened editor; the store object changes on every update
-  }, [editingText, computerId, artifactId, shareEditor])
-  const field = {
-    color: c.text,
-    fontSize: font.control,
-    backgroundColor: c.fill,
-    borderRadius: 10,
-    paddingHorizontal: space.m,
-    paddingVertical: space.s,
-  } as const
-  // A deck's slide text and order while the person edits it on the phone, and the version it started from.
-  // Live typing on a deck's words, while its slides keep their order; moving a slide pauses it until Save.
-  const slidesNow = useRef(editingSlides)
-  slidesNow.current = editingSlides
-  const editingDeck = !!editingSlides
-  useEffect(() => {
-    if (!editingDeck) return
-    let stopped = false
-    let editor: LiveTextEditor | null = null
-    let busy = false
-    const withWords = (text: string) =>
-      setEditingSlides((current) => {
-        if (!current) return current
-        const words = slideWords(text, current.slides.length)
-        return words
-          ? { ...current, slides: current.slides.map((slide, index) => ({ ...slide, ...words[index] })) }
-          : current
-      })
-    const inOrder = (current: NonNullable<typeof editingSlides>) =>
-      current.slides.every((slide, index) => slide.from === index)
-    const opened = slidesNow.current ? deckText(slidesNow.current.slides) : ''
-    const token = shareEditor
-    void (
-      token
-        ? invoke(computerId, 'artifacts.shareLiveJoin', token)
-        : invoke(computerId, 'artifacts.liveJoin', artifactId)
-    ).then(
-      (joined) => {
-        if (stopped) return
-        editor = new LiveTextEditor(joined.state)
-        const current = slidesNow.current
-        withWords(joinedText(opened, editor.text, current && inOrder(current) ? deckText(current.slides) : opened))
-        setEditingSlides((current) => movedBase(current, joined.version))
-      },
-      () => {},
-    )
-    const timer = setInterval(() => {
-      if (!editor || busy) return
-      busy = true
-      void syncLiveText(
-        editor,
-        () => {
-          const current = slidesNow.current
-          return current && inOrder(current) ? deckText(current.slides) : null
-        },
-        (update, stateVector) =>
-          (token
-            ? invoke(computerId, 'artifacts.shareLiveSync', token, update, stateVector)
-            : invoke(computerId, 'artifacts.liveSync', artifactId, update, stateVector)
-          ).then((reply) => {
-            if (reply.version !== undefined && !stopped)
-              setEditingSlides((current) => movedBase(current, reply.version!))
-            return reply
-          }),
-      )
-        .then((merged) => {
-          if (merged !== null && !stopped) withWords(merged)
-        })
-        .catch(() => {})
-        .finally(() => {
-          busy = false
-        })
-    }, 1000)
-    return () => {
-      stopped = true
-      clearInterval(timer)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- syncs once per opened editor; the store object changes on every update
-  }, [editingDeck, computerId, artifactId, shareEditor])
-  // A design's frame words while the person edits them, one list per frame, and the version they started from.
-  const [editingDesign, setEditingDesign] = useState<{
-    base: number
-    frames: { name: string; texts: string[] }[]
-  } | null>(null)
   const [frameError, setFrameError] = useState('')
   const [generation, setGeneration] = useState(0)
   const state = useRef<InteractiveState | null>(null)
@@ -418,34 +125,6 @@ export default function PageScreen() {
     const id = nextMessage.current
     setMessages((all) => [...all.slice(-40), { id, data }])
   }, [])
-  // A deck shows one slide at a time on the phone; a sideways swipe or the arrows move through it.
-  const slides = document ? slideCount(document) : 0
-  const [slide, setSlide] = useState(0)
-  const slideAt = useRef(0)
-  const showSlide = useCallback(
-    (index: number) => {
-      const next = Math.max(0, Math.min(slides - 1, index))
-      slideAt.current = next
-      setSlide(next)
-      post({ type: 'slide', value: { index: next, present: true } })
-    },
-    [post, slides],
-  )
-  const showSlideLatest = useRef(showSlide)
-  useEffect(() => {
-    showSlideLatest.current = showSlide
-  }, [showSlide])
-  const swipe = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponderCapture: (_, move) =>
-          Math.abs(move.dx) > 24 && Math.abs(move.dx) > Math.abs(move.dy) * 2,
-        onPanResponderRelease: (_, move) => {
-          if (Math.abs(move.dx) > 48) showSlideLatest.current(slideAt.current + (move.dx < 0 ? 1 : -1))
-        },
-      }),
-    [],
-  )
   const reply = useCallback(
     (requestId: string, value: unknown, failure?: string) =>
       post(failure ? { type: 'reply', requestId, error: failure } : { type: 'reply', requestId, value: value ?? null }),
@@ -731,7 +410,7 @@ export default function PageScreen() {
                 onPress={() => {
                   const failure = page.lastError!
                   void startThread(
-                    `Fix this error in my artifact. Reproduce it with artifact_preview, then publish the fixed version with artifact_publish {artifact: "${page.id}", changes}.\nError on ${failure.device ?? 'a device'} in v${failure.version}: ${failure.message}${failure.steps?.length ? `\nWhat the person did before it: ${failure.steps.join(' → ')}` : ''}`,
+                    `Fix this error in my artifact. Reproduce it with artifact_preview, then show the fixed version with artifact_show {artifact: "${page.id}", changes}.\nError on ${failure.device ?? 'a device'} in v${failure.version}: ${failure.message}${failure.steps?.length ? `\nWhat the person did before it: ${failure.steps.join(' → ')}` : ''}`,
                   ).then(() => invoke(computerId, 'artifacts.clearError', artifactId))
                 }}
               />
@@ -889,7 +568,7 @@ export default function PageScreen() {
                   title={say('Keep as a panel')}
                   onPress={() =>
                     void startThread(
-                      `Add a panel to my artifact that always shows the answer to "${question}" from its records (today it is: ${answerValue.text ?? ''}). Compute it with ramuContent.records, not a model call, and publish the new version.`,
+                      `Add a panel to my artifact that always shows the answer to "${question}" from its records (today it is: ${answerValue.text ?? ''}). Compute it with ramuContent.records, not a model call, and show the new version with artifact_show.`,
                     )
                   }
                 />
@@ -913,77 +592,20 @@ export default function PageScreen() {
             />
           </View>
         ) : null}
-        {slides > 1 ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s }}>
-            <IconButton
-              icon={ChevronLeft}
-              label={say('Previous slide')}
-              disabled={slide === 0}
-              onPress={() => showSlide(slide - 1)}
-            />
-            <T size={font.caption} tone="muted" accessibilityLiveRegion="polite">
-              {say('{current} of {count}', { current: slide + 1, count: slides })}
-            </T>
-            <IconButton
-              icon={ChevronRight}
-              label={say('Next slide')}
-              disabled={slide === slides - 1}
-              onPress={() => showSlide(slide + 1)}
-            />
-          </View>
-        ) : null}
-        {document && page?.kind === 'card' ? (
-          <CardArtifact computerId={computerId} page={page} document={document} />
-        ) : document ? (
-          <View {...(slides > 1 ? swipe.panHandlers : {})}>
-            <InteractiveFrame
-              html={html}
-              title={page?.title ?? document.reference.title}
-              instance={instance}
-              height={Math.max(320, screenHeight - 140)}
-              theme={theme}
-              messages={messages}
-              maxMessage={3_500_000}
-              onMessage={receive}
-              onStop={() => setFrameError(say('Content stopped. Reload to try again.'))}
-              onPainted={() => {
-                if (slides > 1) post({ type: 'slide', value: { index: slideAt.current, present: true } })
-              }}
-            />
-          </View>
+        {document ? (
+          <InteractiveFrame
+            html={html}
+            title={page?.title ?? document.reference.title}
+            instance={instance}
+            height={Math.max(320, screenHeight - 140)}
+            theme={theme}
+            messages={messages}
+            maxMessage={3_500_000}
+            onMessage={receive}
+            onStop={() => setFrameError(say('Content stopped. Reload to try again.'))}
+          />
         ) : null}
       </View>
-      <Sheet
-        open={dashboardChoice !== null}
-        onClose={() => setDashboardChoice(null)}
-        title={dashboardChoice === 'range' ? say('Range') : say('Refresh')}
-      >
-        <SheetGroup>
-          {(dashboardChoice === 'range' ? DASHBOARD_RANGE_CHOICES : DASHBOARD_REFRESH_CHOICES).map((value) => (
-            <SheetOption
-              key={String(value)}
-              title={
-                dashboardChoice === 'range'
-                  ? dashboardRangeLabel(value as number | null, say)
-                  : dashboardRefreshLabel(value as number, say)
-              }
-              selected={(dashboardChoice === 'range' ? dashboard.rangeDays : dashboard.refresh) === value}
-              onPress={() => {
-                const version = document?.reference.version
-                setDashboardChoice(null)
-                if (version === undefined) return
-                void (
-                  dashboardChoice === 'range'
-                    ? invoke(computerId, 'artifacts.setRange', artifactId, version, value as number | null)
-                    : invoke(computerId, 'artifacts.setRefresh', artifactId, version, value as number)
-                )
-                  .then(() => load())
-                  .catch((failure) => setError(failure instanceof Error ? failure.message : String(failure)))
-              }}
-            />
-          ))}
-        </SheetGroup>
-      </Sheet>
       <Sheet open={menu} onClose={() => setMenu(false)} title={page?.title ?? say('Artifacts')}>
         <View style={{ padding: space.l, gap: space.m }}>
           {runs.length && !shared ? (
@@ -1033,37 +655,6 @@ export default function PageScreen() {
                 }
               >
                 <T>{say('Versions')}</T>
-              </Row>
-            ) : null}
-            {page?.kind === 'dashboard' && !shared && !viewer && dashboard.refresh !== null ? (
-              <Row disabled={!online || !document} onPress={() => afterMenu(() => setDashboardChoice('refresh'))}>
-                <T>{say('Refresh')}</T>
-                <T tone="muted">{dashboardRefreshLabel(dashboard.refresh, say)}</T>
-              </Row>
-            ) : null}
-            {page?.kind === 'dashboard' && !shared && !viewer && dashboard.ranged ? (
-              <Row disabled={!online || !document} onPress={() => afterMenu(() => setDashboardChoice('range'))}>
-                <T>{say('Range')}</T>
-                <T tone="muted">{dashboardRangeLabel(dashboard.rangeDays, say)}</T>
-              </Row>
-            ) : null}
-            {(page?.capabilities.widget || page?.kind === 'dashboard') && !shared ? (
-              <Row
-                onPress={() =>
-                  afterMenu(() => {
-                    const current = widgetPage(store.drafts[WIDGET_PAGE_KEY])
-                    store.setDraft(
-                      WIDGET_PAGE_KEY,
-                      current?.artifactId === artifactId ? '' : JSON.stringify({ computerId, artifactId }),
-                    )
-                  })
-                }
-              >
-                <T>
-                  {widgetPage(store.drafts[WIDGET_PAGE_KEY])?.artifactId === artifactId
-                    ? say('Remove from the home screen widget')
-                    : say('Show in the home screen widget')}
-                </T>
               </Row>
             ) : null}
             {page && !shared && !viewer ? (
@@ -1118,71 +709,6 @@ export default function PageScreen() {
                 <T>{say('Edit text')}</T>
               </Row>
             ) : null}
-            {page?.kind === 'slides' && document && online && (shared ? !!shared.editor : !viewer) ? (
-              <Row
-                onPress={() =>
-                  afterMenu(() => {
-                    const stored = document.files?.find((file) => file.path === ARTIFACT_SOURCE_FILES.slides)?.content
-                    if (stored)
-                      setEditingSlides({
-                        base: document.reference.version,
-                        slides: (JSON.parse(stored) as { slides: Slide[] }).slides.map((slide, from) => ({
-                          ...slide,
-                          from,
-                        })),
-                      })
-                  })
-                }
-              >
-                <T>{say('Edit text')}</T>
-              </Row>
-            ) : null}
-            {page?.kind === 'motion' && document && online && !shared ? (
-              <Row
-                onPress={() =>
-                  afterMenu(() => {
-                    setPlaying(true)
-                  })
-                }
-              >
-                <T>{say('Play as video')}</T>
-              </Row>
-            ) : null}
-            {page?.kind === 'diagram' &&
-            document &&
-            online &&
-            !shared &&
-            !viewer &&
-            mermaidLabels(editableSource(document) ?? '').length > 0 ? (
-              <Row
-                onPress={() =>
-                  afterMenu(() => {
-                    const source = editableSource(document) ?? ''
-                    setEditingLabels({ base: document.reference.version, source, labels: mermaidLabels(source) })
-                  })
-                }
-              >
-                <T>{say('Edit labels')}</T>
-              </Row>
-            ) : null}
-            {page?.kind === 'design' && document && online && !shared && !viewer ? (
-              <Row
-                onPress={() =>
-                  afterMenu(() => {
-                    const stored = document.files?.find((file) => file.path === ARTIFACT_SOURCE_FILES.design)?.content
-                    if (stored)
-                      setEditingDesign({
-                        base: document.reference.version,
-                        frames: (JSON.parse(stored) as { frames: { name: string; html: string }[] }).frames.map(
-                          (frame) => ({ name: frame.name, texts: designTexts(frame.html) }),
-                        ),
-                      })
-                  })
-                }
-              >
-                <T>{say('Edit text')}</T>
-              </Row>
-            ) : null}
             {(document ? kindExports(document, theme) : []).map(({ format, file }) => (
               <Row
                 key={format}
@@ -1207,7 +733,7 @@ export default function PageScreen() {
                       })
                     }
                   >
-                    <T>{say(hostShareLabel(format, page.kind))}</T>
+                    <T>{say(HOST_SHARE_LABELS[format])}</T>
                   </Row>
                 ))
               : null}
@@ -1296,8 +822,7 @@ export default function PageScreen() {
                         <T>{block.done ? '☑' : '☐'}</T>
                       </Pressable>
                     ) : null}
-                    <BlockInput
-                      text={block.text}
+                    <TextInput
                       accessibilityLabel={say('Block {number}', { number: index + 1 })}
                       multiline
                       onChangeText={(text) => change({ text })}
@@ -1331,7 +856,7 @@ export default function PageScreen() {
                           {run.text}
                         </Text>
                       ))}
-                    </BlockInput>
+                    </TextInput>
                   </View>
                 )
               })
@@ -1355,13 +880,6 @@ export default function PageScreen() {
                 }}
               />
             )}
-            {alsoEditing.length ? (
-              <T size={font.caption} tone="muted">
-                {say('Also being edited on {0}. Saving keeps both edits where they changed different lines.', {
-                  0: alsoEditing.join(', '),
-                })}
-              </T>
-            ) : null}
             <T size={font.caption} tone="muted">
               {say('Saving makes v{version}, marked Edited by you.', { version: editing.base + 1 })}
             </T>
@@ -1383,268 +901,6 @@ export default function PageScreen() {
                     void load()
                   })
                   // A newer version or a problem in the text keeps the edit open, so nothing typed is lost.
-                  .catch((failure) => Alert.alert(say('That didn’t work'), reason(failure)))
-                  .finally(() => setSavingEdit(false))
-              }}
-            />
-          </SheetScrollView>
-        ) : null}
-      </Sheet>
-      <Sheet open={playing} onClose={() => setPlaying(false)} title={page?.title ?? say('Play as video')}>
-        {playing && document ? (
-          <View style={{ padding: space.l }}>
-            <MotionVideo
-              computerId={computerId}
-              artifactId={artifactId}
-              version={document.reference.version}
-              title={page?.title ?? document.reference.title}
-              onError={(message) => {
-                setPlaying(false)
-                Alert.alert(say('That didn’t work'), message)
-              }}
-            />
-          </View>
-        ) : null}
-      </Sheet>
-      <Sheet
-        presentation="screen"
-        open={!!editingLabels}
-        onClose={() => setEditingLabels(null)}
-        title={say('Edit labels')}
-        scroll={false}
-      >
-        {editingLabels ? (
-          <SheetScrollView contentContainerStyle={{ padding: space.l, gap: space.m }}>
-            {editingLabels.labels.map((label, index) => (
-              <TextInput
-                key={index}
-                accessibilityLabel={say('Label {number}', { number: index + 1 })}
-                value={label}
-                onChangeText={(value) =>
-                  setEditingLabels({
-                    ...editingLabels,
-                    labels: editingLabels.labels.map((old, at) => (at === index ? value : old)),
-                  })
-                }
-                style={field}
-              />
-            ))}
-            <T size={font.caption} tone="muted">
-              {say('Saving makes v{version}, marked Edited by you.', { version: editingLabels.base + 1 })}
-            </T>
-            <Button
-              title={say('Save')}
-              disabled={savingEdit}
-              onPress={() => {
-                setSavingEdit(true)
-                Promise.resolve()
-                  .then(() => withMermaidLabels(editingLabels.source, editingLabels.labels))
-                  .then((source) => invoke(computerId, 'artifacts.editSource', artifactId, editingLabels.base, source))
-                  .then(() => {
-                    setEditingLabels(null)
-                    void load()
-                  })
-                  .catch((failure) => Alert.alert(say('That didn’t work'), reason(failure)))
-                  .finally(() => setSavingEdit(false))
-              }}
-            />
-          </SheetScrollView>
-        ) : null}
-      </Sheet>
-      <Sheet
-        presentation="screen"
-        open={!!editingDesign}
-        onClose={() => setEditingDesign(null)}
-        title={say('Edit text')}
-        scroll={false}
-      >
-        {editingDesign ? (
-          <SheetScrollView contentContainerStyle={{ padding: space.l, gap: space.l }}>
-            {editingDesign.frames.map((frame, index) => (
-              <View key={index} style={{ gap: space.s }}>
-                <T size={font.caption} tone="muted">
-                  {frame.name}
-                </T>
-                {frame.texts.length ? (
-                  frame.texts.map((text, at) => (
-                    <TextInput
-                      key={at}
-                      accessibilityLabel={say('Text {number} of {frame}', { number: at + 1, frame: frame.name })}
-                      multiline={text.length > 40}
-                      value={text}
-                      onChangeText={(value) =>
-                        setEditingDesign({
-                          ...editingDesign,
-                          frames: editingDesign.frames.map((entry, which) =>
-                            which === index
-                              ? { ...entry, texts: entry.texts.map((old, spot) => (spot === at ? value : old)) }
-                              : entry,
-                          ),
-                        })
-                      }
-                      style={[field, text.length > 40 ? { minHeight: 72 } : null]}
-                    />
-                  ))
-                ) : (
-                  <T size={font.caption} tone="muted">
-                    {say('No text in this frame.')}
-                  </T>
-                )}
-              </View>
-            ))}
-            <T size={font.caption} tone="muted">
-              {say('Saving makes v{version}, marked Edited by you.', { version: editingDesign.base + 1 })}
-            </T>
-            <Button
-              title={say('Save')}
-              disabled={savingEdit}
-              onPress={() => {
-                setSavingEdit(true)
-                invoke(
-                  computerId,
-                  'artifacts.editDesign',
-                  artifactId,
-                  editingDesign.base,
-                  editingDesign.frames.map((frame) => frame.texts),
-                )
-                  .then(() => {
-                    setEditingDesign(null)
-                    void load()
-                  })
-                  .catch((failure) => Alert.alert(say('That didn’t work'), reason(failure)))
-                  .finally(() => setSavingEdit(false))
-              }}
-            />
-          </SheetScrollView>
-        ) : null}
-      </Sheet>
-      <Sheet
-        presentation="screen"
-        open={!!editingSlides}
-        onClose={() => setEditingSlides(null)}
-        title={say('Edit text')}
-        scroll={false}
-      >
-        {editingSlides ? (
-          <SheetScrollView contentContainerStyle={{ padding: space.l, gap: space.l }}>
-            {editingSlides.slides.map((slide, index) => {
-              const change = (patch: Partial<Slide>) => {
-                partNow.current = say('Slide {number}', { number: index + 1 })
-                setEditingSlides({
-                  ...editingSlides,
-                  slides: editingSlides.slides.map((entry, at) => (at === index ? { ...entry, ...patch } : entry)),
-                })
-              }
-              const move = (by: number) => {
-                const slides = [...editingSlides.slides]
-                const [moved] = slides.splice(index, 1)
-                slides.splice(index + by, 0, moved!)
-                setEditingSlides({ ...editingSlides, slides })
-              }
-              return (
-                <View key={slide.from} style={{ gap: space.s }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-                    <T size={font.caption} tone="muted" style={{ flex: 1 }}>
-                      {say('Slide {number}', { number: index + 1 })}
-                    </T>
-                    <IconButton
-                      icon={ArrowUp}
-                      label={say('Move slide {number} up', { number: index + 1 })}
-                      disabled={index === 0}
-                      onPress={() => move(-1)}
-                    />
-                    <IconButton
-                      icon={ArrowDown}
-                      label={say('Move slide {number} down', { number: index + 1 })}
-                      disabled={index === editingSlides.slides.length - 1}
-                      onPress={() => move(1)}
-                    />
-                  </View>
-                  {slide.layout !== 'quote' ? (
-                    <TextInput
-                      accessibilityLabel={say('Title of slide {number}', { number: index + 1 })}
-                      value={slide.title ?? ''}
-                      onChangeText={(title) => change({ title })}
-                      style={field}
-                    />
-                  ) : null}
-                  {slide.layout === 'two-columns' && slide.columns ? (
-                    slide.columns.map((column, at) => (
-                      <TextInput
-                        key={at}
-                        accessibilityLabel={say('Column {column} of slide {number}', {
-                          column: at + 1,
-                          number: index + 1,
-                        })}
-                        multiline
-                        value={column}
-                        onChangeText={(text) =>
-                          change({
-                            columns: (at === 0 ? [text, slide.columns![1]] : [slide.columns![0], text]) as [
-                              string,
-                              string,
-                            ],
-                          })
-                        }
-                        style={[field, { minHeight: 72 }]}
-                      />
-                    ))
-                  ) : (
-                    <TextInput
-                      accessibilityLabel={say('Text of slide {number}', { number: index + 1 })}
-                      multiline
-                      value={slide.body ?? ''}
-                      onChangeText={(body) => change({ body })}
-                      style={[field, { minHeight: 72 }]}
-                    />
-                  )}
-                  {slide.layout === 'quote' ? (
-                    <TextInput
-                      accessibilityLabel={say('Who said it, slide {number}', { number: index + 1 })}
-                      placeholder={say('Who said it')}
-                      placeholderTextColor={c.muted}
-                      value={slide.by ?? ''}
-                      onChangeText={(by) => change({ by })}
-                      style={field}
-                    />
-                  ) : null}
-                  <TextInput
-                    accessibilityLabel={say('Speaker notes of slide {number}', { number: index + 1 })}
-                    placeholder={say('Speaker notes')}
-                    placeholderTextColor={c.muted}
-                    multiline
-                    value={slide.notes ?? ''}
-                    onChangeText={(notes) => change({ notes })}
-                    style={[field, { minHeight: 56 }]}
-                  />
-                </View>
-              )
-            })}
-            <T size={font.caption} tone="muted">
-              {say('Saving makes v{version}, marked Edited by you.', { version: editingSlides.base + 1 })}
-            </T>
-            <Button
-              title={say('Save')}
-              disabled={savingEdit}
-              onPress={() => {
-                setSavingEdit(true)
-                const edits = editingSlides.slides.map(({ from, title, body, columns, by, notes }) => ({
-                  from,
-                  title: title ?? '',
-                  body: body ?? '',
-                  by: by ?? '',
-                  notes: notes ?? '',
-                  ...(columns ? { columns } : {}),
-                }))
-                // Through an editing share link, the save names the link's editor.
-                ;(shared?.editor
-                  ? invoke(computerId, 'artifacts.shareEditSlides', shared.token, editingSlides.base, edits)
-                  : invoke(computerId, 'artifacts.editSlides', artifactId, editingSlides.base, edits)
-                )
-                  .then(() => {
-                    setEditingSlides(null)
-                    void load()
-                  })
                   .catch((failure) => Alert.alert(say('That didn’t work'), reason(failure)))
                   .finally(() => setSavingEdit(false))
               }}
@@ -1702,7 +958,7 @@ export default function PageScreen() {
   )
 }
 
-function grantText(say: ReturnType<typeof useSay>, name: string, page: ArtifactInfo): string {
+function grantText(say: ReturnType<typeof useSay>, name: ArtifactCapability, page: ArtifactInfo): string {
   const c = page.capabilities
   switch (name) {
     case 'records':
@@ -1717,8 +973,6 @@ function grantText(say: ReturnType<typeof useSay>, name: string, page: ArtifactI
       return say('Sends notifications: {purpose}. Their text reaches your phone through its push service.', {
         purpose: c.notify?.purpose ?? '',
       })
-    case 'webhook':
-      return say('Accepts records from outside services into {collection}', { collection: c.webhook?.collection ?? '' })
     case 'folder':
       return say('Reads one project folder: {path}', { path: c.folder?.path ?? '' })
     case 'ramu':
@@ -1727,12 +981,6 @@ function grantText(say: ReturnType<typeof useSay>, name: string, page: ArtifactI
       return say('Reads {services} with your connectors’ credentials in Settings, read-only: {purpose}', {
         services: (c.services?.services ?? []).join(', '),
         purpose: c.services?.purpose ?? '',
-      })
-    case 'schedules':
-      return say('Runs on its own: {list}', { list: (c.schedules ?? []).map((s) => s.run).join(', ') })
-    default:
-      return say('Acts when records match: {list}', {
-        list: (c.triggers ?? []).map((t) => `${t.collection}.${t.when.field} ${t.when.op} ${t.when.value}`).join(', '),
       })
   }
 }
@@ -1748,13 +996,11 @@ function allowAll(page: ArtifactInfo) {
             // Shared MCP servers are granted one by one in Artifact settings on the desktop.
             ...(page.capabilities.ai?.web ? { web: true } : {}),
           }
-        : name === 'webhook'
-          ? { token: '' }
-          : name === 'ramu'
-            ? (page.capabilities.ramu?.sources ?? [])
-            : name === 'services'
-              ? (page.capabilities.services?.services ?? [])
-              : true,
+        : name === 'ramu'
+          ? (page.capabilities.ramu?.sources ?? [])
+          : name === 'services'
+            ? (page.capabilities.services?.services ?? [])
+            : true,
     ]),
   )
 }

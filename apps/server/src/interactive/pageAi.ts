@@ -424,9 +424,7 @@ export class PageAi {
           asQuery(input),
         )
       case 'records_add': {
-        const record = this.pages.addRecord(artifactId, collection, (input.data ?? {}) as Record<string, JsonValue>, {
-          quiet: true,
-        })
+        const record = this.pages.addRecord(artifactId, collection, (input.data ?? {}) as Record<string, JsonValue>)
         run.undo.push({ collection, id: record.id, before: null })
         run.changes++
         return { added: record.id }
@@ -439,9 +437,6 @@ export class PageAi {
           collection,
           id,
           (input.patch ?? {}) as Record<string, JsonValue>,
-          {
-            quiet: true,
-          },
         )
         run.undo.push({ collection, id, before })
         run.changes++

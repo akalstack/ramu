@@ -3,10 +3,11 @@ import { openDb, type Db } from '../src/db'
 import { InteractiveStore, type InteractiveInput } from '../src/interactive/store'
 import { PageStore, parseCsv, stripJpegMetadata } from '../src/interactive/pages'
 import { PageAi, answerProblem, type Analyze } from '../src/interactive/pageAi'
-import { PageAutomation, scheduleSlot, triggerMatches } from '../src/interactive/pageAutomation'
+import { PageLibraryChecks } from '../src/interactive/pageLibraryChecks'
 import { pageCapabilitiesOf } from '../src/interactive/capabilities'
 import { interactiveBrowserPath } from '../src/interactive/preview'
 import { DEFAULT_AGENT_SETTINGS } from '@ramu/shared/types'
+import type { ArtifactInfo } from '@ramu/shared/artifacts'
 
 const databases: Db[] = []
 afterEach(() => {
@@ -17,8 +18,6 @@ const ledger = {
   ai: { purpose: 'Reads what you type into a transaction' },
   notify: { purpose: 'Large spending' },
   runs: { review: { label: 'Review', prompt: 'Summarize spending' } },
-  schedules: [{ run: 'review', every: 'daily', at: '08:00' }],
-  triggers: [{ collection: 'transactions', when: { field: 'amount', op: '>', value: 100 }, notify: 'Big one' }],
 }
 const html = (capabilities: unknown) =>
   `<meta name="ramu-capabilities" content='${JSON.stringify(capabilities)}'><p>Ledger</p>`
@@ -29,6 +28,21 @@ const previewer = async () => ({
   height: 400,
   checks: [],
   errors: [] as string[],
+})
+
+/** What registerInteractiveTools needs for a thread in no project. */
+const tools = (
+  pages: PageStore,
+  more: Partial<Parameters<typeof import('../src/interactive/tools').registerInteractiveTools>[3]> = {},
+) => ({
+  pages,
+  ai: {} as never,
+  projectId: () => null,
+  projectNamed: (name: string) => {
+    if (name !== 'P') throw new Error(`There is no project named ${name}.`)
+    return 'p'
+  },
+  ...more,
 })
 
 async function setup() {
@@ -52,7 +66,7 @@ it('keeps a thread document as a page and takes versions from any thread', async
     title: 'My ledger',
     icon: '💸',
     version: 1,
-    pendingGrants: ['records', 'ai', 'notify', 'schedules', 'triggers'],
+    pendingGrants: ['records', 'ai', 'notify'],
   })
   expect(pages.list().map((entry) => entry.id)).toEqual([page.id])
   // Another thread publishes the next version through the page.
@@ -76,7 +90,7 @@ it('keeps a thread document as a page and takes versions from any thread', async
   expect(pages.has(page.id)).toBe(false)
 })
 
-it('lists artifacts as Apps through IPC and to agents through the artifact tools', async () => {
+it('lists artifacts as Pages through IPC and to agents through the artifact tools', async () => {
   const { registerArtifactHandlers } = await import('../src/ipc/handlers/artifacts')
   const { McpServer } = await import('@modelcontextprotocol/sdk/server/mcp.js')
   const { ToolRegistry } = await import('../src/agent/toolRegistry')
@@ -84,18 +98,95 @@ it('lists artifacts as Apps through IPC and to agents through the artifact tools
   const { interactive, pages, page } = await setup()
   const methods = registerArtifactHandlers({ pages, pageAi: {}, activity: { run: () => {} } } as never)
   expect(Object.keys(methods).every((name) => name.startsWith('artifacts.'))).toBe(true)
-  expect(methods['artifacts.list']!.run()).toMatchObject([{ id: page.id, kind: 'app' }])
+  expect(methods['artifacts.list']!.run()).toMatchObject([{ id: page.id, kind: 'page' }])
   const registry = new ToolRegistry(new McpServer({ name: 'test', version: '1' }), true)
-  registerInteractiveTools(registry.server, interactive, 's', { pages, ai: {} as never, projectId: () => null })
+  registerInteractiveTools(registry.server, interactive, 's', tools(pages))
   const extra = { signal: new AbortController().signal } as Parameters<typeof registry.invoke>[2]
   const result = await registry.invoke('artifact_list', {}, extra)
   expect(JSON.parse((result.content[0] as { text: string }).text)).toMatchObject([
-    { id: page.id, kind: 'app', title: 'My ledger' },
+    { id: page.id, kind: 'page', title: 'My ledger' },
   ])
   expect((await registry.invoke('page_list', {}, extra)).isError).toBe(true)
   expect(registry.search('artifact', 30).map((tool) => tool.name)).toEqual(
-    expect.arrayContaining(['artifact_list', 'artifact_get', 'artifact_records', 'artifact_run']),
+    expect.arrayContaining(['artifact_list', 'artifact_get', 'artifact_records', 'artifact_run', 'artifact_show']),
   )
+})
+
+it('shows a checked Page or Doc above the reply and keeps it, owned by the person unless a project is named', async () => {
+  const { McpServer } = await import('@modelcontextprotocol/sdk/server/mcp.js')
+  const { ToolRegistry } = await import('../src/agent/toolRegistry')
+  const { registerInteractiveTools } = await import('../src/interactive/tools')
+  const { interactive, pages, record } = await setup()
+  const registry = new ToolRegistry(new McpServer({ name: 'test', version: '1' }), true)
+  registerInteractiveTools(registry.server, interactive, 's', tools(pages))
+  const extra = { signal: new AbortController().signal } as Parameters<typeof registry.invoke>[2]
+  const show = async (args: Record<string, unknown>) => {
+    const result = await registry.invoke('artifact_show', args, extra)
+    const text = (result.content[0] as { text: string }).text
+    return result.isError ? { error: text } : (JSON.parse(text) as { id: string; artifact: ArtifactInfo })
+  }
+  const shown = await show({
+    markdown: '# Release report\n\n```mermaid\nflowchart LR\n  A-->B\n```\n',
+    title: 'Release',
+  })
+  if ('error' in shown) throw new Error(shown.error)
+  expect(shown.artifact).toMatchObject({ kind: 'doc', title: 'Release', projectId: null, version: 1 })
+  // The thread's card above the reply is the same document, with Open for its own page.
+  expect(record).toHaveBeenLastCalledWith('s', expect.objectContaining({ id: shown.id, kind: 'doc' }))
+  // A routine's next run adds a version to the same artifact instead of making a new one.
+  const next = await show({
+    markdown: '# Release report\n\nWeek 2\n',
+    title: 'Release',
+    artifact: shown.id,
+    changes: 'Week 2',
+  })
+  if ('error' in next) throw new Error(next.error)
+  expect(next.artifact).toMatchObject({ id: shown.id, version: 2 })
+  const page = await show({ html: '<p>Expenses</p>', title: 'Expenses', project: 'P' })
+  if ('error' in page) throw new Error(page.error)
+  expect(page.artifact).toMatchObject({ kind: 'page', projectId: 'p' })
+  expect(await show({ html: '<p>x</p>', title: 'X', project: 'Nope' })).toEqual({
+    error: expect.stringContaining('no project named Nope'),
+  })
+  // Content with problems is not shown and not kept.
+  const before = pages.list().length
+  expect(await show({ markdown: '## A\n\n## A\n', title: 'Broken' })).toEqual({
+    error: expect.stringContaining('Not shown, since it has problems: Two headings share the anchor #a'),
+  })
+  expect(await show({ markdown: '# A', html: '<p>b</p>', title: 'Both' })).toEqual({
+    error: expect.stringContaining('exactly one'),
+  })
+  expect(pages.list()).toHaveLength(before)
+})
+
+it('shows an .html or .md file from the thread’s own folder and nothing outside it', async () => {
+  const { McpServer } = await import('@modelcontextprotocol/sdk/server/mcp.js')
+  const { ToolRegistry } = await import('../src/agent/toolRegistry')
+  const { registerInteractiveTools } = await import('../src/interactive/tools')
+  const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const folder = mkdtempSync(join(tmpdir(), 'ramu-show-'))
+  const outside = mkdtempSync(join(tmpdir(), 'ramu-out-'))
+  try {
+    writeFileSync(join(folder, 'notes.md'), '# Notes\n\nKept\n')
+    writeFileSync(join(outside, 'secret.md'), '# Secret')
+    const { interactive, pages } = await setup()
+    const registry = new ToolRegistry(new McpServer({ name: 'test', version: '1' }), true)
+    registerInteractiveTools(registry.server, interactive, 's', tools(pages, { folder: () => folder }))
+    const extra = { signal: new AbortController().signal } as Parameters<typeof registry.invoke>[2]
+    const shown = await registry.invoke('artifact_show', { path: 'notes.md', title: 'Notes' }, extra)
+    const { artifact } = JSON.parse((shown.content[0] as { text: string }).text) as { artifact: ArtifactInfo }
+    expect(artifact.kind).toBe('doc')
+    expect(pages.document(artifact.id).files).toEqual([{ path: 'document.md', content: '# Notes\n\nKept\n' }])
+    const escaped = await registry.invoke('artifact_show', { path: join(outside, 'secret.md'), title: 'S' }, extra)
+    expect(escaped.isError).toBe(true)
+    expect((escaped.content[0] as { text: string }).text).toContain("inside this thread's folder")
+    expect((await registry.invoke('artifact_show', { path: 'notes.txt', title: 'T' }, extra)).isError).toBe(true)
+  } finally {
+    rmSync(folder, { recursive: true, force: true })
+    rmSync(outside, { recursive: true, force: true })
+  }
 })
 
 it('shares state across devices without blind overwrites', async () => {
@@ -218,59 +309,14 @@ it('runs a page agent with record tools, waits for the person before deleting, a
   expect(pages.runs(page.id)[0]).toMatchObject({ status: 'undone' })
 })
 
-it('fires triggers on records, accepts webhook records and runs schedules once per slot', async () => {
-  const { pages, page } = await setup()
-  pages.grant(page.id, {
-    records: true,
-    notify: true,
-    triggers: true,
-    ai: { model: 'fast', daily: 5 },
-    schedules: true,
-  })
-  const notify = vi.fn()
-  const run = vi.fn(async () => ({}) as never)
-  const marks: Record<string, number> = {}
-  const automation = new PageAutomation(pages, { run } as unknown as PageAi, notify, {
-    read: () => ({ ...marks }),
-    write: (next) => Object.assign(marks, next),
-  })
-  pages.onRecord = (artifactId, record) => automation.recordChanged(artifactId, record)
-  pages.addRecord(page.id, 'transactions', { date: '2026-11-05', amount: 500, category: 'rent' })
-  pages.addRecord(page.id, 'transactions', { date: '2026-11-05', amount: 5, category: 'food' })
-  expect(notify).toHaveBeenCalledTimes(1)
-  expect(notify.mock.calls[0]![2]).toBe('Big one')
-  expect(automation.receive('x'.repeat(30), Buffer.from('{}')).status).toBe(404)
-  const granted = pages.grant(page.id, { webhook: { token: '' } })
-  expect(granted.grants.webhook).toBeFalsy() // the page did not declare a webhook
-  const morning = new Date(2026, 10, 6, 9, 0)
-  await automation.tick(morning)
-  await automation.tick(new Date(2026, 10, 6, 10, 0))
-  expect(run).toHaveBeenCalledTimes(1)
-  await automation.tick(new Date(2026, 10, 7, 8, 1))
-  expect(run).toHaveBeenCalledTimes(2)
-  expect(scheduleSlot({ run: 'x', every: 'daily', at: '08:00' }, new Date(2026, 10, 6, 7, 0))).toBeNull()
-  expect(
-    triggerMatches(
-      { collection: 'c', when: { field: 'n', op: '>=', value: 3 } },
-      {
-        id: '1',
-        collection: 'c',
-        data: { n: 3 },
-        createdAt: 0,
-        updatedAt: 0,
-      },
-    ),
-  ).toBe(true)
-})
-
 it('validates declared capabilities before preview', () => {
   expect(pageCapabilitiesOf({ html: '<p>none</p>' })).toEqual({})
   expect(() => pageCapabilitiesOf({ html: html({ runs: { a: { label: 'A', prompt: 'Do it' } } }) })).toThrow(
     'declare ai',
   )
-  expect(() =>
-    pageCapabilitiesOf({ html: html({ widget: { title: 'x', collection: 'nope', kind: 'number' } }) }),
-  ).toThrow('Unknown collection')
+  expect(() => pageCapabilitiesOf({ html: html({ ...ledger, triggers: [], schedules: [] }) })).toThrow(
+    'no triggers or schedules of its own. Make a routine',
+  )
   expect(() => pageCapabilitiesOf({ files: [{ path: 'ramu.json', content: '{bad' }] })).toThrow('not valid JSON')
   expect(answerProblem([{ n: 'number' }], [{ n: 1 }, { n: 'x' }])).toBe('item 2: n must be a number')
 })
@@ -478,37 +524,22 @@ it('runs kept checks once when the shipped libraries change, and reports a page 
   const page = pages.keep('s', v.id)
   const check = vi.fn(async () => ({ passed: false, detail: 'Check failed: Total' }))
   const seen: Record<string, string> = {}
-  const automation = new PageAutomation(
-    pages,
-    {} as PageAi,
-    () => {},
-    { read: () => ({}), write: () => {} },
-    undefined,
-    {
-      pinned: () => ({ react: '99.0.0' }),
-      check,
-      seen: { read: () => ({ ...seen }), write: (next) => Object.assign(seen, next) },
-    },
-  )
+  const automation = new PageLibraryChecks(pages, {
+    pinned: () => ({ react: '99.0.0' }),
+    check,
+    seen: { read: () => ({ ...seen }), write: (next) => Object.assign(seen, next) },
+  })
   await automation.checkLibraries()
   await automation.checkLibraries()
   expect(check).toHaveBeenCalledTimes(1)
   expect(pages.get(page.id).lastError?.message).toContain('would break: Check failed: Total')
-  // A diagram keeps its Mermaid source, not an HTML entry, so it is never checked or flagged.
-  const diagram = interactive.publish(
+  // A doc keeps its Markdown, not an HTML entry, so it is never checked or flagged.
+  const doc = interactive.publish(
     's',
-    (
-      await interactive.preview('s', {
-        ...input,
-        html: undefined,
-        kind: 'diagram',
-        format: 'mermaid',
-        source: 'flowchart TD\n  A --> B',
-      })
-    ).id,
+    (await interactive.preview('s', { ...input, html: undefined, kind: 'doc', source: '# Notes\n\nText' })).id,
     'lib2',
   )
-  const kept = pages.keep('s', diagram.id)
+  const kept = pages.keep('s', doc.id)
   // An earlier check that wrongly flagged it is cleared.
   pages.reportError(kept.id, { message: 'v1 would break', version: 1, device: 'host library check' })
   await automation.checkLibraries()
@@ -685,20 +716,15 @@ it('fills an artifact file from an image attachment the thread holds, and refuse
   const id = '11111111-2222-4333-8444-555555555555'
   const attachment = vi.fn(async () => Buffer.from('png-bytes'))
   const input = {
-    kind: 'slides',
-    title: 'Deck',
+    kind: 'doc',
+    title: 'Report',
     summary: 'S',
-    slides: [{ layout: 'image', title: 'Hero', image: { path: 'hero.png', alt: 'A hero' } }],
+    source: '![A hero](hero.png)\n',
     files: [{ path: 'hero.png', attachment: id }],
   }
   const extra = { signal: new AbortController().signal } as never
   const registry = new ToolRegistry(new McpServer({ name: 'test', version: '1' }), true)
-  registerInteractiveTools(registry.server, store, 's', {
-    pages: { has: () => false } as never,
-    ai: {} as never,
-    projectId: () => null,
-    attachment,
-  })
+  registerInteractiveTools(registry.server, store, 's', tools({ has: () => false } as never, { attachment }))
   await registry.invoke('artifact_preview', input, extra)
   expect(attachment).toHaveBeenCalledWith(id)
   expect(preview.mock.calls[0]![1]).toMatchObject({

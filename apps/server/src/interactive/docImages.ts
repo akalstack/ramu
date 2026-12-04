@@ -1,6 +1,5 @@
 // A doc's pictures: PNG or JPEG files kept with its version and named by the relative path its Markdown shows them at.
 import type { InteractiveFile } from '@ramu/shared/interactive'
-import { imageSize } from './slides'
 
 /** A relative image address as the doc's files name it; null for a web, data or page address. */
 export function docImagePath(src: string): string | null {
@@ -33,4 +32,22 @@ export function docImages(files: InteractiveFile[]): { images: Map<string, DocIm
     else others.push(file.path)
   }
   return { images, others }
+}
+
+/** The width and height of a PNG or JPEG, read from its header; null for anything else. */
+function imageSize(bytes: Buffer): { width: number; height: number; mime: 'image/png' | 'image/jpeg' } | null {
+  if (bytes.length > 24 && bytes.readUInt32BE(0) === 0x89504e47 && bytes.toString('latin1', 12, 16) === 'IHDR')
+    return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20), mime: 'image/png' }
+  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null
+  let at = 2
+  while (at + 9 < bytes.length) {
+    if (bytes[at] !== 0xff) return null
+    const marker = bytes[at + 1]!
+    const length = bytes.readUInt16BE(at + 2)
+    // Start-of-frame markers carry the size; DHT (C4), JPG (C8) and DAC (CC) share the range but do not.
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc)
+      return { height: bytes.readUInt16BE(at + 5), width: bytes.readUInt16BE(at + 7), mime: 'image/jpeg' }
+    at += 2 + length
+  }
+  return null
 }

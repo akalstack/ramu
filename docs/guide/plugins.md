@@ -1,11 +1,11 @@
 # Connectors
 
-A connector adds a service to Ramu in one install: its skills, MCP servers, a rule, the credential it needs, the CLI an agent may run with it and which of its commands are safe, the abilities its tools provide, and tables a dashboard can read. Every part is shared with every provider. Connectors use the plugin folder layout Claude Code and Codex already use, so one repository works in all three.
+A connector adds a service to Ramu in one install: its skills, MCP servers, a rule, the credential it needs, the CLI an agent may run with it and which of its commands are safe, the abilities its tools provide, and tables an artifact page can read. Every part is shared with every provider. Connectors use the plugin folder layout Claude Code and Codex already use, so one repository works in all three.
 
 What a connector gives today:
 
 - **Act:** its MCP servers' tools and its CLI. Reading runs without asking; each MCP tool is set to ask or run in **Choose tools**, and every CLI command that isn't a read asks with a card.
-- **Data:** tables a Page or dashboard reads, after its **Allow**.
+- **Data:** tables a Page reads, after you allow it.
 - **Chat:** Telegram or Discord is linked as a [channel](channels.md) under **Settings → Connectors → Channels**, to reach Ramu's chat from the app.
 
 Triggers that start routines are set on the routine ([Background work](background-work.md)).
@@ -19,7 +19,7 @@ Nothing is saved until you've seen the review. It lists:
 - The skills, with their files, including the scripts their instructions call. Ramu never runs them itself.
 - Each MCP server with the exact command and arguments it runs, or its address.
 - A rule from the connector's `AGENTS.md`.
-- The credentials it asks for, its CLI and the commands that run without asking, the abilities it maps and the dashboard data it provides.
+- The credentials it asks for, its CLI and the commands that run without asking, the abilities it maps and the data sources it provides.
 - Its source pinned to a commit, its license, and **Signed by ‹author›** or **Unsigned**.
 - Parts Claude Code or Codex use that Ramu doesn't (hooks, language servers, output styles, monitors and app connectors), as **Not used in Ramu**. They never run. A connector with nothing else can't be installed, and the review says why.
 - Slash commands (`commands/*.md`) as skills of the same name, which every agent reads. `$ARGUMENTS` stands for what the person asks with them.
@@ -35,7 +35,7 @@ A connector's MCP servers are listed under **Settings → Connectors → MCP ser
 
 Ramu checks each connector's source once a day (and on **Check for updates**). The card shows **Update** with what changed. Updating opens the review again, and a change to an MCP server's command, a credential, the commands that run without asking, or a script asks for approval again. Nothing updates by itself.
 
-**Remove** takes out the connector's skills, MCP servers, rule and saved credentials together. The switch on its card turns it off: the connector and its credentials stay, but its MCP servers, skills, CLI and dashboard data stop until you turn it on again.
+**Remove** takes out the connector's skills, MCP servers, rule and saved credentials together. The switch on its card turns it off: the connector and its credentials stay, but its MCP servers, skills, CLI and data sources stop until you turn it on again.
 
 ### When an agent needs a service
 
@@ -90,7 +90,7 @@ An agent can do the same: `connector_add` and `skill_install` take `hosts: "all"
 
 Ramu hosts no connectors. A connector is its author's Git repository or a folder. An **index** lists connectors with their source and pinned commit in `.claude-plugin/marketplace.json`, the same file Claude Code reads as a marketplace.
 
-- [akalstack/ramu-plugins](https://github.com/akalstack/ramu-plugins) is listed by default. Its connectors, maintained by Akalstack, are marked **By Ramu**: `fly-cli` (flyctl with your saved token, for Fly.io, which Claude's directory has no connector for), `grafana-data`, `amplitude-data` and `salesforce-data` (dashboard data), `higgsfield-media` (Higgsfield's own MCP server on your Higgsfield account: video through `make_video`, and its image, audio, upscaling and editing tools for agents, with Higgsfield's own connector offered beside it), Meshy and Tripo (3D models) and Godot. They hold only what Ramu adds. Where the service has its own plugin in Claude's directory, Ramu's names it as its `companion`: the service's skills teach agents the service, and Ramu's short skill says how to run it here. Installing either one offers the other's review next (**Also review … next**, on by default), and each card shows **Pairs with** and whether the other is installed. Every commit in it is signed with Akalstack's key, which ships in Ramu, and an unsigned clone is refused before anything in it is read.
+- [akalstack/ramu-plugins](https://github.com/akalstack/ramu-plugins) is listed by default. Its connectors, maintained by Akalstack, are marked **By Ramu**: `fly-cli` (flyctl with your saved token, for Fly.io, which Claude's directory has no connector for), `grafana-data`, `amplitude-data` and `salesforce-data` (data sources for Pages), `higgsfield-media` (Higgsfield's own MCP server on your Higgsfield account: video through `make_video`, and its image, audio, upscaling and editing tools for agents, with Higgsfield's own connector offered beside it), Meshy and Tripo (3D models) and Godot. They hold only what Ramu adds. Where the service has its own plugin in Claude's directory, Ramu's names it as its `companion`: the service's skills teach agents the service, and Ramu's short skill says how to run it here. Installing either one offers the other's review next (**Also review … next**, on by default), and each card shows **Pairs with** and whether the other is installed. Every commit in it is signed with Akalstack's key, which ships in Ramu, and an unsigned clone is refused before anything in it is read.
 - [anthropics/claude-plugins-official](https://github.com/anthropics/claude-plugins-official), Claude's plugin directory, is listed by default too. Its connectors are their authors' (Atlassian, Notion, Figma, Stripe, Vercel, Unity and hundreds more), pinned to a commit in the directory, and reviewed like any other before they install. A listing Ramu can't fetch (one installed by running a command) is left out without hiding the rest of the index.
 - **Indexes** under **Settings → Connectors** adds any other marketplace repository, such as a company's own list. Claude Code marketplaces work as indexes too.
 - An index entry can name its author's signing key (an SSH public key or an armored GPG key). Ramu then installs only a pinned commit signed by that key, checked against that key alone. An update signed by another key asks for approval again and says so.
@@ -177,7 +177,7 @@ The agent runs it with `platform_cli` and the plugin's name. Reads run straight 
 - `fromImage` takes an image instead of words, as a local `file_path` when the tool reads one. `refine` textures a text preview, given the preview's task id.
 - `balance` is what the live check calls, so checking costs nothing. `downloads` lists the https origins a file may come from (`https://*.domain` for a CDN's subdomains), and a link anywhere else is refused.
 
-**Data sources** are tables a Dashboard artifact reads by `id`, declared without code:
+**Data sources** are tables a page artifact reads by `id` through its `services` capability, declared without code:
 
 ```json
 {
@@ -194,7 +194,7 @@ The agent runs it with `platform_cli` and the plugin's name. Reads run straight 
 - `query` declares each field a table fills in: `type` (`string`, `number`, `boolean` or `object`), `values`, `default`, `min`, `max`, `maxLength`, `pattern` (such as `^\s*select\s` for a SOQL query that only reads) and `required`. A field the source doesn't declare is refused.
 - `rows` turns the answer into rows: `objects` (a list, columns read by path, so `Account.Name` follows a relationship), `columns` (names at one path, values as one list per column, as Grafana returns frames) or `series` (dates and series, as `date`, `series` and `value`).
 
-Ramu bounds the answer's size and time, and a dashboard reads a source only after its **Allow**.
+Ramu bounds the answer's size and time, and a page reads a source only after you allow it.
 
 **Stacks** (`nextjs`, `django`, `fastapi`, `go`, ...) let **New project** and a [running thread](#suggested-while-a-thread-runs) suggest the plugin, `keywords` help search find it, and `requires.ramu` names the oldest Ramu version it works with. `companion` names the service's own plugin in Claude's directory when yours only connects it to Ramu, so installing yours offers that one too. A service that publishes its plugin in its own marketplace instead is named in your index entry as `"companionFrom": { "name": "…", "index": "https://github.com/owner/repo" }`; that plugin installs through the same review, and Ramu's daily update check follows its marketplace.
 

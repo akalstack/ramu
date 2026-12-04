@@ -8689,14 +8689,12 @@ function interactiveCardHarness(os, cached = true, kind) {
       hostExportFormats: () => [],
     },
     '@ramu/shared/artifacts': {
-      artifactKind: (kind) => kind ?? 'app',
-      hasReadableSource: (kind) => ['app', 'doc', 'diagram'].includes(kind),
-      keepsValues: (kind) => kind === 'app',
+      artifactKind: (kind) => (kind === 'doc' ? 'doc' : 'page'),
     },
     './ArtifactKindMark': {
       ArtifactKindMark: 'ArtifactKindMark',
       kindLabel: (kind) => kind[0].toUpperCase() + kind.slice(1),
-      hostShareLabel: () => '',
+      HOST_SHARE_LABELS: {},
       SHARE_LABELS: {},
     },
     './interactiveShare': { shareFile: async () => {} },
@@ -9632,17 +9630,14 @@ for (const os of ['ios', 'android']) {
       card.dispose()
       return actions.map((action) => action.props.title)
     }
-    const app = await menu()
-    for (const title of ['Ask about this', 'View code', 'Reset', 'Share HTML']) assert.ok(app.includes(title), title)
-    const design = await menu('design')
-    assert.ok(design.includes('Ask about this'))
-    assert.ok(!design.includes('View code') && !design.includes('Reset'))
+    const page = await menu()
+    for (const title of ['Ask about this', 'View code', 'Reset', 'Share HTML']) assert.ok(page.includes(title), title)
     const doc = await menu('doc')
-    assert.ok(doc.includes('View code') && !doc.includes('Reset'))
+    assert.ok(doc.includes('Ask about this') && doc.includes('View code') && !doc.includes('Reset'))
   })
 
   test(`${os} a content card keeps its title on one line, over its kind and version, and the title opens it`, async () => {
-    const card = interactiveCardHarness(os, true, 'design')
+    const card = interactiveCardHarness(os, true, 'doc')
     card.render()
     await settle()
     let tree = card.render()
@@ -9650,7 +9645,7 @@ for (const os of ['ios', 'android']) {
     const [title, detail] = nodes(header).filter((node) => node.type === 'T')
     assert.equal(title.props.numberOfLines, 1)
     assert.equal(title.props.children, 'Calculator')
-    assert.equal(detail.props.children, 'Design · v1')
+    assert.equal(detail.props.children, 'Doc · v1')
     assert.ok(!nodes(tree).some((node) => node.type === 'Button' && node.props.title === 'Code'))
     header.props.onPress()
     const frame = find(tree, 'InteractiveFrame')
@@ -12770,7 +12765,7 @@ test('every pull request row opens in full on the phone, a repository in no proj
 test('Artifacts asks each host for its next page as the list nears its end, and the rows stay merged in order', async () => {
   const hooks = hookHarness()
   const asked = []
-  const artifact = (id, changedAt) => ({ id, title: `Tracker ${id}`, icon: '📋', kind: 'app', version: 1, changedAt })
+  const artifact = (id, changedAt) => ({ id, title: `Tracker ${id}`, icon: '📋', kind: 'page', version: 1, changedAt })
   const store = {
     selected: 'a',
     computers: [{ id: 'a', name: 'Host', status: 'online' }],
@@ -12778,8 +12773,8 @@ test('Artifacts asks each host for its next page as the list nears its end, and 
     invoke: async (_host, method, _filter, cursor) => {
       asked.push([method, cursor])
       return cursor
-        ? { items: [artifact('older', 1)], next: null, kinds: ['app'] }
-        : { items: [artifact('newer', 2)], next: 'page-2', kinds: ['app'] }
+        ? { items: [artifact('older', 1)], next: null, kinds: ['page'] }
+        : { items: [artifact('newer', 2)], next: 'page-2', kinds: ['page'] }
     },
   }
   const { default: Artifacts } = load('app/(tabs)/artifacts/index.tsx', 'ios', {

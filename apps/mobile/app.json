@@ -106,22 +106,7 @@
           "enablePushNotifications": true,
           "frequentUpdates": true,
           "groupIdentifier": "group.com.akalstack.ramu",
-          "bundleIdentifier": "com.akalstack.ramu.activities",
-          "widgets": [
-            {
-              "name": "RamuPage",
-              "displayName": "Ramu artifact",
-              "description": "A number or short list from one of your Ramu artifacts.",
-              "supportedFamilies": ["systemSmall", "systemMedium"],
-              "android": {
-                "minWidth": 110,
-                "minHeight": 110,
-                "targetCellWidth": 2,
-                "targetCellHeight": 2,
-                "resizeMode": "both"
-              }
-            }
-          ]
+          "bundleIdentifier": "com.akalstack.ramu.activities"
         }
       ],
       "expo-sharing",

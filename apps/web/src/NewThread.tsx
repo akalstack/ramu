@@ -292,30 +292,6 @@ export function NewThread({
   // With a name, Ramu creates the project itself and the thread starts in it; without one the agent creates it.
   const [newProject, setNewProject] = useState<NewProjectDraft>(EMPTY_PROJECT_DRAFT)
   const projectParent = useProjectParent(host.id)
-  // Designs a new project can start from; its first screens are built to match the chosen one.
-  const [designs, setDesigns] = useState<{ id: string; title: string }[]>([])
-  useEffect(() => {
-    if (!startingNew) return
-    void host.invoke('artifacts.list').then(
-      (artifacts) => setDesigns(artifacts.filter((artifact) => artifact.kind === 'design')),
-      () => setDesigns([]),
-    )
-  }, [startingNew, host])
-  const fromDesign = (designId: string) => {
-    setBusy(true)
-    void host
-      .invoke('artifacts.makeProject', designId, {
-        kind: 'new',
-        ...(newProject.name.trim() ? { name: newProject.name.trim() } : {}),
-        ...(projectParent.chosen ? { parent: projectParent.chosen } : {}),
-      })
-      .then(async (made) => {
-        await ws.refresh()
-        if (made.thread) ws.openTask(made.thread.taskId)
-      })
-      .catch((error) => notifyError(errorText(error)))
-      .finally(() => setBusy(false))
-  }
   // A project made for a send that then failed is reused by the retry instead of colliding with its own folder.
   const madeProject = useRef<{ name: string; projectId: string } | null>(null)
   const [routeNote, setRouteNote] = useState<string | null>(null)
@@ -1115,14 +1091,7 @@ export function NewThread({
           </NewWorktreeSummary>
         )}
         {startingNew && !pending && (
-          <NewProjectFields
-            value={newProject}
-            onChange={setNewProject}
-            disabled={busy}
-            designs={designs}
-            onFromDesign={fromDesign}
-            location={projectParent}
-          />
+          <NewProjectFields value={newProject} onChange={setNewProject} disabled={busy} location={projectParent} />
         )}
         {!pending && (
           <QueuedThreads

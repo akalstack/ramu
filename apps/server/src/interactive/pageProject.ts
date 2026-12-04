@@ -1,5 +1,4 @@
 import { isInteractiveAsset } from '@ramu/shared/interactive'
-import { interactiveExport } from '@ramu/shared/interactiveExport'
 import type { ArtifactProjectDestination } from '@ramu/shared/api'
 import { titleFolderName } from '@ramu/shared/workspace/hostFolders'
 import { mkdir, readdir, realpath, writeFile } from 'node:fs/promises'
@@ -46,28 +45,18 @@ async function refuseLinkOut(root: string, folder: string) {
   }
 }
 
-/** The files an artifact hands a project: a design's frames and source under `design/`, any other kind's own files. */
+/** The files an artifact hands a project: its own sources, or its page when it was written as one file. */
 function artifactFiles(ctx: HandlerContext, artifactId: string) {
   const page = ctx.pages!.get(artifactId)
   const document = ctx.pages!.document(artifactId)
-  const design = page.kind === 'design'
-  const files = design
-    ? [
-        {
-          path: 'design/frames.html',
-          content: interactiveExport(document, null, true).html,
-          encoding: 'utf8' as const,
-        },
-        ...(document.files ?? []).map((file) => ({ ...file, path: `design/${file.path}` })),
-      ]
-    : (document.files ?? [{ path: 'index.html', content: document.html, encoding: 'utf8' as const }])
+  const files = document.files ?? [{ path: 'index.html', content: document.html, encoding: 'utf8' as const }]
   const react = files.some((file) => /\.(tsx|jsx)$/.test(file.path)) || /from ['"]react['"]/.test(document.html)
-  return { page, files, design, react }
+  return { page, files, react }
 }
 
 async function writeArtifact(ctx: HandlerContext, artifactId: string, folder: string) {
   const source = artifactFiles(ctx, artifactId)
-  const { page, files, design } = source
+  const { page, files } = source
   await mkdir(folder, { recursive: true })
   for (const file of files) {
     const target = normalize(join(folder, file.path))
@@ -83,7 +72,7 @@ async function writeArtifact(ctx: HandlerContext, artifactId: string, folder: st
   }
   await writeFile(
     join(folder, 'README.md'),
-    `# ${page.title}\n\nStarted from the Ramu ${design ? 'design' : 'artifact'} "${page.title}" (version ${page.version}).${design ? ' `design/` is the design reference.' : ''}\n${page.capabilities.records ? '\n`data/schema.json` holds the record collections the artifact kept and `data/seed.json` its records.\n' : ''}${files.some(isInteractiveAsset) ? "\nThe artifact's models, textures and sounds are in their folders. Code that called `ramuAsset('<path>')` there loads the same file by its URL here.\n" : ''}`,
+    `# ${page.title}\n\nStarted from the Ramu artifact "${page.title}" (version ${page.version}).\n${page.capabilities.records ? '\n`data/schema.json` holds the record collections the artifact kept and `data/seed.json` its records.\n' : ''}${files.some(isInteractiveAsset) ? "\nThe artifact's models, textures and sounds are in their folders. Code that called `ramuAsset('<path>')` there loads the same file by its URL here.\n" : ''}`,
   )
   return source
 }
@@ -92,16 +81,8 @@ async function writeArtifact(ctx: HandlerContext, artifactId: string, folder: st
  * The brief for the thread that grows the artifact into an app. `at` is the artifact's folder relative to the project
  * root, or empty when the artifact's folder is the project itself.
  */
-function brief({ page, design, react }: ReturnType<typeof artifactFiles>, at: string) {
+function brief({ page, react }: ReturnType<typeof artifactFiles>, at: string) {
   const here = at ? `${at}/` : ''
-  if (design)
-    return [
-      `${here}design/ holds my Ramu design "${page.title}": ${here}design/frames.html shows its frames and ${here}design/design.json has each frame's HTML and CSS.`,
-      at
-        ? 'Build the screens these frames show in this project so they match, using its existing stack (ask me at most one question if it is unclear), and keep the design folder as the reference so later screens follow it.'
-        : 'Start the app from it: choose a stack that fits (ask me at most one question if it is unclear), build the screens these frames show so they match, and keep design/ as the design reference so later screens follow it.',
-      `Run it in a background terminal, open it in the browser panel, compare it with ${here}design/frames.html, then tell me how to deploy it.`,
-    ].join('\n')
   return [
     at
       ? `${here} holds the sources of my Ramu artifact "${page.title}". Bring it into this project with the same behavior, using the project's existing stack and conventions where they fit.`
@@ -135,7 +116,7 @@ async function startThread(
   const thread = await ctx.agentThreads!.startInProject(
     {
       projectId,
-      title: source.design ? `Build ${source.page.title}` : `Grow ${source.page.title} into an app`,
+      title: `Grow ${source.page.title} into an app`,
       prompt: brief(source, at),
     },
     settings,

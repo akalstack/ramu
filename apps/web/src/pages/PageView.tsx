@@ -1,8 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  ArrowDown,
   ArrowLeft,
-  ArrowUp,
   Bug,
   MessageSquarePlus,
   Monitor,
@@ -16,38 +14,17 @@ import {
   X,
 } from '@/icons'
 import type { InteractiveDocument, InteractiveState } from '@ramu/shared/interactive'
-import {
-  ARTIFACT_SOURCE_FILES,
-  designTokensOf,
-  editableSource,
-  type ArtifactInfo,
-  type ArtifactRun,
-  type ArtifactVersion,
-} from '@ramu/shared/artifacts'
-import { interactiveExport, slideCount } from '@ramu/shared/interactiveExport'
-import type { Slide } from '@ramu/shared/artifactSource'
+import { editableSource, type ArtifactInfo, type ArtifactRun, type ArtifactVersion } from '@ramu/shared/artifacts'
+import { interactiveExport } from '@ramu/shared/interactiveExport'
 import { Button } from '../components/desktop-button'
 import { Input } from '../components/desktop-input'
 import { Textarea } from '@/components/ui/textarea'
 import { GHOST_ICON_BUTTON_CLASS, GHOST_TEXT_BUTTON_CLASS } from '../components/button-classes'
-import { Dialog, Dropdown, Menu, type MenuEntry } from '../Menu'
+import { Dialog, Menu, type MenuEntry } from '../Menu'
 import { t, useLanguage } from '../i18n'
-import {
-  DASHBOARD_RANGE_CHOICES,
-  DASHBOARD_REFRESH_CHOICES,
-  dashboardControls,
-  dashboardRangeLabel,
-  dashboardRefreshLabel,
-} from '@ramu/shared/dashboardControls'
 import { useHost } from '../workspace/HostProvider'
 import { useHostRuntime, useWorkspace } from '../workspace/workspace'
-import { CardArtifact } from './CardArtifact'
 import { notifyError } from '../chat/Notifications'
-import { StepSlider } from '@/components/step-slider'
-import { openPluginSettings } from '../settings/openPluginSettings'
-import { joinedText, LiveTextEditor, syncLiveText } from '@ramu/shared/liveText'
-import { deckText, slideWords } from '@ramu/shared/deckText'
-import { changedAt, headingAt } from '@ramu/shared/editingPart'
 import { useViewOnly } from '../composer/useViewOnly'
 import { ContentFrame } from '../interactive/ContentFrame'
 import { useContentDocument } from '../interactive/useContentDocument'
@@ -60,12 +37,8 @@ import { MakeProjectDialog } from './MakeProjectDialog'
 import { useArtifactApp } from './artifactApp'
 import { AppIconDialog } from './AppIconDialog'
 import { ArtifactKindMark, hostExportEntries, kindExportEntries } from './ArtifactKindMark'
-import { SlideToolbar, useSlideControls } from './SlideControls'
-import { MotionToolbar } from './MotionControls'
 import { DocOutline, docOutline } from './DocOutline'
 import { DocRichEditor, richTextFits } from './DocRichEditor'
-import { designTexts } from '@ramu/shared/designText'
-import { mermaidLabels, withMermaidLabels } from '@ramu/shared/mermaidLabels'
 
 const VIEWPORTS = [
   { id: 'fit', label: 'Fit to width', width: undefined, Icon: Monitor },
@@ -79,11 +52,6 @@ const message = (error: unknown) =>
     : String(error)
 
 /** One page, full window: its frame, toolbar, runs, questions about its records and everything the person can do with it. */
-
-/** Moves an open edit's base forward to the version the live copy was saved as; never back. */
-function setBase<T extends { base: number }>(edit: (change: (current: T | null) => T | null) => void, version: number) {
-  edit((current) => (current && current.base < version ? { ...current, base: version } : current))
-}
 
 export function PageView({
   artifactId,
@@ -125,209 +93,10 @@ export function PageView({
   // A doc's Markdown while the person edits it, and the version that edit started from.
   const [editing, setEditing] = useState<{ base: number; text: string; rich?: boolean } | null>(null)
   const editForm = useRef<HTMLFormElement>(null)
-  // A flowchart's labels while the person changes its words without its Mermaid syntax.
-  const [editingLabels, setEditingLabels] = useState<{ base: number; source: string; labels: string[] } | null>(null)
-  const labelEditing = useRef(editingLabels)
-  const labelInputs = useRef<(HTMLInputElement | null)[]>([])
-  // A deck's slide text while the person edits it, slide by slide, and the version it started from.
-  const [editingDesign, setEditingDesign] = useState<{
-    base: number
-    frames: { name: string; texts: string[] }[]
-  } | null>(null)
-  const [editingSlides, setEditingSlides] = useState<{ base: number; slides: (Slide & { from: number })[] } | null>(
-    null,
-  )
-  // A text editor takes the page's place, so the deck cannot be presented or turned until it closes.
-  const stageHidden = !!editing || !!editingSlides || !!editingDesign
+  // A doc's typed text takes the page's place until it is saved or cancelled.
+  const stageHidden = !!editing
   const [savingEdit, setSavingEdit] = useState(false)
-  // A motion's music and scene sound levels while the person changes them; null marks one removed.
-  const [sounding, setSounding] = useState<{ base: number; music: number | null; sounds: (number | null)[] } | null>(
-    null,
-  )
-  // A motion's narration lines while the person edits them, one per scene.
-  const [narrating, setNarrating] = useState<{ base: number; lines: string[] } | null>(null)
-  /**
-   * One exchange with the host's live copy. The copy names the version it was last saved as (after a quiet minute, or
-   * a merge with an agent's version), and the edit's Save builds on that one so the person's own typing is not a
-   * conflict.
-   */
-  const liveSync = useCallback(
-    async (update: string | null, stateVector: string, onVersion: (version: number) => void) => {
-      const reply = await Promise.resolve(invoke('artifacts.liveSync', artifactId, update, stateVector))
-      if (reply.version !== undefined) onVersion(reply.version)
-      return reply
-    },
-    [invoke, artifactId],
-  )
-  /** Cancel: typing the host's live copy holds and no Save kept is not saved a minute later. */
-  const discardLive = () => void Promise.resolve(invoke('artifacts.liveDiscard', artifactId)).catch(() => {})
-  // Live typing on a deck's words, while its slides keep their order; moving a slide pauses it until Save.
-  const slidesNow = useRef(editingSlides)
-  slidesNow.current = editingSlides
-  const editingDeck = !!editingSlides
-  useEffect(() => {
-    if (!editingDeck) return
-    let stopped = false
-    let editor: LiveTextEditor | null = null
-    let busy = false
-    const withWords = (text: string) =>
-      setEditingSlides((current) => {
-        if (!current) return current
-        const words = slideWords(text, current.slides.length)
-        return words
-          ? { ...current, slides: current.slides.map((slide, index) => ({ ...slide, ...words[index] })) }
-          : current
-      })
-    const inOrder = (current: NonNullable<typeof editingSlides>) =>
-      current.slides.every((slide, index) => slide.from === index)
-    const opened = slidesNow.current ? deckText(slidesNow.current.slides) : ''
-    void invoke('artifacts.liveJoin', artifactId).then(
-      (joined) => {
-        if (stopped) return
-        editor = new LiveTextEditor(joined.state)
-        const current = slidesNow.current
-        withWords(joinedText(opened, editor.text, current && inOrder(current) ? deckText(current.slides) : opened))
-        setBase(setEditingSlides, joined.version)
-      },
-      () => {},
-    )
-    const timer = window.setInterval(() => {
-      if (!editor || busy) return
-      busy = true
-      void syncLiveText(
-        editor,
-        () => {
-          const current = slidesNow.current
-          return current && inOrder(current) ? deckText(current.slides) : null
-        },
-        (update, stateVector) => liveSync(update, stateVector, (version) => setBase(setEditingSlides, version)),
-      )
-        .then((merged) => {
-          if (merged !== null && !stopped) withWords(merged)
-        })
-        .catch(() => {})
-        .finally(() => {
-          busy = false
-        })
-    }, 1000)
-    return () => {
-      stopped = true
-      window.clearInterval(timer)
-    }
-  }, [editingDeck, invoke, artifactId, liveSync])
-  // Plugin data sources this dashboard reads, the ones the person allowed it to, and those installed plugins provide.
-  const [services, setServices] = useState<{ needed: string[]; allowed: string[] } | null>(null)
-  const [dataSources, setDataSources] = useState<{ id: string; label: string }[] | null>(null)
-  const dashboardVersion = page?.kind === 'dashboard' ? page.version : null
-  useEffect(() => {
-    if (dashboardVersion === null) return
-    let live = true
-    void invoke('artifacts.services', artifactId).then(
-      (next) => live && setServices(next),
-      () => {},
-    )
-    void invoke('plugins.dataSources').then(
-      (next) => live && setDataSources(next),
-      () => live && setDataSources([]),
-    )
-    return () => {
-      live = false
-    }
-  }, [dashboardVersion, invoke, artifactId])
-  const sourceName = (id: string) => dataSources?.find((source) => source.id === id)?.label ?? id
-  // Until the installed data sources are known, nothing is reported missing.
-  const uninstalled =
-    services && dataSources
-      ? services.needed.filter((service) => !dataSources.some((source) => source.id === service))
-      : []
-  const unallowed = services
-    ? services.needed.filter((service) => !services.allowed.includes(service) && !uninstalled.includes(service))
-    : []
-  // The person's other devices editing this text too; saving merges edits that changed different lines.
-  const [alsoEditing, setAlsoEditing] = useState<string[]>([])
-  const editingText = !!editing
-  // Where this device last typed (a heading, or a slide), sent with its presence so others see the part it is on.
-  const partNow = useRef<string | null>(null)
-  const editingAny = editingText || editingDeck
-  useEffect(() => {
-    if (!editingAny) return
-    let live = true
-    partNow.current = null
-    const mark = () =>
-      void invoke('artifacts.editing', artifactId, true, partNow.current).then(
-        (others) => live && setAlsoEditing(others),
-        () => {},
-      )
-    mark()
-    const timer = window.setInterval(mark, 5000)
-    return () => {
-      live = false
-      window.clearInterval(timer)
-      setAlsoEditing([])
-      void Promise.resolve(invoke('artifacts.editing', artifactId, false)).catch(() => {})
-    }
-  }, [editingAny, invoke, artifactId])
-  // Live typing: the text box is synced with the host's shared copy about once a second, so others' words appear
-  // as they type them; a version is saved by the host once nobody types for a minute, or by Save.
-  const motionHasSound = useMemo(() => {
-    const stored = document?.files?.find((file) => file.path === ARTIFACT_SOURCE_FILES.motion)?.content
-    if (!stored) return false
-    const motion = JSON.parse(stored) as { scenes: { sound?: unknown }[]; music?: unknown }
-    return !!motion.music || motion.scenes.some((scene) => scene.sound)
-  }, [document])
-  const editingNow = useRef(editing)
-  editingNow.current = editing
-  /** Text the person typed (not merged in from others), noting the heading above the change. */
-  const typed = (text: string) => {
-    const previous = editingNow.current?.text
-    if (previous !== undefined && previous !== text) partNow.current = headingAt(text, changedAt(previous, text) ?? 0)
-    setEditing((current) => (current ? { ...current, text } : current))
-  }
-  useEffect(() => {
-    if (!editingText) return
-    let stopped = false
-    let editor: LiveTextEditor | null = null
-    let busy = false
-    const opened = editingNow.current?.text ?? ''
-    void invoke('artifacts.liveJoin', artifactId).then(
-      (joined) => {
-        if (stopped) return
-        editor = new LiveTextEditor(joined.state)
-        // The shared copy may hold others' typing not saved yet; it joins what was typed while the join was on its way.
-        const fromHost = editor.text
-        setEditing((current) =>
-          current ? { ...current, text: joinedText(opened, fromHost, current.text), base: joined.version } : current,
-        )
-      },
-      () => {},
-    )
-    const timer = window.setInterval(() => {
-      if (!editor || busy) return
-      busy = true
-      void syncLiveText(
-        editor,
-        () => editingNow.current?.text ?? null,
-        (update, stateVector) => liveSync(update, stateVector, (version) => setBase(setEditing, version)),
-      )
-        .then((merged) => {
-          if (merged !== null && !stopped) setEditing((current) => (current ? { ...current, text: merged } : current))
-        })
-        .catch(() => {})
-        .finally(() => {
-          busy = false
-        })
-    }, 1000)
-    return () => {
-      stopped = true
-      window.clearInterval(timer)
-    }
-  }, [editingText, invoke, artifactId, liveSync])
-  // Which design this host draws new visual artifacts with, for a design's menu.
-  const [designSystem, setDesignSystem] = useState<string | null>(null)
-  const projectId = page?.projectId ?? null
-  useEffect(() => {
-    void invoke('artifacts.designSystem', projectId).then(setDesignSystem, () => {})
-  }, [invoke, projectId])
+  const typed = (text: string) => setEditing((current) => (current ? { ...current, text } : current))
   const state = useRef<InteractiveState | null>(null)
   const revision = useRef(0)
   const frame = useRef<HTMLIFrameElement>(null)
@@ -365,31 +134,8 @@ export function PageView({
   }, [load, on, artifactId])
   // A doc with more than one heading offers its outline to jump through.
   const outline = page?.kind === 'doc' && document ? docOutline(document.html) : []
-  // A dashboard with live tables offers its refresh rule; the default read interval is five minutes.
-  const dashboardSource = document?.files?.find((file) => file.path === ARTIFACT_SOURCE_FILES.dashboard)?.content
-  const dashboard = dashboardControls(dashboardSource)
-  const ranged = dashboard.ranged
-  const liveRefresh = dashboard.refresh
-  // A motion's length, from the scenes its version keeps, for the toolbar's scrub bar.
-  const motionSource = document?.files?.find((file) => file.path === ARTIFACT_SOURCE_FILES.motion)?.content
-  const motionSeconds = motionSource
-    ? (JSON.parse(motionSource) as { scenes: { seconds: number }[] }).scenes.reduce(
-        (total, scene) => total + scene.seconds,
-        0,
-      )
-    : 0
   const instance = `page:${artifactId}:${document?.reference.version ?? 0}:${generation}`
-  // A Card draws natively; its HTML is only for previews and exports, so no frame starts for it.
-  const native = page?.kind === 'card'
-  const { url } = useContentDocument(
-    native ? undefined : document?.html,
-    instance,
-    !!document && !native,
-    state,
-    document?.reference.network,
-  )
-  const slides = document ? slideCount(document) : 0
-  const slideControls = useSlideControls(frame, instance, slides)
+  const { url } = useContentDocument(document?.html, instance, !!document, state, document?.reference.network)
   useEffect(() => setReady(false), [url])
   const askThread = useCallback(
     (prompt: string, title: string) =>
@@ -403,14 +149,6 @@ export function PageView({
     instance,
     stateRevision: revision,
     onPicked: (element) => {
-      // While labels are edited, a word clicked on the drawing focuses its field, and the next click works too.
-      if (labelEditing.current) {
-        const clicked = element.text.replace(/\s+/g, ' ').trim()
-        const at = labelEditing.current.labels.findIndex((label) => label.replace(/\s+/g, ' ').trim() === clicked)
-        if (at >= 0) labelInputs.current[at]?.focus()
-        bridge.pick(true)
-        return
-      }
       setPicking(false)
       setPicked(element)
     },
@@ -418,20 +156,6 @@ export function PageView({
     onStartThread: (prompt) => askThread(prompt, t('The artifact asks to start a thread')),
   })
   bridgeRestore.current = bridge.restore
-  // Editing labels keeps the drawing in view in pick mode, so a word on it can be clicked to edit.
-  useEffect(() => {
-    labelEditing.current = editingLabels
-  }, [editingLabels])
-  const labelsOpen = !!editingLabels
-  const pickLatest = useRef(bridge.pick)
-  useEffect(() => {
-    pickLatest.current = bridge.pick
-  })
-  useEffect(() => {
-    if (!labelsOpen || !ready) return
-    pickLatest.current(true)
-    return () => pickLatest.current(false)
-  }, [labelsOpen, ready])
   useEffect(() => {
     const receive = (event: MessageEvent) => {
       if (event.source !== frame.current?.contentWindow) return
@@ -491,7 +215,7 @@ export function PageView({
       onSelect: () => void invoke('artifacts.update', artifactId, { pinned: !page.pinned }).catch(() => {}),
     },
     { key: 'sep1', separator: true },
-    ...(page.kind === 'app'
+    ...(page.kind === 'page'
       ? [{ key: 'export', label: t('Export HTML'), disabled: !document, onSelect: exportHtml }]
       : kindExportEntries(document, appThemeVariables())),
     ...hostExportEntries(
@@ -523,9 +247,9 @@ export function PageView({
             onSelect: () => void artifactApp.openWindow().catch((e) => notifyError(message(e))),
           },
         ]),
-    // Only something to operate is an app: a doc, a deck or a diagram opens in its own window but is not installed.
+    // Only a page is something to operate: a doc opens in its own window but is not installed.
     // One installed before this rule keeps its entries, so it can still be uninstalled.
-    ...(page.kind === 'app' || artifactApp.installed
+    ...(page.kind === 'page' || artifactApp.installed
       ? [
           {
             key: 'app',
@@ -559,51 +283,6 @@ export function PageView({
           .then((copy) => openPage(copy.id, host))
           .catch((e) => notifyError(message(e))),
     },
-    ...(page.kind === 'design' && document && designTokensOf(document)
-      ? [
-          {
-            key: 'design-system',
-            label: designSystem === artifactId ? t('Stop using as design system') : t('Use as design system'),
-            disabled: viewOnly,
-            onSelect: () => {
-              const next = designSystem === artifactId ? null : artifactId
-              // A design kept in a project becomes that project's design system; otherwise the host's.
-              void invoke('artifacts.setDesignSystem', next, page.projectId)
-                .then(() => setDesignSystem(next))
-                .catch((e) => notifyError(message(e)))
-            },
-          },
-        ]
-      : []),
-    ...((page.kind === 'slides' || page.kind === 'dashboard' || page.kind === 'design') &&
-    designSystem &&
-    designSystem !== artifactId
-      ? [
-          {
-            key: 'restyle',
-            label: t('Restyle with the design system'),
-            disabled: viewOnly || !document,
-            onSelect: () => {
-              if (!document) return
-              void invoke('artifacts.restyle', artifactId, document.reference.version)
-                .then(() => load())
-                .catch((e) => notifyError(message(e)))
-            },
-          },
-        ]
-      : []),
-    ...(services?.allowed ?? []).map((service) => ({
-      key: `service:${service}`,
-      label: t('Stop reading {0}', { 0: sourceName(service) }),
-      disabled: viewOnly,
-      onSelect: () =>
-        void invoke('artifacts.allowService', artifactId, service, false)
-          .then((next) => {
-            setServices(next)
-            void load()
-          })
-          .catch((e) => notifyError(message(e))),
-    })),
     { key: 'sep2', separator: true },
     {
       key: 'delete',
@@ -644,170 +323,26 @@ export function PageView({
           </a>
         )}
         <div className="ml-auto flex flex-none items-center gap-0.5">
-          {slides > 0 && <SlideToolbar controls={slideControls} count={slides} disabled={!ready || stageHidden} />}
           {outline.length > 1 && <DocOutline frame={frame} instance={instance} headings={outline} disabled={!ready} />}
-          {motionSeconds > 0 && (
-            <MotionToolbar frame={frame} instance={instance} seconds={motionSeconds} disabled={!ready} />
-          )}
-          {page.kind === 'dashboard' && liveRefresh !== null && (
-            <Dropdown
-              label={t('Refresh')}
-              value={String(liveRefresh)}
-              disabled={viewOnly || !document}
-              options={DASHBOARD_REFRESH_CHOICES.map((minutes) => ({
-                value: String(minutes),
-                label: dashboardRefreshLabel(minutes, t),
-              }))}
-              onChange={(next) => {
-                if (!document) return
-                void invoke('artifacts.setRefresh', artifactId, document.reference.version, Number(next))
-                  .then(() => load())
-                  .catch((error) => notifyError(message(error), page.title))
-              }}
-            />
-          )}
-          {page.kind === 'dashboard' && ranged && (
-            <Dropdown
-              label={t('Range')}
-              value={String(dashboard.rangeDays ?? '')}
-              disabled={viewOnly || !document}
-              options={DASHBOARD_RANGE_CHOICES.map((days) => ({
-                value: String(days ?? ''),
-                label: dashboardRangeLabel(days, t),
-              }))}
-              onChange={(next) => {
-                if (!document) return
-                void invoke('artifacts.setRange', artifactId, document.reference.version, next ? Number(next) : null)
-                  .then(() => load())
-                  .catch((error) => notifyError(message(error), page.title))
-              }}
-            />
-          )}
-          {page.kind === 'design' && !editingDesign && (
+          {page.kind === 'doc' && !editing && document && editableSource(document) !== null && (
             <Button
               variant="ghost"
               className={GHOST_TEXT_BUTTON_CLASS}
               disabled={viewOnly || !document}
               title={t('Change the words yourself; the agent keeps your edit when it revises')}
               onClick={() => {
-                const stored = document?.files?.find((file) => file.path === ARTIFACT_SOURCE_FILES.design)?.content
-                if (document && stored)
-                  setEditingDesign({
+                const text = editableSource(document)
+                if (text !== null)
+                  setEditing({
                     base: document.reference.version,
-                    frames: (JSON.parse(stored) as { frames: { name: string; html: string }[] }).frames.map(
-                      (frame) => ({ name: frame.name, texts: designTexts(frame.html) }),
-                    ),
+                    text,
+                    rich: richTextFits(text),
                   })
               }}
             >
               <PenLine size={13} /> {t('Edit text')}
             </Button>
           )}
-          {page.kind === 'slides' && !editingSlides && (
-            <Button
-              variant="ghost"
-              className={GHOST_TEXT_BUTTON_CLASS}
-              disabled={viewOnly || !document}
-              title={t('Change the words yourself; the agent keeps your edit when it revises')}
-              onClick={() => {
-                const stored = document?.files?.find((file) => file.path === ARTIFACT_SOURCE_FILES.slides)?.content
-                if (document && stored)
-                  setEditingSlides({
-                    base: document.reference.version,
-                    slides: (JSON.parse(stored) as { slides: Slide[] }).slides.map((slide, from) => ({
-                      ...slide,
-                      from,
-                    })),
-                  })
-              }}
-            >
-              <PenLine size={13} /> {t('Edit text')}
-            </Button>
-          )}
-          {page.kind === 'motion' && !sounding && motionHasSound && (
-            <Button
-              variant="ghost"
-              className={GHOST_TEXT_BUTTON_CLASS}
-              disabled={viewOnly || !document}
-              title={t('How loud the music and scene sounds play in the exported video')}
-              onClick={() => {
-                const stored = document?.files?.find((file) => file.path === ARTIFACT_SOURCE_FILES.motion)?.content
-                if (!document || !stored) return
-                const motion = JSON.parse(stored) as {
-                  scenes: { sound?: { volume?: number } }[]
-                  music?: { volume?: number }
-                }
-                setSounding({
-                  base: document.reference.version,
-                  music: motion.music ? (motion.music.volume ?? 0.25) : null,
-                  sounds: motion.scenes.map((scene) => (scene.sound ? (scene.sound.volume ?? 0.8) : null)),
-                })
-              }}
-            >
-              <PenLine size={13} /> {t('Sound')}
-            </Button>
-          )}
-          {page.kind === 'motion' && !narrating && (
-            <Button
-              variant="ghost"
-              className={GHOST_TEXT_BUTTON_CLASS}
-              disabled={viewOnly || !document}
-              title={t('Words spoken over each scene in the exported video, read aloud on this computer')}
-              onClick={() => {
-                const stored = document?.files?.find((file) => file.path === ARTIFACT_SOURCE_FILES.motion)?.content
-                if (document && stored)
-                  setNarrating({
-                    base: document.reference.version,
-                    lines: (JSON.parse(stored) as { scenes: { narration?: string }[] }).scenes.map(
-                      (scene) => scene.narration ?? '',
-                    ),
-                  })
-              }}
-            >
-              <PenLine size={13} /> {t('Narration')}
-            </Button>
-          )}
-          {page.kind === 'diagram' &&
-            !editingLabels &&
-            !editing &&
-            document &&
-            mermaidLabels(editableSource(document) ?? '').length > 0 && (
-              <Button
-                variant="ghost"
-                className={GHOST_TEXT_BUTTON_CLASS}
-                disabled={viewOnly}
-                title={t('Change the words on the diagram without its Mermaid source')}
-                onClick={() => {
-                  const source = editableSource(document) ?? ''
-                  setEditingLabels({ base: document.reference.version, source, labels: mermaidLabels(source) })
-                }}
-              >
-                <PenLine size={13} /> {t('Edit labels')}
-              </Button>
-            )}
-          {(page.kind === 'doc' || page.kind === 'diagram') &&
-            !editing &&
-            !editingLabels &&
-            document &&
-            editableSource(document) !== null && (
-              <Button
-                variant="ghost"
-                className={GHOST_TEXT_BUTTON_CLASS}
-                disabled={viewOnly || !document}
-                title={t('Change the words yourself; the agent keeps your edit when it revises')}
-                onClick={() => {
-                  const text = editableSource(document)
-                  if (text !== null)
-                    setEditing({
-                      base: document.reference.version,
-                      text,
-                      rich: page.kind === 'doc' && richTextFits(text),
-                    })
-                }}
-              >
-                <PenLine size={13} /> {t('Edit text')}
-              </Button>
-            )}
           {runs.map(([name, run]) => (
             <Button
               key={name}
@@ -882,7 +417,7 @@ export function PageView({
               onClick={() => {
                 const error = page.lastError!
                 void startThread(
-                  `Fix this error in my artifact. Reproduce it with artifact_preview, then publish the fixed version with artifact_publish {artifact: "${page.id}", changes}.\nError on ${error.device ?? 'a device'} in v${error.version}: ${error.message}${error.steps?.length ? `\nWhat the person did before it: ${error.steps.join(' → ')}` : ''}`,
+                  `Fix this error in my artifact. Reproduce it with artifact_preview, then show the fixed version with artifact_show {artifact: "${page.id}", changes}.\nError on ${error.device ?? 'a device'} in v${error.version}: ${error.message}${error.steps?.length ? `\nWhat the person did before it: ${error.steps.join(' → ')}` : ''}`,
                 ).then(() => invoke('artifacts.clearError', artifactId))
               }}
             >
@@ -913,47 +448,6 @@ export function PageView({
               {t('Update live site')}
             </Button>
           )}
-        </div>
-      )}
-      {uninstalled.length > 0 && (
-        <div role="status" className="flex items-center gap-2 border-b border-border px-3 py-1.5 text-caption">
-          <span className="min-w-0 flex-1 text-muted-foreground">
-            {t(
-              'This dashboard reads {0}, which no added connector provides. Its tables stay empty until you add one.',
-              {
-                0: uninstalled.join(', '),
-              },
-            )}
-          </span>
-          {!viewOnly && (
-            <Button size="sm" variant="secondary" onClick={openPluginSettings}>
-              {t('Open Connectors')}
-            </Button>
-          )}
-        </div>
-      )}
-      {unallowed.length > 0 && (
-        <div role="status" className="flex items-center gap-2 border-b border-border px-3 py-1.5 text-caption">
-          <span className="min-w-0 flex-1 text-muted-foreground">
-            {t(
-              'This dashboard reads {0} with the credential saved for its connector in Settings → Connectors. Its tables stay empty until you allow it.',
-              { 0: unallowed.map(sourceName).join(', ') },
-            )}
-          </span>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() =>
-              void Promise.all(unallowed.map((service) => invoke('artifacts.allowService', artifactId, service, true)))
-                .then((results) => {
-                  setServices(results.at(-1) ?? null)
-                  void load()
-                })
-                .catch((error) => notifyError(message(error), page.title))
-            }
-          >
-            {t('Allow')}
-          </Button>
         </div>
       )}
       {bridge.running && (
@@ -1086,13 +580,6 @@ export function PageView({
               .finally(() => setSavingEdit(false))
           }}
         >
-          {alsoEditing.length > 0 && (
-            <p role="status" className="m-0 text-caption text-muted-foreground">
-              {t('Also being edited on {0}. Saving keeps both edits where they changed different lines.', {
-                0: alsoEditing.join(', '),
-              })}
-            </p>
-          )}
           {editing.rich ? (
             <DocRichEditor
               artifactId={artifactId}
@@ -1128,414 +615,7 @@ export function PageView({
                 {editing.rich ? t('Edit Markdown') : t('Edit as rich text')}
               </Button>
             )}
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={savingEdit}
-              onClick={() => {
-                setEditing(null)
-                discardLive()
-              }}
-            >
-              {t('Cancel')}
-            </Button>
-            <Button type="submit" variant="default" disabled={savingEdit}>
-              {t('Save')}
-            </Button>
-          </div>
-        </form>
-      )}
-      {sounding && (
-        <form
-          aria-label={t('Sound')}
-          className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-3"
-          onSubmit={(event) => {
-            event.preventDefault()
-            setSavingEdit(true)
-            invoke('artifacts.editSound', artifactId, sounding.base, { music: sounding.music, sounds: sounding.sounds })
-              .then(() => {
-                setSounding(null)
-                void load()
-              })
-              .catch((error) => notifyError(message(error), page.title))
-              .finally(() => setSavingEdit(false))
-          }}
-        >
-          {[{ key: -1, level: sounding.music }, ...sounding.sounds.map((level, key) => ({ key, level }))]
-            .filter((entry) => entry.level !== null)
-            .map(({ key, level }) => (
-              <label key={key} className="flex items-center gap-3 text-caption">
-                <span className="w-24 flex-none text-muted-foreground">
-                  {key < 0 ? t('Music') : t('Scene {number}', { number: key + 1 })}
-                </span>
-                <StepSlider
-                  className="flex-1"
-                  min={0}
-                  max={100}
-                  step={5}
-                  value={Math.round((level ?? 0) * 100)}
-                  thumbLabel={key < 0 ? t('Music') : t('Scene {number}', { number: key + 1 })}
-                  valueText={`${Math.round((level ?? 0) * 100)}%`}
-                  onValueChange={(next) => {
-                    const value = (next as number) / 100
-                    setSounding(
-                      key < 0
-                        ? { ...sounding, music: value }
-                        : { ...sounding, sounds: sounding.sounds.map((entry, at) => (at === key ? value : entry)) },
-                    )
-                  }}
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className={GHOST_TEXT_BUTTON_CLASS}
-                  onClick={() =>
-                    setSounding(
-                      key < 0
-                        ? { ...sounding, music: null }
-                        : { ...sounding, sounds: sounding.sounds.map((entry, at) => (at === key ? null : entry)) },
-                    )
-                  }
-                >
-                  {t('Remove')}
-                </Button>
-              </label>
-            ))}
-          <div className="flex items-center justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={() => setSounding(null)}>
-              {t('Cancel')}
-            </Button>
-            <Button type="submit" disabled={savingEdit}>
-              {t('Save')}
-            </Button>
-          </div>
-        </form>
-      )}
-      {narrating && (
-        <form
-          aria-label={t('Narration')}
-          className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto p-3"
-          onSubmit={(event) => {
-            event.preventDefault()
-            setSavingEdit(true)
-            invoke('artifacts.editNarration', artifactId, narrating.base, narrating.lines)
-              .then(() => {
-                setNarrating(null)
-                void load()
-              })
-              .catch((error) => notifyError(message(error), page.title))
-              .finally(() => setSavingEdit(false))
-          }}
-        >
-          <p className="m-0 text-caption text-muted-foreground">
-            {t(
-              'Each scene’s words are spoken on this computer when the video is exported, starting with the scene and cut at its end. Leave a scene empty for no narration.',
-            )}
-          </p>
-          {narrating.lines.map((line, index) => (
-            <label key={index} className="flex flex-col gap-1 text-caption">
-              <span className="flex items-center gap-2">
-                <strong className="flex-1 text-muted-foreground">{t('Scene {number}', { number: index + 1 })}</strong>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className={GHOST_TEXT_BUTTON_CLASS}
-                  disabled={!line.trim()}
-                  onClick={() =>
-                    void Promise.resolve(invoke('artifacts.narrationPreview', line))
-                      .then((url) => void new Audio(url).play())
-                      .catch((error) => notifyError(message(error), page.title))
-                  }
-                >
-                  {t('Listen')}
-                </Button>
-              </span>
-              <Textarea
-                value={line}
-                maxLength={600}
-                rows={2}
-                onChange={(event) =>
-                  setNarrating({
-                    ...narrating,
-                    lines: narrating.lines.map((entry, at) => (at === index ? event.target.value : entry)),
-                  })
-                }
-              />
-            </label>
-          ))}
-          <div className="flex items-center justify-end gap-2">
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => setNarrating({ ...narrating, lines: narrating.lines.map(() => '') })}
-            >
-              {t('Remove narration')}
-            </Button>
-            <Button type="button" variant="ghost" onClick={() => setNarrating(null)}>
-              {t('Cancel')}
-            </Button>
-            <Button type="submit" disabled={savingEdit}>
-              {t('Save')}
-            </Button>
-          </div>
-        </form>
-      )}
-      {editingSlides && (
-        <form
-          aria-label={t('Edit text')}
-          className="flex min-h-0 flex-1 flex-col gap-2 p-3"
-          onSubmit={(event) => {
-            event.preventDefault()
-            setSavingEdit(true)
-            const edits = editingSlides.slides.map(({ from, title, body, columns, by, notes }) => ({
-              from,
-              title: title ?? '',
-              body: body ?? '',
-              by: by ?? '',
-              notes: notes ?? '',
-              ...(columns ? { columns } : {}),
-            }))
-            invoke('artifacts.editSlides', artifactId, editingSlides.base, edits)
-              .then(() => {
-                setEditingSlides(null)
-                void load()
-              })
-              .catch((error) => notifyError(message(error), page.title))
-              .finally(() => setSavingEdit(false))
-          }}
-        >
-          <ol className="m-0 flex min-h-0 flex-1 list-none flex-col gap-4 overflow-auto p-0">
-            {alsoEditing.length > 0 && (
-              <p role="status" className="m-0 text-caption text-muted-foreground">
-                {t('Also being edited on {0}. Saving keeps both edits where they changed different lines.', {
-                  0: alsoEditing.join(', '),
-                })}
-              </p>
-            )}
-            {editingSlides.slides.map((slide, index) => {
-              const move = (by: number) => {
-                const slides = [...editingSlides.slides]
-                const [moved] = slides.splice(index, 1)
-                slides.splice(index + by, 0, moved!)
-                setEditingSlides({ ...editingSlides, slides })
-              }
-              const change = (patch: Partial<Slide>) => {
-                partNow.current = t('Slide {number}', { number: index + 1 })
-                setEditingSlides({
-                  ...editingSlides,
-                  slides: editingSlides.slides.map((entry, at) => (at === index ? { ...entry, ...patch } : entry)),
-                })
-              }
-              return (
-                <li key={slide.from} className="flex flex-col gap-1.5">
-                  <div className="flex items-center gap-1">
-                    <strong className="flex-1 text-caption text-muted-foreground">
-                      {t('Slide {number}', { number: index + 1 })}
-                    </strong>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      className={GHOST_ICON_BUTTON_CLASS}
-                      aria-label={t('Move slide {number} up', { number: index + 1 })}
-                      disabled={index === 0}
-                      onClick={() => move(-1)}
-                    >
-                      <ArrowUp size={13} />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      className={GHOST_ICON_BUTTON_CLASS}
-                      aria-label={t('Move slide {number} down', { number: index + 1 })}
-                      disabled={index === editingSlides.slides.length - 1}
-                      onClick={() => move(1)}
-                    >
-                      <ArrowDown size={13} />
-                    </Button>
-                  </div>
-                  {slide.layout !== 'quote' && (
-                    <Input
-                      aria-label={t('Title of slide {number}', { number: index + 1 })}
-                      value={slide.title ?? ''}
-                      onChange={(event) => change({ title: event.target.value })}
-                    />
-                  )}
-                  {slide.layout === 'two-columns' && slide.columns ? (
-                    slide.columns.map((column, at) => (
-                      <Textarea
-                        key={at}
-                        aria-label={t('Column {column} of slide {number}', { column: at + 1, number: index + 1 })}
-                        value={column}
-                        onChange={(event) =>
-                          change({
-                            columns: (at === 0
-                              ? [event.target.value, slide.columns![1]]
-                              : [slide.columns![0], event.target.value]) as [string, string],
-                          })
-                        }
-                      />
-                    ))
-                  ) : (
-                    <Textarea
-                      aria-label={t('Text of slide {number}', { number: index + 1 })}
-                      value={slide.body ?? ''}
-                      onChange={(event) => change({ body: event.target.value })}
-                    />
-                  )}
-                  {slide.layout === 'quote' && (
-                    <Input
-                      aria-label={t('Who said it, slide {number}', { number: index + 1 })}
-                      value={slide.by ?? ''}
-                      onChange={(event) => change({ by: event.target.value })}
-                    />
-                  )}
-                  <Textarea
-                    aria-label={t('Speaker notes of slide {number}', { number: index + 1 })}
-                    placeholder={t('Speaker notes')}
-                    value={slide.notes ?? ''}
-                    onChange={(event) => change({ notes: event.target.value })}
-                  />
-                </li>
-              )
-            })}
-          </ol>
-          <div className="flex items-center justify-end gap-2">
-            <span className="mr-auto text-caption text-muted-foreground">
-              {t('Saving makes v{version}, marked Edited by you.', { version: editingSlides.base + 1 })}
-            </span>
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={savingEdit}
-              onClick={() => {
-                setEditingSlides(null)
-                discardLive()
-              }}
-            >
-              {t('Cancel')}
-            </Button>
-            <Button type="submit" variant="default" disabled={savingEdit}>
-              {t('Save')}
-            </Button>
-          </div>
-        </form>
-      )}
-      {editingLabels && (
-        <form
-          aria-label={t('Edit labels')}
-          className="flex max-h-[45%] min-h-0 flex-col gap-2 border-t border-(--line) p-3"
-          onSubmit={(event) => {
-            event.preventDefault()
-            setSavingEdit(true)
-            Promise.resolve()
-              .then(() => withMermaidLabels(editingLabels.source, editingLabels.labels))
-              .then((source) => invoke('artifacts.editSource', artifactId, editingLabels.base, source))
-              .then(() => {
-                setEditingLabels(null)
-                void load()
-              })
-              .catch((error) => notifyError(message(error), page.title))
-              .finally(() => setSavingEdit(false))
-          }}
-        >
-          <ol className="m-0 flex min-h-0 flex-1 list-none flex-col gap-1.5 overflow-auto p-0">
-            {editingLabels.labels.map((label, index) => (
-              <li key={index}>
-                <Input
-                  ref={(input) => {
-                    labelInputs.current[index] = input
-                  }}
-                  aria-label={t('Label {number}', { number: index + 1 })}
-                  value={label}
-                  onChange={(event) =>
-                    setEditingLabels({
-                      ...editingLabels,
-                      labels: editingLabels.labels.map((old, at) => (at === index ? event.target.value : old)),
-                    })
-                  }
-                />
-              </li>
-            ))}
-          </ol>
-          <div className="flex items-center gap-2">
-            <span className="mr-auto text-caption text-muted-foreground">
-              {t('Saving makes v{version}, marked Edited by you.', { version: editingLabels.base + 1 })}
-            </span>
-            <Button type="button" variant="ghost" disabled={savingEdit} onClick={() => setEditingLabels(null)}>
-              {t('Cancel')}
-            </Button>
-            <Button type="submit" variant="default" disabled={savingEdit}>
-              {t('Save')}
-            </Button>
-          </div>
-        </form>
-      )}
-      {editingDesign && (
-        <form
-          aria-label={t('Edit text')}
-          className="flex min-h-0 flex-1 flex-col gap-2 p-3"
-          onSubmit={(event) => {
-            event.preventDefault()
-            setSavingEdit(true)
-            invoke(
-              'artifacts.editDesign',
-              artifactId,
-              editingDesign.base,
-              editingDesign.frames.map((frame) => frame.texts),
-            )
-              .then(() => {
-                setEditingDesign(null)
-                void load()
-              })
-              .catch((error) => notifyError(message(error), page.title))
-              .finally(() => setSavingEdit(false))
-          }}
-        >
-          <ol className="m-0 flex min-h-0 flex-1 list-none flex-col gap-4 overflow-auto p-0">
-            {editingDesign.frames.map((frame, index) => (
-              <li key={index} className="flex flex-col gap-1.5">
-                <span className="text-caption font-medium text-muted-foreground">{frame.name}</span>
-                {frame.texts.length ? (
-                  frame.texts.map((text, at) => {
-                    const change = (value: string) =>
-                      setEditingDesign({
-                        ...editingDesign,
-                        frames: editingDesign.frames.map((entry, which) =>
-                          which === index
-                            ? { ...entry, texts: entry.texts.map((old, spot) => (spot === at ? value : old)) }
-                            : entry,
-                        ),
-                      })
-                    const label = t('Text {number} of {frame}', { number: at + 1, frame: frame.name })
-                    return text.length > 80 ? (
-                      <Textarea
-                        key={at}
-                        aria-label={label}
-                        value={text}
-                        onChange={(event) => change(event.target.value)}
-                      />
-                    ) : (
-                      <Input
-                        key={at}
-                        aria-label={label}
-                        value={text}
-                        onChange={(event) => change(event.target.value)}
-                      />
-                    )
-                  })
-                ) : (
-                  <span className="text-caption text-muted-foreground">{t('No text in this frame.')}</span>
-                )}
-              </li>
-            ))}
-          </ol>
-          <div className="flex items-center gap-2">
-            <span className="mr-auto text-caption text-muted-foreground">
-              {t('Saving makes v{version}, marked Edited by you.', { version: editingDesign.base + 1 })}
-            </span>
-            <Button type="button" variant="ghost" disabled={savingEdit} onClick={() => setEditingDesign(null)}>
+            <Button type="button" variant="ghost" disabled={savingEdit} onClick={() => setEditing(null)}>
               {t('Cancel')}
             </Button>
             <Button type="submit" variant="default" disabled={savingEdit}>
@@ -1552,9 +632,8 @@ export function PageView({
           className={`relative ${width ? 'h-full overflow-hidden rounded-lg bg-(--canvas)' : 'size-full'}`}
           style={{ width }}
         >
-          {native && document ? <CardArtifact page={page} document={document} viewOnly={viewOnly} /> : null}
           {url && <ContentFrame ref={frame} key={url} title={page.title} url={url} ready={ready} onLoad={() => {}} />}
-          {!ready && !native && (
+          {!ready && (
             <p className="absolute inset-0 m-0 flex items-center justify-center text-muted-foreground">
               {t('Loading…')}
             </p>
@@ -1646,7 +725,7 @@ function PageAnswer({
             className={GHOST_TEXT_BUTTON_CLASS}
             onClick={() =>
               onKeep(
-                `Add a panel to my artifact that always shows the answer to "${question}" from its records (today it is: ${value.text ?? ''}). Compute it with ramuContent.records, not a model call, and publish the new version.`,
+                `Add a panel to my artifact that always shows the answer to "${question}" from its records (today it is: ${value.text ?? ''}). Compute it with ramuContent.records, not a model call, and show the new version with artifact_show.`,
               )
             }
           >

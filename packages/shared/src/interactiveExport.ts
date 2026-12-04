@@ -1,4 +1,4 @@
-import { ARTIFACT_SOURCE_FILES, type ArtifactKind } from './artifacts'
+import { DOC_SOURCE_FILE, type ArtifactKind } from './artifacts'
 import {
   interactiveCsp,
   interactiveHtml,
@@ -37,40 +37,15 @@ export interface ExportedFile {
 }
 
 /** Files the host makes in its headless browser or with a writer library, kept with the version they were made from. */
-export const HOST_EXPORT_FORMATS = ['pdf', 'pptx', 'png', 'docx', 'webm', 'mp4'] as const
+export const HOST_EXPORT_FORMATS = ['pdf', 'docx'] as const
 export type HostExportFormat = (typeof HOST_EXPORT_FORMATS)[number]
 
-/**
- * What the host can make for a kind: every kind prints to PDF, a deck also writes PowerPoint and slide images, a doc
- * a Word file and a diagram a PNG.
- */
+/** What the host can make for a kind: every kind prints to PDF, and a doc also writes a Word file. */
 export function hostExportFormats(kind: ArtifactKind): HostExportFormat[] {
-  return kind === 'slides'
-    ? ['pptx', 'pdf', 'png']
-    : kind === 'design'
-      ? ['png', 'pdf']
-      : kind === 'motion'
-        ? ['mp4', 'webm', 'png']
-        : kind === 'doc'
-          ? ['docx', 'pdf']
-          : kind === 'diagram' || kind === 'dashboard'
-            ? ['png', 'pdf']
-            : ['pdf']
+  return kind === 'doc' ? ['docx', 'pdf'] : ['pdf']
 }
 
-/** How many slides a deck version has, read from the slide list it keeps; 0 for every other kind. */
-export function slideCount(document: InteractiveDocument): number {
-  if (document.reference.kind !== 'slides') return 0
-  const source = document.files?.find((file) => file.path === ARTIFACT_SOURCE_FILES.slides)?.content
-  try {
-    const deck = source ? (JSON.parse(source) as { slides?: unknown }) : null
-    return Array.isArray(deck?.slides) ? deck.slides.length : 0
-  } catch {
-    return 0
-  }
-}
-
-export type KindExportFormat = 'markdown' | 'html' | 'svg' | 'mermaid' | 'csv'
+export type KindExportFormat = 'markdown' | 'html'
 
 /** A title as a file name that every platform accepts. */
 export const exportFileName = (title: string) =>
@@ -81,52 +56,27 @@ export const exportFileName = (title: string) =>
     .slice(0, 80) || 'artifact'
 
 /**
- * What a Doc, Diagram or deck exports on the device, made from the sources its version keeps: a Doc as Markdown and
- * HTML, a deck as HTML, a Diagram as SVG and, when written in Mermaid, its Mermaid source. An App exports through
+ * What a Doc exports on the device, made from the Markdown its version keeps: Markdown and HTML. A Page exports through
  * interactiveExport, and the files only the host can make come from hostExportFormats.
  */
 export function kindExports(
   document: InteractiveDocument,
   theme?: Record<string, string>,
 ): { format: KindExportFormat; file: ExportedFile }[] {
-  const source = (path: string) => document.files?.find((file) => file.path === path)?.content
+  if (document.reference.kind !== 'doc') return []
   const name = exportFileName(document.reference.title)
-  const formats: { format: KindExportFormat; file: ExportedFile }[] = []
-  const add = (format: KindExportFormat, extension: string, mimeType: string, content: string | undefined) => {
-    if (content !== undefined) formats.push({ format, file: { name: `${name}.${extension}`, content, mimeType } })
-  }
-  if (document.reference.kind === 'doc') {
-    add('markdown', 'md', 'text/markdown', source(ARTIFACT_SOURCE_FILES.doc))
-    add('html', 'html', 'text/html', interactiveExport(document, null, true, theme).html)
-  } else if (['slides', 'design', 'motion'].includes(document.reference.kind ?? '')) {
-    add('html', 'html', 'text/html', interactiveExport(document, null, true, theme).html)
-  } else if (document.reference.kind === 'diagram') {
-    add('svg', 'svg', 'image/svg+xml', source(ARTIFACT_SOURCE_FILES.svg))
-    add('mermaid', 'mmd', 'text/plain', source(ARTIFACT_SOURCE_FILES.mermaid))
-  } else if (document.reference.kind === 'dashboard') {
-    const board = source(ARTIFACT_SOURCE_FILES.dashboard)
-    add('csv', 'csv', 'text/csv', board === undefined ? undefined : dashboardCsv(board))
-  }
-  return formats
-}
-
-/** One CSV cell: quoted when it must be, and never read as a formula by a spreadsheet. */
-const csvCell = (value: unknown) => {
-  if (value === null || value === undefined) return ''
-  let text = String(value)
-  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(text)) text = `'${text}`
-  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
-}
-
-/**
- * A dashboard's tables as CSV, from the source its version keeps. One table is plain CSV; several follow one another,
- * each after a line with its id and separated by an empty line.
- */
-export function dashboardCsv(source: string): string {
-  const { datasets } = JSON.parse(source) as { datasets: { id: string; columns: string[]; rows: unknown[][] }[] }
-  const table = (data: (typeof datasets)[number]) =>
-    [data.columns, ...data.rows].map((row) => row.map(csvCell).join(',')).join('\n')
-  return datasets.length === 1
-    ? `${table(datasets[0]!)}\n`
-    : `${datasets.map((data) => `${csvCell(data.id)}\n${table(data)}`).join('\n\n')}\n`
+  const markdown = document.files?.find((file) => file.path === DOC_SOURCE_FILE)?.content
+  return [
+    ...(markdown === undefined
+      ? []
+      : [{ format: 'markdown' as const, file: { name: `${name}.md`, content: markdown, mimeType: 'text/markdown' } }]),
+    {
+      format: 'html' as const,
+      file: {
+        name: `${name}.html`,
+        content: interactiveExport(document, null, true, theme).html,
+        mimeType: 'text/html',
+      },
+    },
+  ]
 }

@@ -7,7 +7,6 @@ import { interactiveOrigin, readInteractiveState } from '@ramu/shared/interactiv
 import {
   ARTIFACT_LIMITS,
   artifactKind,
-  ARTIFACT_KINDS,
   type ArtifactKind,
   declaredCapabilities,
   migrateRecord,
@@ -147,12 +146,7 @@ export class PageStore {
       where.push("instr(lower(json_extract(data, '$.title')), ?) > 0")
       values.push(query)
     }
-    if (filter.kind === 'app') {
-      // A kind this build does not know opens as an app, so the App filter keeps it too.
-      const others = ARTIFACT_KINDS.filter((kind) => kind !== 'app')
-      where.push(`kind NOT IN (${others.map(() => '?').join(',')})`)
-      values.push(...others)
-    } else if (filter.kind) {
+    if (filter.kind) {
       where.push('kind = ?')
       values.push(filter.kind)
     }
@@ -229,7 +223,7 @@ export class PageStore {
         .prepare(
           'INSERT INTO artifacts(id,kind,data,current_version,pinned,created_at,changed_at) VALUES(?,?,?,?,0,?,?)',
         )
-        .run(contentId, latest.kind ?? 'app', JSON.stringify(data), latest.version, now, now)
+        .run(contentId, latest.kind ?? 'page', JSON.stringify(data), latest.version, now, now)
       for (const version of versions)
         this.db
           .prepare(
@@ -279,7 +273,7 @@ export class PageStore {
       )
     this.db
       .prepare('UPDATE artifacts SET kind=?, current_version=?, changed_at=? WHERE id=?')
-      .run(published.reference.kind ?? 'app', published.reference.version, Date.now(), artifactId)
+      .run(published.reference.kind ?? 'page', published.reference.version, Date.now(), artifactId)
     this.write(artifactId, (data) => ({
       ...data,
       sessionId: published.reference.sessionId,
@@ -510,7 +504,7 @@ export class PageStore {
       artifactId: id,
       ...(document.reference.files ? { files: document.reference.files.slice(0, 40) } : {}),
       ...(document.reference.libraries ? { libraries: document.reference.libraries } : {}),
-      ...(kind !== 'app' ? { kind } : {}),
+      ...(kind === 'doc' ? { kind } : {}),
     }
     const data: PageData = {
       title: clipTitle(from.title),
@@ -526,7 +520,7 @@ export class PageStore {
         .prepare(
           'INSERT INTO artifacts(id,kind,data,current_version,pinned,created_at,changed_at) VALUES(?,?,?,1,0,?,?)',
         )
-        .run(id, reference.kind ?? 'app', JSON.stringify(data), now, now)
+        .run(id, reference.kind ?? 'page', JSON.stringify(data), now, now)
       this.db
         .prepare('INSERT INTO artifact_versions(artifact_id,version,reference,html,preview,files) VALUES(?,1,?,?,?,?)')
         .run(id, JSON.stringify(reference), document.html, document.preview, files)
@@ -579,13 +573,6 @@ export class PageStore {
       (data) => {
         const next: ArtifactGrants = { ...data.grants, ...grants }
         if (next.ai) next.ai = { ...next.ai, daily: Math.min(ARTIFACT_LIMITS.aiDaily, Math.max(1, next.ai.daily)) }
-        if (grants.webhook === undefined && data.grants.webhook) next.webhook = data.grants.webhook
-        else if (grants.webhook && typeof grants.webhook === 'object')
-          next.webhook = {
-            token: data.grants.webhook
-              ? (data.grants.webhook as { token: string }).token
-              : randomBytes(24).toString('base64url'),
-          }
         return { ...data, grants: next }
       },
       false,
@@ -720,13 +707,11 @@ export class PageStore {
     }
     return totals
   }
-  /** Told about records the person, an agent or a webhook added or changed, for triggers; runs change records quietly. */
-  onRecord?: (artifactId: string, record: ArtifactRecord) => void
   addRecord(
     artifactId: string,
     collection: string,
     data: Record<string, JsonValue>,
-    options: { id?: string; quiet?: boolean } = {},
+    options: { id?: string } = {},
   ): ArtifactRecord {
     const schema = this.collection(artifactId, collection)
     const problem = recordProblem(schema, data)
@@ -743,9 +728,7 @@ export class PageStore {
       .prepare('INSERT INTO artifact_records(artifact_id,collection,id,data,created_at,updated_at) VALUES(?,?,?,?,?,?)')
       .run(artifactId, collection, recordId, text, now, now)
     this.changed(artifactId)
-    const record = { id: recordId, collection, data, createdAt: now, updatedAt: now }
-    if (!options.quiet) this.onRecord?.(artifactId, record)
-    return record
+    return { id: recordId, collection, data, createdAt: now, updatedAt: now }
   }
   record(artifactId: string, collection: string, id: string): ArtifactRecord | null {
     this.collection(artifactId, collection)
@@ -756,13 +739,7 @@ export class PageStore {
       ? { id, collection, data: JSON.parse(row.data), createdAt: row.created_at, updatedAt: row.updated_at }
       : null
   }
-  updateRecord(
-    artifactId: string,
-    collection: string,
-    id: string,
-    patch: Record<string, JsonValue>,
-    options: { quiet?: boolean } = {},
-  ): ArtifactRecord {
+  updateRecord(artifactId: string, collection: string, id: string, patch: Record<string, JsonValue>): ArtifactRecord {
     const schema = this.collection(artifactId, collection)
     const current = this.record(artifactId, collection, id)
     if (!current) throw new Error('Record not found.')
@@ -776,9 +753,7 @@ export class PageStore {
       .prepare('UPDATE artifact_records SET data=?, updated_at=? WHERE artifact_id=? AND collection=? AND id=?')
       .run(JSON.stringify(data), now, artifactId, collection, id)
     this.changed(artifactId)
-    const record = { ...current, data, updatedAt: now }
-    if (!options.quiet) this.onRecord?.(artifactId, record)
-    return record
+    return { ...current, data, updatedAt: now }
   }
   deleteRecord(artifactId: string, collection: string, id: string): ArtifactRecord | null {
     const current = this.record(artifactId, collection, id)

@@ -89,7 +89,8 @@ export function ArtifactSettings({
   const shareLink = (share: ArtifactShare) => artifactLink({ computerId, artifactId: page.id, share: share.token })
   const servable = declaredCapabilities(page.capabilities).length === 0
   const publicOpen = !!status && status.state !== 'off'
-  const editable = page.kind === 'doc' || page.kind === 'diagram' || page.kind === 'slides'
+  // Only a Doc's text can be edited through a link; a Page changes through its thread.
+  const editable = page.kind === 'doc'
   const writable = online && !viewer
   const field = {
     color: c.text,

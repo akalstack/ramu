@@ -43,17 +43,15 @@ it('pages artifacts pinned first then newest, past the old list’s cap, without
   expect(pages.list()).toHaveLength(500)
 })
 
-it('applies the search and kind on the host and lists every kind for the filter', () => {
+it('finds artifacts by title and kind on the host and lists every kind for the filter', () => {
   const { pages, add } = setup()
   add('d1', 'doc', 'Launch plan', 3)
   add('d2', 'doc', 'Budget', 2)
-  add('s1', 'slides', 'Launch deck', 1)
-  add('x1', 'future-kind', 'Launch tool', 0)
+  add('p1', 'page', 'Launch dashboard', 1)
   const launch = pages.page({ query: 'LAUNCH' }, null, 10)
-  expect(launch.items.map((item) => item.id)).toEqual(['d1', 's1', 'x1'])
+  expect(launch.items.map((item) => item.id)).toEqual(['d1', 'p1'])
   expect(launch.next).toBeNull()
   expect(pages.page({ kind: 'doc' }, null, 10).items.map((item) => item.id)).toEqual(['d1', 'd2'])
-  // An unknown kind opens as an app, so the App filter finds it.
-  expect(pages.page({ kind: 'app' }, null, 10).items.map((item) => item.id)).toEqual(['x1'])
-  expect(launch.kinds.sort()).toEqual(['app', 'doc', 'slides'])
+  expect(pages.page({ kind: 'page' }, null, 10).items.map((item) => item.id)).toEqual(['p1'])
+  expect(launch.kinds.sort()).toEqual(['doc', 'page'])
 })

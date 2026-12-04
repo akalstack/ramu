@@ -90,11 +90,7 @@ const viewerMethods = new Set([
   // link allows it; the host checks the link on each call.
   'artifacts.openShare',
   'artifacts.shareCall',
-  'artifacts.shareEditing',
-  'artifacts.shareLiveJoin',
-  'artifacts.shareLiveSync',
   'artifacts.shareEditSource',
-  'artifacts.shareEditSlides',
   'attachments.text',
   'attachments.preview',
   'attachments.modelViewer',
