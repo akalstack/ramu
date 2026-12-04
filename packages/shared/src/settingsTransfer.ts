@@ -13,6 +13,7 @@ import {
   type ToolsHere,
 } from './toolSync'
 import type { AppPreferences, ModelPreferences } from './types'
+import { preferencesFromV1 } from './v1Settings'
 
 export const TRANSFER_GROUPS = [
   {
@@ -138,27 +139,34 @@ const portableAccount = z.object({
   identities: z.array(z.string().max(100)).max(12),
 })
 
-export const settingsExportSchema = z.object({
-  format: z.literal('ramu-settings'),
-  version: z.literal(2),
-  exportedAt: z.number().int(),
-  host: z.string().max(200),
-  groups: z.array(z.enum(TRANSFER_GROUP_IDS as [TransferGroup, ...TransferGroup[]])).max(TRANSFER_GROUPS.length),
-  preferences: z.record(z.string().max(60), z.unknown()),
-  models: z.unknown().optional(),
-  rules: z.array(rule).max(500).optional(),
-  identities: z
-    .object({
-      identities: z.array(identitySchema).max(12),
-      accounts: z.array(portableAccount).max(200),
-    })
-    .optional(),
-  memories: z.array(note).max(2000).optional(),
-  /** Plugins, skills and MCP servers as their setup, never a key or a path; each is reviewed again where it lands. */
-  tools: z.array(portableToolSchema).max(300).optional(),
-  /** Tools that stay on the source host, so the review says so. */
-  skippedTools: z.array(skippedToolSchema).max(300).optional(),
-})
+/** Version 2 is what 1.x wrote; it is read once into 2.0's settings and saved again as version 3. */
+export const settingsExportSchema = z
+  .object({
+    format: z.literal('ramu-settings'),
+    version: z.union([z.literal(2), z.literal(3)]),
+    exportedAt: z.number().int(),
+    host: z.string().max(200),
+    groups: z.array(z.enum(TRANSFER_GROUP_IDS as [TransferGroup, ...TransferGroup[]])).max(TRANSFER_GROUPS.length),
+    preferences: z.record(z.string().max(60), z.unknown()),
+    models: z.unknown().optional(),
+    rules: z.array(rule).max(500).optional(),
+    identities: z
+      .object({
+        identities: z.array(identitySchema).max(12),
+        accounts: z.array(portableAccount).max(200),
+      })
+      .optional(),
+    memories: z.array(note).max(2000).optional(),
+    /** Plugins, skills and MCP servers as their setup, never a key or a path; each is reviewed again where it lands. */
+    tools: z.array(portableToolSchema).max(300).optional(),
+    /** Tools that stay on the source host, so the review says so. */
+    skippedTools: z.array(skippedToolSchema).max(300).optional(),
+  })
+  .transform((file) =>
+    file.version === 3
+      ? { ...file, version: 3 as const }
+      : { ...file, version: 3 as const, preferences: preferencesFromV1(file.preferences) },
+  )
 export type SettingsExport = z.infer<typeof settingsExportSchema>
 export type PortableRule = z.infer<typeof rule>
 export type PortableNote = z.infer<typeof note>

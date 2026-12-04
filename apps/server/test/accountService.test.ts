@@ -140,7 +140,7 @@ function fakeService() {
 
 const file: SettingsExport = {
   format: 'ramu-settings',
-  version: 2,
+  version: 3,
   exportedAt: 1,
   host: 'ada-mac',
   groups: ['appearance'],

@@ -40,7 +40,7 @@ const models = (ctx: Pick<HandlerContext, 'workspace'>) =>
 export async function exportSettings(ctx: TransferSources, chosen: TransferGroup[]): Promise<SettingsExport> {
   const file: SettingsExport = {
     format: 'ramu-settings',
-    version: 2,
+    version: 3,
     exportedAt: Date.now(),
     host: hostDisplayName(),
     groups: chosen,
