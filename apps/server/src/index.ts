@@ -128,7 +128,7 @@ import { allowedConnections, DUPLICATE_CHOICE_KEY, type DuplicateChoices } from 
 import { createServer, type ServerResponse } from 'node:http'
 import { createServer as createHttpsServer } from 'node:https'
 import { chmodSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync, rmSync, statSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { homedir, uptime as systemUptime } from 'node:os'
 import { NoticeInbox } from './background/notices'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -241,6 +241,7 @@ import { RemoteThreads } from './background/remoteThreads'
 import { AgentHostService } from './remote/agentHosts'
 import { runtimeBuild, runtimeVersion } from './build'
 import { claimSocketPath } from './socketClaim'
+import { ownerIsLive } from './runtimeOwner'
 import { ReviewService } from './review/reviews'
 import { MemoryService, registerMemoryTools } from './memory/memory'
 import { RuleStore } from './rules/rules'
@@ -431,13 +432,21 @@ for (let attempts = 0; attempts < 20 && !owned; attempts++) {
     owned = true
   } catch {
     try {
-      const pid = Number(readFileSync(join(ownerPath, 'pid'), 'utf8'))
+      const pidPath = join(ownerPath, 'pid')
+      const pid = Number(readFileSync(pidPath, 'utf8'))
       if (!Number.isInteger(pid) || pid < 1) throw new Error('Invalid owner')
-      try {
-        process.kill(pid, 0)
+      const alive = (pid: number) => {
+        try {
+          process.kill(pid, 0)
+          return true
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error
+          return false
+        }
+      }
+      if (ownerIsLive(pid, statSync(pidPath).mtimeMs, { alive, bootedAtMs: Date.now() - systemUptime() * 1000 })) {
+        console.error(`Ramu is already running for ${userData} (pid ${pid}).`)
         process.exit(0)
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error
       }
       rmSync(ownerPath, { recursive: true, force: true })
     } catch {
