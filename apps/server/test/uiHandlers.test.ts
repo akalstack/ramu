@@ -16,3 +16,10 @@ it('opens Needs you for a layout saved while the Inbox page was open', () => {
   const parsed = methods['ui.setWorkspace']!.args.safeParse(layout('inbox'))
   expect(parsed.success && (parsed.data as [{ sidebar: string }])[0].sidebar).toBe('needs-you')
 })
+
+it('opens Ramu for a layout saved while Usage or Customize was a page of its own', () => {
+  for (const page of ['usage', 'customize']) {
+    const parsed = methods['ui.setWorkspace']!.args.safeParse(layout(page))
+    expect(parsed.success && (parsed.data as [{ sidebar: string }])[0].sidebar).toBe('ramu')
+  }
+})

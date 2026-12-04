@@ -9516,5 +9516,5 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Show Ramu': 'Tampilkan Ramu',
   'Show Needs you': 'Tampilkan Perlu tindakanmu',
   'Show routines': 'Tampilkan rutinitas',
-  'Show customize': 'Tampilkan Kustomisasi',
+  'Show connectors': 'Tampilkan Konektor',
 }

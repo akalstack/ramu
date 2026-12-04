@@ -71,7 +71,6 @@ import { openPublishRepository, PublishRepositoryHost } from './git/PublishRepos
 import { PairingRequestDialog } from './settings/PairingRequestDialog'
 import { PermissionRequestDialog } from './settings/PermissionRequestDialog'
 import { PairBackDialog } from './settings/PairBackDialog'
-import { CostPage } from './usage/CostPage'
 import { IdentityMismatchDialog } from './settings/IdentityMismatchDialog'
 import { Notifications, notifyError } from './chat/Notifications'
 import { WindowViewerLayer } from './chat/WindowViewerLayer'
@@ -116,8 +115,7 @@ import { useHost } from './workspace/HostProvider'
 import { useProjectIdentity } from './workspace/identities'
 import { IdentityChip } from './settings/IdentityChip'
 import { TaskPane } from './workspace/TaskPane'
-import { CustomizePage } from './customize/CustomizePage'
-import { CUSTOMIZE_EVENT, openCustomize, type CustomizeTarget } from './customize/openCustomize'
+import { openCustomize } from './customize/openCustomize'
 import {
   isWorkspaceCtx,
   worktreeCtx,
@@ -264,22 +262,9 @@ function Shell() {
     window.addEventListener('ramu:archived', open)
     return () => window.removeEventListener('ramu:archived', open)
   }, [])
-  // Customize opens on the section asked for, from the rail, a thread or Settings.
-  const [customizeTarget, setCustomizeTarget] = useState<CustomizeTarget>({ section: 'plugins' })
-  useEffect(() => {
-    const show = (event: Event) => {
-      const target = (event as CustomEvent<CustomizeTarget | undefined>).detail
-      if (target?.section) setCustomizeTarget(target)
-      ws.setSidebar('customize')
-    }
-    window.addEventListener(CUSTOMIZE_EVENT, show)
-    return () => window.removeEventListener(CUSTOMIZE_EVENT, show)
-  }, [ws])
   useEffect(() => {
     const open = (event: Event) => {
       const detail = (event as CustomEvent<{ section?: SettingsSection; target?: string; host?: string }>).detail
-      // Cost & tokens moved out of Settings to its own page; links to its old place open the page.
-      if (detail?.section === 'usage') return void window.dispatchEvent(new CustomEvent('ramu:open-usage'))
       setSettingsSection(detail?.section ?? 'appearance')
       setSettingsTarget(detail?.target)
       setSettingsHost(detail?.host)
@@ -464,14 +449,6 @@ function Shell() {
     const show = () => ws.setSidebar('artifacts')
     window.addEventListener('ramu:open-page', show)
     return () => window.removeEventListener('ramu:open-page', show)
-  }, [ws])
-  useEffect(() => {
-    const show = () => {
-      setSettingsOpen(false)
-      ws.setSidebar('usage')
-    }
-    window.addEventListener('ramu:open-usage', show)
-    return () => window.removeEventListener('ramu:open-usage', show)
   }, [ws])
   const globalPage = isGlobalPage(ui.sidebar)
   const workspaceTool = ui.sidebar === 'explorer' || ui.sidebar === 'search' || ui.sidebar === 'scm' ? ui.sidebar : null
@@ -797,13 +774,7 @@ function Shell() {
               <RamuHeader />
             ) : (
               <span className="header-title [.chat-switch-btn_&]:min-w-0 [.chat-switch-btn_&]:max-w-[none] font-medium text-body text-soft overflow-hidden text-ellipsis whitespace-nowrap max-w-full cursor-default">
-                {ui.sidebar === 'needs-you'
-                  ? t('Needs you')
-                  : ui.sidebar === 'customize'
-                    ? t('Customize')
-                    : ui.sidebar === 'usage'
-                      ? t('Usage')
-                      : t('Work')}
+                {ui.sidebar === 'needs-you' ? t('Needs you') : t('Work')}
               </span>
             )}
           </header>
@@ -827,7 +798,6 @@ function Shell() {
               setSettingsSection(section)
               setSettingsOpen(true)
             }}
-            onPage={(page) => ws.setSidebar(page)}
           />
         </nav>
         <ResizablePanelGroup
@@ -921,8 +891,6 @@ function Shell() {
                   />
                 )}
                 {ui.sidebar === 'needs-you' && <NeedsYouPage />}
-                {ui.sidebar === 'usage' && <CostPage />}
-                {ui.sidebar === 'customize' && <CustomizePage initial={customizeTarget} />}
                 {startProject && !panes.has(startContext!) && (
                   <NewThread projectId={startProject} onProjectChange={(id) => ws.newTask(id)} />
                 )}

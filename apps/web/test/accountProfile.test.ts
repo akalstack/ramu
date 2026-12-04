@@ -64,7 +64,7 @@ const status = (signedIn: boolean): AccountStatus => ({
 })
 
 describe('the account at the foot of the rail', () => {
-  const render = () => renderToStaticMarkup(createElement(AccountMenuButton, { onOpen: () => {}, onPage: () => {} }))
+  const render = () => renderToStaticMarkup(createElement(AccountMenuButton, { onOpen: () => {} }))
 
   it('stays a plain Settings menu when signed out, without asking to sign in', () => {
     state.account = status(false)
@@ -82,12 +82,12 @@ describe('the account at the foot of the rail', () => {
     expect(html).toContain('Ada Lovelace')
   })
 
-  it('keeps Usage and Customize one click from Settings, since they left the rail', () => {
+  it('keeps Usage and Connectors one click from Settings, since they left the rail', () => {
     state.account = status(false)
     const html = render()
     expect(html).toContain('Settings…')
     expect(html).toContain('Usage')
-    expect(html).toContain('Customize')
+    expect(html).toContain('Connectors')
   })
 })
 

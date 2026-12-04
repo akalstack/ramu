@@ -2,8 +2,6 @@ import { useEffect, useState } from 'react'
 
 export type CustomizeSection = 'plugins' | 'skills' | 'mcp'
 
-/** The Customize page's own event, for a section to open while that page is showing. */
-export const CUSTOMIZE_EVENT = 'ramu:customize'
 /** Asks the Connectors or Skills section of Settings, when it is showing, to open on a target. */
 const IN_SETTINGS_EVENT = 'ramu:customize-in-settings'
 /** What a Customize link asks for: a section, and optionally one plugin or MCP server in it opened on its details. */

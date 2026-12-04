@@ -493,7 +493,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       title: t('Show usage'),
       category: t('View'),
       keys: 'mod+shift+u',
-      run: () => (shell.showSidebar ? shell.showSidebar('usage') : ws.setSidebar('usage')),
+      run: () => window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'usage' } })),
     },
     {
       id: 'view.schedules',
@@ -509,9 +509,9 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
     },
     {
       id: 'view.customize',
-      title: t('Show customize'),
+      title: t('Show connectors'),
       category: t('View'),
-      run: () => ws.setSidebar('customize'),
+      run: () => window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'plugins' } })),
     },
     {
       id: 'view.explorer',

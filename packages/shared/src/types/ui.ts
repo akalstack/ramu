@@ -95,16 +95,7 @@ export interface TerminalGroup {
  * The places that fill the main area instead of a thread: Ramu's chat, Work (whose Routines, Pull requests and
  * Artifacts tabs keep the page names they had as pages of their own), Needs you, Customize and Usage.
  */
-export const GLOBAL_PAGES = [
-  'ramu',
-  'work',
-  'schedules',
-  'pulls',
-  'artifacts',
-  'needs-you',
-  'customize',
-  'usage',
-] as const
+export const GLOBAL_PAGES = ['ramu', 'work', 'schedules', 'pulls', 'artifacts', 'needs-you'] as const
 export type GlobalPage = (typeof GLOBAL_PAGES)[number]
 
 export function isGlobalPage(sidebar: string): sidebar is GlobalPage {

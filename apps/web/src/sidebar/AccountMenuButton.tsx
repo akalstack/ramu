@@ -10,13 +10,7 @@ import type { SettingsSection } from '../settings/SettingsPage'
  * with a small gear on its corner, so who is signed in stays visible and the account lives at the top of Settings;
  * signed out it is the gear, since the account is optional.
  */
-export function AccountMenuButton({
-  onOpen,
-  onPage,
-}: {
-  onOpen: (section: SettingsSection) => void
-  onPage: (page: 'usage' | 'customize') => void
-}) {
+export function AccountMenuButton({ onOpen }: { onOpen: (section: SettingsSection) => void }) {
   useLanguage()
   const account = useOwnAccount()
   const user = account?.signedIn ? account.user : null
@@ -47,9 +41,9 @@ export function AccountMenuButton({
         {
           key: 'usage',
           label: item(<ChartColumn size={14} />, t('Usage'), 'mod+shift+u'),
-          onSelect: () => onPage('usage'),
+          onSelect: () => onOpen('usage'),
         },
-        { key: 'customize', label: item(<Blocks size={14} />, t('Customize')), onSelect: () => onPage('customize') },
+        { key: 'connectors', label: item(<Blocks size={14} />, t('Connectors')), onSelect: () => onOpen('plugins') },
       ]}
       icon={
         user ? (
