@@ -105,7 +105,7 @@ jobs:
     needs: validate
     runs-on: windows-2025
     continue-on-error: true
-    timeout-minutes: 60
+    timeout-minutes: 120
     permissions:
       contents: read
       # SignPath downloads the unsigned files from this run's artifacts with the job's token.
@@ -166,6 +166,8 @@ jobs:
           artifact-configuration-slug: ${{ vars.SIGNPATH_APP_CONFIGURATION_SLUG }}
           github-artifact-id: ${{ steps.unsigned-app.outputs.artifact-id }}
           wait-for-completion: true
+          # Each release request waits for a person to approve it in SignPath.
+          wait-for-completion-timeout-in-seconds: 1800
           output-artifact-directory: dist/sign/signed-app
       - name: Build the installer from the signed app
         if: env.SIGNPATH_API_TOKEN != '' && env.SIGNPATH_APP_CONFIGURATION_SLUG != ''
@@ -197,6 +199,8 @@ jobs:
           artifact-configuration-slug: ${{ vars.SIGNPATH_INSTALLER_CONFIGURATION_SLUG }}
           github-artifact-id: ${{ steps.unsigned-installer.outputs.artifact-id }}
           wait-for-completion: true
+          # Each release request waits for a person to approve it in SignPath.
+          wait-for-completion-timeout-in-seconds: 1800
           output-artifact-directory: dist/sign/signed-installer
       - name: Use the signed setup program
         if: env.SIGNPATH_API_TOKEN != ''
