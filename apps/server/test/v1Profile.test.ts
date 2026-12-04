@@ -130,6 +130,14 @@ it('converts a profile from the last 1.x release once, with its work intact and 
   again.close()
 })
 
+it('runs the migrations added since 2.0 on a converted 1.x profile', () => {
+  const dir = v1Folder()
+  const db = openDb(join(dir, 'ramu.db'), [(next) => next.exec('ALTER TABLE projects ADD COLUMN pinned INTEGER')])
+  expect(read(db, "SELECT pinned FROM projects WHERE name = 'api'")).toEqual([{ pinned: null }])
+  expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 2001 })
+  db.close()
+})
+
 it('turns custom agents into skills, and untouched review starters into Review before pull requests', () => {
   const dir = v1Folder()
   const db = openDb(join(dir, 'ramu.db'))

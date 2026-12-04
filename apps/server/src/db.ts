@@ -386,8 +386,11 @@ export function openDb(path: string, migrations = MIGRATIONS): Db {
   db.exec('BEGIN')
   try {
     if (version === 0) db.exec(SCHEMA)
-    else if (fromV1) convertV1Profile(db, path)
-    else for (const migrate of migrations.slice(version - BASELINE)) migrate(db)
+    // The converter brings a 1.x profile to the 2.0 baseline; the migrations since then still have to run on it.
+    else if (fromV1) {
+      convertV1Profile(db, path)
+      for (const migrate of migrations) migrate(db)
+    } else for (const migrate of migrations.slice(version - BASELINE)) migrate(db)
     db.exec(`PRAGMA user_version = ${latest}`)
     db.exec('COMMIT')
   } catch (err) {
