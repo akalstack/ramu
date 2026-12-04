@@ -57,7 +57,13 @@ export interface GitBranchInfo {
   name: string
   current: boolean
   upstream: string
+  /** The folder of the worktree that has the branch checked out, this one included; empty when none has. */
   worktree: string
+  /**
+   * Checked out in a worktree other than this one, at `worktree`, so Git will not switch to it here. Left out by hosts
+   * that predate it; read it through `inOtherWorktree` (`@ramu/shared/branchSections`).
+   */
+  otherWorktree?: boolean
 }
 /** `branch` is a suggested feature branch name, present when one was asked for. */
 export interface CommitDraft {

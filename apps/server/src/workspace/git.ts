@@ -610,7 +610,14 @@ export async function branches(cwd: string): Promise<GitBranchInfo[]> {
     .filter(Boolean)
     .map((line) => {
       const [name, current, upstream, worktree] = line.split('\0')
-      return { name: name!, current: current === '*', upstream: upstream ?? '', worktree: worktree ?? '' }
+      // `%(worktreepath)` names every worktree with the branch checked out, this one too, where `%(HEAD)` marks it.
+      return {
+        name: name!,
+        current: current === '*',
+        upstream: upstream ?? '',
+        worktree: worktree ?? '',
+        otherWorktree: !!worktree && current !== '*',
+      }
     })
 }
 /** `action` finishes the sentence "Commit or stash your working changes before …". */

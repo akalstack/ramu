@@ -9472,4 +9472,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} is in more than one place. Choose which to open.': '{0} ada di lebih dari satu tempat. Pilih yang akan dibuka.',
   'The file changed while the menu was open. Try the edit again.': 'File berubah saat menu terbuka. Coba edit lagi.',
   'The clipboard text is too large to paste.': 'Teks di clipboard terlalu besar untuk ditempel.',
+  'In other worktrees': 'Di worktree lain',
+  'Checked out in {0}': 'Dipakai di {0}',
+  'Checked out in {0}. Open that worktree to work on it.': 'Dipakai di {0}. Buka worktree itu untuk mengerjakannya.',
 }

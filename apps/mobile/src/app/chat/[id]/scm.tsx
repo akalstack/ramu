@@ -46,6 +46,7 @@ import {
 } from '@ramu/shared/types'
 import type { ConflictChoice } from '@ramu/shared/conflicts'
 import { validBranchName } from '@ramu/shared/workspaceDefaults'
+import { branchSections, worktreePlaces } from '@ramu/shared/branchSections'
 interface GitCommitInfo {
   oid: string
   subject: string
@@ -339,6 +340,12 @@ export default function SourceControl() {
   const [behind, setBehind] = useState(0)
   const [published, setPublished] = useState(false)
   const [gitStatus, setGitStatus] = useState<GitStatus | null>(null)
+  // Branches another worktree has checked out are listed apart: Git will not switch to them here.
+  const branchGroups = branchSections(branchList, gitStatus?.branch)
+  const worktreeNames = worktreePlaces(
+    branchGroups.elsewhere.map((b) => b.worktree),
+    binding?.cwd,
+  )
   const actionPicked = useRef(false)
   const [head, setHead] = useState<string | null>(null)
   const openFile = useOpenFile(chat)
@@ -1584,19 +1591,34 @@ export default function SourceControl() {
 
       <Sheet open={sheet === 'branch'} onClose={() => setSheet(null)} title={tr('Switch branch')}>
         <SheetGroup title={tr('Branches')}>
-          {branches.map((b) => (
+          {[...(branchGroups.current ? [branchGroups.current] : []), ...branchGroups.branches].map(({ name }) => (
             <SheetOption
-              key={b}
+              key={name}
               icon={GitBranch}
-              title={b}
-              selected={b === branch}
+              title={name}
+              selected={name === branch}
               onPress={() => {
                 setSheet(null)
-                if (b !== branch) switchTo(b)
+                if (name !== branch) switchTo(name)
               }}
             />
           ))}
         </SheetGroup>
+        {branchGroups.elsewhere.length ? (
+          <SheetGroup title={tr('In other worktrees')}>
+            {branchGroups.elsewhere.map(({ name, worktree }) => (
+              <SheetOption
+                key={name}
+                icon={FolderGit2}
+                title={name}
+                help={tr('Checked out in {0}. Open that worktree to work on it.', {
+                  0: worktreeNames.get(worktree) ?? worktree,
+                })}
+                disabled
+              />
+            ))}
+          </SheetGroup>
+        ) : null}
         <SheetGroup>
           <SheetOption
             icon={GitBranchPlus}

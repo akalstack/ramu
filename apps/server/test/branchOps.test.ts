@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import * as git from '../src/workspace/git'
@@ -51,5 +51,28 @@ describe('branch operations', () => {
     sh('commit', '-qam', 'main edit')
     await expect(git.mergeBranch(tmp, 'feature')).rejects.toThrow(/Merge stopped on conflicts/)
     expect((await git.status(tmp)).operation).toBe('merge')
+  })
+  it('lists which branches another worktree has checked out, and where', async () => {
+    sh('branch', 'topic')
+    const linked = join(realpathSync(mkdtempSync(join(tmpdir(), 'ramu-linked-'))), 'linked')
+    try {
+      sh('worktree', 'add', '-q', '-b', 'worktree-agent-a93e26e0', linked)
+      const listed = await git.branches(tmp)
+      const byName = new Map(listed.map((branch) => [branch.name, branch]))
+      expect(byName.get('main')).toMatchObject({ current: true, otherWorktree: false })
+      expect(byName.get('topic')).toMatchObject({ current: false, worktree: '', otherWorktree: false })
+      expect(byName.get('worktree-agent-a93e26e0')).toMatchObject({
+        current: false,
+        worktree: linked,
+        otherWorktree: true,
+      })
+      // From the linked worktree, the main checkout's branch is the one held elsewhere.
+      const fromLinked = new Map((await git.branches(linked)).map((branch) => [branch.name, branch]))
+      expect(fromLinked.get('main')).toMatchObject({ current: false, worktree: realpathSync(tmp), otherWorktree: true })
+      expect(fromLinked.get('worktree-agent-a93e26e0')).toMatchObject({ current: true, otherWorktree: false })
+    } finally {
+      sh('worktree', 'remove', '--force', linked)
+      rmSync(dirname(linked), { recursive: true, force: true })
+    }
   })
 })

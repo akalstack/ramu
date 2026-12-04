@@ -13,6 +13,9 @@ export interface ComboboxOption {
   keywords?: string
   /** The tooltip, such as the full id a short label stands for. */
   title?: string
+  /** The row's accessible name, when the label alone is shortened or needs the second line to make sense. */
+  ariaLabel?: string
+  /** Shown and explained by its title, but not chosen; the keyboard passes over it. */
   disabled?: boolean
 }
 

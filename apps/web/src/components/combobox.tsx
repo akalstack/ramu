@@ -139,8 +139,10 @@ function Row({ option, chosen, pick }: { option: ComboboxOption; chosen: boolean
       disabled={option.disabled}
       data-checked={chosen}
       title={option.title}
+      aria-label={option.ariaLabel}
       className={cn(
-        'gap-2 rounded-md px-1.5 py-1 text-sm data-selected:bg-accent data-selected:text-accent-foreground',
+        // A disabled row still shows its tooltip, which says why it cannot be chosen.
+        'gap-2 rounded-md px-1.5 py-1 text-sm data-selected:bg-accent data-selected:text-accent-foreground data-[disabled=true]:pointer-events-auto data-[disabled=true]:opacity-70',
         chosen && 'font-medium',
       )}
       onSelect={() => pick(option.value)}

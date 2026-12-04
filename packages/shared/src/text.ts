@@ -27,6 +27,16 @@ export function clipTextEnd(text: string, max: number): string {
   return clipped
 }
 
+/**
+ * `text` in at most `max` UTF-16 units, keeping its start and its end around a "…", for names that differ at the end,
+ * such as `worktree-agent-a93e26e0…` branches, where cutting the end would make them look alike.
+ */
+export function clipTextMiddle(text: string, max: number): string {
+  if (text.length <= max) return text
+  const head = Math.ceil((max - 1) * 0.55)
+  return `${clipText(text, head)}…${clipTextEnd(text, max - 1 - head)}`
+}
+
 // Control characters, and the characters that reorder text (U+202A–202E, U+2066–2069, marks U+200E/F): they make a
 // label read differently from what it is, e.g. "report‮gnp.txt" displays as "reporttxt.png".
 // eslint-disable-next-line no-control-regex -- matches control characters on purpose

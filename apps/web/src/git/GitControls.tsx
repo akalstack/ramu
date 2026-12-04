@@ -1,10 +1,12 @@
 import { cn } from 'cn'
 import { t, useLanguage } from '../i18n'
 import { Button } from '@/components/desktop-button'
-import { AlertTriangle, CloudUpload, GitBranch, RefreshCcw } from '@/icons'
+import { AlertTriangle, CloudUpload, FolderGit2, GitBranch, RefreshCcw } from '@/icons'
 import { useEffect } from 'react'
 import type { GitBranchInfo, GitStatus, PullMode, RepositoryBinding } from '@ramu/shared/types'
-import { Combobox } from '@/components/combobox'
+import { branchSections, worktreePlaces } from '@ramu/shared/branchSections'
+import { clipTextMiddle } from '@ramu/shared/text'
+import { Combobox, type ComboboxOption } from '@/components/combobox'
 import { BrandIcon } from '@/components/brand-icon'
 
 export function BranchPicker({
@@ -33,16 +35,56 @@ export function BranchPicker({
       className={cn('branch-picker', className)}
       title={status?.branch ?? undefined}
       disabled={busy}
-      options={branches.map((branch) => ({
-        value: branch.name,
-        label: branch.name,
-        disabled: !!branch.worktree && branch.worktree !== binding.cwd,
-      }))}
+      options={branchOptions(branches, status?.branch ?? null, binding.cwd)}
       onChange={(branch) => {
         if (branch !== status?.branch) onChange(branch)
       }}
     />
   )
+}
+
+// Long enough for most names at the picker's narrowest; longer ones keep their start and end.
+const BRANCH_LABEL_MAX = 34
+
+/**
+ * The branch picker's rows: the branch checked out here first, then the branches to switch to, then the ones another
+ * worktree has checked out, which are shown with where they are but cannot be chosen, since Git would refuse.
+ */
+export function branchOptions(
+  branches: readonly GitBranchInfo[],
+  current: string | null,
+  cwd: string,
+): ComboboxOption[] {
+  const sections = branchSections(branches, current)
+  const places = worktreePlaces(
+    sections.elsewhere.map((branch) => branch.worktree),
+    cwd,
+  )
+  const row = (branch: GitBranchInfo, group?: string): ComboboxOption => ({
+    value: branch.name,
+    label: clipTextMiddle(branch.name, BRANCH_LABEL_MAX),
+    keywords: branch.name,
+    title: branch.name,
+    ariaLabel: branch.name,
+    icon: <GitBranch size={13} className="text-muted-foreground" aria-hidden />,
+    ...(group ? { group } : {}),
+  })
+  return [
+    ...(sections.current ? [row(sections.current)] : []),
+    ...sections.branches.map((branch) => row(branch, t('Branches'))),
+    ...sections.elsewhere.map((branch) => {
+      const place = places.get(branch.worktree) ?? branch.worktree
+      const detail = t('Checked out in {0}', { '0': place })
+      return {
+        ...row(branch, t('In other worktrees')),
+        detail,
+        icon: <FolderGit2 size={13} className="text-muted-foreground" aria-hidden />,
+        title: `${branch.name}\n${t('Checked out in {0}. Open that worktree to work on it.', { '0': branch.worktree })}`,
+        ariaLabel: `${branch.name}, ${detail}`,
+        disabled: true,
+      }
+    }),
+  ]
 }
 
 const PULL_LABEL: Record<PullMode, string> = { rebase: 'rebase', merge: 'merge', 'ff-only': 'fast-forward only' }

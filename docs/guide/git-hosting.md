@@ -187,3 +187,11 @@ Source Control's **Commits** lists the branch's history. A commit not pushed yet
 ## Branches and worktrees
 
 **Settings → Git → New threads & worktrees** sets whether new threads use the current checkout or a new worktree, and how branches are named: a fixed prefix (`ramu/<title>`), a short name from your first message, or your own instructions.
+
+The branch button in the status bar and in Source Control switches the checkout to another branch. Its list, which you can search by any part of a name, has three parts:
+
+- The branch checked out here, first.
+- **Branches**: the ones you can switch to.
+- **In other worktrees**: branches another worktree of the repository has checked out. Git checks out a branch in one worktree at a time, so these can't be chosen here. Each row names that worktree's folder, and its tooltip gives the full path. Open that worktree, or a thread that uses it, to work on the branch.
+
+A long branch name keeps its start and end with "…" between them, and the tooltip shows it in full. The phone's **Switch branch** sheet lists them the same way, with the checked-out branch at the top of **Branches**.
