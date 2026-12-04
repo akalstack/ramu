@@ -25,8 +25,10 @@ function Stop-Ramu {
     Stop-Process -Force -ErrorAction SilentlyContinue
   Start-Sleep -Seconds 2
 }
-# An app folder Squirrel could not delete yet is marked with a .dead file and removed the next time Update.exe runs.
+# Squirrel cannot delete its own Update.exe while it runs, so an uninstall marks the whole install folder with .dead
+# and the rest is removed the next time Squirrel runs; an app folder it could not delete yet is marked the same way.
 function Test-AppRemoved {
+  if (Test-Path (Join-Path $root '.dead')) { return $true }
   $left = Get-ChildItem $root -Directory -Filter 'app-*' -ErrorAction SilentlyContinue
   -not ($left | Where-Object { -not (Test-Path (Join-Path $_.FullName '.dead')) })
 }
