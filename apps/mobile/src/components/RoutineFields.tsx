@@ -1,10 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Pressable, TextInput, View } from 'react-native'
 import { Minus, Plus, X } from '../icons'
-import { MAX_SCHEDULE_STEPS, type ScheduleStep } from '@ramu/shared/types'
-import { emptyStep, STEP_KINDS, stepKindLabel, stepText, withStepText } from '@ramu/shared/scheduleSteps'
+import { MAX_SCHEDULE_STEPS, type RoutineStep } from '@ramu/shared/types'
+import { emptyStep, STEP_KINDS, stepKindLabel, stepText, withStepText } from '@ramu/shared/routineSteps'
 import { font, radius, space, useTheme } from '../theme'
-import { WEEKDAYS, parseTime, shiftTime, type Lang } from '../runtime/scheduleModel'
+import { WEEKDAYS, parseTime, shiftTime, type Lang } from '../runtime/routineModel'
 import { T, tap } from './ui'
 import { useSay } from '../i18n'
 
@@ -185,13 +185,13 @@ export function WeekdayPicker({
 
 type Say = (text: string, values?: Record<string, string | number>) => string
 
-function stepPlaceholder(kind: ScheduleStep['kind'], say: Say): string {
+function stepPlaceholder(kind: RoutineStep['kind'], say: Say): string {
   // A command reads the same in every language.
   if (kind === 'check') return 'pnpm test'
   return kind === 'approve' ? say('Open a pull request with the fixes?') : say('Fix the easy ones.')
 }
 
-function stepHint(kind: ScheduleStep['kind'], say: Say): string {
+function stepHint(kind: RoutineStep['kind'], say: Say): string {
   if (kind === 'check')
     return say(
       "Runs in the thread's folder. If it fails, the agent gets its output to fix, twice at most, before the run fails.",
@@ -200,12 +200,12 @@ function stepHint(kind: ScheduleStep['kind'], say: Say): string {
   return say('Sent into the same thread once the step before has finished.')
 }
 
-/** What a schedule's run does after its prompt, each step once the one before has finished. Optional. */
-export function StepsField({ steps, onChange }: { steps: ScheduleStep[]; onChange: (steps: ScheduleStep[]) => void }) {
+/** What a routine's run does after its prompt, each step once the one before has finished. Optional. */
+export function StepsField({ steps, onChange }: { steps: RoutineStep[]; onChange: (steps: RoutineStep[]) => void }) {
   const { c } = useTheme()
   const say = useSay()
   const [choosing, setChoosing] = useState(false)
-  const replace = (index: number, step: ScheduleStep) => onChange(steps.map((entry, i) => (i === index ? step : entry)))
+  const replace = (index: number, step: RoutineStep) => onChange(steps.map((entry, i) => (i === index ? step : entry)))
   const chip = (label: string, onPress: () => void, accent = false) => (
     <Pressable
       key={label}

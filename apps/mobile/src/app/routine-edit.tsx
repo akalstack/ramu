@@ -4,11 +4,11 @@ import { ActivityIndicator, Alert, Platform, Pressable, View } from 'react-nativ
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { Check, CircleDot, Folder, GitPullRequest, MessagesSquare } from '../icons'
-import type { ScheduleInput } from '@ramu/shared/types'
+import type { RoutineInput } from '@ramu/shared/types'
 import { font, space, useTheme } from '../theme'
 import { scoped, useStore } from '../runtime/store'
 import { STANDALONE } from '../runtime/types'
-import { useAutomation } from '../runtime/automation'
+import { useBackgroundWork } from '../runtime/backgroundWork'
 import { FORGE_EVENTS, FORGE_STARTERS, forgeRule } from '@ramu/shared/forgeTriggers'
 import {
   FORGE_LABELS,
@@ -25,12 +25,12 @@ import {
   ruleOfKind,
   toggleWeekday,
   validateInput,
-} from '../runtime/scheduleModel'
+} from '../runtime/routineModel'
 import { useSay, useT } from '../i18n'
 import { GlassButton, Header, PageScrollView, Screen } from '../components/Screen'
 import { ReadableColumn } from '../components/ReadableColumn'
 import { ModelChip, type ModelChoice } from '../components/Composer'
-import { Field, Stepper, StepsField, TextField, TimeField, WeekdayPicker } from '../components/ScheduleFields'
+import { Field, Stepper, StepsField, TextField, TimeField, WeekdayPicker } from '../components/RoutineFields'
 import { Row, Segmented, Sheet, T, Toggle } from '../components/ui'
 import { SheetGroup, SheetOption } from '../components/SheetOptions'
 
@@ -43,25 +43,25 @@ type Unit = (typeof UNITS)[number]['key']
 const unitOf = (minutes: number): Unit => (minutes % 1440 === 0 ? 'days' : minutes % 60 === 0 ? 'hours' : 'minutes')
 const factor = (unit: Unit) => UNITS.find((u) => u.key === unit)!.factor
 
-/** Create or edit a schedule on the selected computer. The computer validates it again and works out the next run. */
-export default function ScheduleEdit() {
+/** Create or edit a routine on the selected computer. The computer validates it again and works out the next run. */
+export default function RoutineEdit() {
   const { c } = useTheme()
   const t = useT()
   const say = useSay()
   const router = useRouter()
   const insets = useSafeAreaInsets()
   const store = useStore()
-  const auto = useAutomation()
+  const auto = useBackgroundWork()
   const { computer, id, thread } = useLocalSearchParams<{ computer?: string; id?: string; thread?: string }>()
   const ownerId = computer ?? store.selected
-  const existing = id ? auto.of(ownerId).schedules.find((s) => s.id === id) : undefined
+  const existing = id ? auto.of(ownerId).routines.find((s) => s.id === id) : undefined
   // Opened from a thread's menu: each run sends into that thread.
   const fromThread = !existing && thread ? store.chats.find((chat) => chat.id === thread) : undefined
-  // Runs on: a schedule lives on the host that fires it. Moving one saves it there, then removes it here on confirmation.
+  // Runs on: a routine lives on the host that fires it. Moving one saves it there, then removes it here on confirmation.
   const [computerId, setComputerId] = useState(ownerId)
   const hosts = store.computers.filter((pc) => pc.status === 'online' && pc.access !== 'viewer')
   const preset = store.defaults[computerId]
-  const [input, setInput] = useState<ScheduleInput>(() => {
+  const [input, setInput] = useState<RoutineInput>(() => {
     const settings = preset ?? {
       provider: 'claude-code' as const,
       model: '',
@@ -92,7 +92,7 @@ export default function ScheduleEdit() {
   const [onceDay, setOnceDay] = useState(() => (rule.kind === 'once' ? new Date(rule.at) : addDays(new Date(), 1)))
   // Typed as text so a trailing comma survives while the next label is written.
   const [labelText, setLabelText] = useState(() => (rule.kind === 'forge' ? rule.labels.join(', ') : ''))
-  // Opened from a link before the computer has answered: take the schedule in once it arrives.
+  // Opened from a link before the computer has answered: take the routine in once it arrives.
   const seeded = useRef(Boolean(existing) || !id)
   useEffect(() => {
     if (seeded.current || !existing) return
@@ -112,16 +112,16 @@ export default function ScheduleEdit() {
   const viewOnly = pc?.access === 'viewer'
   const projects = store.projects.filter((p) => p.computerId === computerId)
   const lang = store.language
-  const patch = (next: Partial<ScheduleInput>) => setInput((current) => ({ ...current, ...next }))
+  const patch = (next: Partial<RoutineInput>) => setInput((current) => ({ ...current, ...next }))
 
-  // The project's GitHub repositories decide whether a new issue or pull request can start the schedule.
+  // The project's GitHub repositories decide whether a new issue or pull request can start the routine.
   const [github, setGithub] = useState<{ key: string; slugs: string[] } | null>(null)
   const githubKey = `${computerId}\n${input.projectId}`
   useEffect(() => {
     if (!online || viewOnly || input.projectId === NO_PROJECT) return
     let alive = true
     const key = githubKey
-    store.invoke(computerId, 'schedules.projectGithubRepos', input.projectId).then(
+    store.invoke(computerId, 'routines.projectGithubRepos', input.projectId).then(
       (repos) => {
         if (alive) setGithub({ key, slugs: repos.map((repo) => repo.slug) })
       },
@@ -173,7 +173,7 @@ export default function ScheduleEdit() {
     setError(null)
     try {
       const moving = !!existing && computerId !== ownerId
-      await auto.saveSchedule(computerId, input, moving ? undefined : existing?.id)
+      await auto.saveRoutine(computerId, input, moving ? undefined : existing?.id)
       if (moving && existing) {
         const from = store.computers.find((pc) => pc.id === ownerId)?.name ?? ''
         const to = store.computers.find((pc) => pc.id === computerId)?.name ?? ''
@@ -182,7 +182,7 @@ export default function ScheduleEdit() {
           {
             text: say('Remove'),
             style: 'destructive',
-            onPress: () => void auto.deleteSchedule(ownerId, existing.id).finally(() => goBackOrHome(router)),
+            onPress: () => void auto.deleteRoutine(ownerId, existing.id).finally(() => goBackOrHome(router)),
           },
         ])
         return
@@ -215,7 +215,7 @@ export default function ScheduleEdit() {
         ...input.settings,
         provider: m.provider,
         model: m.model,
-        effort: (m.effort || null) as ScheduleInput['settings']['effort'],
+        effort: (m.effort || null) as RoutineInput['settings']['effort'],
         access: m.settings?.access ?? input.settings.access,
         autoFallback: m.settings?.autoFallback ?? input.settings.autoFallback,
         serviceTier: m.settings?.serviceTier ?? input.settings.serviceTier,
@@ -226,7 +226,7 @@ export default function ScheduleEdit() {
   if (viewOnly)
     return (
       <Screen bg="canvas">
-        <Header modal title={existing ? t.editSchedule : t.newSchedule} subtitle={pc?.name} />
+        <Header modal title={existing ? t.editRoutine : t.newRoutine} subtitle={pc?.name} />
         <PageScrollView contentContainerStyle={{ padding: space.l }}>
           <T accessibilityRole="alert" tone="muted">
             {VIEW_ONLY_SCHEDULE_NOTICE[lang]}
@@ -239,7 +239,7 @@ export default function ScheduleEdit() {
     <Screen bg="canvas" scrollable={false}>
       <Header
         modal
-        title={existing ? t.editSchedule : t.newSchedule}
+        title={existing ? t.editRoutine : t.newRoutine}
         subtitle={store.computers.find((pc) => pc.id === computerId)?.name}
       />
       <PageScrollView
@@ -257,7 +257,7 @@ export default function ScheduleEdit() {
               value={computerId}
               onChange={(next) => {
                 setComputerId(next)
-                // Projects are per host; that host checks the model when the schedule is saved.
+                // Projects are per host; that host checks the model when the routine is saved.
                 patch({ projectId: NO_PROJECT, workspaceId: null })
               }}
               options={hosts.map((pc) => ({ key: pc.id, label: pc.name }))}

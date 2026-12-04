@@ -2,7 +2,7 @@ import type { AgentSettings } from './agent'
 import type { WebhookTrigger } from '../webhooks'
 import type { TimingRule } from './timing'
 
-export type ScheduleRule =
+export type RoutineRule =
   | { kind: 'once'; at: string }
   | { kind: 'daily'; time: string }
   | { kind: 'weekly'; time: string; weekdays: number[] }
@@ -14,8 +14,8 @@ export type ScheduleRule =
 /** What a `forge` rule starts on: an issue or a pull request opened on the project's GitHub repositories. */
 export type ForgeEvent = 'issue-opened' | 'pull-request-opened'
 /**
- * The `forge` schedule rule: no clock and no webhook address. The host looks at the project's GitHub repositories every
- * minute or two and starts a run for each issue or pull request opened since the schedule was saved.
+ * The `forge` routine rule: no clock and no webhook address. The host looks at the project's GitHub repositories every
+ * minute or two and starts a run for each issue or pull request opened since the routine was saved.
  */
 export interface ForgeTrigger {
   kind: 'forge'
@@ -32,9 +32,9 @@ export interface ForgeTrigger {
  * message as the person's, `check` runs a command in the thread's folder (a failure goes back to the agent to fix, twice
  * at most), and `approve` waits for the person to approve or decline before going on.
  */
-export type ScheduleStep =
+export type RoutineStep =
   { kind: 'ask'; prompt: string } | { kind: 'check'; command: string } | { kind: 'approve'; question: string }
-/** The most steps a schedule runs after its prompt. */
+/** The most steps a routine runs after its prompt. */
 export const MAX_SCHEDULE_STEPS = 10
 export interface RoutineLimit {
   usd?: number
@@ -47,7 +47,7 @@ export interface RoutineSpend {
   /** Whether the routine's login pays per token, so dollars mean something to the person. */
   billed: boolean
 }
-export interface ScheduleInput {
+export interface RoutineInput {
   name: string
   /** What a run asks a thread to do; empty for a reminder that is only a message. */
   prompt: string
@@ -65,7 +65,7 @@ export interface ScheduleInput {
    */
   targetTaskId?: string | null
   timezone: string
-  rule: ScheduleRule
+  rule: RoutineRule
   missedPolicy: 'latest' | 'skip'
   settings: AgentSettings
   /**
@@ -87,14 +87,14 @@ export interface ScheduleInput {
   /** Runs only in this identity's projects, on its logins and with its notes; unset follows each project's identity. */
   identityId?: string
   /** Run after the prompt, which is step 1. Without them a run ends with the prompt's turn. */
-  steps?: ScheduleStep[]
+  steps?: RoutineStep[]
   /**
    * The linked host, by its durable id, that keeps a copy of this routine and takes it over while this host is
    * unreachable. Unset picks a linked host that keeps working while away; null has no standby.
    */
   standbyHostId?: string | null
 }
-export interface Schedule extends ScheduleInput {
+export interface Routine extends RoutineInput {
   id: string
   state: 'active' | 'paused' | 'completed'
   nextRunAt: number | null
@@ -103,13 +103,13 @@ export interface Schedule extends ScheduleInput {
   seenAt?: number
   /** When **Snooze** sends the message again; cleared once it has. */
   snoozedUntil?: number
-  /** Set when repeated failures paused the schedule; cleared when it is resumed. */
+  /** Set when repeated failures paused the routine; cleared when it is resumed. */
   pausedReason?: string
   /** Failed runs up to this point in the run history no longer count towards pausing (set on an edit or a resume). */
   failuresAfter?: number
   /**
-   * Set on a webhook schedule. Its address is a credential (anyone holding it can send requests), so it is not here,
-   * where viewer devices can read it; `schedules.webhook` gives it to full-access devices.
+   * Set on a webhook routine. Its address is a credential (anyone holding it can send requests), so it is not here,
+   * where viewer devices can read it; `routines.webhook` gives it to full-access devices.
    */
   webhook?: {
     hasSecret: boolean
@@ -135,7 +135,7 @@ export interface RoutineCopy {
   hostId: string
   hostName: string
   term: number
-  state: Schedule['state']
+  state: Routine['state']
   nextRunAt: number | null
   timezone: string
   /** When this host last heard from or reached the routine's host. */
@@ -153,10 +153,10 @@ export interface RoutineFailoverStatus {
   standbys: Record<string, string | null>
   copies: RoutineCopy[]
 }
-/** One request a webhook schedule received, and what came of it. */
+/** One request a webhook routine received, and what came of it. */
 export interface WebhookDelivery {
   id: string
-  scheduleId: string
+  routineId: string
   receivedAt: number
   /**
    * `started` queued a run; `coalesced` joined one already waiting for the same subject; `test` and `replayed` were
@@ -170,9 +170,9 @@ export interface WebhookDelivery {
   /** The fields the prompt received (or would have), kept so a delivery can be replayed. */
   excerpt: string
 }
-export interface ScheduleRun {
+export interface RoutineRun {
   id: string
-  scheduleId: string
+  routineId: string
   dueAt: number
   taskId: string | null
   sessionId: string | null
@@ -189,6 +189,6 @@ export interface ScheduleRun {
   trigger?: string
   /** The routine's term when this run was queued: which host's copy of the routine started it. */
   term?: number
-  /** Where a run of a schedule with steps is: `at` 1 is the prompt, so `count` is the steps plus one. */
-  step?: { at: number; count: number; kind: 'prompt' | ScheduleStep['kind'] }
+  /** Where a run of a routine with steps is: `at` 1 is the prompt, so `count` is the steps plus one. */
+  step?: { at: number; count: number; kind: 'prompt' | RoutineStep['kind'] }
 }

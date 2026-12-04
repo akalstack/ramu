@@ -39,7 +39,7 @@ On the phone, the project list has **New project**, shown as **Start something n
 **Work** has four tabs:
 
 - **Threads**: threads on every host, grouped by who started them: **You**, **Ramu** (threads Ramu's chat or an agent started on its own), and each routine by name. A thread another thread started, such as a review, is nested under it. Filter by state (**Active**, **Done** or **Archived**), project and host. **Done** and **Archived** show 25 threads a page, newest first and grouped by day, with **Newer** and **Older**; older finished threads are read from each host only when you go there. **New thread** starts a thread in the project you pick.
-- **Routines**: schedules and reminders ([Background work](background-work.md#schedules)).
+- **Routines**: routines and reminders ([Background work](background-work.md#routines)).
 - **Pull requests** ([Git hosting](git-hosting.md#the-pull-requests-page)), with the count of those waiting on you.
 - **Artifacts** ([Artifacts](artifacts.md)).
 
@@ -64,7 +64,7 @@ The usual next step is one tap: **Allow once** for an approval, an option for a 
 
 A paired phone gets a push when a thread finishes, stops with an error or needs you, except about a thread you are looking at: open on the phone with Ramu in front, or on screen in a focused desktop window. Notifications follow you to the device you are using. While you are using the desktop app (its window in front, and a key or the pointer touched in the last two minutes), the phone gets no push from that host at all: the app's own notifications show what happened. While the phone app is open and in front, it shows its own in-app banners instead of pushes, and the desktop raises no system notification. Opening a thread on the phone also clears its pushes from the notification list.
 
-Notifications about a thread clear once they're dealt with on any device. One that says a thread finished, failed or needs you goes when its notice is read or cleared, or when the thread starts working again. A question the agent can keep working without has its own, which stays until that question is answered, dismissed or no longer needed. Deleting a thread clears its pushes. If Ramu was closed on the phone, its pushes clear the next time it's open and reaches the host. The desktop clears only the notifications it has shown since it opened. A push from an artifact, or about a scheduled run that couldn't start, stays until you clear it. The phone and host both need a version with this.
+Notifications about a thread clear once they're dealt with on any device. One that says a thread finished, failed or needs you goes when its notice is read or cleared, or when the thread starts working again. A question the agent can keep working without has its own, which stays until that question is answered, dismissed or no longer needed. Deleting a thread clears its pushes. If Ramu was closed on the phone, its pushes clear the next time it's open and reaches the host. The desktop clears only the notifications it has shown since it opened. A push from an artifact, or about a routine run that couldn't start, stays until you clear it. The phone and host both need a version with this.
 
 On an iPhone, one **Live Activity** follows the work on the host you follow. In the Dynamic Island it shows Ramu's mark in white, and beside it how long the work has run, in purple, a hand and the number waiting for you in amber, or the state's symbol: red when one failed, green when all of it is done. Expanded and on the Lock Screen it says how many threads run, need you, failed or finished (never a zero) and lists up to three of them, the most urgent first, each with what it is doing: **Working**, **Needs approval**, **Question**, **Limit reached**, **Needs you**, **Failed** or **Done**. Tapping it opens the thread it lists first.
 
@@ -76,7 +76,7 @@ Deployed apps reach you as notifications, not **Needs you** rows. A live address
 
 Each host decides where every notice goes, with no model call:
 
-- **One event, one notice.** Every event has its own ID (a thread's turn that finished, failed or stopped for you, a question, a scheduled run, a pull request's commit), so a host that sees it again, after a restart included, sends nothing more.
+- **One event, one notice.** Every event has its own ID (a thread's turn that finished, failed or stopped for you, a question, a routine run, a pull request's commit), so a host that sees it again, after a restart included, sends nothing more.
 - **One place.** While you use Ramu on the desktop or phone, the app shows its own banner and the phone gets no push. Otherwise the notice goes to **Reach me on**, which is your phone.
 - **Records are silent.** A chat line, a **Needs you** row or a notice in the list never sends a push of its own.
 - **Merged.** The first push goes at once; any more within the next two minutes arrive together as one, such as "3 threads finished". Tapping it opens **Needs you**, and it clears once each notice in it is dealt with.

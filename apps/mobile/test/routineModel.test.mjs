@@ -10,10 +10,10 @@ import {
   ruleOfKind,
   runsOf,
   shiftTime,
-  sortSchedules,
+  sortRoutines,
   toggleWeekday,
   validateInput,
-} from '../src/runtime/scheduleModel.ts'
+} from '../src/runtime/routineModel.ts'
 
 const settings = { provider: 'claude-code', model: '', effort: null, access: 'full', autoFallback: true }
 const valid = () => ({ ...defaultInput(settings), name: 'Check', prompt: 'Look around' })
@@ -93,9 +93,9 @@ test('the form reports what is missing before it is sent', () => {
   assert.match(validateInput({ ...valid(), steps: [{ kind: 'approve', question: ' ' }] }, now), /each step/)
 })
 
-test('active schedules sort by next run, then paused, then completed', () => {
+test('active routines sort by next run, then paused, then completed', () => {
   const s = (name, state, nextRunAt) => ({ ...valid(), id: name, name, state, nextRunAt, createdAt: 0 })
-  const out = sortSchedules([
+  const out = sortRoutines([
     s('c', 'completed', null),
     s('p', 'paused', 5),
     s('late', 'active', 20),
@@ -107,11 +107,11 @@ test('active schedules sort by next run, then paused, then completed', () => {
   )
 })
 
-test('runs of one schedule list newest first', () => {
+test('runs of one routine list newest first', () => {
   const runs = [
-    { id: 'a', scheduleId: 's', dueAt: 1 },
-    { id: 'b', scheduleId: 'x', dueAt: 9 },
-    { id: 'c', scheduleId: 's', dueAt: 3 },
+    { id: 'a', routineId: 's', dueAt: 1 },
+    { id: 'b', routineId: 'x', dueAt: 9 },
+    { id: 'c', routineId: 's', dueAt: 3 },
   ]
   assert.deepEqual(
     runsOf(runs, 's').map((r) => r.id),
@@ -119,17 +119,17 @@ test('runs of one schedule list newest first', () => {
   )
 })
 
-test('schedule writes require an online non-viewer host, leaving an unreported role to the host', async () => {
-  const { scheduleWriteProblem, VIEW_ONLY_SCHEDULE_NOTICE } = await import('../src/runtime/scheduleModel.ts')
-  assert.equal(scheduleWriteProblem({ status: 'online', access: 'owner' }, 'en'), null)
-  assert.equal(scheduleWriteProblem({ status: 'online' }, 'en'), null)
-  assert.equal(scheduleWriteProblem({ status: 'online', access: 'viewer' }, 'en'), VIEW_ONLY_SCHEDULE_NOTICE.en)
-  assert.equal(scheduleWriteProblem({ status: 'offline', access: 'viewer' }, 'id'), VIEW_ONLY_SCHEDULE_NOTICE.id)
-  assert.match(scheduleWriteProblem(undefined, 'en'), /Connect/)
-  assert.match(scheduleWriteProblem({ status: 'offline', access: 'owner' }, 'id'), /Hubungkan/)
+test('routine writes require an online non-viewer host, leaving an unreported role to the host', async () => {
+  const { routineWriteProblem, VIEW_ONLY_SCHEDULE_NOTICE } = await import('../src/runtime/routineModel.ts')
+  assert.equal(routineWriteProblem({ status: 'online', access: 'owner' }, 'en'), null)
+  assert.equal(routineWriteProblem({ status: 'online' }, 'en'), null)
+  assert.equal(routineWriteProblem({ status: 'online', access: 'viewer' }, 'en'), VIEW_ONLY_SCHEDULE_NOTICE.en)
+  assert.equal(routineWriteProblem({ status: 'offline', access: 'viewer' }, 'id'), VIEW_ONLY_SCHEDULE_NOTICE.id)
+  assert.match(routineWriteProblem(undefined, 'en'), /Connect/)
+  assert.match(routineWriteProblem({ status: 'offline', access: 'owner' }, 'id'), /Hubungkan/)
 })
 
-test('a webhook schedule names its sender and saves without a time', () => {
+test('a webhook routine names its sender and saves without a time', () => {
   const rule = ruleOfKind('webhook', { kind: 'daily', time: '09:00' })
   assert.equal(rule.kind, 'webhook')
   assert.equal(describeRule(rule), 'When GitHub sends a request')
@@ -137,7 +137,7 @@ test('a webhook schedule names its sender and saves without a time', () => {
   assert.equal(validateInput({ ...valid(), rule }), null)
 })
 
-test('a new issue or pull request schedule needs a project and no time', () => {
+test('a new issue or pull request routine needs a project and no time', () => {
   const rule = { kind: 'forge', event: 'pull-request-opened', labels: [], skipOwn: false, skipDrafts: true }
   assert.equal(describeRule(rule), 'When a new pull request is opened')
   assert.equal(describeRule({ ...rule, event: 'issue-opened' }, 'id'), 'Saat issue baru dibuka')
@@ -146,7 +146,7 @@ test('a new issue or pull request schedule needs a project and no time', () => {
   assert.equal(ruleOfKind('forge', { kind: 'daily', time: '09:00' }).event, 'issue-opened')
 })
 
-test('a schedule opened from a thread is named after it and sends each run into it', () => {
+test('a routine opened from a thread is named after it and sends each run into it', () => {
   const settings = { provider: 'claude-code', model: 'opus', effort: null, access: 'full', autoFallback: true }
   const input = threadInput(settings, { taskId: 't1', title: 'Release checks', projectId: 'p1', workspaceId: 'w1' })
   assert.equal(input.name, 'Release checks')

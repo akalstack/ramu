@@ -4,9 +4,9 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
-import { ScheduleService } from '../src/background/schedules'
+import { RoutineService } from '../src/background/routines'
 import { RoutineFailover, type FailoverLinks } from '../src/background/routineFailover'
-import { DEFAULT_AGENT_SETTINGS, NO_PROJECT, type ScheduleInput } from '@ramu/shared/types'
+import { DEFAULT_AGENT_SETTINGS, NO_PROJECT, type RoutineInput } from '@ramu/shared/types'
 import type { AgentService } from '../src/agent'
 
 const at = (s: string) => Date.parse(s)
@@ -16,7 +16,7 @@ interface Host {
   name: string
   db: Db
   ws: Workspace
-  schedules: ScheduleService
+  routines: RoutineService
   failover: RoutineFailover
   keepsWorking: boolean
   /** How many copies this host sent. */
@@ -81,12 +81,12 @@ function addHost(
     getGoal: () => null,
     queued: () => [],
   } as unknown as AgentService
-  const schedules = new ScheduleService(db, ws, agents, () => {})
-  const host: Host = { name, db, ws, schedules, keepsWorking: options.keepsWorking ?? true, synced: 0 } as Host
+  const routines = new RoutineService(db, ws, agents, () => {})
+  const host: Host = { name, db, ws, routines, keepsWorking: options.keepsWorking ?? true, synced: 0 } as Host
   host.failover = new RoutineFailover(
     db,
     ws,
-    schedules,
+    routines,
     linksOf(name, links, options.ceiling ?? 'full'),
     { hostId: name, name: () => name, keepsWorking: () => host.keepsWorking },
     () => {},
@@ -96,7 +96,7 @@ function addHost(
   return host
 }
 
-const routine = (extra: Partial<ScheduleInput> = {}): ScheduleInput => ({
+const routine = (extra: Partial<RoutineInput> = {}): RoutineInput => ({
   name: 'CI watch',
   prompt: 'Check CI',
   projectId: NO_PROJECT,
@@ -135,17 +135,17 @@ describe('standby copies', () => {
   it('sends the copy to the standby that keeps working while away, again only when it changes', async () => {
     setup()
     const { server, mini, laptop } = threeHosts()
-    const saved = server.schedules.save(routine(), undefined, clock)
+    const saved = server.routines.save(routine(), undefined, clock)
     await tickAll()
     expect(server.failover.status().standbys[saved.id]).toBe('mini')
     expect(mini.failover.status().copies).toMatchObject([{ id: saved.id, hostId: 'server', name: 'CI watch', term: 0 }])
     expect(laptop.failover.status().copies).toEqual([])
     // The copy is not runnable on the standby.
-    expect(mini.schedules.list()).toEqual([])
+    expect(mini.routines.list()).toEqual([])
     const sent = server.synced
     await server.failover.tick()
     expect(server.synced).toBe(sent)
-    server.schedules.save(routine({ name: 'CI watch on main' }), saved.id, clock)
+    server.routines.save(routine({ name: 'CI watch on main' }), saved.id, clock)
     await server.failover.tick()
     expect(mini.failover.status().copies[0]?.name).toBe('CI watch on main')
   })
@@ -154,8 +154,8 @@ describe('standby copies', () => {
     setup()
     const { server, mini } = threeHosts()
     mini.keepsWorking = false
-    const auto = server.schedules.save(routine(), undefined, clock)
-    const none = server.schedules.save(routine({ standbyHostId: null }), undefined, clock)
+    const auto = server.routines.save(routine(), undefined, clock)
+    const none = server.routines.save(routine({ standbyHostId: null }), undefined, clock)
     await tickAll()
     expect(server.failover.status().standbys).toEqual({ [auto.id]: null, [none.id]: null })
     expect(mini.failover.status().copies).toEqual([])
@@ -164,7 +164,7 @@ describe('standby copies', () => {
   it('keeps no copy of a webhook routine and refuses to move it', async () => {
     setup()
     const { server, mini } = threeHosts()
-    const hook = server.schedules.save(
+    const hook = server.routines.save(
       routine({
         rule: {
           kind: 'webhook',
@@ -190,7 +190,7 @@ describe('takeover', () => {
   async function standingBy() {
     setup()
     const hosts = threeHosts()
-    const saved = hosts.server.schedules.save(routine(), undefined, clock)
+    const saved = hosts.server.routines.save(routine(), undefined, clock)
     await tickAll()
     return { ...hosts, id: saved.id }
   }
@@ -200,10 +200,10 @@ describe('takeover', () => {
     down.add('server')
     clock += 5 * MINUTE
     await tickAll()
-    expect(mini.schedules.list()).toEqual([])
+    expect(mini.routines.list()).toEqual([])
     clock += 6 * MINUTE
     await tickAll()
-    expect(mini.schedules.get(id)).toMatchObject({
+    expect(mini.routines.get(id)).toMatchObject({
       term: 1,
       standbyHostId: 'server',
       movedFrom: { hostId: 'server', hostName: 'server' },
@@ -216,7 +216,7 @@ describe('takeover', () => {
     cut.add('server>mini')
     clock += 11 * MINUTE
     await tickAll()
-    expect(mini.schedules.list()).toEqual([])
+    expect(mini.routines.list()).toEqual([])
   })
 
   it('never takes over after losing its own network', async () => {
@@ -224,20 +224,20 @@ describe('takeover', () => {
     down.add('mini')
     clock += 11 * MINUTE
     await mini.failover.tick()
-    expect(mini.schedules.list()).toEqual([])
+    expect(mini.routines.list()).toEqual([])
   })
 
   it('needs a witness besides itself', async () => {
     setup()
     const server = addHost('server', ['mini'])
     const mini = addHost('mini', ['server'])
-    server.schedules.save(routine(), undefined, clock)
+    server.routines.save(routine(), undefined, clock)
     await tickAll()
     expect(mini.failover.status().copies).toHaveLength(1)
     down.add('server')
     clock += 11 * MINUTE
     await tickAll()
-    expect(mini.schedules.list()).toEqual([])
+    expect(mini.routines.list()).toEqual([])
   })
 
   it('makes the returning host stop running the routine and stand by for it', async () => {
@@ -248,23 +248,23 @@ describe('takeover', () => {
     down.delete('server')
     clock += MINUTE
     await server.failover.tick()
-    expect(server.schedules.list()).toEqual([])
+    expect(server.routines.list()).toEqual([])
     await mini.failover.tick()
     expect(server.failover.status().copies).toMatchObject([{ id, hostId: 'mini', term: 1 }])
-    expect(mini.schedules.get(id).term).toBe(1)
+    expect(mini.routines.get(id).term).toBe(1)
   })
 
   it('ignores a higher term from a host that is not the routine standby', async () => {
     const { server, laptop, id } = await standingBy()
-    const transfer = { ...server.schedules.transferable(id)!, term: 5 }
+    const transfer = { ...server.routines.transferable(id)!, term: 5 }
     // laptop claims to have taken it over, but server names mini as its standby.
     expect(
       server.failover.receive({ id: 'device-laptop' }, { hostId: 'laptop', hostName: 'laptop', transfer }),
     ).toEqual({
       term: 0,
     })
-    expect(server.schedules.get(id).term ?? 0).toBe(0)
-    expect(laptop.schedules.list()).toEqual([])
+    expect(server.routines.get(id).term ?? 0).toBe(0)
+    expect(laptop.routines.list()).toEqual([])
   })
 })
 
@@ -272,32 +272,32 @@ describe('runs after a takeover', () => {
   it('skips an occurrence the old host already started', async () => {
     setup()
     const { server, mini } = threeHosts()
-    const saved = server.schedules.save(routine(), undefined, clock)
+    const saved = server.routines.save(routine(), undefined, clock)
     clock = at('2026-10-10T09:00:30Z')
-    await server.schedules.tick(clock)
-    expect(server.schedules.runs(saved.id)).toMatchObject([{ status: 'running', term: 0 }])
+    await server.routines.tick(clock)
+    expect(server.routines.runs(saved.id)).toMatchObject([{ status: 'running', term: 0 }])
     await tickAll()
     down.add('server')
     clock += 11 * MINUTE
     await tickAll()
-    expect(mini.schedules.get(saved.id).nextRunAt).toBe(at('2026-10-11T09:00:00Z'))
-    await mini.schedules.tick(clock)
-    expect(mini.schedules.runs(saved.id)).toEqual([])
+    expect(mini.routines.get(saved.id).nextRunAt).toBe(at('2026-10-11T09:00:00Z'))
+    await mini.routines.tick(clock)
+    expect(mini.routines.runs(saved.id)).toEqual([])
   })
 
   it('runs a missed occurrence once at the new term', async () => {
     setup()
     const { server, mini } = threeHosts()
-    const saved = server.schedules.save(routine(), undefined, clock)
+    const saved = server.routines.save(routine(), undefined, clock)
     await tickAll()
     down.add('server')
     clock = at('2026-10-10T09:15:00Z')
     await tickAll()
-    expect(mini.schedules.get(saved.id).nextRunAt).toBe(at('2026-10-10T09:00:00Z'))
-    await mini.schedules.tick(clock)
-    await mini.schedules.tick(clock + MINUTE)
-    expect(mini.schedules.runs(saved.id)).toMatchObject([{ dueAt: at('2026-10-10T09:00:00Z'), term: 1 }])
-    expect(mini.schedules.get(saved.id).nextRunAt).toBe(at('2026-10-11T09:00:00Z'))
+    expect(mini.routines.get(saved.id).nextRunAt).toBe(at('2026-10-10T09:00:00Z'))
+    await mini.routines.tick(clock)
+    await mini.routines.tick(clock + MINUTE)
+    expect(mini.routines.runs(saved.id)).toMatchObject([{ dueAt: at('2026-10-10T09:00:00Z'), term: 1 }])
+    expect(mini.routines.get(saved.id).nextRunAt).toBe(at('2026-10-11T09:00:00Z'))
   })
 })
 
@@ -308,10 +308,10 @@ describe('move', () => {
     const mini = addHost('mini', ['server'], { ceiling: 'edits' })
     server.db.exec("INSERT INTO projects (id, name, created_at) VALUES ('shop-on-server', 'Shop', 0)")
     mini.db.exec("INSERT INTO projects (id, name, created_at) VALUES ('shop-on-mini', 'shop', 0)")
-    const saved = server.schedules.save(routine({ projectId: 'shop-on-server' }), undefined, clock)
+    const saved = server.routines.save(routine({ projectId: 'shop-on-server' }), undefined, clock)
     await server.failover.move(saved.id, 'link-mini')
-    expect(server.schedules.list()).toEqual([])
-    expect(mini.schedules.get(saved.id)).toMatchObject({
+    expect(server.routines.list()).toEqual([])
+    expect(mini.routines.get(saved.id)).toMatchObject({
       name: 'CI watch',
       projectId: 'shop-on-mini',
       term: 1,
@@ -323,9 +323,9 @@ describe('move', () => {
     setup()
     const server = addHost('server', ['mini'], { ceiling: 'edits' })
     const mini = addHost('mini', ['server'])
-    const saved = server.schedules.save(routine(), undefined, clock)
+    const saved = server.routines.save(routine(), undefined, clock)
     await server.failover.move(saved.id, 'link-mini')
-    expect(mini.schedules.get(saved.id).settings.access).toBe('edits')
+    expect(mini.routines.get(saved.id).settings.access).toBe('edits')
   })
 
   it('refuses a routine whose project the new host does not have, and keeps it here', async () => {
@@ -333,23 +333,23 @@ describe('move', () => {
     const server = addHost('server', ['mini'])
     addHost('mini', ['server'])
     server.db.exec("INSERT INTO projects (id, name, created_at) VALUES ('shop', 'Shop', 0)")
-    const saved = server.schedules.save(routine({ projectId: 'shop' }), undefined, clock)
+    const saved = server.routines.save(routine({ projectId: 'shop' }), undefined, clock)
     await expect(server.failover.move(saved.id, 'link-mini')).rejects.toThrow(/No project here is named "Shop"/)
-    expect(server.schedules.get(saved.id).name).toBe('CI watch')
+    expect(server.routines.get(saved.id).name).toBe('CI watch')
   })
 
   it('moves a routine taken over back to its host', async () => {
     setup()
     const { server, mini } = threeHosts()
-    const saved = server.schedules.save(routine(), undefined, clock)
+    const saved = server.routines.save(routine(), undefined, clock)
     await tickAll()
     down.add('server')
     clock += 11 * MINUTE
     await tickAll()
     down.delete('server')
     await mini.failover.moveBack(saved.id)
-    expect(mini.schedules.list()).toEqual([])
-    expect(server.schedules.get(saved.id)).toMatchObject({ term: 2 })
-    expect(server.schedules.get(saved.id).movedFrom).toBeUndefined()
+    expect(mini.routines.list()).toEqual([])
+    expect(server.routines.get(saved.id)).toMatchObject({ term: 2 })
+    expect(server.routines.get(saved.id).movedFrom).toBeUndefined()
   })
 })

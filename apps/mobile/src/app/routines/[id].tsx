@@ -1,11 +1,11 @@
 import { goBackOrHome } from '../../runtime/navigation'
 import { View } from 'react-native'
-import type { Schedule } from '@ramu/shared/types'
+import type { Routine } from '@ramu/shared/types'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { CalendarClock, ChevronRight, Pause, Pencil, Play, Trash2, Zap } from '../../icons'
 import { font, space, useTheme } from '../../theme'
 import { scoped, useStore } from '../../runtime/store'
-import { useAutomation } from '../../runtime/automation'
+import { useBackgroundWork } from '../../runtime/backgroundWork'
 import { useCursorPages } from '../../runtime/useCursorPages'
 import {
   NO_PROJECT,
@@ -16,14 +16,14 @@ import {
   nextRunText,
   runTone,
   runsOf,
-} from '../../runtime/scheduleModel'
+} from '../../runtime/routineModel'
 import { ago, useT, useSay } from '../../i18n'
 import { Header, HeaderButton, PageScrollView, Screen } from '../../components/Screen'
 import { Nothing } from '../../components/NeedsYouParts'
-import { useScheduleCommands } from '../../components/ScheduleRow'
+import { useRoutineCommands } from '../../components/RoutineRow'
 import { Button, Divider, Row, SectionLabel, T, tap } from '../../components/ui'
 import { WebhookDeliveries } from '../../components/WebhookDeliveries'
-import { runStepText } from '@ramu/shared/scheduleSteps'
+import { runStepText } from '@ramu/shared/routineSteps'
 
 function Fact({ label, children }: { label: string; children: string }) {
   return (
@@ -38,21 +38,21 @@ function Fact({ label, children }: { label: string; children: string }) {
   )
 }
 
-/** One schedule: what it does, when it runs, controls, and how its recent runs went. */
-export default function ScheduleDetail() {
+/** One routine: what it does, when it runs, controls, and how its recent runs went. */
+export default function RoutineDetail() {
   const t = useT()
-  const auto = useAutomation()
+  const auto = useBackgroundWork()
   const { computer, id } = useLocalSearchParams<{ computer: string; id: string }>()
   const data = auto.of(computer)
-  const schedule = data.schedules.find((s) => s.id === id)
-  if (!schedule)
+  const routine = data.routines.find((s) => s.id === id)
+  if (!routine)
     return (
       <Screen>
-        <Header title={t.schedules} />
-        <Nothing icon={CalendarClock} title={data.loaded ? t.noSchedules : '…'} detail="" />
+        <Header title={t.routines} />
+        <Nothing icon={CalendarClock} title={data.loaded ? t.noRoutines : '…'} detail="" />
       </Screen>
     )
-  return <Detail computer={computer} schedule={schedule} runs={runsOf(data.runs, schedule.id)} changed={data.runs} />
+  return <Detail computer={computer} routine={routine} runs={runsOf(data.runs, routine.id)} changed={data.runs} />
 }
 
 /** Runs shown at a time; Show earlier runs reads the next page from the host. */
@@ -60,14 +60,14 @@ const RUN_PAGE = 20
 
 function Detail({
   computer,
-  schedule,
+  routine,
   runs: recent,
   changed,
 }: {
   computer: string
-  schedule: Schedule
+  routine: Routine
   runs: ReturnType<typeof runsOf>
-  /** The host's recent runs, which change whenever any schedule runs. */
+  /** The host's recent runs, which change whenever any routine runs. */
   changed: unknown
 }) {
   const say = useSay()
@@ -75,21 +75,21 @@ function Detail({
   const t = useT()
   const router = useRouter()
   const store = useStore()
-  // Its whole history from the host, a page at a time; the recent list it shares with other schedules only refreshes it.
+  // Its whole history from the host, a page at a time; the recent list it shares with other routines only refreshes it.
   const history = useCursorPages({
-    key: `${computer}:${schedule.id}`,
+    key: `${computer}:${routine.id}`,
     refresh: changed,
-    load: (cursor) => store.invoke(computer, 'schedules.runsPage', schedule.id, cursor, RUN_PAGE),
+    load: (cursor) => store.invoke(computer, 'routines.runsPage', routine.id, cursor, RUN_PAGE),
     id: (run) => run.id,
     fallback: () => recent.slice(0, RUN_PAGE),
   })
   const runs = history.loaded ? history.items : recent.slice(0, RUN_PAGE)
-  const commands = useScheduleCommands(computer, schedule)
+  const commands = useRoutineCommands(computer, routine)
   const lang = store.language
   const project =
-    schedule.projectId === NO_PROJECT
+    routine.projectId === NO_PROJECT
       ? t.noProject
-      : (store.projects.find((p) => p.id === scoped(computer, schedule.projectId))?.name ?? schedule.projectId)
+      : (store.projects.find((p) => p.id === scoped(computer, routine.projectId))?.name ?? routine.projectId)
   const open = (run: (typeof runs)[number]) => {
     if (!run.taskId) return
     router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(computer, run.taskId) } })
@@ -97,14 +97,14 @@ function Detail({
   return (
     <Screen>
       <Header
-        title={schedule.name}
+        title={routine.name}
         right={
           commands.viewOnly ? null : (
             <HeaderButton
               icon={Pencil}
               label={say('Edit')}
               systemIcon="pencil"
-              onPress={() => router.push({ pathname: '/schedule-edit', params: { computer, id: schedule.id } })}
+              onPress={() => router.push({ pathname: '/routine-edit', params: { computer, id: routine.id } })}
             />
           )
         }
@@ -113,13 +113,13 @@ function Detail({
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ paddingTop: space.l, paddingBottom: space.xl * 2, gap: space.l }}
       >
-        {/* Full width, as the schedule list: facts and runs sit on the page, with only the controls inset. */}
+        {/* Full width, as the routine list: facts and runs sit on the page, with only the controls inset. */}
         <View style={{ paddingHorizontal: space.l, gap: space.m }}>
-          <Fact label={t.prompt}>{schedule.prompt}</Fact>
-          <Fact label={t.repeat}>{describeRule(schedule.rule, lang, schedule.timezone, say)}</Fact>
-          <Fact label={t.upcoming}>{nextRunText(schedule, lang)}</Fact>
-          <Fact label={t.scope}>{`${project} · ${schedule.settings.model || schedule.settings.provider}`}</Fact>
-          <Fact label={t.timezone}>{schedule.timezone}</Fact>
+          <Fact label={t.prompt}>{routine.prompt}</Fact>
+          <Fact label={t.repeat}>{describeRule(routine.rule, lang, routine.timezone, say)}</Fact>
+          <Fact label={t.upcoming}>{nextRunText(routine, lang)}</Fact>
+          <Fact label={t.scope}>{`${project} · ${routine.settings.model || routine.settings.provider}`}</Fact>
+          <Fact label={t.timezone}>{routine.timezone}</Fact>
         </View>
         {commands.viewOnly && (
           <T tone="muted" accessibilityRole="alert" style={{ paddingHorizontal: space.l }}>
@@ -163,7 +163,7 @@ function Detail({
                         {RUN_LABELS[run.status][lang]}
                       </T>
                       <T size={font.control} tone="muted">
-                        {`${formatWhen(run.dueAt, schedule.timezone, lang)} · ${ago(run.dueAt)}`}
+                        {`${formatWhen(run.dueAt, routine.timezone, lang)} · ${ago(run.dueAt)}`}
                       </T>
                       {run.step && run.status !== 'completed' ? (
                         <T size={font.control} tone="soft">
@@ -195,7 +195,7 @@ function Detail({
             </T>
           )}
         </View>
-        <WebhookDeliveries computer={computer} schedule={schedule} />
+        <WebhookDeliveries computer={computer} routine={routine} />
         <View style={{ paddingHorizontal: space.l }}>
           <Button
             title={t.delete}

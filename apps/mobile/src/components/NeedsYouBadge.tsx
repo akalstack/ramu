@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { Platform } from 'react-native'
 import Constants from 'expo-constants'
-import { useAutomation } from '../runtime/automation'
+import { useBackgroundWork } from '../runtime/backgroundWork'
 import { useStore } from '../runtime/store'
 import { readPushes } from '../runtime/pushTarget'
 
@@ -10,7 +10,7 @@ import { readPushes } from '../runtime/pushTarget'
  * notice is read here or on the desktop. Not available in Expo Go or on the web, and harmless without permission.
  */
 export function NeedsYouBadge() {
-  const { needsYou } = useAutomation()
+  const { needsYou } = useBackgroundWork()
   const store = useStore()
   const notices = store.notices
   const invoke = useRef(store.invoke)

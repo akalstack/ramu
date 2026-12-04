@@ -7,7 +7,7 @@ const notice = (id: string, extra: Partial<NeedsYouNotice> = {}): NeedsYouNotice
   taskId: '',
   sessionId: '',
   kind: 'reminder',
-  scheduleId: 's1',
+  routineId: 's1',
   title: 'Water the plants',
   body: '',
   at: 0,
@@ -18,7 +18,7 @@ describe('reminders', () => {
   it('offers Done and Snooze only on a routine’s own reminder', () => {
     expect(routineReminder(notice('reminder:s1'))).toBe(true)
     expect(routineReminder(notice('routine-paused:s1'))).toBe(false)
-    expect(routineReminder(notice('reminder:s1', { scheduleId: undefined }))).toBe(false)
+    expect(routineReminder(notice('reminder:s1', { routineId: undefined }))).toBe(false)
     expect(routineReminder(notice('agent:x', { kind: 'done' }))).toBe(false)
   })
 

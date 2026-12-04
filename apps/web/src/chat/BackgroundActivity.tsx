@@ -59,7 +59,7 @@ export function BackgroundActivity() {
       on('memory:changed', () => {
         void refresh()
       }),
-      on('automation:changed', () => {
+      on('background:changed', () => {
         void refresh()
       }),
       on('background:connection', ({ connected }) => {

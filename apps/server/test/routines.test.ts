@@ -4,20 +4,20 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
-import { nextOccurrence, previewOccurrences, ScheduleService, scheduleSchema } from '../src/background/schedules'
+import { nextOccurrence, previewOccurrences, RoutineService, routineSchema } from '../src/background/routines'
 import { systemTimezone } from '@ramu/shared/workspace/timezone'
-import { DEFAULT_AGENT_SETTINGS, NO_PROJECT, type ScheduleInput } from '@ramu/shared/types'
+import { DEFAULT_AGENT_SETTINGS, NO_PROJECT, type RoutineInput } from '@ramu/shared/types'
 import { AgentService } from '../src/agent'
 import { fakeQuery } from '../src/providers/fakeAgent'
 import { isReadOnlyThread } from '../src/agent/readOnlyThreads'
 
 const at = (s: string) => Date.parse(s)
 describe('timezone-aware recurrence', () => {
-  it('defaults a new schedule to the OS timezone and preserves an explicit existing zone', () => {
+  it('defaults a new routine to the OS timezone and preserves an explicit existing zone', () => {
     const value = input({ kind: 'daily', time: '09:00' })
     const { timezone: _timezone, ...withoutZone } = value
-    expect(scheduleSchema.parse(withoutZone).timezone).toBe(systemTimezone())
-    expect(scheduleSchema.parse(value).timezone).toBe('Asia/Jakarta')
+    expect(routineSchema.parse(withoutZone).timezone).toBe(systemTimezone())
+    expect(routineSchema.parse(value).timezone).toBe('Asia/Jakarta')
   })
   it('executes a one-time timestamp once', () => {
     const rule = { kind: 'once' as const, at: '2026-10-11T09:00:00+07:00' }
@@ -59,18 +59,18 @@ describe('timezone-aware recurrence', () => {
     ).toBe(at('2026-10-10T03:00:00Z'))
   })
 })
-let db: Db, dir: string, ws: Workspace, service: ScheduleService
+let db: Db, dir: string, ws: Workspace, service: RoutineService
 let state: string
 // The run thread's goal, if any, and the messages waiting to be sent to it.
 let goal: { status: string; reason: string; pausedBy?: string } | null, queuedMessages: unknown[]
 // A run held at a usage limit, and whether the thread continues by itself.
 let limited: boolean, autoResume: boolean
 let start: ReturnType<typeof vi.fn>
-// Messages a schedule set on a thread sent into it.
+// Messages a routine set on a thread sent into it.
 let submit: ReturnType<typeof vi.fn>
 // Told when a run gives up before any thread exists.
 let startFailed: ReturnType<typeof vi.fn>
-const input = (rule: ScheduleInput['rule']): ScheduleInput => ({
+const input = (rule: RoutineInput['rule']): RoutineInput => ({
   name: 'Check',
   prompt: 'Review work',
   projectId: NO_PROJECT,
@@ -81,7 +81,7 @@ const input = (rule: ScheduleInput['rule']): ScheduleInput => ({
 })
 beforeEach(() => {
   db = openDb(':memory:')
-  dir = mkdtempSync(join(tmpdir(), 'ramu-schedules-'))
+  dir = mkdtempSync(join(tmpdir(), 'ramu-routines-'))
   ws = new Workspace(db, join(dir, 'worktrees'))
   state = 'running'
   limited = false
@@ -104,14 +104,14 @@ beforeEach(() => {
     context: () => null,
     submit,
   } as unknown as AgentService
-  service = new ScheduleService(db, ws, agents, () => {}, startFailed as unknown as () => void)
+  service = new RoutineService(db, ws, agents, () => {}, startFailed as unknown as () => void)
 })
 afterEach(() => {
   db.close()
   rmSync(dir, { recursive: true, force: true })
 })
 describe('durable dispatch', () => {
-  it('sends each run of a schedule set on a thread into that thread instead of starting a new one', async () => {
+  it('sends each run of a routine set on a thread into that thread instead of starting a new one', async () => {
     const thread = await ws.createTask({ projectId: NO_PROJECT, title: 'Release', mode: 'current' })
     const s = service.save(
       { ...input({ kind: 'daily', time: '09:00' }), targetTaskId: thread.id },
@@ -161,7 +161,7 @@ describe('durable dispatch', () => {
     expect(start).toHaveBeenCalledTimes(2)
     expect(service.runs(s.id).find((run) => run.error === 'Thread deleted')?.status).toBe('cancelled')
   })
-  it('catches up a one-time run and completes its schedule permanently', async () => {
+  it('catches up a one-time run and completes its routine permanently', async () => {
     const s = service.save(
       input({ kind: 'once', at: '2026-10-10T09:00:00+07:00' }),
       undefined,
@@ -170,7 +170,7 @@ describe('durable dispatch', () => {
     await service.tick(at('2026-10-11T00:00:00Z'))
     expect(start).toHaveBeenCalledTimes(1)
     expect(service.get(s.id).state).toBe('completed')
-    expect(ws.getTask(service.runs(s.id)[0]!.taskId!).scheduleId).toBe(s.id)
+    expect(ws.getTask(service.runs(s.id)[0]!.taskId!).routineId).toBe(s.id)
     state = 'idle'
     await service.tick(at('2026-10-12T00:00:00Z'))
     expect(service.runs(s.id)[0]?.status).toBe('completed')
@@ -244,8 +244,8 @@ describe('durable dispatch', () => {
   it('continues the existing scheduled thread after restart without creating another occurrence', async () => {
     const original = new AgentService(db, () => {}, fakeQuery)
     vi.spyOn(original, 'validateSettings').mockResolvedValue()
-    const originalSchedules = new ScheduleService(db, ws, original, () => {})
-    const scheduled = originalSchedules.save(
+    const originalRoutines = new RoutineService(db, ws, original, () => {})
+    const scheduled = originalRoutines.save(
       {
         ...input({ kind: 'once', at: '2026-10-10T09:00:00+07:00' }),
         settings: { ...DEFAULT_AGENT_SETTINGS, access: 'edits' },
@@ -253,8 +253,8 @@ describe('durable dispatch', () => {
       undefined,
       at('2026-10-09T00:00:00Z'),
     )
-    await originalSchedules.tick(at('2026-10-10T02:00:00Z'))
-    const run = originalSchedules.runs(scheduled.id)[0]!
+    await originalRoutines.tick(at('2026-10-10T02:00:00Z'))
+    const run = originalRoutines.runs(scheduled.id)[0]!
     const waitForInput = async (agents: AgentService) => {
       for (let i = 0; i < 100; i++) {
         if (agents.get(run.sessionId!).state === 'needs-input') return
@@ -267,15 +267,15 @@ describe('durable dispatch', () => {
     original.stopAll(true)
     const restored = new AgentService(db, () => {}, fakeQuery)
     restored.markRestoredOnBoot()
-    const restoredSchedules = new ScheduleService(db, ws, restored, () => {})
-    restoredSchedules.recover()
-    await restoredSchedules.tick(at('2026-10-11T00:00:00Z'))
-    expect(restoredSchedules.runs(scheduled.id)[0]?.status).toBe('running')
+    const restoredRoutines = new RoutineService(db, ws, restored, () => {})
+    restoredRoutines.recover()
+    await restoredRoutines.tick(at('2026-10-11T00:00:00Z'))
+    expect(restoredRoutines.runs(scheduled.id)[0]?.status).toBe('running')
     await restored.resumeInterruptedChats()
     await waitForInput(restored)
-    await restoredSchedules.tick(at('2026-10-11T00:00:00Z'))
-    expect(restoredSchedules.runs(scheduled.id)).toHaveLength(1)
-    expect(restoredSchedules.runs(scheduled.id)[0]).toMatchObject({
+    await restoredRoutines.tick(at('2026-10-11T00:00:00Z'))
+    expect(restoredRoutines.runs(scheduled.id)).toHaveLength(1)
+    expect(restoredRoutines.runs(scheduled.id)[0]).toMatchObject({
       id: run.id,
       sessionId: run.sessionId,
       taskId: run.taskId,
@@ -312,7 +312,7 @@ describe('durable dispatch', () => {
     expect(startFailed).not.toHaveBeenCalled()
     await service.tick(at('2026-10-10T02:10:00Z'))
     expect(startFailed).toHaveBeenCalledTimes(1)
-    expect(startFailed.mock.calls[0]![0]).toMatchObject({ scheduleId: s.id, status: 'failed', attempts: 3 })
+    expect(startFailed.mock.calls[0]![0]).toMatchObject({ routineId: s.id, status: 'failed', attempts: 3 })
     await service.tick(at('2026-10-10T02:30:00Z'))
     expect(startFailed).toHaveBeenCalledTimes(1)
   })
@@ -373,7 +373,7 @@ describe('run outcomes', () => {
     state = 'stopped'
     await service.tick(at('2026-10-12T00:00:00Z'))
     expect(service.runs(s.id)[0]?.status).toBe('cancelled')
-    db.prepare("UPDATE schedule_runs SET status='running'").run()
+    db.prepare("UPDATE routine_runs SET status='running'").run()
     state = 'restored'
     await service.tick(at('2026-10-12T00:00:00Z'))
     expect(service.runs(s.id)[0]?.status).toBe('interrupted')
@@ -442,7 +442,7 @@ describe('repeated failure', () => {
     state = ending
     await service.tick(at('2026-10-10T00:00:00Z') + hour * 3600_000)
   }
-  it('pauses the schedule after three failed runs in a row and keeps the reason', async () => {
+  it('pauses the routine after three failed runs in a row and keeps the reason', async () => {
     const s = hourly()
     await runAt(1, 'failed')
     recordResult(true, 'Build is broken')
@@ -478,7 +478,7 @@ describe('repeated failure', () => {
     service.pause(s.id, false)
     expect(service.get(s.id)).toMatchObject({ state: 'active' })
     expect(service.get(s.id).pausedReason).toBeUndefined()
-    // After the resume the schedule is due again from now on.
+    // After the resume the routine is due again from now on.
     const later = async (hour: number) => {
       state = 'failed'
       await service.tick(Date.now() + hour * 3600_000)
@@ -508,11 +508,11 @@ describe('repeated failure', () => {
 })
 
 describe('run history pages', () => {
-  it('reads one schedule’s whole history a page at a time, past what the recent list keeps', () => {
+  it('reads one routine’s whole history a page at a time, past what the recent list keeps', () => {
     const s = service.save(input({ kind: 'daily', time: '09:00' }), undefined, at('2026-10-09T00:00:00Z'))
     const other = service.save(input({ kind: 'daily', time: '10:00' }), undefined, at('2026-10-09T00:00:00Z'))
     const insert = db.prepare(
-      "INSERT INTO schedule_runs (id,schedule_id,due_at,status,created_at) VALUES (?,?,?,'completed',?)",
+      "INSERT INTO routine_runs (id,routine_id,due_at,status,created_at) VALUES (?,?,?,'completed',?)",
     )
     // Two runs share a time, so the cursor must tell them apart by id.
     for (let index = 0; index < 205; index++)
@@ -541,8 +541,8 @@ describe('reminders', () => {
       start: '2026-12-01T00:00:00+07:00',
       times: ['09:00'],
       ...fields,
-    }) as ScheduleInput['rule']
-  const reminder = (rule: ScheduleInput['rule']): ScheduleInput => ({
+    }) as RoutineInput['rule']
+  const reminder = (rule: RoutineInput['rule']): RoutineInput => ({
     ...input(rule),
     prompt: '',
     message: 'Review #491',
@@ -649,7 +649,7 @@ describe('monthly limits', () => {
     )
     // A first run must exist this month for its threads to count.
     db.prepare(
-      "INSERT INTO schedule_runs (id,schedule_id,due_at,status,created_at,session_id) VALUES ('old',?,?,'completed',?,'s1')",
+      "INSERT INTO routine_runs (id,routine_id,due_at,status,created_at,session_id) VALUES ('old',?,?,'completed',?,'s1')",
     ).run(s.id, at('2026-12-01T00:30:00Z'), at('2026-12-01T00:30:00Z'))
     await service.tick(at('2026-12-01T02:00:00Z'))
     const run = service.runs(s.id).find((r) => r.id !== 'old')

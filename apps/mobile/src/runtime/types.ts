@@ -296,7 +296,7 @@ export type TranscriptItem = (
 
 /** What a status line is about, for its mark. */
 export type NoteIcon =
-  'compaction' | 'recovery' | 'stop' | 'command' | 'schedule' | 'advice' | 'message' | 'answers' | 'card'
+  'compaction' | 'recovery' | 'stop' | 'command' | 'routine' | 'advice' | 'message' | 'answers' | 'card'
 
 export interface Chat extends Task {
   executionState?: import('@ramu/shared/types').AgentSessionState

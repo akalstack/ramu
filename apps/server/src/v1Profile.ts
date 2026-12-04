@@ -53,6 +53,7 @@ export function removeV1Copy(directory: string) {
 /** Brings a 1.x profile to the 2.0 schema and data. Runs inside the caller's transaction. */
 export function convertV1Profile(db: DatabaseSync, path: string) {
   addV2Tables(db)
+  convertRoutines(db)
   convertV1Artifacts(db)
   const review = convertCustomAgents(db)
   convertStoredPreferences(db, review)
@@ -98,6 +99,31 @@ CREATE TABLE artifacts_v2 (
 INSERT INTO artifacts_v2 SELECT id, kind, data, current_version, pinned, created_at, changed_at FROM artifacts;
 DROP TABLE artifacts;
 ALTER TABLE artifacts_v2 RENAME TO artifacts;
+`)
+}
+
+/**
+ * 1.x called routines schedules: its tables, a run's saved state, a chat's "routine saved" event and the run a question
+ * belongs to all take the 2.0 names.
+ */
+function convertRoutines(db: DatabaseSync) {
+  const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map(
+    (table) => table.name,
+  )
+  if (tables.includes('schedules'))
+    db.exec(`
+ALTER TABLE schedules RENAME TO routines;
+ALTER TABLE schedule_runs RENAME TO routine_runs;
+ALTER TABLE routine_runs RENAME COLUMN schedule_id TO routine_id;
+DROP INDEX IF EXISTS schedule_due;
+CREATE INDEX IF NOT EXISTS routine_due ON routines(state, next_run_at);
+`)
+  db.exec(`
+UPDATE app_state SET key = 'routine-run-' || substr(key, 14) WHERE key LIKE 'schedule-run-%';
+UPDATE app_state SET value = replace(value, '"scheduleId":', '"routineId":') WHERE key LIKE 'webhook-log:%';
+UPDATE agent_events SET event = json_set(json_remove(event, '$.schedule'), '$.kind', 'routine', '$.routine', event -> '$.schedule')
+  WHERE json_extract(event, '$.kind') = 'schedule';
+UPDATE agent_events SET event = replace(event, '"scheduleRunId":', '"routineRunId":') WHERE event LIKE '%"scheduleRunId":%';
 `)
 }
 

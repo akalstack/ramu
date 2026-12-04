@@ -2,13 +2,13 @@
 
 export type PushRoute =
   | { kind: 'thread'; computerId: string; taskId: string }
-  | { kind: 'schedules'; computerId: string }
+  | { kind: 'routines'; computerId: string }
   | { kind: 'artifact'; computerId: string; artifactId: string }
   | { kind: 'needs-you'; computerId: string }
 
 /**
  * The screen a notification opens, from the data the host sent. A push about one thread carries its `taskId`; one that is
- * not about a thread (a scheduled run that could not start, an artifact's own notice, several notices merged, a pull
+ * not about a thread (a routine run that could not start, an artifact's own notice, several notices merged, a pull
  * request alert) carries a `target` instead. Anything from a host this phone is not paired with, or that is not
  * understood, opens nothing.
  */
@@ -16,7 +16,7 @@ export function pushTarget(data: unknown, knownComputers: readonly string[]): Pu
   if (!data || typeof data !== 'object') return null
   const { computerId, taskId, target, artifactId } = data as Record<string, unknown>
   if (typeof computerId !== 'string' || !knownComputers.includes(computerId)) return null
-  if (target === 'schedules') return { kind: 'schedules', computerId }
+  if (target === 'routines') return { kind: 'routines', computerId }
   if (target === 'needs-you') return { kind: 'needs-you', computerId }
   if (target === 'artifact' && typeof artifactId === 'string' && /^[\w-]{1,80}$/.test(artifactId))
     return { kind: 'artifact', computerId, artifactId }

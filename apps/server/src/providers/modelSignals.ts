@@ -68,7 +68,7 @@ const isoDate = (value: unknown) =>
 
 /** The model makers whose own entries win when two providers list the same model. */
 const MAKERS = ['anthropic', 'openai', 'google', 'xai', 'deepseek', 'mistral', 'moonshotai', 'zai', 'alibaba']
-/** LiteLLM rows from the providers' own APIs, not resellers that retire models on their own schedule. */
+/** LiteLLM rows from the providers' own APIs, not resellers that retire models on their own routine. */
 const DIRECT = new Set(['anthropic', 'openai', 'gemini', 'vertex_ai-language-models', 'xai', 'deepseek', 'mistral'])
 
 /** The fields used, from models.dev's catalog: release dates and its deprecated status, makers first. */

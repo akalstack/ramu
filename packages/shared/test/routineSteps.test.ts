@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { emptyStep, runStepText, STEP_KINDS, stepText, withStepText } from '../src/scheduleSteps'
+import { emptyStep, runStepText, STEP_KINDS, stepText, withStepText } from '../src/routineSteps'
 import { translate } from '../src/i18n'
 
 it('says which step a run is on, in either language', () => {

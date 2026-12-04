@@ -257,7 +257,7 @@ export function Notifications() {
           else if (entry.kind === 'brief') select(hostId, { kind: 'ramu' })
           else if (entry.kind !== 'reminder') openChat(entry.taskId, entry.sessionId)
           else if (entry.taskId) current.openTask(entry.taskId)
-          else if (entry.scheduleId) showRoutine(current, entry.scheduleId)
+          else if (entry.routineId) showRoutine(current, entry.routineId)
           notify.close(entry.id)
           dismissHost(entry.id)
         }

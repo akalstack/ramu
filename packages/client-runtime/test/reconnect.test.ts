@@ -129,9 +129,9 @@ it('stopping releases the network observer and ends the subscription', async () 
   await expect.poll(() => connected(receive)).toBe(1)
   stop!()
   expect(listeners.size).toBe(0)
-  host.push('automation:changed')
+  host.push('background:changed')
   await new Promise((resolve) => setTimeout(resolve, 200))
-  expect(receive.mock.calls.some(([channel]) => channel === 'automation:changed')).toBe(false)
+  expect(receive.mock.calls.some(([channel]) => channel === 'background:changed')).toBe(false)
 })
 
 it('reports a host on an older protocol as needing its update, and still sends it that update', async () => {

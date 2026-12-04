@@ -1,5 +1,5 @@
 import type { ChatGoal } from './goal'
-import type { Schedule } from './schedule'
+import type { Routine } from './routine'
 import type { UsageReading } from './usage'
 
 export type AgentProvider = 'claude-code' | 'codex' | 'opencode' | 'cursor' | 'antigravity'
@@ -469,7 +469,7 @@ type AgentEventBody =
   /** An inline card's whole state after an agent's `show_ui` call; the newest one per surface is drawn. */
   | { kind: 'inline-ui'; surface: import('../chat/inlineUi').InlineSurface }
   | { kind: 'goal'; goal: ChatGoal | null }
-  | { kind: 'schedule'; schedule: Schedule }
+  | { kind: 'routine'; routine: Routine }
   /** Threads this thread's agent started; each opens on its own. */
   | { kind: 'threads-started'; threads: StartedThread[] }
   /** The thread is waiting for a test device while the host is full; the card reads its place from the host. */
@@ -604,8 +604,8 @@ type AgentEventBody =
       responseMode?: 'message' | 'ramu'
       grouping?: 'together' | 'independent'
       dependsOn?: string
-      /** Set when a schedule run waits on this question between its steps: the answer goes to the run, not the agent. */
-      scheduleRunId?: string
+      /** Set when a routine run waits on this question between its steps: the answer goes to the run, not the agent. */
+      routineRunId?: string
     }
   /** A secret only the person can give. The value never enters events; the agent gets an owner-only file. */
   | {

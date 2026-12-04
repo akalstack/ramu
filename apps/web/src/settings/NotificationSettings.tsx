@@ -11,7 +11,7 @@ const KIND_LABELS: Record<NoticeKind, string> = {
   input: 'Approvals and questions',
   failed: 'Threads that failed',
   done: 'Threads that finished',
-  scheduled: 'Scheduled runs',
+  scheduled: 'Routine runs',
   incident: 'Live app down',
   check: 'Failing checks on your pull requests',
   review: 'Reviews waiting on you',

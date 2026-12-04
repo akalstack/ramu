@@ -227,7 +227,7 @@ export class ThreadCleanup {
       doneAt: task.doneAt ?? null,
       openedAt: marks.get(task.id)?.openedAt ?? null,
       archivedAt: marks.get(task.id)?.archivedAt ?? null,
-      scheduleId: task.scheduleId ?? null,
+      routineId: task.routineId ?? null,
       parentId: task.startedFrom?.host ? null : (task.startedFrom?.taskId ?? null),
       pullRequests: pullRequest ? [pullRequest.state] : [],
       outcome: busy ? 'busy' : state === 'failed' ? 'failed' : resultAt !== null ? 'completed' : 'none',

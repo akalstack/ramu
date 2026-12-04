@@ -337,11 +337,11 @@ export class UserRequests {
   }
 
   /**
-   * Asks the person to approve or decline the next part of a schedule run, in the run's thread and in Needs you. Nothing
+   * Asks the person to approve or decline the next part of a routine run, in the run's thread and in Needs you. Nothing
    * waits on it here: the run reads the answer, so the thread stays as it is meanwhile. Returns the request's id.
    */
-  askScheduleApproval(id: string, scheduleRunId: string, header: string, question: string): string {
-    return this.askForRamu(id, { scheduleRunId }, header, question, [
+  askRoutineApproval(id: string, routineRunId: string, header: string, question: string): string {
+    return this.askForRamu(id, { routineRunId }, header, question, [
       ['Approve', 'The run goes on to its next step.'],
       ['Decline', 'The run stops here.'],
     ])
@@ -350,7 +350,7 @@ export class UserRequests {
   /** A card whose answer Ramu acts on rather than the agent; its first option is the yes. */
   private askForRamu(
     id: string,
-    owner: { scheduleRunId: string },
+    owner: { routineRunId: string },
     header: string,
     question: string,
     options: [label: string, description: string][],
@@ -725,10 +725,10 @@ export class UserRequests {
       const done = status.request.questions.every((q) => combined[questionKey(q)])
       const working = WRITING_STATES.includes(this.host.get(id).state)
       const waiting = working && !!this.questionWaiters.get(`${id}:${requestId}`)?.size
-      // A finished turn can leave a tool waiter behind; resolving it cannot resume the agent. A schedule run reads its own
+      // A finished turn can leave a tool waiter behind; resolving it cannot resume the agent. A routine run reads its own
       // question's answer, so the agent is not sent it.
       const deliverMessage =
-        !waiting && !status.request.scheduleRunId && (status.request.responseMode === 'message' || !working)
+        !waiting && !status.request.routineRunId && (status.request.responseMode === 'message' || !working)
       // Persist delivery before closing the question. Unsent answers use the normal durable queue.
       this.db.exec('SAVEPOINT question_answer')
       try {

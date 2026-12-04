@@ -230,10 +230,10 @@ it('delivers broadcast events as frames and stops after the socket closes', asyn
   await until(() => sinks.size === 1)
   const [sink] = [...sinks]
   sink!.write(': ping\n\n')
-  sink!.write(`data: ${JSON.stringify({ channel: 'automation:changed', payload: { a: 1 } })}\n\n`)
+  sink!.write(`data: ${JSON.stringify({ channel: 'background:changed', payload: { a: 1 } })}\n\n`)
   await until(() => frames.some((frame) => frame.t === 'event'))
   expect(frames.filter((frame) => frame.t === 'event')).toEqual([
-    { t: 'event', channel: 'automation:changed', payload: { a: 1 } },
+    { t: 'event', channel: 'background:changed', payload: { a: 1 } },
   ])
   ws.close()
   await until(() => sinks.size === 0)
@@ -280,9 +280,9 @@ it('works end to end with the client runtime over a real socket, and learns a re
   expect(good.state).toBe('ready')
   await expect(good.invoke('echo', [1, undefined, 'x'])).resolves.toEqual([1, undefined, 'x'])
   await expect(good.invoke('fail', [])).rejects.toMatchObject({ message: 'nope', status: 400 })
-  ;[...sinks][0]!.write(`data: ${JSON.stringify({ channel: 'automation:changed', payload: {} })}\n\n`)
+  ;[...sinks][0]!.write(`data: ${JSON.stringify({ channel: 'background:changed', payload: {} })}\n\n`)
   for (let i = 0; i < 200 && !events.length; i++) await new Promise((resolve) => setTimeout(resolve, 10))
-  expect(events).toEqual([['automation:changed', {}]])
+  expect(events).toEqual([['background:changed', {}]])
 
   const bad = new RuntimeSocket({
     url: `http://127.0.0.1:${port}`,

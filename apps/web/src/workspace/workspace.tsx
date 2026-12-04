@@ -778,7 +778,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
     let disposed = false
     let timer: ReturnType<typeof setTimeout> | undefined
     let request = 0
-    const automation = runtime.on('automation:changed', () =>
+    const automation = runtime.on('background:changed', () =>
       runtime.deliver('refresh', () => {
         void refresh()
       }),

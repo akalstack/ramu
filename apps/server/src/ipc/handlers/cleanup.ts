@@ -16,7 +16,7 @@ const BRIEF_EVERY = 60_000
 
 /** Cleanup without asking, and the morning brief: both from the host's own state, with no model call. */
 export const registerCleanupHandlers: RegisterHandlers = (ctx) => {
-  const { host, workspace, terminals, schedules, notices, loadPreferences, activity, lock, notifyBrief } = ctx
+  const { host, workspace, terminals, routines, notices, loadPreferences, activity, lock, notifyBrief } = ctx
   const { deleteThread, threadSummaries, setDone, setArchived } = threadOps(ctx)
   const threads = () => threadSummaries((tasks) => tasks)
   /** The worktrees a thread alone uses: removing the thread removes these. */
@@ -84,7 +84,7 @@ export const registerCleanupHandlers: RegisterHandlers = (ctx) => {
     threads,
     projects: () => workspace.listProjects(),
     results: () => workspace.lastResults(),
-    schedules: () => schedules.list(),
+    routines: () => routines.list(),
     cleanup: () => cleanup.week(),
     getState: (key, fallback) => workspace.getAppState(key, fallback),
     setState: (key, value) => workspace.setAppState(key, value),

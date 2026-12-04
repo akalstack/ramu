@@ -208,7 +208,7 @@ it('keeps Ramu-answered questions from a restored thread and drops the agent’s
     questions: [{ id: 'q', question: 'Run the reviewer?', header: 'Reviewer', multiSelect: false, options: [] }],
     ...extra,
   })
-  add('main', question('step', { scheduleRunId: 'run' }))
+  add('main', question('step', { routineRunId: 'run' }))
   add('main', question('agent'))
   add('second', approval('stale'))
   const requests = store.list('t').flatMap((s) => s.inputSummary?.requests.map((r) => r.requestId) ?? [])

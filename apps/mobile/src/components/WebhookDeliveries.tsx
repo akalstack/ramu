@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Pressable, View } from 'react-native'
-import type { Schedule, WebhookDelivery } from '@ramu/shared/types'
+import type { Routine, WebhookDelivery } from '@ramu/shared/types'
 import { font, space } from '../theme'
 import { useStore } from '../runtime/store'
 import { useSay } from '../i18n'
@@ -20,10 +20,10 @@ const OUTCOME: Record<WebhookDelivery['outcome'], { label: string; tone: 'soft' 
 }
 
 /**
- * What reached a webhook schedule and what came of each request, as the desktop's Requests shows it: one that started
+ * What reached a webhook routine and what came of each request, as the desktop's Requests shows it: one that started
  * no run can be replayed from here. The address and secret stay on the desktop, where full-access devices manage them.
  */
-export function WebhookDeliveries({ computer, schedule }: { computer: string; schedule: Schedule }) {
+export function WebhookDeliveries({ computer, routine }: { computer: string; routine: Routine }) {
   const store = useStore()
   const say = useSay()
   const [deliveries, setDeliveries] = useState<WebhookDelivery[]>([])
@@ -32,15 +32,15 @@ export function WebhookDeliveries({ computer, schedule }: { computer: string; sc
   const viewer = store.computers.find((x) => x.id === computer)?.access === 'viewer'
   const load = useCallback(() => {
     void store
-      .invoke(computer, 'schedules.deliveries', schedule.id)
+      .invoke(computer, 'routines.deliveries', routine.id)
       .then(setDeliveries)
       .catch(() => {})
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- store.invoke is stable; reloads per schedule
-  }, [computer, schedule.id])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- store.invoke is stable; reloads per routine
+  }, [computer, routine.id])
   useEffect(() => {
-    if (online && schedule.webhook) load()
-  }, [online, schedule.webhook, load])
-  if (!schedule.webhook) return null
+    if (online && routine.webhook) load()
+  }, [online, routine.webhook, load])
+  if (!routine.webhook) return null
   const send = (work: () => Promise<unknown>) => {
     if (busy) return
     tap()
@@ -59,7 +59,7 @@ export function WebhookDeliveries({ computer, schedule }: { computer: string; sc
               accessibilityRole="button"
               disabled={busy}
               hitSlop={8}
-              onPress={() => send(() => store.invoke(computer, 'schedules.sendTest', schedule.id))}
+              onPress={() => send(() => store.invoke(computer, 'routines.sendTest', routine.id))}
             >
               <T size={font.caption} weight="600" tone={busy ? 'muted' : 'accent'}>
                 {say('Send test')}
@@ -103,7 +103,7 @@ export function WebhookDeliveries({ computer, schedule }: { computer: string; sc
                   accessibilityHint={say('Start a run from this request anyway')}
                   disabled={busy}
                   hitSlop={8}
-                  onPress={() => send(() => store.invoke(computer, 'schedules.replay', schedule.id, delivery.id))}
+                  onPress={() => send(() => store.invoke(computer, 'routines.replay', routine.id, delivery.id))}
                 >
                   <T size={font.caption} weight="600" tone={busy ? 'muted' : 'accent'}>
                     {say('Replay')}

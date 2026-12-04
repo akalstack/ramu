@@ -215,7 +215,7 @@ import { COMPUTER_GUIDE, registerComputerTools } from './computer/tools'
 import { TerminalService } from './workspace/pty'
 import { createDispatcher } from './ipc'
 import { OperationLog, runOnce } from './ipc/operationLog'
-import { ScheduleService, scheduleSchema } from './background/schedules'
+import { RoutineService, routineSchema } from './background/routines'
 import { HolidayList, localeCountry } from './background/holidays'
 import { signalKey } from './providers/modelSignals'
 import { tokenCost } from '@ramu/shared/usageCost'
@@ -274,7 +274,7 @@ import { ensureToolsOnPath, setAccountRestriction } from './providers/providerBi
 import { accountKey } from '@ramu/shared/identities'
 import { setConnectionIdentityScope } from './mcp/policy'
 import { RAMU_INDEX_KEY } from '@ramu/shared/plugins'
-import { NO_PROJECT, type AgentSessionInfo, type ScheduleInput, type SetupOmission } from '@ramu/shared/types'
+import { NO_PROJECT, type AgentSessionInfo, type RoutineInput, type SetupOmission } from '@ramu/shared/types'
 
 const config = loadConfig()
 const { userData, socketPath } = config
@@ -547,7 +547,7 @@ const send = (channel: string, payload: unknown) => {
     } else writeEvent(client, message, later)
   }
 }
-const changed = () => send('automation:changed', {})
+const changed = () => send('background:changed', {})
 const db = (() => {
   const failure = startFailurePath(userData)
   rmSync(failure, { force: true })
@@ -636,7 +636,7 @@ const mobilePush = new MobilePush(
   join(userData, 'mobile-push.json'),
   () => devices.list(),
   fetch,
-  (sessionId) => schedules.hasSession(sessionId),
+  (sessionId) => routines.hasSession(sessionId),
   // Phones compare their pushes again whenever the list arrives.
   () => send('notices:changed', notices.list()),
 )
@@ -1005,8 +1005,8 @@ const notices = new NeedsYouNotices(
     mobilePush.settleNotices(ids)
     // A notice read or cleared is a result someone looked at, which keeps its routine from pausing as unread.
     for (const id of ids) {
-      if (id.startsWith('agent:')) schedules.openedSession(id.slice('agent:'.length))
-      else if (id.startsWith('reminder:')) schedules.opened(id.slice('reminder:'.length))
+      if (id.startsWith('agent:')) routines.openedSession(id.slice('agent:'.length))
+      else if (id.startsWith('reminder:')) routines.opened(id.slice('reminder:'.length))
     }
   },
   (taskId) => mobilePush.forgetTask(taskId),
@@ -1024,59 +1024,59 @@ const telemetry = new TelemetryService({
   version: serviceVersion,
 })
 telemetry.start()
-const schedules = new ScheduleService(
+const routines = new RoutineService(
   db,
   workspace,
   agents,
   changed,
-  (run) => void mobilePush.deliverScheduleFailure(run.id).catch(() => {}),
+  (run) => void mobilePush.deliverRoutineFailure(run.id).catch(() => {}),
 )
 const holidays = new HolidayList(
   workspace,
   () => workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).holidayCountry ?? localeCountry(),
-  () => schedules.refreshTimes(),
+  () => routines.refreshTimes(),
 )
-schedules.holiday = holidays.check
-schedules.identityOf = (projectId) => identities.forProject(projectId)?.id ?? null
+routines.holiday = holidays.check
+routines.identityOf = (projectId) => identities.forProject(projectId)?.id ?? null
 // A reminder is a notice in Needs you and a push to the phone, written by the host with no model call.
-schedules.remind = (schedule, { occurrence, headsUp }) => {
-  const message = schedule.message ?? schedule.name
+routines.remind = (routine, { occurrence, headsUp }) => {
+  const message = routine.message ?? routine.name
   const body = headsUp
     ? `${message} (${new Date(occurrence).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })})`
     : message
   notices.raise({
-    id: `reminder:${schedule.id}`,
-    taskId: schedule.targetTaskId ?? schedule.sourceTaskId ?? '',
+    id: `reminder:${routine.id}`,
+    taskId: routine.targetTaskId ?? routine.sourceTaskId ?? '',
     sessionId: '',
-    scheduleId: schedule.id,
+    routineId: routine.id,
     kind: 'reminder',
-    title: schedule.name,
+    title: routine.name,
     body,
     at: Date.now(),
   })
   // The time the person set: a reminder keeps it through quiet hours, and each occurrence (or heads-up) is one event.
   void mobilePush
     .deliverReminder({
-      id: `reminder:${schedule.id}:${occurrence}${headsUp ? `:${headsUp}` : ''}`,
-      title: schedule.name,
+      id: `reminder:${routine.id}:${occurrence}${headsUp ? `:${headsUp}` : ''}`,
+      title: routine.name,
       body,
       at: occurrence - (headsUp ?? 0) * 60_000,
     })
     .catch(() => {})
 }
-schedules.unreadPaused = (schedule) =>
+routines.unreadPaused = (routine) =>
   notices.raise({
-    id: `routine-paused:${schedule.id}`,
+    id: `routine-paused:${routine.id}`,
     taskId: '',
     sessionId: '',
-    scheduleId: schedule.id,
+    routineId: routine.id,
     kind: 'reminder',
-    title: schedule.name,
-    body: schedule.pausedReason ?? 'Paused',
+    title: routine.name,
+    body: routine.pausedReason ?? 'Paused',
     at: Date.now(),
   })
 // A routine's limit reads its threads' turns at API prices, and its share of the plan from the login's weekly window.
-schedules.meter = {
+routines.meter = {
   usd: (sessions, since) => {
     const signals = agents.modelSignals?.() ?? {}
     return agents.costRows(since, sessions).reduce((sum, row) => {
@@ -1097,20 +1097,20 @@ schedules.meter = {
     return readings.length ? Math.max(...readings.map((reading) => reading.usedPercent)) : null
   },
 }
-schedules.limitReached = (schedule) =>
+routines.limitReached = (routine) =>
   notices.raise({
-    id: `routine-limit:${schedule.id}`,
+    id: `routine-limit:${routine.id}`,
     taskId: '',
     sessionId: '',
-    scheduleId: schedule.id,
+    routineId: routine.id,
     kind: 'reminder',
-    title: schedule.name,
-    body: schedule.pausedReason ?? 'Paused at its monthly limit',
+    title: routine.name,
+    body: routine.pausedReason ?? 'Paused at its monthly limit',
     at: Date.now(),
   })
-const webhooks = new WebhookReceiver(schedules)
+const webhooks = new WebhookReceiver(routines)
 // Where a sender can reach this host: every address the listener serves.
-schedules.webhookBases = () =>
+routines.webhookBases = () =>
   [
     ...publicCandidates(),
     ...(network.enabled ? candidateUrls(network.host, network.port, Boolean(config.tls)) : []),
@@ -1227,9 +1227,9 @@ const pullRequestAlerts = new PullRequestAlerts({
   clear: (id) => notices.dismiss(id),
 })
 pullRequestIndex.onList = (repoId, list) => pullRequestAlerts.observe(repoId, list)
-// New issue and pull request schedules read GitHub through the same accounts as everything else; the pull request
+// New issue and pull request routines read GitHub through the same accounts as everything else; the pull request
 // list already knows who the person is there, so asking GitHub again is only for repositories it has not read.
-const forgeTriggers = new ForgeTriggers(schedules, {
+const forgeTriggers = new ForgeTriggers(routines, {
   repositories: (projectId) => githubCheckouts(workspace, projectId),
   opened: (repo, event) => listOpened(repo.root, repo.slug, event === 'issue-opened' ? 'issues' : 'pulls'),
   viewer: async (repo) => pullRequestIndex.viewer(repo.repoId) ?? viewerLogin(repo.root),
@@ -1294,7 +1294,7 @@ agents.shipDeploys = {
 const secretFiles = new SecretFiles(join(userData, 'secret-files'))
 agents.secretFiles = secretFiles
 secretFiles.start()
-schedules.recover()
+routines.recover()
 const reviews = new ReviewService(db, workspace, agents, join(userData, 'reviews'), changed)
 reviews.recover()
 agents.reviewHooks = {
@@ -1832,7 +1832,7 @@ toolDelivery.changed = startToolDelivery({ workspace, plugins, getSharedMcp, lea
 const routineFailover = new RoutineFailover(
   db,
   workspace,
-  schedules,
+  routines,
   agentHosts,
   {
     hostId,
@@ -1864,7 +1864,7 @@ const channels = new ChannelService(
     ramuChat,
     async (method, args) => await origin.run({ network: false }, () => dispatcher.invoke(method, args)),
     notices,
-    (sessions, since) => schedules.meter.usd(sessions, since),
+    (sessions, since) => routines.meter.usd(sessions, since),
   ),
   (key, fallback) => workspace.getAppState(key, fallback),
   (key, value) => workspace.setAppState(key, value),
@@ -1993,7 +1993,7 @@ const dispatcher = createDispatcher(
     notifyPage,
     publicPages,
     publicPageTunnel,
-    schedules,
+    routines,
     routineFailover,
     pullRequestWatches,
     ship,
@@ -2040,7 +2040,7 @@ async function stop(intentional = false, exitCode = 0) {
   publicPages.close()
   phoneForwards.closeAll()
   await forgeTriggers.stop()
-  await schedules.stop()
+  await routines.stop()
   await pullRequestWatches.stop()
   await ship.stop()
   localApps.close()
@@ -2419,7 +2419,7 @@ const handle = () => async (req: import('node:http').IncomingMessage, res: Serve
         .end(oauthPage(outcome.message))
       return
     }
-    // A webhook carries no device token: its unguessable address and the schedule's signature check stand in for one.
+    // A webhook carries no device token: its unguessable address and the routine's signature check stand in for one.
     const hookPath = (req.url ?? '').split('?')[0] ?? ''
     if (req.method === 'POST' && hookPath.startsWith(LIVE_PULL_REQUEST_PATH)) {
       const raw = await readWebhookBody(req)
@@ -2652,18 +2652,18 @@ const mcpHttp = createServer(async (req, res) => {
   if (launched.memory) registerMemoryTools(server, memory, source, projectOf(source))
   const result = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] })
   const scope = workspace.getTask(source.taskId)
-  const input = scheduleSchema.omit({ sourceTaskId: true, targetTaskId: true }).extend({
-    projectId: scheduleSchema.shape.projectId.optional(),
-    workspaceId: scheduleSchema.shape.workspaceId,
+  const input = routineSchema.omit({ sourceTaskId: true, targetTaskId: true }).extend({
+    projectId: routineSchema.shape.projectId.optional(),
+    workspaceId: routineSchema.shape.workspaceId,
     inThisThread: z.boolean().optional(),
   })
   const resolve = ({
     inThisThread,
     ...value
-  }: Omit<ScheduleInput, 'sourceTaskId' | 'targetTaskId' | 'projectId'> & {
+  }: Omit<RoutineInput, 'sourceTaskId' | 'targetTaskId' | 'projectId'> & {
     projectId?: string
     inThisThread?: boolean
-  }): ScheduleInput =>
+  }): RoutineInput =>
     inThisThread
       ? {
           ...value,
@@ -2693,7 +2693,7 @@ const mcpHttp = createServer(async (req, res) => {
     ' steps (optional, at most 10) run in order after the prompt in the same thread, each once the one before has finished: {kind:"ask",prompt} sends another message, {kind:"check",command} runs a shell command in the thread\'s folder (a failure goes back to the agent to fix, twice at most, then the run fails), {kind:"approve",question} waits until the person approves; declining ends the run.'
   // A check runs its command on every run without asking, so one the person has not seen yet needs their approval,
   // except where this agent may already run commands without it.
-  const approveChecks = async (steps: ScheduleInput['steps'], previous: ScheduleInput['steps'] = []) => {
+  const approveChecks = async (steps: RoutineInput['steps'], previous: RoutineInput['steps'] = []) => {
     const known = new Set(previous.flatMap((step) => (step.kind === 'check' ? [step.command.trim()] : [])))
     const added = (steps ?? []).flatMap((step) =>
       step.kind === 'check' && !known.has(step.command.trim()) ? [step.command.trim()] : [],
@@ -2701,10 +2701,10 @@ const mcpHttp = createServer(async (req, res) => {
     if (!added.length || agents.get(source.id).settings.access === 'full') return
     const allowed = await agents.requestPermission(
       source.id,
-      'Schedule check',
-      `Run on each run of this schedule, without asking:\n${added.join('\n')}`,
+      'Routine check',
+      `Run on each run of this routine, without asking:\n${added.join('\n')}`,
     )
-    if (!allowed) throw new Error('The person declined the check command. Save the schedule without it.')
+    if (!allowed) throw new Error('The person declined the check command. Save the routine without it.')
   }
   const checkReview = (reviewId: string) => {
     const review = reviews.get(reviewId)
@@ -2733,9 +2733,9 @@ const mcpHttp = createServer(async (req, res) => {
     { description: descriptions.routine_create + stepsHelp, inputSchema: input.shape },
     async (value) => {
       await approveChecks(value.steps)
-      const saved = schedules.save(resolve(value))
-      agents.scheduleSaved(source.id, saved)
-      return result(schedules.said(saved))
+      const saved = routines.save(resolve(value))
+      agents.routineSaved(source.id, saved)
+      return result(routines.said(saved))
     },
   )
   server.registerTool(
@@ -2759,15 +2759,15 @@ const mcpHttp = createServer(async (req, res) => {
         return ms
       }
       if (replacement) {
-        await approveChecks(replacement.steps, schedules.get(id).steps)
-        agents.scheduleSaved(source.id, schedules.save(resolve(replacement), id))
+        await approveChecks(replacement.steps, routines.get(id).steps)
+        agents.routineSaved(source.id, routines.save(resolve(replacement), id))
       }
-      if (skipNext || moveNextTo) schedules.skipNext(id)
-      if (moveNextTo) schedules.snooze(id, at(moveNextTo))
-      if (paused !== undefined) schedules.pause(id, paused)
-      if (done) schedules.markDone(id)
-      if (snoozeUntil) schedules.snooze(id, at(snoozeUntil))
-      return result(schedules.said(schedules.get(id)))
+      if (skipNext || moveNextTo) routines.skipNext(id)
+      if (moveNextTo) routines.snooze(id, at(moveNextTo))
+      if (paused !== undefined) routines.pause(id, paused)
+      if (done) routines.markDone(id)
+      if (snoozeUntil) routines.snooze(id, at(snoozeUntil))
+      return result(routines.said(routines.get(id)))
     },
   )
   server.registerTool(
@@ -2808,13 +2808,13 @@ const mcpHttp = createServer(async (req, res) => {
         currentSettings: source.settings,
         projects: workspace.listProjects(),
         workspaces: workspace.listWorkspaces(),
-        routines: schedules.list().map((routine) => schedules.said(routine)),
+        routines: routines.list().map((routine) => routines.said(routine)),
       }),
   )
   server.registerTool(
     'routine_run_now',
     { description: 'Run a routine now without changing its timing.', inputSchema: { id: z.string().max(100) } },
-    async ({ id }) => result(schedules.runNow(id)),
+    async ({ id }) => result(routines.runNow(id)),
   )
   server.registerTool(
     'routine_delete',
@@ -2823,7 +2823,7 @@ const mcpHttp = createServer(async (req, res) => {
       inputSchema: { id: z.string().max(100) },
     },
     async ({ id }) => {
-      schedules.delete(id)
+      routines.delete(id)
       return result({ deleted: id })
     },
   )
@@ -3366,7 +3366,7 @@ const heartbeat = setInterval(() => {
 }, 20000)
 const tick = setInterval(() => {
   void agents.resumeInterruptedChats().catch(console.error)
-  void schedules.tick().catch(console.error)
+  void routines.tick().catch(console.error)
   void holidays.refresh().catch(() => {})
   void forgeTriggers.tick().catch(console.error)
   void pullRequestWatches.tick().catch(console.error)
@@ -3378,12 +3378,12 @@ const tick = setInterval(() => {
   void memory.tick().catch(console.error)
   void learning.tick().catch(console.error)
 }, 5000)
-// Each look asks every linked host who it is, so it runs once a minute rather than with the schedule tick.
+// Each look asks every linked host who it is, so it runs once a minute rather than with the routine tick.
 const failoverTick = setInterval(() => void routineFailover.tick().catch(console.error), 60_000)
 // Restore helpers, resume interrupted chats and re-arm goals and usage-limit waits; tests pin this one call.
 threadTitles.recover()
 await agents.recoverOnBoot()
-void schedules.tick().catch(console.error)
+void routines.tick().catch(console.error)
 // Live pull request webhooks follow new projects and a changed public address; a sync with them off removes leftovers.
 void livePullRequests.sync().catch(console.error)
 const liveSync = setInterval(() => void livePullRequests.sync().catch(console.error), 30 * 60_000)

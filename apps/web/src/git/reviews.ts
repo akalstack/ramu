@@ -52,7 +52,7 @@ export function useReviews() {
   const summaries = resource
   const subscribe = useCallback(
     (listener: () => void) => {
-      const changed = on('automation:changed', summaries.invalidate)
+      const changed = on('background:changed', summaries.invalidate)
       const connection = on('background:connection', ({ connected, resumed }) => {
         if (connected && !resumed) summaries.invalidate()
       })

@@ -1,6 +1,6 @@
 # Localization
 
-Ramu supports English and Bahasa Indonesia. **Settings → Appearance → Language** offers both and **Follow system**. Changes apply after saving, and an explicit choice overrides the OS. Dates follow the selected language. Schedules keep their saved timezone.
+Ramu supports English and Bahasa Indonesia. **Settings → Appearance → Language** offers both and **Follow system**. Changes apply after saving, and an explicit choice overrides the OS. Dates follow the selected language. Routines keep their saved timezone.
 
 Follow system uses the first supported OS language, falling back to English. `id-ID` and the old `in` code resolve to Indonesian.
 

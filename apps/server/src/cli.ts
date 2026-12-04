@@ -34,7 +34,7 @@ function linkLine(link: LinkStatus): string {
   return `Ramu Link is unavailable${link.reason ? `: ${link.reason}` : ''}.`
 }
 
-const HELP = `ramu — Ramu workspace server (agents, files, Git, terminals, schedules)
+const HELP = `ramu — Ramu workspace server (agents, files, Git, terminals, routines)
 
 Usage:
   ramu [serve] [options]         Run the server in the foreground (default; "start" also works)

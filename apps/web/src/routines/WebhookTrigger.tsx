@@ -1,4 +1,4 @@
-// A schedule started by webhook requests: choosing what starts it in the editor, and on its card the address to give
+// A routine started by webhook requests: choosing what starts it in the editor, and on its card the address to give
 // the sender, the secret, and every request that arrived with what came of it.
 import { useCallback, useEffect, useState } from 'react'
 import { Eye, EyeOff, FlaskConical, Plus, RefreshCw, RotateCcw, Trash2 } from '@/icons'
@@ -9,7 +9,7 @@ import {
   type WebhookFilterOp,
   type WebhookTrigger,
 } from '@ramu/shared/webhooks'
-import type { Schedule, ScheduleRun, WebhookDelivery } from '@ramu/shared/types'
+import type { Routine, RoutineRun, WebhookDelivery } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { BrandIcon } from '@/components/brand-icon'
 import { Input } from '@/components/ui/input'
@@ -46,7 +46,7 @@ export function WebhookFields({
     onRule({ ...rule, filters: rule.filters.map((entry, i) => (i === index ? filter : entry)) })
   return (
     <>
-      <label className="schedule-wide col-span-full">
+      <label className="routine-wide col-span-full">
         {t('Starts when')}
         <Dropdown
           label={t('Starts when')}
@@ -70,7 +70,7 @@ export function WebhookFields({
           {preset ? t(preset.description) : t('Filters you changed by hand.')}
         </span>
       </label>
-      <div className="schedule-wide col-span-full flex flex-col gap-2">
+      <div className="routine-wide col-span-full flex flex-col gap-2">
         <span className="text-caption">{t('Only when')}</span>
         {rule.filters.length === 0 && (
           <span className="muted text-muted-foreground small text-caption">{t('Every request starts a run.')}</span>
@@ -147,7 +147,7 @@ export function WebhookFields({
           </Button>
         )}
       </div>
-      <label className="schedule-wide col-span-full">
+      <label className="routine-wide col-span-full">
         {t('What the agent reads from the request')}
         <Textarea
           rows={3}
@@ -200,7 +200,7 @@ export function WebhookFields({
       )}
       <p className="muted text-muted-foreground small text-caption">
         {t(
-          'After saving, the schedule’s card shows the address and secret to give the sender. Requests for the same subject within two minutes join one run.',
+          'After saving, the routine’s card shows the address and secret to give the sender. Requests for the same subject within two minutes join one run.',
         )}
       </p>
     </>
@@ -234,17 +234,17 @@ const OUTCOME_LABEL: Record<WebhookDelivery['outcome'], string> = {
 
 /** On the card: where to send requests, the secret, and what arrived. */
 export function WebhookPanel({
-  schedule,
+  routine,
   runs,
   invoke,
   readOnly,
   onOpenRun,
 }: {
-  schedule: Schedule
-  runs: ScheduleRun[]
+  routine: Routine
+  runs: RoutineRun[]
   invoke: Invoke
   readOnly: boolean
-  onOpenRun: (run: ScheduleRun) => void
+  onOpenRun: (run: RoutineRun) => void
 }) {
   useLanguage()
   const [address, setAddress] = useState<{
@@ -256,24 +256,24 @@ export function WebhookPanel({
   const [showSecret, setShowSecret] = useState(false)
   const [secretDraft, setSecretDraft] = useState('')
   const [busy, setBusy] = useState(false)
-  const rule = schedule.rule as WebhookTrigger
+  const rule = routine.rule as WebhookTrigger
   const [repos, setRepos] = useState<{ repoId: string; name: string; slug: string }[]>([])
   const [repoId, setRepoId] = useState('')
   useEffect(() => {
     if (readOnly || rule.source !== 'github') return
-    void invoke('schedules.githubRepos', schedule.id).then(
+    void invoke('routines.githubRepos', routine.id).then(
       (found) => {
         setRepos(found)
         setRepoId((current) => current || found[0]?.repoId || '')
       },
       () => {},
     )
-  }, [invoke, schedule.id, readOnly, rule.source])
+  }, [invoke, routine.id, readOnly, rule.source])
   const load = useCallback(() => {
     if (readOnly) return
-    void invoke('schedules.webhook', schedule.id).then(setAddress, () => {})
-    void invoke('schedules.deliveries', schedule.id).then(setDeliveries, () => {})
-  }, [invoke, schedule.id, readOnly])
+    void invoke('routines.webhook', routine.id).then(setAddress, () => {})
+    void invoke('routines.deliveries', routine.id).then(setDeliveries, () => {})
+  }, [invoke, routine.id, readOnly])
   // Requests arrive on their own; while the panel is open, keep the log current.
   useEffect(() => {
     load()
@@ -358,7 +358,7 @@ export function WebhookPanel({
             disabled={busy || secretDraft.trim().length < 8}
             onClick={() =>
               void act(async () => {
-                await invoke('schedules.setWebhookSecret', schedule.id, secretDraft.trim())
+                await invoke('routines.setWebhookSecret', routine.id, secretDraft.trim())
                 setSecretDraft('')
               })
             }
@@ -369,8 +369,8 @@ export function WebhookPanel({
       )}
       {rule.source === 'github' && (
         <div className="flex min-h-7 flex-wrap items-center gap-2">
-          {schedule.webhook?.github ? (
-            <span className="text-soft">{t('Set up on GitHub for {0}', { 0: schedule.webhook.github })}</span>
+          {routine.webhook?.github ? (
+            <span className="text-soft">{t('Set up on GitHub for {0}', { 0: routine.webhook.github })}</span>
           ) : repos.length === 0 ? (
             <span className="text-muted-foreground">
               {t(
@@ -391,11 +391,11 @@ export function WebhookPanel({
           {repos.length > 0 && (
             <Button
               size="sm"
-              variant={schedule.webhook?.github ? 'ghost' : 'secondary'}
+              variant={routine.webhook?.github ? 'ghost' : 'secondary'}
               disabled={busy || !repoId}
-              onClick={() => void act(() => invoke('schedules.connectGithub', schedule.id, repoId))}
+              onClick={() => void act(() => invoke('routines.connectGithub', routine.id, repoId))}
             >
-              {schedule.webhook?.github
+              {routine.webhook?.github
                 ? t('Create again')
                 : t('Create on {0}', { 0: repos.find((repo) => repo.repoId === repoId)?.slug ?? 'GitHub' })}
             </Button>
@@ -407,7 +407,7 @@ export function WebhookPanel({
           variant="ghost"
           size="sm"
           disabled={busy}
-          onClick={() => void act(() => invoke('schedules.sendTest', schedule.id))}
+          onClick={() => void act(() => invoke('routines.sendTest', routine.id))}
         >
           <FlaskConical size={13} />
           {t('Send test')}
@@ -418,9 +418,9 @@ export function WebhookPanel({
           disabled={busy}
           onClick={() => {
             if (
-              confirm(t('Make a new address and secret? The sender stops reaching this schedule until you update it.'))
+              confirm(t('Make a new address and secret? The sender stops reaching this routine until you update it.'))
             )
-              void act(() => invoke('schedules.rotateWebhook', schedule.id))
+              void act(() => invoke('routines.rotateWebhook', routine.id))
           }}
         >
           <RefreshCw size={13} />
@@ -458,7 +458,7 @@ export function WebhookPanel({
                   className="h-6 px-1.5"
                   disabled={busy}
                   title={t('Start a run from this request anyway')}
-                  onClick={() => void act(() => invoke('schedules.replay', schedule.id, delivery.id))}
+                  onClick={() => void act(() => invoke('routines.replay', routine.id, delivery.id))}
                 >
                   <RotateCcw size={12} />
                   {t('Replay')}

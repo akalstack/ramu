@@ -22,13 +22,13 @@ import {
   MAX_SCHEDULE_STEPS,
   NO_PROJECT,
   type ForgeEvent,
-  type Schedule,
-  type ScheduleInput,
+  type Routine,
+  type RoutineInput,
   type AgentProvider,
   type RoutineSpend,
-  type ScheduleRule,
-  type ScheduleRun,
-  type ScheduleStep,
+  type RoutineRule,
+  type RoutineRun,
+  type RoutineStep,
   type WebhookDelivery,
 } from '@ramu/shared/types'
 import {
@@ -116,7 +116,7 @@ const stepSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('check'), command: z.string().trim().min(1).max(2000) }),
   z.object({ kind: z.literal('approve'), question: z.string().trim().min(1).max(2000) }),
 ])
-export const scheduleSchema = z.object({
+export const routineSchema = z.object({
   name: z.string().trim().min(1).max(200),
   prompt: z.string().trim().max(100000).default(''),
   message: z.string().trim().max(4000).optional(),
@@ -162,7 +162,7 @@ export const routineTransferSchema = z.object({
   state: z.enum(['active', 'paused', 'completed']),
   nextRunAt: z.number().int().nullable(),
   createdAt: z.number().int(),
-  routine: scheduleSchema.omit({ projectId: true, workspaceId: true, sourceTaskId: true, targetTaskId: true }),
+  routine: routineSchema.omit({ projectId: true, workspaceId: true, sourceTaskId: true, targetTaskId: true }),
   projectName: z.string().min(1).max(200).nullable(),
   /** The due time of the newest run that started, so the host taking over neither repeats nor drops it. */
   lastStartedDueAt: z.number().int().nullable(),
@@ -175,7 +175,7 @@ export type RoutineTransfer = z.infer<typeof routineTransferSchema>
 /** Calendar rules preserve wall-clock time. DST gaps shift forward; folds use the earlier instant.
  * Monthly dates absent from a month are skipped, rather than silently moved to another day. */
 export function nextOccurrence(
-  rule: ScheduleRule,
+  rule: RoutineRule,
   timezone: string,
   after: number,
   holiday?: HolidayCheck,
@@ -206,7 +206,7 @@ export function nextOccurrence(
 }
 /** The latest occurrence from `due`, the first one not yet run, up to `now`: downtime coalesces into one run. */
 function latestOccurrence(
-  rule: ScheduleRule,
+  rule: RoutineRule,
   timezone: string,
   due: number,
   now: number,
@@ -226,7 +226,7 @@ function latestOccurrence(
   }
   return latest
 }
-export function previewOccurrences(rule: ScheduleRule, timezone: string, after: number, count = 5): number[] {
+export function previewOccurrences(rule: RoutineRule, timezone: string, after: number, count = 5): number[] {
   const result: number[] = []
   for (let i = 0; i < count; i++) {
     const at = nextOccurrence(rule, timezone, after)
@@ -236,27 +236,27 @@ export function previewOccurrences(rule: ScheduleRule, timezone: string, after: 
   }
   return result
 }
-interface ScheduleRow {
+interface RoutineRow {
   id: string
   data: string
-  state: Schedule['state']
+  state: Routine['state']
   next_run_at: number | null
   created_at: number
 }
-/** What `data` holds beyond the schedule itself: a webhook schedule's address token and signing secret. */
+/** What `data` holds beyond the routine itself: a webhook routine's address token and signing secret. */
 interface StoredWebhook {
   webhookToken?: string
   webhookSecret?: string | null
-  /** A GitHub repository webhook Ramu created for this schedule, kept current when the address changes. */
+  /** A GitHub repository webhook Ramu created for this routine, kept current when the address changes. */
   githubHook?: import('../workspace/forge/github').RepoHook & { repoId: string }
-  /** A new issue or pull request schedule's place in each repository; see `ForgeSeen`. */
+  /** A new issue or pull request routine's place in each repository; see `ForgeSeen`. */
   forgeSeen?: ForgeSeen
   /** The same, for each event in `alsoOn`. */
   forgeSeenAlso?: Partial<Record<ForgeEvent, ForgeSeen>>
 }
 /**
- * How far a new issue or pull request schedule has read. Items opened before `since` (when the rule was saved or the
- * schedule resumed) never start runs; after the first look, `repos` keeps the highest number seen per `owner/repo`, so
+ * How far a new issue or pull request routine has read. Items opened before `since` (when the rule was saved or the
+ * routine resumed) never start runs; after the first look, `repos` keeps the highest number seen per `owner/repo`, so
  * an item starts at most one run, also across restarts.
  */
 export interface ForgeSeen {
@@ -264,8 +264,8 @@ export interface ForgeSeen {
   since: number
   repos: Record<string, number>
 }
-/** The secret never leaves the host this way; `schedules.webhook` hands it out to someone setting up the sender. */
-const mapSchedule = (r: ScheduleRow): Schedule => {
+/** The secret never leaves the host this way; `routines.webhook` hands it out to someone setting up the sender. */
+const mapRoutine = (r: RoutineRow): Routine => {
   const {
     webhookToken,
     webhookSecret,
@@ -273,7 +273,7 @@ const mapSchedule = (r: ScheduleRow): Schedule => {
     forgeSeen: _forgeSeen,
     forgeSeenAlso: _forgeSeenAlso,
     ...data
-  } = JSON.parse(r.data) as ScheduleInput & StoredWebhook
+  } = JSON.parse(r.data) as RoutineInput & StoredWebhook
   return {
     ...data,
     ...(webhookToken
@@ -288,7 +288,7 @@ const mapSchedule = (r: ScheduleRow): Schedule => {
     state: r.state,
     nextRunAt: r.next_run_at,
     createdAt: r.created_at,
-  } as Schedule
+  } as Routine
 }
 const newToken = () => randomBytes(24).toString('base64url')
 const newSecret = () => randomBytes(32).toString('hex')
@@ -309,24 +309,24 @@ const MAX_LOGGED_DELIVERIES = 50
 const MAX_WAITING_RUNS = 5
 /** How long a replay key is remembered: senders retry for hours, not days. */
 const REPLAY_WINDOW_MS = 24 * 60 * 60_000
-/** This many failed runs in a row pause a schedule, so a broken task stops spending runs and tokens until someone looks. */
+/** This many failed runs in a row pause a routine, so a broken task stops spending runs and tokens until someone looks. */
 export const MAX_CONSECUTIVE_FAILURES = 3
 /** A routine whose results nobody opened for this long pauses, instead of running for months unread. */
 export const UNREAD_PAUSE_MS = 14 * 24 * 60 * 60_000
 /** How much of an issue's or pull request's description reaches the prompt. */
 const FORGE_BODY_CHARS = 4000
 const RUN_COLUMNS =
-  'id, schedule_id AS scheduleId, due_at AS dueAt, task_id AS taskId, session_id AS sessionId, status, attempts, retry_at AS retryAt, error, created_at AS createdAt, term'
+  'id, routine_id AS routineId, due_at AS dueAt, task_id AS taskId, session_id AS sessionId, status, attempts, retry_at AS retryAt, error, created_at AS createdAt, term'
 
-const logKey = (scheduleId: string) => `webhook-log:${scheduleId}`
-const promptKey = (runId: string) => `schedule-run-prompt:${runId}`
+const logKey = (routineId: string) => `webhook-log:${routineId}`
+const promptKey = (runId: string) => `routine-run-prompt:${runId}`
 /** What a run was about (a webhook's subject, a new issue), so the next run on the same subject continues its thread. */
-const subjectKey = (runId: string) => `schedule-run-subject:${runId}`
+const subjectKey = (runId: string) => `routine-run-subject:${runId}`
 /** Which trigger started a run: a webhook or an event; a run without one came from the clock or Run now. */
-const triggerKey = (runId: string) => `schedule-run-trigger:${runId}`
-const stepsKey = (runId: string) => `schedule-run-steps:${runId}`
+const triggerKey = (runId: string) => `routine-run-trigger:${runId}`
+const stepsKey = (runId: string) => `routine-run-steps:${runId}`
 /** The run lists read each run's steps beside it, so the list shows which step a run is on. */
-const RUNS_WITH_STEPS = `SELECT ${RUN_COLUMNS}, app_state.value AS stepState, trigger_state.value AS triggerState FROM schedule_runs LEFT JOIN app_state ON app_state.key = 'schedule-run-steps:' || schedule_runs.id LEFT JOIN app_state AS trigger_state ON trigger_state.key = 'schedule-run-trigger:' || schedule_runs.id`
+const RUNS_WITH_STEPS = `SELECT ${RUN_COLUMNS}, app_state.value AS stepState, trigger_state.value AS triggerState FROM routine_runs LEFT JOIN app_state ON app_state.key = 'routine-run-steps:' || routine_runs.id LEFT JOIN app_state AS trigger_state ON trigger_state.key = 'routine-run-trigger:' || routine_runs.id`
 
 /** A run's place in its login's weekly usage window, so its share of the plan counts against the routine's limit. */
 interface RunPlanUse {
@@ -347,10 +347,10 @@ export interface RoutineMeter {
   /** The login's weekly window's used percent now, or null when the provider reports none. */
   planPercent(provider: AgentProvider, accountId?: string): number | null
 }
-/** Where a run of a schedule with steps is, kept in app_state so a restart picks the run up where it was. */
+/** Where a run of a routine with steps is, kept in app_state so a restart picks the run up where it was. */
 interface RunSteps {
   /** The steps as they were when the run started; an edit applies from the next run. */
-  steps: ScheduleStep[]
+  steps: RoutineStep[]
   /** 0 is the prompt, and `n` is `steps[n - 1]`. */
   at: number
   /**
@@ -369,21 +369,21 @@ const CHECK_OUTPUT = 4000
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 const clipTail = (text: string, max: number) => (text.length <= max ? text : `…${text.slice(-max)}`)
 
-function stepOf(state: RunSteps): NonNullable<ScheduleRun['step']> {
+function stepOf(state: RunSteps): NonNullable<RoutineRun['step']> {
   return {
     at: state.at + 1,
     count: state.steps.length + 1,
     kind: state.at === 0 ? 'prompt' : (state.steps[state.at - 1]?.kind ?? 'prompt'),
   }
 }
-type RunRow = ScheduleRun & { stepState: string | null; triggerState: string | null }
-const withStep = ({ stepState, triggerState, ...run }: RunRow): ScheduleRun => ({
+type RunRow = RoutineRun & { stepState: string | null; triggerState: string | null }
+const withStep = ({ stepState, triggerState, ...run }: RunRow): RoutineRun => ({
   ...run,
   ...(stepState ? { step: stepOf(JSON.parse(stepState) as RunSteps) } : {}),
   ...(triggerState ? { trigger: JSON.parse(triggerState) as string } : {}),
 })
 
-export class ScheduleService {
+export class RoutineService {
   /** The host's addresses a sender could reach, set by the server once its routes are known. */
   webhookBases: () => { url: string; via: string }[] = () => []
   private ticking = false
@@ -401,7 +401,7 @@ export class ScheduleService {
     private readonly agents: AgentService,
     private readonly changed: () => void,
     /** A run gave up (three failed starts) before any thread existed, so no thread event can announce it. Called once per run. */
-    private readonly startFailed?: (run: ScheduleRun) => void,
+    private readonly startFailed?: (run: RoutineRun) => void,
   ) {}
   /** Whether a date is a public holiday where the person lives; the host's holiday list sets it. */
   holiday: HolidayCheck = () => false
@@ -409,10 +409,10 @@ export class ScheduleService {
    * Delivers a routine's message to the person, at its time or as a heads-up before it, with no model call. The run
    * still goes ahead when it has a prompt, and the message goes out even when that run fails.
    */
-  remind: (schedule: Schedule, reminder: { occurrence: number; headsUp: number | null }) => void = () => {}
+  remind: (routine: Routine, reminder: { occurrence: number; headsUp: number | null }) => void = () => {}
 
   /** The next moment something is due: a time, or a heads-up or snoozed message before it. */
-  private nextDue(s: Pick<ScheduleInput, 'rule' | 'timezone'> & { snoozedUntil?: number }, after: number) {
+  private nextDue(s: Pick<RoutineInput, 'rule' | 'timezone'> & { snoozedUntil?: number }, after: number) {
     const due =
       s.rule.kind === 'timing'
         ? (nextTimingEvent(s.rule, s.timezone, after, this.holiday)?.at ?? null)
@@ -422,7 +422,7 @@ export class ScheduleService {
   }
   /** What is due at `at`: a heads-up before a time, a snoozed message, or the time itself (`null`). */
   private dueKind(
-    s: Schedule,
+    s: Routine,
     at: number,
   ): { kind: 'heads-up'; occurrence: number; minutes: number } | { kind: 'snooze' } | null {
     if (s.snoozedUntil === at) return { kind: 'snooze' }
@@ -436,21 +436,21 @@ export class ScheduleService {
    * The person marked a reminder done: one that repeats until done ends, and the message waiting in **Needs you** is
    * dealt with. Other repeating routines carry on.
    */
-  markDone(id: string): Schedule {
+  markDone(id: string): Routine {
     const s = this.get(id)
     this.patchData(id, { snoozedUntil: undefined })
     const untilDone = s.rule.kind === 'timing' && s.rule.untilDone
     if (untilDone || s.nextRunAt === null)
-      this.db.prepare("UPDATE schedules SET state='completed', next_run_at=NULL WHERE id=?").run(id)
+      this.db.prepare("UPDATE routines SET state='completed', next_run_at=NULL WHERE id=?").run(id)
     else
       this.db
-        .prepare('UPDATE schedules SET next_run_at=? WHERE id=?')
+        .prepare('UPDATE routines SET next_run_at=? WHERE id=?')
         .run(this.nextDue({ ...s, snoozedUntil: undefined }, Date.now()), id)
     this.changed()
     return this.get(id)
   }
   /** Sends a routine's message again at `until`, without moving its other times. */
-  snooze(id: string, until: number, now = Date.now()): Schedule {
+  snooze(id: string, until: number, now = Date.now()): Routine {
     const s = this.get(id)
     if (!s.message) throw new Error('Only a routine with a message can be snoozed.')
     if (until <= now) throw new Error('Snooze until a later time.')
@@ -458,7 +458,7 @@ export class ScheduleService {
     const next = this.nextDue({ ...s, snoozedUntil: until }, now)
     this.db
       .prepare(
-        "UPDATE schedules SET next_run_at=?, state=CASE WHEN state='completed' THEN 'active' ELSE state END WHERE id=?",
+        "UPDATE routines SET next_run_at=?, state=CASE WHEN state='completed' THEN 'active' ELSE state END WHERE id=?",
       )
       .run(next, id)
     this.changed()
@@ -468,7 +468,7 @@ export class ScheduleService {
    * A routine as an agent says it back: its timing in plain words and its next three times in its own timezone, so a
    * misheard rule is caught at once.
    */
-  said(s: Schedule, now = Date.now()): Schedule & { timing?: string; nextTimes: string[]; spent: RoutineSpend } {
+  said(s: Routine, now = Date.now()): Routine & { timing?: string; nextTimes: string[]; spent: RoutineSpend } {
     const times =
       s.rule.kind === 'timing'
         ? upcomingTimings(s.rule, s.timezone, now, 3, this.holiday)
@@ -481,7 +481,7 @@ export class ScheduleService {
     }
   }
   /** Skips only the routine's next time ("skip the next one"); a timing rule records that day as an exception. */
-  skipNext(id: string, now = Date.now()): Schedule {
+  skipNext(id: string, now = Date.now()): Routine {
     const s = this.get(id)
     if (s.rule.kind !== 'timing') throw new Error('Only a routine with a timing rule can skip one time.')
     const next = nextTiming(s.rule, s.timezone, now, this.holiday)
@@ -504,7 +504,7 @@ export class ScheduleService {
   refreshTimes(now = Date.now()): void {
     for (const s of this.list())
       if (s.state === 'active' && s.rule.kind === 'timing' && s.nextRunAt !== null && s.nextRunAt > now)
-        this.db.prepare('UPDATE schedules SET next_run_at=? WHERE id=?').run(this.nextDue(s, now), s.id)
+        this.db.prepare('UPDATE routines SET next_run_at=? WHERE id=?').run(this.nextDue(s, now), s.id)
     this.changed()
   }
   /** The person opened one of the routine's results (a run's thread or its message), so it is still wanted. */
@@ -514,13 +514,13 @@ export class ScheduleService {
   /** A thread a routine's run started was opened. */
   openedSession(sessionId: string, now = Date.now()): void {
     const row = this.db
-      .prepare('SELECT schedule_id AS id FROM schedule_runs WHERE session_id=? LIMIT 1')
+      .prepare('SELECT routine_id AS id FROM routine_runs WHERE session_id=? LIMIT 1')
       .get(sessionId) as { id: string } | undefined
     if (row) this.opened(row.id, now)
   }
   /** The identity a project belongs to, or null; the host sets it from its identities. */
   identityOf: (projectId: string) => string | null = () => null
-  private checkIdentity(value: Pick<ScheduleInput, 'identityId' | 'projectId'>): void {
+  private checkIdentity(value: Pick<RoutineInput, 'identityId' | 'projectId'>): void {
     if (!value.identityId || value.projectId === NO_PROJECT) return
     if (this.identityOf(value.projectId) !== value.identityId)
       throw new Error("This routine is limited to another identity than its project's.")
@@ -528,12 +528,12 @@ export class ScheduleService {
   /** Reads what routines' threads used; the host sets it from its cost report and usage readings. */
   meter: RoutineMeter = { usd: () => 0, billed: () => false, planPercent: () => null }
   /** Called when a routine paused at its monthly limit, so the person can raise it. */
-  limitReached: (schedule: Schedule) => void = () => {}
+  limitReached: (routine: Routine) => void = () => {}
   /** What a routine's runs used since the start of this calendar month in its timezone. */
-  spent(s: Schedule, now = Date.now()): RoutineSpend {
+  spent(s: Routine, now = Date.now()): RoutineSpend {
     const since = DateTime.fromMillis(now, { zone: s.timezone }).startOf('month').toMillis()
     const runs = this.db
-      .prepare('SELECT id, session_id AS sessionId FROM schedule_runs WHERE schedule_id=? AND created_at>=?')
+      .prepare('SELECT id, session_id AS sessionId FROM routine_runs WHERE routine_id=? AND created_at>=?')
       .all(s.id, since) as { id: string; sessionId: string | null }[]
     const sessions = runs.flatMap((run) => (run.sessionId ? [run.sessionId] : []))
     let planPercent = 0
@@ -555,14 +555,14 @@ export class ScheduleService {
     return current === null ? 0 : Math.max(0, current - use.start)
   }
   /** Whether the routine has used its monthly limit. */
-  private atLimit(s: Schedule, now = Date.now()): boolean {
+  private atLimit(s: Routine, now = Date.now()): boolean {
     if (!s.limit?.usd && !s.limit?.planPercent) return false
     const spent = this.spent(s, now)
     return Boolean(
       (s.limit.usd && spent.usd >= s.limit.usd) || (s.limit.planPercent && spent.planPercent >= s.limit.planPercent),
     )
   }
-  private pauseAtLimit(s: Schedule): void {
+  private pauseAtLimit(s: Routine): void {
     if (this.get(s.id).state === 'active') this.pause(s.id, true)
     this.patchData(s.id, { pausedReason: 'Paused at its monthly limit. Raise the limit or wait for next month.' })
     this.changed()
@@ -571,7 +571,7 @@ export class ScheduleService {
     } catch {}
   }
   /** Notes where the run's plan window stood as it started, so its share can be counted when it ends. */
-  private startPlanUse(runId: string, s: Schedule): void {
+  private startPlanUse(runId: string, s: Routine): void {
     const start = this.meter.planPercent(s.settings.provider, s.settings.accountId)
     if (start !== null)
       this.workspace.setAppState(planKey(runId), {
@@ -585,7 +585,7 @@ export class ScheduleService {
     if (use && use.used === undefined) this.workspace.setAppState(planKey(runId), { ...use, used: this.planDelta(use) })
   }
   /** Called when a routine paused itself because nobody opened its results. */
-  unreadPaused: (schedule: Schedule) => void = () => {}
+  unreadPaused: (routine: Routine) => void = () => {}
   /** Pauses active routines whose runs have gone unopened for `UNREAD_PAUSE_MS`; a new or resumed one starts counting afresh. */
   private pauseUnread(now: number): void {
     for (const s of this.list()) {
@@ -594,7 +594,7 @@ export class ScheduleService {
       if (now - seen < UNREAD_PAUSE_MS) continue
       const ran = this.db
         .prepare(
-          "SELECT 1 FROM schedule_runs WHERE schedule_id=? AND created_at>? AND status IN ('completed','failed','needs-input') LIMIT 1",
+          "SELECT 1 FROM routine_runs WHERE routine_id=? AND created_at>? AND status IN ('completed','failed','needs-input') LIMIT 1",
         )
         .get(s.id, seen)
       if (!ran) continue
@@ -606,47 +606,47 @@ export class ScheduleService {
       } catch {}
     }
   }
-  private sendMessage(s: Schedule, occurrence: number, headsUp: number | null): void {
+  private sendMessage(s: Routine, occurrence: number, headsUp: number | null): void {
     if (!s.message) return
     try {
       this.remind(s, { occurrence, headsUp })
     } catch {}
   }
 
-  list(): Schedule[] {
-    return (this.db.prepare('SELECT * FROM schedules ORDER BY created_at DESC').all() as unknown as ScheduleRow[]).map(
-      mapSchedule,
+  list(): Routine[] {
+    return (this.db.prepare('SELECT * FROM routines ORDER BY created_at DESC').all() as unknown as RoutineRow[]).map(
+      mapRoutine,
     )
   }
-  find(id: string): Schedule | null {
-    const row = this.db.prepare('SELECT * FROM schedules WHERE id = ?').get(id) as unknown as ScheduleRow | undefined
-    return row ? mapSchedule(row) : null
+  find(id: string): Routine | null {
+    const row = this.db.prepare('SELECT * FROM routines WHERE id = ?').get(id) as unknown as RoutineRow | undefined
+    return row ? mapRoutine(row) : null
   }
-  get(id: string): Schedule {
-    const schedule = this.find(id)
-    if (!schedule) throw new Error('Unknown schedule')
-    return schedule
+  get(id: string): Routine {
+    const routine = this.find(id)
+    if (!routine) throw new Error('Unknown routine')
+    return routine
   }
-  /** Whether a schedule started this agent session; its thread belongs to a run. */
+  /** Whether a routine started this agent session; its thread belongs to a run. */
   hasSession(sessionId: string): boolean {
-    return Boolean(this.db.prepare('SELECT 1 FROM schedule_runs WHERE session_id=? LIMIT 1').get(sessionId))
+    return Boolean(this.db.prepare('SELECT 1 FROM routine_runs WHERE session_id=? LIMIT 1').get(sessionId))
   }
-  runs(id?: string): ScheduleRun[] {
+  runs(id?: string): RoutineRun[] {
     return (
       this.db
-        .prepare(`${RUNS_WITH_STEPS} ${id ? 'WHERE schedule_id = ?' : ''} ORDER BY created_at DESC LIMIT 200`)
+        .prepare(`${RUNS_WITH_STEPS} ${id ? 'WHERE routine_id = ?' : ''} ORDER BY created_at DESC LIMIT 200`)
         .all(...(id ? [id] : [])) as unknown as RunRow[]
     ).map(withStep)
   }
-  /** One schedule's runs, newest first, a page at a time: its whole history, not only what the recent list keeps. */
-  runsPage(scheduleId: string, cursor: string | null, limit: number): Page<ScheduleRun> {
+  /** One routine's runs, newest first, a page at a time: its whole history, not only what the recent list keeps. */
+  runsPage(routineId: string, cursor: string | null, limit: number): Page<RoutineRun> {
     const after = readCursor(cursor, 2)
     const rows = this.db
       .prepare(
-        `${RUNS_WITH_STEPS} WHERE schedule_id = ? ${after ? 'AND (created_at < ? OR (created_at = ? AND id < ?))' : ''} ORDER BY created_at DESC, id DESC LIMIT ?`,
+        `${RUNS_WITH_STEPS} WHERE routine_id = ? ${after ? 'AND (created_at < ? OR (created_at = ? AND id < ?))' : ''} ORDER BY created_at DESC, id DESC LIMIT ?`,
       )
       .all(
-        ...(after ? [scheduleId, Number(after[0]), Number(after[0]), after[1]!, limit + 1] : [scheduleId, limit + 1]),
+        ...(after ? [routineId, Number(after[0]), Number(after[0]), after[1]!, limit + 1] : [routineId, limit + 1]),
       ) as unknown as RunRow[]
     return pageOf(
       rows.map(withStep),
@@ -655,11 +655,11 @@ export class ScheduleService {
       (run) => run,
     )
   }
-  private validate(input: ScheduleInput): ScheduleInput {
-    const { steps, ...parsed } = scheduleSchema.parse(input)
-    // An empty list is dropped, so a schedule without steps stores the same data as one that never had them.
-    const value: ScheduleInput = { ...parsed, name: cleanLabel(parsed.name), ...(steps?.length ? { steps } : {}) }
-    if (!value.name) throw new Error("A schedule's name can't be empty.")
+  private validate(input: RoutineInput): RoutineInput {
+    const { steps, ...parsed } = routineSchema.parse(input)
+    // An empty list is dropped, so a routine without steps stores the same data as one that never had them.
+    const value: RoutineInput = { ...parsed, name: cleanLabel(parsed.name), ...(steps?.length ? { steps } : {}) }
+    if (!value.name) throw new Error("A routine's name can't be empty.")
     if (!value.prompt && !value.message) throw new Error('Give a routine a prompt, a message for the person, or both.')
     if (!value.prompt && (value.steps?.length || value.targetTaskId))
       throw new Error('Steps and a target thread need a prompt.')
@@ -684,7 +684,7 @@ export class ScheduleService {
       throw new Error('New issue and pull request triggers need a project whose repository is on GitHub.')
     return value
   }
-  save(input: ScheduleInput, id?: string, now = Date.now()): Schedule {
+  save(input: RoutineInput, id?: string, now = Date.now()): Routine {
     const value = this.validate(input),
       old = id ? this.get(id) : null
     const at = this.nextDue(value, now)
@@ -725,7 +725,7 @@ export class ScheduleService {
       ...(old?.term ? { term: old.term } : {}),
       ...(old?.movedFrom ? { movedFrom: old.movedFrom } : {}),
     }
-    const schedule: Schedule = {
+    const routine: Routine = {
       ...value,
       ...extras,
       id: id ?? randomUUID(),
@@ -735,18 +735,18 @@ export class ScheduleService {
     }
     this.db
       .prepare(
-        'INSERT INTO schedules VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, state=excluded.state, next_run_at=excluded.next_run_at',
+        'INSERT INTO routines VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, state=excluded.state, next_run_at=excluded.next_run_at',
       )
-      .run(schedule.id, JSON.stringify({ ...value, ...extras, ...keys }), schedule.state, at, schedule.createdAt)
+      .run(routine.id, JSON.stringify({ ...value, ...extras, ...keys }), routine.state, at, routine.createdAt)
     // Editing cancels occurrences that have not begun; an already-running chat remains independent.
     if (id)
       this.db
         .prepare(
-          "UPDATE schedule_runs SET status='missed', error='Schedule edited' WHERE schedule_id=? AND status='queued'",
+          "UPDATE routine_runs SET status='missed', error='Routine edited' WHERE routine_id=? AND status='queued'",
         )
         .run(id)
     this.changed()
-    return this.get(schedule.id)
+    return this.get(routine.id)
   }
   private threadExists(taskId: string): boolean {
     try {
@@ -758,19 +758,19 @@ export class ScheduleService {
   }
 
   /**
-   * A run of a schedule set on a thread: its prompt goes into that thread as the person's message, sent now when the
+   * A run of a routine set on a thread: its prompt goes into that thread as the person's message, sent now when the
    * thread rests or queued behind its current turn, and the run follows that thread's session.
    */
   /**
    * The thread a run's prompt goes into, or null for a new one: its set thread, or by the shared reuse rule the thread
    * of the routine's last run.
    */
-  private threadFor(s: Schedule, run: ScheduleRun, subject: string | null, now: number): string | null {
+  private threadFor(s: Routine, run: RoutineRun, subject: string | null, now: number): string | null {
     const last = s.targetTaskId
       ? { taskId: s.targetTaskId, runId: null as string | null, sessionId: null as string | null }
       : (this.db
           .prepare(
-            'SELECT task_id AS taskId, id AS runId, session_id AS sessionId FROM schedule_runs WHERE schedule_id=? AND id!=? AND task_id IS NOT NULL ORDER BY created_at DESC, due_at DESC LIMIT 1',
+            'SELECT task_id AS taskId, id AS runId, session_id AS sessionId FROM routine_runs WHERE routine_id=? AND id!=? AND task_id IS NOT NULL ORDER BY created_at DESC, due_at DESC LIMIT 1',
           )
           .get(s.id, run.id) as { taskId: string; runId: string | null; sessionId: string | null } | undefined)
     const candidate = last
@@ -789,14 +789,14 @@ export class ScheduleService {
       subject,
       now,
     })
-    if (!decision.reuse && s.targetTaskId) throw new Error('The thread this schedule sends to was deleted.')
+    if (!decision.reuse && s.targetTaskId) throw new Error('The thread this routine sends to was deleted.')
     return decision.reuse ? decision.taskId : null
   }
-  private async sendIntoThread(run: ScheduleRun, s: Schedule, taskId: string, prompt: string): Promise<void> {
-    if (!this.threadExists(taskId)) throw new Error('The thread this schedule sends to was deleted.')
+  private async sendIntoThread(run: RoutineRun, s: Routine, taskId: string, prompt: string): Promise<void> {
+    if (!this.threadExists(taskId)) throw new Error('The thread this routine sends to was deleted.')
     const session = this.agents.list(taskId).findLast((entry) => !entry.parentId)
-    if (!session) throw new Error('The thread this schedule sends to has no agent yet.')
-    this.db.prepare('UPDATE schedule_runs SET task_id=? WHERE id=?').run(taskId, run.id)
+    if (!session) throw new Error('The thread this routine sends to has no agent yet.')
+    this.db.prepare('UPDATE routine_runs SET task_id=? WHERE id=?').run(taskId, run.id)
     await this.agents.submit(session.id, prompt, 'queue', [], undefined, true, {
       kind: 'ramu',
       title: 'Scheduled message: {0}',
@@ -805,24 +805,24 @@ export class ScheduleService {
     })
     this.db
       .prepare(
-        "UPDATE schedule_runs SET session_id=?, status='running', attempts=attempts+1, retry_at=NULL, error=NULL WHERE id=?",
+        "UPDATE routine_runs SET session_id=?, status='running', attempts=attempts+1, retry_at=NULL, error=NULL WHERE id=?",
       )
       .run(session.id, run.id)
   }
 
-  /** Runs still marked live whose thread is gone are over: they cannot finish and must not hold the schedule. */
-  private settleOrphanRuns(scheduleId: string): void {
+  /** Runs still marked live whose thread is gone are over: they cannot finish and must not hold the routine. */
+  private settleOrphanRuns(routineId: string): void {
     const live = this.db
       .prepare(
-        "SELECT id, task_id AS taskId FROM schedule_runs WHERE schedule_id=? AND status IN ('running','needs-input')",
+        "SELECT id, task_id AS taskId FROM routine_runs WHERE routine_id=? AND status IN ('running','needs-input')",
       )
-      .all(scheduleId) as { id: string; taskId: string | null }[]
+      .all(routineId) as { id: string; taskId: string | null }[]
     for (const run of live)
       if (run.taskId && !this.threadExists(run.taskId))
-        this.db.prepare("UPDATE schedule_runs SET status='cancelled', error='Thread deleted' WHERE id=?").run(run.id)
+        this.db.prepare("UPDATE routine_runs SET status='cancelled', error='Thread deleted' WHERE id=?").run(run.id)
   }
 
-  /** Remembers (or with null forgets) the repository webhook made for a schedule. */
+  /** Remembers (or with null forgets) the repository webhook made for a routine. */
   setGithubHook(id: string, hook: StoredWebhook['githubHook'] | null): void {
     this.patchData(id, { githubHook: hook ?? undefined })
     this.changed()
@@ -831,19 +831,19 @@ export class ScheduleService {
     return this.stored(id).githubHook ?? null
   }
   private stored(id: string): StoredWebhook {
-    const row = this.db.prepare('SELECT data FROM schedules WHERE id = ?').get(id) as { data: string } | undefined
+    const row = this.db.prepare('SELECT data FROM routines WHERE id = ?').get(id) as { data: string } | undefined
     return row ? (JSON.parse(row.data) as StoredWebhook) : {}
   }
-  pause(id: string, paused: boolean): Schedule {
+  pause(id: string, paused: boolean): Routine {
     const s = this.get(id)
     const at = paused ? s.nextRunAt : this.nextDue(s, Date.now())
-    // A webhook or new-item schedule has no next time, and resuming makes it listen again rather than complete.
+    // A webhook or new-item routine has no next time, and resuming makes it listen again rather than complete.
     const untimed = s.rule.kind === 'webhook' || s.rule.kind === 'forge'
     const state = paused ? 'paused' : at === null && !untimed ? 'completed' : 'active'
-    this.db.prepare('UPDATE schedules SET state=?, next_run_at=? WHERE id=?').run(state, at, id)
+    this.db.prepare('UPDATE routines SET state=?, next_run_at=? WHERE id=?').run(state, at, id)
     // A resume starts the failure count again and drops the reason it was paused for.
     if (!paused) this.patchData(id, { pausedReason: undefined, failuresAfter: this.lastRunMark(), seenAt: Date.now() })
-    // What was opened while paused stays unread, as a webhook schedule ignores requests while paused.
+    // What was opened while paused stays unread, as a webhook routine ignores requests while paused.
     if (!paused && s.rule.kind === 'forge')
       this.patchData(id, { forgeSeen: { event: s.rule.event, since: Date.now(), repos: {} } })
     if (!paused && s.alsoOn?.length)
@@ -855,7 +855,7 @@ export class ScheduleService {
     if (paused)
       this.db
         .prepare(
-          "UPDATE schedule_runs SET status='missed', error='Schedule paused' WHERE schedule_id=? AND status='queued'",
+          "UPDATE routine_runs SET status='missed', error='Routine paused' WHERE routine_id=? AND status='queued'",
         )
         .run(id)
     this.changed()
@@ -863,48 +863,47 @@ export class ScheduleService {
   }
   /** A point in the run history: failed runs up to here no longer count towards pausing. */
   private lastRunMark(): number {
-    return (this.db.prepare('SELECT COALESCE(MAX(rowid), 0) AS mark FROM schedule_runs').get() as { mark: number }).mark
+    return (this.db.prepare('SELECT COALESCE(MAX(rowid), 0) AS mark FROM routine_runs').get() as { mark: number }).mark
   }
   private patchData(
     id: string,
     patch: Partial<
-      Pick<Schedule, 'pausedReason' | 'failuresAfter' | 'snoozedUntil' | 'seenAt' | 'term' | 'movedFrom'> &
-        StoredWebhook
+      Pick<Routine, 'pausedReason' | 'failuresAfter' | 'snoozedUntil' | 'seenAt' | 'term' | 'movedFrom'> & StoredWebhook
     >,
   ): void {
-    const row = this.db.prepare('SELECT data FROM schedules WHERE id = ?').get(id) as { data: string } | undefined
+    const row = this.db.prepare('SELECT data FROM routines WHERE id = ?').get(id) as { data: string } | undefined
     if (row)
       this.db
-        .prepare('UPDATE schedules SET data=? WHERE id=?')
+        .prepare('UPDATE routines SET data=? WHERE id=?')
         .run(JSON.stringify({ ...JSON.parse(row.data), ...patch }), id)
   }
-  /** Pauses an active schedule once its last runs have all failed; successes break the count, other endings do not add to it. */
-  private pauseAfterFailures(scheduleId: string): void {
-    const schedule = this.find(scheduleId)
-    if (schedule?.state !== 'active') return
-    const since = schedule.failuresAfter ?? 0
+  /** Pauses an active routine once its last runs have all failed; successes break the count, other endings do not add to it. */
+  private pauseAfterFailures(routineId: string): void {
+    const routine = this.find(routineId)
+    if (routine?.state !== 'active') return
+    const since = routine.failuresAfter ?? 0
     const recent = this.db
       .prepare(
-        "SELECT status, error FROM schedule_runs WHERE schedule_id=? AND rowid>? AND status IN ('completed','failed') ORDER BY due_at DESC LIMIT ?",
+        "SELECT status, error FROM routine_runs WHERE routine_id=? AND rowid>? AND status IN ('completed','failed') ORDER BY due_at DESC LIMIT ?",
       )
-      .all(scheduleId, since, MAX_CONSECUTIVE_FAILURES) as { status: string; error: string | null }[]
+      .all(routineId, since, MAX_CONSECUTIVE_FAILURES) as { status: string; error: string | null }[]
     if (recent.length < MAX_CONSECUTIVE_FAILURES || recent.some((run) => run.status !== 'failed')) return
-    this.pause(scheduleId, true)
+    this.pause(routineId, true)
     const last = recent[0]!.error ? ` Last error: ${clipText(recent[0]!.error.replace(/\s+/g, ' '), 200)}` : ''
-    this.patchData(scheduleId, {
+    this.patchData(routineId, {
       pausedReason: `Paused after ${MAX_CONSECUTIVE_FAILURES} failed runs in a row.${last}`,
     })
     this.changed()
   }
   delete(id: string): void {
     this.get(id)
-    const runs = this.db.prepare('SELECT id FROM schedule_runs WHERE schedule_id=?').all(id) as { id: string }[]
+    const runs = this.db.prepare('SELECT id FROM routine_runs WHERE routine_id=?').all(id) as { id: string }[]
     for (const run of runs) {
       this.closeApproval(run.id)
       this.db.prepare('DELETE FROM app_state WHERE key IN (?, ?)').run(promptKey(run.id), stepsKey(run.id))
     }
     this.db.prepare('DELETE FROM app_state WHERE key=?').run(logKey(id))
-    this.db.prepare('DELETE FROM schedules WHERE id=?').run(id)
+    this.db.prepare('DELETE FROM routines WHERE id=?').run(id)
     this.changed()
   }
 
@@ -912,19 +911,19 @@ export class ScheduleService {
 
   /** The routine as its standby or a new host gets it; null for a webhook routine, whose address is this host's. */
   transferable(id: string): RoutineTransfer | null {
-    const schedule = this.get(id)
-    if (schedule.rule.kind === 'webhook') return null
-    const { projectId, workspaceId: _w, sourceTaskId: _s, targetTaskId: _t, ...input } = scheduleSchema.parse(schedule)
+    const routine = this.get(id)
+    if (routine.rule.kind === 'webhook') return null
+    const { projectId, workspaceId: _w, sourceTaskId: _s, targetTaskId: _t, ...input } = routineSchema.parse(routine)
     const started = this.db
-      .prepare("SELECT MAX(due_at) AS due FROM schedule_runs WHERE schedule_id=? AND status NOT IN ('queued','missed')")
+      .prepare("SELECT MAX(due_at) AS due FROM routine_runs WHERE routine_id=? AND status NOT IN ('queued','missed')")
       .get(id) as { due: number | null }
     const { forgeSeen, forgeSeenAlso } = this.stored(id)
     return {
       id,
-      term: schedule.term ?? 0,
-      state: schedule.state,
-      nextRunAt: schedule.nextRunAt,
-      createdAt: schedule.createdAt,
+      term: routine.term ?? 0,
+      state: routine.state,
+      nextRunAt: routine.nextRunAt,
+      createdAt: routine.createdAt,
       routine: input,
       projectName:
         projectId === NO_PROJECT ? null : (this.workspace.listProjects().find((p) => p.id === projectId)?.name ?? null),
@@ -942,12 +941,12 @@ export class ScheduleService {
     transfer: RoutineTransfer,
     options: {
       term: number
-      ceiling: ScheduleInput['settings']['access']
-      movedFrom?: Schedule['movedFrom']
+      ceiling: RoutineInput['settings']['access']
+      movedFrom?: Routine['movedFrom']
       standbyHostId?: string | null
     },
     now = Date.now(),
-  ): Schedule {
+  ): Routine {
     const named = transfer.projectName?.toLowerCase()
     const project = named ? this.workspace.listProjects().find((p) => p.name.toLowerCase() === named) : undefined
     if (named && !project) throw new Error(`No project here is named "${transfer.projectName}". Add it first.`)
@@ -979,14 +978,14 @@ export class ScheduleService {
       ...(transfer.forgeSeenAlso ? { forgeSeenAlso: transfer.forgeSeenAlso } : {}),
     }
     this.db
-      .prepare('INSERT INTO schedules VALUES (?, ?, ?, ?, ?)')
+      .prepare('INSERT INTO routines VALUES (?, ?, ?, ?, ?)')
       .run(transfer.id, JSON.stringify(data), state, nextRunAt, transfer.createdAt)
     this.changed()
     return this.get(transfer.id)
   }
 
   /** The person saw that the routine moved here; the notice goes. */
-  dismissMoved(id: string): Schedule {
+  dismissMoved(id: string): Routine {
     this.get(id)
     this.patchData(id, { movedFrom: undefined })
     this.changed()
@@ -994,21 +993,21 @@ export class ScheduleService {
   }
 
   // Webhooks. A request arrives with its address token, already read and size-checked by the host; the signature is
-  // checked here because only the schedule knows its secret.
+  // checked here because only the routine knows its secret.
 
   /** The schedule a token belongs to, with its secret; null for an unknown token. */
-  webhookTarget(token: string): { schedule: Schedule; secret: string | null } | null {
+  webhookTarget(token: string): { routine: Routine; secret: string | null } | null {
     for (const row of this.db
-      .prepare("SELECT * FROM schedules WHERE json_extract(data, '$.webhookToken') = ?")
-      .all(token) as unknown as ScheduleRow[]) {
-      const schedule = mapSchedule(row)
-      if (schedule.rule.kind === 'webhook') return { schedule, secret: this.stored(row.id).webhookSecret ?? null }
+      .prepare("SELECT * FROM routines WHERE json_extract(data, '$.webhookToken') = ?")
+      .all(token) as unknown as RoutineRow[]) {
+      const routine = mapRoutine(row)
+      if (routine.rule.kind === 'webhook') return { routine, secret: this.stored(row.id).webhookSecret ?? null }
     }
     return null
   }
-  /** The schedule's address on every route, and its secret for pasting into the sender. */
+  /** The routine's address on every route, and its secret for pasting into the sender. */
   webhook(id: string): { path: string; urls: { url: string; via: string }[]; secret: string | null } {
-    if (this.get(id).rule.kind !== 'webhook') throw new Error('This schedule does not start from webhooks')
+    if (this.get(id).rule.kind !== 'webhook') throw new Error('This routine does not start from webhooks')
     const stored = this.stored(id)
     const path = `/hooks/${stored.webhookToken}`
     return {
@@ -1017,17 +1016,17 @@ export class ScheduleService {
       secret: stored.webhookSecret ?? null,
     }
   }
-  rotateWebhook(id: string): Schedule {
-    const schedule = this.get(id)
-    if (schedule.rule.kind !== 'webhook') throw new Error('This schedule does not start from webhooks')
-    this.patchData(id, { webhookToken: newToken(), webhookSecret: schedule.rule.signature ? newSecret() : null })
+  rotateWebhook(id: string): Routine {
+    const routine = this.get(id)
+    if (routine.rule.kind !== 'webhook') throw new Error('This routine does not start from webhooks')
+    this.patchData(id, { webhookToken: newToken(), webhookSecret: routine.rule.signature ? newSecret() : null })
     this.changed()
     return this.get(id)
   }
-  setWebhookSecret(id: string, secret: string | null): Schedule {
-    const schedule = this.get(id)
-    if (schedule.rule.kind !== 'webhook') throw new Error('This schedule does not start from webhooks')
-    if (secret !== null && !schedule.rule.signature) throw new Error('Choose how the sender signs requests first')
+  setWebhookSecret(id: string, secret: string | null): Routine {
+    const routine = this.get(id)
+    if (routine.rule.kind !== 'webhook') throw new Error('This routine does not start from webhooks')
+    if (secret !== null && !routine.rule.signature) throw new Error('Choose how the sender signs requests first')
     this.patchData(id, { webhookSecret: secret })
     this.changed()
     return this.get(id)
@@ -1041,8 +1040,8 @@ export class ScheduleService {
   }
   private record(delivery: StoredDelivery): WebhookDelivery {
     this.workspace.setAppState(
-      logKey(delivery.scheduleId),
-      [delivery, ...this.log(delivery.scheduleId)].slice(0, MAX_LOGGED_DELIVERIES),
+      logKey(delivery.routineId),
+      [delivery, ...this.log(delivery.routineId)].slice(0, MAX_LOGGED_DELIVERIES),
     )
     this.changed()
     const { replayKey: _replayKey, ...shown } = delivery
@@ -1053,13 +1052,13 @@ export class ScheduleService {
    * Decides what one request does: filters, repeats, age and a burst for the same subject are checked in that order,
    * and every request is logged with its outcome. `signed` is false when the signature did not check out.
    */
-  deliver(schedule: Schedule, request: WebhookRequest, options: { signed: boolean; now?: number }): WebhookDelivery {
-    const rule = schedule.rule as WebhookTrigger
+  deliver(routine: Routine, request: WebhookRequest, options: { signed: boolean; now?: number }): WebhookDelivery {
+    const rule = routine.rule as WebhookTrigger
     const now = options.now ?? Date.now()
     const summary = clipText(describeRequest(rule.source, request), 200)
     const base = {
       id: randomUUID(),
-      scheduleId: schedule.id,
+      routineId: routine.id,
       receivedAt: now,
       summary,
       runId: null,
@@ -1076,7 +1075,7 @@ export class ScheduleService {
       )
     if (
       base.replayKey &&
-      this.log(schedule.id).some(
+      this.log(routine.id).some(
         (entry) =>
           entry.replayKey === base.replayKey &&
           now - entry.receivedAt < REPLAY_WINDOW_MS &&
@@ -1084,20 +1083,20 @@ export class ScheduleService {
       )
     )
       return skip('duplicate', 'The sender sent this delivery again; it already arrived.')
-    if (schedule.state !== 'active') return skip('paused', 'The schedule is paused.')
-    return this.queueFromDelivery(schedule, request, base, 'started', now, base.excerpt, rule)
+    if (routine.state !== 'active') return skip('paused', 'The routine is paused.')
+    return this.queueFromDelivery(routine, request, base, 'started', now, base.excerpt, rule)
   }
 
   /** Queues a run for a delivery, or folds it into a run still waiting for the same subject. */
   private queueFromDelivery(
-    schedule: Schedule,
+    routine: Routine,
     request: WebhookRequest,
     base: Omit<StoredDelivery, 'outcome' | 'detail'>,
     outcome: 'started' | 'test' | 'replayed',
     now: number,
     requestExcerpt = base.excerpt,
     /** Which of the routine's triggers this came from; its main rule unless an `alsoOn` event. */
-    rule: ScheduleRule = schedule.rule,
+    rule: RoutineRule = routine.rule,
   ): WebhookDelivery {
     // A new issue or pull request arrives once, so only webhook requests have a subject to fold together.
     const coalesceKey = rule.kind === 'webhook' && rule.coalesceKey ? renderKey(rule.coalesceKey, request) : null
@@ -1106,21 +1105,21 @@ export class ScheduleService {
       rule.kind === 'forge' ? (rule.event === 'issue-opened' ? 'issue' : 'pull-request') : 'webhook'
     const prompt: RunPrompt = {
       prompt: webhookPrompt(
-        schedule.prompt,
+        routine.prompt,
         base.summary,
         requestExcerpt,
-        DateTime.fromMillis(base.receivedAt, { zone: schedule.timezone }).toFormat('LLL d HH:mm'),
+        DateTime.fromMillis(base.receivedAt, { zone: routine.timezone }).toFormat('LLL d HH:mm'),
         origin,
       ),
-      title: clipText(`${schedule.name} · ${base.summary}`, 200),
+      title: clipText(`${routine.name} · ${base.summary}`, 200),
       coalesceKey,
       queuedAt: now,
     }
     const waiting = this.db
       .prepare(
-        `SELECT ${RUN_COLUMNS} FROM schedule_runs WHERE schedule_id=? AND status='queued' AND task_id IS NULL ORDER BY due_at`,
+        `SELECT ${RUN_COLUMNS} FROM routine_runs WHERE routine_id=? AND status='queued' AND task_id IS NULL ORDER BY due_at`,
       )
-      .all(schedule.id) as unknown as ScheduleRun[]
+      .all(routine.id) as unknown as RoutineRun[]
     if (coalesceKey && outcome === 'started') {
       const same = waiting.find((run) => {
         const queued = this.workspace.getAppState<RunPrompt | null>(promptKey(run.id), null)
@@ -1144,11 +1143,11 @@ export class ScheduleService {
         detail: `${MAX_WAITING_RUNS} runs are already waiting. Replay it once they finish.`,
       })
     let due = now
-    while (this.db.prepare('SELECT 1 FROM schedule_runs WHERE schedule_id=? AND due_at=?').get(schedule.id, due)) due++
+    while (this.db.prepare('SELECT 1 FROM routine_runs WHERE routine_id=? AND due_at=?').get(routine.id, due)) due++
     const runId = randomUUID()
     this.db
-      .prepare("INSERT INTO schedule_runs (id,schedule_id,due_at,status,created_at,term) VALUES (?,?,?,'queued',?,?)")
-      .run(runId, schedule.id, due, now, schedule.term ?? 0)
+      .prepare("INSERT INTO routine_runs (id,routine_id,due_at,status,created_at,term) VALUES (?,?,?,'queued',?,?)")
+      .run(runId, routine.id, due, now, routine.term ?? 0)
     this.workspace.setAppState(promptKey(runId), prompt)
     this.workspace.setAppState(triggerKey(runId), rule.kind === 'forge' ? rule.event : rule.kind)
     const delivery = this.record({ ...base, outcome, detail: null, runId })
@@ -1157,13 +1156,13 @@ export class ScheduleService {
   }
 
   replay(id: string, deliveryId: string, now = Date.now()): WebhookDelivery {
-    const schedule = this.get(id)
+    const routine = this.get(id)
     const original = this.log(id).find((entry) => entry.id === deliveryId)
-    if (!original || (schedule.rule.kind !== 'webhook' && schedule.rule.kind !== 'forge'))
+    if (!original || (routine.rule.kind !== 'webhook' && routine.rule.kind !== 'forge'))
       throw new Error('That delivery is no longer in the log')
     // The log keeps only the excerpt, so the replay runs on what the agent would have read.
     return this.queueFromDelivery(
-      schedule,
+      routine,
       { headers: {}, body: {} },
       { ...original, id: randomUUID(), receivedAt: now, runId: null, replayKey: null },
       'replayed',
@@ -1180,7 +1179,7 @@ export class ScheduleService {
     const stored = this.stored(id)
     return stored.forgeSeen?.event === event ? stored.forgeSeen : (stored.forgeSeenAlso?.[event] ?? null)
   }
-  /** Moves a schedule's place in one repository forward, never back, so a slow look cannot undo a newer one. */
+  /** Moves a routine's place in one repository forward, never back, so a slow look cannot undo a newer one. */
   markForgeSeen(id: string, slug: string, number: number, event: ForgeEvent): void {
     const stored = this.stored(id)
     const seen = this.forgeSeen(id, event)
@@ -1190,18 +1189,18 @@ export class ScheduleService {
     else this.patchData(id, { forgeSeenAlso: { ...stored.forgeSeenAlso, [event]: next } })
   }
   /**
-   * One issue or pull request a schedule found opened: logged like a webhook delivery, and run unless `skip` says why
+   * One issue or pull request a routine found opened: logged like a webhook delivery, and run unless `skip` says why
    * not. An item already in the log never runs again.
    */
   forgeOpened(
-    schedule: Schedule,
+    routine: Routine,
     slug: string,
     item: OpenedItem,
     skip: string | null,
     now = Date.now(),
-    rule: ScheduleRule = schedule.rule,
+    rule: RoutineRule = routine.rule,
   ): WebhookDelivery {
-    if (rule.kind !== 'forge') throw new Error('This schedule does not start from new issues or pull requests')
+    if (rule.kind !== 'forge') throw new Error('This routine does not start from new issues or pull requests')
     const issue = rule.event === 'issue-opened'
     const request: WebhookRequest = {
       headers: {},
@@ -1218,7 +1217,7 @@ export class ScheduleService {
     }
     const base = {
       id: randomUUID(),
-      scheduleId: schedule.id,
+      routineId: routine.id,
       receivedAt: now,
       summary: clipText(`${issue ? 'Issue' : 'Pull request'} ${slug}#${item.number} · ${item.title}`, 200),
       runId: null,
@@ -1227,16 +1226,16 @@ export class ScheduleService {
     }
     const record = (outcome: WebhookDelivery['outcome'], detail: string) => this.record({ ...base, outcome, detail })
     if (skip) return record('filtered', skip)
-    if (this.log(schedule.id).some((entry) => entry.replayKey === item.url))
+    if (this.log(routine.id).some((entry) => entry.replayKey === item.url))
       return record('duplicate', 'This item already started a run.')
-    if (schedule.state !== 'active') return record('paused', 'The schedule is paused.')
-    return this.queueFromDelivery(schedule, request, base, 'started', now, base.excerpt, rule)
+    if (routine.state !== 'active') return record('paused', 'The routine is paused.')
+    return this.queueFromDelivery(routine, request, base, 'started', now, base.excerpt, rule)
   }
 
   sendTest(id: string, now = Date.now()): WebhookDelivery {
-    const schedule = this.get(id)
-    const rule = schedule.rule
-    if (rule.kind !== 'webhook') throw new Error('This schedule does not start from webhooks')
+    const routine = this.get(id)
+    const rule = routine.rule
+    if (rule.kind !== 'webhook') throw new Error('This routine does not start from webhooks')
     const preset = WEBHOOK_PRESETS.find((entry) => entry.source === rule.source) ?? WEBHOOK_PRESETS.at(-1)!
     const request = sampleRequest({
       ...preset,
@@ -1244,11 +1243,11 @@ export class ScheduleService {
       fields: rule.fields.length ? rule.fields : preset.fields,
     })
     return this.queueFromDelivery(
-      schedule,
+      routine,
       request,
       {
         id: randomUUID(),
-        scheduleId: id,
+        routineId: id,
         receivedAt: now,
         summary: `Test · ${describeRequest(rule.source, request)}`,
         runId: null,
@@ -1259,37 +1258,37 @@ export class ScheduleService {
       now,
     )
   }
-  runNow(id: string): ScheduleRun {
+  runNow(id: string): RoutineRun {
     this.get(id)
     if (
       this.db
         .prepare(
-          "SELECT 1 FROM schedule_runs WHERE schedule_id=? AND status IN ('queued','running','needs-input') LIMIT 1",
+          "SELECT 1 FROM routine_runs WHERE routine_id=? AND status IN ('queued','running','needs-input') LIMIT 1",
         )
         .get(id)
     )
-      throw new Error('This schedule already has an active run')
+      throw new Error('This routine already has an active run')
     const run = this.enqueue(id, Date.now())
     this.changed()
     void this.tick()
     return run
   }
-  private enqueue(id: string, due: number): ScheduleRun {
+  private enqueue(id: string, due: number): RoutineRun {
     this.db
       .prepare(
-        "INSERT OR IGNORE INTO schedule_runs (id,schedule_id,due_at,status,created_at,term) VALUES (?,?,?,'queued',?,?)",
+        "INSERT OR IGNORE INTO routine_runs (id,routine_id,due_at,status,created_at,term) VALUES (?,?,?,'queued',?,?)",
       )
       .run(randomUUID(), id, due, Date.now(), this.find(id)?.term ?? 0)
     return this.db
-      .prepare(`SELECT ${RUN_COLUMNS} FROM schedule_runs WHERE schedule_id=? AND due_at=?`)
-      .get(id, due) as unknown as ScheduleRun
+      .prepare(`SELECT ${RUN_COLUMNS} FROM routine_runs WHERE routine_id=? AND due_at=?`)
+      .get(id, due) as unknown as RoutineRun
   }
   recover(): void {
     // A run with steps carries on from its step: a check runs again, an approval keeps waiting, and a step whose turn
     // had ended goes on to the next. Only a turn cut off mid-way, and not resumed, ends the run as interrupted.
     const live = this.db
       .prepare(
-        "SELECT id, session_id AS sessionId FROM schedule_runs WHERE status IN ('running','needs-input') AND session_id IS NOT NULL",
+        "SELECT id, session_id AS sessionId FROM routine_runs WHERE status IN ('running','needs-input') AND session_id IS NOT NULL",
       )
       .all() as { id: string; sessionId: string }[]
     for (const run of live) {
@@ -1302,7 +1301,7 @@ export class ScheduleService {
     }
     this.db
       .prepare(
-        "UPDATE schedule_runs SET status='interrupted', error='Background service restarted. Open the thread to inspect and continue; actions were not replayed.' WHERE status IN ('running','needs-input') AND NOT EXISTS (SELECT 1 FROM agent_recovery WHERE agent_recovery.session_id = schedule_runs.session_id) AND NOT EXISTS (SELECT 1 FROM app_state WHERE app_state.key = 'schedule-run-steps:' || schedule_runs.id)",
+        "UPDATE routine_runs SET status='interrupted', error='Background service restarted. Open the thread to inspect and continue; actions were not replayed.' WHERE status IN ('running','needs-input') AND NOT EXISTS (SELECT 1 FROM agent_recovery WHERE agent_recovery.session_id = routine_runs.session_id) AND NOT EXISTS (SELECT 1 FROM app_state WHERE app_state.key = 'routine-run-steps:' || routine_runs.id)",
       )
       .run()
   }
@@ -1310,11 +1309,11 @@ export class ScheduleService {
   private closeApproval(runId: string): void {
     const state = this.stepState(runId)
     const run = this.db
-      .prepare("SELECT session_id AS sessionId FROM schedule_runs WHERE id=? AND status='needs-input'")
+      .prepare("SELECT session_id AS sessionId FROM routine_runs WHERE id=? AND status='needs-input'")
       .get(runId) as { sessionId: string | null } | undefined
     if (state?.phase !== 'approval' || !state.requestId || !run?.sessionId) return
     try {
-      this.agents.closeQuestion(run.sessionId, state.requestId, 'obsolete', 'The schedule was deleted.')
+      this.agents.closeQuestion(run.sessionId, state.requestId, 'obsolete', 'The routine was deleted.')
     } catch {
       // Already answered or closed, or its thread is gone.
     }
@@ -1325,15 +1324,15 @@ export class ScheduleService {
   private saveSteps(runId: string, state: RunSteps): void {
     this.workspace.setAppState(stepsKey(runId), state)
   }
-  /** A run of a schedule with steps starts on its prompt, with the schedule's steps as they are now. */
-  private beginSteps(runId: string, s: Schedule): void {
+  /** A run of a routine with steps starts on its prompt, with the routine's steps as they are now. */
+  private beginSteps(runId: string, s: Routine): void {
     if (s.steps?.length) this.saveSteps(runId, { steps: s.steps, at: 0, phase: 'agent', fixes: 0 })
   }
-  private setRun(runId: string, status: ScheduleRun['status'], error: string | null = null): void {
-    this.db.prepare('UPDATE schedule_runs SET status=?, error=COALESCE(?, error) WHERE id=?').run(status, error, runId)
+  private setRun(runId: string, status: RoutineRun['status'], error: string | null = null): void {
+    this.db.prepare('UPDATE routine_runs SET status=?, error=COALESCE(?, error) WHERE id=?').run(status, error, runId)
     if (status !== 'running' && status !== 'queued') this.endPlanUse(runId)
     if (status === 'failed') {
-      const row = this.db.prepare('SELECT schedule_id AS id FROM schedule_runs WHERE id=?').get(runId) as
+      const row = this.db.prepare('SELECT routine_id AS id FROM routine_runs WHERE id=?').get(runId) as
         { id: string } | undefined
       if (row) this.pauseAfterFailures(row.id)
     }
@@ -1341,7 +1340,7 @@ export class ScheduleService {
   }
 
   /** Moves a run with steps along: follows the agent's turn, runs a check, or reads the answer to an approval. */
-  private async followSteps(run: ScheduleRun, state: RunSteps): Promise<void> {
+  private async followSteps(run: RoutineRun, state: RunSteps): Promise<void> {
     // A check, and whatever its result starts, moves the run on by itself; a tick meanwhile could send a step twice.
     if (this.checking.has(run.id)) return
     const sessionId = run.sessionId!
@@ -1389,7 +1388,7 @@ export class ScheduleService {
   }
 
   /** Starts the step after the current one, or completes the run after its last. */
-  private async advance(run: ScheduleRun, state: RunSteps): Promise<void> {
+  private async advance(run: RoutineRun, state: RunSteps): Promise<void> {
     const at = state.at + 1
     const step = state.steps[at - 1]
     if (!step) {
@@ -1404,9 +1403,9 @@ export class ScheduleService {
       void this.runCheck(run, next)
       return
     }
-    const name = this.find(run.scheduleId)?.name ?? ''
+    const name = this.find(run.routineId)?.name ?? ''
     if (step.kind === 'approve') {
-      const requestId = this.agents.askScheduleApproval(sessionId, run.id, name, step.question)
+      const requestId = this.agents.askRoutineApproval(sessionId, run.id, name, step.question)
       this.saveSteps(run.id, { steps: state.steps, at, phase: 'approval', fixes: 0, requestId })
       this.setRun(run.id, 'needs-input')
       return
@@ -1416,7 +1415,7 @@ export class ScheduleService {
     try {
       await this.agents.submit(sessionId, step.prompt, 'queue', [], undefined, true, {
         kind: 'ramu',
-        title: 'Scheduled step: {0}',
+        title: 'Routine step: {0}',
         values: { 0: name },
         detail: clipText(step.prompt, 20_000),
       })
@@ -1430,7 +1429,7 @@ export class ScheduleService {
    * Runs a check step's command in the thread's folder, the way a goal's verification runs. A pass goes on to the next
    * step; a failure goes back to the agent with its output, and after {@link MAX_CHECK_FIXES} fixes fails the run.
    */
-  private async runCheck(run: ScheduleRun, state: RunSteps): Promise<void> {
+  private async runCheck(run: RoutineRun, state: RunSteps): Promise<void> {
     const step = state.steps[state.at - 1]
     if (step?.kind !== 'check' || this.checking.has(run.id) || this.stopping) return
     const controller = new AbortController()
@@ -1445,8 +1444,8 @@ export class ScheduleService {
       // A stop cuts the check off; the run's step is unchanged, so it runs again after the restart.
       if (controller.signal.aborted || this.stopping) return
       const current = this.stepState(run.id)
-      const live = this.db.prepare('SELECT status FROM schedule_runs WHERE id=?').get(run.id) as
-        { status: ScheduleRun['status'] } | undefined
+      const live = this.db.prepare('SELECT status FROM routine_runs WHERE id=?').get(run.id) as
+        { status: RoutineRun['status'] } | undefined
       if (current?.phase !== 'check' || current.at !== state.at || live?.status !== 'running') return
       if (result.ok) return await this.advance(run, current)
       const how = result.timedOut
@@ -1480,7 +1479,7 @@ export class ScheduleService {
       this.checking.delete(run.id)
     }
   }
-  private outcome(run: ScheduleRun): { status: ScheduleRun['status']; error: string | null } {
+  private outcome(run: RoutineRun): { status: RoutineRun['status']; error: string | null } {
     return threadOutcome(this.db, this.agents, run.sessionId!)
   }
   async tick(now = Date.now()): Promise<void> {
@@ -1503,7 +1502,7 @@ export class ScheduleService {
             due.kind === 'heads-up' && occurrence <= now ? occurrence - 1 : s.nextRunAt,
           )
           this.db
-            .prepare('UPDATE schedules SET next_run_at=?, state=? WHERE id=?')
+            .prepare('UPDATE routines SET next_run_at=?, state=? WHERE id=?')
             .run(next, next === null ? 'completed' : 'active', s.id)
           this.changed()
           continue
@@ -1515,15 +1514,15 @@ export class ScheduleService {
           const skipped = s.missedPolicy === 'skip' && now - latest > 60000
           if (skipped)
             this.db
-              .prepare("UPDATE schedule_runs SET status='missed', error='Skipped missed occurrence' WHERE id=?")
+              .prepare("UPDATE routine_runs SET status='missed', error='Skipped missed occurrence' WHERE id=?")
               .run(run.id)
           // A message alone is the whole run: it is sent as written, with no thread and no model call.
           else if (!s.prompt)
-            this.db.prepare("UPDATE schedule_runs SET status='completed', attempts=1 WHERE id=?").run(run.id)
+            this.db.prepare("UPDATE routine_runs SET status='completed', attempts=1 WHERE id=?").run(run.id)
           if (!skipped) this.sendMessage(s, latest, null)
           const next = this.nextDue(s, now)
           this.db
-            .prepare('UPDATE schedules SET next_run_at=?, state=? WHERE id=?')
+            .prepare('UPDATE routines SET next_run_at=?, state=? WHERE id=?')
             .run(next, next === null ? 'completed' : 'active', s.id)
           this.db.exec('COMMIT')
         } catch (error) {
@@ -1534,22 +1533,22 @@ export class ScheduleService {
       }
       const queued = this.db
         .prepare(
-          `SELECT ${RUN_COLUMNS} FROM schedule_runs WHERE status='queued' AND (retry_at IS NULL OR retry_at <= ?) ORDER BY due_at LIMIT 20`,
+          `SELECT ${RUN_COLUMNS} FROM routine_runs WHERE status='queued' AND (retry_at IS NULL OR retry_at <= ?) ORDER BY due_at LIMIT 20`,
         )
-        .all(now) as unknown as ScheduleRun[]
+        .all(now) as unknown as RoutineRun[]
       for (const run of queued) {
         if (this.stopping) break
-        // A run whose thread was deleted never finishes, and held every later run of its schedule back for good.
-        this.settleOrphanRuns(run.scheduleId)
+        // A run whose thread was deleted never finishes, and held every later run of its routine back for good.
+        this.settleOrphanRuns(run.routineId)
         if (
           this.db
             .prepare(
-              "SELECT 1 FROM schedule_runs WHERE schedule_id=? AND id!=? AND status IN ('running','needs-input') LIMIT 1",
+              "SELECT 1 FROM routine_runs WHERE routine_id=? AND id!=? AND status IN ('running','needs-input') LIMIT 1",
             )
-            .get(run.scheduleId, run.id)
+            .get(run.routineId, run.id)
         )
           continue
-        const s = this.get(run.scheduleId)
+        const s = this.get(run.routineId)
         if (s.prompt && !run.sessionId && this.atLimit(s, now)) {
           // Refused before any spend; the message, if the routine has one, already went out at its time.
           this.setRun(run.id, 'missed', 'Monthly limit reached')
@@ -1557,7 +1556,7 @@ export class ScheduleService {
           continue
         }
         if (!s.prompt) {
-          this.db.prepare("UPDATE schedule_runs SET status='completed', attempts=attempts+1 WHERE id=?").run(run.id)
+          this.db.prepare("UPDATE routine_runs SET status='completed', attempts=attempts+1 WHERE id=?").run(run.id)
           this.sendMessage(s, run.dueAt, null)
           this.changed()
           continue
@@ -1589,12 +1588,12 @@ export class ScheduleService {
                 mode: s.workspaceId ? 'worktree' : 'current',
                 workspaceId: s.workspaceId ?? undefined,
               })
-          this.db.prepare('UPDATE schedule_runs SET task_id=? WHERE id=?').run(task.id, run.id)
+          this.db.prepare('UPDATE routine_runs SET task_id=? WHERE id=?').run(task.id, run.id)
           // The project may have moved to another identity since the routine was saved.
           this.checkIdentity(s)
           if (s.readOnly) markReadOnly(this.db, task.id)
           const scope = this.workspace.agentScope(task.id)
-          // A login turned off since the schedule was saved gives way to the next one that is on.
+          // A login turned off since the routine was saved gives way to the next one that is on.
           const settings = withUsableLogin(s.settings, task.id)
           await this.agents.validateSettings(settings)
           // Starting and recording the session are synchronous; no tick can claim this occurrence twice.
@@ -1602,7 +1601,7 @@ export class ScheduleService {
           if (fromWebhook) this.db.prepare('DELETE FROM app_state WHERE key=?').run(promptKey(run.id))
           this.db
             .prepare(
-              "UPDATE schedule_runs SET session_id=?, status='running', attempts=attempts+1, retry_at=NULL, error=NULL WHERE id=?",
+              "UPDATE routine_runs SET session_id=?, status='running', attempts=attempts+1, retry_at=NULL, error=NULL WHERE id=?",
             )
             .run(session.id, run.id)
           this.startPlanUse(run.id, s)
@@ -1610,7 +1609,7 @@ export class ScheduleService {
         } catch (error) {
           const attempts = run.attempts + 1
           this.db
-            .prepare('UPDATE schedule_runs SET attempts=?, status=?, retry_at=?, error=? WHERE id=?')
+            .prepare('UPDATE routine_runs SET attempts=?, status=?, retry_at=?, error=? WHERE id=?')
             .run(
               attempts,
               attempts >= 3 ? 'failed' : 'queued',
@@ -1619,7 +1618,7 @@ export class ScheduleService {
               run.id,
             )
           if (attempts >= 3) {
-            this.pauseAfterFailures(run.scheduleId)
+            this.pauseAfterFailures(run.routineId)
             try {
               this.startFailed?.({ ...run, attempts, status: 'failed', error: String(error) })
             } catch {}
@@ -1629,15 +1628,15 @@ export class ScheduleService {
       }
       const active = this.db
         .prepare(
-          `SELECT ${RUN_COLUMNS} FROM schedule_runs WHERE session_id IS NOT NULL AND status IN ('running','needs-input')`,
+          `SELECT ${RUN_COLUMNS} FROM routine_runs WHERE session_id IS NOT NULL AND status IN ('running','needs-input')`,
         )
-        .all() as unknown as ScheduleRun[]
+        .all() as unknown as RoutineRun[]
       for (const run of active) {
         if (this.stopping) break
         const steps = this.stepState(run.id)
         // At its limit a run finishes the step it is on, then stops before the next, and the routine pauses.
         if (steps && steps.phase !== 'agent' && steps.phase !== 'check') {
-          const routine = this.find(run.scheduleId)
+          const routine = this.find(run.routineId)
           if (routine && this.atLimit(routine, now)) {
             this.setRun(run.id, 'cancelled', 'Monthly limit reached')
             this.pauseAtLimit(routine)
@@ -1657,10 +1656,10 @@ export class ScheduleService {
         const { status, error } = this.outcome(run)
         if (status !== run.status) {
           this.db
-            .prepare('UPDATE schedule_runs SET status=?, error=COALESCE(?, error) WHERE id=?')
+            .prepare('UPDATE routine_runs SET status=?, error=COALESCE(?, error) WHERE id=?')
             .run(status, error, run.id)
           if (status !== 'running') this.endPlanUse(run.id)
-          if (status === 'failed') this.pauseAfterFailures(run.scheduleId)
+          if (status === 'failed') this.pauseAfterFailures(run.routineId)
           this.changed()
         }
       }

@@ -1,11 +1,11 @@
-// Schedules started by a new issue or pull request. Instead of a webhook, which needs an address GitHub can reach, the
-// host looks at each such schedule's GitHub repositories every minute or two and hands what was opened since its last
-// look to the schedule service, which runs and logs it like a webhook request.
+// Routines started by a new issue or pull request. Instead of a webhook, which needs an address GitHub can reach, the
+// host looks at each such routine's GitHub repositories every minute or two and hands what was opened since its last
+// look to the routine service, which runs and logs it like a webhook request.
 import type { ForgeEvent, ForgeTrigger } from '@ramu/shared/types'
 import type { OpenedItem } from '../workspace/forge/github'
-import type { ScheduleService } from './schedules'
+import type { RoutineService } from './routines'
 
-/** A repository of a schedule's project whose remote is on GitHub. */
+/** A repository of a routine's project whose remote is on GitHub. */
 export interface ForgeRepository {
   repoId: string
   root: string
@@ -46,7 +46,7 @@ export class ForgeTriggers {
   private readonly viewers = new Map<string, { at: number; login: Promise<string | null> }>()
 
   constructor(
-    private readonly schedules: ScheduleService,
+    private readonly routines: RoutineService,
     private readonly host: ForgeTriggerHost,
     private readonly interval = FORGE_POLL_MS,
   ) {}
@@ -62,28 +62,28 @@ export class ForgeTriggers {
     return this.polling
   }
 
-  /** One look at every active new-item schedule. Schedules watching the same repository and event share one read. */
+  /** One look at every active new-item routine. Routines watching the same repository and event share one read. */
   async poll(now = Date.now()): Promise<void> {
     const reads = new Map<string, Promise<OpenedItem[]>>()
-    for (const schedule of this.schedules.list())
-      for (const rule of [schedule.rule, ...(schedule.alsoOn ?? [])]) {
+    for (const routine of this.routines.list())
+      for (const rule of [routine.rule, ...(routine.alsoOn ?? [])]) {
         if (this.stopping) return
-        if (rule.kind !== 'forge' || schedule.state !== 'active') continue
-        // The schedule's first look reads from when it was saved; a repository added to the project later starts from
+        if (rule.kind !== 'forge' || routine.state !== 'active') continue
+        // The routine's first look reads from when it was saved; a repository added to the project later starts from
         // now, so its existing items do not all run at once.
-        const started = Object.keys(this.schedules.forgeSeen(schedule.id, rule.event)?.repos ?? {}).length > 0
+        const started = Object.keys(this.routines.forgeSeen(routine.id, rule.event)?.repos ?? {}).length > 0
         try {
-          for (const repo of await this.host.repositories(schedule.projectId)) {
+          for (const repo of await this.host.repositories(routine.projectId)) {
             const key = `${repo.slug}\n${rule.event}`
             let read = reads.get(key)
             if (!read) {
               read = this.host.opened(repo, rule.event)
               reads.set(key, read)
             }
-            await this.absorb(schedule.id, rule, repo, await read, started ? now : null, now)
+            await this.absorb(routine.id, rule, repo, await read, started ? now : null, now)
           }
         } catch (error) {
-          console.error('New issue and pull request schedules:', error instanceof Error ? error.message : error)
+          console.error('New issue and pull request routines:', error instanceof Error ? error.message : error)
         }
       }
   }
@@ -94,32 +94,32 @@ export class ForgeTriggers {
   }
 
   private async absorb(
-    scheduleId: string,
+    routineId: string,
     rule: ForgeTrigger,
     repo: ForgeRepository,
     items: OpenedItem[],
-    /** Where a repository read for the first time starts; null for when the schedule was saved. */
+    /** Where a repository read for the first time starts; null for when the routine was saved. */
     cutoff: number | null,
     now: number,
   ): Promise<void> {
-    const seen = this.schedules.forgeSeen(scheduleId, rule.event)
+    const seen = this.routines.forgeSeen(routineId, rule.event)
     // Saving a new event resets the place; a read begun before that edit belongs to the old one.
     if (!seen) return
     let mark = seen.repos[repo.slug]
     if (mark === undefined) {
-      // The first look: everything opened before the schedule was saved is already there and never runs.
+      // The first look: everything opened before the routine was saved is already there and never runs.
       const since = cutoff ?? seen.since
       mark = Math.max(0, ...items.filter((item) => item.createdAt <= since).map((item) => item.number))
-      this.schedules.markForgeSeen(scheduleId, repo.slug, mark, rule.event)
+      this.routines.markForgeSeen(routineId, repo.slug, mark, rule.event)
     }
     const fresh = items.filter((item) => item.number > mark).sort((a, b) => a.number - b.number)
     for (const item of fresh) {
       if (this.stopping) return
       const viewer = rule.skipOwn ? await this.viewer(repo, now) : null
       // The place moves first: a crash in between loses this item rather than starting it twice.
-      this.schedules.markForgeSeen(scheduleId, repo.slug, item.number, rule.event)
-      const schedule = this.schedules.get(scheduleId)
-      this.schedules.forgeOpened(schedule, repo.slug, item, skipReason(rule, item, viewer), now, rule)
+      this.routines.markForgeSeen(routineId, repo.slug, item.number, rule.event)
+      const routine = this.routines.get(routineId)
+      this.routines.forgeOpened(routine, repo.slug, item, skipReason(rule, item, viewer), now, rule)
     }
   }
 

@@ -5,13 +5,13 @@ import { mergedNoticeText, type NoticeKind } from '@ramu/shared/chat/noticeRouti
 import type { RoutedNotice } from '../background/noticeRouter'
 /**
  * What a phone can switch on or off. `done` and `failed` cover ordinary threads; a thread started by a schedule that finishes
- * or fails counts as `scheduled` instead, so scheduled work can be muted on its own, and so does a scheduled run that could
+ * or fails counts as `scheduled` instead, so routine work can be muted on its own, and so does a routine run that could
  * not start a thread at all. `input` covers every thread.
  */
 export const PUSH_CATEGORIES = ['input', 'failed', 'done', 'scheduled', 'artifacts'] as const
 export type PushCategory = (typeof PUSH_CATEGORIES)[number]
 /** Where a tap on a push that is not about one thread goes; see `pushTarget` in the mobile app. */
-export type PushTarget = 'schedules' | 'artifact' | 'needs-you'
+export type PushTarget = 'routines' | 'artifact' | 'needs-you'
 /** The phone's switch that covers each kind of notice; the newer kinds ride on the switch closest to them. */
 const CATEGORY: Record<NoticeKind, PushCategory> = {
   input: 'input',
@@ -293,7 +293,7 @@ export class MobilePush {
       present: this.present(),
     })
   }
-  /** A scheduled run gave up before any thread existed, so there is nothing to open but the schedules. Generic text only. */
+  /** A routine run gave up before any thread existed, so there is nothing to open but the routines. Generic text only. */
   /** A routine's message for the person, as written when it was set; it keeps its time through quiet hours. */
   async deliverReminder(reminder: { id: string; title: string; body: string; at?: number }) {
     await this.route({
@@ -301,17 +301,17 @@ export class MobilePush {
       kind: 'scheduled',
       title: reminder.title,
       body: reminder.body,
-      data: { kind: 'scheduled', target: 'schedules' satisfies PushTarget },
+      data: { kind: 'scheduled', target: 'routines' satisfies PushTarget },
       present: this.present(),
       ...(reminder.at === undefined ? {} : { chosenAt: reminder.at }),
     })
   }
-  async deliverScheduleFailure(runId: string) {
+  async deliverRoutineFailure(runId: string) {
     await this.route({
-      id: `schedule-run:${runId}`,
+      id: `routine-run:${runId}`,
       kind: 'scheduled',
-      body: 'A scheduled run could not start.',
-      data: { kind: 'scheduled', target: 'schedules' satisfies PushTarget },
+      body: 'A routine run could not start.',
+      data: { kind: 'scheduled', target: 'routines' satisfies PushTarget },
       // Routines list the failed run, but nothing in the app announces it.
       present: false,
     })

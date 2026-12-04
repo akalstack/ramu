@@ -1,4 +1,4 @@
-// Webhook-started schedules: what a request must look like to start a run, how repeats are recognised, and how the
+// Webhook-started routines: what a request must look like to start a run, how repeats are recognised, and how the
 // request reaches the agent. Pure, so the host, the desktop and the phone read a request the same way.
 import type { BrandId } from './brands'
 
@@ -16,14 +16,14 @@ export type WebhookFilter =
 
 /**
  * How the sender proves a request is theirs. `hmac`: an HMAC-SHA256 of the raw body in a header (GitHub, Sentry);
- * `token`: the secret itself in a header (GitLab). Without one, only the unguessable address protects the schedule.
+ * `token`: the secret itself in a header (GitLab). Without one, only the unguessable address protects the routine.
  */
 export type WebhookSignature =
   { kind: 'hmac'; header: string; encoding: 'hex' | 'base64'; prefix: string } | { kind: 'token'; header: string }
 
 export type WebhookSource = 'github' | 'gitlab' | 'sentry' | 'generic'
 
-/** The `webhook` schedule rule: no clock, a run per matching request. */
+/** The `webhook` routine rule: no clock, a run per matching request. */
 export interface WebhookTrigger {
   kind: 'webhook'
   source: WebhookSource
@@ -167,7 +167,7 @@ const ORIGINS: Record<RunOrigin, { startedBy: string; what: string }> = {
 }
 
 /**
- * The run's prompt: the schedule's own instructions, then the request fenced as data. Anyone who can send the request
+ * The run's prompt: the routine's own instructions, then the request fenced as data. Anyone who can send the request
  * (or open an issue) writes what is inside the fence, so the agent is told plainly that it is not instructions.
  */
 export function webhookPrompt(

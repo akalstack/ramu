@@ -2,7 +2,7 @@
 
 /**
  * `input`: a thread needs you. `failed` / `done`: an ordinary thread stopped with an error or finished.
- * `scheduled`: a thread started by a schedule finished or failed, or a scheduled run could not start (needing input still
+ * `scheduled`: a thread started by a routine finished or failed, or a routine run could not start (needing input still
  * counts as `input`). `artifacts`: notifications artifacts you allowed to notify send, in their own words.
  */
 export const PUSH_CATEGORIES = ['input', 'failed', 'done', 'scheduled', 'artifacts'] as const

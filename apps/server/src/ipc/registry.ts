@@ -27,7 +27,7 @@ import { registerProviderHandlers } from './handlers/providers'
 import { registerSharedMcpHandlers } from './handlers/mcp'
 import { registerProjectSetupHandlers } from './handlers/projectSetup'
 import { registerReviewHandlers } from './handlers/reviews'
-import { registerScheduleHandlers } from './handlers/schedules'
+import { registerRoutineHandlers } from './handlers/routines'
 import { registerArtifactHandlers } from './handlers/artifacts'
 import { registerSearchHandlers } from './handlers/search'
 import { registerSettingsHandlers } from './handlers/settings'
@@ -125,7 +125,7 @@ export const registerHandlers = (ctx: HandlerContext): MethodTable => {
     registerBrowserActivityHandlers(ctx),
     registerHostBrowserHandlers(ctx),
     registerComputerHandlers(ctx),
-    registerScheduleHandlers(ctx),
+    registerRoutineHandlers(ctx),
     registerArtifactHandlers(ctx),
   )
   // Composed from the methods above, so it runs them exactly as they run on their own.

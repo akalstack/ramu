@@ -5,7 +5,7 @@ import { formatChatDay } from '@ramu/shared/chat/chatDates'
 import { groupByStarter, type HostThread, type StarterGroup } from '@ramu/shared/workThreads'
 import { Tabs } from '@/components/ui/tabs'
 import { CalendarClock, MessageCircle, SquarePen, Sparkles, User } from '@/icons'
-import { SchedulesPage } from '../routines/RoutinesPage'
+import { RoutinesPage } from '../routines/RoutinesPage'
 import { PullRequestsPage, usePullRequestsWaiting } from '../git/PullRequestsPage'
 import { PagesPage } from '../pages/PagesPage'
 import { NeedsYouEmpty, NeedsYouTabsList } from '../needs-you/NeedsYouParts'
@@ -53,7 +53,7 @@ export function WorkPage({
       <div className="flex min-h-0 min-w-0 flex-1">
         {tab === 'work' && <WorkThreads />}
         {tab === 'routines' && (
-          <SchedulesPage createRequested={createRoutineRequested} onCreateHandled={onCreateRoutineHandled} />
+          <RoutinesPage createRequested={createRoutineRequested} onCreateHandled={onCreateRoutineHandled} />
         )}
         {tab === 'pulls' && <PullRequestsPage />}
         {tab === 'artifacts' && <PagesPage />}
@@ -86,13 +86,13 @@ function useRoutineNames(computers: Computer[]) {
   const connected = computers.filter((computer) => computer.status === 'connected').map((computer) => computer.id)
   const results = useQueries({
     queries: connected.map((host) => ({
-      queryKey: ipcQueryKeyOn(host, 'schedules.list'),
-      queryFn: () => queryInvokerFor(host)('schedules.list'),
+      queryKey: ipcQueryKeyOn(host, 'routines.list'),
+      queryFn: () => queryInvokerFor(host)('routines.list'),
       staleTime: 30_000,
     })),
   })
-  return (host: string, scheduleId: string) =>
-    results[connected.indexOf(host)]?.data?.find((schedule) => schedule.id === scheduleId)?.name ?? t('Routine')
+  return (host: string, routineId: string) =>
+    results[connected.indexOf(host)]?.data?.find((routine) => routine.id === routineId)?.name ?? t('Routine')
 }
 
 /** Threads across hosts by who started them, filtered by project, host and state. */
@@ -152,7 +152,7 @@ function WorkThreads() {
         ? t('You')
         : group.starter.kind === 'ramu'
           ? 'Ramu'
-          : routineName(group.host ?? '', group.starter.scheduleId)
+          : routineName(group.host ?? '', group.starter.routineId)
     const icon = (group: StarterGroup) =>
       group.starter.kind === 'you' ? <User /> : group.starter.kind === 'ramu' ? <Sparkles /> : <CalendarClock />
     const rows = groups.flatMap((group): ThreadListRow[] => [

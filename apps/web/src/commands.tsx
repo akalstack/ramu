@@ -43,7 +43,7 @@ export interface ShellControls {
   toggleSidebar(): void
   showSearch(): void
   showSidebar?(tab: WorkspaceUiState['sidebar']): void
-  createSchedule(): void
+  createRoutine(): void
   addProject?(): void
   /** The bound `invoke` of the host on screen (`useHost().invoke`); thread and Git commands run there. */
   invoke?: RamuBridge['invoke']
@@ -130,7 +130,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       keys: 'mod+p',
       run: () => shell.openPalette('files'),
     },
-    { id: 'schedule.new', title: t('New routine'), category: t('Routines'), run: shell.createSchedule },
+    { id: 'routine.new', title: t('New routine'), category: t('Routines'), run: shell.createRoutine },
     ...(shell.addProject
       ? [{ id: 'project.add', title: t('Add project…'), category: t('Project'), run: shell.addProject }]
       : []),

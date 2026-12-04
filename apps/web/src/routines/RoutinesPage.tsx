@@ -26,19 +26,19 @@ import {
   Zap,
 } from '@/icons'
 import { StateDot, WorkingDot } from '../sidebar/projects/TaskStateIcon'
-import { runTone } from '@ramu/shared/scheduleRuns'
-import { runStepText } from '@ramu/shared/scheduleSteps'
-import { ScheduleStepsEditor } from './RoutineSteps'
+import { runTone } from '@ramu/shared/routineRuns'
+import { runStepText } from '@ramu/shared/routineSteps'
+import { RoutineStepsEditor } from './RoutineSteps'
 import { WebhookFields, WebhookPanel } from './WebhookTrigger'
 import { WEBHOOK_PRESETS } from '@ramu/shared/webhooks'
 import { useCallback, useEffect, useState } from 'react'
 import { DateTime, Info } from 'luxon'
 import {
   NO_PROJECT,
-  type Schedule,
-  type ScheduleInput,
-  type ScheduleRule,
-  type ScheduleRun,
+  type Routine,
+  type RoutineInput,
+  type RoutineRule,
+  type RoutineRun,
   type RoutineFailoverStatus,
 } from '@ramu/shared/types'
 import { AgentControls } from '../chat/AgentControls'
@@ -55,9 +55,9 @@ import { notifyError } from '../chat/Notifications'
 import {
   byNextRun,
   describeRule,
-  canSaveSchedule,
-  defaultScheduleInput,
-  threadScheduleInput,
+  canSaveRoutine,
+  defaultRoutineInput,
+  threadRoutineInput,
   onceIso,
   onceLocalValue,
   ruleForKind,
@@ -70,23 +70,23 @@ import { BrandIcon } from '@/components/brand-icon'
 import { FORGE_STARTERS, forgeRule } from '@ramu/shared/forgeTriggers'
 import type { ForgeEvent } from '@ramu/shared/types'
 
-export function formatScheduleTime(at: number | null, zone: string): string {
+export function formatRoutineTime(at: number | null, zone: string): string {
   return at === null
     ? t('No upcoming run')
     : DateTime.fromMillis(at, { zone, locale: formatLocale() }).toFormat('ccc, LLL d · HH:mm ZZZZ')
 }
-export function useSchedules() {
+export function useRoutines() {
   useLanguage()
-  const [schedules, setSchedules] = useState<Schedule[]>([]),
-    [runs, setRuns] = useState<ScheduleRun[]>([])
+  const [routines, setRoutines] = useState<Routine[]>([]),
+    [runs, setRuns] = useState<RoutineRun[]>([])
   const [loading, setLoading] = useState(true)
   const [failover, setFailover] = useState<RoutineFailoverStatus | null>(null)
   const { invoke } = useHost()
   const { on } = useHostRuntime()
   const reload = useCallback(async () => {
     try {
-      const [s, r, f] = await Promise.all([invoke('schedules.list'), invoke('schedules.runs'), readFailover(invoke)])
-      setSchedules(s)
+      const [s, r, f] = await Promise.all([invoke('routines.list'), invoke('routines.runs'), readFailover(invoke)])
+      setRoutines(s)
       setRuns(r)
       setFailover(f)
     } finally {
@@ -94,17 +94,17 @@ export function useSchedules() {
     }
   }, [invoke])
   useEffect(() => {
-    void reload().catch((e) => notifyError(errorText(e), 'Schedules'))
-    const off = on('automation:changed', () => {
+    void reload().catch((e) => notifyError(errorText(e), 'Routines'))
+    const off = on('background:changed', () => {
       void reload().catch(() => {})
     })
     return off
   }, [reload, on])
-  return { schedules, runs, failover, reload, loading }
+  return { routines, runs, failover, reload, loading }
 }
 /** Where a host's routines fail over to; null from a host too old to move routines. */
-const readFailover = (invoke: ReturnType<typeof useHost>['invoke']) => invoke('schedules.failover').catch(() => null)
-export function SchedulesPage({
+const readFailover = (invoke: ReturnType<typeof useHost>['invoke']) => invoke('routines.failover').catch(() => null)
+export function RoutinesPage({
   createRequested = false,
   onCreateHandled,
 }: {
@@ -113,28 +113,28 @@ export function SchedulesPage({
 }) {
   useLanguage()
   const ws = useWorkspace(),
-    { schedules, runs, failover, reload, loading } = useSchedules()
+    { routines, runs, failover, reload, loading } = useRoutines()
   const viewOnly = useViewOnly()
-  // The sidebar's host filter applies here as it does to threads: All hosts lists every connected host's schedules,
-  // one host lists only its own. Each schedule still lives on, and is fired by, its host.
+  // The sidebar's host filter applies here as it does to threads: All hosts lists every connected host's routines,
+  // one host lists only its own. Each routine still lives on, and is fired by, its host.
   const own = useHost().id
   const computers = useComputers()
   const scope = computers?.scope ?? null
   const showOwn = !scope || scope === own
-  // An offline host still lists its schedules as last seen, as the phone does; acting on them waits for it.
+  // An offline host still lists its routines as last seen, as the phone does; acting on them waits for it.
   const others = (computers?.computers ?? []).filter(
     (computer) => computer.id !== own && computer.status !== 'rejected' && (!scope || computer.id === scope),
   )
   const ownName = computers?.computers.find((computer) => computer.id === own)?.name
-  // Bumped after the page's editor saves, so another host's list reads its schedules again at once.
+  // Bumped after the page's editor saves, so another host's list reads its routines again at once.
   const [version, setVersion] = useState(0)
-  // How many schedules each other host listed, once read; the page is empty only when every host is.
+  // How many routines each other host listed, once read; the page is empty only when every host is.
   const [counts, setCounts] = useState<Record<string, number>>({})
   const counted = useCallback((host: string, count: number) => {
     setCounts((current) => (current[host] === count ? current : { ...current, [host]: count }))
   }, [])
   const othersEmpty = others.every((computer) => counts[computer.id] === 0)
-  const [editing, setEditing] = useState<Schedule | 'new' | ScheduleThread | null>(null),
+  const [editing, setEditing] = useState<Routine | 'new' | RoutineThread | null>(null),
     [selected, setSelected] = useState<string | null>(null)
   const [busy, setBusy] = useState(false),
     [error, setError] = useState<string | null>(null)
@@ -146,14 +146,14 @@ export function SchedulesPage({
   }, [createRequested, onCreateHandled])
   useEffect(() => {
     const select = (e: Event) => {
-      const detail = (e as CustomEvent<{ id?: string; thread?: ScheduleThread } | undefined>).detail
+      const detail = (e as CustomEvent<{ id?: string; thread?: RoutineThread } | undefined>).detail
       const id = detail?.id
       setSelected(id ?? null)
-      setEditing(id ? (schedules.find((s) => s.id === id) ?? null) : (detail?.thread ?? 'new'))
+      setEditing(id ? (routines.find((s) => s.id === id) ?? null) : (detail?.thread ?? 'new'))
     }
-    window.addEventListener('ramu:schedule', select)
-    return () => window.removeEventListener('ramu:schedule', select)
-  }, [schedules])
+    window.addEventListener('ramu:routine', select)
+    return () => window.removeEventListener('ramu:routine', select)
+  }, [routines])
   const act = async (fn: () => Promise<unknown>) => {
     setBusy(true)
     setError(null)
@@ -166,16 +166,16 @@ export function SchedulesPage({
       setBusy(false)
     }
   }
-  const openRun = async (run: ScheduleRun) => {
+  const openRun = async (run: RoutineRun) => {
     if (!run.taskId) return
     await ws.refresh()
     ws.openTask(run.taskId)
     if (run.sessionId) ws.openView(run.taskId, { kind: 'agent', sessionId: run.sessionId })
   }
   return (
-    <div className="automation-page h-full w-full overflow-auto [scrollbar-gutter:stable]">
+    <div className="routines-page h-full w-full overflow-auto [scrollbar-gutter:stable]">
       <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-6 pt-6 pb-10">
-        <header className="automation-heading [&_h1]:text-heading [&_h1]:font-semibold [&_h1]:tracking-[-0.01em] [&_h1]:m-[0_0_4px] [&_p]:m-0 [&_p]:text-control flex items-center justify-between gap-5 mb-6">
+        <header className="routines-heading [&_h1]:text-heading [&_h1]:font-semibold [&_h1]:tracking-[-0.01em] [&_h1]:m-[0_0_4px] [&_p]:m-0 [&_p]:text-control flex items-center justify-between gap-5 mb-6">
           <div>
             <h1>{t('Routines')}</h1>
             <p className="muted text-muted-foreground">
@@ -190,7 +190,7 @@ export function SchedulesPage({
             onClick={() => setEditing('new')}
           >
             <Plus size={14} />
-            {t('New schedule')}
+            {t('New routine')}
           </Button>
         </header>
         {error && (
@@ -199,11 +199,11 @@ export function SchedulesPage({
           </p>
         )}
         {editing && (
-          // A new schedule starts on the host in view; its Runs on still moves it.
+          // A new routine starts on the host in view; its Runs on still moves it.
           <HostProvider hostId={showOwn ? undefined : scope!}>
-            <ScheduleEditor
+            <RoutineEditor
               key={editing === 'new' ? 'new' : editing.id}
-              schedule={editing === 'new' || !('rule' in editing) ? undefined : editing}
+              routine={editing === 'new' || !('rule' in editing) ? undefined : editing}
               thread={editing !== 'new' && !('rule' in editing) ? editing : undefined}
               onClose={() => setEditing(null)}
               onSaved={() => {
@@ -214,20 +214,20 @@ export function SchedulesPage({
             />
           </HostProvider>
         )}
-        {!editing && showOwn && others.length > 0 && schedules.length > 0 && ownName && (
+        {!editing && showOwn && others.length > 0 && routines.length > 0 && ownName && (
           <h2 className="m-0 text-control font-medium text-muted-foreground">{t('On {0}', { 0: ownName })}</h2>
         )}
         {!editing && showOwn && loading && <ContentSkeleton variant="cards" rows={3} />}
-        {!editing && (!showOwn || (!loading && !schedules.length)) && othersEmpty && (
-          <ScheduleEmpty viewOnly={viewOnly} onCreate={() => setEditing('new')} />
+        {!editing && (!showOwn || (!loading && !routines.length)) && othersEmpty && (
+          <RoutineEmpty viewOnly={viewOnly} onCreate={() => setEditing('new')} />
         )}
-        {!editing && showOwn && schedules.length > 0 && (
+        {!editing && showOwn && routines.length > 0 && (
           <div className="flex flex-col gap-1.5">
-            {byNextRun(schedules).map((s) => (
-              <ScheduleCard
+            {byNextRun(routines).map((s) => (
+              <RoutineCard
                 key={s.id}
-                schedule={s}
-                runs={runs.filter((r) => r.scheduleId === s.id)}
+                routine={s}
+                runs={runs.filter((r) => r.routineId === s.id)}
                 failover={failover}
                 selected={selected === s.id}
                 busy={busy || viewOnly}
@@ -242,7 +242,7 @@ export function SchedulesPage({
         {!editing &&
           others.map((computer) => (
             <HostProvider key={computer.id} hostId={computer.id}>
-              <HostScheduleList
+              <HostRoutineList
                 name={computer.name}
                 offline={computer.status !== 'connected'}
                 heading={showOwn || others.length > 1}
@@ -256,17 +256,17 @@ export function SchedulesPage({
   )
 }
 
-/** What a schedule is for, as examples, on a page with none yet. */
-const SCHEDULE_IDEAS = [
+/** What a routine is for, as examples, on a page with none yet. */
+const ROUTINE_IDEAS = [
   'Every weekday at 9:00, summarize new issues and pull requests',
   'Every night, run the tests and fix what broke',
   'Every Friday, update dependencies and open a pull request',
 ]
 
-/** No schedule on any host: what schedules are for, a few ideas, and the way to make the first one. */
-function ScheduleEmpty({ viewOnly, onCreate }: { viewOnly: boolean; onCreate: () => void }) {
+/** No routine on any host: what routines are for, a few ideas, and the way to make the first one. */
+function RoutineEmpty({ viewOnly, onCreate }: { viewOnly: boolean; onCreate: () => void }) {
   return (
-    <Empty className="automation-empty mt-6 border border-dashed border-line">
+    <Empty className="routines-empty mt-6 border border-dashed border-line">
       <EmptyHeader>
         <EmptyMedia variant="icon">
           <CalendarClock />
@@ -280,7 +280,7 @@ function ScheduleEmpty({ viewOnly, onCreate }: { viewOnly: boolean; onCreate: ()
       </EmptyHeader>
       <EmptyContent className="max-w-[420px] gap-4">
         <ul className="m-0 flex w-full list-none flex-col gap-1.5 p-0 text-left text-control text-soft">
-          {SCHEDULE_IDEAS.map((idea) => (
+          {ROUTINE_IDEAS.map((idea) => (
             <li key={idea} className="flex items-start gap-2">
               <CalendarClock size={14} className="mt-[3px] flex-none text-muted-foreground" aria-hidden="true" />
               {t(idea)}
@@ -295,29 +295,29 @@ function ScheduleEmpty({ viewOnly, onCreate }: { viewOnly: boolean; onCreate: ()
           onClick={onCreate}
         >
           <Plus size={14} />
-          {t('Create your first schedule')}
+          {t('Create your first routine')}
         </Button>
       </EmptyContent>
     </Empty>
   )
 }
 
-/** What this device last read of a host's schedules, so they still list while it is offline. */
-const LAST_SCHEDULES = 'last-schedules'
-function lastSchedules(host: string): { schedules: Schedule[]; runs: ScheduleRun[] } | null {
+/** What this device last read of a host's routines, so they still list while it is offline. */
+const LAST_SCHEDULES = 'last-routines'
+function lastRoutines(host: string): { routines: Routine[]; runs: RoutineRun[] } | null {
   try {
     const saved = JSON.parse(storeForHost(host)?.getItem(LAST_SCHEDULES) ?? 'null')
-    return saved && Array.isArray(saved.schedules) && Array.isArray(saved.runs) ? saved : null
+    return saved && Array.isArray(saved.routines) && Array.isArray(saved.runs) ? saved : null
   } catch {
     return null
   }
 }
 
 /**
- * Another host's schedules, read from that host; `heading` names it when the page lists several hosts. While the host
+ * Another host's routines, read from that host; `heading` names it when the page lists several hosts. While the host
  * is offline it shows what was last read, and nothing on it can be run or changed until it is back.
  */
-function HostScheduleList({
+function HostRoutineList({
   name,
   offline,
   heading,
@@ -331,24 +331,21 @@ function HostScheduleList({
   onCount: (count: number) => void
 }) {
   const { invoke, id: host } = useHost()
-  const [saved] = useState(() => lastSchedules(host))
-  const [schedules, setSchedules] = useState<Schedule[]>(saved?.schedules ?? [])
-  const [runs, setRuns] = useState<ScheduleRun[]>(saved?.runs ?? [])
+  const [saved] = useState(() => lastRoutines(host))
+  const [routines, setRoutines] = useState<Routine[]>(saved?.routines ?? [])
+  const [runs, setRuns] = useState<RoutineRun[]>(saved?.runs ?? [])
   const [failover, setFailover] = useState<RoutineFailoverStatus | null>(null)
   const [loaded, setLoaded] = useState(false)
   const reload = useCallback(
     () =>
-      Promise.all([invoke('schedules.list'), invoke('schedules.runs'), readFailover(invoke)]).then(
+      Promise.all([invoke('routines.list'), invoke('routines.runs'), readFailover(invoke)]).then(
         ([list, history, f]) => {
-          setSchedules(list)
+          setRoutines(list)
           setRuns(history)
           setFailover(f)
           setLoaded(true)
           try {
-            storeForHost(host)?.setItem(
-              LAST_SCHEDULES,
-              JSON.stringify({ schedules: list, runs: history.slice(0, 200) }),
-            )
+            storeForHost(host)?.setItem(LAST_SCHEDULES, JSON.stringify({ routines: list, runs: history.slice(0, 200) }))
           } catch {
             // Storage full: the list still shows for this session.
           }
@@ -364,38 +361,38 @@ function HostScheduleList({
   }, [reload, version, offline])
   const viewOnly = useViewOnly()
   const [busy, setBusy] = useState(false)
-  const [editing, setEditing] = useState<Schedule | null>(null)
+  const [editing, setEditing] = useState<Routine | null>(null)
   // An offline host counts what was last read; the page says it is empty only when every host has nothing.
   const known = loaded || offline
   useEffect(() => {
-    if (known) onCount(schedules.length)
-  }, [known, schedules.length, onCount])
-  if (!schedules.length) return null
+    if (known) onCount(routines.length)
+  }, [known, routines.length, onCount])
+  if (!routines.length) return null
   const act = async (fn: () => Promise<unknown>) => {
     setBusy(true)
     try {
       await fn()
       await reload()
     } catch (e) {
-      notifyError(errorText(e), 'Schedules')
+      notifyError(errorText(e), 'Routines')
     } finally {
       setBusy(false)
     }
   }
   return (
-    <section className="flex flex-col gap-1.5" aria-label={t('Schedules on {0}', { 0: name })}>
+    <section className="flex flex-col gap-1.5" aria-label={t('Routines on {0}', { 0: name })}>
       {heading && (
         <h2 className="m-0 mt-4 text-control font-medium text-muted-foreground">{t('On {0}', { 0: name })}</h2>
       )}
       {offline && (
         <p role="status" className="m-0 text-caption text-muted-foreground">
-          {t('Offline · last known schedules. They run on {0} once it is back.', { 0: name })}
+          {t('Offline · last known routines. They run on {0} once it is back.', { 0: name })}
         </p>
       )}
       {editing && (
-        <ScheduleEditor
+        <RoutineEditor
           key={editing.id}
-          schedule={editing}
+          routine={editing}
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null)
@@ -403,11 +400,11 @@ function HostScheduleList({
           }}
         />
       )}
-      {byNextRun(schedules).map((s) => (
-        <ScheduleCard
+      {byNextRun(routines).map((s) => (
+        <RoutineCard
           key={s.id}
-          schedule={s}
-          runs={runs.filter((r) => r.scheduleId === s.id)}
+          routine={s}
+          runs={runs.filter((r) => r.routineId === s.id)}
           failover={failover}
           selected={false}
           busy={busy || viewOnly || offline}
@@ -430,12 +427,12 @@ const RUN_PILL = {
 const ICON_BTN =
   'ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)'
 
-/** Runs a schedule's history shows at a time. */
+/** Runs a routine's history shows at a time. */
 const RUN_PAGE = 10
 
-/** One schedule as a compact card: name, state and next run on top (actions replace the time on hover), then prompt and meta. */
-function ScheduleCard({
-  schedule: s,
+/** One routine as a compact card: name, state and next run on top (actions replace the time on hover), then prompt and meta. */
+function RoutineCard({
+  routine: s,
   runs,
   failover,
   selected,
@@ -444,25 +441,25 @@ function ScheduleCard({
   onAct,
   onOpenRun,
 }: {
-  schedule: Schedule
-  runs: ScheduleRun[]
+  routine: Routine
+  runs: RoutineRun[]
   failover: RoutineFailoverStatus | null
   selected: boolean
   busy: boolean
   onEdit: () => void
   onAct: (work: () => Promise<unknown>) => Promise<void>
-  onOpenRun: (run: ScheduleRun) => void
+  onOpenRun: (run: RoutineRun) => void
 }) {
   useLanguage()
   const ws = useWorkspace()
   const { invoke } = useHost()
   const [open, setOpen] = useState(false)
-  // Its whole history from the host while open, a page at a time; the recent list shared by every schedule refreshes it.
+  // Its whole history from the host while open, a page at a time; the recent list shared by every routine refreshes it.
   const history = useCursorPages({
     key: open ? s.id : null,
     // A new run or the newest one changing is what moves the history; the list itself is rebuilt every render.
     refresh: `${runs.length}:${runs[0]?.id}:${runs[0]?.status}`,
-    load: (cursor) => invoke('schedules.runsPage', s.id, cursor, RUN_PAGE),
+    load: (cursor) => invoke('routines.runsPage', s.id, cursor, RUN_PAGE),
     id: (run) => run.id,
     fallback: () => runs,
   })
@@ -493,7 +490,7 @@ function ScheduleCard({
   const idle = s.state !== 'active'
   return (
     <article
-      className={`schedule-card flex flex-col gap-0.5 rounded-(--radius-m) bg-card px-3 py-2 [&:hover_.row-actions]:flex [&:focus-within_.row-actions]:flex [&:hover_.row-time]:hidden [&:focus-within_.row-time]:hidden ${selected ? 'ring-1 ring-(--line-strong)' : ''}`}
+      className={`routine-card flex flex-col gap-0.5 rounded-(--radius-m) bg-card px-3 py-2 [&:hover_.row-actions]:flex [&:focus-within_.row-actions]:flex [&:hover_.row-time]:hidden [&:focus-within_.row-time]:hidden ${selected ? 'ring-1 ring-(--line-strong)' : ''}`}
     >
       <div className="flex min-h-7 items-center gap-2">
         {lastRun?.status === 'running' ? (
@@ -525,7 +522,7 @@ function ScheduleCard({
               ? t('On GitHub')
               : idle
                 ? null
-                : formatScheduleTime(s.nextRunAt, s.timezone)}
+                : formatRoutineTime(s.nextRunAt, s.timezone)}
         </span>
         <span className="row-actions hidden flex-none items-center gap-0.5">
           <Button
@@ -535,7 +532,7 @@ function ScheduleCard({
             aria-label={t('Run {0} now', { '0': s.name })}
             title={t('Run now')}
             disabled={busy}
-            onClick={() => void onAct(() => invoke('schedules.runNow', s.id))}
+            onClick={() => void onAct(() => invoke('routines.runNow', s.id))}
           >
             <Zap size={13} />
           </Button>
@@ -547,7 +544,7 @@ function ScheduleCard({
               aria-label={`${s.state === 'paused' ? t('Resume') : t('Pause')} ${s.name}`}
               title={s.state === 'paused' ? t('Resume') : t('Pause')}
               disabled={busy}
-              onClick={() => void onAct(() => invoke('schedules.pause', s.id, s.state !== 'paused'))}
+              onClick={() => void onAct(() => invoke('routines.pause', s.id, s.state !== 'paused'))}
             >
               {s.state === 'paused' ? <Play size={13} /> : <Pause size={13} />}
             </Button>
@@ -564,7 +561,7 @@ function ScheduleCard({
                 ...failover.links.map((link) => ({
                   key: link.id,
                   label: link.name,
-                  onSelect: () => void onAct(() => invoke('schedules.move', s.id, link.id)),
+                  onSelect: () => void onAct(() => invoke('routines.move', s.id, link.id)),
                 })),
               ]}
             />
@@ -589,18 +586,18 @@ function ScheduleCard({
             disabled={busy}
             onClick={() => {
               if (confirm(t('Delete “{name}”? Its run threads will remain.', { name: s.name })))
-                void onAct(() => invoke('schedules.delete', s.id))
+                void onAct(() => invoke('routines.delete', s.id))
             }}
           >
             <Trash2 size={13} />
           </Button>
         </span>
       </div>
-      <p className="schedule-prompt m-0 truncate text-control text-soft" title={s.prompt}>
+      <p className="routine-prompt m-0 truncate text-control text-soft" title={s.prompt}>
         {s.prompt}
       </p>
       {s.state === 'paused' && s.pausedReason && (
-        <p className="schedule-paused m-0 text-caption text-bad" role="status">
+        <p className="routine-paused m-0 text-caption text-bad" role="status">
           {s.pausedReason}
         </p>
       )}
@@ -618,7 +615,7 @@ function ScheduleCard({
             size="sm"
             className="h-6 flex-none px-1.5 text-caption"
             disabled={busy}
-            onClick={() => void onAct(() => invoke('schedules.moveBack', s.id))}
+            onClick={() => void onAct(() => invoke('routines.moveBack', s.id))}
           >
             {t('Move back')}
           </Button>
@@ -627,7 +624,7 @@ function ScheduleCard({
             size="sm"
             className="h-6 flex-none px-1.5 text-caption text-muted-foreground"
             disabled={busy}
-            onClick={() => void onAct(() => invoke('schedules.dismissMoved', s.id))}
+            onClick={() => void onAct(() => invoke('routines.dismissMoved', s.id))}
           >
             {t('Dismiss')}
           </Button>
@@ -679,26 +676,26 @@ function ScheduleCard({
         )}
       </div>
       {webhook && requestsOpen && (
-        <WebhookPanel schedule={s} runs={runs} invoke={invoke} readOnly={viewOnly} onOpenRun={onOpenRun} />
+        <WebhookPanel routine={s} runs={runs} invoke={invoke} readOnly={viewOnly} onOpenRun={onOpenRun} />
       )}
       {open && (
-        <div className="schedule-history mt-1 flex flex-col border-t border-(--line) pt-1">
+        <div className="routine-history mt-1 flex flex-col border-t border-(--line) pt-1">
           {shownRuns.map((r) => (
-            <div key={r.id} className="schedule-run flex min-h-8 items-center gap-2 text-caption">
+            <div key={r.id} className="routine-run flex min-h-8 items-center gap-2 text-caption">
               <span
                 className={`flex-none rounded-full px-2 text-caption whitespace-nowrap ${RUN_PILL[runTone(r.status)]}`}
               >
                 {t(r.status)}
               </span>
               <span className="min-w-0 flex-1 truncate text-soft">
-                {formatScheduleTime(r.dueAt, s.timezone)}
+                {formatRoutineTime(r.dueAt, s.timezone)}
                 {r.step && r.status !== 'completed' && <span> · {runStepText(r.step, t)}</span>}
                 {r.error && <span className="text-muted-foreground"> · {r.error}</span>}
                 {r.retryAt && (
                   <span className="text-muted-foreground">
                     {' '}
                     · {t('Retry: ')}
-                    {formatScheduleTime(r.retryAt, s.timezone)}
+                    {formatRoutineTime(r.retryAt, s.timezone)}
                   </span>
                 )}
               </span>
@@ -753,22 +750,22 @@ function StandbyCopies({ status }: { status: RoutineFailoverStatus }) {
   )
 }
 
-/** A thread a new schedule sends into, as the thread menu's Schedule a message… opens it. */
-export interface ScheduleThread {
+/** A thread a new routine sends into, as the thread menu's Schedule a message… opens it. */
+export interface RoutineThread {
   id: string
   title: string
   projectId: string
   workspaceId: string | null
 }
 
-function ScheduleEditor({
-  schedule,
+function RoutineEditor({
+  routine,
   thread,
   onClose,
   onSaved,
 }: {
-  schedule?: Schedule
-  thread?: ScheduleThread
+  routine?: Routine
+  thread?: RoutineThread
   onClose: () => void
   onSaved: () => void
 }) {
@@ -784,10 +781,10 @@ function ScheduleEditor({
   const ws = useWorkspacesOf([runsOn])[0] ?? current,
     { initialSettings } = useModelSets()
   const invoke = invokerFor(runsOn)
-  const [input, setInput] = useState<ScheduleInput>(() => {
-    if (schedule) return schedule
-    if (thread) return threadScheduleInput(initialSettings, systemTimezone(), thread)
-    return defaultScheduleInput(
+  const [input, setInput] = useState<RoutineInput>(() => {
+    if (routine) return routine
+    if (thread) return threadRoutineInput(initialSettings, systemTimezone(), thread)
+    return defaultRoutineInput(
       initialSettings,
       systemTimezone(),
       ws.ui.activeTaskId ? (ws.projectOf(ws.ui.activeTaskId)?.id ?? null) : null,
@@ -801,12 +798,12 @@ function ScheduleEditor({
   const [preview, setPreview] = useState<number[]>([]),
     [error, setError] = useState<string | null>(null),
     [busy, setBusy] = useState(false)
-  const [onceLocal, setOnceLocal] = useState(() => onceLocalValue(schedule?.rule, input.timezone))
+  const [onceLocal, setOnceLocal] = useState(() => onceLocalValue(routine?.rule, input.timezone))
   useEffect(() => {
     let disposed = false
     setPreviewLoading(true)
     const timer = setTimeout(() => {
-      void invoke('schedules.preview', input.rule, input.timezone).then(
+      void invoke('routines.preview', input.rule, input.timezone).then(
         (dates) => {
           if (!disposed) {
             setPreview(dates)
@@ -830,7 +827,7 @@ function ScheduleEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [input.rule, input.timezone] by design; the values it reads beyond these are current as of that run
   }, [input.rule, input.timezone])
   const rule = input.rule
-  const setRule = (rule: ScheduleRule) => setInput((i) => ({ ...i, rule }))
+  const setRule = (rule: RoutineRule) => setInput((i) => ({ ...i, rule }))
   const untimed = rule.kind === 'webhook' || rule.kind === 'forge'
   // The project's GitHub repositories decide whether the new issue and pull request triggers can find anything.
   const [githubRepos, setGithubRepos] = useState<{ projectId: string; slugs: string[] } | null>(null)
@@ -838,7 +835,7 @@ function ScheduleEditor({
     if (input.projectId === NO_PROJECT) return
     let disposed = false
     const projectId = input.projectId
-    void invokerFor(runsOn)('schedules.projectGithubRepos', projectId).then(
+    void invokerFor(runsOn)('routines.projectGithubRepos', projectId).then(
       (repos) => {
         if (!disposed) setGithubRepos({ projectId, slugs: repos.map((repo) => repo.slug) })
       },
@@ -877,9 +874,9 @@ function ScheduleEditor({
     setBusy(true)
     setError(null)
     try {
-      // A schedule moving to another host is created there first; the old one goes only after the person confirms.
-      const saved = await invoke('schedules.save', input, runsOn === here.id ? schedule?.id : undefined)
-      if (schedule && runsOn !== here.id && saved) setMoved(runsOn)
+      // A routine moving to another host is created there first; the old one goes only after the person confirms.
+      const saved = await invoke('routines.save', input, runsOn === here.id ? routine?.id : undefined)
+      if (routine && runsOn !== here.id && saved) setMoved(runsOn)
       else onSaved()
     } catch (e) {
       setError(errorText(e))
@@ -888,15 +885,15 @@ function ScheduleEditor({
     }
   }
   return (
-    <section className="schedule-editor p-5 [border:1px_solid_var(--line)] rounded-(--radius-m) mb-4 bg-fill">
-      <div className="schedule-card-title [&_h2]:text-heading [&_h2]:font-semibold [&_h2]:m-0 flex items-center gap-2">
-        <h2>{schedule ? t('Edit schedule') : t('New schedule')}</h2>
+    <section className="routine-editor p-5 [border:1px_solid_var(--line)] rounded-(--radius-m) mb-4 bg-fill">
+      <div className="routine-card-title [&_h2]:text-heading [&_h2]:font-semibold [&_h2]:m-0 flex items-center gap-2">
+        <h2>{routine ? t('Edit routine') : t('New routine')}</h2>
         <span className="grow flex-1 min-w-0 text-left" />
         <Button
           variant="ghost"
           size="icon-sm"
           className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center"
-          aria-label={t('Close schedule editor')}
+          aria-label={t('Close routine editor')}
           onClick={onClose}
           disabled={busy}
         >
@@ -905,25 +902,25 @@ function ScheduleEditor({
       </div>
       <fieldset
         disabled={busy}
-        className="schedule-form [&_label]:flex [&_label]:flex-col [&_label]:gap-[7px] [&_label]:text-caption [&_input]:w-full [&_input]:p-[9px_10px] [&_input]:rounded-(--radius-s) [&_input]:[border:1px_solid_transparent] [&_input]:[background:var(--field)] [&_input]:text-inherit [&_input]:[font:inherit] [&_select]:w-full [&_select]:p-[9px_10px] [&_select]:rounded-(--radius-s) [&_select]:[border:1px_solid_transparent] [&_select]:[background:var(--field)] [&_select]:text-inherit [&_select]:[font:inherit] [&_textarea]:w-full [&_textarea]:p-[9px_10px] [&_textarea]:rounded-(--radius-s) [&_textarea]:[border:1px_solid_transparent] [&_textarea]:[background:var(--field)] [&_textarea]:text-inherit [&_textarea]:[font:inherit] [&_textarea]:resize-y [&_textarea]:leading-[1.5] [&_[data-slot='select-trigger']]:p-[9px_10px] [&_[data-slot='select-trigger']]:[background:var(--field)] [&_[data-slot='select-trigger']]:h-auto [border:0] p-0 mt-4 grid gap-4 min-w-0 grid-cols-1 min-[640px]:grid-cols-2 [&_>_*]:min-w-0 [&_>_:is(.schedule-wide,_.schedule-form-row,_.schedule-weekdays,_.schedule-preview,_p,_.error,_.schedule-form-actions)]:col-span-full"
+        className="routine-form [&_label]:flex [&_label]:flex-col [&_label]:gap-[7px] [&_label]:text-caption [&_input]:w-full [&_input]:p-[9px_10px] [&_input]:rounded-(--radius-s) [&_input]:[border:1px_solid_transparent] [&_input]:[background:var(--field)] [&_input]:text-inherit [&_input]:[font:inherit] [&_select]:w-full [&_select]:p-[9px_10px] [&_select]:rounded-(--radius-s) [&_select]:[border:1px_solid_transparent] [&_select]:[background:var(--field)] [&_select]:text-inherit [&_select]:[font:inherit] [&_textarea]:w-full [&_textarea]:p-[9px_10px] [&_textarea]:rounded-(--radius-s) [&_textarea]:[border:1px_solid_transparent] [&_textarea]:[background:var(--field)] [&_textarea]:text-inherit [&_textarea]:[font:inherit] [&_textarea]:resize-y [&_textarea]:leading-[1.5] [&_[data-slot='select-trigger']]:p-[9px_10px] [&_[data-slot='select-trigger']]:[background:var(--field)] [&_[data-slot='select-trigger']]:h-auto [border:0] p-0 mt-4 grid gap-4 min-w-0 grid-cols-1 min-[640px]:grid-cols-2 [&_>_*]:min-w-0 [&_>_:is(.routine-wide,_.routine-form-row,_.routine-weekdays,_.routine-preview,_p,_.error,_.routine-form-actions)]:col-span-full"
       >
         {hosts.length > 1 && !target && (
-          <label className="schedule-wide col-span-full">
+          <label className="routine-wide col-span-full">
             {t('Runs on')}
             <Dropdown
               label={t('Runs on')}
               value={runsOn}
               onChange={(id) => {
                 setRunsOn(id)
-                // Projects are per host; the new host checks the model when the schedule is saved.
+                // Projects are per host; the new host checks the model when the routine is saved.
                 setInput((current) => ({ ...current, projectId: NO_PROJECT, workspaceId: null }))
               }}
               options={hosts.map((computer) => ({ value: computer.id, label: computer.name }))}
             />
           </label>
         )}
-        {moved && schedule && (
-          <div className="schedule-wide col-span-full flex flex-wrap items-center gap-2 text-caption" role="status">
+        {moved && routine && (
+          <div className="routine-wide col-span-full flex flex-wrap items-center gap-2 text-caption" role="status">
             {t('Saved on {0}. Remove it from {1}?', {
               0: hosts.find((computer) => computer.id === moved)?.name ?? '',
               1: hosts.find((computer) => computer.id === here.id)?.name ?? '',
@@ -932,7 +929,7 @@ function ScheduleEditor({
               size="xs"
               type="button"
               onClick={() =>
-                void here.invoke('schedules.delete', schedule.id).then(onSaved, (e) => setError(errorText(e)))
+                void here.invoke('routines.delete', routine.id).then(onSaved, (e) => setError(errorText(e)))
               }
             >
               {t('Remove')}
@@ -942,7 +939,7 @@ function ScheduleEditor({
             </Button>
           </div>
         )}
-        <label className="schedule-wide col-span-full">
+        <label className="routine-wide col-span-full">
           {t('Name')}
           <Input
             value={input.name}
@@ -951,7 +948,7 @@ function ScheduleEditor({
             onChange={(e) => setInput({ ...input, name: e.target.value })}
           />
         </label>
-        <label className="schedule-wide col-span-full">
+        <label className="routine-wide col-span-full">
           {t('What should the agent do?')}
           <Textarea
             rows={3}
@@ -961,9 +958,9 @@ function ScheduleEditor({
             onChange={(e) => setInput({ ...input, prompt: e.target.value })}
           />
         </label>
-        <ScheduleStepsEditor steps={input.steps ?? []} onChange={(steps) => setInput({ ...input, steps })} />
+        <RoutineStepsEditor steps={input.steps ?? []} onChange={(steps) => setInput({ ...input, steps })} />
         {target ? (
-          <div className="schedule-wide col-span-full flex flex-wrap items-center gap-x-3 gap-y-1 rounded-(--radius-s) bg-(--field) p-3 text-caption">
+          <div className="routine-wide col-span-full flex flex-wrap items-center gap-x-3 gap-y-1 rounded-(--radius-s) bg-(--field) p-3 text-caption">
             <span className="min-w-0 flex-1">
               {t('Each run sends this message into {0}, with its agent and settings.', { 0: target })}
             </span>
@@ -977,7 +974,7 @@ function ScheduleEditor({
             </Button>
           </div>
         ) : (
-          <div className="schedule-form-row grid [grid-template-columns:1fr_1fr] gap-4">
+          <div className="routine-form-row grid [grid-template-columns:1fr_1fr] gap-4">
             <label>
               {t('Scope')}
               <Dropdown
@@ -1021,7 +1018,7 @@ function ScheduleEditor({
                   fillFromPreset(t(FORGE_STARTERS[event].name), FORGE_STARTERS[event].prompt)
                   return
                 }
-                setRule(ruleForKind(kind as ScheduleRule['kind'], onceLocal, input.timezone))
+                setRule(ruleForKind(kind as RoutineRule['kind'], onceLocal, input.timezone))
                 if (kind === 'webhook') fillFromPreset(t(WEBHOOK_PRESETS[0]!.label), WEBHOOK_PRESETS[0]!.prompt)
               }}
               options={triggerChoices(repoSlugs === null || repoSlugs.length > 0).map((choice) => ({
@@ -1052,7 +1049,7 @@ function ScheduleEditor({
         )}
         {rule.kind === 'weekly' && (
           <div
-            className="schedule-weekdays [&_label]:flex-row [&_label]:items-center [&_input]:w-auto flex gap-3"
+            className="routine-weekdays [&_label]:flex-row [&_label]:items-center [&_input]:w-auto flex gap-3"
             aria-label={t('Days of the week')}
           >
             {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day, i) => (
@@ -1099,7 +1096,7 @@ function ScheduleEditor({
           </label>
         )}
         {!untimed && (
-          <label className="schedule-wide col-span-full">
+          <label className="routine-wide col-span-full">
             {t('If the host is asleep or the service is stopped')}
             <Dropdown
               label={t('Missed runs')}
@@ -1113,7 +1110,7 @@ function ScheduleEditor({
           </label>
         )}
         {rule.kind !== 'webhook' && standbyChoices.length > 0 && (
-          <label className="schedule-wide col-span-full">
+          <label className="routine-wide col-span-full">
             {t('Standby host')}
             <Dropdown
               label={t('Standby host')}
@@ -1127,13 +1124,13 @@ function ScheduleEditor({
             />
             <span className="muted text-muted-foreground small text-caption">
               {t(
-                'Keeps a copy and runs this schedule while its host is offline, with its own sign-ins. Automatic picks a linked host that keeps working while you are away.',
+                'Keeps a copy and runs this routine while its host is offline, with its own sign-ins. Automatic picks a linked host that keeps working while you are away.',
               )}
             </span>
           </label>
         )}
         {!target && (
-          <div className="schedule-wide col-span-full">
+          <div className="routine-wide col-span-full">
             <AgentControls
               settings={input.settings}
               onChange={(settings) => setInput({ ...input, settings })}
@@ -1142,11 +1139,11 @@ function ScheduleEditor({
           </div>
         )}
         {!untimed && (
-          <div className="schedule-preview grid gap-[7px] [background:var(--field)] rounded-(--radius-s) p-3">
+          <div className="routine-preview grid gap-[7px] [background:var(--field)] rounded-(--radius-s) p-3">
             <strong className="small text-caption">{t('Upcoming runs')}</strong>
             {preview.map((at) => (
               <div className="muted text-muted-foreground small text-caption" key={at}>
-                {formatScheduleTime(at, input.timezone)}
+                {formatRoutineTime(at, input.timezone)}
               </div>
             ))}
             {previewLoading && <ContentSkeleton rows={3} />}
@@ -1156,14 +1153,14 @@ function ScheduleEditor({
           </div>
         )}
         <p className="muted text-muted-foreground small text-caption">
-          {t('New schedules use your system timezone. Saved schedules keep their original timezone.')}
+          {t('New routines use your system timezone. Saved routines keep their original timezone.')}
         </p>
         {error && (
           <div className="error text-bad small text-caption" role="alert">
             {error}
           </div>
         )}
-        <div className="schedule-form-actions flex justify-end gap-2">
+        <div className="routine-form-actions flex justify-end gap-2">
           <Button variant="secondary" className="bg-fill hover:bg-fill-hover" onClick={onClose} type="button">
             {t('Cancel')}
           </Button>
@@ -1172,7 +1169,7 @@ function ScheduleEditor({
             type="button"
             className={PRIMARY_ACTION_CLASS}
             disabled={
-              !canSaveSchedule({
+              !canSaveRoutine({
                 busy,
                 previewLoading,
                 preview,
@@ -1185,32 +1182,30 @@ function ScheduleEditor({
             }
             onClick={() => void save()}
           >
-            {busy ? t('Saving…') : t('Save schedule')}
+            {busy ? t('Saving…') : t('Save routine')}
           </Button>
         </div>
       </fieldset>
     </section>
   )
 }
-export function ScheduleChatCard({ schedule }: { schedule: Schedule }) {
+export function RoutineChatCard({ routine }: { routine: Routine }) {
   useLanguage()
   const ws = useWorkspace()
-  const open = () => showRoutine(ws, schedule.id)
+  const open = () => showRoutine(ws, routine.id)
   return (
-    <div className="schedule-chat-card [&_.block]:mt-[5px] flex items-start gap-3 [border:1px_solid_transparent] rounded-(--radius-m) m-[12px_0] p-[15px] bg-fill">
+    <div className="routine-chat-card [&_.block]:mt-[5px] flex items-start gap-3 [border:1px_solid_transparent] rounded-(--radius-m) m-[12px_0] p-[15px] bg-fill">
       <CalendarClock size={16} />
       <div className="grow flex-1 min-w-0 text-left">
-        <strong>{schedule.name}</strong>
+        <strong>{routine.name}</strong>
         <span className="muted text-muted-foreground small text-caption block block">
-          {schedule.rule.kind === 'webhook'
+          {routine.rule.kind === 'webhook'
             ? t('When a request arrives')
-            : schedule.rule.kind === 'forge'
-              ? describeRule(schedule.rule, t, String)
-              : `${schedule.rule.kind === 'once' ? t('Runs once') : t(schedule.rule.kind)} · ${schedule.timezone}`}
+            : routine.rule.kind === 'forge'
+              ? describeRule(routine.rule, t, String)
+              : `${routine.rule.kind === 'once' ? t('Runs once') : t(routine.rule.kind)} · ${routine.timezone}`}
         </span>
-        <span className="small text-caption block block">
-          {formatScheduleTime(schedule.nextRunAt, schedule.timezone)}
-        </span>
+        <span className="small text-caption block block">{formatRoutineTime(routine.nextRunAt, routine.timezone)}</span>
       </div>
       <Button
         variant="ghost"
@@ -1218,7 +1213,7 @@ export function ScheduleChatCard({ schedule }: { schedule: Schedule }) {
         className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover small text-caption"
         onClick={open}
       >
-        {t('Open schedule')}
+        {t('Open routine')}
       </Button>
       <Button
         variant="ghost"

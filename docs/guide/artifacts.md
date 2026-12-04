@@ -30,7 +30,7 @@ Records, AI and the other capabilities below are for pages.
 
 An artifact made in Ramu's chat is yours and in no project, unless you named a project when asking. One made in a thread belongs to that thread's project. Either way it has its own daily AI allowance.
 
-An artifact has no timer of its own. To update one every morning or when something happens, ask for a [routine](background-work.md#schedules) whose run changes it. Each run that changes it adds a version.
+An artifact has no timer of its own. To update one every morning or when something happens, ask for a [routine](background-work.md#routines) whose run changes it. Each run that changes it adds a version.
 
 ## In a thread
 

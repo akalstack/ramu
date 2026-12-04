@@ -587,7 +587,7 @@ it('recognises known credential formats and long random tokens, and leaves ordin
     'Session 3819a109-2f7e-4bc4-bc0c-569699bfb6bf was resumed.',
     'The task-based-implementation-of-retry-handling-is-documented here.',
     'Call useGoalVerificationRunnerForSessionsAndSchedules to run it.',
-    'apps/server/src/agent/goalManager.ts and apps/server/src/background/schedules.ts changed.',
+    'apps/server/src/agent/goalManager.ts and apps/server/src/background/routines.ts changed.',
     'Set API_KEY=$API_KEY_FROM_ENV before running; token: <your-token-here>.',
     'postgres://user:${DB_PASSWORD}@localhost/app',
     'max_tokens = 100000000',

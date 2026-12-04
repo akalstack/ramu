@@ -1,7 +1,7 @@
 import type { Task } from './types'
 
 /** Who started a thread, which is how Work → Threads groups them. */
-export type ThreadStarter = { kind: 'you' } | { kind: 'ramu' } | { kind: 'routine'; scheduleId: string }
+export type ThreadStarter = { kind: 'you' } | { kind: 'ramu' } | { kind: 'routine'; routineId: string }
 
 /** A thread as Work lists it: the host it lives on with the thread. */
 export interface HostThread {
@@ -35,7 +35,7 @@ export function threadStarter(task: Task, lookup: (taskId: string) => Task | und
   const seen = new Set<string>()
   let current = task
   for (;;) {
-    if (current.scheduleId) return { kind: 'routine', scheduleId: current.scheduleId }
+    if (current.routineId) return { kind: 'routine', routineId: current.routineId }
     if (!current.startedFrom) return { kind: 'you' }
     const parent = parentOf(current, lookup)
     if (!parent || seen.has(parent.id)) return { kind: 'ramu' }
@@ -46,7 +46,7 @@ export function threadStarter(task: Task, lookup: (taskId: string) => Task | und
 }
 
 const starterKey = (host: string, starter: ThreadStarter) =>
-  starter.kind === 'routine' ? `routine:${host}:${starter.scheduleId}` : starter.kind
+  starter.kind === 'routine' ? `routine:${host}:${starter.routineId}` : starter.kind
 
 /**
  * Threads grouped by who started them: You, then Ramu, then each routine by `routineName`. A thread started by another
@@ -62,7 +62,7 @@ export function groupByStarter(
   }: {
     /** Every thread a host has, including ones the list leaves out, so a starter is found through them. */
     lookup: (host: string, taskId: string) => Task | undefined
-    routineName: (host: string, scheduleId: string) => string
+    routineName: (host: string, routineId: string) => string
     order: (a: Task, b: Task) => number
   },
 ): StarterGroup[] {
@@ -95,6 +95,6 @@ export function groupByStarter(
   }
   const rank = (group: StarterGroup) => (group.starter.kind === 'you' ? 0 : group.starter.kind === 'ramu' ? 1 : 2)
   const name = (group: StarterGroup) =>
-    group.starter.kind === 'routine' && group.host ? routineName(group.host, group.starter.scheduleId) : ''
+    group.starter.kind === 'routine' && group.host ? routineName(group.host, group.starter.routineId) : ''
   return [...groups.values()].sort((a, b) => rank(a) - rank(b) || name(a).localeCompare(name(b)))
 }

@@ -94,7 +94,7 @@ Choose **Today**, **7 days**, **30 days** or **90 days**. **Account** narrows ev
 
 Turns on a model with no published price count in tokens only, and a host that could not be read is named rather than counted as zero. An aside answered on a Codex or OpenCode thread's own session counts as a call without tokens, because those providers report none for it.
 
-On the phone, **Usage** opens from **Needs you**, under **Schedules**, and from **Plan usage**. It has the same period, **Account** and **Host** choices, and the same **Agents and Ramu** split.
+On the phone, **Usage** opens from **Needs you**, under **Routines**, and from **Plan usage**. It has the same period, **Account** and **Host** choices, and the same **Agents and Ramu** split.
 
 ## Advisor
 

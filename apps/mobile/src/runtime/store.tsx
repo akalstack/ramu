@@ -1456,7 +1456,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           break
         }
         try {
-          // Record only this message before the call; the full profile (every transcript) saves on its own schedule.
+          // Record only this message before the call; the full profile (every transcript) saves on its own routine.
           sendJournal = [...sendJournal, item.id]
           writeSendJournal(sendJournal)
           if (!active.current || connections.current.get(id)?.controller.signal.aborted) {

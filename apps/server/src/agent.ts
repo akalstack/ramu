@@ -31,7 +31,7 @@ import type {
   ProviderCatalog,
   McpConnection,
   SetupOmission,
-  Schedule,
+  Routine,
   StartedThread,
 } from '@ramu/shared/types'
 import type { UsageService } from './providers/usage'
@@ -472,8 +472,8 @@ export class AgentService {
     this.record(sessionId, { kind: 'ability', call })
   }
 
-  scheduleSaved(sessionId: string, schedule: Schedule): void {
-    this.record(sessionId, { kind: 'schedule', schedule })
+  routineSaved(sessionId: string, routine: Routine): void {
+    this.record(sessionId, { kind: 'routine', routine })
   }
 
   /** The thread waits in line for a test device; its card shows the place and offers Stop waiting. */
@@ -667,8 +667,8 @@ export class AgentService {
     return this.parts.requests.requestPermission(...args)
   }
 
-  askScheduleApproval(...args: Parameters<UserRequests['askScheduleApproval']>) {
-    return this.parts.requests.askScheduleApproval(...args)
+  askRoutineApproval(...args: Parameters<UserRequests['askRoutineApproval']>) {
+    return this.parts.requests.askRoutineApproval(...args)
   }
 
   createProjectIn(...args: Parameters<UserRequests['createProjectIn']>) {

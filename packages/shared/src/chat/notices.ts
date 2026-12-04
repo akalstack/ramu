@@ -12,7 +12,7 @@ export interface NeedsYouNotice {
   sessionId: string
   kind: 'done' | 'input' | 'failed' | 'usage' | 'reminder' | 'brief' | 'check' | 'review'
   /** The routine a `reminder` came from, for **Done** and **Snooze**. */
-  scheduleId?: string
+  routineId?: string
   title: string
   body: string
   at: number

@@ -1,10 +1,10 @@
-// Setting a webhook schedule up on GitHub for the person: Ramu already holds the account the project's repositories use,
-// so it creates the repository webhook with the schedule's address, secret and events, keeps it current when the
-// address changes, and removes it with the schedule.
+// Setting a webhook routine up on GitHub for the person: Ramu already holds the account the project's repositories use,
+// so it creates the repository webhook with the routine's address, secret and events, keeps it current when the
+// address changes, and removes it with the routine.
 import { githubEventsFor, type WebhookTrigger } from '@ramu/shared/webhooks'
-import type { Schedule } from '@ramu/shared/types'
+import type { Routine } from '@ramu/shared/types'
 import type { Workspace } from '../workspace/workspace'
-import type { ScheduleService } from './schedules'
+import type { RoutineService } from './routines'
 import {
   createRepoHook,
   deleteRepoHook,
@@ -49,63 +49,63 @@ export async function githubCheckouts(
 
 export class WebhookSetup {
   constructor(
-    private readonly schedules: ScheduleService,
+    private readonly routines: RoutineService,
     private readonly workspace: Workspace,
     private readonly github: GithubCalls = realCalls,
   ) {}
 
-  /** The schedule project's repositories hosted on GitHub, to choose where the webhook goes. */
+  /** The routine project's repositories hosted on GitHub, to choose where the webhook goes. */
   githubRepos(id: string): Promise<{ repoId: string; name: string; slug: string }[]> {
-    return this.projectRepos(this.schedules.get(id).projectId)
+    return this.projectRepos(this.routines.get(id).projectId)
   }
 
-  /** A project's repositories hosted on GitHub, before any schedule exists: what the editor needs to offer GitHub triggers. */
+  /** A project's repositories hosted on GitHub, before any routine exists: what the editor needs to offer GitHub triggers. */
   async projectRepos(projectId: string): Promise<{ repoId: string; name: string; slug: string }[]> {
     return (await githubCheckouts(this.workspace, projectId, this.github)).map(({ root: _root, ...repo }) => repo)
   }
 
   /** GitHub must reach the address from the internet: an HTTPS address in front of this host. */
   private config(id: string): RepoHookConfig {
-    const schedule = this.schedules.get(id)
-    if (schedule.rule.kind !== 'webhook') throw new Error('This schedule does not start from webhooks')
-    const { urls, secret } = this.schedules.webhook(id)
+    const routine = this.routines.get(id)
+    if (routine.rule.kind !== 'webhook') throw new Error('This routine does not start from webhooks')
+    const { urls, secret } = this.routines.webhook(id)
     const url = urls.find((entry) => entry.url.startsWith('https://'))?.url
     if (!url)
       throw new Error(
         'GitHub cannot reach this host yet. Choose Anywhere under Settings → Hosts and phones → Reachable from (or run ramu tunnel quick), then try again.',
       )
-    if (!secret) throw new Error('The schedule has no secret to sign requests with.')
-    return { url, secret, events: githubEventsFor(schedule.rule as WebhookTrigger) }
+    if (!secret) throw new Error('The routine has no secret to sign requests with.')
+    return { url, secret, events: githubEventsFor(routine.rule as WebhookTrigger) }
   }
 
-  async connectGithub(id: string, repoId: string): Promise<Schedule> {
-    const repo = this.workspace.listRepositories(this.schedules.get(id).projectId).find((entry) => entry.id === repoId)
-    if (!repo) throw new Error('That repository is not in the schedule’s project')
+  async connectGithub(id: string, repoId: string): Promise<Routine> {
+    const repo = this.workspace.listRepositories(this.routines.get(id).projectId).find((entry) => entry.id === repoId)
+    if (!repo) throw new Error('That repository is not in the routine’s project')
     const config = this.config(id)
-    const old = this.schedules.githubHook(id)
+    const old = this.routines.githubHook(id)
     if (old) await this.github.remove(repo.root, old).catch(() => {})
     const hook = await this.github.create(repo.root, config)
-    this.schedules.setGithubHook(id, { ...hook, repoId })
-    return this.schedules.get(id)
+    this.routines.setGithubHook(id, { ...hook, repoId })
+    return this.routines.get(id)
   }
 
   /** After a new address or secret, or an edit that changes which events matter. */
   async refresh(id: string): Promise<void> {
-    const hook = this.schedules.githubHook(id)
+    const hook = this.routines.githubHook(id)
     const root = hook && this.rootOf(id, hook)
     if (hook && root) await this.github.update(root, hook, this.config(id))
   }
 
-  /** Before a schedule goes, its repository webhook goes too; a failure there never keeps the schedule. */
+  /** Before a routine goes, its repository webhook goes too; a failure there never keeps the routine. */
   async beforeDelete(id: string): Promise<void> {
-    const hook = this.schedules.githubHook(id)
+    const hook = this.routines.githubHook(id)
     const root = hook && this.rootOf(id, hook)
     if (hook && root) await this.github.remove(root, hook).catch(() => {})
   }
 
   private rootOf(id: string, hook: RepoHook & { repoId: string }): string | null {
     return (
-      this.workspace.listRepositories(this.schedules.get(id).projectId).find((entry) => entry.id === hook.repoId)
+      this.workspace.listRepositories(this.routines.get(id).projectId).find((entry) => entry.id === hook.repoId)
         ?.root ?? null
     )
   }

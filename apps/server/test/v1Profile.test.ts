@@ -111,8 +111,10 @@ it('converts a profile from the last 1.x release once, with its work intact and 
   expect(read(db, "SELECT session_id FROM session_search_fts WHERE session_search_fts MATCH 'flaky'")).toEqual([
     { session_id: 's' },
   ])
-  expect(read(db, 'SELECT id, state FROM schedules')).toEqual([{ id: 'nightly', state: 'active' }])
-  expect(read(db, 'SELECT id, term FROM schedule_runs')).toEqual([{ id: 'run', term: 0 }])
+  expect(read(db, 'SELECT id, state FROM routines')).toEqual([{ id: 'nightly', state: 'active' }])
+  expect(read(db, 'SELECT id, routine_id, term FROM routine_runs')).toEqual([
+    { id: 'run', routine_id: 'nightly', term: 0 },
+  ])
   expect(read(db, 'SELECT id, state FROM change_reviews')).toEqual([{ id: 'rev', state: 'ready' }])
   expect(read(db, 'SELECT id, title FROM memories')).toEqual([{ id: 'm', title: 'Tabs' }])
   // A 1.x diagram is a Doc in 2.0.
@@ -176,6 +178,34 @@ it('maps saved settings to 2.0 and drops the removed ones', () => {
     v: 1,
     fields: { accent: { value: 'teal', at: 1, by: 'phone' } },
   })
+  db.close()
+})
+
+it('keeps a routine’s saved run state, webhook log, chat event and waiting question under the 2.0 names', () => {
+  const dir = v1Folder()
+  const v1 = new DatabaseSync(join(dir, 'ramu.db'))
+  const state = v1.prepare('INSERT INTO app_state (key, value) VALUES (?, ?)')
+  state.run('schedule-run-prompt:run', JSON.stringify({ prompt: 'Check CI' }))
+  state.run('webhook-log:nightly', JSON.stringify([{ id: 'd', scheduleId: 'nightly', outcome: 'started' }]))
+  v1.exec(`
+    INSERT INTO agent_events (session_id, seq, event) VALUES ('s', 2, '{"kind":"schedule","schedule":{"id":"nightly","name":"Nightly"}}');
+    INSERT INTO agent_events (session_id, seq, event) VALUES ('s', 3, '{"kind":"question","requestId":"q","scheduleRunId":"run"}');
+  `)
+  v1.close()
+  openDb(join(dir, 'ramu.db')).close()
+  const db = new DatabaseSync(join(dir, 'ramu.db'))
+  expect(stateOf(db, 'routine-run-prompt:run')).toEqual({ prompt: 'Check CI' })
+  expect(stateOf(db, 'schedule-run-prompt:run')).toBeUndefined()
+  expect(stateOf(db, 'webhook-log:nightly')).toEqual([{ id: 'd', routineId: 'nightly', outcome: 'started' }])
+  const events = (
+    db.prepare("SELECT event FROM agent_events WHERE session_id = 's' AND seq > 1 ORDER BY seq").all() as {
+      event: string
+    }[]
+  ).map((row) => JSON.parse(row.event))
+  expect(events).toEqual([
+    { kind: 'routine', routine: { id: 'nightly', name: 'Nightly' } },
+    { kind: 'question', requestId: 'q', routineRunId: 'run' },
+  ])
   db.close()
 })
 

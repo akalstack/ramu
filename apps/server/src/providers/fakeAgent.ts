@@ -30,7 +30,7 @@ async function fakeTools(text: string, connection?: McpConnection): Promise<void
   if (
     !connection ||
     (!text.includes('[skill install]') &&
-      !text.includes('[schedule tool]') &&
+      !text.includes('[routine tool]') &&
       !text.includes('<review-comments>') &&
       !text.includes('[questions') &&
       !text.includes('[advisor') &&
@@ -132,7 +132,7 @@ async function fakeTools(text: string, connection?: McpConnection): Promise<void
       })
       if (published.isError) throw new Error(JSON.stringify(published.content))
     }
-    if (text.includes('[schedule tool]')) {
+    if (text.includes('[routine tool]')) {
       const context = await call({ name: 'routine_list', arguments: {} })
       const data = JSON.parse((context.content as { text: string }[])[0]!.text)
       const result = await call({
@@ -514,7 +514,7 @@ async function* ramuToolsTurn(): AsyncGenerator<SDKMessage, void> {
   yield done('ask', '{"requestId":"q1"}')
   yield use('ask-failed', 'mcp__ramu__ask_user', { questions: [] })
   yield done('ask-failed', 'Question could not be saved', true)
-  yield use('lookup', 'mcp__ramu__tool_search', { query: 'schedule' })
+  yield use('lookup', 'mcp__ramu__tool_search', { query: 'routine' })
   yield done('lookup', '[]')
   for (const n of [1, 2, 3, 4]) {
     const call = `team-call-${stamp}-${n}`,

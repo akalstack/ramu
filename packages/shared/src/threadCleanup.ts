@@ -27,7 +27,7 @@ export interface CleanupThread {
   /** When a person last had the thread on screen, on any device. */
   openedAt: number | null
   archivedAt: number | null
-  scheduleId: string | null
+  routineId: string | null
   /** The thread that started it (a review's or a handoff's source). */
   parentId: string | null
   /** The states of the pull requests linked to it. */
@@ -69,7 +69,7 @@ export function doneByItself(threads: CleanupThread[], now: number): { id: strin
     if (thread.pullRequests.length && thread.pullRequests.every((state) => state !== 'open'))
       mark(thread, 'pull-request')
     else if (
-      (thread.projectId === NO_PROJECT || thread.scheduleId) &&
+      (thread.projectId === NO_PROJECT || thread.routineId) &&
       thread.outcome === 'completed' &&
       thread.resultAt !== null &&
       now - Math.max(thread.resultAt, thread.messageAt ?? 0) >= RESULT_QUIET_MS
@@ -106,8 +106,8 @@ export function dueForArchive(threads: CleanupThread[], now: number): { id: stri
   const runs = new Map<string, CleanupThread[]>()
   // Counted among every unarchived run, so a pinned or busy one still takes its place among the newest.
   for (const thread of threads)
-    if (thread.scheduleId && !thread.archived)
-      runs.set(thread.scheduleId, [...(runs.get(thread.scheduleId) ?? []), thread])
+    if (thread.routineId && !thread.archived)
+      runs.set(thread.routineId, [...(runs.get(thread.routineId) ?? []), thread])
   for (const list of runs.values())
     for (const thread of list.sort((a, b) => b.createdAt - a.createdAt).slice(ROUTINE_KEEP_RUNS)) {
       if (untouchable(thread) || due.has(thread.id)) continue

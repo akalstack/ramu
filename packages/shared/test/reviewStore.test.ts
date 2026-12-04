@@ -22,7 +22,7 @@ test('review consumers share one request and receive the cached summary', async 
   off.forEach((unsubscribe) => unsubscribe())
 })
 
-test('changes during a pending read schedule one follow-up, without losing the latest data', async () => {
+test('changes during a pending read routine one follow-up, without losing the latest data', async () => {
   const resolves: ((reviews: { id: string }[]) => void)[] = []
   const load = vi.fn(() => new Promise<{ id: string }[]>((done) => resolves.push(done)))
   const store = createSharedResource(load, [])

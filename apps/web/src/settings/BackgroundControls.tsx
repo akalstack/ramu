@@ -125,7 +125,7 @@ export function BackgroundControls({ compact = false, onInstalled }: { compact?:
           <span className="muted text-muted-foreground block block small text-caption">
             {status?.keepRunning === false
               ? t('Runs while Ramu is open, and stops when you close it.')
-              : t('Threads and schedules keep running when Ramu closes. The host must stay awake.')}
+              : t('Threads and routines keep running when Ramu closes. The host must stay awake.')}
           </span>
           <span className="muted text-muted-foreground block block small text-caption">
             {restarting
@@ -175,9 +175,9 @@ export function BackgroundControls({ compact = false, onInstalled }: { compact?:
             <strong>{t('Keep running when Ramu closes')}</strong>
             <span className="muted text-muted-foreground small text-caption block block">
               {keepRunning
-                ? t('Threads, schedules and your paired devices keep working after you close Ramu.')
+                ? t('Threads, routines and your paired devices keep working after you close Ramu.')
                 : t(
-                    'Closing Ramu stops the service: running threads stop, schedules wait, and paired devices can’t connect until you open Ramu again.',
+                    'Closing Ramu stops the service: running threads stop, routines wait, and paired devices can’t connect until you open Ramu again.',
                   )}
             </span>
           </span>

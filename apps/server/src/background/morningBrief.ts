@@ -1,4 +1,4 @@
-import type { Schedule, Task } from '@ramu/shared/types'
+import type { Routine, Task } from '@ramu/shared/types'
 import { assembleBrief, briefDue, dayKey, type MorningBrief } from '@ramu/shared/morningBrief'
 import type { CleanupWeek } from '@ramu/shared/threadCleanup'
 
@@ -9,7 +9,7 @@ export interface MorningBriefHost {
   threads(): Promise<Task[]>
   projects(): { id: string; name: string }[]
   results(): Map<string, number>
-  schedules(): Schedule[]
+  routines(): Routine[]
   cleanup(): CleanupWeek | null
   getState<T>(key: string, fallback: T): T
   setState(key: string, value: unknown): void
@@ -79,7 +79,7 @@ export class MorningBriefs {
       tasks: await this.host.threads(),
       projects: this.host.projects(),
       results: this.host.results(),
-      schedules: this.host.schedules(),
+      routines: this.host.routines(),
       cleanup: new Date(state.at).getDay() === CLEANUP_WEEKDAY ? this.host.cleanup() : null,
     })
   }

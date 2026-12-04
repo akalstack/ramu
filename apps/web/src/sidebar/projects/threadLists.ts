@@ -1,4 +1,4 @@
-import { collapseScheduleRuns } from '@ramu/shared/chat/scheduleRuns'
+import { collapseRoutineRuns } from '@ramu/shared/chat/routineRuns'
 import { isRamuChat } from '@ramu/shared/workThreads'
 import { NO_PROJECT, type Project, type Task } from '@ramu/shared/types'
 import { t } from '../../i18n'
@@ -71,10 +71,7 @@ export function projectThreadPreview(
         !isRamuChat(task),
     )
     .sort((a, b) => b.lastActiveAt - a.lastActiveAt)
-  const { visible, earlierRuns } = collapseScheduleRuns(
-    sorted,
-    (task) => task.id === activeId || !!unread?.has(task.id),
-  )
+  const { visible, earlierRuns } = collapseRoutineRuns(sorted, (task) => task.id === activeId || !!unread?.has(task.id))
   return {
     tasks: expanded ? sorted : visible.filter((task, index) => index < limit || task.id === activeId),
     hasMore: sorted.length > Math.min(limit, visible.length),
@@ -83,7 +80,7 @@ export function projectThreadPreview(
 }
 
 /**
- * Every host's threads outside any project as one bounded list, newest first. Each host folds its own schedule runs, so
+ * Every host's threads outside any project as one bounded list, newest first. Each host folds its own routine runs, so
  * a run never folds into another host's.
  */
 export function standaloneThreadPreview<

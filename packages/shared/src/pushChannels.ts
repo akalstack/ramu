@@ -15,7 +15,7 @@ export const HOST_PUSH_CHANNELS = [
   'term:changed',
   'recording:changed',
   'workspace:changed',
-  'automation:changed',
+  'background:changed',
   'fs:changed',
   'forge:changed',
   'notices:changed',

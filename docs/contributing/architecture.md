@@ -15,7 +15,7 @@ In product copy, a conversation and its work is a **thread**. A **task** is one 
 
 | Package | Role |
 | --- | --- |
-| `apps/server` | Workspace service and `ramu` CLI. Agents, providers, files, Git, terminals, schedules, SQLite. Must not import Electron or `apps/desktop`. |
+| `apps/server` | Workspace service and `ramu` CLI. Agents, providers, files, Git, terminals, routines, SQLite. Must not import Electron or `apps/desktop`. |
 | `apps/desktop` | Electron windows, menus, native dialogs, the preload bridge, update checks, packaging. Reaches the server through `@ramu/client-runtime`. |
 | `apps/web` | React workspace UI and Monaco editor, rendered in the desktop app. |
 | `apps/mobile` | Expo phone app that pairs with a server over the network. On Google Play and the App Store, or built from source ([README](../../apps/mobile/README.md)). |
@@ -99,7 +99,7 @@ User-facing behavior is in the [browser guide](../guide/browser-and-computer.md#
 | `review/` | Recorded diffs, review state and stats, undo and restore with conflict checks. |
 | `memory/` | Shared memory notes, memory files, learning. |
 | `remote/` | Pairing, devices, network listener and socket, presence announcements, mobile push, host folder browsing. |
-| `background/` | Schedules, activity, keep-awake, app update checks, notices, Resources, and threads started by agents, people and terminals. |
+| `background/` | Routines, activity, keep-awake, app update checks, notices, Resources, and threads started by agents, people and terminals. |
 | `browser/` | Host browser broker and scoped provider tools; no Electron imports. |
 | `computer/` | Computer-use sessions and control leases. |
 | `testDevice/` | iOS Simulators and Android emulators as computer-use backends, with their lifecycle and agent tools. |

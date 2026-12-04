@@ -53,10 +53,10 @@ import type {
   UndoPreview,
   FileContext,
   SkillInfo,
-  ScheduleInput,
-  ScheduleRule,
-  Schedule,
-  ScheduleRun,
+  RoutineInput,
+  RoutineRule,
+  Routine,
+  RoutineRun,
   BackgroundStatus,
   NetworkStatus,
   NetworkSettingsInput,
@@ -1192,44 +1192,44 @@ export interface RamuMethods extends ArtifactMethods {
   ): Computers
   /** Renderer acknowledgement after its workspace has been safely persisted. */
   'skills.list'(taskId: string): SkillInfo[]
-  'schedules.list'(): Schedule[]
-  'schedules.save'(input: ScheduleInput, id?: string): Schedule
-  'schedules.pause'(id: string, paused: boolean): Schedule
-  'schedules.delete'(id: string): void
+  'routines.list'(): Routine[]
+  'routines.save'(input: RoutineInput, id?: string): Routine
+  'routines.pause'(id: string, paused: boolean): Routine
+  'routines.delete'(id: string): void
   /** A reminder or untilDone routine is done for this occurrence. */
-  'schedules.markDone'(id: string): Schedule
-  'schedules.snooze'(id: string, until: number): Schedule
-  'schedules.runNow'(id: string): ScheduleRun
-  'schedules.runs'(id?: string): ScheduleRun[]
-  /** One schedule's whole run history, newest first, a page at a time; `cursor` is the previous page's `next`. */
-  'schedules.runsPage'(id: string, cursor: string | null, limit: number): import('./paging').Page<ScheduleRun>
-  'schedules.preview'(rule: ScheduleRule, timezone: string): number[]
-  /** The latest requests a webhook schedule received, newest first. */
-  'schedules.deliveries'(id: string): import('./types').WebhookDelivery[]
-  /** Starts a run from a delivery again, whatever its outcome was (a filter that was too strict, a paused schedule). */
-  'schedules.replay'(id: string, deliveryId: string): import('./types').WebhookDelivery
+  'routines.markDone'(id: string): Routine
+  'routines.snooze'(id: string, until: number): Routine
+  'routines.runNow'(id: string): RoutineRun
+  'routines.runs'(id?: string): RoutineRun[]
+  /** One routine's whole run history, newest first, a page at a time; `cursor` is the previous page's `next`. */
+  'routines.runsPage'(id: string, cursor: string | null, limit: number): import('./paging').Page<RoutineRun>
+  'routines.preview'(rule: RoutineRule, timezone: string): number[]
+  /** The latest requests a webhook routine received, newest first. */
+  'routines.deliveries'(id: string): import('./types').WebhookDelivery[]
+  /** Starts a run from a delivery again, whatever its outcome was (a filter that was too strict, a paused routine). */
+  'routines.replay'(id: string, deliveryId: string): import('./types').WebhookDelivery
   /** Starts a run from a made-up request shaped like the preset expects. */
-  'schedules.sendTest'(id: string): import('./types').WebhookDelivery
-  /** Where senders reach this schedule, through every route the host has, and its signing secret for copying. */
-  'schedules.webhook'(id: string): { path: string; urls: { url: string; via: string }[]; secret: string | null }
+  'routines.sendTest'(id: string): import('./types').WebhookDelivery
+  /** Where senders reach this routine, through every route the host has, and its signing secret for copying. */
+  'routines.webhook'(id: string): { path: string; urls: { url: string; via: string }[]; secret: string | null }
   /** A new address and secret; the old ones stop working at once. */
-  'schedules.rotateWebhook'(id: string): Schedule
+  'routines.rotateWebhook'(id: string): Routine
   /** A secret the sender chose (Sentry gives you one), or null to sign nothing. */
-  'schedules.setWebhookSecret'(id: string, secret: string | null): Schedule
-  /** The schedule project's repositories on GitHub, to create its webhook on. */
-  'schedules.githubRepos'(id: string): { repoId: string; name: string; slug: string }[]
-  /** A project's repositories on GitHub; a schedule there can start from new issues and pull requests. */
-  'schedules.projectGithubRepos'(projectId: string): { repoId: string; name: string; slug: string }[]
-  /** Creates the webhook on that repository with the schedule's HTTPS address, secret and events. */
-  'schedules.connectGithub'(id: string, repoId: string): Schedule
+  'routines.setWebhookSecret'(id: string, secret: string | null): Routine
+  /** The routine project's repositories on GitHub, to create its webhook on. */
+  'routines.githubRepos'(id: string): { repoId: string; name: string; slug: string }[]
+  /** A project's repositories on GitHub; a routine there can start from new issues and pull requests. */
+  'routines.projectGithubRepos'(projectId: string): { repoId: string; name: string; slug: string }[]
+  /** Creates the webhook on that repository with the routine's HTTPS address, secret and events. */
+  'routines.connectGithub'(id: string, repoId: string): Routine
   /** Each routine's standby, the linked hosts a routine can move to, and the copies this host keeps as a standby. */
-  'schedules.failover'(): import('./types').RoutineFailoverStatus
-  /** Moves a routine with its state to a linked host (by its id in `schedules.failover` links): made there, then removed here. */
-  'schedules.move'(id: string, linkId: string): void
+  'routines.failover'(): import('./types').RoutineFailoverStatus
+  /** Moves a routine with its state to a linked host (by its id in `routines.failover` links): made there, then removed here. */
+  'routines.move'(id: string, linkId: string): void
   /** Moves a routine taken over while its host was offline back to that host. */
-  'schedules.moveBack'(id: string): void
+  'routines.moveBack'(id: string): void
   /** Clears the notice that a routine moved here while its host was offline. */
-  'schedules.dismissMoved'(id: string): Schedule
+  'routines.dismissMoved'(id: string): Routine
   /** Daily recaps are gone; apps released with them still ask, and get an empty answer. */
   'recaps.get'(): { items: never[]; generatedAt: null; generating: false; error: null }
   'memory.get'(): MemorySnapshot
@@ -2321,7 +2321,7 @@ export type PushEvents = {
   'live:open': { hostId: string; taskId: string }
   /** An artifact was installed as an app on this desktop, or removed. */
   'artifact-apps:changed': Record<string, never>
-  'automation:changed': Record<string, never>
+  'background:changed': Record<string, never>
   /** Projects, repositories, chats or sessions were created, renamed, moved or removed (by any client). */
   'workspace:changed': Record<string, never>
   'memory:changed': Record<string, never>

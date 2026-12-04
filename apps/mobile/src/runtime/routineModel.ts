@@ -1,20 +1,20 @@
-import type { AgentSettings, Schedule, ScheduleInput, ScheduleRule, ScheduleRun } from '@ramu/shared/types'
+import type { AgentSettings, Routine, RoutineInput, RoutineRule, RoutineRun } from '@ramu/shared/types'
 import { SOURCE_DEFAULTS, WEBHOOK_PRESETS } from '@ramu/shared/webhooks'
-import { stepText } from '@ramu/shared/scheduleSteps'
+import { stepText } from '@ramu/shared/routineSteps'
 import { forgeRule } from '@ramu/shared/forgeTriggers'
 import { describeTiming, type Say } from '@ramu/shared/timingWords'
 
-// Describing, validating and building schedules for the phone. No React Native in here, so it is unit tested.
+// Describing, validating and building routines for the phone. No React Native in here, so it is unit tested.
 
 export type Lang = 'en' | 'id'
 
 export const VIEW_ONLY_SCHEDULE_NOTICE: Record<Lang, string> = {
-  en: 'This device can view schedules, but cannot change or run them. Ask the host owner to pair it with full access.',
+  en: 'This device can view routines, but cannot change or run them. Ask the host owner to pair it with full access.',
   id: 'Perangkat ini dapat melihat jadwal, tetapi tidak dapat mengubah atau menjalankannya. Minta pemilik host memasangkannya dengan akses penuh.',
 }
 
 /** Advisory client guard; the host still authorizes every operation. */
-export function scheduleWriteProblem(
+export function routineWriteProblem(
   computer: { status: string; access?: 'owner' | 'viewer' } | undefined,
   language: Lang,
 ): string | null {
@@ -22,7 +22,7 @@ export function scheduleWriteProblem(
   if (computer?.status !== 'online')
     return language === 'id'
       ? 'Hubungkan ke host ini sebelum mengubah jadwal.'
-      : 'Connect to this host before changing schedules.'
+      : 'Connect to this host before changing routines.'
   return null
 }
 
@@ -40,8 +40,8 @@ export const WEEKDAYS: { day: number; short: Record<Lang, string>; long: Record<
   { day: 7, short: { en: 'S', id: 'M' }, long: { en: 'Sun', id: 'Min' } },
 ]
 
-export const RULE_KINDS: ScheduleRule['kind'][] = ['daily', 'weekly', 'monthly', 'interval', 'once']
-export const RULE_LABELS: Record<ScheduleRule['kind'], Record<Lang, string>> = {
+export const RULE_KINDS: RoutineRule['kind'][] = ['daily', 'weekly', 'monthly', 'interval', 'once']
+export const RULE_LABELS: Record<RoutineRule['kind'], Record<Lang, string>> = {
   daily: { en: 'Daily', id: 'Harian' },
   weekly: { en: 'Weekly', id: 'Mingguan' },
   monthly: { en: 'Monthly', id: 'Bulanan' },
@@ -102,8 +102,8 @@ export function intervalText(minutes: number, lang: Lang = 'en'): string {
   return id ? `${minutes} menit` : `${minutes} minutes`
 }
 
-/** One line for a schedule's rule: "Weekdays at 09:00", "Every 2 hours", "Once, Oct 18 at 14:30". */
-export function describeRule(rule: ScheduleRule, lang: Lang = 'en', timezone?: string, say?: Say): string {
+/** One line for a routine's rule: "Weekdays at 09:00", "Every 2 hours", "Once, Oct 18 at 14:30". */
+export function describeRule(rule: RoutineRule, lang: Lang = 'en', timezone?: string, say?: Say): string {
   const id = lang === 'id'
   switch (rule.kind) {
     case 'timing':
@@ -149,7 +149,7 @@ export function describeRule(rule: ScheduleRule, lang: Lang = 'en', timezone?: s
   }
 }
 
-/** "Sat, Oct 18 · 09:00", in the schedule's own timezone so it reads the same on the phone and the computer. */
+/** "Sat, Oct 18 · 09:00", in the routine's own timezone so it reads the same on the phone and the computer. */
 export function formatWhen(at: number, timezone?: string, lang: Lang = 'en'): string {
   if (!Number.isFinite(at)) return '—'
   try {
@@ -172,10 +172,10 @@ export function formatWhen(at: number, timezone?: string, lang: Lang = 'en'): st
   }
 }
 
-export function nextRunText(schedule: Schedule, lang: Lang = 'en'): string {
-  if (schedule.state === 'paused') return lang === 'id' ? 'Dijeda' : 'Paused'
-  if (schedule.nextRunAt === null) return lang === 'id' ? 'Tidak ada jadwal berikutnya' : 'No upcoming run'
-  return formatWhen(schedule.nextRunAt, schedule.timezone, lang)
+export function nextRunText(routine: Routine, lang: Lang = 'en'): string {
+  if (routine.state === 'paused') return lang === 'id' ? 'Dijeda' : 'Paused'
+  if (routine.nextRunAt === null) return lang === 'id' ? 'Tidak ada jadwal berikutnya' : 'No upcoming run'
+  return formatWhen(routine.nextRunAt, routine.timezone, lang)
 }
 
 /** The wall-clock moment `date` + `time` in this device's timezone as an ISO instant with an explicit offset. */
@@ -191,7 +191,7 @@ export const addDays = (date: Date, days: number) => {
   return next
 }
 
-export function defaultInput(settings: AgentSettings, projectId = NO_PROJECT): ScheduleInput {
+export function defaultInput(settings: AgentSettings, projectId = NO_PROJECT): RoutineInput {
   return {
     name: '',
     prompt: '',
@@ -205,13 +205,13 @@ export function defaultInput(settings: AgentSettings, projectId = NO_PROJECT): S
 }
 
 /**
- * A new schedule set on a thread: named after it, in its project and checkout, and sending each run into it, where its
+ * A new routine set on a thread: named after it, in its project and checkout, and sending each run into it, where its
  * own agent and settings answer. `projectId` is the host's own id for the thread's project.
  */
 export function threadInput(
   settings: AgentSettings,
   thread: { taskId: string; title: string; projectId: string; workspaceId?: string | null },
-): ScheduleInput {
+): RoutineInput {
   return {
     ...defaultInput(settings, thread.projectId),
     name: thread.title,
@@ -222,7 +222,7 @@ export function threadInput(
 }
 
 /** Switches the rule's kind and keeps what carries over (the time of day), so flipping the picker is not destructive. */
-export function ruleOfKind(kind: ScheduleRule['kind'], previous: ScheduleRule, now = new Date()): ScheduleRule {
+export function ruleOfKind(kind: RoutineRule['kind'], previous: RoutineRule, now = new Date()): RoutineRule {
   if (previous.kind === kind) return previous
   const time = 'time' in previous ? previous.time : '09:00'
   switch (kind) {
@@ -239,7 +239,7 @@ export function ruleOfKind(kind: ScheduleRule['kind'], previous: ScheduleRule, n
     case 'timing':
       return { kind, every: { unit: 'day', count: 1 }, start: now.toISOString(), times: [time] }
     case 'webhook': {
-      // Webhook schedules are set up on a computer, where the address and secret can be copied into the sender.
+      // Webhook routines are set up on a computer, where the address and secret can be copied into the sender.
       const preset = WEBHOOK_PRESETS[0]!
       const source = SOURCE_DEFAULTS[preset.source]
       return {
@@ -260,12 +260,12 @@ export function ruleOfKind(kind: ScheduleRule['kind'], previous: ScheduleRule, n
 
 export function toggleWeekday(weekdays: number[], day: number): number[] {
   const has = weekdays.includes(day)
-  if (has && weekdays.length === 1) return weekdays // a weekly schedule needs a day
+  if (has && weekdays.length === 1) return weekdays // a weekly routine needs a day
   return (has ? weekdays.filter((d) => d !== day) : [...weekdays, day]).sort((a, b) => a - b)
 }
 
 /** What is wrong with the form, in words, or null when it can be saved. The host validates again. */
-export function validateInput(input: ScheduleInput, now = Date.now(), lang: Lang = 'en'): string | null {
+export function validateInput(input: RoutineInput, now = Date.now(), lang: Lang = 'en'): string | null {
   const id = lang === 'id'
   if (!input.name.trim()) return id ? 'Beri nama jadwal ini.' : 'Give the schedule a name.'
   if (!input.prompt.trim()) return id ? 'Tulis apa yang harus dikerjakan agen.' : 'Say what the agent should do.'
@@ -296,10 +296,10 @@ export function validateInput(input: ScheduleInput, now = Date.now(), lang: Lang
   return null
 }
 
-/** Active schedules first (soonest next run on top), then paused, then completed. */
-export function sortSchedules(schedules: Schedule[]): Schedule[] {
+/** Active routines first (soonest next run on top), then paused, then completed. */
+export function sortRoutines(routines: Routine[]): Routine[] {
   const rank = { active: 0, paused: 1, completed: 2 } as const
-  return [...schedules].sort(
+  return [...routines].sort(
     (a, b) =>
       rank[a.state] - rank[b.state] ||
       (a.nextRunAt ?? Infinity) - (b.nextRunAt ?? Infinity) ||
@@ -307,9 +307,9 @@ export function sortSchedules(schedules: Schedule[]): Schedule[] {
   )
 }
 
-export { runTone } from '@ramu/shared/scheduleRuns'
+export { runTone } from '@ramu/shared/routineRuns'
 
-export const RUN_LABELS: Record<ScheduleRun['status'], Record<Lang, string>> = {
+export const RUN_LABELS: Record<RoutineRun['status'], Record<Lang, string>> = {
   queued: { en: 'Queued', id: 'Antre' },
   running: { en: 'Running', id: 'Berjalan' },
   'needs-input': { en: 'Waiting', id: 'Menunggu' },
@@ -320,6 +320,6 @@ export const RUN_LABELS: Record<ScheduleRun['status'], Record<Lang, string>> = {
   cancelled: { en: 'Cancelled', id: 'Dibatalkan' },
 }
 
-/** Runs of one schedule, newest due first. */
-export const runsOf = (runs: ScheduleRun[], scheduleId: string) =>
-  runs.filter((run) => run.scheduleId === scheduleId).sort((a, b) => b.dueAt - a.dueAt)
+/** Runs of one routine, newest due first. */
+export const runsOf = (runs: RoutineRun[], routineId: string) =>
+  runs.filter((run) => run.routineId === routineId).sort((a, b) => b.dueAt - a.dueAt)

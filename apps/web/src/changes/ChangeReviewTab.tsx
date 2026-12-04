@@ -87,7 +87,7 @@ export function ChangeReviewTab({
   useEffect(() => {
     if (!visible) return
     void reload().catch((e) => setError(errorText(e)))
-    return on('automation:changed', () => {
+    return on('background:changed', () => {
       void reload().catch(() => {})
     })
   }, [on, reload, visible])
@@ -216,7 +216,7 @@ export function ChangeReviewTab({
     >
       {!review && id && !error && <ContentSkeleton variant="cards" rows={3} label={t('Loading changes…')} />}
       {!review && (!id || error) && (
-        <Empty className="automation-empty">
+        <Empty className="routines-empty">
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <FileDiff />

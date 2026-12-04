@@ -487,7 +487,7 @@ it('runs a server’s read-only tools without asking once allowed, and still ask
 })
 
 it.skipIf(!interactiveBrowserPath())(
-  'loads a page on the host so a scheduled run can call the functions it registers',
+  'loads a page on the host so a routine run can call the functions it registers',
   async () => {
     const { openHeadlessPage } = await import('../src/interactive/pageHeadless')
     const { pages, interactive } = await setup()

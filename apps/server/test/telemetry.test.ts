@@ -133,8 +133,8 @@ it('forgets the install id and counts when consent is turned off, and makes a ne
 })
 
 it('counts features from the calls that use them', () => {
-  expect(featuresOf('schedules.save', [{}])).toEqual(['schedule_created'])
-  expect(featuresOf('schedules.save', [{}, 'id'])).toEqual([])
+  expect(featuresOf('routines.save', [{}])).toEqual(['routine_created'])
+  expect(featuresOf('routines.save', [{}, 'id'])).toEqual([])
   expect(featuresOf('agent.submit', ['s', 'text', 'queue', []])).toEqual([])
   expect(featuresOf('learning.undo', ['id'])).toEqual(['learning_undo'])
 })

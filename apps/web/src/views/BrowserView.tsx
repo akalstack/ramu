@@ -271,11 +271,11 @@ export function LocalBrowserView({
       frame = 0
       setCovered(paneCovered(element.getBoundingClientRect(), openOverlays(document, root)))
     }
-    const schedule = () => {
+    const routine = () => {
       if (!frame) frame = requestAnimationFrame(check)
     }
     check()
-    const observer = new MutationObserver(schedule)
+    const observer = new MutationObserver(routine)
     observer.observe(document.body, {
       childList: true,
       subtree: true,

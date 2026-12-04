@@ -1,20 +1,20 @@
 import { useState } from 'react'
-import { MAX_SCHEDULE_STEPS, type ScheduleStep } from '@ramu/shared/types'
-import { emptyStep, STEP_KINDS, stepKindLabel, stepText, withStepText } from '@ramu/shared/scheduleSteps'
+import { MAX_SCHEDULE_STEPS, type RoutineStep } from '@ramu/shared/types'
+import { emptyStep, STEP_KINDS, stepKindLabel, stepText, withStepText } from '@ramu/shared/routineSteps'
 import { Button } from '@/components/desktop-button'
 import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
 import { Plus, X } from '@/icons'
 import { t } from '../i18n'
 
-function placeholder(kind: ScheduleStep['kind']): string {
+function placeholder(kind: RoutineStep['kind']): string {
   // A command reads the same in every language.
   if (kind === 'check') return 'pnpm test'
   if (kind === 'approve') return t('Open a pull request with the fixes?')
   return t('Fix the easy ones.')
 }
 
-function hint(kind: ScheduleStep['kind']): string {
+function hint(kind: RoutineStep['kind']): string {
   if (kind === 'check')
     return t(
       "Runs in the thread's folder. If it fails, the agent gets its output to fix, twice at most, before the run fails.",
@@ -23,18 +23,18 @@ function hint(kind: ScheduleStep['kind']): string {
   return t('Sent into the same thread once the step before has finished.')
 }
 
-/** What a schedule's run does after its prompt, each step once the one before has finished. Optional. */
-export function ScheduleStepsEditor({
+/** What a routine's run does after its prompt, each step once the one before has finished. Optional. */
+export function RoutineStepsEditor({
   steps,
   onChange,
 }: {
-  steps: ScheduleStep[]
-  onChange: (steps: ScheduleStep[]) => void
+  steps: RoutineStep[]
+  onChange: (steps: RoutineStep[]) => void
 }) {
   const [choosing, setChoosing] = useState(false)
-  const replace = (index: number, step: ScheduleStep) => onChange(steps.map((entry, i) => (i === index ? step : entry)))
+  const replace = (index: number, step: RoutineStep) => onChange(steps.map((entry, i) => (i === index ? step : entry)))
   return (
-    <div className="schedule-wide col-span-full flex flex-col gap-3">
+    <div className="routine-wide col-span-full flex flex-col gap-3">
       {steps.map((step, index) => {
         const label = t('Step {0}: {1}', { 0: index + 2, 1: stepKindLabel(step.kind, t) })
         return (

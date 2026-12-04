@@ -1,4 +1,4 @@
-// Schedules started by a new issue or pull request on the project's GitHub repositories, found by the host looking at
+// Routines started by a new issue or pull request on the project's GitHub repositories, found by the host looking at
 // them every minute or two. Pure, so the desktop and the phone start the rule the same way.
 import type { ForgeEvent, ForgeTrigger } from './types'
 

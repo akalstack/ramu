@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
-import { runTone } from '../src/scheduleRuns'
+import { runTone } from '../src/routineRuns'
 
-it('colours a schedule run the way thread marks are coloured', () => {
+it('colours a routine run the way thread marks are coloured', () => {
   const statuses = [
     'running',
     'queued',

@@ -28,8 +28,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Sign-in needed': 'Perlu masuk',
   'This account needs a paid plan': 'Akun ini butuh paket berbayar',
   'Sign-in expired': 'Login kedaluwarsa',
-  'Offline · last known schedules. They run on {0} once it is back.':
-    'Offline · jadwal terakhir yang diketahui. Jadwal berjalan di {0} setelah online lagi.',
+  'Offline · last known routines. They run on {0} once it is back.':
+    'Offline · rutinitas terakhir yang diketahui. Rutinitas berjalan di {0} setelah online lagi.',
   'API key rejected': 'Kunci API ditolak',
   'This Cursor login is signed out or expired. Sign in again in Settings → Providers.':
     'Login Cursor ini sudah keluar atau kedaluwarsa. Login lagi di Pengaturan → Provider.',
@@ -268,7 +268,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Runs on': 'Berjalan di',
   'Saved on {0}. Remove it from {1}?': 'Tersimpan di {0}. Hapus dari {1}?',
   'Keep both': 'Simpan keduanya',
-  'Schedules on {0}': 'Jadwal di {0}',
+  'Routines on {0}': 'Rutinitas di {0}',
   'On {0}': 'Di {0}',
   'On {0}, standby {1}': 'Di {0}, cadangan {1}',
   'Move {0} to another host': 'Pindahkan {0} ke host lain',
@@ -278,8 +278,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Standing by': 'Siaga',
   'Runs on {0} · last reached {1}': 'Berjalan di {0} · terakhir terjangkau {1}',
   'Standby host': 'Host cadangan',
-  'Keeps a copy and runs this schedule while its host is offline, with its own sign-ins. Automatic picks a linked host that keeps working while you are away.':
-    'Menyimpan salinan dan menjalankan jadwal ini saat host-nya offline, dengan login miliknya sendiri. Otomatis memilih host tertaut yang tetap bekerja saat kamu pergi.',
+  'Keeps a copy and runs this routine while its host is offline, with its own sign-ins. Automatic picks a linked host that keeps working while you are away.':
+    'Menyimpan salinan dan menjalankan rutinitas ini saat host-nya offline, dengan login miliknya sendiri. Otomatis memilih host tertaut yang tetap bekerja saat kamu pergi.',
   'Continue on {0} hosts': 'Lanjut di {0} host',
   Started: 'Dimulai',
   Suggested: 'Disarankan',
@@ -2465,7 +2465,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Approvals and questions': 'Persetujuan dan pertanyaan',
   'Threads that failed': 'Thread yang gagal',
   'Threads that finished': 'Thread yang selesai',
-  'Scheduled runs': 'Eksekusi terjadwal',
+  'Routine runs': 'Eksekusi rutinitas',
   'Live app down': 'Aplikasi live mati',
   'Failing checks on your pull requests': 'Pemeriksaan gagal di pull request-mu',
   'Reviews waiting on you': 'Review yang menunggumu',
@@ -2851,19 +2851,18 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Start the background service when you sign in.': 'Mulai layanan latar belakang saat kamu login.',
   'Agents run in the background, even when Ramu is closed.':
     'Agent tetap bekerja di latar belakang meski Ramu ditutup.',
-  'Threads and schedules keep running when Ramu closes. The host must stay awake.':
-    'Thread dan jadwal tetap berjalan saat Ramu ditutup. Host harus tetap aktif.',
-  Schedules: 'Jadwal',
-  'New schedule': 'Jadwal baru',
-  'Edit schedule': 'Edit jadwal',
-  'Close schedule editor': 'Tutup editor jadwal',
-  'Save schedule': 'Simpan jadwal',
-  'Create your first schedule': 'Buat jadwal pertamamu',
-  'Create a schedule through the agent': 'Buat jadwal lewat agent',
+  'Threads and routines keep running when Ramu closes. The host must stay awake.':
+    'Thread dan rutinitas tetap berjalan saat Ramu ditutup. Host harus tetap aktif.',
+  'New routine': 'Rutinitas baru',
+  'Edit routine': 'Edit rutinitas',
+  'Close routine editor': 'Tutup editor rutinitas',
+  'Save routine': 'Simpan rutinitas',
+  'Create your first routine': 'Buat rutinitas pertamamu',
+  'Create a routine through the agent': 'Buat rutinitas lewat agent',
   'Schedule a task once or at regular intervals.': 'Jadwalkan tugas sekali atau secara berkala.',
   'Choose when to run this task.': 'Pilih kapan tugas ini dijalankan.',
-  'Open schedules and run history': 'Buka jadwal dan riwayat',
-  'Open schedule': 'Buka jadwal',
+  'Open routines and run history': 'Buka rutinitas dan riwayat',
+  'Open routine': 'Buka rutinitas',
   'Started by the agent in {0}': 'Dimulai oleh agent di {0}',
   'Started a thread': 'Memulai satu thread',
   'Started {0} threads': 'Memulai {0} thread',
@@ -2987,8 +2986,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Marked done': 'Ditandai selesai',
   'Mark done': 'Tandai selesai',
   Report: 'Laporan',
-  'New schedules use your system timezone. Saved schedules keep their original timezone.':
-    'Jadwal baru memakai zona waktu sistem. Jadwal tersimpan tetap memakai zona waktu aslinya.',
+  'New routines use your system timezone. Saved routines keep their original timezone.':
+    'Rutinitas baru memakai zona waktu sistem. Rutinitas tersimpan tetap memakai zona waktu aslinya.',
   'Isolated workspace': 'Workspace terpisah',
   'Isolated worktree': 'Worktree terpisah',
   'Isolated worktrees': 'Worktree terpisah',
@@ -3650,7 +3649,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   Start: 'Mulai',
   'Running in the background': 'Berjalan di latar belakang',
   'Thread settings': 'Pengaturan thread',
-  'Show schedules': 'Tampilkan jadwal',
+  'Show routines': 'Tampilkan rutinitas',
   'Show home': 'Tampilkan beranda',
   'Toggle aside': 'Tampilkan/sembunyikan Aside',
   'Show agents': 'Tampilkan agent',
@@ -6039,8 +6038,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   Share: 'Bagikan',
   'Add a filter': 'Tambah filter',
   'Address and requests': 'Alamat dan permintaan',
-  'After saving, the schedule’s card shows the address and secret to give the sender. Requests for the same subject within two minutes join one run.':
-    'Setelah disimpan, kartu jadwal menampilkan alamat dan secret untuk diberikan ke pengirim. Permintaan untuk subjek yang sama dalam dua menit digabung ke satu run.',
+  'After saving, the routine’s card shows the address and secret to give the sender. Requests for the same subject within two minutes join one run.':
+    'Setelah disimpan, kartu rutinitas menampilkan alamat dan secret untuk diberikan ke pengirim. Permintaan untuk subjek yang sama dalam dua menit digabung ke satu run.',
   'Client secret from Sentry': 'Client secret dari Sentry',
   Comparison: 'Perbandingan',
   'Every request starts a run.': 'Setiap permintaan memulai run.',
@@ -6049,8 +6048,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'HMAC-SHA256 in a header': 'HMAC-SHA256 di header',
   'Hide secret': 'Sembunyikan secret',
   'Its address is shown only on devices with full access.': 'Alamatnya hanya tampil di perangkat dengan akses penuh.',
-  'Make a new address and secret? The sender stops reaching this schedule until you update it.':
-    'Buat alamat dan secret baru? Pengirim tidak bisa menjangkau jadwal ini sampai kamu memperbaruinya.',
+  'Make a new address and secret? The sender stops reaching this routine until you update it.':
+    'Buat alamat dan secret baru? Pengirim tidak bisa menjangkau rutinitas ini sampai kamu memperbaruinya.',
   'New address': 'Alamat baru',
   'No, the address is enough': 'Tidak, alamatnya sudah cukup',
   'Not set': 'Belum diatur',
@@ -6084,8 +6083,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Or start from GitHub': 'Atau mulai dari GitHub',
   'Ramu looks at {0} every minute or two. Items opened before you save never start a run.':
     'Ramu memeriksa {0} setiap satu atau dua menit. Item yang dibuka sebelum kamu menyimpan tidak pernah memulai run.',
-  'This project has no repository on GitHub, so nothing can start this schedule.':
-    'Proyek ini tidak punya repositori di GitHub, jadi tidak ada yang bisa memulai jadwal ini.',
+  'This project has no repository on GitHub, so nothing can start this routine.':
+    'Proyek ini tidak punya repositori di GitHub, jadi tidak ada yang bisa memulai rutinitas ini.',
   'Choose a project with a repository on GitHub to start from its new issues or pull requests.':
     'Pilih proyek dengan repositori di GitHub untuk memulai dari issue atau pull request barunya.',
   'Only with one of these labels': 'Hanya dengan salah satu label ini',
@@ -6969,8 +6968,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Tanpa Docker, Ramu menjalankan skrip start aplikasi (aplikasi Node) sebagai program di komputer ini. Program itu punya izinmu sendiri: bisa membaca berkasmu dan apa pun yang bisa kamu akses. Jalankan hanya kode yang kamu percaya.',
   'Run without Docker': 'Jalankan tanpa Docker',
   'Run without Docker…': 'Jalankan tanpa Docker…',
-  'Run {server}’s read-only tools without asking, so scheduled runs keep going':
-    'Jalankan alat baca-saja {server} tanpa bertanya, agar run terjadwal tetap berjalan',
+  'Run {server}’s read-only tools without asking, so routine runs keep going':
+    'Jalankan alat baca-saja {server} tanpa bertanya, agar run rutinitas tetap berjalan',
   'No speaker notes on this slide.': 'Tidak ada catatan pembicara di slide ini.',
   'Edit as formatted text': 'Sunting sebagai teks berformat',
   'Block {number}': 'Blok {number}',
@@ -8344,7 +8343,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Reconnect this host to browse its files and skills.':
     'Hubungkan kembali host ini untuk menelusuri file dan skill-nya.',
   'Open the thread’s changed files': 'Buka file yang diubah di thread ini',
-  'Create a schedule for:': 'Buat jadwal untuk:',
+  'Create a routine for:': 'Buat rutinitas untuk:',
   'Remember this for future threads:': 'Ingat ini untuk thread berikutnya:',
   'Forget this memory:': 'Lupakan memori ini:',
   'Nothing matches.': 'Tidak ada yang cocok.',
@@ -8382,7 +8381,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Stopped after {0}': 'Dihentikan setelah {0}',
   'Limit reached · resuming automatically': 'Batas tercapai · lanjut otomatis',
   'Message to {0}': 'Pesan untuk {0}',
-  'Schedule created: {0}': 'Jadwal dibuat: {0}',
+  'Routine created: {0}': 'Rutinitas dibuat: {0}',
   'Temporary profile · not shared': 'Profil sementara · tidak dibagikan',
   'Default profile · shared with other tabs': 'Profil bawaan · dibagikan dengan tab lain',
   'Named profile · shared with other tabs': 'Profil bernama · dibagikan dengan tab lain',
@@ -8792,15 +8791,15 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Guides to every feature.': 'Panduan untuk setiap fitur.',
   'Opens an issue with this version filled in.': 'Membuka issue dengan versi ini sudah terisi.',
   'Ramu is open source, under the MIT License.': 'Ramu bersifat open source, dengan Lisensi MIT.',
-  'Closing Ramu stops the service: running threads stop, schedules wait, and paired devices can’t connect until you open Ramu again.':
-    'Menutup Ramu menghentikan layanan: thread yang berjalan berhenti, jadwal menunggu, dan perangkat yang dipasangkan tidak bisa terhubung sampai kamu membuka Ramu lagi.',
+  'Closing Ramu stops the service: running threads stop, routines wait, and paired devices can’t connect until you open Ramu again.':
+    'Menutup Ramu menghentikan layanan: thread yang berjalan berhenti, rutinitas menunggu, dan perangkat yang dipasangkan tidak bisa terhubung sampai kamu membuka Ramu lagi.',
   'Keep running when Ramu closes': 'Tetap berjalan saat Ramu ditutup',
   'Needs Keep running when Ramu closes.': 'Butuh Tetap berjalan saat Ramu ditutup.',
   'Reload window and background service': 'Muat ulang jendela dan layanan latar belakang',
   'Runs while Ramu is open, and stops when you close it.':
     'Berjalan selama Ramu terbuka, dan berhenti saat kamu menutupnya.',
-  'Threads, schedules and your paired devices keep working after you close Ramu.':
-    'Thread, jadwal, dan perangkat yang dipasangkan tetap bekerja setelah kamu menutup Ramu.',
+  'Threads, routines and your paired devices keep working after you close Ramu.':
+    'Thread, rutinitas, dan perangkat yang dipasangkan tetap bekerja setelah kamu menutup Ramu.',
   'Restart the background service?': 'Mulai ulang layanan latar belakang?',
   'Turn on Keep running when Ramu closes first.': 'Nyalakan Tetap berjalan saat Ramu ditutup terlebih dahulu.',
   'Stay reachable after a restart': 'Tetap terjangkau setelah restart',
@@ -9396,7 +9395,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Pilih apa yang boleh dilakukan agen di thread ini tanpa bertanya.',
   'The run goes on to its next step.': 'Eksekusi berlanjut ke langkah berikutnya.',
   'The run stops here.': 'Eksekusi berhenti di sini.',
-  'Scheduled step: {0}': 'Langkah terjadwal: {0}',
+  'Routine step: {0}': 'Langkah rutinitas: {0}',
   'Check failed: {0}': 'Pemeriksaan gagal: {0}',
   Prompt: 'Prompt',
   Check: 'Pemeriksaan',
@@ -9556,9 +9555,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'In 1 hour': 'Dalam 1 jam',
   'Tomorrow at 9:00': 'Besok pukul 9.00',
   'Snooze 1 hour': 'Tunda 1 jam',
-  'New routine': 'Rutinitas baru',
   'Show Ramu': 'Tampilkan Ramu',
   'Show Needs you': 'Tampilkan Perlu tindakanmu',
-  'Show routines': 'Tampilkan rutinitas',
   'Show connectors': 'Tampilkan Konektor',
 }

@@ -105,11 +105,11 @@ CREATE TABLE bindings (
     PRIMARY KEY (task_id, repo_id)
   );
 
-CREATE TABLE schedules (id TEXT PRIMARY KEY, data TEXT NOT NULL, state TEXT NOT NULL, next_run_at INTEGER, created_at INTEGER NOT NULL);
+CREATE TABLE routines (id TEXT PRIMARY KEY, data TEXT NOT NULL, state TEXT NOT NULL, next_run_at INTEGER, created_at INTEGER NOT NULL);
 
-CREATE TABLE schedule_runs (id TEXT PRIMARY KEY, schedule_id TEXT NOT NULL REFERENCES schedules(id) ON DELETE CASCADE,
+CREATE TABLE routine_runs (id TEXT PRIMARY KEY, routine_id TEXT NOT NULL REFERENCES routines(id) ON DELETE CASCADE,
     due_at INTEGER NOT NULL, task_id TEXT, session_id TEXT, status TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
-    retry_at INTEGER, error TEXT, created_at INTEGER NOT NULL, term INTEGER NOT NULL DEFAULT 0, UNIQUE(schedule_id, due_at));
+    retry_at INTEGER, error TEXT, created_at INTEGER NOT NULL, term INTEGER NOT NULL DEFAULT 0, UNIQUE(routine_id, due_at));
 CREATE TABLE routine_copies (
     id TEXT PRIMARY KEY, host_id TEXT NOT NULL, term INTEGER NOT NULL, data TEXT NOT NULL, received_at INTEGER NOT NULL,
     last_reached_at INTEGER NOT NULL
@@ -308,9 +308,9 @@ CREATE VIEW session_search_messages AS
     FROM agent_events
     WHERE json_extract(event, '$.kind') IN ('user', 'text', 'content') AND json_extract(event, '$.agentId') IS NULL;
 
-CREATE INDEX schedule_due ON schedules(state, next_run_at);
+CREATE INDEX routine_due ON routines(state, next_run_at);
 
-CREATE INDEX run_queue ON schedule_runs(status, retry_at);
+CREATE INDEX run_queue ON routine_runs(status, retry_at);
 
 CREATE INDEX reviews_by_session ON change_reviews(session_id, created_at);
 

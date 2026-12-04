@@ -22,7 +22,7 @@ import { settingsReason } from '@ramu/shared/chat/settingsChanges'
 import { Button } from '@/components/desktop-button'
 import { ArrowRightLeft, CircleAlert, Minimize2, RotateCcw, Settings2, Undo2 } from '@/icons'
 import type { Attachment, AgentEvent, AgentQuestion } from '@ramu/shared/types'
-import { ScheduleChatCard } from '../../../routines/RoutinesPage'
+import { RoutineChatCard } from '../../../routines/RoutinesPage'
 import { useHost } from '../../../workspace/HostProvider'
 import { errorText } from '../../../workspace/TaskPane'
 import { ElicitationCard } from '../../../chat/ElicitationCard'
@@ -150,8 +150,8 @@ export function EventRow({
         </div>
       )
     }
-    case 'schedule':
-      return <ScheduleChatCard schedule={e.schedule} />
+    case 'routine':
+      return <RoutineChatCard routine={e.routine} />
     case 'threads-started':
       return <ThreadsStartedCard threads={e.threads} />
     case 'pull-request-writes':

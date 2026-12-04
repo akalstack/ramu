@@ -2,12 +2,12 @@ import { useCallback, useMemo, useState } from 'react'
 import { Platform, RefreshControl, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { CalendarClock, Plus } from '../../icons'
-import type { Schedule } from '@ramu/shared/types'
+import type { Routine } from '@ramu/shared/types'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import { font, space, useTheme } from '../../theme'
 import { useStore } from '../../runtime/store'
-import { useAutomation } from '../../runtime/automation'
-import { runsOf, sortSchedules, VIEW_ONLY_SCHEDULE_NOTICE } from '../../runtime/scheduleModel'
+import { useBackgroundWork } from '../../runtime/backgroundWork'
+import { runsOf, sortRoutines, VIEW_ONLY_SCHEDULE_NOTICE } from '../../runtime/routineModel'
 import { useT } from '../../i18n'
 import { FloatingActionButton } from '../../components/FloatingActionButton'
 import { GlassButton, Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from '../../components/Screen'
@@ -15,18 +15,18 @@ import { TopFade } from '../../components/Glass'
 import { Nothing } from '../../components/NeedsYouParts'
 import { openNeedComputer, useTabActions } from '../../components/Overlays'
 import { HostChip } from '../../components/HostChip'
-import { ScheduleRow } from '../../components/ScheduleRow'
+import { RoutineRow } from '../../components/RoutineRow'
 import { T } from '../../components/ui'
 
-export default function SchedulesScreen() {
+export default function RoutinesScreen() {
   const { c } = useTheme()
   const t = useT()
   const router = useRouter()
   const store = useStore()
-  const auto = useAutomation()
+  const auto = useBackgroundWork()
   const edge = useScrolledUnderBar(40)
   const pc = store.computers.find((x) => x.id === store.selected)
-  // As on Threads: every host's schedules in one list by default, or the host picked from the host chip. Each schedule
+  // As on Threads: every host's routines in one list by default, or the host picked from the host chip. Each routine
   // still lives on, and is fired by, its own host; the row names it once there is more than one.
   const multi = store.computers.length > 1
   const [allHosts, setAllHosts] = useState(true)
@@ -36,9 +36,9 @@ export default function SchedulesScreen() {
     [merged, store.computers, store.selected],
   )
   const entries = useMemo(() => {
-    const owner = new Map<Schedule, string>()
-    for (const host of hosts) for (const schedule of auto.of(host.id).schedules) owner.set(schedule, host.id)
-    return sortSchedules([...owner.keys()]).map((schedule) => ({ schedule, computerId: owner.get(schedule)! }))
+    const owner = new Map<Routine, string>()
+    for (const host of hosts) for (const routine of auto.of(host.id).routines) owner.set(routine, host.id)
+    return sortRoutines([...owner.keys()]).map((routine) => ({ routine, computerId: owner.get(routine)! }))
   }, [hosts, auto])
   const anyOnline = hosts.some((host) => host.status === 'online')
   const loaded = hosts.every((host) => auto.of(host.id).loaded || host.status !== 'online')
@@ -54,7 +54,7 @@ export default function SchedulesScreen() {
     await Promise.all(hosts.filter((host) => host.status === 'online').map((host) => auto.reload(host.id)))
     setRefreshing(false)
   }, [auto, hosts])
-  // With All hosts, a new schedule starts on the selected host when it can take one, else on the first that can; the
+  // With All hosts, a new routine starts on the selected host when it can take one, else on the first that can; the
   // editor's Runs on still moves it.
   const target = merged
     ? ([pc, ...store.computers].find((x) => x?.status === 'online' && x.access !== 'viewer') ?? pc)
@@ -64,17 +64,17 @@ export default function SchedulesScreen() {
     if (!target) openNeedComputer('none')
     else if (target.status === 'revoked') openNeedComputer('revoked')
     else if (target.status !== 'online') openNeedComputer('offline')
-    else router.push({ pathname: '/schedule-edit', params: { computer: target.id } })
+    else router.push({ pathname: '/routine-edit', params: { computer: target.id } })
   }
-  // Android offers New schedule as the floating button instead of a bar button.
+  // Android offers New routine as the floating button instead of a bar button.
   const actions = useTabActions(
     viewOnly || Platform.OS === 'android'
       ? null
-      : { icon: Plus, label: t.newSchedule, systemIcon: 'plus', onPress: create },
+      : { icon: Plus, label: t.newRoutine, systemIcon: 'plus', onPress: create },
   )
   return (
     <Screen>
-      <Header large scrollEdge collapsed={edge.scrolled} title={t.schedules} right={actions} />
+      <Header large scrollEdge collapsed={edge.scrolled} title={t.routines} right={actions} />
       <PageScrollView
         fullWidth
         contentInsetAdjustmentBehavior="automatic"
@@ -83,7 +83,7 @@ export default function SchedulesScreen() {
         scrollEventThrottle={16}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c.muted} />}
       >
-        <LargeTitle>{t.schedules}</LargeTitle>
+        <LargeTitle>{t.routines}</LargeTitle>
         <View style={{ flexDirection: 'row', paddingHorizontal: space.l, paddingTop: space.m }}>
           <HostChip all={merged} onAll={multi ? setAllHosts : undefined} />
         </View>
@@ -92,7 +92,7 @@ export default function SchedulesScreen() {
           size={font.control}
           style={{ paddingHorizontal: space.l, paddingTop: space.m, paddingBottom: space.m, lineHeight: 19 }}
         >
-          {t.schedulesHint}
+          {t.routinesHint}
         </T>
         {viewOnly && (
           <T
@@ -111,13 +111,13 @@ export default function SchedulesScreen() {
         ))}
         {entries.length ? (
           <View>
-            {entries.map(({ schedule, computerId }, i) => (
-              <ScheduleRow
-                key={`${computerId}:${schedule.id}`}
+            {entries.map(({ routine, computerId }, i) => (
+              <RoutineRow
+                key={`${computerId}:${routine.id}`}
                 computerId={computerId}
-                schedule={schedule}
+                routine={routine}
                 host={merged ? shortHostName(store.computers.find((x) => x.id === computerId)?.name ?? '') : undefined}
-                lastRun={runsOf(auto.of(computerId).runs, schedule.id)[0]}
+                lastRun={runsOf(auto.of(computerId).runs, routine.id)[0]}
                 divider={i > 0}
               />
             ))}
@@ -126,20 +126,20 @@ export default function SchedulesScreen() {
           <View>
             <Nothing
               icon={CalendarClock}
-              title={t.noSchedules}
-              detail={viewOnly ? '' : anyOnline ? t.noSchedulesHint : t.offlineNeeded}
+              title={t.noRoutines}
+              detail={viewOnly ? '' : anyOnline ? t.noRoutinesHint : t.offlineNeeded}
             />
             {/* Android's floating button already offers it. */}
             {anyOnline && !viewOnly && Platform.OS !== 'android' ? (
               <View style={{ alignItems: 'center' }}>
-                <GlassButton primary title={t.newSchedule} icon={Plus} onPress={create} />
+                <GlassButton primary title={t.newRoutine} icon={Plus} onPress={create} />
               </View>
             ) : null}
           </View>
         ) : null}
       </PageScrollView>
       {Platform.OS === 'ios' ? null : <TopFade visible={edge.scrolled} />}
-      {viewOnly ? null : <FloatingActionButton icon={Plus} label={t.newSchedule} overSystemBar onPress={create} />}
+      {viewOnly ? null : <FloatingActionButton icon={Plus} label={t.newRoutine} overSystemBar onPress={create} />}
     </Screen>
   )
 }

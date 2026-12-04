@@ -1,5 +1,5 @@
 // Identities on this host: their settings, and which one each project acts as. A project's identity is looked up when
-// an action runs, never stored on a thread, schedule or page, so pinning a project to another identity takes effect
+// an action runs, never stored on a thread, routine or page, so pinning a project to another identity takes effect
 // everywhere at once.
 import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'

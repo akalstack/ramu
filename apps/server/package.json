@@ -2,7 +2,7 @@
   "name": "@ramu/server",
   "version": "1.1.0-beta.23",
   "private": true,
-  "description": "Ramu workspace server: agents, files, Git, terminals, schedules and the local database.",
+  "description": "Ramu workspace server: agents, files, Git, terminals, routines and the local database.",
   "license": "MIT",
   "author": "Ramu contributors",
   "homepage": "https://getramu.dev",

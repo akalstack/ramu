@@ -59,7 +59,7 @@ export function toBlocks(events: AgentEvent[]): Block[] {
     if (event.kind === 'agent' && event.taskType === 'local_bash') continue
     // The advisor's card stands for its tool calls, and an ability row for its call.
     if (event.kind === 'tool-use' && (isAdvisorTool(event) || isAbilityToolCall(event))) continue
-    // Questions, goals, schedules and sub-agents have their own place in the chat; a failed call stays, since nothing else shows it.
+    // Questions, goals, routines and sub-agents have their own place in the chat; a failed call stays, since nothing else shows it.
     if (
       event.kind === 'tool-use' &&
       (ramuToolHasOwnUi(event) || agentCalls.has(event.toolUseId)) &&

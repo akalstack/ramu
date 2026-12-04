@@ -78,7 +78,7 @@ import { TitleTooltips } from './TitleTooltips'
 import { AppSettingsProvider, useAppSettings } from './settings/AppSettings'
 import { ModelSetsProvider } from './models/ModelSets'
 import type { SettingsSection } from './settings/SettingsPage'
-import type { ScheduleThread } from './routines/RoutinesPage'
+import type { RoutineThread } from './routines/RoutinesPage'
 import { PageNotices } from './pages/PageNotices'
 import { NeedsYouPage } from './needs-you/NeedsYouPage'
 import { showPullRequest } from './git/PullRequestsPage'
@@ -192,7 +192,7 @@ function Shell() {
   const { id: shownHost, invoke: hostInvoke } = useHost()
   const { ui } = ws
   const addProject = useAddProject()
-  const [createScheduleRequested, setCreateScheduleRequested] = useState(false)
+  const [createRoutineRequested, setCreateRoutineRequested] = useState(false)
   const [palette, setPalette] = useState<PaletteMode | null>(null)
   const [sidebarHidden, setSidebarHidden] = useState(false)
   // A page fills the window beside the rail: the thread list is for moving between open threads.
@@ -323,8 +323,8 @@ function Shell() {
           openPalette: setPalette,
           toggleSidebar,
           addProject: () => void addProject.add(),
-          createSchedule: () => {
-            setCreateScheduleRequested(true)
+          createRoutine: () => {
+            setCreateRoutineRequested(true)
             ws.setSidebar('routines')
           },
           showSidebar: (tab) => {
@@ -894,8 +894,8 @@ function Shell() {
                 {isWorkTab(ui.sidebar) && (
                   <WorkPage
                     tab={ui.sidebar}
-                    createRoutineRequested={createScheduleRequested}
-                    onCreateRoutineHandled={() => setCreateScheduleRequested(false)}
+                    createRoutineRequested={createRoutineRequested}
+                    onCreateRoutineHandled={() => setCreateRoutineRequested(false)}
                   />
                 )}
                 {ui.sidebar === 'needs-you' && <NeedsYouPage />}
@@ -1019,7 +1019,7 @@ function TaskHeader({ starting, tools }: { starting: boolean; tools?: ReactNode 
                   },
                 },
                 {
-                  key: 'schedule',
+                  key: 'routine',
                   label: (
                     <>
                       <CalendarClock size={14} />
@@ -1028,7 +1028,7 @@ function TaskHeader({ starting, tools }: { starting: boolean; tools?: ReactNode 
                   ),
                   onSelect: () => {
                     if (!canWrite()) return
-                    const thread: ScheduleThread = {
+                    const thread: RoutineThread = {
                       id: task.id,
                       title: task.title,
                       projectId: task.projectId,
@@ -1036,10 +1036,7 @@ function TaskHeader({ starting, tools }: { starting: boolean; tools?: ReactNode 
                     }
                     ws.setSidebar('routines')
                     // The page mounts first; it then opens its editor for this thread.
-                    setTimeout(
-                      () => window.dispatchEvent(new CustomEvent('ramu:schedule', { detail: { thread } })),
-                      100,
-                    )
+                    setTimeout(() => window.dispatchEvent(new CustomEvent('ramu:routine', { detail: { thread } })), 100)
                   },
                 },
                 {

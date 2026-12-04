@@ -369,7 +369,7 @@ export function ChatActionsSheet({
       onPress: () => {
         if (hostAway(latestStore.current, chat) || !writable()) return
         onClose()
-        router.push({ pathname: '/schedule-edit', params: { computer: chat.computerId, thread: chat.id } })
+        router.push({ pathname: '/routine-edit', params: { computer: chat.computerId, thread: chat.id } })
       },
     },
     ...(chat.settings

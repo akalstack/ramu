@@ -147,8 +147,8 @@ export interface Task {
   turnStartedAt?: number | null
   /** This host's Ramu chat, which is not listed with threads. */
   kind?: 'ramu-chat' | null
-  /** The schedule whose run created this thread. Null for every other thread. */
-  scheduleId?: string | null
+  /** The routine whose run created this thread. Null for every other thread. */
+  routineId?: string | null
   /**
    * Who started this thread, when an agent, a continuation or a terminal did: the starting thread, or null when it
    * has none here. Absent for threads a person started.

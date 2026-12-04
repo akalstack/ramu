@@ -5,7 +5,7 @@ import type { LearningJob } from '@ramu/shared/types'
 import { learningLine, readLearningProposal } from '@ramu/shared/learningReviews'
 import { font, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
-import { useAutomation } from '../runtime/automation'
+import { useBackgroundWork } from '../runtime/backgroundWork'
 import { learningCounts, learningLineText, undoneText } from '../runtime/learningLines'
 import type { TranscriptItem } from '../runtime/types'
 import { ago, useSay } from '../i18n'
@@ -19,7 +19,7 @@ type Action = 'apply' | 'dismiss' | 'undo'
 /** Apply, Dismiss and Undo for one host's reviews: one at a time, and only where the host can take them. */
 function useLearningActions(computerId: string) {
   const store = useStore()
-  const auto = useAutomation()
+  const auto = useBackgroundWork()
   const say = useSay()
   const [busy, setBusy] = useState(false)
   const viewer = store.computers.find((computer) => computer.id === computerId)?.access === 'viewer'
@@ -71,7 +71,7 @@ function LearnedItem({ label, name, text, reason }: { label: string; name: strin
  */
 function LearningDetails({ computerId, jobId }: { computerId: string; jobId: string }) {
   const say = useSay()
-  const learning = useAutomation().of(computerId).learning
+  const learning = useBackgroundWork().of(computerId).learning
   const [open, setOpen] = useState(false)
   const job = learning?.jobs.find((entry) => entry.id === jobId)
   if (!job) return null

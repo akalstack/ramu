@@ -71,7 +71,7 @@ function Startup() {
           predicate: (query) => String(query.queryKey[2]).startsWith('forge.'),
         })
       }),
-      bridge.on('automation:changed', (_, from) => {
+      bridge.on('background:changed', (_, from) => {
         void invalidateDataOn(host(from), 'reviews', 'tasks')
       }),
       bridge.on('agent:event', (_, from) => {

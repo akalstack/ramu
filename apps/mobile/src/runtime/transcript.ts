@@ -246,13 +246,13 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         ...(facts.length ? { detail: facts.join('\n') } : {}),
         failed: type === 'blocked' || type === 'stalled' || type === 'verify-failed',
       })
-    } else if (e.kind === 'schedule')
+    } else if (e.kind === 'routine')
       items.push({
         kind: 'note',
         id,
-        icon: 'schedule',
-        ...noteTitle('Schedule created: {0}', { 0: e.schedule.name }),
-        ...(e.schedule.state === 'paused' ? { detail: 'Paused', detailIsCopy: true as const } : {}),
+        icon: 'routine',
+        ...noteTitle('Routine created: {0}', { 0: e.routine.name }),
+        ...(e.routine.state === 'paused' ? { detail: 'Paused', detailIsCopy: true as const } : {}),
       })
     else if (e.kind === 'user')
       items.push({
@@ -350,7 +350,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         return
       }
       const failedCall = result ? result.isError : e.status === 'failed'
-      // As on desktop, a question, goal, schedule or sub-agent call has its own place in the chat; a failed one stays.
+      // As on desktop, a question, goal, routine or sub-agent call has its own place in the chat; a failed one stays.
       if (ramuToolHasOwnUi(e) && !failedCall) return
       // An ability call's own row stands for it, refusals included.
       if (isAbilityToolCall(e)) return

@@ -17,7 +17,7 @@ const DOMAINS = new Set([
   'projects',
   'agent',
   'aside',
-  'schedules',
+  'routines',
   'files',
   'git',
   'forge',
@@ -158,9 +158,9 @@ export function routeTaskCommand(
 }
 
 /** Which push channel a finished call on a host should signal, so overviews refresh. */
-export function activityChannel(method: string): 'workspace:changed' | 'automation:changed' | null {
+export function activityChannel(method: string): 'workspace:changed' | 'background:changed' | null {
   const domain = method.split('.')[0]
   if (domain === 'tasks' || domain === 'projects') return 'workspace:changed'
-  if (domain === 'schedules') return 'automation:changed'
+  if (domain === 'routines') return 'background:changed'
   return null
 }

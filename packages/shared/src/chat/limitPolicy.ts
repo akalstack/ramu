@@ -2,7 +2,7 @@ import type { AgentSettings, AppPreferences } from '../types'
 
 /**
  * What a thread does at a usage limit, as the one global choice "When a usage limit is reached". It is stored as two
- * values on purpose (`defaultAutoFallback` and `fallback.autoResume`), so data, schedules and sub-agents that read
+ * values on purpose (`defaultAutoFallback` and `fallback.autoResume`), so data, routines and sub-agents that read
  * `autoFallback` keep working.
  */
 export type LimitChoice = 'switch' | 'wait' | 'stop' | 'switch-then-stop'

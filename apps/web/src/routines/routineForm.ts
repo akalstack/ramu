@@ -5,20 +5,20 @@ import { currentLanguage } from '../i18n'
 import {
   NO_PROJECT,
   type AgentSettings,
-  type Schedule,
-  type ScheduleInput,
-  type ScheduleRule,
-  type ScheduleStep,
+  type Routine,
+  type RoutineInput,
+  type RoutineRule,
+  type RoutineStep,
 } from '@ramu/shared/types'
-import { stepText } from '@ramu/shared/scheduleSteps'
+import { stepText } from '@ramu/shared/routineSteps'
 import { SOURCE_DEFAULTS, WEBHOOK_PRESETS, type WebhookPreset, type WebhookTrigger } from '@ramu/shared/webhooks'
 import { FORGE_EVENTS } from '@ramu/shared/forgeTriggers'
 
-// The pure parts of the schedule editor and list on the Schedules page: defaults, how a rule changes with its kind, and when saving is allowed.
+// The pure parts of the routine editor and list on the Routines page: defaults, how a rule changes with its kind, and when saving is allowed.
 
 const LOCAL_INPUT = "yyyy-MM-dd'T'HH:mm"
 
-export const RULE_KINDS: ScheduleRule['kind'][] = ['once', 'daily', 'weekly', 'monthly', 'interval', 'webhook']
+export const RULE_KINDS: RoutineRule['kind'][] = ['once', 'daily', 'weekly', 'monthly', 'interval', 'webhook']
 
 /**
  * The trigger picker's value: a rule kind, or `forge:<event>` for the two new-item choices, which share one kind. The
@@ -51,7 +51,7 @@ const FORGE_LABELS = {
   'issue-opened': 'When a new issue is opened',
   'pull-request-opened': 'When a new pull request is opened',
 } as const
-export const triggerValue = (rule: ScheduleRule) => (rule.kind === 'forge' ? `forge:${rule.event}` : rule.kind)
+export const triggerValue = (rule: RoutineRule) => (rule.kind === 'forge' ? `forge:${rule.event}` : rule.kind)
 
 /** A webhook rule as a preset sets it up: its sender's signature and repeat key, its filters and what the agent reads. */
 export function webhookRule(preset: WebhookPreset): WebhookTrigger {
@@ -84,12 +84,8 @@ export const splitList = (text: string) =>
     .map((part) => part.trim())
     .filter(Boolean)
 
-/** A new schedule starts as a daily 09:00 run in the project of the open thread, or in no project. */
-export function defaultScheduleInput(
-  settings: AgentSettings,
-  timezone: string,
-  projectId: string | null,
-): ScheduleInput {
+/** A new routine starts as a daily 09:00 run in the project of the open thread, or in no project. */
+export function defaultRoutineInput(settings: AgentSettings, timezone: string, projectId: string | null): RoutineInput {
   return {
     name: '',
     prompt: '',
@@ -103,16 +99,16 @@ export function defaultScheduleInput(
 }
 
 /**
- * A new schedule set on a thread: named after it, in its project and checkout, and sending each run into it, where its
+ * A new routine set on a thread: named after it, in its project and checkout, and sending each run into it, where its
  * own agent and settings answer.
  */
-export function threadScheduleInput(
+export function threadRoutineInput(
   settings: AgentSettings,
   timezone: string,
   thread: { id: string; title: string; projectId: string; workspaceId: string | null },
-): ScheduleInput {
+): RoutineInput {
   return {
-    ...defaultScheduleInput(settings, timezone, thread.projectId),
+    ...defaultRoutineInput(settings, timezone, thread.projectId),
     name: thread.title,
     workspaceId: thread.workspaceId,
     sourceTaskId: thread.id,
@@ -120,8 +116,8 @@ export function threadScheduleInput(
   }
 }
 
-/** The value of a `datetime-local` input: the schedule's own one-time moment, or an hour from now, as wall-clock time in `zone`. */
-export function onceLocalValue(rule: ScheduleRule | undefined, zone: string, now: DateTime = DateTime.now()): string {
+/** The value of a `datetime-local` input: the routine's own one-time moment, or an hour from now, as wall-clock time in `zone`. */
+export function onceLocalValue(rule: RoutineRule | undefined, zone: string, now: DateTime = DateTime.now()): string {
   const at = rule?.kind === 'once' ? DateTime.fromISO(rule.at, { zone }) : now.plus({ hours: 1 }).setZone(zone)
   return at.toFormat(LOCAL_INPUT)
 }
@@ -133,11 +129,11 @@ export function onceIso(value: string, zone: string): string {
 
 /** The rule a frequency starts with when picked in the editor. */
 export function ruleForKind(
-  kind: ScheduleRule['kind'],
+  kind: RoutineRule['kind'],
   onceLocal: string,
   zone: string,
   now: DateTime = DateTime.now(),
-): ScheduleRule {
+): RoutineRule {
   switch (kind) {
     case 'once':
       return { kind, at: onceIso(onceLocal, zone) }
@@ -162,15 +158,15 @@ export function setWeekday(weekdays: number[], day: number, on: boolean): number
 
 /**
  * Saving waits for a name, a prompt and every step's text, and for a valid future time (the host's preview is the
- * check) unless a request or a new item starts the schedule.
+ * check) unless a request or a new item starts the routine.
  */
-export function canSaveSchedule(form: {
+export function canSaveRoutine(form: {
   busy: boolean
   previewLoading: boolean
   preview: number[]
   name: string
   prompt: string
-  steps?: ScheduleStep[]
+  steps?: RoutineStep[]
   /** Started by requests or new items rather than a clock, so there is no time to check. */
   untimed?: boolean
 }): boolean {
@@ -179,9 +175,9 @@ export function canSaveSchedule(form: {
   return !form.busy && timed && !!form.name.trim() && !!form.prompt.trim() && stepsWritten
 }
 
-/** Soonest next run first; schedules with nothing upcoming go last. */
-export function byNextRun(schedules: Schedule[]): Schedule[] {
-  return [...schedules].sort((x, y) => (x.nextRunAt ?? Infinity) - (y.nextRunAt ?? Infinity))
+/** Soonest next run first; routines with nothing upcoming go last. */
+export function byNextRun(routines: Routine[]): Routine[] {
+  return [...routines].sort((x, y) => (x.nextRunAt ?? Infinity) - (y.nextRunAt ?? Infinity))
 }
 
 export const isProblemRun = (status: string) => status === 'failed' || status === 'interrupted'
@@ -189,11 +185,11 @@ export const isProblemRun = (status: string) => status === 'failed' || status ==
 type Say = (text: string, values?: TranslationValues) => string
 
 /**
- * When a schedule runs, in a line: "Weekdays at 08:30", "Every 4 hours", "Day 1 of each month at 09:00". A one-time
- * schedule says only "Once", since its card already shows the moment as its next run. `say` translates, and `dayName`
+ * When a routine runs, in a line: "Weekdays at 08:30", "Every 4 hours", "Day 1 of each month at 09:00". A one-time
+ * routine says only "Once", since its card already shows the moment as its next run. `say` translates, and `dayName`
  * names an ISO weekday (1 is Monday) in the reader's language.
  */
-export function describeRule(rule: ScheduleRule, say: Say, dayName: (day: number) => string): string {
+export function describeRule(rule: RoutineRule, say: Say, dayName: (day: number) => string): string {
   switch (rule.kind) {
     case 'once':
       return say('Once')

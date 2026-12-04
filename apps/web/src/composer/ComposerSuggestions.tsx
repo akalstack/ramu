@@ -151,16 +151,16 @@ export function useComposerSuggestions(
           ]
         : []),
       {
-        id: 'schedule',
-        label: '/schedule',
-        description: t('Create a schedule through the agent'),
+        id: 'routine',
+        label: '/routine',
+        description: t('Create a routine through the agent'),
         kind: 'Command',
-        insertion: 'Create a schedule for: ',
+        insertion: 'Create a routine for: ',
       },
       {
-        id: 'schedules',
-        label: '/schedules',
-        description: t('Open schedules and run history'),
+        id: 'routines',
+        label: '/routines',
+        description: t('Open routines and run history'),
         kind: 'Command',
         action: () => ws.setSidebar('routines'),
       },

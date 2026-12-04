@@ -29,10 +29,10 @@ test('Threads stays the root route, so "/" still means the home list', () => {
   assert.ok(!has('index.tsx'), 'no second root route')
 })
 
-test('the schedule editor and pull request routes are where their links point', () => {
-  assert.ok(has('schedule-edit.tsx'))
-  assert.ok(has('schedules/index.tsx'))
-  assert.ok(has('schedules/[id].tsx'))
+test('the routine editor and pull request routes are where their links point', () => {
+  assert.ok(has('routine-edit.tsx'))
+  assert.ok(has('routines/index.tsx'))
+  assert.ok(has('routines/[id].tsx'))
   assert.ok(has('pull-request.tsx'))
 })
 

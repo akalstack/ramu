@@ -197,18 +197,18 @@ export function useComposerSuggest({
           ]
         : []),
       {
-        id: 'schedule',
-        label: '/schedule',
-        description: say('Create a schedule through the agent'),
+        id: 'routine',
+        label: '/routine',
+        description: say('Create a routine through the agent'),
         kind: 'Command',
-        insertion: say('Create a schedule for: '),
+        insertion: say('Create a routine for: '),
       },
       {
-        id: 'schedules',
-        label: '/schedules',
-        description: say('Open schedules and run history'),
+        id: 'routines',
+        label: '/routines',
+        description: say('Open routines and run history'),
         kind: 'Command',
-        run: go('/schedules'),
+        run: go('/routines'),
       },
       {
         id: 'settings',

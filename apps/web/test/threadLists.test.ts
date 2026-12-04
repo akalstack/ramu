@@ -93,10 +93,10 @@ it('reads a shared section as closed from its own key or any host namespace, and
   ])
 })
 
-it('folds quiet schedule runs into the newest and keeps runs that still have something to show', async () => {
+it('folds quiet routine runs into the newest and keeps runs that still have something to show', async () => {
   const { projectThreadPreview } = await import('../src/sidebar/projects/threadLists')
   const run = (id: string, lastActiveAt: number, extra: Partial<Task> = {}) =>
-    task(id, { scheduleId: 'daily', lastActiveAt, ...extra })
+    task(id, { routineId: 'daily', lastActiveAt, ...extra })
   const tasks = [
     run('newest', 50),
     run('quiet', 40),
@@ -148,10 +148,10 @@ it('lists every host’s projectless threads once, newest first, bounded but kee
   expect(standaloneThreadPreview(sources, 5, false).hasMore).toBe(false)
 })
 
-it('folds schedule runs within each host, and folded runs alone still offer Show more', async () => {
+it('folds routine runs within each host, and folded runs alone still offer Show more', async () => {
   const { standaloneThreadPreview } = await import('../src/sidebar/projects/threadLists')
   const run = (id: string, lastActiveAt: number) =>
-    task(id, { projectId: NO_PROJECT, scheduleId: 'daily', lastActiveAt })
+    task(id, { projectId: NO_PROJECT, routineId: 'daily', lastActiveAt })
   const sources = [
     { host: 'mini', tasks: [run('new', 9), run('old', 8), run('unread', 7)], unread: new Set(['unread']) },
     { host: 'mac', tasks: [run('other', 6)] },

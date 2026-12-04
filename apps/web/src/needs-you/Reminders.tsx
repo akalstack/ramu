@@ -56,7 +56,7 @@ export function Reminders() {
   }
   const open = (host: string, notice: NeedsYouNotice) => {
     if (notice.taskId) select(host, { kind: 'task', taskId: notice.taskId })
-    else if (host === activeHost && notice.scheduleId) showRoutine(ws, notice.scheduleId)
+    else if (host === activeHost && notice.routineId) showRoutine(ws, notice.routineId)
     else select(host, { kind: 'host' })
   }
   const hostName = (host: string) =>

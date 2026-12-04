@@ -5,18 +5,18 @@ import { NativeTabs } from 'expo-router/native-tabs'
 import { ScreenCovered } from '../../components/screenCovered'
 import { HoldStore } from '../../runtime/store'
 import { useTheme } from '../../theme'
-import { useAutomation } from '../../runtime/automation'
+import { useBackgroundWork } from '../../runtime/backgroundWork'
 import { usePullRequestsWaiting } from '../../runtime/pullRequestsWaiting'
 import { useSay, useT } from '../../i18n'
 
 // The app's places, as a native tab bar (Liquid Glass on iOS 26): Threads, Needs you, Pull requests, Artifacts and, on iOS,
-// New thread. Schedules open from Needs you, where their results arrive.
+// New thread. Routines open from Needs you, where their results arrive.
 // Each tab holds its own stack, so a thread opened from any of them pushes on the root stack above the bar.
 export default function TabsLayout() {
   const { c, scheme } = useTheme()
   const t = useT()
   const say = useSay()
-  const { needsYou } = useAutomation()
+  const { needsYou } = useBackgroundWork()
   const pullsWaiting = usePullRequestsWaiting()
   // A thread, a sheet or Settings over the tabs: what is under it waits for the store, instead of following every
   // change, and its working animations rest.

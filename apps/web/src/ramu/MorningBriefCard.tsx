@@ -129,7 +129,7 @@ function BriefCard({ host, brief, named }: { host: string; brief: MorningBrief; 
           <NeedsYouList>
             {brief.routines.map((routine) => (
               <NeedsYouRow
-                key={routine.scheduleId}
+                key={routine.routineId}
                 mark={
                   <NeedsYouMark>
                     <CalendarClock />
@@ -142,7 +142,7 @@ function BriefCard({ host, brief, named }: { host: string; brief: MorningBrief; 
                   </span>
                 }
                 onOpen={() =>
-                  host === activeHost ? showRoutine(ws, routine.scheduleId) : select(host, { kind: 'host' })
+                  host === activeHost ? showRoutine(ws, routine.routineId) : select(host, { kind: 'host' })
                 }
               />
             ))}

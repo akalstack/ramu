@@ -23,7 +23,7 @@ export const TELEMETRY_FEATURES = [
   'commit',
   'push',
   'pr_created',
-  'schedule_created',
+  'routine_created',
   'skill_installed',
   'memory_imported',
   'learning_apply',

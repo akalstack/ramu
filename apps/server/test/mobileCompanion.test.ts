@@ -68,7 +68,7 @@ it('push respects each phone category switches and treats scheduled threads as t
     JSON.parse(readFileSync(join(dir, 'push.json'), 'utf8')).find((r: any) => r.deviceId === 'b').categories,
   ).toEqual(['input', 'failed'])
 })
-it('a scheduled run that never got a thread is generic, and a category an older phone lists is ignored', async () => {
+it('a routine run that never got a thread is generic, and a category an older phone lists is ignored', async () => {
   dir = mkdtempSync(join(tmpdir(), 'ramu-phone-push-'))
   const sent: { to: string; body: string; data: Record<string, unknown> }[] = []
   const request = vi.fn(async (_url: string | URL | Request, options?: RequestInit) => {
@@ -79,15 +79,15 @@ it('a scheduled run that never got a thread is generic, and a category an older 
   push.register('a', 'ExpoPushToken[abcdefghijk11111]', 'host')
   push.register('b', 'ExpoPushToken[abcdefghijk22222]', 'host', ['input', 'failed', 'done', 'scheduled', 'digest'])
   push.register('c', 'ExpoPushToken[abcdefghijk33333]', 'host', ['input', 'failed', 'done'])
-  await push.deliverScheduleFailure('run-1')
+  await push.deliverRoutineFailure('run-1')
   expect(sent.map((message) => message.data)).toEqual([
-    { computerId: 'host', kind: 'scheduled', target: 'schedules' },
-    { computerId: 'host', kind: 'scheduled', target: 'schedules' },
+    { computerId: 'host', kind: 'scheduled', target: 'routines' },
+    { computerId: 'host', kind: 'scheduled', target: 'routines' },
   ])
   expect(sent.map((message) => message.to.slice(-6, -1))).toEqual(['11111', '22222'])
   for (const message of sent) {
     expect(Object.keys(message.data)).not.toContain('taskId')
-    expect(message.body).toBe('A scheduled run could not start.')
+    expect(message.body).toBe('A routine run could not start.')
   }
   expect(
     JSON.parse(readFileSync(join(dir, 'push.json'), 'utf8')).find((r: any) => r.deviceId === 'b').categories,

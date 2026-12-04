@@ -1,38 +1,38 @@
-import { scheduleWriteProblem } from './scheduleModel'
+import { routineWriteProblem } from './routineModel'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AppState } from 'react-native'
-import type { LearningSnapshot, Schedule, ScheduleInput, ScheduleRun } from '@ramu/shared/types'
+import type { LearningSnapshot, Routine, RoutineInput, RoutineRun } from '@ramu/shared/types'
 import type { HostResources } from '@ramu/shared/resources'
 import { readFailuresSeen, readLastVisit, saveFailuresSeen, saveLastVisit } from '../storage'
 import { useStore } from './store'
 import { buildNeedsYou, type NeedsYouModel } from './needsYou'
 
-// What the computers keep beyond threads: what Ramu learned (learning reviews), and schedules. Every online computer is read
-// at once (Needs you shows what needs you on all of them) and refreshed when the computer says automation changed.
+// What the computers keep beyond threads: what Ramu learned (learning reviews), and routines. Every online computer is read
+// at once (Needs you shows what needs you on all of them) and refreshed when the computer says its background work changed.
 
 const FAILURES_KEPT = 300
 const RESOURCES_MS = 60_000
 
-export interface Automation {
+export interface BackgroundWork {
   /** Learning reviews and skills; null where the host refuses them, as it does a view-only device. */
   learning: LearningSnapshot | null
-  schedules: Schedule[]
-  runs: ScheduleRun[]
+  routines: Routine[]
+  runs: RoutineRun[]
   resources: HostResources | null
   loaded: boolean
   error: string | null
 }
-const empty: Automation = {
+const empty: BackgroundWork = {
   learning: null,
-  schedules: [],
+  routines: [],
   runs: [],
   resources: null,
   loaded: false,
   error: null,
 }
 
-interface AutomationStore {
-  of(computerId: string): Automation
+interface BackgroundWorkStore {
+  of(computerId: string): BackgroundWork
   needsYou: NeedsYouModel
   /** The moment threads count as finished "since your last visit" from. */
   visit: number
@@ -42,21 +42,21 @@ interface AutomationStore {
   reload(computerId: string): Promise<void>
   /** Apply, dismiss or undo a learning review; resolves with how many items Undo left because they changed since. */
   actLearning(computerId: string, action: 'apply' | 'dismiss' | 'undo', jobId: string): Promise<number>
-  saveSchedule(computerId: string, input: ScheduleInput, id?: string): Promise<Schedule>
-  pauseSchedule(computerId: string, id: string, paused: boolean): Promise<void>
-  deleteSchedule(computerId: string, id: string): Promise<void>
-  runScheduleNow(computerId: string, id: string): Promise<ScheduleRun>
-  previewRule(computerId: string, rule: ScheduleInput['rule'], timezone: string): Promise<number[]>
+  saveRoutine(computerId: string, input: RoutineInput, id?: string): Promise<Routine>
+  pauseRoutine(computerId: string, id: string, paused: boolean): Promise<void>
+  deleteRoutine(computerId: string, id: string): Promise<void>
+  runRoutineNow(computerId: string, id: string): Promise<RoutineRun>
+  previewRule(computerId: string, rule: RoutineInput['rule'], timezone: string): Promise<number[]>
 }
-const Context = createContext<AutomationStore | null>(null)
+const Context = createContext<BackgroundWorkStore | null>(null)
 
 const AWAY_MS = 5 * 60_000
 
-export function AutomationProvider({ children }: { children: ReactNode }) {
+export function BackgroundWorkProvider({ children }: { children: ReactNode }) {
   const store = useStore()
-  const [state, setState] = useState<Record<string, Automation>>({})
+  const [state, setState] = useState<Record<string, BackgroundWork>>({})
   const patch = useCallback(
-    (id: string, next: Partial<Automation>) => setState((s) => ({ ...s, [id]: { ...(s[id] ?? empty), ...next } })),
+    (id: string, next: Partial<BackgroundWork>) => setState((s) => ({ ...s, [id]: { ...(s[id] ?? empty), ...next } })),
     [],
   )
   const storeRef = useRef(store)
@@ -81,9 +81,9 @@ export function AutomationProvider({ children }: { children: ReactNode }) {
     return () => sub.remove()
   }, [])
 
-  const requireScheduleWrite = (id: string) => {
+  const requireRoutineWrite = (id: string) => {
     const current = storeRef.current
-    const problem = scheduleWriteProblem(
+    const problem = routineWriteProblem(
       current.computers.find((computer) => computer.id === id),
       current.language,
     )
@@ -91,17 +91,17 @@ export function AutomationProvider({ children }: { children: ReactNode }) {
   }
 
   const load = useCallback(
-    async (id: string, what: ('learning' | 'schedules')[] = ['learning', 'schedules']) => {
+    async (id: string, what: ('learning' | 'routines')[] = ['learning', 'routines']) => {
       const call = storeRef.current.invoke
       try {
-        const [learning, schedules, runs] = await Promise.all([
+        const [learning, routines, runs] = await Promise.all([
           what.includes('learning') ? call(id, 'learning.get').catch(() => null) : undefined,
-          what.includes('schedules') ? call(id, 'schedules.list') : undefined,
-          what.includes('schedules') ? call(id, 'schedules.runs') : undefined,
+          what.includes('routines') ? call(id, 'routines.list') : undefined,
+          what.includes('routines') ? call(id, 'routines.runs') : undefined,
         ])
         patch(id, {
           ...(learning !== undefined ? { learning } : {}),
-          ...(schedules ? { schedules } : {}),
+          ...(routines ? { routines } : {}),
           ...(runs ? { runs } : {}),
           loaded: true,
           error: null,
@@ -136,7 +136,7 @@ export function AutomationProvider({ children }: { children: ReactNode }) {
         timer = setTimeout(() => void load(id, what), 250)
       }
       const off = storeRef.current.subscribe(id, (...[channel]) => {
-        if (channel === 'automation:changed') soon(['schedules'])
+        if (channel === 'background:changed') soon(['routines'])
         else if (channel === 'memory:changed') soon(['learning'])
       })
       return () => {
@@ -148,10 +148,10 @@ export function AutomationProvider({ children }: { children: ReactNode }) {
     return () => offs.forEach((off) => off())
   }, [online, load, patch])
 
-  const value = useMemo<AutomationStore>(() => {
+  const value = useMemo<BackgroundWorkStore>(() => {
     const failureSeen = (chat: { id: string; lastActiveAt: number }) => failures[chat.id] === chat.lastActiveAt
     const call = <T,>(id: string, run: (invoke: typeof store.invoke) => Promise<T>) => run(storeRef.current.invoke)
-    const api: AutomationStore = {
+    const api: BackgroundWorkStore = {
       of: (id) => state[id] ?? empty,
       visit,
       failureSeen,
@@ -188,31 +188,31 @@ export function AutomationProvider({ children }: { children: ReactNode }) {
           void load(id, ['learning'])
         }
       },
-      saveSchedule: async (id, input, scheduleId) => {
-        requireScheduleWrite(id)
-        const saved = await call(id, (invoke) => invoke(id, 'schedules.save', input, scheduleId))
-        await load(id, ['schedules'])
+      saveRoutine: async (id, input, routineId) => {
+        requireRoutineWrite(id)
+        const saved = await call(id, (invoke) => invoke(id, 'routines.save', input, routineId))
+        await load(id, ['routines'])
         return saved
       },
-      pauseSchedule: async (id, scheduleId, paused) => {
-        requireScheduleWrite(id)
-        await call(id, (invoke) => invoke(id, 'schedules.pause', scheduleId, paused))
-        await load(id, ['schedules'])
+      pauseRoutine: async (id, routineId, paused) => {
+        requireRoutineWrite(id)
+        await call(id, (invoke) => invoke(id, 'routines.pause', routineId, paused))
+        await load(id, ['routines'])
       },
-      deleteSchedule: async (id, scheduleId) => {
-        requireScheduleWrite(id)
-        await call(id, (invoke) => invoke(id, 'schedules.delete', scheduleId))
-        await load(id, ['schedules'])
+      deleteRoutine: async (id, routineId) => {
+        requireRoutineWrite(id)
+        await call(id, (invoke) => invoke(id, 'routines.delete', routineId))
+        await load(id, ['routines'])
       },
-      runScheduleNow: async (id, scheduleId) => {
-        requireScheduleWrite(id)
-        const run = await call(id, (invoke) => invoke(id, 'schedules.runNow', scheduleId))
-        await Promise.all([load(id, ['schedules']), storeRef.current.refresh(id).catch(() => {})])
+      runRoutineNow: async (id, routineId) => {
+        requireRoutineWrite(id)
+        const run = await call(id, (invoke) => invoke(id, 'routines.runNow', routineId))
+        await Promise.all([load(id, ['routines']), storeRef.current.refresh(id).catch(() => {})])
         return run
       },
       previewRule: async (id, rule, timezone) => {
-        requireScheduleWrite(id)
-        return call(id, (invoke) => invoke(id, 'schedules.preview', rule, timezone))
+        requireRoutineWrite(id)
+        return call(id, (invoke) => invoke(id, 'routines.preview', rule, timezone))
       },
     }
     return api
@@ -221,8 +221,8 @@ export function AutomationProvider({ children }: { children: ReactNode }) {
   return <Context.Provider value={value}>{children}</Context.Provider>
 }
 
-export function useAutomation() {
+export function useBackgroundWork() {
   const value = useContext(Context)
-  if (!value) throw new Error('AutomationProvider missing')
+  if (!value) throw new Error('BackgroundWorkProvider missing')
   return value
 }

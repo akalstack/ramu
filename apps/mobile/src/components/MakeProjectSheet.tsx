@@ -9,7 +9,7 @@ import { useSay } from '../i18n'
 import { pickFolder } from '../runtime/folderPick'
 import { useStore } from '../runtime/store'
 import { font, space, useTheme } from '../theme'
-import { TextField } from './ScheduleFields'
+import { TextField } from './RoutineFields'
 import { Button, Card, Row, SHEET_SETTLE_MS, Segmented, Sheet, SheetScrollView, T, Toggle } from './ui'
 
 /**

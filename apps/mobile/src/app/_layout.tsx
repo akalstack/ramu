@@ -32,7 +32,7 @@ import { Platform } from 'react-native'
 import { setHapticsEnabled } from '../components/ui'
 import { StoreProvider, useStore } from '../runtime/store'
 import { usePhoneUsageSharing } from '../runtime/usageSharing'
-import { AutomationProvider } from '../runtime/automation'
+import { BackgroundWorkProvider } from '../runtime/backgroundWork'
 import { WELCOME_DISMISSED, showWelcome } from '../runtime/pairingModel'
 import { ONBOARDING_STEP, resumesOnboarding } from '../runtime/onboardingModel'
 
@@ -134,14 +134,14 @@ function Navigator() {
           <Stack.Screen name="chat/[id]/revision" />
           <Stack.Screen name="chat/[id]/pull-request" />
           <Stack.Screen name="chat/[id]/pull-requests" />
-          <Stack.Screen name="schedules/index" />
+          <Stack.Screen name="routines/index" />
           <Stack.Screen name="usage" />
-          <Stack.Screen name="schedules/[id]" />
+          <Stack.Screen name="routines/[id]" />
           <Stack.Screen name="pull-request" />
           <Stack.Screen name="chat/[id]/conflict" />
           <Stack.Screen name="new" options={{ presentation: 'card' }} />
           <Stack.Screen name="search" />
-          <Stack.Screen name="schedule-edit" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="routine-edit" options={{ presentation: 'modal' }} />
           <Stack.Screen name="computers" options={{ presentation: 'modal' }} />
           <Stack.Screen name="devices" options={{ presentation: 'modal' }} />
           <Stack.Screen name="folders" options={{ presentation: 'modal' }} />
@@ -171,11 +171,11 @@ export default function RootLayout() {
         <KeyboardMotion>
           <ThemeProvider>
             <StoreProvider>
-              <AutomationProvider>
+              <BackgroundWorkProvider>
                 <ComputerUseProvider>
                   <Navigator />
                 </ComputerUseProvider>
-              </AutomationProvider>
+              </BackgroundWorkProvider>
             </StoreProvider>
           </ThemeProvider>
         </KeyboardMotion>

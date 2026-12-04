@@ -90,8 +90,8 @@ it('streams events and reports connection state', async () => {
   const seen: string[] = []
   const stop = subscribeRuntime(running.endpoint, (channel) => seen.push(channel))
   await expect.poll(() => seen).toEqual(['background:connection'])
-  running.push('automation:changed')
-  await expect.poll(() => seen).toEqual(['background:connection', 'automation:changed'])
+  running.push('background:changed')
+  await expect.poll(() => seen).toEqual(['background:connection', 'background:changed'])
   stop()
 })
 
@@ -142,8 +142,8 @@ it('keeps hearing the service on this machine after a caller forgets its socket 
     )
     .toBe(true)
   await expect.poll(() => seen.some((item) => item.payload.restarted)).toBe(true)
-  second.push('automation:changed')
-  await expect.poll(() => seen.some((item) => item.channel === 'automation:changed')).toBe(true)
+  second.push('background:changed')
+  await expect.poll(() => seen.some((item) => item.channel === 'background:changed')).toBe(true)
   // The stream and the calls share the new connection.
   expect(second.upgrades).toHaveLength(1)
   stop()

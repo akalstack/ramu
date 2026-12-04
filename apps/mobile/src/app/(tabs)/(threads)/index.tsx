@@ -2,7 +2,7 @@ import { translate } from '@ramu/shared/i18n'
 import { projectIdentity, useHostIdentities } from '../../../runtime/identities'
 import { recentThreads } from '../../../runtime/recentThreads'
 import { groupKeys, groupThreads, splitDone, type ThreadGroup } from '../../../runtime/threadGroups'
-import { collapseScheduleRuns } from '@ramu/shared/chat/scheduleRuns'
+import { collapseRoutineRuns } from '@ramu/shared/chat/routineRuns'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ActivityIndicator,
@@ -295,14 +295,14 @@ export default function Threads() {
       return out
     }
     // Otherwise each project is its own section, the most recently active first, so its menu and new-thread action are always one tap away.
-    // A recurring schedule shows its newest run, with older ones folded in unless they are unread or need something;
+    // A recurring routine shows its newest run, with older ones folded in unless they are unread or need something;
     // opening a section fully (Show more) lists every run, as on the desktop.
     const unread = new Set(
       Object.values(store.notices).flatMap((notices) =>
         notices.flatMap((notice) => (notice.kind === 'done' && notice.sessionId ? [notice.sessionId] : [])),
       ),
     )
-    const runs = collapseScheduleRuns(unpinned, (chat) => !!chat.sessionId && unread.has(chat.sessionId))
+    const runs = collapseRoutineRuns(unpinned, (chat) => !!chat.sessionId && unread.has(chat.sessionId))
     const shownRuns = new Set(runs.visible)
     // A merged repository is one group across hosts, so its runs fold and open under that group's key.
     const keyOf = groupKeys(projectList, merged)

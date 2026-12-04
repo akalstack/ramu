@@ -11,7 +11,7 @@ it.each([
   'agent.elicitationDraft',
   'agent.dismissQuestion',
   'settings.app.snapshot',
-  'schedules.list',
+  'routines.list',
   'threads.brief',
   'threads.held',
   'reviews.get',

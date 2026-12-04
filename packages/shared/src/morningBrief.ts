@@ -1,4 +1,4 @@
-import type { Schedule, Task } from './types'
+import type { Routine, Task } from './types'
 import { buildNeedsYou, needsYouBlocker, type NeedsYouBlockerKind, type NeedsYouChat } from './needsYou'
 import type { CleanupWeek } from './threadCleanup'
 
@@ -61,7 +61,7 @@ export interface MorningBrief {
   waiting: BriefPart
   running: BriefPart
   /** Routines that run later today, soonest first. */
-  routines: { scheduleId: string; name: string; at: number }[]
+  routines: { routineId: string; name: string; at: number }[]
   /** What cleanup did this week, on the brief's weekly day; null otherwise or when it did nothing. */
   cleanup: CleanupWeek | null
 }
@@ -112,7 +112,7 @@ export function assembleBrief(input: {
   projects: { id: string; name: string }[]
   /** When each thread's last result came. */
   results: Map<string, number>
-  schedules: Pick<Schedule, 'id' | 'name' | 'state' | 'nextRunAt'>[]
+  routines: Pick<Routine, 'id' | 'name' | 'state' | 'nextRunAt'>[]
   cleanup: CleanupWeek | null
 }): MorningBrief {
   const tasks = input.tasks.filter((task) => task.kind !== 'ramu-chat')
@@ -154,15 +154,15 @@ export function assembleBrief(input: {
     .sort((a, b) => b.at - a.at)
   const end = new Date(input.now)
   end.setHours(24, 0, 0, 0)
-  const routines = input.schedules
+  const routines = input.routines
     .filter(
-      (schedule) =>
-        schedule.state === 'active' &&
-        schedule.nextRunAt !== null &&
-        schedule.nextRunAt >= input.now &&
-        schedule.nextRunAt < end.getTime(),
+      (routine) =>
+        routine.state === 'active' &&
+        routine.nextRunAt !== null &&
+        routine.nextRunAt >= input.now &&
+        routine.nextRunAt < end.getTime(),
     )
-    .map((schedule) => ({ scheduleId: schedule.id, name: schedule.name, at: schedule.nextRunAt! }))
+    .map((routine) => ({ routineId: routine.id, name: routine.name, at: routine.nextRunAt! }))
     .sort((a, b) => a.at - b.at)
   return {
     day: input.day,

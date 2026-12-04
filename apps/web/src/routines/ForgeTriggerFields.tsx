@@ -1,4 +1,4 @@
-// A schedule started by a new issue or pull request: which ones start a run, chosen in the schedule editor.
+// A routine started by a new issue or pull request: which ones start a run, chosen in the routine editor.
 import { useState } from 'react'
 import type { ForgeTrigger } from '@ramu/shared/types'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -24,17 +24,17 @@ export function ForgeTriggerFields({
     <>
       {repos !== null && (
         <p
-          className={`schedule-wide col-span-full m-0 small text-caption ${repos.length ? 'muted text-muted-foreground' : 'text-bad'}`}
+          className={`routine-wide col-span-full m-0 small text-caption ${repos.length ? 'muted text-muted-foreground' : 'text-bad'}`}
           role={repos.length ? undefined : 'alert'}
         >
           {repos.length
             ? t('Ramu looks at {0} every minute or two. Items opened before you save never start a run.', {
                 0: repos.join(', '),
               })
-            : t('This project has no repository on GitHub, so nothing can start this schedule.')}
+            : t('This project has no repository on GitHub, so nothing can start this routine.')}
         </p>
       )}
-      <label className="schedule-wide col-span-full">
+      <label className="routine-wide col-span-full">
         {t('Only with one of these labels')}
         <Input
           value={labels}
@@ -49,7 +49,7 @@ export function ForgeTriggerFields({
           {t('Separate labels with commas. A label added after the item was opened does not count.')}
         </span>
       </label>
-      <div className="schedule-wide col-span-full flex flex-wrap gap-x-4 gap-y-2 [&_label]:flex-row [&_label]:items-center">
+      <div className="routine-wide col-span-full flex flex-wrap gap-x-4 gap-y-2 [&_label]:flex-row [&_label]:items-center">
         <label>
           <Checkbox
             checked={rule.skipOwn}

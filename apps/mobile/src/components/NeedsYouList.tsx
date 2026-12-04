@@ -15,7 +15,7 @@ import {
 } from '../icons'
 import { font, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
-import { useAutomation } from '../runtime/automation'
+import { useBackgroundWork } from '../runtime/backgroundWork'
 import { ShipActivityList } from './ShipActivity'
 import { buildNeedsYou, NEEDS_YOU_TABS, needsYouTabOf, type NeedsYouChat, type NeedsYouTab } from '../runtime/needsYou'
 import { STANDALONE, type Chat } from '../runtime/types'
@@ -55,7 +55,7 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
   const router = useRouter()
   const openThread = useOpenThread()
   const store = useStore()
-  const auto = useAutomation()
+  const auto = useBackgroundWork()
   // As on Threads: every host at once by default, or the host picked from the host chip.
   const [allHosts, setAllHosts] = useState(true)
   const host = allHosts || store.computers.length < 2 ? null : store.selected
@@ -294,18 +294,18 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
         lead={multi ? <HostChip all={allHosts} onAll={setAllHosts} /> : undefined}
       />
       {tab === 'brief' ? (
-        // Schedules and Usage open from here, where what they make and spend shows, rather than taking tabs of their own.
+        // Routines and Usage open from here, where what they make and spend shows, rather than taking tabs of their own.
         <>
           <Row
-            accessibilityLabel={t.schedules}
+            accessibilityLabel={t.routines}
             onPress={() => {
               tap()
-              router.push('/schedules')
+              router.push('/routines')
             }}
             style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, paddingHorizontal: space.l }}
           >
             <CalendarClock size={16} color={c.muted} />
-            <T style={{ flex: 1 }}>{t.schedules}</T>
+            <T style={{ flex: 1 }}>{t.routines}</T>
             <ChevronRight size={16} color={c.muted} />
           </Row>
           <Row

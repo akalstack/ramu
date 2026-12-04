@@ -1176,7 +1176,7 @@ const NOTE_ICONS: Record<NoteIcon, LucideIcon> = {
   recovery: RotateCcw,
   stop: OctagonX,
   command: SquareTerminal,
-  schedule: CalendarClock,
+  routine: CalendarClock,
   advice: Lightbulb,
   message: Send,
   answers: MessageSquareReply,

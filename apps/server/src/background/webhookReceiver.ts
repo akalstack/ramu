@@ -1,8 +1,8 @@
-// Webhook requests reaching a schedule: the host's own listener (`POST /hooks/<token>`) hands the raw request here. The address token finds the schedule, the signature proves the sender, and the schedule decides the rest.
+// Webhook requests reaching a routine: the host's own listener (`POST /hooks/<token>`) hands the raw request here. The address token finds the routine, the signature proves the sender, and the routine decides the rest.
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { MAX_WEBHOOK_BODY_BYTES, type WebhookRequest, type WebhookSignature } from '@ramu/shared/webhooks'
 import type { WebhookDelivery } from '@ramu/shared/types'
-import type { ScheduleService } from './schedules'
+import type { RoutineService } from './routines'
 
 export const WEBHOOK_PATH = '/hooks/'
 /** A sender retrying in a loop or a leaked address must not queue unbounded work or fill the log in seconds. */
@@ -15,7 +15,7 @@ const same = (a: string, b: string) => {
   return left.length === right.length && timingSafeEqual(left, right)
 }
 
-/** Whether the request carries the signature the schedule's secret produces. No signature configured: always true. */
+/** Whether the request carries the signature the routine's secret produces. No signature configured: always true. */
 export function signatureMatches(
   signature: WebhookSignature | null,
   secret: string | null,
@@ -64,7 +64,7 @@ export type WebhookAnswer = { status: 202; delivery: WebhookDelivery } | { statu
 
 export class WebhookReceiver {
   private readonly recent = new Map<string, number[]>()
-  constructor(private readonly schedules: ScheduleService) {}
+  constructor(private readonly routines: RoutineService) {}
 
   receive(
     token: string,
@@ -73,8 +73,8 @@ export class WebhookReceiver {
     options: { now?: number } = {},
   ): WebhookAnswer {
     // An unknown address and a malformed one get the same answer, so addresses cannot be probed.
-    const target = TOKEN.test(token) ? this.schedules.webhookTarget(token) : null
-    if (!target || target.schedule.rule.kind !== 'webhook') return { status: 404, error: 'Not found' }
+    const target = TOKEN.test(token) ? this.routines.webhookTarget(token) : null
+    if (!target || target.routine.rule.kind !== 'webhook') return { status: 404, error: 'Not found' }
     if (raw.length > MAX_WEBHOOK_BODY_BYTES) return { status: 413, error: 'The request is too large' }
     const now = options.now ?? Date.now()
     const times = (this.recent.get(token) ?? []).filter((at) => now - at < 60_000)
@@ -82,8 +82,8 @@ export class WebhookReceiver {
     this.recent.set(token, [...times, now])
     const clean = cleanHeaders(headers)
     const request: WebhookRequest = { headers: clean, body: parseBody(raw, clean['content-type']) }
-    const delivery = this.schedules.deliver(target.schedule, request, {
-      signed: signatureMatches(target.schedule.rule.signature, target.secret, clean, raw),
+    const delivery = this.routines.deliver(target.routine, request, {
+      signed: signatureMatches(target.routine.rule.signature, target.secret, clean, raw),
       now,
     })
     return { status: 202, delivery }

@@ -19,7 +19,7 @@ import type { HostFolders } from '../remote/hostFolders'
 import type { AgentService } from '../agent'
 import type { TerminalService } from '../workspace/pty'
 import type { Workspace } from '../workspace/workspace'
-import type { ScheduleService } from '../background/schedules'
+import type { RoutineService } from '../background/routines'
 import type { PullRequestWatchService } from '../background/pullRequestWatches'
 import type { ReviewService } from '../review/reviews'
 import type { MemoryService } from '../memory/memory'
@@ -73,7 +73,7 @@ export interface Services {
   testDevices?: import('../testDevice/testDevices').TestDevices
   recordings?: import('../recording/recorder').Recordings
   agents: AgentService
-  schedules: ScheduleService
+  routines: RoutineService
   /** Standby copies, takeovers and moves of routines between linked hosts. */
   routineFailover?: import('../background/routineFailover').RoutineFailover
   pullRequestWatches?: PullRequestWatchService

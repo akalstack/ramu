@@ -282,12 +282,12 @@ export class RestartRecovery {
                   }),
               ).slice(-5000),
             }))
-          // A schedule run's approval is the person's to answer, so the agent is not handed it.
+          // A routine run's approval is the person's to answer, so the agent is not handed it.
           const pendingQuestions = events.flatMap((e) => {
             if (
               e.kind !== 'question' ||
               e.responseMode !== 'message' ||
-              e.scheduleRunId ||
+              e.routineRunId ||
               questionState(events, e.requestId).outcome
             )
               return []
@@ -316,7 +316,7 @@ export class RestartRecovery {
           // Scheduled work continues the same occurrence, rather than creating or replaying a run.
           this.db
             .prepare(
-              "UPDATE schedule_runs SET status = 'running', error = NULL WHERE session_id = ? AND status = 'interrupted'",
+              "UPDATE routine_runs SET status = 'running', error = NULL WHERE session_id = ? AND status = 'interrupted'",
             )
             .run(id)
         } catch (error) {

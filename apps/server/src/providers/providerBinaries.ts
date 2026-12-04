@@ -97,7 +97,7 @@ export function taskAccountId(provider: AgentProvider, taskId: string, accountId
 }
 /**
  * `settings` with a login that is on: one that names a login turned off or removed since gets the next one that is, so
- * saved settings (a schedule, a parent thread's) keep working. Left as they are when no login is on, for the launch
+ * saved settings (a routine, a parent thread's) keep working. Left as they are when no login is on, for the launch
  * check to explain.
  */
 export function withUsableLogin(settings: AgentSettings, taskId: string): AgentSettings {

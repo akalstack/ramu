@@ -75,7 +75,7 @@ const SHORT = {
 type ChatRowProps = {
   chat: Chat
   divider?: boolean
-  /** A recurring schedule's older runs folded into this, its newest run. */
+  /** A recurring routine's older runs folded into this, its newest run. */
   earlierRuns?: number
   /** The list offers Select: while selecting, a tap picks the row instead of opening it. */
   selectable?: boolean
@@ -288,7 +288,7 @@ export const ChatRow = memo(function ChatRow({
                   />
                 )
               })}
-              {/* The same marks as the desktop sidebar: folded schedule runs, who started it, a review, a title on its way. */}
+              {/* The same marks as the desktop sidebar: folded routine runs, who started it, a review, a title on its way. */}
               {earlierRuns ? (
                 <T size={font.caption} tone="muted" accessibilityLabel={say('{0} earlier runs', { 0: earlierRuns })}>
                   {`+${earlierRuns}`}

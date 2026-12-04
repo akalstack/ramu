@@ -32,7 +32,7 @@ import { retryThread, stopIdleThreads } from '@ramu/shared/chat/threadActions'
 import { lowMemoryDetail } from '@ramu/shared/resources'
 import { useSay } from '../i18n'
 import { confirmDone } from './confirmDone'
-import { useAutomation } from '../runtime/automation'
+import { useBackgroundWork } from '../runtime/backgroundWork'
 import { needsYouBlockerText } from '../runtime/needsYouBlockerText'
 import { useStore } from '../runtime/store'
 import type { Chat } from '../runtime/types'
@@ -237,7 +237,7 @@ function BriefRowView({ row, divider, where }: { row: BriefRow; divider: boolean
 /** Needs you's first tab: what needs the person now, most urgent first, across every host, with the usual step one tap away. */
 export function NeedsYouBrief({ model, where }: { model: NeedsYouModel; where: (chat: Chat) => string }) {
   const say = useSay()
-  const auto = useAutomation()
+  const auto = useBackgroundWork()
   const [all, setAll] = useState(false)
   const rows = briefRows(model)
   const shown = all ? rows : rows.slice(0, BRIEF_ROWS)

@@ -1357,7 +1357,7 @@ registerForgeAdapter({
   searchRepositories,
 })
 
-/** A repository webhook Ramu created for a schedule, so it can update or remove it later. */
+/** A repository webhook Ramu created for a routine, so it can update or remove it later. */
 export interface RepoHook {
   origin: string
   owner: string
@@ -1438,7 +1438,7 @@ export async function deleteRepoHook(cwd: string, hook: RepoHook): Promise<void>
   await githubRest(cwd, 'DELETE', `/repos/${hook.owner}/${hook.repo}/hooks/${hook.id}`)
 }
 
-/** An issue or pull request as a schedule started by new ones reads it. */
+/** An issue or pull request as a routine started by new ones reads it. */
 export interface OpenedItem {
   number: number
   title: string

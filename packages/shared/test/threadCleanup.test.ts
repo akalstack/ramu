@@ -25,7 +25,7 @@ const thread = (id: string, fields: Partial<CleanupThread> = {}): CleanupThread 
   doneAt: null,
   openedAt: null,
   archivedAt: null,
-  scheduleId: null,
+  routineId: null,
   parentId: null,
   pullRequests: [],
   outcome: 'completed',
@@ -59,9 +59,9 @@ describe('done by itself', () => {
     const marked = doneByItself(
       [
         thread('chore', { projectId: 'no-project', resultAt: result }),
-        thread('run', { scheduleId: 's', resultAt: result }),
+        thread('run', { routineId: 's', resultAt: result }),
         thread('fresh', { projectId: 'no-project', resultAt: NOW - DAY + 1 }),
-        thread('written', { scheduleId: 's', resultAt: result, messageAt: NOW - 1000 }),
+        thread('written', { routineId: 's', resultAt: result, messageAt: NOW - 1000 }),
         thread('project work', { resultAt: result }),
         thread('failed', { projectId: 'no-project', resultAt: result, outcome: 'failed' }),
       ],
@@ -126,11 +126,11 @@ describe('archiving', () => {
 
   it('keeps a routine’s newest 20 runs and every failed run nobody opened', () => {
     const runs = Array.from({ length: 24 }, (_, index) =>
-      thread(`run${index}`, { scheduleId: 's', createdAt: index, resultAt: index }),
+      thread(`run${index}`, { routineId: 's', createdAt: index, resultAt: index }),
     )
     runs[1] = { ...runs[1]!, outcome: 'failed' }
     runs[2] = { ...runs[2]!, outcome: 'failed', openedAt: 10 }
-    const due = dueForArchive([...runs, thread('other', { scheduleId: 't' })], NOW)
+    const due = dueForArchive([...runs, thread('other', { routineId: 't' })], NOW)
     expect(due.map((entry) => entry.id).sort()).toEqual(['run0', 'run2', 'run3'])
     expect(due.every((entry) => entry.reason === 'routine')).toBe(true)
   })

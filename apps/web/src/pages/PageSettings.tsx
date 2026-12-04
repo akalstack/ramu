@@ -178,7 +178,7 @@ function GrantChoices({
                   checked={!!chosen[`ai:mcpReads:${server}`]}
                   onCheckedChange={(checked) => setChosen({ ...chosen, [`ai:mcpReads:${server}`]: checked === true })}
                 />
-                {t('Run {server}’s read-only tools without asking, so scheduled runs keep going', { server })}
+                {t('Run {server}’s read-only tools without asking, so routine runs keep going', { server })}
               </label>
             ))}
         </div>

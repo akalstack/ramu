@@ -21,11 +21,11 @@ export function readInputSummaries(db: Db, taskId?: string): Map<string, ThreadI
       json_extract(e.event, '$.requestSource.requestId') AS sourceRequest
     -- CROSS JOIN keeps sessions first, so each one seeks its requests by kind instead of scanning every event.
     FROM agent_sessions s CROSS JOIN agent_events e ON e.session_id = s.id
-    -- A restart leaves threads restored, and the agent's own requests ended with it; Ramu answers a schedule step's
+    -- A restart leaves threads restored, and the agent's own requests ended with it; Ramu answers a routine step's
     -- approval itself, so those still wait for the person.
     WHERE (s.state IN ('starting','running','needs-input','idle') OR (s.state = 'restored'
         AND json_extract(e.event, '$.kind') = 'question'
-        AND json_extract(e.event, '$.scheduleRunId') IS NOT NULL))
+        AND json_extract(e.event, '$.routineRunId') IS NOT NULL))
       ${taskId === undefined ? '' : 'AND s.task_id = ?'}
       AND json_extract(e.event, '$.kind') IN ('permission-request','question','elicitation')
       AND (json_extract(e.event, '$.agentId') IS NULL OR json_extract(e.event, '$.requestSource') IS NOT NULL)

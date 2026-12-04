@@ -50,7 +50,7 @@ import { useInDetailPane } from '../../../components/paneContext'
 import { ChatFindBar, FIND_BAR_HEIGHT } from '../../../components/ChatFindBar'
 import { quoteNeedles } from '../../../runtime/textMark'
 import { MAKE_PAGE_PROMPT } from '@ramu/shared/artifacts'
-import { useAutomation } from '../../../runtime/automation'
+import { useBackgroundWork } from '../../../runtime/backgroundWork'
 import { useChat, useLatestStore, useStoreFields, type OutboxItem } from '../../../runtime/store'
 import { scrollBusy } from '../../../runtime/scrollBusy'
 import { useDelayedStatus } from '../../../runtime/useDelayedStatus'
@@ -189,7 +189,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
   const tr = useSay()
   const chat = useChat(id)
   const hostIdentities = useHostIdentities(chat?.computerId)
-  const { seeFailure } = useAutomation()
+  const { seeFailure } = useBackgroundWork()
   const [continueHost, setContinueHost] = useState<string | null>(null)
   // The thread's details, opened from its title.
   const [infoOpen, setInfoOpen] = useState(false)
@@ -575,7 +575,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
   }, [openReady])
   // Folded rows are rebuilt as new objects; keeping the unchanged ones lets each memoised row skip its render.
   const previousRows = useRef<TranscriptItem[]>([])
-  const learningJobs = useAutomation().of(chat?.computerId ?? '').learning?.jobs
+  const learningJobs = useBackgroundWork().of(chat?.computerId ?? '').learning?.jobs
   // A message this phone sent that the host has not echoed yet already starts the next turn.
   const nextSent = !!chat && shown.outbox.some((item) => item.chatId === chat.id && !deliveryVisible(item, chat))
   const rowsRunning = rowsShowRun(chat?.items ?? [], chat?.status === 'running', nextSent)
@@ -1367,7 +1367,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
                             onPress: () => {
                               if (viewerNow()) return
                               router.push({
-                                pathname: '/schedule-edit',
+                                pathname: '/routine-edit',
                                 params: { computer: chat.computerId, thread: chat.id },
                               })
                             },

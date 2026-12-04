@@ -3511,13 +3511,13 @@ describe('questions while work continues', () => {
     svc.stopAll()
   })
 
-  it("keeps a schedule run's approval answer from the agent", async () => {
+  it("keeps a routine run's approval answer from the agent", async () => {
     const { svc, start, steers, starts } = fixture(),
       chat = start()
-    const requestId = svc.askScheduleApproval(chat.id, 'run-1', 'Nightly', 'Open the pull request?')
+    const requestId = svc.askRoutineApproval(chat.id, 'run-1', 'Nightly', 'Open the pull request?')
     expect(svc.questionStatus(chat.id, requestId).request).toMatchObject({
       responseMode: 'message',
-      scheduleRunId: 'run-1',
+      routineRunId: 'run-1',
       questions: [{ options: [{ label: 'Approve' }, { label: 'Decline' }] }],
     })
     svc.replyQuestion(chat.id, requestId, { approve: 'Approve' })

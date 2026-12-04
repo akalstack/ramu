@@ -10,7 +10,7 @@ For people using Ramu.
 - [Ramu, Work and Needs you](guide/needs-you.md): Ramu's chat, every thread and routine, and what needs you.
 - [Browser, computer use and test devices](guide/browser-and-computer.md): what agents can drive, and Float.
 - [Goals](guide/goals.md): keep a thread working toward an objective across turns.
-- [Background work](guide/background-work.md): threads, terminals and schedules that keep running with the window closed.
+- [Background work](guide/background-work.md): threads, terminals and routines that keep running with the window closed.
 - [Memory and learning](guide/memory-and-learning.md): what carries over between threads.
 - [Ramu account and settings backup](guide/account.md): optional free sign-in, end-to-end encrypted settings backups, and devices on the same account connecting to your hosts without a code.
 - [Identities and moving settings](guide/identities.md): work and personal accounts picked per project, and settings copied between hosts.

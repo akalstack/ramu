@@ -39,7 +39,7 @@ import * as remoteKeyboard from '../src/runtime/remoteKeyboard.ts'
 import * as computerGestures from '../src/runtime/computerGestures.ts'
 import * as sharedViewerAccess from '../../../packages/shared/src/viewerAccess.ts'
 import * as viewerAccess from '../src/runtime/viewerAccess.ts'
-import * as scheduleModel from '../src/runtime/scheduleModel.ts'
+import * as routineModel from '../src/runtime/routineModel.ts'
 import * as forgeTriggers from '../../../packages/shared/src/forgeTriggers.ts'
 import * as branchActions from '../src/runtime/branchActions.ts'
 import * as navigation from '../src/runtime/navigation.ts'
@@ -381,8 +381,8 @@ function load(file, os, given = {}, globals = {}) {
       if (id === '@ramu/shared/chat/threadStatus' || id === './threadStatus')
         return load('../../../packages/shared/src/chat/threadStatus.ts', os, {}, globals)
       if (id === './goalHold') return load('../../../packages/shared/src/chat/goalHold.ts', os, {}, globals)
-      if (id === '@ramu/shared/chat/scheduleRuns')
-        return load('../../../packages/shared/src/chat/scheduleRuns.ts', os, {}, globals)
+      if (id === '@ramu/shared/chat/routineRuns')
+        return load('../../../packages/shared/src/chat/routineRuns.ts', os, {}, globals)
       if (id === '@ramu/shared/workspace/threadOrigin') return { threadOriginLabel: () => 'Started by another thread' }
       if (id.endsWith('/BulkThreadActions'))
         return { useBulkThreadActions: () => ({ archive: async () => {}, markDone: async () => {} }) }
@@ -7092,43 +7092,43 @@ test('each tab list starts under the same transparent large-title header it draw
 })
 
 for (const os of ['ios', 'android']) {
-  test(`${os} viewer and offline schedule rows remain readable without mutation gestures`, () => {
+  test(`${os} viewer and offline routine rows remain readable without mutation gestures`, () => {
     const computer = { id: 'a', status: 'online', access: 'owner' }
     const opened = []
-    const { ScheduleRow } = load('components/ScheduleRow.tsx', os, {
+    const { RoutineRow } = load('components/RoutineRow.tsx', os, {
       './ui': { Row: 'Row', T: 'T', tap() {} },
       '../runtime/store': { useStore: () => ({ computers: [computer], language: 'en' }) },
-      '../runtime/automation': { useAutomation: () => ({}) },
-      '../runtime/scheduleModel': scheduleModel,
+      '../runtime/backgroundWork': { useBackgroundWork: () => ({}) },
+      '../runtime/routineModel': routineModel,
       '../i18n': { useT: () => ({ resume: 'Resume', pause: 'Pause', runNow: 'Run now', delete: 'Delete' }) },
       'expo-router': { useRouter: () => ({ push: (route) => opened.push(route) }) },
     })
-    const schedule = { ...scheduleModel.defaultInput({}), id: 'schedule', state: 'active' }
-    const render = () => ScheduleRow({ computerId: 'a', schedule })
+    const routine = { ...routineModel.defaultInput({}), id: 'routine', state: 'active' }
+    const render = () => RoutineRow({ computerId: 'a', routine })
     assert.equal(find(render(), 'SwipeRow').props.actions.length, 3)
     computer.access = 'viewer'
     assert.equal(find(render(), 'SwipeRow').props.actions.length, 0)
     find(render(), 'Row').props.onPress()
-    assert.equal(opened[0].params.id, 'schedule')
+    assert.equal(opened[0].params.id, 'routine')
     computer.access = 'owner'
     computer.status = 'offline'
     assert.equal(find(render(), 'SwipeRow').props.actions.length, 0)
   })
 
-  test(`${os} a schedule edit deep link becomes read-only without losing its local draft`, () => {
+  test(`${os} a routine edit deep link becomes read-only without losing its local draft`, () => {
     const hooks = hookHarness()
     const computer = { id: 'a', status: 'online', access: 'owner', name: 'Host' }
     const store = { computers: [computer], selected: 'a', defaults: {}, projects: [], language: 'en' }
-    const { default: ScheduleEdit } = load('app/schedule-edit.tsx', os, {
+    const { default: RoutineEdit } = load('app/routine-edit.tsx', os, {
       react: { ...hooks.react, useEffect() {} },
       '../runtime/store': { useStore: () => store, scoped: (host, id) => `${host}:${id}` },
-      '../runtime/automation': { useAutomation: () => ({}) },
-      '../runtime/scheduleModel': scheduleModel,
+      '../runtime/backgroundWork': { useBackgroundWork: () => ({}) },
+      '../runtime/routineModel': routineModel,
       '@ramu/shared/forgeTriggers': forgeTriggers,
-      '../i18n': { useT: () => ({ newSchedule: 'New schedule', save: 'Save' }) },
+      '../i18n': { useT: () => ({ newRoutine: 'New routine', save: 'Save' }) },
       'expo-router': { useLocalSearchParams: () => ({ computer: 'a' }) },
     })
-    const render = () => hooks.render(() => ScheduleEdit())
+    const render = () => hooks.render(() => RoutineEdit())
     nodes(render())
       .find((node) => node.type === 'TextField' && node.props.maxLength === 200)
       .props.onChangeText('Keep my draft')
@@ -7136,7 +7136,7 @@ for (const os of ['ios', 'android']) {
     const readOnly = render()
     assert.equal(find(readOnly, 'TextField'), undefined)
     assert.equal(find(readOnly, 'GlassButton'), undefined)
-    assert.ok(nodes(readOnly).some((node) => node.props.children === scheduleModel.VIEW_ONLY_SCHEDULE_NOTICE.en))
+    assert.ok(nodes(readOnly).some((node) => node.props.children === routineModel.VIEW_ONLY_SCHEDULE_NOTICE.en))
     computer.access = 'owner'
     assert.equal(
       nodes(render()).find((node) => node.type === 'TextField' && node.props.maxLength === 200).props.value,
@@ -7146,7 +7146,7 @@ for (const os of ['ios', 'android']) {
   })
 }
 
-test('schedule callbacks recheck the current host role before every RPC, including delayed callbacks', async () => {
+test('routine callbacks recheck the current host role before every RPC, including delayed callbacks', async () => {
   const hooks = hookHarness()
   const calls = []
   const computer = { id: 'a', status: 'online', access: 'owner' }
@@ -7161,25 +7161,25 @@ test('schedule callbacks recheck the current host role before every RPC, includi
     },
     refresh: async () => {},
   }
-  const { AutomationProvider } = load('runtime/automation.tsx', 'ios', {
+  const { BackgroundWorkProvider } = load('runtime/backgroundWork.tsx', 'ios', {
     react: { ...require('react'), ...hooks.react, useEffect() {} },
     './store': { useStore: () => store },
-    './scheduleModel': scheduleModel,
+    './routineModel': routineModel,
     './needsYou': { buildNeedsYou: () => null },
     '../storage': { readLastVisit: () => 0, readFailuresSeen: () => ({}) },
   })
-  const render = () => hooks.render(() => AutomationProvider({ children: null })).props.value
+  const render = () => hooks.render(() => BackgroundWorkProvider({ children: null })).props.value
   const original = render()
   const actions = [
-    () => original.saveSchedule('a', {}),
-    () => original.pauseSchedule('a', 'schedule', true),
-    () => original.deleteSchedule('a', 'schedule'),
-    () => original.runScheduleNow('a', 'schedule'),
+    () => original.saveRoutine('a', {}),
+    () => original.pauseRoutine('a', 'routine', true),
+    () => original.deleteRoutine('a', 'routine'),
+    () => original.runRoutineNow('a', 'routine'),
     () => original.previewRule('a', { kind: 'daily', at: '09:00' }, 'UTC'),
   ]
   computer.access = 'viewer'
   render()
-  for (const action of actions) await assert.rejects(action, /view schedules/)
+  for (const action of actions) await assert.rejects(action, /view routines/)
   assert.equal(calls.length, 0)
   computer.access = 'owner'
   computer.status = 'offline'
@@ -7188,9 +7188,9 @@ test('schedule callbacks recheck the current host role before every RPC, includi
   assert.equal(calls.length, 0)
   computer.status = 'online'
   render()
-  await original.pauseSchedule('a', 'schedule', true)
-  assert.equal(calls[0][1], 'schedules.pause')
-  assert.ok(calls.some((call) => call[1] === 'schedules.list'))
+  await original.pauseRoutine('a', 'routine', true)
+  assert.equal(calls[0][1], 'routines.pause')
+  assert.ok(calls.some((call) => call[1] === 'routines.list'))
   hooks.dispose()
 })
 
@@ -7214,16 +7214,16 @@ test('tabs can suppress their default Search action while keeping Settings', () 
 })
 
 for (const os of ['ios', 'android']) {
-  test(`${os} viewer schedule lists suppress creation and explain the role`, () => {
+  test(`${os} viewer routine lists suppress creation and explain the role`, () => {
     const hooks = hookHarness()
     const store = { selected: 'a', language: 'en', computers: [{ id: 'a', status: 'online', access: 'viewer' }] }
     let primary = 'unset'
-    const { default: SchedulesScreen } = load('app/schedules/index.tsx', os, {
+    const { default: RoutinesScreen } = load('app/routines/index.tsx', os, {
       react: hooks.react,
       '../../runtime/store': { useStore: () => store },
-      '../../runtime/scheduleModel': scheduleModel,
-      '../../runtime/automation': {
-        useAutomation: () => ({ of: () => ({ schedules: [], runs: [], loaded: true }) }),
+      '../../runtime/routineModel': routineModel,
+      '../../runtime/backgroundWork': {
+        useBackgroundWork: () => ({ of: () => ({ routines: [], runs: [], loaded: true }) }),
       },
       '../../components/Overlays': {
         useTabActions: (action) => {
@@ -7238,13 +7238,13 @@ for (const os of ['ios', 'android']) {
         PageScrollView: 'PageScrollView',
         useScrolledUnderBar: () => ({ scrolled: false }),
       },
-      '../../i18n': { useT: () => ({ schedules: 'Schedules', newSchedule: 'New schedule' }) },
+      '../../i18n': { useT: () => ({ routines: 'Routines', newRoutine: 'New routine' }) },
       'react-native': { RefreshControl: 'RefreshControl' },
     })
-    const tree = hooks.render(() => SchedulesScreen())
+    const tree = hooks.render(() => RoutinesScreen())
     assert.equal(primary, null)
     assert.equal(find(tree, 'GlassButton'), undefined)
-    assert.ok(nodes(tree).some((node) => node.props.children === scheduleModel.VIEW_ONLY_SCHEDULE_NOTICE.en))
+    assert.ok(nodes(tree).some((node) => node.props.children === routineModel.VIEW_ONLY_SCHEDULE_NOTICE.en))
     hooks.dispose()
   })
 }
@@ -10341,7 +10341,7 @@ test('main destination toolbar actions share native glass and retain their ident
       }),
     ).filter((node) => node.type === 'ToolbarButton')
   const search = buttons(undefined)
-  const create = buttons({ icon: 'Plus', label: 'New schedule', systemIcon: 'plus', onPress() {} })
+  const create = buttons({ icon: 'Plus', label: 'New routine', systemIcon: 'plus', onPress() {} })
   assert.deepEqual(
     search.map((node) => node.props.identifier),
     ['tab-primary', 'tab-settings'],
@@ -10898,7 +10898,7 @@ test('iOS header keeps both toolbar owners stable while actions load, clear and 
   })
   for (const props of [
     { title: 'Side questions', subtitle: 'A long task name' },
-    { title: 'Schedule' },
+    { title: 'Routine' },
     { title: 'Explorer' },
     { title: 'Threads', large: true, back: false },
   ]) {
@@ -11831,8 +11831,8 @@ test('a learned turn offers Undo, says what Undo left because it changed since, 
     '@ramu/shared/learningReviews': shared,
     '../runtime/learningLines': load('runtime/learningLines.ts', 'ios', { '@ramu/shared/learningReviews': shared }),
     '../runtime/store': { useStore: () => hostStore({}, []) },
-    '../runtime/automation': {
-      useAutomation: () => ({
+    '../runtime/backgroundWork': {
+      useBackgroundWork: () => ({
         of: () => ({ learning }),
         actLearning: async (...args) => {
           calls.push(args)

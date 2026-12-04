@@ -1,13 +1,13 @@
 import type { TranslationValues } from '@ramu/shared/i18n'
 import { DateTime } from 'luxon'
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_AGENT_SETTINGS, NO_PROJECT, type Schedule } from '@ramu/shared/types'
+import { DEFAULT_AGENT_SETTINGS, NO_PROJECT, type Routine } from '@ramu/shared/types'
 import {
   RULE_KINDS,
   byNextRun,
-  canSaveSchedule,
-  defaultScheduleInput,
-  threadScheduleInput,
+  canSaveRoutine,
+  defaultRoutineInput,
+  threadRoutineInput,
   describeRule,
   isProblemRun,
   onceIso,
@@ -26,9 +26,9 @@ import { forgeRule } from '@ramu/shared/forgeTriggers'
 const zone = 'Asia/Jakarta' // UTC+7, no daylight saving
 const now = DateTime.fromISO('2026-10-18T10:00:00', { zone })
 
-describe('new schedule defaults', () => {
+describe('new routine defaults', () => {
   it('starts daily at nine in the open thread project, or in no project', () => {
-    const input = defaultScheduleInput(DEFAULT_AGENT_SETTINGS, zone, 'p1')
+    const input = defaultRoutineInput(DEFAULT_AGENT_SETTINGS, zone, 'p1')
     expect(input).toMatchObject({
       projectId: 'p1',
       timezone: zone,
@@ -36,17 +36,17 @@ describe('new schedule defaults', () => {
       missedPolicy: 'latest',
     })
     expect(input.name).toBe('')
-    expect(defaultScheduleInput(DEFAULT_AGENT_SETTINGS, zone, null).projectId).toBe(NO_PROJECT)
+    expect(defaultRoutineInput(DEFAULT_AGENT_SETTINGS, zone, null).projectId).toBe(NO_PROJECT)
   })
 })
 
-describe('one-time schedules', () => {
-  it('shows the schedule time in its own zone, or an hour from now for a new one', () => {
+describe('one-time routines', () => {
+  it('shows the routine time in its own zone, or an hour from now for a new one', () => {
     expect(onceLocalValue({ kind: 'once', at: '2026-10-20T02:30:00.000Z' }, zone, now)).toBe('2026-10-20T09:30')
     expect(onceLocalValue(undefined, zone, now)).toBe('2026-10-18T11:00')
     expect(onceLocalValue({ kind: 'daily', time: '09:00' }, zone, now)).toBe('2026-10-18T11:00')
   })
-  it('reads the picked wall-clock time in the schedule zone and keeps unparsable text', () => {
+  it('reads the picked wall-clock time in the routine zone and keeps unparsable text', () => {
     expect(onceIso('2026-10-20T09:30', zone)).toBe('2026-10-20T09:30:00.000+07:00')
     expect(onceIso('not a date', zone)).toBe('not a date')
   })
@@ -82,24 +82,24 @@ describe('weekdays', () => {
 describe('saving', () => {
   const ready = { busy: false, previewLoading: false, preview: [1], name: 'Morning check', prompt: 'Review the repo' }
   it('needs a name, a prompt and a valid upcoming run', () => {
-    expect(canSaveSchedule(ready)).toBe(true)
-    expect(canSaveSchedule({ ...ready, name: '  ' })).toBe(false)
-    expect(canSaveSchedule({ ...ready, prompt: '' })).toBe(false)
-    expect(canSaveSchedule({ ...ready, preview: [] })).toBe(false)
+    expect(canSaveRoutine(ready)).toBe(true)
+    expect(canSaveRoutine({ ...ready, name: '  ' })).toBe(false)
+    expect(canSaveRoutine({ ...ready, prompt: '' })).toBe(false)
+    expect(canSaveRoutine({ ...ready, preview: [] })).toBe(false)
   })
   it('waits for every step to be written', () => {
-    expect(canSaveSchedule({ ...ready, steps: [{ kind: 'check', command: 'pnpm test' }] })).toBe(true)
-    expect(canSaveSchedule({ ...ready, steps: [{ kind: 'approve', question: ' ' }] })).toBe(false)
+    expect(canSaveRoutine({ ...ready, steps: [{ kind: 'check', command: 'pnpm test' }] })).toBe(true)
+    expect(canSaveRoutine({ ...ready, steps: [{ kind: 'approve', question: ' ' }] })).toBe(false)
   })
   it('waits while saving or while the preview loads', () => {
-    expect(canSaveSchedule({ ...ready, busy: true })).toBe(false)
-    expect(canSaveSchedule({ ...ready, previewLoading: true })).toBe(false)
+    expect(canSaveRoutine({ ...ready, busy: true })).toBe(false)
+    expect(canSaveRoutine({ ...ready, previewLoading: true })).toBe(false)
   })
 })
 
-describe('the schedule list', () => {
-  const entry = (id: string, nextRunAt: number | null) => ({ id, nextRunAt }) as Schedule
-  it('lists the soonest run first and schedules with nothing upcoming last, without changing the input', () => {
+describe('the routine list', () => {
+  const entry = (id: string, nextRunAt: number | null) => ({ id, nextRunAt }) as Routine
+  it('lists the soonest run first and routines with nothing upcoming last, without changing the input', () => {
     const input = [entry('late', 30), entry('none', null), entry('soon', 10)]
     expect(byNextRun(input).map((s) => s.id)).toEqual(['soon', 'late', 'none'])
     expect(input.map((s) => s.id)).toEqual(['late', 'none', 'soon'])
@@ -112,7 +112,7 @@ describe('the schedule list', () => {
   })
 })
 
-describe('webhook schedules', () => {
+describe('webhook routines', () => {
   it('start from the first preset, signed the way its sender signs', () => {
     const rule = ruleForKind('webhook', '', zone, now)
     expect(rule).toMatchObject({ kind: 'webhook', source: 'github', signature: { header: 'x-hub-signature-256' } })
@@ -124,13 +124,13 @@ describe('webhook schedules', () => {
   })
   it('save without an upcoming time, and read a typed list', () => {
     const form = { busy: false, previewLoading: false, preview: [], name: 'Fix CI', prompt: 'Fix it' }
-    expect(canSaveSchedule(form)).toBe(false)
-    expect(canSaveSchedule({ ...form, untimed: true })).toBe(true)
+    expect(canSaveRoutine(form)).toBe(false)
+    expect(canSaveRoutine({ ...form, untimed: true })).toBe(true)
     expect(splitList(' opened, ,reopened ')).toEqual(['opened', 'reopened'])
   })
 })
 
-describe('new issue and pull request schedules', () => {
+describe('new issue and pull request routines', () => {
   it('are offered only for a project with a repository on GitHub, and say why otherwise', () => {
     const forge = (github: boolean) => triggerChoices(github).filter((choice) => choice.value.startsWith('forge:'))
     expect(forge(true)).toEqual([
@@ -155,7 +155,7 @@ describe('describeRule', () => {
   const day = (n: number) => ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][n - 1]!
   const line = (rule: Parameters<typeof describeRule>[0]) => describeRule(rule, say, day)
 
-  it('names the days a weekly schedule runs', () => {
+  it('names the days a weekly routine runs', () => {
     expect(line({ kind: 'weekly', time: '08:30', weekdays: [5, 1, 2, 3, 4] })).toBe('Weekdays at 08:30')
     expect(line({ kind: 'weekly', time: '10:00', weekdays: [6, 7] })).toBe('Weekends at 10:00')
     expect(line({ kind: 'weekly', time: '09:00', weekdays: [3, 1, 1] })).toBe('Mon, Wed at 09:00')
@@ -182,9 +182,9 @@ describe('describeRule', () => {
   })
 })
 
-describe('a schedule set on a thread', () => {
+describe('a routine set on a thread', () => {
   it('is named after the thread and sends each run into it, in its project and checkout', () => {
-    const input = threadScheduleInput(DEFAULT_AGENT_SETTINGS, 'Asia/Jakarta', {
+    const input = threadRoutineInput(DEFAULT_AGENT_SETTINGS, 'Asia/Jakarta', {
       id: 't1',
       title: 'Release checks',
       projectId: 'p1',

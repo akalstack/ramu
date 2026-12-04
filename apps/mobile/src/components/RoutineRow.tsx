@@ -1,17 +1,17 @@
 import { Alert, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { Pause, Play, Trash2, Zap } from '../icons'
-import type { Schedule, ScheduleRun } from '@ramu/shared/types'
+import type { Routine, RoutineRun } from '@ramu/shared/types'
 import { font, space, useTheme } from '../theme'
-import { useAutomation } from '../runtime/automation'
+import { useBackgroundWork } from '../runtime/backgroundWork'
 import { useStore } from '../runtime/store'
-import { RUN_LABELS, describeRule, nextRunText, runTone, scheduleWriteProblem } from '../runtime/scheduleModel'
+import { RUN_LABELS, describeRule, nextRunText, runTone, routineWriteProblem } from '../runtime/routineModel'
 import { ago, useSay, useT } from '../i18n'
 import { Divider, ROW_INSET, Row, T, tap } from './ui'
 import { SwipeRow } from './SwipeRow'
 
-export function useScheduleCommands(computerId: string, schedule: Schedule) {
-  const auto = useAutomation()
+export function useRoutineCommands(computerId: string, routine: Routine) {
+  const auto = useBackgroundWork()
   const t = useT()
   const store = useStore()
   const computer = store.computers.find((pc) => pc.id === computerId)
@@ -19,24 +19,24 @@ export function useScheduleCommands(computerId: string, schedule: Schedule) {
     try {
       await action()
     } catch (e) {
-      Alert.alert(schedule.name, e instanceof Error ? e.message : String(e))
+      Alert.alert(routine.name, e instanceof Error ? e.message : String(e))
     }
   }
   return {
-    paused: schedule.state === 'paused',
-    disabled: scheduleWriteProblem(computer, store.language) !== null,
+    paused: routine.state === 'paused',
+    disabled: routineWriteProblem(computer, store.language) !== null,
     viewOnly: computer?.access === 'viewer',
-    toggle: () => run(() => auto.pauseSchedule(computerId, schedule.id, schedule.state !== 'paused')),
-    runNow: () => run(() => auto.runScheduleNow(computerId, schedule.id)),
+    toggle: () => run(() => auto.pauseRoutine(computerId, routine.id, routine.state !== 'paused')),
+    runNow: () => run(() => auto.runRoutineNow(computerId, routine.id)),
     remove: (after?: () => void) =>
-      Alert.alert(schedule.name, undefined, [
+      Alert.alert(routine.name, undefined, [
         { text: t.cancel, style: 'cancel' },
         {
           text: t.delete,
           style: 'destructive',
           onPress: () =>
             void run(async () => {
-              await auto.deleteSchedule(computerId, schedule.id)
+              await auto.deleteRoutine(computerId, routine.id)
               after?.()
             }),
         },
@@ -44,17 +44,17 @@ export function useScheduleCommands(computerId: string, schedule: Schedule) {
   }
 }
 
-/** A schedule in the list: its name, when it repeats, when it runs next, and how the last run went. */
-export function ScheduleRow({
+/** A routine in the list: its name, when it repeats, when it runs next, and how the last run went. */
+export function RoutineRow({
   computerId,
-  schedule,
+  routine,
   lastRun,
   divider,
   host,
 }: {
   computerId: string
-  schedule: Schedule
-  lastRun?: ScheduleRun
+  routine: Routine
+  lastRun?: RoutineRun
   divider?: boolean
   /** The host that fires it, named when the list mixes hosts. */
   host?: string
@@ -64,15 +64,15 @@ export function ScheduleRow({
   const say = useSay()
   const router = useRouter()
   const { language } = useStore()
-  const commands = useScheduleCommands(computerId, schedule)
-  const dot = schedule.state === 'active' ? c.ok : c.placeholder
-  const upcoming = schedule.state === 'active' && schedule.nextRunAt !== null
+  const commands = useRoutineCommands(computerId, routine)
+  const dot = routine.state === 'active' ? c.ok : c.placeholder
+  const upcoming = routine.state === 'active' && routine.nextRunAt !== null
   const next =
-    upcoming && schedule.rule.kind === 'once'
+    upcoming && routine.rule.kind === 'once'
       ? null
       : upcoming
-        ? say('Next {0}', { 0: nextRunText(schedule, language) })
-        : nextRunText(schedule, language)
+        ? say('Next {0}', { 0: nextRunText(routine, language) })
+        : nextRunText(routine, language)
   return (
     <>
       {divider ? <Divider inset={ROW_INSET} /> : null}
@@ -97,7 +97,7 @@ export function ScheduleRow({
         <Row
           onPress={() => {
             tap()
-            router.push({ pathname: '/schedules/[id]', params: { id: schedule.id, computer: computerId } })
+            router.push({ pathname: '/routines/[id]', params: { id: routine.id, computer: computerId } })
           }}
           style={{
             alignItems: 'flex-start',
@@ -113,10 +113,10 @@ export function ScheduleRow({
               <T
                 weight="500"
                 numberOfLines={1}
-                tone={schedule.state === 'active' ? 'text' : 'muted'}
+                tone={routine.state === 'active' ? 'text' : 'muted'}
                 style={{ flex: 1 }}
               >
-                {schedule.name}
+                {routine.name}
               </T>
               {lastRun ? (
                 <T size={font.caption} tone={runTone(lastRun.status)} style={{ fontVariant: ['tabular-nums'] }}>
@@ -125,9 +125,9 @@ export function ScheduleRow({
               ) : null}
             </View>
             <T size={font.control} tone="muted" numberOfLines={1}>
-              {[host, describeRule(schedule.rule, language, schedule.timezone, say)].filter(Boolean).join(' · ')}
+              {[host, describeRule(routine.rule, language, routine.timezone, say)].filter(Boolean).join(' · ')}
             </T>
-            {/* A one-time schedule already names its moment in the line above. */}
+            {/* A one-time routine already names its moment in the line above. */}
             {next ? (
               <T size={font.control} tone="muted" numberOfLines={1}>
                 {next}

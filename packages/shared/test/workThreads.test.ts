@@ -16,7 +16,7 @@ const mine = task('mine', { lastActiveAt: 5 })
 const review = task('review', { startedFrom: from('mine'), lastActiveAt: 9 })
 const fromChat = task('fromChat', { startedFrom: from('chat'), lastActiveAt: 7 })
 const orphan = task('orphan', { startedFrom: from(null), lastActiveAt: 3 })
-const nightly = task('nightly', { scheduleId: 's1', lastActiveAt: 4 })
+const nightly = task('nightly', { routineId: 's1', lastActiveAt: 4 })
 const nightlyHelper = task('helper', { startedFrom: from('nightly'), lastActiveAt: 6 })
 const otherHost = task('elsewhere', { startedFrom: from('far', 'other'), lastActiveAt: 1 })
 const all = [chat, mine, review, fromChat, orphan, nightly, nightlyHelper, otherHost]
@@ -27,12 +27,12 @@ describe('who started a thread', () => {
     expect(threadStarter(mine, lookup)).toEqual({ kind: 'you' })
     expect(threadStarter(fromChat, lookup)).toEqual({ kind: 'ramu' })
     expect(threadStarter(orphan, lookup)).toEqual({ kind: 'ramu' })
-    expect(threadStarter(nightly, lookup)).toEqual({ kind: 'routine', scheduleId: 's1' })
+    expect(threadStarter(nightly, lookup)).toEqual({ kind: 'routine', routineId: 's1' })
   })
 
   it('gives a thread another thread started to whoever started that one', () => {
     expect(threadStarter(review, lookup)).toEqual({ kind: 'you' })
-    expect(threadStarter(nightlyHelper, lookup)).toEqual({ kind: 'routine', scheduleId: 's1' })
+    expect(threadStarter(nightlyHelper, lookup)).toEqual({ kind: 'routine', routineId: 's1' })
   })
 
   it('stops on a loop of starters instead of running forever', () => {

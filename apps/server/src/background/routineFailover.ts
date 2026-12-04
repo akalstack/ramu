@@ -10,7 +10,7 @@ import {
 import type { AgentHostSummary, AgentSettings, RoutineCopy, RoutineFailoverStatus } from '@ramu/shared/types'
 import type { Db } from '../db'
 import type { Workspace } from '../workspace/workspace'
-import { routineTransferSchema, type RoutineTransfer, type ScheduleService } from './schedules'
+import { routineTransferSchema, type RoutineTransfer, type RoutineService } from './routines'
 
 /** A copy is sent again this often even when nothing changed, so the standby knows its host is still there. */
 const HEARTBEAT_MS = 5 * 60_000
@@ -75,7 +75,7 @@ export class RoutineFailover {
   constructor(
     private readonly db: Db,
     private readonly workspace: Workspace,
-    private readonly schedules: ScheduleService,
+    private readonly routines: RoutineService,
     private readonly links: FailoverLinks,
     private readonly self: FailoverSelf,
     private readonly changed: () => void,
@@ -121,12 +121,12 @@ export class RoutineFailover {
   receive(caller: FailoverCaller, input: unknown): { term: number } {
     const { hostId, hostName, transfer } = transferMessage.parse(input)
     this.bind(caller, hostId)
-    const local = this.schedules.find(transfer.id)
+    const local = this.routines.find(transfer.id)
     if (local) {
       const term = local.term ?? 0
       // Only the host this routine names as standby can have taken it over; nobody else's term counts.
       if (!yieldsTo(term, transfer.term) || this.standbyOf(local.standbyHostId) !== hostId) return { term }
-      this.schedules.delete(local.id)
+      this.routines.delete(local.id)
     }
     const stored = this.db.prepare('SELECT term FROM routine_copies WHERE id=?').get(transfer.id) as
       { term: number } | undefined
@@ -146,7 +146,7 @@ export class RoutineFailover {
   adopt(caller: FailoverCaller, input: unknown): { id: string } {
     const { hostId, transfer } = transferMessage.parse(input)
     this.bind(caller, hostId)
-    const adopted = this.schedules.adopt(
+    const adopted = this.routines.adopt(
       transfer,
       { term: transfer.term + 1, ceiling: caller.maxAccess ?? 'edits' },
       this.now(),
@@ -191,11 +191,11 @@ export class RoutineFailover {
         keepsWorking: this.keepsWorking.get(link.id) ?? false,
       })),
       standbys: Object.fromEntries(
-        this.schedules
+        this.routines
           .list()
-          .map((schedule) => [
-            schedule.id,
-            schedule.rule.kind === 'webhook' ? null : this.standbyOf(schedule.standbyHostId),
+          .map((routine) => [
+            routine.id,
+            routine.rule.kind === 'webhook' ? null : this.standbyOf(routine.standbyHostId),
           ]),
       ),
       copies: copies.map((row) => this.summary(row)),
@@ -220,19 +220,19 @@ export class RoutineFailover {
 
   /** Moves a routine with its state to a linked host: created there first, then removed here. */
   async move(id: string, linkId: string): Promise<void> {
-    const transfer = this.schedules.transferable(id)
+    const transfer = this.routines.transferable(id)
     if (!transfer) throw new Error('A routine started by webhooks stays on its host, since senders use its address.')
     if (!this.links.list().some((link) => link.id === linkId)) throw new Error('That host is no longer linked.')
     await this.links.invoke(linkId, 'hostRoutines.adopt', [
       { hostId: this.self.hostId, hostName: this.self.name(), transfer },
     ])
-    this.schedules.delete(id)
+    this.routines.delete(id)
     this.sent.delete(id)
   }
 
   /** Moves a routine that was taken over back to the host it ran on, once that host is reachable. */
   async moveBack(id: string): Promise<void> {
-    const from = this.schedules.get(id).movedFrom
+    const from = this.routines.get(id).movedFrom
     if (!from) throw new Error('This routine did not move here while its host was offline.')
     const link = this.known().find((entry) => entry.hostId === from.hostId)
     if (!link) throw new Error(`${from.hostName} is not linked to this host. Link it in Settings first.`)
@@ -254,15 +254,15 @@ export class RoutineFailover {
   /** Sends each routine's copy to its standby when it changed or the heartbeat is due, and stops on a higher term. */
   private async sendCopies(): Promise<void> {
     const now = this.now()
-    for (const schedule of this.schedules.list()) {
-      const standby = schedule.rule.kind === 'webhook' ? null : this.standbyOf(schedule.standbyHostId)
+    for (const routine of this.routines.list()) {
+      const standby = routine.rule.kind === 'webhook' ? null : this.standbyOf(routine.standbyHostId)
       const link = standby ? this.known().find((entry) => entry.hostId === standby) : undefined
-      const transfer = link ? this.schedules.transferable(schedule.id) : null
+      const transfer = link ? this.routines.transferable(routine.id) : null
       if (!link || !transfer) continue
       const digest = createHash('sha256')
         .update(`${link.hostId}\n${JSON.stringify(transfer)}`)
         .digest('hex')
-      const last = this.sent.get(schedule.id)
+      const last = this.sent.get(routine.id)
       if (last?.digest === digest && now - last.at < HEARTBEAT_MS) continue
       try {
         const answer = termAnswer.parse(
@@ -270,11 +270,11 @@ export class RoutineFailover {
             { hostId: this.self.hostId, hostName: this.self.name(), transfer },
           ]),
         )
-        this.sent.set(schedule.id, { digest, at: now })
+        this.sent.set(routine.id, { digest, at: now })
         // The standby took the routine over while this host was away; it runs there now, and this host stands by.
         if (yieldsTo(transfer.term, answer.term)) {
-          this.schedules.delete(schedule.id)
-          this.sent.delete(schedule.id)
+          this.routines.delete(routine.id)
+          this.sent.delete(routine.id)
         }
       } catch {
         // Offline or an older Ramu: the next tick tries again.
@@ -310,7 +310,7 @@ export class RoutineFailover {
 
   private takeOver(row: CopyRow, copy: StoredCopy): void {
     try {
-      this.schedules.adopt(
+      this.routines.adopt(
         copy.transfer,
         {
           term: row.term + 1,

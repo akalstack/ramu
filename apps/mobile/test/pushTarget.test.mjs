@@ -12,15 +12,15 @@ test('a push about one thread opens that thread', () => {
   })
 })
 
-test('a scheduled run that could not start opens the schedules, with no thread to find', () => {
-  assert.deepEqual(pushTarget({ computerId: 'host-b', kind: 'scheduled', target: 'schedules' }, hosts), {
-    kind: 'schedules',
+test('a routine run that could not start opens the routines, with no thread to find', () => {
+  assert.deepEqual(pushTarget({ computerId: 'host-b', kind: 'scheduled', target: 'routines' }, hosts), {
+    kind: 'routines',
     computerId: 'host-b',
   })
 })
 
 test('a push from a host this phone does not know, or with data it cannot read, opens nothing', () => {
-  assert.equal(pushTarget({ computerId: 'elsewhere', target: 'schedules' }, hosts), null)
+  assert.equal(pushTarget({ computerId: 'elsewhere', target: 'routines' }, hosts), null)
   assert.equal(pushTarget({ computerId: 'host-a' }, hosts), null)
   assert.equal(pushTarget({ computerId: 'host-a', target: 'settings' }, hosts), null)
   // An older host's daily-recap push has nowhere to go.

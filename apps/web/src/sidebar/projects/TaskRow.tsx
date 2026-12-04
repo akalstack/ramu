@@ -69,7 +69,7 @@ export function TaskRow({
   task: Task
   projectName?: string
   hidePin?: boolean
-  /** Older quiet runs of the same schedule folded into this row. */
+  /** Older quiet runs of the same routine folded into this row. */
   earlierRuns?: number
   /** Listed under its project, so its title starts where the project's name does. */
   nested?: boolean

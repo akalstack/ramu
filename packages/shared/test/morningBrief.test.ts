@@ -63,7 +63,7 @@ describe('what the brief holds', () => {
       ['failed', at(5, 2)],
       ['archived', at(5, 1)],
     ]),
-    schedules: [
+    routines: [
       { id: 'later', name: 'Nightly', state: 'active', nextRunAt: at(5, 22) },
       { id: 'soon', name: 'Triage', state: 'active', nextRunAt: at(5, 9) },
       { id: 'tomorrow', name: 'Weekly', state: 'active', nextRunAt: at(6, 9) },
@@ -104,7 +104,7 @@ describe('what the brief holds', () => {
       tasks: Array.from({ length: 8 }, (_, index) => task(`t${index}`, { executionState: 'running' })),
       projects: [],
       results: new Map(),
-      schedules: [],
+      routines: [],
       cleanup: null,
     })
     expect([many.running.items.length, many.running.count]).toEqual([5, 8])
