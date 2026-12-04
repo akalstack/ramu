@@ -1,8 +1,8 @@
 import { monaco } from './monacoCore'
-import { nativeMonacoMenu } from './monacoMenu'
+import { editorContextMenu } from './monacoMenu'
 import './monaco-widgets.css'
 
-// Only workspace editors receive device-native menus; the isolated theme renderer has no host bridge.
-monaco.editor.onDidCreateEditor(nativeMonacoMenu)
+// Only workspace editors get Ramu's menu; the isolated theme renderer loads the core without it.
+monaco.editor.onDidCreateEditor(editorContextMenu)
 
 export { monaco }

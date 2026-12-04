@@ -54,7 +54,7 @@ describe('routeInvoke', () => {
       'app.relaunch',
       'updates.restart',
       'clipboard.write',
-      'editor.menu',
+      'clipboard.readText',
       'computers.forget',
       'settings.permissions.clear',
       'providers.pickBinary',

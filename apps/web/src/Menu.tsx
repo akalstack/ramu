@@ -247,40 +247,65 @@ export function useContextMenu(label: string, items: MenuEntry[]) {
     const rect = element.getBoundingClientRect()
     setPosition({ x: rect.left, y: rect.bottom + 4 })
   }
-  useEffect(() => {
-    if (!position) return
-    const close = () => setPosition(null)
-    window.addEventListener('resize', close)
-    return () => window.removeEventListener('resize', close)
-  }, [position])
-  const menu =
-    position &&
-    createPortal(
-      <DropdownMenu
-        open
-        onOpenChange={(open) => {
-          if (!open) setPosition(null)
-        }}
-      >
-        <DropdownMenuTrigger
-          render={<span style={{ position: 'fixed', left: position.x, top: position.y, width: 1, height: 1 }} />}
-        />
-        <DropdownMenuContent
-          aria-label={label}
-          align="start"
-          sideOffset={0}
-          finalFocus={() => {
-            target.current?.focus()
-            return false
-          }}
-          onContextMenu={(e) => e.preventDefault()}
-        >
-          <StandardMenuItems items={items} />
-        </DropdownMenuContent>
-      </DropdownMenu>,
-      document.body,
-    )
+  const menu = position && (
+    <ContextMenu
+      label={label}
+      items={items}
+      point={position}
+      onClose={() => setPosition(null)}
+      returnFocus={() => target.current?.focus()}
+    />
+  )
   return { onContextMenu, onKeyDown, openBelow, menu }
+}
+
+/**
+ * A right-click menu at a point in the window, for surfaces that open it themselves. It closes on outside click,
+ * Escape, resize or selection, then hands focus to `returnFocus`.
+ */
+export function ContextMenu({
+  label,
+  items,
+  point,
+  onClose,
+  returnFocus,
+}: {
+  label: string
+  items: MenuEntry[]
+  point: { x: number; y: number }
+  onClose: () => void
+  returnFocus: () => void
+}) {
+  useEffect(() => {
+    window.addEventListener('resize', onClose)
+    return () => window.removeEventListener('resize', onClose)
+  }, [onClose])
+  return createPortal(
+    <DropdownMenu
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose()
+      }}
+    >
+      <DropdownMenuTrigger
+        nativeButton={false}
+        render={<span style={{ position: 'fixed', left: point.x, top: point.y, width: 1, height: 1 }} />}
+      />
+      <DropdownMenuContent
+        aria-label={label}
+        align="start"
+        sideOffset={0}
+        finalFocus={() => {
+          returnFocus()
+          return false
+        }}
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        <StandardMenuItems items={items} />
+      </DropdownMenuContent>
+    </DropdownMenu>,
+    document.body,
+  )
 }
 
 function navigateMenu(event: React.KeyboardEvent) {

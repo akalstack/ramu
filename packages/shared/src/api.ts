@@ -2024,10 +2024,8 @@ export interface RamuMethods extends ArtifactMethods {
   'term.close'(termId: string): void
   /** How many of these terminals have a command running in the foreground. */
   'term.busy'(termIds: string[]): number
-  'editor.menu'(
-    options: { selection: string; editable: boolean; comment: boolean },
-    point: { x: number; y: number },
-  ): 'cut' | 'undo' | 'redo' | 'selectAll' | 'find' | 'comment' | { paste: string } | null
+  /** Plain text on this computer's clipboard, up to a million characters, for the editor's Paste. */
+  'clipboard.readText'(): string
   /** Writes plain text, with an HTML version when there is one, so rich targets keep tables, lists and links. */
   'clipboard.write'(text: string, html?: string): void
   /** Absolute paths of files copied in the system file manager on this computer; none when it holds text. */

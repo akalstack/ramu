@@ -24,43 +24,11 @@ vi.mock('electron', () => ({
   },
 }))
 import { terminalMenu } from '../src/main/terminalMenu'
-import { editorMenu } from '../src/main/editorMenu'
 
 const window = {} as BrowserWindow
 beforeEach(() => {
   vi.clearAllMocks()
   desktop.writeText.mockResolvedValue(undefined)
-})
-
-it('offers review comments and copy in read-only editors without edit actions', async () => {
-  const result = editorMenu(window, { selection: 'selected code', editable: false, comment: true }, { x: 10, y: 10 })
-  expect(desktop.items.map((item) => item.label)).not.toContain('Paste')
-  expect(desktop.items.map((item) => item.label)).not.toContain('Cut')
-  desktop.items.find((item) => item.label === 'Add review comment')!.click!()
-  expect(await result).toBe('comment')
-})
-
-it('waits for native clipboard cut before editing the Monaco buffer', async () => {
-  let finish!: () => void
-  desktop.writeText.mockReturnValue(
-    new Promise<void>((resolve) => {
-      finish = resolve
-    }),
-  )
-  const result = editorMenu(window, { selection: 'selected code', editable: true, comment: false }, { x: 10, y: 10 })
-  desktop.items.find((item) => item.label === 'Cut')!.click!()
-  desktop.closed()
-  expect(desktop.writeText).toHaveBeenCalledWith('selected code')
-  finish()
-  expect(await result).toBe('cut')
-})
-
-it('returns native editor paste after menu dismissal without truncating it', async () => {
-  desktop.readText.mockResolvedValue('pasted code')
-  const result = editorMenu(window, { selection: '', editable: true, comment: false }, { x: 10, y: 10 })
-  desktop.items.find((item) => item.label === 'Paste')!.click!()
-  desktop.closed()
-  expect(await result).toEqual({ paste: 'pasted code' })
 })
 
 it('returns terminal paste after the native menu closes, without losing the async clipboard read', async () => {

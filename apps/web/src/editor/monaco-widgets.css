@@ -13,7 +13,7 @@
   background: color-mix(in srgb, var(--raised) 80%, transparent);
   -webkit-backdrop-filter: blur(24px) saturate(1.6);
   backdrop-filter: blur(24px) saturate(1.6);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--shadow-float);
   color: var(--text);
   font-family: var(--sans);
   font-size: var(--font-caption);
@@ -33,7 +33,11 @@
   display: none;
 }
 
-/* Hovers over code (types, links, diagnostics). */
+/* Hovers over code (types, links, diagnostics). Only the rounded hover is drawn, not the square frame that resizes it. */
+.monaco-editor .monaco-resizable-hover {
+  border-color: transparent;
+  background: transparent;
+}
 .monaco-editor .monaco-hover:not(.workbench-hover) {
   border: 1px solid var(--edge);
   border-radius: var(--radius-s);
@@ -115,14 +119,4 @@
 .monaco-editor .find-widget .monaco-custom-toggle.checked {
   background-color: var(--accent-wash) !important;
   color: var(--accent) !important;
-}
-
-/* Suggestions and parameter hints, where a language adds them. */
-.monaco-editor .suggest-widget,
-.monaco-editor .parameter-hints-widget {
-  border: 1px solid var(--edge) !important;
-  border-radius: var(--radius-s);
-  overflow: hidden;
-  box-shadow: var(--shadow-float);
-  font-family: var(--sans);
 }

@@ -58,7 +58,7 @@ function callOn<M extends keyof RamuMethods>(host: string, method: M, args: Para
   if (isDataQuery(method)) return read(ipcQueryKeyOn(host, method, ...args), call)
   return call().finally(() => {
     const domain = method.split('.')[0]!
-    if (!['term', 'editor', 'clipboard', 'attachments'].includes(domain))
+    if (!['term', 'clipboard', 'attachments'].includes(domain))
       void invalidateDataOn(host, domain, ...(domain === 'git' ? ['files'] : []))
   })
 }

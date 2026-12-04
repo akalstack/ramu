@@ -58,7 +58,6 @@ import { unloadLoginService } from './runtimeLauncher'
 import { createInvokeLog } from './invokeLog'
 import type { AppUpdateStatus } from '@ramu/shared/updates'
 import { configureDesktopLanguage, desktopLanguage, t } from './localization'
-import { editorMenu, type EditorMenuOptions } from './editorMenu'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir, release } from 'node:os'
 import { systemHostName } from '@ramu/server/hostName'
@@ -1516,22 +1515,10 @@ async function main() {
       updateApplicationMenu()
       return result
     }
-    if (method === 'editor.menu') {
-      const options = args[0] as EditorMenuOptions | null,
-        point = args[1] as { x?: unknown; y?: unknown } | null
-      if (
-        !options ||
-        typeof options.selection !== 'string' ||
-        options.selection.length > 1_000_000 ||
-        !['editable', 'comment'].every((key) => typeof options[key as keyof EditorMenuOptions] === 'boolean') ||
-        !point ||
-        typeof point.x !== 'number' ||
-        typeof point.y !== 'number' ||
-        !Number.isFinite(point.x) ||
-        !Number.isFinite(point.y)
-      )
-        throw new Error('Invalid editor menu request')
-      return editorMenu(win, options, { x: point.x, y: point.y })
+    if (method === 'clipboard.readText') {
+      const text = await clipboard.readText()
+      if (text.length > 1_000_000) throw new Error(t('The clipboard text is too large to paste.'))
+      return text
     }
     if (method === 'clipboard.readFiles') {
       if (!(await clipboard.has(FILE_LIST_TYPE))) return []

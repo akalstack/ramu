@@ -7,7 +7,7 @@ import { createOnigurumaEngine } from 'shiki/engine/oniguruma'
 import { bundledLanguages } from 'shiki/langs'
 import { bundledThemes } from 'shiki/themes'
 import * as monacoApi from 'monaco-editor/editor/editor.api.js'
-import { RAMU_EDITOR_COLORS, RAMU_EDITOR_COLORS_LIGHT } from './editorTheme'
+import { RAMU_EDITOR_COLORS, RAMU_EDITOR_COLORS_LIGHT, editorThemeName } from './editorTheme'
 import { monarchReady } from './monacoLanguages'
 
 type Monaco = Parameters<typeof shikiToMonaco>[1]
@@ -104,9 +104,15 @@ async function install(monacoLanguage: string, language: string) {
         : grammar,
     ),
   )
+  attach(shiki)
+}
+
+/** shikiToMonaco ends by switching Monaco to its first theme, the dark one, so the theme in use is put back. */
+function attach(shiki: HighlighterCore) {
   monaco.editor.setTheme = setTheme
   monaco.editor.create = create
   shikiToMonaco(shiki, monaco)
+  monaco.editor.setTheme(editorThemeName())
 }
 
 /** Registers an editor theme with GitHub's token colors and the given workbench colors, ready for `setTheme`. */
@@ -114,11 +120,7 @@ export async function defineEditorTheme(name: string, base: 'dark' | 'light', co
   const shiki = await createHighlighter()
   const theme = (await bundledThemes[base === 'dark' ? 'github-dark-default' : 'github-light-default']()).default
   await shiki.loadTheme({ ...theme, name, colors, rules: monacoRules(theme) } as typeof theme)
-  chain = chain.then(() => {
-    monaco.editor.setTheme = setTheme
-    monaco.editor.create = create
-    shikiToMonaco(shiki, monaco)
-  })
+  chain = chain.then(() => attach(shiki))
   await chain
 }
 

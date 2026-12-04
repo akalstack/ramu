@@ -9466,4 +9466,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Choose a file to open': 'Pilih file yang akan dibuka',
   'Outside this thread’s folders': 'Di luar folder thread ini',
   '{0} is in more than one place. Choose which to open.': '{0} ada di lebih dari satu tempat. Pilih yang akan dibuka.',
+  'The file changed while the menu was open. Try the edit again.': 'File berubah saat menu terbuka. Coba edit lagi.',
+  'The clipboard text is too large to paste.': 'Teks di clipboard terlalu besar untuk ditempel.',
 }
