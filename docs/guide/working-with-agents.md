@@ -129,6 +129,18 @@ In a thread on the phone, long-press a word to select it and drag the handles to
 
 A quote, a tagged file or another reference in the message box opens when you press it. A quote shows in full with **Show in conversation** (which scrolls to the message it came from and marks it) and **Remove**. A file offers **Open** and **Copy path**. On the phone a quote opens from its chip above the message box, and a tagged file offers **Open** while the cursor is in it. A quote in a message you sent opens the same way on both, without **Remove**; **Show in conversation** looks before that message.
 
+## Cleanup without asking
+
+Each host tidies finished threads by itself, with no model call:
+
+- **Done by itself.** A thread is marked done when every pull request linked to it is merged or closed; when it is a thread with no project or a routine's run, its result came, and nobody wrote in it for a day; or when the thread that started it (a review's or a handoff's source) is done. Reopening a thread cleanup marked done keeps it open.
+- **Archived after 7 days in Done** without being opened on any device. A routine keeps its newest 20 runs and every failed run nobody opened; older runs are archived.
+- **Deleted after 30 days archived**, set in **Settings → Threads → Advanced → Delete archived threads after** (**Never** keeps them). A setting saved before the default was 30 days keeps its value. Its worktree goes with it, and its branch stays. A thread with no project moves its folder to the trash, where its files stay for 30 more days.
+- **Sooner when the disk is low.** Below 10% free space on the host's data disk, finished threads go oldest first (archived ones, then done ones) until there is room again, and the weekly line says the disk was low.
+- **Searchable after deletion.** A deleted thread keeps its title, project, last result and pull request links, so session search still finds it (without its conversation).
+
+Cleanup never touches a thread that is running, pinned, waiting on you or has commands running, nor Ramu's chat. A thread past its time whose worktree has uncommitted changes or unpushed commits is listed in **Needs you** under **Held from cleanup** ([Needs you](inbox.md#needs-you)). Once a week the [morning brief](inbox.md#morning-brief) says what cleanup did, with **Undo** to bring back the threads it archived; cleanup leaves those alone from then on.
+
 ## Projects on other hosts
 
 With **Auto** as the destination, New thread also weighs the projects on your other connected hosts. A request that belongs to one of them starts there, in that project's default checkout, and the thread opens. When more than one project could fit, it asks. For work that spans several repositories, add them to one project: a folder that holds them all gives one thread every repository.

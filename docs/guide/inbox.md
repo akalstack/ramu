@@ -6,6 +6,10 @@ On the desktop, the rail along the window's left edge has three places: **Ramu**
 
 The app opens on **Ramu**: the chat with Ramu on the host on screen. The header names the host, with a picker when more than one host is reachable. **Start fresh** begins a new session; the next message carries the last few exchanges. When the chat moves files to the trash or backs them up before a change, the newest steps are listed under it with **Undo**.
 
+### Morning brief
+
+Once a day at the time in **Settings → Notifications → Morning brief** (08:00 in the host's time zone unless you change it, or **Off**), each host sends a brief: a notification, and a card at the top of **Ramu** and **Needs you**. It lists what finished since the brief before, what waits on you (the same threads **Needs you** lists), what is running and the routines still to run today, each thread with **Open**. On Mondays it also says what [cleanup](working-with-agents.md#cleanup-without-asking) did in the last week, such as "Cleaned 31 threads, 9 worktrees, 4.2 GB", with **Undo** for the threads it archived. The host fills the card from its own state, with no model call; it shows the current state each time you look, and **×** puts it away on every device until the next day.
+
 ## Starting a thread yourself
 
 **New thread** (⌘N, in the thread list, or in **Work → Threads** after picking a project) opens a thread's message box with that project's defaults and the model, effort, access and checkout pickers. Sending with a project chosen opens the new thread right away, with your message and **Starting the agent…** while it sets up. With **Auto**, the box stays until it has picked the project. If the thread can't start, you're back in the box with your message still in it.
@@ -43,7 +47,9 @@ On the phone, the project list has **New project**, shown as **Start something n
 
 **Needs you** (⌘⇧I) shows what needs you across every connected host. On the desktop its tabs are **Needs you** and **Learned**; running and finished threads are in **Work → Threads**. On the phone, **Inbox** has the tabs **Needs you**, **Running**, **Learned** and **Done**. The badge counts the threads **Needs you** lists, each once.
 
-**Reminders** from your routines are listed first, each with **Done** (the routine moves on to its next time), **Snooze** (in 1 hour, tomorrow at 9:00 or next week) and **Open**. A reminder also shows as a notification with **Done** and **Snooze 1 hour**.
+The day's [morning brief](#morning-brief) comes first. **Reminders** from your routines follow, each with **Done** (the routine moves on to its next time), **Snooze** (in 1 hour, tomorrow at 9:00 or next week) and **Open**. A reminder also shows as a notification with **Done** and **Snooze 1 hour**.
+
+**Held from cleanup** lists threads that cleanup would have archived or deleted but left alone because their worktree has changes that aren't committed, or commits that aren't pushed. Each is listed once, with **Keep** (cleanup never touches it again), **Push** (for unpushed commits) and **Discard** (deletes the thread, its worktree and the changes in it, after asking).
 
 ### Needs you
 
