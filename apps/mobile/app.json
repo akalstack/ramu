@@ -76,6 +76,7 @@
       ],
       "expo-notifications",
       "./plugins/withTrustedHttp.cjs",
+      "./plugins/withSupportedLanguages.cjs",
       "./plugins/withWebRtcProguard.cjs",
       "./plugins/withGradleHeap.cjs",
       "./plugins/withOptionalFeatures.cjs",
