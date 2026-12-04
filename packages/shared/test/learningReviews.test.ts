@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LearningJob } from '../src/types'
-import { learningLine, readLearningProposal, reviewForTurn, waitingReviews } from '../src/learningReviews'
+import { learningLine, readLearningProposal, reviewsForTurn, waitingReviews } from '../src/learningReviews'
 
 const job = (over: Partial<LearningJob>): LearningJob => ({
   id: 'j',
@@ -79,6 +79,17 @@ it('lists reviews waiting for the person, newest first, and finds the one for a 
     job({ id: 'c', status: 'applied', changes }),
   ]
   expect(waitingReviews(jobs).map((entry) => entry.id)).toEqual(['b', 'a'])
-  expect(reviewForTurn(jobs, 's', 9)?.id).toBe('b')
-  expect(reviewForTurn(jobs, 'other', 9)).toBeUndefined()
+  expect(reviewsForTurn(jobs, 's', 1, 9).map((entry) => entry.id)).toEqual(['b'])
+  expect(reviewsForTurn(jobs, 'other', 1, 9)).toEqual([])
+})
+
+it('lists the skill fixes made during a turn before the review of the whole turn', () => {
+  const jobs = [
+    job({ id: 'review', seq: 20 }),
+    job({ id: 'later-fix', seq: 14, inUse: true }),
+    job({ id: 'early-fix', seq: 8, inUse: true }),
+    job({ id: 'other-turn-fix', seq: 3, inUse: true }),
+    job({ id: 'other-turn', seq: 4 }),
+  ]
+  expect(reviewsForTurn(jobs, 's', 5, 20).map((entry) => entry.id)).toEqual(['early-fix', 'later-fix', 'review'])
 })

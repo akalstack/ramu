@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { parse, stringify } from 'yaml'
-import type { ManagedSkill } from '@ramu/shared/types'
+import type { AgentEvent, ManagedSkill } from '@ramu/shared/types'
 
 /** Provider skill names are bounded to 64 characters; retain identity when the Ramu prefix needs room. */
 export function skillExportName(name: string): string {
@@ -10,6 +10,36 @@ export function skillExportName(name: string): string {
   return full.length <= 64
     ? full
     : `ramu-${name.slice(0, 50).replace(/-+$/, '')}-${createHash('sha256').update(name).digest('hex').slice(0, 8)}`
+}
+
+/** Kept by Ramu's learning: neither installed from a source nor written by the person. */
+export const learnedSkill = (skill: ManagedSkill) =>
+  !skill.installation && !(skill.changedBy === 'user' && !skill.sourceSessionId)
+
+/**
+ * The skills `events` show an agent loading or reading: a provider's skill tool or a file read naming the exported
+ * folder (`ramu-<name>`), or one of Ramu's skill tools naming its ID. A name only counts whole, so `ramu-deploy` is not
+ * `ramu-deploy-staging`.
+ */
+export function usedSkills(events: readonly AgentEvent[], skills: readonly ManagedSkill[]): ManagedSkill[] {
+  const calls = events
+    .flatMap((event) =>
+      event.kind === 'tool-use'
+        ? [
+            event.name,
+            event.summary,
+            event.title ?? '',
+            event.input ?? '',
+            ...(event.locations ?? []).map((l) => l.path),
+          ]
+        : [],
+    )
+    .join('\n')
+  if (!calls) return []
+  return skills.filter((skill) => {
+    const name = skillExportName(skill.name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    return calls.includes(skill.id) || new RegExp(`(^|[^a-z0-9-])${name}($|[^a-z0-9-])`).test(calls)
+  })
 }
 
 export function safeSkillPath(path: string): boolean {

@@ -922,3 +922,99 @@ describe('when a review runs and what it saves', () => {
     expect(() => service.editCheckpoint('s', 'Use ghp_' + 'a1B2c3D4e5'.repeat(4))).toThrow(/credential/)
   })
 })
+
+describe('learned skills while they are used', () => {
+  const mode = (learning: 'auto' | 'review' | 'off') =>
+    workspace.setAppState('app-preferences', { intelligence: { ...DEFAULT_INTELLIGENCE_PREFERENCES, learning } })
+  const learn = async () => {
+    mode('auto')
+    await service.tick(true)
+    return service.skills()[0]!
+  }
+  const follow = (id: string) =>
+    trace.push(
+      { kind: 'user', text: 'Retry again' },
+      {
+        kind: 'tool-use',
+        toolUseId: 'inspect',
+        name: 'mcp__ramu__skill_inspect',
+        summary: 'skill',
+        input: `{"id":"${id}"}`,
+      },
+      { kind: 'result', isError: false, text: 'done', costUsd: null },
+    )
+  const fix = (id: string, revision: number) => ({
+    id,
+    expectedRevision: revision,
+    content: 'Check the reset header first. Bound retries. Verify with a simulated 429.',
+    reason: 'The reset time is in a header here, not the body.',
+  })
+
+  it('tells agents how to fix a learned skill and records each thread that used it', async () => {
+    const skill = await learn()
+    expect(readFileSync(join(root, 'skills', skill.id, 'SKILL.md'), 'utf8')).toContain('skill_improve')
+    expect(skill.useCount).toBe(0)
+    trace.push(
+      { kind: 'user', text: 'Retry again' },
+      { kind: 'tool-use', toolUseId: 'read', name: 'shell', summary: 'cat ramu-rate-limit-retry/SKILL.md' },
+      { kind: 'result', isError: false, text: 'done', costUsd: null },
+    )
+    service.enqueue('s')
+    expect(service.skills()[0]).toMatchObject({ useCount: 1, revision: skill.revision })
+    expect(service.skills()[0]!.lastUsedAt).toBeGreaterThan(0)
+  })
+
+  it('applies a fix at once in Save automatically, and Undo takes it back', async () => {
+    const skill = await learn()
+    follow(skill.id)
+    expect(service.improveInUse('s', fix(skill.id, skill.revision))).toEqual({
+      status: 'applied',
+      revision: skill.revision + 1,
+    })
+    const job = service.jobs().find((entry) => entry.inUse)!
+    expect(job).toMatchObject({ status: 'applied', projectId: skill.projectId, seq: trace.length })
+    expect(service.skills()[0]?.content).toContain('reset header')
+    service.undo(job.id)
+    expect(service.skills()[0]?.content).not.toContain('reset header')
+  })
+
+  it('waits for the person in Ask me first, one fix per skill at a time', async () => {
+    const skill = await learn()
+    mode('review')
+    follow(skill.id)
+    expect(service.improveInUse('s', fix(skill.id, skill.revision)).status).toBe('waiting')
+    expect(service.skills()[0]?.content).not.toContain('reset header')
+    expect(() => service.improveInUse('s', fix(skill.id, skill.revision))).toThrow('already waiting')
+    service.apply(service.jobs().find((entry) => entry.inUse)!.id)
+    expect(service.skills()[0]?.content).toContain('reset header')
+  })
+
+  it('refuses a skill not followed here, a stale revision, a secret, learning off and the person’s own skill', async () => {
+    const skill = await learn()
+    expect(() => service.improveInUse('s', fix(skill.id, skill.revision))).toThrow('after following it')
+    follow(skill.id)
+    expect(() => service.improveInUse('s', fix(skill.id, skill.revision + 1))).toThrow('skill changed')
+    expect(() =>
+      service.improveInUse('s', { ...fix(skill.id, skill.revision), content: 'Use ghp_' + 'a1B2c3D4e5'.repeat(4) }),
+    ).toThrow(/credential/)
+    service.control(skill.id, 'pin')
+    expect(() => service.improveInUse('s', fix(skill.id, skill.revision))).toThrow('pinned')
+    mode('off')
+    expect(() => service.improveInUse('s', fix(skill.id, skill.revision))).toThrow('learning is off')
+  })
+
+  it('leaves in-use fixes out of the next review’s range', async () => {
+    const skill = await learn()
+    follow(skill.id)
+    service.improveInUse('s', fix(skill.id, skill.revision))
+    trace.push(
+      { kind: 'user', text: 'Now the suite' },
+      { kind: 'tool-use', toolUseId: 'suite', name: 'shell', summary: 'run suite' },
+      { kind: 'result', isError: false, text: 'done', costUsd: null },
+    )
+    await service.tick(true)
+    const prompt = analyze.mock.calls.at(-1)![0]
+    expect(prompt).toContain('Retry again')
+    expect(prompt).toContain('usedSkills')
+  })
+})

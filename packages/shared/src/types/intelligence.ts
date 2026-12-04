@@ -107,6 +107,11 @@ export interface LearningJob {
   attempts?: number
   /** What applying saved, so Undo can take exactly that back. */
   changes?: LearningChanges
+  /**
+   * Set when an agent fixed a learned skill while following it (skill_improve), rather than a review of a finished turn.
+   * `seq` is then the event it was made at, and the turn's own review still covers the whole turn.
+   */
+  inUse?: true
 }
 export interface LearningChanges {
   /** `updatedAt` is the note's version right after the save; Undo leaves a note changed since then alone. */

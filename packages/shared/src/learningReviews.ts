@@ -94,7 +94,14 @@ export function waitingReviews(jobs: LearningJob[]): LearningJob[] {
     .sort((a, b) => b.createdAt - a.createdAt)
 }
 
-/** The review that learned from one turn: `seq` is the event that ended it. */
-export function reviewForTurn(jobs: LearningJob[], sessionId: string, seq: number): LearningJob | undefined {
-  return jobs.find((job) => job.sessionId === sessionId && job.seq === seq)
+/**
+ * What was learned from one turn: fixes agents made to skills while using them during it (events `from`..`seq`, oldest
+ * first), then the review of the whole turn, whose `seq` is the event that ended it.
+ */
+export function reviewsForTurn(jobs: LearningJob[], sessionId: string, from: number, seq: number): LearningJob[] {
+  const own = jobs.filter((job) => job.sessionId === sessionId)
+  return [
+    ...own.filter((job) => job.inUse && job.seq >= from && job.seq <= seq).sort((a, b) => a.seq - b.seq),
+    ...own.filter((job) => !job.inUse && job.seq === seq),
+  ]
 }

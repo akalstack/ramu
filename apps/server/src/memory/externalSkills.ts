@@ -897,6 +897,35 @@ export class ExternalSkills {
         }),
     )
     server.registerTool(
+      'skill_improve',
+      {
+        description:
+          "Fix a skill Ramu learned (kind learned in skill_list) that you followed in this thread, when one of its steps turned out wrong, outdated or missing and you found what works here. Read it with skill_inspect first, then pass its revision and the whole corrected procedure, keeping everything in it that still holds. It is saved as the person set Automatic learning: at once, which they can undo, or after they apply it. The person's own and installed skills change with skill_update instead. Use it after the step works, not for guesses or for this task's one-off details.",
+        inputSchema: {
+          id: z.string(),
+          expectedRevision: z.number().int().positive().describe('The revision you read with skill_inspect.'),
+          content: z
+            .string()
+            .trim()
+            .min(1)
+            .max(12_000)
+            .describe('The full corrected instructions, as Markdown without frontmatter.'),
+          description: z.string().trim().min(1).max(500).optional().describe('When to use the skill, if that changed.'),
+          reason: z
+            .string()
+            .trim()
+            .min(1)
+            .max(500)
+            .describe('What went wrong with the old step in this thread and what worked instead.'),
+        },
+      },
+      (input) =>
+        result(() => {
+          visible(input.id)
+          return this.learning.improveInUse(sessionId, input)
+        }),
+    )
+    server.registerTool(
       'skill_update_from_source',
       {
         description: 'Stage an installed skill from its original source, show changed files, and ask for approval.',

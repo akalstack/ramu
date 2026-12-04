@@ -8959,6 +8959,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   '1 updated skill': '1 skill diperbarui',
   '{0} updated skills': '{0} skill diperbarui',
   'Learned {0}': 'Dipelajari: {0}',
+  'A skill fixed while in use': 'Skill yang diperbaiki saat dipakai',
+  'Skill fixed while in use: {0}': 'Skill diperbaiki saat dipakai: {0}',
   'Ramu can save {0}': 'Ramu dapat menyimpan {0}',
   'Saved, then undone': 'Disimpan, lalu dibatalkan',
   'What it wrote': 'Yang ditulisnya',

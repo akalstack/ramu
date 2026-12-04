@@ -50,6 +50,14 @@ To bring over skills, use **Customize → Skills → Add → From Hermes or Open
 - **Save automatically** saves notes, new skills and changes to existing skills at once, and the line offers **Undo**. A review proposes at most one new skill.
 - **Ask me first** saves nothing until you choose **Apply** or **Dismiss** on the line.
 
+A review knows which of Ramu's skills the thread followed and fixes a step that turned out wrong there.
+
+### Skills improve while in use
+
+An agent that follows a skill Ramu learned and finds one of its steps wrong, outdated or missing fixes it once the step works, without waiting for the end of the task. The fix is saved as **Automatic learning** is set: at once, with a line "Skill fixed while in use" under the turn offering **Undo**, or waiting for **Apply** in **Ask me first**. It never changes a skill you wrote, an installed skill or a pinned one, and it isn't used while learning is **Off**. A thread makes at most three such fixes and all threads at most ten a day; one fix per skill waits for you at a time.
+
+Each thread that follows a skill counts as a use, so a skill you rely on isn't archived for being unchanged.
+
 Reviews waiting for you are also listed at the top of **Inbox → Learned**, on the desktop and the phone, and count toward its tab. Reviews wait until no agent is working, share a daily limit (five by default) and skip tasks with nothing new. A review that fails is tried once more on its own.
 
 ## Session checkpoint
