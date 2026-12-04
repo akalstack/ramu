@@ -11,6 +11,10 @@ vi.mock('../src/i18n', () => ({
 }))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ invoke: vi.fn() }) }))
 vi.mock('../src/workspace/TaskPane', () => ({ errorText: String }))
+// An approval's detail is Markdown; its code frame pulls in Monaco, which needs a browser.
+vi.mock('../src/chat/ChatCodeBlock', () => ({ chatCodeComponents: {} }))
+vi.mock('../src/ipc', () => ({ copyText: vi.fn() }))
+vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 
 const state = vi.hoisted(() => ({ expanded: false }))
 vi.mock('@/components/ui/collapsible', async (importOriginal) => {
@@ -138,3 +142,39 @@ it.each(['', '   ', 'The app closed instead of saving.'])(
     expect(/\s(?:disabled(?:=|\s|>)|aria-disabled="true")/.test(sendButton!)).toBe(!draft.trim())
   },
 )
+
+it('keeps an approval to one line and shows what it is about as rendered Markdown below it', () => {
+  const approval: QuestionRequest = {
+    ...request,
+    responseMode: 'ramu',
+    questions: [
+      {
+        id: 'choice',
+        header: 'Skills',
+        question: 'Change the skill worklog?',
+        detail: '**Instructions**\n\n```diff\n-Old step.\n+New step.\n```',
+        options: [
+          { label: 'Save', description: '' },
+          { label: 'Cancel', description: '' },
+        ],
+        multiSelect: false,
+      },
+    ],
+  }
+  const html = renderToStaticMarkup(
+    createElement(QuestionDock, {
+      sessionId: 'session',
+      requests: [approval],
+      states: new Map([[approval.requestId, { answers: {}, drafts: {}, waiting: true }]]),
+      open: true,
+      onOpenChange() {},
+      focus: null,
+    }),
+  )
+  expect(html).toContain('<legend>Change the skill worklog?</legend>')
+  expect(html).toMatch(/class="[^"]*question-detail[^"]*"/)
+  expect(html).toContain('<strong>Instructions</strong>')
+  expect(html).toContain('Old step.')
+  expect(html).toContain('New step.')
+  expect(html).not.toContain('```')
+})

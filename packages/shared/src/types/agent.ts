@@ -281,6 +281,8 @@ export interface SecretInput {
 export interface AgentQuestion {
   id?: string
   question: string
+  /** Markdown shown below the question, such as the change an approval is for; the question itself stays one line. */
+  detail?: string
   header: string
   multiSelect: boolean
   options: { label: string; description: string }[]

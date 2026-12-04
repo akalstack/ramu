@@ -42,7 +42,18 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react'
-import { ActionSheetIOS, Alert, Image, Keyboard, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native'
+import {
+  ActionSheetIOS,
+  Alert,
+  Image,
+  Keyboard,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+} from 'react-native'
 import * as Clipboard from 'expo-clipboard'
 import type { AgentQuestion, Attachment } from '@ramu/shared/types'
 import { useFocusEffect, useRouter } from 'expo-router'
@@ -2475,6 +2486,15 @@ function QuestionForm({ item, state, headers }: { item: QuestionItem; state: Que
             <T size={font.body} weight="600" style={{ lineHeight: 21, marginBottom: 2 }}>
               {q.question}
             </T>
+            {q.detail ? (
+              <ScrollView
+                nestedScrollEnabled
+                style={{ maxHeight: 260, backgroundColor: c.raised, borderRadius: radius.s }}
+                contentContainerStyle={{ padding: space.m }}
+              >
+                <Markdown text={q.detail} density="compact" />
+              </ScrollView>
+            ) : null}
             {q.options.map((o) => (
               <Option
                 key={o.label}

@@ -22,6 +22,7 @@ import { readSkillFolder, skillMetadata } from './skillFiles'
 import { toolKey } from '@ramu/shared/toolSync'
 import { setToolAvailability } from '../toolSync'
 import { containsSecret } from '@ramu/shared/secrets'
+import { codeFence, markdownDiff } from '@ramu/shared/review/lineDiff'
 
 export const SKILLS_CLI_VERSION = '1.7.2'
 
@@ -630,7 +631,8 @@ export class ExternalSkills {
         return { isError: true, content: [{ type: 'text' as const, text: e instanceof Error ? e.message : String(e) }] }
       }
     }
-    const ask = async (question: string, options: string[], signal?: AbortSignal) => {
+    // The question stays one line; what it is about (a change, the files) goes in its detail, drawn below it.
+    const ask = async (question: string, options: string[], signal?: AbortSignal, detail?: string) => {
       const reply = await agents.askQuestion(
         sessionId,
         {
@@ -639,6 +641,7 @@ export class ExternalSkills {
             {
               id: 'choice',
               question,
+              ...(detail ? { detail } : {}),
               header: 'Skills',
               multiSelect: false,
               options: options.map((label) => ({ label, description: '' })),
@@ -653,9 +656,15 @@ export class ExternalSkills {
       try {
         if (
           (await ask(
-            `Install ${preview.name}?\n${preview.description}\nSource: ${preview.source}\nScope: ${preview.projectId ? 'project' : 'user'}${everywhere ? '\nAlso on all your hosts: each one reviews it there.' : ''}\nFiles:\n${preview.files.map((f) => `${f.path}${f.script ? ' [script, copied; Ramu does not run it]' : ''}`).join('\n')}\nChanges: ${JSON.stringify(preview.changes)}`,
+            `Install the skill ${preview.name}?`,
             ['Install', 'Cancel'],
             signal,
+            [
+              preview.description,
+              `**Source:** ${preview.source}  \n**Scope:** ${preview.projectId ? 'this project' : 'all projects'}${everywhere ? '  \nAlso on all your hosts: each one reviews it there.' : ''}`,
+              `**Files:**\n\n${preview.files.map((f) => `- \`${f.path}\`${f.script ? ' (a script: copied, Ramu does not run it)' : ''}`).join('\n')}`,
+              `**Changes:** \`${JSON.stringify(preview.changes)}\``,
+            ].join('\n\n'),
           )) !== 'Install'
         )
           return { cancelled: true }
@@ -803,9 +812,13 @@ export class ExternalSkills {
           this.checkName(input.name, projectId)
           if (
             (await ask(
-              `Add the skill ${input.name}?\nUse it: ${input.description}\nScope: ${user ? 'user' : 'project'}\n\n${input.content}`,
+              `Add the skill ${input.name}?`,
               ['Add', 'Cancel'],
               extra.signal,
+              [
+                `**When to use:** ${input.description}  \n**Scope:** ${user ? 'all projects' : 'this project'}`,
+                codeFence(input.content, 'markdown'),
+              ].join('\n\n'),
             )) !== 'Add'
           )
             return { cancelled: true }
@@ -875,16 +888,28 @@ export class ExternalSkills {
           if (expectedRevision !== undefined && expectedRevision !== skill.revision)
             throw new Error(`The skill changed (now revision ${skill.revision}); read it again with skill_inspect.`)
           const own = kind(skill) === 'yours'
+          // Only what changes, so a long skill is reviewed by its changed lines rather than read again in full.
           const shown = [
-            description !== undefined ? `Use it: ${description}` : null,
-            content !== undefined ? content : null,
+            description !== undefined && description.trim() !== skill.description.trim()
+              ? `**When to use**\n\n${markdownDiff(skill.description, description)}`
+              : null,
+            content !== undefined && content.trim() !== skill.content.trim()
+              ? `**Instructions**\n\n${markdownDiff(skill.content, content)}`
+              : null,
           ]
             .filter(Boolean)
             .join('\n\n')
           const question = own
-            ? `Change the skill ${skill.name}?\n\n${shown}`
-            : `${skill.name} is ${kind(skill) === 'installed' ? 'installed from a source' : 'kept by learning'}. Save this change as your own copy?\n\n${shown}`
-          if ((await ask(question, [own ? 'Save' : 'Save as copy', 'Cancel'], extra.signal)) === 'Cancel')
+            ? `Change the skill ${skill.name}?`
+            : `${skill.name} is ${kind(skill) === 'installed' ? 'installed from a source' : 'kept by learning'}. Save this change as your own copy?`
+          if (
+            (await ask(
+              question,
+              [own ? 'Save' : 'Save as copy', 'Cancel'],
+              extra.signal,
+              shown || 'Nothing changes.',
+            )) === 'Cancel'
+          )
             return { cancelled: true }
           const target = own ? skill : this.fork(skill.id)
           const next = this.edit(target.id, { description, content }, target.revision)

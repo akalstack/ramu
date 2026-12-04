@@ -221,12 +221,14 @@ it('lets an agent write a skill only after the person has read and approved its 
   type Handler = (args: Record<string, unknown>, extra: { signal?: AbortSignal }) => Promise<any>
   const tools: Record<string, Handler> = {}
   const asked: string[] = []
+  const details: (string | undefined)[] = []
   let answers: string[] = []
   vi.spyOn(ws, 'projectIdOf').mockReturnValue('no-project')
   const agents = {
     get: () => ({ taskId: 'task', cwd: root }),
-    askQuestion: async (_session: string, input: { questions: { question: string }[] }) => {
+    askQuestion: async (_session: string, input: { questions: { question: string; detail?: string }[] }) => {
       asked.push(input.questions[0]!.question)
+      details.push(input.questions[0]!.detail)
       return { answers: { choice: answers.shift() } }
     },
   } as unknown as AgentService
@@ -243,7 +245,10 @@ it('lets an agent write a skill only after the person has read and approved its 
 
   answers = ['All projects', 'Cancel']
   expect(await call(input)).toEqual({ cancelled: true })
-  expect(asked[1]).toContain('Check tests.')
+  // The question is one line; the skill's text is shown below it.
+  expect(asked[1]).toBe('Add the skill review-checklist?')
+  expect(details[1]).toContain('Before merging')
+  expect(details[1]).toContain('```markdown\nCheck tests.\n```')
   expect(learning.skills()).toHaveLength(0)
 
   answers = ['Add']
@@ -267,12 +272,14 @@ it("lets an agent change a skill after approval, saving an installed one as the 
   type Handler = (args: Record<string, unknown>, extra: { signal?: AbortSignal }) => Promise<any>
   const tools: Record<string, Handler> = {}
   const asked: string[] = []
+  const details: (string | undefined)[] = []
   let answers: string[] = []
   vi.spyOn(ws, 'projectIdOf').mockReturnValue('no-project')
   const agents = {
     get: () => ({ taskId: 'task', cwd: root }),
-    askQuestion: async (_session: string, input: { questions: { question: string }[] }) => {
+    askQuestion: async (_session: string, input: { questions: { question: string; detail?: string }[] }) => {
       asked.push(input.questions[0]!.question)
+      details.push(input.questions[0]!.detail)
       return { answers: { choice: answers.shift() } }
     },
   } as unknown as AgentService
@@ -298,7 +305,9 @@ it("lets an agent change a skill after approval, saving an installed one as the 
 
   answers = ['Cancel']
   expect(await call('skill_update', { id: own.id, content: 'New.' })).toEqual({ cancelled: true })
-  expect(asked.at(-1)).toContain('New.')
+  // Only the changed lines are shown, as a diff below a one-line question.
+  expect(asked.at(-1)).toBe('Change the skill worklog?')
+  expect(details.at(-1)).toBe('**Instructions**\n\n```diff\n-Old.\n+New.\n```')
   expect(learning.skills().find((s) => s.id === own.id)!.content).toBe('Old.')
 
   answers = ['Save']

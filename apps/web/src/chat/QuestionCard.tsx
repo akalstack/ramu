@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { questionKey, questionAnswer, type QuestionRequest, type QuestionState } from '@ramu/shared/chat/questions'
 import { useHost } from '../workspace/HostProvider'
 import { errorText } from '../workspace/TaskPane'
+import { MarkdownText } from './MarkdownText'
 
 const EMPTY: QuestionState = { answers: {}, drafts: {}, waiting: false }
 
@@ -254,6 +255,11 @@ function QuestionForm({
         )}
         <fieldset key={key} disabled={busy || !!answered}>
           <legend>{q.question}</legend>
+          {q.detail && (
+            <MarkdownText density="compact" className="question-detail">
+              {q.detail}
+            </MarkdownText>
+          )}
           {q.options.length > 0 && (
             <div className="question-options grid gap-2">
               {q.options.map((option, index) => (

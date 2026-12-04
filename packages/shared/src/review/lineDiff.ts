@@ -56,3 +56,32 @@ export function textDiffRows(before: string, after: string): DiffRow[] {
     text: (row.type === 'add' ? row.after : row.before)!,
   }))
 }
+
+/**
+ * A change between two texts as a fenced `diff` block for Markdown: only the changed lines and `context` lines around
+ * each, with a `@@ … @@` row where it leaves lines out, so a reviewer reads what changes instead of the whole text.
+ */
+export function markdownDiff(before: string, after: string, context = 2): string {
+  const rows = textDiffRows(before, after)
+  const near = new Set<number>()
+  rows.forEach((row, index) => {
+    if (row.type === 'ctx') return
+    for (let i = Math.max(0, index - context); i <= Math.min(rows.length - 1, index + context); i++) near.add(i)
+  })
+  const lines: string[] = []
+  let skipped = false
+  rows.forEach((row, index) => {
+    if (!near.has(index)) return void (skipped = true)
+    if (skipped) lines.push('@@ … @@')
+    skipped = false
+    lines.push(`${row.type === 'add' ? '+' : row.type === 'del' ? '-' : ' '}${row.text}`)
+  })
+  if (skipped) lines.push('@@ … @@')
+  return codeFence(lines.join('\n'), 'diff')
+}
+
+/** Text as a fenced Markdown code block, its fence longer than any run of backticks inside so it cannot end early. */
+export function codeFence(text: string, language = ''): string {
+  const fence = '`'.repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map((run) => run[0].length + 1)))
+  return `${fence}${language}\n${text}\n${fence}`
+}

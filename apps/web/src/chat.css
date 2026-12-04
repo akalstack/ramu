@@ -339,9 +339,24 @@
   font-weight: 600;
   line-height: 1.55;
   overflow-wrap: anywhere;
+  white-space: pre-line;
   user-select: text;
   -webkit-user-select: text;
   cursor: text;
+}
+/* What the question is about, such as a skill's changed lines: read in place, its diff wrapping instead of scrolling
+   sideways so a long paragraph stays readable in the card. */
+.question-dock-card .question-detail {
+  margin-top: -4px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.question-dock-card .question-detail [role='table'] {
+  min-width: 0;
+}
+.question-dock-card .question-detail [role='row'] {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .question-dock-card .option {
   position: relative;
