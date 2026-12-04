@@ -88,7 +88,7 @@ export function SettingsTransfer() {
       <SettingsSectionHead
         title={t('Copy settings')}
         help={t(
-          'Bring theme, models, rules, commit style, identities, plugins, skills and MCP servers to this host from another, or move them with a file. Credentials and paths never move.',
+          'Bring theme, models, rules, commit style, identities, connectors, skills and MCP servers to this host from another, or move them with a file. Credentials and paths never move.',
         )}
       />
       <div className="flex flex-wrap items-center gap-2">
@@ -132,7 +132,7 @@ export function SettingsTransfer() {
           size="sm"
           variant="secondary"
           disabled={busy}
-          title={t('Only plugins, skills and MCP servers, to share with a colleague. Keys and paths stay here.')}
+          title={t('Only connectors, skills and MCP servers, to share with a colleague. Keys and paths stay here.')}
           onClick={() => void act(() => download([...TOOL_GROUPS], 'tools'))}
         >
           <Download size={13} />
@@ -194,7 +194,7 @@ export function SettingsTransfer() {
               setDone(
                 tools
                   ? t(
-                      'Copied {0} settings. {1} plugins, skills and servers wait for your review in Connectors and Skills.',
+                      'Copied {0} settings. {1} connectors, skills and servers wait for your review in Connectors and Skills.',
                       {
                         0: applied.changed - tools,
                         1: tools,
@@ -238,7 +238,7 @@ export function SettingsTransfer() {
             {review.changes.some((change) => TOOL_GROUPS.has(change.group)) && (
               <p className="m-0 text-caption text-muted-foreground">
                 {t(
-                  'Plugins, skills and MCP servers are not installed yet: each waits in Connectors or Skills for its review here, where you add its key.',
+                  'Connectors, skills and MCP servers are not added yet: each waits in Connectors or Skills for its review here, where you add its key.',
                 )}
               </p>
             )}

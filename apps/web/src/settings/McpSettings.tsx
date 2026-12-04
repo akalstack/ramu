@@ -875,7 +875,7 @@ export function McpSettings() {
                 </Button>
                 {plugin ? (
                   <Button size="sm" variant="ghost" onClick={() => openCustomize('plugins', plugin.id)}>
-                    {t('Open plugin')}
+                    {t('Open connector')}
                   </Button>
                 ) : (
                   <Button

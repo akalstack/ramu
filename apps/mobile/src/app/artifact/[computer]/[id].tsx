@@ -1724,7 +1724,7 @@ function grantText(say: ReturnType<typeof useSay>, name: string, page: ArtifactI
     case 'ramu':
       return say('Reads what you see in Ramu, read-only: {purpose}', { purpose: c.ramu?.purpose ?? '' })
     case 'services':
-      return say('Reads {services} with your plugins’ credentials in Settings, read-only: {purpose}', {
+      return say('Reads {services} with your connectors’ credentials in Settings, read-only: {purpose}', {
         services: (c.services?.services ?? []).join(', '),
         purpose: c.services?.purpose ?? '',
       })

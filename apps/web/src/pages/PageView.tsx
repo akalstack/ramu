@@ -919,7 +919,7 @@ export function PageView({
         <div role="status" className="flex items-center gap-2 border-b border-border px-3 py-1.5 text-caption">
           <span className="min-w-0 flex-1 text-muted-foreground">
             {t(
-              'This dashboard reads {0}, which no installed plugin provides. Its tables stay empty until you install one.',
+              'This dashboard reads {0}, which no added connector provides. Its tables stay empty until you add one.',
               {
                 0: uninstalled.join(', '),
               },
@@ -927,7 +927,7 @@ export function PageView({
           </span>
           {!viewOnly && (
             <Button size="sm" variant="secondary" onClick={openPluginSettings}>
-              {t('Open plugin settings')}
+              {t('Open Connectors')}
             </Button>
           )}
         </div>
@@ -936,7 +936,7 @@ export function PageView({
         <div role="status" className="flex items-center gap-2 border-b border-border px-3 py-1.5 text-caption">
           <span className="min-w-0 flex-1 text-muted-foreground">
             {t(
-              'This dashboard reads {0} with the credential saved for its plugin in Settings → Connectors. Its tables stay empty until you allow it.',
+              'This dashboard reads {0} with the credential saved for its connector in Settings → Connectors. Its tables stay empty until you allow it.',
               { 0: unallowed.map(sourceName).join(', ') },
             )}
           </span>

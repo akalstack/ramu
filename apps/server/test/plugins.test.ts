@@ -600,7 +600,7 @@ describe('data sources', () => {
     expect(String(fetcher.mock.calls.at(-1)![0])).toBe('https://api.render.test/v1/services?limit=5')
     await expect(h.service.query('render', { limit: 500 }, ['name'], 100)).rejects.toThrow(/above 100/)
     await expect(h.service.query('render', { host: 'evil.test' }, ['name'], 100)).rejects.toThrow(/not a field/)
-    await expect(h.service.query('grafana', {}, ['name'], 100)).rejects.toThrow(/No installed plugin/)
+    await expect(h.service.query('grafana', {}, ['name'], 100)).rejects.toThrow(/No added connector/)
   })
 
   it('reaches a url field’s origin only', async () => {

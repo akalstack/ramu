@@ -47,7 +47,8 @@ it('finds rows agents can change by the same titles the page shows', () => {
 it('keeps connectors and skills in Settings, under the pages that hold them', () => {
   const find = (query: string, title: string) =>
     searchSettings(query, (text) => text, pageLabel).find((result) => result.title === title)!
-  expect(find('plugins', 'Plugins')).toMatchObject({ kind: 'page', section: 'plugins', label: 'Connectors' })
+  expect(find('plugins', 'Services')).toMatchObject({ kind: 'page', section: 'plugins', label: 'Connectors' })
+  expect(find('telegram', 'Channels')).toMatchObject({ section: 'plugins', label: 'Connectors' })
   expect(find('mcp servers', 'MCP servers')).toMatchObject({ section: 'plugins', label: 'Connectors' })
   expect(find('skills', 'Skills')).toMatchObject({ section: 'skills', label: 'Skills' })
   expect(find('environment variables', 'Environment variables')).toMatchObject({ label: 'Rules and environment' })

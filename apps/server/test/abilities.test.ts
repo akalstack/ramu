@@ -912,7 +912,7 @@ describe('3D models on a plugin’s service', () => {
   it('points the agent at plugins when no 3D service is set up', async () => {
     expect(await service(working).call('thread', 'make_model', { prompt: 'a fox' })).toMatchObject({
       status: 'refused',
-      message: expect.stringContaining('plugin_search'),
+      message: expect.stringContaining('connector_find'),
     })
   })
 })

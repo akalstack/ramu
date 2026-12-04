@@ -67,7 +67,7 @@ export function PluginSettings({ hostId }: { hostId: string }) {
           </Card>
         </>
       ) : null}
-      <SectionLabel>{t('Installed plugins')}</SectionLabel>
+      <SectionLabel>{t('Added connectors')}</SectionLabel>
       {error ? (
         <T tone="bad" style={{ paddingHorizontal: space.l }}>
           {error}
@@ -77,7 +77,7 @@ export function PluginSettings({ hostId }: { hostId: string }) {
         {plugins === null && online ? <ActivityIndicator color={c.accent} style={{ padding: space.m }} /> : null}
         {plugins && !plugins.length ? (
           <Row style={{ paddingVertical: space.m }}>
-            <RowLabel title={t('No plugins yet')} help={t('Install one in Settings → Connectors on the host.')} />
+            <RowLabel title={t('No connectors yet')} help={t('Install one in Settings → Connectors on the host.')} />
           </Row>
         ) : null}
         {plugins?.map((plugin, index) => {
@@ -105,7 +105,7 @@ export function PluginSettings({ hostId }: { hostId: string }) {
         })}
       </Card>
       <T size={font.control} tone="muted" style={{ paddingHorizontal: space.l }}>
-        {t('Plugins are installed and their credentials pasted on the host, which keeps them.')}
+        {t('Connectors are added and their credentials pasted on the host, which keeps them.')}
       </T>
     </View>
   )

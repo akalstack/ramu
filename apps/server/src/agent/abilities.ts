@@ -1038,7 +1038,7 @@ export class AbilityService {
     if (base.ability === 'model_3d')
       throw new Refusal(
         'unavailable',
-        'No 3D model service is set up here. Offer to find one with plugin_search (Meshy and Tripo make models) and install it with plugin_install; if none fits, offer plugin_create. Until then build the shapes in code and say so.',
+        'No 3D model service is set up here. Offer to find one with connector_find (Meshy and Tripo make models) and add it with connector_add; if none fits, offer connector_create. Until then build the shapes in code and say so.',
       )
     throw new Refusal(
       'unavailable',
@@ -1197,7 +1197,7 @@ export class AbilityService {
     if (!check.ok && asked)
       throw new Refusal(
         'unavailable',
-        `${check.detail ?? 'The service did not pass its check.'} Tell the person; they can add credits or change the key on the plugin's card in Customize → Plugins. Continue without the model and say so.`,
+        `${check.detail ?? 'The service did not pass its check.'} Tell the person; they can add credits or change the key on the connector's card in Settings → Work and tools → Connectors. Continue without the model and say so.`,
       )
     return check.ok ? this.viaMcp(session, base, prepared, tool, started, signal) : null
   }

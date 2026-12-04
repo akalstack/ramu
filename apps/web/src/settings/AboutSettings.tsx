@@ -88,7 +88,7 @@ export function AboutSettings({
         <LinkRow
           icon={<BookOpen size={14} />}
           title={t('Documentation')}
-          help={t('Guides to every feature, from remote access to plugins.')}
+          help={t('Guides to every feature, from remote access to connectors.')}
           url={`${REPO}/tree/main/docs/guide`}
         />
         <LinkRow

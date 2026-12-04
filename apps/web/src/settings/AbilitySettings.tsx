@@ -143,7 +143,7 @@ export function AbilitySettings({
           options.splice(1, 0, {
             value: current,
             label: isMcpChoice(choice)
-              ? `${choice.tool} · ${t('Shared MCP')}`
+              ? `${choice.tool} · ${t('MCP connectors')}`
               : isMediaChoice(choice)
                 ? `${MEDIA_SERVICE_NAMES[choice.media]} · ${t('No key saved')}`
                 : `${modelName(choice.provider, choice.model)} · ${providerName(choice.provider)}`,
@@ -197,7 +197,7 @@ export function AbilitySettings({
                     ? t('Each call spends the service’s credits, so the first one in a thread asks you.')
                     : tool
                       ? autoMcpText(ability, tool)
-                      : t('A Shared MCP tool Auto tries after your signed-in providers.')}
+                      : t('An MCP connector tool Auto tries after your signed-in providers.')}
                 </span>
               </span>
               <Dropdown

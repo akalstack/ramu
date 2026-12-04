@@ -207,7 +207,7 @@ export function EventRow({
             )}
             {e.mcpAttention && e.mcpAttention.length > 0 && (
               <small role="status">
-                {translate('Shared MCP is not ready on this login: {servers}.', {
+                {translate('MCP connectors are not ready on this login: {servers}.', {
                   servers: e.mcpAttention
                     .map((entry) => `${entry.name} (${translate(MCP_ATTENTION_LABELS[entry.status])})`)
                     .join(', '),

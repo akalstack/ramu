@@ -556,7 +556,7 @@ function AbilityCard({ call, chat }: { call: AbilityCall; chat: Chat }) {
               kind="secondary"
               title={
                 call.ability === 'model_3d'
-                  ? say('Open plugins')
+                  ? say('Open Connectors')
                   : isMediaAbility(call.ability)
                     ? say('Add a media key')
                     : say('Set up a provider')

@@ -201,7 +201,9 @@ async function installPlugin(
       const logins = mcpLogins(await call<AppPreferences>('settings.app.get'), connection)
       if (logins.length)
         await call('mcp.turnOn', [server.id, logins, choices, 'off']).catch(() =>
-          io.print(`Turn ${server.name}'s tools on once it can connect: Customize → MCP servers.`),
+          io.print(
+            `Turn ${server.name}'s tools on once it can connect: Settings → Work and tools → Connectors → MCP servers.`,
+          ),
         )
     }
   } catch (error) {
@@ -280,7 +282,7 @@ async function addServer(entry: WaitingTool, call: ToolsCall, io: ToolsTerminal)
   }
   if (added.connectHere && transport.type === 'stdio') {
     io.print(
-      `Added ${tool.name} turned off: install ${transport.command} here, then turn it on in Customize → MCP servers.`,
+      `Added ${tool.name} turned off: install ${transport.command} here, then turn it on in Settings → Work and tools → Connectors → MCP servers.`,
     )
     return
   }

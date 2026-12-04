@@ -237,7 +237,9 @@ export const registerSharedMcpHandlers: RegisterHandlers = (ctx) => {
       run: async (id: string) => {
         const plugin = pluginOf(id)
         if (plugin)
-          throw new Error(`This server comes from the ${plugin} plugin. Remove the plugin in Customize → Plugins.`)
+          throw new Error(
+            `This server comes from the ${plugin} connector. Remove the connector in Settings → Work and tools → Connectors.`,
+          )
         await admin().remove(id)
         // An imported server stops replacing the declared copy: give back the sharing it displaced.
         const workspace = ctx.workspace

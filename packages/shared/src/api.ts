@@ -2360,7 +2360,7 @@ export type PushEvents = {
   'menu:action': { action: 'settings' | 'check-updates' }
   /** A `ramu://pair` link was opened; the text is validated by the screen that uses it. */
   'pair:link': { link: string }
-  /** A `ramu://plugin/install` link from getramu.dev: Customize → Plugins opens its review. */
+  /** A `ramu://plugin/install` link from getramu.dev: Settings → Connectors opens its review. */
   'plugin:link': { link: string }
   /** The live view window closed. */
   'live:closed': Record<string, never>

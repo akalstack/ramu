@@ -46,7 +46,7 @@ export function AbilitySummary({ hostId }: { hostId: string }) {
       : choice === 'off'
         ? say('Off')
         : isMcpChoice(choice)
-          ? `${choice.tool} · ${say('Shared MCP')}`
+          ? `${choice.tool} · ${say('MCP connectors')}`
           : isMediaChoice(choice)
             ? `${MEDIA_SERVICE_NAMES[choice.media]} · ${say('API key')}`
             : `${choice.model} · ${providerName(choice.provider)}`

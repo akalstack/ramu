@@ -101,9 +101,14 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   { section: 'plugins', title: 'MCP servers', words: 'shared tools external service connection authentication' },
   {
     section: 'plugins',
-    title: 'Plugins',
+    title: 'Services',
     words:
-      'install marketplace index extension service integration railway fly cloudflare supabase grafana amplitude salesforce',
+      'connectors plugins install marketplace directory index extension service integration railway fly cloudflare supabase grafana amplitude salesforce',
+  },
+  {
+    section: 'plugins',
+    title: 'Channels',
+    words: 'telegram chat app bot channel allowlist owner can ask group reactions',
   },
   { section: 'skills', title: 'Skills', words: 'installed skills your own skill install preview copy archive' },
   { section: 'plugins', title: 'Install from a source', words: 'git folder plugin.json claude code codex' },

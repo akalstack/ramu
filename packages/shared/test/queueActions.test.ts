@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { queuedText, withQueueActions } from '../src/chat/queueActions'
+import { channelOriginTitle } from '../src/chat/channelOrigin'
 import { sideChat, withPendingQuestion } from '../src/chat/sideChat'
 import type { Aside, QueuedMessage } from '../src/types'
 
@@ -47,5 +48,17 @@ it('names a waiting update as its card will, without the wording the agent reads
       from: { kind: 'thread-report', taskId: 't', title: 'Docs', outcome: 'completed', detail: 'Ok' },
     }),
   ).toBe('Docs: Ok')
+  // A chat app's message shows what its sender wrote, not the framing the agent reads.
+  expect(
+    text({ from: { kind: 'channel-message', channel: 'Telegram', sender: 'Budi', detail: 'fix the login' } }),
+  ).toBe('Budi: fix the login')
   expect(text({})).toBe('For the agent')
+})
+
+it('names who wrote a message from a chat app, and the group it was written in', () => {
+  const say = (text: string, values: Record<string, string> = {}) =>
+    text.replace(/\{(\d)\}/g, (_, index: string) => values[index] ?? '')
+  const from = { kind: 'channel-message' as const, channel: 'Telegram', sender: 'Budi', detail: 'hi' }
+  expect(channelOriginTitle(from, say)).toBe('Budi on Telegram')
+  expect(channelOriginTitle({ ...from, conversation: 'Team' }, say)).toBe('Budi in Team on Telegram')
 })

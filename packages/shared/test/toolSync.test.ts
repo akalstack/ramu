@@ -114,7 +114,7 @@ describe('tools across hosts', () => {
       tools: here({ hasCommand: () => false }),
     }
     expect(transferChanges(current, file, ['plugins', 'mcp']).map((change) => [change.label, change.before])).toEqual([
-      ['Plugin: linear', null],
+      ['Connector: linear', null],
       ['MCP server: Docs', 'Not set up here'],
     ])
     expect(transferChanges(current, file, ['mcp'])).toHaveLength(1)

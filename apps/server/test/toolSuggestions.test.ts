@@ -240,7 +240,7 @@ describe('tool_suggest', () => {
   it('takes a plugin or a skill only as its catalog lists it', async () => {
     const { service, state } = setup()
     await expect(service.suggest('s1', { kind: 'plugin', name: 'made-up' }, because, 'project')).rejects.toThrow(
-      'No plugin index lists made-up',
+      'The connector directory does not list made-up',
     )
     await expect(
       service.suggest('s1', { kind: 'skill', source: 'acme/skills', name: 'deploy' }, because, 'project'),
