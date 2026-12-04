@@ -208,7 +208,6 @@ import {
   RotateCw as BaseRotateCw,
   Route as BaseRoute,
   Rows2 as BaseRows2,
-  Rows3 as BaseRows3,
   Scale as BaseScale,
   Scissors as BaseScissors,
   Search as BaseSearch,
@@ -468,7 +467,6 @@ export const RotateCcw = themed('RotateCcw', BaseRotateCcw)
 export const RotateCw = themed('RotateCw', BaseRotateCw)
 export const Route = themed('Route', BaseRoute)
 export const Rows2 = themed('Rows2', BaseRows2)
-export const Rows3 = themed('Rows3', BaseRows3)
 export const Scale = themed('Scale', BaseScale)
 export const Scissors = themed('Scissors', BaseScissors)
 export const Search = themed('Search', BaseSearch)

@@ -4,7 +4,8 @@ import { NO_PROJECT, workTabsShown, type Computer, type GlobalPage, type Task, t
 import { formatChatDay } from '@ramu/shared/chat/chatDates'
 import { groupByStarter, type HostThread, type StarterGroup } from '@ramu/shared/workThreads'
 import { Tabs } from '@/components/ui/tabs'
-import { CalendarClock, MessageCircle, SquarePen, Sparkles, User } from '@/icons'
+import { CalendarClock, FolderOpen, MessageCircle, SquarePen, Sparkles, User } from '@/icons'
+import { Button } from '@/components/desktop-button'
 import { RoutinesPage } from '../routines/RoutinesPage'
 import { PullRequestsPage, usePullRequestsWaiting } from '../git/PullRequestsPage'
 import { PagesPage } from '../pages/PagesPage'
@@ -17,7 +18,7 @@ import { useHostSelection } from '../workspace/HostSelection'
 import { useWorkspace } from '../workspace/workspace'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { queryInvokerFor } from '../git/hostQuery'
-import { MergedRow, useHostThreads, type HostThreads } from '../sidebar/HostProjects'
+import { MergedRow, useHostThreads, type HostThreads } from './hostThreads'
 import { withDayHeadings } from './dayHeadings'
 import { ThreadList, type ThreadListRow } from '../sidebar/projects/ThreadList'
 import { DoneThreadList } from '../sidebar/projects/OlderDoneRow'
@@ -25,6 +26,8 @@ import { ThreadSelectionScope } from '../sidebar/projects/ThreadSelectionBar'
 import { archivedThreads, takeArchivedRequest } from '../sidebar/projects/threadLists'
 import { pinnedFirst } from '../sidebar/projects/constants'
 import { WorkLive } from '../live/WorkLive'
+import { PendingThreadsSection } from '../composer/WaitingThreads'
+import { projectToOpen } from './projectHost'
 
 /** Everything started or waiting to be: threads, routines, issues, pull requests and artifacts, one tab each. */
 export function WorkPage({
@@ -121,6 +124,13 @@ function WorkThreads() {
   const [host, setHost] = useState(ALL)
   const [project, setProject] = useState(ALL)
   const shown = sources.filter((source) => host === ALL || source.host === host)
+  const { activeHost, select } = useHostSelection()
+  // A project picked in the filter opens from here: its files, Git, pull requests, deploys and its own threads.
+  const opening = project.startsWith('name:')
+    ? projectToOpen(shown, project.slice('name:'.length), activeHost, (id) =>
+        computers.some((computer) => computer.id === id && computer.status === 'connected'),
+      )
+    : undefined
   const projectNames = useMemo(
     () =>
       [...new Set(sources.flatMap((source) => source.projects.map((entry) => entry.name)))].sort((a, b) =>
@@ -254,8 +264,20 @@ function WorkThreads() {
             />
           )}
           <span className="ml-auto" />
+          {opening && (
+            <Button
+              variant="secondary"
+              className="min-h-[30px] gap-2 rounded-(--radius-s) bg-fill px-2.5 text-control text-foreground hover:bg-fill-hover"
+              onClick={() => select(opening.host, { kind: 'project', projectId: opening.projectId })}
+            >
+              <FolderOpen size={14} aria-hidden />
+              {t('Open project')}
+            </Button>
+          )}
           <NewThreadMenu sources={sources} computers={computers} />
         </div>
+        {/* Threads started here while a host was away; each starts there once it is back. */}
+        {state === 'active' && shown.map((source) => <PendingThreadsSection key={source.host} hostId={source.host} />)}
         {state === 'active' && (
           <WorkLive sources={shown} project={project === ALL ? null : project.replace(/^name:/, '')} />
         )}

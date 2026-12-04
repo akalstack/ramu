@@ -8,9 +8,7 @@ import { Button } from '@/components/desktop-button'
 import {
   AppWindow,
   Archive,
-  ChevronRight,
   CircleCheck,
-  FolderClosed,
   FolderOpen,
   FolderSearch,
   GitBranch,
@@ -23,7 +21,7 @@ import {
   X,
   UsersRound,
 } from '@/icons'
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card'
 import type { Project } from '@ramu/shared/types'
 import { t, useLanguage } from '../../i18n'
@@ -34,35 +32,18 @@ import { errorText } from '../../workspace/TaskPane'
 import { projectCtx, useWorkspace } from '../../workspace/workspace'
 import { FadeText } from '../../FadeText'
 import { ICON_BUTTON_CLASS, ROW_ACTIONS_CLASS, ROW_ERROR_CLASS, STICKY_PROJECT_CLASS } from './constants'
-import { useSortableProject } from './sortableProject'
 import { InlineEdit } from './InlineEdit'
 import { ProjectHoverCard } from './ProjectHoverCard'
 import { ProjectRoutingDialog } from './ProjectRoutingDialog'
 import { CiSetupDialog } from './CiSetup'
 import { ShipSection } from '../../live/ShipSection'
-import { useSidebarExpansion } from './sidebarExpansion'
 import { PROJECT_THREAD_LIMIT, ThreadPreviewList, useThreadPreview } from './ThreadPreviewList'
-import { useSlideMount } from './useSlideMount'
 import { useHost } from '../../workspace/HostProvider'
 import { refreshIdentities, useIdentities, useProjectIdentity } from '../../workspace/identities'
 import { identityReason, identityTextColor } from '../../settings/IdentityChip'
 
-export function ProjectGroup({
-  project,
-  previewLimit,
-  sortId,
-  threads,
-  moreItems = [],
-}: {
-  project: Project
-  previewLimit?: number
-  /** Its place in a list that is not this host's own, such as every host's projects in one list. */
-  sortId?: string
-  /** Rows to list in place of this host's own threads, such as the same project's threads on every host. */
-  threads?: ReactNode
-  /** More actions for its menu, before removing the project: the same project on other hosts. */
-  moreItems?: MenuEntry[]
-}) {
+/** The open project at the head of the sidebar: its row and menu, with its open threads below. */
+export function ProjectGroup({ project }: { project: Project }) {
   useLanguage()
   const ws = useWorkspace()
   const host = useHost()
@@ -72,28 +53,15 @@ export function ProjectGroup({
   // Artifacts made for this project, found from its menu as well as from Artifacts.
   const projectPages = [...usePageIndex().pages.values()].filter((page) => page.projectId === project.id)
   const repos = ws.repos[project.id] ?? []
-  const recent = previewLimit ?? PROJECT_THREAD_LIMIT
   const all = ws.tasks.filter((t) => t.projectId === project.id)
-  const preview = useThreadPreview(host.id, ws.tasks, project.id, recent, ws.ui.activeTaskId)
+  const preview = useThreadPreview(host.id, ws.tasks, project.id, PROJECT_THREAD_LIMIT, ws.ui.activeTaskId)
   const { tasks } = preview
-  const tree = useSidebarExpansion(host.id)
-  const open = tree.isExpanded(`project:${project.id}`)
-  const setOpen = (next: boolean | ((current: boolean) => boolean)) =>
-    tree.setExpanded(`project:${project.id}`, typeof next === 'function' ? next(open) : next)
-  // The chat list stays mounted while it slides closed, and slides open once it is mounted.
-  const { ref: list, visible } = useSlideMount(open)
   const [renaming, setRenaming] = useState(false)
   const [routing, setRouting] = useState(false)
   const [settingUpCi, setSettingUpCi] = useState(false)
   const [choosingFinishLine, setChoosingFinishLine] = useState(false)
   const [removing, setRemoving] = useState(false)
   const [removeBusy, setRemoveBusy] = useState(false)
-  const {
-    listeners,
-    ref: setNodeRef,
-    style: dragStyle,
-    isDragging,
-  } = useSortableProject(sortId ?? project.id, renaming)
   const [error, setError] = useState<string | null>(null)
   const [hover, setHover] = useState(false)
   const active = ws.ui.activeTaskId === projectCtx(project.id) && !ws.composing
@@ -311,7 +279,6 @@ export function ProjectGroup({
             )
         })(),
     },
-    ...(moreItems.length ? [{ key: 'more-sep', separator: true as const }, ...moreItems] : []),
     { key: 'sep3', separator: true },
     {
       key: 'remove',
@@ -330,15 +297,14 @@ export function ProjectGroup({
   )
 
   return (
-    <section ref={setNodeRef} className="project-group mb-0 [&:has(.task-list)]:mb-2.5 relative" style={dragStyle}>
+    <section className="project-group mb-0 [&:has(.task-list)]:mb-2.5 relative">
       {contextMenu.menu}
       <div className={STICKY_PROJECT_CLASS}>
-        <HoverCard open={hover && !renaming && !isDragging} onOpenChange={setHover}>
+        <HoverCard open={hover && !renaming} onOpenChange={setHover}>
           <HoverCardTrigger
             delay={150}
             closeDelay={120}
             render={<div />}
-            {...listeners}
             className={
               active
                 ? 'project-row [&:hover]:bg-accent [&:hover]:text-foreground [&:hover_.row-actions]:opacity-100 [&.active]:bg-accent [&.active]:text-foreground [&_.row-actions]:gap-0.5 [&_.row-actions]:mr-0 [&_.caret]:[transition:transform_0.15s_var(--ease)] [transition:background-color_140ms_ease,_color_140ms_ease] flex items-center gap-2 rounded-(--radius-s) cursor-default text-soft text-body leading-5 min-h-[30px] p-[0_8px] active'
@@ -348,10 +314,7 @@ export function ProjectGroup({
             tabIndex={0}
             aria-label={t('Open {0}', { '0': project.name })}
             onContextMenu={contextMenu.onContextMenu}
-            onClick={() => {
-              setOpen(true)
-              ws.openProject(project.id)
-            }}
+            onClick={() => ws.openProject(project.id)}
             onKeyDown={(e) => {
               contextMenu.onKeyDown(e)
               if (e.key === 'Enter') ws.openProject(project.id)
@@ -364,19 +327,11 @@ export function ProjectGroup({
               className="inline-flex flex-none"
               title={identity ? `${identityReason(identity)} · ${identity.email}` : undefined}
             >
-              {open ? (
-                <FolderOpen
-                  size={15}
-                  className={identity ? identityTextColor(identity.color) : 'muted text-muted-foreground'}
-                  aria-label={identity ? identity.name : undefined}
-                />
-              ) : (
-                <FolderClosed
-                  size={15}
-                  className={identity ? identityTextColor(identity.color) : 'muted text-muted-foreground'}
-                  aria-label={identity ? identity.name : undefined}
-                />
-              )}
+              <FolderOpen
+                size={15}
+                className={identity ? identityTextColor(identity.color) : 'muted text-muted-foreground'}
+                aria-label={identity ? identity.name : undefined}
+              />
             </span>
             {renaming ? (
               <InlineEdit
@@ -395,26 +350,6 @@ export function ProjectGroup({
               />
             )}
             <span className={ROW_ACTIONS_CLASS}>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                className={ICON_BUTTON_CLASS}
-                aria-label={t('Toggle {0}', { '0': project.name })}
-                title={open ? t('Collapse') : t('Expand')}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  setOpen((o) => !o)
-                }}
-              >
-                <ChevronRight
-                  size={14}
-                  className={
-                    open
-                      ? 'caret [&.open]:[transform:rotate(90deg)] text-muted-foreground flex-none [transition:transform_0.15s_var(--ease)] open'
-                      : 'caret [&.open]:[transform:rotate(90deg)] text-muted-foreground flex-none [transition:transform_0.15s_var(--ease)]'
-                  }
-                />
-              </Button>
               <Button
                 variant="ghost"
                 size="icon-xs"
@@ -490,14 +425,7 @@ export function ProjectGroup({
         </Dialog>
       )}
       {error && <div className={ROW_ERROR_CLASS}>{error}</div>}
-      {visible &&
-        (threads === undefined ? (
-          <ThreadPreviewList ref={list} nested preview={preview} />
-        ) : (
-          <div ref={list} className="task-list relative flex flex-col gap-0.5 pt-1.5">
-            {threads}
-          </div>
-        ))}
+      <ThreadPreviewList nested preview={preview} />
     </section>
   )
 }

@@ -8,10 +8,7 @@ import { projectThreadPreview } from './threadLists'
 import { useWorkspaceOf } from '../../workspace/workspace'
 import { useSidebarExpansion } from './sidebarExpansion'
 
-/** How many threads each group previews when every host shares the sidebar. */
-export const EMBEDDED_THREAD_LIMIT = 5
-
-/** How many threads a project on one host lists before Show more. */
+/** How many threads the open project lists before Show more. */
 export const PROJECT_THREAD_LIMIT = 10
 
 /** A bounded thread list whose Show more survives the sidebar remounting when another host comes on screen. */

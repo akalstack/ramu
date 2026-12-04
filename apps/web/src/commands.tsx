@@ -16,6 +16,7 @@ import { commitAndPush } from './git/commitShortcut'
 import type { PaletteMode } from './palette/sources'
 import { isPreviewable, tabOrder, type WorkspaceApi } from './workspace/workspace'
 import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
+import { sidebarProjectId, sidebarThreads } from './sidebar/projects/threadLists'
 
 const isMac = navigator.userAgent.includes('Mac')
 
@@ -82,11 +83,11 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
     const i = editorTabs.findIndex((v) => v.id === active?.id || v.id === activeGroup?.terminalIds[0])
     ws.activateView(taskId, editorTabs[(i + delta + editorTabs.length) % editorTabs.length]!.id)
   }
+  // Next and Previous thread move through the threads the sidebar lists: the open project's.
   const cycleTask = (delta: number) => {
-    const ids = ws.tasks
-      .filter((task) => task.status !== 'archived')
-      .sort((a, b) => b.lastActiveAt - a.lastActiveAt)
-      .map((task) => task.id)
+    const projectId = sidebarProjectId(ws)
+    const { active, done } = sidebarThreads(ws.tasks.filter((task) => task.projectId === projectId))
+    const ids = [...active, ...done].sort((a, b) => b.lastActiveAt - a.lastActiveAt).map((task) => task.id)
     if (!ids.length) return
     const i = ids.indexOf(ws.ui.activeTaskId ?? '')
     ws.openTask(ids[(i + delta + ids.length) % ids.length]!)

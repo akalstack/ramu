@@ -99,7 +99,7 @@ import {
   isWorkTab,
 } from '@ramu/shared/types'
 import { SettingsPanel } from './settings/SettingsPanel'
-import { openArchivedThreads } from './sidebar/projects/threadLists'
+import { openArchivedThreads, sidebarProjectId } from './sidebar/projects/threadLists'
 import { CheckoutSwitcher, ProjectSwitcher } from './workspace/ProjectSwitcher'
 import { runProjectAction, useProjectActions, WindowActions } from './WindowActions'
 import { SearchChats } from './chat/SearchChats'
@@ -112,7 +112,7 @@ import { BootScreen, Wordmark } from './Brand'
 import { paneFadeIn } from './workspace/paneMotion'
 import { ComputerSwitcher, useComputers } from './workspace/computers'
 import { useAddProject } from './workspace/addProject'
-import { HostProjects } from './sidebar/HostProjects'
+import { ProjectSidebar } from './sidebar/ProjectSidebar'
 import { HostNavigation } from './workspace/HostNavigation'
 import { ActiveHostSettings } from './settings/hostPreferences'
 import { HostSelectionProvider, useHostSelection } from './workspace/HostSelection'
@@ -526,8 +526,13 @@ function Shell() {
   )
   // What the Brief holds, so the badge and the list always agree.
   const needsYouCount = useNeedsYouModel({ everyHost: true }).model.needsYou
+  // Only the threads the sidebar lists: the open project's.
+  const sidebarProject = sidebarProjectId(ws)
   const attentionChats = ws.tasks.filter(
-    (task) => task.status !== 'archived' && (ws.unread.has(task.id) || task.status === 'needs-input'),
+    (task) =>
+      task.projectId === sidebarProject &&
+      task.status !== 'archived' &&
+      (ws.unread.has(task.id) || task.status === 'needs-input'),
   ).length
   const badge = (count: number, compact = false) =>
     count > 0 && (
@@ -860,8 +865,8 @@ function Shell() {
                       </Button>
                     </div>
                   </nav>
-                  <div className="sidebar-body [&:has(.scm-panel)]:flex [&:has(.scm-panel)]:overflow-hidden [&:has(.explorer-panel)]:flex [&:has(.explorer-panel)]:overflow-hidden flex-1 overflow-auto min-h-0">
-                    <HostProjects />
+                  <div className="sidebar-body flex-1 overflow-auto min-h-0">
+                    <ProjectSidebar />
                   </div>
                 </div>
               </div>

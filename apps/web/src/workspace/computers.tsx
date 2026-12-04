@@ -143,7 +143,7 @@ export function ComputerSwitcher() {
     </span>
   )
   const items: MenuEntry[] = [
-    { key: 'heading', heading: t('Show threads from') },
+    { key: 'heading', heading: t('Show from') },
     {
       key: 'all',
       selected: !selected,

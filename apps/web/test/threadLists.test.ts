@@ -61,21 +61,11 @@ it('bounds local and remote project previews, keeps an older active thread, and 
   expect(projectThreadPreview(tasks, 'empty', 3, false)).toMatchObject({ tasks: [], hasMore: false })
 })
 
-it('bounds projectless threads like a project and keeps every host source when merging', async () => {
-  const { mergedThreads, projectThreadPreview } = await import('../src/sidebar/projects/threadLists')
+it('bounds projectless threads like a project', () => {
   const loose = Array.from({ length: 8 }, (_, i) => task(`loose-${i}`, { projectId: NO_PROJECT, lastActiveAt: 10 - i }))
   const preview = projectThreadPreview(loose, NO_PROJECT, 5, false)
   expect(preview.tasks).toHaveLength(5)
   expect(preview.hasMore).toBe(true)
-
-  const merged = mergedThreads(
-    [
-      { host: 'a', done: [task('one')] },
-      { host: 'b', done: [task('two')] },
-    ],
-    (source) => source.done,
-  )
-  expect(merged.map(({ task, source }) => `${source.host}:${task.id}`)).toEqual(['a:one', 'b:two'])
 })
 
 it('keeps a host tree key independent of which host is on screen', async () => {
@@ -122,48 +112,6 @@ it('lists only archived threads for the Archived view, most recently active firs
     task('new', { status: 'archived', lastActiveAt: 9, doneAt: 3 }),
   ]
   expect(archivedThreads(tasks).map((entry) => entry.id)).toEqual(['new', 'old'])
-})
-
-it('lists every host’s projectless threads once, newest first, bounded but keeping the open thread', async () => {
-  const { standaloneThreadPreview } = await import('../src/sidebar/projects/threadLists')
-  const loose = (id: string, lastActiveAt: number, extra: Partial<Task> = {}) =>
-    task(id, { projectId: NO_PROJECT, lastActiveAt, ...extra })
-  const sources = [
-    {
-      host: 'mini',
-      tasks: [loose('m1', 9), loose('m2', 5), loose('open', 1), loose('pin', 20, { pinnedAt: 1 }), task('in-project')],
-      activeId: 'open',
-    },
-    { host: 'mac', tasks: [loose('c1', 7), loose('c2', 3), loose('finished', 30, { doneAt: 1 })] },
-  ]
-  const names = (preview: ReturnType<typeof standaloneThreadPreview<(typeof sources)[number]>>) =>
-    preview.rows.map(({ task: row, source }) => `${source.host}:${row.id}`)
-  const preview = standaloneThreadPreview(sources, 2, false)
-  expect(names(preview)).toEqual(['mini:m1', 'mac:c1', 'mini:open'])
-  expect(preview.hasMore).toBe(true)
-  const all = standaloneThreadPreview(sources, 2, true)
-  expect(names(all)).toEqual(['mini:m1', 'mac:c1', 'mini:m2', 'mac:c2', 'mini:open'])
-  // Still true when everything shows, so Show less stays.
-  expect(all.hasMore).toBe(true)
-  expect(standaloneThreadPreview(sources, 5, false).hasMore).toBe(false)
-})
-
-it('folds routine runs within each host, and folded runs alone still offer Show more', async () => {
-  const { standaloneThreadPreview } = await import('../src/sidebar/projects/threadLists')
-  const run = (id: string, lastActiveAt: number) =>
-    task(id, { projectId: NO_PROJECT, routineId: 'daily', lastActiveAt })
-  const sources = [
-    { host: 'mini', tasks: [run('new', 9), run('old', 8), run('unread', 7)], unread: new Set(['unread']) },
-    { host: 'mac', tasks: [run('other', 6)] },
-  ]
-  const preview = standaloneThreadPreview(sources, 5, false)
-  expect(preview.rows.map((row) => [row.source.host, row.task.id, row.earlierRuns])).toEqual([
-    ['mini', 'new', 1],
-    ['mini', 'unread', undefined],
-    ['mac', 'other', undefined],
-  ])
-  expect(preview.hasMore).toBe(true)
-  expect(standaloneThreadPreview(sources, 5, true).rows).toHaveLength(4)
 })
 
 it('never lists Ramu’s chat with threads, open, done or archived', () => {

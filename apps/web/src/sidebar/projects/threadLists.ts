@@ -1,6 +1,7 @@
 import { collapseRoutineRuns } from '@ramu/shared/chat/routineRuns'
 import { isRamuChat } from '@ramu/shared/workThreads'
-import { NO_PROJECT, type Project, type Task } from '@ramu/shared/types'
+import { AUTO_PROJECT, NO_PROJECT, type Project, type Task } from '@ramu/shared/types'
+import type { WorkspaceApi } from '../../workspace/workspace'
 import { t } from '../../i18n'
 
 /** Done threads gather across projects, including pinned and projectless threads. */
@@ -12,7 +13,18 @@ export function sidebarThreads(tasks: Task[]) {
   }
 }
 
-/** Archived threads, most recently active first, for the sidebar's Archived view. */
+/**
+ * The project the open thread, project or new thread is in: the sidebar beside it lists only that project's threads.
+ * A thread outside any project, or nothing open, is the host's threads without a project.
+ */
+export function sidebarProjectId(ws: Pick<WorkspaceApi, 'ui' | 'composing' | 'projectOf' | 'task'>) {
+  if (ws.composing && ws.composing !== AUTO_PROJECT) return ws.composing
+  const ctx = ws.ui.activeTaskId
+  if (!ctx) return NO_PROJECT
+  return ws.projectOf(ctx)?.id ?? ws.task(ctx)?.projectId ?? NO_PROJECT
+}
+
+/** Archived threads, most recently active first, for Work's Archived filter. */
 export const archivedThreads = (tasks: Task[]) =>
   tasks
     .filter((task) => task.status === 'archived' && !isRamuChat(task))
@@ -47,11 +59,6 @@ export const sidebarTreeKey = (host: string, own: string, key: string) => (host 
 export const sharedSectionKeys = (collapsed: readonly string[], key: string) =>
   collapsed.filter((entry) => entry === key || (entry.startsWith('host:') && entry.endsWith(`:${key}`)))
 
-/** One list across hosts, each thread still carrying the source it came from. */
-export function mergedThreads<Source>(sources: Source[], threads: (source: Source) => Task[]) {
-  return sources.flatMap((source) => threads(source).map((task) => ({ task, source })))
-}
-
 /** Use the same bounded project preview for local and remote hosts. Keep the active thread visible. */
 export function projectThreadPreview(
   tasks: Task[],
@@ -76,27 +83,5 @@ export function projectThreadPreview(
     tasks: expanded ? sorted : visible.filter((task, index) => index < limit || task.id === activeId),
     hasMore: sorted.length > Math.min(limit, visible.length),
     earlierRuns: expanded ? {} : earlierRuns,
-  }
-}
-
-/**
- * Every host's threads outside any project as one bounded list, newest first. Each host folds its own routine runs, so
- * a run never folds into another host's.
- */
-export function standaloneThreadPreview<
-  Source extends { tasks: Task[]; activeId?: string | null; unread?: ReadonlySet<string> },
->(sources: Source[], limit: number, expanded: boolean) {
-  const previews = sources.map((source) => ({
-    source,
-    preview: projectThreadPreview(source.tasks, NO_PROJECT, Infinity, expanded, source.activeId, source.unread),
-  }))
-  const rows = previews
-    .flatMap(({ source, preview }) =>
-      preview.tasks.map((task) => ({ task, source, earlierRuns: preview.earlierRuns[task.id] })),
-    )
-    .sort((a, b) => b.task.lastActiveAt - a.task.lastActiveAt)
-  return {
-    rows: expanded ? rows : rows.filter((row, index) => index < limit || row.task.id === row.source.activeId),
-    hasMore: rows.length > limit || previews.some(({ preview }) => preview.hasMore),
   }
 }

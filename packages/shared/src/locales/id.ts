@@ -6177,7 +6177,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Mac ini terkunci, jadi layar utamanya tidak bisa dilihat atau dikendalikan. Buka kuncinya, atau izinkan satu aplikasi saja. Dengan “Tetap bekerja saat layar terkunci” menyala, pekerjaan di aplikasi itu berlanjut di balik layar kunci.',
   'This Mac is locked, so its main display cannot be used. Allow one app instead. With “Keep working while the screen is locked” on, the agent works in it behind the lock screen.':
     'Mac ini terkunci, jadi layar utamanya tidak bisa dipakai. Izinkan satu aplikasi saja. Dengan “Tetap bekerja saat layar terkunci” menyala, agent bekerja di aplikasi itu di balik layar kunci.',
-  'Show threads from': 'Tampilkan thread dari',
+  'Show from': 'Tampilkan dari',
   'Show all hosts': 'Tampilkan semua host',
   Attachment: 'Lampiran',
   '{0}: files must be nonempty and no larger than 10 MB.': '{0}: file tidak boleh kosong dan maksimal 10 MB.',

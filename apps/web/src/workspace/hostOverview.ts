@@ -70,8 +70,8 @@ export function useHostOverviews(ids: string[], live: (id: string) => boolean = 
 }
 
 /**
- * Keeps a host's last known threads and projects in its cached overview while its store is shown, so the sidebar can
- * still show them ("Last known activity") once the host disconnects and its store goes away.
+ * Keeps a host's last known threads and projects in its cached overview while its store is shown, so Work still lists
+ * them once the host disconnects and its store goes away.
  */
 export function rememberHostRows(id: string, rows: { tasks: Task[]; projects: Project[] }) {
   queryClient.setQueryData<HostOverview>(overviewKey(id), (previous) => ({

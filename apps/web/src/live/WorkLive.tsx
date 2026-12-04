@@ -9,7 +9,7 @@ import { t, useLanguage } from '../i18n'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { queryInvokerFor } from '../git/hostQuery'
 import { HostProvider } from '../workspace/HostProvider'
-import type { HostThreads } from '../sidebar/HostProjects'
+import type { HostThreads } from '../work/hostThreads'
 import { LiveCardView } from './LiveCard'
 import { LiveAddressSection } from './LiveAddress'
 
