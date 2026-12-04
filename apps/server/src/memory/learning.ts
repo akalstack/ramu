@@ -355,7 +355,7 @@ export class LearningService {
     mkdirSync(dir, { recursive: true })
     // A learned skill says how to fix it, so the agent that finds a step wrong while following it corrects it then.
     const footer = learnedSkill(skill)
-      ? `\n---\nLearned by Ramu from earlier threads (skill ${skill.id}, revision ${skill.revision}). If a step here turns out wrong, outdated or missing while you follow it, finish the task, then fix this skill with the skill_improve tool.\n`
+      ? `\n---\nLearned by Ramu from earlier threads (skill ${skill.id}, revision ${skill.revision}). If a step here turns out wrong, outdated or missing while you follow it, finish the task, then fix this skill with skill_update and fix: true.\n`
       : ''
     const path = join(dir, 'SKILL.md'),
       text = `---\nname: ${name}\ndescription: ${JSON.stringify(skill.description)}\n---\n${skill.content}\n${footer}`
@@ -862,19 +862,19 @@ ${JSON.stringify({ previousCheckpoint: this.checkpoint(job.sessionId), trace: bo
       throw new Error('Automatic learning is off, so skills are not changed while in use. Tell the person what to fix.')
     const skill = this.skills().find((entry) => entry.id === input.id)
     if (!skill || skill.status !== 'active')
-      throw new Error('Unknown or inactive skill. Use skill_list to see the skills.')
+      throw new Error('Unknown or inactive skill. Use skill_find to see the skills.')
     if (!learnedSkill(skill))
       throw new Error(
-        'Only skills Ramu learned change this way; change the person’s own or an installed skill with skill_update.',
+        'Only skills Ramu learned change this way; change the person’s own or an installed skill with new text instead of fix.',
       )
     if (skill.pinned)
       throw new Error('This skill is pinned, so learning never changes it. Tell the person what to fix.')
     if (skill.revision !== input.expectedRevision)
-      throw new Error(`The skill changed (now revision ${skill.revision}); read it again with skill_inspect.`)
+      throw new Error(`The skill changed (now revision ${skill.revision}); read it again with skill_find.`)
     const session = this.agents.get(sessionId)
     const events = this.agents.events(sessionId)
     if (!usedSkills(events, [skill]).length)
-      throw new Error('Fix a skill only after following it in this thread: read it with skill_inspect first.')
+      throw new Error('Fix a skill only after following it in this thread: read it with skill_find first.')
     if (findSecret(`${input.description ?? ''}\n${input.content}\n${input.reason}`))
       throw new Error('This looks like a credential; never store secrets in a skill.')
     const jobs = this.jobs()

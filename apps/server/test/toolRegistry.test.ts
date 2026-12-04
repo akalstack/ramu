@@ -10,11 +10,11 @@ it('defers optional schemas, discovers newly registered tools and validates invo
   const registry = new ToolRegistry(server, true)
   const called: number[] = []
   registry.server.registerTool(
-    'schedule_pause',
-    { description: 'Pause an existing schedule', inputSchema: { id: z.number().int().positive() } },
+    'routine_run_now',
+    { description: 'Run an existing routine now', inputSchema: { id: z.number().int().positive() } },
     ({ id }) => {
       called.push(id)
-      return { content: [{ type: 'text', text: 'paused' }] }
+      return { content: [{ type: 'text', text: 'ran' }] }
     },
   )
   registry.server.registerTool('memory_read', { description: 'Read a shared memory', inputSchema: {} }, () => ({
@@ -26,17 +26,17 @@ it('defers optional schemas, discovers newly registered tools and validates invo
   await Promise.all([server.connect(left), client.connect(right)])
   try {
     expect((await client.listTools()).tools.map((tool) => tool.name)).toEqual(['tool_search', 'tool_invoke'])
-    const found = await client.callTool({ name: 'tool_search', arguments: { query: 'pause schedule' } })
-    expect(found.content).toEqual([expect.objectContaining({ text: expect.stringContaining('schedule_pause') })])
+    const found = await client.callTool({ name: 'tool_search', arguments: { query: 'run routine' } })
+    expect(found.content).toEqual([expect.objectContaining({ text: expect.stringContaining('routine_run_now') })])
     const invalid = await client.callTool({
       name: 'tool_invoke',
-      arguments: { name: 'schedule_pause', arguments: { id: -1 } },
+      arguments: { name: 'routine_run_now', arguments: { id: -1 } },
     })
     expect(invalid.isError).toBe(true)
     expect(called).toEqual([])
     const valid = await client.callTool({
       name: 'tool_invoke',
-      arguments: { name: 'schedule_pause', arguments: { id: 2 } },
+      arguments: { name: 'routine_run_now', arguments: { id: 2 } },
     })
     expect(valid.isError).not.toBe(true)
     expect(called).toEqual([2])
@@ -116,7 +116,7 @@ it('keeps the advisor listed when other tools are deferred', async () => {
 it('lists every tool directly for a provider with its own tool search, marking the ones that must always load', async () => {
   const server = new McpServer({ name: 'ramu', version: 'test' })
   const registry = new ToolRegistry(server, false)
-  registry.server.registerTool('schedule_pause', { description: 'Pause a schedule', inputSchema: {} }, () => ({
+  registry.server.registerTool('routine_run_now', { description: 'Run a routine now', inputSchema: {} }, () => ({
     content: [],
   }))
   registry.server.registerTool('ask_user', { description: 'Ask the person', inputSchema: {} }, () => ({
@@ -128,9 +128,9 @@ it('lists every tool directly for a provider with its own tool search, marking t
   await Promise.all([server.connect(left), client.connect(right)])
   try {
     const tools = (await client.listTools()).tools
-    expect(tools.map((tool) => tool.name)).toEqual(['schedule_pause', 'ask_user'])
+    expect(tools.map((tool) => tool.name)).toEqual(['routine_run_now', 'ask_user'])
     expect(tools.find((tool) => tool.name === 'ask_user')?._meta).toEqual({ 'anthropic/alwaysLoad': true })
-    expect(tools.find((tool) => tool.name === 'schedule_pause')?._meta).toBeUndefined()
+    expect(tools.find((tool) => tool.name === 'routine_run_now')?._meta).toBeUndefined()
   } finally {
     await client.close()
   }

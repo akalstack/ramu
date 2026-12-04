@@ -508,7 +508,7 @@ async function* ramuToolsTurn(): AsyncGenerator<SDKMessage, void> {
     },
   })
   yield done('save', '{"action":"created","memory":{"id":"m1","title":"Prefers tabs over spaces"}}')
-  yield use('skill', 'mcp__ramu__skill_inspect', { id: 'skill-1' })
+  yield use('skill', 'mcp__ramu__skill_find', { id: 'skill-1' })
   yield done('skill', '{"id":"skill-1","name":"Release checklist"}')
   yield use('ask', 'mcp__ramu__ask_user', { questions: [] })
   yield done('ask', '{"requestId":"q1"}')

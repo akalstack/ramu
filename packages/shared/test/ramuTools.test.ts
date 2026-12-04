@@ -14,8 +14,8 @@ describe('Ramu tool calls', () => {
       args: { query: 'tabs' },
     })
     expect(ramuTool({ name: 'memory_search', summary: 'ramu', input: '{"query":"tabs"}' })?.name).toBe('memory_search')
-    expect(ramuTool(use('ramu_skill_inspect', { id: 's1' }))?.name).toBe('skill_inspect')
-    expect(ramuTool(use('ramu_tools_skill_inspect', { id: 's1' }))?.name).toBe('skill_inspect')
+    expect(ramuTool(use('ramu_skill_find', { id: 's1' }))?.name).toBe('skill_find')
+    expect(ramuTool(use('ramu_tools_skill_find', { id: 's1' }))?.name).toBe('skill_find')
     expect(ramuTool(use('memory_search', { query: 'x' }))).toBeNull()
     expect(ramuTool(use('mcp__other__memory_search'))).toBeNull()
     expect(ramuTool(use('mcp__ramu__made_up'))).toBeNull()
@@ -101,7 +101,7 @@ describe('Ramu tool calls', () => {
       'update_goal',
       'test_device_open',
       'memory_save',
-      'skill_inspect',
+      'skill_find',
       'routine_list',
       'tool_search',
       'agent_models',
@@ -142,11 +142,26 @@ describe('Ramu tool calls', () => {
       }),
     ).toMatchObject({ done: 'Saved memory', running: 'Saving memory', subject: '“Tabs”', icon: 'brain' })
     expect(
-      describeRamuTool({ name: 'skill_inspect', args: { id: 's1' } }, JSON.stringify({ name: 'Release steps' }))
-        .subject,
+      describeRamuTool({ name: 'skill_find', args: { id: 's1' } }, JSON.stringify({ name: 'Release steps' })).subject,
     ).toBe('“Release steps”')
     expect(describeRamuTool({ name: 'routine_update', args: { paused: false } }).done).toBe('Resumed a routine')
     expect(describeRamuTool({ name: 'memory_read', args: { id: 'm1' } }, 'not json').subject).toBeUndefined()
+  })
+
+  it('reads skill_find and skill_update by what each call did', () => {
+    expect(describeRamuTool({ name: 'skill_find', args: {} }).done).toBe('Listed skills')
+    expect(describeRamuTool({ name: 'skill_find', args: { query: 'deploy' } })).toMatchObject({
+      done: 'Searched skills',
+      subject: '“deploy”',
+    })
+    const update = (args: Record<string, unknown>, data: unknown) =>
+      describeRamuTool({ name: 'skill_update', args: { id: 's', ...args } }, JSON.stringify(data)).done
+    expect(update({ scope: 'user' }, { moved: true })).toBe('Moved skill')
+    expect(update({ fromSource: true }, { name: 'retry' })).toBe('Updated skill from source')
+    expect(update({ fix: true, reason: 'r' }, { status: 'waiting', revision: 2 })).toBe('Proposed a skill fix')
+    expect(update({ fix: true, reason: 'r' }, { status: 'applied', revision: 3 })).toBe('Fixed skill')
+    expect(update({ content: 'x' }, { copiedFrom: 'a' })).toBe('Saved skill as your copy')
+    expect(describeRamuTool({ name: 'skill_remove', args: { id: 's', disable: true } }).done).toBe('Disabled skill')
   })
 
   it('summarises agent states', () => {
@@ -159,18 +174,18 @@ describe('Ramu tool calls', () => {
 
 describe('review thread library tools', () => {
   it('reads each edit as a sentence with its subject and reason', () => {
-    const merged = describeRamuTool(
-      { name: 'memory_merge', args: { ids: ['a', 'b'], title: 'Tabs', reason: 'Same preference' } },
-      JSON.stringify({ kept: { title: 'Tabs' }, archived: ['b'] }),
+    const forgot = describeRamuTool(
+      { name: 'memory_forget', args: { id: 'a', reason: 'Outdated' } },
+      JSON.stringify({ title: 'Old note', status: 'archived' }),
     )
-    expect(merged).toMatchObject({ done: 'Merged memories', subject: '“Tabs”' })
-    expect(merged.facts).toContainEqual({ label: 'Merged', value: '2 notes into one' })
-    const archived = describeRamuTool(
-      { name: 'memory_archive', args: { id: 'a', reason: 'Outdated' } },
-      JSON.stringify({ title: 'Old note' }),
-    )
-    expect(archived).toMatchObject({ done: 'Archived a memory', subject: '“Old note”' })
-    expect(archived.facts.map((fact) => fact.label)).toEqual(['Why', 'Restore'])
+    expect(forgot).toMatchObject({ done: 'Forgot a memory', subject: '“Old note”' })
+    expect(forgot.facts).toEqual([{ label: 'Why', value: 'Outdated' }])
+    expect(
+      describeRamuTool(
+        { name: 'skill_remove', args: { id: 's', reason: 'Redundant' } },
+        JSON.stringify({ name: 'retry', status: 'archived' }),
+      ),
+    ).toMatchObject({ done: 'Archived skill', subject: '“retry”' })
     expect(
       describeRamuTool(
         { name: 'skill_update', args: { id: 's', reason: 'Clearer' } },
@@ -179,9 +194,22 @@ describe('review thread library tools', () => {
     ).toMatchObject({ done: 'Updated skill', subject: '“retry”' })
   })
 
-  it('recognises the new tools under every provider naming', () => {
-    for (const name of ['memory_restore', 'skill_archive', 'skill_restore', 'skill_inspect'])
-      expect(ramuTool(use(`mcp__ramu__${name}`, { id: 'x' }))?.name).toBe(name)
+  it('no longer knows the tools that were folded into others', () => {
+    for (const name of [
+      'memory_archive',
+      'memory_restore',
+      'memory_merge',
+      'skill_inspect',
+      'skill_list',
+      'skill_archive',
+      'skill_restore',
+      'skill_disable',
+      'skill_move',
+      'skill_update_from_source',
+      'watch_pull_request',
+      'unwatch_pull_request',
+    ])
+      expect(ramuTool(use(`mcp__ramu__${name}`, { id: 'x' })), name).toBeNull()
   })
 })
 

@@ -295,13 +295,23 @@ it("lets an agent change a skill after approval, saving an installed one as the 
   const own = service.create({ name: 'worklog', description: 'Fill worklogs', content: 'Old.', projectId: null })
   const installed = await stage().then((preview) => service.confirm(preview.id, {}))
 
-  expect((await call('skill_list', {})).map((s: { name: string; kind: string }) => [s.name, s.kind])).toEqual(
+  expect((await call('skill_find', {})).skills.map((s: { name: string; kind: string }) => [s.name, s.kind])).toEqual(
     expect.arrayContaining([
       ['worklog', 'yours'],
       [installed.name, 'installed'],
     ]),
   )
-  expect(await call('skill_inspect', { id: own.id })).toMatchObject({ kind: 'yours', content: 'Old.', revision: 1 })
+  expect(await call('skill_find', { id: own.id })).toMatchObject({ kind: 'yours', content: 'Old.', revision: 1 })
+  // A search lists the matching skills here even when the external catalog cannot be reached.
+  vi.spyOn(service, 'find').mockRejectedValue(new Error('Install Node.js to get npx'))
+  expect(await call('skill_find', { query: 'WORKLOGS' })).toEqual({
+    skills: [expect.objectContaining({ id: own.id })],
+    catalogError: 'Install Node.js to get npx',
+  })
+  expect((await call('skill_update', { id: own.id, content: 'New.', fromSource: true })).error).toContain(
+    'one change per call',
+  )
+  expect((await call('skill_update', { id: own.id, fix: true, content: 'New.' })).error).toContain('A fix needs')
 
   answers = ['Cancel']
   expect(await call('skill_update', { id: own.id, content: 'New.' })).toEqual({ cancelled: true })
@@ -325,6 +335,15 @@ it("lets an agent change a skill after approval, saving an installed one as the 
   expect(copy).toMatchObject({ copiedFrom: installed.id })
   expect(learning.skills().find((s) => s.id === copy.id)!.content).toBe('Mine.')
   expect(learning.skills().find((s) => s.id === installed.id)!.content).not.toBe('Mine.')
+
+  expect(await call('skill_update', { id: installed.id, scope: 'project' })).toEqual({ error: 'Open a project first.' })
+  expect(await call('skill_update', { id: copy.id, scope: 'user' })).toEqual({ error: 'Unknown installed skill.' })
+
+  // Turning a skill off keeps its text; removing takes it away.
+  expect((await call('skill_remove', { id: copy.id, disable: true })).disabled).toBe(true)
+  expect(learning.skills().find((s) => s.id === copy.id)).toMatchObject({ status: 'disabled', content: 'Mine.' })
+  answers = ['Remove']
+  expect(await call('skill_remove', { id: own.id })).toEqual({ removed: true })
 })
 
 it('reads the MCP tools a skill asks for from allowed-tools, ignoring built-in tools', async () => {

@@ -937,7 +937,7 @@ describe('learned skills while they are used', () => {
       {
         kind: 'tool-use',
         toolUseId: 'inspect',
-        name: 'mcp__ramu__skill_inspect',
+        name: 'mcp__ramu__skill_find',
         summary: 'skill',
         input: `{"id":"${id}"}`,
       },
@@ -952,7 +952,7 @@ describe('learned skills while they are used', () => {
 
   it('tells agents how to fix a learned skill and records each thread that used it', async () => {
     const skill = await learn()
-    expect(readFileSync(join(root, 'skills', skill.id, 'SKILL.md'), 'utf8')).toContain('skill_improve')
+    expect(readFileSync(join(root, 'skills', skill.id, 'SKILL.md'), 'utf8')).toContain('skill_update and fix: true')
     expect(skill.useCount).toBe(0)
     trace.push(
       { kind: 'user', text: 'Retry again' },

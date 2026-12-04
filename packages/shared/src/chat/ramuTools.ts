@@ -33,25 +33,13 @@ const KNOWN = new Set([
   'memory_save',
   'memory_update',
   'memory_forget',
-  'memory_archive',
-  'memory_restore',
-  'memory_merge',
-  'skill_inspect',
   'skill_find',
   'skill_install',
   'skill_create',
-  'skill_list',
-  'skill_update_from_source',
   'skill_remove',
-  'skill_disable',
-  'skill_move',
-  'watch_pull_request',
-  'unwatch_pull_request',
   'ci_setup',
   'ship',
   'skill_update',
-  'skill_archive',
-  'skill_restore',
   'session_recall',
   'session_search',
   'review_reply',
@@ -317,29 +305,15 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
         { label: 'Why', value: text(args.reason) ?? '' },
       ])
     case 'memory_forget':
-      return reply('Forgot a memory', 'Forgetting a memory', 'brain', undefined, [
+      return reply('Forgot a memory', 'Forgetting a memory', 'brain', quote(text(data.title)), [
         { label: 'Why', value: text(args.reason) ?? '' },
       ])
-    case 'memory_archive':
-      return reply('Archived a memory', 'Archiving a memory', 'brain', quote(text(data.title)), [
-        { label: 'Why', value: text(args.reason) ?? '' },
-        { label: 'Restore', value: 'Restorable from the Memory page' },
-      ])
-    case 'memory_restore':
-      return reply('Restored a memory', 'Restoring a memory', 'brain', quote(text(data.title)), [
-        { label: 'Why', value: text(args.reason) ?? '' },
-      ])
-    case 'memory_merge': {
-      const ids = Array.isArray(args.ids) ? args.ids.length : 0
-      return reply('Merged memories', 'Merging memories', 'brain', quote(text(args.title)), [
-        { label: 'Merged', value: ids ? `${ids} notes into one` : '' },
-        { label: 'Why', value: text(args.reason) ?? '' },
-      ])
-    }
-    case 'skill_inspect':
-      return reply('Read skill', 'Reading skill', 'sparkles', quote(text(data.name)))
     case 'skill_find':
-      return reply('Searched skills', 'Searching skills', 'search', quote(text(args.query)))
+      return args.id
+        ? reply('Read skill', 'Reading skill', 'sparkles', quote(text(data.name)))
+        : args.query
+          ? reply('Searched skills', 'Searching skills', 'search', quote(text(args.query)))
+          : reply('Listed skills', 'Listing skills', 'sparkles')
     case 'tool_suggest': {
       const tool = args.tool && typeof args.tool === 'object' ? (args.tool as Record<string, unknown>) : {}
       return reply('Suggested a tool', 'Suggesting a tool', 'sparkles', quote(text(tool.name)), [
@@ -390,10 +364,6 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
       return reply('Read review drafts', 'Reading review drafts', 'review')
     case 'draft_review':
       return reply('Drafted a review', 'Drafting a review', 'review', quote(text(args.body)))
-    case 'watch_pull_request':
-      return reply('Watching pull request', 'Starting pull request watch', 'review', text(data.url) ?? text(args.url))
-    case 'unwatch_pull_request':
-      return reply('Stopped pull request watches', 'Stopping pull request watches', 'review')
     case 'ship':
       return reply(
         data.shipping === false ? 'Stopped shipping' : data.rounds === 'reset' ? 'Allowed more rounds' : 'Shipping',
@@ -431,41 +401,16 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
         'sparkles',
         quote(text(data.name) ?? text(args.name)),
       )
-    case 'skill_list':
-      return reply('Listed installed skills', 'Listing installed skills', 'sparkles')
-    case 'skill_update_from_source':
-      return reply(
-        data.cancelled ? 'Cancelled skill update' : 'Updated skill from source',
-        'Checking skill source',
-        'sparkles',
-        quote(text(data.name)),
-      )
     case 'skill_remove':
+      if (args.disable) return reply('Disabled skill', 'Disabling skill', 'sparkles')
+      // A review chat archives a learned skill, with its reason; elsewhere the skill is removed.
+      if (data.status === 'archived')
+        return reply('Archived skill', 'Archiving skill', 'sparkles', quote(text(data.name)), [
+          { label: 'Why', value: text(args.reason) ?? '' },
+        ])
       return reply(data.removed ? 'Removed skill' : 'Kept skill', 'Removing skill', 'sparkles')
-    case 'skill_disable':
-      return reply(
-        args.disabled ? 'Disabled skill' : 'Enabled skill',
-        args.disabled ? 'Disabling skill' : 'Enabling skill',
-        'sparkles',
-      )
-    case 'skill_move':
-      return reply(data.moved ? 'Moved skill' : 'Kept skill scope', 'Moving skill', 'sparkles')
     case 'skill_update':
-      return reply(
-        data.cancelled ? 'Kept skill' : data.copiedFrom ? 'Saved skill as your copy' : 'Updated skill',
-        'Updating skill',
-        'sparkles',
-        quote(text(data.name) ?? text(args.name)),
-        [{ label: 'Why', value: text(args.reason) ?? '' }],
-      )
-    case 'skill_archive':
-      return reply('Archived skill', 'Archiving skill', 'sparkles', quote(text(data.name)), [
-        { label: 'Why', value: text(args.reason) ?? '' },
-      ])
-    case 'skill_restore':
-      return reply('Restored skill', 'Restoring skill', 'sparkles', quote(text(data.name)), [
-        { label: 'Why', value: text(args.reason) ?? '' },
-      ])
+      return describeSkillUpdate(args, data, reply)
     case 'session_search':
       return reply('Searched previous threads', 'Searching previous threads', 'search', quote(text(args.query)))
     case 'session_recall':
@@ -603,6 +548,44 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
   }
 }
 
+type Reply = (
+  done: string,
+  running: string,
+  icon: RamuToolIcon,
+  subject?: string,
+  facts?: RamuToolRow['facts'],
+) => RamuToolRow
+
+/** skill_update makes one kind of change per call: new text, a fix, an update from its source, a move or a restore. */
+function describeSkillUpdate(args: Record<string, unknown>, data: Record<string, unknown>, reply: Reply): RamuToolRow {
+  const name = quote(text(data.name) ?? text(args.name))
+  const why = [{ label: 'Why', value: text(args.reason) ?? '' }]
+  if (args.scope) return reply(data.moved ? 'Moved skill' : 'Kept skill scope', 'Moving skill', 'sparkles')
+  if (args.fromSource)
+    return reply(
+      data.cancelled ? 'Cancelled skill update' : 'Updated skill from source',
+      'Checking skill source',
+      'sparkles',
+      name,
+    )
+  if (args.fix)
+    return reply(
+      data.status === 'waiting' ? 'Proposed a skill fix' : 'Fixed skill',
+      'Fixing skill',
+      'sparkles',
+      undefined,
+      why,
+    )
+  if (args.revision !== undefined) return reply('Restored skill', 'Restoring skill', 'sparkles', name, why)
+  return reply(
+    data.cancelled ? 'Kept skill' : data.copiedFrom ? 'Saved skill as your copy' : 'Updated skill',
+    'Updating skill',
+    'sparkles',
+    name,
+    why,
+  )
+}
+
 const SURFACE_TOOLS: Record<string, [done: string, running: string, icon: RamuToolIcon]> = {
   test_device_list: ['Listed test devices', 'Listing test devices', 'search'],
   test_device_open: ['Opened test device', 'Opening test device', 'wrench'],
@@ -695,17 +678,7 @@ const command = (value: unknown) => {
 const seconds = (ms: number) => (ms < 60_000 ? `${Math.max(1, Math.round(ms / 1000))}s` : `${Math.round(ms / 60_000)}m`)
 
 /** A wait reads as what came of it: the text it saw, how the command ended, or that it stopped waiting. */
-function describeWait(
-  args: Record<string, unknown>,
-  data: Record<string, unknown>,
-  reply: (
-    done: string,
-    running: string,
-    icon: RamuToolIcon,
-    subject?: string,
-    facts?: RamuToolRow['facts'],
-  ) => RamuToolRow,
-): RamuToolRow {
+function describeWait(args: Record<string, unknown>, data: Record<string, unknown>, reply: Reply): RamuToolRow {
   const expected = Array.isArray(args.outputIncludes) ? args.outputIncludes.map(String).filter(Boolean) : []
   const commands = Array.isArray(data.commands) ? data.commands.map(record) : []
   const failed = commands.find((entry) => entry.state === 'failed')

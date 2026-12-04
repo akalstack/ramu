@@ -14,7 +14,7 @@ export const RAMU_FILES_REFUSAL =
 /** Ramu's folders that have their own agent tools, so a refused edit names the tool that makes the change. */
 const FOLDER_TOOLS: Record<string, string> = {
   skills:
-    'Ramu’s skills are not edited as files. Use skill_list and skill_inspect to read one, and skill_update to change it; the person approves the change on a card.',
+    'Ramu’s skills are not edited as files. Use skill_find to list and read one, and skill_update to change it; the person approves the change on a card.',
   memory:
     'Ramu’s memory is not edited as files. Use memory_search and memory_read to find a note, and memory_update, memory_save or memory_forget to change it.',
   plugins:

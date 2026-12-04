@@ -618,7 +618,7 @@ export class ExternalSkills {
     // Every Ramu skill this thread can use: installed, the person's own and learned ones.
     const visible = (id: string) => {
       const skill = this.learning.skills().find((s) => s.id === id)
-      if (!skill) throw new Error('Unknown skill. Use skill_list to see the skills.')
+      if (!skill) throw new Error('Unknown skill. Use skill_find to see the skills.')
       if (skill.projectId && skill.projectId !== project) throw new Error('Skill belongs to another project.')
       return skill
     }
@@ -686,49 +686,61 @@ export class ExternalSkills {
         this.cancel(preview.id, sessionId)
       }
     }
+    const brief = (s: ManagedSkill) => ({
+      id: s.id,
+      name: s.name,
+      kind: kind(s),
+      description: s.description,
+      projectId: s.projectId,
+      status: s.status,
+      revision: s.revision,
+      ...(s.installation ? { source: s.installation.source } : {}),
+    })
     server.registerTool(
       'skill_find',
       {
         description:
-          'Find external skills by keyword with the pinned skills.sh CLI. Requires npx; does not install anything.',
+          'Find skills. With no input, list the Ramu skills available to this project: installed ones, the person\'s own ("yours") and those learned from threads, with scope, status and revision. With query, list the matching ones and also search the skills.sh catalog for external skills to install (needs npx; installs nothing). With id, read one in full: its instructions, scope and revision, and for an installed skill its source and files.',
         inputSchema: {
           query: z
             .string()
             .trim()
             .min(1)
             .max(300)
-            .refine((s) => !s.startsWith('-')),
+            .refine((s) => !s.startsWith('-'))
+            .optional(),
+          id: z.string().min(1).max(200).optional().describe('A skill ID from the list, to read that skill in full.'),
         },
       },
-      ({ query }) => result(() => this.find(query)),
-    )
-    server.registerTool(
-      'skill_inspect',
-      {
-        description:
-          'Read a Ramu skill available to this project by ID (from skill_list): its instructions, scope and revision, and for an installed skill its source and files.',
-        inputSchema: { id: z.string() },
-      },
-      ({ id }) =>
-        result(() => {
-          const skill = visible(id)
-          return {
-            id: skill.id,
-            name: skill.name,
-            kind: kind(skill),
-            description: skill.description,
-            projectId: skill.projectId,
-            status: skill.status,
-            revision: skill.revision,
-            content: skill.content,
-            ...(skill.installation
-              ? {
-                  source: skill.installation.source,
-                  markdown: skill.installation.markdown,
-                  files: Object.keys(skill.installation.files),
-                }
-              : {}),
+      ({ query, id }) =>
+        result(async () => {
+          if (id) {
+            const skill = visible(id)
+            return {
+              ...brief(skill),
+              content: skill.content,
+              ...(skill.installation
+                ? { markdown: skill.installation.markdown, files: Object.keys(skill.installation.files) }
+                : {}),
+            }
           }
+          const words = query?.toLowerCase()
+          const skills = this.learning
+            .skills()
+            .filter(
+              (s) =>
+                s.status !== 'archived' &&
+                (!s.projectId || s.projectId === project) &&
+                (!words || `${s.name}\n${s.description}`.toLowerCase().includes(words)),
+            )
+            .map(brief)
+          if (!query) return { skills }
+          // The catalog needs npx and the network; Ramu's own skills still answer without them.
+          const catalog = await this.find(query).then(
+            (text) => ({ catalog: text }),
+            (e: unknown) => ({ catalogError: e instanceof Error ? e.message : String(e) }),
+          )
+          return { skills, ...catalog }
         }),
     )
     server.registerTool(
@@ -779,7 +791,7 @@ export class ExternalSkills {
       'skill_create',
       {
         description:
-          'Write a new skill of the person\'s own, when they asked for one ("save this as a skill"): a name, when to use it, and the instructions. A skill is a procedure of several steps that will recur; a single fact or preference belongs in memory (memory_save). Check skill_list first: when a skill covers the same task, change it with skill_update instead of writing a near-duplicate. Ask the user scope when omitted, then show the text and wait for user approval. Learning never changes it; change it later with skill_update. For a skill that exists elsewhere use skill_install.',
+          'Write a new skill of the person\'s own, when they asked for one ("save this as a skill"): a name, when to use it, and the instructions. A skill is a procedure of several steps that will recur; a single fact or preference belongs in memory (memory_save). Check skill_find first: when a skill covers the same task, change it with skill_update instead of writing a near-duplicate. Ask the user scope when omitted, then show the text and wait for user approval. Learning never changes it; change it later with skill_update. For a skill that exists elsewhere use skill_install.',
         inputSchema: {
           name: z
             .string()
@@ -833,36 +845,12 @@ export class ExternalSkills {
         }),
     )
     server.registerTool(
-      'skill_list',
-      {
-        description:
-          'List the Ramu skills available to this project: installed ones, the person\'s own ("yours") and those learned from threads, with scope, status and revision. Read one with skill_inspect and change it with skill_update.',
-        inputSchema: {},
-      },
-      () =>
-        result(() =>
-          this.learning
-            .skills()
-            .filter((s) => s.status !== 'archived' && (!s.projectId || s.projectId === project))
-            .map((s) => ({
-              id: s.id,
-              name: s.name,
-              kind: kind(s),
-              description: s.description,
-              projectId: s.projectId,
-              status: s.status,
-              revision: s.revision,
-              ...(s.installation ? { source: s.installation.source } : {}),
-            })),
-        ),
-    )
-    server.registerTool(
       'skill_update',
       {
         description:
-          "Change a Ramu skill's instructions or when-to-use description by ID (from skill_list), when the person asked for the change. Shows the new text and waits for their approval. A skill of their own is changed in place; an installed or learned skill is saved as their own copy, so its source or learning never overwrites the change. Never edit SKILL.md files in Ramu's data folder directly.",
+          "Change a Ramu skill by ID (from skill_find), one way per call. New instructions or when-to-use description, when the person asked for the change: shows the new text and waits for their approval; a skill of their own is changed in place, an installed or learned skill is saved as their own copy, so its source or learning never overwrites the change. fix: you followed a skill Ramu learned (kind learned) in this thread and one of its steps turned out wrong, outdated or missing, and you found what works here: pass its revision, the whole corrected procedure keeping everything in it that still holds, and the reason; it is saved as the person set Automatic learning, at once (they can undo it) or after they apply it. Fix after the step works, not for guesses or this task's one-off details. fromSource: bring an installed skill up to date from its source, showing the changed files for approval. scope: move an installed skill between this project and all projects, after the person confirms. Never edit SKILL.md files in Ramu's data folder directly.",
         inputSchema: {
-          id: z.string(),
+          id: z.string().min(1).max(200),
           description: z.string().trim().min(1).max(1000).optional().describe('When to use the skill.'),
           content: z
             .string()
@@ -876,17 +864,58 @@ export class ExternalSkills {
             .int()
             .positive()
             .optional()
-            .describe('The revision you read with skill_inspect.'),
+            .describe('The revision you read with skill_find; required with fix.'),
+          fix: z
+            .boolean()
+            .optional()
+            .describe(
+              'true to fix a learned skill you followed in this thread, with content, reason and expectedRevision.',
+            ),
+          reason: z
+            .string()
+            .trim()
+            .min(1)
+            .max(500)
+            .optional()
+            .describe('With fix: what went wrong with the old step in this thread and what worked instead.'),
+          fromSource: z.boolean().optional().describe('true to update an installed skill from its source.'),
+          scope: z
+            .enum(['user', 'project'])
+            .optional()
+            .describe('Move an installed skill: user for all projects, project for this project.'),
         },
       },
-      ({ id, description, content, expectedRevision }, extra) =>
+      ({ id, description, content, expectedRevision, fix, reason, fromSource, scope }, extra) =>
         result(async () => {
-          if (description === undefined && content === undefined) throw new Error('Give a new description or content.')
+          const ways = [!!fix, !!fromSource, scope !== undefined, !fix && (description ?? content) !== undefined]
+          if (ways.filter(Boolean).length !== 1)
+            throw new Error('Make one change per call: new text, fix, fromSource or scope.')
+          if (fromSource) {
+            accessible(id)
+            return approve(await this.update(id, sessionId), extra.signal)
+          }
+          if (scope) {
+            const skill = accessible(id)
+            if (scope === 'project' && project === NO_PROJECT) throw new Error('Open a project first.')
+            const approved =
+              (await ask(`Move ${skill.name} to ${scope} scope?`, ['Move', 'Cancel'], extra.signal)) === 'Move'
+            if (approved) this.move(id, scope === 'user' ? null : project)
+            return { moved: approved }
+          }
+          if (fix) {
+            if (!content || !reason || expectedRevision === undefined)
+              throw new Error('A fix needs the whole corrected content, the reason and expectedRevision.')
+            if (content.length > 12_000) throw new Error('Learned skills hold at most 12000 characters.')
+            if (description && description.length > 500)
+              throw new Error('Keep the when-to-use description within 500 characters.')
+            visible(id)
+            return this.learning.improveInUse(sessionId, { id, expectedRevision, content, description, reason })
+          }
           if (containsSecret(`${description ?? ''}\n${content ?? ''}`))
             throw new Error('This looks like a credential; never store secrets in a skill.')
           const skill = visible(id)
           if (expectedRevision !== undefined && expectedRevision !== skill.revision)
-            throw new Error(`The skill changed (now revision ${skill.revision}); read it again with skill_inspect.`)
+            throw new Error(`The skill changed (now revision ${skill.revision}); read it again with skill_find.`)
           const own = kind(skill) === 'yours'
           // Only what changes, so a long skill is reviewed by its changed lines rather than read again in full.
           const shown = [
@@ -922,57 +951,23 @@ export class ExternalSkills {
         }),
     )
     server.registerTool(
-      'skill_improve',
-      {
-        description:
-          "Fix a skill Ramu learned (kind learned in skill_list) that you followed in this thread, when one of its steps turned out wrong, outdated or missing and you found what works here. Read it with skill_inspect first, then pass its revision and the whole corrected procedure, keeping everything in it that still holds. It is saved as the person set Automatic learning: at once, which they can undo, or after they apply it. The person's own and installed skills change with skill_update instead. Use it after the step works, not for guesses or for this task's one-off details.",
-        inputSchema: {
-          id: z.string(),
-          expectedRevision: z.number().int().positive().describe('The revision you read with skill_inspect.'),
-          content: z
-            .string()
-            .trim()
-            .min(1)
-            .max(12_000)
-            .describe('The full corrected instructions, as Markdown without frontmatter.'),
-          description: z.string().trim().min(1).max(500).optional().describe('When to use the skill, if that changed.'),
-          reason: z
-            .string()
-            .trim()
-            .min(1)
-            .max(500)
-            .describe('What went wrong with the old step in this thread and what worked instead.'),
-        },
-      },
-      (input) =>
-        result(() => {
-          visible(input.id)
-          return this.learning.improveInUse(sessionId, input)
-        }),
-    )
-    server.registerTool(
-      'skill_update_from_source',
-      {
-        description: 'Stage an installed skill from its original source, show changed files, and ask for approval.',
-        inputSchema: { id: z.string() },
-      },
-      ({ id }, extra) =>
-        result(async () => {
-          accessible(id)
-          return approve(await this.update(id, sessionId), extra.signal)
-        }),
-    )
-    server.registerTool(
       'skill_remove',
       {
         description:
-          "Remove an installed skill or one of the person's own from Ramu and its provider exports after user confirmation. A learned skill is turned off with skill_disable.",
-        inputSchema: { id: z.string() },
+          "Remove an installed skill or one of the person's own from Ramu and its provider exports after the person confirms. disable: true turns a skill off instead, keeping its instructions, source and files; a learned skill can only be turned off. The person turns a skill back on in Settings.",
+        inputSchema: {
+          id: z.string().min(1).max(200),
+          disable: z.boolean().optional().describe('true to turn the skill off instead of removing it.'),
+        },
       },
-      ({ id }, extra) =>
+      ({ id, disable }, extra) =>
         result(async () => {
           const skill = visible(id)
-          if (kind(skill) === 'learned') throw new Error('A learned skill is turned off with skill_disable instead.')
+          if (disable) {
+            this.learning.control(id, 'disable')
+            return { disabled: true }
+          }
+          if (kind(skill) === 'learned') throw new Error('A learned skill is turned off with disable: true instead.')
           if (
             (await ask(
               `Remove ${skill.name} from Ramu and all provider exports?`,
@@ -982,34 +977,6 @@ export class ExternalSkills {
           )
             this.remove(id)
           return { removed: !this.learning.skills().some((s) => s.id === id) }
-        }),
-    )
-    server.registerTool(
-      'skill_disable',
-      {
-        description: 'Disable or enable a Ramu skill. Its instructions, source and files are kept.',
-        inputSchema: { id: z.string(), disabled: z.boolean() },
-      },
-      ({ id, disabled }) =>
-        result(() => {
-          visible(id)
-          return this.learning.control(id, disabled ? 'disable' : 'restore')
-        }),
-    )
-    server.registerTool(
-      'skill_move',
-      {
-        description: 'Move an installed external skill between this project and all projects, after user confirmation.',
-        inputSchema: { id: z.string(), scope: z.enum(['user', 'project']) },
-      },
-      ({ id, scope }, extra) =>
-        result(async () => {
-          const skill = accessible(id)
-          if (scope === 'project' && project === NO_PROJECT) throw new Error('Open a project first.')
-          const approved =
-            (await ask(`Move ${skill.name} to ${scope} scope?`, ['Move', 'Cancel'], extra.signal)) === 'Move'
-          if (approved) this.move(id, scope === 'user' ? null : project)
-          return { moved: approved }
         }),
     )
   }
