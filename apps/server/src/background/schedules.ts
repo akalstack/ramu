@@ -5,7 +5,8 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { DateTime } from 'luxon'
 import { nextTiming, nextTimingEvent, timingRuleSchema, upcomingTimings, type HolidayCheck } from './timing'
 import { describeTiming } from '@ramu/shared/timingWords'
-import { markReadOnly } from '../agent/readOnlyThreads'
+import { isReadOnlyThread, markReadOnly } from '../agent/readOnlyThreads'
+import { chooseThread, type ReuseCandidate } from '@ramu/shared/threadReuse'
 import { z } from 'zod'
 import type { Db } from '../db'
 import type { AgentService } from '../agent'
@@ -129,6 +130,7 @@ export const scheduleSchema = z.object({
   settings: settingsSchema,
   steps: z.array(stepSchema).max(MAX_SCHEDULE_STEPS).optional(),
   readOnly: z.boolean().optional(),
+  thread: z.enum(['auto', 'new']).optional(),
   identityId: z.string().min(1).max(100).optional(),
   limit: z
     .object({
@@ -261,6 +263,8 @@ const RUN_COLUMNS =
 
 const logKey = (scheduleId: string) => `webhook-log:${scheduleId}`
 const promptKey = (runId: string) => `schedule-run-prompt:${runId}`
+/** What a run was about (a webhook's subject, a new issue), so the next run on the same subject continues its thread. */
+const subjectKey = (runId: string) => `schedule-run-subject:${runId}`
 const stepsKey = (runId: string) => `schedule-run-steps:${runId}`
 /** The run lists read each run's steps beside it, so the list shows which step a run is on. */
 const RUNS_WITH_STEPS = `SELECT ${RUN_COLUMNS}, app_state.value AS stepState FROM schedule_runs LEFT JOIN app_state ON app_state.key = 'schedule-run-steps:' || schedule_runs.id`
@@ -678,6 +682,72 @@ export class ScheduleService {
    * A run of a schedule set on a thread: its prompt goes into that thread as the person's message, sent now when the
    * thread rests or queued behind its current turn, and the run follows that thread's session.
    */
+  /**
+   * The thread a run's prompt goes into, or null for a new one: its set thread, or by the shared reuse rule the thread
+   * of the routine's last run.
+   */
+  private threadFor(s: Schedule, run: ScheduleRun, subject: string | null, now: number): string | null {
+    const last = s.targetTaskId
+      ? { taskId: s.targetTaskId, runId: null as string | null, sessionId: null as string | null }
+      : (this.db
+          .prepare(
+            'SELECT task_id AS taskId, id AS runId, session_id AS sessionId FROM schedule_runs WHERE schedule_id=? AND id!=? AND task_id IS NOT NULL ORDER BY created_at DESC LIMIT 1',
+          )
+          .get(s.id, run.id) as { taskId: string; runId: string | null; sessionId: string | null } | undefined)
+    const candidate = last ? this.candidate(last.taskId, last.runId) : null
+    const decision = chooseThread(candidate, {
+      choice: s.targetTaskId ? 'same' : (s.thread ?? 'auto'),
+      provider: s.settings.provider,
+      readOnly: Boolean(s.readOnly),
+      subject,
+      now,
+    })
+    if (!decision.reuse && s.targetTaskId) throw new Error('The thread this schedule sends to was deleted.')
+    return decision.reuse ? decision.taskId : null
+  }
+  /** What the reuse rule needs to know about a thread, read from the host. */
+  private candidate(taskId: string, runId: string | null): ReuseCandidate {
+    const gone = (state: ReuseCandidate['state']): ReuseCandidate => ({
+      taskId,
+      state,
+      provider: 'claude-code',
+      readOnly: false,
+      subject: null,
+      contextPercent: null,
+      lastActivityAt: 0,
+      cacheUntil: null,
+      unsavedWork: false,
+    })
+    if (!this.threadExists(taskId)) return gone('missing')
+    const task = this.workspace.getTask(taskId)
+    if (task.status === 'archived') return gone('archived')
+    const session = this.agents.list(taskId).findLast((entry) => !entry.parentId)
+    if (!session) return gone('missing')
+    const context = this.agents.context(session.id)
+    const lastActivityAt = context?.lastRequestAt ?? context?.at ?? session.createdAt
+    const state: ReuseCandidate['state'] =
+      session.state === 'running' || session.state === 'starting'
+        ? 'running'
+        : session.state === 'needs-input'
+          ? 'needs-input'
+          : session.state === 'failed'
+            ? 'failed'
+            : task.doneAt
+              ? 'done'
+              : 'resting'
+    return {
+      taskId,
+      state,
+      provider: session.settings.provider,
+      readOnly: isReadOnlyThread(this.db, taskId),
+      subject: runId ? this.workspace.getAppState<string | null>(subjectKey(runId), null) : null,
+      contextPercent: context?.percent ?? null,
+      lastActivityAt,
+      cacheUntil: context?.lastRequestAt && context.cacheTtlMs ? context.lastRequestAt + context.cacheTtlMs : null,
+      // Ramu does not yet read a resting checkout's state here; a run left with changes ends needs-input or failed.
+      unsavedWork: false,
+    }
+  }
   private async sendIntoThread(run: ScheduleRun, s: Schedule, taskId: string, prompt: string): Promise<void> {
     if (!this.threadExists(taskId)) throw new Error('The thread this schedule sends to was deleted.')
     const session = this.agents.list(taskId).findLast((entry) => !entry.parentId)
@@ -1362,8 +1432,11 @@ export class ScheduleService {
         }
         try {
           const fromWebhook = this.workspace.getAppState<RunPrompt | null>(promptKey(run.id), null)
-          if (s.targetTaskId) {
-            await this.sendIntoThread(run, s, s.targetTaskId, fromWebhook?.prompt ?? s.prompt)
+          const subject = fromWebhook ? (fromWebhook.coalesceKey ?? fromWebhook.title) : null
+          this.workspace.setAppState(subjectKey(run.id), subject)
+          const into = run.taskId ? null : this.threadFor(s, run, subject, now)
+          if (into) {
+            await this.sendIntoThread(run, s, into, fromWebhook?.prompt ?? s.prompt)
             this.beginSteps(run.id, s)
             if (fromWebhook) this.db.prepare('DELETE FROM app_state WHERE key=?').run(promptKey(run.id))
             this.changed()

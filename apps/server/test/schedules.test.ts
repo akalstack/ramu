@@ -100,7 +100,8 @@ beforeEach(() => {
     getGoal: () => goal,
     queued: () => queuedMessages,
     get: () => ({ id: 'session', state }),
-    list: () => [{ id: 'thread-session', parentId: null }],
+    list: () => [{ id: 'thread-session', parentId: null, state, createdAt: 0, settings: DEFAULT_AGENT_SETTINGS }],
+    context: () => null,
     submit,
   } as unknown as AgentService
   service = new ScheduleService(db, ws, agents, () => {}, startFailed as unknown as () => void)
@@ -695,5 +696,44 @@ describe('routine scope', () => {
     const base = { ...input({ kind: 'daily', time: '09:00' }), projectId: project.id }
     expect(() => service.save({ ...base, identityId: 'personal' })).toThrow(/another identity/)
     expect(service.save({ ...base, identityId: 'work' }).identityId).toBe('work')
+  })
+})
+
+describe('choosing the thread for each run', () => {
+  const hourlyRoutine = (thread?: 'new') =>
+    service.save(
+      { ...input({ kind: 'interval', minutes: 60, anchor: '2026-10-10T00:00:00Z' }), ...(thread ? { thread } : {}) },
+      undefined,
+      at('2026-10-09T00:00:00Z'),
+    )
+  const warm = (agents: AgentService, now: number) =>
+    Object.assign(agents, {
+      context: () => ({ used: 1, max: 100, percent: 10, at: now, lastRequestAt: now, cacheTtlMs: 3_600_000 }),
+    })
+
+  it("continues the last run's thread while its prompt cache is warm, and starts fresh once it is cold", async () => {
+    const s = hourlyRoutine()
+    state = 'idle'
+    await service.tick(at('2026-10-10T01:00:00Z'))
+    expect(start).toHaveBeenCalledTimes(1)
+    await service.tick(at('2026-10-10T01:01:00Z'))
+    warm((service as unknown as { agents: AgentService }).agents, at('2026-10-10T01:30:00Z'))
+    await service.tick(at('2026-10-10T02:00:00Z'))
+    expect(start).toHaveBeenCalledTimes(1)
+    expect(submit).toHaveBeenCalledTimes(1)
+    expect(service.runs(s.id)[0]?.sessionId).toBe('thread-session')
+    await service.tick(at('2026-10-10T02:01:00Z'))
+    await service.tick(at('2026-10-10T04:00:00Z'))
+    expect(start).toHaveBeenCalledTimes(2)
+  })
+
+  it('always starts a new thread when the routine says so', async () => {
+    hourlyRoutine('new')
+    state = 'idle'
+    await service.tick(at('2026-10-10T01:00:00Z'))
+    await service.tick(at('2026-10-10T01:01:00Z'))
+    warm((service as unknown as { agents: AgentService }).agents, at('2026-10-10T01:59:00Z'))
+    await service.tick(at('2026-10-10T02:00:00Z'))
+    expect(start).toHaveBeenCalledTimes(2)
   })
 })

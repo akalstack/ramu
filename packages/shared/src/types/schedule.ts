@@ -74,6 +74,12 @@ export interface ScheduleInput {
    * and the routine pauses; the person's own work never counts against it.
    */
   limit?: RoutineLimit
+  /**
+   * Where each run's prompt goes. `auto` (the default) continues the last run's thread when the run is about the same
+   * subject, picks up its unfinished work or follows while its prompt cache is warm, and starts a new thread otherwise,
+   * by the rule in `threadReuse.ts`. `new` always starts one. A `targetTaskId` always sends into that thread.
+   */
+  thread?: 'auto' | 'new'
   /** Every run only reads: its thread cannot change files or run commands that write, whatever the defaults allow. */
   readOnly?: boolean
   /** Runs only in this identity's projects, on its logins and with its notes; unset follows each project's identity. */
