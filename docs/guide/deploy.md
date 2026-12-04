@@ -4,7 +4,7 @@ Agents deploy a project to a hosting platform on your own account. The app, its 
 
 ## Signing in to a platform
 
-The agent signs in the way the platform's plugin or CLI says. When it needs a token only you can give, such as `VERCEL_TOKEN`, it asks with a masked card that links to the page where you create one, and can keep it for later threads ([Secrets agents ask for](working-with-agents.md#secrets-agents-ask-for)). A plugin that runs a CLI through `platform_cli` (Ramu's **fly-cli** for Fly.io) keeps its token on the host, pasted on its card in **Customize → Plugins**; the agent never sees it.
+The agent signs in the way the platform's plugin or CLI says. When it needs a token only you can give, such as `VERCEL_TOKEN`, it asks with a masked card that links to the page where you create one, and can keep it for later threads ([Secrets agents ask for](working-with-agents.md#secrets-agents-ask-for)). A plugin that runs a CLI through `platform_cli` (Ramu's **fly-cli** for Fly.io) keeps its token on the host, pasted on its card in **Settings → Connectors**; the agent never sees it.
 
 ## Deploying
 

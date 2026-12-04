@@ -295,7 +295,7 @@ const pairingRequests: PairingRequests = new PairingRequests({
       ...publicCandidates(),
       ...(network.enabled ? candidateUrls(network.host, network.port, Boolean(config.tls)) : []),
     ].map((candidate) => candidate.url),
-  // The person here can let devices signed in to this host's own Ramu account pair without asking (Settings → Account).
+  // The person here can let devices signed in to this host's own Ramu account pair without asking (Settings → Accounts and providers).
   autoApprove: (peer): DeviceRole | null =>
     account.trustFor(peer, (id: string) => devices.list().some((device) => device.id === id)),
   // Another host on the same account links itself for its agents only if the person here turned that on.
@@ -2228,7 +2228,7 @@ async function performInvoke(
     dropRevoked()
   } else if (method === 'device.rename') {
     // A paired device names itself as this host lists it; this computer has its own name instead.
-    if (!device) throw new Error('Rename this host under Settings → Devices & access.')
+    if (!device) throw new Error('Rename this host under Settings → Hosts and phones.')
     devices.rename(device.id, hostNameInput.parse(args?.[0] ?? null))
     value = undefined
   } else if (method === 'host.name') {
@@ -2245,11 +2245,11 @@ async function performInvoke(
     if (devices.allows(device.id, args[0])) throw new Error('This device already has that permission.')
     if (devices.blocked(device.id).includes(args[0]))
       throw new Error(
-        'The host declined this permission. Ask the person there to allow it in Settings → Devices & access.',
+        'The host declined this permission. Ask the person there to allow it in Settings → Hosts and phones.',
       )
     if (permissionRequests.declinedUntil(device.id, args[0]) !== null)
       throw new Error(
-        'The host declined this a moment ago. Try again later, or ask the person there to turn it on in Settings → Devices & access.',
+        'The host declined this a moment ago. Try again later, or ask the person there to turn it on in Settings → Hosts and phones.',
       )
     if (args[0] !== 'agents' || !grantAgentsOnItsOwn(device.id)) permissionRequests.ask(device, args[0])
   } else if (method === 'device.inviteBack') {

@@ -240,7 +240,7 @@ export class ExternalSessionTools {
       (item) => item.connectionId === connectionId && item.tool.name === toolName,
     )
     if (!entry)
-      throw new Error('That Shared MCP tool is not approved for this thread. Review access in Settings → Agent setup.')
+      throw new Error('That Shared MCP tool is not approved for this thread. Review access in Settings → Connectors.')
     const server =
       this.service()
         .policy.snapshot()
@@ -270,7 +270,7 @@ export class ExternalSessionTools {
     let entry =
       recent && Date.now() - recent.at < RECENT_MS ? recent.entries.find((item) => item.name === name) : undefined
     if (!entry) entry = (await this.list(source, signal)).find((item) => item.name === name)
-    if (!entry) throw new Error('Unknown or unapproved external tool. Review access in Settings → Agent setup.')
+    if (!entry) throw new Error('Unknown or unapproved external tool. Review access in Settings → Connectors.')
     return this.gateway(source).invoke(entry.connectionId, entry.catalogRevision, entry.tool.name, args, signal)
   }
 

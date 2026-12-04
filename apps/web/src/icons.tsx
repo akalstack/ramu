@@ -30,7 +30,6 @@ import {
   Boxes as BaseBoxes,
   Braces as BaseBraces,
   Brain as BaseBrain,
-  Briefcase as BaseBriefcase,
   Bug as BaseBug,
   Calendar as BaseCalendar,
   CalendarClock as BaseCalendarClock,
@@ -56,7 +55,6 @@ import {
   CirclePause as BaseCirclePause,
   CircleSlash as BaseCircleSlash,
   CircleUser as BaseCircleUser,
-  CircleUserRound as BaseCircleUserRound,
   CircleX as BaseCircleX,
   Clapperboard as BaseClapperboard,
   ClipboardCopy as BaseClipboardCopy,
@@ -293,7 +291,6 @@ export const Box = themed('Box', BaseBox)
 export const Boxes = themed('Boxes', BaseBoxes)
 export const Braces = themed('Braces', BaseBraces)
 export const Brain = themed('Brain', BaseBrain)
-export const Briefcase = themed('Briefcase', BaseBriefcase)
 export const Bug = themed('Bug', BaseBug)
 export const Calendar = themed('Calendar', BaseCalendar)
 export const CalendarClock = themed('CalendarClock', BaseCalendarClock)
@@ -319,7 +316,6 @@ export const CircleHelp = themed('CircleHelp', BaseCircleHelp)
 export const CirclePause = themed('CirclePause', BaseCirclePause)
 export const CircleSlash = themed('CircleSlash', BaseCircleSlash)
 export const CircleUser = themed('CircleUser', BaseCircleUser)
-export const CircleUserRound = themed('CircleUserRound', BaseCircleUserRound)
 export const CircleX = themed('CircleX', BaseCircleX)
 export const Clapperboard = themed('Clapperboard', BaseClapperboard)
 export const ClipboardCopy = themed('ClipboardCopy', BaseClipboardCopy)

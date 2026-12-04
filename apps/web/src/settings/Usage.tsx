@@ -606,7 +606,7 @@ export function RevealAccounts({ limits }: { limits: ReturnType<typeof usePlanLi
 
 /**
  * Plan usage opened from the sidebar meter: every login's limits and the week's activity, with the way to the whole
- * Usage page.
+ * Usage and limits in Settings.
  */
 function UsageDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   useLanguage()
@@ -647,7 +647,7 @@ function UsageDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (ope
             className="flex-none"
             onClick={() => {
               onOpenChange(false)
-              window.dispatchEvent(new CustomEvent('ramu:open-usage'))
+              window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'usage' } }))
             }}
           >
             {t('Cost & tokens')}

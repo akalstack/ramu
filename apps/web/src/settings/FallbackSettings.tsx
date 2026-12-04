@@ -503,8 +503,7 @@ export function PullRequestReviewSettings({
   const set = (patch: Partial<PullRequestReviewPreferences>) =>
     onChange({ ...value, pullRequestReview: { ...review, ...patch } })
   return (
-    <div className="settings-form [&_p]:m-[0_0_8px] flex flex-col gap-0 mt-8">
-      <SettingsGroupTitle>{t('Review before pull requests')}</SettingsGroupTitle>
+    <div className="settings-form [&_p]:m-[0_0_8px] flex flex-col gap-0">
       <SettingsRow setting="pullRequestReview.enabled" className="settings-toggle">
         <span>
           <SettingsTitle>{t('Review before pull requests')}</SettingsTitle>

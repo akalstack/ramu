@@ -98,17 +98,17 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     help: 'Applies on the selected execution host. Keep Ramu desktop open there. Helpers and other access modes need browser-only approval. Changes apply the next time the provider starts.',
     words: 'browser provider override profile temporary default sessions control',
   },
-  { section: 'agent-setup', title: 'MCP servers', words: 'shared tools external service connection authentication' },
+  { section: 'plugins', title: 'MCP servers', words: 'shared tools external service connection authentication' },
   {
     section: 'plugins',
     title: 'Plugins',
     words:
       'install marketplace index extension service integration railway fly cloudflare supabase grafana amplitude salesforce',
   },
-  { section: 'agent-setup', title: 'Skills', words: 'installed skills your own skill install preview copy archive' },
+  { section: 'skills', title: 'Skills', words: 'installed skills your own skill install preview copy archive' },
   { section: 'plugins', title: 'Install from a source', words: 'git folder plugin.json claude code codex' },
   {
-    section: 'account',
+    section: 'providers',
     title: 'Ramu account',
     words: 'sign in backup restore recovery code github gist your hosts pair',
   },
@@ -286,7 +286,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'memory stale decay archive expire days',
   },
   {
-    section: 'chats',
+    section: 'notifications',
     title: 'Agent notifications',
     path: 'notifyAgentDone',
     help: 'Notify when an agent finishes, needs input, or fails.',
@@ -432,7 +432,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   { section: 'models', title: 'Default step', words: 'model effort' },
   { section: 'models', title: 'Provider fallback', words: 'limit switch provider' },
   {
-    section: 'access',
+    section: 'agent-setup',
     title: 'Default access',
     path: 'defaultAccess',
     help: 'Starting access for new threads. Existing threads keep theirs.',
@@ -481,14 +481,21 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'host description gpu office network suggest continue',
   },
   {
-    section: 'workflows',
+    section: 'routines',
+    title: 'Holiday country',
+    path: 'holidayCountry',
+    help: 'Routines that run on working days skip this country’s public holidays.',
+    words: 'holiday public holidays country region working days weekday routine schedule skip',
+  },
+  {
+    section: 'review',
     title: 'Review before pull requests',
     path: 'pullRequestReview.enabled',
     help: 'Before a pull request opens, a read-only thread checks the branch on another model and reports problems back to the thread.',
     words: 'review pull request second opinion cross provider code review before merge',
   },
   {
-    section: 'workflows',
+    section: 'review',
     title: 'Review model',
     path: 'pullRequestReview.step',
     help: 'Empty uses a model from a second signed-in provider, else the thread’s own model.',
@@ -662,7 +669,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'remote server use another host switch host pair address link ssh alias connect to a host',
   },
   {
-    section: 'account',
+    section: 'providers',
     title: 'Copy settings',
     words: 'export import transfer settings copy from another host file new machine move restore',
   },

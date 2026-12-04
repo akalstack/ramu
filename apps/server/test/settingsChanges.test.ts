@@ -59,14 +59,14 @@ beforeEach(() => {
 it('refuses settings only the person may change, and still finds them with the page to open', async () => {
   await expect(
     changes.request('session', [{ path: 'defaultAccess', value: 'full' }], 'Asked for Full access'),
-  ).rejects.toThrow(/Only the person can change “Default access”.*Permissions/)
+  ).rejects.toThrow(/Only the person can change “Default access”.*Rules and environment/)
   await expect(changes.request('session', [{ path: 'agentThreads', value: false }], 'x')).rejects.toThrow(
     /Only the person/,
   )
   expect(shown).toEqual([])
   expect(saved.defaultAccess).toBe(DEFAULT_APP_PREFERENCES.defaultAccess)
   const found = await changes.find('default access')
-  expect(found[0]).toMatchObject({ path: 'defaultAccess', change: 'yourself', page: 'Permissions' })
+  expect(found[0]).toMatchObject({ path: 'defaultAccess', change: 'yourself', page: 'Rules and environment' })
   expect((await changes.find('connect device'))[0]).toMatchObject({ title: 'Connect a device', change: 'yourself' })
   expect((await changes.find('warn model'))[0]).toMatchObject({
     path: 'warnModelChange',
@@ -228,7 +228,7 @@ it('finds and changes the default commit action and terminal tab position, refus
     change: 'agent',
     current: 'top',
     allowed: { enum: ['top', 'right'] },
-    page: 'Editor & Terminal',
+    page: 'Editor and terminal',
   })
   await expect(changes.request('session', [{ path: 'defaultCommitAction', value: 'amend' }], 'x')).rejects.toThrow(
     /Nothing was changed/,

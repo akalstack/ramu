@@ -59,7 +59,7 @@ export function PluginSettings({ hostId }: { hostId: string }) {
                 <Row style={{ paddingVertical: space.m }}>
                   <RowLabel
                     title={entry.tool.name}
-                    help={t('From {0} · review it in Customize on the host', { 0: entry.from })}
+                    help={t('From {0} · review it in Connectors on the host', { 0: entry.from })}
                   />
                 </Row>
               </View>
@@ -77,7 +77,7 @@ export function PluginSettings({ hostId }: { hostId: string }) {
         {plugins === null && online ? <ActivityIndicator color={c.accent} style={{ padding: space.m }} /> : null}
         {plugins && !plugins.length ? (
           <Row style={{ paddingVertical: space.m }}>
-            <RowLabel title={t('No plugins yet')} help={t('Install one in Customize → Plugins on the host.')} />
+            <RowLabel title={t('No plugins yet')} help={t('Install one in Settings → Connectors on the host.')} />
           </Row>
         ) : null}
         {plugins?.map((plugin, index) => {

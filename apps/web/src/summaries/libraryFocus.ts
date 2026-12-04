@@ -5,7 +5,7 @@ type Focus = Pick<LibrarySummaryItem, 'kind' | 'id' | 'title'>
 let pending: Focus | null = null
 
 /**
- * Opens the page that holds one item: Customize → Skills for a skill, Settings › Memory & learning for a note. The page
+ * Opens the page that holds one item: Customize → Skills for a skill, Settings › Memory and learning for a note. The page
  * may still be mounting, so the request waits to be taken.
  */
 export function focusLibraryItem(item: Focus): void {

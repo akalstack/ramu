@@ -16,7 +16,7 @@ import { ReachableFrom } from './ReachableFrom'
 import { useNetworkStatus } from './useNetworkStatus'
 
 /**
- * Settings › Devices & access, in the order a person sets a host up: who can reach it, the devices that use it (with
+ * Settings › Hosts and phones, in the order a person sets a host up: who can reach it, the devices that use it (with
  * Connect a device), devices on the Ramu account, hosts whose agents work together, then the hosts this computer uses.
  */
 export function DevicesAccessSettings(props: DraftProps) {

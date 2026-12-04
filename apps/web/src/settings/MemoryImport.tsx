@@ -316,7 +316,7 @@ function ImportSkill({ invoke }: { invoke: SettingsInvoke }) {
               { '0': IMPORT_SKILL.name },
             )
           : state === 'off'
-            ? t('The {0} skill is turned off. Turn it on in Customize → Skills to use it.', { '0': IMPORT_SKILL.name })
+            ? t('The {0} skill is turned off. Turn it on in Settings → Skills to use it.', { '0': IMPORT_SKILL.name })
             : t(
                 'Add a skill that has an agent turn memories from tools such as mem0, Letta or agentmemory into a file you can review here. It uses your model.',
               )}

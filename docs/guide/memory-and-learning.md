@@ -4,13 +4,13 @@ Ramu carries what your agents learn from one thread to the next, across every pr
 
 ## Shared memory
 
-Agents read and save notes that apply to one project or to all projects. **Settings → Memory & learning → Shared memory** (on by default) lets you browse, search, edit, archive and restore them, with full history. An agent never rewrites or archives a note you wrote or confirmed. Don't store credentials there: memory can reach any provider you use.
+Agents read and save notes that apply to one project or to all projects. **Settings → Memory and learning → Shared memory** (on by default) lets you browse, search, edit, archive and restore them, with full history. An agent never rewrites or archives a note you wrote or confirmed. Don't store credentials there: memory can reach any provider you use.
 
 Agents keep one fact per note, short enough to read at a glance (under about 600 characters), and save only what a later thread needs and can't read from the code, git history or `AGENTS.md`: not how a bug was fixed, one-off task details or state that changes, such as the current branch or a version. How you want agents to work (how to reply, when to commit, push or release) is saved for all projects, unless it is about one repository. A note on a topic that already has one updates it instead of adding another.
 
 Every new thread starts with your own preferences and corrections, and any note marked essential, quoted in full, so they apply whatever the task is. If there are too many to quote, the rest are listed first by title. Other notes appear as titles the agent opens when needed: all of them while they fit (roughly 150), otherwise the most important and recently used. Each message you send also lists up to five notes whose titles or tags match it, so the agent finds them without searching. When a message reads like a standing preference or correction ("from now on…", "never…", "next time…"), the agent is also reminded to save it then, rather than leaving it to the review at the end of the task.
 
-**Memory cleanup** runs daily when enough has changed. It merges duplicates, archives outdated notes, renames agent-written notes whose titles don't say when they apply, splits agent-written notes longer than about 800 characters or holding several unrelated facts into one note per fact, and moves a preference about how agents should work from one project to all projects. It never changes a note you wrote or marked essential; **What Ramu learned** names your long ones so you can split them yourself. **Tidy up now** (**Settings → Memory & learning**) runs it and any waiting learning reviews at once.
+**Memory cleanup** runs daily when enough has changed. It merges duplicates, archives outdated notes, renames agent-written notes whose titles don't say when they apply, splits agent-written notes longer than about 800 characters or holding several unrelated facts into one note per fact, and moves a preference about how agents should work from one project to all projects. It never changes a note you wrote or marked essential; **What Ramu learned** names your long ones so you can split them yourself. **Tidy up now** (**Settings → Memory and learning**) runs it and any waiting learning reviews at once.
 
 ### On your other hosts
 
@@ -21,14 +21,14 @@ Each host keeps its own notes, since most are about that machine and its project
 
 ### Import from another tool
 
-**Import…** (**Settings → Memory & learning**, on the desktop) brings in notes you already have elsewhere. No model reads them, and the other tool's files aren't changed.
+**Import…** (**Settings → Memory and learning**, on the desktop) brings in notes you already have elsewhere. No model reads them, and the other tool's files aren't changed.
 
 - **Found on this host** lists the agents and memory tools whose saved notes are there, so you can move to Ramu without starting over:
   - **Claude Code:** the notes it saved for each project, each going to the project whose folder it was saved in, or with the same name.
   - **Codex:** its `memories` folder. **Gemini CLI:** each fact it saved under **Gemini Added Memories** in `~/.gemini/GEMINI.md`, as a note of its own.
   - **Hermes Agent** (with its profiles), **OpenClaw** (`USER.md` and `MEMORY.md`, not the daily logs), **claude-mem** (observations, not session summaries), **Engram** and **basic-memory**.
 
-  Instruction files such as `CLAUDE.md` and `AGENTS.md` aren't memories: each provider reads its own, and **Settings → Agent setup → Rules** lists them. Ramu honors `CLAUDE_CONFIG_DIR` and `CODEX_HOME` when they are set.
+  Instruction files such as `CLAUDE.md` and `AGENTS.md` aren't memories: each provider reads its own, and **Settings → Rules and environment** lists them. Ramu honors `CLAUDE_CONFIG_DIR` and `CODEX_HOME` when they are set.
 - **A file or folder** takes a path on the host: a Markdown file (one note per heading), a folder of Markdown notes such as a vault, the MCP memory server's `memory.jsonl`, or a claude-mem or Engram database.
 - **Another tool**, such as mem0, Letta or agentmemory: **Add the skill** gives your agents the `import-memories` skill. It turns that tool's memories into a file, which you then open under **A file or folder**. This step uses your model.
 
@@ -36,7 +36,7 @@ You review the notes before anything is saved, grouped by the project they are a
 
 Imported notes say where they came from. Because you didn't write them in Ramu, they work like notes agents save: cleanup can merge them, and unused ones are archived. Edit one to keep it as yours.
 
-To bring over skills, use **Customize → Skills → Add → From Hermes or OpenClaw…**. It lists your own skills on that host, not the ones that came with Hermes or its hub, and each opens the usual install review. Skills in your providers' own folders, such as `~/.claude/skills`, are listed under **Customize → Skills** already.
+To bring over skills, use **Settings → Skills → Add → From Hermes or OpenClaw…**. It lists your own skills on that host, not the ones that came with Hermes or its hub, and each opens the usual install review. Skills in your providers' own folders, such as `~/.claude/skills`, are listed under **Settings → Skills** already.
 
 ## Learning
 
@@ -68,15 +68,15 @@ Every proposal is checked for credentials before it can be saved. Model-written 
 
 ## Skills
 
-- **Customize → Skills** lists the skills you wrote and the ones you installed. As you type it searches the open directory at [skills.sh](https://skills.sh), with its most installed skills under **Popular on skills.sh**. Clicking a skill opens its details, or its install review when you don't have it yet (same as **Install** on its row).
+- **Settings → Skills** lists the skills you wrote and the ones you installed. As you type it searches the open directory at [skills.sh](https://skills.sh), with its most installed skills under **Popular on skills.sh**. Clicking a skill opens its details, or its install review when you don't have it yet (same as **Install** on its row).
   - The install review shows SKILL.md (what every agent is told) formatted, with **Show source**, and a list of the skill's other files. Each file opens on a click, and scripts are marked. It also shows which **Agents** (every agent by default) and **Projects** (all projects by default) use the skill, and **Check with AI**, a safety read of its instructions and scripts by the host's maintenance model. An update marks the files it adds or changes.
   - A skill's details show the same files under **Show what it tells agents**, with the same **Agents**, **Projects** and safety check, and let you update, copy, turn off or remove it.
   - **Add** writes a skill or installs one from a repository, address or folder. **Advanced** keeps copies' source changes and supporting files.
-- **Ramu's skills** are the ones Ramu learns or you write. **Customize → Skills** lists them under **Learned by Ramu**, with their history. Each shows the projects and providers it applies to. They load through each provider's own skill system for that thread, without touching your provider folders. Pin a skill to keep it from being archived.
-- **Installed skills** come from skills.sh, a repository, URL or folder (**Customize → Skills**, or ask the agent). You approve the files first. Its scripts come with it, since its instructions call them, and Ramu never runs them itself. Each card names its source, and **Update** brings in changes from there.
+- **Ramu's skills** are the ones Ramu learns or you write. **Settings → Skills** lists them under **Learned by Ramu**, with their history. Each shows the projects and providers it applies to. They load through each provider's own skill system for that thread, without touching your provider folders. Pin a skill to keep it from being archived.
+- **Installed skills** come from skills.sh, a repository, URL or folder (**Settings → Skills**, or ask the agent). You approve the files first. Its scripts come with it, since its instructions call them, and Ramu never runs them itself. Each card names its source, and **Update** brings in changes from there.
 - **Your skills** are ones you write by hand, or ask the agent to write ("save this as a skill"): it shows the text and adds the skill once you approve. Learning never changes them. Ask the agent to change a skill and it shows the new text on a card and saves it once you approve; an installed or learned skill is saved as your own copy. **Edit a copy** makes an editable copy of an installed skill. The copy says what it came from, and changes to that source reach it only after you review them.
 - **On your other hosts:** **Available on** in a skill's details sends an installed skill, or one you wrote, to your other hosts for review there ([On your other hosts](plugins.md#on-your-other-hosts)). Learned skills stay with the host that learned them.
-- **Skills in your provider folders and projects** are listed at the end of **Customize → Skills** (on the phone, **Settings → Agent setup**), with which providers load each one and the files it comes from, and a switch that shares it with all of them. Two places holding different content under one name are flagged.
+- **Skills in your provider folders and projects** are listed at the end of **Settings → Skills** (on the phone, **Settings → Connectors**), with which providers load each one and the files it comes from, and a switch that shares it with all of them. Two places holding different content under one name are flagged.
 
 ## What Ramu learned
 

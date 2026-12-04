@@ -296,18 +296,37 @@ test('the phone menu has every desktop section a phone can use, arranged for a p
   const byGroup = (group) => SETTINGS_SECTIONS.filter((section) => section.group === group).map((section) => section.id)
   assert.deepEqual(
     SETTINGS_GROUPS.map((group) => group.id),
-    ['Personal', 'Agents', 'Agent tools', 'Access & host', 'phone'],
+    ['You', 'Work and tools', 'Hosts and devices', 'App', 'phone'],
   )
   assert.deepEqual(byGroup('phone'), ['appearance', 'notifications', 'remote', 'account', 'about'])
-  assert.deepEqual(byGroup('Personal'), ['chats'])
-  assert.deepEqual(byGroup('Agents'), ['providers', 'models', 'agent-setup', 'plugins', 'workflows', 'memory'])
-  assert.deepEqual(byGroup('Agent tools'), ['browser', 'computer', 'devices', 'git'])
-  assert.deepEqual(byGroup('Access & host'), ['access', 'identities', 'system'])
+  assert.deepEqual(byGroup('You'), ['identities', 'providers', 'memory'])
+  assert.deepEqual(byGroup('Work and tools'), [
+    'workflows',
+    'review',
+    'models',
+    'plugins',
+    'skills',
+    'chats',
+    'routines',
+    'browser',
+    'computer',
+    'devices',
+    'git',
+    'agent-setup',
+  ])
+  assert.deepEqual(byGroup('Hosts and devices'), ['system'])
+  assert.deepEqual(byGroup('App'), [])
   // Host pages keep the desktop's names, so a section reads the same on both.
   for (const section of SETTINGS_SECTIONS.filter((entry) => entry.scope === 'host'))
     assert.equal(section.label, SETTINGS_MENU.find((entry) => entry.id === section.id).label)
   assert.equal(sectionById('remote').label, 'Paired computers')
-  assert.ok(searchSettings('izin', null, (text) => (text === 'Permissions' ? 'Izin' : text)).length > 0)
+  assert.ok(
+    searchSettings('aturan', null, (text) => (text === 'Rules and environment' ? 'Aturan dan lingkungan' : text))
+      .length > 0,
+  )
+  // Default access is part of Rules and environment, and the holiday country of Routines.
+  assert.ok(searchSettings('default access', null, (text) => text).some((hit) => hit.section === 'agent-setup'))
+  assert.ok(searchSettings('holiday', null, (text) => text).some((hit) => hit.section === 'routines'))
 
   // Media keys live on the Providers page, found by the services' names.
   assert.equal(sectionById('media'), undefined)

@@ -97,10 +97,10 @@ function hiddenOrBoth(
 const connectionReasons: Record<SharedMcpAccountReadiness['status'], string> = {
   ready:
     'Checked and approved for this login. Its approved tools reach the thread through the shared_mcp server, and each call asks first.',
-  'approval-needed': 'Review access for this login in Settings → Agent setup → MCP servers.',
-  'sign-in-required': 'Sign in to the service in Settings → Agent setup → MCP servers.',
+  'approval-needed': 'Review access for this login in Settings → Connectors → MCP servers.',
+  'sign-in-required': 'Sign in to the service in Settings → Connectors → MCP servers.',
   unsupported: 'This connection cannot be used from this provider.',
-  'not-checked': 'Check this connection in Settings → Agent setup → MCP servers.',
+  'not-checked': 'Check this connection in Settings → Connectors → MCP servers.',
 }
 
 /** Servers the runtime reports that neither Ramu's launch nor a shared connection explains. */
@@ -159,7 +159,7 @@ export function buildSetupSnapshot(input: SetupInputs): AgentSetupSnapshot {
         name: rule.name,
         state: 'omitted',
         reason:
-          'Not sent: these rules are over the size this runtime can receive. Shorten or turn off a rule in Settings → Agent setup → Rules.',
+          'Not sent: these rules are over the size this runtime can receive. Shorten or turn off a rule in Settings → Rules and environment.',
       })
       continue
     }

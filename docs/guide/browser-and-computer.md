@@ -23,7 +23,7 @@ On the phone, the Browser pill opens a full-screen viewer. **Open on this phone*
 
 ## Computer use
 
-**Settings → Computer** is off by default, and works separately from test devices: each has its own setting, and turning one off leaves the other alone. Once on, each thread still needs a screen or app grant, and paired devices need the host's **Computer use** permission. **Settings → Devices & access** grants, takes back or blocks that permission.
+**Settings → Computer** is off by default, and works separately from test devices: each has its own setting, and turning one off leaves the other alone. Once on, each thread still needs a screen or app grant, and paired devices need the host's **Computer use** permission. **Settings → Hosts and phones** grants, takes back or blocks that permission.
 
 - The agent calls `computer_open`, optionally naming one app. It opens automatically once computer use is on.
 - In later turns the agent can look at that computer again with `computer_observe` alone. It never takes control from you or another run this way, and never reopens a computer you stopped.

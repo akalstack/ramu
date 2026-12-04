@@ -53,13 +53,15 @@ const SINGLE_ENVIRONMENT_SECTIONS: readonly string[] = [
   'agent-setup',
   'plugins',
   'identities',
-  'account',
   'system',
   'about',
   'remote',
 ]
-/** Devices & access describes the current environment; it is not selectable. */
-const CURRENT_ENVIRONMENT_SECTIONS: readonly string[] = ['remote']
+/**
+ * Not selectable: Hosts and phones describes the current environment, Connectors and Skills act on the window's own
+ * host, and Usage and limits reads every host at once.
+ */
+const CURRENT_ENVIRONMENT_SECTIONS: readonly string[] = ['remote', 'plugins', 'skills', 'usage']
 export const isSingleEnvironmentSection = (section: string) => SINGLE_ENVIRONMENT_SECTIONS.includes(section)
 export const isCurrentEnvironmentSection = (section: string) => CURRENT_ENVIRONMENT_SECTIONS.includes(section)
 

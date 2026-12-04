@@ -26,7 +26,7 @@ export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[
     'defaultTerminalDock',
     'terminalTabPosition',
   ],
-  access: ['defaultAccess'],
+  'agent-setup': ['defaultAccess'],
   browser: ['agentBrowser'],
   models: [
     'defaultAutoFallback',
@@ -38,7 +38,10 @@ export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[
     'asideModel',
     'titleModel',
   ],
-  workflows: ['goals', 'pullRequestReview', 'advisor'],
+  workflows: ['goals', 'advisor'],
+  review: ['pullRequestReview'],
+  notifications: ['notifyAgentDone'],
+  routines: ['holidayCountry'],
   memory: ['memory'],
   chats: [
     'autoTitles',
@@ -49,7 +52,6 @@ export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[
     'agentThreads',
     'hostDescription',
     'liveViewDesktop',
-    'notifyAgentDone',
     'resumeChatsOnRestart',
     'asyncQuestions',
     'suggestNextMessage',

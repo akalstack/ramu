@@ -824,7 +824,9 @@ function ScreenActivity({
         )}
         {!keepAwake && (
           <span className="text-caption text-muted-foreground">
-            {t('This Mac may sleep when idle and stop the agent. Turn on Keep awake in Settings → System.')}
+            {t(
+              'This Mac may sleep when idle and stop the agent. Turn on Keep awake in Settings → Keep working while away.',
+            )}
           </span>
         )}
         <ComputerProblem needed={needed} error={error} />

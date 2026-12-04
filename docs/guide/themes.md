@@ -38,7 +38,7 @@ In **Customize theme → Background**, a theme can show a picture behind the app
 
 ## Your themes on every device
 
-With a Ramu account and backups turned on (**Settings → Account**), the themes you keep, rename or remove on one device show up on your other devices that hold your backup key: computers through their host, phones signed in to the account. Each device still chooses which theme it shows.
+With a Ramu account and backups turned on (**Settings → Accounts and providers**), the themes you keep, rename or remove on one device show up on your other devices that hold your backup key: computers through their host, phones signed in to the account. Each device still chooses which theme it shows.
 
 - The theme library is sealed with your backup key before it leaves the device, like a settings backup, so the account service cannot read it. It is not offered as a backup to restore.
 - Pictures and icons up to 2 MB each travel with the library. A larger picture stays on the device that has it; elsewhere the theme shows its colors until you import the exported `.ramu-theme` package there.

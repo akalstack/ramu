@@ -10,7 +10,7 @@ To connect from anywhere instead, sign in to the same [Ramu account](account.md#
 
 ## From the desktop app
 
-**Settings → Devices & access** is one page, in the order you set a host up. **Reachable from** and **Devices on your Ramu account** show when Settings is on the host this window runs on; on another host they are set on that host. **Connect a device** and **Devices** show for another host too when this computer may [manage its devices](#manage-devices-from-another-device).
+**Settings → Hosts and phones** is one page, in the order you set a host up. **Reachable from** and **Devices on your Ramu account** show when Settings is on the host this window runs on; on another host they are set on that host. **Connect a device** and **Devices** show for another host too when this computer may [manage its devices](#manage-devices-from-another-device).
 
 **Reachable from** is one choice:
 
@@ -39,7 +39,7 @@ A few steps stay on the host because they need someone at it: installing compute
 
 ### Manage devices from another device
 
-A phone or computer with **full access** and the host's **settings changes** permission manages that host's devices without walking to it: on the desktop, **Settings → Devices & access** with another host selected; on the phone, **Settings → Paired computers → Devices**. It lists the devices with their access and when each was last seen, renames and removes one, removes the others (every paired phone and computer but itself; linked hosts and the host's own desktop keep working), shows a code to connect a new device with **Full access** or **View only**, and answers nearby devices asking to pair. Removing itself disconnects it; it must pair again to come back. Each device's permissions, how long devices stay paired and how the host is reached stay on the host. A computer paired again under another name, such as over another VPN address, stays one device: once its new pairing is in use, the entry it left behind folds into it with its name and permissions, so they are not split across entries.
+A phone or computer with **full access** and the host's **settings changes** permission manages that host's devices without walking to it: on the desktop, **Settings → Hosts and phones** with another host selected; on the phone, **Settings → Paired computers → Devices**. It lists the devices with their access and when each was last seen, renames and removes one, removes the others (every paired phone and computer but itself; linked hosts and the host's own desktop keep working), shows a code to connect a new device with **Full access** or **View only**, and answers nearby devices asking to pair. Removing itself disconnects it; it must pair again to come back. Each device's permissions, how long devices stay paired and how the host is reached stay on the host. A computer paired again under another name, such as over another VPN address, stays one device: once its new pairing is in use, the entry it left behind folds into it with its name and permissions, so they are not split across entries.
 
 Without the permission, the page says so with **Request access**, and the host gets the request like any other. A view-only device can't manage devices. Every change shows on the host as a notification and under **Changes from other devices**, and a headless host prints it.
 
@@ -96,7 +96,7 @@ pnpm server serve --listen 0.0.0.0:7788 --private-network
 ramu pair
 ```
 
-On a computer with the desktop app, you don't need a checkout for these commands: **Install** next to **Terminal command** in **Settings → Background**, or on the last setup step, puts `ramu` in `~/.local/bin` and adds that folder to your shell's PATH (zsh, bash or fish) when it isn't there yet. The command runs the CLI inside the app with the app's own runtime, so it needs no Node.js and always matches the app and its background service. `ramu up` from it relies on the app's service instead of installing another. It follows the app when you move it, and **Remove** deletes only a `ramu` that Ramu wrote. An AppImage, or a Mac app opened straight from Downloads, can't offer it because its path changes each launch.
+On a computer with the desktop app, you don't need a checkout for these commands: **Install** next to **Terminal command** in **Settings → Keep working while away**, or on the last setup step, puts `ramu` in `~/.local/bin` and adds that folder to your shell's PATH (zsh, bash or fish) when it isn't there yet. The command runs the CLI inside the app with the app's own runtime, so it needs no Node.js and always matches the app and its background service. `ramu up` from it relies on the app's service instead of installing another. It follows the app when you move it, and **Remove** deletes only a `ramu` that Ramu wrote. An AppImage, or a Mac app opened straight from Downloads, can't offer it because its path changes each launch.
 
 | Command | What it does |
 | --- | --- |
@@ -129,7 +129,7 @@ A private network (Tailscale, NetBird, ZeroTier or WireGuard) is the simplest ch
 
 ### Ramu Link
 
-Ramu Link gives a host a free `https://ramu-….akalstack.com` address that stays the same and works from any network, with nothing to install but what Ramu runs for you. Choose **Anywhere** under **Settings → Devices & access → Reachable from**, or run `ramu tunnel link` on a headless host. It needs the [Ramu account](account.md) on that host and `cloudflared` (Settings shows how to install it).
+Ramu Link gives a host a free `https://ramu-….akalstack.com` address that stays the same and works from any network, with nothing to install but what Ramu runs for you. Choose **Anywhere** under **Settings → Hosts and phones → Reachable from**, or run `ramu tunnel link` on a headless host. It needs the [Ramu account](account.md) on that host and `cloudflared` (Settings shows how to install it).
 
 - **Three computers per account,** each with its own address. Your phones and other devices that connect don't count. A fourth computer lists the three that hold one, each with **Give back and use here**: that computer keeps working on your network and VPN, and this one takes the link. **Give the slot back** on a computer (or `ramu tunnel release`) frees its own.
 - **While it's on:** the address shows under the choice, with this month's traffic and how many devices are connected through it. Pairing links and the addresses paired devices learn put it first. At home, devices still use the network or VPN address when it answers.
@@ -148,7 +148,7 @@ The relay is `apps/link` in this repository. Deploy it to your own free Cloudfla
 
 ### Your own tunnel
 
-A tunnel gives the host an `https://` address that works from any network, including devices that are not on your VPN. **Reach from anywhere** under **Settings → Devices & access → Reachable from → Advanced** (or `ramu tunnel` on a headless host) offers:
+A tunnel gives the host an `https://` address that works from any network, including devices that are not on your VPN. **Reach from anywhere** under **Settings → Hosts and phones → Reachable from → Advanced** (or `ramu tunnel` on a headless host) offers:
 
 | Choice | What Ramu does | You need |
 | --- | --- | --- |
@@ -172,11 +172,11 @@ Restart=on-failure
 WantedBy=default.target
 ```
 
-The desktop app installs its own background service with **Settings → Background → Start at login**: a LaunchAgent on macOS, a systemd user service on Linux, a startup app on Windows. On Windows it starts when you sign in, without opening a window. If you turn Ramu off under **Startup apps** in Windows, it stays off until you turn on **Start at login** in Ramu. It is off until you choose it; choosing **This network** or **Anywhere** in **Devices & access** turns it on as **Stay reachable after a restart**, together with **Keep host awake** while plugged in. **Keep host awake** stops the host suspending from idle while the service runs (`caffeinate` on macOS, a `systemd-inhibit` sleep lock on Linux); **Plugged in, or while agents work** keeps a laptop awake on battery only while agents work, and a minute after (so a queue of runs is not cut by sleep), and lets it sleep otherwise; **Always** keeps it awake on battery too. The display still dims and turns off as usual. **Restart service** in the same place restarts it and reconnects the window as soon as it is back; `ramu stop` stops it.
+The desktop app installs its own background service with **Settings → Keep working while away → Start at login**: a LaunchAgent on macOS, a systemd user service on Linux, a startup app on Windows. On Windows it starts when you sign in, without opening a window. If you turn Ramu off under **Startup apps** in Windows, it stays off until you turn on **Start at login** in Ramu. It is off until you choose it; choosing **This network** or **Anywhere** in **Hosts and phones** turns it on as **Stay reachable after a restart**, together with **Keep host awake** while plugged in. **Keep host awake** stops the host suspending from idle while the service runs (`caffeinate` on macOS, a `systemd-inhibit` sleep lock on Linux); **Plugged in, or while agents work** keeps a laptop awake on battery only while agents work, and a minute after (so a queue of runs is not cut by sleep), and lets it sleep otherwise; **Always** keeps it awake on battery too. The display still dims and turns off as usual. **Restart service** in the same place restarts it and reconnects the window as soon as it is back; `ramu stop` stops it.
 
 ### Keeping hosts up to date
 
-**Hosts you use** in **Settings → Devices & access** shows each connected host's Ramu version and provider CLIs, with **Update Ramu** and **Update providers** when something is newer; **Update all hosts** does every host at once, this computer last. The phone's host list has the same actions. Viewer devices see none of this.
+**Hosts you use** in **Settings → Hosts and phones** shows each connected host's Ramu version and provider CLIs, with **Update Ramu** and **Update providers** when something is newer; **Update all hosts** does every host at once, this computer last. The phone's host list has the same actions. Viewer devices see none of this.
 
 - **A host with Ramu's desktop app open** downloads the release and its app installs it, then restarts and reconnects. It installs only signed builds. A build that isn't signed says so and points to the release on GitHub.
 - **A Mac host whose Ramu app is closed** (its background service keeps running) downloads the release and opens the app, which installs it as it starts, before its window, then reconnects. Threads keep running meanwhile.

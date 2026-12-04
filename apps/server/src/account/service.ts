@@ -825,7 +825,7 @@ export class AccountService {
     if (!peer.startsWith('account:') || !state.listedId || !state.user)
       return 'That host is not listed in your Ramu account.'
     if (!state.hostLinks)
-      return 'That host does not let your account’s hosts link without asking. On it, turn on “Hosts on my Ramu account link without asking” under Settings → Devices & access → Linked hosts, or link it from a device connected to both.'
+      return 'That host does not let your account’s hosts link without asking. On it, turn on “Hosts on my Ramu account link without asking” under Settings → Hosts and phones → Linked hosts, or link it from a device connected to both.'
     const from = peer.slice('account:'.length)
     if (Object.entries(state.accountHosts).some(([id, asker]) => asker === from && !stillPaired(id)))
       return 'That host removed the earlier link for your host’s agents. To link again, turn “Hosts on my Ramu account link without asking” off and on there, or link it from a device connected to both.'

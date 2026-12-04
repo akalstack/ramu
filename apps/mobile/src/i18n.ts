@@ -25,7 +25,7 @@ const en = {
   pairPaused: 'Camera paused',
   pairScanAgain: 'Scan again',
   pairQrHint:
-    'Point the camera at the QR code Ramu shows on your computer: in setup, or Settings → Devices & access → Connect a device.',
+    'Point the camera at the QR code Ramu shows on your computer: in setup, or Settings → Hosts and phones → Connect a device.',
   pairPairingWith: 'Pairing with {0}…',
   pairedWith: 'Paired with {0}',
   pairProblemExpired: 'That code has expired or was already used',
@@ -81,10 +81,10 @@ const en = {
     'Install Tailscale (free) on your computer and this phone, and sign in to the same account.',
   onboardAltOwnRelay: 'Run your own Ramu Link on a free Cloudflare account.',
   onboardAltQuick:
-    'Use a quick tunnel in Settings → Devices & access → Reachable from → Advanced. Its address changes each time Ramu starts.',
-  onboardAltNgrok: 'Use ngrok in Settings → Devices & access → Reachable from → Advanced.',
+    'Use a quick tunnel in Settings → Hosts and phones → Reachable from → Advanced. Its address changes each time Ramu starts.',
+  onboardAltNgrok: 'Use ngrok in Settings → Hosts and phones → Reachable from → Advanced.',
   onboardHowTo: 'How to set it up',
-  onboardOnComputer: 'On your computer: Settings → Devices & access → Reachable from → Anywhere.',
+  onboardOnComputer: 'On your computer: Settings → Hosts and phones → Reachable from → Anywhere.',
   onboardAlsoSignIn: 'Also sign in to my Ramu account',
   onboardAlsoSignInHint: 'Computers you list in your account then appear on this phone without a code.',
   onboardNotifyTitle: 'Know when agents need you',

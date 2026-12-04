@@ -82,7 +82,7 @@ export function PairingRequestDialog() {
           type: 'info',
           timeout: TOAST_MS.input,
           title: deviceChangeText(change, t),
-          description: t('Review it under Devices in Settings → Devices & access.'),
+          description: t('Review it under Devices in Settings → Hosts and phones.'),
         }),
       ),
     [],

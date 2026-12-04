@@ -82,12 +82,6 @@ export function ChatsSettings({ draft, onChange, busy }: DraftProps) {
       />
       <ToggleRow
         {...toggleProps}
-        setting="notifyAgentDone"
-        title="Agent notifications"
-        description="Notify when an agent finishes, needs input, or fails."
-      />
-      <ToggleRow
-        {...toggleProps}
         setting="resumeChatsOnRestart"
         title="Continue threads after restart"
         description="Resume unfinished threads when the service restarts. Stopped and completed threads stay stopped."

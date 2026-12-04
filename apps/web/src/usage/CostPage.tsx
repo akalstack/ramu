@@ -155,12 +155,12 @@ function readView(): UsageView {
 }
 
 /**
- * Usage across every connected host, opened from the sidebar, in two tabs: how much of each plan's limits is left now,
- * and what agents' work cost over a period: the plans' work valued at API prices beside what API keys were billed, how
- * much each subscription saved, and where the tokens went. The tab, period, account and host are remembered on this
- * device.
+ * Usage across every connected host, in Settings → Usage and limits and on the sidebar, in two tabs: how much of each
+ * plan's limits is left now, and what agents' work cost over a period: the plans' work valued at API prices beside what
+ * API keys were billed, how much each subscription saved, and where the tokens went. The tab, period, account and host
+ * are remembered on this device.
  */
-export function CostPage() {
+export function CostPage({ embedded = false }: { embedded?: boolean }) {
   useLanguage()
   const [view, setView] = useState(readView)
   const change = (patch: Partial<UsageView>) =>
@@ -203,8 +203,9 @@ export function CostPage() {
   }
   const hostChoices = read?.reports ?? []
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto scroll-fade-y">
-      <div className="mx-auto flex w-full max-w-[980px] flex-col gap-6 px-8 pt-5 pb-10">
+    // In Settings → Usage and limits the page scrolls and pads it, so it draws only its own content there.
+    <div className={cn('flex min-h-0 flex-1 flex-col', !embedded && 'overflow-y-auto scroll-fade-y')}>
+      <div className={cn('mx-auto flex w-full max-w-[980px] flex-col gap-6', !embedded && 'px-8 pt-5 pb-10')}>
         <SegmentedControl
           aria-label={t('Usage')}
           className="self-start"

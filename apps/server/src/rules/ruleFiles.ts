@@ -39,7 +39,7 @@ const slug = (name: string) =>
 /** The rules file Claude Code reads: `paths:` frontmatter with Ramu's marker, then the rule. */
 function ruleFileText(rule: Rule): string {
   const frontmatter = stringify({ paths: rule.paths, [MARKER]: rule.id })
-  return `---\n# Written by Ramu from Settings → Agent setup → Rules. Edit the rule there; changes here are replaced.\n${frontmatter}---\n\n# ${rule.name}\n\n${rule.body}\n`
+  return `---\n# Written by Ramu from Settings → Rules and environment. Edit the rule there; changes here are replaced.\n${frontmatter}---\n\n# ${rule.name}\n\n${rule.body}\n`
 }
 
 /** The rule id in a file Ramu wrote, or null for anyone else's file. */

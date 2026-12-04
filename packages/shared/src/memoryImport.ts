@@ -68,7 +68,7 @@ Turn another tool's memories into one JSON file. The person then reviews that fi
 
 Ramu's own import already reads Hermes Agent, OpenClaw, the notes Claude Code, Codex and Gemini CLI saved, claude-mem,
 Engram, basic-memory, the MCP memory server's \`memory.jsonl\`, Markdown files and folders of Markdown notes.
-For those, tell the person to use **Settings → Memory & learning → Import…** instead of this skill.
+For those, tell the person to use **Settings → Memory and learning → Import…** instead of this skill.
 
 ## Steps
 
@@ -83,7 +83,7 @@ For those, tell the person to use **Settings → Memory & learning → Import…
 5. Keep the meaning and wording of each note. Do not add facts. Split one that covers several unrelated things.
 6. Write the file outside any repository, for example in the system's temporary folder, so it is never committed.
 7. Give the person the file's full path and how many notes it holds and how many were left out, without quoting private
-   notes. Tell them to open **Settings → Memory & learning → Import…** on this host, enter the path under **A file or
+   notes. Tell them to open **Settings → Memory and learning → Import…** on this host, enter the path under **A file or
    folder**, review the notes and import them, then delete the file.
 
 Do not save the notes with Ramu's memory tools: the person chooses them in the review.

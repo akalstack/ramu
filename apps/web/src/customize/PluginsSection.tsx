@@ -20,6 +20,7 @@ import { Dialog, Menu } from '../Menu'
 import { useHost } from '../workspace/HostProvider'
 import { useHostRuntime } from '../workspace/workspace'
 import { AccountSignIn, Credential, startAccountSignIn } from '../settings/Plugins'
+import { takePendingPluginSource } from '../settings/pluginLinks'
 import { errorText } from '../lib/errors'
 import { t, useLanguage } from '../i18n'
 import { CustomizeHeader, displayName, ExtensionGrid, ExtensionItem, Quiet, SectionTitle } from './parts'
@@ -210,6 +211,12 @@ export function PluginsSection({
     if (install) void stage(`listing:${install.name}`, { source: install.name, index: install.index })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- opens once for each request
   }, [install])
+  // A getramu.dev install link that arrived before this opened goes straight to its review.
+  const [link] = useState(takePendingPluginSource)
+  useEffect(() => {
+    if (link) void stage('link', { source: link.source, ...(link.index ? { index: link.index } : {}) })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the link the page opened with
+  }, [link])
   const shown = (installed ?? []).filter((plugin) => matches(plugin, query))
   const needsSetup = shown.filter(
     (plugin) =>

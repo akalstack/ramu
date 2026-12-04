@@ -127,7 +127,7 @@ export class PairingRequests {
     if (peer.startsWith('account:') && this.options.addresses && !this.options.addresses().length)
       throw new PairingError(
         409,
-        'Other devices can’t reach this computer yet. On it, open Settings → Devices & access and choose This network or Anywhere, then try again.',
+        'Other devices can’t reach this computer yet. On it, open Settings → Hosts and phones and choose This network or Anywhere, then try again.',
       )
     if (this.declined.has(peer)) throw new PairingError(429, 'The host declined. Try again in a minute.')
     // A new request from the same address replaces its unanswered one.

@@ -72,7 +72,7 @@ export class WebhookSetup {
     const url = urls.find((entry) => entry.url.startsWith('https://'))?.url
     if (!url)
       throw new Error(
-        'GitHub cannot reach this host yet. Choose Anywhere under Settings → Devices & access → Reachable from (or run ramu tunnel quick), then try again.',
+        'GitHub cannot reach this host yet. Choose Anywhere under Settings → Hosts and phones → Reachable from (or run ramu tunnel quick), then try again.',
       )
     if (!secret) throw new Error('The schedule has no secret to sign requests with.')
     return { url, secret, events: githubEventsFor(schedule.rule as WebhookTrigger) }

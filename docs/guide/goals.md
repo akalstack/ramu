@@ -13,7 +13,7 @@ The goal bar has Pause, Resume and Clear. **Stop** interrupts the current turn a
 
 ## Settings
 
-**Settings → Goals & delegation**:
+**Settings → What Ramu can do**:
 
 - **Automatic goals** (on): agents create goals for work that needs more turns. Turn it off to use `/goal` yourself.
 - **Maximum continuation turns** (10): 1 to 1000, or unlimited. Your own messages don't count. A goal that reaches it stops, and a notice above the message box says so, with **Continue for N more turns** and **Raise limit** for that goal alone.

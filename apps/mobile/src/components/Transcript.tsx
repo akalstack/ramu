@@ -2721,13 +2721,13 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
           item.rememberable
             ? 'Saved approvals apply to the selected rule. Allow once applies only to this request.'
             : item.always
-              ? 'Always allow lets this tool run without asking. Change it back in Customize → MCP servers.'
+              ? 'Always allow lets this tool run without asking. Change it back in Settings → Connectors.'
               : item.productionDeploy
                 ? 'Allow in this thread lasts until the thread ends or Ramu restarts; other threads still ask.'
                 : item.projectLocation
                   ? 'Your next project goes in the same place unless you change it.'
                   : item.hostLink
-                    ? 'Link it in Ramu on the computer this thread runs on (Settings → Devices & access → Linked hosts), then tap Continue.'
+                    ? 'Link it in Ramu on the computer this thread runs on (Settings → Hosts and phones → Linked hosts), then tap Continue.'
                     : 'Applies to this request only.',
         )}
       </T>

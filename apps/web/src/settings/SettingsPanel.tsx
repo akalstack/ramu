@@ -45,7 +45,10 @@ import { ShortcutsSettings, type Shortcut } from './ShortcutsSettings'
 import { SystemSettings } from './SystemSettings'
 import { ToggleRow } from './ToggleRow'
 import { AgentSetup, type SetupView } from './AgentSetup'
-import { PluginSettings } from './Plugins'
+import { ConnectorSettings, SkillSettings } from '../customize/CustomizeSettings'
+import { CostPage } from '../usage/CostPage'
+import { settingsSectionOf } from '@ramu/shared/settingsMenu'
+import { RoutineSettings } from './RoutineSettings'
 import { IdentitySettings } from './Identities'
 import { AccountSettings } from './AccountSettings'
 import { AboutSettings } from './AboutSettings'
@@ -54,6 +57,11 @@ import { SettingsTransfer } from './SettingsTransfer'
 const SETUP_TABS: Record<string, SetupView> = {
   'Environment variables': 'environment',
   Rules: 'rules',
+}
+const CONNECTOR_TABS: Record<string, 'plugins' | 'mcp'> = {
+  Plugins: 'plugins',
+  'Install from a source': 'plugins',
+  'MCP servers': 'mcp',
 }
 
 export function SettingsPanel({
@@ -64,7 +72,8 @@ export function SettingsPanel({
   shortcuts = [],
 }: {
   onClose: () => void
-  initialSection?: SettingsSection
+  /** A section id, or the id of one folded into another (`settingsSectionOf`). */
+  initialSection?: string
   initialTarget?: string
   /** The host Settings opens on; the window's own host and All hosts stay selectable. */
   initialHost?: string
@@ -73,8 +82,8 @@ export function SettingsPanel({
   useLanguage()
 
   const app = useAppSettings()
-  const [page, setPage] = useState<SettingsSection>(initialSection)
-  useEffect(() => setPage(initialSection), [initialSection])
+  const [page, setPage] = useState<SettingsSection>(() => settingsSectionOf(initialSection) ?? 'appearance')
+  useEffect(() => setPage(settingsSectionOf(initialSection) ?? 'appearance'), [initialSection])
   // The row to scroll to; a new object each time, so the same link pressed twice scrolls twice.
   const [jump, setJump] = useState<{ title: string } | undefined>(undefined)
   useEffect(() => setJump(initialTarget ? { title: initialTarget } : undefined), [initialTarget])
@@ -83,6 +92,19 @@ export function SettingsPanel({
     setJump({ title })
   }
   const openWorkModels = () => openAt('models', WORK_MODELS_TITLE)
+  // A link to a section while Settings is open, such as a Skills link on Memory and learning, moves to it here: the
+  // section Settings opened on may already be the one asked for, so the opening section alone would not change.
+  useEffect(() => {
+    const show = (event: Event) => {
+      const detail = (event as CustomEvent<{ section?: string; target?: string } | undefined>).detail
+      const section = detail?.section && settingsSectionOf(detail.section)
+      if (!section) return
+      setPage(section)
+      setJump(detail.target ? { title: detail.target } : undefined)
+    }
+    window.addEventListener('ramu:settings', show)
+    return () => window.removeEventListener('ramu:settings', show)
+  }, [])
   const scope = useSettingsScope(page, initialHost)
   const [appDraft, setAppDraft] = useState<AppPreferences>(() => structuredClone(scope.preferences))
   const store = useModelSets()
@@ -107,6 +129,10 @@ export function SettingsPanel({
   // Search and Customize land on a tab of Agent setup by its title; a new object each time, as `jump` is.
   const setupTab = useMemo(() => {
     const view = jump && SETUP_TABS[jump.title]
+    return view ? { view } : undefined
+  }, [jump])
+  const connectorTab = useMemo(() => {
+    const view = jump && CONNECTOR_TABS[jump.title]
     return view ? { view } : undefined
   }, [jump])
   const settingsChanged = paths.length > 0 || modelsChanged || scope.edited.size > 0
@@ -235,6 +261,9 @@ export function SettingsPanel({
               >
                 {page === 'providers' && (
                   <>
+                    <AccountSettings />
+                    {/* Copying settings acts on the window's own host, so it shows only while that host is selected. */}
+                    {scope.primaryId === scope.currentId && <SettingsTransfer />}
                     <SettingsGroupTitle>{t('Providers')}</SettingsGroupTitle>
                     <ProviderSettings value={appDraft} onChange={setAppDraft} onOpenSection={setPage} />
                     <MediaSettings onOpenAbilities={() => openAt('models', 'Abilities')} />
@@ -250,21 +279,28 @@ export function SettingsPanel({
                   </>
                 )}
                 {page === 'remote' && <DevicesAccessSettings {...draftProps} />}
+                {page === 'agent-setup' && <AccessSettings {...draftProps} />}
                 {page === 'agent-setup' && (
                   <AgentSetup
                     show={setupTab}
                     environment={<EnvironmentSettings environment={environment} preferences={appDraft} busy={busy} />}
                   />
                 )}
-                {page === 'plugins' && <PluginSettings />}
-                {page === 'identities' && <IdentitySettings />}
-                {page === 'account' && (
-                  <>
-                    <AccountSettings />
-                    {/* Copying settings acts on the window's own host, so it shows only while that host is selected. */}
-                    {scope.primaryId === scope.currentId && <SettingsTransfer />}
-                  </>
+                {page === 'plugins' && <ConnectorSettings show={connectorTab} />}
+                {page === 'skills' && <SkillSettings onOpenConnectors={() => openAt('plugins', 'Plugins')} />}
+                {page === 'usage' && <CostPage embedded />}
+                {page === 'routines' && <RoutineSettings draft={appDraft} onChange={setAppDraft} />}
+                {page === 'notifications' && (
+                  <div className={SETTINGS_FORM_CLASS}>
+                    <ToggleRow
+                      {...draftProps}
+                      setting="notifyAgentDone"
+                      title="Agent notifications"
+                      description="Notify when an agent finishes, needs input, or fails."
+                    />
+                  </div>
                 )}
+                {page === 'identities' && <IdentitySettings />}
                 {page === 'system' && <SystemSettings {...draftProps} />}
                 {page === 'about' && <AboutSettings {...draftProps} />}
                 {page === 'appearance' && (
@@ -274,7 +310,6 @@ export function SettingsPanel({
                 {page === 'browser' && <BrowserSettings {...draftProps} />}
                 {page === 'computer' && <ComputerUseSettings {...draftProps} />}
                 {page === 'devices' && <TestDevicesPage onLeave={hasChanges ? undefined : onClose} />}
-                {page === 'access' && <AccessSettings {...draftProps} />}
                 {page === 'memory' && (
                   <>
                     <MemorySettings
@@ -308,10 +343,10 @@ export function SettingsPanel({
                 {page === 'workflows' && (
                   <>
                     <GoalSettings value={appDraft.goals} onChange={(goals) => setAppDraft({ ...appDraft, goals })} />
-                    <PullRequestReviewSettings value={appDraft} onChange={setAppDraft} busy={busy} />
                     <AdvisorSettings value={appDraft} onChange={setAppDraft} busy={busy} />
                   </>
                 )}
+                {page === 'review' && <PullRequestReviewSettings value={appDraft} onChange={setAppDraft} busy={busy} />}
                 {page === 'chats' && (
                   <>
                     <ChatsSettings {...draftProps} />
