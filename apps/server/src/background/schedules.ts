@@ -5,8 +5,9 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { DateTime } from 'luxon'
 import { nextTiming, nextTimingEvent, timingRuleSchema, upcomingTimings, type HolidayCheck } from './timing'
 import { describeTiming } from '@ramu/shared/timingWords'
-import { isReadOnlyThread, markReadOnly } from '../agent/readOnlyThreads'
-import { chooseThread, type ReuseCandidate } from '@ramu/shared/threadReuse'
+import { markReadOnly } from '../agent/readOnlyThreads'
+import { chooseThread } from '@ramu/shared/threadReuse'
+import { threadCandidate } from './threadCandidate'
 import { z } from 'zod'
 import type { Db } from '../db'
 import type { AgentService } from '../agent'
@@ -718,7 +719,15 @@ export class ScheduleService {
             'SELECT task_id AS taskId, id AS runId, session_id AS sessionId FROM schedule_runs WHERE schedule_id=? AND id!=? AND task_id IS NOT NULL ORDER BY created_at DESC, due_at DESC LIMIT 1',
           )
           .get(s.id, run.id) as { taskId: string; runId: string | null; sessionId: string | null } | undefined)
-    const candidate = last ? this.candidate(last.taskId, last.runId) : null
+    const candidate = last
+      ? threadCandidate(
+          this.db,
+          this.workspace,
+          this.agents,
+          last.taskId,
+          last.runId ? this.workspace.getAppState<string | null>(subjectKey(last.runId), null) : null,
+        )
+      : null
     const decision = chooseThread(candidate, {
       choice: s.targetTaskId ? 'same' : (s.thread ?? 'auto'),
       provider: s.settings.provider,
@@ -728,49 +737,6 @@ export class ScheduleService {
     })
     if (!decision.reuse && s.targetTaskId) throw new Error('The thread this schedule sends to was deleted.')
     return decision.reuse ? decision.taskId : null
-  }
-  /** What the reuse rule needs to know about a thread, read from the host. */
-  private candidate(taskId: string, runId: string | null): ReuseCandidate {
-    const gone = (state: ReuseCandidate['state']): ReuseCandidate => ({
-      taskId,
-      state,
-      provider: 'claude-code',
-      readOnly: false,
-      subject: null,
-      contextPercent: null,
-      lastActivityAt: 0,
-      cacheUntil: null,
-      unsavedWork: false,
-    })
-    if (!this.threadExists(taskId)) return gone('missing')
-    const task = this.workspace.getTask(taskId)
-    if (task.status === 'archived') return gone('archived')
-    const session = this.agents.list(taskId).findLast((entry) => !entry.parentId)
-    if (!session) return gone('missing')
-    const context = this.agents.context(session.id)
-    const lastActivityAt = context?.lastRequestAt ?? context?.at ?? session.createdAt
-    const state: ReuseCandidate['state'] =
-      session.state === 'running' || session.state === 'starting'
-        ? 'running'
-        : session.state === 'needs-input'
-          ? 'needs-input'
-          : session.state === 'failed'
-            ? 'failed'
-            : task.doneAt
-              ? 'done'
-              : 'resting'
-    return {
-      taskId,
-      state,
-      provider: session.settings.provider,
-      readOnly: isReadOnlyThread(this.db, taskId),
-      subject: runId ? this.workspace.getAppState<string | null>(subjectKey(runId), null) : null,
-      contextPercent: context?.percent ?? null,
-      lastActivityAt,
-      cacheUntil: context?.lastRequestAt && context.cacheTtlMs ? context.lastRequestAt + context.cacheTtlMs : null,
-      // Ramu does not yet read a resting checkout's state here; a run left with changes ends needs-input or failed.
-      unsavedWork: false,
-    }
   }
   private async sendIntoThread(run: ScheduleRun, s: Schedule, taskId: string, prompt: string): Promise<void> {
     if (!this.threadExists(taskId)) throw new Error('The thread this schedule sends to was deleted.')

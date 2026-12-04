@@ -49,6 +49,9 @@ import { routeProject } from '../workspace/projectRouter'
 import { continuationFacts, git } from '../workspace/git'
 import { redactSecrets } from '@ramu/shared/secrets'
 import { threadOutcome, type ThreadOutcome } from './threadOutcome'
+import { threadCandidate } from './threadCandidate'
+import { chooseThread } from '@ramu/shared/threadReuse'
+import { markReadOnly } from '../agent/readOnlyThreads'
 import { remoteThreadId, type RemoteRequest, type RemoteStatus, type RemoteThreads } from './remoteThreads'
 import type { DeviceInfo } from '../remote/devices'
 import { agentSettings } from '../ipc/schemas'
@@ -83,6 +86,9 @@ const hostFacts = () => ({ platform: process.platform, arch: process.arch })
 
 const EFFORT = agentSettings.shape.effort.unwrap()
 /** A model an agent names by handle (agent_models lists them) and its effort, resolved on the host that runs it. */
+/** What a thread an agent started is about, so a later start on the same subject can continue it. */
+const subjectKey = (taskId: string) => `thread-subject:${taskId}`
+
 export const MODEL_CHOICE = {
   model: z
     .string()
@@ -90,9 +96,9 @@ export const MODEL_CHOICE = {
     .max(80)
     .optional()
     .describe(
-      "With host: a model handle from that host's own models (agent_models with host lists them). Without it, that host keeps this thread's model when it has it, or uses its own default.",
+      "A model handle from agent_models, from any provider signed in here (or, with host, from that host's own). Without it a thread here runs this thread's model, and one on another host keeps it when that host has it, or uses its own default.",
     ),
-  effort: EFFORT.optional().describe('With host: the reasoning effort for that model there.'),
+  effort: EFFORT.optional().describe('The reasoning effort for that model.'),
 }
 
 /** What a paired host answers to `hostThreads.models`, bounded since the other host is not trusted. */
@@ -219,6 +225,8 @@ export interface ThreadRequest {
   checkout?: 'default' | 'current' | 'worktree'
   branch?: string
   bringChanges?: boolean
+  readOnly?: boolean
+  subject?: string
 }
 
 interface Planned extends ThreadRequest {
@@ -228,6 +236,8 @@ interface Planned extends ThreadRequest {
   projectName: string
   mode: 'current' | 'worktree'
   attachments?: string[]
+  /** A read-only thread works in the starting thread's checkout, so it reuses that checkout's workspace. */
+  workspaceId?: string | null
 }
 
 export interface StartOptions {
@@ -267,6 +277,20 @@ const thread = z.object({
   checkout: z.enum(['default', 'current', 'worktree']).optional(),
   branch: z.string().min(1).max(120).optional(),
   bringChanges: z.boolean().optional(),
+  readOnly: z
+    .boolean()
+    .optional()
+    .describe(
+      "Only reads: works in this thread's own checkout in place (no copy, no new worktree) and cannot change files. For a review or a second opinion, often on another provider's model.",
+    ),
+  subject: z
+    .string()
+    .min(1)
+    .max(200)
+    .optional()
+    .describe(
+      'What the thread is about, such as "pr:491" or "review:auth-refresh". A later thread_start with the same subject continues that thread when it still fits (same provider and access, room in its context) instead of starting another.',
+    ),
 })
 
 /**
@@ -452,7 +476,7 @@ export class AgentThreadService {
     server.registerTool(
       'thread_start',
       {
-        description: `Start new threads the person owns, when they ask for separate work: a follow-up here, a change in another project, or several parts in parallel. Each thread appears in the sidebar, keeps working on its own and reports back here when it finishes or needs input. This is not ramu_agent: a helper works for this thread and ends with it. Write each prompt as a complete brief (goal, what to change, what is already known, how to tell it is done) because the new thread has not seen this conversation. project takes a name or id and defaults to this one. checkout: default follows the project's setting; worktree gives a new branch (optional branch name); bringChanges copies this checkout's uncommitted changes into a new worktree of the same project. host starts them on another host your agents can use (see project_list with host); project is then required, model and effort pick their model from that host's own (agent_models with host lists them; without model, that host keeps this thread's model when it has it, or uses its own default), and that host decides the most access they get. Up to ${MAX_THREADS_PER_CALL} at once. The person may be asked to approve first; if they decline, do not retry.`,
+        description: `Start new threads the person owns, when they ask for separate work: a follow-up here, a change in another project, or several parts in parallel. Each thread appears in the sidebar, keeps working on its own and reports back here when it finishes or needs input, so its result arrives as a message for you to act on. For a second look by another model, such as a review on another provider, start one with readOnly and model: it reads this checkout in place and cannot change it. Your provider's own subagents stay the way to split work inside this thread. Write each prompt as a complete brief (goal, what to change, what is already known, how to tell it is done) because the new thread has not seen this conversation. project takes a name or id and defaults to this one. checkout: default follows the project's setting; worktree gives a new branch (optional branch name); bringChanges copies this checkout's uncommitted changes into a new worktree of the same project. model and effort pick any signed-in provider's model (agent_models lists them); without model a thread here runs this thread's model. host starts them on another host your agents can use (see project_list with host); project is then required, model and effort pick from that host's own (agent_models with host lists them; without model, that host keeps this thread's model when it has it, or uses its own default), and that host decides the most access they get. subject names what a thread is about, so a later start on the same subject continues it. Up to ${MAX_THREADS_PER_CALL} at once. The person may be asked to approve first; if they decline, do not retry.`,
         inputSchema: {
           threads: z.array(thread).min(1).max(MAX_THREADS_PER_CALL),
           access: z.enum(['edits', 'auto', 'full']).optional(),
@@ -463,12 +487,9 @@ export class AgentThreadService {
       },
       ({ threads, access, host, model, effort, requestId }, extra) =>
         this.once(sessionId, 'thread_start', requestId, async () => {
-          if ((model || effort) && !host)
-            throw new Error(
-              "model and effort choose a model on another host. A thread started here runs this thread's model.",
-            )
           const caller = this.agents.get(sessionId)
-          const settings = { ...caller.settings, ...(access ? { access } : {}) }
+          const asked = { ...caller.settings, ...(access ? { access } : {}) }
+          const settings = !host && (model || effort) ? await this.localModel(asked, model, effort) : asked
           if (ACCESS_RANK[settings.access] > ACCESS_RANK[caller.settings.access])
             throw new Error('A started thread cannot have more access than this thread.')
           const depth = this.depthOf(caller.taskId) + 1
@@ -494,7 +515,22 @@ export class AgentThreadService {
               extra.signal,
               { model, effort },
             )
-          const planned = await this.plan(threads, callerTask, settings, extra.signal)
+          const all = await this.plan(threads, callerTask, settings, extra.signal)
+          // Work on a subject a thread started here already covers goes to that thread, by the shared reuse rule.
+          const continued: { threadId: string; why: string }[] = []
+          const planned: Planned[] = []
+          for (const entry of all) {
+            const into = entry.subject ? await this.continueSubject(callerTask, entry, settings) : null
+            if (into) continued.push(into)
+            else planned.push(entry)
+          }
+          if (!planned.length)
+            return {
+              started: [],
+              continued,
+              note: 'Sent to the thread already working on that subject; it reports back here.',
+              next: 'End your turn and do not poll.',
+            }
           if (!this.preApproved(caller, planned)) {
             const allowed = await this.agents.requestPermission(
               sessionId,
@@ -520,6 +556,7 @@ export class AgentThreadService {
           this.agents.threadsStarted(sessionId, started)
           return {
             started: started.map((entry) => ({ threadId: entry.taskId, ...entry })),
+            ...(continued.length ? { continued } : {}),
             note: 'Each thread reports back here when it finishes or needs input.',
             next: 'End your turn and do not poll; use thread_status only if the person asks.',
           }
@@ -1513,10 +1550,78 @@ export class AgentThreadService {
     return started
   }
 
+  /** The settings for a model picked by handle from any provider signed in on this host. */
+  private async localModel(
+    base: AgentSettings,
+    handle?: string,
+    effort?: AgentSettings['effort'],
+  ): Promise<AgentSettings> {
+    const models = (await this.agents.catalog()).flatMap((catalog) => catalog.models)
+    let settings = base
+    let model = models.find((entry) => entry.provider === base.provider && entry.id === base.model)
+    if (handle) {
+      const named = findModelByHandle(models, handle)
+      if (!named) throw new Error(`Name a model from: ${modelHandles(models).join(', ')}. agent_models lists them.`)
+      model = named
+      // Another provider signs in with its own login, which the project's identity picks when the thread starts.
+      const { accountId: _accountId, ...rest } = base
+      settings = {
+        ...(named.provider === base.provider ? base : rest),
+        provider: named.provider,
+        model: named.id,
+        effort: named.defaultEffort ?? null,
+      }
+    }
+    if (effort) {
+      if (!model?.efforts.includes(effort)) throw new Error(`Effort ${effort} is not available for that model.`)
+      settings = { ...settings, effort }
+    }
+    return settings
+  }
+
+  /**
+   * Sends a request into the thread this one already started on the same subject, when the reuse rule says it still
+   * fits; returns null to start a new thread.
+   */
+  private async continueSubject(
+    callerTask: Task,
+    entry: Planned,
+    settings: AgentSettings,
+  ): Promise<{ threadId: string; why: string } | null> {
+    const linked = this.db
+      .prepare('SELECT target_task_id AS taskId FROM thread_links WHERE source_task_id = ? ORDER BY created_at DESC')
+      .all(callerTask.id) as { taskId: string }[]
+    const match = linked.find(
+      (link) => this.workspace.getAppState<string | null>(subjectKey(link.taskId), null) === entry.subject,
+    )
+    if (!match) return null
+    const candidate = threadCandidate(this.db, this.workspace, this.agents, match.taskId, entry.subject ?? null)
+    const decision = chooseThread(candidate, {
+      choice: 'auto',
+      provider: settings.provider,
+      readOnly: Boolean(entry.readOnly),
+      subject: entry.subject ?? null,
+      now: Date.now(),
+    })
+    if (!decision.reuse) return null
+    const target = this.latestSession(match.taskId)
+    if (!target) return null
+    await this.agents.submit(
+      target.id,
+      `Message from the thread "${callerTask.title}":\n\n${entry.prompt}`,
+      'queue',
+      [],
+      undefined,
+      false,
+      { kind: 'thread-message', taskId: callerTask.id, title: callerTask.title, detail: clipText(entry.prompt, 4000) },
+    )
+    return { threadId: match.taskId, why: decision.why }
+  }
+
   /** Resolves each request to a project and checkout before anything is created, so a bad name creates nothing. */
   async plan(
     requests: ThreadRequest[],
-    from: Pick<Task, 'projectId'> | null,
+    from: (Pick<Task, 'projectId'> & Partial<Pick<Task, 'mode' | 'workspaceId'>>) | null,
     settings: AgentSettings,
     signal?: AbortSignal,
   ): Promise<Planned[]> {
@@ -1545,6 +1650,15 @@ export class AgentThreadService {
       }
       if (request.bringChanges && (!from || projectId !== from.projectId))
         throw new Error('bringChanges copies this checkout, so it only works for a thread in this same project.')
+      if (request.readOnly && (request.bringChanges || request.branch || request.checkout === 'worktree'))
+        throw new Error(
+          'A read-only thread works in an existing checkout; leave out bringChanges, branch and worktree.',
+        )
+      // A read-only thread in this same project reads this thread's own checkout in place.
+      if (request.readOnly && from?.mode && projectId === from.projectId) {
+        planned.push({ ...request, projectId, projectName, mode: from.mode, workspaceId: from.workspaceId ?? null })
+        continue
+      }
       planned.push({ ...request, projectId, projectName, mode })
     }
     return planned
@@ -1608,6 +1722,7 @@ export class AgentThreadService {
             projectId: entry.projectId,
             title,
             mode: entry.mode,
+            ...(entry.workspaceId ? { workspaceId: entry.workspaceId } : {}),
             ...(entry.baseBranch ? { baseBranch: entry.baseBranch } : {}),
             ...(entry.branch
               ? { branchChoice: { name: entry.branch, source: entry.baseBranch ? 'generated' : 'manual' } }
@@ -1645,7 +1760,9 @@ export class AgentThreadService {
       try {
         // A title the agent or the person chose is the thread's name; only untitled threads get a generated one.
         if (entry.title?.trim()) await this.invoke('tasks.rename', [task.id, title])
-        if (entry.mode === 'worktree') await this.invoke('tasks.setup', [task.id])
+        if (entry.mode === 'worktree' && !entry.workspaceId) await this.invoke('tasks.setup', [task.id])
+        if (entry.readOnly) markReadOnly(this.db, task.id)
+        if (entry.subject) this.workspace.setAppState(subjectKey(task.id), entry.subject)
         const carried =
           entry.bringChanges && options.source ? await this.carryChanges(options.source.taskId, task.id) : ''
         const brief = briefOf(entry.prompt, options.context, carried)

@@ -18,6 +18,7 @@ import {
 import { PENDING_MS, REMOTE_POLL_MS, RemoteThreads, type RemoteRequest } from '../src/background/remoteThreads'
 import type { AgentHostService } from '../src/remote/agentHosts'
 import type { DeviceInfo } from '../src/remote/devices'
+import { isReadOnlyThread } from '../src/agent/readOnlyThreads'
 
 // Generators download and run real tools; these tests only follow what Ramu asks and records.
 const generatorRuns = vi.hoisted(() => [] as string[][])
@@ -194,6 +195,7 @@ beforeEach(async () => {
     getGoal: () => null,
     queued: () => [],
     continuationPrompt: (id: string) => `Transcript of ${id}`,
+    context: () => null,
     catalog: async () => catalogs,
     relocate: vi.fn(async (id: string, scope: { cwd: string }) => {
       sessions.set(id, { ...sessions.get(id)!, cwd: scope.cwd })
@@ -460,6 +462,46 @@ describe('thread_start', () => {
     await expect(
       tools('caller').call('thread_start', { threads: [{ prompt: 'x', project: 'web', bringChanges: true }] }),
     ).rejects.toThrow(/same project/)
+  })
+})
+
+describe('thread_start across providers', () => {
+  it("starts a read-only review on another provider's model in this thread's own checkout", async () => {
+    const { task } = await callerIn(api)
+    const out = await tools('caller').call('thread_start', {
+      threads: [{ prompt: 'Review the dueDate change for bugs', readOnly: true }],
+      model: 'gpt-5.5',
+    })
+    const review = ws.getTask(out.started[0].threadId)
+    expect(review.mode).toBe(task.mode)
+    expect(review.workspaceId).toBe(task.workspaceId)
+    expect(isReadOnlyThread(db, review.id)).toBe(true)
+    const started = [...sessions.values()].find((entry) => entry.taskId === review.id)!
+    expect(started.settings).toMatchObject({ provider: 'codex', model: 'gpt-5.5', effort: 'high' })
+    expect(calls).not.toContain('tasks.setup')
+  })
+
+  it('refuses a model this host does not have, naming the ones it has', async () => {
+    await callerIn(api)
+    await expect(
+      tools('caller').call('thread_start', { threads: [{ prompt: 'Review' }], model: 'nope' }),
+    ).rejects.toThrow(/gpt-5.5/)
+  })
+
+  it('continues the thread already on a subject instead of starting another', async () => {
+    await callerIn(api)
+    const { call } = tools('caller')
+    const first = await call('thread_start', {
+      threads: [{ prompt: 'Review the auth change', readOnly: true, subject: 'review:auth' }],
+      model: 'gpt-5.5',
+    })
+    const again = await call('thread_start', {
+      threads: [{ prompt: 'Look again after the fix', readOnly: true, subject: 'review:auth' }],
+      model: 'gpt-5.5',
+    })
+    expect(again.started).toEqual([])
+    expect(again.continued).toEqual([{ threadId: first.started[0].threadId, why: 'same-subject' }])
+    expect(submitted.at(-1)).toMatchObject({ text: expect.stringContaining('Look again after the fix') })
   })
 })
 
@@ -905,9 +947,9 @@ describe('threads this host’s agents start on another host', () => {
       effort: 'high',
     })
     expect(out.started[0].note).toContain('It runs gpt-5.5 instead')
-    await expect(
-      tools('caller').call('thread_start', { model: 'gpt-5.5', threads: [{ prompt: 'x' }] }),
-    ).rejects.toThrow(/another host/)
+    // Without a host the model is one of this host's own.
+    const here = await tools('caller').call('thread_start', { model: 'gpt-5.5', threads: [{ prompt: 'x' }] })
+    expect(here.started[0].projectName).toBeDefined()
   })
 
   it('lists another host’s models for agent_models with host', async () => {
