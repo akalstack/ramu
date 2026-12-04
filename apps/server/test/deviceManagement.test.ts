@@ -97,6 +97,9 @@ it('refuses viewers and linked hosts, at the gate and again when managing', asyn
   expect(remoteRefusal(viewer, 'network.revoke', allows)).toMatch(/viewer/)
   expect(remoteRefusal(host, 'network.status', allows)).toMatch(/paired host may only/)
   expect(remoteRefusal(host, 'network.pair', allows)).toMatch(/paired host may only/)
+  // Routine copies and moves come only from linked hosts.
+  expect(remoteRefusal(host, 'hostRoutines.sync', allows)).toBeNull()
+  expect(remoteRefusal(viewer, 'hostRoutines.adopt', allows)).toMatch(/Only a paired host/)
   await expect(management.invoke(viewer, 'network.status', [])).rejects.toThrow(/full access/)
   await expect(management.invoke(host, 'network.revokeOthers', [])).rejects.toThrow(/full access/)
   expect(devices.list()).toHaveLength(2)

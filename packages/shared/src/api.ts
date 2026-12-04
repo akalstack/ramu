@@ -1287,6 +1287,14 @@ export interface RamuMethods extends ArtifactMethods {
   'schedules.projectGithubRepos'(projectId: string): { repoId: string; name: string; slug: string }[]
   /** Creates the webhook on that repository with the schedule's HTTPS address, secret and events. */
   'schedules.connectGithub'(id: string, repoId: string): Schedule
+  /** Each routine's standby, the linked hosts a routine can move to, and the copies this host keeps as a standby. */
+  'schedules.failover'(): import('./types').RoutineFailoverStatus
+  /** Moves a routine with its state to a linked host (by its id in `schedules.failover` links): made there, then removed here. */
+  'schedules.move'(id: string, linkId: string): void
+  /** Moves a routine taken over while its host was offline back to that host. */
+  'schedules.moveBack'(id: string): void
+  /** Clears the notice that a routine moved here while its host was offline. */
+  'schedules.dismissMoved'(id: string): Schedule
   /** Daily recaps are gone; apps released with them still ask, and get an empty answer. */
   'recaps.get'(): { items: never[]; generatedAt: null; generating: false; error: null }
   'memory.get'(): MemorySnapshot

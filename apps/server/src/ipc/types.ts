@@ -80,6 +80,8 @@ export interface Services {
   recordings?: import('../recording/recorder').Recordings
   agents: AgentService
   schedules: ScheduleService
+  /** Standby copies, takeovers and moves of routines between linked hosts. */
+  routineFailover?: import('../background/routineFailover').RoutineFailover
   pullRequestWatches?: PullRequestWatchService
   ship?: import('../background/ship').ShipService
   /** This host's Ramu chat. */

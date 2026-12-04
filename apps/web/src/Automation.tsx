@@ -9,13 +9,26 @@ import { t, useLanguage, formatLocale } from './i18n'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { systemTimezone } from '@ramu/shared/workspace/timezone'
 import { Badge } from '@/components/ui/badge'
-import { Dropdown, timeAgo } from './Menu'
+import { Dropdown, Menu, timeAgo } from './Menu'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Switch } from '@/components/ui/switch'
 import { Button } from '@/components/desktop-button'
 import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
-import { CalendarClock, ChevronRight, Clock, Pause, Pencil, Play, Plus, Trash2, Webhook, X, Zap } from '@/icons'
+import {
+  ArrowRightLeft,
+  CalendarClock,
+  ChevronRight,
+  Clock,
+  Pause,
+  Pencil,
+  Play,
+  Plus,
+  Trash2,
+  Webhook,
+  X,
+  Zap,
+} from '@/icons'
 import { StateDot, WorkingDot } from './sidebar/projects/TaskStateIcon'
 import { runTone } from '@ramu/shared/scheduleRuns'
 import { runStepText } from '@ramu/shared/scheduleSteps'
@@ -31,6 +44,7 @@ import {
   type ScheduleRule,
   type ScheduleRun,
   type BackgroundStatus,
+  type RoutineFailoverStatus,
 } from '@ramu/shared/types'
 import { AgentControls } from './chat/AgentControls'
 import { useModelSets } from './models/ModelSets'
@@ -76,13 +90,15 @@ export function useSchedules() {
   const [schedules, setSchedules] = useState<Schedule[]>([]),
     [runs, setRuns] = useState<ScheduleRun[]>([])
   const [loading, setLoading] = useState(true)
+  const [failover, setFailover] = useState<RoutineFailoverStatus | null>(null)
   const { invoke } = useHost()
   const { on } = useHostRuntime()
   const reload = useCallback(async () => {
     try {
-      const [s, r] = await Promise.all([invoke('schedules.list'), invoke('schedules.runs')])
+      const [s, r, f] = await Promise.all([invoke('schedules.list'), invoke('schedules.runs'), readFailover(invoke)])
       setSchedules(s)
       setRuns(r)
+      setFailover(f)
     } finally {
       setLoading(false)
     }
@@ -94,8 +110,10 @@ export function useSchedules() {
     })
     return off
   }, [reload, on])
-  return { schedules, runs, reload, loading }
+  return { schedules, runs, failover, reload, loading }
 }
+/** Where a host's routines fail over to; null from a host too old to move routines. */
+const readFailover = (invoke: ReturnType<typeof useHost>['invoke']) => invoke('schedules.failover').catch(() => null)
 export function SchedulesPage({
   createRequested = false,
   onCreateHandled,
@@ -105,7 +123,7 @@ export function SchedulesPage({
 }) {
   useLanguage()
   const ws = useWorkspace(),
-    { schedules, runs, reload, loading } = useSchedules()
+    { schedules, runs, failover, reload, loading } = useSchedules()
   const viewOnly = useViewOnly()
   // The sidebar's host filter applies here as it does to threads: All hosts lists every connected host's schedules,
   // one host lists only its own. Each schedule still lives on, and is fired by, its host.
@@ -220,6 +238,7 @@ export function SchedulesPage({
                 key={s.id}
                 schedule={s}
                 runs={runs.filter((r) => r.scheduleId === s.id)}
+                failover={failover}
                 selected={selected === s.id}
                 busy={busy || viewOnly}
                 onEdit={() => setEditing(s)}
@@ -229,6 +248,7 @@ export function SchedulesPage({
             ))}
           </div>
         )}
+        {!editing && showOwn && failover && failover.copies.length > 0 && <StandbyCopies status={failover} />}
         {!editing && showOwn && <PageSchedules />}
         {!editing &&
           others.map((computer) => (
@@ -325,19 +345,26 @@ function HostScheduleList({
   const [saved] = useState(() => lastSchedules(host))
   const [schedules, setSchedules] = useState<Schedule[]>(saved?.schedules ?? [])
   const [runs, setRuns] = useState<ScheduleRun[]>(saved?.runs ?? [])
+  const [failover, setFailover] = useState<RoutineFailoverStatus | null>(null)
   const [loaded, setLoaded] = useState(false)
   const reload = useCallback(
     () =>
-      Promise.all([invoke('schedules.list'), invoke('schedules.runs')]).then(([list, history]) => {
-        setSchedules(list)
-        setRuns(history)
-        setLoaded(true)
-        try {
-          storeForHost(host)?.setItem(LAST_SCHEDULES, JSON.stringify({ schedules: list, runs: history.slice(0, 200) }))
-        } catch {
-          // Storage full: the list still shows for this session.
-        }
-      }),
+      Promise.all([invoke('schedules.list'), invoke('schedules.runs'), readFailover(invoke)]).then(
+        ([list, history, f]) => {
+          setSchedules(list)
+          setRuns(history)
+          setFailover(f)
+          setLoaded(true)
+          try {
+            storeForHost(host)?.setItem(
+              LAST_SCHEDULES,
+              JSON.stringify({ schedules: list, runs: history.slice(0, 200) }),
+            )
+          } catch {
+            // Storage full: the list still shows for this session.
+          }
+        },
+      ),
     [invoke, host],
   )
   useEffect(() => {
@@ -392,6 +419,7 @@ function HostScheduleList({
           key={s.id}
           schedule={s}
           runs={runs.filter((r) => r.scheduleId === s.id)}
+          failover={failover}
           selected={false}
           busy={busy || viewOnly || offline}
           onEdit={() => setEditing(s)}
@@ -420,6 +448,7 @@ const RUN_PAGE = 10
 function ScheduleCard({
   schedule: s,
   runs,
+  failover,
   selected,
   busy,
   onEdit,
@@ -428,6 +457,7 @@ function ScheduleCard({
 }: {
   schedule: Schedule
   runs: ScheduleRun[]
+  failover: RoutineFailoverStatus | null
   selected: boolean
   busy: boolean
   onEdit: () => void
@@ -457,9 +487,15 @@ function ScheduleCard({
   const forge = s.rule.kind === 'forge'
   const viewOnly = useViewOnly()
   const [requestsOpen, setRequestsOpen] = useState(false)
+  const standby = failover?.standbys[s.id]
+  const standbyName = standby ? (failover?.links.find((link) => link.hostId === standby)?.name ?? standby) : null
   const meta = [
     project,
     isolated,
+    failover &&
+      (standbyName
+        ? t('On {0}, standby {1}', { 0: failover.hostName, 1: standbyName })
+        : t('On {0}', { 0: failover.hostName })),
     describeRule(s.rule, t, (day) => Info.weekdays('short', { locale: formatLocale() })[day - 1] ?? String(day)),
     // The zone matters only when it is not the one this computer keeps.
     webhook || forge || s.timezone === systemTimezone() ? null : s.timezone,
@@ -527,6 +563,23 @@ function ScheduleCard({
               {s.state === 'paused' ? <Play size={13} /> : <Pause size={13} />}
             </Button>
           )}
+          {!webhook && failover && failover.links.length > 0 && (
+            <Menu
+              label={t('Move {0} to another host', { 0: s.name })}
+              icon={<ArrowRightLeft size={13} />}
+              className={ICON_BTN}
+              align="end"
+              disabled={busy}
+              items={[
+                { key: 'heading', heading: t('Move to') },
+                ...failover.links.map((link) => ({
+                  key: link.id,
+                  label: link.name,
+                  onSelect: () => void onAct(() => invoke('schedules.move', s.id, link.id)),
+                })),
+              ]}
+            />
+          )}
           <Button
             variant="ghost"
             size="icon-xs"
@@ -561,6 +614,35 @@ function ScheduleCard({
         <p className="schedule-paused m-0 text-caption text-bad" role="status">
           {s.pausedReason}
         </p>
+      )}
+      {s.movedFrom && (
+        <div className="flex flex-wrap items-center gap-2 text-caption text-warn" role="status">
+          <span className="min-w-0 flex-1">
+            {t('{0} moved to {1} while {2} was offline.', {
+              0: s.name,
+              1: failover?.hostName ?? t('this host'),
+              2: s.movedFrom.hostName,
+            })}
+          </span>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-6 flex-none px-1.5 text-caption"
+            disabled={busy}
+            onClick={() => void onAct(() => invoke('schedules.moveBack', s.id))}
+          >
+            {t('Move back')}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-6 flex-none px-1.5 text-caption text-muted-foreground"
+            disabled={busy}
+            onClick={() => void onAct(() => invoke('schedules.dismissMoved', s.id))}
+          >
+            {t('Dismiss')}
+          </Button>
+        </div>
       )}
       <div className="flex min-h-6 items-center gap-2 text-caption text-muted-foreground">
         <span className="min-w-0 truncate">{meta.join(' · ')}</span>
@@ -657,6 +739,28 @@ function ScheduleCard({
         </div>
       )}
     </article>
+  )
+}
+
+/** Routines other hosts run that this host keeps a copy of, to take over while their host is offline. */
+function StandbyCopies({ status }: { status: RoutineFailoverStatus }) {
+  return (
+    <section className="flex flex-col gap-1.5" aria-label={t('Standing by')}>
+      <h2 className="m-0 mt-4 text-control font-medium text-muted-foreground">{t('Standing by')}</h2>
+      {status.copies.map((copy) => (
+        <div key={copy.id} className="flex flex-col gap-0.5 rounded-(--radius-m) bg-card px-3 py-2">
+          <strong className="min-w-0 truncate text-control font-medium text-muted-foreground">{copy.name}</strong>
+          <span className="text-caption text-muted-foreground">
+            {t('Runs on {0} · last reached {1}', { 0: copy.hostName, 1: timeAgo(copy.lastReachedAt) })}
+          </span>
+          {copy.error && (
+            <span className="text-caption text-bad" role="status">
+              {copy.error}
+            </span>
+          )}
+        </div>
+      ))}
+    </section>
   )
 }
 
@@ -759,6 +863,24 @@ function ScheduleEditor({
   }, [input.projectId, runsOn])
   const repoSlugs =
     input.projectId === NO_PROJECT ? [] : githubRepos?.projectId === input.projectId ? githubRepos.slugs : null
+  // The linked hosts the routine can stand by on, read from the host it runs on; an older host has none to offer.
+  const [failover, setFailover] = useState<RoutineFailoverStatus | null>(null)
+  useEffect(() => {
+    let disposed = false
+    void readFailover(invokerFor(runsOn)).then((status) => {
+      if (!disposed) setFailover(status)
+    })
+    return () => {
+      disposed = true
+    }
+  }, [runsOn])
+  const standbyChoices = (failover?.links ?? []).flatMap((link) =>
+    link.hostId ? [{ value: link.hostId, label: link.name }] : [],
+  )
+  const setStandby = (value: string) =>
+    setInput(({ standbyHostId: _standby, ...rest }) =>
+      value === 'auto' ? rest : { ...rest, standbyHostId: value === 'none' ? null : value },
+    )
   // A trigger's name and first prompt fill only what the person has not written yet.
   const fillFromPreset = (name: string, prompt: string) =>
     setInput((i) => ({ ...i, name: i.name.trim() ? i.name : name, prompt: i.prompt.trim() ? i.prompt : prompt }))
@@ -999,6 +1121,26 @@ function ScheduleEditor({
                 { value: 'skip', label: t('Skip missed occurrences') },
               ]}
             />
+          </label>
+        )}
+        {rule.kind !== 'webhook' && standbyChoices.length > 0 && (
+          <label className="schedule-wide col-span-full">
+            {t('Standby host')}
+            <Dropdown
+              label={t('Standby host')}
+              value={input.standbyHostId === undefined ? 'auto' : (input.standbyHostId ?? 'none')}
+              onChange={setStandby}
+              options={[
+                { value: 'auto', label: t('Automatic') },
+                { value: 'none', label: t('None') },
+                ...standbyChoices,
+              ]}
+            />
+            <span className="muted text-muted-foreground small text-caption">
+              {t(
+                'Keeps a copy and runs this schedule while its host is offline, with its own sign-ins. Automatic picks a linked host that keeps working while you are away.',
+              )}
+            </span>
           </label>
         )}
         {!target && (

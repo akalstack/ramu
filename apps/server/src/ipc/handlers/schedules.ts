@@ -7,7 +7,11 @@ import { cursorArg, limitArg } from '../../paging'
 import type { RegisterHandlers } from '../types'
 
 /** Schedules. */
-export const registerScheduleHandlers: RegisterHandlers = ({ schedules, workspace }) => {
+export const registerScheduleHandlers: RegisterHandlers = ({ schedules, workspace, routineFailover }) => {
+  const failover = () => {
+    if (!routineFailover) throw new Error('Moving routines between hosts is not available here.')
+    return routineFailover
+  }
   const setup = new WebhookSetup(schedules, workspace)
   return {
     'schedules.list': { args: z.tuple([]), run: () => schedules.list() },
@@ -87,6 +91,16 @@ export const registerScheduleHandlers: RegisterHandlers = ({ schedules, workspac
       args: z.tuple([id, z.string().trim().min(8).max(500).nullable()]),
       run: (scheduleId: string, secret: string | null) => schedules.setWebhookSecret(scheduleId, secret),
     },
+    'schedules.failover': { args: z.tuple([]), run: () => failover().status() },
+    'schedules.move': {
+      args: z.tuple([id, id]),
+      run: async (scheduleId: string, linkId: string) => await failover().move(scheduleId, linkId),
+    },
+    'schedules.moveBack': {
+      args: z.tuple([id]),
+      run: async (scheduleId: string) => await failover().moveBack(scheduleId),
+    },
+    'schedules.dismissMoved': { args: z.tuple([id]), run: (scheduleId: string) => schedules.dismissMoved(scheduleId) },
     // Apps released with daily recaps still ask for them on every overview; an empty answer keeps theirs working.
     'recaps.get': {
       args: z.tuple([]),

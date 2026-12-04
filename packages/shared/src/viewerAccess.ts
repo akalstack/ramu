@@ -53,6 +53,7 @@ const viewerMethods = new Set([
   'schedules.list',
   'schedules.runs',
   'schedules.runsPage',
+  'schedules.failover',
   'projects.list',
   'repos.list',
   'tasks.list',

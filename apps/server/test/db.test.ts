@@ -207,3 +207,18 @@ it('adds the table for Ramu’s own model calls to a released profile, keeping i
   expect(db.prepare("SELECT name FROM projects WHERE id = 'p'").get()).toEqual({ name: 'Project' })
   db.close()
 })
+
+it('records routine terms and keeps standby copies in a released profile, keeping its runs', () => {
+  const path = profile()
+  openDb(path, []).close()
+  // A released profile's runs have no term and it keeps no copies.
+  const old = new DatabaseSync(path)
+  old.exec(`DROP TABLE routine_copies; ALTER TABLE schedule_runs DROP COLUMN term;
+    INSERT INTO schedules VALUES ('s', '{}', 'active', NULL, 0);
+    INSERT INTO schedule_runs (id, schedule_id, due_at, status, created_at) VALUES ('r', 's', 1, 'completed', 0);`)
+  old.close()
+  const db = openDb(path)
+  expect(db.prepare("SELECT term FROM schedule_runs WHERE id = 'r'").get()).toEqual({ term: 0 })
+  db.prepare("INSERT INTO routine_copies VALUES ('s', 'host', 1, '{}', 0, 0)").run()
+  db.close()
+})

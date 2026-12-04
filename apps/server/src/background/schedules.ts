@@ -14,6 +14,7 @@ import type { AgentService } from '../agent'
 import type { Workspace } from '../workspace/workspace'
 import { endedTurnOutcome, threadOutcome } from './threadOutcome'
 import { redactSecrets } from '@ramu/shared/secrets'
+import { cappedAccess, missedRunAfterTakeover } from '@ramu/shared/routineFailover'
 import type { OpenedItem } from '../workspace/forge/github'
 import type { Page } from '@ramu/shared/paging'
 import { pageOf, readCursor } from '../paging'
@@ -141,7 +142,35 @@ export const scheduleSchema = z.object({
       planPercent: z.number().min(0.1).max(100).optional(),
     })
     .optional(),
+  standbyHostId: z.string().min(1).max(100).nullable().optional(),
 })
+
+/**
+ * A routine as it travels to its standby or to the host it moves to: its definition, run state and term, never a
+ * secret. Thread, checkout and project ids mean nothing on another host, so the project goes by name.
+ */
+const forgeSeenSchema = z
+  .object({
+    event: z.enum(['issue-opened', 'pull-request-opened']),
+    since: z.number().int(),
+    repos: z.record(z.string().max(200), z.number().int()),
+  })
+  .refine((seen) => Object.keys(seen.repos).length <= 200, 'Too many repositories')
+export const routineTransferSchema = z.object({
+  id: z.string().min(1).max(100),
+  term: z.number().int().min(0).max(1_000_000_000),
+  state: z.enum(['active', 'paused', 'completed']),
+  nextRunAt: z.number().int().nullable(),
+  createdAt: z.number().int(),
+  routine: scheduleSchema.omit({ projectId: true, workspaceId: true, sourceTaskId: true, targetTaskId: true }),
+  projectName: z.string().min(1).max(200).nullable(),
+  /** The due time of the newest run that started, so the host taking over neither repeats nor drops it. */
+  lastStartedDueAt: z.number().int().nullable(),
+  forgeSeen: forgeSeenSchema.optional(),
+  /** What each extra trigger already saw, so a routine on several events neither repeats nor skips one. */
+  forgeSeenAlso: z.partialRecord(z.enum(['issue-opened', 'pull-request-opened']), forgeSeenSchema).optional(),
+})
+export type RoutineTransfer = z.infer<typeof routineTransferSchema>
 
 /** Calendar rules preserve wall-clock time. DST gaps shift forward; folds use the earlier instant.
  * Monthly dates absent from a month are skipped, rather than silently moved to another day. */
@@ -174,6 +203,28 @@ export function nextOccurrence(
     if (candidate.toMillis() > after) return candidate.toMillis()
   }
   return null
+}
+/** The latest occurrence from `due`, the first one not yet run, up to `now`: downtime coalesces into one run. */
+function latestOccurrence(
+  rule: ScheduleRule,
+  timezone: string,
+  due: number,
+  now: number,
+  holiday?: HolidayCheck,
+): number {
+  let latest = due
+  if (rule.kind === 'interval')
+    return latest + Math.floor((now - latest) / (rule.minutes * 60000)) * rule.minutes * 60000
+  if (rule.kind === 'once') return latest
+  const start = DateTime.fromMillis(now, { zone: timezone })
+    .minus({ months: rule.kind === 'monthly' ? 2 : 0, days: rule.kind === 'monthly' ? 0 : 8 })
+    .toMillis()
+  let candidate = nextOccurrence(rule, timezone, Math.max(due - 1, start), holiday)
+  while (candidate !== null && candidate <= now) {
+    latest = candidate
+    candidate = nextOccurrence(rule, timezone, candidate, holiday)
+  }
+  return latest
 }
 export function previewOccurrences(rule: ScheduleRule, timezone: string, after: number, count = 5): number[] {
   const result: number[] = []
@@ -265,7 +316,7 @@ export const UNREAD_PAUSE_MS = 14 * 24 * 60 * 60_000
 /** How much of an issue's or pull request's description reaches the prompt. */
 const FORGE_BODY_CHARS = 4000
 const RUN_COLUMNS =
-  'id, schedule_id AS scheduleId, due_at AS dueAt, task_id AS taskId, session_id AS sessionId, status, attempts, retry_at AS retryAt, error, created_at AS createdAt'
+  'id, schedule_id AS scheduleId, due_at AS dueAt, task_id AS taskId, session_id AS sessionId, status, attempts, retry_at AS retryAt, error, created_at AS createdAt, term'
 
 const logKey = (scheduleId: string) => `webhook-log:${scheduleId}`
 const promptKey = (runId: string) => `schedule-run-prompt:${runId}`
@@ -567,7 +618,7 @@ export class ScheduleService {
       mapSchedule,
     )
   }
-  private find(id: string): Schedule | null {
+  find(id: string): Schedule | null {
     const row = this.db.prepare('SELECT * FROM schedules WHERE id = ?').get(id) as unknown as ScheduleRow | undefined
     return row ? mapSchedule(row) : null
   }
@@ -670,6 +721,9 @@ export class ScheduleService {
       // Editing a routine is a sign it is still wanted.
       seenAt: now,
       ...(old?.state === 'paused' && old.pausedReason ? { pausedReason: old.pausedReason } : {}),
+      // Which host runs the routine is not the editor's to change; a move or takeover does that.
+      ...(old?.term ? { term: old.term } : {}),
+      ...(old?.movedFrom ? { movedFrom: old.movedFrom } : {}),
     }
     const schedule: Schedule = {
       ...value,
@@ -813,7 +867,10 @@ export class ScheduleService {
   }
   private patchData(
     id: string,
-    patch: Partial<Pick<Schedule, 'pausedReason' | 'failuresAfter' | 'snoozedUntil' | 'seenAt'> & StoredWebhook>,
+    patch: Partial<
+      Pick<Schedule, 'pausedReason' | 'failuresAfter' | 'snoozedUntil' | 'seenAt' | 'term' | 'movedFrom'> &
+        StoredWebhook
+    >,
   ): void {
     const row = this.db.prepare('SELECT data FROM schedules WHERE id = ?').get(id) as { data: string } | undefined
     if (row)
@@ -849,6 +906,91 @@ export class ScheduleService {
     this.db.prepare('DELETE FROM app_state WHERE key=?').run(logKey(id))
     this.db.prepare('DELETE FROM schedules WHERE id=?').run(id)
     this.changed()
+  }
+
+  // Failover. A routine travels whole to its standby and to a host it moves to; only one host runs it at a time.
+
+  /** The routine as its standby or a new host gets it; null for a webhook routine, whose address is this host's. */
+  transferable(id: string): RoutineTransfer | null {
+    const schedule = this.get(id)
+    if (schedule.rule.kind === 'webhook') return null
+    const { projectId, workspaceId: _w, sourceTaskId: _s, targetTaskId: _t, ...input } = scheduleSchema.parse(schedule)
+    const started = this.db
+      .prepare("SELECT MAX(due_at) AS due FROM schedule_runs WHERE schedule_id=? AND status NOT IN ('queued','missed')")
+      .get(id) as { due: number | null }
+    const { forgeSeen, forgeSeenAlso } = this.stored(id)
+    return {
+      id,
+      term: schedule.term ?? 0,
+      state: schedule.state,
+      nextRunAt: schedule.nextRunAt,
+      createdAt: schedule.createdAt,
+      routine: input,
+      projectName:
+        projectId === NO_PROJECT ? null : (this.workspace.listProjects().find((p) => p.id === projectId)?.name ?? null),
+      lastStartedDueAt: started.due,
+      ...(forgeSeen ? { forgeSeen } : {}),
+      ...(forgeSeenAlso ? { forgeSeenAlso } : {}),
+    }
+  }
+
+  /**
+   * Makes a routine from another host run here at `term`, with access no higher than `ceiling`. A missed occurrence
+   * runs once unless the other host already started it, and a routine already here under that id is replaced.
+   */
+  adopt(
+    transfer: RoutineTransfer,
+    options: {
+      term: number
+      ceiling: ScheduleInput['settings']['access']
+      movedFrom?: Schedule['movedFrom']
+      standbyHostId?: string | null
+    },
+    now = Date.now(),
+  ): Schedule {
+    const named = transfer.projectName?.toLowerCase()
+    const project = named ? this.workspace.listProjects().find((p) => p.name.toLowerCase() === named) : undefined
+    if (named && !project) throw new Error(`No project here is named "${transfer.projectName}". Add it first.`)
+    const { standbyHostId: _standby, ...routine } = transfer.routine
+    const value = this.validate({
+      ...routine,
+      projectId: project?.id ?? NO_PROJECT,
+      settings: { ...routine.settings, access: cappedAccess(routine.settings.access, options.ceiling) },
+      ...(options.standbyHostId !== undefined ? { standbyHostId: options.standbyHostId } : {}),
+    })
+    let nextRunAt = transfer.nextRunAt
+    let state = transfer.state
+    if (state === 'active' && nextRunAt !== null && nextRunAt <= now) {
+      const missed = missedRunAfterTakeover(
+        latestOccurrence(value.rule, value.timezone, nextRunAt, now, this.holiday),
+        transfer.lastStartedDueAt,
+      )
+      // A missed occurrence stays due, so the next tick runs it as any late run; one already started is skipped.
+      nextRunAt = missed ?? nextOccurrence(value.rule, value.timezone, now)
+      if (nextRunAt === null && value.rule.kind === 'once') state = 'completed'
+    }
+    if (this.find(transfer.id)) this.delete(transfer.id)
+    const data = {
+      ...value,
+      failuresAfter: this.lastRunMark(),
+      term: options.term,
+      ...(options.movedFrom ? { movedFrom: options.movedFrom } : {}),
+      ...(transfer.forgeSeen ? { forgeSeen: transfer.forgeSeen } : {}),
+      ...(transfer.forgeSeenAlso ? { forgeSeenAlso: transfer.forgeSeenAlso } : {}),
+    }
+    this.db
+      .prepare('INSERT INTO schedules VALUES (?, ?, ?, ?, ?)')
+      .run(transfer.id, JSON.stringify(data), state, nextRunAt, transfer.createdAt)
+    this.changed()
+    return this.get(transfer.id)
+  }
+
+  /** The person saw that the routine moved here; the notice goes. */
+  dismissMoved(id: string): Schedule {
+    this.get(id)
+    this.patchData(id, { movedFrom: undefined })
+    this.changed()
+    return this.get(id)
   }
 
   // Webhooks. A request arrives with its address token, already read and size-checked by the host; the signature is
@@ -1005,8 +1147,8 @@ export class ScheduleService {
     while (this.db.prepare('SELECT 1 FROM schedule_runs WHERE schedule_id=? AND due_at=?').get(schedule.id, due)) due++
     const runId = randomUUID()
     this.db
-      .prepare("INSERT INTO schedule_runs (id,schedule_id,due_at,status,created_at) VALUES (?,?,?,'queued',?)")
-      .run(runId, schedule.id, due, now)
+      .prepare("INSERT INTO schedule_runs (id,schedule_id,due_at,status,created_at,term) VALUES (?,?,?,'queued',?,?)")
+      .run(runId, schedule.id, due, now, schedule.term ?? 0)
     this.workspace.setAppState(promptKey(runId), prompt)
     this.workspace.setAppState(triggerKey(runId), rule.kind === 'forge' ? rule.event : rule.kind)
     const delivery = this.record({ ...base, outcome, detail: null, runId })
@@ -1135,9 +1277,9 @@ export class ScheduleService {
   private enqueue(id: string, due: number): ScheduleRun {
     this.db
       .prepare(
-        "INSERT OR IGNORE INTO schedule_runs (id,schedule_id,due_at,status,created_at) VALUES (?,?,?,'queued',?)",
+        "INSERT OR IGNORE INTO schedule_runs (id,schedule_id,due_at,status,created_at,term) VALUES (?,?,?,'queued',?,?)",
       )
-      .run(randomUUID(), id, due, Date.now())
+      .run(randomUUID(), id, due, Date.now(), this.find(id)?.term ?? 0)
     return this.db
       .prepare(`SELECT ${RUN_COLUMNS} FROM schedule_runs WHERE schedule_id=? AND due_at=?`)
       .get(id, due) as unknown as ScheduleRun
@@ -1366,20 +1508,7 @@ export class ScheduleService {
           this.changed()
           continue
         }
-        let latest = s.nextRunAt
-        // Coalesce downtime to the latest occurrence, without flooding the agent queue.
-        if (s.rule.kind === 'interval')
-          latest += Math.floor((now - latest) / (s.rule.minutes * 60000)) * s.rule.minutes * 60000
-        else if (s.rule.kind !== 'once') {
-          const start = DateTime.fromMillis(now, { zone: s.timezone })
-            .minus({ months: s.rule.kind === 'monthly' ? 2 : 0, days: s.rule.kind === 'monthly' ? 0 : 8 })
-            .toMillis()
-          let candidate = nextOccurrence(s.rule, s.timezone, Math.max(s.nextRunAt - 1, start), this.holiday)
-          while (candidate !== null && candidate <= now) {
-            latest = candidate
-            candidate = nextOccurrence(s.rule, s.timezone, candidate, this.holiday)
-          }
-        }
+        const latest = latestOccurrence(s.rule, s.timezone, s.nextRunAt, now, this.holiday)
         this.db.exec('BEGIN IMMEDIATE')
         try {
           const run = this.enqueue(s.id, latest)

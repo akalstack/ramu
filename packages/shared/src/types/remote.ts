@@ -288,6 +288,8 @@ export interface AgentHostSummary {
   addedAt: number
   /** Its id under Your hosts in the Ramu account, when it was linked through the account. */
   listedId?: string
+  /** Its durable id, the one routines name it by; absent until that host has said it. */
+  hostId?: string
 }
 
 /** What a host is called: the person's choice, or the computer's own name (`systemName`) when `custom` is false. */

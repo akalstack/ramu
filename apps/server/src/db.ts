@@ -42,7 +42,22 @@ const MIGRATIONS: ((db: DatabaseSync) => void)[] = [
       if (!columns.includes(column)) db.exec(`ALTER TABLE tasks ADD COLUMN ${column} INTEGER`)
     db.exec(DELETED_THREADS)
   },
+  // Routines fail over between linked hosts: each run records which term of its routine queued it, and a standby keeps
+  // copies of the routines it stands by for.
+  (db) => {
+    const columns = db.prepare('PRAGMA table_info(schedule_runs)').all() as { name: string }[]
+    if (!columns.some((column) => column.name === 'term'))
+      db.exec('ALTER TABLE schedule_runs ADD COLUMN term INTEGER NOT NULL DEFAULT 0')
+    db.exec(ROUTINE_COPIES)
+  },
 ]
+
+const ROUTINE_COPIES = `
+CREATE TABLE IF NOT EXISTS routine_copies (
+    id TEXT PRIMARY KEY, host_id TEXT NOT NULL, term INTEGER NOT NULL, data TEXT NOT NULL, received_at INTEGER NOT NULL,
+    last_reached_at INTEGER NOT NULL
+  );
+`
 
 const OWN_WORK_USAGE = `
 CREATE TABLE IF NOT EXISTS own_work_usage (
@@ -153,7 +168,8 @@ CREATE TABLE schedules (id TEXT PRIMARY KEY, data TEXT NOT NULL, state TEXT NOT 
 
 CREATE TABLE schedule_runs (id TEXT PRIMARY KEY, schedule_id TEXT NOT NULL REFERENCES schedules(id) ON DELETE CASCADE,
     due_at INTEGER NOT NULL, task_id TEXT, session_id TEXT, status TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
-    retry_at INTEGER, error TEXT, created_at INTEGER NOT NULL, UNIQUE(schedule_id, due_at));
+    retry_at INTEGER, error TEXT, created_at INTEGER NOT NULL, term INTEGER NOT NULL DEFAULT 0, UNIQUE(schedule_id, due_at));
+${ROUTINE_COPIES}
 
 CREATE TABLE change_reviews (id TEXT PRIMARY KEY, task_id TEXT NOT NULL, session_id TEXT, state TEXT NOT NULL, data TEXT NOT NULL, created_at INTEGER NOT NULL);
 

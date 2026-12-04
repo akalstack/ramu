@@ -88,6 +88,11 @@ export interface ScheduleInput {
   identityId?: string
   /** Run after the prompt, which is step 1. Without them a run ends with the prompt's turn. */
   steps?: ScheduleStep[]
+  /**
+   * The linked host, by its durable id, that keeps a copy of this routine and takes it over while this host is
+   * unreachable. Unset picks a linked host that keeps working while away; null has no standby.
+   */
+  standbyHostId?: string | null
 }
 export interface Schedule extends ScheduleInput {
   id: string
@@ -111,6 +116,42 @@ export interface Schedule extends ScheduleInput {
     /** `owner/repo` when Ramu created the webhook on that GitHub repository. */
     github?: string
   }
+  /**
+   * Raised by every takeover and move. Runs record it, and a host that learns of a higher term for a routine it runs
+   * stops running it, so one copy is active.
+   */
+  term?: number
+  /** This host took the routine over while the host it ran on was offline; cleared by Move back or Dismiss. */
+  movedFrom?: { hostId: string; hostName: string; at: number }
+}
+/**
+ * A routine another host runs, kept here because this host is its standby. It does not run here unless this host takes
+ * it over; it holds no secrets, and a takeover uses this host's own sign-ins.
+ */
+export interface RoutineCopy {
+  id: string
+  name: string
+  /** The durable id and name of the host it runs on. */
+  hostId: string
+  hostName: string
+  term: number
+  state: Schedule['state']
+  nextRunAt: number | null
+  timezone: string
+  /** When this host last heard from or reached the routine's host. */
+  lastReachedAt: number
+  /** Why this host could not take it over when its host went offline. */
+  error?: string
+}
+/** How routines here fail over: this host, the linked hosts, each routine's standby and the copies kept here. */
+export interface RoutineFailoverStatus {
+  hostId: string
+  hostName: string
+  /** Linked hosts a routine can move to or stand by on; `hostId` is absent until that host has answered. */
+  links: { id: string; name: string; hostId?: string; keepsWorking: boolean }[]
+  /** Each routine's standby by durable host id, null when it has none. */
+  standbys: Record<string, string | null>
+  copies: RoutineCopy[]
 }
 /** One request a webhook schedule received, and what came of it. */
 export interface WebhookDelivery {
@@ -146,6 +187,8 @@ export interface ScheduleRun {
   createdAt: number
   /** What started it: a webhook or event (`issue-opened`, `pull-request-opened`); absent for the clock or Run now. */
   trigger?: string
+  /** The routine's term when this run was queued: which host's copy of the routine started it. */
+  term?: number
   /** Where a run of a schedule with steps is: `at` 1 is the prompt, so `count` is the steps plus one. */
   step?: { at: number; count: number; kind: 'prompt' | ScheduleStep['kind'] }
 }

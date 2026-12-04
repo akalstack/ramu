@@ -54,6 +54,17 @@ On the phone, **Schedules** opens from the top of the Inbox. With several hosts 
 
 A schedule's runs list its whole history, newest first: **Show earlier runs** reads the next ones from its host, on the desktop and the phone.
 
+### Standby host
+
+A schedule can keep running while its host is offline, on another of its [linked hosts](remote-hosts.md#from-the-desktop-app). The card names the host it runs on and its standby, such as **On Server, standby Mac mini**.
+
+- **Standby host** in the editor picks it. **Automatic** uses a linked host that keeps working while you are away (it runs as a service, or keeps itself awake); **None** has no standby. A schedule started by webhooks stays on its host, since senders use that host's address.
+- **The standby keeps a copy:** the schedule, when it is due and when it last ran, sent whenever it changes and every five minutes. It holds no secrets and doesn't run the copy. **Standing by** on the standby's Schedules page lists the copies it keeps.
+- **Taking over needs two witnesses.** The standby takes a schedule over only after it has not reached the schedule's host for ten minutes and another linked host it asks cannot reach that host either. With no other linked host to ask, or when nobody answers because the standby lost its own network, it waits. A schedule whose project the standby doesn't have, by name, stays a copy and says why.
+- **One host runs it.** Each takeover and move raises the schedule's term, and every run records the term it ran under. A host that comes back and learns a later term stops running that schedule and becomes its standby. The card on the new host says "‹schedule› moved to ‹host› while ‹host› was offline", with **Move back** and **Dismiss**.
+- **No run twice, none lost.** The new host skips an occurrence the old host already started, and runs one it missed once.
+- **Move to** on the card's ⇄ menu moves the schedule with its state to a linked host: it is made there, in the project of the same name, and then removed here. A moved or taken-over schedule runs with that host's own sign-ins and at most the access it allows this host's threads.
+
 ### Steps
 
 A schedule can do more than one thing per run. **Add step**, under the prompt in the editor on the desktop and the phone, adds up to ten steps, which run in order in the same thread after the prompt (step 1), each once the one before has finished:

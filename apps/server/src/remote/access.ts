@@ -10,8 +10,9 @@ import { PairingError, type PairingRequests } from './pairingRequests'
 
 /**
  * Everything a paired host may call here: start, check, message and stop the threads it started, list projects to
- * name them by name and models to pick one, and offer its tools for a review here. Nothing that reads files, paths, Git,
- * terminals, settings, accounts or other threads, and nothing that installs.
+ * name them by name and models to pick one, offer its tools for a review here, and keep, move and watch over its
+ * routines. Nothing that reads files, paths, Git, terminals, settings, accounts or other threads, and nothing that
+ * installs.
  */
 export const HOST_METHODS: ReadonlySet<string> = new Set([
   'hostThreads.start',
@@ -21,6 +22,10 @@ export const HOST_METHODS: ReadonlySet<string> = new Set([
   'hostThreads.models',
   'hostThreads.stop',
   'hostTools.offer',
+  'hostRoutines.hello',
+  'hostRoutines.sync',
+  'hostRoutines.adopt',
+  'hostRoutines.reachable',
 ])
 
 export const deviceMayInvoke = (device: DeviceInfo | undefined, method: string): boolean =>
@@ -28,6 +33,7 @@ export const deviceMayInvoke = (device: DeviceInfo | undefined, method: string):
     ? HOST_METHODS.has(method)
     : !method.startsWith('hostThreads.') &&
       !method.startsWith('hostTools.') &&
+      !method.startsWith('hostRoutines.') &&
       !method.startsWith('terminalThreads.') &&
       (device?.role !== 'viewer' || viewerMayInvoke(method))
 /**
@@ -42,8 +48,8 @@ export function remoteRefusal(
 ): string | null {
   if (!deviceMayInvoke(device, method))
     return device?.kind === 'host'
-      ? 'A paired host may only start, check and message the threads it starts here, list projects and models, and offer its tools.'
-      : method.startsWith('hostThreads.') || method.startsWith('hostTools.')
+      ? 'A paired host may only start, check and message the threads it starts here, list projects and models, offer its tools, and hand over its routines.'
+      : method.startsWith('hostThreads.') || method.startsWith('hostTools.') || method.startsWith('hostRoutines.')
         ? 'Only a paired host can make this call.'
         : 'This device is a viewer. This action requires full access.'
   const needed = device ? permissionFor(method) : null

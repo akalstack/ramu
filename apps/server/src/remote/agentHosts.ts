@@ -24,6 +24,8 @@ interface AgentHost {
   formerNames?: string[]
   /** Its id under Your hosts in the Ramu account, when it was linked through the account rather than with a code. */
   listedId?: string
+  /** Its durable id, from the pairing or, for an older pairing, from what it said since. */
+  hostId?: string
 }
 
 /** The Ramu account this host is signed in to: its listed hosts, and pairing messages it carries to one of them. */
@@ -71,7 +73,7 @@ export class AgentHostService {
   }
 
   list(): AgentHostSummary[] {
-    return this.index().hosts.map(({ id, name, address, deviceId, expiresAt, addedAt, listedId }) => ({
+    return this.index().hosts.map(({ id, name, address, deviceId, expiresAt, addedAt, listedId, hostId }) => ({
       id,
       name,
       address,
@@ -79,6 +81,7 @@ export class AgentHostService {
       expiresAt,
       addedAt,
       ...(listedId ? { listedId } : {}),
+      ...(hostId ? { hostId } : {}),
     }))
   }
 
@@ -139,6 +142,7 @@ export class AgentHostService {
       credential: '',
       expiresAt: paired.expiresAt ?? null,
       addedAt: Date.now(),
+      ...(paired.hostId ? { hostId: paired.hostId } : {}),
     }
     host.credential = await this.credentials.put(this.scope(index, host), paired.token)
     // Read again: another host may have been added while this one's token was being stored.
@@ -237,12 +241,24 @@ export class AgentHostService {
       expiresAt: paired.expiresAt ?? null,
       addedAt: Date.now(),
       listedId: listed.id,
+      hostId: paired.hostId,
     }
     host.credential = await this.credentials.put(this.scope(index, host), paired.token)
     // Read again: another host may have been added while this one's token was being stored.
     const latest = this.index()
     this.workspace.setAppState(KEY, { ...latest, hosts: [...latest.hosts, host] })
     return this.list().find((entry) => entry.id === host.id)!
+  }
+
+  /** Records the durable id an added host reported for itself, for a pairing made before hosts sent it. */
+  learnHostId(id: string, hostId: string): void {
+    const index = this.index()
+    const host = index.hosts.find((entry) => entry.id === id)
+    if (!host || host.hostId) return
+    this.workspace.setAppState(KEY, {
+      ...index,
+      hosts: index.hosts.map((entry) => (entry.id === id ? { ...entry, hostId } : entry)),
+    })
   }
 
   async forget(id: string): Promise<void> {

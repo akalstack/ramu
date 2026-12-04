@@ -223,6 +223,7 @@ import { ScheduleService, scheduleSchema } from './background/schedules'
 import { HolidayList, localeCountry } from './background/holidays'
 import { signalKey } from './providers/modelSignals'
 import { tokenCost } from '@ramu/shared/usageCost'
+import { RoutineFailover } from './background/routineFailover'
 import { ForgeTriggers } from './background/forgeTriggers'
 import { githubCheckouts } from './background/webhookSetup'
 import { WEBHOOK_PATH, WebhookReceiver, readWebhookBody } from './background/webhookReceiver'
@@ -1906,6 +1907,21 @@ const agentHosts = new AgentHostService(workspace, undefined, account)
 toolDelivery.changed = startToolDelivery({ workspace, plugins, getSharedMcp, learning, identities }, agentHosts, () =>
   send('toolSync:changed', null),
 ).changed
+// Routines fail over between linked hosts: this host keeps copies of the routines it stands by for, and takes one over
+// only when it and another linked host both cannot reach the host running it.
+const routineFailover = new RoutineFailover(
+  db,
+  workspace,
+  schedules,
+  agentHosts,
+  {
+    hostId,
+    name: () => hostNames.display(),
+    keepsWorking: () =>
+      serviceManaged || workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).keepAwake === true,
+  },
+  changed,
+)
 const agentThreads = new AgentThreadService(
   db,
   workspace,
@@ -2034,6 +2050,7 @@ const dispatcher = createDispatcher(
     publicPageTunnel,
     artifactWebhookBases: () => schedules.webhookBases?.().map((base) => base.url.replace(/\/$/, '')) ?? [],
     schedules,
+    routineFailover,
     pullRequestWatches,
     ship,
     livePullRequests,
@@ -2070,6 +2087,7 @@ async function stop(intentional = false, exitCode = 0) {
   // First, so an agent the shutdown ends while the rest winds down is recovered, not recorded as failed.
   agents.beginShutdown()
   clearInterval(tick)
+  clearInterval(failoverTick)
   githubAppEvents.stop()
   await linkOffline()
   tunnels.stop()
@@ -2360,6 +2378,16 @@ async function performInvoke(
     const accepted = acceptOffer({ workspace, plugins, getSharedMcp, learning, identities }, parsed.data)
     if (accepted.received) send('toolSync:changed', null)
     value = accepted
+  } else if (method.startsWith('hostRoutines.')) {
+    // Routine copies, moves and reachability between linked hosts; what arrives runs with this host's own sign-ins and
+    // never above the access this host allows that pairing.
+    if (!remote || device?.kind !== 'host') throw new InvokeRefused('Only a paired host can make this call.')
+    if (method === 'hostRoutines.hello') value = routineFailover.hello()
+    else if (method === 'hostRoutines.sync') value = routineFailover.receive(device, args?.[0])
+    else if (method === 'hostRoutines.adopt') value = routineFailover.adopt(device, args?.[0])
+    else if (method === 'hostRoutines.reachable')
+      value = await routineFailover.reachable(z.string().min(1).max(100).parse(args?.[0]))
+    else throw new Error(`Unknown method ${method}`)
   } else if (method.startsWith('hostThreads.')) {
     // A paired host's calls reach the thread service directly, with that host's own identity and limits; they never
     // run with this host's local authority.
@@ -3419,6 +3447,8 @@ const tick = setInterval(() => {
   void learning.tick().catch(console.error)
   void summaries.tick().catch(console.error)
 }, 5000)
+// Each look asks every linked host who it is, so it runs once a minute rather than with the schedule tick.
+const failoverTick = setInterval(() => void routineFailover.tick().catch(console.error), 60_000)
 // Restore helpers, resume interrupted chats and re-arm goals and usage-limit waits; tests pin this one call.
 threadTitles.recover()
 await agents.recoverOnBoot()
