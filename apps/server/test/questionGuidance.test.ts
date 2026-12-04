@@ -61,6 +61,21 @@ it('asks every agent to leave its credits out of commits and pull requests when 
   expect(sessionGuidance({ ...sections, noCredits: true })).toContain(NO_AGENT_CREDITS_GUIDANCE)
 })
 
+it('leaves staging to the agent, with no rule against committing everything', () => {
+  const guidance = sessionGuidance({
+    questions: 'async',
+    background: true,
+    advisor: true,
+    goal: null,
+    nativeSubagentNote: false,
+    memory: undefined,
+    toolSearch: false,
+    learning: undefined,
+  })
+  expect(guidance).not.toContain('git add -A')
+  expect(guidance).not.toContain('same checkout')
+})
+
 it('keeps the artifact guide under a provider’s own tool search, pointing at that search instead of tool_search', () => {
   const sections: GuidanceSections = {
     questions: 'native',
