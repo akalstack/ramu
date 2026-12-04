@@ -11,7 +11,38 @@ export interface AppRelease {
   assetName: string
   size: number
   checksumsUrl: string
+  /** The SHA-256 of the staged download, once it is verified against the release's checksums. */
+  sha256?: string
 }
+
+/**
+ * How an installed app takes a new release: from the release's macOS ZIP (Squirrel.Mac), its Windows full `.nupkg`
+ * (Squirrel.Windows), its AppImage (replaced in place), or not at all because a package manager owns it (`.deb`,
+ * `.rpm`, the AUR). A Linux ZIP is `zip` too and installs by hand.
+ */
+export type AppInstallKind = 'zip' | 'squirrel' | 'appimage' | 'package'
+
+/** The release file each kind installs from, for one platform and architecture's `<platform>-<arch>-` assets. */
+export const INSTALL_ASSET: Record<AppInstallKind, RegExp> = {
+  zip: /^[\w.-]+\.zip$/,
+  squirrel: /^[\w.-]+-full\.nupkg$/,
+  appimage: /^[\w.-]+\.AppImage$/,
+  package: /^[\w.~-]+\.(?:deb|rpm)$/,
+}
+
+/** What an app installed on `platform` takes before it says more: the macOS ZIP, the Windows installer's package, or a Linux ZIP. */
+export const defaultInstallKind = (platform: string): AppInstallKind => (platform === 'win32' ? 'squirrel' : 'zip')
+
+/**
+ * How the app at `executable` takes updates. On Linux an AppImage replaces itself, and an app under `/usr/lib` or
+ * `/opt` came from a `.deb`, `.rpm` or the AUR, so the package manager owns it; anything else there is an unpacked ZIP.
+ */
+export function installKindOf(platform: string, executable: string, appImage: boolean): AppInstallKind {
+  if (platform === 'linux' && appImage) return 'appimage'
+  if (platform === 'linux' && /^\/(?:usr\/lib|opt)\//.test(executable)) return 'package'
+  return defaultInstallKind(platform)
+}
+
 export interface AppUpdateStatus {
   currentVersion: string
   phase: 'idle' | 'checking' | 'available' | 'downloading' | 'ready' | 'error'
@@ -21,6 +52,8 @@ export interface AppUpdateStatus {
   downloadedBytes: number
   nativeReady?: boolean
   supported?: boolean
+  /** The system's package manager (apt, dnf, the AUR) updates this install, so the app only says a release is out. */
+  packageManager?: boolean
   /** A newer release still inside its waiting period; offered once it has waited, or now when the person chooses. */
   waiting?: { version: string; notesUrl: string; settlesAt: string } | null
 }
@@ -29,6 +62,8 @@ export interface AppUpdateStatus {
 export interface InstalledApp {
   version: string
   canInstall: boolean
+  /** Which release file the app installs from; an app that does not say takes its platform's default. */
+  kind?: AppInstallKind
 }
 
 /** A downloaded update this app can install by itself, without the person downloading an installer. */

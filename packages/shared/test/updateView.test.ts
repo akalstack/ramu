@@ -47,6 +47,20 @@ describe('appUpdateView', () => {
     expect(appUpdateView(state({ phase: 'ready', release, nativeReady: false })).action).toBeNull()
     expect(appUpdateView(state({ phase: 'ready', release, supported: false })).action).toBe('installer')
   })
+  it('points a build that cannot install itself at the release or its package manager, never a download', () => {
+    expect(appUpdateView(state({ phase: 'available', release, supported: false }))).toMatchObject({
+      tone: 'offer',
+      detail: 'This build installs by hand. You have {1}.',
+      action: 'installer',
+    })
+    expect(appUpdateView(state({ phase: 'available', release, supported: false, packageManager: true }))).toMatchObject(
+      {
+        tone: 'offer',
+        detail: 'Your package manager installs it with your other updates. You have {1}.',
+        action: 'packages',
+      },
+    )
+  })
   it('turns a failure into a problem with a retry and readable words', () => {
     const view = appUpdateView(state({ phase: 'error', error: 'TypeError: fetch failed' }))
     expect(view).toMatchObject({ tone: 'problem', title: 'Could not check for updates', action: 'retry' })

@@ -494,6 +494,7 @@ const installedAppSchema = z.object({
     .max(64)
     .regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/),
   canInstall: z.boolean(),
+  kind: z.enum(['zip', 'squirrel', 'appimage', 'package']).optional(),
 })
 const hostBrowser = new HostBrowser(
   join(userData, 'host-browser'),

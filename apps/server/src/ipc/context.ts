@@ -11,7 +11,7 @@ import { ActivityService } from '../background/activity'
 import { ProviderService } from '../providers/providers'
 import { KeepAwakeService } from '../background/keepAwake'
 import { AttachmentStore } from '../attachments'
-import { AppUpdateService } from '../background/appUpdates'
+import { AppUpdateService, startingAppUpdates } from '../background/appUpdates'
 import { HostUpdater, isSupervised, npmPackage, runCommand, sourceCheckout } from '../background/hostUpdate'
 import { ModelNews } from '../providers/modelNews'
 import { ModelSignalSource } from '../providers/modelSignals'
@@ -130,8 +130,9 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
     runtimeVersion(process.argv[1] ?? ''),
     () => ({ ...DEFAULT_APP_PREFERENCES, ...storedPreferences() }),
     (state) => host.send('updates:changed', state),
-    // Until a desktop app reports in, only a service a packaged macOS app started is expected to have one that installs.
-    { installs: process.platform === 'darwin' && !!process.env.RAMU_DESKTOP_APP },
+    // Until a desktop app reports in, the app that started this service (RAMU_DESKTOP_APP) is expected to install from
+    // its platform's update file, unless a package manager owns it or it is an unpacked Linux ZIP.
+    startingAppUpdates(process.platform, process.env.RAMU_DESKTOP_APP),
   )
   host.desktopApp?.onInstalled?.((app) => updates.installedApp(app))
   const hostUpdates = new HostUpdater({

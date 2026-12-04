@@ -3,7 +3,13 @@ import { mkdtempSync, rmSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
-import { AppUpdateService, assetChecksum, parseAppRelease, pickAppRelease } from '../src/background/appUpdates'
+import {
+  AppUpdateService,
+  assetChecksum,
+  parseAppRelease,
+  pickAppRelease,
+  startingAppUpdates,
+} from '../src/background/appUpdates'
 import { runtimeBuild } from '../src/build'
 import { writeFileSync } from 'node:fs'
 
@@ -36,10 +42,13 @@ const fixture = (body: string) => ({
     },
   ],
 })
-const make = (preferences = { appUpdateChecks: false, appAutoUpdate: false }, options: { installs?: boolean } = {}) => {
+const make = (
+  preferences = { appUpdateChecks: false, appAutoUpdate: false },
+  options: ConstructorParameters<typeof AppUpdateService>[4] = {},
+) => {
   const dir = mkdtempSync(join(tmpdir(), 'ramu updates '))
   dirs.push(dir)
-  const service = new AppUpdateService(dir, '0.1.0', () => preferences, vi.fn(), options)
+  const service = new AppUpdateService(dir, '0.1.0', () => preferences, vi.fn(), { kind: 'zip', ...options })
   services.push(service)
   return { service, dir }
 }
@@ -220,4 +229,88 @@ it('offers a fresh release at once when waiting is off', async () => {
   )
   services.push(service)
   expect((await service.check()).phase).toBe('available')
+})
+const asset = (name: string, size = 3) => ({
+  name,
+  size,
+  browser_download_url: `https://github.com/akalstack/ramu/releases/download/v0.2.0/${name}`,
+})
+/** A release as the release workflow publishes it: every system's files with their checksum lists. */
+const everySystem = {
+  ...fixture('zip'),
+  assets: [
+    asset('darwin-arm64-Ramu-darwin-arm64-0.2.0.zip'),
+    asset('darwin-arm64-Ramu.dmg'),
+    asset('linux-x64-Ramu-linux-x64-0.2.0.zip'),
+    asset('linux-x64-Ramu-0.2.0-x64.AppImage'),
+    asset('linux-x64-ramu_0.2.0_amd64.deb'),
+    asset('linux-x64-ramu-0.2.0-1.x86_64.rpm'),
+    asset('win32-x64-Ramu-Setup.exe'),
+    asset('win32-x64-RELEASES'),
+    asset('win32-x64-ramu-0.2.0-full.nupkg'),
+    ...['darwin-arm64', 'linux-x64', 'win32-x64'].map((target) => asset(`SHA256SUMS-${target}.txt`)),
+  ],
+}
+it('picks the file each kind of install updates from, with its own platform checksums', () => {
+  const pick = (platform: NodeJS.Platform, arch: NodeJS.Architecture, kind?: Parameters<typeof parseAppRelease>[3]) => {
+    const release = parseAppRelease(everySystem, platform, arch, kind)
+    return release && [release.assetName, release.checksumsUrl.split('/').at(-1)]
+  }
+  expect(pick('darwin', 'arm64')).toEqual(['darwin-arm64-Ramu-darwin-arm64-0.2.0.zip', 'SHA256SUMS-darwin-arm64.txt'])
+  // Windows installs from the full package Squirrel builds, never the setup program.
+  expect(pick('win32', 'x64')).toEqual(['win32-x64-ramu-0.2.0-full.nupkg', 'SHA256SUMS-win32-x64.txt'])
+  expect(pick('linux', 'x64', 'appimage')?.[0]).toBe('linux-x64-Ramu-0.2.0-x64.AppImage')
+  expect(pick('linux', 'x64', 'zip')?.[0]).toBe('linux-x64-Ramu-linux-x64-0.2.0.zip')
+  expect(pick('linux', 'x64', 'package')?.[0]).toBe('linux-x64-ramu_0.2.0_amd64.deb')
+  // A system the release has no file for is offered nothing.
+  expect(pick('linux', 'arm64', 'appimage')).toBeNull()
+  expect(pick('win32', 'x64', 'appimage')).toBeNull()
+})
+it('expects the app that started the service to install from its own kind of file', () => {
+  expect(startingAppUpdates('darwin', '/Applications/Ramu.app/Contents/MacOS/Ramu')).toEqual({
+    installs: true,
+    kind: 'zip',
+  })
+  expect(startingAppUpdates('win32', 'C:\\Users\\a\\AppData\\Local\\ramu\\app-1.0.0\\Ramu.exe')).toEqual({
+    installs: true,
+    kind: 'squirrel',
+  })
+  expect(startingAppUpdates('linux', '/home/a/Apps/Ramu-1.0.0-x64.AppImage')).toEqual({
+    installs: true,
+    kind: 'appimage',
+  })
+  expect(startingAppUpdates('linux', '/usr/lib/ramu/Ramu')).toEqual({ installs: false, kind: 'package' })
+  expect(startingAppUpdates('linux', '/home/a/Ramu-linux-x64/Ramu')).toEqual({ installs: false, kind: 'zip' })
+  expect(startingAppUpdates('linux', undefined)).toEqual({ installs: false, kind: 'zip' })
+})
+it('stages a Windows package or an AppImage with its verified checksum for the app to check again', async () => {
+  for (const [platform, kind, name] of [
+    ['win32', 'squirrel', 'win32-x64-ramu-0.2.0-full.nupkg'],
+    ['linux', 'appimage', 'linux-x64-Ramu-0.2.0-x64.AppImage'],
+  ] as const) {
+    const body = `${kind}-content`,
+      digest = createHash('sha256').update(body).digest('hex')
+    const assets = everySystem.assets.map((item) => (item.name === name ? asset(name, body.length) : item))
+    const release = parseAppRelease({ ...everySystem, assets }, platform, 'x64', kind)!
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => new Response(url.includes('SHA256SUMS') ? `${digest}  ${name}\n` : body)),
+    )
+    const { service } = make({ appUpdateChecks: false, appAutoUpdate: false }, { kind })
+    // As a check on that system would have found it.
+    ;(service as unknown as { state: object }).state = { ...service.status(), phase: 'available', release }
+    expect(await service.download()).toMatchObject({ phase: 'ready', release: { assetName: name, sha256: digest } })
+    expect(readFileSync(join(service.directory, name), 'utf8')).toBe(body)
+  }
+})
+it('never downloads for an install the package manager updates, and drops a release found for another kind', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(JSON.stringify([fixture('zip')]))),
+  )
+  const { service } = make()
+  expect((await service.check()).phase).toBe('available')
+  service.installedApp({ version: '0.1.0', canInstall: false, kind: 'package' })
+  expect(service.status()).toMatchObject({ phase: 'idle', release: null })
+  await expect(service.download()).rejects.toThrow(/package manager/)
 })

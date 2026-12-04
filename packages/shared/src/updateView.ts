@@ -10,7 +10,8 @@ export interface AppUpdateView {
   title: string
   detail: string
   values: Record<string, string | number>
-  action: 'check' | 'download' | 'restart' | 'installer' | 'retry' | null
+  /** `installer` links to the release's file, `packages` to setting up the package repository that updates Ramu. */
+  action: 'check' | 'download' | 'restart' | 'installer' | 'packages' | 'retry' | null
   /** When an up-to-date check ran; the row fills `{1}` with its age in the reader's language. */
   checkedAt?: number
 }
@@ -34,6 +35,23 @@ export function appUpdateView(state: AppUpdateStatus): AppUpdateView {
       values: { 0: current },
       action: null,
     }
+  // A build that cannot install updates itself says how this one updates instead of offering a download it cannot use.
+  if (state.release && state.supported === false && state.phase !== 'downloading')
+    return state.packageManager
+      ? {
+          tone: 'offer',
+          title: 'Ramu {0} is available',
+          detail: 'Your package manager installs it with your other updates. You have {1}.',
+          values: { 0: next, 1: current },
+          action: 'packages',
+        }
+      : {
+          tone: 'offer',
+          title: 'Ramu {0} is available',
+          detail: 'This build installs by hand. You have {1}.',
+          values: { 0: next, 1: current },
+          action: 'installer',
+        }
   if (state.release && state.phase === 'downloading')
     return {
       tone: 'busy',
@@ -47,21 +65,13 @@ export function appUpdateView(state: AppUpdateStatus): AppUpdateView {
       action: null,
     }
   if (state.release && state.phase === 'ready')
-    return state.supported === false
-      ? {
-          tone: 'offer',
-          title: 'Ramu {0} is available',
-          detail: 'This build installs by hand. You have {1}.',
-          values: { 0: next, 1: current },
-          action: 'installer',
-        }
-      : {
-          tone: 'ready',
-          title: state.nativeReady ? 'Ramu {0} is ready to install' : 'Preparing Ramu {0}…',
-          detail: 'Restarting takes a few seconds. Threads keep running.',
-          values: { 0: next },
-          action: state.nativeReady ? 'restart' : null,
-        }
+    return {
+      tone: 'ready',
+      title: state.nativeReady ? 'Ramu {0} is ready to install' : 'Preparing Ramu {0}…',
+      detail: 'Restarting takes a few seconds. Threads keep running.',
+      values: { 0: next },
+      action: state.nativeReady ? 'restart' : null,
+    }
   if (state.release)
     return {
       tone: 'offer',

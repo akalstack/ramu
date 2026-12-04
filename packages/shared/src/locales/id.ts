@@ -1210,8 +1210,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Download installer ↗': 'Unduh installer ↗',
   'Download update': 'Unduh pembaruan',
   'No newer release is available for this platform.': 'Belum ada rilis lebih baru untuk platform ini.',
-  'Automatic install needs a signed macOS app. Other builds install manually.':
-    'Instalasi otomatis butuh aplikasi macOS yang ditandatangani. Build lain diinstal manual.',
+  'Your package manager (apt, dnf or the AUR) installs Ramu updates with your other updates.':
+    'Package manager kamu (apt, dnf atau AUR) memasang pembaruan Ramu bersama pembaruan lainnya.',
+  'This build cannot install updates itself, so new releases install by hand. A signed macOS app, the Windows installer and an AppImage in a folder you can write to update themselves.':
+    'Build ini tidak bisa memasang pembaruan sendiri, jadi rilis baru dipasang manual. Aplikasi macOS yang ditandatangani, installer Windows, dan AppImage di folder yang bisa kamu tulisi memperbarui diri sendiri.',
+  'Set up package updates ↗': 'Siapkan pembaruan lewat paket ↗',
+  'Your package manager installs it with your other updates. You have {1}.':
+    'Package manager kamu memasangnya bersama pembaruan lainnya. Kamu memakai {1}.',
   'Matches the installed app. App-only restarts keep threads running.':
     'Sesuai dengan aplikasi terpasang. Restart aplikasi saja tidak menghentikan thread.',
   'Runs the same code as the installed app. It shows the older version until the service next restarts.':

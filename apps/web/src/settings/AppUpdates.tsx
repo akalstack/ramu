@@ -160,7 +160,11 @@ export function AppUpdates({ value, onChange }: { value: AppPreferences; onChang
       )}
       {(!APP_AUTO_UPDATE || state?.supported === false) && (
         <p className="muted text-muted-foreground small text-caption">
-          {t('Automatic install needs a signed macOS app. Other builds install manually.')}
+          {state?.packageManager
+            ? t('Your package manager (apt, dnf or the AUR) installs Ramu updates with your other updates.')
+            : t(
+                'This build cannot install updates itself, so new releases install by hand. A signed macOS app, the Windows installer and an AppImage in a folder you can write to update themselves.',
+              )}
         </p>
       )}
       <SettingsRow className="">
@@ -197,6 +201,9 @@ export function AppUpdates({ value, onChange }: { value: AppPreferences; onChang
 }
 
 type UpdateMethod = 'updates.check' | 'updates.download' | 'updates.restart'
+
+/** The apt, dnf and AUR setup that brings each release to a `.deb` or `.rpm` install. */
+const PACKAGE_SETUP_URL = 'https://github.com/akalstack/ramu#get-started'
 
 const TONE_ICON = {
   current: <CheckCircle2 size={16} className="text-(--ok)" aria-hidden="true" />,
@@ -258,6 +265,10 @@ function UpdateStatusRow({
       {action === 'installer' && state.release ? (
         <a href={state.release.assetUrl} target="_blank" rel="noreferrer">
           {t('Download installer ↗')}
+        </a>
+      ) : action === 'packages' ? (
+        <a href={PACKAGE_SETUP_URL} target="_blank" rel="noreferrer">
+          {t('Set up package updates ↗')}
         </a>
       ) : action ? (
         <Button

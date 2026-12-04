@@ -6,7 +6,11 @@ import { z } from 'zod'
 import { newerVersion } from '@ramu/shared/version'
 import {
   APP_AUTO_UPDATE,
+  INSTALL_ASSET,
   UPDATE_WAIT_MS,
+  defaultInstallKind,
+  installKindOf,
+  type AppInstallKind,
   type AppRelease,
   type AppUpdateStatus,
   type InstalledApp,
@@ -27,6 +31,8 @@ const releaseSchema = z.object({
   published_at: z.string(),
   assets: z.array(assetSchema),
 })
+/** A file the service downloads for an app to install; a package manager's `.deb` or `.rpm` is never one. */
+const STAGED_ASSET = /^[\w.-]+\.(?:zip|nupkg|AppImage)$/
 const RELEASE_TAG = /^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/
 const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/
 /** How settled a release line is: alpha, then beta, then release candidate, then stable. */
@@ -45,12 +51,13 @@ export function pickAppRelease(
   currentVersion: string,
   platform = process.platform,
   arch = process.arch,
+  kind = defaultInstallKind(platform),
 ): AppRelease | null {
   let newest: AppRelease | null = null
   for (const item of z.array(z.unknown()).max(100).parse(data)) {
     let release: AppRelease | null
     try {
-      release = parseAppRelease(item, platform, arch)
+      release = parseAppRelease(item, platform, arch, kind)
     } catch {
       continue
     }
@@ -67,11 +74,17 @@ export function releaseAssetUrl(url: string): boolean {
     return false
   }
 }
-export function parseAppRelease(data: unknown, platform = process.platform, arch = process.arch): AppRelease | null {
+/** A published release with the file `kind` installs from for this platform and architecture, and its checksums. */
+export function parseAppRelease(
+  data: unknown,
+  platform = process.platform,
+  arch = process.arch,
+  kind = defaultInstallKind(platform),
+): AppRelease | null {
   const release = releaseSchema.parse(data)
   if (release.draft || !RELEASE_TAG.test(release.tag_name)) return null
   const prefix = `${platform}-${arch}-`
-  const asset = release.assets.find((item) => item.name.startsWith(prefix) && /^[\w.-]+\.zip$/.test(item.name))
+  const asset = release.assets.find((item) => item.name.startsWith(prefix) && INSTALL_ASSET[kind].test(item.name))
   const sums = release.assets.find((item) => item.name === `SHA256SUMS-${platform}-${arch}.txt`)
   if (!asset || !sums || !releaseAssetUrl(asset.browser_download_url) || !releaseAssetUrl(sums.browser_download_url))
     return null
@@ -97,7 +110,7 @@ export function assetChecksum(text: string, name: string): string {
 const stagedSchema = z.object({
   release: z.object({
     version: z.string().regex(VERSION),
-    assetName: z.string().regex(/^[\w.-]+\.zip$/),
+    assetName: z.string().regex(STAGED_ASSET),
     assetUrl: z.string().refine(releaseAssetUrl),
     size: z.number().positive(),
     checksumsUrl: z.string().refine(releaseAssetUrl),
@@ -117,6 +130,13 @@ function fileChecksum(path: string): Promise<string> {
   })
 }
 
+/** How the desktop app at `desktopApp` (the executable, or its AppImage) installs updates, before it reports in. */
+export function startingAppUpdates(platform: NodeJS.Platform, desktopApp: string | undefined) {
+  if (!desktopApp) return { installs: false, kind: defaultInstallKind(platform) }
+  const kind = installKindOf(platform, desktopApp, desktopApp.endsWith('.AppImage'))
+  return { installs: platform !== 'linux' || kind === 'appimage', kind }
+}
+
 /** Checks and checksum-verified staging live in the daemon, not the window.
  * Applying an update belongs to Electron and always requires a user's restart choice. */
 export class AppUpdateService {
@@ -132,6 +152,8 @@ export class AppUpdateService {
   private accepted: string | null = null
   /** Whether an app that can install a downloaded update is here; nothing else can use the download. */
   private installs: boolean
+  /** Which release file that app installs from. */
+  private kind: AppInstallKind
   /** Settles once a staged update left by an earlier run is verified or discarded; checks and downloads wait for it. */
   private restored: Promise<void>
   readonly directory: string
@@ -141,10 +163,11 @@ export class AppUpdateService {
     private preferences: () => Pick<AppPreferences, 'appUpdateChecks' | 'appAutoUpdate'> &
       Partial<Pick<AppPreferences, 'updateWait'>>,
     private emit: (state: AppUpdateStatus) => void,
-    options: { installs?: boolean } = {},
+    options: { installs?: boolean; kind?: AppInstallKind } = {},
   ) {
     this.directory = join(userData, 'app-updates')
     this.installs = options.installs ?? false
+    this.kind = options.kind ?? defaultInstallKind(process.platform)
     this.state = { currentVersion, phase: 'idle', release: null, checkedAt: null, error: null, downloadedBytes: 0 }
     this.restored = this.restore().catch(() => {})
     this.settingsChanged()
@@ -170,12 +193,21 @@ export class AppUpdateService {
       if (
         !this.closed &&
         checksum === saved.checksum &&
+        this.fits(saved.release.assetName) &&
         newerVersion(saved.release.version, this.state.currentVersion) &&
         this.state.phase === 'idle'
       )
-        this.change({ phase: 'ready', release: saved.release, downloadedBytes: saved.release.size })
+        this.change({
+          phase: 'ready',
+          release: { ...saved.release, sha256: saved.checksum },
+          downloadedBytes: saved.release.size,
+        })
     }
     this.prune()
+  }
+  /** Whether this host's app installs from a release file of this name. */
+  private fits(assetName: string) {
+    return INSTALL_ASSET[this.kind].test(assetName)
   }
   /** Keeps only the staged update's file: an older download is never installed, and each one is the whole app. */
   private prune() {
@@ -187,7 +219,7 @@ export class AppUpdateService {
       return
     }
     for (const name of names)
-      if ((name.endsWith('.zip') && name !== keep) || (name.endsWith('.partial') && !this.downloading))
+      if ((STAGED_ASSET.test(name) && name !== keep) || (name.endsWith('.partial') && !this.downloading))
         rmSync(join(this.directory, name), { force: true })
     if (!keep) rmSync(join(this.directory, 'ready.json'), { force: true })
   }
@@ -197,6 +229,17 @@ export class AppUpdateService {
    */
   installedApp(app: InstalledApp) {
     this.installs = app.canInstall
+    const kind = app.kind ?? defaultInstallKind(process.platform)
+    if (kind !== this.kind) {
+      this.kind = kind
+      // A release found or staged for another kind of install (a ZIP where an AppImage runs) is no use to this app.
+      const busy = this.state.phase === 'checking' || this.state.phase === 'downloading'
+      if (!busy && this.state.release && !this.fits(this.state.release.assetName)) {
+        this.change({ phase: 'idle', release: null, downloadedBytes: 0, error: null })
+        this.prune()
+        if (this.preferences().appUpdateChecks || this.preferences().appAutoUpdate) void this.check().catch(() => {})
+      }
+    }
     if (!VERSION.test(app.version) || !newerVersion(app.version, this.state.currentVersion)) return
     const installed = (version: string | undefined) => !!version && !newerVersion(version, app.version)
     if (installed(this.held?.version)) this.held = null
@@ -268,7 +311,13 @@ export class AppUpdateService {
         if (!response.ok) throw new Error(`GitHub update check failed (HTTP ${response.status})`)
         const text = await response.text()
         if (text.length > 8_000_000) throw new Error('Release response too large')
-        const release = pickAppRelease(JSON.parse(text), this.state.currentVersion)
+        const release = pickAppRelease(
+          JSON.parse(text),
+          this.state.currentVersion,
+          process.platform,
+          process.arch,
+          this.kind,
+        )
         const settles = release ? Date.parse(release.publishedAt) + UPDATE_WAIT_MS : 0
         const waits =
           !!release &&
@@ -288,14 +337,16 @@ export class AppUpdateService {
             },
             ...(ready() ? {} : { release: null }),
           })
-        else if (release && newerVersion(release.version, this.state.currentVersion))
+        else if (release && newerVersion(release.version, this.state.currentVersion)) {
+          // The staged release keeps its verified checksum.
+          const staged = ready() && release.version === this.state.release?.version
           this.change({
             waiting: null,
-            phase: ready() && release.version === this.state.release?.version ? 'ready' : 'available',
-            release,
+            phase: staged ? 'ready' : 'available',
+            release: staged ? this.state.release : release,
             checkedAt: new Date().toISOString(),
           })
-        else
+        } else
           this.change({
             phase: ready() ? 'ready' : 'idle',
             checkedAt: new Date().toISOString(),
@@ -329,6 +380,8 @@ export class AppUpdateService {
   download(): Promise<AppUpdateStatus> {
     if (this.downloading) return this.downloading
     if (this.closed) return Promise.reject(new Error('Update service is stopping'))
+    if (this.kind === 'package')
+      return Promise.reject(new Error('Your package manager installs Ramu updates here (apt, dnf or the AUR).'))
     const release = this.state.release
     if (!release) return Promise.reject(new Error('Check for an update first'))
     if (this.state.phase === 'ready') return Promise.resolve(this.status())
@@ -371,7 +424,7 @@ export class AppUpdateService {
         writeFileSync(join(this.directory, 'ready.json'), JSON.stringify({ release, checksum }), { mode: 0o600 })
         // The installed app may have reached this release while it downloaded.
         if (newerVersion(release.version, this.state.currentVersion))
-          this.change({ phase: 'ready', downloadedBytes: size })
+          this.change({ phase: 'ready', release: { ...release, sha256: checksum }, downloadedBytes: size })
         else this.change({ phase: 'idle', release: null, downloadedBytes: 0 })
       } catch (error) {
         this.change(

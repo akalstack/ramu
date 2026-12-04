@@ -166,7 +166,9 @@ function relaunch() {
       event.preventDefault()
       app.exit(code)
     })
-  } else app.relaunch()
+  }
+  // An AppImage runs from a mount that goes away as it quits; the image file itself starts it again.
+  else app.relaunch(process.env.APPIMAGE ? { execPath: process.env.APPIMAGE } : undefined)
   app.quit()
 }
 
@@ -830,6 +832,7 @@ async function main() {
       ...(stale ? { release: null, phase: 'idle' as const, downloadedBytes: 0 } : {}),
       nativeReady: !stale && desktopUpdater.ready,
       supported: desktopUpdater.supported,
+      packageManager: desktopUpdater.kind === 'package',
       error: desktopUpdater.error ?? status.error,
     }
   }
@@ -1175,7 +1178,7 @@ async function main() {
         // The service may have outlived an app update: tell it which release is installed here, and whether this app
         // installs updates itself, so it offers and downloads only what this app can use.
         void runtimeInvoke(runtime, 'updates.installedApp', [
-          { version: app.getVersion(), canInstall: desktopUpdater.supported },
+          { version: app.getVersion(), canInstall: desktopUpdater.supported, kind: desktopUpdater.kind },
         ]).catch(() => {})
         void (async () => {
           // The connection can race the event stream registering, so a failed attach is retried briefly.
