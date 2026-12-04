@@ -1,0 +1,128 @@
+/*
+ * Monaco's own widgets drawn with Ramu's tokens, so the editor's search, tooltips and hovers look like the rest of the
+ * app and follow custom themes. Monaco writes some colors inline (input boxes, option toggles), hence !important there.
+ */
+
+/* Button tooltips ("Close (Escape)"). Monaco places them inside the editor, so near a pane edge a tooltip used to wrap
+   onto a second line, grow over the button it describes, take the pointer and hide, then show again: a flicker.
+   They stay on one line and never take the pointer, like Ramu's own tooltips. */
+.monaco-hover.workbench-hover {
+  padding: 0;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-s);
+  background: color-mix(in srgb, var(--raised) 80%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  backdrop-filter: blur(24px) saturate(1.6);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: var(--font-caption);
+  line-height: 16px;
+}
+.context-view:has(> .workbench-hover-container),
+.workbench-hover-container {
+  pointer-events: none;
+}
+.monaco-hover.workbench-hover .hover-contents,
+.monaco-hover.workbench-hover.compact .hover-contents {
+  padding: 5px 9px;
+  /* Monaco sets pre-wrap inline; keep its line breaks but never wrap a short label. */
+  white-space: pre !important;
+}
+.workbench-hover-pointer {
+  display: none;
+}
+
+/* Hovers over code (types, links, diagnostics). */
+.monaco-editor .monaco-hover:not(.workbench-hover) {
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-s);
+  background: var(--raised);
+  box-shadow: var(--shadow-float);
+  color: var(--text-body);
+  font-family: var(--sans);
+  font-size: var(--font-caption);
+}
+
+/* Find and replace: the same raised bar as the chat's find. */
+.monaco-editor .find-widget {
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-m);
+  background: var(--raised);
+  box-shadow: var(--shadow-float);
+  color: var(--text);
+  font-family: var(--sans);
+}
+.monaco-editor .find-widget .monaco-sash {
+  background: transparent;
+}
+.monaco-editor .find-widget .monaco-inputbox {
+  border: 1px solid transparent !important;
+  border-radius: var(--radius-s);
+  background: var(--field) !important;
+  font-size: var(--font-control);
+}
+.monaco-editor .find-widget .monaco-inputbox.synthetic-focus,
+.monaco-editor .find-widget .monaco-inputbox:focus-within {
+  outline: none !important;
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent) !important;
+}
+.monaco-editor .find-widget .monaco-inputbox .input::placeholder {
+  color: var(--placeholder);
+}
+.monaco-editor .find-widget .matchesCount {
+  color: var(--muted);
+  font-size: var(--font-caption);
+}
+.monaco-editor .find-widget.no-results .matchesCount {
+  color: var(--muted);
+}
+.monaco-editor .find-widget .button,
+.monaco-editor .find-widget .codicon-find-selection {
+  border-radius: var(--radius-xs);
+  color: var(--muted);
+}
+.monaco-editor .find-widget .button:not(.disabled):hover,
+.monaco-editor .find-widget .codicon-find-selection:hover {
+  background-color: var(--hover) !important;
+  color: var(--text);
+}
+.monaco-editor .find-widget .button:focus:not(:focus-visible),
+.monaco-editor .find-widget .monaco-custom-toggle:focus:not(:focus-visible) {
+  outline: none !important;
+}
+.monaco-editor .find-widget .button:focus-visible,
+.monaco-editor .find-widget .monaco-custom-toggle:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent) !important;
+  outline-offset: -1px;
+}
+.monaco-editor .find-widget .button.toggle {
+  border-radius: var(--radius-s);
+}
+.monaco-editor .find-widget .disabled {
+  color: var(--muted);
+  opacity: 0.4;
+}
+.monaco-editor .find-widget .monaco-custom-toggle {
+  border: 1px solid transparent !important;
+  border-radius: var(--radius-xs);
+  color: var(--muted) !important;
+}
+.monaco-editor .find-widget .monaco-custom-toggle:hover {
+  background-color: var(--hover) !important;
+  color: var(--text) !important;
+}
+.monaco-editor .find-widget .monaco-custom-toggle.checked {
+  background-color: var(--accent-wash) !important;
+  color: var(--accent) !important;
+}
+
+/* Suggestions and parameter hints, where a language adds them. */
+.monaco-editor .suggest-widget,
+.monaco-editor .parameter-hints-widget {
+  border: 1px solid var(--edge) !important;
+  border-radius: var(--radius-s);
+  overflow: hidden;
+  box-shadow: var(--shadow-float);
+  font-family: var(--sans);
+}
