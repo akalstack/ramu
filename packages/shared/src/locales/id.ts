@@ -1757,7 +1757,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Perubahanmu di bagian ini akan diganti dengan pengaturan bawaan. Pilih Simpan perubahan untuk menerapkannya.',
   'Reset to defaults': 'Kembalikan ke bawaan',
   'Restore defaults': 'Kembalikan ke bawaan',
-  'Your project. Every repo. One workspace.': 'Proyekmu. Semua repo. Satu workspace.',
   'Starting Ramu': 'Memulai Ramu',
   'Animate Ramu logo': 'Animasikan logo Ramu',
   'Threads home': 'Beranda thread',

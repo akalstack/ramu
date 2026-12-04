@@ -2,7 +2,7 @@
   "name": "ramu-monorepo",
   "version": "1.1.0-beta.23",
   "private": true,
-  "description": "An open-source workspace for coding with agents, on desktop and mobile.",
+  "description": "Tell Ramu. Your agents ship it. One chat for every coding agent, on your own computers.",
   "license": "MIT",
   "author": "Ramu contributors",
   "homepage": "https://getramu.dev",

@@ -2,7 +2,7 @@
 Type=Application
 Name=Ramu
 GenericName=Coding Agent Workspace
-Comment=Run Claude Code, Codex and other coding agents in one workspace
+Comment=One chat for every coding agent, on your own computers
 Exec=ramu %U
 Icon=dev.getramu.Ramu
 Terminal=false

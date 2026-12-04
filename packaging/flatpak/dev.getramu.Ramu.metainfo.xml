@@ -6,20 +6,21 @@
        own terms, so Flathub shows the whole package as partly proprietary. -->
   <project_license>MIT AND LicenseRef-proprietary=https://code.claude.com/docs/en/legal-and-compliance AND LicenseRef-proprietary=https://cursor.com/terms-of-service</project_license>
   <name>Ramu</name>
-  <summary>Every coding agent in one workspace</summary>
+  <summary>One chat for every coding agent, on your own computers</summary>
   <developer id="dev.getramu">
     <name>Akalstack</name>
   </developer>
   <description>
     <p>
-      Ramu puts Claude Code, Codex, OpenCode, Cursor and Antigravity in one window with an editor, terminals, Git and
-      review. Ramu drives the agents you already use with your own accounts; it sells no tokens.
+      Tell Ramu. Your agents ship it. One chat runs Claude Code, Codex and your other coding agents on your own
+      computers. It picks the project, hands out the work, shows what really changed and tells you when something needs
+      you, even from Telegram or WhatsApp. Free and open source, on accounts you own; it sells no tokens.
     </p>
     <ul>
+      <li>Work lists every thread, routine, issue, pull request and artifact; Needs you holds what waits on you</li>
+      <li>Each thread can work in its own Git worktree with its diff, undo and review before its pull request opens</li>
       <li>When one plan reaches its usage limit, the thread moves to the next agent with its context</li>
-      <li>Each thread can work in its own Git worktree; review the changes, then commit, push and open a pull request</li>
-      <li>The phone app shows the same threads, so you can answer an agent away from your desk</li>
-      <li>Schedules, goals and background work keep agents going while you do something else</li>
+      <li>Routines, reminders and a morning brief keep work going while you do something else, and the phone app follows it</li>
     </ul>
     <p>
       Ramu needs at least one coding agent installed and signed in on this computer. The Flatpak can see your home

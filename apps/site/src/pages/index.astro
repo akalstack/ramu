@@ -8,16 +8,16 @@ import StoreBadges from '@/components/store-badges.astro'
 import { DOWNLOADS, downloadPath } from '@/lib/downloads'
 import { AKALSTACK, MOBILE_SETUP, PROVIDERS, RELEASES, REPO, SERVICES } from '@/lib/site'
 
-const title = 'Ramu — Every coding agent. One workspace.'
+const title = 'Ramu — Tell Ramu. Your agents ship it.'
 const description =
-  'Your coding agents keep working past usage limits, away from your desk, all the way to a live app. When one provider runs out, the next picks up the thread with its context, and the iOS and Android app keeps you with the work. Claude Code, Codex, Cursor and more, on accounts you own. Free and open source.'
+  'One chat runs Claude Code, Codex and your other coding agents on your own computers. It picks the project, hands out the work, shows what really changed and tells you when something needs you, even from Telegram or WhatsApp. Free and open source, on accounts you own.'
 const canonical = new URL('/', Astro.site)
 // Shorter copy for link previews (WhatsApp, Slack, X...), which cut the description after a line or two.
-const shareTitle = 'Ramu: Every coding agent. One workspace.'
+const shareTitle = 'Ramu: Tell Ramu. Your agents ship it.'
 const shareDescription =
-  'Your coding agents keep working past usage limits, away from your desk, all the way to a live app. Free and open source, with Claude Code, Codex, Cursor and more.'
+  'One chat for every coding agent, on your own computers. Claude Code, Codex and more, free and open source, on accounts you own.'
 const ogImage = new URL('/og.png', Astro.site).href
-const ogImageAlt = 'Ramu: Every coding agent. One workspace.'
+const ogImageAlt = 'Ramu: Tell Ramu. Your agents ship it. One chat for every coding agent, on your own computers.'
 
 const structuredData = {
   '@context': 'https://schema.org',
@@ -70,18 +70,18 @@ const WHY = [
 ] as const
 
 const WORK = [
-  { icon: 'moon', title: 'Leave it running', body: 'Threads, terminals and schedules keep going after you close the window. Inbox shows what needs you.' },
-  { icon: 'users', title: 'Bring in another model', body: 'Ask a second model for a review, hand tasks to helpers on any provider, or borrow an ability like image generation.' },
+  { icon: 'moon', title: 'Leave it running', body: 'Threads, terminals and routines keep going after you close the window, and a morning brief says what happened.' },
+  { icon: 'users', title: 'A second model reviews', body: 'Before a pull request opens, a read-only review on another provider’s model checks the branch. Threads can start threads on any provider.' },
   { icon: 'brain', title: 'Memory that carries over', body: 'Notes, preferences, skills and lessons are shared by every provider.' },
-  { icon: 'layers', title: 'Artifacts you keep', body: 'Apps, docs, diagrams, slides, dashboards, designs and motion. Export to Word, PowerPoint, PDF or video.' },
-  { icon: 'inbox', title: 'Home and Inbox', body: 'Start work from Home. The Inbox shows what needs you, what’s running and what finished.' },
+  { icon: 'layers', title: 'Artifacts you keep', body: 'Pages and Docs: apps, charts, reports and diagrams, made in any chat. Export to Word, PDF or HTML.' },
+  { icon: 'inbox', title: 'Ramu, Work and Needs you', body: 'Tell Ramu what you want. Work lists every thread, routine, issue, pull request and artifact. Needs you holds what waits on you.' },
   {
     icon: 'shield',
     title: 'Approvals you set',
     body: 'Pick how much agents may do. Even Full access asks before a force-push. Passwords go in masked cards, not the chat.',
   },
   { icon: 'gauge', title: 'Plan usage at a glance', body: 'Every login’s limits and reset times, across providers and computers, in one view.' },
-  { icon: 'puzzle', title: 'Plugins', body: 'One install adds a service’s skills, tools and CLI for every agent. You review it before anything installs.' },
+  { icon: 'puzzle', title: 'Connectors and channels', body: 'One step adds a service’s tools, skills and CLI for every agent. Reach Ramu’s chat from Telegram, Discord, Slack or WhatsApp.' },
   { icon: 'id', title: 'Identities', body: 'Work and personal Git authors and logins, picked per project, so nothing is switched by hand.' },
   { icon: 'globe', title: 'Browser and devices', body: 'Agents drive a browser, your screen, or their own iOS Simulator or Android emulator. Watch or take over.' },
   { icon: 'branch', title: 'Git, done for you', body: 'Branches, worktrees, pull requests and reviews on GitHub, GitLab, Bitbucket and Azure DevOps.' },
@@ -153,10 +153,11 @@ const WORK = [
           Free and open source · Alpha
           <span aria-hidden="true">→</span>
         </a>
-        <h1>Every coding agent. <span class="grad">One workspace.</span></h1>
+        <h1>Tell Ramu. <span class="grad">Your agents ship it.</span></h1>
         <p class="hero-sub">
-          Your coding agents keep working: past usage limits, away from your desk, all the way to a live app. On
-          accounts you own, free and open source.
+          One chat runs Claude Code, Codex and your other coding agents on your own computers. It picks the project,
+          hands out the work, shows what really changed and tells you when something needs you, even from Telegram or
+          WhatsApp. Free and open source, on accounts you own.
         </p>
         <div class="hero-actions">
           <LinkButton tone="primary" href="#download">Download Ramu</LinkButton>
@@ -175,30 +176,6 @@ const WORK = [
             }
           </ul>
         </div>
-        <figure class="showcase">
-          <div class="showcase-window">
-            <img
-              src="/screens/desktop.webp"
-              width="2160"
-              height="1350"
-              alt="Ramu on desktop: a finished Claude Code thread that added reminder emails with tests, threads from five agents across four projects in the sidebar, and the changed files in the Explorer"
-              fetchpriority="high"
-              decoding="async"
-            />
-          </div>
-          <div class="device showcase-phone">
-            <div class="device-frame">
-              <img
-                src="/screens/phone-thread.webp"
-                width="804"
-                height="1748"
-                alt="The same thread open in the Ramu phone app"
-                loading="lazy"
-                decoding="async"
-              />
-            </div>
-          </div>
-        </figure>
       </section>
 
       <section class="services" aria-labelledby="services-title">
@@ -399,33 +376,19 @@ const WORK = [
         </figure>
       </section>
 
-      <section class="section section-split" id="mobile">
-        <div class="section-head reveal">
+      <section class="section" id="mobile">
+        <div class="section-head center reveal">
           <span class="eyebrow">Mobile</span>
           <h2>Step away. Stay with the work.</h2>
           <p>Pair the iOS or Android app with your computer. Follow progress, answer questions and approve from anywhere.</p>
           <ul class="checks">
-            <li>Chat, models and goals</li>
+            <li>Ramu’s chat, Work and Needs you</li>
             <li>Diffs, comments and Git</li>
             <li>Live terminals on every paired computer</li>
             <li>Push notifications when an agent needs you</li>
           </ul>
           <StoreBadges />
           <p class="stores-note">Or <a href={MOBILE_SETUP}>build it from source</a>.</p>
-        </div>
-        <div class="phone-wrap reveal">
-          <div class="device">
-            <div class="device-frame">
-              <img
-                src="/screens/phone-threads.webp"
-                width="804"
-                height="1748"
-                alt="The Ramu phone app listing threads by project, with one deploy waiting for approval and plan usage at the top"
-                loading="lazy"
-                decoding="async"
-              />
-            </div>
-          </div>
         </div>
       </section>
 
