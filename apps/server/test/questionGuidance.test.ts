@@ -76,6 +76,8 @@ it('keeps the artifact guide under a provider’s own tool search, pointing at t
   const guidance = sessionGuidance(sections)
   expect(guidance).toContain(ARTIFACTS_SUMMARY)
   expect(guidance).toContain(NATIVE_TOOL_DISCOVERY_INSTRUCTIONS)
+  // Deferred tools show only their names, so the agent loads a schema instead of guessing arguments from prose.
+  expect(NATIVE_TOOL_DISCOVERY_INSTRUCTIONS).toContain('schema with your tool search before its first call')
   expect(guidance).not.toContain(TOOL_DISCOVERY_INSTRUCTIONS)
   expect(sessionGuidance({ ...sections, toolSearch: true })).toContain(TOOL_DISCOVERY_INSTRUCTIONS)
   expect(sessionGuidance({ ...sections, nativeToolSearch: false })).not.toContain(ARTIFACTS_SUMMARY)

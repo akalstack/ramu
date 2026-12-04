@@ -2,7 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 
 export const BACKGROUND_WAIT_GUIDE =
-  "When you end your reply while a command you started with your shell tool's background option is still running and you will continue when it ends (tests, a build), call background_wait with its id first, so the thread keeps showing as working. Not for a dev server or watcher."
+  "When you end your reply while a command you started with your shell tool's background option is still running and you will continue when it ends (tests, a build), call background_wait with taskIds, an array holding its id, first, so the thread keeps showing as working. Not for a dev server or watcher."
 
 /**
  * The authenticated MCP connection supplies the session, so a call can only mark that session's own commands. Ramu

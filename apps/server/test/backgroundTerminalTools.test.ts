@@ -6,7 +6,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import type { AgentSessionInfo } from '@ramu/shared/types'
 import { TerminalService } from '../src/workspace/pty'
 import { ToolRegistry } from '../src/agent/toolRegistry'
-import { registerBackgroundTerminalTools } from '../src/agent/backgroundTerminalTools'
+import { BACKGROUND_TERMINAL_GUIDE, registerBackgroundTerminalTools } from '../src/agent/backgroundTerminalTools'
 
 const cleanup: (() => Promise<void>)[] = []
 afterEach(async () => {
@@ -52,6 +52,23 @@ async function setup(
     source,
   }
 }
+
+it('names the wait tool’s real parameters in its guidance, since a deferred tool is called from that text', async () => {
+  const terminals = new TerminalService(
+    () => {},
+    () => {},
+  )
+  const source = { id: 'session', taskId: 'thread', cwd: tmpdir(), settings: { access: 'full' } } as AgentSessionInfo
+  const registry = new ToolRegistry(new McpServer({ name: 'ramu', version: 'test' }), true)
+  registerBackgroundTerminalTools(registry.server, terminals, source, () => source)
+  const wait = registry.search('background_terminal_wait').find((entry) => entry.name === 'background_terminal_wait')!
+  const parameters = Object.keys((wait.inputSchema as { properties: Record<string, unknown> }).properties)
+  for (const name of ['ids', 'outputIncludes', 'quietSeconds', 'timeoutSeconds']) {
+    expect(parameters).toContain(name)
+    expect(BACKGROUND_TERMINAL_GUIDE).toContain(name)
+  }
+  expect(BACKGROUND_TERMINAL_GUIDE).not.toMatch(/timeoutMs|\buntil\b/)
+})
 
 it.each(['auto', 'edits'] as const)('does not turn %s MCP trust into arbitrary command execution', async (access) => {
   const { call, terminals } = await setup(access)

@@ -182,7 +182,7 @@ it('tells the agent about the wait only where its provider reports background co
     learning: undefined,
   }
   expect(sessionGuidance(sections)).not.toContain('background_wait')
-  expect(sessionGuidance({ ...sections, backgroundWait: true })).toContain('background_wait')
+  expect(sessionGuidance({ ...sections, backgroundWait: true })).toContain('background_wait with taskIds')
 })
 
 it('marks where a background command finished or failed, once, and not one that was stopped', async () => {

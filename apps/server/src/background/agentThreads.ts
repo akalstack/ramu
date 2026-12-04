@@ -1361,7 +1361,7 @@ export class AgentThreadService {
       return { ...created, next: `Start work there with thread_start and project "${project.name}".` }
     const check = stack ? stackCheck(stack) : null
     const start = stack?.dev
-      ? `Start it with background_terminal_launch (${commandLine(stack.dev)})${stack.readyText ? `, wait for "${stack.readyText}" with background_terminal_wait` : ''} and open it in the browser so the person sees it.`
+      ? `Start it with background_terminal_launch (${commandLine(stack.dev)})${stack.readyText ? `, wait for it with background_terminal_wait, ids [the returned id] and outputIncludes ["${stack.readyText}"],` : ''} and open it in the browser so the person sees it.`
       : ''
     const brief = [
       input.brief.trim(),
