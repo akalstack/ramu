@@ -75,7 +75,7 @@ A follow-up waits for the review capture alone. That capture also starts the nex
 
 ## Hosts and windows
 
-The desktop has one shell renderer for every paired host. `HostSelectionProvider` selects a host and destination. `WorkspaceProvider` lazily mounts a `HostWorkspace` store per connected host. Sidebar rows read those stores, and `useWorkspace()` returns the store on screen. The main process owns connection lifecycle and delivers host-tagged events; `workspace/hostEvents.ts` routes them to listeners and coalesces work for hidden stores. Terminal output uses bounded, cursor-aware buffers.
+The desktop has one shell renderer for every paired host. `HostSelectionProvider` selects a host and destination. `WorkspaceProvider` lazily mounts a `HostWorkspace` store per connected host. **Work** rows read those stores (`work/hostThreads.tsx`), the sidebar lists the open project from the store on screen, and `useWorkspace()` returns that store. The main process owns connection lifecycle and delivers host-tagged events; `workspace/hostEvents.ts` routes them to listeners and coalesces work for hidden stores. Terminal output uses bounded, cursor-aware buffers.
 
 `invokeOn(host, method, ...args)` in `apps/web/src/ipc.ts` routes explicit host calls through `apps/desktop/src/main/hostInvoke.ts` (known, connected host, server-only allowlist). Native menus, dialogs, the clipboard and device lifecycle stay local. Query keys are `['ipc', hostId, method, ...]`. Content state lives under `host:<hostId>:`. `apps/desktop/src/main/deviceState.ts` owns device-wide UI choices.
 
@@ -152,7 +152,7 @@ Host preferences and model sets live in `userData/settings.json` through `settin
 | `git/` | Git controls, review chips and diffs, commit dialogs. |
 | `changes/` | The review tab for a thread's recorded changes. |
 | `workspace/` | Layout, panes, terminals, project switching, paired hosts. |
-| `sidebar/` | Projects, Explorer, Source Control and Search panels, each in its own subfolder. |
+| `sidebar/` | The open project's sidebar (its row, menu and threads), and the Explorer, Source Control and Search panels of the workspace column, each in its own subfolder. |
 | `needs-you/` | The Needs you page (Needs you and Learned), across every connected host. |
 | `liveView/` | Float: the live view card and the window above other apps. |
 | `palette/` | The command palette and its sources (see [UI development](ui.md#command-palette)). |

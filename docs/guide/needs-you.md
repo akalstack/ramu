@@ -1,6 +1,6 @@
 # Ramu, Work and Needs you
 
-On the desktop, the rail along the window's left edge has three places: **Ramu**, **Work** and **Needs you**. Below them are **Connect a phone** and the account button, whose menu opens **Settings…** (⌘,), **Usage** (⌘⇧U, which opens **Settings → Usage and limits**) and **Connectors**. A page fills the window beside the rail; the thread list beside it shows while a thread or project is open, for moving between open threads.
+On the desktop, the rail along the window's left edge has three places: **Ramu**, **Work** and **Needs you**. Below them are **Connect a phone** and the account button, whose menu opens **Settings…** (⌘,), **Usage** (⌘⇧U, which opens **Settings → Usage and limits**) and **Connectors**. A page fills the window beside the rail. While a thread or project is open, the sidebar beside it shows that project alone: its row, whose menu has **New thread**, **Rename**, **Finish line…**, **Set up CI…** and the rest of the project's actions, then its pinned, open and finished threads, so moving between the project's threads is one click. A thread with no project shows the threads with no project instead. The project's files and Git are the **Explorer** and **Source Control** buttons in the header, and the project switcher there moves to another project. Every project's threads are in **Work → Threads**.
 
 The phone has the same places as its tabs: **Ramu**, **Work**, **Needs you** and **Settings**.
 
@@ -14,7 +14,7 @@ Once a day at the time in **Settings → Notifications → Morning brief** (08:0
 
 ## Starting a thread yourself
 
-**New thread** (⌘N, in the thread list, or in **Work → Threads** after picking a project) opens a thread's message box with that project's defaults and the model, effort, access and checkout pickers. Sending with a project chosen opens the new thread right away, with your message and **Starting the agent…** while it sets up. With **Auto**, the box stays until it has picked the project. If the thread can't start, you're back in the box with your message still in it.
+**New thread** (⌘N, at the top of the sidebar or in a project's menu, or in **Work → Threads** after picking a project) opens a thread's message box with that project's defaults and the model, effort, access and checkout pickers. Sending with a project chosen opens the new thread right away, with your message and **Starting the agent…** while it sets up. With **Auto**, the box stays until it has picked the project. If the thread can't start, you're back in the box with your message still in it.
 
 With **Auto**, a request that fits no project asks where to start. **New project** starts in No project and asks the agent to create one. The agent asks at most three questions, names the stack in one line, creates the folder, runs the framework's own generator and commits. The thread then moves into the new project and continues there with a goal checked by its build and tests ([Agents](working-with-agents.md#threads-started-by-agents)). **No project** (on the phone, **Standalone**) is for something that needs no project yet, such as a page or a question.
 
@@ -40,7 +40,7 @@ On the phone, the project list has **New project**, shown as **Start something n
 
 **Work** has five tabs:
 
-- **Threads**: threads on every host, grouped by who started them: **You**, **Ramu** (threads Ramu's chat or an agent started on its own), and each routine by name. A thread another thread started, such as a review, is nested under it. Filter by state (**Active**, **Done** or **Archived**), project and host. **Done** and **Archived** show 25 threads a page, newest first and grouped by day, with **Newer** and **Older**; older finished threads are read from each host only when you go there. **New thread** starts a thread in the project you pick.
+- **Threads**: threads on every host, grouped by who started them: **You**, **Ramu** (threads Ramu's chat or an agent started on its own), and each routine by name. A thread another thread started, such as a review, is nested under it. Filter by state (**Active**, **Done** or **Archived**), project and host. **Done** and **Archived** show 25 threads a page, newest first and grouped by day, with **Newer** and **Older**; older finished threads are read from each host only when you go there. **New thread** starts a thread in the project you pick. With a project picked in the filter, **Open project** opens it, with its files, Git and its own threads in the sidebar. Threads started while their host was away are listed at the top with **Starts when … is back**.
 - **Routines**: routines and reminders ([Background work](background-work.md#routines)).
 - **Issues** ([below](#issues)), once a tracker is connected.
 - **Pull requests** ([Git hosting](git-hosting.md#the-pull-requests-page)), with the count of those waiting on you.
