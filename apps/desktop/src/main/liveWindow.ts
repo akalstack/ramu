@@ -40,7 +40,7 @@ export class LiveWindow {
       title: 'Ramu live view',
       alwaysOnTop: true,
       fullscreenable: false,
-      backgroundColor: '#131315',
+      backgroundColor: '#050506',
       webPreferences: {
         preload: this.options.preload,
         contextIsolation: true,

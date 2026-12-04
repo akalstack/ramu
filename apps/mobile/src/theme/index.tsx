@@ -28,23 +28,23 @@ import { Appearance, Platform, useColorScheme } from 'react-native'
 
 // Ported from apps/web/src/styles.css: neutral gray surfaces separated by shade,
 // violet only for primary actions and highlights.
-// Cards stand off a near-black page by about as much as the light theme's white cards do from its gray page.
+// A true-black page (dark pixels stay off on OLED phones) with cards a clear step above it, as the light theme's white cards stand off its gray page.
 const dark = {
-  window: '#0c0c0e',
-  canvas: '#141416',
-  raised: '#2a2a2e',
-  raised2: '#202024',
-  bubble: '#2c2c31',
-  code: '#141416',
-  fill: 'rgba(255,255,255,0.05)',
-  pressed: 'rgba(255,255,255,0.09)',
-  line: 'rgba(255,255,255,0.065)',
-  lineStrong: 'rgba(255,255,255,0.11)',
-  text: '#f5f5f7',
+  window: '#000000',
+  canvas: '#0d0d0f',
+  raised: '#1f1f23',
+  raised2: '#16161a',
+  bubble: '#1f1f23',
+  code: '#0d0d0f',
+  fill: 'rgba(255,255,255,0.06)',
+  pressed: 'rgba(255,255,255,0.1)',
+  line: 'rgba(255,255,255,0.08)',
+  lineStrong: 'rgba(255,255,255,0.13)',
+  text: '#f4f4f5',
   body: '#e4e4e7',
-  soft: '#c7c7cc',
-  muted: '#a1a1a8',
-  placeholder: '#909096',
+  soft: '#c6c6cc',
+  muted: '#a3a3ab',
+  placeholder: '#8e8e96',
   // Filled buttons are large on a phone; a deeper violet than the desktop's
   // #7652d4 keeps them from overpowering the neutral surfaces.
   primary: '#5b40ad',
@@ -63,9 +63,9 @@ const dark = {
   badWash: 'rgba(255,105,97,0.08)',
   terminal: '#0e0e10',
   /** What a page paints: the window color, or the see-through layer over the theme's background. */
-  page: '#0c0c0e',
+  page: '#000000',
   /** What navigation containers paint behind pages: the window color, or nothing so the background shows once. */
-  stage: '#0c0c0e',
+  stage: '#000000',
 }
 
 export type Palette = typeof dark

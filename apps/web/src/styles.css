@@ -3,15 +3,15 @@
 /* Ramu — graphite surfaces with restrained purple actions, selection and focus. */
 :root {
   /* The window is one dark material; content sits on raised "islands" (macOS surfaces, JetBrains Islands layout). */
-  --window: #131315;
-  --canvas: #1c1c1f;
+  --window: #050506;
+  --canvas: #0d0d0f;
   --sidebar: var(--window);
-  --bubble: #2c2c31;
-  --raised: #29292d;
-  --raised-2: #232327;
+  --bubble: #1f1f23;
+  --raised: #19191c;
+  --raised-2: #131316;
   /* Filled-but-quiet surfaces (secondary buttons, user bubbles, muted blocks): raised on dark, tinted on light. */
   --subtle: var(--raised);
-  --code-bg: #141416;
+  --code-bg: #09090b;
   /* Controls are filled, not outlined: a translucent fill reads on the window, the canvas and raised surfaces alike. */
   /* Overlay ink: white over dark surfaces, black over light ones. Every translucent fill and line derives from it. */
   --ink: 255 255 255;
@@ -20,19 +20,19 @@
   --field: var(--fill);
   --hover: rgb(var(--ink) / 0.055);
   --pressed: rgb(var(--ink) / 0.09);
-  --line: rgb(var(--ink) / 0.065);
+  --line: rgb(var(--ink) / 0.075);
   --pane-border-width: 1px;
   --pane-border-color: var(--line);
   --pane-border-active: var(--accent);
-  --line-strong: rgb(var(--ink) / 0.11);
+  --line-strong: rgb(var(--ink) / 0.12);
   /* The faint edge floating surfaces (menus, popovers, dialogs) keep against dark content. */
-  --edge: rgb(var(--ink) / 0.07);
-  --text: #f5f5f7;
-  --soft: #c7c7cc;
-  --muted: #a1a1a8;
+  --edge: rgb(var(--ink) / 0.09);
+  --text: #f4f4f5;
+  --soft: #c6c6cc;
+  --muted: #a3a3ab;
   /* Reading text sits a step below --text, which stays for headings, bold and titles. */
   --text-body: #e4e4e7;
-  --placeholder: #909096;
+  --placeholder: #8e8e96;
   --primary: #7652d4;
   --primary-hover: #8060d8;
   --accent: #b7a6f3;
@@ -73,34 +73,34 @@
   --icon-compact: 14px;
   --action-size: 28px;
   --action-compact: 24px;
-  --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.32), 0 1px 3px rgba(0, 0, 0, 0.2);
+  --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.3);
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   @apply [color-scheme:dark];
 }
 /* Light appearance: the same roles on paper-white surfaces. Status colors darken to stay readable on white. */
 :root[data-appearance='light'] {
-  --window: #ececef;
+  --window: #f4f4f5;
   --canvas: #ffffff;
-  --bubble: #ebebef;
+  --bubble: #f1f1f3;
   --raised: #ffffff;
-  --raised-2: #f6f6f8;
-  --subtle: #f0f0f3;
-  --code-bg: #f4f4f6;
+  --raised-2: #f8f8f9;
+  --subtle: #f4f4f5;
+  --code-bg: #f7f7f8;
   --ink: 0 0 0;
   /* Black overlays read weaker than white ones, so the light steps are a little stronger. */
   --fill: rgb(var(--ink) / 0.055);
   --fill-hover: rgb(var(--ink) / 0.09);
   --hover: rgb(var(--ink) / 0.06);
   --pressed: rgb(var(--ink) / 0.1);
-  --line: rgb(var(--ink) / 0.1);
-  --line-strong: rgb(var(--ink) / 0.16);
+  --line: rgb(var(--ink) / 0.085);
+  --line-strong: rgb(var(--ink) / 0.14);
   --edge: rgb(var(--ink) / 0.1);
   --brand-mark: #2a2a30;
-  --text: #17171a;
-  --soft: #46464d;
-  --muted: #62626a;
-  --text-body: #26262b;
-  --placeholder: #6e6e76;
+  --text: #0b0b0d;
+  --soft: #3f3f46;
+  --muted: #55555d;
+  --text-body: #1c1c20;
+  --placeholder: #6b6b73;
   --ok: #1a7f37;
   --ok-wash: #1a7f3714;
   --warn: #9a5b00;
