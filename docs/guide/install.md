@@ -102,7 +102,7 @@ codesign -dv /Applications/Ramu.app 2>&1 | grep TeamIdentifier
 
 ## Updates and channels
 
-A beta install follows beta, release candidate and stable releases; a stable install follows stable releases only ([versions and updates](../contributing/packaging.md#versions-and-updates)). Package managers install the newest release they have.
+An alpha install follows every newer release; a beta install follows beta, release candidate and stable releases; a stable install follows stable releases only ([versions and updates](../contributing/packaging.md#versions-and-updates)). Package managers install the newest release they have.
 
 To build Ramu yourself, see [run from source](../../README.md#run-from-source).
 
@@ -111,5 +111,7 @@ To build Ramu yourself, see [run from source](../../README.md#run-from-source).
 Ramu 2 converts a host's data from Ramu 1.1.0-beta.23 the first time it starts: its projects, threads, sessions, routines, reviews, artifacts, memory and settings. Custom agents become skills of your own with their instructions, and a read-only one tells the agent not to edit files; untouched `second-opinion` and `simplifier` starters turn on [Review before pull requests](working-with-agents.md#review-before-pull-requests) instead. Settings that 2.0 no longer has are dropped, and renamed ones keep their value. A settings export or Ramu account backup from 1.x is converted the same way when you import it.
 
 Before converting, Ramu keeps a copy of the 1.x data beside it in its folder (`ramu.db.v1-backup` and `settings.json.v1-backup`). Once your threads and settings look right, delete it with **Remove the 1.x copy** in **Settings → About**. Ramu 1.x cannot open the converted data.
+
+A 1.x beta install does not update itself to a Ramu 2 alpha, since a beta never moves back to an alpha: install Ramu 2 from [GitHub Releases](https://github.com/akalstack/ramu/releases) over it. Update the phone app and your other hosts too: Ramu 1.x and Ramu 2 do not connect to each other, and a Ramu 2 device that finds a 1.x host offers **Update this host** ([keeping hosts up to date](remote-hosts.md#keeping-hosts-up-to-date)).
 
 Data from a release older than 1.1.0-beta.23 is not converted: Ramu says so and does not start. Install Ramu 1.1.0-beta.23, open it once so it updates your data, then install Ramu 2 again.
