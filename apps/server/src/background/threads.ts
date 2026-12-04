@@ -54,6 +54,7 @@ import { redactSecrets } from '@ramu/shared/secrets'
 import { threadOutcome, type ThreadOutcome } from './threadOutcome'
 import { threadCandidate } from './threadCandidate'
 import { chooseThread } from '@ramu/shared/threadReuse'
+import { ramuMessage } from '@ramu/shared/chat/visibleMessage'
 import { markReadOnly } from '../agent/readOnlyThreads'
 import { ADVISOR_TOOL_DESCRIPTION, advisorBrief } from '../agent/advisor'
 import { transcriptOf } from '../agent/handoff'
@@ -269,8 +270,11 @@ interface Planned extends ThreadRequest {
 }
 
 export interface StartOptions {
-  /** The thread whose agent starts these, or null for a thread a terminal starts. */
-  source: { taskId: string; sessionId: string } | null
+  /**
+   * The thread whose agent starts these, or null for a thread a terminal starts. Without a session the starting thread
+   * owns them but hears nothing back, as Ramu's chat does for threads the host starts in its name.
+   */
+  source: { taskId: string; sessionId: string | null } | null
   settings: AgentSettings
   /** Seconds-old brief context: the starting thread's title and request. */
   context?: string
@@ -1080,6 +1084,55 @@ export class ThreadService {
     )
     if (!started) throw new Error('The thread did not start.')
     return started
+  }
+
+  /**
+   * A thread the host itself starts in Ramu's name, such as the look into a live app that went down: listed under Ramu in
+   * Work and shown as a card in Ramu's chat, whose agent is not woken by its reports. Work on a subject an earlier one of
+   * these threads covers continues that thread when the shared reuse rule says it still fits. A retry with the same
+   * `requestId` finds the thread it started.
+   */
+  async startForRamu(
+    chat: { taskId: string; sessionId: string | null },
+    request: { projectId: string; title: string; prompt: string; subject: string; requestId: string },
+    settings: AgentSettings,
+  ): Promise<{ taskId: string; sessionId: string; continued: boolean }> {
+    const linked = this.db
+      .prepare('SELECT target_task_id AS taskId FROM thread_links WHERE source_task_id = ? ORDER BY created_at DESC')
+      .all(chat.taskId) as { taskId: string }[]
+    const match = linked.find(
+      (link) => this.workspace.getAppState<string | null>(subjectKey(link.taskId), null) === request.subject,
+    )
+    // The same request again (a retry after a crash) is the thread it already started.
+    const retried =
+      !!match &&
+      this.workspace.getAppState<{ taskId: string } | null>(`task-request:thread-start:${request.requestId}:0`, null)
+        ?.taskId === match.taskId
+    if (match && !retried) {
+      const decision = chooseThread(
+        threadCandidate(this.db, this.workspace, this.agents, match.taskId, request.subject),
+        { choice: 'auto', provider: settings.provider, readOnly: false, subject: request.subject, now: Date.now() },
+      )
+      const target = decision.reuse ? this.latestSession(match.taskId) : undefined
+      if (target) {
+        await this.agents.submit(target.id, request.prompt, 'queue', [], undefined, false, ramuMessage(request.title))
+        this.changed()
+        return { taskId: match.taskId, sessionId: target.id, continued: true }
+      }
+    }
+    const planned = await this.plan(
+      [{ prompt: request.prompt, title: request.title, project: request.projectId, checkout: 'current' }],
+      null,
+      settings,
+    )
+    const [started] = await this.start(
+      planned.map((entry) => ({ ...entry, subject: request.subject })),
+      { source: { taskId: chat.taskId, sessionId: null }, settings, depth: 0, groupId: request.requestId },
+    )
+    const session = started && !started.error ? this.latestSession(started.taskId) : undefined
+    if (!started || !session) throw new Error(started?.error ?? 'The thread did not start.')
+    if (chat.sessionId && !retried) this.agents.threadsStarted(chat.sessionId, [started])
+    return { taskId: started.taskId, sessionId: session.id, continued: false }
   }
 
   /** A thread a terminal agent or script started here, labelled with the name it gave, at Allow edits. */

@@ -49,6 +49,8 @@ export interface Services {
   artifactExports?: import('../interactive/exports').ArtifactExports
   /** Each project's live address watch. */
   uptime?: import('../workspace/deploy/uptime').UptimeWatches
+  /** Each project's Live card, from host state. */
+  liveCards?: import('../workspace/deploy/liveCards').LiveCards
   /** The person's own API keys for media services. */
   mediaAccounts?: import('../media/mediaAccounts').MediaAccounts
   localApps?: import('../workspace/deploy/localApp').LocalApps

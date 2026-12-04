@@ -5,6 +5,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentEvent, AgentSessionInfo } from '@ramu/shared/types'
 import { NeedsYouNotices } from '../src/background/notices'
 import { MobilePush } from '../src/remote/mobilePush'
+import { NoticeRouter } from '../src/background/noticeRouter'
+import { DEFAULT_NOTIFICATION_PREFERENCES } from '@ramu/shared/chat/noticeRouting'
 
 let dir: string
 let pushed: { key?: string; sentAt?: number }[]
@@ -137,4 +139,23 @@ it('sends several notices as one push that ends once every notice in it is dealt
   expect(ended()).toBe(false)
   push.settleNotices(['agent:c'])
   expect(ended()).toBe(true)
+})
+
+it('routes one notice per incident, once, and ends it when its Needs you item is cleared', async () => {
+  const push = registered()
+  const router = new NoticeRouter({
+    preferences: () => DEFAULT_NOTIFICATION_PREFERENCES,
+    push: (notices) => push.push(notices),
+    remembered: () => [],
+    remember: () => {},
+  })
+  push.route = (notice) => router.notify(notice)
+  const incident = { id: 'i1', projectId: 'p1', taskId: 'task-down', sessionId: 's-down' }
+  await push.deliverIncident(incident)
+  await push.deliverIncident(incident)
+  const first = await sent(1)
+  expect(first.key).toBe('incident:p1')
+  push.settleNotices(['incident:p1'])
+  expect(over(push, first)).toBe(true)
+  expect(pushed).toHaveLength(1)
 })

@@ -1,6 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import { translate } from '@ramu/shared/i18n'
 import { clipText } from '@ramu/shared/text'
+import { liveCardText } from '@ramu/shared/liveCard'
 import type {
   ChannelEntry,
   ChannelIgnored,
@@ -559,6 +560,15 @@ export class ChannelService {
       reply = `${reply.replace(OWNER_LINE, '').trim()}\n\n${this.say('I asked the owner about the change.')}`.trim()
       await this.askOwner(channel, entry.askedBy, change[1]!.trim())
     }
+    // Cards the chat showed travel as text, written from the same host data the app draws them from.
+    const cards = (progress.cards ?? []).map((card) =>
+      liveCardText(
+        card,
+        (text, values) => this.say(text, values),
+        (at) => new Date(at).toLocaleString(this.language()),
+      ),
+    )
+    if (cards.length) reply = [reply, ...cards].join('\n\n')
     await live.send(entry.conversationId, reply, entry.messageId ? { replyTo: entry.messageId } : {})
     if (channel.reactions === 'status' && entry.messageId)
       await live.mark(entry.conversationId, entry.messageId, failed ? 'failed' : 'done').catch(logFailure)

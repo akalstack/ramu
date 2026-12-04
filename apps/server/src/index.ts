@@ -92,6 +92,7 @@ import { registerBackgroundTerminalTools } from './agent/backgroundTerminalTools
 import { registerBackgroundWaitTools } from './agent/backgroundWaitTools'
 import { registerUserTerminalTools } from './agent/userTerminalTools'
 import { UptimeWatches } from './workspace/deploy/uptime'
+import { LiveCards } from './workspace/deploy/liveCards'
 import { noteCreatedRepository } from './workspace/ci/setup'
 import { ProjectWake } from './workspace/deploy/wake'
 import { lentMediaKey } from './media/lentKeys'
@@ -105,6 +106,7 @@ import { startToolDelivery } from './toolDelivery'
 import { toolOfferSchema } from '@ramu/shared/toolSync'
 import { toolKey } from '@ramu/shared/toolSync'
 import { registerCiTools } from './workspace/ci/tools'
+import { registerLiveTools } from './workspace/deploy/liveTools'
 import { setAcpTerminalService } from './providers/acpTerminals'
 import { SqliteBackgroundTerminalHistory } from './workspace/backgroundTerminalHistory'
 import { ToolRegistry } from './agent/toolRegistry'
@@ -1177,22 +1179,34 @@ const uptime = new UptimeWatches(
     setState: (key, value) => workspace.setAppState(key, value),
     projectIds: () => workspace.listProjects().map((project) => project.id),
     healthPath: (projectId) => workspace.projectConfiguration(projectId).config.stack?.healthPath ?? null,
-    async openThread(projectId, title, brief, requestId) {
-      const task = await workspace.createTask({ projectId, title, mode: 'current', requestId })
+    async startIncident({ projectId, title, brief, subject, requestId }) {
       // The project's latest thread's model, with no more than Auto access: nobody asked for this thread, and its
       // one consequential action, a rollback, asks the person whatever the access.
       const latest = projectWake.latestThread(projectId)
       const settings: AgentSettings = latest ? agents.get(latest).settings : DEFAULT_AGENT_SETTINGS
-      const session = await agents.startReviewed(task.id, workspace.agentScope(task.id), brief, {
-        ...settings,
-        access: settings.access === 'full' ? 'auto' : settings.access,
+      const chat = await ramuChat.ensure()
+      return threads.startForRamu(
+        { taskId: chat.taskId, sessionId: agents.list(chat.taskId).at(-1)?.id ?? null },
+        { projectId, title, prompt: brief, subject, requestId },
+        { ...settings, access: settings.access === 'full' ? 'auto' : settings.access },
+      )
+    },
+    incidentOpened(incident) {
+      // The record is silent and always written; the one notice goes through the router like every other.
+      notices.raise({
+        id: `incident:${incident.projectId}`,
+        taskId: incident.taskId,
+        sessionId: incident.sessionId,
+        kind: 'incident',
+        projectId: incident.projectId,
+        title: incident.title,
+        body: incident.body,
+        at: Date.now(),
       })
-      return { taskId: task.id, sessionId: session.id }
-    },
-    notify(thread) {
       send('workspace:changed', {})
-      void mobilePush.deliverIncident(thread).catch(() => {})
+      void mobilePush.deliverIncident(incident).catch(() => {})
     },
+    incidentClosed: (projectId) => notices.dismiss(`incident:${projectId}`),
     // The uptime watch follows an app published from this computer at its lasting address.
     localAddress: (projectId) => localApps.lastingUrl(projectId),
     async productionAddress(projectId) {
@@ -1570,6 +1584,46 @@ const localApps = new LocalApps({
   choice: publicPageTunnel,
   changed: () => send('workspace:changed', {}),
 })
+const liveCards = new LiveCards({
+  projects: () => workspace.listProjects(),
+  repositories: (projectId) => workspace.listRepositories(projectId),
+  uptime,
+  local: (projectId) => localApps.status(projectId),
+  taskTitle: (taskId) => {
+    try {
+      return workspace.getTask(taskId).title
+    } catch {
+      return null
+    }
+  },
+  routine: (routineId) => {
+    try {
+      return routines.get(routineId)
+    } catch {
+      return null
+    }
+  },
+  autoDeploy: async (projectId) => (await ship.projectStatus(projectId)).options.autoDeploy,
+  createDailyCheck: ({ projectId, name, prompt }) => {
+    const latest = projectWake.latestThread(projectId)
+    const settings: AgentSettings = latest ? agents.get(latest).settings : DEFAULT_AGENT_SETTINGS
+    return routines.save(
+      routineSchema.parse({
+        name,
+        prompt,
+        projectId,
+        readOnly: true,
+        rule: {
+          kind: 'timing',
+          every: { unit: 'day', count: 1 },
+          start: new Date().toISOString(),
+          times: ['09:00'],
+        },
+        settings: { ...settings, access: settings.access === 'full' ? 'auto' : settings.access },
+      }),
+    ).id
+  },
+})
 pageLibraryChecks.start()
 let mcpConnector: McpConnectorService | undefined
 const getMcpConnector = () => {
@@ -1793,9 +1847,13 @@ const productionMigrations = new ProductionMigrations({
   setState: (key, value) => workspace.setAppState(key, value),
   migrate: (projectId) => workspace.projectConfiguration(projectId).config.stack?.migrate ?? null,
 })
-agents.beforeProduction = (session) => {
+agents.beforeProduction = async (session) => {
   const project = projectOf(session)
-  return productionMigrations.beforeProduction(project && project !== NO_PROJECT ? project : null, session.cwd)
+  const id = project && project !== NO_PROJECT ? project : null
+  const migrated = await productionMigrations.beforeProduction(id, session.cwd)
+  // The Live card's last deploy: the moment Ramu let a production deploy of the project go out.
+  if (id) uptime.noteDeploy(id)
+  return migrated
 }
 const externalTools = new ExternalSessionTools(
   getMcpConnector,
@@ -2024,6 +2082,7 @@ const dispatcher = createDispatcher(
     ship,
     livePullRequests,
     uptime,
+    liveCards,
     mediaAccounts,
     localApps,
     migrations: productionMigrations,
@@ -2663,6 +2722,20 @@ const mcpHttp = createServer(async (req, res) => {
   // Cards belong to the thread the person reads, not to a helper's own transcript.
   if (!source.parentId && suggestions.service) registerSuggestTool(server, suggestions.service, source.id)
   registerCiTools(server, source, () => agents.get(source.id))
+  // Cards belong to the thread the person reads, not to a helper's own transcript.
+  if (!source.parentId)
+    registerLiveTools(
+      server,
+      liveCards,
+      {
+        list: () => workspace.listProjects(),
+        current: () => {
+          const projectId = workspace.getTask(source.taskId).projectId
+          return projectId === NO_PROJECT ? null : projectId
+        },
+      },
+      (card) => agents.liveShown(source.id, card),
+    )
   if (!source.parentId) registerSecretTools(server, agents, source.id)
   // Cards belong to the thread the person reads, not to a helper's own transcript.
   if (!source.parentId) registerInlineUiTools(server, agents, source.id)

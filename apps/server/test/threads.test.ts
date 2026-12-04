@@ -21,6 +21,8 @@ import { PENDING_MS, REMOTE_POLL_MS, RemoteThreads, type RemoteRequest } from '.
 import type { AgentHostService } from '../src/remote/agentHosts'
 import type { DeviceInfo } from '../src/remote/devices'
 import { isReadOnlyThread } from '../src/agent/readOnlyThreads'
+import { RAMU_CHAT } from '../src/workspace/ramuFolder'
+import { threadStarter } from '@ramu/shared/workThreads'
 
 // Generators download and run real tools; these tests only follow what Ramu asks and records.
 const generatorRuns = vi.hoisted(() => [] as string[][])
@@ -906,6 +908,77 @@ describe('threads.startInProject', () => {
     expect((events.get('started-1')![0] as { text: string }).text).toBe('Show dueDate at checkout')
     await service.tick()
     expect(submitted).toEqual([])
+  })
+})
+
+describe('threads the host starts for Ramu', () => {
+  const down = (requestId: string) => ({
+    projectId: api.id,
+    title: 'Down: shop.example',
+    prompt: 'Uptime incident: shop.example stopped answering.',
+    subject: `down:${api.id}`,
+    requestId,
+  })
+
+  it('starts a thread Ramu owns, shows it in Ramu’s chat, and never wakes the chat with its reports', async () => {
+    const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })
+    ws.setAppState(RAMU_CHAT, chat.id)
+    session('chat', chat.id)
+    const out = await service.startForRamu(
+      { taskId: chat.id, sessionId: 'chat' },
+      down('uptime-1'),
+      DEFAULT_AGENT_SETTINGS,
+    )
+    expect(out).toMatchObject({ sessionId: 'started-1', continued: false })
+    const task = ws.getTask(out.taskId)
+    expect(task.projectId).toBe(api.id)
+    expect(task.title).toBe('Down: shop.example')
+    expect(threadStarter(task, (id) => ws.getTask(id))).toEqual({ kind: 'ramu' })
+    expect(recorded).toEqual([{ id: 'chat', threads: [expect.objectContaining({ taskId: out.taskId })] }])
+    sessions.set('started-1', { ...sessions.get('started-1')!, state: 'idle' } as AgentSessionInfo)
+    await service.tick()
+    expect(submitted).toEqual([])
+  })
+
+  it('continues the same incident thread on a repeat failure, and finds it again on a retry', async () => {
+    const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })
+    const first = await service.startForRamu(
+      { taskId: chat.id, sessionId: null },
+      down('uptime-1'),
+      DEFAULT_AGENT_SETTINGS,
+    )
+    const retry = await service.startForRamu(
+      { taskId: chat.id, sessionId: null },
+      down('uptime-1'),
+      DEFAULT_AGENT_SETTINGS,
+    )
+    expect(retry.taskId).toBe(first.taskId)
+    expect(submitted).toEqual([])
+    const again = await service.startForRamu(
+      { taskId: chat.id, sessionId: null },
+      down('uptime-2'),
+      DEFAULT_AGENT_SETTINGS,
+    )
+    expect(again).toEqual({ taskId: first.taskId, sessionId: first.sessionId, continued: true })
+    expect(submitted.at(-1)).toMatchObject({ id: first.sessionId, text: expect.stringContaining('stopped answering') })
+    expect(ws.listTasks().filter((task) => task.projectId === api.id)).toHaveLength(1)
+  })
+
+  it('starts a new incident thread when the old one is archived', async () => {
+    const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })
+    const first = await service.startForRamu(
+      { taskId: chat.id, sessionId: null },
+      down('uptime-1'),
+      DEFAULT_AGENT_SETTINGS,
+    )
+    ws.setTaskStatus(first.taskId, 'archived')
+    const again = await service.startForRamu(
+      { taskId: chat.id, sessionId: null },
+      down('uptime-2'),
+      DEFAULT_AGENT_SETTINGS,
+    )
+    expect(again.continued).toBe(false)
+    expect(again.taskId).not.toBe(first.taskId)
   })
 })
 

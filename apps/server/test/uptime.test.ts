@@ -15,8 +15,12 @@ function setup(
   const state = new Map<string, unknown>()
   const answers: ProbeAnswer[] = []
   const probe = vi.fn(async (_url: string) => answers.shift() ?? { status: 200, ms: 120, failure: null })
-  const openThread = vi.fn(async () => ({ taskId: 't-incident', sessionId: 's-incident' }))
-  const notify = vi.fn()
+  const startIncident = vi.fn(async (_input: { projectId: string; title: string; brief: string; subject: string }) => ({
+    taskId: 't-incident',
+    sessionId: 's-incident',
+  }))
+  const incidentOpened = vi.fn()
+  const incidentClosed = vi.fn()
   const send = vi.fn(async (_session: string | null, _text: string, _from: MessageOrigin, commit?: () => void) => {
     commit?.()
     return true
@@ -27,8 +31,9 @@ function setup(
       setState: (key, value) => void state.set(key, value),
       projectIds: () => ['p1'],
       healthPath: () => options.healthPath ?? null,
-      openThread,
-      notify,
+      startIncident,
+      incidentOpened,
+      incidentClosed,
       online: async () => !options.offline?.(),
       ...(options.productionAddress ? { productionAddress: options.productionAddress } : {}),
     },
@@ -38,7 +43,7 @@ function setup(
   if (options.address !== null) watches.setAddress('p1', options.address ?? 'https://shop.example')
   let now = Date.UTC(2026, 10, 7, 10)
   const step = (minutes = 5) => watches.tick((now += minutes * 60_000))
-  return { watches, answers, probe, openThread, notify, send, step, state }
+  return { watches, answers, probe, startIncident, incidentOpened, incidentClosed, send, step, state }
 }
 
 const down: ProbeAnswer = { status: 502, ms: 340, failure: null }
@@ -107,32 +112,67 @@ describe('uptime watch', () => {
     expect(checkedUrl('https://shop.example', '//evil.example/x')).toBe('https://shop.example/')
   })
 
-  it('opens one incident thread after two failed checks, pointing at the latest deploy, and notifies', async () => {
-    const { answers, openThread, notify, step, watches } = setup()
+  it('opens one incident after two failed checks: a thread on the project’s down subject, then Needs you and a notice', async () => {
+    const { answers, startIncident, incidentOpened, step, watches } = setup()
     answers.push(down, down, down)
     await step()
-    expect(openThread).not.toHaveBeenCalled()
+    expect(startIncident).not.toHaveBeenCalled()
     await step()
-    expect(openThread).toHaveBeenCalledTimes(1)
-    const [projectId, title, brief] = openThread.mock.calls[0] as unknown as [string, string, string]
-    expect(projectId).toBe('p1')
-    expect(title).toBe('Down: shop.example')
-    expect(brief).toContain('HTTP 502 after 340 ms')
-    expect(brief).toContain('platform connector')
-    expect(brief).toContain('roll back')
-    expect(notify).toHaveBeenCalledWith({ taskId: 't-incident', sessionId: 's-incident' })
+    expect(startIncident).toHaveBeenCalledTimes(1)
+    const input = startIncident.mock.calls[0]![0]
+    expect(input).toMatchObject({ projectId: 'p1', title: 'Down: shop.example', subject: 'down:p1' })
+    expect(input.brief).toContain('HTTP 502 after 340 ms')
+    expect(input.brief).toContain('platform connector')
+    expect(input.brief).toContain('roll back')
+    expect(incidentOpened).toHaveBeenCalledWith(
+      expect.objectContaining({
+        projectId: 'p1',
+        taskId: 't-incident',
+        sessionId: 's-incident',
+        title: 'Down: shop.example',
+        body: 'HTTP 502 after 340 ms',
+      }),
+    )
     // A third failure does not open a second incident.
     await step()
-    expect(openThread).toHaveBeenCalledTimes(1)
-    expect(watches.status('p1').incident).toMatchObject({ taskId: 't-incident' })
+    expect(startIncident).toHaveBeenCalledTimes(1)
+    expect(incidentOpened).toHaveBeenCalledTimes(1)
+    expect(watches.status('p1').incident).toMatchObject({ taskId: 't-incident', fixAskedAt: null })
   })
 
-  it('closes the incident with a recap in the same thread when the address answers again', async () => {
+  it('gives every incident of a project the same subject, so a repeat failure can continue its thread', async () => {
+    const { answers, startIncident, step } = setup()
+    answers.push(down, down, { status: 200, ms: 50, failure: null }, down, down)
+    for (let i = 0; i < 5; i++) await step()
+    expect(startIncident).toHaveBeenCalledTimes(2)
+    expect(startIncident.mock.calls.map(([input]) => input.subject)).toEqual(['down:p1', 'down:p1'])
+  })
+
+  it('asks the incident thread to fix the app once, through its queue', async () => {
     const { answers, send, step, watches } = setup()
     answers.push(down, down)
     await step()
     await step()
+    await expect(watches.fix('p1')).resolves.toMatchObject({ incident: { fixAskedAt: expect.any(Number) } })
+    await watches.fix('p1')
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(send.mock.calls[0]?.[0]).toBe('s-incident')
+    expect(send.mock.calls[0]?.[1]).toContain('roll back')
+  })
+
+  it('refuses Fix it while nothing is down', async () => {
+    const { watches } = setup()
+    await expect(watches.fix('p1')).rejects.toThrow('no open incident')
+  })
+
+  it('closes the incident with a recap in the same thread and clears Needs you when the address answers again', async () => {
+    const { answers, send, step, watches, incidentClosed } = setup()
+    answers.push(down, down)
     await step()
+    await step()
+    expect(incidentClosed).not.toHaveBeenCalled()
+    await step()
+    expect(incidentClosed).toHaveBeenCalledWith('p1')
     expect(send).toHaveBeenCalledTimes(1)
     expect(send.mock.calls[0]?.[0]).toBe('s-incident')
     expect(send.mock.calls[0]?.[1]).toContain('answers again')
@@ -145,30 +185,37 @@ describe('uptime watch', () => {
   })
 
   it('reports a sleep between checks as unknown, and does not count failures across it', async () => {
-    const { answers, openThread, step, watches } = setup()
+    const { answers, startIncident, step, watches } = setup()
     answers.push(down, down)
     await step()
     await step(120)
-    expect(openThread).not.toHaveBeenCalled()
+    expect(startIncident).not.toHaveBeenCalled()
     const gap = watches.status('p1').gap
     expect(gap && gap.to - gap.from).toBe(120 * 60_000)
   })
 
   it('counts a check as unknown when this host is offline', async () => {
-    const { answers, openThread, step, watches } = setup({ offline: () => true })
+    const { answers, startIncident, step, watches } = setup({ offline: () => true })
     answers.push({ status: null, ms: 10, failure: 'unreachable' }, { status: null, ms: 10, failure: 'unreachable' })
     await step()
     await step()
-    expect(openThread).not.toHaveBeenCalled()
+    expect(startIncident).not.toHaveBeenCalled()
     expect(watches.status('p1').last?.result).toBe('unknown')
   })
 
-  it('stops checking when turned off, and forgets an open incident', async () => {
-    const { answers, probe, step, watches } = setup()
+  it('stops checking when turned off, and forgets an open incident and its Needs you item', async () => {
+    const { answers, probe, step, watches, incidentClosed } = setup()
     answers.push(down, down)
     await step()
     await step()
-    expect(watches.setEnabled('p1', false)).toMatchObject({ enabled: false, incident: null, last: null })
+    watches.noteDeploy('p1', 42)
+    expect(watches.setEnabled('p1', false)).toMatchObject({
+      enabled: false,
+      incident: null,
+      last: null,
+      deployedAt: 42,
+    })
+    expect(incidentClosed).toHaveBeenCalledWith('p1')
     const calls = probe.mock.calls.length
     await step(UPTIME_INTERVAL / 60_000)
     expect(probe).toHaveBeenCalledTimes(calls)
@@ -205,8 +252,9 @@ it('watches an app published from this computer at its lasting address, and noth
       setState: () => {},
       projectIds: () => ['p1'],
       healthPath: () => '/health',
-      openThread: vi.fn(),
-      notify: vi.fn(),
+      startIncident: vi.fn(),
+      incidentOpened: vi.fn(),
+      incidentClosed: vi.fn(),
       localAddress: () => address,
       online: async () => true,
     },

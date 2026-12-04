@@ -472,6 +472,8 @@ type AgentEventBody =
   | { kind: 'routine'; routine: Routine }
   /** Threads this thread's agent started; each opens on its own. */
   | { kind: 'threads-started'; threads: StartedThread[] }
+  /** A project's Live card as the agent read it; the card reads the project again from the host while shown. */
+  | { kind: 'live'; card: import('./deploy').LiveCard }
   /** The thread is waiting for a test device while the host is full; the card reads its place from the host. */
   | { kind: 'test-device-wait'; platform: import('../testDevices').TestPlatform }
   /** Pull request writes the agent asked for in one turn; the card itself is read from the host by id. */

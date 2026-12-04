@@ -3,7 +3,6 @@ import type { MessageOrigin } from '@ramu/shared/types'
 import { HostCredentialStore } from '../src/credentials/store'
 import { ChannelService, type TransportFactory } from '../src/connectors/channels/service'
 import type { ChannelHost } from '../src/connectors/channels/chatBridge'
-import type { ThreadOutcome } from '../src/background/threadOutcome'
 import type {
   ChannelMark,
   ChannelTransport,
@@ -36,7 +35,7 @@ class FakeHost implements ChannelHost {
   threads: { title: string; brief: string }[] = []
   notes: { id: string; taskId?: string; title: string; body: string }[] = []
   resolvedIds: string[] = []
-  outcome: Record<string, { delivered: boolean; status: ThreadOutcome; reply: string | null }> = {}
+  outcome: Record<string, ReturnType<ChannelHost['progress']>> = {}
   spent = 0
   async toChat(text: string, origin: MessageOrigin) {
     this.chat.push({ text, origin })
@@ -142,6 +141,45 @@ describe('channels', () => {
     expect(transport.marks.at(-1)).toEqual({ messageId: '2', mark: 'done' })
     await service.tick(NOW)
     expect(transport.sent).toHaveLength(2)
+  })
+
+  it('writes a Live card the chat showed under its answer, from the same host data', async () => {
+    const { service, transport, host, channel } = await setup()
+    await linkOwner(service, channel.id, channel.linkCode!)
+    await service.receive(channel.id, { kind: 'message', message: message({ id: '2', text: 'is the shop up?' }) }, NOW)
+    host.outcome['chat-session'] = {
+      delivered: true,
+      status: 'completed',
+      reply: 'The shop is down; Ramu is on it.',
+      cards: [
+        {
+          projectId: 'p1',
+          projectName: 'shop',
+          uptime: {
+            enabled: true,
+            address: 'https://shop.example',
+            source: 'saved',
+            url: 'https://shop.example/',
+            last: null,
+            downSince: NOW,
+            gap: null,
+            incident: { taskId: 't1', openedAt: NOW, fixAskedAt: null },
+            deployedAt: null,
+          },
+          incidentTitle: 'Down: shop.example',
+          deploys: [],
+          local: null,
+          dailyCheck: null,
+          autoDeploy: true,
+        },
+      ],
+    }
+    await service.tick(NOW)
+    const text = transport.sent.at(-1)!.text.split('\n')
+    expect(text[0]).toBe('The shop is down; Ramu is on it.')
+    expect(text).toContain('shop · Down')
+    expect(text).toContain('https://shop.example')
+    expect(text).toContain('Ramu is looking into it in Down: shop.example.')
   })
 
   it('a wrong code links nobody and gets no reply', async () => {

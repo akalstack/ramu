@@ -1,10 +1,9 @@
 import { expect, it, vi } from 'vitest'
+import type { LiveCard } from '@ramu/shared/types/deploy'
 import { registerDeployHandlers } from '../src/ipc/handlers/deploy'
-import { latestDeployChecks } from '../src/workspace/deploy/gitHostStatus'
+import { LiveCards } from '../src/workspace/deploy/liveCards'
 
-vi.mock('../src/workspace/deploy/gitHostStatus', () => ({ latestDeployChecks: vi.fn() }))
-
-const setup = (local: boolean) => {
+const setup = (local: boolean, extra: Record<string, unknown> = {}) => {
   const migrations = { plan: vi.fn(), save: vi.fn(async () => {}), remove: vi.fn(async () => {}) }
   const uptime = { status: vi.fn(), setEnabled: vi.fn(), setAddress: vi.fn(() => ({ address: 'https://shop.id' })) }
   const methods = registerDeployHandlers({
@@ -18,6 +17,7 @@ const setup = (local: boolean) => {
         { id: 'r2', name: 'notes', root: '/tmp/notes' },
       ],
     },
+    ...extra,
   } as never)
   return { methods, migrations, uptime }
 }
@@ -48,7 +48,7 @@ it('bounds every input and refuses an unknown project', () => {
   expect(uptime.setAddress).toHaveBeenCalledWith('p1', 'https://shop.id')
 })
 
-it('reads the latest deploy from the Git host for each repository it can read, with the stack’s platform', async () => {
+it('builds the Live card from host state, reading the Git host’s checks once a minute', async () => {
   const checks = {
     repoId: 'r1',
     name: 'shop',
@@ -56,7 +56,69 @@ it('reads the latest deploy from the Git host for each repository it can read, w
     commit: 'a'.repeat(40),
     checks: [{ name: 'Vercel', state: 'success' as const, url: 'https://vercel.com/me/shop/1' }],
   }
-  vi.mocked(latestDeployChecks).mockImplementation(async (repository) => (repository.id === 'r1' ? checks : null))
-  const { methods } = setup(false)
-  expect(await methods['deploy.status']!.run('p1')).toEqual({ repositories: [checks] })
+  const read = vi.fn(async (repository: { id: string }) => (repository.id === 'r1' ? checks : null))
+  const status = (projectId: string) => ({
+    enabled: true,
+    address: projectId === 'p1' ? 'https://shop.id' : null,
+    source: 'saved' as const,
+    url: null,
+    last: null,
+    downSince: projectId === 'p1' ? 5 : null,
+    gap: null,
+    incident: projectId === 'p1' ? { taskId: 't1', openedAt: 5, fixAskedAt: null } : null,
+    deployedAt: null,
+  })
+  const created: unknown[] = []
+  let routineId: string | null = null
+  const cards = new LiveCards(
+    {
+      projects: () => [
+        { id: 'p1', name: 'Shop' },
+        { id: 'p2', name: 'Notes' },
+      ],
+      repositories: () => [
+        { id: 'r1', name: 'shop', root: '/tmp/shop' },
+        { id: 'r2', name: 'notes', root: '/tmp/notes' },
+      ],
+      uptime: {
+        status,
+        dailyRoutine: (projectId: string) => (projectId === 'p1' ? routineId : null),
+        setDailyRoutine: (_projectId: string, id: string | null) => void (routineId = id),
+        fix: vi.fn(),
+      } as never,
+      taskTitle: (taskId) => (taskId === 't1' ? 'Down: shop.id' : null),
+      routine: (id) => (id === 'r-daily' ? { nextRunAt: 99 } : null),
+      autoDeploy: async () => true,
+      createDailyCheck: (input) => {
+        created.push(input)
+        return 'r-daily'
+      },
+    },
+    read as never,
+  )
+  const { methods } = setup(false, { liveCards: cards })
+  const listed = (await methods['deploy.cards']!.run()) as LiveCard[]
+  // Notes has nothing live, so Work lists only the shop.
+  expect(listed.map((card) => card.projectId)).toEqual(['p1'])
+  expect(listed[0]).toMatchObject({
+    projectName: 'Shop',
+    incidentTitle: 'Down: shop.id',
+    deploys: [checks],
+    autoDeploy: true,
+  })
+  await methods['deploy.cards']!.run()
+  expect(read).toHaveBeenCalledTimes(2)
+  // The card itself asks the Git host again.
+  await methods['deploy.card']!.run('p1')
+  expect(read).toHaveBeenCalledTimes(4)
+  expect(() => methods['deploy.card']!.run('other')).toThrow('not on this host')
+
+  const daily = (await methods['deploy.checkDaily']!.run('p1')) as LiveCard
+  expect(daily.dailyCheck).toEqual({ routineId: 'r-daily', nextRunAt: 99 })
+  expect(created).toEqual([
+    expect.objectContaining({ projectId: 'p1', prompt: expect.stringContaining('https://shop.id') }),
+  ])
+  await methods['deploy.checkDaily']!.run('p1')
+  expect(created).toHaveLength(1)
+  await expect(cards.checkDaily('p2')).rejects.toThrow('Save the live address first')
 })

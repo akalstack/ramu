@@ -24,7 +24,7 @@ import type { NearbyHostsState } from './discovery/tracker'
 import type { AgentSetupSnapshot } from './agentSetup'
 import type { AccountLogin, ProviderConfiguration, ProviderStatus } from './providers/providers'
 import type { AbilityCall, AbilityCheck, AbilityMcpCheck, AbilityMcpToolOption } from './providers/abilities'
-import type { DeployStatus, UptimeStatus, LocalAppStatus } from './types/deploy'
+import type { LiveCard, UptimeStatus, LocalAppStatus } from './types/deploy'
 import type { MediaAccount, MediaAccountsSummary, MediaService } from './types/media'
 import type { ChannelInfo, ChannelKind, ChannelsSummary, ChannelUpdate } from './types/channels'
 import type { LimitRetryResult } from './chat/providerWait'
@@ -1731,10 +1731,16 @@ export interface RamuMethods extends ArtifactMethods {
   'forge.removeGitlab'(): import('./types').GitlabSummary
   /** Bitbucket Cloud's credential on this host; `check` asks Bitbucket whose it is. */
   /**
-   * The project's Live app sheet: the checks the Git host lists on each repository's newest default-branch commit,
-   * where a connected platform reports each deploy.
+   * A project's Live card from host state: the live address watch and any incident, the latest deploy's checks on each
+   * repository's newest default-branch commit, the app on this computer and the daily check routine.
    */
-  'deploy.status'(projectId: string): DeployStatus
+  'deploy.card'(projectId: string): LiveCard
+  /** The Live card of every project here that has a live address, a deploy, an app on this computer or a daily check. */
+  'deploy.cards'(): LiveCard[]
+  /** Fix it: asks the open incident's thread to fix the app, once per incident. */
+  'deploy.fixIncident'(projectId: string): LiveCard
+  /** Check it daily: a routine on the project that smoke-tests the live address each morning, read-only. */
+  'deploy.checkDaily'(projectId: string): LiveCard
   /** The app published from this computer, if any: its state and its own public address. */
   'deploy.localStatus'(projectId: string): LocalAppStatus
   /**

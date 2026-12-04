@@ -1,8 +1,6 @@
 import { z } from 'zod'
 import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
-import type { DeployStatus } from '@ramu/shared/types/deploy'
 import { appVariables } from '../../workspace/deploy/appVariables'
-import { latestDeployChecks } from '../../workspace/deploy/gitHostStatus'
 import { id } from '../schemas'
 import type { RegisterHandlers } from '../types'
 
@@ -14,9 +12,9 @@ const liveAddress = z
   .refine((value) => /^https?:\/\//i.test(value), 'Give an http or https address.')
 
 /**
- * A project's Live app sheet: the latest deploy as the Git host reports it, the live address watch, the production
- * database migrations run against, and an app published from this computer. Agents reach platforms through their
- * connectors or CLIs, so nothing here names one.
+ * A project's Live card and the settings on its menu: the latest deploy as the Git host reports it, the live address
+ * watch and its incident, the production database migrations run against, and an app published from this computer.
+ * Agents reach platforms through their connectors or CLIs, so nothing here names one or calls one.
  */
 export const registerDeployHandlers: RegisterHandlers = (ctx) => {
   const need = <T>(service: T | undefined): T => {
@@ -50,14 +48,21 @@ export const registerDeployHandlers: RegisterHandlers = (ctx) => {
     return repository
   }
   return {
-    'deploy.status': {
+    'deploy.card': {
       args: z.tuple([id]),
-      run: async (projectId: string): Promise<DeployStatus> => {
-        const read = await Promise.all(
-          ctx.workspace.listRepositories(projectId).map((repository) => latestDeployChecks(repository)),
-        )
-        return { repositories: read.filter((entry) => entry !== null) }
-      },
+      run: (projectId: string) => need(ctx.liveCards).card(project(projectId), true),
+    },
+    'deploy.cards': {
+      args: z.tuple([]),
+      run: () => need(ctx.liveCards).cards(),
+    },
+    'deploy.fixIncident': {
+      args: z.tuple([id]),
+      run: (projectId: string) => need(ctx.liveCards).fix(project(projectId)),
+    },
+    'deploy.checkDaily': {
+      args: z.tuple([id]),
+      run: (projectId: string) => need(ctx.liveCards).checkDaily(project(projectId)),
     },
     'deploy.migrations': {
       args: z.tuple([id]),

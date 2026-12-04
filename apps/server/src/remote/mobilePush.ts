@@ -281,12 +281,15 @@ export class MobilePush {
       ...(event.blocker ? { blocker: true } : {}),
     })
   }
-  /** A watched live address stopped answering and an incident thread opened. Generic text; the tap opens the thread. */
-  async deliverIncident(thread: { taskId: string; sessionId: string }) {
+  /**
+   * A watched live address stopped answering and Ramu's thread about it started. One notice per incident, cleared with
+   * its Needs you item (`incident:<projectId>`) or by opening the thread. Generic text; the tap opens the thread.
+   */
+  async deliverIncident(thread: { id: string; projectId: string; taskId: string; sessionId: string }) {
     await this.route({
-      id: `incident:${thread.sessionId}`,
+      id: `incident:${thread.id}`,
       kind: 'incident',
-      key: threadKey(thread.sessionId),
+      key: `incident:${thread.projectId}`,
       taskId: thread.taskId,
       body: 'Your live app stopped answering. Ramu opened a thread about it.',
       data: { taskId: thread.taskId, sessionId: thread.sessionId, kind: 'failed' },

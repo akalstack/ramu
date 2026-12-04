@@ -1,5 +1,5 @@
-// Watching a project's live address from the host: a check every five minutes, an incident thread after two failed
-// checks in a row, and a recap in that thread once the address answers again. The host can only vouch for time it was
+// Watching a project's live address from the host: a check every five minutes, an incident after two failed checks in a
+// row (a thread Ramu owns, one Needs you item and one notice), and a recap in that thread once the address answers again. The host can only vouch for time it was
 // awake and online, so a sleep between checks, or a check the host could not make, is reported as unknown.
 import { ramuMessage } from '@ramu/shared/chat/visibleMessage'
 import { randomUUID } from 'node:crypto'
@@ -63,12 +63,14 @@ interface Incident {
   taskId: string | null
   sessionId: string | null
   openedAt: number
+  /** When the person asked the thread to fix the app; asked once per incident. */
+  fixAskedAt?: number | null
 }
 
 interface UptimeRecord {
   /** Null until the person chooses; the watch is on by default. */
   enabled: boolean | null
-  /** The live address the person saved in the Live app sheet. */
+  /** The live address the person saved on the Live card. */
   url: string | null
   /** The address Ramu found itself: the Git host's production deployment. */
   found: { url: string; from: 'git-host' } | null
@@ -80,6 +82,10 @@ interface UptimeRecord {
   downSince: number | null
   gap: { from: number; to: number } | null
   incident: Incident | null
+  /** When Ramu last let a production deploy of the project go out. */
+  deployedAt: number | null
+  /** The routine Check it daily made. */
+  dailyRoutineId: string | null
 }
 
 const EMPTY: UptimeRecord = {
@@ -93,6 +99,8 @@ const EMPTY: UptimeRecord = {
   downSince: null,
   gap: null,
   incident: null,
+  deployedAt: null,
+  dailyRoutineId: null,
 }
 
 /** What the watch needs from the host, so tests can run it without agents or a database. */
@@ -102,15 +110,28 @@ export interface UptimeHost {
   projectIds(): string[]
   /** The health path from the project's `ramu.json`, if it names one. */
   healthPath(projectId: string): string | null
-  /** Starts a thread in the project with the brief, reusing the thread made for the same request id. */
-  openThread(
-    projectId: string,
-    title: string,
-    brief: string,
-    requestId: string,
-  ): Promise<{ taskId: string; sessionId: string }>
-  /** Tells the person's phones that an incident thread opened. */
-  notify(thread: { taskId: string; sessionId: string }): void
+  /**
+   * Starts the incident's thread in the project, owned by Ramu, or continues the thread a past incident on the same
+   * `subject` used when the shared reuse rule says it still fits. A retry with the same `requestId` finds the same thread.
+   */
+  startIncident(input: {
+    projectId: string
+    title: string
+    brief: string
+    subject: string
+    requestId: string
+  }): Promise<{ taskId: string; sessionId: string }>
+  /** An incident opened: one Needs you item and one notice, routed like every other. */
+  incidentOpened(incident: {
+    id: string
+    projectId: string
+    taskId: string
+    sessionId: string
+    title: string
+    body: string
+  }): void
+  /** The project's incident is over (recovered, or the watch was turned off or moved): its Needs you item goes. */
+  incidentClosed(projectId: string): void
   /** The lasting address of the project's app published from this computer, while it is published. */
   localAddress?(projectId: string): string | null
   /** The production address the project's Git host recorded for its latest deploy, if any. */
@@ -179,7 +200,7 @@ export class UptimeWatches {
     if (record.found?.url === url) return
     const moved = !record.url
     this.save(projectId, {
-      ...(moved ? { ...EMPTY, enabled: record.enabled, url: null } : record),
+      ...(moved ? { ...this.kept(record), url: null } : record),
       found: { url, from },
       foundCheckedAt: Date.now(),
     })
@@ -200,23 +221,76 @@ export class UptimeWatches {
       gap: enabled ? record.gap : null,
       incident:
         enabled && record.incident?.taskId
-          ? { taskId: record.incident.taskId, openedAt: record.incident.openedAt }
+          ? {
+              taskId: record.incident.taskId,
+              openedAt: record.incident.openedAt,
+              fixAskedAt: record.incident.fixAskedAt ?? null,
+            }
           : null,
+      deployedAt: record.deployedAt,
     }
+  }
+
+  /** The routine Check it daily made for the project, until it is replaced. */
+  dailyRoutine(projectId: string): string | null {
+    return this.record(projectId).dailyRoutineId
+  }
+
+  setDailyRoutine(projectId: string, routineId: string | null): void {
+    this.save(projectId, { ...this.record(projectId), dailyRoutineId: routineId })
+  }
+
+  /** Ramu let a production deploy of the project go out. */
+  noteDeploy(projectId: string, at = Date.now()): void {
+    this.save(projectId, { ...this.record(projectId), deployedAt: at })
+  }
+
+  /**
+   * Fix it: asks the incident's thread to fix the app, through its queue so a busy thread gets it after its turn. Asked
+   * once per incident; a second ask returns the watch as it is.
+   */
+  async fix(projectId: string): Promise<UptimeStatus> {
+    const record = this.record(projectId)
+    const incident = record.incident
+    if (record.enabled === false || !incident?.sessionId) throw new Error('This live app has no open incident.')
+    if (incident.fixAskedAt) return this.status(projectId)
+    const asked = { ...incident, fixAskedAt: Date.now() }
+    const sent = await this.wake.send(
+      incident.sessionId,
+      'The person asked you to fix it. If the latest production deploy is the likely cause, roll back to the previous deploy now; the rollback asks the person on its card like any production deploy. Otherwise make the smallest fix on a new branch, check it, and open a pull request. Say in one line what you are doing.',
+      ramuMessage('Fix it'),
+      () => this.save(projectId, { ...this.record(projectId), incident: asked }),
+    )
+    if (!sent) throw new Error('The incident thread can no longer take a message. Open it and ask there.')
+    return this.status(projectId)
   }
 
   /** Turning the watch off forgets its checks and closes any open incident without a recap. */
   setEnabled(projectId: string, enabled: boolean): UptimeStatus {
     const record = this.record(projectId)
-    this.save(projectId, enabled ? { ...record, enabled } : { ...EMPTY, enabled, url: record.url, found: record.found })
+    this.save(projectId, enabled ? { ...record, enabled } : { ...this.kept(record), enabled })
+    if (!enabled && record.incident) this.host.incidentClosed(projectId)
     this.nextPoll = 0
     return this.status(projectId)
+  }
+
+  /** What outlives the checks: the addresses, the last deploy and the daily routine. */
+  private kept(record: UptimeRecord): UptimeRecord {
+    return {
+      ...EMPTY,
+      enabled: record.enabled,
+      url: record.url,
+      found: record.found,
+      deployedAt: record.deployedAt,
+      dailyRoutineId: record.dailyRoutineId,
+    }
   }
 
   /** Saves the live address (null forgets it); checks start over at the new address. */
   setAddress(projectId: string, url: string | null): UptimeStatus {
     const record = this.record(projectId)
-    this.save(projectId, { ...EMPTY, enabled: record.enabled, url, found: record.found })
+    this.save(projectId, { ...this.kept(record), url })
+    if (record.incident) this.host.incidentClosed(projectId)
     this.nextPoll = 0
     return this.status(projectId)
   }
@@ -291,6 +365,7 @@ export class UptimeWatches {
     if (result === 'up') {
       const incident = record.incident
       record = { ...record, failures: 0, downSince: null, incident: null }
+      if (incident) this.host.incidentClosed(projectId)
       if (!incident?.sessionId) return this.save(projectId, record)
       const closed = record
       const sent = await this.wake.send(
@@ -307,7 +382,10 @@ export class UptimeWatches {
     if (record.failures >= FAILURES && !record.incident?.sessionId) await this.open(projectId, record, url, check)
   }
 
-  /** Opens the project's one incident thread, recording its id first so a retry after a crash reuses the thread. */
+  /**
+   * Opens the project's one incident, recording its id first so a retry after a crash reuses the thread. Every incident
+   * of a project shares one subject, so a repeat failure continues the same thread while the reuse rule says it fits.
+   */
   private async open(projectId: string, record: UptimeRecord, url: string, check: UptimeCheck): Promise<void> {
     const incident: Incident = record.incident ?? {
       id: randomUUID(),
@@ -316,15 +394,16 @@ export class UptimeWatches {
       openedAt: record.downSince ?? check.at,
     }
     this.save(projectId, { ...record, incident })
-    const brief = this.brief(url, check, record.downSince ?? check.at)
-    const { taskId, sessionId } = await this.host.openThread(
+    const title = `Down: ${new URL(url).host}`
+    const { taskId, sessionId } = await this.host.startIncident({
       projectId,
-      `Down: ${new URL(url).host}`,
-      brief,
-      `uptime-${incident.id}`,
-    )
+      title,
+      brief: this.brief(url, check, record.downSince ?? check.at),
+      subject: `down:${projectId}`,
+      requestId: `uptime-${incident.id}`,
+    })
     this.save(projectId, { ...this.record(projectId), incident: { ...incident, taskId, sessionId } })
-    this.host.notify({ taskId, sessionId })
+    this.host.incidentOpened({ id: incident.id, projectId, taskId, sessionId, title, body: describe(check) })
   }
 
   private brief(url: string, check: UptimeCheck, since: number): string {

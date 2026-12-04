@@ -6,6 +6,7 @@ import { mcpRequest, mcpServerDetails } from './agent/mcpStatus'
 import { latestTasks } from '@ramu/shared/chat/agentTasks'
 import { agentModelList } from '@ramu/shared/chat/modelChoice'
 import type { ActivityRow } from '@ramu/shared/usageAcrossHosts'
+import type { LiveCard } from '@ramu/shared/types/deploy'
 import { PermissionApprovals } from './agent/permissionApprovals'
 import {
   applyInlineUi,
@@ -505,6 +506,11 @@ export class AgentService {
   /** A tool suggested from what the thread did, shown where it was noticed. */
   toolSuggestionShown(sessionId: string, cardId: string): void {
     this.record(sessionId, { kind: 'tool-suggestion', cardId })
+  }
+
+  /** A project's Live card the agent asked for, shown where it asked. */
+  liveShown(sessionId: string, card: LiveCard): void {
+    this.record(sessionId, { kind: 'live', card })
   }
 
   /** Threads this thread's agent started appear in it as one card that opens each of them. */

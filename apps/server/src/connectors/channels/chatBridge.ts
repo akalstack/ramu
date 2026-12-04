@@ -1,5 +1,6 @@
 import { NO_PROJECT, type AgentSessionInfo, type MessageOrigin } from '@ramu/shared/types'
 import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
+import type { LiveCard } from '@ramu/shared/types/deploy'
 import type { AgentService } from '../../agent'
 import type { Db } from '../../db'
 import type { Workspace } from '../../workspace/workspace'
@@ -15,8 +16,14 @@ export interface ChannelHost {
   toChat(text: string, origin: MessageOrigin): Promise<{ sessionId: string; after: number }>
   /** Starts a read-only thread with no project, as a Can ask sender's request runs. */
   readOnlyThread(title: string, brief: string): Promise<{ taskId: string; sessionId: string }>
-  /** Whether the message reached the thread and how its turn came out, with its latest reply since then. */
-  progress(sessionId: string, after: number): { delivered: boolean; status: ThreadOutcome; reply: string | null }
+  /**
+   * Whether the message reached the thread and how its turn came out, with its latest reply since then and the cards it
+   * showed, which the channel writes out from the same data the app draws them from.
+   */
+  progress(
+    sessionId: string,
+    after: number,
+  ): { delivered: boolean; status: ThreadOutcome; reply: string | null; cards?: LiveCard[] }
   /** What those threads used since `since`, in US dollars at API prices. */
   spentUsd(sessionIds: string[], since: number): number
   /** Puts an item in Needs you; without a thread it opens Ramu's chat. */
@@ -71,10 +78,18 @@ export class ChatBridge implements ChannelHost {
         "SELECT json_extract(event, '$.text') AS text FROM agent_events WHERE session_id = ? AND seq > ? AND json_extract(event, '$.kind') = 'text' AND json_extract(event, '$.agentId') IS NULL ORDER BY seq DESC LIMIT 1",
       )
       .get(sessionId, after) as { text: string | null } | undefined
+    const cards = (
+      this.db
+        .prepare(
+          "SELECT json_extract(event, '$.card') AS card FROM agent_events WHERE session_id = ? AND seq > ? AND json_extract(event, '$.kind') = 'live' ORDER BY seq",
+        )
+        .all(sessionId, after) as { card: string }[]
+    ).map((entry) => JSON.parse(entry.card) as LiveCard)
     return {
       delivered,
       status: threadOutcome(this.db, this.agents, sessionId).status,
       reply: row?.text?.trim() || null,
+      ...(cards.length ? { cards } : {}),
     }
   }
 
