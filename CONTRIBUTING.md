@@ -43,7 +43,7 @@ A pnpm workspace. Each package has its own `src`, `test`, and `typecheck`/`test`
 | --- | --- |
 | `apps/desktop` | Electron shell: windows, menus, native dialogs, preload bridge, updates, packaging |
 | `apps/web` | React workspace UI and editor, rendered inside the desktop app |
-| `apps/server` | Workspace server and `ramu` CLI: agents, providers, files, Git, terminals, schedules, database |
+| `apps/server` | Workspace server and `ramu` CLI: agents, providers, files, Git, terminals, routines, database |
 | `apps/mobile` | Expo phone app for iOS and Android ([README](apps/mobile/README.md)) |
 | `apps/site` | The getramu.dev website |
 | `packages/contracts` | Wire protocol: versions, capabilities, request encoding |
