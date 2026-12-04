@@ -90,7 +90,7 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
     rules,
     ruleFiles,
     learning,
-    agentThreads,
+    threads,
     computer,
     testDeviceScreens,
     browser,
@@ -100,8 +100,8 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
   } = ctx
   const { deleteThread, threadSummaries, setDone, setArchived } = threadOps(ctx)
   const continuations = () => {
-    if (!agentThreads) throw new Error('Continuing threads is unavailable on this host.')
-    return agentThreads
+    if (!threads) throw new Error('Continuing threads is unavailable on this host.')
+    return threads
   }
   const pendingNames = new Map<string, AbortController>()
   const projectConfiguration = (projectId: string) => {
@@ -210,9 +210,9 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
         agentSettings,
       ]),
       run: async (input: { projectId: string; title: string; prompt: string }, settings: AgentSettings) => {
-        if (!agentThreads) throw new Error('Starting threads from another host is unavailable on this host.')
+        if (!threads) throw new Error('Starting threads from another host is unavailable on this host.')
         await agents.validateSettings(settings)
-        return agentThreads.startInProject(input, settings)
+        return threads.startInProject(input, settings)
       },
     },
     'threads.continuationPackage': {

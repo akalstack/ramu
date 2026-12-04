@@ -19,7 +19,7 @@ import {
   updateRepoHook,
   viewerLogin,
 } from './workspace/forge'
-import { terminalThreadRequest } from './background/agentThreads'
+import { terminalThreadRequest } from './background/threads'
 import { NO_PROJECT_GUIDE, projectFactsText } from './workspace/projectCreate'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
 import { TEST_DEVICE_GUIDE, TestDevices } from './testDevice/testDevices'
@@ -244,7 +244,7 @@ import { PullRequestDrafts } from './background/pullRequestDrafts'
 import { PullRequestWrites } from './background/pullRequestWrites'
 import { registerPullRequestTools } from './background/pullRequestTools'
 import { guardForge } from './ipc/identityGuard'
-import { AgentThreadService, hostThreadRequest } from './background/agentThreads'
+import { ThreadService, hostThreadRequest } from './background/threads'
 import { describeValidationError } from './validation'
 import { RemoteThreads } from './background/remoteThreads'
 import { AgentHostService } from './remote/agentHosts'
@@ -1842,7 +1842,7 @@ const routineFailover = new RoutineFailover(
   },
   changed,
 )
-const agentThreads = new AgentThreadService(
+const threads = new ThreadService(
   db,
   workspace,
   agents,
@@ -1850,7 +1850,7 @@ const agentThreads = new AgentThreadService(
   changed,
   new RemoteThreads(db, agents, agentHosts, changed),
 )
-agents.continueNativeTask = (sessionId, work, settings) => agentThreads.continueNative(sessionId, work, settings)
+agents.continueNativeTask = (sessionId, work, settings) => threads.continueNative(sessionId, work, settings)
 const ramuChat = new RamuChat(workspace, agents)
 // Channels reach Ramu's chat through the same methods a person's client calls; Can ask senders' work is priced as
 // routines' is, so a channel's limit reads like a routine's.
@@ -1879,7 +1879,7 @@ const channels = new ChannelService(
   () => send('channels:changed', null),
   channelLanguage,
 )
-agentThreads.gitEmail = (place) =>
+threads.gitEmail = (place) =>
   place.projectId !== undefined
     ? identities.email(place.projectId === NO_PROJECT ? null : place.projectId)
     : identities.email({
@@ -2017,7 +2017,7 @@ const dispatcher = createDispatcher(
     ruleFiles,
     notices: inbox,
     notifyBrief: (id, title, body) => void mobilePush.deliverReminder({ id, title, body }).catch(() => {}),
-    agentThreads,
+    threads,
     ramuChat,
     channels,
   },
@@ -2048,7 +2048,7 @@ async function stop(intentional = false, exitCode = 0) {
   await pullRequestIndex.stop()
   secretFiles.stop()
   abilities.stop()
-  await agentThreads.stop()
+  await threads.stop()
   await channels.stop()
   // Capture after the scheduler drains, so a chat that finished during that wait is not resumed.
   if (!intentional) agents.prepareForRestart()
@@ -2297,12 +2297,12 @@ async function performInvoke(
     // Any process of this OS user can reach the local socket and is trusted like the person; nothing else can.
     if (remote) throw new InvokeRefused('Only a terminal on this host can make this call.')
     if (method === 'terminalThreads.start')
-      value = await agentThreads.startForTerminal(terminalThreadRequest.parse(args?.[0]))
+      value = await threads.startForTerminal(terminalThreadRequest.parse(args?.[0]))
     else if (method === 'terminalThreads.status')
-      value = agentThreads.statusForTerminal(z.string().max(100).nullish().parse(args?.[0]))
+      value = threads.statusForTerminal(z.string().max(100).nullish().parse(args?.[0]))
     else if (method === 'terminalThreads.message') {
       const [taskId, text] = z.tuple([z.string().min(1).max(100), z.string().min(1).max(20_000)]).parse(args)
-      value = await agentThreads.messageForTerminal(taskId, text)
+      value = await threads.messageForTerminal(taskId, text)
     } else throw new Error(`Unknown method ${method}`)
   } else if (method === 'hostBrowser.phoneForward') {
     // A dev server listening only on loopback, opened in this phone's own browser through a port only it can use.
@@ -2343,22 +2343,22 @@ async function performInvoke(
       const parsed = hostThreadRequest.safeParse(args?.[0])
       if (!parsed.success) throw new Error(describeValidationError(parsed.error))
       const request = parsed.data
-      const start = () => agentThreads.startForHost(device, request, operationKey)
+      const start = () => threads.startForHost(device, request, operationKey)
       value = operationKey ? await runOnce(operations, device.id, operationKey, method, args, start) : await start()
     } else if (method === 'hostThreads.status')
-      value = agentThreads.statusForHost(device, z.string().max(100).nullish().parse(args?.[0]))
+      value = threads.statusForHost(device, z.string().max(100).nullish().parse(args?.[0]))
     // The host's name rides along, so a host that starts threads here calls it what it calls itself.
     else if (method === 'hostThreads.projects')
-      value = { ...agentThreads.projectsForHost(device), hostName: hostNames.display() }
+      value = { ...threads.projectsForHost(device), hostName: hostNames.display() }
     else if (method === 'hostThreads.models')
-      value = await agentThreads.modelsForHost(device, z.string().max(80).nullish().parse(args?.[0]))
+      value = await threads.modelsForHost(device, z.string().max(80).nullish().parse(args?.[0]))
     else if (method === 'hostThreads.stop')
-      value = await agentThreads.stopForHost(device, z.string().min(1).max(100).parse(args?.[0]))
+      value = await threads.stopForHost(device, z.string().min(1).max(100).parse(args?.[0]))
     else if (method === 'hostThreads.message') {
       const [taskId, text, mode] = z
         .tuple([z.string().min(1).max(100), z.string().min(1).max(20_000), z.enum(['queue', 'steer'])])
         .parse(args)
-      value = await agentThreads.messageForHost(device, taskId, text, mode)
+      value = await threads.messageForHost(device, taskId, text, mode)
     } else throw new Error(`Unknown method ${method}`)
   } else if (method === 'background.status')
     value = {
@@ -2604,7 +2604,7 @@ const mcpHttp = createServer(async (req, res) => {
     pullRequestIndex,
     pullRequestWatches,
   )
-  agentThreads.register(server, source.id)
+  threads.register(server, source.id)
   const chore = choreThread(db, source.taskId)
   if (chore && !isReadOnlyThread(db, source.taskId))
     registerChoreTools(server, workspace.trash, {
@@ -2781,7 +2781,7 @@ const mcpHttp = createServer(async (req, res) => {
       try {
         return result(
           host
-            ? await agentThreads.modelsOn(host, query, { sessionId: source.id, signal: extra.signal })
+            ? await threads.modelsOn(host, query, { sessionId: source.id, signal: extra.signal })
             : await agents.agentModels(query),
         )
       } catch (error) {
@@ -3373,7 +3373,7 @@ const tick = setInterval(() => {
   void ship.tick().catch(console.error)
   void uptime.tick().catch(console.error)
   void pullRequestIndex.tick().catch(console.error)
-  void agentThreads.tick().catch(console.error)
+  void threads.tick().catch(console.error)
   void channels.tick().catch(console.error)
   void memory.tick().catch(console.error)
   void learning.tick().catch(console.error)

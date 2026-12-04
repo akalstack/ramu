@@ -91,7 +91,7 @@ export interface Services {
   toolSuggestions?: import('../plugins/toolSuggestions').ToolSuggestions
   learning?: LearningService
   memory?: MemoryService
-  agentThreads?: import('../background/agentThreads').AgentThreadService
+  threads?: import('../background/threads').ThreadService
   rules?: RuleStore
   /** Claude Code's copies of path rules; synced whenever rules or a project's repositories change. */
   ruleFiles?: RuleFiles

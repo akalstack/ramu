@@ -47,7 +47,7 @@ function context(projectRoot?: string) {
     },
     pageAi: { settingsFor: () => ({ provider: 'codex' }) },
     agents: { validateSettings: async () => {} },
-    agentThreads: { startInProject },
+    threads: { startInProject },
     hostFolders: new HostFolders(() => []),
     workspace: {
       addProjectFromFolder,

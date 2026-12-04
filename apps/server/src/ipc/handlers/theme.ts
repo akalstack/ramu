@@ -103,12 +103,12 @@ export const registerThemeHandlers: RegisterHandlers = (ctx) => {
     'theme.startThread': {
       args: z.tuple([brief, z.unknown().optional(), references]),
       run: async (wish: string, rawSeed?: unknown, referenceIds: string[] = []) => {
-        if (!ctx.agentThreads) throw new Error('Starting threads is unavailable on this host.')
+        if (!ctx.threads) throw new Error('Starting threads is unavailable on this host.')
         const settings = ctx.pageAi?.settingsFor('smart') ?? model()
         await agents.validateSettings(settings)
         const seed = rawSeed === undefined ? null : parseTheme(rawSeed)
         const images = attachmentStore.resolve(referenceIds).filter((file) => file.mimeType.startsWith('image/'))
-        return ctx.agentThreads.startInProject(
+        return ctx.threads.startInProject(
           {
             projectId: NO_PROJECT,
             title: `Theme: ${wish.slice(0, 60)}`,

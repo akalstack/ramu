@@ -10,11 +10,11 @@ import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import type { AgentService } from '../src/agent'
 import {
-  AgentThreadService,
+  ThreadService,
   briefOf,
   MAX_MESSAGES_PER_HOUR,
   MAX_THREADS_PER_HOUR,
-} from '../src/background/agentThreads'
+} from '../src/background/threads'
 import { PENDING_MS, REMOTE_POLL_MS, RemoteThreads, type RemoteRequest } from '../src/background/remoteThreads'
 import type { AgentHostService } from '../src/remote/agentHosts'
 import type { DeviceInfo } from '../src/remote/devices'
@@ -37,7 +37,7 @@ type Handler = (
   content: { text: string }[]
 }>
 
-let db: Db, ws: Workspace, service: AgentThreadService
+let db: Db, ws: Workspace, service: ThreadService
 let sessions: Map<string, AgentSessionInfo>
 let events: Map<string, AgentEvent[]>
 let approvals: boolean[], permissionDetails: string[]
@@ -274,7 +274,7 @@ beforeEach(async () => {
     },
   } as unknown as AgentHostService
   remote = new RemoteThreads(db, agents, hosts, () => {})
-  service = new AgentThreadService(db, ws, agents, invoke, () => {}, remote)
+  service = new ThreadService(db, ws, agents, invoke, () => {}, remote)
 })
 
 const callerIn = async (project: Project, access: AgentSettings['access'] = 'full') => {

@@ -608,7 +608,7 @@ export const registerArtifactHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id, z.string().trim().min(1).max(4000), z.string().max(600).optional()]),
       run: async (artifactId: string, prompt: string, selector?: string) => {
         const { pages, ai } = need()
-        if (!ctx.agentThreads) throw new Error('Starting threads is unavailable on this host.')
+        if (!ctx.threads) throw new Error('Starting threads is unavailable on this host.')
         const page = pages.get(artifactId)
         const settings = ai.settingsFor('smart')
         await ctx.agents.validateSettings(settings)
@@ -626,7 +626,7 @@ export const registerArtifactHandlers: RegisterHandlers = (ctx) => {
           } catch {
             // The request still goes, described by the element's text and markup.
           }
-        return ctx.agentThreads.startInProject(
+        return ctx.threads.startInProject(
           {
             projectId: page.projectId ?? NO_PROJECT,
             title: `${page.title}: ${prompt.slice(0, 60)}`,

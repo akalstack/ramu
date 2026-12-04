@@ -318,11 +318,11 @@ const thread = z.object({
 })
 
 /**
- * Threads started by an agent (or by one Home prompt): the person owns them, they appear in the sidebar and continue on
+ * Threads started by another thread, Ramu or a routine: the person owns them, they appear in Work and continue on
  * their own. The starting thread is linked both ways and hears once about each outcome. A provider's own sub-agents are
  * the other kind of delegation: they work inside the current thread and end with it.
  */
-export class AgentThreadService {
+export class ThreadService {
   private running: Promise<void> | null = null
   private remoteRunning: Promise<void> | null = null
   private stopping = false

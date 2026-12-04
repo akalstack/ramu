@@ -113,7 +113,7 @@ async function startThread(
 ) {
   const settings = ctx.pageAi!.settingsFor('smart')
   await ctx.agents.validateSettings(settings)
-  const thread = await ctx.agentThreads!.startInProject(
+  const thread = await ctx.threads!.startInProject(
     {
       projectId,
       title: `Grow ${source.page.title} into an app`,
@@ -136,7 +136,7 @@ export async function makePageProject(
   artifactId: string,
   destination: ArtifactProjectDestination = { kind: 'new' },
 ) {
-  if (!ctx.pages || !ctx.pageAi || !ctx.agentThreads) throw new Error('Update this host for Artifacts.')
+  if (!ctx.pages || !ctx.pageAi || !ctx.threads) throw new Error('Update this host for Artifacts.')
   const title = ctx.pages.get(artifactId).title
   if (destination.kind === 'project') {
     const project = ctx.workspace.listProjects().find((entry) => entry.id === destination.projectId)
