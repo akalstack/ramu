@@ -41,3 +41,9 @@ it('leads a sent quote back to where it was said', () => {
   chips.given[0]!.onFind!('The passage\nin full')
   expect(show).toHaveBeenCalledWith('The passage\nin full', null)
 })
+
+it('puts what was written after a quote in its own paragraph below it', () => {
+  const html = draw()
+  // The quote and the words after it are separate paragraphs, not one line run together.
+  expect(html).toMatch(/<p><span data-sent-quote="">[\s\S]*?<\/span><\/p>\s*<p>About this<\/p>/)
+})
