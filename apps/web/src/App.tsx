@@ -78,11 +78,11 @@ import { TitleTooltips } from './TitleTooltips'
 import { AppSettingsProvider, useAppSettings } from './settings/AppSettings'
 import { ModelSetsProvider } from './models/ModelSets'
 import type { SettingsSection } from './settings/SettingsPage'
-import type { ScheduleThread } from './Automation'
+import type { ScheduleThread } from './routines/RoutinesPage'
 import { PageNotices } from './pages/PageNotices'
 import { NeedsYouPage } from './inbox/NeedsYouPage'
 import { showPullRequest } from './git/PullRequestsPage'
-import { WorkPage, isWorkTab } from './work/WorkPage'
+import { WorkPage } from './work/WorkPage'
 import { ChoreSteps, RamuChatStatus, RamuHeader, useRamuChat } from './ramu/RamuPage'
 import { MorningBriefCards } from './ramu/MorningBriefCard'
 import { LINK_TARGET_KEY, linkTargetFrom, pullRequestLinkKey } from '@ramu/shared/browserLinks'
@@ -90,7 +90,14 @@ import { deviceStorage } from './deviceStorage'
 import { useInboxModel } from './inbox/useBrief'
 import { LiveView } from './liveView/LiveView'
 import { openComputer } from './chat/openComputer'
-import { AUTO_PROJECT, DEFAULT_SIDEBAR_WIDTH, NO_PROJECT, SIDEBAR_WIDTH_RANGE, isGlobalPage } from '@ramu/shared/types'
+import {
+  AUTO_PROJECT,
+  DEFAULT_SIDEBAR_WIDTH,
+  NO_PROJECT,
+  SIDEBAR_WIDTH_RANGE,
+  isGlobalPage,
+  isWorkTab,
+} from '@ramu/shared/types'
 import { SettingsPanel } from './settings/SettingsPanel'
 import { openArchivedThreads } from './sidebar/projects/threadLists'
 import { CheckoutSwitcher, ProjectSwitcher } from './workspace/ProjectSwitcher'
@@ -318,7 +325,7 @@ function Shell() {
           addProject: () => void addProject.add(),
           createSchedule: () => {
             setCreateScheduleRequested(true)
-            ws.setSidebar('schedules')
+            ws.setSidebar('routines')
           },
           showSidebar: (tab) => {
             if (tab === 'projects') setSidebarHidden(false)
@@ -1027,7 +1034,7 @@ function TaskHeader({ starting, tools }: { starting: boolean; tools?: ReactNode 
                       projectId: task.projectId,
                       workspaceId: task.workspaceId,
                     }
-                    ws.setSidebar('schedules')
+                    ws.setSidebar('routines')
                     // The page mounts first; it then opens its editor for this thread.
                     setTimeout(
                       () => window.dispatchEvent(new CustomEvent('ramu:schedule', { detail: { thread } })),

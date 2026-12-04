@@ -162,7 +162,7 @@ export function useComposerSuggestions(
         label: '/schedules',
         description: t('Open schedules and run history'),
         kind: 'Command',
-        action: () => ws.setSidebar('schedules'),
+        action: () => ws.setSidebar('routines'),
       },
       {
         id: 'changes',

@@ -14,12 +14,12 @@ import { Button } from '@/components/desktop-button'
 import { BrandIcon } from '@/components/brand-icon'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { Dropdown } from './Menu'
-import { CopyButton } from './views/agent/components/CopyButton'
-import { errorText } from './lib/errors'
-import { notifyError } from './chat/Notifications'
-import { t, useLanguage } from './i18n'
-import { presetOf, splitList, webhookRule } from './scheduleForm'
+import { Dropdown } from '../Menu'
+import { CopyButton } from '../views/agent/components/CopyButton'
+import { errorText } from '../lib/errors'
+import { notifyError } from '../chat/Notifications'
+import { t, useLanguage } from '../i18n'
+import { presetOf, splitList, webhookRule } from './routineForm'
 
 const OPS: { value: WebhookFilterOp; label: string }[] = [
   { value: 'equals', label: 'is' },
@@ -207,7 +207,7 @@ export function WebhookFields({
   )
 }
 
-type Invoke = ReturnType<typeof import('./ipc').invokerFor>
+type Invoke = ReturnType<typeof import('../ipc').invokerFor>
 
 const OUTCOME_TONE: Record<WebhookDelivery['outcome'], string> = {
   started: 'text-soft',

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { SettingsGroupTitle } from '@/components/settings-row'
 import type { AppPreferences } from '@ramu/shared/types'
-import { BackgroundControls } from '../Automation'
+import { BackgroundControls } from './BackgroundControls'
 import { t } from '../i18n'
 import { SETTINGS_FORM_CLASS, type DraftSetter } from './constants'
 import { KeepAwakeSettings } from './KeepAwakeSettings'

@@ -55,6 +55,7 @@ function v1Folder(settings: Record<string, unknown> | null = { autoProjectSelect
   const state = db.prepare('INSERT INTO app_state (key, value) VALUES (?, ?)')
   state.run('custom-agents', JSON.stringify([SECOND_OPINION, REVIEWER, FROM_PLUGIN]))
   state.run('plugins:v1', JSON.stringify({ plugins: [{ parts: { skills: [], agents: ['a3'] } }] }))
+  state.run('workspace', JSON.stringify({ openTaskIds: ['t'], activeTaskId: 't', sidebar: 'schedules' }))
   state.run(
     'preference-layer-mobile',
     JSON.stringify({
@@ -175,6 +176,14 @@ it('maps saved settings to 2.0 and drops the removed ones', () => {
     v: 1,
     fields: { accent: { value: 'teal', at: 1, by: 'phone' } },
   })
+  db.close()
+})
+
+it('opens the saved window layout on the 2.0 place for the 1.x page it was on', () => {
+  const dir = v1Folder()
+  openDb(join(dir, 'ramu.db')).close()
+  const db = new DatabaseSync(join(dir, 'ramu.db'))
+  expect(stateOf(db, 'workspace')).toEqual({ openTaskIds: ['t'], activeTaskId: 't', sidebar: 'routines' })
   db.close()
 })
 

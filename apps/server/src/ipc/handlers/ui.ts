@@ -95,12 +95,8 @@ const taskUiSchema = z.object({
 const workspaceUiSchema = z.object({
   openTaskIds: z.array(id).max(100),
   activeTaskId: id.nullable(),
-  // Every page the window can open; a page missing here made saving the layout fail while it was open. Pages from
-  // older layouts still parse: Inbox opens Needs you, which took its place, and Usage and Customize, now in Settings,
-  // open Ramu.
-  sidebar: z
-    .enum(['projects', 'explorer', 'search', 'scm', ...GLOBAL_PAGES, 'inbox', 'usage', 'customize'])
-    .transform((page) => (page === 'inbox' ? 'needs-you' : page === 'usage' || page === 'customize' ? 'ramu' : page)),
+  // Every page the window can open; a page missing here made saving the layout fail while it was open.
+  sidebar: z.enum(['projects', 'explorer', 'search', 'scm', ...GLOBAL_PAGES]),
   collapsed: z.array(z.string().max(200)).max(500).optional(),
 })
 

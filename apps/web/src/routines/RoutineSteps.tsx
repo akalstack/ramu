@@ -5,7 +5,7 @@ import { Button } from '@/components/desktop-button'
 import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
 import { Plus, X } from '@/icons'
-import { t } from './i18n'
+import { t } from '../i18n'
 
 function placeholder(kind: ScheduleStep['kind']): string {
   // A command reads the same in every language.

@@ -19,7 +19,7 @@ import {
   triggerChoices,
   triggerValue,
   webhookRule,
-} from '../src/scheduleForm'
+} from '../src/routines/routineForm'
 import { WEBHOOK_PRESETS } from '@ramu/shared/webhooks'
 import { forgeRule } from '@ramu/shared/forgeTriggers'
 

@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useQueries } from '@tanstack/react-query'
-import { NO_PROJECT, type Computer, type GlobalPage, type Task } from '@ramu/shared/types'
+import { NO_PROJECT, WORK_TABS, type Computer, type GlobalPage, type Task, type WorkTab } from '@ramu/shared/types'
 import { formatChatDay } from '@ramu/shared/chat/chatDates'
 import { groupByStarter, type HostThread, type StarterGroup } from '@ramu/shared/workThreads'
 import { Tabs } from '@/components/ui/tabs'
 import { CalendarClock, MessageCircle, SquarePen, Sparkles, User } from '@/icons'
-import { SchedulesPage } from '../Automation'
+import { SchedulesPage } from '../routines/RoutinesPage'
 import { PullRequestsPage, usePullRequestsWaiting } from '../git/PullRequestsPage'
 import { PagesPage } from '../pages/PagesPage'
 import { InboxEmpty, InboxTabsList } from '../inbox/InboxParts'
@@ -24,11 +24,6 @@ import { ThreadSelectionScope } from '../sidebar/projects/ThreadSelectionBar'
 import { archivedThreads, takeArchivedRequest } from '../sidebar/projects/threadLists'
 import { pinnedFirst } from '../sidebar/projects/constants'
 
-/** Work's tabs are the pages they replaced, so links to those pages open the matching tab. */
-const WORK_TABS = ['work', 'schedules', 'pulls', 'artifacts'] as const
-export type WorkTab = (typeof WORK_TABS)[number]
-export const isWorkTab = (page: string): page is WorkTab => (WORK_TABS as readonly string[]).includes(page)
-
 /** Everything started or waiting to be: threads, routines, pull requests and artifacts, one tab each. */
 export function WorkPage({
   tab,
@@ -44,7 +39,7 @@ export function WorkPage({
   const pullsWaiting = usePullRequestsWaiting()
   const labels: Record<WorkTab, string> = {
     work: t('Threads'),
-    schedules: t('Routines'),
+    routines: t('Routines'),
     pulls: t('Pull requests'),
     artifacts: t('Artifacts'),
   }
@@ -57,7 +52,7 @@ export function WorkPage({
       </Tabs>
       <div className="flex min-h-0 min-w-0 flex-1">
         {tab === 'work' && <WorkThreads />}
-        {tab === 'schedules' && (
+        {tab === 'routines' && (
           <SchedulesPage createRequested={createRoutineRequested} onCreateHandled={onCreateRoutineHandled} />
         )}
         {tab === 'pulls' && <PullRequestsPage />}

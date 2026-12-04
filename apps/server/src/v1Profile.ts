@@ -56,6 +56,7 @@ export function convertV1Profile(db: DatabaseSync, path: string) {
   convertV1Artifacts(db)
   const review = convertCustomAgents(db)
   convertStoredPreferences(db, review)
+  convertWindowLayout(db)
   if (path !== ':memory:') convertSettingsFile(join(dirname(path), SETTINGS), review)
 }
 
@@ -213,6 +214,24 @@ const withReview = (preferences: Record<string, unknown>, review: boolean) => {
       enabled: true,
     },
   }
+}
+
+/** The 1.x pages that are a 2.0 page or Work tab under another name; Customize and Usage went into Settings. */
+const V1_PAGES: Record<string, string> = {
+  inbox: 'needs-you',
+  schedules: 'routines',
+  artifacts: 'artifacts',
+  pulls: 'pulls',
+  customize: 'ramu',
+  usage: 'ramu',
+}
+
+/** The saved window layout opens the 2.0 place for the 1.x page it was on. */
+function convertWindowLayout(db: DatabaseSync) {
+  const layout = readState<Record<string, unknown>>(db, 'workspace')
+  if (!layout || typeof layout !== 'object' || typeof layout.sidebar !== 'string') return
+  const page = V1_PAGES[layout.sidebar]
+  if (page) writeState(db, 'workspace', { ...layout, sidebar: page })
 }
 
 /** Preferences kept in the database (a host with no settings file) and the phone's preference layer. */

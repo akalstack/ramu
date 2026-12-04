@@ -1,7 +1,7 @@
 import { DateTime } from 'luxon'
 import { describeTiming } from '@ramu/shared/timingWords'
 import type { TranslationValues } from '@ramu/shared/i18n'
-import { currentLanguage } from './i18n'
+import { currentLanguage } from '../i18n'
 import {
   NO_PROJECT,
   type AgentSettings,

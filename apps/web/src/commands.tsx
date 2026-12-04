@@ -470,13 +470,13 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       when: hasTask,
     },
     {
-      id: 'view.home',
+      id: 'view.ramu',
       title: t('Show Ramu'),
       category: t('View'),
       run: () => ws.setSidebar('ramu'),
     },
     {
-      id: 'view.inbox',
+      id: 'view.needsYou',
       title: t('Show Needs you'),
       category: t('View'),
       keys: 'mod+shift+i',
@@ -496,13 +496,13 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       run: () => window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'usage' } })),
     },
     {
-      id: 'view.schedules',
+      id: 'view.routines',
       title: t('Show routines'),
       category: t('View'),
-      run: () => (shell.showSidebar ? shell.showSidebar('schedules') : ws.setSidebar('schedules')),
+      run: () => (shell.showSidebar ? shell.showSidebar('routines') : ws.setSidebar('routines')),
     },
     {
-      id: 'view.chats',
+      id: 'view.threads',
       title: t('Show threads'),
       category: t('View'),
       run: () => ws.setSidebar('work'),

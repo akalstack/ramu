@@ -3,8 +3,8 @@ import { useState } from 'react'
 import type { ForgeTrigger } from '@ramu/shared/types'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
-import { t, useLanguage } from './i18n'
-import { splitList } from './scheduleForm'
+import { t, useLanguage } from '../i18n'
+import { splitList } from './routineForm'
 
 export function ForgeTriggerFields({
   rule,

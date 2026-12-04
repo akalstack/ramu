@@ -91,11 +91,13 @@ export interface TerminalGroup {
   layout: 'horizontal' | 'vertical'
 }
 
-/**
- * The places that fill the main area instead of a thread: Ramu's chat, Work (whose Routines, Pull requests and
- * Artifacts tabs keep the page names they had as pages of their own), Needs you, Customize and Usage.
- */
-export const GLOBAL_PAGES = ['ramu', 'work', 'schedules', 'pulls', 'artifacts', 'needs-you'] as const
+/** Work's tabs: threads (`work`), routines, pull requests and artifacts. */
+export const WORK_TABS = ['work', 'routines', 'pulls', 'artifacts'] as const
+export type WorkTab = (typeof WORK_TABS)[number]
+export const isWorkTab = (page: string): page is WorkTab => (WORK_TABS as readonly string[]).includes(page)
+
+/** The places that fill the main area instead of a thread: Ramu's chat, each tab of Work, and Needs you. */
+export const GLOBAL_PAGES = ['ramu', ...WORK_TABS, 'needs-you'] as const
 export type GlobalPage = (typeof GLOBAL_PAGES)[number]
 
 export function isGlobalPage(sidebar: string): sidebar is GlobalPage {

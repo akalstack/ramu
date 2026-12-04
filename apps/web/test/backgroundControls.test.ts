@@ -31,16 +31,10 @@ vi.mock('../src/settings/SettingsScope', () => ({
 }))
 vi.mock('../src/workspace/computers', () => ({ useComputers: () => null }))
 vi.mock('../src/workspace/restartingHosts', () => ({ useRestartingHosts: () => state.restarting }))
-// The schedules page around these controls is not under test.
-vi.mock('../src/workspace/workspace', () => ({}))
-vi.mock('../src/pages/PageSchedules', () => ({}))
-vi.mock('../src/chat/AgentControls', () => ({}))
-vi.mock('../src/models/ModelSets', () => ({}))
-vi.mock('../src/WebhookSchedule', () => ({}))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 vi.mock('../src/settings/TerminalCommand', () => ({ useTerminalCommand: () => ({ status: null }) }))
 vi.mock('../src/i18n', () => ({ useLanguage() {}, t: (text: string) => text }))
-import { BackgroundControls } from '../src/Automation'
+import { BackgroundControls } from '../src/settings/BackgroundControls'
 
 const render = (compact = false) => {
   state.index = 0

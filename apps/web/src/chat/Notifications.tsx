@@ -16,7 +16,7 @@ import { TOAST_MS, notices, useNotices, useStatusPanelOpen, useStatusPanelReach 
 import type { InboxNotice } from '@ramu/shared/chat/notices'
 import { routineReminder } from '@ramu/shared/reminders'
 import { finishReminder, snoozeReminder } from '../inbox/reminderActions'
-import { showRoutine } from '../routineLinks'
+import { showRoutine } from '../routines/routineLinks'
 import { DEFAULT_NOTIFICATION_PREFERENCES, inboxNoticeKind, type NoticeKind } from '@ramu/shared/chat/noticeRouting'
 import { isGlobalPage, type ModelNotice } from '@ramu/shared/types'
 
