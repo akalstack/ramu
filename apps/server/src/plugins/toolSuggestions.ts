@@ -170,7 +170,8 @@ export class ToolSuggestions {
     }
     if (input.kind === 'plugin') {
       const listing = (await this.host.browse(input.name)).find((entry) => entry.name === input.name)
-      if (!listing) throw new Error(`No plugin index lists ${input.name}. Use a name plugin_search returned.`)
+      if (!listing)
+        throw new Error(`The connector directory does not list ${input.name}. Use a name connector_find returned.`)
       return {
         tool: { kind: 'plugin', index: listing.index, name: listing.name },
         described: this.describeListing(listing),
@@ -360,7 +361,7 @@ export function registerSuggestTool(server: McpServer, suggestions: ToolSuggesti
     'tool_suggest',
     {
       description:
-        'Suggest a plugin, skill or MCP server that would clearly help this thread, when the person has not asked for one. Name it as plugin_search or skill_find returned it, or a recommended MCP server by name (figma, linear, notion, sentry, atlassian, vercel, stripe, supabase, context7, deepwiki). A card in the thread shows it with your reason; the person turns it on for the project or everywhere, or chooses Not now. Returns at once and installs nothing, so carry on without it. Prefer this to plugin_install or skill_install unless the person asked for the tool. One suggestion waits at a time, and a refusal is final.',
+        'Suggest a connector, skill or MCP server that would clearly help this thread, when the person has not asked for one. Name it as connector_find or skill_find returned it, or a recommended MCP server by name (figma, linear, notion, sentry, atlassian, vercel, stripe, supabase, context7, deepwiki). A card in the thread shows it with your reason; the person turns it on for the project or everywhere, or chooses Not now. Returns at once and installs nothing, so carry on without it. Prefer this to connector_add or skill_install unless the person asked for the tool. One suggestion waits at a time, and a refusal is final.',
       inputSchema: {
         tool: agentSuggestion,
         reason: z

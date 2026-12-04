@@ -918,7 +918,7 @@ const PHONE_ENTRIES: { section: SettingsSection; title: string; words: string }[
     words: 'test devices simulator emulator ios android iphone pixel phone app setup xcode in use stop',
   },
   { section: 'plugins', title: 'MCP servers', words: 'shared tools external service connection skills' },
-  { section: 'plugins', title: 'Installed plugins', words: 'plugin marketplace index integration service credential' },
+  { section: 'plugins', title: 'Added connectors', words: 'plugin marketplace index integration service credential' },
   { section: 'skills', title: 'Skills', words: 'installed skills your own skill archive restore' },
   { section: 'memory', title: 'Memories', words: 'remember forget saved memory archive restore' },
   {

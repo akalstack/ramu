@@ -122,13 +122,13 @@ Ramu is in **beta**: a beta install follows beta and stable releases.
 - **Home** to start work and an **Inbox** for what needs you, what's running and what finished.
 - **Identities:** work and personal accounts (Git author, provider logins) picked per project, so nothing is switched by hand. [Identities →](docs/guide/identities.md)
 - Ask an agent to change a setting: it shows the old and new value, and you apply or undo it.
-- Shared MCP tools with per-thread approval, themes, English and Bahasa Indonesia.
+- MCP connector tools with per-thread approval, themes, English and Bahasa Indonesia.
 
 **🌐 Shipping and running**
 
 - Agents deploy to your own Vercel, Netlify, Railway, Cloudflare or Fly.io account with the platform's CLI or plugin. Ramu keeps the part an agent shouldn't decide alone: production always waits for your OK, and migrations run first. [Deploying →](docs/guide/deploy.md)
 - **Run on this computer** for demos and home use: no hosting account, just a public address through a tunnel.
-- [Plugins](docs/guide/plugins.md) add a service in one install: its skills, MCP servers, CLI and credential, for every provider. Browse them at [getramu.dev/plugins](https://getramu.dev/plugins).
+- [Connectors](docs/guide/plugins.md) add a service in one step: its skills, MCP servers, CLI and credential, for every provider. Browse them at [getramu.dev/connectors](https://getramu.dev/connectors). [Channels](docs/guide/channels.md) reach Ramu's chat from Telegram or Discord.
 - **Set up CI** in one pull request. After a push, the thread hears how its checks went (GitHub and GitLab). When the live site stops answering, an incident thread opens and your phone is told.
 
 **📱 Anywhere**

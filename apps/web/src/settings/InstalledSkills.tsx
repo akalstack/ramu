@@ -335,8 +335,8 @@ export function InstalledSkills() {
         {hiddenOff > 0 && (
           <p className="m-0 text-caption text-muted-foreground">
             {hiddenOff === 1
-              ? t('1 skill from a turned-off plugin is hidden.')
-              : t('{0} skills from turned-off plugins are hidden.', { 0: hiddenOff })}
+              ? t('1 skill from a turned-off connector is hidden.')
+              : t('{0} skills from turned-off connectors are hidden.', { 0: hiddenOff })}
           </p>
         )}
         {view.total === 0 ? (
@@ -379,10 +379,10 @@ export function InstalledSkills() {
                   <Button
                     variant="ghost"
                     size="sm"
-                    title={t('Comes with a plugin: it updates, turns off and is removed with it.')}
+                    title={t('Comes with a connector: it updates, turns off and is removed with it.')}
                     onClick={() => openCustomize('plugins')}
                   >
-                    {t('Manage in Plugins')}
+                    {t('Manage in Connectors')}
                   </Button>
                 ) : (
                   <>

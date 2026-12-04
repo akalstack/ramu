@@ -52,8 +52,8 @@ const matches = (plugin: InstalledPlugin, query: string) =>
 /** What the other plugin of a pair adds, by which side it is on. */
 const companionText = (companion: { index: string }) =>
   companion.index === DEFAULT_PLUGIN_INDEX
-    ? t('Ramu’s plugin for it: runs its CLI with your saved sign-in, or reads its data into dashboards.')
-    : t('The service’s own plugin: its skills teach agents the service in full, often with its MCP server.')
+    ? t('Ramu’s connector for it: runs its CLI with your saved sign-in, or reads its data into dashboards.')
+    : t('The service’s own connector: its skills teach agents the service in full, often with its MCP server.')
 
 /** Cards Claude's directory shows before Show all. */
 const CLAUDE_PAGE = 24
@@ -298,13 +298,13 @@ export function PluginsSection({
   return (
     <div className="flex flex-col">
       <CustomizeHeader
-        title={t('Plugins')}
+        title={t('Connectors')}
         description={t(
           'Add a service to every agent in one install: its skills, MCP servers, sign-in and safe commands.',
         )}
         query={query}
         onQuery={setQuery}
-        placeholder={t('Search plugins')}
+        placeholder={t('Search connectors')}
         actions={
           <>
             <Button
@@ -330,7 +330,7 @@ export function PluginsSection({
               align="end"
               items={[
                 { key: 'source', label: t('From a GitHub address or folder…'), onSelect: () => setAdding('source') },
-                { key: 'index', label: t('Add a plugin index…'), onSelect: () => setAdding('index') },
+                { key: 'index', label: t('Add a connector index…'), onSelect: () => setAdding('index') },
               ]}
             />
           </>
@@ -338,7 +338,7 @@ export function PluginsSection({
       />
       {error && <Quiet alert>{error}</Quiet>}
       {!installed || !listings ? (
-        <Quiet>{t('Loading plugins…')}</Quiet>
+        <Quiet>{t('Loading connectors…')}</Quiet>
       ) : (
         <>
           <WaitingTools
@@ -363,7 +363,7 @@ export function PluginsSection({
           {ready.length ? (
             <ExtensionGrid label={t('Installed')}>{ready.map((plugin) => installedItem(plugin, false))}</ExtensionGrid>
           ) : (
-            <Quiet>{query ? t('No installed plugin matches.') : t('Nothing installed yet. Pick one below.')}</Quiet>
+            <Quiet>{query ? t('No added connector matches.') : t('Nothing installed yet. Pick one below.')}</Quiet>
           )}
           {recommended.length > 0 && (
             <>
@@ -404,13 +404,13 @@ export function PluginsSection({
           )}
           {others.length > 0 && (
             <>
-              <SectionTitle title={t('More plugins')} help={t('From the other indexes you added.')} />
-              <ExtensionGrid label={t('More plugins')}>{others.map(listingItem)}</ExtensionGrid>
+              <SectionTitle title={t('More connectors')} help={t('From the other indexes you added.')} />
+              <ExtensionGrid label={t('More connectors')}>{others.map(listingItem)}</ExtensionGrid>
             </>
           )}
           {query && !shown.length && !available.length && (
             <Quiet>
-              {t('No plugin matches "{0}". Try fewer words, or add one from its GitHub address.', { '0': query })}
+              {t('No connector matches "{0}". Try fewer words, or add one from its GitHub address.', { '0': query })}
             </Quiet>
           )}
         </>
@@ -614,7 +614,7 @@ function InstallReview({
             className="flex items-center justify-between gap-3 rounded-(--radius-s) bg-fill px-3 py-2 text-caption"
           >
             <span className="min-w-0 text-muted-foreground">
-              {t('{0} also lists a plugin with this name.', { '0': indexLabel(entry) })}
+              {t('{0} also lists a connector with this name.', { '0': indexLabel(entry) })}
             </span>
             <Button
               size="sm"
@@ -824,7 +824,7 @@ function AddSource({
   const [value, setValue] = useState('')
   return (
     <Dialog
-      title={kind === 'source' ? t('Install a plugin from its address') : t('Add a plugin index')}
+      title={kind === 'source' ? t('Add a connector from its address') : t('Add a connector index')}
       confirmLabel={kind === 'source' ? t('Review') : t('Add')}
       busy={busy}
       confirmDisabled={!value.trim()}
@@ -842,7 +842,7 @@ function AddSource({
         <p className="m-0 text-caption text-muted-foreground">
           {kind === 'source'
             ? t('Nothing is saved until you review what it adds.')
-            : t('Its plugins appear under More plugins.')}
+            : t('Its connectors appear under More connectors.')}
         </p>
         {error && <Quiet alert>{error}</Quiet>}
       </div>

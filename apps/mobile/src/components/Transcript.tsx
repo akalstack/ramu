@@ -1,5 +1,6 @@
 import { inlineMedia } from '@ramu/shared/chat/agentContent'
 import { toolOutput } from '@ramu/shared/chat/toolLog'
+import { channelOriginTitle } from '@ramu/shared/chat/channelOrigin'
 import { parseToolPicture } from '@ramu/shared/chat/toolPictures'
 import { MEDIA_SERVICE_NAMES } from '@ramu/shared/types/media'
 import { copyText, openLink } from '../runtime/feedback'
@@ -66,6 +67,7 @@ import {
   FilePen,
   BellRing,
   GitFork,
+  MessageCircle,
   GitPullRequest,
   ChevronRight,
   FileDiff,
@@ -554,7 +556,7 @@ function AbilityCard({ call, chat }: { call: AbilityCall; chat: Chat }) {
               kind="secondary"
               title={
                 call.ability === 'model_3d'
-                  ? say('Open plugins')
+                  ? say('Open Connectors')
                   : isMediaAbility(call.ability)
                     ? say('Add a media key')
                     : say('Set up a provider')
@@ -1096,16 +1098,21 @@ function ThreadMessageCard({
   const router = useRouter()
   const report = from.kind === 'thread-report'
   const [open, setOpen] = useState(!report)
-  const title = report
-    ? say(REPORT_TITLES[from.outcome], { '0': from.title })
-    : say('Message from {0}', { '0': from.title })
+  const thread = from.kind === 'channel-message' ? null : from
+  const title =
+    from.kind === 'channel-message'
+      ? channelOriginTitle(from, say)
+      : report
+        ? say(REPORT_TITLES[from.outcome], { '0': from.title })
+        : say('Message from {0}', { '0': from.title })
+  const taskId = thread?.taskId
   const go =
-    from.taskId && !from.host
+    taskId && !thread.host
       ? () => {
           tap()
           router.push({
             pathname: '/chat/[id]',
-            params: { id: latestStore().resolveChat(chat.computerId, from.taskId!) },
+            params: { id: latestStore().resolveChat(chat.computerId, taskId) },
           })
         }
       : undefined
@@ -1125,14 +1132,14 @@ function ThreadMessageCard({
         accessibilityHint={go ? say('Open thread') : undefined}
         style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}
       >
-        <GitFork size={16} color={c.muted} />
+        {thread ? <GitFork size={16} color={c.muted} /> : <MessageCircle size={16} color={c.muted} />}
         <View style={{ flex: 1, minWidth: 0 }}>
           <T weight="600" numberOfLines={2}>
             {title}
           </T>
-          {from.host ? (
+          {thread?.host ? (
             <T size={font.caption} tone="muted">
-              {say('on {0}', { '0': from.host })}
+              {say('on {0}', { '0': thread.host })}
             </T>
           ) : null}
         </View>

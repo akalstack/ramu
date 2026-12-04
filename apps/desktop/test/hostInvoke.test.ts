@@ -187,7 +187,7 @@ it('routes only the settings reads and writes required by a host workspace', () 
 })
 
 describe('isSettingsActionAllowed', () => {
-  it('lets Settings manage rules, skills and MCP on the chosen host', () => {
+  it('lets Settings manage rules, skills, MCP and channels on the chosen host', () => {
     for (const operation of [
       'rules.list',
       'rules.save',
@@ -196,6 +196,8 @@ describe('isSettingsActionAllowed', () => {
       'rules.remove',
       'skills.list',
       'mcp.status',
+      'channels.list',
+      'channels.update',
     ])
       expect(isSettingsActionAllowed(operation)).toBe(true)
   })

@@ -94,14 +94,14 @@ export const TRANSFER_GROUPS = [
   { id: 'rules', label: 'Rules', keys: [] },
   { id: 'identities', label: 'Identities', keys: [] },
   { id: 'memories', label: 'Everywhere notes', keys: [] },
-  { id: 'plugins', label: 'Plugins', keys: [] },
+  { id: 'plugins', label: 'Connectors', keys: [] },
   { id: 'skills', label: 'Skills', keys: [] },
   { id: 'mcp', label: 'MCP servers', keys: [] },
 ] as const
 export type TransferGroup = (typeof TRANSFER_GROUPS)[number]['id']
 export const TRANSFER_GROUP_IDS = TRANSFER_GROUPS.map((group) => group.id) as TransferGroup[]
 
-const TOOL_LABEL: Record<ToolKind, string> = { plugin: 'Plugin', skill: 'Skill', mcp: 'MCP server' }
+const TOOL_LABEL: Record<ToolKind, string> = { plugin: 'Connector', skill: 'Skill', mcp: 'MCP server' }
 
 /** The group each kind of tool travels in. */
 export const TOOL_GROUP: Record<ToolKind, TransferGroup> = { plugin: 'plugins', skill: 'skills', mcp: 'mcp' }

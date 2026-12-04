@@ -1,0 +1,293 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import type { MessageOrigin } from '@ramu/shared/types'
+import { HostCredentialStore } from '../src/credentials/store'
+import { ChannelService } from '../src/channels/service'
+import type { ChannelHost } from '../src/channels/chatBridge'
+import type { ThreadOutcome } from '../src/background/threadOutcome'
+import type {
+  ChannelMark,
+  ChannelTransport,
+  IncomingEvent,
+  IncomingMessage,
+  OutgoingOptions,
+} from '../src/channels/transport'
+
+const NOW = Date.UTC(2026, 11, 5, 12)
+
+class FakeTransport implements ChannelTransport {
+  sent: { conversationId: string; text: string; options?: OutgoingOptions }[] = []
+  marks: { messageId: string; mark: ChannelMark | null }[] = []
+  async connect() {
+    return { id: '99', name: '@ramu_bot' }
+  }
+  listen(_on: (event: IncomingEvent) => void, signal: AbortSignal) {
+    return new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve()))
+  }
+  async send(conversationId: string, text: string, options?: OutgoingOptions) {
+    this.sent.push({ conversationId, text, ...(options ? { options } : {}) })
+  }
+  async mark(_conversationId: string, messageId: string, mark: ChannelMark | null) {
+    this.marks.push({ messageId, mark })
+  }
+}
+
+class FakeHost implements ChannelHost {
+  chat: { text: string; origin: MessageOrigin }[] = []
+  threads: { title: string; brief: string }[] = []
+  notes: { id: string; taskId?: string; title: string; body: string }[] = []
+  resolvedIds: string[] = []
+  outcome: Record<string, { delivered: boolean; status: ThreadOutcome; reply: string | null }> = {}
+  spent = 0
+  async toChat(text: string, origin: MessageOrigin) {
+    this.chat.push({ text, origin })
+    return { sessionId: 'chat-session', after: 10 }
+  }
+  async readOnlyThread(title: string, brief: string) {
+    this.threads.push({ title, brief })
+    return { taskId: `task-${this.threads.length}`, sessionId: `thread-${this.threads.length}` }
+  }
+  progress(sessionId: string) {
+    return this.outcome[sessionId] ?? { delivered: false, status: 'running' as const, reply: null }
+  }
+  spentUsd(sessionIds: string[]) {
+    return sessionIds.length ? this.spent : 0
+  }
+  async needsOwner(item: { id: string; taskId?: string; title: string; body: string }) {
+    this.notes.push(item)
+  }
+  resolved(id: string) {
+    this.resolvedIds.push(id)
+  }
+}
+
+const services: ChannelService[] = []
+afterEach(async () => {
+  await Promise.all(services.splice(0).map((service) => service.stop()))
+})
+
+async function setup() {
+  const state = new Map<string, unknown>()
+  const secrets = new Map<string, string>()
+  const credentials = new HostCredentialStore(async (_service, key) => ({
+    setPassword: async (value: string) => void secrets.set(key, value),
+    getPassword: async () => secrets.get(key) ?? null,
+    deletePassword: async () => secrets.delete(key),
+  }))
+  const transport = new FakeTransport()
+  const host = new FakeHost()
+  const service = new ChannelService(
+    host,
+    <T>(key: string, fallback: T) => (state.has(key) ? (state.get(key) as T) : fallback),
+    (key, value) => void state.set(key, value),
+    () => transport,
+    () => {},
+    () => 'en',
+    credentials,
+  )
+  services.push(service)
+  const channel = await service.add('telegram', '123456:token-value')
+  // The listen loop starts on the next turn.
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  return { service, transport, host, channel, state, secrets }
+}
+
+const message = (over: Partial<IncomingMessage> = {}): IncomingMessage => ({
+  id: '1',
+  conversation: { id: '500', kind: 'direct', name: 'Ana' },
+  sender: { id: '500', name: 'Ana' },
+  text: 'hello',
+  at: NOW,
+  mentionsBot: false,
+  ...over,
+})
+
+async function linkOwner(service: ChannelService, channelId: string, code: string) {
+  await service.receive(channelId, { kind: 'message', message: message({ text: `/start ${code}` }) }, NOW)
+}
+
+describe('channels', () => {
+  it('keeps the token in the credential store and only its name in state', async () => {
+    const { state, secrets, channel } = await setup()
+    expect(channel.account).toBe('@ramu_bot')
+    // The bot's chat opens with the link code, so linking is one tap in Telegram.
+    expect(channel.link).toBe(`https://t.me/ramu_bot?start=${channel.linkCode}`)
+    expect(JSON.stringify([...state.values()])).not.toContain('token-value')
+    expect([...secrets.values()].join()).toContain('token-value')
+  })
+
+  it('links the owner with the one-time code and sends their messages to Ramu’s chat', async () => {
+    const { service, transport, host, channel } = await setup()
+    await linkOwner(service, channel.id, channel.linkCode!)
+    expect(service.list()[0]!.owner).toEqual({ id: '500', name: 'Ana' })
+    expect(service.list()[0]!.linkCode).toBeNull()
+    expect(transport.sent.at(-1)!.text).toMatch(/^Linked/)
+
+    await service.receive(channel.id, { kind: 'message', message: message({ id: '2', text: 'what is my IP?' }) }, NOW)
+    expect(host.chat).toHaveLength(1)
+    expect(host.chat[0]!.origin).toMatchObject({ kind: 'channel-message', channel: 'Telegram', sender: 'Ana' })
+    expect(host.chat[0]!.text).toContain('what is my IP?')
+    expect(transport.marks).toEqual([{ messageId: '2', mark: 'working' }])
+
+    // The answer goes back quoting the message once the chat's turn ends, and the status mark turns to done.
+    await service.tick(NOW)
+    expect(transport.sent).toHaveLength(1)
+    host.outcome['chat-session'] = { delivered: true, status: 'completed', reply: '192.0.2.1' }
+    await service.tick(NOW)
+    expect(transport.sent.at(-1)).toEqual({ conversationId: '500', text: '192.0.2.1', options: { replyTo: '2' } })
+    expect(transport.marks.at(-1)).toEqual({ messageId: '2', mark: 'done' })
+    await service.tick(NOW)
+    expect(transport.sent).toHaveLength(2)
+  })
+
+  it('a wrong code links nobody and gets no reply', async () => {
+    const { service, transport, channel } = await setup()
+    await service.receive(channel.id, { kind: 'message', message: message({ text: '000000' }) }, NOW)
+    expect(service.list()[0]!.owner).toBeNull()
+    expect(transport.sent).toEqual([])
+  })
+
+  it('ignores senders not on the list without a reply, and counts them', async () => {
+    const { service, transport, host, channel } = await setup()
+    await linkOwner(service, channel.id, channel.linkCode!)
+    const stranger = { id: '777', name: 'Eve' }
+    for (const id of ['3', '4'])
+      await service.receive(
+        channel.id,
+        {
+          kind: 'message',
+          message: message({ id, sender: stranger, conversation: { id: '777', kind: 'direct', name: 'Eve' } }),
+        },
+        NOW,
+      )
+    expect(host.chat).toEqual([])
+    expect(transport.sent).toHaveLength(1)
+    expect(service.list(NOW)[0]!.ignored).toEqual([{ id: '777', name: 'Eve', kind: 'sender', count: 2, last: NOW }])
+
+    // Allowing them clears the count.
+    service.update(channel.id, { canAsk: [stranger] })
+    expect(service.list(NOW)[0]!.ignored).toEqual([])
+  })
+
+  it('runs a Can ask sender’s request as a read-only thread and asks the owner about a change', async () => {
+    const { service, transport, host, channel } = await setup()
+    await linkOwner(service, channel.id, channel.linkCode!)
+    service.update(channel.id, { canAsk: [{ id: '600', name: 'Budi' }] })
+    const budi = { id: '600', name: 'Budi' }
+    await service.receive(
+      channel.id,
+      {
+        kind: 'message',
+        message: message({
+          id: '7',
+          sender: budi,
+          conversation: { id: '600', kind: 'direct', name: 'Budi' },
+          text: 'push the fix',
+        }),
+      },
+      NOW,
+    )
+    expect(host.chat).toEqual([])
+    expect(host.threads).toHaveLength(1)
+    expect(host.threads[0]!.brief).toContain('You can only read here')
+    expect(host.threads[0]!.brief).toContain('push the fix')
+
+    host.outcome['thread-1'] = {
+      delivered: true,
+      status: 'completed',
+      reply: 'The fix is ready on the branch.\nNEEDS OWNER: push the branch fix-login',
+    }
+    await service.tick(NOW)
+    const toBudi = transport.sent.find((entry) => entry.conversationId === '600')!
+    expect(toBudi.text).not.toContain('NEEDS OWNER')
+    expect(toBudi.text).toContain('I asked the owner')
+    expect(host.notes).toHaveLength(1)
+    expect(host.notes[0]).toMatchObject({ taskId: 'task-1', body: 'push the branch fix-login' })
+    const toOwner = transport.sent.find((entry) => entry.conversationId === '500' && entry.options?.choices)!
+    const run = toOwner.options!.choices![0]!.data
+
+    // Only the owner's tap counts, and it sends the request to Ramu's chat as the owner's own.
+    await service.receive(
+      channel.id,
+      { kind: 'choice', choice: { conversationId: '600', sender: budi, data: run } },
+      NOW,
+    )
+    expect(host.chat).toEqual([])
+    await service.receive(
+      channel.id,
+      { kind: 'choice', choice: { conversationId: '500', sender: { id: '500', name: 'Ana' }, data: run } },
+      NOW,
+    )
+    expect(host.chat).toHaveLength(1)
+    expect(host.chat[0]!.text).toContain('push the branch fix-login')
+    expect(host.resolvedIds).toEqual([host.notes[0]!.id])
+  })
+
+  it('stops Can ask requests at the channel’s monthly limit with a note to the owner', async () => {
+    const { service, transport, host, channel } = await setup()
+    await linkOwner(service, channel.id, channel.linkCode!)
+    service.update(channel.id, { canAsk: [{ id: '600', name: 'Budi' }], limitUsd: 1 })
+    const budi = message({
+      sender: { id: '600', name: 'Budi' },
+      conversation: { id: '600', kind: 'direct', name: 'Budi' },
+    })
+    await service.receive(channel.id, { kind: 'message', message: { ...budi, id: '8' } }, NOW)
+    expect(host.threads).toHaveLength(1)
+    host.spent = 1.5
+    await service.receive(channel.id, { kind: 'message', message: { ...budi, id: '9' } }, NOW)
+    expect(host.threads).toHaveLength(1)
+    expect(transport.sent.at(-2)).toMatchObject({ conversationId: '600', options: { replyTo: '9' } })
+    expect(transport.sent.at(-1)!.conversationId).toBe('500')
+    expect(host.notes.at(-1)!.title).toContain('monthly limit')
+  })
+
+  it('in a group answers only an allowed sender who calls it, with the recent conversation', async () => {
+    const { service, host, channel } = await setup()
+    await linkOwner(service, channel.id, channel.linkCode!)
+    const group = { id: '-100', kind: 'group' as const, name: 'Team' }
+    const say = (id: string, sender: { id: string; name: string }, text: string, over: Partial<IncomingMessage> = {}) =>
+      service.receive(
+        channel.id,
+        { kind: 'message', message: message({ id, sender, conversation: group, text, ...over }) },
+        NOW,
+      )
+    const ana = { id: '500', name: 'Ana' }
+    const eve = { id: '777', name: 'Eve' }
+
+    // A group not on the list is ignored, and counted once it calls Ramu.
+    await say('10', ana, '@ramu_bot hi', { mentionsBot: true })
+    expect(host.chat).toEqual([])
+    expect(service.list(NOW)[0]!.ignored[0]).toMatchObject({ id: '-100', kind: 'group' })
+    service.update(channel.id, { groups: [{ id: '-100', name: 'Team' }] })
+
+    await say('11', eve, 'the login page crashes on Safari')
+    await say('12', ana, 'unrelated chatter')
+    expect(host.chat).toEqual([])
+    await say('13', eve, '@ramu_bot fix it', { mentionsBot: true })
+    expect(host.chat).toEqual([])
+    await say('14', ana, 'can you fix what Eve said above?', {
+      replyTo: { id: '40', fromBot: true, sender: 'Ramu', text: 'Earlier answer' },
+    })
+    expect(host.chat).toHaveLength(1)
+    expect(host.chat[0]!.text).toContain('Eve: the login page crashes on Safari')
+    expect(host.chat[0]!.text).toContain('Earlier answer')
+    expect(host.chat[0]!.origin).toMatchObject({ conversation: 'Team' })
+  })
+
+  it('with reactions off sends no marks', async () => {
+    const { service, transport, host, channel } = await setup()
+    await linkOwner(service, channel.id, channel.linkCode!)
+    service.update(channel.id, { reactions: 'off' })
+    await service.receive(channel.id, { kind: 'message', message: message({ id: '20' }) }, NOW)
+    host.outcome['chat-session'] = { delivered: true, status: 'failed', reply: null }
+    await service.tick(NOW)
+    expect(transport.marks).toEqual([])
+    expect(transport.sent.at(-1)!.text).toBe('That did not work this time.')
+  })
+
+  it('unlinking removes the token and stops answering', async () => {
+    const { service, secrets, channel } = await setup()
+    await service.remove(channel.id)
+    expect(service.list()).toEqual([])
+    expect(secrets.size).toBe(0)
+  })
+})

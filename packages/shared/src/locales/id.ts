@@ -525,7 +525,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Not sent': 'Tidak dikirim',
   Rule: 'Aturan',
   'MCP server': 'Server MCP',
-  'Shared MCP': 'MCP bersama',
+  'MCP connectors': 'Konektor MCP',
   'Agent setup for this thread': 'Pengaturan agent untuk thread ini',
   'Checking agent setup…': 'Memeriksa pengaturan agent…',
   'Change these in Settings → Connectors and Skills. A running thread keeps what it started with.':
@@ -1042,6 +1042,70 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Keep working while away': 'Tetap bekerja saat kamu pergi',
   'Editor and terminal': 'Editor dan terminal',
   'Connectors': 'Konektor',
+  'Channels': 'Kanal',
+  'Talk to Ramu’s chat on this host from a chat app. Ramu acts only for people on each channel’s list.':
+    'Bicara dengan chat Ramu di host ini dari aplikasi chat. Ramu hanya bertindak untuk orang di daftar tiap kanal.',
+  'Link Telegram': 'Tautkan Telegram',
+  'No chat apps linked. Link a Telegram or Discord bot to reach Ramu from there.':
+    'Belum ada aplikasi chat yang ditautkan. Tautkan bot Telegram atau Discord untuk menghubungi Ramu dari sana.',
+  'Link chat apps in Ramu on the machine running this host.':
+    'Tautkan aplikasi chat di Ramu pada mesin yang menjalankan host ini.',
+  'In Telegram, message @BotFather, send /newbot and paste the token it gives you. To use it in groups, send /setprivacy and turn privacy off, so it can read the recent messages when it is called.':
+    'Di Telegram, kirim pesan ke @BotFather, kirim /newbot, lalu tempel token yang diberikannya. Untuk dipakai di grup, kirim /setprivacy dan matikan privasi, agar bot bisa membaca pesan terbaru saat dipanggil.',
+  'Open @BotFather': 'Buka @BotFather',
+  'Link Discord': 'Tautkan Discord',
+  'In the Discord Developer Portal, make an application, open Bot, turn on Message Content Intent, then reset the token and paste it here. Add the bot to a server you are in, so you can message it.':
+    'Di Discord Developer Portal, buat aplikasi, buka Bot, nyalakan Message Content Intent, lalu reset token dan tempel di sini. Tambahkan bot ke server tempatmu bergabung, agar kamu bisa mengirim pesan ke bot.',
+  'Open the Developer Portal': 'Buka Developer Portal',
+  'The token goes straight to the host’s credential store, is checked with Discord, and is never shown again.':
+    'Token langsung masuk ke penyimpanan kredensial host, diperiksa dengan Discord, dan tidak pernah ditampilkan lagi.',
+  'Discord user ID': 'ID pengguna Discord',
+  'Send this code to {0} in a direct message from your own Discord account:':
+    'Kirim kode ini ke {0} lewat pesan langsung dari akun Discord-mu sendiri:',
+  'Add to a server': 'Tambahkan ke server',
+  'Bot token': 'Token bot',
+  'The token goes straight to the host’s credential store, is checked with Telegram, and is never shown again.':
+    'Token langsung masuk ke penyimpanan kredensial host, diperiksa dengan Telegram, dan tidak pernah ditampilkan lagi.',
+  'Linked to {0}': 'Tertaut ke {0}',
+  'Not linked to your account yet': 'Belum tertaut ke akunmu',
+  'Unlink': 'Lepas tautan',
+  'Send this code to {0} from your own Telegram account:': 'Kirim kode ini ke {0} dari akun Telegram-mu sendiri:',
+  'Open in Telegram': 'Buka di Telegram',
+  'Owner: {0}. Their messages go to Ramu’s chat.': 'Pemilik: {0}. Pesannya masuk ke chat Ramu.',
+  'Link another account': 'Tautkan akun lain',
+  'Can ask': 'Boleh bertanya',
+  'Their questions are answered; their requests run read-only, and changes wait for you.':
+    'Pertanyaannya dijawab; permintaannya berjalan hanya-baca, dan perubahan menunggumu.',
+  'Telegram user ID': 'ID pengguna Telegram',
+  'Groups': 'Grup',
+  'Ramu answers there only when an allowed sender mentions it or replies to it.':
+    'Ramu menjawab di sana hanya saat pengirim yang diizinkan menyebutnya atau membalas pesannya.',
+  'Ignored this week: {0} from {1}': 'Diabaikan minggu ini: {0} dari {1}',
+  'Group {0}': 'Grup {0}',
+  'Reactions': 'Reaksi',
+  'Status only': 'Hanya status',
+  'Monthly limit for Can ask': 'Batas bulanan untuk Boleh bertanya',
+  '${0} used this month': '${0} terpakai bulan ini',
+  'Monthly limit in US dollars': 'Batas bulanan dalam dolar AS',
+  '{0} on {1}': '{0} di {1}',
+  '{0} in {1} on {2}': '{0} di {1} lewat {2}',
+  'Linked. What you write here goes to Ramu’s chat on this host.':
+    'Tertaut. Yang kamu tulis di sini masuk ke chat Ramu di host ini.',
+  'That is past what this channel may use this month. I let the owner know.':
+    'Itu melebihi batas pemakaian kanal ini bulan ini. Pemiliknya sudah kuberi tahu.',
+  '{0}’s request on {1} stopped at this channel’s monthly limit (${2}).':
+    'Permintaan {0} di {1} berhenti di batas bulanan kanal ini (${2}).',
+  'Raise it in Settings → Work and tools → Connectors → Channels.':
+    'Naikkan di Pengaturan → Kerja dan alat → Konektor → Kanal.',
+  'Ramu is waiting for you in the app to go on.': 'Ramu menunggumu di aplikasi untuk melanjutkan.',
+  'That did not work this time.': 'Kali ini belum berhasil.',
+  'Done.': 'Selesai.',
+  'I asked the owner about the change.': 'Aku sudah menanyakan perubahannya ke pemilik.',
+  '{0} asked for a change on {1}': '{0} meminta perubahan di {1}',
+  'Run it': 'Jalankan',
+  'Ignore': 'Abaikan',
+  'That request was already handled.': 'Permintaan itu sudah ditangani.',
+  'Ignored.': 'Diabaikan.',
   'Routines': 'Rutinitas',
   'Background & updates': 'Latar belakang & pembaruan',
   'Restore model sets': 'Pulihkan set model',
@@ -5178,7 +5242,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Label untuk akun layanan eksternal yang dipakai koneksi ini. Mengubahnya menghapus kredensial tersimpan agar akun baru masuk dengan kredensialnya sendiri.',
   'Save the server first, then add its credentials here.': 'Simpan server dulu, lalu tambahkan kredensialnya di sini.',
 
-  'Shared MCP is not ready on this login: {servers}.': 'MCP bersama belum siap di login ini: {servers}.',
+  'MCP connectors are not ready on this login: {servers}.': 'Konektor MCP belum siap di login ini: {servers}.',
   'Approval needed': 'Perlu persetujuan',
   Unsupported: 'Tidak didukung',
   'OAuth sign-in': 'Login OAuth',
@@ -7005,8 +7069,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Checked through the first thread that needs it, before Auto uses it.':
     'Diperiksa lewat thread pertama yang membutuhkannya, sebelum Auto memakainya.',
   '{0}: also try in Auto': '{0}: coba juga di Auto',
-  'A Shared MCP tool Auto tries after your signed-in providers.':
-    'Alat Shared MCP yang dicoba Auto setelah provider yang sudah login.',
+  'An MCP connector tool Auto tries after your signed-in providers.':
+    'Alat konektor MCP yang dicoba Otomatis setelah provider yang sudah login.',
   'The number the sign-in page shows': 'Angka yang ditampilkan halaman masuk',
   'Or use Netlify Database: add @netlify/database to the app (netlify database init does it), and Netlify creates the database on the next deploy, gives each deploy preview its own branch and applies the migrations in netlify/database/migrations/.':
     'Atau pakai Netlify Database: tambahkan @netlify/database ke aplikasi (netlify database init melakukannya), dan Netlify membuat database pada deploy berikutnya, memberi setiap deploy preview branch sendiri, dan menerapkan migrasi di netlify/database/migrations/.',
@@ -7250,13 +7314,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Deploys to {0} through its plugin.': 'Deploy ke {0} lewat plugin-nya.',
   'Ask the project’s agent to deploy, and Ramu asks before each command that changes anything.':
     'Minta agent proyek untuk men-deploy, dan Ramu bertanya sebelum setiap perintah yang mengubah sesuatu.',
-  'Open plugin settings': 'Buka pengaturan plugin',
-  'This dashboard reads {0}, which no installed plugin provides. Its tables stay empty until you install one.':
-    'Dashboard ini membaca {0}, yang tidak disediakan plugin terpasang mana pun. Tabelnya tetap kosong sampai kamu memasangnya.',
-  'This dashboard reads {0} with the credential saved for its plugin in Settings → Connectors. Its tables stay empty until you allow it.':
-    'Dashboard ini membaca {0} dengan kredensial yang disimpan untuk plugin-nya di Pengaturan → Konektor. Tabelnya tetap kosong sampai kamu mengizinkannya.',
-  'Reads {services} with your plugins’ credentials in Settings, read-only: {purpose}':
-    'Membaca {services} dengan kredensial plugin-mu di Pengaturan, hanya baca: {purpose}',
+  'Open Connectors': 'Buka Konektor',
+  'This dashboard reads {0}, which no added connector provides. Its tables stay empty until you add one.':
+    'Dashboard ini membaca {0}, yang tidak disediakan konektor mana pun. Tabelnya tetap kosong sampai kamu menambahkannya.',
+  'This dashboard reads {0} with the credential saved for its connector in Settings → Connectors. Its tables stay empty until you allow it.':
+    'Dashboard ini membaca {0} dengan kredensial yang tersimpan untuk konektornya di Pengaturan → Konektor. Tabelnya tetap kosong sampai kamu mengizinkannya.',
+  'Reads {services} with your connectors’ credentials in Settings, read-only: {purpose}':
+    'Membaca {services} dengan kredensial konektormu di Pengaturan, hanya-baca: {purpose}',
   'Paste tokens on the machine running this host. Vercel, Netlify and Expo can also be signed in from here: their sign-in runs on the host and keeps the token there.':
     'Tempel token di mesin yang menjalankan host ini. Vercel, Netlify, dan Expo juga bisa login dari sini: proses loginnya berjalan di host dan tokennya tetap di sana.',
   'A Git address (GitHub, GitLab, or anywhere git can clone) or a folder on this computer.':
@@ -7293,7 +7357,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Paste {label}. It stays in this computer’s credential store.':
     'Tempel {label}. Disimpan di penyimpanan kredensial komputer ini.',
   'Plugin source': 'Sumber plugin',
-  Plugins: 'Plugin',
   'Plugins listed in the indexes below. Each one shows what it adds before anything is installed.':
     'Plugin yang terdaftar di indeks di bawah. Masing-masing menunjukkan apa yang ditambahkannya sebelum dipasang.',
   'Reading…': 'Membaca…',
@@ -7304,7 +7367,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Berjalan tanpa bertanya: {commands}. Perintah lain meminta izin kamu.',
   Sandbox: 'Sandbox',
   'Scope: {scope}': 'Cakupan: {scope}',
-  'Search plugins': 'Cari plugin',
+  'Search connectors': 'Cari konektor',
   'Search plugins, such as render or analytics': 'Cari plugin, misalnya render atau analytics',
   'Sign in with your own client: paste its client id, then finish in the browser.':
     'Masuk dengan client kamu sendiri: tempel client ID-nya, lalu selesaikan di browser.',
@@ -7313,11 +7376,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   Unsigned: 'Tanpa tanda tangan',
   'Update: {changes}': 'Pembaruan: {changes}',
   '{count} plugins': '{count} plugin',
-  'Installed plugins': 'Plugin terpasang',
-  'No plugins yet': 'Belum ada plugin',
+  'Added connectors': 'Konektor terpasang',
+  'No connectors yet': 'Belum ada konektor',
   'Install one in Settings → Connectors on the host.': 'Pasang di Pengaturan → Konektor di host.',
-  'Plugins are installed and their credentials pasted on the host, which keeps them.':
-    'Plugin dipasang dan kredensialnya ditempel di host, yang menyimpannya.',
+  'Connectors are added and their credentials pasted on the host, which keeps them.':
+    'Konektor ditambahkan dan kredensialnya ditempel di host, yang menyimpannya.',
   Hooks: 'Hook',
   'Slash commands': 'Perintah garis miring',
   'Language servers': 'Server bahasa',
@@ -7621,8 +7684,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} is in no project on this host. Review, comment and merge here; clone it as a project, or use a clone you already have, to work on it in a thread or have an agent review it.':
     '{0} tidak ada di proyek mana pun di host ini. Tinjau, beri komentar, dan gabungkan di sini; clone sebagai proyek, atau gunakan klona yang sudah ada, untuk mengerjakannya di thread atau meminta agen meninjaunya.',
   'Add a {0} account': 'Tambah akun {0}',
-  'Each account picks its identity where you connect it: Providers, Git, Deploy, Media, MCP, plugins and browser profiles. Every account is for all identities until you put it in one.':
-    'Setiap akun memilih identitasnya di tempat kamu menghubungkannya: Penyedia, Git, Deploy, Media, MCP, plugin, dan profil browser. Setiap akun berlaku untuk semua identitas sampai kamu memasukkannya ke satu identitas.',
+  'Each account picks its identity where you connect it: Providers, Git, Deploy, Media, MCP, connectors and browser profiles. Every account is for all identities until you put it in one.':
+    'Setiap akun memilih identitasnya di tempat kamu menghubungkannya: Penyedia, Git, Deploy, Media, MCP, konektor, dan profil browser. Setiap akun berlaku untuk semua identitas sampai kamu memasukkannya ke satu identitas.',
   'Identity for {0}': 'Identitas untuk {0}',
   'It signs in on its own and its tools are approved on their own. Projects of that identity use it in place of {0}; agents still see one server.':
     'Akun ini masuk sendiri dan alatnya disetujui sendiri. Proyek dengan identitas itu memakainya sebagai pengganti {0}; agen tetap melihat satu server.',
@@ -7634,11 +7697,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Open browser or computer': 'Buka browser atau komputer',
   'Suggested change': 'Perubahan yang disarankan',
   'Suggests removing these lines': 'Menyarankan menghapus baris ini',
-  '1 skill from a turned-off plugin is hidden.': '1 skill dari plugin yang dimatikan disembunyikan.',
-  'Comes with a plugin: it updates, turns off and is removed with it.':
-    'Datang bersama plugin: ikut diperbarui, dimatikan, dan dihapus bersamanya.',
-  'Manage in Plugins': 'Kelola di Plugin',
-  '{0} skills from turned-off plugins are hidden.': '{0} skill dari plugin yang dimatikan disembunyikan.',
+  '1 skill from a turned-off connector is hidden.': '1 skill dari konektor yang dimatikan disembunyikan.',
+  'Comes with a connector: it updates, turns off and is removed with it.':
+    'Ikut dengan konektor: diperbarui, dimatikan, dan dihapus bersamanya.',
+  'Manage in Connectors': 'Kelola di Konektor',
+  '{0} skills from turned-off connectors are hidden.': '{0} skill dari konektor yang dimatikan disembunyikan.',
   'Learned by Ramu': 'Dipelajari oleh Ramu',
   'Learned from finished threads or written by you, for every provider. Each says where it applies.':
     'Dipelajari dari thread yang selesai atau ditulis oleh kamu, untuk semua penyedia. Masing-masing menyebut di mana berlakunya.',
@@ -7812,8 +7875,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Loading model…': 'Memuat model…',
   'Drag to turn · scroll to zoom · Escape to close': 'Seret untuk memutar · gulir untuk zoom · Escape untuk menutup',
   '{0} credits left': 'Sisa {0} kredit',
-  'Open plugins': 'Buka plugin',
-  'Open {0} in Plugins': 'Buka {0} di Plugin',
+  'Open {0} in Connectors': 'Buka {0} di Konektor',
   'Each call spends the service’s credits, so the first one in a thread asks you.':
     'Setiap panggilan memakai kredit layanan, jadi panggilan pertama di sebuah thread meminta izin kamu.',
   'Open 3D model {0}': 'Buka model 3D {0}',
@@ -7832,8 +7894,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   '1 MCP server': '1 server MCP',
   '1 skill': '1 skill',
   'A rule': 'Sebuah aturan',
-  'Add a plugin index': 'Tambahkan indeks plugin',
-  'Add a plugin index…': 'Tambahkan indeks plugin…',
+  'Add a connector index': 'Tambahkan indeks konektor',
+  'Add a connector index…': 'Tambahkan indeks konektor…',
   'Add a service to every agent in one install: its skills, MCP servers, sign-in and safe commands.':
     'Tambahkan layanan ke setiap agent dalam sekali pasang: skill, server MCP, login, dan perintah amannya.',
   'Add a skill from its source': 'Tambahkan skill dari sumbernya',
@@ -7850,8 +7912,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Asks you before each call': 'Bertanya sebelum setiap panggilan',
   'Check for update': 'Periksa pembaruan',
   'Check the connection to see its tools.': 'Periksa koneksi untuk melihat alatnya.',
-  'Comes with the {0} plugin: it updates, turns off and is removed with it.':
-    'Bawaan plugin {0}: ikut diperbarui, dimatikan, dan dihapus bersamanya.',
+  'Comes with the {0} connector: it updates, turns off and is removed with it.':
+    'Ikut dengan konektor {0}: diperbarui, dimatikan, dan dihapus bersamanya.',
   Customize: 'Kustomisasi',
   'Edit {name}': 'Ubah {name}',
   'Every command asks you first.': 'Setiap perintah bertanya dulu.',
@@ -7864,27 +7926,27 @@ export const indonesian: Readonly<Record<string, string>> = {
   'GitHub address or folder': 'Alamat GitHub atau folder',
   'Hosted by each service; you sign in with your own account.':
     'Dihosting oleh tiap layanan; kamu masuk dengan akun sendiri.',
-  'Install a plugin from its address': 'Pasang plugin dari alamatnya',
+  'Add a connector from its address': 'Tambahkan konektor dari alamatnya',
   'Install {name}': 'Pasang {name}',
   'Instructions an agent picks up when a task needs them. Search to find more on skills.sh.':
     'Instruksi yang dipakai agent saat tugas membutuhkannya. Cari untuk menemukan lebih banyak di skills.sh.',
   'Instructions from its AGENTS.md, given to every agent.': 'Instruksi dari AGENTS.md-nya, diberikan ke setiap agent.',
-  'Its plugins appear under More plugins.': 'Plugin-pluginnya muncul di Plugin lainnya.',
+  'Its connectors appear under More connectors.': 'Konektornya muncul di Konektor lainnya.',
   'Its skills, MCP servers, rule and saved key go with it. Threads already running keep what they had.':
     'Skill, server MCP, aturan, dan kunci tersimpannya ikut terhapus. Thread yang sedang berjalan tetap memakai yang sudah ada.',
   'Learning never changes them.': 'Pembelajaran tidak pernah mengubahnya.',
   'Loading MCP servers…': 'Memuat server MCP…',
-  'Loading plugins…': 'Memuat plugin…',
+  'Loading connectors…': 'Memuat konektor…',
   'Loading skills…': 'Memuat skill…',
   'Made and signed by Ramu.': 'Dibuat dan ditandatangani oleh Ramu.',
-  'More plugins': 'Plugin lainnya',
+  'More connectors': 'Konektor lainnya',
   'Name, such as release-notes': 'Nama, misalnya release-notes',
   'No agent this server is offered to is signed in here.':
     'Tidak ada agent yang ditawari server ini yang sudah login di sini.',
-  'No installed plugin matches.': 'Tidak ada plugin terpasang yang cocok.',
+  'No added connector matches.': 'Tidak ada konektor terpasang yang cocok.',
   'No installed skill matches.': 'Tidak ada skill terpasang yang cocok.',
-  'No plugin matches "{0}". Try fewer words, or add one from its GitHub address.':
-    'Tidak ada plugin yang cocok dengan "{0}". Coba kata yang lebih sedikit, atau tambahkan dari alamat GitHub-nya.',
+  'No connector matches "{0}". Try fewer words, or add one from its GitHub address.':
+    'Tidak ada konektor yang cocok dengan "{0}". Coba lebih sedikit kata, atau tambahkan dari alamat GitHub-nya.',
   'No server matches.': 'Tidak ada server yang cocok.',
   'No servers yet. Add one below or your own.':
     'Belum ada server. Tambahkan salah satu di bawah atau milik kamu sendiri.',
@@ -7897,7 +7959,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'On for every agent': 'Aktif untuk setiap agent',
   'On for {0}': 'Aktif untuk {0}',
   'On skills.sh': 'Di skills.sh',
-  'Open in Plugins': 'Buka di Plugin',
+  'Open in Connectors': 'Buka di Konektor',
   'Popular on skills.sh': 'Populer di skills.sh',
   'Review update': 'Tinjau pembaruan',
   'Runs without asking': 'Berjalan tanpa bertanya',
@@ -7921,8 +7983,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'When an agent should use it, in one sentence': 'Kapan agent harus memakainya, dalam satu kalimat',
   'Write a skill': 'Tulis skill',
   'Write a skill…': 'Tulis skill…',
-  'You paste it on the plugin here; agents never see it.':
-    'Kamu menempelkannya pada plugin di sini; agent tidak pernah melihatnya.',
+  'You paste it on the connector here; agents never see it.':
+    'Kamu menempelnya di konektor ini; agent tidak pernah melihatnya.',
   'Your servers': 'Server kamu',
   'and {0} more': 'dan {0} lainnya',
   'owner/repo, an address or a folder': 'owner/repo, alamat, atau folder',
@@ -7978,7 +8040,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'No changed file or line matches “{0}”.': 'Tidak ada file atau baris berubah yang cocok dengan “{0}”.',
   'A script: agents may be told to run it. Read it before you copy it.':
     'Skrip: agen mungkin diminta menjalankannya. Baca dulu sebelum menyalinnya.',
-  'Added by the {0} plugin': 'Ditambahkan oleh plugin {0}',
+  'Added by the {0} connector': 'Ditambahkan oleh konektor {0}',
   'Also in {0}': 'Juga di {0}',
   'Always allow': 'Selalu izinkan',
   'Always allow lets this tool run without asking. Change it back in Settings → Connectors.':
@@ -7991,8 +8053,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Direktori plugin Claude. Ramu memakai skill, server MCP, agen, dan slash command-nya.',
   'Its MCP servers': 'Server MCP-nya',
   'No file changes': 'Tidak ada perubahan file',
-  'Open plugin': 'Buka plugin',
-  Plugin: 'Plugin',
+  'Open connector': 'Buka konektor',
+  'Connector': 'Konektor',
   'Review that one': 'Tinjau yang itu',
   'Show all {0}': 'Tampilkan semua {0}',
   'Show formatted': 'Tampilkan terformat',
@@ -8000,15 +8062,15 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Show what it tells agents': 'Tampilkan apa yang diberitahukan ke agen',
   'This file is binary or too large to show here.': 'File ini biner atau terlalu besar untuk ditampilkan di sini.',
   '{0} added': '{0} ditambahkan',
-  '{0} also lists a plugin with this name.': '{0} juga mencantumkan plugin dengan nama ini.',
+  '{0} also lists a connector with this name.': '{0} juga mencantumkan konektor dengan nama ini.',
   '{0} changed': '{0} diubah',
   '{0} removed': '{0} dihapus',
   'Also review {0} next': 'Tinjau juga {0} setelahnya',
   'Pairs with {0}': 'Berpasangan dengan {0}',
-  'Ramu’s plugin for it: runs its CLI with your saved sign-in, or reads its data into dashboards.':
-    'Plugin Ramu untuknya: menjalankan CLI-nya dengan login yang kamu simpan, atau membaca datanya ke dasbor.',
-  'The service’s own plugin: its skills teach agents the service in full, often with its MCP server.':
-    'Plugin milik layanan itu sendiri: skill-nya mengajarkan layanan itu secara lengkap ke agen, sering kali dengan server MCP-nya.',
+  'Ramu’s connector for it: runs its CLI with your saved sign-in, or reads its data into dashboards.':
+    'Konektor Ramu untuknya: menjalankan CLI-nya dengan login tersimpanmu, atau membaca datanya ke dashboard.',
+  'The service’s own connector: its skills teach agents the service in full, often with its MCP server.':
+    'Konektor milik layanan itu sendiri: skill-nya mengajari agent layanan itu sepenuhnya, sering dengan server MCP-nya.',
   'Allow production deploys in this thread': 'Izinkan deploy produksi di thread ini',
   'Allow in this thread lasts until the thread ends or Ramu restarts; other threads still ask.':
     'Izinkan di thread ini berlaku sampai thread selesai atau Ramu dimulai ulang; thread lain tetap bertanya.',
@@ -8469,13 +8531,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   'All your hosts': 'Semua host Anda',
   'Another version there': 'Versi lain di sana',
   'Available on': 'Tersedia di',
-  'Bring theme, models, rules, commit style, identities, plugins, skills and MCP servers to this host from another, or move them with a file. Credentials and paths never move.':
-    'Bawa tema, model, aturan, gaya commit, identitas, plugin, skill, dan server MCP ke host ini dari host lain, atau pindahkan dengan file. Kredensial dan path tidak pernah ikut.',
+  'Bring theme, models, rules, commit style, identities, connectors, skills and MCP servers to this host from another, or move them with a file. Credentials and paths never move.':
+    'Bawa tema, model, aturan, gaya commit, identitas, konektor, skill, dan server MCP ke host ini dari host lain, atau pindahkan dengan file. Kredensial dan path tidak pernah ikut.',
   'Checking your other hosts…': 'Memeriksa host Anda yang lain…',
   'Connect another host to choose it here. All your hosts reaches it once it connects.':
     'Hubungkan host lain untuk memilihnya di sini. Semua host Anda menjangkaunya setelah terhubung.',
-  'Copied {0} settings. {1} plugins, skills and servers wait for your review in Connectors and Skills.':
-    '{0} pengaturan disalin. {1} plugin, skill, dan server menunggu tinjauan Anda di Konektor dan Skill.',
+  'Copied {0} settings. {1} connectors, skills and servers wait for your review in Connectors and Skills.':
+    '{0} pengaturan disalin. {1} konektor, skill, dan server menunggu tinjauan Anda di Konektor dan Skill.',
   'Dismiss {name}': 'Abaikan {name}',
   'Enter {0} on this host next. Secrets never leave the host they were entered on.':
     'Masukkan {0} di host ini berikutnya. Rahasia tidak pernah meninggalkan host tempat rahasia dimasukkan.',
@@ -8487,8 +8549,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Its tools are chosen here once it connects.': 'Alatnya dipilih di sini setelah terhubung.',
   'Not on {0}: {1}': 'Tidak ada di {0}: {1}',
   'Not there': 'Tidak ada di sana',
-  'Plugins, skills and MCP servers are not installed yet: each waits in Connectors or Skills for its review here, where you add its key.':
-    'Plugin, skill, dan server MCP belum dipasang: masing-masing menunggu tinjauan di Konektor atau Skill di sini, tempat Anda menambahkan kuncinya.',
+  'Connectors, skills and MCP servers are not added yet: each waits in Connectors or Skills for its review here, where you add its key.':
+    'Konektor, skill, dan server MCP belum dipasang: masing-masing menunggu tinjauan di Konektor atau Skill di sini, tempat Anda menambahkan kuncinya.',
   'Review each one to install it here. Keys and sign-ins are added on this host.':
     'Tinjau masing-masing untuk memasangnya di sini. Kunci dan login ditambahkan di host ini.',
   'Runs in {0}': 'Berjalan di {0}',
@@ -8522,8 +8584,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Copy there': 'Salin ke sana',
   'Replace there': 'Ganti di sana',
   'Export tools': 'Ekspor alat',
-  'Only plugins, skills and MCP servers, to share with a colleague. Keys and paths stay here.':
-    'Hanya plugin, skill, dan server MCP, untuk dibagikan ke rekan kerja. Kunci dan path tetap di sini.',
+  'Only connectors, skills and MCP servers, to share with a colleague. Keys and paths stay here.':
+    'Hanya konektor, skill, dan server MCP, untuk dibagikan ke rekan kerja. Kunci dan path tetap di sini.',
   'Add and sign in': 'Tambah dan masuk',
   'Agents do not get it until you turn it on.': 'Agent tidak mendapatkannya sampai kamu menyalakannya.',
   'Agents use it in new turns.': 'Agent memakainya di giliran baru.',
@@ -8542,19 +8604,19 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Skill ini membawa 1 skrip yang dipanggil instruksinya. Ramu tidak pernah menjalankannya sendiri.',
   'It comes with {0} scripts its instructions call. Ramu never runs them itself.':
     'Skill ini membawa {0} skrip yang dipanggil instruksinya. Ramu tidak pernah menjalankannya sendiri.',
-  'Its plugin adds this server with skills that show agents how to use it.':
-    'Plugin-nya menambahkan server ini beserta skill yang menunjukkan cara agent memakainya.',
+  'Its connector adds this server with skills that show agents how to use it.':
+    'Konektornya menambahkan server ini beserta skill yang menunjukkan cara agent memakainya.',
   'Its skills come with the scripts they call. Ramu never runs them itself.':
     'Skill-nya membawa skrip yang dipanggilnya. Ramu tidak pernah menjalankannya sendiri.',
   'One identity’s projects': 'Proyek satu identitas',
   'Reading its instructions, scripts and commands…': 'Membaca instruksi, skrip, dan perintahnya…',
-  'Review plugin': 'Tinjau plugin',
+  'Review connector': 'Tinjau konektor',
   'Review the files before installing. Its scripts come with it; Ramu never runs them itself.':
     'Tinjau file sebelum memasang. Skripnya ikut terpasang; Ramu tidak pernah menjalankannya sendiri.',
   'Safety check': 'Pemeriksaan keamanan',
   'Too long to read in full; not checked: {0}': 'Terlalu panjang untuk dibaca seluruhnya; tidak diperiksa: {0}',
   'Used in {0} projects. Change them with Edit.': 'Dipakai di {0} proyek. Ubah lewat Edit.',
-  'Used where the {0} plugin is.': 'Dipakai di tempat plugin {0} dipakai.',
+  'Used where the {0} connector is.': 'Dipakai di tempat konektor {0} dipakai.',
   'What it found': 'Yang ditemukan',
   'Who uses it': 'Siapa yang memakainya',
   'Looks safe': 'Tampak aman',
@@ -8780,8 +8842,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   Alpha: 'Alfa',
   Diagnostics: 'Diagnostik',
   Documentation: 'Dokumentasi',
-  'Guides to every feature, from remote access to plugins.':
-    'Panduan untuk setiap fitur, dari akses jarak jauh hingga plugin.',
+  'Guides to every feature, from remote access to connectors.':
+    'Panduan untuk setiap fitur, dari akses jarak jauh sampai konektor.',
   'Help & feedback': 'Bantuan & masukan',
   Legal: 'Legal',
   License: 'Lisensi',

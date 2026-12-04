@@ -98,7 +98,7 @@ export function PluginParts({ contents }: { contents: PluginContents }) {
       {contents.credentials.length > 0 && (
         <Part icon={<KeyRound size={15} />} title={t('Asks for')}>
           {contents.credentials.map((slot) => slot.label).join(', ')}.{' '}
-          {t('You paste it on the plugin here; agents never see it.')}
+          {t('You paste it on the connector here; agents never see it.')}
         </Part>
       )}
       {contents.cli && (

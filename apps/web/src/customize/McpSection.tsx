@@ -268,7 +268,7 @@ export function McpSection({ open: requested }: { open?: { id: string } | null }
                     signingIn === entry.connection.id ? (
                       <Badge variant="outline">{t('Signing in…')}</Badge>
                     ) : entry.plugin ? (
-                      <Badge variant="outline" title={t('Added by the {0} plugin', { '0': entry.plugin.name })}>
+                      <Badge variant="outline" title={t('Added by the {0} connector', { '0': entry.plugin.name })}>
                         <Puzzle size={11} aria-hidden />
                         {displayName(entry.plugin.name)}
                       </Badge>
@@ -295,7 +295,7 @@ export function McpSection({ open: requested }: { open?: { id: string } | null }
                     name={server.name}
                     title={server.title}
                     subtitle={server.description}
-                    badge={server.plugin ? <Badge variant="outline">{t('Plugin')}</Badge> : undefined}
+                    badge={server.plugin ? <Badge variant="outline">{t('Connector')}</Badge> : undefined}
                     onOpen={() => setAdding(server)}
                     action={
                       <Button
@@ -478,11 +478,11 @@ function AddRecommended({
             <span className="flex min-w-0 flex-col">
               <span className="text-control text-foreground">{t('Also teach agents {0}', { 0: server.title })}</span>
               <span className="text-muted-foreground">
-                {t('Its plugin adds this server with skills that show agents how to use it.')}
+                {t('Its connector adds this server with skills that show agents how to use it.')}
               </span>
             </span>
             <Button size="sm" variant="secondary" className="flex-none" disabled={busy} onClick={onPlugin}>
-              {t('Review plugin')}
+              {t('Review connector')}
             </Button>
           </div>
         )}
@@ -670,7 +670,7 @@ function ServerDetail({
           // What it runs comes from the plugin, so removing or changing it happens there.
           <Button size="sm" variant="ghost" onClick={() => openCustomize('plugins', entry.plugin!.id)}>
             <Puzzle size={13} />
-            {t('Open plugin')}
+            {t('Open connector')}
           </Button>
         ) : (
           <>
@@ -709,7 +709,7 @@ function ServerDetail({
               </span>
               {entry.plugin && (
                 <span className="flex-none">
-                  · {t('Added by the {0} plugin', { '0': displayName(entry.plugin.name) })}
+                  · {t('Added by the {0} connector', { '0': displayName(entry.plugin.name) })}
                 </span>
               )}
             </p>

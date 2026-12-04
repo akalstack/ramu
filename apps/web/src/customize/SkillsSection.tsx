@@ -502,7 +502,7 @@ function SkillDetail({
         {skill.installation && (
           <p className="m-0 truncate text-caption text-muted-foreground" title={skill.installation.source}>
             {plugin
-              ? t('Comes with the {0} plugin: it updates, turns off and is removed with it.', {
+              ? t('Comes with the {0} connector: it updates, turns off and is removed with it.', {
                   '0': skill.installation.source.slice(7),
                 })
               : t('From {source}. Update brings in its changes; make a copy to edit it yourself.', {
@@ -536,7 +536,7 @@ function SkillDetail({
           projects={projects}
           disabled={busy !== null}
           placeLocked={
-            plugin ? t('Used where the {0} plugin is.', { '0': skill.installation!.source.slice(7) }) : undefined
+            plugin ? t('Used where the {0} connector is.', { '0': skill.installation!.source.slice(7) }) : undefined
           }
           onChange={(next) =>
             void act('use', async () => {
@@ -558,7 +558,7 @@ function SkillDetail({
                 onOpenPlugins()
               }}
             >
-              {t('Open in Plugins')}
+              {t('Open in Connectors')}
             </Button>
           ) : (
             <>

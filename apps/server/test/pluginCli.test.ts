@@ -101,7 +101,7 @@ describe('platform_cli', () => {
     await expect(tool({ platform: 'cloudflare', args: ['deploy', '--api-token=x'] }, {})).rejects.toThrow(
       'Leave it out',
     )
-    await expect(tool({ platform: 'railway', args: ['status'] }, {})).rejects.toThrow('No installed plugin')
+    await expect(tool({ platform: 'railway', args: ['status'] }, {})).rejects.toThrow('No connector named railway')
     expect(run).not.toHaveBeenCalled()
     const unsaved = setup(true, null)
     await expect(unsaved.tool({ platform: 'cloudflare', args: ['whoami'] }, {})).rejects.toThrow(

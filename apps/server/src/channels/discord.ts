@@ -1,0 +1,276 @@
+import { messageParts } from './telegram'
+import type { ChannelMark, ChannelTransport, IncomingEvent, OutgoingOptions } from './transport'
+
+const API = 'https://discord.com/api/v10'
+/** Discord's longest message. */
+const MESSAGE_LIMIT = 2000
+/** Server messages, direct messages and their text, which Discord sends only to bots with Message Content turned on. */
+const INTENTS = (1 << 9) | (1 << 12) | (1 << 15)
+/** View channels, send messages, add reactions and read message history: what a bot needs to answer in a server. */
+export const DISCORD_PERMISSIONS = 1024 + 2048 + 64 + 65536
+const MARKS: Record<ChannelMark, string> = { working: '👀', done: '✅', failed: '❌' }
+
+interface User {
+  id: string
+  username: string
+  global_name?: string | null
+  bot?: boolean
+}
+interface Message {
+  id: string
+  channel_id: string
+  guild_id?: string
+  author: User
+  content: string
+  timestamp: string
+  mentions?: User[]
+  referenced_message?: Message | null
+}
+interface Interaction {
+  id: string
+  token: string
+  type: number
+  channel_id?: string
+  member?: { user: User }
+  user?: User
+  data?: { custom_id?: string }
+}
+interface GatewayFrame {
+  op: number
+  d?: unknown
+  s?: number | null
+  t?: string | null
+}
+
+type Socket = Pick<WebSocket, 'send' | 'close' | 'addEventListener'>
+export type SocketFactory = (url: string) => Socket
+
+const nameOf = (user: User | undefined) => user?.global_name || user?.username || 'Someone'
+
+/**
+ * A Discord bot: messages arrive over the gateway WebSocket (so the host needs no public address) and answers go out
+ * over the REST API. Mentions in its answers are turned off, so nothing an agent writes pings anyone.
+ */
+export class DiscordTransport implements ChannelTransport {
+  private bot: { id: string; username: string } | null = null
+  private readonly channelNames = new Map<string, string>()
+  /** The status mark Ramu last set on each message, so the next one replaces it. */
+  private readonly marked = new Map<string, ChannelMark>()
+
+  constructor(
+    private readonly token: string,
+    private readonly request: typeof fetch = fetch,
+    private readonly socket: SocketFactory = (url) => new WebSocket(url),
+  ) {}
+
+  private async call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+    let response: Response
+    try {
+      response = await this.request(`${API}${path}`, {
+        method,
+        headers: {
+          authorization: `Bot ${this.token}`,
+          ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        signal: signal ?? AbortSignal.timeout(30_000),
+      })
+    } catch (error) {
+      if (signal?.aborted) throw error
+      // eslint-disable-next-line preserve-caught-error -- the request carries the token, so its error is never passed on.
+      throw new Error('Discord could not be reached. Check this host’s internet connection.')
+    }
+    if (response.status === 204) return undefined as T
+    const answer = (await response.json().catch(() => ({}))) as T & { message?: string; retry_after?: number }
+    if (response.ok) return answer
+    if (response.status === 401)
+      throw new Error('Discord refused the bot token. Reset it in the Developer Portal and link the bot again.')
+    if (response.status === 429)
+      throw new Error(`Discord asked Ramu to wait ${Math.ceil(Math.min(60, answer.retry_after ?? 5))} seconds.`)
+    throw new Error(
+      `Discord refused ${method} ${path.split('/')[1]}: ${(answer.message ?? `status ${response.status}`).slice(0, 200)}`,
+    )
+  }
+
+  async connect(signal?: AbortSignal) {
+    const me = await this.call<User>('GET', '/users/@me', undefined, signal)
+    if (!me.bot) throw new Error('This token does not belong to a Discord bot.')
+    this.bot = { id: me.id, username: me.username }
+    return { id: me.id, name: `@${me.username}` }
+  }
+
+  async listen(on: (event: IncomingEvent) => void, signal: AbortSignal): Promise<void> {
+    if (!this.bot) await this.connect(signal)
+    const { url } = await this.call<{ url: string }>('GET', '/gateway/bot', undefined, signal)
+    // Discord asks a bot to reconnect from time to time; that is a new session here, not a failure.
+    while (!signal.aborted) if (!(await this.session(`${url}/?v=10&encoding=json`, on, signal))) return
+  }
+
+  /** One gateway connection. Resolves true when Discord asked for a reconnect, false when the signal ended it. */
+  private session(url: string, on: (event: IncomingEvent) => void, signal: AbortSignal): Promise<boolean> {
+    return new Promise((resolve, reject) => {
+      const socket = this.socket(url)
+      let sequence: number | null = null
+      let heartbeat: ReturnType<typeof setInterval> | undefined
+      let settled = false
+      // Events are read one after another, so a message that needs its channel's name looked up keeps its place.
+      let reading = Promise.resolve()
+      const finish = (outcome: boolean | Error) => {
+        if (settled) return
+        settled = true
+        clearInterval(heartbeat)
+        signal.removeEventListener('abort', abort)
+        try {
+          socket.close(1000)
+        } catch {
+          // Already closed.
+        }
+        if (outcome instanceof Error) reject(outcome)
+        else resolve(outcome)
+      }
+      const abort = () => finish(false)
+      signal.addEventListener('abort', abort, { once: true })
+      socket.addEventListener('message', (event) => {
+        let frame: GatewayFrame
+        try {
+          frame = JSON.parse(String((event as MessageEvent).data)) as GatewayFrame
+        } catch {
+          return
+        }
+        if (typeof frame.s === 'number') sequence = frame.s
+        if (frame.op === 10) {
+          const every = (frame.d as { heartbeat_interval?: number } | undefined)?.heartbeat_interval ?? 41_250
+          heartbeat = setInterval(() => socket.send(JSON.stringify({ op: 1, d: sequence })), every)
+          socket.send(
+            JSON.stringify({
+              op: 2,
+              d: {
+                token: this.token,
+                intents: INTENTS,
+                properties: { os: process.platform, browser: 'ramu', device: 'ramu' },
+              },
+            }),
+          )
+        } else if (frame.op === 1) socket.send(JSON.stringify({ op: 1, d: sequence }))
+        else if (frame.op === 7 || frame.op === 9) finish(true)
+        else if (frame.op === 0) reading = reading.then(() => this.dispatch(frame, on)).catch(() => {})
+      })
+      socket.addEventListener('close', (event) => {
+        const code = (event as CloseEvent).code
+        if (code === 4004)
+          finish(new Error('Discord refused the bot token. Reset it in the Developer Portal and link the bot again.'))
+        else if (code === 4014)
+          finish(
+            new Error(
+              'Turn on Message Content Intent for this bot in the Discord Developer Portal (Bot → Privileged Gateway Intents).',
+            ),
+          )
+        else finish(signal.aborted ? false : new Error(`Discord closed the connection (${code}).`))
+      })
+      socket.addEventListener('error', () =>
+        finish(new Error('Discord could not be reached. Check this host’s internet connection.')),
+      )
+    })
+  }
+
+  private async dispatch(frame: GatewayFrame, on: (event: IncomingEvent) => void) {
+    if (frame.t === 'INTERACTION_CREATE') {
+      const interaction = frame.d as Interaction
+      const user = interaction.member?.user ?? interaction.user
+      if (interaction.type !== 3 || !interaction.channel_id || !user || !interaction.data?.custom_id) return
+      await this.call('POST', `/interactions/${interaction.id}/${interaction.token}/callback`, { type: 6 })
+      on({
+        kind: 'choice',
+        choice: {
+          conversationId: interaction.channel_id,
+          sender: { id: user.id, name: nameOf(user) },
+          data: interaction.data.custom_id,
+        },
+      })
+      return
+    }
+    if (frame.t !== 'MESSAGE_CREATE') return
+    const message = frame.d as Message
+    if (message.author.bot || !message.content.trim()) return
+    const group = Boolean(message.guild_id)
+    const replied = message.referenced_message
+    on({
+      kind: 'message',
+      message: {
+        id: message.id,
+        conversation: {
+          id: message.channel_id,
+          kind: group ? 'group' : 'direct',
+          name: group ? await this.channelName(message.channel_id) : nameOf(message.author),
+        },
+        sender: { id: message.author.id, name: nameOf(message.author) },
+        text: message.content.trim(),
+        at: Date.parse(message.timestamp) || Date.now(),
+        mentionsBot: (message.mentions ?? []).some((user) => user.id === this.bot?.id),
+        ...(replied
+          ? {
+              replyTo: {
+                id: replied.id,
+                fromBot: replied.author.id === this.bot?.id,
+                sender: nameOf(replied.author),
+                text: replied.content.trim(),
+              },
+            }
+          : {}),
+      },
+    })
+  }
+
+  private async channelName(id: string): Promise<string> {
+    const known = this.channelNames.get(id)
+    if (known) return known
+    const name = await this.call<{ name?: string }>('GET', `/channels/${id}`).then(
+      (channel) => (channel.name ? `#${channel.name}` : id),
+      () => id,
+    )
+    this.channelNames.set(id, name)
+    return name
+  }
+
+  async send(conversationId: string, text: string, options: OutgoingOptions = {}): Promise<void> {
+    const parts = messageParts(text, MESSAGE_LIMIT)
+    for (const [index, part] of parts.entries()) {
+      const last = index === parts.length - 1
+      await this.call('POST', `/channels/${conversationId}/messages`, {
+        content: part,
+        allowed_mentions: { parse: [] },
+        ...(index === 0 && options.replyTo
+          ? { message_reference: { message_id: options.replyTo, fail_if_not_exists: false } }
+          : {}),
+        ...(last && options.choices?.length
+          ? {
+              components: [
+                {
+                  type: 1,
+                  components: options.choices.map((choice) => ({
+                    type: 2,
+                    style: 1,
+                    label: choice.label,
+                    custom_id: choice.data,
+                  })),
+                },
+              ],
+            }
+          : {}),
+      })
+    }
+  }
+
+  async mark(conversationId: string, messageId: string, mark: ChannelMark | null): Promise<void> {
+    const reaction = (emoji: string) =>
+      `/channels/${conversationId}/messages/${messageId}/reactions/${encodeURIComponent(emoji)}/@me`
+    const key = `${conversationId}:${messageId}`
+    const before = this.marked.get(key)
+    if (before && before !== mark) await this.call('DELETE', reaction(MARKS[before]))
+    if (mark && before !== mark) await this.call('PUT', reaction(MARKS[mark]))
+    if (mark) this.marked.set(key, mark)
+    else this.marked.delete(key)
+    // Only the newest messages' marks are kept; an older one is never changed again.
+    if (this.marked.size > 500) this.marked.delete(this.marked.keys().next().value!)
+  }
+}

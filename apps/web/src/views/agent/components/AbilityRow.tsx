@@ -111,7 +111,7 @@ export function AbilityRow({ call, sessionId, live }: { call: AbilityCall; sessi
             className={GHOST_TEXT_BUTTON_CLASS}
             onClick={() => openCustomize('plugins')}
           >
-            {t('Open {0} in Plugins', { '0': call.mcp.server })}
+            {t('Open {0} in Connectors', { '0': call.mcp.server })}
           </Button>
         </div>
       )}
@@ -156,7 +156,7 @@ export function AbilityRow({ call, sessionId, live }: { call: AbilityCall; sessi
                 }
               >
                 {model
-                  ? t('Open plugins')
+                  ? t('Open Connectors')
                   : isMediaAbility(call.ability)
                     ? t('Add a media key')
                     : t('Set up a provider')}

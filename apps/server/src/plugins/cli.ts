@@ -146,7 +146,7 @@ export async function runPluginCli(
 }
 
 const guide = (targets: readonly PluginCliTarget[]) =>
-  `Runs the CLI of an installed plugin (${targets.map((target) => `${target.plugin}: ${target.cli.binaries[0]}`).join(', ')}) in this thread's checkout, signed in with the credential the person saved for the plugin in Customize → Plugins when it has one (a local tool such as a game engine has none). Use it instead of running those CLIs yourself: the credential is passed to the CLI in its environment and never shown, a CLI you run yourself is signed out, and commands that only read run without a card. Pass the plugin's name and the arguments after the CLI's name, such as ["status"] or ["deploy", "--detach"]; never pass a token or a login command. Commands that only read run straight away, and so does a preview deploy; a production deploy asks unless the person allowed production deploys for this thread, and the project's migrations run first; every other command asks the person with a card naming it, and a refusal is final for this request. Run non-interactive forms (--yes, --json, --detach, --no-tail) since there is no terminal to answer prompts. Write the platform's own config files yourself and commit them like any change. For a service no plugin covers, call plugin_search.`
+  `Runs the CLI of an added connector (${targets.map((target) => `${target.plugin}: ${target.cli.binaries[0]}`).join(', ')}) in this thread's checkout, signed in with the credential the person saved for the connector in Settings → Work and tools → Connectors when it has one (a local tool such as a game engine has none). Use it instead of running those CLIs yourself: the credential is passed to the CLI in its environment and never shown, a CLI you run yourself is signed out, and commands that only read run without a card. Pass the connector's name and the arguments after the CLI's name, such as ["status"] or ["deploy", "--detach"]; never pass a token or a login command. Commands that only read run straight away, and so does a preview deploy; a production deploy asks unless the person allowed production deploys for this thread, and the project's migrations run first; every other command asks the person with a card naming it, and a refusal is final for this request. Run non-interactive forms (--yes, --json, --detach, --no-tail) since there is no terminal to answer prompts. Write the platform's own config files yourself and commit them like any change. For a service no connector covers, call connector_find.`
 
 /** The CLIs of plugins that apply to this thread's project, signed in with the value saved on this host. */
 export function registerPluginCliTools(
@@ -179,12 +179,11 @@ export function registerPluginCliTools(
     },
     async ({ platform, args }: { platform: string; args: string[] }, extra) => {
       const target = plugins.clis().find((entry) => entry.plugin === platform)
-      if (!target)
-        throw new Error(`No installed plugin named ${platform} has a CLI here. Call plugin_search to find one.`)
+      if (!target) throw new Error(`No connector named ${platform} has a CLI here. Call connector_find to find one.`)
       const secret = target.slot ? await plugins.secret(target.pluginId, target.slot.id) : null
       if (target.slot && !secret)
         throw new Error(
-          `${target.slot.label} for ${target.plugin} is not saved on this host. Ask the person to add it in Customize → Plugins.`,
+          `${target.slot.label} for ${target.plugin} is not saved on this host. Ask the person to add it in Settings → Work and tools → Connectors.`,
         )
       if (args.some((arg) => /^(login|logout)$/.test(arg) || /token/i.test(arg.split('=')[0] ?? '')))
         throw new Error('Sign-in is the person’s step in Settings, and the credential is passed for you. Leave it out.')

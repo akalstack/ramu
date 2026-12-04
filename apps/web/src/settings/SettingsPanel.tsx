@@ -288,7 +288,7 @@ export function SettingsPanel({
                   />
                 )}
                 {page === 'plugins' && <ConnectorSettings show={connectorTab} />}
-                {page === 'skills' && <SkillSettings onOpenConnectors={() => openAt('plugins', 'Plugins')} />}
+                {page === 'skills' && <SkillSettings onOpenConnectors={() => openAt('plugins', 'Services')} />}
                 {page === 'usage' && <CostPage embedded />}
                 {page === 'routines' && <RoutineSettings draft={appDraft} onChange={setAppDraft} />}
                 {page === 'notifications' && <NotificationSettings {...draftProps} />}

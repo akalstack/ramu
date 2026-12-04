@@ -16,7 +16,7 @@ The identity is looked up when an action runs, never stored on a thread, schedul
 
 ### Accounts: shared unless split
 
-Every account is for all identities until you put it in one. With two or more identities, each account shows a small identity chip where it is connected: provider logins in **Settings → Accounts and providers**, GitHub tokens and `gh` sign-ins under **Details** in **Settings → Git**, media keys in **Providers → Media**, Shared MCP servers in **Settings → Connectors → MCP servers**, plugins in **Settings → Connectors**, and host browser profiles in **Settings → Browser**. The chip shows the identity's color and name, or **All**. Choosing another identity takes effect on **Save changes**. Adding another account of a kind (**Add account** for a provider, a second GitHub token, a browser profile) offers **For**, preset to the identity that has no account of that kind yet. The first account of a kind is for all identities.
+Every account is for all identities until you put it in one. With two or more identities, each account shows a small identity chip where it is connected: provider logins in **Settings → Accounts and providers**, GitHub tokens and `gh` sign-ins under **Details** in **Settings → Git**, media keys in **Providers → Media**, MCP connectors in **Settings → Connectors → MCP servers**, plugins in **Settings → Connectors**, and host browser profiles in **Settings → Browser**. The chip shows the identity's color and name, or **All**. Choosing another identity takes effect on **Save changes**. Adding another account of a kind (**Add account** for a provider, a second GitHub token, a browser profile) offers **For**, preset to the identity that has no account of that kind yet. The first account of a kind is for all identities.
 
 An identity uses its own account of a kind when it has one, otherwise one that is for all identities, and never one put in another identity. A person with one Claude login and two identities uses it in both. Putting a second Claude login in Personal changes Claude only.
 
@@ -24,7 +24,7 @@ An identity uses its own account of a kind when it has one, otherwise one that i
 
 Some services need a separate sign-in per identity under one setup:
 
-- **Shared MCP servers:** **Add account** on a server's card under **Settings → Connectors → MCP servers → Advanced** adds an identity's own account on the same server, shown with that identity's chip. It gets its own sign-in or secrets, and its tools are checked and approved separately, since a work workspace can offer tools a personal one doesn't. A project of that identity uses it in place of the original. Its agent still sees one `linear` server and never chooses the account. Removing the server removes its accounts too.
+- **MCP connectors:** **Add account** on a server's card under **Settings → Connectors → MCP servers → Advanced** adds an identity's own account on the same server, shown with that identity's chip. It gets its own sign-in or secrets, and its tools are checked and approved separately, since a work workspace can offer tools a personal one doesn't. A project of that identity uses it in place of the original. Its agent still sees one `linear` server and never chooses the account. Removing the server removes its accounts too.
 - **Plugin credentials:** **Add account** beside a saved token, or **For** in the token form, keeps a value for one identity and splits the slot. That identity's projects use their own value (in the plugin's CLI, data sources and MCP servers, which get an account for that identity). The others keep the shared one.
 
 ### What follows the project's identity
@@ -32,7 +32,7 @@ Some services need a separate sign-in per identity under one setup:
 - **Commits:** agents, terminals and Ramu's own Git calls in the project run with `GIT_AUTHOR_*` and `GIT_COMMITTER_*` set to the identity's Git author. Ramu never edits your Git config on its own. **Write to Git config** on a project in **Settings → Identities** sets `user.name` and `user.email` in its repositories for commits made outside Ramu.
 - **Provider logins:** a new thread starts on the identity's own login, or one for every identity, and a thread at its limit moves only to another login its identity may use, never to another identity's login. A provider with no login for the identity says so when the thread starts. Abilities a thread calls on another provider use that provider's login for the same identity.
 - **GitHub:** Ramu's own GitHub calls for a repository use the account put in its project's identity, unless you chose an account for that repository. Agents and terminals in the project get that account's token as `GH_TOKEN` and as Git's credential for `github.com`, so a push the agent runs itself goes out as the identity too.
-- **Shared MCP servers and plugins** put in one identity reach only that identity's projects.
+- **MCP connectors and plugins** put in one identity reach only that identity's projects.
 - **Browser:** an agent browsing in a project opens the browser profile put in its identity.
 - **Knowledge,** below.
 

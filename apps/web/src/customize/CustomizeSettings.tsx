@@ -3,17 +3,18 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { t, useLanguage } from '../i18n'
 import { McpSection } from './McpSection'
 import { PluginsSection } from './PluginsSection'
+import { ChannelsSection } from './ChannelsSection'
 import { SkillsSection } from './SkillsSection'
 import { ProviderFound } from './ProviderFound'
 import { useCustomizeTarget } from './openCustomize'
 
-type ConnectorView = 'plugins' | 'mcp'
+type ConnectorView = 'plugins' | 'mcp' | 'channels'
 const CONNECTOR_SECTIONS = ['plugins', 'mcp'] as const
 const SKILL_SECTIONS = ['skills'] as const
 
 /**
- * Settings → Connectors: plugins and MCP servers, each with what is installed and what to add, and the servers each
- * agent's own config already declares beneath Ramu's own.
+ * Settings → Connectors: services (connected ones first, then the directory), MCP servers added by hand, and channels
+ * (chat apps linked to Ramu's chat), with the servers each agent's own config already declares beneath Ramu's own.
  */
 export function ConnectorSettings({ show }: { show?: { view: ConnectorView } }) {
   useLanguage()
@@ -30,10 +31,13 @@ export function ConnectorSettings({ show }: { show?: { view: ConnectorView } }) 
     <Tabs value={view} onValueChange={(next) => setView(next as ConnectorView)} className="flex-col gap-5">
       <TabsList variant="line" className="h-9! w-full justify-start gap-4 border-b border-(--line) p-0">
         <TabsTrigger value="plugins" className="flex-none px-0.5 text-control">
-          {t('Plugins')}
+          {t('Services')}
         </TabsTrigger>
         <TabsTrigger value="mcp" className="flex-none px-0.5 text-control">
           {t('MCP servers')}
+        </TabsTrigger>
+        <TabsTrigger value="channels" className="flex-none px-0.5 text-control">
+          {t('Channels')}
         </TabsTrigger>
       </TabsList>
       <TabsContent value="plugins" className="@container flex flex-col">
@@ -45,6 +49,9 @@ export function ConnectorSettings({ show }: { show?: { view: ConnectorView } }) 
       <TabsContent value="mcp" className="@container flex flex-col">
         <McpSection open={target?.section === 'mcp' ? item : null} />
         <ProviderFound kind="mcp" />
+      </TabsContent>
+      <TabsContent value="channels" className="@container flex flex-col">
+        {view === 'channels' && <ChannelsSection />}
       </TabsContent>
     </Tabs>
   )
