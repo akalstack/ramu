@@ -22,6 +22,20 @@ beforeEach(() => {
 afterEach(() => rmSync(tmp, { recursive: true, force: true }))
 
 describe('Git management', () => {
+  it('counts commits that only this branch holds, until another branch or a remote has them', async () => {
+    expect(await git.unsavedCommits(repo)).toBe(1)
+    sh(repo, 'switch', '-q', '-c', 'feature')
+    expect(await git.unsavedCommits(repo)).toBe(0)
+    writeFileSync(join(repo, 'hello.txt'), 'two\n')
+    sh(repo, 'commit', '-q', '-am', 'Feature')
+    expect(await git.unsavedCommits(repo)).toBe(1)
+    const remote = join(tmp, 'remote.git')
+    sh(tmp, 'init', '-q', '--bare', remote)
+    sh(repo, 'remote', 'add', 'origin', remote)
+    await git.push(repo)
+    expect(await git.unsavedCommits(repo)).toBe(0)
+  })
+
   it('undoes the latest commit while preserving staged and unstaged work and the full message', async () => {
     const parent = await git.headOid(repo)
     writeFileSync(join(repo, 'hello.txt'), 'committed\n')

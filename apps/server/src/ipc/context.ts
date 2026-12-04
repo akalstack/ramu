@@ -36,7 +36,7 @@ import type { HandlerContext, RuntimeHost, Services } from './types'
 
 /** Builds the services and helpers every handler group shares, and wires them into the agent service. */
 export function createHandlerContext(host: RuntimeHost, services: Services): HandlerContext {
-  const { workspace, agents, memory, learning, terminals } = services
+  const { workspace, agents, memory, learning } = services
   const hostFolders = new HostFolders(() => workspace.listProjects().flatMap((p) => (p.root ? [p.root] : [])))
   const activity = new ActivityService((items) => host.send('activity:changed', items))
   configureProviderAccounts(join(host.userData, 'provider-accounts'))
@@ -230,44 +230,17 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
     host.send('settings:models', workspace.settingsStore!.models())
   })
 
-  // Archived chats unused for `cleanupArchivedDays` are deleted (worktrees and branches are kept); 0 turns it off.
-  const cleanupArchived = async () => {
-    const days = loadPreferences().cleanupArchivedDays
-    if (!days) return
-    const cutoff = Date.now() - days * 86_400_000
-    const tasks = workspace.listTasks().filter((task) => task.status === 'archived' && task.lastActiveAt < cutoff)
-    if (!tasks.length) return
-    await activity.run('Cleaning up archived threads', undefined, async () => {
-      for (const task of tasks) {
-        try {
-          // Deliberately persistent commands outlive a turn/archive. Cleanup cannot silently remove their owner.
-          if (
-            terminals
-              .listBackground(task.id)
-              .some((command) => ['running', 'stopping', 'unknown'].includes(command.state))
-          )
-            continue
-          terminals.closeTask(task.id)
-          await workspace.deleteTask(task.id, false)
-        } catch {
-          /* Retried on the next pass. */
-        }
-      }
-    })
-  }
   // Plan usage only arrives while a provider runs, so poll it too; each read is throttled per login.
   const refreshUsage = () => void accountUsage.refresh().catch(() => {})
   setTimeout(refreshUsage, 15_000).unref()
   setInterval(refreshUsage, ACCOUNT_USAGE_INTERVAL_MS).unref()
-  // Chores' trash older than 30 days goes with the same periodic cleanup.
-  const cleanup = () => {
-    void cleanupArchived()
+  // Chores' trash older than 30 days is emptied a few times a day; threads are cleaned up in the cleanup handlers.
+  const sweepTrash = () =>
     void Promise.resolve()
       .then(() => workspace.trash.sweep())
       .catch((error: unknown) => console.error('Emptying old chore trash:', error))
-  }
-  setTimeout(cleanup, 30_000).unref()
-  setInterval(cleanup, 6 * 3_600_000).unref()
+  setTimeout(sweepTrash, 30_000).unref()
+  setInterval(sweepTrash, 6 * 3_600_000).unref()
   if (agents) {
     agents.usage = usage
     agents.preferences = loadPreferences

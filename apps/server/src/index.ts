@@ -2056,6 +2056,7 @@ const dispatcher = createDispatcher(
     rules,
     ruleFiles,
     notices: inbox,
+    notifyBrief: (title, body) => void mobilePush.deliverReminder(title, body).catch(() => {}),
     agentThreads,
     ramuChat,
   },
@@ -2297,6 +2298,16 @@ async function performInvoke(
     const sessionIds = z.array(z.string().min(1).max(200)).max(20).parse(args?.[0])
     // This host's own desktop reaches it with no device; every other caller is a paired device.
     mobilePush.viewing(deviceId ?? 'local', sessionIds, args?.[1] === true)
+    // A thread on screen counts as opened, so cleanup does not archive what the person still looks at.
+    workspace.markOpened(
+      sessionIds.flatMap((sessionId) => {
+        try {
+          return [agents.get(sessionId).taskId]
+        } catch {
+          return []
+        }
+      }),
+    )
   } else if (method === 'notifications.settled') {
     value = mobilePush.settled()
   } else if (method === 'notifications.elsewhere') {

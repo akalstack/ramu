@@ -1,6 +1,7 @@
 import { MEDIA_SERVICES } from '@ramu/shared/types/media'
 import { z } from 'zod'
 import { validBranchPrefix } from '@ramu/shared/workspaceDefaults'
+import { BRIEF_TIME } from '@ramu/shared/morningBrief'
 import { intelligenceSchema } from '../intelligence'
 import { goalPreferencesSchema } from '../agent/goals'
 import {
@@ -191,6 +192,7 @@ export const appPreferences = z.object({
   titleModel: workModelChoice.default(null),
   recentChats: z.number().int().min(3).max(20).default(DEFAULT_APP_PREFERENCES.recentChats),
   cleanupArchivedDays: z.number().int().min(0).max(3650).default(DEFAULT_APP_PREFERENCES.cleanupArchivedDays),
+  morningBrief: z.string().regex(BRIEF_TIME).default(DEFAULT_APP_PREFERENCES.morningBrief),
   terminalTabPosition: z.enum(['top', 'right']).default(DEFAULT_APP_PREFERENCES.terminalTabPosition),
   defaultTerminalDock: z.enum(['right', 'bottom']).default(DEFAULT_APP_PREFERENCES.defaultTerminalDock),
   defaultAccess: agentSettings.shape.access.default(DEFAULT_APP_PREFERENCES.defaultAccess).meta(personOnly),

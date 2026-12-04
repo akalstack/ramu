@@ -112,3 +112,29 @@ it('gives each matched thread’s saved progress summary once, without a model c
   ])
   expect(matches.find((match) => match.sessionId === 'other')).not.toHaveProperty('threadSummary')
 })
+
+it('still finds a deleted thread by its title, result or pull request, within the search scope', () => {
+  db.exec(`INSERT INTO deleted_threads (task_id, project_id, project_name, title, result, links, deleted_at) VALUES
+    ('gone', 'p', 'Project', 'Checkout totals', 'Rounded the tax per line.', '["https://github.com/acme/shop/pull/7"]', 5),
+    ('away', 'q', 'Other project', 'Checkout copy', NULL, '[]', 6)`)
+  const deleted = (query: string, scope: 'project' | 'all', offset = 0) => {
+    const found = search.search('s', query, scope, 5, offset)
+    return 'deletedThreads' in found ? found.deletedThreads : undefined
+  }
+  expect(search.search('s', 'checkout tax', 'project', 5, 0).matches).toEqual([])
+  expect(deleted('checkout tax', 'project')).toEqual([
+    {
+      taskId: 'gone',
+      projectId: 'p',
+      project: 'Project',
+      title: 'Checkout totals',
+      result: 'Rounded the tax per line.',
+      links: ['https://github.com/acme/shop/pull/7'],
+      deletedAt: 5,
+      deleted: true,
+    },
+  ])
+  expect(deleted('pull 7', 'project')).toHaveLength(1)
+  expect(deleted('checkout', 'all')).toHaveLength(2)
+  expect(deleted('checkout', 'project', 5)).toBeUndefined()
+})

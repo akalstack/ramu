@@ -548,9 +548,27 @@ export async function worktreeAddExistingBranch(repoRoot: string, path: string, 
   await git(repoRoot, ['worktree', 'add', '--', path, branch])
 }
 
-/** Removes a worktree; git itself refuses if it has changes (no --force). */
-export async function worktreeRemove(repoRoot: string, path: string): Promise<void> {
-  await git(repoRoot, ['worktree', 'remove', '--', path])
+/** Removes a worktree; git itself refuses if it has changes, unless `discardChanges` says to lose them. */
+export async function worktreeRemove(repoRoot: string, path: string, discardChanges = false): Promise<void> {
+  await git(repoRoot, ['worktree', 'remove', ...(discardChanges ? ['--force'] : []), '--', path])
+}
+
+/**
+ * Commits on this checkout's HEAD that no other branch and no remote branch holds: work that would be lost with the
+ * checkout and its branch. Zero for a detached HEAD already on some branch.
+ */
+export async function unsavedCommits(cwd: string): Promise<number> {
+  const branch = (await git(cwd, ['branch', '--show-current'])).trim()
+  const out = await git(cwd, [
+    'rev-list',
+    '--count',
+    'HEAD',
+    '--not',
+    ...(branch ? [`--exclude=${branch}`] : []),
+    '--branches',
+    '--remotes',
+  ])
+  return Number(out.trim()) || 0
 }
 
 export async function worktreePaths(repoRoot: string): Promise<string[]> {

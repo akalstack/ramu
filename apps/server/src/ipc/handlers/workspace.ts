@@ -1,6 +1,4 @@
-import { mergeInputSummaries } from '@ramu/shared/chat/inputSummary'
 import { resolveWorkModel, withWorkModel, type WorkModel } from '@ramu/shared/providers/workModel'
-import { threadProviders, type ProviderUse } from '@ramu/shared/chat/threadProviders'
 import { generateBranchName } from '../../workspace/branchNaming'
 import { currentBranch } from '../../workspace/git'
 import { projectActionSchema } from '../../workspace/projectConfig'
@@ -22,7 +20,6 @@ import {
   type ModelPreferences,
   type AgentSettings,
   type ProjectAction,
-  type AgentSessionInfo,
 } from '@ramu/shared/types'
 import type { Workspace } from '../../workspace/workspace'
 import {
@@ -36,22 +33,15 @@ import type { RoutingCandidate } from '@ramu/shared/workspace/projectRouting'
 import type { ContinuationRepo, ContinuationStart, ContinuedEvent } from '@ramu/shared/continuation'
 import { agentSettings, attachmentIds, id, workModel } from '../schemas'
 import type { RegisterHandlers } from '../types'
+import { threadOps } from '../threadOps'
 import { WRITING_STATES } from '../../agent/constants'
 import { connectCheckout, findCheckouts } from '../../workspace/checkouts'
 import type { ThreadDoneImpact } from '@ramu/shared/chat/threadDone'
-import type { TaskRemovalReview } from '@ramu/shared/chat/taskRemoval'
 
-let lastSnapshotAt = 0
-/** Never moves backwards, even if the clock does, so clients can order two reads of one task. */
-type HostTask = ReturnType<Workspace['listTasks']>[number]
-const WORKING_STATES = new Set(['starting', 'running', 'needs-input'])
-/** When the main agent's current turn began, for the list's "Working for". */
-const withTurnStart = (at: number | null) => (at === null ? {} : { turnStartedAt: at })
 const threadListOptions = z
   .object({ recentDone: z.number().int().min(0).max(500), keep: z.array(id).max(2000).optional() })
   .strict()
 const doneCursorSchema = z.object({ doneAt: z.number().int().nonnegative(), id }).strict()
-const nextSnapshotAt = () => (lastSnapshotAt = Math.max(lastSnapshotAt + 1, Date.now()))
 
 const namingIntent = z.object({
   strategy: z.enum(['fixed', 'semantic', 'custom']),
@@ -86,30 +76,29 @@ const routingCandidate = z.object({
   description: z.string().max(1000).optional(),
 })
 
-export const registerWorkspaceHandlers: RegisterHandlers = ({
-  host,
-  workspace,
-  agents,
-  terminals,
-  notices,
-  lock,
-  hostFolders,
-  watchers,
-  loadPreferences,
-  threadTitles,
-  rules,
-  ruleFiles,
-  learning,
-  agentThreads,
-  pullRequestIndex,
-  testDevices,
-  computer,
-  testDeviceScreens,
-  browser,
-  hostBrowser,
-  reviews,
-  servers,
-}) => {
+export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
+  const {
+    host,
+    workspace,
+    agents,
+    terminals,
+    lock,
+    hostFolders,
+    watchers,
+    loadPreferences,
+    threadTitles,
+    rules,
+    ruleFiles,
+    learning,
+    agentThreads,
+    computer,
+    testDeviceScreens,
+    browser,
+    hostBrowser,
+    reviews,
+    servers,
+  } = ctx
+  const { deleteThread, threadSummaries, setDone, setArchived } = threadOps(ctx)
   const continuations = () => {
     if (!agentThreads) throw new Error('Continuing threads is unavailable on this host.')
     return agentThreads
@@ -162,46 +151,6 @@ export const registerWorkspaceHandlers: RegisterHandlers = ({
       signal,
     )
   }
-  /** Stops a thread's agents and commands, then deletes it; `review` approves the commands the person saw. */
-  /**
-   * A thread marked done gives back what its work was holding, so nothing keeps running or stays open for a thread the
-   * person has finished: helpers and background commands (and the servers they run) stop, as do servers and build
-   * daemons that outlived their command, and the computer, its browser
-   * tabs, a test device and file watching are released. Reopening the thread starts each again as the work needs it.
-   */
-  const releaseThread = (taskId: string) => {
-    for (const session of agents.list(taskId))
-      if (session.parentId && WRITING_STATES.includes(session.state))
-        void agents.stopAndWait(session.id).catch(() => {})
-    for (const command of terminals.listBackground(taskId))
-      if (command.state === 'running') {
-        try {
-          terminals.stopBackground(taskId, command.id, false, 'user')
-        } catch {
-          // Already stopping or gone; nothing to give back.
-        }
-      }
-    // Servers that outlived the command that started them, and build daemons, would otherwise run until the host stops.
-    void servers?.release(taskId).catch(() => 0)
-    computer?.revoke(taskId)
-    testDeviceScreens?.revoke(taskId)
-    void testDevices?.releaseThread(taskId)
-    watchers.release(taskId)
-    // The thread's tabs may be in the host's own browser or in the attached desktop's; close them in both.
-    hostBrowser?.closeThread(taskId)
-    if (browser?.isReady())
-      void browser
-        .view(taskId, { kind: 'list' })
-        .then((tabs) =>
-          Promise.all(
-            z
-              .array(z.object({ id: z.string() }))
-              .parse(tabs)
-              .map((tab) => browser.view(taskId, { kind: 'close', tabId: tab.id })),
-          ),
-        )
-        .catch(() => {})
-  }
   /** What marking a thread done would stop, so the person can confirm before running work ends. */
   const doneImpact = async (taskId: string): Promise<ThreadDoneImpact> => ({
     // Build daemons are not asked about: they only speed up the next build. A server under a running command counts
@@ -224,90 +173,6 @@ export const registerWorkspaceHandlers: RegisterHandlers = ({
             .catch(() => 0)
         : 0),
   })
-  const deleteThread = async (taskId: string, removeWorktrees: boolean, review?: TaskRemovalReview) => {
-    const covers = workspace.explorerBindings(taskId).map((binding) => binding.cwd)
-    return lock.runMany([`delete-task:${taskId}`, ...covers.map((cwd) => `checkout:${cwd}`)], async () => {
-      const task = workspace.getTask(taskId)
-      if (
-        removeWorktrees &&
-        task.workspaceId &&
-        workspace.listTasks().some((other) => other.id !== taskId && other.workspaceId === task.workspaceId)
-      )
-        throw new Error(
-          'This isolated workspace is used by other threads. Delete only this thread or remove the other threads first.',
-        )
-      const contexts = [taskId, ...(removeWorktrees && task.workspaceId ? [`worktree:${task.workspaceId}`] : [])]
-      return terminals.withTaskRemoval(contexts, async () => {
-        terminals.reviewRemoval(taskId, removeWorktrees, review)
-        await Promise.all(agents.list(taskId).map((session) => agents.stopAndWait(session.id)))
-        terminals.reviewRemoval(taskId, removeWorktrees, review)
-        await terminals.stopForRemoval(taskId)
-        terminals.closeTask(taskId, { keepHistory: true })
-        if (removeWorktrees && task.workspaceId)
-          terminals.closeTask(`worktree:${task.workspaceId}`, { keepHistory: true })
-        await workspace.deleteTask(taskId, removeWorktrees)
-        terminals.closeTask(taskId)
-        notices?.forgetTask(taskId)
-        pullRequestIndex?.forget(taskId)
-        watchers.release(taskId)
-        if (removeWorktrees && task.workspaceId) terminals.closeTask(`worktree:${task.workspaceId}`)
-      })
-    })
-  }
-  /** Threads as the lists show them, for the ones `pick` chooses from all of them. */
-  const threadSummaries = async (pick: (tasks: HostTask[]) => HostTask[]) => {
-    // Branches are read first: everything after the snapshot is read without yielding, so it is one moment.
-    const listed = pick(workspace.listTasks())
-    const branches = listed.length ? await workspace.threadBranches(listed) : new Map<string, string>()
-    const snapshotAt = nextSnapshotAt()
-    const tasks = pick(workspace.listTasks())
-    const helpers = tasks.length ? agents.helperSummaries() : new Map<string, never>()
-    const advice = tasks.length ? agents.unreadAdvice() : new Map<string, number>()
-    const sessionsByTask = tasks.length ? agents.listByTask() : new Map<string, AgentSessionInfo[]>()
-    const uses = tasks.length ? agents.providerUses() : new Map<string, ProviderUse[]>()
-    return tasks.map((task) => {
-      const sessions = sessionsByTask.get(task.id) ?? []
-      const main = sessions.at(-1)
-      const inputSummary = mergeInputSummaries(sessions.map((session) => session.inputSummary))
-      const goal = main ? agents.goalOf(main.id) : null
-      // Resting after a turn the person stopped reads as stopped, as it does in the transcript, not as finished.
-      const executionState = main?.state === 'idle' && agents.stoppedByPerson(main.id) ? 'stopped' : main?.state
-      // The thread's cast: each session (the main agent and its helpers) at its creation, plus every provider a
-      // session handed off between, with the main agent's provider leading.
-      const providers = threadProviders(
-        sessions.flatMap((session) => [
-          { provider: session.settings.provider, at: session.createdAt },
-          ...(uses.get(session.id) ?? []),
-        ]),
-        main?.settings.provider ?? null,
-      )
-      const base = {
-        ...task,
-        providers,
-        inputSummary,
-        executionState,
-        helperSummary: helpers.get(task.id) ?? null,
-        ...(advice.get(task.id) ? { unreadAdvice: advice.get(task.id) } : {}),
-        ...(main && WORKING_STATES.has(main.state) ? withTurnStart(agents.turnStartedAt(main.id)) : {}),
-        pullRequest: pullRequestIndex?.forTask(task) ?? null,
-        branch: branches.get(task.id) ?? null,
-        snapshotAt,
-      }
-      if (!goal || goal.status === 'completed') return { ...base, goalState: null }
-      return {
-        ...base,
-        goalState: {
-          status: goal.status,
-          ...(goal.pausedBy ? { pausedBy: goal.pausedBy } : {}),
-          objective: goal.objective.slice(0, 300),
-          sessionId: main!.id,
-          ...(goal.claim ? { verifying: true } : {}),
-          ...(goal.check && !goal.check.ok ? { verificationFailed: true } : {}),
-          ...(goal.reason ? { reason: goal.reason.slice(0, 300) } : {}),
-        },
-      }
-    })
-  }
   return {
     'projects.list': { args: z.tuple([]), run: () => projectRepositories.label(workspace.listProjects()) },
     'projects.route': {
@@ -683,31 +548,12 @@ export const registerWorkspaceHandlers: RegisterHandlers = ({
     },
     'tasks.done': {
       args: z.tuple([id, z.boolean(), z.boolean().optional()]),
-      run: (t: string, done: boolean, stopTurn = false) => {
-        const task = workspace.setDone(t, done)
-        if (done) {
-          // Holds the queue first, so the turn that stops is not followed by the next queued message.
-          agents.holdThread(t)
-          if (stopTurn)
-            for (const session of agents.list(t))
-              if (!session.parentId && WRITING_STATES.includes(session.state))
-                void agents.stopAndWait(session.id).catch(() => {})
-          releaseThread(t)
-        }
-        return task
-      },
+      run: (t: string, done: boolean, stopTurn = false) => setDone(t, done, stopTurn),
     },
     'tasks.doneImpact': { args: z.tuple([id]), run: doneImpact },
     'tasks.archive': {
       args: z.tuple([id, z.boolean()]),
-      run: (t: string, archived: boolean) => {
-        workspace.setArchived(t, archived)
-        // Archived tasks stop watching and give their test device back; opening them again leases anew.
-        if (archived) {
-          watchers.release(t)
-          void testDevices?.releaseThread(t)
-        }
-      },
+      run: (t: string, archived: boolean) => void setArchived(t, archived),
     },
     'tasks.delete': {
       args: z.tuple([

@@ -556,6 +556,36 @@ describe('task lifecycle', () => {
     expect(sh(web, 'branch', '--list', 'ramu/iso').trim()).toBe('ramu/iso')
   })
 
+  it('keeps when a thread was opened and archived, and when its last result came, for cleanup', async () => {
+    const task = await ws.createTask({ projectId: NO_PROJECT, title: 'Chore', mode: 'current' })
+    expect(ws.cleanupMarks().get(task.id)).toEqual({ openedAt: null, archivedAt: null })
+    ws.markOpened([task.id, task.id], 50)
+    ws.markOpened([task.id], 10)
+    ws.setArchived(task.id, true)
+    const marks = ws.cleanupMarks().get(task.id)!
+    expect(marks.openedAt).toBe(50)
+    expect(marks.archivedAt).toBeGreaterThan(0)
+    ws.setArchived(task.id, false)
+    expect(ws.cleanupMarks().get(task.id)!.archivedAt).toBeNull()
+  })
+
+  it('discards a dirty worktree only when told to, and leaves a record session search finds', async () => {
+    const db = openDb(':memory:')
+    const local = new Workspace(db, join(tmp, 'worktrees'))
+    const project = local.createProject('Shop')
+    await local.addRepository(project.id, web)
+    const task = await local.createTask({ projectId: project.id, title: 'Fix checkout totals', mode: 'worktree' })
+    const [b] = await local.setupTask(task.id)
+    writeFileSync(join(b!.cwd, 'wip.txt'), 'unsaved work')
+    await expect(local.deleteTask(task.id, true)).rejects.toThrow(/uncommitted changes/)
+    await local.deleteTask(task.id, true, { discardChanges: true, links: ['https://github.com/acme/shop/pull/7'] })
+    expect(existsSync(b!.cwd)).toBe(false)
+    expect(sh(web, 'branch', '--list', b!.taskBranch!).trim()).toBe(b!.taskBranch)
+    expect(db.prepare('SELECT title, project_name AS project, links FROM deleted_threads').all()).toEqual([
+      { title: 'Fix checkout totals', project: 'Shop', links: '["https://github.com/acme/shop/pull/7"]' },
+    ])
+  })
+
   it('refuses to remove a project that still has tasks', async () => {
     const project = ws.createProject('Shop')
     const repo = await ws.addRepository(project.id, web)

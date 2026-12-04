@@ -34,6 +34,14 @@ const MIGRATIONS: ((db: DatabaseSync) => void)[] = [
   // Model calls Ramu makes for its own work (titles, commit messages, reviews, memory upkeep) live in no thread, so
   // the cost report counts them from here.
   (db) => db.exec(OWN_WORK_USAGE),
+  // Cleanup archives a thread done a week without being opened and deletes one archived for a month, so each thread
+  // keeps when it was last opened and archived; a deleted thread leaves a small record session search still finds.
+  (db) => {
+    const columns = (db.prepare('PRAGMA table_info(tasks)').all() as { name: string }[]).map((column) => column.name)
+    for (const column of ['opened_at', 'archived_at'])
+      if (!columns.includes(column)) db.exec(`ALTER TABLE tasks ADD COLUMN ${column} INTEGER`)
+    db.exec(DELETED_THREADS)
+  },
 ]
 
 const OWN_WORK_USAGE = `
@@ -43,6 +51,14 @@ CREATE TABLE IF NOT EXISTS own_work_usage (
     cost REAL
   );
 CREATE INDEX IF NOT EXISTS own_work_usage_by_time ON own_work_usage(at);
+`
+
+const DELETED_THREADS = `
+CREATE TABLE IF NOT EXISTS deleted_threads (
+    task_id TEXT PRIMARY KEY, project_id TEXT NOT NULL, project_name TEXT, title TEXT NOT NULL, result TEXT,
+    links TEXT NOT NULL DEFAULT '[]', deleted_at INTEGER NOT NULL
+  );
+CREATE INDEX IF NOT EXISTS deleted_threads_by_time ON deleted_threads(deleted_at);
 `
 
 const SCHEMA = `
@@ -81,7 +97,9 @@ CREATE TABLE tasks (
     title_generation_state TEXT NOT NULL DEFAULT 'idle',
     title_auto_attempted INTEGER NOT NULL DEFAULT 0,
     title_needs_refinement INTEGER NOT NULL DEFAULT 0,
-    title_refinement_attempted INTEGER NOT NULL DEFAULT 0
+    title_refinement_attempted INTEGER NOT NULL DEFAULT 0,
+    opened_at INTEGER,
+    archived_at INTEGER
   );
 
 CREATE TABLE agent_events (
@@ -311,6 +329,7 @@ CREATE TABLE session_context (
     session_id TEXT PRIMARY KEY REFERENCES agent_sessions(id) ON DELETE CASCADE, selection TEXT NOT NULL, data TEXT NOT NULL
   );
 ${OWN_WORK_USAGE}
+${DELETED_THREADS}
 CREATE INDEX artifact_records_by_artifact ON artifact_records(artifact_id, collection, created_at);
 CREATE INDEX artifact_runs_by_artifact ON artifact_runs(artifact_id, created_at);
 

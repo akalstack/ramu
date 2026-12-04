@@ -6,7 +6,7 @@ import { ChoreTrash } from '../background/choreTrash'
 import { allocateFolder, RAMU_CHAT, ramuFolder, threadFolderKey } from './ramuFolder'
 import { KeyedLock } from '../ipc/keyedLock'
 import { randomUUID } from 'node:crypto'
-import { cleanLabel } from '@ramu/shared/text'
+import { clipText, cleanLabel } from '@ramu/shared/text'
 import { existsSync, mkdirSync, readdirSync, realpathSync, statSync } from 'node:fs'
 import { mkdir, readdir, realpath } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
@@ -77,6 +77,9 @@ export const isWorktreeCtx = (ctx: string) => ctx.startsWith(WORKTREE_PREFIX)
 export const isProjectCtx = (ctx: string) => ctx.startsWith(PROJECT_PREFIX)
 
 const PROJECT_PARENT = 'project-parent'
+/** What a deleted thread keeps of its last result, and how many deleted threads are remembered. */
+const DELETED_RESULT_CHARS = 600
+const DELETED_THREADS_KEPT = 5000
 const USUAL_PROJECT_FOLDERS = ['Projects', 'Developer', 'Code', 'code', 'src', 'dev', 'repos', 'workspace'] as const
 const isDirectory = (path: string) => {
   try {
@@ -563,15 +566,50 @@ export class Workspace {
   /** Archiving hides a task; files, branches and worktrees stay exactly as they are. */
   setArchived(id: string, archived: boolean): Task {
     this.setTaskStatus(id, archived ? 'archived' : 'idle')
+    this.db.prepare('UPDATE tasks SET archived_at = ? WHERE id = ?').run(archived ? Date.now() : null, id)
     return this.getTask(id)
+  }
+
+  /** A person has these threads on screen, on some device; cleanup counts a thread opened since it was done as wanted. */
+  markOpened(ids: readonly string[], at = Date.now()): void {
+    const update = this.db.prepare('UPDATE tasks SET opened_at = MAX(COALESCE(opened_at, 0), ?) WHERE id = ?')
+    for (const id of new Set(ids)) update.run(at, id)
+  }
+
+  /** When each thread's last result came, from its main sessions' result events. */
+  lastResults(): Map<string, number> {
+    const rows = this.db
+      .prepare(
+        `SELECT s.task_id AS taskId, MAX(json_extract(e.event, '$.at')) AS at
+         FROM agent_sessions s JOIN agent_events e ON e.session_id = s.id
+         WHERE s.parent_session_id IS NULL AND json_extract(e.event, '$.kind') = 'result'
+         GROUP BY s.task_id`,
+      )
+      .all() as { taskId: string; at: number | null }[]
+    return new Map(rows.flatMap((row) => (row.at ? [[row.taskId, row.at] as const] : [])))
+  }
+
+  /** When each thread was last opened and archived, for cleanup; null when it never was. */
+  cleanupMarks(): Map<string, { openedAt: number | null; archivedAt: number | null }> {
+    const rows = this.db.prepare('SELECT id, opened_at AS openedAt, archived_at AS archivedAt FROM tasks').all() as {
+      id: string
+      openedAt: number | null
+      archivedAt: number | null
+    }[]
+    return new Map(rows.map(({ id, ...marks }) => [id, marks]))
   }
 
   /**
    * Deletes the task's record and transcripts. Repositories are never touched. With
    * removeWorktrees, task-owned worktrees are removed first, and only if they have no
-   * uncommitted changes; their branches are kept. Callers stop agents and terminals first.
+   * uncommitted changes unless `discardChanges` says the person chose to lose them; their branches are kept. Callers
+   * stop agents and terminals first. A small record (title, project, last result, `links`) stays for session search.
    */
-  async deleteTask(id: string, removeWorktrees: boolean): Promise<void> {
+  async deleteTask(
+    id: string,
+    removeWorktrees: boolean,
+    options: { discardChanges?: boolean; links?: string[] } = {},
+  ): Promise<void> {
     const chat = this.getTask(id)
     const workspaceId = chat.workspaceId
     const shared = workspaceId
@@ -590,17 +628,47 @@ export class Workspace {
         (b) => b.mode === 'worktree' && b.setupState === 'ready' && existsSync(b.cwd),
       )
       const dirty: string[] = []
-      for (const b of owned) if ((await gitCli.status(b.cwd)).entries.length) dirty.push(b.repoName)
+      if (!options.discardChanges)
+        for (const b of owned) if ((await gitCli.status(b.cwd)).entries.length) dirty.push(b.repoName)
       if (dirty.length) {
         throw new Error(
           `Not deleted: ${dirty.join(', ')} ${dirty.length > 1 ? 'have' : 'has'} uncommitted changes in the worktree. Commit or discard them first.`,
         )
       }
-      for (const b of owned) await gitCli.worktreeRemove(this.getRepository(b.repoId).root, b.cwd)
+      for (const b of owned)
+        await gitCli.worktreeRemove(this.getRepository(b.repoId).root, b.cwd, options.discardChanges === true)
     }
     const folder = this.getAppState<string | null>(threadFolderKey(id), null)
+    const result = this.db
+      .prepare(
+        `SELECT json_extract(e.event, '$.text') AS text FROM agent_sessions s JOIN agent_events e ON e.session_id = s.id
+         WHERE s.task_id = ? AND s.parent_session_id IS NULL AND json_extract(e.event, '$.kind') = 'result'
+           AND json_extract(e.event, '$.isError') IS NOT 1
+         ORDER BY json_extract(e.event, '$.at') DESC LIMIT 1`,
+      )
+      .get(id) as { text: string | null } | undefined
     this.db.exec('BEGIN')
     try {
+      this.db
+        .prepare(
+          `INSERT OR REPLACE INTO deleted_threads (task_id, project_id, project_name, title, result, links, deleted_at)
+           VALUES (?, ?, (SELECT name FROM projects WHERE id = ?), ?, ?, ?, ?)`,
+        )
+        .run(
+          id,
+          chat.projectId,
+          chat.projectId,
+          chat.title,
+          result?.text ? clipText(result.text.trim(), DELETED_RESULT_CHARS) : null,
+          JSON.stringify((options.links ?? []).slice(0, 10)),
+          Date.now(),
+        )
+      // Only the newest records stay, so years of cleanup cannot grow the profile without end.
+      this.db
+        .prepare(
+          'DELETE FROM deleted_threads WHERE task_id NOT IN (SELECT task_id FROM deleted_threads ORDER BY deleted_at DESC LIMIT ?)',
+        )
+        .run(DELETED_THREADS_KEPT)
       this.db
         .prepare('DELETE FROM agent_events WHERE session_id IN (SELECT id FROM agent_sessions WHERE task_id = ?)')
         .run(id)

@@ -38,6 +38,7 @@ import { registerUiHandlers } from './handlers/ui'
 import { registerThreadStartHandlers } from './handlers/threadStart'
 import { registerRamuChatHandlers } from './handlers/ramuChat'
 import { registerWorkspaceHandlers } from './handlers/workspace'
+import { registerCleanupHandlers } from './handlers/cleanup'
 import type { HandlerContext, MethodTable } from './types'
 import { HOST_EXPORT_FORMATS, type HostExportFormat } from '@ramu/shared/interactiveExport'
 import { withoutAssetBytes } from '@ramu/shared/interactive'
@@ -98,6 +99,7 @@ export const registerHandlers = (ctx: HandlerContext): MethodTable => {
       },
     },
     registerWorkspaceHandlers(ctx),
+    registerCleanupHandlers(ctx),
     registerAgentHandlers(ctx),
     registerAsideHandlers(ctx),
     registerNextMessageHandlers(ctx),
