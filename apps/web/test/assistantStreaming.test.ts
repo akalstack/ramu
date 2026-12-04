@@ -12,12 +12,16 @@ vi.mock('react', async (original) => ({
 vi.mock('../src/i18n', () => ({ useLanguage() {}, t: (text: string) => text }))
 vi.mock('../src/chat/ChatMarkdown', () => ({ chatMarkdownComponents: {} }))
 vi.mock('../src/chat/ChatImage', () => ({ ChatMarkdownImage: () => null }))
-vi.mock('../src/chat/ChatReferences', () => ({ ChatLink: ({ children }: React.PropsWithChildren) => children }))
+vi.mock('../src/chat/ChatReferences', () => ({
+  ChatLink: ({ children }: React.PropsWithChildren) => children,
+  ReferenceText: ({ text }: { text: string }) => text,
+}))
 vi.mock('../src/views/agent/components/MessageTime', () => ({ MessageTime: () => null }))
 vi.mock('../src/views/agent/components/CopyButton', () => ({ CopyButton: () => null }))
 vi.mock('../src/views/agent/components/MessageQuoteActions', () => ({ MessageQuoteActions: () => null }))
 vi.mock('../src/views/agent/components/UserMessage', () => ({
   UserBubble: ({ children }: React.PropsWithChildren) => createElement('div', {}, children),
+  USER_MARKDOWN_CLASS: '',
 }))
 vi.mock('../src/composer/Attachments', () => ({ Attachments: () => null }))
 import { AssistantText } from '../src/views/agent/components/AssistantText'

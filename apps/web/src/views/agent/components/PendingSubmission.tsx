@@ -3,7 +3,8 @@ import { Message, MessageContent } from '@/components/ui/message'
 import { Button } from '@/components/desktop-button'
 import { t as translate } from '../../../i18n'
 import { Attachments } from '../../../composer/Attachments'
-import { UserBubble } from './UserMessage'
+import { UserBubble, USER_MARKDOWN_CLASS } from './UserMessage'
+import { ReferenceText } from '../../../chat/ChatReferences'
 import type { Attachment } from '@ramu/shared/types'
 import { unsentReason } from '../lib/messages'
 import type { PendingSubmission as Submission } from '../lib/pendingSubmission'
@@ -70,7 +71,11 @@ export function SentMessage({
       <MessageContent ref={rise} className="max-w-[86%] origin-bottom-right items-end">
         <div className={`flex flex-col items-end gap-2 ${failed ? 'opacity-60' : ''}`}>
           {attachments.length > 0 && <Attachments files={attachments} />}
-          {text && <UserBubble>{text}</UserBubble>}
+          {text && (
+            <UserBubble>
+              <ReferenceText text={text} className={USER_MARKDOWN_CLASS} />
+            </UserBubble>
+          )}
         </div>
         {children}
       </MessageContent>

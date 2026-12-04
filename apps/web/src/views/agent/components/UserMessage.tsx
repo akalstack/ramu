@@ -46,7 +46,7 @@ import { useSentRise } from '../../../chat/ChatMotion'
 import { CARET_CLASS, ICON_BUTTON_CLASS } from '../styles'
 
 /** Soft line breaks stay as typed; the spacing around blocks comes from Markdown instead of the bubble's pre-wrap. */
-const USER_MARKDOWN_CLASS = 'whitespace-normal [&_p]:whitespace-pre-wrap'
+export const USER_MARKDOWN_CLASS = 'whitespace-normal [&_p]:whitespace-pre-wrap'
 
 /** Review comments that went out with a message, as small cards under it. */
 function SentComments({ comments }: { comments: ReturnType<typeof sentComments> }) {
