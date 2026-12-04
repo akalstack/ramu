@@ -1,4 +1,3 @@
-import { useSurfaceOnScreen } from '../liveView/liveViewStore'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, ArrowUpRight, Hand, LoaderCircle, Plus, RotateCw } from '@/icons'
 import { Dialog } from '../Menu'
@@ -12,7 +11,7 @@ import { ramu, bridge } from '../ipc'
 import { errorText } from '../lib/errors'
 import { addressFrom } from '@ramu/shared/browserLinks'
 import { openOverlays, paneCovered } from './browserOverlay'
-import { NEW_TAB, onWantedTab, takeWantedTab } from './browserPane'
+import { NEW_TAB, onWantedTab, seenPresented, takeWantedTab, usePresentedTab } from './browserPane'
 import { onBrowserNavigation, takeBrowserNavigation } from './browserNavigation'
 import { BrowserTabChip, type BrowserTabActions } from './BrowserTabChip'
 import { BrowserDownloads } from './BrowserDownloads'
@@ -46,7 +45,11 @@ export function BrowserView(props: {
   visible: boolean
 }) {
   const host = useHost()
-  useSurfaceOnScreen(host.id, props.taskId, 'browser', props.visible)
+  // The pane on screen is the person looking: the Browser chip stops saying a page is ready for them.
+  const presented = usePresentedTab(host.id, props.taskId)
+  useEffect(() => {
+    if (props.visible && presented) seenPresented(host.id, props.taskId)
+  }, [props.visible, presented, host.id, props.taskId])
   const [hosted, setHosted] = useState(!host.isLocal)
   useEffect(() => {
     let active = true
@@ -401,36 +404,43 @@ export function LocalBrowserView({
     }
   }
 
+  const newTabButton = (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      className="browser-tab-new"
+      aria-label={t('New browser tab')}
+      title={t('New browser tab')}
+      disabled={busy}
+      onClick={() => void newTab()}
+    >
+      <Plus size={14} />
+    </Button>
+  )
   return (
     <div ref={pane} className="browser-view flex min-h-0 min-w-0 flex-1 flex-col">
-      <div
-        role="tablist"
-        aria-label={t('Browser tabs')}
-        className="flex flex-none items-center gap-1 overflow-x-auto border-b border-(--line) px-2 py-1"
-      >
-        {threadTabs.map((entry, index) => (
-          <BrowserTabChip
-            key={entry.id}
-            tab={entry}
-            index={index}
-            count={threadTabs.length}
-            active={entry.id === tabId}
-            disabled={busy}
-            actions={tabActions}
-          />
-        ))}
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t('New browser tab')}
-          title={t('New browser tab')}
-          disabled={busy}
-          onClick={() => void newTab()}
+      {/* One page needs no strip under the pane's own Browser tab: New tab then sits in the toolbar. */}
+      {threadTabs.length > 1 && (
+        <div
+          role="tablist"
+          aria-label={t('Browser tabs')}
+          className="flex flex-none items-center gap-1 overflow-x-auto border-b border-(--line) px-2 py-1"
         >
-          <Plus size={14} />
-        </Button>
-      </div>
+          {threadTabs.map((entry, index) => (
+            <BrowserTabChip
+              key={entry.id}
+              tab={entry}
+              index={index}
+              count={threadTabs.length}
+              active={entry.id === tabId}
+              disabled={busy}
+              actions={tabActions}
+            />
+          ))}
+          {newTabButton}
+        </div>
+      )}
       {websiteDialog && (
         <div className="flex flex-none flex-col gap-2 border-b border-(--line) bg-fill p-3" role="alert">
           <strong className="text-control">{t('Website dialog')}</strong>
@@ -545,6 +555,7 @@ export function LocalBrowserView({
             <ArrowUpRight size={14} />
           </Button>
         )}
+        {threadTabs.length <= 1 && newTabButton}
       </form>
       {(error || listError || tab?.crashed || (tab && (tab.free || tab.released || controllerText(tab)))) && (
         <p

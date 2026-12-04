@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { DEFAULT_GOAL_PREFERENCES } from '@ramu/shared/types'
-import { ScrollView, View } from 'react-native'
+import { View } from 'react-native'
 import { helperActive, helperRoster } from '@ramu/shared/chat/helperPresentation'
 import { failed } from '../runtime/feedback'
 import { mobileThreadActivity } from '../runtime/threadActivity'
@@ -11,7 +11,7 @@ import { useSay } from '../i18n'
 import { space } from '../theme'
 import { Sheet, T, type Icon } from './ui'
 import { ActivityPill } from './ActivityPill'
-import { ChromeScroll } from './Screen'
+import { OverflowRow } from './OverflowRow'
 import { ActivityList, ActivityRow, OfflineCard, WorkingSheet } from './ActivitySheets'
 import { WorkingLine } from './WorkingLine'
 import { Ellipsis, Hand, Hourglass, ListOrdered, Loader, Sparkles, Target, Users, WifiOff } from '../icons'
@@ -172,35 +172,22 @@ export function ThreadActivity({
   )
   return (
     <>
-      <ChromeScroll>
-        <ScrollView
-          horizontal
-          // A tap on a pill acts at once, even while the keyboard is up, instead of only closing the keyboard.
-          keyboardShouldPersistTaps="handled"
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ alignItems: 'center', paddingHorizontal: space.s }}
-          accessibilityLabel={say('Thread activity')}
-          style={{ flexGrow: 0, marginTop: space.xs }}
-        >
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-            {inlineStatus ? null : <WorkingLine chat={chat} onPress={() => setOpened('working')} />}
-            {kinds.filter((kind) => kind !== 'queue' && kind !== 'more').map(pill)}
-            {leading}
-            {children}
-            {actions.map(({ label, icon, onPress }) => (
-              <ActivityPill
-                key={label}
-                icon={icon}
-                label={label}
-                accessibilityLabel={label}
-                iconOnly
-                onPress={onPress}
-              />
-            ))}
-            {kinds.filter((kind) => kind === 'queue' || kind === 'more').map(pill)}
-          </View>
-        </ScrollView>
-      </ChromeScroll>
+      <OverflowRow
+        contentContainerStyle={{ alignItems: 'center', paddingHorizontal: space.s }}
+        accessibilityLabel={say('Thread activity')}
+        style={{ flexGrow: 0, marginTop: space.xs }}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+          {inlineStatus ? null : <WorkingLine chat={chat} onPress={() => setOpened('working')} />}
+          {kinds.filter((kind) => kind !== 'queue' && kind !== 'more').map(pill)}
+          {leading}
+          {children}
+          {actions.map(({ label, icon, onPress }) => (
+            <ActivityPill key={label} icon={icon} label={label} accessibilityLabel={label} iconOnly onPress={onPress} />
+          ))}
+          {kinds.filter((kind) => kind === 'queue' || kind === 'more').map(pill)}
+        </View>
+      </OverflowRow>
       <Sheet
         // Short summaries open as a sheet over the thread; long lists and answers get the full screen.
         presentation={opened === 'helpers' || opened === 'advisor' || opened === 'input' ? 'screen' : 'sheet'}

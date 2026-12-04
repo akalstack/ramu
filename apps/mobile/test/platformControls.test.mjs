@@ -310,6 +310,7 @@ function load(file, os, given = {}, globals = {}) {
       // The toasts themselves have no React Native in them, so a screen that shows one needs no stand-in.
       if (id === './toast' || id.endsWith('/runtime/toast')) return load('runtime/toast.ts', os, {}, globals)
       if (id.endsWith('/attachmentPreviews')) return load('runtime/attachmentPreviews.ts', os, {}, globals)
+      if (id.endsWith('/rowOverflow')) return load('runtime/rowOverflow.ts', os, {}, globals)
       // The wording has its own tests in the shared package; here a row only needs words to draw.
       if (id === '@ramu/shared/chat/toolSummary')
         return {
@@ -6260,12 +6261,42 @@ test('mobile composer tools remain reachable in a horizontal row without a gener
       ],
     }),
   )
-  assert.equal(find(tree, 'ScrollView').props.horizontal, true)
+  // A sideways row that shows when some of its pills are out of sight.
+  assert.equal(find(tree, 'OverflowRow')?.props.accessibilityLabel, 'Thread activity')
   assert.ok(!nodes(tree).some((node) => node.props?.children === 'Working'))
   const browser = nodes(tree).find((node) => node.props?.accessibilityLabel === 'Browser')
   browser.props.onPress()
   assert.equal(opened, 'browser')
   assert.ok(nodes(tree).some((node) => node.props?.accessibilityLabel === 'Computer'))
+  hooks.dispose()
+})
+
+test('a row of pills wider than the phone shows an arrow at each end that has more', () => {
+  const hooks = hookHarness()
+  const { OverflowRow } = load('components/OverflowRow.tsx', 'ios', { react: hooks.react })
+  const draw = () => hooks.render(() => OverflowRow({ accessibilityLabel: 'Thread activity', children: 'pills' }))
+  const hints = (tree) =>
+    nodes(tree).filter((node) => /activity$/.test(node.props?.accessibilityLabel ?? '') && node.type === 'Pressable')
+  let tree = draw()
+  const row = find(tree, 'ScrollView')
+  assert.equal(row.props.horizontal, true)
+  row.props.onLayout({ nativeEvent: { layout: { width: 320 } } })
+  row.props.onContentSizeChange(300)
+  tree = draw()
+  // Everything fits: no arrow.
+  assert.deepEqual(hints(tree), [])
+  find(tree, 'ScrollView').props.onContentSizeChange(700)
+  tree = draw()
+  assert.deepEqual(
+    hints(tree).map((node) => node.props.accessibilityLabel),
+    ['Show more activity'],
+  )
+  find(tree, 'ScrollView').props.onScroll({ nativeEvent: { contentOffset: { x: 380 } } })
+  tree = draw()
+  assert.deepEqual(
+    hints(tree).map((node) => node.props.accessibilityLabel),
+    ['Show earlier activity'],
+  )
   hooks.dispose()
 })
 

@@ -399,19 +399,11 @@ function Shell() {
     return () => window.removeEventListener('keydown', onKey, true)
   }, [palette])
 
+  // A page the agent asks the person to look at shows on the thread's Browser chip; it never opens over the chat.
+  useEffect(() => ramu.on('browser:present', (tab) => presentBrowser(tab)), [])
   useEffect(
-    () =>
-      ramu.on('browser:present', (tab) => {
-        presentBrowser(ws, activeHost, tab)
-      }),
-    [activeHost, ws],
-  )
-  useEffect(
-    () =>
-      hostEvents.on('hostBrowser:present', (tab) => {
-        presentBrowser(ws, activeHost, { ...tab, hostId: activeHost })
-      }),
-    [hostEvents, activeHost, ws],
+    () => hostEvents.on('hostBrowser:present', (tab) => presentBrowser({ ...tab, hostId: activeHost })),
+    [hostEvents, activeHost],
   )
 
   // A clicked pull request link opens Ramu's own view when this host lists that pull request; any other one opens as

@@ -12,7 +12,7 @@ import { t, useLanguage } from '../i18n'
 import { useHost } from '../workspace/HostProvider'
 import { useWorkspace, useHostRuntime } from '../workspace/workspace'
 import { Button } from '@/components/desktop-button'
-import { openBrowser } from '../views/browserPane'
+import { openBrowser, seenPresented, usePresentedTab } from '../views/browserPane'
 import { ComposerTraySection, TRAY_LIST_CLASS } from '../composer/ComposerTraySection'
 import { floatLiveView } from '../liveView/liveViewStore'
 import { useAppSettings } from '../settings/AppSettings'
@@ -174,12 +174,14 @@ export function BrowserActivity({ state }: { state: ReturnType<typeof useBrowser
   const ws = useWorkspace()
   const { id: host } = useHost()
   const liveView = useAppSettings().preferences.liveViewDesktop
+  const presented = usePresentedTab(host, state.taskId)
   if (!state.taskId || !state.tabs.length) return null
   const taskId = state.taskId
+  const ready = !state.stale && state.tabs.some((tab) => tab.id === presented)
   return (
     <ComposerTraySection
       aria-label={t('Browser')}
-      title={t('Browser')}
+      title={ready ? t('Browser: page ready for you') : t('Browser')}
       count={state.tabs.length}
       live={!state.stale && state.tabs.some((tab) => tab.controller === 'agent')}
       icon={<Globe />}
@@ -223,11 +225,14 @@ export function BrowserActivity({ state }: { state: ReturnType<typeof useBrowser
               className="w-auto flex-1 min-w-0 px-1.5 py-1"
               disabled={state.stale}
               title={t('Open browser')}
-              onClick={() => showBrowserTab(ws, taskId, tab)}
+              onClick={() => {
+                seenPresented(host, taskId)
+                showBrowserTab(ws, taskId, tab)
+              }}
             >
               <span className="w-full truncate text-foreground">{tab.title || tab.url}</span>
               <span className="w-full truncate text-caption text-muted-foreground">
-                {t(controllerLabel(tab))} · {tab.url}
+                {ready && tab.id === presented ? t('Ready for you to look') : t(controllerLabel(tab))} · {tab.url}
               </span>
             </RowButton>
             <CloseBrowserTabButton tab={tab} disabled={state.stale} onClose={state.close} />

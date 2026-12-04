@@ -6,11 +6,10 @@ import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { McpStatusDialog } from './agent/components/McpStatusDialog'
 import { ComputerActivity, ComputerGrantDialog, useComputerActivity } from '../chat/ComputerActivity'
 import { BrowserActivity, useBrowserActivity } from '../chat/BrowserActivity'
-import { ownHostId } from '../hosts'
 import { withQueueActions, type QueueAction } from '@ramu/shared/chat/queueActions'
 import { RecordingNote } from '../chat/RecordingNote'
 import { useRecording } from '../chat/useRecording'
-import { useAutoFloat } from '../liveView/useAutoFloat'
+import { useFollowLiveUse } from '../liveView/useFollowLiveUse'
 import { backgroundCommands, type BackgroundCommand } from '@ramu/shared/chat/backgroundCommands'
 import { toolInputText } from '@ramu/shared/chat/toolLog'
 import { BackgroundCommandsSection, useBackgroundTerminals } from '../chat/BackgroundCommands'
@@ -459,14 +458,7 @@ export const AgentView = memo(function AgentView({
   const threadServers = useThreadServers(session?.taskId, visible)
   const computerActivity = useComputerActivity(session && !session.parentId ? session.taskId : undefined, visible)
   const recording = useRecording(session?.taskId, visible)
-  const onThisComputer = host.id === ownHostId()
-  useAutoFloat({
-    taskId: session && !session.parentId ? session.taskId : undefined,
-    sessionId: view.sessionId,
-    events,
-    active: visible && !viewOnly,
-    ownDisplay: onThisComputer && computerActivity.session?.target.kind === 'display',
-  })
+  useFollowLiveUse({ taskId: session && !session.parentId ? session.taskId : undefined, sessionId: view.sessionId })
   const sendQueued = (messageId: string, interrupt: boolean) =>
     void act(async () => {
       setQueueActions((current) => ({ ...current, [messageId]: busyAgent && !interrupt ? 'steer' : 'send' }))

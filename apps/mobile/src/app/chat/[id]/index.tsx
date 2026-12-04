@@ -2,7 +2,6 @@ import { projectIdentity, useHostIdentities } from '../../../runtime/identities'
 import { arrivedRow, handOver } from '../../../runtime/sentRow'
 import { deliveryVisible, outboxAsQueued, visibleText } from '../../../runtime/transcript'
 import { createRowVisibility } from '../../../runtime/rowVisibility'
-import { dismissLiveUse, newLiveUse } from '../../../runtime/liveSurface'
 import { goBackOrHome, type ThreadArrival } from '../../../runtime/navigation'
 import { rankHosts } from '@ramu/shared/continuation'
 import { ThreadInfoSheet } from '../../../components/ThreadInfo'
@@ -370,26 +369,9 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
   const [refresh, setRefresh] = useState(0)
   const [sheet, setSheet] = useState(false)
   const [usageOpen, setUsageOpen] = useState(false)
-  const [tool, setToolState] = useState<'browser' | 'computer' | 'device' | null>(null)
-  // The live view opens by itself when the agent starts using a browser, computer or test device, as Float does on
-  // the desktop; closing it keeps it closed until the next message.
-  const liveUse = useRef<{ seen: Set<string> | null; dismissedAfter: number; thread?: string }>({
-    seen: null,
-    dismissedAfter: 0,
-  })
-  const itemsRef = useRef(chat?.items ?? [])
-  itemsRef.current = chat?.items ?? []
-  const setTool = useCallback((next: 'browser' | 'computer' | 'device' | null) => {
-    if (next === null) dismissLiveUse(itemsRef.current, liveUse.current)
-    setToolState(next)
-  }, [])
-  const liveViewOn = chat ? shown.preferences?.liveViewDesktop !== false : false
-  useEffect(() => {
-    if (!chat) return
-    if (liveUse.current.thread !== chat.id) liveUse.current = { seen: null, dismissedAfter: 0, thread: chat.id }
-    const kind = newLiveUse(chat.items, liveUse.current)
-    if (kind && liveViewOn && contentScreenFocused && tool === null && chat.status === 'running') setToolState(kind)
-  }, [chat, liveViewOn, contentScreenFocused, tool])
+  // The viewers open only from their pills and menu items: the agent using a browser, computer or test device keeps the
+  // person in the conversation.
+  const [tool, setTool] = useState<'browser' | 'computer' | 'device' | null>(null)
   // A server from the Servers sheet, opened as a tab in the thread's browser once the viewer is up.
   const [pageToOpen, setPageToOpen] = useState<string | null>(null)
   const [serversFor, setServersFor] = useState<string | null>(null)

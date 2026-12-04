@@ -2,6 +2,8 @@
 
 Agents can work in a browser, on your computer's screen or apps, and on iOS Simulators and Android emulators. You can watch, take control or stop them at any time.
 
+The agent's work never takes you away from the thread. While it uses a browser, a computer or a test device, a chip above the message box says so (with a green dot while the agent acts), and you open the page, screen or device from that chip when you want to see it. Nothing opens over the conversation by itself, on the desktop or the phone.
+
 ## Browser
 
 **Settings → Browser** chooses the agent's browser: Ramu's integrated browser (default) or the provider's own tools.
@@ -13,6 +15,8 @@ Agents can work in a browser, on your computer's screen or apps, and on iOS Simu
 - The agent closes its own tabs when it is done, even ones an earlier turn opened, but never a tab you control.
 - **Profiles:** **Default** keeps sign-ins on this host. **Temporary** is cleared after each run. **Import…** copies sign-in cookies from Chrome, Edge, Brave, Vivaldi, Arc (macOS) or Firefox into a new profile. On Windows only Firefox can be imported.
 - **Engine:** **Automatic** uses the desktop app's own browser when Ramu is open on the host, and the host's Chromium otherwise (as on a headless server).
+- When the agent wants you to see a page (a result to review, a sign-in to finish), the Browser chip reads **Browser: page ready for you** and the page's row says **Ready for you to look**. The page opens when you choose it; opening the Browser pane clears the mark.
+- The Browser pane lists its pages as tabs, styled like the workspace's own, only once it has more than one; a single page needs no second row, so **New tab** sits in the toolbar. A tab's close button shows on the tab in use, on hover and on keyboard focus.
 - **Downloads** need your approval first and are never opened automatically. **Uploads** take files from inside the workspace.
 
 On the phone, the Browser pill opens a full-screen viewer. **Open on this phone** loads the page in a private browser on the phone instead. A dev server listening only on the host's `localhost` opens there too. The host opens a port for that phone alone, shown with the dev server's port under the address, and closes it when you leave the page or after 30 minutes ([Security](../security-model.md#remote-access)).
@@ -54,6 +58,6 @@ A recording never includes the computer's own screen. It stops after one minute 
 
 ## Float
 
-**Float** on the desktop's Browser, Computer and test device trays keeps a small live view of the thread while you work elsewhere in Ramu. It also opens by itself when the agent in the thread you are looking at uses a browser, computer or test device that is not already on screen (this computer's whole display never floats by itself, since you already see it, and neither does a browser on another host's desktop app, which shares no picture). It follows what the agent uses and goes away a few seconds after the work ends. Move it, pick what it shows or put it above other apps, and it stays until you close it. Once closed, it opens by itself for that thread again only after your next message, and it never replaces a Float you opened for another thread. Drag it by its title to put it anywhere in the window (or focus the title and use the arrow keys). It keeps that place. It shows the thread's state, **Open** and Close, a chip for each screen or tab it can show, and **Stop the agent** and a **Stop** for each screen in use under ⋯. **Keep on top of other apps** moves it into a small window above every app, hidden from screen sharing by default. Turn Float off in **Settings → Threads → Float on desktop**.
+**Float** on the desktop's Browser, Computer and test device chips keeps a small live view of the thread while you work elsewhere in Ramu. Only you open it: the agent's work never opens it by itself. Once open, it follows what the agent uses in that thread. Drag it by its title to put it anywhere in the window (or focus the title and use the arrow keys). This device remembers that place, as a share of the window, for every Float after it, also after a restart; when the window is smaller it stays inside it, and a place it can't read puts it back in the bottom-right corner. It shows the thread's state, **Open** and Close, a chip for each screen or tab it can show, and **Stop the agent** and a **Stop** for each screen in use under ⋯. **Keep on top of other apps** moves it into a small window above every app, hidden from screen sharing by default; that window remembers its own place and size on this device, and opens at its default place when the display it was on is gone. Turn the Float button off in **Settings → Threads → Float on desktop**.
 
-The phone has no Float. Browser, Computer and test devices show as pills that open the full-screen viewer.
+The phone has no Float. Browser, Computer and test devices show as pills that open the full-screen viewer when you tap them. When the row of pills above the message box is wider than the screen, an arrow at each end that has more says so, and tapping it scrolls that way.

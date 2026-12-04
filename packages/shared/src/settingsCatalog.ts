@@ -692,7 +692,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     title: 'Float on desktop',
     words: 'live view float tray corner window browser computer test device',
     path: 'liveViewDesktop',
-    help: 'Shows a small live view when the agent uses a browser, computer or test device that is not already on screen. You can also float it yourself, in a corner or a window above other apps. Stop stays in reach.',
+    help: 'Adds Float to the Browser, Computer and test device chips: a small live view you open yourself, in a corner or a window above other apps. It follows what the agent uses and never opens by itself. Stop stays in reach.',
   },
   {
     section: 'models',

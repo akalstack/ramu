@@ -3,12 +3,17 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { useWorkspace } from '../src/workspace/workspace'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'
 import { BrowserActivity, showBrowserTab } from '../src/chat/BrowserActivity'
-import { presentBrowser } from '../src/views/browserPane'
+import { presentBrowser, seenPresented } from '../src/views/browserPane'
 
 const fixture = vi.hoisted(() => ({
   openView: vi.fn(),
   activateView: vi.fn(),
   existing: null as { id: string; kind: 'browser'; tabId: string } | null,
+}))
+// The tray is drawn by calling it directly, outside a React render.
+vi.mock('react', async () => ({
+  ...(await vi.importActual<typeof import('react')>('react')),
+  useSyncExternalStore: (_subscribe: unknown, read: () => unknown) => read(),
 }))
 vi.mock('../src/ipc', () => ({ ramu: {} }))
 vi.mock('../src/settings/AppSettings', () => ({ useAppSettings: () => ({ preferences: { liveViewDesktop: true } }) }))
@@ -70,13 +75,23 @@ it('lists each tab with who controls it, qualifies stale activity and hides when
   expect(BrowserActivity({ state: { taskId: 'thread', tabs: [], stale: false, close: vi.fn() } })).toBeNull()
 })
 
-it('reveals a deliberate agent presentation only in the active thread and host', () => {
+it('marks a page the agent presents on the Browser chip instead of opening it, until the person opens it', () => {
   fixture.existing = null
   fixture.openView.mockClear()
-  const workspace = { ...useWorkspace(), ui: { activeTaskId: 'thread' } }
-  expect(presentBrowser(workspace, 'another-host', tab)).toBe(false)
-  expect(presentBrowser({ ...workspace, ui: { activeTaskId: 'other' } }, 'local', tab)).toBe(false)
+  fixture.activateView.mockClear()
+  const draw = () =>
+    renderToStaticMarkup(BrowserActivity({ state: { taskId: 'thread', tabs: [tab], stale: false, close: vi.fn() } }))
+  expect(draw()).not.toContain('Ready for you to look')
+  // Another host's or thread's page says nothing here.
+  presentBrowser({ ...tab, hostId: 'another-host' })
+  presentBrowser({ ...tab, threadId: 'other' })
+  expect(draw()).not.toContain('Ready for you to look')
+  presentBrowser(tab)
+  const html = draw()
+  expect(html).toContain('Browser: page ready for you')
+  expect(html).toContain('Ready for you to look')
   expect(fixture.openView).not.toHaveBeenCalled()
-  expect(presentBrowser(workspace, 'local', tab)).toBe(true)
-  expect(fixture.openView).toHaveBeenCalledWith('thread', { kind: 'browser', tabId: 'tab', url: 'https://a.test' })
+  expect(fixture.activateView).not.toHaveBeenCalled()
+  seenPresented('local', 'thread')
+  expect(draw()).not.toContain('Ready for you to look')
 })

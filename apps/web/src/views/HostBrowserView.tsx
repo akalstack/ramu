@@ -377,6 +377,19 @@ export function HostBrowserView({
     [wheelListener],
   )
   useEffect(() => () => attachPage(null), [attachPage])
+  const newTabButton = (
+    <Button
+      type="button"
+      size="icon-sm"
+      variant="ghost"
+      className="browser-tab-new"
+      aria-label={t('New browser tab')}
+      title={t('New browser tab')}
+      onClick={() => void open(new URL(search.template).origin, true)}
+    >
+      <Plus size={14} />
+    </Button>
+  )
   return (
     <>
       {viewOnly && (
@@ -394,32 +407,27 @@ export function HostBrowserView({
         style={{ display: viewOnly ? 'none' : undefined }}
         className="flex min-h-0 min-w-0 flex-1 flex-col"
       >
-        <div
-          role="tablist"
-          aria-label={t('Browser tabs')}
-          className="flex items-center gap-1 overflow-x-auto border-b border-(--line) p-1"
-        >
-          {tabs.map((entry, index) => (
-            <BrowserTabChip
-              key={entry.id}
-              tab={entry}
-              index={index}
-              count={tabs.length}
-              active={entry.id === tab?.id}
-              disabled={viewOnly || busy}
-              actions={tabActions}
-            />
-          ))}
-          <Button
-            type="button"
-            size="icon-sm"
-            variant="ghost"
-            aria-label={t('New browser tab')}
-            onClick={() => void open(new URL(search.template).origin, true)}
+        {/* One page needs no strip under the pane's own Browser tab: New tab then sits in the toolbar. */}
+        {tabs.length > 1 && (
+          <div
+            role="tablist"
+            aria-label={t('Browser tabs')}
+            className="flex flex-none items-center gap-1 overflow-x-auto border-b border-(--line) px-2 py-1"
           >
-            <Plus size={14} />
-          </Button>
-        </div>
+            {tabs.map((entry, index) => (
+              <BrowserTabChip
+                key={entry.id}
+                tab={entry}
+                index={index}
+                count={tabs.length}
+                active={entry.id === tab?.id}
+                disabled={viewOnly || busy}
+                actions={tabActions}
+              />
+            ))}
+            {newTabButton}
+          </div>
+        )}
         <form
           className="flex items-center gap-1 border-b border-(--line) p-2"
           onSubmit={(event) => {
@@ -522,6 +530,7 @@ export function HostBrowserView({
               {controlled ? t('Give control to agent') : t('Take control')}
             </Button>
           )}
+          {tabs.length <= 1 && newTabButton}
         </form>
         {needed || (tab && !controlled && !mayControl) ? (
           <div className="px-3 py-1">

@@ -10,12 +10,8 @@ export interface LiveViewPin {
   taskId: string
   /** A surface the person chose; absent means follow what the agent used last. */
   pinned?: LiveSurface
-  /** What the agent used last, as far as this device saw. */
+  /** What the agent used last while the view was open, as far as this device saw. */
   used?: LiveSurfaceKind
-  /** Opened because the agent used a surface, not by the person. Moving it or choosing what it shows keeps it. */
-  auto?: true
-  /** The person's message its thread works on. Once closed, it opens by itself again only for a newer one. */
-  request?: string
   /** Absent until the person moves it: the bottom-right corner. */
   position?: LivePosition
   /** Shown in its own window above other apps instead of inside Ramu's window. */
@@ -33,6 +29,13 @@ const span = (bounds: LiveBounds, size: Size) => ({
   y: Math.max(0, bounds.height - size.height - bounds.top - bounds.margin),
 })
 const clamp = (value: number) => Math.min(1, Math.max(0, value))
+
+/** A saved position that still reads as one: two shares of the free space, each from 0 to 1. */
+export function validPosition(value: unknown): value is LivePosition {
+  if (!value || typeof value !== 'object') return false
+  const { x, y } = value as Record<string, unknown>
+  return [x, y].every((share) => typeof share === 'number' && Number.isFinite(share) && share >= 0 && share <= 1)
+}
 
 /** Where the view is drawn, in pixels from the window's top-left, for a saved position (absent: bottom right). */
 export function livePlacement(position: LivePosition | undefined, bounds: LiveBounds, size: Size) {

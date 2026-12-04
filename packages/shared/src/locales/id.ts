@@ -38,8 +38,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Open providers': 'Buka provider',
   Favorites: 'Favorit',
   'Float on desktop': 'Mengambang di desktop',
-  'Shows a small live view when the agent uses a browser, computer or test device that is not already on screen. You can also float it yourself, in a corner or a window above other apps. Stop stays in reach.':
-    'Menampilkan tampilan langsung kecil saat agent memakai browser, komputer, atau perangkat uji yang belum terlihat di layar. Kamu juga bisa menampilkannya sendiri, di sudut atau di jendela di atas aplikasi lain. Tombol Hentikan selalu terjangkau.',
+  'Adds Float to the Browser, Computer and test device chips: a small live view you open yourself, in a corner or a window above other apps. It follows what the agent uses and never opens by itself. Stop stays in reach.':
+    'Menambahkan Mengambang ke chip Browser, Komputer, dan perangkat uji: tampilan langsung kecil yang kamu buka sendiri, di sudut atau di jendela di atas aplikasi lain. Tampilan ini mengikuti yang dipakai agent dan tidak pernah terbuka sendiri. Tombol Hentikan selalu terjangkau.',
+  'Browser: page ready for you': 'Browser: halaman siap untukmu',
+  'Ready for you to look': 'Siap untuk kamu lihat',
   'Test devices': 'Perangkat uji',
   'The test device was given back': 'Perangkat uji dikembalikan',
   'The test device restarted': 'Perangkat uji dimulai ulang',
@@ -4621,6 +4623,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Goal blocked': 'Goal terhambat',
   'Goal waiting for provider': 'Tujuan menunggu provider',
   'More activity': 'Aktivitas lainnya',
+  'Show more activity': 'Tampilkan aktivitas lainnya',
+  'Show earlier activity': 'Tampilkan aktivitas sebelumnya',
   'Stop requested by you': 'Kamu meminta berhenti',
   'Stop requested by agent': 'Agent meminta berhenti',
   'Agent is waiting': 'Agent sedang menunggu',
