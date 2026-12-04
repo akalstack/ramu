@@ -1,6 +1,6 @@
 // Settings as the last 1.x release saved them, read once into their 2.0 shape: by the v1 profile converter on the host
 // and when a v1 settings export or backup is imported. Nothing else in 2.0 reads a 1.x name.
-import type { NoticeKind } from './chat/noticeRouting'
+import { withThreadNotices, type NoticeKind } from './chat/noticeRouting'
 
 /** Top-level settings 2.0 removed: Ramu always does what they chose between, or the screen they shaped is gone. */
 const REMOVED = [
@@ -28,9 +28,6 @@ const RENAMED: Record<string, string> = { agentThreads: 'threadsStartThreads' }
 /** Phone and device layer fields whose setting 2.0 removed. */
 const REMOVED_LAYER_FIELDS = ['recentChatMode', 'modelChangeWarning']
 
-/** What **Tell me when an agent finishes** covered, so turning it off in 1.x mutes the same notices in 2.0. */
-const AGENT_NOTICES: NoticeKind[] = ['done', 'failed', 'input']
-
 const isObject = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value)
 
@@ -45,10 +42,11 @@ export function preferencesFromV1(saved: Record<string, unknown>): Record<string
       if (!(to in next)) next[to] = next[from]
       delete next[from]
     }
+  // **Tell me when an agent finishes** covered a thread's own notices, so turning it off mutes the same ones in 2.0.
   if (next.notifyAgentDone === false) {
     const notifications = isObject(next.notifications) ? next.notifications : {}
-    const muted = Array.isArray(notifications.muted) ? notifications.muted : []
-    next.notifications = { ...notifications, muted: [...new Set([...muted, ...AGENT_NOTICES])] }
+    const muted = Array.isArray(notifications.muted) ? (notifications.muted as NoticeKind[]) : []
+    next.notifications = { ...notifications, muted: [...new Set(withThreadNotices(muted, false))] }
   }
   for (const key of REMOVED) delete next[key]
   for (const [group, keys] of Object.entries(REMOVED_INSIDE)) {

@@ -59,7 +59,7 @@ export function convertV1Profile(db: DatabaseSync, path: string) {
   if (path !== ':memory:') convertSettingsFile(join(dirname(path), SETTINGS), review)
 }
 
-/** What 2.0 added to the 1.x schema: cleanup's dates and deleted threads, and routine failover. */
+/** What 2.0 changed in the 1.x schema: cleanup's dates and deleted threads, routine failover, no thread summaries. */
 function addV2Tables(db: DatabaseSync) {
   const columns = (table: string) =>
     (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((column) => column.name)
@@ -79,6 +79,10 @@ CREATE TABLE IF NOT EXISTS deleted_threads (
   );
 CREATE INDEX IF NOT EXISTS deleted_threads_by_time ON deleted_threads(deleted_at);
 `)
+  // Thread summaries went in 2.0; the morning brief and each thread's card say what they said.
+  db.exec(
+    "DROP TABLE IF EXISTS library_summary_chats; DROP TABLE IF EXISTS library_summaries; DELETE FROM app_state WHERE key = 'summaries-last-run-at'",
+  )
   // An artifact saved without a kind is a Page in 2.0, not a 1.x App. SQLite cannot change a column's default in place,
   // so the table is rebuilt; foreign keys are off during the conversion, so its versions and records stay attached.
   const artifacts = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'artifacts'").get() as {

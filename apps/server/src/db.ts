@@ -133,10 +133,6 @@ CREATE TABLE learning_jobs (id TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERE
 
 CREATE TABLE session_checkpoints (session_id TEXT PRIMARY KEY REFERENCES agent_sessions(id) ON DELETE CASCADE, data TEXT NOT NULL);
 
-CREATE TABLE library_summaries (id TEXT PRIMARY KEY, period_start INTEGER NOT NULL, period_end INTEGER NOT NULL, status TEXT NOT NULL, data TEXT NOT NULL, created_at INTEGER NOT NULL);
-
-CREATE TABLE library_summary_chats (summary_id TEXT NOT NULL REFERENCES library_summaries(id) ON DELETE CASCADE, task_id TEXT NOT NULL PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE, created_at INTEGER NOT NULL);
-
 CREATE TABLE installed_skill_revisions (id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT NOT NULL, name TEXT NOT NULL, content TEXT NOT NULL, reason TEXT, session_id TEXT, at INTEGER NOT NULL);
 
 CREATE TABLE session_provider_sessions (
@@ -325,8 +321,6 @@ CREATE INDEX sessions_by_parent ON agent_sessions(parent_session_id);
 CREATE INDEX memories_by_scope ON memories(status, project_id);
 
 CREATE INDEX memory_events_by_memory ON memory_events(memory_id, at);
-
-CREATE INDEX library_summary_chats_by_summary ON library_summary_chats(summary_id);
 
 CREATE INDEX installed_skill_revisions_by_path ON installed_skill_revisions(path, id);
 
