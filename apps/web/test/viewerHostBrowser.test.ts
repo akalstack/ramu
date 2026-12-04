@@ -296,3 +296,26 @@ it('offers a permission request instead of Take control when this computer lacks
   expect(tree.some((node) => node.props.children === 'Take control')).toBe(false)
   expect(tree.find((node) => node.type === 'permission')!.props.permission).toBe('browser')
 })
+
+it('closes the only host browser page from the toolbar, and leaves closing to the strip with two pages', async () => {
+  const only = { id: 'only', generation: 1, controller: null, url: 'https://only.example', inputReady: true }
+  let tabs: unknown[] = [only]
+  state.invoke.mockImplementation(async (method: string) => (method === 'hostBrowser.list' ? tabs : null))
+  RenderBrowser()
+  await flush()
+  RenderBrowser()
+  await flush()
+  const toolbar = () => nodes(nodes(RenderBrowser()).find((node) => node.type === 'form'))
+  const close = toolbar().find((node) => node.props['aria-label'] === 'Close tab')!
+  expect(close.props).toMatchObject({ type: 'button', title: 'Close tab', size: 'icon-sm', variant: 'ghost' })
+  close.props.onClick()
+  await flush()
+  expect(state.invoke).toHaveBeenCalledWith('hostBrowser.close', 'task', 'only')
+  tabs = [only, { ...only, id: 'second', url: 'https://second.example' }]
+  RenderBrowser()
+  await vi.advanceTimersByTimeAsync(5000)
+  RenderBrowser()
+  await flush()
+  expect(nodes(RenderBrowser()).some((node) => node.props.role === 'tablist')).toBe(true)
+  expect(toolbar().some((node) => node.props['aria-label'] === 'Close tab')).toBe(false)
+})

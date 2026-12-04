@@ -6,6 +6,7 @@ import { canOpenBrowserLinkOnDevice } from '@ramu/shared/browserLinks'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'
 import type { Chat } from '../runtime/types'
 import { useStore } from '../runtime/store'
+import { seenPresented, usePagePresented } from '../runtime/browserPresented'
 import { font, space } from '../theme'
 import { Button, T } from './ui'
 import { BrowserViewer } from './BrowserViewer'
@@ -39,6 +40,11 @@ export function BrowserActivity({
   const viewOnly = store.computers?.find((host) => host.id === chat.computerId)?.access === 'viewer'
   const io = useRef(store)
   io.current = store
+  // The viewer on screen is the person looking: the Browser pill stops saying a page is ready for them.
+  const presented = usePagePresented(chat.computerId, chat.taskId, chat.items)
+  useEffect(() => {
+    if (open && presented && chat.taskId) seenPresented(chat.computerId, chat.taskId, chat.items)
+  }, [open, presented, chat.computerId, chat.taskId, chat.items])
   useEffect(() => {
     if (viewOnly || !open || !online || !chat.taskId) return
     let active = true

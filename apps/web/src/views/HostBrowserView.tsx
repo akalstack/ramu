@@ -2,7 +2,7 @@ import { BrowserViewerInput, browserControlNotice, watchBrowserFrames } from '@r
 import { BrowserTabChip, type BrowserTabActions } from './BrowserTabChip'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Keyboard, LoaderCircle, Plus, RotateCw, Upload } from '@/icons'
+import { ArrowLeft, ArrowRight, Keyboard, LoaderCircle, Plus, RotateCw, Upload, X } from '@/icons'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'
 import type {
   BrowserDialog,
@@ -531,6 +531,20 @@ export function HostBrowserView({
             </Button>
           )}
           {tabs.length <= 1 && newTabButton}
+          {/* With no strip there is no tab to close from, so the single page closes from the toolbar. */}
+          {tab && tabs.length <= 1 && (
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="ghost"
+              aria-label={t('Close tab')}
+              title={t('Close tab')}
+              disabled={busy}
+              onClick={() => closeTabs([tab])}
+            >
+              <X size={14} />
+            </Button>
+          )}
         </form>
         {needed || (tab && !controlled && !mayControl) ? (
           <div className="px-3 py-1">

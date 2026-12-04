@@ -1,22 +1,46 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+type Slot = { current?: unknown; deps?: unknown[]; value?: unknown; cleanup?: void | (() => void) }
+// Hooks keep their state between renders of one mount, so a test can render, let effects load tabs, and render again.
 const state = vi.hoisted(() => ({
-  effects: [] as (() => void | (() => void))[],
+  cursor: 0,
+  slots: [] as Slot[],
+  effects: [] as (() => void)[],
   invoke: vi.fn(),
-  cleanups: [] as (() => void)[],
+  closeView: vi.fn(),
 }))
+const changed = (previous: Slot | undefined, deps: unknown[]) =>
+  !previous || deps.some((dep, i) => dep !== previous.deps?.[i])
 vi.mock('react', async () => ({
   ...(await vi.importActual<typeof import('react')>('react')),
-  useState: (value: unknown) => [typeof value === 'function' ? value() : value, vi.fn()],
-  useRef: (value: unknown) => ({ current: value }),
-  useCallback: (callback: unknown) => callback,
-  useEffect: (effect: () => void | (() => void)) => {
-    state.effects.push(effect)
+  useRef: (value: unknown) => (state.slots[state.cursor++] ??= { current: value }),
+  useState: (value: unknown) => {
+    const slot = (state.slots[state.cursor++] ??= { value: typeof value === 'function' ? value() : value })
+    return [
+      slot.value,
+      (next: unknown) => {
+        slot.value = typeof next === 'function' ? next(slot.value) : next
+      },
+    ]
+  },
+  useCallback: (callback: unknown, deps: unknown[]) => {
+    const index = state.cursor++
+    if (changed(state.slots[index], deps)) state.slots[index] = { deps, value: callback }
+    return state.slots[index]!.value
+  },
+  useEffect: (effect: () => void | (() => void), deps: unknown[]) => {
+    const index = state.cursor++
+    const previous = state.slots[index]
+    if (changed(previous, deps))
+      state.effects.push(() => {
+        if (typeof previous?.cleanup === 'function') previous.cleanup()
+        state.slots[index] = { deps, cleanup: effect() }
+      })
   },
 }))
 vi.mock('../src/ipc', () => ({ ramu: { invoke: state.invoke, on: () => () => {} } }))
 vi.mock('../src/i18n', () => ({ useLanguage() {}, t: (text: string) => text }))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'host' }) }))
-vi.mock('../src/workspace/workspace', () => ({ useWorkspace: () => ({ closeView: vi.fn() }) }))
+vi.mock('../src/workspace/workspace', () => ({ useWorkspace: () => ({ closeView: state.closeView }) }))
 vi.mock('../src/settings/AppSettings', () => ({ useAppSettings: () => ({ preferences: {} }) }))
 vi.mock('../src/views/searchEngine', () => ({ useSearchEngine: () => ({ template: 'https://search.test/?q=%s' }) }))
 vi.mock('../src/components/desktop-button', () => ({ Button: 'button' }))
@@ -27,17 +51,32 @@ import { BrowserDownloads } from '../src/views/BrowserDownloads'
 import { LocalBrowserView as BrowserView } from '../src/views/BrowserView'
 import { requestBrowserNavigation, takeBrowserNavigation } from '../src/views/browserNavigation'
 
+const render = (url?: string, visible = true) => {
+  state.cursor = 0
+  return BrowserView({ taskId: 'thread', view: { kind: 'browser', id: 'view', url }, visible })
+}
+const flush = () => {
+  for (const effect of state.effects.splice(0)) effect()
+}
+const unmount = () => {
+  state.effects = []
+  for (const slot of state.slots.splice(0)) if (typeof slot?.cleanup === 'function') slot.cleanup()
+}
 const mount = (url?: string, visible = true) => {
-  BrowserView({ taskId: 'thread', view: { kind: 'browser', id: 'view', url }, visible })
-  for (const effect of state.effects.splice(0)) {
-    const cleanup = effect()
-    if (cleanup) state.cleanups.push(cleanup)
-  }
+  unmount()
+  render(url, visible)
+  flush()
 }
 const settle = async () => {
   for (let n = 0; n < 10; n++) await Promise.resolve()
 }
+const descendants = (node: unknown): ReactElement<Record<string, unknown>>[] => {
+  if (!isValidElement<Record<string, unknown>>(node)) return []
+  return [node, ...Children.toArray(node.props.children as never).flatMap(descendants)]
+}
+const toolbarOf = (tree: unknown) => descendants(descendants(tree).find((node) => node.type === 'form'))
 beforeEach(() => {
+  state.closeView.mockReset()
   state.invoke
     .mockReset()
     .mockImplementation(async (method) =>
@@ -45,9 +84,7 @@ beforeEach(() => {
     )
   takeBrowserNavigation('view', 'thread')
 })
-afterEach(() => {
-  for (const cleanup of state.cleanups.splice(0)) cleanup()
-})
+afterEach(unmount)
 
 it('does not create a browser page for an empty pane or a saved address', async () => {
   mount('https://saved.test')
@@ -86,19 +123,64 @@ it('does not let another thread consume an explicit link for a shared pane', () 
 })
 
 it('keeps New tab and downloads in the toolbar while there is no strip of pages to put New tab after', async () => {
-  const tree = BrowserView({ taskId: 'thread', view: { kind: 'browser', id: 'view' }, visible: true })
-  const descendants = (node: unknown): ReactElement<Record<string, unknown>>[] => {
-    if (!isValidElement<Record<string, unknown>>(node)) return []
-    return [node, ...Children.toArray(node.props.children as never).flatMap(descendants)]
-  }
-  const toolbar = descendants(tree).find((node) => node.type === 'form')!
-  const controls = descendants(toolbar)
+  unmount()
+  const tree = render()
+  const controls = toolbarOf(tree)
   expect(controls.some((node) => node.type === BrowserDownloads)).toBe(true)
   // No page, or one page, needs no strip of its own under the pane's Browser tab.
   expect(descendants(tree).some((node) => node.props.role === 'tablist')).toBe(false)
+  // With no page there is nothing to close.
+  expect(controls.some((node) => node.props['aria-label'] === 'Close tab')).toBe(false)
   const add = controls.find((node) => node.props['aria-label'] === 'New browser tab')!
   expect(add.props.type).toBe('button')
   await (add.props.onClick as () => Promise<void>)()
   await settle()
   expect(state.invoke).toHaveBeenCalledWith('browser.open', 'host', 'thread', 'https://search.test', 'default')
+})
+
+const page = (id: string, controller: 'human' | 'agent' | null = 'human') => ({
+  id,
+  hostId: 'host',
+  threadId: 'thread',
+  url: `https://${id}.test`,
+  title: id,
+  controller,
+  inputReady: true,
+})
+const showing = async (tabs: ReturnType<typeof page>[]) => {
+  state.invoke.mockImplementation(async (method) => (method === 'browser.list' ? tabs : null))
+  mount()
+  await settle()
+  render()
+  flush()
+  await settle()
+  return render()
+}
+
+it('closes the only page from the toolbar, which closes the pane with it', async () => {
+  const controls = toolbarOf(await showing([page('only')]))
+  const close = controls.find((node) => node.props['aria-label'] === 'Close tab')!
+  expect(close.props).toMatchObject({ type: 'button', title: 'Close tab', size: 'icon-sm', variant: 'ghost' })
+  // It sits next to New tab, as the strip's close would beside its tabs.
+  const newTab = controls.findIndex((node) => node.props['aria-label'] === 'New browser tab')
+  expect(controls.indexOf(close)).toBeGreaterThan(newTab)
+  ;(close.props.onClick as () => void)()
+  await settle()
+  expect(state.invoke).toHaveBeenCalledWith('browser.close', 'host', 'thread', 'only')
+  expect(state.closeView).toHaveBeenCalledWith('thread', 'view')
+})
+
+it('asks before closing the only page while the agent is using it', async () => {
+  const controls = toolbarOf(await showing([page('only', 'agent')]))
+  ;(controls.find((node) => node.props['aria-label'] === 'Close tab')!.props.onClick as () => void)()
+  await settle()
+  expect(state.invoke).not.toHaveBeenCalledWith('browser.close', 'host', 'thread', 'only')
+  const dialog = descendants(render()).find((node) => node.props.confirmLabel === 'Close tab')
+  expect(dialog).toBeDefined()
+})
+
+it('leaves closing to the tab strip once there are two pages', async () => {
+  const tree = await showing([page('first'), page('second')])
+  expect(descendants(tree).some((node) => node.props.role === 'tablist')).toBe(true)
+  expect(toolbarOf(tree).some((node) => node.props['aria-label'] === 'Close tab')).toBe(false)
 })

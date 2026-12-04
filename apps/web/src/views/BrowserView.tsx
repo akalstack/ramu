@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, ArrowUpRight, Hand, LoaderCircle, Plus, RotateCw } from '@/icons'
+import { ArrowLeft, ArrowRight, ArrowUpRight, Hand, LoaderCircle, Plus, RotateCw, X } from '@/icons'
 import { Dialog } from '../Menu'
 import type { BrowserDialog } from '@ramu/shared/browserBridge'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'
@@ -556,6 +556,20 @@ export function LocalBrowserView({
           </Button>
         )}
         {threadTabs.length <= 1 && newTabButton}
+        {/* With no strip there is no tab to close from, so the single page closes from the toolbar. */}
+        {tab && threadTabs.length <= 1 && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t('Close tab')}
+            title={t('Close tab')}
+            disabled={busy}
+            onClick={() => requestClose([tab])}
+          >
+            <X size={14} />
+          </Button>
+        )}
       </form>
       {(error || listError || tab?.crashed || (tab && (tab.free || tab.released || controllerText(tab)))) && (
         <p

@@ -342,6 +342,7 @@ function load(file, os, given = {}, globals = {}) {
       if (id === '@ramu/shared/chat/presentation') return chatPresentation
       if (id === '@ramu/shared/viewerAccess') return sharedViewerAccess
       if (id.endsWith('/browserViewerState')) return browserViewerState
+      if (id.endsWith('/browserPresented')) return load('runtime/browserPresented.ts', os, overrides, globals)
       if (id.endsWith('/remoteKeyboard')) return remoteKeyboard
       if (id.endsWith('/computerGestures')) return computerGestures
       if (id.endsWith('/ViewerChrome'))
@@ -438,7 +439,7 @@ for (const os of ['ios', 'android']) {
     const render = () =>
       hooks.render(() =>
         BrowserActivity({
-          chat: { computerId: 'a', taskId: 'thread' },
+          chat: { computerId: 'a', taskId: 'thread', items: [] },
           open,
           onClose: () => {
             open = false
@@ -494,7 +495,9 @@ test('the phone opens its host browser directly inside the menu screen', async (
     '@ramu/shared/browserLinks': browserLinks,
   })
   const render = () =>
-    hooks.render(() => BrowserActivity({ chat: { computerId: 'a', taskId: 'thread' }, open: true, onClose() {} }))
+    hooks.render(() =>
+      BrowserActivity({ chat: { computerId: 'a', taskId: 'thread', items: [] }, open: true, onClose() {} }),
+    )
   render()
   await settle()
   const tree = render()
@@ -503,6 +506,88 @@ test('the phone opens its host browser directly inside the menu screen', async (
   assert.ok(!nodes(tree).some((node) => node.type === 'Sheet'))
   assert.equal(find(tree, 'BrowserViewer').props.hostManaged, true)
   assert.ok(!nodes(tree).some((node) => node.type === 'Button' && node.props.title === 'View host browser'))
+  hooks.dispose()
+})
+
+test('the Browser pill says a page is ready for the person until the browser viewer shows', async () => {
+  const hooks = hookHarness()
+  const listeners = []
+  const store = {
+    language: 'en',
+    computers: [{ id: 'a', name: 'Laptop' }],
+    isOnline: () => true,
+    mayUse: () => true,
+    subscribe: (_host, listener) => {
+      listeners.push(listener)
+      return () => {}
+    },
+    invoke: async (_host, method) =>
+      method === 'hostBrowser.status'
+        ? { engine: 'auto', available: false, viewable: false }
+        : { available: true, tabs: [{ id: 'tab', title: 'Result', url: 'https://example.com', controller: null }] },
+  }
+  const presented = load('runtime/browserPresented.ts', 'ios', { react: hooks.react })
+  const given = {
+    react: hooks.react,
+    '../runtime/store': { useStore: () => store },
+    '../runtime/threadActivity': { deviceToolKey: () => '' },
+    '../runtime/browserPresented': presented,
+  }
+  const { BrowserNotice, useThreadBrowserTabs } = load('components/BrowserNotice.tsx', 'ios', given)
+  const { BrowserActivity } = load('components/BrowserActivity.tsx', 'ios', {
+    ...given,
+    '@ramu/shared/browserLinks': browserLinks,
+  })
+  const call = (id, name, input = '') => ({ kind: 'tool', id, status: 'completed', source: { name }, input })
+  const chat = {
+    computerId: 'a',
+    taskId: 'thread',
+    items: [
+      { kind: 'user', id: 'ask' },
+      call('open', 'mcp__ramu__browser_open'),
+      call('show', 'mcp__ramu__browser_present'),
+    ],
+  }
+  let open = false
+  const render = () =>
+    hooks.render(() => {
+      const { tabs } = useThreadBrowserTabs(chat)
+      const pill = BrowserNotice({ chat, tabs, onOpen: () => (open = true) })
+      return { props: { children: [pill, BrowserActivity({ chat, open, onClose() {} })] } }
+    })
+  const pill = () => find(render(), 'ActivityPill').props
+  render()
+  await settle()
+  // The agent presented the page: the pill says so, and stands out, until the person opens the browser from it.
+  assert.equal(pill().label, 'Browser: page ready for you')
+  assert.equal(pill().emphasis, true)
+  pill().onPress()
+  render()
+  await settle()
+  open = false
+  assert.equal(pill().label, 'Browser')
+  // A helper's presented page reaches the phone as the host's event, not in the thread's transcript.
+  for (const listener of listeners) listener('hostBrowser:present', { id: 'tab', threadId: 'other' })
+  assert.equal(pill().label, 'Browser')
+  for (const listener of listeners) listener('hostBrowser:present', { id: 'tab', threadId: 'thread' })
+  assert.equal(pill().label, 'Browser: page ready for you')
+  open = true
+  render()
+  open = false
+  assert.equal(pill().label, 'Browser')
+  // A page opened in the foreground asks the same; one from before the person's last message does not.
+  chat.items = [
+    ...chat.items,
+    { kind: 'user', id: 'next' },
+    call('front', 'browser_open', '{"presentation":"foreground"}'),
+  ]
+  assert.equal(pill().label, 'Browser: page ready for you')
+  chat.items = [
+    ...chat.items,
+    { kind: 'user', id: 'later' },
+    call('quiet', 'browser_open', '{"url":"https://example.com"}'),
+  ]
+  assert.equal(pill().label, 'Browser')
   hooks.dispose()
 })
 
@@ -1702,6 +1787,8 @@ function hookHarness() {
         const index = refIndex++
         return (refs[index] ??= { current: initial })
       },
+      // Each render reads the store afresh, so a change shows on the next render.
+      useSyncExternalStore: (_subscribe, snapshot) => snapshot(),
       useEffect(run, deps) {
         const index = effectIndex++
         const previous = effects[index]
@@ -8108,7 +8195,7 @@ for (const os of ['ios', 'android']) {
       '../runtime/store': { useStore: () => store },
     })
     const tree = hooks.render(() =>
-      BrowserActivity({ chat: { computerId: 'a', taskId: 'task' }, open: true, onClose() {} }),
+      BrowserActivity({ chat: { computerId: 'a', taskId: 'task', items: [] }, open: true, onClose() {} }),
     )
     await settle()
     assert.deepEqual(calls, [])

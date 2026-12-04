@@ -5,6 +5,7 @@ import { useSay } from '../i18n'
 import { useLatestStore, useStoreValue } from '../runtime/store'
 import type { Chat } from '../runtime/types'
 import { deviceToolKey } from '../runtime/threadActivity'
+import { notePresented, usePagePresented } from '../runtime/browserPresented'
 import { ActivityPill } from './ActivityPill'
 
 /** This thread's browser tabs, metadata only. One reader feeds the activity pill and the viewer. */
@@ -42,7 +43,9 @@ export function useThreadBrowserTabs(chat: Chat | undefined) {
       }
     }
     void load()
-    const off = io().subscribe(host, (...[channel]) => {
+    const off = io().subscribe(host, (...[channel, payload]) => {
+      if ((channel === 'browser:present' || channel === 'hostBrowser:present') && payload.threadId === task)
+        notePresented(host, task)
       if (['browser:changed', 'hostBrowser:changed', 'browser:present', 'hostBrowser:present'].includes(channel))
         void load()
     })
@@ -55,20 +58,24 @@ export function useThreadBrowserTabs(chat: Chat | undefined) {
   return { tabs: viewOnly || !task ? [] : tabs, viewable: viewable && !viewOnly }
 }
 
-/** Sits with the computer-use bar: shows when this thread has browser tabs and opens the live view in one tap. */
+/**
+ * Sits with the computer-use bar: shows when this thread has browser tabs and opens the live view in one tap. When the
+ * agent asked the person to look at a page, it says so until the browser viewer shows, as the desktop's chip does.
+ */
 export function BrowserNotice({ chat, tabs, onOpen }: { chat: Chat; tabs: BrowserTabInfo[]; onOpen(): void }) {
   const say = useSay()
   const online = useStoreValue((store) => store.isOnline(chat.computerId))
+  const ready = usePagePresented(chat.computerId, chat.taskId, chat.items)
   const tab = tabs[0]
   if (!chat.taskId || !tab) return null
   const agent = tabs.some((entry) => entry.controller === 'agent' && !entry.paused)
   return (
     <ActivityPill
       icon={Globe}
-      label={agent ? say('Using browser') : say('Browser')}
+      label={ready ? say('Browser: page ready for you') : agent ? say('Using browser') : say('Browser')}
       accessibilityLabel={`${say('Open browser')}, ${tab.title || tab.url}`}
-      tone={!online ? 'off' : agent ? 'attention' : 'quiet'}
-      emphasis={agent}
+      tone={!online ? 'off' : agent || ready ? 'attention' : 'quiet'}
+      emphasis={agent || ready}
       onPress={onOpen}
     />
   )
