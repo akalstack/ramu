@@ -9,20 +9,19 @@ import {
   ShieldCheck,
   Target,
 } from '@/icons'
-import type { BriefMark, BriefTone, InboxTab } from '@ramu/shared/hostInbox'
+import type { BriefMark, BriefTone } from '@ramu/shared/hostInbox'
 import type { ComputerStatus } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { RowButton } from '@/components/row-button'
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { DateTime } from 'luxon'
 import { t } from '../i18n'
 import { timeAgo } from '../Menu'
 import { StatusDot, statusText } from '../workspace/computers'
 
-/** The Inbox tabs, one look for one host and for many: a line under the active tab and a quiet count pill. */
-export function InboxTabsList({ tabs }: { tabs: { id: InboxTab; label: string; count: number }[] }) {
+/** A page's tabs, one look on Needs you and Work: a line under the active tab and a quiet count pill. */
+export function InboxTabsList({ tabs }: { tabs: { id: string; label: string; count: number }[] }) {
   return (
     <TabsList variant="line" className="h-9! w-full justify-start gap-5 border-b border-(--line) p-0">
       {tabs.map((entry) => (
@@ -224,15 +223,4 @@ export function InboxRow({
       {children && <div className={`px-3 pb-3${mark ? ' pl-14' : ''}`}>{children}</div>}
     </article>
   )
-}
-
-/** Items split into Today, Yesterday and Earlier by when they last changed, dropping empty days. */
-export function byDay<T>(items: T[], at: (item: T) => number): { label: string; items: T[] }[] {
-  const today = DateTime.now().startOf('day').toMillis()
-  const yesterday = today - 86_400_000
-  return [
-    { label: t('Today'), items: items.filter((item) => at(item) >= today) },
-    { label: t('Yesterday'), items: items.filter((item) => at(item) >= yesterday && at(item) < today) },
-    { label: t('Earlier'), items: items.filter((item) => at(item) < yesterday) },
-  ].filter((day) => day.items.length)
 }

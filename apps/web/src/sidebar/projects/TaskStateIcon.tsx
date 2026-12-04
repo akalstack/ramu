@@ -77,27 +77,6 @@ export function StatusMark({ task, status }: { task: Task; status: ThreadStatus 
   return <StateShape tone={toneOf(status)} goal={goal} label={label} />
 }
 
-/** A thread's state and when it last moved, side by side in the state's colour; `mark` is null when there is none. */
-export function StateAge({
-  status,
-  mark,
-  at,
-}: {
-  status: ThreadStatus | null
-  mark: ReactNode
-  at: number | undefined
-}) {
-  useLanguage()
-  return (
-    <span className="flex flex-none items-center gap-1.5 [&>.task-state]:mr-0">
-      {mark}
-      <span className={`min-w-6 text-right text-caption tabular-nums ${TEXT[status ? toneOf(status) : 'quiet']}`}>
-        {at ? timeAgo(at) : ''}
-      </span>
-    </span>
-  )
-}
-
 /**
  * The end of a row's first line, the same in every list and on the phone: the thread's mark beside its age, in one
  * colour, or a check once it is done. On hover the row's actions (`children`) take the age's place and the mark stays.

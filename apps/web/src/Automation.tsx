@@ -1,4 +1,5 @@
 import { PageSchedules } from './pages/PageSchedules'
+import { showRoutine } from './routineLinks'
 import { PRIMARY_ACTION_CLASS } from '@/components/button-classes'
 import { useSettingsEvents, useSettingsInvoke } from './settings/SettingsScope'
 import { ContentSkeleton } from '@/components/content-skeleton'
@@ -168,7 +169,7 @@ export function SchedulesPage({
       <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-6 pt-6 pb-10">
         <header className="automation-heading [&_h1]:text-heading [&_h1]:font-semibold [&_h1]:tracking-[-0.01em] [&_h1]:m-[0_0_4px] [&_p]:m-0 [&_p]:text-control flex items-center justify-between gap-5 mb-6">
           <div>
-            <h1>{t('Schedules')}</h1>
+            <h1>{t('Routines')}</h1>
             <p className="muted text-muted-foreground">
               {t('Agents run in the background, even when Ramu is closed.')}
             </p>
@@ -1283,10 +1284,7 @@ function TerminalCommandRow() {
 export function ScheduleChatCard({ schedule }: { schedule: Schedule }) {
   useLanguage()
   const ws = useWorkspace()
-  const open = () => {
-    ws.setSidebar('schedules')
-    setTimeout(() => window.dispatchEvent(new CustomEvent('ramu:schedule', { detail: { id: schedule.id } })), 100)
-  }
+  const open = () => showRoutine(ws, schedule.id)
   return (
     <div className="schedule-chat-card [&_.block]:mt-[5px] flex items-start gap-3 [border:1px_solid_transparent] rounded-(--radius-m) m-[12px_0] p-[15px] bg-fill">
       <CalendarClock size={16} />

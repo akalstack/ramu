@@ -130,7 +130,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       keys: 'mod+p',
       run: () => shell.openPalette('files'),
     },
-    { id: 'schedule.new', title: t('New schedule'), category: t('Schedules'), run: shell.createSchedule },
+    { id: 'schedule.new', title: t('New routine'), category: t('Routines'), run: shell.createSchedule },
     ...(shell.addProject
       ? [{ id: 'project.add', title: t('Add project…'), category: t('Project'), run: shell.addProject }]
       : []),
@@ -471,19 +471,16 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
     },
     {
       id: 'view.home',
-      title: t('Show home'),
+      title: t('Show Ramu'),
       category: t('View'),
-      run: () => {
-        shell.showSidebar?.('projects')
-        ws.showHome()
-      },
+      run: () => ws.setSidebar('ramu'),
     },
     {
       id: 'view.inbox',
-      title: t('Show inbox'),
+      title: t('Show Needs you'),
       category: t('View'),
       keys: 'mod+shift+i',
-      run: () => (shell.showSidebar ? shell.showSidebar('inbox') : ws.setSidebar('inbox')),
+      run: () => ws.setSidebar('needs-you'),
     },
     {
       id: 'view.pulls',
@@ -500,7 +497,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
     },
     {
       id: 'view.schedules',
-      title: t('Show schedules'),
+      title: t('Show routines'),
       category: t('View'),
       run: () => (shell.showSidebar ? shell.showSidebar('schedules') : ws.setSidebar('schedules')),
     },
@@ -508,7 +505,13 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       id: 'view.chats',
       title: t('Show threads'),
       category: t('View'),
-      run: () => (shell.showSidebar ? shell.showSidebar('projects') : ws.setSidebar('projects')),
+      run: () => ws.setSidebar('work'),
+    },
+    {
+      id: 'view.customize',
+      title: t('Show customize'),
+      category: t('View'),
+      run: () => ws.setSidebar('customize'),
     },
     {
       id: 'view.explorer',

@@ -1,10 +1,11 @@
 import { collapseScheduleRuns } from '@ramu/shared/chat/scheduleRuns'
+import { isRamuChat } from '@ramu/shared/workThreads'
 import { NO_PROJECT, type Project, type Task } from '@ramu/shared/types'
 import { t } from '../../i18n'
 
 /** Done threads gather across projects, including pinned and projectless threads. */
 export function sidebarThreads(tasks: Task[]) {
-  const visible = tasks.filter((task) => task.status !== 'archived')
+  const visible = tasks.filter((task) => task.status !== 'archived' && !isRamuChat(task))
   return {
     active: visible.filter((task) => !task.doneAt),
     done: visible.filter((task) => task.doneAt).sort((a, b) => b.doneAt! - a.doneAt!),
@@ -13,7 +14,9 @@ export function sidebarThreads(tasks: Task[]) {
 
 /** Archived threads, most recently active first, for the sidebar's Archived view. */
 export const archivedThreads = (tasks: Task[]) =>
-  tasks.filter((task) => task.status === 'archived').sort((a, b) => b.lastActiveAt - a.lastActiveAt)
+  tasks
+    .filter((task) => task.status === 'archived' && !isRamuChat(task))
+    .sort((a, b) => b.lastActiveAt - a.lastActiveAt)
 
 /** Opens the Archived view: the sidebar's foot, the command menu and Settings search all lead here. */
 export const openArchivedThreads = () => window.dispatchEvent(new Event('ramu:archived'))
@@ -47,7 +50,14 @@ export function projectThreadPreview(
   unread?: ReadonlySet<string>,
 ) {
   const sorted = tasks
-    .filter((task) => task.projectId === projectId && task.status !== 'archived' && !task.doneAt && !task.pinnedAt)
+    .filter(
+      (task) =>
+        task.projectId === projectId &&
+        task.status !== 'archived' &&
+        !task.doneAt &&
+        !task.pinnedAt &&
+        !isRamuChat(task),
+    )
     .sort((a, b) => b.lastActiveAt - a.lastActiveAt)
   const { visible, earlierRuns } = collapseScheduleRuns(
     sorted,

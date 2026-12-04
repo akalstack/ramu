@@ -1,43 +1,72 @@
-import { Settings } from '@/icons'
-import { Button } from '@/components/desktop-button'
+import { Blocks, ChartColumn, Settings } from '@/icons'
 import { formatKeys } from '../commands'
 import { t, useLanguage } from '../i18n'
+import { Menu } from '../Menu'
 import { AccountAvatar, useOwnAccount } from '../settings/AccountProfile'
 import type { SettingsSection } from '../settings/SettingsPage'
 
 /**
- * The foot of the rail opens Settings in one click. Signed in, it is the account's picture with a small gear on its
- * corner, so who is signed in stays visible and the account lives at the top of Settings; signed out it is the gear,
- * since the account is optional.
+ * The foot of the rail: Settings, and the Usage and Customize pages beside it. Signed in, it is the account's picture
+ * with a small gear on its corner, so who is signed in stays visible and the account lives at the top of Settings;
+ * signed out it is the gear, since the account is optional.
  */
-export function AccountMenuButton({ onOpen }: { onOpen: (section: SettingsSection) => void }) {
+export function AccountMenuButton({
+  onOpen,
+  onPage,
+}: {
+  onOpen: (section: SettingsSection) => void
+  onPage: (page: 'usage' | 'customize') => void
+}) {
   useLanguage()
   const account = useOwnAccount()
   const user = account?.signedIn ? account.user : null
-  const keys = formatKeys('mod+,')
+  const item = (icon: React.ReactNode, label: string, keys?: string) => (
+    <span className="flex w-full items-center gap-2">
+      {icon}
+      {label}
+      {keys && <span className="ml-auto pl-4 text-caption text-muted-foreground">{formatKeys(keys)}</span>}
+    </span>
+  )
   return (
-    <Button
-      variant="ghost"
-      size="icon-sm"
+    <Menu
+      standard
+      label={t('Settings')}
+      align="start"
+      header={
+        user && (
+          <div className="truncate px-2 pt-1.5 pb-1 text-caption text-muted-foreground">{user.name || user.email}</div>
+        )
+      }
       className="size-10 flex-none justify-center border-transparent bg-transparent p-0 text-muted-foreground hover:bg-hover hover:text-foreground"
-      aria-label={t('Settings')}
-      title={user ? `${t('Settings')} · ${user.name || user.email} (${keys})` : `${t('Settings')} (${keys})`}
-      onClick={() => onOpen('appearance')}
-    >
-      {user ? (
-        <span className="relative flex">
-          <AccountAvatar user={user} size={28} />
-          <span
-            aria-hidden="true"
-            data-gear-badge=""
-            className="absolute -right-1 -bottom-1 flex size-3.5 items-center justify-center rounded-full bg-muted text-foreground ring-2 ring-(--sidebar)"
-          >
-            <Settings size={9} strokeWidth={2.5} />
+      items={[
+        {
+          key: 'settings',
+          label: item(<Settings size={14} />, t('Settings…'), 'mod+,'),
+          onSelect: () => onOpen('appearance'),
+        },
+        {
+          key: 'usage',
+          label: item(<ChartColumn size={14} />, t('Usage'), 'mod+shift+u'),
+          onSelect: () => onPage('usage'),
+        },
+        { key: 'customize', label: item(<Blocks size={14} />, t('Customize')), onSelect: () => onPage('customize') },
+      ]}
+      icon={
+        user ? (
+          <span className="relative flex">
+            <AccountAvatar user={user} size={28} />
+            <span
+              aria-hidden="true"
+              data-gear-badge=""
+              className="absolute -right-1 -bottom-1 flex size-3.5 items-center justify-center rounded-full bg-muted text-foreground ring-2 ring-(--sidebar)"
+            >
+              <Settings size={9} strokeWidth={2.5} />
+            </span>
           </span>
-        </span>
-      ) : (
-        <Settings size={20} />
-      )}
-    </Button>
+        ) : (
+          <Settings size={20} />
+        )
+      }
+    />
   )
 }

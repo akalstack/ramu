@@ -494,7 +494,8 @@ function OtherHostProject({
 }
 
 /** Every host's threads on equal terms: the same stores and rows whichever host is on screen. */
-function useHostThreads(computers: Computer[]) {
+/** Every host's threads and projects: from its store once loaded, else from its last known overview. */
+export function useHostThreads(computers: Computer[]) {
   const ids = computers.map((computer) => computer.id)
   const stores = useWorkspacesOf(ids)
   const overviews = useHostOverviews(ids, (id) => !!stores[ids.indexOf(id)])
@@ -510,9 +511,10 @@ function useHostThreads(computers: Computer[]) {
   })
 }
 
-type HostThreads = ReturnType<typeof useHostThreads>[number]
+export type HostThreads = ReturnType<typeof useHostThreads>[number]
 
-function MergedRow({ task, source }: { task: Task; source: HostThreads }) {
+/** A thread from any host, acting through that host. */
+export function MergedRow({ task, source }: { task: Task; source: HostThreads }) {
   return (
     <HostScope host={source.host} store={source.store}>
       <TaskRow task={task} projectName={threadProjectName(source.projects, task.projectId)} />

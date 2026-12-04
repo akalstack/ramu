@@ -29,7 +29,6 @@ import { useHostSelection } from '../workspace/HostSelection'
 import { useWorkspace } from '../workspace/workspace'
 import { showPullRequest } from '../git/PullRequestsPage'
 import { invokeOn } from '../ipc'
-import { showInboxTab } from './navigation'
 import { useInboxModel } from './useBrief'
 
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>
@@ -96,7 +95,7 @@ function BriefRowView({
       .finally(() => setBusy(false))
   }
   // A row opens where its next step is: the request or the pull request's review. A failure
-  // opens its thread, which ends on the error with Retry beside it.
+  // opens its thread, which ends on the error with Retry beside it; a row about no one thread opens Work's threads.
   const open = () =>
     content.pullRequest && hostId === activeHost
       ? showPullRequest(ws, content.pullRequest.url, content.pullRequest.closed, content.pullRequest.askReviewers)
@@ -110,7 +109,7 @@ function BriefRowView({
               ? { sourceSeq: content.sourceSeq }
               : {}),
           })
-        : showInboxTab('running')
+        : ws.setSidebar('work')
   const request =
     row.kind === 'blocker' && (row.blocker.kind === 'approval' || row.blocker.kind === 'question')
       ? row.chat.inputSummary?.requests[0]

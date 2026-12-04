@@ -13,3 +13,8 @@ it('shows one page of finished threads at a time instead of every loaded one', (
   expect(donePage(2 * DONE_PAGE, 0, 1).older).toBe(false)
   expect(donePage(2 * DONE_PAGE, 7, 1).older).toBe(true)
 })
+
+it('starts a list without a preview on a full page, with nothing newer before it', () => {
+  expect(donePage(30, 0, 0, false)).toEqual({ start: 0, end: DONE_PAGE, newer: false, older: true })
+  expect(donePage(30, 0, 1, false).newer).toBe(true)
+})

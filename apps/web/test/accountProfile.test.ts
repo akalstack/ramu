@@ -64,21 +64,30 @@ const status = (signedIn: boolean): AccountStatus => ({
 })
 
 describe('the account at the foot of the rail', () => {
-  it('stays a plain Settings button when signed out, without asking to sign in', () => {
+  const render = () => renderToStaticMarkup(createElement(AccountMenuButton, { onOpen: () => {}, onPage: () => {} }))
+
+  it('stays a plain Settings menu when signed out, without asking to sign in', () => {
     state.account = status(false)
-    const html = renderToStaticMarkup(createElement(AccountMenuButton, { onOpen: () => {} }))
+    const html = render()
     expect(html).toContain('aria-label="Settings"')
     expect(html).not.toMatch(/Sign in|Ramu account/)
   })
 
-  it('shows the signed-in picture with a gear as the one Settings button, naming who it is', () => {
+  it('shows the signed-in picture with a gear, naming who it is', () => {
     state.account = status(true)
-    const html = renderToStaticMarkup(createElement(AccountMenuButton, { onOpen: () => {} }))
+    const html = render()
     expect(html).toContain(`data-avatar="${user.image}"`)
     expect(html).toContain('data-gear-badge')
     expect(html).toContain('aria-label="Settings"')
-    expect(html).toContain('Settings · Ada Lovelace')
-    expect(html.match(/<button/g)).toHaveLength(1)
+    expect(html).toContain('Ada Lovelace')
+  })
+
+  it('keeps Usage and Customize one click from Settings, since they left the rail', () => {
+    state.account = status(false)
+    const html = render()
+    expect(html).toContain('Settings…')
+    expect(html).toContain('Usage')
+    expect(html).toContain('Customize')
   })
 })
 

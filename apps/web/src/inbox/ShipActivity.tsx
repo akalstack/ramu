@@ -14,7 +14,7 @@ import { useHostRuntime } from '../workspace/workspace'
 import { InboxList, InboxMark, InboxRow } from './InboxParts'
 
 /**
- * Inbox's Done: what Ship did without asking, such as a check fix it pushed, with Open for the thread and Undo, which
+ * On Needs you, under what waits: what Ship did without asking, such as a check fix it pushed, with Open for the thread and Undo, which
  * reverts that fix while nothing came after it. Listed for a week.
  */
 export function ShipActivityList() {

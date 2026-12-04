@@ -148,7 +148,6 @@ vi.mock('../src/ipc', () => ({
 }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError() {} }))
 vi.mock('../src/workspace/TaskPane', () => ({ errorText: String }))
-vi.mock('../src/Home', () => ({ HomeFeed: () => null }))
 vi.mock('../src/Brand', () => ({ AnimatedMark: () => null }))
 vi.mock('../src/views/agent/components/AgentHeader', () => ({ StartingAgentHeader: () => null }))
 vi.mock('../src/views/agent/components/StartingThread', () => ({ StartingTranscript: () => null }))

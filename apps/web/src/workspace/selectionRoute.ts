@@ -83,7 +83,10 @@ export function applyDestination(
       openSummary(destination.summaryId)
       return true
     case 'inbox':
-      ws.setSidebar('inbox')
+      ws.setSidebar('needs-you')
+      return true
+    case 'ramu':
+      ws.setSidebar('ramu')
       return true
   }
 }

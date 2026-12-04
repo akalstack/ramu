@@ -126,7 +126,7 @@ function useHostsPullRequests(includeClosed: boolean, enabled = true) {
   }))
 }
 
-/** How many open pull requests wait on the person on the listed hosts, for the sidebar's badge. */
+/** How many open pull requests wait on the person on the listed hosts, for the count on Work's Pull requests tab. */
 export function usePullRequestsWaiting(): number {
   const lists = useHostsPullRequests(false)
   return mergedPullRequestRows(

@@ -4,7 +4,7 @@ import { UpdateNotices } from './UpdateNotices'
 import { NewModelsDialog, showNewModels } from '../models/NewModelsDialog'
 import { ProviderIcon } from '../models/ProviderIcon'
 import { AppToaster, notify, type AppToastData } from '@/components/app-toaster'
-import { MessageCircleQuestion } from '@/icons'
+import { BellRing, MessageCircleQuestion } from '@/icons'
 import { useEffect, useMemo, useRef } from 'react'
 import { useAppSettings } from '../settings/AppSettings'
 import { errorText } from '../lib/errors'
@@ -14,9 +14,15 @@ import { useHostSelection } from '../workspace/HostSelection'
 import { useHost } from '../workspace/HostProvider'
 import { TOAST_MS, notices, useNotices, useStatusPanelOpen, useStatusPanelReach } from './notificationCenter'
 import type { InboxNotice } from '@ramu/shared/chat/notices'
+import { routineReminder } from '@ramu/shared/reminders'
+import { finishReminder, snoozeReminder } from '../inbox/reminderActions'
+import { showRoutine } from '../routineLinks'
 import { isGlobalPage, type ModelNotice } from '@ramu/shared/types'
 
 type Notification = { id: string; message: string; source: string }
+
+/** A reminder that fired this recently toasts when it reaches the app; older ones wait in the list and Needs you. */
+const REMINDER_TOAST_WINDOW_MS = 10 * 60_000
 
 const pending: Omit<Notification, 'id'>[] = []
 let listening = false
@@ -210,27 +216,59 @@ export function Notifications() {
     void invoke('notices.dismiss', id).catch(() => {})
   }
   const inbox = useRef<InboxNotice[]>([])
+  // A reminder done or snoozed here leaves the host's list, which closes its toast and its row everywhere.
+  const settleReminder = (work: () => Promise<void>) =>
+    void work().catch((reason) => notifyError(errorText(reason), t('Reminders')))
   const publishInbox = (list: InboxNotice[]) => {
     // A notice read on the phone (or cleared anywhere) leaves the host's list, and its toast goes with it.
     const current = new Set(list.map((entry) => entry.id))
     for (const entry of inbox.current) if (!current.has(entry.id)) notify.close(entry.id)
+    const earlier = new Set(inbox.current.map((entry) => entry.id))
     inbox.current = list
     notices.setHost(
       list.map((entry): import('./notificationCenter').CenterNotice => {
+        // A reminder is about a routine, not a session: it opens its thread when it has one, else the routine.
         const open = () => {
-          openChat(entry.taskId, entry.sessionId)
+          if (entry.kind !== 'reminder') openChat(entry.taskId, entry.sessionId)
+          else if (entry.taskId) ws.openTask(entry.taskId)
+          else if (entry.scheduleId) showRoutine(ws, entry.scheduleId)
           notify.close(entry.id)
           dismissHost(entry.id)
         }
+        const reminder = routineReminder(entry) ? entry : null
+        const done = reminder && (() => settleReminder(() => finishReminder(hostId, reminder)))
+        const snooze = reminder && (() => settleReminder(() => snoozeReminder(hostId, reminder, 'hour')))
+        // A routine's reminder comes up as it fires, with its own Done and Snooze; one already listed stays quiet.
+        if (done && snooze && !earlier.has(entry.id) && Date.now() - entry.at < REMINDER_TOAST_WINDOW_MS)
+          notify.add<AppToastData>({
+            id: entry.id,
+            title: entry.title,
+            description: entry.body === entry.title ? undefined : entry.body,
+            type: 'info',
+            timeout: TOAST_MS.input,
+            priority: 'high',
+            data: {
+              icon: <BellRing size={16} />,
+              onDismiss: () => dismissHost(entry.id),
+              secondary: { label: t('Snooze 1 hour'), onClick: snooze },
+            },
+            actionProps: { children: t('Done'), onClick: done },
+          })
         return {
           id: entry.id,
           title: entry.title,
           description: entry.body,
           type: entry.kind === 'failed' ? 'error' : entry.kind === 'done' ? 'success' : 'info',
-          icon: entry.kind === 'input' ? <MessageCircleQuestion size={16} /> : undefined,
+          icon:
+            entry.kind === 'input' ? (
+              <MessageCircleQuestion size={16} />
+            ) : entry.kind === 'reminder' ? (
+              <BellRing size={16} />
+            ) : undefined,
           at: entry.at,
-          actionLabel: t('Open thread'),
-          onAction: open,
+          ...(done && snooze
+            ? { actionLabel: t('Done'), onAction: done, secondaryLabel: t('Snooze 1 hour'), onSecondary: snooze }
+            : { actionLabel: entry.kind === 'reminder' ? t('Open') : t('Open thread'), onAction: open }),
           onDismiss: () => dismissHost(entry.id),
           taskId: entry.taskId,
           sessionId: entry.sessionId,

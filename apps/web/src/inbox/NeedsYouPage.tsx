@@ -3,23 +3,21 @@ import { useInboxModel } from './useBrief'
 import { useHost } from '../workspace/HostProvider'
 import { useComputers } from '../workspace/computers'
 import { HostsInbox } from './HostsInbox'
-import { useEffect, useState } from 'react'
-import { useWorkspace } from '../workspace/workspace'
-import { Inbox, Loader, Sparkles } from '@/icons'
+import { useState } from 'react'
+import { Sparkles } from '@/icons'
 import type { LibrarySummary } from '@ramu/shared/types'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
-import { InboxEmpty, InboxList, InboxMark, InboxRow, InboxTabsList, byDay } from './InboxParts'
+import { InboxEmpty, InboxList, InboxMark, InboxRow, InboxTabsList } from './InboxParts'
 import { t, useLanguage } from '../i18n'
-import { AgentList, recentlyCompleted, rowsOf, useAgentOverview } from '../HomeAgents'
-import { FeedSection } from '../HomeSection'
+import { useAgentOverview } from '../HomeAgents'
 import { useSummaries } from '../summaries/useSummaries'
 import { openSummary } from '../summaries/openSummary'
 import { timeAgo } from '../Menu'
 import { StateDot } from '../sidebar/projects/TaskStateIcon'
-import type { InboxTab } from '@ramu/shared/hostInbox'
-import { saveInboxTab, savedInboxTab } from './navigation'
+import { saveNeedsYouTab, savedNeedsYouTab, type NeedsYouTab } from './navigation'
 import { LearningReviewList } from './LearningReviews'
 import { useLearningReviews } from '../learning/learningQueries'
+import { Reminders } from './Reminders'
 import { ShipActivityList } from './ShipActivity'
 
 /** What Ramu learned, one row per summary: the headline, how many changes, and its age or an unread dot. */
@@ -60,10 +58,10 @@ function LearnedList({ summaries }: { summaries: LibrarySummary[] }) {
 const LEARNED_MAX = 20
 
 /**
- * Everything agents and learning have for you: the Brief of what needs you, what is running, what Ramu learned and
- * finished work, one tab each.
+ * The one queue of what waits on the person: reminders, approvals, questions, failures and pull requests on the first
+ * tab, and what Ramu learned, with learning reviews waiting for Apply, on the second.
  */
-export function InboxPage() {
+export function NeedsYouPage() {
   const computers = useComputers()
   return computers && computers.computers.length > 1 ? <HostsInbox /> : <CurrentHostInbox />
 }
@@ -75,28 +73,16 @@ function CurrentHostInbox() {
   const reviews = useLearningReviews([host.id])
   const { model } = useInboxModel({ reviews })
   const { snapshot } = useSummaries()
-  const [tab, setTab] = useState<InboxTab>(savedInboxTab)
-  useEffect(() => {
-    const onTab = (event: Event) => setTab((event as CustomEvent<InboxTab>).detail)
-    window.addEventListener('ramu:inbox-tab', onTab)
-    return () => window.removeEventListener('ramu:inbox-tab', onTab)
-  }, [])
-  const choose = (next: InboxTab) => {
+  const [tab, setTab] = useState<NeedsYouTab>(savedNeedsYouTab)
+  const choose = (next: NeedsYouTab) => {
     setTab(next)
-    saveInboxTab(next)
+    saveNeedsYouTab(next)
   }
-  const running = rowsOf(groups, 'Running', 'Limit reached')
-  const ws = useWorkspace()
-  const finishedAt = (taskId: string) => ws.tasks.find((task) => task.id === taskId)?.lastActiveAt ?? 0
-  const completed = recentlyCompleted(groups, ws.tasks)
-  const days = byDay(completed, (item) => finishedAt(item.session.taskId))
   const summaries = (snapshot?.summaries ?? []).slice(0, LEARNED_MAX)
   const unread = summaries.filter((summary) => summary.status === 'unread').length
-  const tabs: { id: InboxTab; label: string; count: number }[] = [
+  const tabs: { id: NeedsYouTab; label: string; count: number }[] = [
     { id: 'brief', label: t('Needs you'), count: model.needsYou },
-    { id: 'running', label: t('Running'), count: running.length },
     { id: 'learned', label: t('Learned'), count: unread + model.learningReviews.length },
-    { id: 'completed', label: t('Done'), count: 0 },
   ]
   return (
     <div className="inbox-page flex min-h-0 flex-1 flex-col overflow-auto">
@@ -106,24 +92,17 @@ function CurrentHostInbox() {
             {String(error)}
           </p>
         )}
-        <Tabs value={tab} onValueChange={(value) => choose(value as InboxTab)} className="flex-col gap-5">
+        <Tabs value={tab} onValueChange={(value) => choose(value as NeedsYouTab)} className="flex-col gap-5">
           <InboxTabsList tabs={tabs} />
 
           <TabsContent value="brief" className="flex flex-col gap-6">
-            {tab === 'brief' && <Brief />}
-          </TabsContent>
-
-          <TabsContent value="running" className="flex flex-col gap-6">
-            {tab === 'running' &&
-              (running.length > 0 ? (
-                <AgentList items={running} />
-              ) : (
-                <InboxEmpty
-                  icon={<Loader />}
-                  title={t('No agents running')}
-                  detail={t('Threads and sub-agents that are working or waiting on a usage limit appear here.')}
-                />
-              ))}
+            {tab === 'brief' && (
+              <>
+                <Reminders />
+                <Brief />
+                <ShipActivityList />
+              </>
+            )}
           </TabsContent>
 
           <TabsContent value="learned" className="flex flex-col gap-6">
@@ -144,32 +123,6 @@ function CurrentHostInbox() {
                     icon={<Sparkles />}
                     title={t('No summaries yet')}
                     detail={t('Ramu summarizes the memories and skills it saves from your threads.')}
-                  />
-                )}
-              </>
-            )}
-          </TabsContent>
-
-          <TabsContent value="completed" className="flex flex-col gap-6">
-            {tab === 'completed' && (
-              <>
-                <ShipActivityList />
-                {days.map((day) => (
-                  <FeedSection key={day.label} title={day.label} count={day.items.length}>
-                    <AgentList items={day.items} />
-                  </FeedSection>
-                ))}
-                {completed.length > 0 ? (
-                  <p className="m-0 text-caption text-muted-foreground">
-                    {t(
-                      'Threads finished in the last 7 days. Older ones stay in the sidebar, and Search finds them all.',
-                    )}
-                  </p>
-                ) : (
-                  <InboxEmpty
-                    icon={<Inbox />}
-                    title={t('Nothing finished this week')}
-                    detail={t('Threads finished in the last 7 days are listed here. Older ones stay in the sidebar.')}
                   />
                 )}
               </>

@@ -26,17 +26,14 @@ import { SeparatorOverlay, usePanelRef, type Layout, type PanelSize } from 'reac
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/ui/input'
 import {
-  AppWindow,
-  Blocks,
-  ChartColumn,
+  Briefcase,
   CalendarClock,
   Inbox,
-  MessagesSquare,
+  Sparkles,
   SquarePen,
   Archive,
   Files,
   GitBranch,
-  GitPullRequest,
   MessageCircle,
   Pencil,
   PanelLeftClose,
@@ -83,11 +80,12 @@ import { TitleTooltips } from './TitleTooltips'
 import { AppSettingsProvider, useAppSettings } from './settings/AppSettings'
 import { ModelSetsProvider } from './models/ModelSets'
 import type { SettingsSection } from './settings/SettingsPage'
-import { SchedulesPage, type ScheduleThread } from './Automation'
-import { PagesPage } from './pages/PagesPage'
+import type { ScheduleThread } from './Automation'
 import { PageNotices } from './pages/PageNotices'
-import { InboxPage } from './inbox/InboxPage'
-import { PullRequestsPage, showPullRequest, usePullRequestsWaiting } from './git/PullRequestsPage'
+import { NeedsYouPage } from './inbox/NeedsYouPage'
+import { showPullRequest } from './git/PullRequestsPage'
+import { WorkPage, isWorkTab } from './work/WorkPage'
+import { ChoreSteps, RamuChatStatus, RamuHeader, useRamuChat } from './ramu/RamuPage'
 import { LINK_TARGET_KEY, linkTargetFrom, pullRequestLinkKey } from '@ramu/shared/browserLinks'
 import { deviceStorage } from './deviceStorage'
 import { useInboxModel } from './inbox/useBrief'
@@ -105,7 +103,7 @@ import { useGitChangeCount } from './git/useGitChangeCount'
 import { CommitPushButton } from './git/CommitPushButton'
 import { CreateEntryDialog } from './workspace/CreateEntryDialog'
 import { AddProjectDialog } from './workspace/AddProjectDialog'
-import { HomePage, NewThread } from './NewThread'
+import { NewThread } from './NewThread'
 import { BootScreen, Wordmark } from './Brand'
 import { paneFadeIn } from './workspace/paneMotion'
 import { ComputerSwitcher, useComputers } from './workspace/computers'
@@ -194,6 +192,13 @@ function Shell() {
   const [createScheduleRequested, setCreateScheduleRequested] = useState(false)
   const [palette, setPalette] = useState<PaletteMode | null>(null)
   const [sidebarHidden, setSidebarHidden] = useState(false)
+  // A page fills the window beside the rail: the thread list is for moving between open threads.
+  const landing = ui.sidebar === 'projects' && !ui.activeTaskId
+  const ramuPage = ui.sidebar === 'ramu' || (landing && !ws.composing)
+  const pageShown = isGlobalPage(ui.sidebar) || ramuPage
+  const sidebarCollapsed = sidebarHidden || pageShown
+  const pageShownRef = useRef(pageShown)
+  pageShownRef.current = pageShown
   const toggleSidebar = () =>
     animatePanelChange(
       () => setSidebarHidden((hidden) => !hidden),
@@ -215,7 +220,8 @@ function Shell() {
     setNavWidth(width)
     const collapsed = sidebarPanel.current?.isCollapsed() ?? width === 0
     if (width > 0 && !collapsed) setExpandedWidth(width)
-    setSidebarHidden((hidden) => (hidden === collapsed ? hidden : collapsed))
+    // A page folds the sidebar itself; only a fold the person made is remembered for when a thread opens again.
+    if (!pageShownRef.current) setSidebarHidden((hidden) => (hidden === collapsed ? hidden : collapsed))
   }
   // Dragging remembers sizes: the sidebar width and the tools column are device-wide layout sizes.
   const onShellLayout = (_layout: Layout, meta: { isUserInteraction: boolean }) => {
@@ -226,14 +232,14 @@ function Shell() {
   useLayoutEffect(() => {
     const panel = sidebarPanel.current
     if (!panel) return
-    const toggling = sidebarHidden !== panel.isCollapsed()
+    const toggling = sidebarCollapsed !== panel.isCollapsed()
     // The sidebar lands in one step and fades in when it comes back; the chat list inside is too heavy to reflow every frame.
-    const fade = toggling && !sidebarHidden ? paneFadeIn(document.getElementById('workspace-sidebar')) : undefined
-    if (sidebarHidden && !panel.isCollapsed()) panel.collapse()
-    if (!sidebarHidden && panel.isCollapsed()) panel.expand()
+    const fade = toggling && !sidebarCollapsed ? paneFadeIn(document.getElementById('workspace-sidebar')) : undefined
+    if (sidebarCollapsed && !panel.isCollapsed()) panel.collapse()
+    if (!sidebarCollapsed && panel.isCollapsed()) panel.expand()
     return fade
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [sidebarHidden] by design; the values it reads beyond these are current as of that run
-  }, [sidebarHidden])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [sidebarCollapsed] by design; the values it reads beyond these are current as of that run
+  }, [sidebarCollapsed])
   // Settings → reset layout sizes (and any other change of the saved width) applies to the live panel.
   useEffect(() => {
     const panel = sidebarPanel.current
@@ -329,12 +335,11 @@ function Shell() {
           toggleSidebar,
           addProject: () => void addProject.add(),
           createSchedule: () => {
-            setSidebarHidden(false)
             setCreateScheduleRequested(true)
             ws.setSidebar('schedules')
           },
           showSidebar: (tab) => {
-            if (tab === 'projects' || tab === 'schedules') setSidebarHidden(false)
+            if (tab === 'projects') setSidebarHidden(false)
             ws.setSidebar(tab)
           },
           showSearch: () => {
@@ -470,9 +475,10 @@ function Shell() {
   }, [ws])
   const globalPage = isGlobalPage(ui.sidebar)
   const workspaceTool = ui.sidebar === 'explorer' || ui.sidebar === 'search' || ui.sidebar === 'scm' ? ui.sidebar : null
-  // Chats with nothing open is the home page: the start box and a line leading to the Inbox. New chat without a project lands here too.
-  const landing = ui.sidebar === 'projects' && !ui.activeTaskId
-  // Auto exists only on the home page; a project pane never opens for it.
+  // With nothing open the window shows Ramu's chat; New thread without a project starts its own thread there instead.
+  const ramuChat = useRamuChat(ramuPage)
+  const ramuChatId = ramuPage ? ramuChat.data?.taskId : undefined
+  // Auto exists only on the start screen; a project pane never opens for it.
   const composingProject = ws.composing === AUTO_PROJECT ? NO_PROJECT : ws.composing
   const startProject = globalPage || landing ? null : (composingProject ?? (!ui.activeTaskId ? NO_PROJECT : null))
   const panes = new Map<string, string>()
@@ -487,14 +493,18 @@ function Shell() {
     : null
   // New chat in a project always runs in that project's pane, so it has the same rail and tools as its chats.
   if (startContext && (panes.has(startContext) || startProject !== NO_PROJECT)) panes.set(startContext, startContext)
+  // Ramu's chat is a thread with no project, so it is its own pane, shown only on the Ramu page.
+  if (ramuChatId) panes.set(ramuChatId, ramuChatId)
 
   // A host keeps many threads open. Each pane mounts the first time it is shown, so bringing a host on screen builds
   // the one thread it opens, not all of them; a pane then stays mounted, keeping its scroll and editors.
   const visiblePane =
+    ramuChatId ??
     [...panes].find(
       ([workspace, taskId]) =>
         !globalPage && !landing && (startProject ? workspace === startContext : ui.activeTaskId === taskId),
-    )?.[0] ?? null
+    )?.[0] ??
+    null
   const [shownPanes, setShownPanes] = useState({ host: shownHost, workspaces: new Set<string>() })
   if (shownPanes.host !== shownHost || (visiblePane && !shownPanes.workspaces.has(visiblePane))) {
     const earlier = shownPanes.host === shownHost ? shownPanes.workspaces : []
@@ -535,7 +545,6 @@ function Shell() {
   )
   // What the Brief holds, so the badge and the list always agree.
   const inboxCount = useInboxModel({ everyHost: true }).model.needsYou
-  const pullsWaiting = usePullRequestsWaiting()
   const attentionChats = ws.tasks.filter(
     (task) => task.status !== 'archived' && (ws.unread.has(task.id) || task.status === 'needs-input'),
   ).length
@@ -696,16 +705,15 @@ function Shell() {
       </Button>
     </nav>
   )
-  // With the sidebar hidden, chats that want attention show on its toggle instead.
-  /** One page on the sidebar's rail; choosing the page that is open goes back to the threads, except Inbox. */
+  /** One page on the rail beside the sidebar; the active page is marked by a bar on its edge. */
   const railButton = (
-    page: 'projects' | 'inbox' | 'pulls' | 'schedules' | 'artifacts' | 'customize' | 'usage',
+    page: 'ramu' | 'work' | 'needs-you',
     Icon: typeof Inbox,
     label: string,
     waiting: number,
     keys?: string,
   ) => {
-    const active = page === 'projects' ? !isGlobalPage(ui.sidebar) : ui.sidebar === page
+    const active = page === 'ramu' ? ramuPage : page === 'work' ? isWorkTab(ui.sidebar) : ui.sidebar === page
     return (
       <Button
         key={page}
@@ -716,7 +724,9 @@ function Shell() {
         aria-label={label}
         aria-description={waiting ? t('{0} waiting', { 0: waiting }) : undefined}
         title={keys ? `${label} (${keys})` : label}
-        onClick={() => ws.setSidebar(page === 'projects' || (active && page !== 'inbox') ? 'projects' : page)}
+        onClick={() => {
+          if (!active) ws.setSidebar(page)
+        }}
       >
         {active && (
           <span
@@ -730,6 +740,7 @@ function Shell() {
     )
   }
 
+  // With the sidebar hidden, chats that want attention show on its toggle instead.
   const sidebarToggle = (
     <Button
       variant="ghost"
@@ -752,15 +763,19 @@ function Shell() {
       onPointerDownCapture={(event) => {
         if ((event.target as HTMLElement).closest('[role="separator"]')) cancelPanelMotion()
       }}
-      className={`shell [&.no-sidebar_.sidebar]:opacity-0 [&.no-sidebar_.sidebar]:invisible [&_.sidebar_>_*]:min-w-[calc(var(--sidebar-w,_312px)_-_14px)] [&.no-sidebar_.main]:ml-[var(--island-gap)] relative h-full bg-window [--titlebar-h:44px] [--nav-width:var(--sidebar-w,_312px)] ${sidebarHidden ? ' no-sidebar' : ''}`}
+      className={`shell [&.no-sidebar_.sidebar]:opacity-0 [&.no-sidebar_.sidebar]:invisible [&_.sidebar_>_*]:min-w-[calc(var(--sidebar-w,_312px)_-_14px)] [&.no-sidebar_.main]:ml-[var(--island-gap)] relative h-full bg-window [--titlebar-h:44px] [--rail-width:44px] [--nav-width:var(--sidebar-w,_312px)] ${sidebarCollapsed ? ' no-sidebar' : ''}`}
       style={{ '--sidebar-w': `${expandedWidth}px`, '--nav-width': `${navWidth}px` } as React.CSSProperties}
     >
       <div className="app-titlebar [&_>_.task-header]:flex-1 [&_>_.task-header]:min-w-0 [&_>_.task-header]:h-[44px] [&_>_.task-header]:p-[0_10px_0_12px] [&_>_.task-header]:bg-transparent [&_>_.task-header]:[border:0] absolute inset-[0_0_auto] z-20 h-[var(--titlebar-h)] flex items-center [-webkit-app-region:drag] pr-[var(--island-gap)]">
         <div
           className="sidebar-titlebar @container flex flex-none items-center gap-2 min-w-0 h-full pr-2 pl-[max(16px,_calc(var(--window-controls-inset,_0px)_+_8px))]"
-          style={{ width: sidebarHidden ? 'calc(var(--window-controls-inset, 0px) + 44px)' : 'var(--nav-width)' }}
+          style={{
+            width: sidebarCollapsed
+              ? 'calc(var(--window-controls-inset, 0px) + 44px)'
+              : 'calc(var(--nav-width) + var(--rail-width))',
+          }}
         >
-          {!sidebarHidden && (
+          {!sidebarCollapsed && (
             <>
               <Button
                 variant="secondary"
@@ -774,151 +789,156 @@ function Shell() {
               </Button>
             </>
           )}
-          <div className="ml-auto flex items-center">{sidebarToggle}</div>
+          {!pageShown && <div className="ml-auto flex items-center">{sidebarToggle}</div>}
         </div>
-        {globalPage ? (
+        {pageShown ? (
           <header className="task-header [&_button]:[-webkit-app-region:no-drag] [&_input]:[-webkit-app-region:no-drag] [&_.chat-switch-btn:hover_.header-secondary]:text-soft [&_.header-center]:flex [&_.header-center]:items-center [&_.header-center]:gap-2 [&_.header-center]:flex-1 [&_.header-center]:min-w-0 [&_.header-center]:overflow-hidden [&::after]:[content:''] [&::after]:flex-1 [&_.header-title]:relative [&_.header-title]:top-[-1px] [&_.header-title]:leading-[20px] [&_.header-secondary]:relative [&_.header-secondary]:top-[-1px] [&_.header-secondary]:leading-[20px] [&_.header-meta]:relative [&_.header-meta]:top-[-1px] [&_.header-meta]:leading-[20px] [&_.header-meta]:shrink-0 [&_.header-meta]:max-w-[25%] [&_.header-meta]:overflow-hidden [&_.header-meta]:text-ellipsis [&_.chat-switch-btn]:justify-start [&_.chat-switch-btn]:w-[fit-content] [&_.chat-switch-btn]:max-w-[none] [&_.chat-switch-btn]:flex-initial [&_.chat-switch-btn_.header-title]:flex-initial [&_.chat-switch-btn_.header-title]:min-w-0 [&_.chat-switch-btn_.header-title]:max-w-[none] [&_.chat-switch-btn_.header-title]:text-left [&_.chat-switch-btn_.header-secondary]:flex-initial [&_.chat-switch-btn_.header-secondary]:min-w-0 [&_.chat-switch-btn_.header-secondary]:max-w-[none] [&_.chat-switch-btn_.header-secondary]:text-left [&:has(.workspace-tool-buttons)::after]:hidden [&_.workspace-tool-buttons]:ml-auto [&_.header-center_>_svg]:flex-none [&_.header-center_.chat-switch-btn]:max-w-full [&_.header-center_.chat-switch-btn]:min-w-0 flex-none flex items-center gap-2.5 p-[0_12px_0_16px] [-webkit-app-region:drag] min-w-0 h-[46px] [border-bottom-color:var(--line)] [border-bottom:0]">
-            <span className="header-title [.chat-switch-btn_&]:min-w-0 [.chat-switch-btn_&]:max-w-[none] font-medium text-body text-soft overflow-hidden text-ellipsis whitespace-nowrap max-w-full cursor-default">
-              {ui.sidebar === 'inbox'
-                ? t('Inbox')
-                : ui.sidebar === 'pulls'
-                  ? t('Pull requests')
-                  : ui.sidebar === 'artifacts'
-                    ? t('Artifacts')
-                    : ui.sidebar === 'customize'
-                      ? t('Customize')
-                      : ui.sidebar === 'usage'
-                        ? t('Usage')
-                        : t('Schedules')}
-            </span>
+            {ramuPage ? (
+              <RamuHeader />
+            ) : (
+              <span className="header-title [.chat-switch-btn_&]:min-w-0 [.chat-switch-btn_&]:max-w-[none] font-medium text-body text-soft overflow-hidden text-ellipsis whitespace-nowrap max-w-full cursor-default">
+                {ui.sidebar === 'needs-you'
+                  ? t('Needs you')
+                  : ui.sidebar === 'customize'
+                    ? t('Customize')
+                    : ui.sidebar === 'usage'
+                      ? t('Usage')
+                      : t('Work')}
+              </span>
+            )}
           </header>
         ) : (
           <TaskHeader key={shownHost} starting={!!startProject || landing} tools={toolButtons} />
         )}
       </div>
-      <ResizablePanelGroup
-        orientation="horizontal"
-        id="shell"
-        onLayoutChanged={onShellLayout}
-        resizePreviewMode={terminalShown ? 'separator' : undefined}
-      >
-        <SeparatorOverlay className="bg-[var(--pane-border-active)] -translate-x-[1.5px]" style={{ width: 4 }} />
-        <ResizablePanel
-          id="sidebar"
-          panelRef={sidebarPanel}
-          groupResizeBehavior="preserve-pixel-size"
-          collapsible
-          collapsedSize={0}
-          minSize={SIDEBAR_WIDTH_RANGE[0]}
-          maxSize={SIDEBAR_WIDTH_RANGE[1]}
-          defaultSize={sidebarWidth}
-          onResize={onSidebarResize}
+      <div className="flex h-full min-w-0">
+        {/* The app's pages as a vertical rail along the window's edge, as VS Code's activity bar: it stays while a page
+          fills the window and the thread list folds away. */}
+        <nav
+          className="flex w-(--rail-width) flex-none flex-col items-center gap-1 mt-[var(--titlebar-h)] pt-0.5 pb-2"
+          aria-label={t('Pages')}
         >
-          <aside
-            id="workspace-sidebar"
-            className="sidebar flex flex-col min-w-0 min-h-0 overflow-hidden mt-[var(--titlebar-h)] h-[calc(100%_-_var(--titlebar-h))] bg-transparent opacity-100 visible"
-            aria-hidden={sidebarHidden}
-            inert={sidebarHidden}
+          {railButton('ramu', Sparkles, 'Ramu', 0)}
+          {railButton('work', Briefcase, t('Work'), 0)}
+          {railButton('needs-you', Inbox, t('Needs you'), inboxCount, formatKeys('mod+shift+i'))}
+          <ConnectPhoneButton />
+          <AccountMenuButton
+            onOpen={(section) => {
+              setSettingsSection(section)
+              setSettingsOpen(true)
+            }}
+            onPage={(page) => ws.setSidebar(page)}
+          />
+        </nav>
+        <ResizablePanelGroup
+          className="min-w-0 flex-1"
+          orientation="horizontal"
+          id="shell"
+          onLayoutChanged={onShellLayout}
+          resizePreviewMode={terminalShown ? 'separator' : undefined}
+        >
+          <SeparatorOverlay className="bg-[var(--pane-border-active)] -translate-x-[1.5px]" style={{ width: 4 }} />
+          <ResizablePanel
+            id="sidebar"
+            panelRef={sidebarPanel}
+            groupResizeBehavior="preserve-pixel-size"
+            collapsible
+            collapsedSize={0}
+            minSize={SIDEBAR_WIDTH_RANGE[0]}
+            maxSize={SIDEBAR_WIDTH_RANGE[1]}
+            defaultSize={sidebarWidth}
+            onResize={onSidebarResize}
           >
-            {/* One child, so the sidebar's width rule (kept through its collapse animation) applies to rail and
-                content together. */}
-            <div className="flex min-h-0 flex-1 flex-row">
-              {/* The app's pages as a vertical rail along the sidebar's edge, as VS Code's activity bar: the threads keep
-                the sidebar's full height and width, and the active page is marked by a bar on its edge. */}
-              <nav className="flex w-11 flex-none flex-col items-center gap-1 pt-0.5 pb-2" aria-label={t('Pages')}>
-                {railButton('projects', MessagesSquare, t('Threads'), 0)}
-                {railButton('inbox', Inbox, t('Inbox'), inboxCount, formatKeys('mod+shift+i'))}
-                {railButton('pulls', GitPullRequest, t('Pull requests'), pullsWaiting)}
-                {railButton('schedules', CalendarClock, t('Schedules'), 0)}
-                {railButton('artifacts', AppWindow, t('Artifacts'), 0)}
-                {railButton('usage', ChartColumn, t('Usage'), 0, formatKeys('mod+shift+u'))}
-                {railButton('customize', Blocks, t('Customize'), 0)}
-                <ConnectPhoneButton />
-                <AccountMenuButton
-                  onOpen={(section) => {
-                    setSettingsSection(section)
-                    setSettingsOpen(true)
-                  }}
-                />
-              </nav>
-              <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                {/* Inset like the rows below it, so New thread's edge, icon and words line up with the list. */}
-                <nav
-                  className="sidebar-nav flex flex-col gap-px p-[2px_8px_6px_8px] flex-none"
-                  aria-label={t('Activity')}
-                >
-                  <ComputerSwitcher />
-                  <div className="sidebar-actions @container flex items-center gap-1">
-                    <Button
-                      variant="secondary"
-                      className="bg-fill hover:bg-fill-hover nav-btn [&:hover:not(:disabled)]:bg-accent [&:hover:not(:disabled)]:[border:none] [&:hover:not(:disabled)]:text-foreground [&.active]:bg-accent [&.active]:text-foreground relative overflow-visible [&_.activity-badge]:[position:static] [&_.activity-badge]:ml-auto [&_.activity-badge]:[box-shadow:none] flex-1 min-w-0 bg-transparent [border:none] rounded-(--radius-row) text-body leading-5 text-soft gap-[9px] min-h-8 p-[5px_8px] justify-start"
-                      onClick={() => (computers?.scope ? select(computers.scope, { kind: 'new' }) : ws.newTask())}
-                    >
-                      <SquarePen data-icon="inline-start" />{' '}
-                      <span className="grow flex-1 min-w-0 truncate text-left">{t('New thread')}</span>{' '}
-                      <Kbd className="hidden @min-[230px]:inline-flex">{formatKeys('mod+n')}</Kbd>
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center sidebar-search"
-                      aria-label={t('Search threads')}
-                      title={`${t('Search threads')} (${formatKeys('mod+k')})`}
-                      onClick={() => setSearchingChats(true)}
-                    >
-                      <Search size={16} />
-                    </Button>
+            <aside
+              id="workspace-sidebar"
+              className="sidebar flex flex-col min-w-0 min-h-0 overflow-hidden mt-[var(--titlebar-h)] h-[calc(100%_-_var(--titlebar-h))] bg-transparent opacity-100 visible"
+              aria-hidden={sidebarCollapsed}
+              inert={sidebarCollapsed}
+            >
+              {/* One child, so the sidebar's width rule applies to its content through its collapse animation. */}
+              <div className="flex min-h-0 flex-1 flex-row">
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                  {/* Inset like the rows below it, so New thread's edge, icon and words line up with the list. */}
+                  <nav
+                    className="sidebar-nav flex flex-col gap-px p-[2px_8px_6px_8px] flex-none"
+                    aria-label={t('Activity')}
+                  >
+                    <ComputerSwitcher />
+                    <div className="sidebar-actions @container flex items-center gap-1">
+                      <Button
+                        variant="secondary"
+                        className="bg-fill hover:bg-fill-hover nav-btn [&:hover:not(:disabled)]:bg-accent [&:hover:not(:disabled)]:[border:none] [&:hover:not(:disabled)]:text-foreground [&.active]:bg-accent [&.active]:text-foreground relative overflow-visible [&_.activity-badge]:[position:static] [&_.activity-badge]:ml-auto [&_.activity-badge]:[box-shadow:none] flex-1 min-w-0 bg-transparent [border:none] rounded-(--radius-row) text-body leading-5 text-soft gap-[9px] min-h-8 p-[5px_8px] justify-start"
+                        onClick={() => (computers?.scope ? select(computers.scope, { kind: 'new' }) : ws.newTask())}
+                      >
+                        <SquarePen data-icon="inline-start" />{' '}
+                        <span className="grow flex-1 min-w-0 truncate text-left">{t('New thread')}</span>{' '}
+                        <Kbd className="hidden @min-[230px]:inline-flex">{formatKeys('mod+n')}</Kbd>
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center sidebar-search"
+                        aria-label={t('Search threads')}
+                        title={`${t('Search threads')} (${formatKeys('mod+k')})`}
+                        onClick={() => setSearchingChats(true)}
+                      >
+                        <Search size={16} />
+                      </Button>
+                    </div>
+                  </nav>
+                  <div className="sidebar-body [&:has(.scm-panel)]:flex [&:has(.scm-panel)]:overflow-hidden [&:has(.explorer-panel)]:flex [&:has(.explorer-panel)]:overflow-hidden flex-1 overflow-auto min-h-0">
+                    <HostProjects />
                   </div>
-                </nav>
-                <div className="sidebar-body [&:has(.scm-panel)]:flex [&:has(.scm-panel)]:overflow-hidden [&:has(.explorer-panel)]:flex [&:has(.explorer-panel)]:overflow-hidden flex-1 overflow-auto min-h-0">
-                  <HostProjects />
-                </div>
-                <div className="sidebar-footer flex flex-col gap-1.5 p-[6px_8px_8px_2px] flex-none">
-                  {!sidebarHidden && <UsageFooter />}
+                  <div className="sidebar-footer flex flex-col gap-1.5 p-[6px_8px_8px_2px] flex-none">
+                    {!sidebarCollapsed && <UsageFooter />}
+                  </div>
                 </div>
               </div>
-            </div>
-          </aside>
-        </ResizablePanel>
-        {!sidebarHidden && (
-          <ResizableHandle
-            aria-label={t('Resize sidebar')}
-            className="bg-transparent"
-            onDoubleClick={() => {
-              sidebarPanel.current?.resize(DEFAULT_SIDEBAR_WIDTH)
-              setSidebarWidth(DEFAULT_SIDEBAR_WIDTH)
-            }}
-          />
-        )}
-        <ResizablePanel id="main" minSize={360}>
-          <main className="main flex flex-col min-w-0 min-h-0 overflow-hidden mt-[var(--titlebar-h)] mr-[var(--island-gap)] h-[calc(100%_-_var(--titlebar-h)_-_var(--island-gap))] bg-canvas rounded-(--radius-m) [box-shadow:inset_0_1px_0_rgb(var(--ink)_/_0.025),_0_8px_28px_rgba(0,_0,_0,_0.28)]">
-            <div key={`task-area:${shownHost}`} className="task-area flex-1 min-h-0 flex">
-              {landing && <HomePage />}
-              {ui.sidebar === 'inbox' && <InboxPage />}
-              {ui.sidebar === 'artifacts' && <PagesPage />}
-              {ui.sidebar === 'pulls' && <PullRequestsPage />}
-              {ui.sidebar === 'usage' && <CostPage />}
-              {ui.sidebar === 'customize' && <CustomizePage initial={customizeTarget} />}
-              {ui.sidebar === 'schedules' && (
-                <SchedulesPage
-                  createRequested={createScheduleRequested}
-                  onCreateHandled={() => setCreateScheduleRequested(false)}
-                />
-              )}
-              {startProject && !panes.has(startContext!) && (
-                <NewThread projectId={startProject} onProjectChange={(id) => ws.newTask(id)} />
-              )}
+            </aside>
+          </ResizablePanel>
+          {!sidebarCollapsed && (
+            <ResizableHandle
+              aria-label={t('Resize sidebar')}
+              className="bg-transparent"
+              onDoubleClick={() => {
+                sidebarPanel.current?.resize(DEFAULT_SIDEBAR_WIDTH)
+                setSidebarWidth(DEFAULT_SIDEBAR_WIDTH)
+              }}
+            />
+          )}
+          <ResizablePanel id="main" minSize={360}>
+            <main className="main flex flex-col min-w-0 min-h-0 overflow-hidden mt-[var(--titlebar-h)] mr-[var(--island-gap)] h-[calc(100%_-_var(--titlebar-h)_-_var(--island-gap))] bg-canvas rounded-(--radius-m) [box-shadow:inset_0_1px_0_rgb(var(--ink)_/_0.025),_0_8px_28px_rgba(0,_0,_0,_0.28)]">
+              <div key={`task-area:${shownHost}`} className="task-area flex-1 min-h-0 flex">
+                {ramuPage && !ramuChatId && <RamuChatStatus error={ramuChat.error} />}
+                {landing && ws.composing && (
+                  <NewThread projectId={ws.composing} onProjectChange={(id) => ws.newTask(id)} />
+                )}
+                {isWorkTab(ui.sidebar) && (
+                  <WorkPage
+                    tab={ui.sidebar}
+                    createRoutineRequested={createScheduleRequested}
+                    onCreateRoutineHandled={() => setCreateScheduleRequested(false)}
+                  />
+                )}
+                {ui.sidebar === 'needs-you' && <NeedsYouPage />}
+                {ui.sidebar === 'usage' && <CostPage />}
+                {ui.sidebar === 'customize' && <CustomizePage initial={customizeTarget} />}
+                {startProject && !panes.has(startContext!) && (
+                  <NewThread projectId={startProject} onProjectChange={(id) => ws.newTask(id)} />
+                )}
 
-              {[...panes]
-                .filter(([workspace]) => shownPanes.workspaces.has(workspace))
-                .map(([workspace, taskId]) => (
-                  <TaskPane key={workspace} taskId={taskId} visible={workspace === visiblePane} />
-                ))}
-            </div>
-            <StatusBar key={`status:${shownHost}`} usage={sidebarHidden ? <UsageRings /> : null} />
-          </main>
-        </ResizablePanel>
-      </ResizablePanelGroup>
+                {[...panes]
+                  .filter(([workspace]) => shownPanes.workspaces.has(workspace))
+                  .map(([workspace, taskId]) => (
+                    <TaskPane key={workspace} taskId={taskId} visible={workspace === visiblePane} />
+                  ))}
+              </div>
+              {ramuChatId && <ChoreSteps key={`chores:${shownHost}`} taskId={ramuChatId} />}
+              <StatusBar key={`status:${shownHost}`} usage={sidebarCollapsed ? <UsageRings /> : null} />
+            </main>
+          </ResizablePanel>
+        </ResizablePanelGroup>
+      </div>
       {settingsOpen && (
         <SettingsPanel
           key={`settings:${shownHost}`}

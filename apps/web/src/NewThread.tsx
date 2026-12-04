@@ -63,7 +63,6 @@ import { AnimatedMark } from './Brand'
 import { errorText } from './workspace/TaskPane'
 import { useHostRuntime, useWorkspace, useWorkspacesOf } from './workspace/workspace'
 import { sameProjectOn } from '@ramu/shared/repositoryIdentity'
-import { HomeFeed } from './Home'
 import { hostStorageFor } from './hostStorage'
 import { draftKey, draftStore, loadDraft, saveDraft, useDraftPersistence } from './composer/drafts'
 import { notifyError } from './chat/Notifications'
@@ -75,14 +74,7 @@ import { useHost } from './workspace/HostProvider'
 import { useAddProject } from './workspace/addProject'
 import { useHostSelection } from './workspace/HostSelection'
 import { StatusDot, useComputers } from './workspace/computers'
-import {
-  clearDraftDestination,
-  draftDestination,
-  homeDestination,
-  lastStartProject,
-  rememberDraftDestination,
-  rememberStartProject,
-} from './startProject'
+import { clearDraftDestination, rememberDraftDestination, rememberStartProject } from './startProject'
 import { useAppSettings } from './settings/AppSettings'
 import { routingLabels, type RoutingOutcome } from '@ramu/shared/workspace/projectRouting'
 import { useOtherHostTargets } from './workspace/otherHostTargets'
@@ -265,29 +257,10 @@ function NewWorktreeSummary({
   )
 }
 
-/** Home and New chat are one screen: the start box, with what's running and coming up below it. */
-export function HomePage() {
-  const ws = useWorkspace()
-  const host = useHost()
-  // With no explicit choice, the box starts in the project you last started a thread in.
-  const { preferences } = useAppSettings()
-  // Auto is the default while the preference is on; an explicit project choice always wins for the draft.
-  const storage = hostStorageFor(host.id)
-  const projectId =
-    ws.composing ??
-    homeDestination({
-      saved: draftDestination(storage),
-      autoOn: preferences.autoProjectSelection,
-      projects: ws.projects,
-      lastProject: lastStartProject(storage),
-    })
-  return <NewThread projectId={projectId} onProjectChange={(id) => ws.newTask(id)} />
-}
-
 /**
  * Start of a task, Codex-style. A task always covers every repository in the project and the
  * agent works on the whole workspace. Sending the first message creates the task.
- * `feed` adds the Home feed below; it is off when the box is docked beside an open file.
+ * `feed` gives the box its own full page; it is off when the box is docked beside an open file.
  */
 export function NewThread({
   projectId,
@@ -1453,7 +1426,6 @@ export function NewThread({
       >
         {start}
       </div>
-      {!pending && <HomeFeed />}
     </div>
   )
 }
