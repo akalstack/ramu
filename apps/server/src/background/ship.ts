@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { ramuMessage } from '@ramu/shared/chat/visibleMessage'
-import type { PullRequestFeedbackKind, PullRequestWaiting } from '@ramu/shared/types'
+import type { AppPreferences, PullRequestFeedbackKind, PullRequestWaiting } from '@ramu/shared/types'
 import { parseForgeRemote } from '@ramu/shared/forgeRemote'
 import {
   DEFAULT_SHIP_LIMITS,
@@ -257,7 +257,9 @@ export class ShipService implements ShipRounds {
     const onGitHost = this.workspace
       .listBindings(session.taskId)
       .some((binding) => !binding.folderOnly && !binding.notGit && coversPath(session.covers, binding.cwd))
-    return { finishLine, instructions: instructions(run, onGitHost, limit) }
+    const review =
+      this.workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).pullRequestReview?.enabled ?? false
+    return { finishLine, instructions: instructions(run, onGitHost, limit, review) }
   }
 
   /** The thread's Git checkouts that have no remote yet. */
@@ -765,7 +767,7 @@ function limitsOf(committed: (ShipConfig | null)[]): ShipLimits {
   return { maxCiFixes: lowest('maxCiFixes'), maxReviewRounds: lowest('maxReviewRounds') }
 }
 
-function instructions(run: ShipRun, onGitHost: boolean, repositoryLimit: FinishLine | null): string {
+function instructions(run: ShipRun, onGitHost: boolean, repositoryLimit: FinishLine | null, review: boolean): string {
   if (!onGitHost)
     return 'This thread has no Git repository on a hosting service, so there is no pull request to ship. Commit the finished change on a branch, run the project’s checks, and tell the person what is left.'
   const options = optionsOf(run)
@@ -789,7 +791,9 @@ function instructions(run: ShipRun, onGitHost: boolean, repositoryLimit: FinishL
   return [
     `Shipping to ${LABEL[run.finishLine]}${repositoryLimit === run.finishLine ? ' (the limit this repository sets)' : ''}.`,
     '1. Finish the change on a branch, never the default branch, and run the project’s build and tests.',
-    '2. Review your own diff before anyone else does and fix what you find.',
+    review
+      ? '2. Review your own diff and fix what you find, commit, then call review_before_pull_request and end your turn. Fix what the review reports back that you agree with before going on.'
+      : '2. Review your own diff before anyone else does and fix what you find.',
     '3. Push the branch and open a pull request whose description says what changed and what you tested.',
     `4. Ramu watches the pull request. Failing checks come back to you: fix, commit and push (up to ${run.limits.maxCiFixes} rounds). Review comments come back as rounds: ${replies} (up to ${run.limits.maxReviewRounds} rounds).`,
     `5. ${finish[run.finishLine]}`,

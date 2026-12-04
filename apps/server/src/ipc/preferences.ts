@@ -12,6 +12,7 @@ import {
   DEFAULT_SIDEBAR_WIDTH,
   DEFAULT_SUBAGENT_PREFERENCES,
   DEFAULT_ADVISOR_PREFERENCES,
+  DEFAULT_PULL_REQUEST_REVIEW_PREFERENCES,
   SIDEBAR_WIDTH_RANGE,
 } from '@ramu/shared/types'
 import { agentSettings, id, pullMode, providerId, workModelChoice } from './schemas'
@@ -152,6 +153,10 @@ const advisorPreferences = z.object({
   step: fallbackStep.nullable().default(null),
   wait: z.boolean().default(false),
 })
+const pullRequestReviewPreferences = z.object({
+  enabled: z.boolean().default(false),
+  step: fallbackStep.nullable().default(null),
+})
 export const appPreferences = z.object({
   defaultCheckoutMode: z.enum(['current', 'worktree']).default('current'),
   worktreeBranchNaming: z.enum(['fixed', 'semantic', 'custom']).default('fixed'),
@@ -243,6 +248,7 @@ export const appPreferences = z.object({
   subagents: subagentPreferences.default(DEFAULT_SUBAGENT_PREFERENCES),
   abilities: abilityPreferences.default(DEFAULT_ABILITY_PREFERENCES),
   advisor: advisorPreferences.default(DEFAULT_ADVISOR_PREFERENCES),
+  pullRequestReview: pullRequestReviewPreferences.default(DEFAULT_PULL_REQUEST_REVIEW_PREFERENCES),
   goals: goalPreferencesSchema.default(DEFAULT_GOAL_PREFERENCES),
   memory: z
     .object({

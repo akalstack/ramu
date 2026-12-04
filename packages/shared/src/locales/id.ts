@@ -9463,4 +9463,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'an hour': 'sejam',
   '{count} hours': '{count} jam',
   '{count} minutes': '{count} menit',
+  'Review before pull requests': 'Tinjau sebelum pull request',
+  'Before a pull request opens, a read-only thread checks the branch on another model and reports problems back to the thread.': 'Sebelum pull request dibuka, thread baca-saja memeriksa branch dengan model lain dan melaporkan masalah ke thread tersebut.',
+  'Review model': 'Model peninjau',
+  'Empty uses a model from a second signed-in provider, else the thread’s own model.': 'Jika kosong, memakai model dari penyedia lain yang sudah masuk, atau model thread itu sendiri.',
 }

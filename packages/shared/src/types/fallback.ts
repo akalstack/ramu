@@ -38,6 +38,15 @@ export interface AdvisorPreferences {
   wait: boolean
 }
 export const DEFAULT_ADVISOR_PREFERENCES: AdvisorPreferences = { enabled: false, step: null, wait: false }
+/**
+ * Review before pull requests: a read-only thread checks a branch before its pull request opens. step null runs a
+ * second provider's model when one is signed in, since the value is a look by a different model.
+ */
+export interface PullRequestReviewPreferences {
+  enabled: boolean
+  step: FallbackStep | null
+}
+export const DEFAULT_PULL_REQUEST_REVIEW_PREFERENCES: PullRequestReviewPreferences = { enabled: false, step: null }
 /** Result of an advisor request, as the agent's tool sees it. */
 export interface AdviceStatus {
   requestId: string

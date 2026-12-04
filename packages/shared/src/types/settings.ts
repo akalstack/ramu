@@ -2,8 +2,18 @@ import { DEFAULT_WORKSPACE_PREFERENCES, type WorkspaceDefaults } from '../worksp
 import type { ProviderConfiguration } from '../providers/providers'
 import type { WorkModelChoice } from '../providers/workModel'
 import type { AgentProvider, AgentSettings, ReasoningEffort } from './agent'
-import { DEFAULT_ADVISOR_PREFERENCES, DEFAULT_FALLBACK_PREFERENCES, DEFAULT_SUBAGENT_PREFERENCES } from './fallback'
-import type { AdvisorPreferences, FallbackPreferences, SubagentPreferences } from './fallback'
+import {
+  DEFAULT_ADVISOR_PREFERENCES,
+  DEFAULT_FALLBACK_PREFERENCES,
+  DEFAULT_PULL_REQUEST_REVIEW_PREFERENCES,
+  DEFAULT_SUBAGENT_PREFERENCES,
+} from './fallback'
+import type {
+  AdvisorPreferences,
+  FallbackPreferences,
+  PullRequestReviewPreferences,
+  SubagentPreferences,
+} from './fallback'
 import type { CommitAction, CommitStyle, PullMode } from './git'
 import { DEFAULT_GOAL_PREFERENCES } from './goal'
 import type { GoalPreferences } from './goal'
@@ -150,6 +160,7 @@ export interface AppPreferences extends WorkspaceDefaults {
   /** Which provider runs each ability for threads on other providers. */
   abilities: AbilityPreferences
   advisor: AdvisorPreferences
+  pullRequestReview: PullRequestReviewPreferences
   goals: GoalPreferences
   intelligence: IntelligencePreferences
   memory: MemoryPreferences
@@ -235,6 +246,7 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   subagents: DEFAULT_SUBAGENT_PREFERENCES,
   abilities: DEFAULT_ABILITY_PREFERENCES,
   advisor: DEFAULT_ADVISOR_PREFERENCES,
+  pullRequestReview: DEFAULT_PULL_REQUEST_REVIEW_PREFERENCES,
   goals: DEFAULT_GOAL_PREFERENCES,
   memory: DEFAULT_MEMORY_PREFERENCES,
   intelligence: DEFAULT_INTELLIGENCE_PREFERENCES,

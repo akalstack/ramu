@@ -55,6 +55,7 @@ const KNOWN = new Set([
   'session_recall',
   'session_search',
   'review_reply',
+  'review_before_pull_request',
   'change_review_reply',
   'routine_create',
   'routine_update',

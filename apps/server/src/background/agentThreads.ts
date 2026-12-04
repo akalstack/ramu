@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { withUsableLogin } from '../providers/providerBinaries'
 import { crossHostWarning } from '@ramu/shared/identities'
 import {
@@ -31,9 +31,13 @@ import {
 } from '@ramu/shared/continuation'
 import { routeByName } from '@ramu/shared/workspace/projectRouting'
 import { agentModelList, findModelByHandle, modelHandles } from '@ramu/shared/chat/modelChoice'
+import { providerName } from '@ramu/shared/providers/providers'
 import {
+  DEFAULT_PULL_REQUEST_REVIEW_PREFERENCES,
   NO_PROJECT,
   type AppPreferences,
+  type FallbackStep,
+  type PullRequestReviewPreferences,
   type AgentSessionInfo,
   type AgentSettings,
   type MessageOrigin,
@@ -87,6 +91,27 @@ const EFFORT = agentSettings.shape.effort.unwrap()
 /** A model an agent names by handle (agent_models lists them) and its effort, resolved on the host that runs it. */
 /** What a thread an agent started is about, so a later start on the same subject can continue it. */
 const subjectKey = (taskId: string) => `thread-subject:${taskId}`
+/** The branch state last sent for review, so an unchanged branch is not reviewed twice. */
+const reviewKey = (taskId: string) => `pull-request-review:${taskId}`
+
+const REVIEW_PROMPT = [
+  'Review the change on this branch before its pull request opens. You are read-only: do not edit, commit or push.',
+  '1. Find the base: the branch this one will merge into (usually the default branch). Read `git diff <merge-base>...HEAD` and any uncommitted changes.',
+  '2. Look for problems first: bugs, broken behaviour, missing error handling, unsafe input, tests that do not cover the change. Then what could be simpler.',
+  '3. When the change touches sign-in, secrets, tokens or permissions, load the security review skill if one is installed and apply it.',
+  'End with one short message: each finding as `path:line`: what is wrong and why, most serious first; or say it looks ready. No transcript, no praise.',
+].join('\n')
+
+/** HEAD plus a hash of uncommitted changes, or null outside a Git checkout. */
+async function reviewedChanges(cwd: string): Promise<string | null> {
+  try {
+    const head = (await git(cwd, ['rev-parse', 'HEAD'])).trim()
+    const pending = await git(cwd, ['diff', 'HEAD'])
+    return `${head}:${createHash('sha256').update(pending).digest('hex').slice(0, 16)}`
+  } catch {
+    return null
+  }
+}
 
 const MODEL_CHOICE = {
   model: z
@@ -373,8 +398,20 @@ export class AgentThreadService {
 
   register(server: McpServer, sessionId: string): void {
     const session = this.agents.get(sessionId)
-    if (session.parentId || !this.enabled()) return
+    if (session.parentId) return
     const result = (work: () => unknown) => this.result(work)
+    // The person turned reviews on themselves, so they run even where agents may not start threads.
+    if (this.reviewPreferences().enabled)
+      server.registerTool(
+        'review_before_pull_request',
+        {
+          description:
+            'Before you open a pull request (or ship one), call this once the change is committed: a read-only review thread on a second model checks this branch and reports back here with file-and-line findings. End your turn after calling it; fix what it reports that you agree with, then open the pull request. An unchanged branch is not reviewed twice.',
+          inputSchema: {},
+        },
+        () => result(() => this.reviewBranch(sessionId)),
+      )
+    if (!this.enabled()) return
     server.registerTool(
       'project_list',
       {
@@ -1525,6 +1562,74 @@ export class AgentThreadService {
       { kind: 'thread-message', taskId: callerTask.id, title: callerTask.title, detail: clipText(entry.prompt, 4000) },
     )
     return { threadId: match.taskId, why: decision.why }
+  }
+
+  private reviewPreferences(): PullRequestReviewPreferences {
+    return (
+      this.workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).pullRequestReview ??
+      DEFAULT_PULL_REQUEST_REVIEW_PREFERENCES
+    )
+  }
+
+  /**
+   * Review before pull requests: a read-only thread on the chosen model reads the caller's checkout in place and reports
+   * its findings back. Reviews of one thread share a subject, so a second review continues the first while it fits.
+   */
+  async reviewBranch(sessionId: string): Promise<Record<string, unknown>> {
+    const preferences = this.reviewPreferences()
+    if (!preferences.enabled) throw new Error('Review before pull requests is turned off in Settings.')
+    const caller = this.agents.get(sessionId)
+    const callerTask = this.workspace.getTask(caller.taskId)
+    const changes = await reviewedChanges(caller.cwd)
+    if (!changes) throw new Error('This thread has no Git checkout to review.')
+    if (this.workspace.getAppState<string | null>(reviewKey(caller.taskId), null) === changes)
+      return { skipped: true, note: 'This branch was already reviewed as it is now. Open the pull request.' }
+    const settings = await this.reviewSettings(caller.settings, preferences.step)
+    const [planned] = await this.plan(
+      [
+        {
+          title: `Review: ${callerTask.title}`,
+          prompt: REVIEW_PROMPT,
+          readOnly: true,
+          subject: `review:${caller.taskId}`,
+        },
+      ],
+      callerTask,
+      settings,
+    )
+    if (!planned) throw new Error('Could not plan the review thread.')
+    this.workspace.setAppState(reviewKey(caller.taskId), changes)
+    const into = await this.continueSubject(callerTask, planned, settings)
+    if (into) return { reviewing: into.threadId, next: 'End your turn; the review reports back here.' }
+    const started = await this.start([planned], {
+      source: { taskId: caller.taskId, sessionId },
+      settings,
+      context: this.contextOf(caller, callerTask),
+      depth: this.depthOf(caller.taskId) + 1,
+    })
+    const failed = started.find((thread) => thread.error)
+    if (failed?.error) {
+      this.workspace.setAppState(reviewKey(caller.taskId), null)
+      throw new Error(failed.error)
+    }
+    this.agents.threadsStarted(sessionId, started)
+    return {
+      reviewing: started[0]!.taskId,
+      model: `${providerName(settings.provider)} ${settings.model ?? ''}`.trim(),
+      next: 'End your turn; the review reports back here.',
+    }
+  }
+
+  /** The step the person chose, else a signed-in provider other than the thread's own, else the thread's own model. */
+  private async reviewSettings(base: AgentSettings, step: FallbackStep | null): Promise<AgentSettings> {
+    const { accountId: _accountId, ...rest } = base
+    if (step) return { ...rest, provider: step.provider, model: step.model, effort: step.effort }
+    const catalogs = await this.agents.catalog()
+    const other = catalogs.find(
+      (catalog) => catalog.provider !== base.provider && !catalog.error && catalog.models.length > 0,
+    )
+    const model = other?.models.find((entry) => entry.isDefault) ?? other?.models[0]
+    return model ? { ...rest, provider: model.provider, model: model.id, effort: model.defaultEffort ?? null } : base
   }
 
   /**

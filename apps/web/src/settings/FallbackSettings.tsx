@@ -27,6 +27,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { useEffect, useState, type ReactNode } from 'react'
 import type {
   AdvisorPreferences,
+  PullRequestReviewPreferences,
   AgentModel,
   AgentProvider,
   AppPreferences,
@@ -483,6 +484,60 @@ export function AdvisorSettings({
             : t('Claude threads use your configured advisor ({0}) while Ramu’s advisor is off.', { '0': claude })}
         </p>
       )}
+    </div>
+  )
+}
+
+/** Settings › Review before pull requests: a read-only thread on a second model checks each branch first. */
+export function PullRequestReviewSettings({
+  value,
+  onChange,
+  busy,
+}: {
+  value: AppPreferences
+  onChange: (next: AppPreferences) => void
+  busy: boolean
+}) {
+  useLanguage()
+  const review = value.pullRequestReview
+  const set = (patch: Partial<PullRequestReviewPreferences>) =>
+    onChange({ ...value, pullRequestReview: { ...review, ...patch } })
+  return (
+    <div className="settings-form [&_p]:m-[0_0_8px] flex flex-col gap-0 mt-8">
+      <SettingsGroupTitle>{t('Review before pull requests')}</SettingsGroupTitle>
+      <SettingsRow setting="pullRequestReview.enabled" className="settings-toggle">
+        <span>
+          <SettingsTitle>{t('Review before pull requests')}</SettingsTitle>
+          <span className="muted text-muted-foreground block small text-caption">
+            {t(
+              'Before a pull request opens, a read-only thread checks the branch on another model and reports problems back to the thread.',
+            )}
+          </span>
+        </span>
+        <Switch
+          aria-label={t('Review before pull requests')}
+          checked={review.enabled}
+          disabled={busy}
+          onCheckedChange={(enabled) => set({ enabled })}
+        />
+      </SettingsRow>
+      <SettingsRow
+        setting="pullRequestReview.step"
+        className="subagent-route [&_.fallback-step-picker]:flex-1 [&_.fallback-step-picker]:max-w-[460px] items-center"
+      >
+        <span>
+          <strong>{t('Review model')}</strong>
+          <span className="muted text-muted-foreground block small text-caption">
+            {t('Empty uses a model from a second signed-in provider, else the thread’s own model.')}
+          </span>
+        </span>
+        <StepPicker
+          label={t('Review')}
+          step={review.step}
+          disabled={busy || !review.enabled}
+          onChange={(step) => set({ step })}
+        />
+      </SettingsRow>
     </div>
   )
 }

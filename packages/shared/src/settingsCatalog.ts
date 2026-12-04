@@ -483,6 +483,20 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'workflows',
+    title: 'Review before pull requests',
+    path: 'pullRequestReview.enabled',
+    help: 'Before a pull request opens, a read-only thread checks the branch on another model and reports problems back to the thread.',
+    words: 'review pull request second opinion cross provider code review before merge',
+  },
+  {
+    section: 'workflows',
+    title: 'Review model',
+    path: 'pullRequestReview.step',
+    help: 'Empty uses a model from a second signed-in provider, else the thread’s own model.',
+    words: 'review model provider second opinion',
+  },
+  {
+    section: 'workflows',
     title: 'Advisor',
     path: 'advisor.enabled',
     help: 'Sends the thread transcript to the advisor model and uses model tokens. Applies when a thread starts or restarts.',

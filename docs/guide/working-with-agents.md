@@ -79,6 +79,12 @@ On the desktop, live work above the message box is one row of chips: **Agents**,
 
 **Agents** above the composer lists the sub-agents still running beside the main agent, each with its status and **Stop**. Commands an agent moves to the background are in [Background commands](background-work.md#background-commands). The agents button in the thread's toolbar (a robot, with how many are running beside it) opens every agent the thread has had, running ones first and then finished ones with the first line of each report; ⌘⌥A (Ctrl+Alt+A) opens and closes it, as does the list button in the composer's **Agents**. On the phone the same agents are in the active-agents pill above the composer.
 
+## Review before pull requests
+
+Turn on **Settings → Workflows → Review before pull requests** to have another model check every branch before its pull request opens. The agent commits its change and asks for the review; a read-only thread reads the same checkout in place, cannot change it, and reports back into the thread as one short message of `path:line` findings, problems first. The agent fixes what it agrees with and then opens the pull request; Ship's steps include the review while the setting is on.
+
+**Review model** picks the model. Left empty, the review runs on a second signed-in provider's default model, so the look comes from a different model; with only one provider it uses the thread's own. A branch that has not changed since its last review is not reviewed again, and later reviews of the same thread continue its review thread while it fits. Changes that touch sign-in, secrets or permissions get the security review skill when one is installed. The review runs even when **Let agents start threads** is off.
+
 ## Custom agents
 
 **Settings → Goals & delegation → Custom agents** keeps saved recipes: a name, what it is for, instructions, an optional model and a read-only switch. A new host starts with four you can edit or delete: `security-reviewer`, `test-writer`, `second-opinion` and `simplifier`. **New agent** opens an empty one to fill in, and a [plugin](plugins.md) can add its own. Threads don't start them. Instructions any agent should follow belong in a skill, and a second look on another model is a read-only thread the agent starts ([Sub-agents](#sub-agents)).

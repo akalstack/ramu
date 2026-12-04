@@ -663,6 +663,39 @@ describe('project_create', () => {
   })
 })
 
+describe('Review before pull requests', () => {
+  const reviewOn = (agentThreads = true) =>
+    ws.setAppState('app-preferences', { agentThreads, pullRequestReview: { enabled: true, step: null } })
+  const reviewer = async () => {
+    const { session: caller } = await callerIn(api)
+    caller.cwd = apiRoot
+    return tools('caller')
+  }
+
+  it('offers no review tool while the setting is off', async () => {
+    expect(Object.keys((await reviewer()).registered)).not.toContain('review_before_pull_request')
+  })
+
+  it("reviews the branch read-only on a second provider's model, and not again while it is unchanged", async () => {
+    reviewOn()
+    const { call } = await reviewer()
+    const out = await call('review_before_pull_request', {})
+    const review = ws.getTask(out.reviewing)
+    expect(isReadOnlyThread(db, review.id)).toBe(true)
+    const started = [...sessions.values()].find((entry) => entry.taskId === review.id)!
+    expect(started.settings.provider).toBe('codex')
+    expect(await call('review_before_pull_request', {})).toMatchObject({ skipped: true })
+    writeFileSync(join(apiRoot, 'schema.ts'), 'export const fields = ["dueDate"]\n')
+    expect(await call('review_before_pull_request', {})).toMatchObject({ reviewing: review.id })
+  })
+
+  it('still reviews when agents may not start threads', async () => {
+    reviewOn(false)
+    const { registered } = await reviewer()
+    expect(Object.keys(registered)).toEqual(['review_before_pull_request'])
+  })
+})
+
 describe('Let agents start threads', () => {
   const off = () => ws.setAppState('app-preferences', { agentThreads: false })
 

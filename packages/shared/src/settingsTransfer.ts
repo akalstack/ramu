@@ -45,6 +45,7 @@ export const TRANSFER_GROUPS = [
       'fallback',
       'abilities',
       'advisor',
+      'pullRequestReview',
       'modelCatalogLookups',
       'newModelNotices',
     ],
