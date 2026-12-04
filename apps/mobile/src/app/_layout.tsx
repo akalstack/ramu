@@ -9,7 +9,7 @@ import { NoticeBanner } from '../components/NoticeBanner'
 import { UndoToast } from '../components/UndoToast'
 import { showError } from '../runtime/toast'
 import { Overlays } from '../components/Overlays'
-import { InboxBadge } from '../components/InboxBadge'
+import { NeedsYouBadge } from '../components/NeedsYouBadge'
 import { ModelNewsToast } from '../components/ModelNewsToast'
 import {
   DarkTheme,
@@ -92,7 +92,7 @@ function Navigator() {
       <NoticeBanner />
       <UndoToast />
       <Overlays />
-      <InboxBadge />
+      <NeedsYouBadge />
       <ModelNewsToast />
       <PushRouting />
       <LiveActivityMonitor />

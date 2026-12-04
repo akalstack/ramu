@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildInbox, startOfDay } from '../src/runtime/inbox.ts'
+import { buildNeedsYou, startOfDay } from '../src/runtime/needsYou.ts'
 
 const NOW = new Date(2026, 9, 17, 15, 0, 0).getTime()
 const DAY = 86_400_000
@@ -14,7 +14,7 @@ const chat = (over = {}) => ({
   sessionId: `s${n}`,
   ...over,
 })
-const build = (input) => buildInbox({ now: NOW, ...input })
+const build = (input) => buildNeedsYou({ now: NOW, ...input })
 
 test('needs-you counts each waiting thread once and ignores archived and outbox threads', () => {
   const model = build({
@@ -54,7 +54,7 @@ test('completed lists only finished threads from the last 7 days, grouped by day
   )
 })
 
-test('an inbox with nothing in it is empty', () => {
+test('Needs you with nothing in it is empty', () => {
   assert.equal(build({ chats: [] }).empty, true)
   assert.equal(build({ chats: [chat({ status: 'running' })] }).empty, false)
 })

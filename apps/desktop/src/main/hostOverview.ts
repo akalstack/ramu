@@ -24,7 +24,7 @@ export async function readHostOverview(invoke: (method: string) => Promise<unkno
   return result
 }
 
-/** A large host list cannot flood all servers at once. Sidebar and inbox reads of a host join the same request. */
+/** A large host list cannot flood all servers at once. Sidebar and Needs you reads of a host join the same request. */
 export class HostOverviewQueue {
   private active = 0
   private readonly waiting: (() => void)[] = []

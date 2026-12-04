@@ -16,7 +16,7 @@ export function learningCountsText(counts: LearningCounts): string {
     .join(' · ')
 }
 
-/** The one line a review reads as, under its turn and in Inbox → Learned. */
+/** The one line a review reads as, under its turn and in Needs you → Learned. */
 export function learningLineText(line: LearningLine): string {
   switch (line.state) {
     case 'proposed':

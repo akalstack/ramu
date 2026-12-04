@@ -212,7 +212,7 @@ export function pullRequestRowDetail(
   return `#${pr.number} · ${what}`
 }
 
-/** Stages where the next step is the person's, so Inbox and the phone can surface them. */
+/** Stages where the next step is the person's, so Needs you and the phone can surface them. */
 export function stageNeedsYou(stage: PullRequestStage): boolean {
   return stage === 'replies-ready' || stage === 'ready' || stage === 'conflicts'
 }

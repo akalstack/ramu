@@ -58,7 +58,7 @@ An agent that follows a skill Ramu learned and finds one of its steps wrong, out
 
 Each thread that follows a skill counts as a use, so a skill you rely on isn't archived for being unchanged.
 
-Reviews waiting for you are also listed in **Learned** in **Needs you** on the desktop and in the phone's Inbox, and count toward its tab. Reviews wait until no agent is working, share a daily limit (five by default) and skip tasks with nothing new. A review that fails is tried once more on its own.
+Reviews waiting for you are also listed in **Learned** in **Needs you** on the desktop and in the phone's **Needs you**, and count toward its tab. Reviews wait until no agent is working, share a daily limit (five by default) and skip tasks with nothing new. A review that fails is tried once more on its own.
 
 ## Session checkpoint
 

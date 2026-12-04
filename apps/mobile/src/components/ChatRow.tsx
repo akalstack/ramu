@@ -28,8 +28,8 @@ import { ago, useT, type Strings, useSay } from '../i18n'
 import { isTestDevice, screenWords } from '@ramu/shared/computerStatus'
 import { marksGoal, threadStatus } from '@ramu/shared/chat/threadStatus'
 import { Breathe } from './Motion'
-import { inboxBlocker } from '@ramu/shared/hostInbox'
-import { inboxBlockerText } from '../runtime/inboxBlockerText'
+import { needsYouBlocker } from '@ramu/shared/needsYou'
+import { needsYouBlockerText } from '../runtime/needsYouBlockerText'
 import { Divider, Row, T, tap } from './ui'
 import { ChatActionsSheet, useChatCommands } from './ChatActions'
 import { SwipeRow } from './SwipeRow'
@@ -122,9 +122,9 @@ export const ChatRow = memo(function ChatRow({
   const { screens } = useComputerUse(chat.computerId, chat.taskId)
   // Unread, shared with the desktop: the computer keeps a "finished" notice until the chat is opened on any device.
   const unread = useStoreValue(
-    ({ inbox }) =>
+    ({ notices }) =>
       Boolean(chat.sessionId) &&
-      (inbox[chat.computerId] ?? []).some((n) => n.sessionId === chat.sessionId && n.kind === 'done'),
+      (notices[chat.computerId] ?? []).some((n) => n.sessionId === chat.sessionId && n.kind === 'done'),
   )
   const status = chat.pending
     ? null
@@ -149,7 +149,7 @@ export const ChatRow = memo(function ChatRow({
   // the commands are counted with the terminals.
   const waitedCommands = chat.helperSummary?.commands ?? 0
   const helpers = Math.max(0, (chat.helperSummary?.active ?? 0) - waitedCommands)
-  const blocker = status && WAITING.has(status.kind) ? inboxBlocker(chat) : null
+  const blocker = status && WAITING.has(status.kind) ? needsYouBlocker(chat) : null
   // What the thread is doing, first on its detail line: the agent's step while it works, what it needs from you, or how
   // its last run ended. A thread that finished and was seen has nothing to report; unread shows in its trailing mark.
   // Working, a goal running or being checked is the mark beside the time alone: the line keeps the latest reply.
@@ -161,7 +161,7 @@ export const ChatRow = memo(function ChatRow({
         ? {
             text:
               chat.inputSummary?.requests[0]?.title ||
-              (blocker ? inboxBlockerText(blocker, language === 'id' ? 'id' : 'en') : strings[shortKey!]),
+              (blocker ? needsYouBlockerText(blocker, language === 'id' ? 'id' : 'en') : strings[shortKey!]),
             tone: 'warn',
           }
         : status.kind === 'failed'

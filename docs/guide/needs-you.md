@@ -45,7 +45,7 @@ On the phone, the project list has **New project**, shown as **Start something n
 
 ## Needs you
 
-**Needs you** (⌘⇧I) shows what needs you across every connected host. On the desktop its tabs are **Needs you** and **Learned**; running and finished threads are in **Work → Threads**. On the phone, **Inbox** has the tabs **Needs you**, **Running**, **Learned** and **Done**. The badge counts the threads **Needs you** lists, each once.
+**Needs you** (⌘⇧I) shows what needs you across every connected host. On the desktop its tabs are **Needs you** and **Learned**; running and finished threads are in **Work → Threads**. On the phone, **Needs you** has the tabs **Needs you**, **Running**, **Learned** and **Done**. The badge counts the threads **Needs you** lists, each once.
 
 The day's [morning brief](#morning-brief) comes first. **Reminders** from your routines follow, each with **Done** (the routine moves on to its next time), **Snooze** (in 1 hour, tomorrow at 9:00 or next week) and **Open**. A reminder also shows as a notification with **Done** and **Snooze 1 hour**.
 
@@ -79,7 +79,7 @@ Each host decides where every notice goes, with no model call:
 - **One event, one notice.** Every event has its own ID (a thread's turn that finished, failed or stopped for you, a question, a scheduled run, a pull request's commit), so a host that sees it again, after a restart included, sends nothing more.
 - **One place.** While you use Ramu on the desktop or phone, the app shows its own banner and the phone gets no push. Otherwise the notice goes to **Reach me on**, which is your phone.
 - **Records are silent.** A chat line, a **Needs you** row or a notice in the list never sends a push of its own.
-- **Merged.** The first push goes at once; any more within the next two minutes arrive together as one, such as "3 threads finished". Tapping it opens Inbox, and it clears once each notice in it is dealt with.
+- **Merged.** The first push goes at once; any more within the next two minutes arrive together as one, such as "3 threads finished". Tapping it opens **Needs you**, and it clears once each notice in it is dealt with.
 - **Quiet hours** hold pushes until they end, then send what they held as one. The desktop raises no system notification during them; the notices wait in the app.
 - **A second try for what blocks work.** A thread stopped for your approval or answer, still waiting after an hour and shown only as a banner in the app, is sent to your phone once, after quiet hours if they are on. Then it waits in **Needs you**.
 - **Your pull requests.** From the pull request lists the host already reads, it tells you once when checks fail on a new commit of your pull request, or when a review is asked of you. The notice opens the pull request and leaves on its own once the checks pass or the review is no longer asked. A repository the host reads for the first time tells you nothing about what was already so.

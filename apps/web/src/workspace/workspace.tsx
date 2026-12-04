@@ -59,8 +59,8 @@ import {
   mountedHosts,
   type HostRuntime,
 } from './hostRuntime'
-import { markFailureSeen } from '../inbox/failureSeen'
-import { commitUnread, inboxUnread, loadUnread, statusUnread } from './unread'
+import { markFailureSeen } from '../needs-you/failureSeen'
+import { commitUnread, needsYouUnread, loadUnread, statusUnread } from './unread'
 import { createUiPersistence } from './uiPersistence'
 import { keepsOfflineCopy, readOfflineCopy, saveOfflineCopy } from './offlineCopy'
 import {
@@ -758,13 +758,13 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
     if (task?.status === 'failed') markFailureSeen(hostId, task.id, task.lastActiveAt)
   }, [tasks, ui.activeTaskId, active, hostId])
 
-  // Unread follows the computer's inbox too: a chat that finished while this window was closed is marked, and opening it
+  // Unread follows the computer's Needs you too: a chat that finished while this window was closed is marked, and opening it
   // on a paired phone clears the mark here.
   useEffect(() => {
     let previous = new Set<string>()
-    const apply = (list: import('@ramu/shared/chat/notices').InboxNotice[]) => {
+    const apply = (list: import('@ramu/shared/chat/notices').NeedsYouNotice[]) => {
       const done = new Set(list.filter((notice) => notice.kind === 'done').map((notice) => notice.taskId))
-      setUnread((current) => commitUnread(storage, current, inboxUnread(current, done, previous)))
+      setUnread((current) => commitUnread(storage, current, needsYouUnread(current, done, previous)))
       previous = done
     }
     void invoke('notices.list').then(apply, () => {})

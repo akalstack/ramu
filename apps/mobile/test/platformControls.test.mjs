@@ -201,7 +201,7 @@ function load(file, os, given = {}, globals = {}) {
     },
     '@ramu/shared/voice/dictation': { dictationBusy: () => false },
     '@ramu/shared/sharedFields': { sharedValue: () => undefined },
-    '@ramu/shared/hostInbox': { inboxBlocker: () => null },
+    '@ramu/shared/needsYou': { needsYouBlocker: () => null },
     '../runtime/busyMode': {
       BUSY_MODE_DEVICE_KEY: 'pref-device:queueWhileBusy',
       resolveBusyMode: () => ({ mode: 'steer', source: 'default' }),
@@ -1600,11 +1600,11 @@ test('a new-thread form keeps its chosen host when the global selection changes'
   assert.equal(submitted.branchNaming.prompt, 'Run tests')
 })
 
-test('Inbox request cards retain their host and request identity and become read-only offline', async () => {
+test('Needs you request cards retain their host and request identity and become read-only offline', async () => {
   const { pendingRequest } = await import('../src/runtime/threadActivity.ts')
   let online = true
   const refreshed = []
-  const { InputRequests, InboxThread } = load('components/InputRequests.tsx', 'ios', {
+  const { InputRequests, NeedsYouThread } = load('components/InputRequests.tsx', 'ios', {
     react: { useState: () => [true, () => {}], useRef: (current) => ({ current }), useEffect: (run) => run() },
     '../runtime/store': {
       useStore: () => ({
@@ -1628,7 +1628,7 @@ test('Inbox request cards retain their host and request identity and become read
   const card = find(waiting, 'TranscriptItemView')
   assert.equal(card.props.item.id, 'approval')
   assert.equal(card.props.chat.computerId, 'remote')
-  const row = InboxThread({ chat })
+  const row = NeedsYouThread({ chat })
   assert.equal(
     nodes(row).some((node) => node.type === 'Button' && node.props.title === 'Hide requests · 1'),
     true,
@@ -5440,7 +5440,7 @@ test('questions the agent marked as separate each send their own answer from the
   assert.deepEqual(JSON.parse(JSON.stringify(view.sent)), [{ chat: 'chat', request: 'q', answers: { db: 'SQLite' } }])
 })
 
-test('the activity sheet and Inbox answer a waiting question in place, without opening another sheet', () => {
+test('the activity sheet and Needs you answer a waiting question in place, without opening another sheet', () => {
   const view = questionView({ inline: true })
   const inline = view.card(waitingQuestion)
   assert.equal(inline.type.name, 'QuestionInline')
@@ -6064,7 +6064,7 @@ for (const os of ['ios', 'android']) {
           isOnline: () => host === 'online',
           computers: [{ id: 'a', name: 'mac-mini', status: host }, ...hosts],
           projects: [{ id: 'p', computerId: 'a', name: 'ramu' }],
-          inbox: { a: [{ kind: 'done', sessionId: 's' }] },
+          notices: { a: [{ kind: 'done', sessionId: 's' }] },
         }),
       },
       './ChatActions': { useChatCommands: () => ({}), ChatActionsSheet: 'ChatActionsSheet' },
@@ -6174,9 +6174,9 @@ for (const os of ['ios', 'android']) {
   })
 }
 
-test('Threads, Inbox and Schedules use native scroll edges without stacking a blur effect', () => {
+test('Threads, Needs you and Routines use native scroll edges without stacking a blur effect', () => {
   const screen = load('components/Screen.tsx', 'ios')
-  for (const title of ['Threads', 'Inbox', 'Schedules']) {
+  for (const title of ['Threads', 'Needs you', 'Routines']) {
     const tree = screen.Header({ title, large: true, back: false })
     assert.ok(nodes(tree).some((node) => node.props?.transparent === true))
     assert.ok(
@@ -7052,7 +7052,7 @@ test('a test device’s pill names it by its model, never as a computer, and sto
 test('tab and Settings stacks have blank initial titles and no generated back labels', () => {
   for (const layout of [
     '(tabs)/(threads)',
-    '(tabs)/inbox',
+    '(tabs)/needs-you',
     '(tabs)/pulls',
     '(tabs)/artifacts',
     '(tabs)/compose',
@@ -7070,7 +7070,7 @@ test('tab and Settings stacks have blank initial titles and no generated back la
 
 test('each tab list starts under the same transparent large-title header it draws, not an opaque bar', () => {
   const ios = { 'react-native': { Platform: { OS: 'ios', Version: '26.1' } } }
-  for (const tab of ['(threads)', 'inbox', 'pulls', 'artifacts']) {
+  for (const tab of ['(threads)', 'needs-you', 'pulls', 'artifacts']) {
     const screen = load('components/Screen.tsx', 'ios', ios)
     const { default: Layout } = load('app/(tabs)/' + tab + '/_layout.tsx', 'ios', {
       ...ios,
@@ -7165,7 +7165,7 @@ test('schedule callbacks recheck the current host role before every RPC, includi
     react: { ...require('react'), ...hooks.react, useEffect() {} },
     './store': { useStore: () => store },
     './scheduleModel': scheduleModel,
-    './inbox': { buildInbox: () => null },
+    './needsYou': { buildNeedsYou: () => null },
     '../storage': { readLastVisit: () => 0, readFailuresSeen: () => ({}) },
   })
   const render = () => hooks.render(() => AutomationProvider({ children: null })).props.value
@@ -10239,7 +10239,7 @@ test('Threads uses native toolbar buttons', () => {
         computers: [{ id: 'a', name: 'Host', status: 'online' }],
         outbox: [],
         appPreferences: {},
-        inbox: {},
+        notices: {},
         language: 'en',
         threadReads,
       }),
@@ -10301,7 +10301,7 @@ test('the status filters count only the threads they list, so a failed thread ma
         computers: [{ id: 'a', name: 'Host', status: 'online' }],
         outbox: [],
         appPreferences: {},
-        inbox: {},
+        notices: {},
         language: 'en',
         threadReads: { a: 'read' },
       }),

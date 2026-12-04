@@ -4,7 +4,7 @@ import { font, radius, space, useTheme } from '../theme'
 import { useT } from '../i18n'
 import { Chip, SectionLabel, T } from './ui'
 
-/** A row of filter chips with counts, as at the top of Home and Inbox. */
+/** A row of filter chips with counts, as at the top of Home and Needs you. */
 export function Chips<K extends string>({
   value,
   onChange,

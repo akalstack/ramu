@@ -1,5 +1,5 @@
 import type { Schedule, Task } from './types'
-import { buildInbox, inboxBlocker, type InboxBlockerKind, type InboxChat } from './hostInbox'
+import { buildNeedsYou, needsYouBlocker, type NeedsYouBlockerKind, type NeedsYouChat } from './needsYou'
 import type { CleanupWeek } from './threadCleanup'
 
 // The morning brief: at the time the person chose, the host gathers what finished, what waits on them, what runs and
@@ -41,7 +41,7 @@ export interface BriefItem {
   at: number
   kind: 'finished' | 'failed' | 'waiting' | 'pull-request' | 'running'
   /** What a waiting thread needs from the person. */
-  blocker?: InboxBlockerKind
+  blocker?: NeedsYouBlockerKind
 }
 
 export interface BriefPart {
@@ -67,7 +67,7 @@ export interface MorningBrief {
 }
 
 /** A thread as the Needs you queue reads it, so the brief and the queue agree on what waits. */
-function chatOf(task: Task): InboxChat {
+function chatOf(task: Task): NeedsYouChat {
   const state = task.executionState
   const waits = state === 'needs-input' || !!task.inputSummary?.count
   return {
@@ -118,16 +118,16 @@ export function assembleBrief(input: {
   const tasks = input.tasks.filter((task) => task.kind !== 'ramu-chat')
   const byId = new Map(tasks.map((task) => [task.id, task]))
   const project = (task: Task) => input.projects.find((entry) => entry.id === task.projectId)?.name ?? null
-  const item = (taskId: string, kind: BriefItem['kind'], at: number, blocker?: InboxBlockerKind): BriefItem => {
+  const item = (taskId: string, kind: BriefItem['kind'], at: number, blocker?: NeedsYouBlockerKind): BriefItem => {
     const task = byId.get(taskId)!
     return { taskId, title: task.title, project: project(task), at, kind, ...(blocker ? { blocker } : {}) }
   }
-  const model = buildInbox({ chats: tasks.map(chatOf), now: input.now })
+  const model = buildNeedsYou({ chats: tasks.map(chatOf), now: input.now })
   const waitingIds = new Set<string>()
   const waiting: BriefItem[] = []
   for (const chat of model.waiting) {
     waitingIds.add(chat.taskId)
-    waiting.push(item(chat.taskId, 'waiting', chat.lastActiveAt, inboxBlocker(chat)?.kind))
+    waiting.push(item(chat.taskId, 'waiting', chat.lastActiveAt, needsYouBlocker(chat)?.kind))
   }
   for (const [list, kind] of [
     [model.failed, 'failed'],

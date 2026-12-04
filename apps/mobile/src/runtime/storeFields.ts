@@ -22,7 +22,7 @@ export interface ChatScreenFields {
   computers: Store['computers']
   outbox: Store['outbox']
   preferences: Store['appPreferences'][string] | undefined
-  inbox: Store['inbox'][string] | undefined
+  notices: Store['notices'][string] | undefined
   usage: Store['usage'][string] | undefined
   projects: Store['projects']
   syncing: boolean
@@ -41,7 +41,7 @@ export function chatScreenFields(store: Store, chat: Chat | undefined, terminalK
     computers: store.computers,
     outbox: store.outbox,
     preferences: store.appPreferences[host],
-    inbox: store.inbox[host],
+    notices: store.notices[host],
     usage: store.usage[host],
     projects: store.projects,
     syncing: !!chat?.sessionId && store.syncing.has(`${host}:${chat.sessionId}`),

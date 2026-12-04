@@ -34,7 +34,7 @@ export const DEFAULT_SHIP_LIMITS: ShipLimits = { maxCiFixes: 3, maxReviewRounds:
 
 /**
  * What Ship may do for a project without stopping for the person. Each is one step a person would otherwise press,
- * and each is listed afterwards in Inbox's Done.
+ * and each is listed afterwards in Needs you's Done.
  */
 export interface ShipOptions {
   /** After a review round, post the replies that only report a fix; ones that disagree or ask still wait. */
@@ -207,7 +207,7 @@ export function shipUndoText(
   }
 }
 
-/** How one thing Ship did unasked reads in Inbox's Done, the same on every device. */
+/** How one thing Ship did unasked reads in Needs you's Done, the same on every device. */
 export function shipActivityText(
   entry: Pick<ShipActivity, 'number' | 'from' | 'to' | 'undoneAt'> & Partial<Pick<ShipActivity, 'kind' | 'replies'>>,
   t: (key: string, values?: Record<string, string | number>) => string,

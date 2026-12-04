@@ -14,7 +14,7 @@ import { useViewOnly } from '../composer/useViewOnly'
 import { useComputers } from '../workspace/computers'
 import { useHostSelection } from '../workspace/HostSelection'
 import { useWorkspace } from '../workspace/workspace'
-import { InboxList, InboxMark, InboxRow } from '../inbox/InboxParts'
+import { NeedsYouList, NeedsYouMark, NeedsYouRow } from '../needs-you/NeedsYouParts'
 import { briefItemDetail, cleanupLine } from './briefText'
 
 /** The brief is read again now and then, so a card left open keeps up with what finishes and starts. */
@@ -70,9 +70,9 @@ function BriefCard({ host, brief, named }: { host: string; brief: MorningBrief; 
         <h3 className="m-0 text-caption font-medium text-muted-foreground">
           {label} · {entry.count}
         </h3>
-        <InboxList>
+        <NeedsYouList>
           {entry.items.map((item) => (
-            <InboxRow
+            <NeedsYouRow
               key={item.taskId}
               title={item.title}
               meta={[briefItemDetail(item), item.project].filter(Boolean).join(' · ')}
@@ -86,7 +86,7 @@ function BriefCard({ host, brief, named }: { host: string; brief: MorningBrief; 
               actionsOnHover
             />
           ))}
-        </InboxList>
+        </NeedsYouList>
         {entry.count > entry.items.length && (
           <p className="m-0 text-caption text-muted-foreground">
             {t('+{0} more', { 0: entry.count - entry.items.length })}
@@ -100,9 +100,9 @@ function BriefCard({ host, brief, named }: { host: string; brief: MorningBrief; 
       className="flex flex-col gap-4 rounded-(--radius-m) border border-(--line) bg-canvas p-4"
     >
       <header className="flex items-center gap-2">
-        <InboxMark tone="ok">
+        <NeedsYouMark tone="ok">
           <Sunrise />
-        </InboxMark>
+        </NeedsYouMark>
         <h2 className="m-0 flex-1 truncate text-body font-medium">
           {t('Morning brief')}
           {name ? <span className="text-muted-foreground"> · {name}</span> : null}
@@ -126,14 +126,14 @@ function BriefCard({ host, brief, named }: { host: string; brief: MorningBrief; 
       {brief.routines.length > 0 && (
         <div className="flex flex-col gap-1.5">
           <h3 className="m-0 text-caption font-medium text-muted-foreground">{t('Today’s routines')}</h3>
-          <InboxList>
+          <NeedsYouList>
             {brief.routines.map((routine) => (
-              <InboxRow
+              <NeedsYouRow
                 key={routine.scheduleId}
                 mark={
-                  <InboxMark>
+                  <NeedsYouMark>
                     <CalendarClock />
-                  </InboxMark>
+                  </NeedsYouMark>
                 }
                 title={routine.name}
                 trailing={
@@ -146,7 +146,7 @@ function BriefCard({ host, brief, named }: { host: string; brief: MorningBrief; 
                 }
               />
             ))}
-          </InboxList>
+          </NeedsYouList>
         </div>
       )}
       {brief.cleanup && (

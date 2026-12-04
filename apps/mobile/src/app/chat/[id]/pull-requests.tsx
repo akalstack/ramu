@@ -68,7 +68,7 @@ export default function ThreadPullRequests() {
       <PageScrollView keyboardShouldPersistTaps="handled">
         <ReadableColumn style={{ paddingHorizontal: space.l, gap: space.m, paddingBottom: space.xl }}>
           <T size={font.caption} tone="muted">
-            {say('What “{0}” works on. Its row, the inbox and the pull request pages show them as this thread’s.', {
+            {say('What “{0}” works on. Its row, Needs you and the pull request pages show them as this thread’s.', {
               0: chat?.title ?? '',
             })}
           </T>

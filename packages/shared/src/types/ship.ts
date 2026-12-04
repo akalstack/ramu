@@ -19,7 +19,7 @@ export interface ShipProjectStatus {
   deployedOnce: boolean
 }
 
-/** Something Ship did without the person asking, listed in Inbox's Done with Open and Undo. */
+/** Something Ship did without the person asking, listed in Needs you's Done with Open and Undo. */
 export interface ShipActivity {
   id: string
   /** A fix pushed for failing checks, or replies posted to reviewers after a review round. */

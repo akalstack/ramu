@@ -91,7 +91,7 @@ it('splits pending counts by kind', () => {
   })
 })
 
-it('records which connector an elicitation is for, bounded, so the Inbox can group sign-ins', () => {
+it('records which connector an elicitation is for, bounded, so Needs you can group sign-ins', () => {
   const summary = inputSummary(
     [
       { kind: 'elicitation', requestId: 'e1', serverName: 'Atlassian', message: 'Sign in', mode: 'url', fields: [] },

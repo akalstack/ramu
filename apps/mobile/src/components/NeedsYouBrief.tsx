@@ -26,18 +26,18 @@ import {
   TALLY_MIN_THREADS,
   type BriefMark,
   type BriefRow,
-  type InboxModel,
-} from '@ramu/shared/hostInbox'
+  type NeedsYouModel,
+} from '@ramu/shared/needsYou'
 import { retryThread, stopIdleThreads } from '@ramu/shared/chat/threadActions'
 import { lowMemoryDetail } from '@ramu/shared/resources'
 import { useSay } from '../i18n'
 import { confirmDone } from './confirmDone'
 import { useAutomation } from '../runtime/automation'
-import { inboxBlockerText } from '../runtime/inboxBlockerText'
+import { needsYouBlockerText } from '../runtime/needsYouBlockerText'
 import { useStore } from '../runtime/store'
 import type { Chat } from '../runtime/types'
 import { font, space, useTheme } from '../theme'
-import { Nothing } from './InboxParts'
+import { Nothing } from './NeedsYouParts'
 import { InputRequests } from './InputRequests'
 import { useOpenThread } from './paneContext'
 import { Button, Divider, ROW_INSET, T, tap } from './ui'
@@ -112,7 +112,7 @@ function BriefRowView({ row, divider, where }: { row: BriefRow; divider: boolean
         : row.kind === 'pull-request'
           ? pullRequestRowDetail(row.chat.pullRequest!, say)
           : (request?.title && say(request.title)) ||
-            inboxBlockerText(row.blocker, store.language === 'id' ? 'id' : 'en')
+            needsYouBlockerText(row.blocker, store.language === 'id' ? 'id' : 'en')
   const look = briefRowLook(row)
   const Mark = MARK[look.mark]
   const toneColor = look.tone === 'bad' ? c.bad : look.tone === 'warn' ? c.warn : c.muted
@@ -234,14 +234,14 @@ function BriefRowView({ row, divider, where }: { row: BriefRow; divider: boolean
   )
 }
 
-/** Inbox's first tab: what needs the person now, most urgent first, across every host, with the usual step one tap away. */
-export function InboxBrief({ inbox, where }: { inbox: InboxModel; where: (chat: Chat) => string }) {
+/** Needs you's first tab: what needs the person now, most urgent first, across every host, with the usual step one tap away. */
+export function NeedsYouBrief({ model, where }: { model: NeedsYouModel; where: (chat: Chat) => string }) {
   const say = useSay()
   const auto = useAutomation()
   const [all, setAll] = useState(false)
-  const rows = briefRows(inbox)
+  const rows = briefRows(model)
   const shown = all ? rows : rows.slice(0, BRIEF_ROWS)
-  const finished = finishedSince(inbox, auto.visit)
+  const finished = finishedSince(model, auto.visit)
   if (!rows.length)
     return (
       <Nothing
@@ -256,10 +256,10 @@ export function InboxBrief({ inbox, where }: { inbox: InboxModel; where: (chat: 
     )
   return (
     <View style={{ gap: space.s }}>
-      {finished || inbox.waiting.length >= TALLY_MIN_THREADS ? (
+      {finished || model.waiting.length >= TALLY_MIN_THREADS ? (
         <T tone="muted" size={font.caption} style={{ paddingHorizontal: space.l, paddingTop: space.s }}>
           {[
-            inbox.waiting.length >= TALLY_MIN_THREADS ? blockerTallyLine(blockerTally(inbox.waiting), say) : '',
+            model.waiting.length >= TALLY_MIN_THREADS ? blockerTallyLine(blockerTally(model.waiting), say) : '',
             finished ? say('{0} finished since your last visit.', { 0: finished }) : '',
           ]
             .filter(Boolean)

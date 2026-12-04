@@ -36,7 +36,7 @@ test('a delivered push leaves once its notice is read elsewhere, but not before 
   const listed = new Map([['host-a', new Set(['agent:s1'])]])
   assert.deepEqual(readPushes(presented, listed, { 'host-a': [] }), ['p1'])
   assert.deepEqual(readPushes(presented, listed, { 'host-a': [{ id: 'agent:s1' }] }), [])
-  // A host whose inbox has not loaded decides nothing.
+  // A host whose Needs you has not loaded decides nothing.
   assert.deepEqual(readPushes(presented, listed, {}), [])
 })
 
@@ -71,14 +71,14 @@ test("an artifact's notification opens that artifact", () => {
   assert.equal(pushTarget({ computerId: 'host-a', target: 'artifact', artifactId: '../x' }, hosts), null)
 })
 
-test('several notices sent as one open the inbox and leave once every one of them is dealt with', () => {
-  assert.deepEqual(pushTarget({ computerId: 'host-a', kind: 'done', target: 'inbox', keys: ['agent:a'] }, hosts), {
-    kind: 'inbox',
+test('several notices sent as one open Needs you and leave once every one of them is dealt with', () => {
+  assert.deepEqual(pushTarget({ computerId: 'host-a', kind: 'done', target: 'needs-you', keys: ['agent:a'] }, hosts), {
+    kind: 'needs-you',
     computerId: 'host-a',
   })
   const presented = [
-    { id: 'merged', data: { computerId: 'host-a', target: 'inbox', keys: ['agent:a', 'agent:b'], sentAt: 100 } },
-    { id: 'alert', data: { computerId: 'host-a', target: 'inbox', key: 'check:x', sentAt: 100 } },
+    { id: 'merged', data: { computerId: 'host-a', target: 'needs-you', keys: ['agent:a', 'agent:b'], sentAt: 100 } },
+    { id: 'alert', data: { computerId: 'host-a', target: 'needs-you', key: 'check:x', sentAt: 100 } },
   ]
   const partly = { 'host-a': { 'agent:a': 150 } }
   assert.deepEqual(readPushes(presented, new Map(), { 'host-a': [] }, partly), [])

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentEvent, AgentSessionInfo } from '@ramu/shared/types'
-import { NoticeInbox } from '../src/background/notices'
+import { NeedsYouNotices } from '../src/background/notices'
 import { MobilePush } from '../src/remote/mobilePush'
 
 let dir: string
@@ -89,7 +89,7 @@ it('remembers through a restart, so a phone that was closed can still tell', asy
   const after = open()
   expect([over(after, read), over(after, still)]).toEqual([true, false])
   // Restarted, the host has no notice for it, yet reading the thread still ends its push.
-  new NoticeInbox(
+  new NeedsYouNotices(
     () => {},
     () => '',
     (ids) => after.settleNotices(ids),
@@ -104,16 +104,16 @@ it('ends everything about a deleted thread, and nothing when old notices only ma
   await push.deliver(session('s'), 'done')
   const done = await sent(2)
   const read = vi.fn()
-  const inbox = new NoticeInbox(
+  const notices = new NeedsYouNotices(
     () => {},
     () => '',
     read,
     (taskId) => push.forgetTask(taskId),
   )
   for (let index = 0; index < 60; index++)
-    inbox.raise({ id: `usage:${index}`, taskId: '', sessionId: '', kind: 'usage', title: '', body: '', at: index })
+    notices.raise({ id: `usage:${index}`, taskId: '', sessionId: '', kind: 'usage', title: '', body: '', at: index })
   expect(read).not.toHaveBeenCalled()
-  inbox.forgetTask('task-s')
+  notices.forgetTask('task-s')
   expect([over(push, asked), over(push, done)]).toEqual([true, true])
 })
 
@@ -131,7 +131,7 @@ it('sends several notices as one push that ends once every notice in it is dealt
   await push.push([thread('a', 'done'), thread('b', 'done'), thread('c', 'input')])
   expect(JSON.parse(String(request.mock.lastCall?.[1]?.body)).body).toBe('1 thread needs you, 2 threads finished')
   const merged = (await sent(1)) as unknown as { keys: string[]; sentAt: number; target: string }
-  expect(merged).toMatchObject({ keys: ['agent:a', 'agent:b', 'agent:c'], target: 'inbox' })
+  expect(merged).toMatchObject({ keys: ['agent:a', 'agent:b', 'agent:c'], target: 'needs-you' })
   const ended = () => merged.keys.every((key) => over(push, { key, sentAt: merged.sentAt }))
   push.settleNotices(['agent:a', 'agent:b'])
   expect(ended()).toBe(false)

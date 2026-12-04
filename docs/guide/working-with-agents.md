@@ -139,7 +139,7 @@ Each host tidies finished threads by itself, with no model call:
 - **Sooner when the disk is low.** Below 10% free space on the host's data disk, finished threads go oldest first (archived ones, then done ones) until there is room again, and the weekly line says the disk was low.
 - **Searchable after deletion.** A deleted thread keeps its title, project, last result and pull request links, so session search still finds it (without its conversation).
 
-Cleanup never touches a thread that is running, pinned, waiting on you or has commands running, nor Ramu's chat. A thread past its time whose worktree has uncommitted changes or unpushed commits is listed in **Needs you** under **Held from cleanup** ([Needs you](inbox.md#needs-you)). Once a week the [morning brief](inbox.md#morning-brief) says what cleanup did, with **Undo** to bring back the threads it archived; cleanup leaves those alone from then on.
+Cleanup never touches a thread that is running, pinned, waiting on you or has commands running, nor Ramu's chat. A thread past its time whose worktree has uncommitted changes or unpushed commits is listed in **Needs you** under **Held from cleanup** ([Needs you](needs-you.md#needs-you)). Once a week the [morning brief](needs-you.md#morning-brief) says what cleanup did, with **Undo** to bring back the threads it archived; cleanup leaves those alone from then on.
 
 ## Projects on other hosts
 

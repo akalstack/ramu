@@ -244,7 +244,7 @@ export async function deleteToken(id: string) {
   }
 }
 const visitKey = 'ramu.mobile.last-visit'
-/** When the app was last left, for "since your last visit" in Inbox. */
+/** When the app was last left, for "since your last visit" in Needs you. */
 export function readLastVisit(): number {
   try {
     const value = Platform.OS === 'web' ? localStorage.getItem(visitKey) : new File(Paths.document, visitKey).textSync()
@@ -258,7 +258,7 @@ export function saveLastVisit(at: number) {
     if (Platform.OS === 'web') localStorage.setItem(visitKey, String(at))
     else new File(Paths.document, visitKey).writeSync(String(at))
   } catch {
-    // Losing the marker only means Inbox counts a few more threads as finished since the last visit.
+    // Losing the marker only means Needs you counts a few more threads as finished since the last visit.
   }
 }
 
@@ -279,7 +279,7 @@ export function saveFailuresSeen(seen: Record<string, number>) {
     if (Platform.OS === 'web') localStorage.setItem(failuresKey, text)
     else new File(Paths.document, failuresKey).writeSync(text)
   } catch {
-    // Losing the marks only means a failure already opened shows in Inbox again.
+    // Losing the marks only means a failure already opened shows in Needs you again.
   }
 }
 

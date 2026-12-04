@@ -38,7 +38,7 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener)
 }
 
-/** A stable predicate that changes whenever a failure is marked, for `buildInbox`. */
+/** A stable predicate that changes whenever a failure is marked, for `buildNeedsYou`. */
 export function useFailureSeen() {
   const snapshot = useSyncExternalStore(subscribe, () => seen)
   return (chat: { computerId: string; taskId: string; lastActiveAt: number }) =>

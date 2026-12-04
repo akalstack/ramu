@@ -11,7 +11,7 @@ import { useSay, useT } from '../i18n'
 import { Header, PageLegendList, Screen } from '../components/Screen'
 import { ChatRow } from '../components/ChatRow'
 import { useTabActions } from '../components/Overlays'
-import { Nothing, Section } from '../components/InboxParts'
+import { Nothing, Section } from '../components/NeedsYouParts'
 import { Button, Divider, Row, T } from '../components/ui'
 
 const RECENT = 10

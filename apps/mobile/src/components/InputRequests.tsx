@@ -9,7 +9,7 @@ import { font, space } from '../theme'
 import { Button, T } from './ui'
 import { ChatRow } from './ChatRow'
 import { InlineRequests, TranscriptItemView } from './Transcript'
-/** The same request IDs and draft keys back the transcript, activity sheet and Inbox. */
+/** The same request IDs and draft keys back the transcript, activity sheet and Needs you. */
 export function InputRequests({ chat }: { chat: Chat }) {
   const store = useStore()
   const say = useSay()
@@ -25,7 +25,7 @@ export function InputRequests({ chat }: { chat: Chat }) {
     if (!waiting || !online || !chat.taskId) return
     void latest.current.refresh(chat.computerId, new Set([chat.taskId])).catch(() => {})
   }, [waiting, online, chat.computerId, chat.taskId])
-  // The Inbox knows a thread waits before its messages are here; until they are, the thread itself can answer.
+  // The Needs you knows a thread waits before its messages are here; until they are, the thread itself can answer.
   if (waiting)
     return (
       <View style={{ padding: space.m, gap: space.s, alignItems: 'flex-start' }}>
@@ -56,7 +56,7 @@ export function InputRequests({ chat }: { chat: Chat }) {
     </InlineRequests.Provider>
   )
 }
-export function InboxThread({ chat, divider }: { chat: Chat; divider?: boolean }) {
+export function NeedsYouThread({ chat, divider }: { chat: Chat; divider?: boolean }) {
   const say = useSay()
   const [open, setOpen] = useState(false)
   const requests = chat.items.filter(pendingRequest)

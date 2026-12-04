@@ -1,11 +1,11 @@
-import type { InboxNotice } from '@ramu/shared/chat/notices'
+import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
 import type { PullRequestList, PullRequestSummary } from '@ramu/shared/types'
 
 const KEY = 'pull-request-alerts'
 /** Alerts remembered once raised, so one cleared is not raised again on the next look; the oldest go first. */
 const REMEMBERED = 500
 
-type Alert = Pick<InboxNotice, 'id' | 'title' | 'body' | 'url'> & { kind: 'check' | 'review' }
+type Alert = Pick<NeedsYouNotice, 'id' | 'title' | 'body' | 'url'> & { kind: 'check' | 'review' }
 
 /**
  * What needs the person on one pull request, one alert per event: its checks failed on this commit of theirs, or a
@@ -34,7 +34,7 @@ export interface PullRequestAlertsHost {
   getState<T>(key: string, fallback: T): T
   setState(key: string, value: unknown): void
   /** Lists the alert in the app; this alone tells nobody. */
-  raise(notice: InboxNotice): void
+  raise(notice: NeedsYouNotice): void
   /** Tells the person, wherever they are, once. */
   notify(alert: { id: string; kind: 'check' | 'review'; body: string }): void
   /** The alert no longer stands (the checks passed, the review was given), wherever it is shown. */

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { routineReminder, snoozeUntil } from '../src/reminders'
-import type { InboxNotice } from '../src/chat/notices'
+import type { NeedsYouNotice } from '../src/chat/notices'
 
-const notice = (id: string, extra: Partial<InboxNotice> = {}): InboxNotice => ({
+const notice = (id: string, extra: Partial<NeedsYouNotice> = {}): NeedsYouNotice => ({
   id,
   taskId: '',
   sessionId: '',

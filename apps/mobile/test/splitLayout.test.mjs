@@ -50,7 +50,7 @@ test('the open thread stays listed past the limit or when it is done', () => {
   assert.ok(done.recent.some((t) => t.id === 'd'))
 })
 
-test('a thread opened from the Inbox remembers it, so a wide window shows the Inbox beside it', () => {
+test('a thread opened from Needs you remembers it, so a wide window shows Needs you beside it', () => {
   assert.deepEqual(threadRoute('t1', 'threads'), { pathname: '/chat/[id]', params: { id: 't1' } })
-  assert.deepEqual(threadRoute('t1', 'inbox'), { pathname: '/chat/[id]', params: { id: 't1', from: 'inbox' } })
+  assert.deepEqual(threadRoute('t1', 'needs-you'), { pathname: '/chat/[id]', params: { id: 't1', from: 'needs-you' } })
 })

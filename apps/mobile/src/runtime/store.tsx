@@ -64,7 +64,7 @@ import type { PushEvents, RamuMethods, ReviewAddressResult } from '@ramu/shared/
 import type { PushArgs } from '@ramu/shared/pushChannels'
 import type { BackgroundActivity } from '@ramu/shared/chat/activity'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
-import type { InboxNotice } from '@ramu/shared/chat/notices'
+import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
 import type { LimitRetryResult } from '@ramu/shared/chat/providerWait'
 import type {
   AgentEvent,
@@ -410,7 +410,7 @@ export interface Store extends State {
   mobileLayers: Record<string, import('@ramu/shared/preferenceScopes').PreferenceLayer | null>
   setMobileLayer(computerId: string, layer: import('@ramu/shared/preferenceScopes').PreferenceLayer): void
   /** What the computer keeps for every device: finished, failed or waiting chats nobody has dealt with yet. */
-  inbox: Record<string, InboxNotice[]>
+  notices: Record<string, NeedsYouNotice[]>
   /** The chat has been looked at (here or anywhere); its notice is cleared on every device. */
   acknowledge(chatId: string): void
   dismissNotice(computerId: string, id: string): void
@@ -563,7 +563,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setSyncing(new Set(syncReads.current.keys()))
     })
   }
-  const [inbox, setInbox] = useState<Record<string, InboxNotice[]>>({})
+  const [notices, setNotices] = useState<Record<string, NeedsYouNotice[]>>({})
   const [modelPrefs, setModelPrefs] = useState<Record<string, import('@ramu/shared/types').ModelPreferences | null>>({})
   const [appPreferences, setAppPreferences] = useState<Record<string, AppPreferences>>({})
   const [permissions, setPermissions] = useState<Record<string, DevicePermissionsView | null>>({})
@@ -640,8 +640,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       () => {},
     )
   }
-  const inboxRef = useRef(inbox)
-  inboxRef.current = inbox
+  const noticesRef = useRef(notices)
+  noticesRef.current = notices
   const change = (fn: (s: State) => State) => {
     const changed = fn(ref.current)
     const next = {
@@ -902,7 +902,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           },
         ],
       )
-    } else if (channel === 'notices:changed') setInbox((i) => ({ ...i, [id]: payload }))
+    } else if (channel === 'notices:changed') setNotices((i) => ({ ...i, [id]: payload }))
     else if (channel === 'activity:changed') setActivity((a) => ({ ...a, [id]: payload }))
     else if (channel === 'usage:changed') change((s) => ({ ...s, usage: { ...s.usage, [id]: payload } }))
     else if (channel === 'notify:inapp') {
@@ -1124,7 +1124,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           () => {},
         )
         void read('notices.list').then(
-          (list) => setInbox((i) => ({ ...i, [id]: list })),
+          (list) => setNotices((i) => ({ ...i, [id]: list })),
           () => {},
         )
       }
@@ -2125,7 +2125,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     activity,
     syncing,
     threadReads,
-    inbox,
+    notices,
     defaults: startSettings,
     modelPrefs,
     mobileLayers,
@@ -2141,12 +2141,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (chat?.sessionId) store.dismissNotice(chat.computerId, `agent:${chat.sessionId}`)
     },
     dismissNotice: (computerId, noticeId) => {
-      if (!(inboxRef.current[computerId] ?? []).some((n) => n.id === noticeId)) return
-      setInbox((i) => ({ ...i, [computerId]: (i[computerId] ?? []).filter((n) => n.id !== noticeId) }))
+      if (!(noticesRef.current[computerId] ?? []).some((n) => n.id === noticeId)) return
+      setNotices((i) => ({ ...i, [computerId]: (i[computerId] ?? []).filter((n) => n.id !== noticeId) }))
       void invoke(computerId, 'notices.dismiss', noticeId).catch(() => {})
     },
     clearNotices: (computerId) => {
-      setInbox((i) => ({ ...i, [computerId]: [] }))
+      setNotices((i) => ({ ...i, [computerId]: [] }))
       void invoke(computerId, 'notices.clear').catch(() => {})
     },
     enablePush: async () => {

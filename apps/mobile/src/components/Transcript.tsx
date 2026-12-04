@@ -2257,7 +2257,7 @@ function QuestionHistoryEntry({ question, answer }: { question: AgentQuestion; a
 type QuestionItem = Extract<TranscriptItem, { kind: 'question' }>
 
 /**
- * Set where a request is answered in place (the activity sheet, the Inbox): there is no message box to compete with, and
+ * Set where a request is answered in place (the activity sheet, Needs you): there is no message box to compete with, and
  * a sheet would open over a sheet.
  */
 export const InlineRequests = createContext(false)

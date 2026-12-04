@@ -359,7 +359,7 @@ const en = {
   offlineHint:
     'This host is not reachable. You can still send messages and start threads. They wait in the outbox until it is back.',
   empty: 'No threads yet',
-  inbox: 'Inbox',
+  needsYou: 'Needs you',
   schedules: 'Schedules',
   searchTab: 'Search',
   tabBrief: 'Needs you',
@@ -902,7 +902,7 @@ const id: typeof en = {
   offlineHint:
     'Host ini tidak terjangkau. Kamu tetap bisa mengirim pesan dan memulai thread. Semuanya menunggu di kotak keluar sampai host kembali.',
   empty: 'Belum ada thread',
-  inbox: 'Kotak masuk',
+  needsYou: 'Perlu tindakanmu',
   schedules: 'Jadwal',
   searchTab: 'Cari',
   tabBrief: 'Perlu tindakanmu',

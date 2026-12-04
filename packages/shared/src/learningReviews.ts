@@ -8,7 +8,7 @@ export interface LearningCounts {
 }
 
 /**
- * What a learning review means to the person, for the line under the turn it learned from and for Inbox → Learned:
+ * What a learning review means to the person, for the line under the turn it learned from and for Needs you → Learned:
  * - `proposed`: nothing saved yet, waiting for Apply (Ask me first).
  * - `saved`: saved, with Undo.
  * - `undone`: taken back.
@@ -87,7 +87,7 @@ export function learningLine(job: LearningJob): LearningLine | null {
   return job.status === 'applied' && total(saved) ? { state: 'saved', saved, waiting: EMPTY } : null
 }
 
-/** Reviews that wait for the person, newest first: what Inbox → Learned lists and counts. */
+/** Reviews that wait for the person, newest first: what Needs you → Learned lists and counts. */
 export function waitingReviews(jobs: LearningJob[]): LearningJob[] {
   return jobs
     .filter((job) => job.status === 'pending' && total(proposed(job.proposal)) > 0)

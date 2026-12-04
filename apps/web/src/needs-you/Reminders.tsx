@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useQueries, useQueryClient } from '@tanstack/react-query'
-import type { InboxNotice } from '@ramu/shared/chat/notices'
+import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
 import { routineReminder } from '@ramu/shared/reminders'
 import { Button } from '@/components/desktop-button'
 import { BellRing, ChevronDown } from '@/icons'
@@ -15,7 +15,7 @@ import { useViewOnly } from '../composer/useViewOnly'
 import { useComputers } from '../workspace/computers'
 import { useHostSelection } from '../workspace/HostSelection'
 import { useHostRuntime, useWorkspace } from '../workspace/workspace'
-import { InboxList, InboxMark, InboxRow } from './InboxParts'
+import { NeedsYouList, NeedsYouMark, NeedsYouRow } from './NeedsYouParts'
 import { finishReminder, snoozeChoices, snoozeReminder } from './reminderActions'
 
 /** Reminders from every connected host's routines, each with Done, Snooze and Open. Absent while there are none. */
@@ -47,14 +47,14 @@ export function Reminders() {
     )
     .sort((a, b) => b.notice.at - a.notice.at)
   if (!reminders.length) return null
-  const act = (host: string, notice: InboxNotice, work: () => Promise<void>) => {
+  const act = (host: string, notice: NeedsYouNotice, work: () => Promise<void>) => {
     setBusy(`${host}:${notice.id}`)
     void work()
       .then(() => queries.invalidateQueries({ queryKey: ipcQueryKeyOn(host, 'notices.list') }))
       .catch((error) => notifyError(errorText(error), t('Reminders')))
       .finally(() => setBusy(null))
   }
-  const open = (host: string, notice: InboxNotice) => {
+  const open = (host: string, notice: NeedsYouNotice) => {
     if (notice.taskId) select(host, { kind: 'task', taskId: notice.taskId })
     else if (host === activeHost && notice.scheduleId) showRoutine(ws, notice.scheduleId)
     else select(host, { kind: 'host' })
@@ -64,16 +64,16 @@ export function Reminders() {
   return (
     <section className="flex flex-col gap-2" aria-label={t('Reminders')}>
       <h2 className="m-0 text-caption font-medium text-muted-foreground">{t('Reminders')}</h2>
-      <InboxList>
+      <NeedsYouList>
         {reminders.map(({ host, notice }) => {
           const disabled = busy !== null || viewOnly
           return (
-            <InboxRow
+            <NeedsYouRow
               key={`${host}:${notice.id}`}
               mark={
-                <InboxMark tone="warn">
+                <NeedsYouMark tone="warn">
                   <BellRing />
-                </InboxMark>
+                </NeedsYouMark>
               }
               title={notice.title}
               meta={[notice.body !== notice.title ? notice.body : '', hostName(host)].filter(Boolean).join(' · ')}
@@ -113,7 +113,7 @@ export function Reminders() {
             />
           )
         })}
-      </InboxList>
+      </NeedsYouList>
     </section>
   )
 }

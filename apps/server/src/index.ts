@@ -120,7 +120,7 @@ import { createServer, type ServerResponse } from 'node:http'
 import { createServer as createHttpsServer } from 'node:https'
 import { chmodSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync, rmSync, statSync } from 'node:fs'
 import { homedir, uptime as systemUptime } from 'node:os'
-import { NoticeInbox } from './background/notices'
+import { NeedsYouNotices } from './background/notices'
 import { NoticeRouter } from './background/noticeRouter'
 import { PullRequestAlerts } from './background/pullRequestAlerts'
 import { DEFAULT_NOTIFICATION_PREFERENCES } from '@ramu/shared/chat/noticeRouting'
@@ -638,7 +638,7 @@ const mobilePush = new MobilePush(
   fetch,
   (sessionId) => schedules.hasSession(sessionId),
   // Phones compare their pushes again whenever the list arrives.
-  () => send('notices:changed', inbox.list()),
+  () => send('notices:changed', notices.list()),
 )
 const noticeRouter = new NoticeRouter({
   preferences: () => ({
@@ -762,7 +762,7 @@ const agents = new AgentService(
         // Only a state change can finish a thread, so the helper lookup is skipped for every other event.
         const helpers =
           event.kind === 'state' ? (agents.helperSummaries(session.taskId).get(session.taskId)?.active ?? 0) : 0
-        inbox.observe(session, event, { goal, helpers })
+        notices.observe(session, event, { goal, helpers })
         mobilePush.observe(session, event, goal, helpers)
         if (['state', 'permission', 'question', 'goal'].includes(event.kind)) mobileLiveActivities.observe()
       } catch {}
@@ -992,7 +992,7 @@ const resources = new ResourceService(
   () => workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).hostDescription ?? '',
 )
 resources.start()
-const inbox = new NoticeInbox(
+const notices = new NeedsYouNotices(
   (items) => send('notices:changed', items),
   (taskId) => {
     try {
@@ -1038,13 +1038,13 @@ const holidays = new HolidayList(
 )
 schedules.holiday = holidays.check
 schedules.identityOf = (projectId) => identities.forProject(projectId)?.id ?? null
-// A reminder is a notice in the inbox and a push to the phone, written by the host with no model call.
+// A reminder is a notice in Needs you and a push to the phone, written by the host with no model call.
 schedules.remind = (schedule, { occurrence, headsUp }) => {
   const message = schedule.message ?? schedule.name
   const body = headsUp
     ? `${message} (${new Date(occurrence).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })})`
     : message
-  inbox.raise({
+  notices.raise({
     id: `reminder:${schedule.id}`,
     taskId: schedule.targetTaskId ?? schedule.sourceTaskId ?? '',
     sessionId: '',
@@ -1065,7 +1065,7 @@ schedules.remind = (schedule, { occurrence, headsUp }) => {
     .catch(() => {})
 }
 schedules.unreadPaused = (schedule) =>
-  inbox.raise({
+  notices.raise({
     id: `routine-paused:${schedule.id}`,
     taskId: '',
     sessionId: '',
@@ -1098,7 +1098,7 @@ schedules.meter = {
   },
 }
 schedules.limitReached = (schedule) =>
-  inbox.raise({
+  notices.raise({
     id: `routine-limit:${schedule.id}`,
     taskId: '',
     sessionId: '',
@@ -1222,9 +1222,9 @@ const pullRequestIndex = new PullRequestIndex(workspace, agents, () => send('wor
 const pullRequestAlerts = new PullRequestAlerts({
   getState: (key, fallback) => workspace.getAppState(key, fallback),
   setState: (key, value) => workspace.setAppState(key, value),
-  raise: (notice) => inbox.raise(notice),
+  raise: (notice) => notices.raise(notice),
   notify: (alert) => void mobilePush.deliverAlert(alert).catch(() => {}),
-  clear: (id) => inbox.dismiss(id),
+  clear: (id) => notices.dismiss(id),
 })
 pullRequestIndex.onList = (repoId, list) => pullRequestAlerts.observe(repoId, list)
 // New issue and pull request schedules read GitHub through the same accounts as everything else; the pull request
@@ -1863,7 +1863,7 @@ const channels = new ChannelService(
     agents,
     ramuChat,
     async (method, args) => await origin.run({ network: false }, () => dispatcher.invoke(method, args)),
-    inbox,
+    notices,
     (sessions, since) => schedules.meter.usd(sessions, since),
   ),
   (key, fallback) => workspace.getAppState(key, fallback),
@@ -2015,7 +2015,7 @@ const dispatcher = createDispatcher(
     telemetry,
     rules,
     ruleFiles,
-    notices: inbox,
+    notices,
     notifyBrief: (id, title, body) => void mobilePush.deliverReminder({ id, title, body }).catch(() => {}),
     threads,
     ramuChat,

@@ -1,5 +1,5 @@
 import { NO_PROJECT, type AgentSessionInfo, type MessageOrigin } from '@ramu/shared/types'
-import type { InboxNotice } from '@ramu/shared/chat/notices'
+import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
 import type { AgentService } from '../agent'
 import type { Db } from '../db'
 import type { Workspace } from '../workspace/workspace'
@@ -32,7 +32,7 @@ export class ChatBridge implements ChannelHost {
     private readonly agents: AgentService,
     private readonly chat: RamuChat,
     private readonly invoke: Invoke,
-    private readonly inbox: { raise(notice: InboxNotice): void; dismiss(id: string): void },
+    private readonly notices: { raise(notice: NeedsYouNotice): void; dismiss(id: string): void },
     private readonly meter: (sessions: string[], since: number) => number,
   ) {}
 
@@ -85,7 +85,7 @@ export class ChatBridge implements ChannelHost {
   async needsOwner(item: { id: string; taskId?: string; title: string; body: string }) {
     const taskId = item.taskId ?? (await this.chat.ensure()).taskId
     const sessionId = this.agents.list(taskId).at(-1)?.id ?? ''
-    this.inbox.raise({
+    this.notices.raise({
       id: item.id,
       taskId,
       sessionId,
@@ -97,7 +97,7 @@ export class ChatBridge implements ChannelHost {
   }
 
   resolved(id: string) {
-    this.inbox.dismiss(id)
+    this.notices.dismiss(id)
   }
 
   private revision(sessionId: string): number {

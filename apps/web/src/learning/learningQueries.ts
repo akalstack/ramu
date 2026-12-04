@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
-import type { InboxReview } from '@ramu/shared/hostInbox'
+import type { NeedsYouReview } from '@ramu/shared/needsYou'
 import { ipcQueryKeyOn, queryClient } from '../dataQueries'
 import { invokeUncachedOn } from '../ipc'
 import { onHostEvent } from '../workspace/workspace'
@@ -15,7 +15,7 @@ const learningQuery = (host: string, enabled: boolean) => ({
 })
 
 /**
- * Every turn's line and every Inbox row reads one shared snapshot per host, so a change on the host refetches it once:
+ * Every turn's line and every Needs you row reads one shared snapshot per host, so a change on the host refetches it once:
  * `cancelRefetch: false` joins a read already on its way instead of restarting it for each listener.
  */
 function useRefetchOnMemoryChange(hosts: string[]) {
@@ -40,7 +40,7 @@ export function useLearningSnapshot(host: string, enabled = true) {
 }
 
 /** Reviews on each of these hosts, addressed by host; a host that cannot be read adds none. */
-export function useLearningReviews(hosts: string[]): InboxReview[] {
+export function useLearningReviews(hosts: string[]): NeedsYouReview[] {
   useRefetchOnMemoryChange(hosts)
   const results = useQueries({ queries: hosts.map((host) => learningQuery(host, true)) })
   return hosts.flatMap((host, index) => (results[index]?.data?.jobs ?? []).map((job) => ({ computerId: host, job })))

@@ -305,7 +305,7 @@ export function PagesPage() {
             {t('No matches')}
           </p>
         )}
-        {/* One card divided by lines, as the Inbox's lists are, and the next page is on its way a screen before the
+        {/* One card divided by lines, as Needs you's lists are, and the next page is on its way a screen before the
             end. A plain list rather than a virtual one: a few hundred rows draw at once, and the virtual list fell into
             an endless layout loop here (React error 185) that left the page blank. */}
         {shown.length > 0 && (

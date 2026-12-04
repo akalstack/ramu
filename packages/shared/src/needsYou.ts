@@ -4,18 +4,18 @@ import { pullRequestNeedsReviewer, stageNeedsYou } from '@ramu/shared/pullReques
 import { goalContinues } from '@ramu/shared/chat/goalHold'
 import type { LowMemory } from './resources'
 
-// Shared desktop/mobile inbox: what needs you, what is running, learning, and finished work.
+// Shared desktop/mobile Needs you: what needs you, what is running, learning, and finished work.
 // Keep derivation independent of rendering and apply host scope before limits or counts.
 
-export type InboxTab = 'brief' | 'running' | 'learned' | 'completed'
-export const INBOX_TABS: InboxTab[] = ['brief', 'running', 'learned', 'completed']
+export type NeedsYouTab = 'brief' | 'running' | 'learned' | 'completed'
+export const NEEDS_YOU_TABS: NeedsYouTab[] = ['brief', 'running', 'learned', 'completed']
 
 /** A saved or linked tab, or the Brief when it is unknown. */
-export const inboxTabOf = (value: unknown): InboxTab =>
-  INBOX_TABS.includes(value as InboxTab) ? (value as InboxTab) : 'brief'
+export const needsYouTabOf = (value: unknown): NeedsYouTab =>
+  NEEDS_YOU_TABS.includes(value as NeedsYouTab) ? (value as NeedsYouTab) : 'brief'
 
-/** The few fields of a chat the Inbox cares about; the app's `Chat` satisfies it. */
-export interface InboxChat {
+/** The few fields of a chat Needs you cares about; the app's `Chat` satisfies it. */
+export interface NeedsYouChat {
   id: string
   taskId: string
   computerId: string
@@ -35,11 +35,11 @@ export interface InboxChat {
 }
 
 /** Why a thread is waiting on the person, in the order a person would act on it. */
-export type InboxBlockerKind =
+export type NeedsYouBlockerKind =
   'approval' | 'connector' | 'question' | 'verification-failed' | 'goal-blocked' | 'turn-limit' | 'goal-paused'
 
-export interface InboxBlocker {
-  kind: InboxBlockerKind
+export interface NeedsYouBlocker {
+  kind: NeedsYouBlockerKind
   /** How many requests when it is an input request. */
   count?: number
   /** The host's own explanation, for a blocked goal. */
@@ -51,9 +51,9 @@ export interface InboxBlocker {
 /**
  * What a waiting thread needs from the person: the first of an open request (approval before connector sign-in before a
  * question), a failed completion check, a blocked goal, the turn limit or a pause. Null when nothing is asked of them.
- * Derived from the same fields `buildInbox` uses to decide a thread is waiting, so a row never says "waiting" without a reason.
+ * Derived from the same fields `buildNeedsYou` uses to decide a thread is waiting, so a row never says "waiting" without a reason.
  */
-export function inboxBlocker(chat: InboxChat): InboxBlocker | null {
+export function needsYouBlocker(chat: NeedsYouChat): NeedsYouBlocker | null {
   const input = chat.inputSummary
   if (input?.count) {
     if (input.approvals > 0) return { kind: 'approval', count: input.approvals }
@@ -73,7 +73,7 @@ export function inboxBlocker(chat: InboxChat): InboxBlocker | null {
   return chat.status === 'needs-input' ? { kind: 'question', count: 1 } : null
 }
 
-const BLOCKER_ORDER: InboxBlockerKind[] = [
+const BLOCKER_ORDER: NeedsYouBlockerKind[] = [
   'approval',
   'connector',
   'question',
@@ -88,11 +88,13 @@ const BLOCKER_ORDER: InboxBlockerKind[] = [
  * with the same ask repeated reads as one line (“3 need approval, 2 need sign-in”) instead of the person counting rows.
  * Threads with no blocker are not counted; a thread counts once, under its first blocker.
  */
-export function blockerTally(chats: InboxChat[]): { kind: InboxBlockerKind; threads: number; connector?: string }[] {
+export function blockerTally(
+  chats: NeedsYouChat[],
+): { kind: NeedsYouBlockerKind; threads: number; connector?: string }[] {
   // Sign-ins are counted per connector, so five threads waiting on the same one read as one ask rather than five.
-  const counts = new Map<string, { kind: InboxBlockerKind; threads: number; connector?: string }>()
+  const counts = new Map<string, { kind: NeedsYouBlockerKind; threads: number; connector?: string }>()
   for (const chat of chats) {
-    const blocker = inboxBlocker(chat)
+    const blocker = needsYouBlocker(chat)
     if (!blocker) continue
     const connector = blocker.kind === 'connector' ? blocker.connector : undefined
     const key = `${blocker.kind}\0${connector ?? ''}`
@@ -105,7 +107,7 @@ export function blockerTally(chats: InboxChat[]): { kind: InboxBlockerKind; thre
   )
 }
 
-const TALLY_PHRASES: Record<InboxBlockerKind, string> = {
+const TALLY_PHRASES: Record<NeedsYouBlockerKind, string> = {
   approval: '{0} need approval',
   connector: '{0} need sign-in',
   question: '{0} have a question',
@@ -132,7 +134,7 @@ export const blockerTallyLine = (
 export const TALLY_MIN_THREADS = 3
 
 /** A learning review on one host; only those waiting for the person are listed. */
-export interface InboxReview {
+export interface NeedsYouReview {
   computerId: string
   job: LearningJob
 }
@@ -151,18 +153,18 @@ export const startOfDay = (at: number) => {
 
 export interface CompletedDay {
   label: 'today' | 'yesterday' | 'earlier'
-  items: InboxChat[]
+  items: NeedsYouChat[]
 }
 
-export function buildInbox(input: {
-  chats: InboxChat[]
+export function buildNeedsYou(input: {
+  chats: NeedsYouChat[]
   /** Null or omitted means all hosts. Filter before limits and counts are calculated. */
   computerId?: string | null
   /** Learning reviews; those waiting for Apply lead Learned and count toward its tab. */
-  reviews?: InboxReview[]
+  reviews?: NeedsYouReview[]
   /** A failure the person already opened on this device no longer asks for them. */
-  failureSeen?: (chat: InboxChat) => boolean
-  lowMemory?: InboxLowMemory[]
+  failureSeen?: (chat: NeedsYouChat) => boolean
+  lowMemory?: NeedsYouLowMemory[]
   now?: number
 }) {
   const now = input.now ?? Date.now()
@@ -170,12 +172,12 @@ export function buildInbox(input: {
   const live = input.chats.filter(
     (chat) => inScope(chat.computerId) && !chat.pending && !chat.doneAt && chat.status !== 'archived',
   )
-  const goalOf = (chat: InboxChat) => (chat.goal === undefined ? chat.goalState : chat.goal)
-  const unfinished = (chat: InboxChat) => {
+  const goalOf = (chat: NeedsYouChat) => (chat.goal === undefined ? chat.goalState : chat.goal)
+  const unfinished = (chat: NeedsYouChat) => {
     const goal = goalOf(chat)
     return !!goal && goal.status !== 'completed'
   }
-  const needsInput = (chat: InboxChat) => {
+  const needsInput = (chat: NeedsYouChat) => {
     const goal = goalOf(chat)
     return (
       chat.status === 'needs-input' ||
@@ -187,7 +189,7 @@ export function buildInbox(input: {
   }
   const waiting = live.filter(needsInput).sort((a, b) => b.lastActiveAt - a.lastActiveAt)
   // Independent helpers keep a thread running after its own turn ends, as the finished-thread gate does for notices.
-  const helpersRunning = (chat: InboxChat) => (chat.helperSummary?.active ?? 0) > 0
+  const helpersRunning = (chat: NeedsYouChat) => (chat.helperSummary?.active ?? 0) > 0
   const running = live
     .filter(
       (chat) => (chat.status === 'running' || goalContinues(goalOf(chat)) || helpersRunning(chat)) && !needsInput(chat),
@@ -262,19 +264,19 @@ export function buildInbox(input: {
       !completed.length,
   }
 }
-export type InboxModel = ReturnType<typeof buildInbox>
+export type NeedsYouModel = ReturnType<typeof buildNeedsYou>
 
-export interface InboxLowMemory {
+export interface NeedsYouLowMemory {
   computerId: string
   low: LowMemory
 }
 
 /** `more` counts the thread's other reasons, shown behind its most urgent one. */
 export type BriefRow = (
-  | { kind: 'failure'; chat: InboxChat }
-  | { kind: 'pull-request'; chat: InboxChat }
-  | { kind: 'blocker'; chat: InboxChat; blocker: InboxBlocker }
-  | { kind: 'low-memory'; memory: InboxLowMemory }
+  | { kind: 'failure'; chat: NeedsYouChat }
+  | { kind: 'pull-request'; chat: NeedsYouChat }
+  | { kind: 'blocker'; chat: NeedsYouChat; blocker: NeedsYouBlocker }
+  | { kind: 'low-memory'; memory: NeedsYouLowMemory }
 ) & { more?: number }
 
 /** The thread a Brief row is about, so one thread takes one row. */
@@ -284,16 +286,16 @@ const briefThread = (row: BriefRow): string | null =>
 /** Rows the Brief shows before **See all**, so the first screen always holds what matters most. */
 export const BRIEF_ROWS = 5
 
-const blockerRank = (kind: InboxBlockerKind) =>
+const blockerRank = (kind: NeedsYouBlockerKind) =>
   kind === 'approval' || kind === 'connector' || kind === 'question' ? 0 : 2
 const briefRank = (row: BriefRow) =>
   row.kind === 'blocker' ? blockerRank(row.blocker.kind) : row.kind === 'failure' || row.kind === 'pull-request' ? 1 : 3
 
 /** What needs the person now: requests, then failures and pull requests, then limits and paused goals, then a host low on memory. */
-export function briefRows(model: Pick<InboxModel, 'waiting' | 'failed' | 'pullRequests' | 'lowMemory'>): BriefRow[] {
+export function briefRows(model: Pick<NeedsYouModel, 'waiting' | 'failed' | 'pullRequests' | 'lowMemory'>): BriefRow[] {
   const rows: BriefRow[] = [
     ...model.waiting.flatMap((chat): BriefRow[] => {
-      const blocker = inboxBlocker(chat)
+      const blocker = needsYouBlocker(chat)
       return blocker ? [{ kind: 'blocker', chat, blocker }] : []
     }),
     ...model.failed.map((chat): BriefRow => ({ kind: 'failure', chat })),
@@ -351,5 +353,5 @@ export function briefRowLook(row: BriefRow): { mark: BriefMark; tone: BriefTone 
 export const briefRowHost = (row: BriefRow) => (row.kind === 'low-memory' ? row.memory.computerId : row.chat.computerId)
 
 /** Threads finished since the last visit, for Home's and the Brief's one summary line. */
-export const finishedSince = (model: Pick<InboxModel, 'completed'>, visit: number) =>
+export const finishedSince = (model: Pick<NeedsYouModel, 'completed'>, visit: number) =>
   model.completed.filter((chat) => chat.lastActiveAt > visit).length

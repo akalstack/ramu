@@ -491,7 +491,7 @@ kbd {
   @apply pl-1.5;
 }
 
-/* Review inbox remains readable at the minimum window size. */
+/* Review Needs you remains readable at the minimum window size. */
 @media (max-width: 700px) {
   .undo-layout {
     @apply [grid-template-columns:170px_minmax(0,_1fr)];

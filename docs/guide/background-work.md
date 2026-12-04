@@ -50,7 +50,7 @@ Each run starts a new thread, unless the schedule is set on a thread. **Schedule
 
 The host also follows deployed apps without a schedule. After a push or merge from a thread, it wakes that thread once when the checks on the commit (platform deploys included) finish ([After a push](deploy.md#after-a-push)). It checks each watched live address every five minutes and opens an incident thread when it stops answering ([Live address and uptime](deploy.md#live-address-and-uptime)).
 
-On the phone, **Schedules** opens from the top of the Inbox. With several hosts connected, **Runs on** saves a schedule on another host, and Schedules lists each host's schedules. A schedule always runs on its own host.
+On the phone, **Schedules** opens from the top of **Needs you**. With several hosts connected, **Runs on** saves a schedule on another host, and Schedules lists each host's schedules. A schedule always runs on its own host.
 
 A schedule's runs list its whole history, newest first: **Show earlier runs** reads the next ones from its host, on the desktop and the phone.
 

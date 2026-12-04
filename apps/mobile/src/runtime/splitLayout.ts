@@ -33,7 +33,7 @@ export function paneThreads<T extends PaneThread>(threads: readonly T[], openId:
 }
 
 /** The list a thread was opened from, which a wide window shows beside it. */
-export type ThreadOrigin = 'threads' | 'inbox'
+export type ThreadOrigin = 'threads' | 'needs-you'
 
 /** A thread's route, remembering a list other than the thread list so the thread opens beside it. */
 export function threadRoute(id: string, origin: ThreadOrigin) {

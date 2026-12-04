@@ -3588,9 +3588,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   All: 'Semua',
   'See all': 'Lihat semua',
   'You are all caught up': 'Semua sudah beres',
-  Inbox: 'Inbox',
-  'Show inbox': 'Tampilkan inbox',
-  'Open inbox': 'Buka inbox',
   Waiting: 'Menunggu',
   Learned: 'Dipelajari',
   'Learned skill': 'Skill dipelajari',
@@ -9357,8 +9354,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'The model, effort and login a new thread starts on.': 'Model, effort, dan login yang dipakai thread baru.',
   'Pull requests…': 'Pull request…',
   'Linked pull requests': 'Pull request yang ditautkan',
-  'What “{0}” works on. Its row, the inbox and the pull request pages show them as this thread’s.':
-    'Yang dikerjakan “{0}”. Barisnya, kotak masuk, dan halaman pull request menampilkannya sebagai milik thread ini.',
+  'What “{0}” works on. Its row, Needs you and the pull request pages show them as this thread’s.':
+    'Yang dikerjakan “{0}”. Barisnya, Perlu tindakanmu, dan halaman pull request menampilkannya sebagai milik thread ini.',
   'Remove #{0} from this thread': 'Hapus #{0} dari thread ini',
   'No pull requests are linked to this thread yet.': 'Belum ada pull request yang ditautkan ke thread ini.',
   'Pull request link or number': 'Tautan atau nomor pull request',

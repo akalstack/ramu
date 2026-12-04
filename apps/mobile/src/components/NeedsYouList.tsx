@@ -8,7 +8,7 @@ import {
   CalendarClock,
   ChartColumn,
   ChevronRight,
-  Inbox as InboxIcon,
+  Inbox as NeedsYouIcon,
   Loader,
   Sparkles,
   X,
@@ -17,16 +17,16 @@ import { font, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { useAutomation } from '../runtime/automation'
 import { ShipActivityList } from './ShipActivity'
-import { buildInbox, INBOX_TABS, inboxTabOf, type InboxChat, type InboxTab } from '../runtime/inbox'
+import { buildNeedsYou, NEEDS_YOU_TABS, needsYouTabOf, type NeedsYouChat, type NeedsYouTab } from '../runtime/needsYou'
 import { STANDALONE, type Chat } from '../runtime/types'
 import { useSay, useT, type Strings } from '../i18n'
 import { showError } from '../runtime/toast'
 import { Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from './Screen'
 import { TopFade } from './Glass'
-import { InboxBrief } from './InboxBrief'
+import { NeedsYouBrief } from './NeedsYouBrief'
 import { WaitingReviewRow } from './LearningReviews'
-import { InboxThread } from './InputRequests'
-import { Chips, Nothing, Section } from './InboxParts'
+import { NeedsYouThread } from './InputRequests'
+import { Chips, Nothing, Section } from './NeedsYouParts'
 import { HostChip } from './HostChip'
 import { useTabActions } from './Overlays'
 import { Divider, ROW_INSET, Row, T, tap } from './ui'
@@ -34,9 +34,9 @@ import { ListPane } from './ListPane'
 import { ThreadOrigin, useOpenThread } from './paneContext'
 
 // Remembered for the session, so coming back to the tab shows the chip you left it on.
-let lastTab: InboxTab = 'brief'
+let lastTab: NeedsYouTab = 'brief'
 
-function tabLabel(tab: InboxTab, t: Strings) {
+function tabLabel(tab: NeedsYouTab, t: Strings) {
   return {
     brief: t.tabBrief,
     running: t.tabRunning,
@@ -46,10 +46,10 @@ function tabLabel(tab: InboxTab, t: Strings) {
 }
 
 /**
- * The Inbox: what needs you, what is running and what came of it. As a pane (`pane`) it sits beside a thread opened
+ * The Needs you: what needs you, what is running and what came of it. As a pane (`pane`) it sits beside a thread opened
  * from it on a wide window, and a thread picked there replaces that one in place.
  */
-export function InboxList({ pane }: { pane?: boolean }) {
+export function NeedsYouList({ pane }: { pane?: boolean }) {
   const { c } = useTheme()
   const t = useT()
   const router = useRouter()
@@ -59,18 +59,18 @@ export function InboxList({ pane }: { pane?: boolean }) {
   // As on Threads: every host at once by default, or the host picked from the host chip.
   const [allHosts, setAllHosts] = useState(true)
   const host = allHosts || store.computers.length < 2 ? null : store.selected
-  const inbox = buildInbox({
+  const model = buildNeedsYou({
     computerId: host,
     chats: store.chats,
     reviews: store.computers.flatMap((pc) =>
       (auto.of(pc.id).learning?.jobs ?? []).map((job) => ({ computerId: pc.id, job })),
     ),
-    failureSeen: auto.failureSeen as (chat: InboxChat) => boolean,
-    lowMemory: auto.inbox.lowMemory,
+    failureSeen: auto.failureSeen as (chat: NeedsYouChat) => boolean,
+    lowMemory: auto.needsYou.lowMemory,
   })
   const params = useLocalSearchParams<{ tab?: string }>()
-  const [tab, setTab] = useState<InboxTab>(() => (params.tab ? inboxTabOf(params.tab) : lastTab))
-  const choose = (next: InboxTab) => {
+  const [tab, setTab] = useState<NeedsYouTab>(() => (params.tab ? needsYouTabOf(params.tab) : lastTab))
+  const choose = (next: NeedsYouTab) => {
     lastTab = next
     setTab(next)
   }
@@ -78,7 +78,7 @@ export function InboxList({ pane }: { pane?: boolean }) {
   const [seenParam, setSeenParam] = useState(params.tab)
   if (params.tab !== seenParam) {
     setSeenParam(params.tab)
-    if (params.tab) choose(inboxTabOf(params.tab))
+    if (params.tab) choose(needsYouTabOf(params.tab))
   }
   const edge = useScrolledUnderBar(40)
   const insets = useSafeAreaInsets()
@@ -101,18 +101,18 @@ export function InboxList({ pane }: { pane?: boolean }) {
       : store.projects.find((p) => p.computerId === computerId && p.id === projectId)?.name
   const where = (computerId: string, projectId: string) =>
     [projectName(computerId, projectId), multi ? computerName(computerId) : undefined].filter(Boolean).join(' · ')
-  const rows = (list: InboxChat[]) => (
+  const rows = (list: NeedsYouChat[]) => (
     <View>
       {list.map((chat, i) => {
         const full = chat as Chat
-        return <InboxThread key={full.id} chat={full} divider={i > 0} />
+        return <NeedsYouThread key={full.id} chat={full} divider={i > 0} />
       })}
     </View>
   )
   // Notices a computer keeps for every device until the thread is looked at, as the old activity sheet listed them.
   const missed = store.computers
     .filter((pc) => !host || pc.id === host)
-    .flatMap((pc) => (store.inbox[pc.id] ?? []).map((notice) => ({ pc, notice })))
+    .flatMap((pc) => (store.notices[pc.id] ?? []).map((notice) => ({ pc, notice })))
   const missedSection = missed.length ? (
     <Section title={t.missed} count={missed.length}>
       <View>
@@ -187,30 +187,30 @@ export function InboxList({ pane }: { pane?: boolean }) {
   }
   const actions = useTabActions()
 
-  const chips = INBOX_TABS.map((key) => ({
+  const chips = NEEDS_YOU_TABS.map((key) => ({
     key,
     label: tabLabel(key, t),
     count:
       key === 'brief'
-        ? inbox.needsYou
+        ? model.needsYou
         : key === 'running'
-          ? inbox.running.length
+          ? model.running.length
           : key === 'learned'
-            ? inbox.learnedCount
+            ? model.learnedCount
             : 0,
   }))
 
   const body = {
     brief: (
       <>
-        <InboxBrief inbox={inbox} where={(chat) => where(chat.computerId, chat.projectId)} />
+        <NeedsYouBrief model={model} where={(chat) => where(chat.computerId, chat.projectId)} />
         {missedSection}
       </>
     ),
     running: (
       <>
-        {inbox.running.length ? (
-          rows(inbox.running)
+        {model.running.length ? (
+          rows(model.running)
         ) : !background.length ? (
           <Nothing icon={Loader} title={t.noAgentsRunning} detail={t.noAgentsRunningHint} />
         ) : null}
@@ -251,10 +251,10 @@ export function InboxList({ pane }: { pane?: boolean }) {
         ) : null}
       </>
     ),
-    learned: inbox.learningReviews.length ? (
-      <Section title={say('Waiting for you')} count={inbox.learningReviews.length}>
+    learned: model.learningReviews.length ? (
+      <Section title={say('Waiting for you')} count={model.learningReviews.length}>
         <View>
-          {inbox.learningReviews.map(({ computerId, job }, index) => (
+          {model.learningReviews.map(({ computerId, job }, index) => (
             <WaitingReviewRow
               key={`${computerId}:${job.id}`}
               computerId={computerId}
@@ -268,10 +268,10 @@ export function InboxList({ pane }: { pane?: boolean }) {
     ) : (
       <Nothing icon={Sparkles} title={t.nothingToReview} detail={t.nothingToReviewHint} />
     ),
-    completed: inbox.days.length ? (
+    completed: model.days.length ? (
       <>
         <ShipActivityList hostId={host} />
-        {inbox.days.map((day) => (
+        {model.days.map((day) => (
           <Section key={day.label} title={t[day.label]} count={day.items.length}>
             {rows(day.items)}
           </Section>
@@ -280,7 +280,7 @@ export function InboxList({ pane }: { pane?: boolean }) {
     ) : (
       <>
         <ShipActivityList hostId={host} />
-        <Nothing icon={InboxIcon} title={t.nothingFinished} detail={t.nothingFinishedHint} />
+        <Nothing icon={NeedsYouIcon} title={t.nothingFinished} detail={t.nothingFinishedHint} />
       </>
     ),
   }[tab]
@@ -329,17 +329,17 @@ export function InboxList({ pane }: { pane?: boolean }) {
 
   if (pane)
     return (
-      <ListPane title={t.inbox}>
+      <ListPane title={t.needsYou}>
         <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + space.l }} refreshControl={refreshControl}>
           {content}
         </ScrollView>
       </ListPane>
     )
   return (
-    // Threads opened from here keep the Inbox beside them on a wide window.
-    <ThreadOrigin value="inbox">
+    // Threads opened from here keep Needs you beside them on a wide window.
+    <ThreadOrigin value="needs-you">
       <Screen>
-        <Header back={false} large scrollEdge collapsed={edge.scrolled} title={t.inbox} right={actions} />
+        <Header back={false} large scrollEdge collapsed={edge.scrolled} title={t.needsYou} right={actions} />
         <PageScrollView
           fullWidth
           contentInsetAdjustmentBehavior="automatic"
@@ -348,7 +348,7 @@ export function InboxList({ pane }: { pane?: boolean }) {
           scrollEventThrottle={16}
           refreshControl={refreshControl}
         >
-          <LargeTitle>{t.inbox}</LargeTitle>
+          <LargeTitle>{t.needsYou}</LargeTitle>
           {content}
         </PageScrollView>
         {Platform.OS === 'ios' ? null : <TopFade visible={edge.scrolled} />}

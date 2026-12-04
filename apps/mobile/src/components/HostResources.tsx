@@ -29,7 +29,7 @@ import { useStore } from '../runtime/store'
 import { font, radius, space, useTheme } from '../theme'
 import { DeviceIcon } from './DeviceIcon'
 import { IconButton, Segmented, T, tap } from './ui'
-import { Chips, Group } from './InboxParts'
+import { Chips, Group } from './NeedsYouParts'
 import { useOpenThread } from './paneContext'
 
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>

@@ -11,7 +11,7 @@ import type { RoutedNotice } from '../background/noticeRouter'
 export const PUSH_CATEGORIES = ['input', 'failed', 'done', 'scheduled', 'artifacts'] as const
 export type PushCategory = (typeof PUSH_CATEGORIES)[number]
 /** Where a tap on a push that is not about one thread goes; see `pushTarget` in the mobile app. */
-export type PushTarget = 'schedules' | 'artifact' | 'inbox'
+export type PushTarget = 'schedules' | 'artifact' | 'needs-you'
 /** The phone's switch that covers each kind of notice; the newer kinds ride on the switch closest to them. */
 const CATEGORY: Record<NoticeKind, PushCategory> = {
   input: 'input',
@@ -318,7 +318,7 @@ export class MobilePush {
   }
   /**
    * Something the host saw for itself, such as a failing check on the person's pull request. Its notice in the app has
-   * the same id, and clearing that ends the push. Generic text: the tap opens the inbox, where the notice says which.
+   * the same id, and clearing that ends the push. Generic text: the tap opens Needs you, where the notice says which.
    */
   async deliverAlert(alert: { id: string; kind: NoticeKind; body: string }) {
     await this.route({
@@ -326,7 +326,7 @@ export class MobilePush {
       kind: alert.kind,
       key: alert.id,
       body: alert.body,
-      data: { kind: CATEGORY[alert.kind], target: 'inbox' satisfies PushTarget },
+      data: { kind: CATEGORY[alert.kind], target: 'needs-you' satisfies PushTarget },
       present: this.present(),
     })
   }
@@ -368,7 +368,7 @@ export class MobilePush {
         body: mergedNoticeText(wanted.map((notice) => notice.kind)),
         data: {
           kind: CATEGORY[only.kind],
-          target: 'inbox' satisfies PushTarget,
+          target: 'needs-you' satisfies PushTarget,
           keys: wanted.flatMap((notice) => (notice.key ? [notice.key] : [])),
           sentAt,
         },

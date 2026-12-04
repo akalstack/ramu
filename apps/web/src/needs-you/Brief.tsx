@@ -12,12 +12,12 @@ import {
   finishedSince,
   TALLY_MIN_THREADS,
   type BriefRow,
-  type InboxBlocker,
-} from '@ramu/shared/hostInbox'
+  type NeedsYouBlocker,
+} from '@ramu/shared/needsYou'
 import { retryThread, stopIdleThreads } from '@ramu/shared/chat/threadActions'
 import { lowMemoryDetail } from '@ramu/shared/resources'
 import { Button } from '@/components/desktop-button'
-import { BriefMarkIcon, InboxList, InboxRow, TONE_TEXT } from './InboxParts'
+import { BriefMarkIcon, NeedsYouList, NeedsYouRow, TONE_TEXT } from './NeedsYouParts'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { notifyError } from '../chat/Notifications'
 import { useViewOnly } from '../composer/useViewOnly'
@@ -29,11 +29,11 @@ import { useHostSelection } from '../workspace/HostSelection'
 import { useWorkspace } from '../workspace/workspace'
 import { showPullRequest } from '../git/PullRequestsPage'
 import { invokeOn } from '../ipc'
-import { useInboxModel } from './useBrief'
+import { useNeedsYouModel } from './useNeedsYou'
 
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>
 
-export function blockerLabel(blocker: InboxBlocker): string {
+export function blockerLabel(blocker: NeedsYouBlocker): string {
   const count = blocker.count ?? 1
   switch (blocker.kind) {
     case 'approval':
@@ -184,9 +184,9 @@ function BriefRowView({
     </Button>
   ) : null
   const look = briefRowLook(row)
-  // The row opens its thread; actions beside it finish the step without leaving the Inbox.
+  // The row opens its thread; actions beside it finish the step without leaving Needs you.
   return (
-    <InboxRow
+    <NeedsYouRow
       mark={<BriefMarkIcon mark={look.mark} tone={look.tone} />}
       title={content.title}
       meta={
@@ -203,14 +203,14 @@ function BriefRowView({
       actions={actions || null}
     >
       {expanded && request && <PendingInput sessionId={request.sessionId} />}
-    </InboxRow>
+    </NeedsYouRow>
   )
 }
 
-/** Inbox's first tab: the one list that answers "what needs me?", most urgent first, across every connected host. */
+/** Needs you's first tab: the one list that answers "what needs me?", most urgent first, across every connected host. */
 export function Brief() {
   useLanguage()
-  const { model, hosts, computers, visit } = useInboxModel()
+  const { model, hosts, computers, visit } = useNeedsYouModel()
   const [all, setAll] = useState(false)
   const rows = useMemo(() => briefRows(model), [model])
   const shown = all ? rows : rows.slice(0, BRIEF_ROWS)
@@ -270,7 +270,7 @@ export function Brief() {
                 .join(' · ')}
             </p>
           )}
-          <InboxList>
+          <NeedsYouList>
             {shown.map((row) => {
               const hostId = briefRowHost(row)
               return (
@@ -285,7 +285,7 @@ export function Brief() {
                 </HostProvider>
               )
             })}
-          </InboxList>
+          </NeedsYouList>
           {rows.length > shown.length && (
             <Button
               variant="ghost"

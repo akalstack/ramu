@@ -4,7 +4,7 @@
  * the person's pull requests (`check`, `review`, which open `url`). The host keeps these until a person acts on them, on
  * any device.
  */
-export interface InboxNotice {
+export interface NeedsYouNotice {
   /** `agent:<sessionId>`: one per chat, replaced as the chat moves on; `usage:…`, `check:…` or `review:…` otherwise. */
   id: string
   /** Empty for a notice about no thread. */

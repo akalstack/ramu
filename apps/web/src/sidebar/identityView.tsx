@@ -1,6 +1,6 @@
 // The sidebar's identity view, on each device: every project (the default), projects under a heading per identity,
 // or only one identity's until cleared, with the active filter shown above the list so no project seems lost. The
-// recent threads list follows the same view by each thread's project. Search, the Inbox and notifications keep
+// recent threads list follows the same view by each thread's project. Search, Needs you and notifications keep
 // showing every identity.
 import { Fragment, useState, type ReactNode } from 'react'
 import { Button } from '@/components/desktop-button'

@@ -9,7 +9,7 @@ import {
   ShieldCheck,
   Target,
 } from '@/icons'
-import type { BriefMark, BriefTone } from '@ramu/shared/hostInbox'
+import type { BriefMark, BriefTone } from '@ramu/shared/needsYou'
 import type { ComputerStatus } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { RowButton } from '@/components/row-button'
@@ -21,7 +21,7 @@ import { timeAgo } from '../Menu'
 import { StatusDot, statusText } from '../workspace/computers'
 
 /** A page's tabs, one look on Needs you and Work: a line under the active tab and a quiet count pill. */
-export function InboxTabsList({ tabs }: { tabs: { id: string; label: string; count: number }[] }) {
+export function NeedsYouTabsList({ tabs }: { tabs: { id: string; label: string; count: number }[] }) {
   return (
     <TabsList variant="line" className="h-9! w-full justify-start gap-5 border-b border-(--line) p-0">
       {tabs.map((entry) => (
@@ -39,7 +39,7 @@ export function InboxTabsList({ tabs }: { tabs: { id: string; label: string; cou
 }
 
 /** An empty tab: what will show up here and where it comes from. */
-export function InboxEmpty({ icon, title, detail }: { icon: ReactNode; title: string; detail: string }) {
+export function NeedsYouEmpty({ icon, title, detail }: { icon: ReactNode; title: string; detail: string }) {
   return (
     <Empty className="py-16">
       <EmptyHeader>
@@ -106,8 +106,8 @@ export const TONE_TEXT: Record<BriefTone, string> = {
   neutral: 'text-muted-foreground',
 }
 
-/** The round mark that starts an Inbox row that is not a thread: what it is, tinted by how much it asks of you. */
-export function InboxMark({ tone = 'neutral', children }: { tone?: BriefTone | 'ok'; children: ReactNode }) {
+/** The round mark that starts an Needs you row that is not a thread: what it is, tinted by how much it asks of you. */
+export function NeedsYouMark({ tone = 'neutral', children }: { tone?: BriefTone | 'ok'; children: ReactNode }) {
   return (
     <span
       aria-hidden
@@ -122,14 +122,14 @@ export function InboxMark({ tone = 'neutral', children }: { tone?: BriefTone | '
 export function BriefMarkIcon({ mark, tone }: { mark: BriefMark; tone: BriefTone }) {
   const Icon = MARK[mark]
   return (
-    <InboxMark tone={tone}>
+    <NeedsYouMark tone={tone}>
       <Icon />
-    </InboxMark>
+    </NeedsYouMark>
   )
 }
 
 /** Rows of one tab or section, in a single flat card. */
-export function InboxList({ children, label }: { children: ReactNode; label?: string }) {
+export function NeedsYouList({ children, label }: { children: ReactNode; label?: string }) {
   return (
     <div
       aria-label={label}
@@ -141,10 +141,10 @@ export function InboxList({ children, label }: { children: ReactNode; label?: st
 }
 
 /**
- * Every Inbox row, on every tab: a mark, the title over one line of details, and the age (or a state) at the far
+ * Every Needs you row, on every tab: a mark, the title over one line of details, and the age (or a state) at the far
  * right. The row opens what it is about; `actions` sit beside it and `children` (an answer form) under it.
  */
-export function InboxRow({
+export function NeedsYouRow({
   mark,
   title,
   meta,

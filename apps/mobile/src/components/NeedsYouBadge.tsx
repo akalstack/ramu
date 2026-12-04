@@ -6,16 +6,16 @@ import { useStore } from '../runtime/store'
 import { readPushes } from '../runtime/pushTarget'
 
 /**
- * Puts what needs you on the app icon, as on the Inbox tab, and takes pushes out of the notification list once their
+ * Puts what needs you on the app icon, as on Needs you tab, and takes pushes out of the notification list once their
  * notice is read here or on the desktop. Not available in Expo Go or on the web, and harmless without permission.
  */
-export function InboxBadge() {
-  const { inbox } = useAutomation()
+export function NeedsYouBadge() {
+  const { needsYou } = useAutomation()
   const store = useStore()
-  const notices = store.inbox
+  const notices = store.notices
   const invoke = useRef(store.invoke)
   invoke.current = store.invoke
-  const count = inbox.needsYou
+  const count = needsYou.needsYou
   const listed = useRef(new Map<string, Set<string>>())
   useEffect(() => {
     if (Platform.OS === 'web' || Constants.appOwnership === 'expo') return

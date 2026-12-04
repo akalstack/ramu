@@ -13,11 +13,11 @@ import { useHostRuntime, useWorkspace } from '../workspace/workspace'
 import { useHostSelection } from '../workspace/HostSelection'
 import { useHost } from '../workspace/HostProvider'
 import { TOAST_MS, notices, useNotices, useStatusPanelOpen, useStatusPanelReach } from './notificationCenter'
-import type { InboxNotice } from '@ramu/shared/chat/notices'
+import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
 import { routineReminder } from '@ramu/shared/reminders'
-import { finishReminder, snoozeReminder } from '../inbox/reminderActions'
+import { finishReminder, snoozeReminder } from '../needs-you/reminderActions'
 import { showRoutine } from '../routines/routineLinks'
-import { DEFAULT_NOTIFICATION_PREFERENCES, inboxNoticeKind, type NoticeKind } from '@ramu/shared/chat/noticeRouting'
+import { DEFAULT_NOTIFICATION_PREFERENCES, needsYouNoticeKind, type NoticeKind } from '@ramu/shared/chat/noticeRouting'
 import { isGlobalPage, type ModelNotice } from '@ramu/shared/types'
 
 type Notification = { id: string; message: string; source: string }
@@ -43,7 +43,7 @@ export function Notifications() {
   useLanguage()
   const ws = useWorkspace()
   const { select } = useHostSelection()
-  // Inbox notices are the host's on screen; updates are every connected host's (UpdateNotices).
+  // Needs you notices are the host's on screen; updates are every connected host's (UpdateNotices).
   const { id: hostId, invoke } = useHost()
   const { on } = useHostRuntime()
   const { preferences } = useAppSettings()
@@ -225,23 +225,23 @@ export function Notifications() {
         return invoke('settings.app.set', { ...saved, notifications: { ...current, muted: [...current.muted, kind] } })
       })
       .catch((reason) => notifyError(reason))
-  const inbox = useRef<InboxNotice[]>([])
+  const shownNotices = useRef<NeedsYouNotice[]>([])
   // A reminder done or snoozed here leaves the host's list, which closes its toast and its row everywhere.
   const settleReminder = (work: () => Promise<void>) =>
     void work().catch((reason) => notifyError(errorText(reason), t('Reminders')))
-  const loadedInbox = useRef(false)
+  const loadedNeedsYou = useRef(false)
   // The list arrives through a listener set up once per host, so it reads these as they are now.
   const latest = useRef({ ws, muted: preferences.notifications.muted })
   latest.current = { ws, muted: preferences.notifications.muted }
-  const publishInbox = (list: InboxNotice[]) => {
+  const publishNeedsYou = (list: NeedsYouNotice[]) => {
     // A notice read on the phone (or cleared anywhere) leaves the host's list, and its toast goes with it.
     const current = new Set(list.map((entry) => entry.id))
-    for (const entry of inbox.current) if (!current.has(entry.id)) notify.close(entry.id)
-    const known = new Set(inbox.current.map((entry) => entry.id))
+    for (const entry of shownNotices.current) if (!current.has(entry.id)) notify.close(entry.id)
+    const known = new Set(shownNotices.current.map((entry) => entry.id))
     // What the host already listed when this app connected was news before it looked.
-    const first = !loadedInbox.current
-    loadedInbox.current = true
-    inbox.current = list
+    const first = !loadedNeedsYou.current
+    loadedNeedsYou.current = true
+    shownNotices.current = list
     notices.setHost(
       list.map((entry): import('./notificationCenter').CenterNotice => {
         const pullRequest = !entry.taskId && entry.url
@@ -280,7 +280,7 @@ export function Notifications() {
             },
             actionProps: { children: t('Done'), onClick: done },
           })
-        const kind = inboxNoticeKind(entry.kind)
+        const kind = needsYouNoticeKind(entry.kind)
         const title = !pullRequest
           ? entry.title
           : entry.kind === 'check'
@@ -339,9 +339,9 @@ export function Notifications() {
   openChatRef.current = openChat
   useEffect(() => {
     let live = true
-    loadedInbox.current = false
-    const take = (list: InboxNotice[]) => {
-      if (live) publishInbox(list)
+    loadedNeedsYou.current = false
+    const take = (list: NeedsYouNotice[]) => {
+      if (live) publishNeedsYou(list)
     }
     const off = on('notices:changed', take)
     const load = () => void invoke('notices.list').then(take, () => {})
@@ -360,7 +360,7 @@ export function Notifications() {
   // A notice about a chat that is on screen is stale; a usage notice is about the app, not the chat, so it stays.
   const noticeList = notices.list()
   useEffect(() => {
-    for (const entry of inbox.current)
+    for (const entry of shownNotices.current)
       if (entry.kind !== 'usage' && watching.current(entry.taskId, entry.sessionId)) {
         notify.close(entry.id)
         dismissHost(entry.id)

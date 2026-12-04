@@ -163,7 +163,7 @@ function keepsSettings(chat: Chat, m: import('../../../components/Composer').Mod
 }
 
 /**
- * On a wide window the thread sits beside the list it was opened from (the thread list, or the Inbox with `from`);
+ * On a wide window the thread sits beside the list it was opened from (the thread list, or Needs you with `from`);
  * another thread picked there replaces this one in place.
  */
 
@@ -413,7 +413,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
       return () => setFocused(false)
     }, []),
   )
-  const hasNotice = Boolean(chat?.sessionId && (shown.inbox ?? []).some((n) => n.sessionId === chat.sessionId))
+  const hasNotice = Boolean(chat?.sessionId && (shown.notices ?? []).some((n) => n.sessionId === chat.sessionId))
   useThreadViewing(store.invoke, chat?.computerId, chat?.sessionId, focused)
   useEffect(() => {
     if (focused && hasNotice && chat) store.acknowledge(chat.id)

@@ -8,7 +8,7 @@ import { CalendarClock, MessageCircle, SquarePen, Sparkles, User } from '@/icons
 import { SchedulesPage } from '../routines/RoutinesPage'
 import { PullRequestsPage, usePullRequestsWaiting } from '../git/PullRequestsPage'
 import { PagesPage } from '../pages/PagesPage'
-import { InboxEmpty, InboxTabsList } from '../inbox/InboxParts'
+import { NeedsYouEmpty, NeedsYouTabsList } from '../needs-you/NeedsYouParts'
 import { currentLanguage, t, useLanguage } from '../i18n'
 import { Dropdown, Menu, type MenuEntry } from '../Menu'
 import { useComputers } from '../workspace/computers'
@@ -46,7 +46,7 @@ export function WorkPage({
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <Tabs value={tab} onValueChange={(value) => ws.setSidebar(value as GlobalPage)} className="flex-none px-6 pt-3">
-        <InboxTabsList
+        <NeedsYouTabsList
           tabs={WORK_TABS.map((id) => ({ id, label: labels[id], count: id === 'pulls' ? pullsWaiting : 0 }))}
         />
       </Tabs>
@@ -166,7 +166,7 @@ function WorkThreads() {
     list = rows.length ? (
       <ThreadList rows={rows} />
     ) : (
-      <InboxEmpty
+      <NeedsYouEmpty
         icon={<MessageCircle />}
         title={t('No threads running')}
         detail={t('Threads you, Ramu and your routines start are listed here.')}
@@ -197,7 +197,7 @@ function WorkThreads() {
         }
       />
     ) : (
-      <InboxEmpty
+      <NeedsYouEmpty
         icon={<MessageCircle />}
         title={finished ? t('No finished threads') : t('No archived threads')}
         detail={

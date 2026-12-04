@@ -16,7 +16,7 @@ const base = () => {
     ],
     outbox: [],
     appPreferences: { h1: {}, h2: {} },
-    inbox: {},
+    notices: {},
     catalogs: { h1: [], h2: [] },
     usage: { h1: [], h2: [] },
     projects: [],
@@ -62,7 +62,7 @@ test('another thread streaming, or another host’s usage and models, leave the 
     draws([
       (s) => ({ ...s, usage: { ...s.usage, h2: [{ percent: 10 }] } }),
       (s) => ({ ...s, catalogs: { ...s.catalogs, h2: [{ models: [] }] } }),
-      (s) => ({ ...s, inbox: { ...s.inbox, h2: [{ sessionId: 'x' }] } }),
+      (s) => ({ ...s, notices: { ...s.notices, h2: [{ sessionId: 'x' }] } }),
       (s) => ({ ...s, drafts: { ...s.drafts, 'h2:chat:t-b': 'elsewhere' } }),
     ]),
     0,

@@ -24,7 +24,7 @@ test('rebuilds back off with their cost, within bounds', () => {
   assert.equal(rebuildDelay(1000, true), 500)
 })
 
-test('a thread that is not open rebuilds rarely, but at once for what its row or the Inbox must show', () => {
+test('a thread that is not open rebuilds rarely, but at once for what its row or Needs you must show', () => {
   assert.equal(rebuildDelay(0, false, 'agent'), 2000)
   assert.equal(rebuildDelay(0, true, 'agent'), 50)
   for (const kind of ['state', 'permission-request', 'question', 'elicitation', 'secret-request', 'request-resolved'])

@@ -18,7 +18,7 @@ export type HostDestination =
   | { kind: 'task'; taskId: string; sessionId?: string; requestId?: string; sourceSeq?: number }
   | { kind: 'project'; projectId: string }
   | { kind: 'new'; projectId?: string }
-  | { kind: 'inbox' }
+  | { kind: 'needs-you' }
   | { kind: 'ramu' }
   | { kind: 'host' }
 
@@ -39,7 +39,7 @@ export function isHostDestination(value: unknown): value is HostDestination {
       return id('projectId')
     case 'new':
       return d.projectId === undefined || id('projectId')
-    case 'inbox':
+    case 'needs-you':
     case 'ramu':
     case 'host':
       return true
@@ -48,8 +48,8 @@ export function isHostDestination(value: unknown): value is HostDestination {
   }
 }
 
-/** Translate host-owned tasks into the same inbox model used on mobile. IDs remain scoped without parsing them. */
-export function hostInboxInput(hosts: { id: string; data?: HostOverview }[]) {
+/** Translate host-owned tasks into the same Needs you model used on mobile. IDs remain scoped without parsing them. */
+export function needsYouInput(hosts: { id: string; data?: HostOverview }[]) {
   return {
     chats: hosts.flatMap(({ id, data }) =>
       (data?.tasks ?? []).map((task) => {

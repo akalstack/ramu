@@ -63,7 +63,7 @@ export const SETTINGS_SECTIONS: { id: SettingsSection; group: SettingsGroup; sco
       scope: 'phone' as const,
       label: entry.label ?? text(SETTINGS_MENU.find((menu) => menu.id === entry.id)!.label),
     })),
-    // Cost & tokens is its own Usage screen, opened from the Inbox and plan usage.
+    // Cost & tokens is its own Usage screen, opened from Needs you and plan usage.
     ...SETTINGS_MENU.filter((entry) => entry.phone && entry.id !== 'usage' && !PHONE_PAGES.includes(entry.id)).map(
       (entry) => ({
         id: entry.id as SettingsSection,

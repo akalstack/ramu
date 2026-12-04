@@ -186,7 +186,7 @@ function useLearning() {
 }
 
 /**
- * How Ramu learns: recall, automatic learning and one way to tidy up now. Reviews waiting for the person are in Inbox →
+ * How Ramu learns: recall, automatic learning and one way to tidy up now. Reviews waiting for the person are in Needs you →
  * Learned and under the turn they learned from; the skills it learned are in Settings → Skills.
  */
 export function LearningSettings({ value, onChange, memory }: Props & { memory: boolean }) {

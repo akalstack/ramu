@@ -183,7 +183,7 @@ export interface ThreadInputRequest {
   kind: 'approval' | 'question' | 'connector'
   title: string
   source?: { sessionId: string; agentId: string; name: string; requestId?: string }
-  /** The MCP server a `connector` request is for, so the Inbox can group threads waiting on the same sign-in. */
+  /** The MCP server a `connector` request is for, so Needs you can group threads waiting on the same sign-in. */
   connector?: string
   /** One-tap answers, for a single single-choice question: its answer key and option labels. */
   choices?: { key: string; options: string[] }

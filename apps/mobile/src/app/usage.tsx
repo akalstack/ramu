@@ -14,7 +14,7 @@ type UsageTab = 'limits' | 'cost'
 /**
  * Usage on every paired host, as the desktop's Usage page, in two tabs: each login's plan limits now, and what agents'
  * work cost, what subscriptions saved and where the tokens went, by period, account and host. It is opened from the
- * Inbox and from plan usage, not from Settings; a link may open it on the cost tab.
+ * Needs you and from plan usage, not from Settings; a link may open it on the cost tab.
  */
 export default function UsageScreen() {
   const say = useSay()

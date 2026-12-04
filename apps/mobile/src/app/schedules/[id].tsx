@@ -19,7 +19,7 @@ import {
 } from '../../runtime/scheduleModel'
 import { ago, useT, useSay } from '../../i18n'
 import { Header, HeaderButton, PageScrollView, Screen } from '../../components/Screen'
-import { Nothing } from '../../components/InboxParts'
+import { Nothing } from '../../components/NeedsYouParts'
 import { useScheduleCommands } from '../../components/ScheduleRow'
 import { Button, Divider, Row, SectionLabel, T, tap } from '../../components/ui'
 import { WebhookDeliveries } from '../../components/WebhookDeliveries'

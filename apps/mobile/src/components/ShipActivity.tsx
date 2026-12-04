@@ -5,14 +5,14 @@ import type { ShipActivity } from '@ramu/shared/types/ship'
 import { ago, useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { font, space } from '../theme'
-import { Section } from './InboxParts'
+import { Section } from './NeedsYouParts'
 import { useOpenThread } from './paneContext'
 import { Button, Row, T } from './ui'
 
 type Entry = ShipActivity & { hostId: string }
 
 /**
- * Inbox's Done on the phone: what Ship did without asking on each host, with Undo, which reverts that fix while nothing
+ * Needs you's Done on the phone: what Ship did without asking on each host, with Undo, which reverts that fix while nothing
  * came after it. Viewer pairings and hosts without Ship list nothing.
  */
 export function ShipActivityList({ hostId }: { hostId: string | null }) {

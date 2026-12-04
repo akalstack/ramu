@@ -13,7 +13,7 @@ import { notifyError } from '../chat/Notifications'
 import { useViewOnly } from '../composer/useViewOnly'
 import { useComputers } from '../workspace/computers'
 import { useHostSelection } from '../workspace/HostSelection'
-import { InboxList, InboxMark, InboxRow } from './InboxParts'
+import { NeedsYouList, NeedsYouMark, NeedsYouRow } from './NeedsYouParts'
 import { heldDetail } from '../ramu/briefText'
 
 /**
@@ -54,16 +54,16 @@ export function HeldThreads() {
   return (
     <section className="flex flex-col gap-2" aria-label={t('Held from cleanup')}>
       <h2 className="m-0 text-caption font-medium text-muted-foreground">{t('Held from cleanup')}</h2>
-      <InboxList>
+      <NeedsYouList>
         {held.map(({ host, held: entry }) => {
           const disabled = busy !== null || viewOnly
           return (
-            <InboxRow
+            <NeedsYouRow
               key={`${host}:${entry.taskId}`}
               mark={
-                <InboxMark tone="warn">
+                <NeedsYouMark tone="warn">
                   <GitBranch />
-                </InboxMark>
+                </NeedsYouMark>
               }
               title={entry.title}
               meta={[heldDetail(entry), hostName(host)].filter(Boolean).join(' · ')}
@@ -102,7 +102,7 @@ export function HeldThreads() {
             />
           )
         })}
-      </InboxList>
+      </NeedsYouList>
       {discarding && (
         <Dialog
           title={t('Discard this thread and its changes?')}

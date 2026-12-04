@@ -54,5 +54,5 @@ it('opens a destination the store already holds without waiting, and waits only 
   expect(needsRefresh({ kind: 'project', projectId: 'kept' }, store)).toBe(false)
   expect(needsRefresh({ kind: 'task', taskId: 'from-phone' }, store)).toBe(true)
   expect(needsRefresh({ kind: 'project', projectId: 'new' }, store)).toBe(true)
-  expect(needsRefresh({ kind: 'inbox' }, store)).toBe(false)
+  expect(needsRefresh({ kind: 'needs-you' }, store)).toBe(false)
 })

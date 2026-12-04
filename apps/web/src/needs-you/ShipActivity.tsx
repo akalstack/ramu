@@ -10,7 +10,7 @@ import { errorText } from '../lib/errors'
 import { useHost } from '../workspace/HostProvider'
 import { useHostSelection } from '../workspace/HostSelection'
 import { useHostRuntime } from '../workspace/workspace'
-import { FeedSection, InboxList, InboxMark, InboxRow } from './InboxParts'
+import { FeedSection, NeedsYouList, NeedsYouMark, NeedsYouRow } from './NeedsYouParts'
 
 /**
  * On Needs you, under what waits: what Ship did without asking, such as a check fix it pushed, with Open for the thread and Undo, which
@@ -60,17 +60,17 @@ export function ShipActivityList() {
       <p className="m-0 text-caption text-muted-foreground">
         {t('What Ship did without asking in the last week, which you can undo while nothing came after it.')}
       </p>
-      <InboxList label={t('Done for you')}>
+      <NeedsYouList label={t('Done for you')}>
         {entries.map((entry) => {
           const text = shipActivityText(entry, t)
           const open = () => select(hostId, { kind: 'task', taskId: entry.taskId, sessionId: entry.sessionId })
           return (
-            <InboxRow
+            <NeedsYouRow
               key={entry.id}
               mark={
-                <InboxMark tone={entry.undoneAt ? 'neutral' : 'warn'}>
+                <NeedsYouMark tone={entry.undoneAt ? 'neutral' : 'warn'}>
                   <GitPullRequest />
-                </InboxMark>
+                </NeedsYouMark>
               }
               title={text.title}
               meta={[text.detail, entry.title].filter(Boolean).join(' · ')}
@@ -86,7 +86,7 @@ export function ShipActivityList() {
             />
           )
         })}
-      </InboxList>
+      </NeedsYouList>
       {undoing && (
         <Dialog
           title={shipUndoText(undoing, t).title}

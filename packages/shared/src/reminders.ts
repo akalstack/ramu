@@ -1,10 +1,10 @@
-import type { InboxNotice } from './chat/notices'
+import type { NeedsYouNotice } from './chat/notices'
 
 /**
  * A routine's reminder the person can mark done or snooze. A paused or over-limit routine also raises a `reminder`
  * notice, but there is nothing to finish or put off in it, so it only opens.
  */
-export const routineReminder = (notice: InboxNotice): notice is InboxNotice & { scheduleId: string } =>
+export const routineReminder = (notice: NeedsYouNotice): notice is NeedsYouNotice & { scheduleId: string } =>
   notice.kind === 'reminder' && !!notice.scheduleId && notice.id.startsWith('reminder:')
 
 export type SnoozeChoice = 'hour' | 'tomorrow' | 'next-week'

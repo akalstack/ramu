@@ -1,9 +1,9 @@
-import type { InboxNotice } from '@ramu/shared/chat/notices'
+import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
 import { snoozeUntil, type SnoozeChoice } from '@ramu/shared/reminders'
 import { invokeOn } from '../ipc'
 import { t } from '../i18n'
 
-type RoutineReminder = InboxNotice & { scheduleId: string }
+type RoutineReminder = NeedsYouNotice & { scheduleId: string }
 
 /** Done: the routine moves on to its next time (or finishes), and the reminder leaves every device. */
 export async function finishReminder(host: string, notice: RoutineReminder) {

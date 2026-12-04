@@ -35,7 +35,7 @@ export function readsTranscript(
 /** A thread that is not open shows only a summary, which need not follow its every step. */
 const HIDDEN_REBUILD_MS = 2_000
 
-/** What its row, the Inbox or the Live Activity must show at once even so: a request for the person, or its end. */
+/** What its row, Needs you or the Live Activity must show at once even so: a request for the person, or its end. */
 const PROMPT_KINDS: ReadonlySet<AgentEvent['kind']> = new Set([
   'state',
   'result',

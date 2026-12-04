@@ -16,7 +16,7 @@ test('with no screen asking, frequent single-screen channels and unused ones are
     'term:exit',
     'term:changed',
     'usage:changed',
-    // Learning reviews change on it; Inbox's Learned and the line under a turn update from it.
+    // Learning reviews change on it; Needs you's Learned and the line under a turn update from it.
     'memory:changed',
   ])
     assert.ok(idle.channels.includes(channel), `${channel} stays subscribed`)

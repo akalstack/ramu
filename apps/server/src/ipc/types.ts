@@ -1,7 +1,7 @@
 import type { z } from 'zod'
 import type { FileContext, SkillInfo, AppPreferences, ModelPreferences } from '@ramu/shared/types'
 import type { InstalledApp } from '@ramu/shared/updates'
-import type { NoticeInbox } from '../background/notices'
+import type { NeedsYouNotices } from '../background/notices'
 import type { ActivityService } from '../background/activity'
 import type { LearningService } from '../memory/learning'
 import type { ProviderService } from '../providers/providers'
@@ -96,7 +96,7 @@ export interface Services {
   /** Claude Code's copies of path rules; synced whenever rules or a project's repositories change. */
   ruleFiles?: RuleFiles
   reviews: ReviewService
-  notices?: NoticeInbox
+  notices?: NeedsYouNotices
   /** Sends the morning brief to paired phones, as a reminder's push goes. */
   notifyBrief?: (id: string, title: string, body: string) => void
 }

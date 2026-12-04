@@ -486,7 +486,7 @@ export class ShipService implements ShipRounds {
     this.changed()
   }
 
-  /** What Ship did unasked in the last week, newest first, for Inbox's Done. */
+  /** What Ship did unasked in the last week, newest first, for Needs you's Done. */
   activity(): ShipActivity[] {
     return this.storedActivity()
       .map(({ cwd: _cwd, branch: _branch, commentIds, ...entry }) => {

@@ -994,7 +994,7 @@ export interface RamuMethods extends ArtifactMethods {
   /** Chats working or waiting for the user. */
   'agent.counts'(): { running: number; needsInput: number }
   /** Notices waiting on a person, shared by every device paired with this computer. */
-  'notices.list'(): import('./chat/notices').InboxNotice[]
+  'notices.list'(): import('./chat/notices').NeedsYouNotice[]
   'notices.dismiss'(id: string): void
   'notices.clear'(): void
   'notifications.register'(token: string, computerId: string, categories?: string[]): void
@@ -2417,7 +2417,7 @@ export type PushEvents = {
   'term:changed': { taskId: string }
   /** A thread's recording started or ended. */
   'recording:changed': { taskId: string }
-  'notices:changed': import('./chat/notices').InboxNotice[]
+  'notices:changed': import('./chat/notices').NeedsYouNotice[]
   'fs:changed': { cwd: string; path: string }
   /** A pull request of the checkout at `cwd` may have changed (the agent pushed or ran a `gh pr` command): read it again. */
   'forge:changed': { cwd: string }

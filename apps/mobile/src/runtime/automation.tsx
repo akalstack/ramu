@@ -5,10 +5,10 @@ import type { LearningSnapshot, Schedule, ScheduleInput, ScheduleRun } from '@ra
 import type { HostResources } from '@ramu/shared/resources'
 import { readFailuresSeen, readLastVisit, saveFailuresSeen, saveLastVisit } from '../storage'
 import { useStore } from './store'
-import { buildInbox, type InboxModel } from './inbox'
+import { buildNeedsYou, type NeedsYouModel } from './needsYou'
 
 // What the computers keep beyond threads: what Ramu learned (learning reviews), and schedules. Every online computer is read
-// at once (Inbox shows what needs you on all of them) and refreshed when the computer says automation changed.
+// at once (Needs you shows what needs you on all of them) and refreshed when the computer says automation changed.
 
 const FAILURES_KEPT = 300
 const RESOURCES_MS = 60_000
@@ -33,7 +33,7 @@ const empty: Automation = {
 
 interface AutomationStore {
   of(computerId: string): Automation
-  inbox: InboxModel
+  needsYou: NeedsYouModel
   /** The moment threads count as finished "since your last visit" from. */
   visit: number
   failureSeen: (chat: { id: string; lastActiveAt: number }) => boolean
@@ -165,7 +165,7 @@ export function AutomationProvider({ children }: { children: ReactNode }) {
           saveFailuresSeen(next)
           return next
         }),
-      inbox: buildInbox({
+      needsYou: buildNeedsYou({
         chats: store.chats,
         reviews: store.computers.flatMap((c) =>
           (state[c.id]?.learning?.jobs ?? []).map((job) => ({ computerId: c.id, job })),

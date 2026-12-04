@@ -49,8 +49,8 @@ export function statusUnread(
   return next
 }
 
-/** The host's inbox decides too: a finished notice marks its chat, and a notice cleared elsewhere (the phone) unmarks it. */
-export function inboxUnread(
+/** The host's Needs you decides too: a finished notice marks its chat, and a notice cleared elsewhere (the phone) unmarks it. */
+export function needsYouUnread(
   current: ReadonlySet<string>,
   done: ReadonlySet<string>,
   previous: ReadonlySet<string>,

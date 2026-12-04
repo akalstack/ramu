@@ -9,14 +9,14 @@ import { useAutomation } from '../../runtime/automation'
 import { usePullRequestsWaiting } from '../../runtime/pullRequestsWaiting'
 import { useSay, useT } from '../../i18n'
 
-// The app's places, as a native tab bar (Liquid Glass on iOS 26): Threads, Inbox, Pull requests, Artifacts and, on iOS,
-// New thread. Schedules open from the Inbox, where their results arrive.
+// The app's places, as a native tab bar (Liquid Glass on iOS 26): Threads, Needs you, Pull requests, Artifacts and, on iOS,
+// New thread. Schedules open from Needs you, where their results arrive.
 // Each tab holds its own stack, so a thread opened from any of them pushes on the root stack above the bar.
 export default function TabsLayout() {
   const { c, scheme } = useTheme()
   const t = useT()
   const say = useSay()
-  const { inbox } = useAutomation()
+  const { needsYou } = useAutomation()
   const pullsWaiting = usePullRequestsWaiting()
   // A thread, a sheet or Settings over the tabs: what is under it waits for the store, instead of following every
   // change, and its working animations rest.
@@ -54,10 +54,12 @@ export default function TabsLayout() {
             />
             <NativeTabs.Trigger.Label>{t.chats}</NativeTabs.Trigger.Label>
           </NativeTabs.Trigger>
-          <NativeTabs.Trigger name="inbox">
+          <NativeTabs.Trigger name="needs-you">
             <NativeTabs.Trigger.Icon sf={{ default: 'tray', selected: 'tray.fill' }} md="inbox" />
-            <NativeTabs.Trigger.Label>{t.inbox}</NativeTabs.Trigger.Label>
-            {inbox.needsYou > 0 ? <NativeTabs.Trigger.Badge>{String(inbox.needsYou)}</NativeTabs.Trigger.Badge> : null}
+            <NativeTabs.Trigger.Label>{t.needsYou}</NativeTabs.Trigger.Label>
+            {needsYou.needsYou > 0 ? (
+              <NativeTabs.Trigger.Badge>{String(needsYou.needsYou)}</NativeTabs.Trigger.Badge>
+            ) : null}
           </NativeTabs.Trigger>
           <NativeTabs.Trigger name="pulls">
             <NativeTabs.Trigger.Icon

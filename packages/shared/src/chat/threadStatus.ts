@@ -113,7 +113,7 @@ export const marksGoal = (status: ThreadStatus, goal?: GoalLike | null): boolean
   !!goal && goal.status !== 'completed' && status.kind !== 'finished'
 
 /**
- * How much a status asks of the person, for marks that carry a tinted background (the Inbox's round marks): amber while
+ * How much a status asks of the person, for marks that carry a tinted background (Needs you's round marks): amber while
  * it waits on them or on a usage limit, red when it failed, quiet otherwise. The same scale as the sidebar's dots.
  */
 export function statusTone(status: ThreadStatus): 'warn' | 'bad' | 'neutral' {

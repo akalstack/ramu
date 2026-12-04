@@ -1,7 +1,7 @@
 const VISIT_KEY = 'ramu.last-visit'
 
 // "Since your last visit" means since you last left Ramu, so the time moves when the window is hidden or closed, not
-// when Home or the Inbox next mounts.
+// when Home or Needs you next mounts.
 const mark = () => localStorage.setItem(VISIT_KEY, String(Date.now()))
 window.addEventListener('pagehide', mark)
 document.addEventListener('visibilitychange', () => {

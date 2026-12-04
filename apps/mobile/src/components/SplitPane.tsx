@@ -12,7 +12,7 @@ import { useSay, useT } from '../i18n'
 import { ChatRow } from './ChatRow'
 import { Button, IconButton, SectionLabel, T } from './ui'
 import { DetailPane, ThreadOrigin, ThreadPicker } from './paneContext'
-import { InboxList } from './InboxList'
+import { NeedsYouList } from './NeedsYouList'
 import { ListPane } from './ListPane'
 
 /**
@@ -35,7 +35,7 @@ export function ListSplit({ pane, children }: { pane: () => ReactNode; children:
 }
 
 /**
- * A thread beside the list it was opened from: the thread list, or the Inbox for a thread opened there. Picking
+ * A thread beside the list it was opened from: the thread list, or Needs you for a thread opened there. Picking
  * another thread swaps the right side in place, so moving between threads is one tap and the list keeps its scroll.
  */
 export function ThreadSplit({ id, from, children }: { id: string; from?: string; children: ReactNode }) {
@@ -48,9 +48,9 @@ export function ThreadSplit({ id, from, children }: { id: string; from?: string;
     <ListSplit
       pane={() => (
         <ThreadPicker value={picker}>
-          {from === 'inbox' ? (
-            <ThreadOrigin value="inbox">
-              <InboxList pane />
+          {from === 'needs-you' ? (
+            <ThreadOrigin value="needs-you">
+              <NeedsYouList pane />
             </ThreadOrigin>
           ) : (
             <ThreadListPane openId={id} />

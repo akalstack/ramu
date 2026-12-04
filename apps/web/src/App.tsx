@@ -80,14 +80,14 @@ import { ModelSetsProvider } from './models/ModelSets'
 import type { SettingsSection } from './settings/SettingsPage'
 import type { ScheduleThread } from './routines/RoutinesPage'
 import { PageNotices } from './pages/PageNotices'
-import { NeedsYouPage } from './inbox/NeedsYouPage'
+import { NeedsYouPage } from './needs-you/NeedsYouPage'
 import { showPullRequest } from './git/PullRequestsPage'
 import { WorkPage } from './work/WorkPage'
 import { ChoreSteps, RamuChatStatus, RamuHeader, useRamuChat } from './ramu/RamuPage'
 import { MorningBriefCards } from './ramu/MorningBriefCard'
 import { LINK_TARGET_KEY, linkTargetFrom, pullRequestLinkKey } from '@ramu/shared/browserLinks'
 import { deviceStorage } from './deviceStorage'
-import { useInboxModel } from './inbox/useBrief'
+import { useNeedsYouModel } from './needs-you/useNeedsYou'
 import { LiveView } from './liveView/LiveView'
 import { openComputer } from './chat/openComputer'
 import {
@@ -525,7 +525,7 @@ function Shell() {
     [activity, terminalShown, activeWorkspace],
   )
   // What the Brief holds, so the badge and the list always agree.
-  const inboxCount = useInboxModel({ everyHost: true }).model.needsYou
+  const needsYouCount = useNeedsYouModel({ everyHost: true }).model.needsYou
   const attentionChats = ws.tasks.filter(
     (task) => task.status !== 'archived' && (ws.unread.has(task.id) || task.status === 'needs-input'),
   ).length
@@ -795,7 +795,7 @@ function Shell() {
         >
           {railButton('ramu', Sparkles, 'Ramu', 0)}
           {railButton('work', Briefcase, t('Work'), 0)}
-          {railButton('needs-you', Inbox, t('Needs you'), inboxCount, formatKeys('mod+shift+i'))}
+          {railButton('needs-you', Inbox, t('Needs you'), needsYouCount, formatKeys('mod+shift+i'))}
           <ConnectPhoneButton />
           <AccountMenuButton
             onOpen={(section) => {

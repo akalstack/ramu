@@ -1,4 +1,4 @@
-// One-tap actions the Inbox runs on a thread, on the host that owns it, through that host's ordinary methods.
+// One-tap actions Needs you runs on a thread, on the host that owns it, through that host's ordinary methods.
 import type { AgentSessionInfo } from '../types'
 
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>

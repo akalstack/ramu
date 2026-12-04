@@ -298,7 +298,7 @@ export default function Threads() {
     // A recurring schedule shows its newest run, with older ones folded in unless they are unread or need something;
     // opening a section fully (Show more) lists every run, as on the desktop.
     const unread = new Set(
-      Object.values(store.inbox).flatMap((notices) =>
+      Object.values(store.notices).flatMap((notices) =>
         notices.flatMap((notice) => (notice.kind === 'done' && notice.sessionId ? [notice.sessionId] : [])),
       ),
     )
@@ -381,7 +381,7 @@ export default function Threads() {
     t,
     scoped,
     store.language,
-    store.inbox,
+    store.notices,
   ])
   const newChat = (projectId: string) => router.push({ pathname: '/new', params: { project: projectId } })
   // A list read again says so beside its first heading, where it covers nothing and nothing moves for it.

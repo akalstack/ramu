@@ -147,7 +147,7 @@ Host preferences and model sets live in `userData/settings.json` through `settin
 | `changes/` | The review tab for a thread's recorded changes. |
 | `workspace/` | Layout, panes, terminals, project switching, paired hosts. |
 | `sidebar/` | Projects, Explorer, Source Control and Search panels, each in its own subfolder. |
-| `inbox/` | The Inbox page (Brief, Running with Resources, Learned, Completed) and the cross-host Inbox. |
+| `needs-you/` | The Needs you page (Needs you and Learned), across every connected host. |
 | `liveView/` | Float: the live view card and the window above other apps. |
 | `palette/` | The command palette and its sources (see [UI development](ui.md#command-palette)). |
 | `editor/` | Monaco setup and editor buffers. |

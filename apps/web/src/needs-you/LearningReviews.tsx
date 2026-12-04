@@ -1,5 +1,5 @@
 import { Sparkles } from '@/icons'
-import type { InboxReview } from '@ramu/shared/hostInbox'
+import type { NeedsYouReview } from '@ramu/shared/needsYou'
 import { learningLine } from '@ramu/shared/learningReviews'
 import { useViewOnly } from '../composer/useViewOnly'
 import { t, useLanguage } from '../i18n'
@@ -7,7 +7,7 @@ import { LearningReviewActions } from '../learning/LearningReviewActions'
 import { learningLineText } from '../learning/learningText'
 import { HostProvider } from '../workspace/HostProvider'
 import { useHostSelection } from '../workspace/HostSelection'
-import { FeedSection, InboxList, InboxMark, InboxRow } from './InboxParts'
+import { FeedSection, NeedsYouList, NeedsYouMark, NeedsYouRow } from './NeedsYouParts'
 
 /**
  * Reviews waiting for the person, above what Ramu learned: the thread each came from, what it would save, and Apply,
@@ -19,7 +19,7 @@ export function LearningReviewList({
   where,
   available = () => true,
 }: {
-  reviews: InboxReview[]
+  reviews: NeedsYouReview[]
   /** The thread a review's session belongs to, when the host's activity names it. */
   taskOf: (computerId: string, sessionId: string) => string | undefined
   /** Which host it is on, when there are several. */
@@ -30,7 +30,7 @@ export function LearningReviewList({
   if (!reviews.length) return null
   return (
     <FeedSection title={t('Waiting for you')} count={reviews.length}>
-      <InboxList>
+      <NeedsYouList>
         {reviews.map((review) => (
           <HostProvider key={JSON.stringify([review.computerId, review.job.id])} hostId={review.computerId}>
             <ReviewRow
@@ -41,7 +41,7 @@ export function LearningReviewList({
             />
           </HostProvider>
         ))}
-      </InboxList>
+      </NeedsYouList>
     </FeedSection>
   )
 }
@@ -52,7 +52,7 @@ function ReviewRow({
   where,
   online,
 }: {
-  review: InboxReview
+  review: NeedsYouReview
   taskId: string | undefined
   where: string | undefined
   online: boolean
@@ -62,11 +62,11 @@ function ReviewRow({
   const line = learningLine(job)
   if (!line) return null
   return (
-    <InboxRow
+    <NeedsYouRow
       mark={
-        <InboxMark tone="warn">
+        <NeedsYouMark tone="warn">
           <Sparkles />
-        </InboxMark>
+        </NeedsYouMark>
       }
       title={job.sessionTitle ?? t('Thread')}
       meta={[learningLineText(line), where].filter(Boolean).join(' · ')}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TaskStatus } from '@ramu/shared/types'
-import { commitUnread, inboxUnread, loadUnread, statusUnread } from '../src/workspace/unread'
+import { commitUnread, needsYouUnread, loadUnread, statusUnread } from '../src/workspace/unread'
 import { hostStore, type Store } from '../src/hostStorage'
 
 const memory = (): Store => {
@@ -37,10 +37,10 @@ describe('unread marks', () => {
     expect([...statusUnread(new Set(['gone']), [], new Map(), () => false)]).toEqual([])
   })
 
-  it('follows the host inbox both ways', () => {
-    const first = inboxUnread(new Set(), new Set(['a', 'b']), new Set())
+  it('follows the host’s Needs you notices both ways', () => {
+    const first = needsYouUnread(new Set(), new Set(['a', 'b']), new Set())
     expect([...first].sort()).toEqual(['a', 'b'])
-    expect([...inboxUnread(first, new Set(['b']), new Set(['a', 'b']))]).toEqual(['b'])
+    expect([...needsYouUnread(first, new Set(['b']), new Set(['a', 'b']))]).toEqual(['b'])
   })
 
   it('stores each host’s marks under its own key and keeps the same set when nothing changed', () => {

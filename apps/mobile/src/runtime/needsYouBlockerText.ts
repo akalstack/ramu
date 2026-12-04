@@ -1,7 +1,7 @@
-import type { InboxBlocker } from '@ramu/shared/hostInbox'
+import type { NeedsYouBlocker } from '@ramu/shared/needsYou'
 
 /** One line saying what a waiting thread needs from the person, in the app's two languages. */
-export function inboxBlockerText(blocker: InboxBlocker, language: 'en' | 'id'): string {
+export function needsYouBlockerText(blocker: NeedsYouBlocker, language: 'en' | 'id'): string {
   const id = language === 'id'
   const count = blocker.count ?? 1
   const reason = blocker.reason ? `: ${blocker.reason}` : ''

@@ -4,7 +4,7 @@ export type PushRoute =
   | { kind: 'thread'; computerId: string; taskId: string }
   | { kind: 'schedules'; computerId: string }
   | { kind: 'artifact'; computerId: string; artifactId: string }
-  | { kind: 'inbox'; computerId: string }
+  | { kind: 'needs-you'; computerId: string }
 
 /**
  * The screen a notification opens, from the data the host sent. A push about one thread carries its `taskId`; one that is
@@ -17,7 +17,7 @@ export function pushTarget(data: unknown, knownComputers: readonly string[]): Pu
   const { computerId, taskId, target, artifactId } = data as Record<string, unknown>
   if (typeof computerId !== 'string' || !knownComputers.includes(computerId)) return null
   if (target === 'schedules') return { kind: 'schedules', computerId }
-  if (target === 'inbox') return { kind: 'inbox', computerId }
+  if (target === 'needs-you') return { kind: 'needs-you', computerId }
   if (target === 'artifact' && typeof artifactId === 'string' && /^[\w-]{1,80}$/.test(artifactId))
     return { kind: 'artifact', computerId, artifactId }
   if (typeof taskId === 'string') return { kind: 'thread', computerId, taskId }

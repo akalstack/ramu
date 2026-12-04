@@ -48,7 +48,7 @@ queryClient.getQueryCache().subscribe((event) => {
 })
 
 /**
- * Share reads between the sidebar and inbox. Hidden workspaces do not poll remote computers, and neither does a caller
+ * Share reads between the sidebar and Needs you. Hidden workspaces do not poll remote computers, and neither does a caller
  * for a host whose store it already shows (`live`): that store follows the host's events instead.
  */
 export function useHostOverviews(ids: string[], live: (id: string) => boolean = () => false) {

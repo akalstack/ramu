@@ -107,7 +107,7 @@ const RESTS = [
 ] as const
 /**
  * As the keyboard hides, React Native takes its room away from a scroll view and then sets the position it had, even
- * one that is now past the end. UIKit leaves that alone, so a short page such as the Inbox stayed scrolled under its
+ * one that is now past the end. UIKit leaves that alone, so a short page such as Needs you stayed scrolled under its
  * bar until touched. Any change to the inset makes UIKit bring the position back into range, and moves nothing that is
  * already in it, so each time the keyboard has hidden the bottom inset changes by half a point.
  */
@@ -720,7 +720,7 @@ export function Header({
 }
 
 /**
- * The large-title header the tab lists (Threads, Inbox, Pull requests, Artifacts) draw with `Header large scrollEdge`,
+ * The large-title header the tab lists (Threads, Needs you, Pull requests, Artifacts) draw with `Header large scrollEdge`,
  * given to their stack before the screen mounts. UIKit sets a scroll view's inset from the bar it first lays out under;
  * starting from an opaque compact bar and switching after mount can leave a tab's content parked under the bar.
  */

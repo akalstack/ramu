@@ -2,7 +2,7 @@
  * Where and when a notice reaches the person: one event, one notice, in one place. The host decides with these; the
  * phone, the desktop and settings read the same kinds and preferences.
  */
-import type { InboxNotice } from './notices'
+import type { NeedsYouNotice } from './notices'
 
 /**
  * What a notice is about. `done`, `failed` and `input` are a thread's own; `scheduled` is a routine's run; `incident` a
@@ -25,7 +25,7 @@ export type NoticeKind = (typeof NOTICE_KINDS)[number]
  * The kind a notice in the app's list is, for muting it from there. A usage notice has no switch of its own, a reminder
  * is something the person asked for, and the brief has its own time setting.
  */
-export function inboxNoticeKind(kind: InboxNotice['kind']): NoticeKind | null {
+export function needsYouNoticeKind(kind: NeedsYouNotice['kind']): NoticeKind | null {
   return kind === 'usage' || kind === 'reminder' || kind === 'brief' ? null : kind
 }
 

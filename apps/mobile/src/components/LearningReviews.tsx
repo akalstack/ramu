@@ -165,7 +165,7 @@ function LearningDetails({ computerId, jobId }: { computerId: string; jobId: str
 }
 
 /**
- * One review waiting in Inbox → Learned: the thread it learned from, what it would save, Apply and Dismiss. The row
+ * One review waiting in Needs you → Learned: the thread it learned from, what it would save, Apply and Dismiss. The row
  * opens the thread; its actions sit beside it rather than inside it.
  */
 export function WaitingReviewRow({

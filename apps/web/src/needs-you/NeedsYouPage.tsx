@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { Sparkles } from '@/icons'
 import { Brief } from './Brief'
-import { useInboxModel } from './useBrief'
-import { HostNotice, InboxEmpty, InboxTabsList } from './InboxParts'
+import { useNeedsYouModel } from './useNeedsYou'
+import { HostNotice, NeedsYouEmpty, NeedsYouTabsList } from './NeedsYouParts'
 import { t, useLanguage } from '../i18n'
 import { saveNeedsYouTab, savedNeedsYouTab, type NeedsYouTab } from './navigation'
 import { LearningReviewList } from './LearningReviews'
@@ -25,7 +25,7 @@ export function NeedsYouPage() {
   const reviews = useLearningReviews(
     (useComputers()?.computers ?? []).filter((c) => c.status === 'connected').map((c) => c.id),
   )
-  const { model, hosts, computers } = useInboxModel({ reviews })
+  const { model, hosts, computers } = useNeedsYouModel({ reviews })
   const host = computers?.scope ?? null
   const many = (computers?.computers.length ?? 0) > 1
   const [tab, setTab] = useState<NeedsYouTab>(savedNeedsYouTab)
@@ -46,7 +46,7 @@ export function NeedsYouPage() {
     <div className="flex min-h-0 flex-1 flex-col overflow-auto">
       <div className="mx-auto flex w-full max-w-[760px] flex-col gap-5 px-6 pt-6 pb-10">
         <Tabs value={tab} onValueChange={(value) => choose(value as NeedsYouTab)} className="flex-col gap-5">
-          <InboxTabsList tabs={tabs} />
+          <NeedsYouTabsList tabs={tabs} />
           <TabsContent value={tab} className="flex flex-col gap-5">
             {scopedHosts.map((entry) => {
               const computer = pc(entry.id)
@@ -89,7 +89,7 @@ export function NeedsYouPage() {
               />
             )}
             {!pending && tab === 'learned' && !model.learningReviews.length && (
-              <InboxEmpty
+              <NeedsYouEmpty
                 icon={<Sparkles />}
                 title={t('Nothing to review')}
                 detail={t('When Ramu asks before saving what it learned from a thread, the review waits here.')}

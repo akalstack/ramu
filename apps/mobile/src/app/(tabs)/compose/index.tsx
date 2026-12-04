@@ -5,7 +5,7 @@ import NewChat from '../../new'
 import { useStore } from '../../../runtime/store'
 import { useT } from '../../../i18n'
 import { Header, Screen } from '../../../components/Screen'
-import { Nothing } from '../../../components/InboxParts'
+import { Nothing } from '../../../components/NeedsYouParts'
 import { Button } from '../../../components/ui'
 import { space } from '../../../theme'
 

@@ -4,16 +4,16 @@ import {
   blockerTallyLine,
   briefRowLook,
   briefRows,
-  buildInbox,
+  buildNeedsYou,
   finishedSince,
-  inboxBlocker,
-  inboxTabOf,
-  type InboxChat,
-} from '../src/hostInbox'
-import { hostInboxInput, isHostDestination, type HostOverview } from '../src/hostOverview'
+  needsYouBlocker,
+  needsYouTabOf,
+  type NeedsYouChat,
+} from '../src/needsYou'
+import { needsYouInput, isHostDestination, type HostOverview } from '../src/hostOverview'
 
 const now = Date.now()
-const chat = (computerId: string, taskId = 'same'): InboxChat => ({
+const chat = (computerId: string, taskId = 'same'): NeedsYouChat => ({
   id: JSON.stringify([computerId, taskId]),
   taskId,
   computerId,
@@ -24,7 +24,7 @@ const chat = (computerId: string, taskId = 'same'): InboxChat => ({
 
 it('keeps unfinished goals out of Completed between turns and offers held goals in Needs you', () => {
   const states = ['active', 'paused', 'blocked', 'turn-limit', 'completed'] as const
-  const chats: InboxChat[] = states.map((status) => ({
+  const chats: NeedsYouChat[] = states.map((status) => ({
     ...chat('host', status),
     status: 'ready-for-review' as const,
     goalState: { status },
@@ -34,7 +34,7 @@ it('keeps unfinished goals out of Completed between turns and offers held goals 
     status: 'ready-for-review',
     goalState: { status: 'paused', pausedBy: 'provider-limit' },
   })
-  const result = buildInbox({ chats, now })
+  const result = buildNeedsYou({ chats, now })
   expect(result.running.map((item) => item.taskId)).toEqual(['active', 'limit'])
   expect(result.waiting.map((item) => item.taskId)).toEqual(['paused', 'blocked', 'turn-limit'])
   expect(result.completed.map((item) => item.taskId)).toEqual(['completed'])
@@ -42,7 +42,7 @@ it('keeps unfinished goals out of Completed between turns and offers held goals 
 
 it('keeps a thread with independent helpers still running out of Completed, like the finished-thread gate', () => {
   const idle = { ...chat('host', 'helpers'), status: 'ready-for-review' as const }
-  const result = buildInbox({
+  const result = buildNeedsYou({
     chats: [
       { ...idle, helperSummary: { active: 2 } },
       { ...idle, taskId: 'settled', id: 'settled', helperSummary: { active: 0 } },
@@ -59,7 +59,7 @@ it('keeps a thread with independent helpers still running out of Completed, like
 
 it('prefers a refreshed mobile goal over a stale task summary, including an explicitly cleared goal', () => {
   const base = { ...chat('host'), status: 'idle' as const, goalState: { status: 'active' as const } }
-  const result = buildInbox({
+  const result = buildNeedsYou({
     chats: [
       { ...base, id: 'cleared', goal: null },
       { ...base, id: 'completed', goal: { status: 'completed' } },
@@ -71,16 +71,16 @@ it('prefers a refreshed mobile goal over a stale task summary, including an expl
   expect(result.completed.map((item) => item.id)).toEqual(['cleared', 'completed'])
 })
 
-it('filters every inbox section and badge by the owning host even when resource IDs collide', () => {
+it('filters every Needs you section and badge by the owning host even when resource IDs collide', () => {
   const chats = [
     chat('a'),
     chat('b'),
     { ...chat('a', 'failed'), status: 'failed' as const },
     { ...chat('b', 'failed'), status: 'failed' as const },
   ]
-  const all = buildInbox({ chats, now })
+  const all = buildNeedsYou({ chats, now })
   expect(all.needsYou).toBe(4)
-  const filtered = buildInbox({ chats, computerId: 'b', now })
+  const filtered = buildNeedsYou({ chats, computerId: 'b', now })
   expect(filtered.needsYou).toBe(2)
   expect(filtered.waiting.map((c) => c.computerId)).toEqual(['b'])
   expect(filtered.failed.map((c) => c.computerId)).toEqual(['b'])
@@ -90,7 +90,7 @@ it('filters every inbox section and badge by the owning host even when resource 
 it('applies host filtering before completed limits and day grouping', () => {
   const chats = Array.from({ length: 60 }, (_, i) => ({ ...chat('a', `${i}`), status: 'idle' as const }))
   chats.push({ ...chat('b'), status: 'idle', lastActiveAt: now - 1000 })
-  const result = buildInbox({ chats, computerId: 'b', now })
+  const result = buildNeedsYou({ chats, computerId: 'b', now })
   expect(result.completed.map((c) => c.computerId)).toEqual(['b'])
   expect(result.days.flatMap((day) => day.items)).toHaveLength(1)
 })
@@ -113,18 +113,18 @@ it('uses active agent state and routes native helpers to their parent session on
       },
     ],
   } as unknown as HostOverview
-  const input = hostInboxInput([
+  const input = needsYouInput([
     { id: 'a', data },
     { id: 'b', data },
   ])
   expect(new Set(input.chats.map((c) => c.id)).size).toBe(2)
   expect(input.chats[1]).toMatchObject({ computerId: 'b', taskId: 'same', status: 'needs-input', sessionId: 'parent' })
-  expect(buildInbox(input).waiting).toHaveLength(2)
+  expect(buildNeedsYou(input).waiting).toHaveLength(2)
 })
 
 it('validates navigation destinations before IPC dispatch', () => {
   for (const destination of [
-    { kind: 'inbox' },
+    { kind: 'needs-you' },
     { kind: 'new' },
     { kind: 'new', projectId: 'p' },
     { kind: 'task', taskId: 't' },
@@ -147,7 +147,7 @@ it('validates navigation destinations before IPC dispatch', () => {
     expect(isHostDestination(destination)).toBe(false)
 })
 
-it('preserves done markers when adapting desktop tasks into the shared inbox', () => {
+it('preserves done markers when adapting desktop tasks into the shared Needs you model', () => {
   const data = {
     projects: [],
     agents: [],
@@ -155,9 +155,9 @@ it('preserves done markers when adapting desktop tasks into the shared inbox', (
     errors: [],
     tasks: [{ id: 'done', status: 'needs-input', lastActiveAt: now, doneAt: now }],
   } as unknown as HostOverview
-  const input = hostInboxInput([{ id: 'a', data }])
+  const input = needsYouInput([{ id: 'a', data }])
   expect(input.chats[0]?.doneAt).toBe(now)
-  expect(buildInbox(input).waiting).toEqual([])
+  expect(buildNeedsYou(input).waiting).toEqual([])
 })
 
 it('only accepts supported host thread commands with the required arguments', async () => {
@@ -173,7 +173,7 @@ it('only accepts supported host thread commands with the required arguments', as
 
 it('puts async questions and approvals in Waiting even when execution continues, and keeps them out of Completed', () => {
   const summary = { count: 1, approvals: 1, connectors: 0, requests: [] }
-  const chats: InboxChat[] = [
+  const chats: NeedsYouChat[] = [
     {
       id: 'live',
       computerId: 'a',
@@ -193,11 +193,11 @@ it('puts async questions and approvals in Waiting even when execution continues,
       inputSummary: { ...summary, approvals: 0 },
     },
   ]
-  const result = buildInbox({ chats })
+  const result = buildNeedsYou({ chats })
   expect(result.waiting.map((chat) => chat.id)).toEqual(['live', 'idle'])
   expect(result.running).toEqual([])
   expect(result.days.flatMap((day) => day.items)).toEqual([])
-  const cleared = buildInbox({
+  const cleared = buildNeedsYou({
     chats: chats.map((chat) => ({ ...chat, inputSummary: null })),
   })
   expect(cleared.waiting).toEqual([])
@@ -212,9 +212,9 @@ it('treats a host that sends no goal summary as unknown rather than inventing a 
     tasks: [{ id: 't', projectId: 'p', title: 'Old host task', status: 'ready-for-review', lastActiveAt: now }],
     agents: [{ id: 's', taskId: 't', createdAt: 1, state: 'idle' }],
   } as unknown as HostOverview
-  const input = hostInboxInput([{ id: 'old', data }])
+  const input = needsYouInput([{ id: 'old', data }])
   expect(input.chats[0]?.goalState).toBeUndefined()
-  const result = buildInbox({ ...input, now })
+  const result = buildNeedsYou({ ...input, now })
   expect(result.running).toEqual([])
   expect(result.completed.map((item) => item.taskId)).toEqual(['t'])
 })
@@ -227,30 +227,33 @@ it('says what a waiting thread needs: requests first (approval, connector, quest
     connectors,
     requests: [],
   })
-  expect(inboxBlocker({ ...base, inputSummary: summary(2, 1, 4) })).toEqual({ kind: 'approval', count: 2 })
-  expect(inboxBlocker({ ...base, inputSummary: summary(0, 1, 3) })).toEqual({ kind: 'connector', count: 1 })
-  expect(inboxBlocker({ ...base, inputSummary: summary(0, 0, 3) })).toEqual({ kind: 'question', count: 3 })
-  expect(inboxBlocker({ ...base, goalState: { status: 'blocked', reason: 'Needs a test database' } })).toEqual({
+  expect(needsYouBlocker({ ...base, inputSummary: summary(2, 1, 4) })).toEqual({ kind: 'approval', count: 2 })
+  expect(needsYouBlocker({ ...base, inputSummary: summary(0, 1, 3) })).toEqual({ kind: 'connector', count: 1 })
+  expect(needsYouBlocker({ ...base, inputSummary: summary(0, 0, 3) })).toEqual({ kind: 'question', count: 3 })
+  expect(needsYouBlocker({ ...base, goalState: { status: 'blocked', reason: 'Needs a test database' } })).toEqual({
     kind: 'goal-blocked',
     reason: 'Needs a test database',
   })
   expect(
-    inboxBlocker({ ...base, goalState: { status: 'blocked', verificationFailed: true, reason: 'tests failed' } }),
+    needsYouBlocker({ ...base, goalState: { status: 'blocked', verificationFailed: true, reason: 'tests failed' } }),
   ).toEqual({ kind: 'verification-failed', reason: 'tests failed' })
-  expect(inboxBlocker({ ...base, goalState: { status: 'turn-limit' } })).toEqual({ kind: 'turn-limit' })
-  expect(inboxBlocker({ ...base, goalState: { status: 'paused' } })).toEqual({ kind: 'goal-paused' })
+  expect(needsYouBlocker({ ...base, goalState: { status: 'turn-limit' } })).toEqual({ kind: 'turn-limit' })
+  expect(needsYouBlocker({ ...base, goalState: { status: 'paused' } })).toEqual({ kind: 'goal-paused' })
 })
 
 it('gives no blocker for a thread that is not waiting, and a generic question when only the status says so', () => {
   const base = { ...chat('host'), status: 'ready-for-review' as const }
-  expect(inboxBlocker(base)).toBeNull()
-  expect(inboxBlocker({ ...base, goalState: { status: 'active' } })).toBeNull()
-  expect(inboxBlocker({ ...base, goalState: { status: 'paused', pausedBy: 'provider-limit' } })).toBeNull()
-  expect(inboxBlocker({ ...base, status: 'needs-input' })).toEqual({ kind: 'question', count: 1 })
+  expect(needsYouBlocker(base)).toBeNull()
+  expect(needsYouBlocker({ ...base, goalState: { status: 'active' } })).toBeNull()
+  expect(needsYouBlocker({ ...base, goalState: { status: 'paused', pausedBy: 'provider-limit' } })).toBeNull()
+  expect(needsYouBlocker({ ...base, status: 'needs-input' })).toEqual({ kind: 'question', count: 1 })
 })
 
 it('tallies waiting threads by what they need, in the order a person acts on them', () => {
-  const waiting = (taskId: string, extra: Partial<InboxChat>): InboxChat => ({ ...chat('host', taskId), ...extra })
+  const waiting = (taskId: string, extra: Partial<NeedsYouChat>): NeedsYouChat => ({
+    ...chat('host', taskId),
+    ...extra,
+  })
   const input = (approvals: number, connectors: number, count: number) => ({
     count,
     approvals,
@@ -293,7 +296,7 @@ it('groups sign-ins by connector so threads waiting on the same one read as a si
     title: 'Sign in',
     ...(connector ? { connector } : {}),
   })
-  const signIn = (taskId: string, connector?: string): InboxChat => ({
+  const signIn = (taskId: string, connector?: string): NeedsYouChat => ({
     ...chat('host', taskId),
     inputSummary: { count: 1, approvals: 0, connectors: 1, requests: [request(connector)] },
   })
@@ -306,7 +309,7 @@ it('groups sign-ins by connector so threads waiting on the same one read as a si
   expect(blockerTallyLine(tally, (source, values) => source.replace(/\{(\d)\}/g, (_m, i) => String(values[i])))).toBe(
     '2 need sign-in to Atlassian · 1 need sign-in to Linear · 1 need sign-in',
   )
-  expect(inboxBlocker(signIn('a', 'Atlassian'))).toEqual({ kind: 'connector', count: 1, connector: 'Atlassian' })
+  expect(needsYouBlocker(signIn('a', 'Atlassian'))).toEqual({ kind: 'connector', count: 1, connector: 'Atlassian' })
 })
 
 it('orders the Brief: requests, failures, then limits, and counts failures until seen', () => {
@@ -317,14 +320,14 @@ it('orders the Brief: requests, failures, then limits, and counts failures until
     inputSummary: { count: 1, approvals: 1, connectors: 0, requests: [] },
   }
   const input = { chats: [blocked, failed, approval], now }
-  const model = buildInbox(input)
+  const model = buildNeedsYou(input)
   expect(
     briefRows(model).map(
       (row) => row.kind + (row.kind === 'blocker' ? `:${row.chat.taskId}` : '') + (row.more ? `+${row.more}` : ''),
     ),
   ).toEqual(['blocker:approval', 'failure', 'blocker:goal'])
   expect(model.needsYou).toBe(3)
-  const seen = buildInbox({ ...input, failureSeen: (entry) => entry.taskId === 'failed' })
+  const seen = buildNeedsYou({ ...input, failureSeen: (entry) => entry.taskId === 'failed' })
   expect(seen.needsYou).toBe(2)
   expect(seen.failed).toEqual([])
   // Seen failures still belong in finished work; only the ask goes away.
@@ -332,19 +335,19 @@ it('orders the Brief: requests, failures, then limits, and counts failures until
 })
 
 it('opens unknown tabs on the Brief', () => {
-  expect(inboxTabOf('all')).toBe('brief')
-  expect(inboxTabOf('completed')).toBe('completed')
+  expect(needsYouTabOf('all')).toBe('brief')
+  expect(needsYouTabOf('completed')).toBe('completed')
 })
 
 it('counts finished threads since the last visit', () => {
   const finished = { ...chat('a', 'done'), status: 'ready-for-review' as const, lastActiveAt: now - 10 }
-  const model = buildInbox({ chats: [finished], now })
+  const model = buildNeedsYou({ chats: [finished], now })
   expect(finishedSince(model, now - 20)).toBe(1)
   expect(finishedSince(model, now)).toBe(0)
 })
 
 it('asks for pull requests whose next step is the person’s, after requests and beside failures', () => {
-  const pr = (taskId: string, stage: 'replies-ready' | 'ready' | 'checks-pending'): InboxChat => ({
+  const pr = (taskId: string, stage: 'replies-ready' | 'ready' | 'checks-pending'): NeedsYouChat => ({
     ...chat('host', taskId),
     status: 'idle',
     pullRequest: { repoId: 'r', number: 3, title: 'Fix', url: `u/${taskId}`, state: 'open', draft: false, stage },
@@ -353,7 +356,7 @@ it('asks for pull requests whose next step is the person’s, after requests and
     ...chat('host', 'approval'),
     inputSummary: { count: 1, approvals: 1, connectors: 0, requests: [] },
   }
-  const model = buildInbox({
+  const model = buildNeedsYou({
     chats: [pr('replies', 'replies-ready'), pr('merge', 'ready'), pr('waiting', 'checks-pending'), approval],
 
     now,
@@ -365,7 +368,7 @@ it('asks for pull requests whose next step is the person’s, after requests and
 
 it('asks for a pull request that waits on review with nobody asked, and not for one with reviewers', () => {
   const waiting = { approvals: 1, codeOwner: false, conversations: 0, changesBy: [], queue: false }
-  const pr = (taskId: string, from: string[]): InboxChat => ({
+  const pr = (taskId: string, from: string[]): NeedsYouChat => ({
     ...chat('host', taskId),
     status: 'idle',
     pullRequest: {
@@ -379,12 +382,12 @@ it('asks for a pull request that waits on review with nobody asked, and not for 
       waiting: { ...waiting, from },
     },
   })
-  const model = buildInbox({ chats: [pr('nobody', []), pr('asked', ['ana'])], now })
+  const model = buildNeedsYou({ chats: [pr('nobody', []), pr('asked', ['ana'])], now })
   expect(model.pullRequests.map((entry) => entry.taskId)).toEqual(['nobody'])
 })
 
 it('marks each Brief row by how serious it is, the same on every device', () => {
-  const pr = (stage: 'conflicts' | 'ready'): InboxChat => ({
+  const pr = (stage: 'conflicts' | 'ready'): NeedsYouChat => ({
     ...chat('host', stage),
     pullRequest: { repoId: 'r', number: 1, title: 'Fix', url: 'u', state: 'open', draft: false, stage },
   })
@@ -421,11 +424,11 @@ it('leads Learned with reviews waiting for Apply on the hosts in scope, and coun
     { computerId: 'a', job: job('saved', 'applied', 3) },
     { computerId: 'b', job: job('elsewhere', 'pending', 4) },
   ]
-  const all = buildInbox({ chats: [], reviews, now })
+  const all = buildNeedsYou({ chats: [], reviews, now })
   expect(all.learningReviews.map((review) => review.job.id)).toEqual(['elsewhere', 'new', 'old'])
   expect(all.learnedCount).toBe(3)
   expect(all.empty).toBe(false)
-  const scoped = buildInbox({ chats: [], reviews, computerId: 'a', now })
+  const scoped = buildNeedsYou({ chats: [], reviews, computerId: 'a', now })
   expect(scoped.learningReviews.map((review) => review.job.id)).toEqual(['new', 'old'])
-  expect(buildInbox({ chats: [], now }).learnedCount).toBe(0)
+  expect(buildNeedsYou({ chats: [], now }).learnedCount).toBe(0)
 })

@@ -115,7 +115,7 @@ export function registerPullRequestTools(
     'pull_request_link',
     {
       description:
-        'Links a pull request to this thread, by its link or number, so the thread’s row, inbox and Ramu’s pull request page show it as this thread’s work; its branch need not be checked out. When it is open, checked out here and no other thread follows it, this thread also follows it: new failing checks and review comments arrive here. Without a pull request it only lists the ones linked. Returns the thread’s linked pull requests. Link one when the person asks, or when this thread works on a pull request Ramu did not link already.',
+        'Links a pull request to this thread, by its link or number, so the thread’s row, Needs you and Ramu’s pull request page show it as this thread’s work; its branch need not be checked out. When it is open, checked out here and no other thread follows it, this thread also follows it: new failing checks and review comments arrive here. Without a pull request it only lists the ones linked. Returns the thread’s linked pull requests. Link one when the person asks, or when this thread works on a pull request Ramu did not link already.',
       inputSchema: { pullRequest: reference.optional() },
     },
     ({ pullRequest }) =>

@@ -1,25 +1,25 @@
 import type { AgentEvent, ChatGoal } from '@ramu/shared/types'
 import { createFinishedGate } from '@ramu/shared/chat/finishedGate'
-import type { InboxNotice } from '@ramu/shared/chat/notices'
+import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
 
 /**
  * What needs a person's attention, kept on the host so every device agrees: a notice raised while the phone was
  * asleep is waiting on the desktop, and dismissing it on one clears it on the other.
  */
-export class NoticeInbox {
-  private items: InboxNotice[] = []
+export class NeedsYouNotices {
+  private items: NeedsYouNotice[] = []
   private readonly last = new Map<string, string>()
   private readonly finished = createFinishedGate()
 
   constructor(
-    private readonly changed: (items: InboxNotice[]) => void,
+    private readonly changed: (items: NeedsYouNotice[]) => void,
     private readonly titleOf: (taskId: string) => string,
     /** These were read or cleared, on whichever device; not the oldest making room for a new one. */
     private readonly read: (ids: string[]) => void = () => {},
     private readonly forgotten: (taskId: string) => void = () => {},
   ) {}
 
-  list(): InboxNotice[] {
+  list(): NeedsYouNotice[] {
     return this.items
   }
 
@@ -37,7 +37,7 @@ export class NoticeInbox {
       this.dismiss(id)
       return
     }
-    const kind: InboxNotice['kind'] | null =
+    const kind: NeedsYouNotice['kind'] | null =
       event.state === 'needs-input'
         ? 'input'
         : event.state === 'failed'
@@ -68,7 +68,7 @@ export class NoticeInbox {
   }
 
   /** Adds a notice raised by the host itself rather than by a chat, such as a usage limit. */
-  raise(notice: InboxNotice): void {
+  raise(notice: NeedsYouNotice): void {
     this.set([notice, ...this.items.filter((item) => item.id !== notice.id)].slice(0, 50))
   }
 
@@ -88,7 +88,7 @@ export class NoticeInbox {
     if (this.items.some((item) => item.taskId === taskId)) this.set(this.items.filter((item) => item.taskId !== taskId))
     this.forgotten(taskId)
   }
-  private set(items: InboxNotice[]) {
+  private set(items: NeedsYouNotice[]) {
     this.items = items
     this.changed(items)
   }

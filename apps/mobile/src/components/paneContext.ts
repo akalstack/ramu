@@ -8,7 +8,7 @@ export const ThreadPicker = createContext<{ openId: string; open(id: string): vo
 export const DetailPane = createContext(false)
 /**
  * The list a thread is opened from. On a wide window the thread shows beside that same list, so a thread opened from
- * the Inbox keeps the Inbox beside it rather than switching to the thread list.
+ * Needs you keeps the Needs you beside it rather than switching to the thread list.
  */
 export const ThreadOrigin = createContext<Origin>('threads')
 

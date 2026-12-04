@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { InboxNotice } from '@ramu/shared/chat/notices'
+import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
 import type { PullRequestList, PullRequestSummary } from '@ramu/shared/types'
 import { PullRequestAlerts, pullRequestAlert } from '../src/background/pullRequestAlerts'
 
@@ -31,7 +31,7 @@ const list = (...pullRequests: PullRequestSummary[]): PullRequestList => ({
 
 const watch = () => {
   const state = new Map<string, unknown>()
-  const raised: InboxNotice[] = []
+  const raised: NeedsYouNotice[] = []
   const notified: string[] = []
   const cleared: string[] = []
   const alerts = new PullRequestAlerts({

@@ -52,7 +52,7 @@ it('keeps only the latest shell selection and waits through a renderer reload', 
   navigation.ready()
   expect(send).toHaveBeenLastCalledWith('a', { kind: 'new' })
   navigation.suspend()
-  navigation.request('a', { kind: 'inbox' })
+  navigation.request('a', { kind: 'needs-you' })
   navigation.forget('a')
   navigation.ready()
   expect(send).toHaveBeenCalledTimes(2)

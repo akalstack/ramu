@@ -69,7 +69,7 @@ export function ThreadPullRequestsDialog({
         <DialogHeader>
           <DialogTitle>{t('Pull requests')}</DialogTitle>
           <DialogDescription>
-            {t('What “{0}” works on. Its row, the inbox and the pull request pages show them as this thread’s.', {
+            {t('What “{0}” works on. Its row, Needs you and the pull request pages show them as this thread’s.', {
               0: title,
             })}
           </DialogDescription>

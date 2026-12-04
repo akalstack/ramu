@@ -75,7 +75,7 @@ export function applyDestination(ws: DestinationTarget, destination: HostDestina
     case 'new':
       ws.newTask(destination.projectId)
       return true
-    case 'inbox':
+    case 'needs-you':
       ws.setSidebar('needs-you')
       return true
     case 'ramu':
