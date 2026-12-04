@@ -2,7 +2,17 @@
 // and the rest) replaced by stand-ins that record their calls, so each check runs as on a real computer.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
@@ -33,6 +43,9 @@ const FAKES = {
   dnf: '',
   pacman: '',
   yay: '',
+  // \`brew list --cask ramu\` succeeds when Homebrew installed the app; \`flatpak remote-info\` when Flathub has Ramu.
+  brew: `[ "$1" != list ] || [ -n "\${FAKE_BREW_HAS_RAMU:-}" ]`,
+  flatpak: `[ "$1" != remote-info ] || [ -n "\${FAKE_ON_FLATHUB:-}" ]`,
 }
 
 function setup(t, { fakes = Object.keys(FAKES) } = {}) {
@@ -116,18 +129,22 @@ for (const [why, env, files, message] of [
   })
 }
 
-test('downloads the Apple silicon app from a shell running under Rosetta, and the Intel app on Intel', { skip }, (t) => {
-  const { root, release, run } = setup(t)
-  release('v1.2.0-beta.3', [
-    ['darwin-arm64', MAC_ZIP('arm64'), 'arm app'],
-    ['darwin-x64', MAC_ZIP('x64'), 'intel app'],
-  ])
-  const apps = join(root, 'Applications')
-  assert.equal(run({ ...mac, FAKE_ARCH: 'x86_64', FAKE_TRANSLATED: '1', RAMU_APP_DIR: apps }).status, 0)
-  assert.equal(readFileSync(join(apps, 'Ramu.app', 'payload'), 'utf8'), 'arm app')
-  assert.equal(run({ ...mac, FAKE_ARCH: 'x86_64', RAMU_APP_DIR: apps }).status, 0)
-  assert.equal(readFileSync(join(apps, 'Ramu.app', 'payload'), 'utf8'), 'intel app')
-})
+test(
+  'downloads the Apple silicon app from a shell running under Rosetta, and the Intel app on Intel',
+  { skip },
+  (t) => {
+    const { root, release, run } = setup(t)
+    release('v1.2.0-beta.3', [
+      ['darwin-arm64', MAC_ZIP('arm64'), 'arm app'],
+      ['darwin-x64', MAC_ZIP('x64'), 'intel app'],
+    ])
+    const apps = join(root, 'Applications')
+    assert.equal(run({ ...mac, FAKE_ARCH: 'x86_64', FAKE_TRANSLATED: '1', RAMU_APP_DIR: apps }).status, 0)
+    assert.equal(readFileSync(join(apps, 'Ramu.app', 'payload'), 'utf8'), 'arm app')
+    assert.equal(run({ ...mac, FAKE_ARCH: 'x86_64', RAMU_APP_DIR: apps }).status, 0)
+    assert.equal(readFileSync(join(apps, 'Ramu.app', 'payload'), 'utf8'), 'intel app')
+  },
+)
 
 test('refuses a version that is not a release tag before downloading anything', { skip }, (t) => {
   const { run, calls } = setup(t)
@@ -140,6 +157,21 @@ test('refuses a version that is not a release tag before downloading anything', 
     calls().filter((call) => !/^(uname|sysctl)/.test(call)),
     [],
   )
+})
+
+test('installs the Homebrew cask on a Mac with Homebrew, and the checked ZIP when asked to', { skip }, (t) => {
+  const { root, release, run, calls } = setup(t)
+  const result = run({ FAKE_OS: 'Darwin', FAKE_ARCH: 'arm64', FAKE_BREW_HAS_RAMU: '1' })
+  assert.equal(result.status, 0, result.stderr)
+  assert.ok(calls().includes('brew install --cask akalstack/tap/ramu'))
+  assert.ok(!calls().some((call) => call.startsWith('ditto')))
+
+  release('v1.2.0-beta.3', [['darwin-arm64', MAC_ZIP('arm64'), 'new app']])
+  const apps = join(root, 'Applications')
+  assert.equal(run({ ...mac, RAMU_INSTALL: 'zip', RAMU_APP_DIR: apps }).status, 0)
+  assert.equal(readFileSync(join(apps, 'Ramu.app', 'payload'), 'utf8'), 'new app')
+  assert.equal(calls().filter((call) => call.startsWith('brew install')).length, 1)
+  assert.match(run({ ...mac, RAMU_INSTALL: 'pkg' }).stderr, /brew or zip/)
 })
 
 test('adds the signed APT repository with sudo on Debian and Ubuntu', { skip }, (t) => {
@@ -169,8 +201,21 @@ test('installs ramu-bin with an AUR helper on Arch', { skip }, (t) => {
   assert.ok(calls().includes('yay -S --needed --noconfirm ramu-bin'))
 })
 
+test('installs from Flathub when no system package manager fits and Flathub has Ramu', { skip }, (t) => {
+  const { run, calls } = setup(t, { fakes: ['uname', 'id', 'flatpak'] })
+  const result = run({ FAKE_OS: 'Linux', FAKE_ARCH: 'x86_64', FAKE_ON_FLATHUB: '1' })
+  assert.equal(result.status, 0, result.stderr)
+  assert.deepEqual(
+    calls().filter((call) => /^flatpak (remote-add|install)/.test(call)),
+    [
+      'flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo',
+      'flatpak install --user --noninteractive flathub dev.getramu.Ramu',
+    ],
+  )
+})
+
 test('falls back to the verified AppImage, and picks it for a pinned version', { skip }, (t) => {
-  const { root, release, run } = setup(t, { fakes: ['uname', 'id'] })
+  const { root, release, run, calls } = setup(t, { fakes: ['uname', 'id', 'flatpak'] })
   release('v1.2.0-beta.3', [['linux-arm64', 'linux-arm64-Ramu-1.2.0-beta.3-arm64.AppImage', 'appimage']])
   const bin = join(root, 'apps')
   const result = run({ FAKE_OS: 'Linux', FAKE_ARCH: 'aarch64', RAMU_VERSION: '1.2.0-beta.3', RAMU_BIN_DIR: bin })
@@ -178,6 +223,12 @@ test('falls back to the verified AppImage, and picks it for a pinned version', {
   assert.equal(readFileSync(join(bin, 'Ramu.AppImage'), 'utf8'), 'appimage')
   assert.equal(statSync(join(bin, 'Ramu.AppImage')).mode & 0o777, 0o755)
   assert.match(result.stderr, /FUSE 2/)
+  assert.ok(!calls().some((call) => call.startsWith('flatpak install')))
+  // Flathub does not list Ramu yet: the AppImage it is.
+  const latest = run({ FAKE_OS: 'Linux', FAKE_ARCH: 'aarch64', RAMU_INSTALL: 'auto', RAMU_BIN_DIR: bin })
+  assert.ok(calls().some((call) => call.startsWith('flatpak remote-info')))
+  assert.ok(!calls().some((call) => call.startsWith('flatpak install')))
+  assert.notEqual(latest.status, 0) // the fake release has no "latest" to resolve
 })
 
 test('names the setup program on Windows and refuses unknown systems and CPUs', { skip }, (t) => {
@@ -185,5 +236,5 @@ test('names the setup program on Windows and refuses unknown systems and CPUs', 
   assert.match(run({ FAKE_OS: 'MINGW64_NT-10.0' }).stderr, /setup program/)
   assert.match(run({ FAKE_OS: 'FreeBSD' }).stderr, /unsupported system/)
   assert.match(run({ FAKE_OS: 'Linux', FAKE_ARCH: 'riscv64' }).stderr, /unsupported Linux CPU/)
-  assert.match(run({ FAKE_OS: 'Linux', FAKE_ARCH: 'x86_64', RAMU_INSTALL: 'snap' }).stderr, /RAMU_INSTALL must be/)
+  assert.match(run({ FAKE_OS: 'Linux', FAKE_ARCH: 'x86_64', RAMU_INSTALL: 'snap' }).stderr, /aur, flatpak or appimage/)
 })

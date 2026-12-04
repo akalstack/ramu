@@ -37,7 +37,10 @@ test('writes the version, installer and locale manifests where winget-pkgs keeps
   )
   assert.match(installer, /^Scope: user$/m)
   assert.match(installer, /^ {2}Silent: --silent$/m)
-  assert.match(files[`${dir}/Akalstack.Ramu.locale.en-US.yaml`], /^ReleaseNotesUrl: .*\/releases\/tag\/v1\.2\.0-beta\.3$/m)
+  assert.match(
+    files[`${dir}/Akalstack.Ramu.locale.en-US.yaml`],
+    /^ReleaseNotesUrl: .*\/releases\/tag\/v1\.2\.0-beta\.3$/m,
+  )
   assert.throws(() => wingetManifests('v1.2', SHA), /Use a version/)
 })
 

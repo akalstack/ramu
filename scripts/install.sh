@@ -3,16 +3,17 @@
 #
 #   curl -fsSL https://getramu.dev/install.sh | sh
 #
-# macOS: downloads the release ZIP for this Mac, checks it against the release's SHA256SUMS, Apple's Developer ID
-# signature and notarization, and only then replaces Ramu.app, so a failed check leaves the installed app untouched.
-# The app updates itself from then on.
+# macOS: with Homebrew, installs the akalstack/tap/ramu cask. Otherwise it downloads the release ZIP for this Mac,
+# checks it against the release's SHA256SUMS, Apple's Developer ID signature and notarization, and only then replaces
+# Ramu.app, so a failed check leaves the installed app untouched. The app updates itself from then on.
 # Linux: adds Ramu's signed APT or DNF repository, or installs the AUR package with yay or paru, so system updates bring
-# each release. Without one of those, it downloads the AppImage and checks it against SHA256SUMS.
+# each release. Without one of those it installs dev.getramu.Ramu from Flathub when Flathub has it, and otherwise
+# downloads the AppImage and checks it against SHA256SUMS.
 #
 # Environment:
 #   RAMU_VERSION      release to download, such as v1.1.0-beta.20 (default: the latest). Package managers always
-#                     install their newest, so on Linux this picks the AppImage.
-#   RAMU_INSTALL      Linux: auto (default), apt, dnf, aur or appimage
+#                     install their newest, so this picks the ZIP on macOS and the AppImage on Linux.
+#   RAMU_INSTALL      macOS: auto (default), brew or zip. Linux: auto (default), apt, dnf, aur, flatpak or appimage
 #   RAMU_APP_DIR      macOS: folder for Ramu.app (default: /Applications, or ~/Applications when that is not writable)
 #   RAMU_BIN_DIR      AppImage: folder for Ramu.AppImage (default: ~/.local/bin)
 #   RAMU_RELEASES_URL mirror of https://github.com/akalstack/ramu/releases
@@ -85,7 +86,31 @@ as_root() {
   fi
 }
 
+install_brew() {
+  brew install --cask akalstack/tap/ramu
+  say "Installed Ramu with Homebrew. It updates itself; brew upgrade --greedy also moves it."
+}
+
 install_macos() {
+  method="${RAMU_INSTALL:-auto}"
+  if [ "$method" = auto ]; then
+    method=zip
+    # A copy already in /Applications that Homebrew did not install would make the cask refuse to install over it.
+    if [ -z "${RAMU_VERSION:-}" ] && [ -z "${RAMU_APP_DIR:-}" ] && command -v brew >/dev/null 2>&1; then
+      if [ ! -e /Applications/Ramu.app ] || brew list --cask ramu >/dev/null 2>&1; then method=brew; fi
+    fi
+  fi
+  case "$method" in
+    brew)
+      command -v brew >/dev/null 2>&1 || fail "RAMU_INSTALL=brew needs Homebrew: https://brew.sh"
+      install_brew
+      ;;
+    zip) install_macos_zip ;;
+    *) fail "RAMU_INSTALL must be auto, brew or zip on macOS, not '$method'" ;;
+  esac
+}
+
+install_macos_zip() {
   case "$(uname -m)" in
     arm64) arch=arm64 ;;
     x86_64)
@@ -152,6 +177,21 @@ install_aur() {
   say "Installed ramu-bin from the AUR; $1 -Syu brings each release."
 }
 
+install_flatpak() {
+  flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+  flatpak install --user --noninteractive flathub dev.getramu.Ramu
+  say "Installed Ramu from Flathub; flatpak update brings each release. What the sandbox changes:"
+  say "https://github.com/akalstack/ramu/blob/main/docs/guide/install.md#flatpak"
+}
+
+# Flathub lists Ramu only once its reviewers accept it, so until then this finds nothing and the AppImage is used.
+on_flathub() {
+  command -v flatpak >/dev/null 2>&1 && {
+    flatpak remote-info --system flathub dev.getramu.Ramu >/dev/null 2>&1 ||
+      flatpak remote-info --user flathub dev.getramu.Ramu >/dev/null 2>&1
+  }
+}
+
 install_appimage() {
   resolve_tag
   file="linux-$arch-Ramu-$version-$arch.AppImage"
@@ -180,6 +220,8 @@ install_linux() {
       method=dnf
     elif command -v pacman >/dev/null 2>&1 && { command -v yay >/dev/null 2>&1 || command -v paru >/dev/null 2>&1; }; then
       method=aur
+    elif on_flathub; then
+      method=flatpak
     else
       method=appimage
     fi
@@ -196,8 +238,12 @@ install_linux() {
         fail "installing from the AUR needs yay or paru"
       fi
       ;;
+    flatpak)
+      command -v flatpak >/dev/null 2>&1 || fail "RAMU_INSTALL=flatpak needs flatpak: https://flathub.org/setup"
+      install_flatpak
+      ;;
     appimage) install_appimage ;;
-    *) fail "RAMU_INSTALL must be auto, apt, dnf, aur or appimage, not '$method'" ;;
+    *) fail "RAMU_INSTALL must be auto, apt, dnf, aur, flatpak or appimage, not '$method'" ;;
   esac
 }
 
