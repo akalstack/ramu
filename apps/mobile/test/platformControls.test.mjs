@@ -11791,6 +11791,7 @@ const fillingSay = {
     () =>
     (text, values = {}) =>
       text.replace(/\{(\w+)\}/g, (_, key) => String(values[key])),
+  ago: () => '2h',
 }
 const proxyUi = () => new Proxy({ tap() {} }, { get: (target, key) => (key in target ? target[key] : String(key)) })
 
@@ -11958,6 +11959,7 @@ test('managed skills on the phone pin a skill, and restore an earlier revision o
     revision,
     updatedAt: 1,
     useCount: 3,
+    lastUsedAt: 1,
   })
   const store = hostStore(
     {
@@ -11989,7 +11991,7 @@ test('managed skills on the phone pin a skill, and restore an earlier revision o
   await settle()
   // The description is cut to two lines on its own; the states stay whole beneath it.
   assert.equal(find(render(), 'RowLabel').props.description, 'Ships it')
-  assert.equal(find(render(), 'RowLabel').props.help, 'Read 3 times')
+  assert.equal(find(render(), 'RowLabel').props.help, 'Used 3 times, last 2h')
   openSkill()
   // An active skill offers Pin, Disable and Archive, not Unpin or Restore.
   assert.deepEqual(
