@@ -1445,10 +1445,10 @@ test('new thread switches projects and composer in one flow without losing the d
     projects: [{ id: 'a:ramu', name: 'ramu', computerId: 'a', root: '/work/ramu', kind: 'repository' }],
     invoke: async () => ({}),
     subscribe: () => () => {},
-    drafts: {},
+    // A saved choice other than Auto: with Auto the screen opens on the composer instead of this picker.
+    drafts: { 'a:new:routing-selection': JSON.stringify({ version: 1, auto: false, projectId: null }) },
     defaults: {},
-    // Auto off: with Auto on the screen opens on the composer instead of this picker.
-    appPreferences: { a: { autoProjectSelection: false } },
+    appPreferences: { a: {} },
     isOnline: () => true,
     mayUse: () => true,
     setDraft: (key, value) => {

@@ -204,7 +204,6 @@ export const appPreferences = z.object({
   busyMessageAction: z.enum(['queue', 'steer']).default('steer'),
   includeTabContext: z.boolean().default(true),
   warnModelChange: z.boolean().default(true),
-  autoProjectSelection: z.boolean().default(true),
   agentThreads: z.boolean().default(true).meta(personOnly),
   modelCatalogLookups: z.boolean().default(true),
   newModelNotices: z.boolean().default(true),

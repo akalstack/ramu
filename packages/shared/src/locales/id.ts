@@ -390,9 +390,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   "{name}'s model default can't be used. Choose a model, then send again.":
     'Model bawaan {name} tidak dapat dipakai. Pilih model, lalu kirim lagi.',
   'The message changed while choosing a project. Send again.': 'Pesan berubah saat memilih proyek. Kirim lagi.',
-  'Choose the project automatically': 'Pilih proyek secara otomatis',
-  'Home picks the project from your first message and asks when more than one fits. Turn off to always choose the project yourself.':
-    'Beranda memilih proyek dari pesan pertamamu dan bertanya jika lebih dari satu cocok. Matikan untuk selalu memilih proyek sendiri.',
   ' Names for Auto…': ' Nama untuk Otomatis…',
   'Help Auto find {0}': 'Bantu Otomatis menemukan {0}',
   'Auto matches these names in your first message. The description is shared with the model that chooses.':

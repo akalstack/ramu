@@ -11,19 +11,19 @@ import {
 
 test('keeps explicit project and Auto choices scoped to their host without falling back from a removed project', () => {
   const drafts = { [routingSelectionKey('a')]: JSON.stringify({ version: 1, auto: false, projectId: 'a:p' }) }
-  assert.deepEqual(readRoutingSelection(drafts, 'a', ['a:p'], true), {
+  assert.deepEqual(readRoutingSelection(drafts, 'a', ['a:p']), {
     auto: false,
     projectId: 'a:p',
     startsNew: false,
   })
-  assert.deepEqual(readRoutingSelection(drafts, 'b', ['b:p'], true), { auto: true, projectId: null, startsNew: false })
-  assert.deepEqual(readRoutingSelection(drafts, 'a', [], true), { auto: false, projectId: null, startsNew: false })
+  assert.deepEqual(readRoutingSelection(drafts, 'b', ['b:p']), { auto: true, projectId: null, startsNew: false })
+  assert.deepEqual(readRoutingSelection(drafts, 'a', []), { auto: false, projectId: null, startsNew: false })
   drafts[routingSelectionKey('a')] = JSON.stringify({ version: 1, auto: true, projectId: null })
-  assert.equal(readRoutingSelection(drafts, 'a', [], false).auto, true)
+  assert.equal(readRoutingSelection(drafts, 'a', []).auto, true)
 })
 test('keeps Start something new with its draft, only as a thread with no project', () => {
   const key = routingSelectionKey('a')
-  const read = (value) => readRoutingSelection({ [key]: JSON.stringify({ version: 1, ...value }) }, 'a', ['a:p'], true)
+  const read = (value) => readRoutingSelection({ [key]: JSON.stringify({ version: 1, ...value }) }, 'a', ['a:p'])
   assert.deepEqual(read({ auto: false, projectId: 'no-project', startsNew: true }), {
     auto: false,
     projectId: 'no-project',

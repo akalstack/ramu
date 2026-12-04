@@ -60,7 +60,6 @@ export const TRANSFER_GROUPS = [
       'busyMessageAction',
       'includeTabContext',
       'warnModelChange',
-      'autoProjectSelection',
       'agentThreads',
       'asyncQuestions',
       'suggestNextMessage',

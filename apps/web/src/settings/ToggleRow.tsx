@@ -13,7 +13,6 @@ export type ToggleKey =
   | 'removeAgentCredits'
   | 'includeTabContext'
   | 'warnModelChange'
-  | 'autoProjectSelection'
   | 'autoTitles'
   | 'agentThreads'
   | 'modelCatalogLookups'

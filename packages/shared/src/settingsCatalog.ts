@@ -740,13 +740,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'chats',
-    title: 'Choose the project automatically',
-    words: 'project auto routing home',
-    path: 'autoProjectSelection',
-    help: 'Home picks the project from your first message and asks when more than one fits. Turn off to always choose the project yourself.',
-  },
-  {
-    section: 'chats',
     title: 'Let agents start threads',
     words: 'agent thread start delegate host',
     path: 'agentThreads',

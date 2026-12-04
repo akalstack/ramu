@@ -338,13 +338,6 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           words: 'thread title name rename automatic ai',
         },
         {
-          kind: 'toggle',
-          path: 'autoProjectSelection',
-          title: 'Choose the project automatically',
-          help: 'Home picks the project from your first message and asks when more than one fits. Turn off to always choose the project yourself.',
-          words: 'project auto routing home',
-        },
-        {
           kind: 'text',
           path: 'hostDescription',
           title: 'Describe this host',

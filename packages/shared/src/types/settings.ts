@@ -108,8 +108,6 @@ export interface AppPreferences extends WorkspaceDefaults {
   includeTabContext: boolean
   /** Ask before changing a chat's model mid-conversation: the new model has no cache of it, so the next message costs more. */
   warnModelChange: boolean
-  /** Home starts in Auto: Ramu picks the project from the first prompt and asks when it is unclear. */
-  autoProjectSelection: boolean
   /** Agents may start threads the person owns, here and on other hosts, and a paired host's agents may start them here. */
   agentThreads: boolean
   /** The host reads public model catalogs (models.dev, LiteLLM) daily for release and retirement dates. */
@@ -261,7 +259,6 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   intelligence: DEFAULT_INTELLIGENCE_PREFERENCES,
   includeTabContext: true,
   warnModelChange: true,
-  autoProjectSelection: true,
   agentThreads: true,
   modelCatalogLookups: true,
   newModelNotices: true,

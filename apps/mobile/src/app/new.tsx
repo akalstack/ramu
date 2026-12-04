@@ -153,7 +153,6 @@ export default function NewChat({ asTab = false }: { asTab?: boolean } = {}) {
       store.drafts,
       selected,
       list.map((project) => project.id),
-      store.appPreferences[selected]?.autoProjectSelection !== false,
     )
   const [projectId, setProjectId] = useState<string | null>(params.project ?? initialSelection().projectId)
   // Auto picks the project from the first message; an explicit choice always wins for this draft.
@@ -628,27 +627,25 @@ export default function NewChat({ asTab = false }: { asTab?: boolean } = {}) {
           <ChevronDown size={14} color={c.muted} />
         </Row>
       ) : null}
-      {store.appPreferences[selected]?.autoProjectSelection !== false ? (
-        <Row
-          onPress={() => {
-            setProjectId(null)
-            setAuto(true)
-            setStartingNew(false)
-            store.setDraft(routingSelectionKey(selected), JSON.stringify({ version: 1, auto: true, projectId: null }))
-            setPicker(null)
-          }}
-        >
-          {/* Auto is a choice, not a folder: the same sparkle as the project menu's "Names for Auto…". */}
-          <Sparkles size={17} color={c.soft} />
-          <View style={{ flex: 1 }}>
-            <T weight="500">{translate(store.language, 'Auto')}</T>
-            <T size={font.caption} tone="muted">
-              {translate(store.language, 'Ramu picks the project from your first message')}
-            </T>
-          </View>
-          {auto && projectId === null ? <Check size={16} color={c.accent} /> : null}
-        </Row>
-      ) : null}
+      <Row
+        onPress={() => {
+          setProjectId(null)
+          setAuto(true)
+          setStartingNew(false)
+          store.setDraft(routingSelectionKey(selected), JSON.stringify({ version: 1, auto: true, projectId: null }))
+          setPicker(null)
+        }}
+      >
+        {/* Auto is a choice, not a folder: the same sparkle as the project menu's "Names for Auto…". */}
+        <Sparkles size={17} color={c.soft} />
+        <View style={{ flex: 1 }}>
+          <T weight="500">{translate(store.language, 'Auto')}</T>
+          <T size={font.caption} tone="muted">
+            {translate(store.language, 'Ramu picks the project from your first message')}
+          </T>
+        </View>
+        {auto && projectId === null ? <Check size={16} color={c.accent} /> : null}
+      </Row>
       {list.map((p) => (
         <Row
           key={p.id}
@@ -1006,7 +1003,6 @@ export default function NewChat({ asTab = false }: { asTab?: boolean } = {}) {
                     store.drafts,
                     computer.id,
                     projects.filter((project) => project.computerId === computer.id).map((project) => project.id),
-                    store.appPreferences[computer.id]?.autoProjectSelection !== false,
                   )
                   // The same work on the other host: Auto and a new project mean the same everywhere, and a project is
                   // the one there with the same repository or name. Without one, that host's own last choice stands.

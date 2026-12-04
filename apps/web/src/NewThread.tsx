@@ -74,8 +74,7 @@ import { useHost } from './workspace/HostProvider'
 import { useAddProject } from './workspace/addProject'
 import { useHostSelection } from './workspace/HostSelection'
 import { StatusDot, useComputers } from './workspace/computers'
-import { clearDraftDestination, rememberDraftDestination, rememberStartProject } from './startProject'
-import { useAppSettings } from './settings/AppSettings'
+import { clearDraftDestination, rememberDraftDestination } from './startProject'
 import { routingLabels, type RoutingOutcome } from '@ramu/shared/workspace/projectRouting'
 import { useOtherHostTargets } from './workspace/otherHostTargets'
 import { routedAgentSettings } from '@ramu/shared/workspace/agentDefaults'
@@ -277,7 +276,6 @@ export function NewThread({
   const runtime = useHostRuntime()
   const addProject = useAddProject()
   const [folderOver, setFolderOver] = useState(false)
-  const { preferences } = useAppSettings()
   const auto = projectId === AUTO_PROJECT
   // Start something new: the next message starts in No project and asks the agent to create the project.
   const [startingNew, setStartingNew] = useState(false)
@@ -806,7 +804,6 @@ export function NewThread({
       setStartingNew(false)
       setNewProject(EMPTY_PROJECT_DRAFT)
       madeProject.current = null
-      if (!auto) rememberStartProject(projectId, hostStorageFor(host.id))
       clearDraftDestination(hostStorageFor(host.id))
       // The link lets this chat's pull request close the issue; losing it only loses that line.
       if (issue) void host.invoke('forge.linkIssue', task.id, issue).catch(() => {})
@@ -871,7 +868,7 @@ export function NewThread({
   }
 
   const projectOptions = [
-    ...(preferences.autoProjectSelection || auto ? [{ value: AUTO_PROJECT, label: t('Auto') }] : []),
+    { value: AUTO_PROJECT, label: t('Auto') },
     { value: NO_PROJECT, label: t('No project') },
     ...ws.projects.map((p) => ({ value: p.id, label: p.name })),
     { value: NEW_PROJECT, label: t('New project…') },
