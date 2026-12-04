@@ -1,12 +1,12 @@
 # Shipping an app
 
-From one sentence on Home to a live app on your own accounts, with CI and previews for every later change. Ask for all of it at once ("build a booking page for my barbershop and put it live") and the agent goes through steps 1 to 4 without stopping between them: it creates the project, builds it, publishes it to a private repository, deploys it and records the live address. It stops only for what is yours to decide: the questions in step 1, a token or secret on a masked card, and the first production deploy. Or take the steps one at a time. Each links to the details. Ramu hosts nothing: the repository, hosting, database and their bills stay yours.
+From one sentence in New thread to a live app on your own accounts, with CI and previews for every later change. Ask for all of it at once ("build a booking page for my barbershop and put it live") and the agent goes through steps 1 to 4 without stopping between them: it creates the project, builds it, publishes it to a private repository, deploys it and records the live address. It stops only for what is yours to decide: the questions in step 1, a token or secret on a masked card, and the first production deploy. Or take the steps one at a time. Each links to the details. Ramu hosts nothing: the repository, hosting, database and their bills stay yours.
 
 ## 1. Start something new
 
-Type what you want into Home's message box, such as "a booking page for my barbershop where customers pick a time and I get an email".
+Type what you want into New thread's message box, such as "a booking page for my barbershop where customers pick a time and I get an email".
 
-- With **Auto** and no project that fits, Home offers **New project** first. On the desktop, **New project…** in the Project picker does the same, and a host with no projects shows **Start something new** ([Home](inbox.md#home)).
+- With **Auto** and no project that fits, New thread offers **New project** first. On the desktop, **New project…** in the Project picker does the same, and a host with no projects shows **Start something new** ([New thread](inbox.md#starting-a-thread-yourself)).
 - The agent asks at most three questions it can't work out itself (a website or a phone app, sign-in, stored data), then names the stack in one line, such as "Next.js with TypeScript". Ramu picks the smallest stack that does the job and starts without a framework: plain HTML, TypeScript with Vite, or Node's own HTTP server. A framework comes in only for sign-in, stored data, many routed pages, or a phone or desktop app.
 - To skip the questions on the desktop, give the project a name (and a stack, if you know it). Ramu creates the project and the thread starts there with your message.
 

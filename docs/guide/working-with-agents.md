@@ -89,7 +89,7 @@ Custom agents saved in Ramu 1.x became skills of your own on the first start of 
 
 ## Threads started by agents
 
-An agent can start separate threads you own: a follow-up, the matching change in another project, or several parts in parallel. They appear in the sidebar, report back when they finish or need you, and keep running if the starting thread stops. A report, or a message one thread's agent sends another, shows in the receiving thread as a card naming the sending thread, with what it said folded and **Open thread** beside it, never as a message from you. The receiving agent reads it in full.
+An agent can start separate threads you own: a follow-up, the matching change in another project, or several parts in parallel. They appear in **Work → Threads** under the thread that started them, report back when they finish or need you, and keep running if the starting thread stops. A report, or a message one thread's agent sends another, shows in the receiving thread as a card naming the sending thread, with what it said folded and **Open thread** beside it, never as a message from you. The receiving agent reads it in full.
 
 - In Full access, one thread in the same project starts at once. Anything wider shows one approval card.
 - Started threads can start one more level, and a thread can start 8 an hour.
@@ -131,7 +131,7 @@ A quote, a tagged file or another reference in the message box opens when you pr
 
 ## Projects on other hosts
 
-With **Auto** as the destination, Home also weighs the projects on your other connected hosts. A request that belongs to one of them starts there, in that project's default checkout, and the thread opens. When more than one project could fit, Home asks. For work that spans several repositories, add them to one project: a folder that holds them all gives one thread every repository.
+With **Auto** as the destination, New thread also weighs the projects on your other connected hosts. A request that belongs to one of them starts there, in that project's default checkout, and the thread opens. When more than one project could fit, it asks. For work that spans several repositories, add them to one project: a folder that holds them all gives one thread every repository.
 
 ## Threads sharing a checkout
 

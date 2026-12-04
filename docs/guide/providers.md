@@ -78,7 +78,7 @@ The sidebar footer shows, in one line, how much each provider's current login ha
 
 ## Usage
 
-**Usage** on the sidebar's rail (Cmd/Ctrl+Shift+U, or **Show usage** in the command palette) shows usage across every connected host on one page. **Cost & tokens** in **Plan usage** opens it too. It has two parts:
+**Usage** in the account menu at the foot of the rail (Cmd/Ctrl+Shift+U, or **Show usage** in the command palette) shows usage across every connected host on one page. **Cost & tokens** in **Plan usage** opens it too. It has two parts:
 
 - **Plan limits now:** the same login cards as **Plan usage**, with **Show accounts**.
 - **Cost & tokens:** what agents' finished turns and Ramu's own model calls would cost at each model's public API price, beside what API keys were really billed. It shows how much each subscription saved against its price, the daily cost, the tokens (fresh input, cache reads and writes, output) and the cost by model. Each turn or call is counted by the model and login it ran on. **Agents and Ramu** splits the work into agents' turns and **Ramu's own work**: thread titles, commit messages, pull request drafts, branch names, asides, next-message suggestions, the advisor, change and learning reviews, memory cleanup, summaries, tool reviews, theme drafts, page AI, project and model choices and ability checks, each with its own line. A host keeps its own calls for as long as the longest period.

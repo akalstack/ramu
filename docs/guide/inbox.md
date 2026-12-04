@@ -1,10 +1,14 @@
-# Home and Inbox
+# Ramu, Work and Needs you
 
-## Home
+On the desktop, the rail along the window's left edge has three places: **Ramu**, **Work** and **Needs you**. Below them are **Connect phone** and the account button, whose menu opens **Settings…** (⌘,), **Usage** (⌘⇧U) and **Customize**. A page fills the window beside the rail; the thread list beside it shows while a thread or project is open, for moving between open threads.
 
-Home is for starting work. It has the message box and, when something needs you, one line such as **2 need you · 5 finished** that opens Inbox.
+## Ramu
 
-Sending from Home with a project chosen opens the new thread right away, with your message and **Starting the agent…** while it sets up. With **Auto**, Home stays until it has picked the project. If the thread can't start, you're back on Home with your message still in the box.
+The app opens on **Ramu**: the chat with Ramu on the host on screen. The header names the host, with a picker when more than one host is reachable. **Start fresh** begins a new session; the next message carries the last few exchanges. When the chat moves files to the trash or backs them up before a change, the newest steps are listed under it with **Undo**.
+
+## Starting a thread yourself
+
+**New thread** (⌘N, in the thread list, or in **Work → Threads** after picking a project) opens a thread's message box with that project's defaults and the model, effort, access and checkout pickers. Sending with a project chosen opens the new thread right away, with your message and **Starting the agent…** while it sets up. With **Auto**, the box stays until it has picked the project. If the thread can't start, you're back in the box with your message still in it.
 
 With **Auto**, a request that fits no project asks where to start. **New project** starts in No project and asks the agent to create one. The agent asks at most three questions, names the stack in one line, creates the folder, runs the framework's own generator and commits. The thread then moves into the new project and continues there with a goal checked by its build and tests ([Agents](working-with-agents.md#threads-started-by-agents)). **No project** (on the phone, **Standalone**) is for something that needs no project yet, such as a page or a question.
 
@@ -26,9 +30,20 @@ The folder goes where your projects go (see below). **Change…** next to it ope
 
 On the phone, the project list has **New project**, shown as **Start something new** when the host has no projects. It starts the agent-led way, and the choice stays with the draft. The rest of the path to a live app is in [Shipping an app](shipping.md).
 
-## Inbox
+## Work
 
-**Inbox** (⌘⇧I) shows what needs you across every connected host. Its tabs are **Needs you**, **Running**, **Learned** and **Done**, on desktop and phone. The badge counts the threads **Needs you** lists, each once.
+**Work** has four tabs:
+
+- **Threads**: threads on every host, grouped by who started them: **You**, **Ramu** (threads Ramu's chat or an agent started on its own), and each routine by name. A thread another thread started, such as a review, is nested under it. Filter by state (**Active**, **Done** or **Archived**), project and host. **Done** and **Archived** show 25 threads a page, newest first and grouped by day, with **Newer** and **Older**; older finished threads are read from each host only when you go there. **New thread** starts a thread in the project you pick.
+- **Routines**: schedules and reminders ([Background work](background-work.md#schedules)).
+- **Pull requests** ([Git hosting](git-hosting.md#the-pull-requests-page)), with the count of those waiting on you.
+- **Artifacts** ([Artifacts](artifacts.md)).
+
+## Needs you
+
+**Needs you** (⌘⇧I) shows what needs you across every connected host. On the desktop its tabs are **Needs you** and **Learned**; running and finished threads are in **Work → Threads**. On the phone, **Inbox** has the tabs **Needs you**, **Running**, **Learned** and **Done**. The badge counts the threads **Needs you** lists, each once.
+
+**Reminders** from your routines are listed first, each with **Done** (the routine moves on to its next time), **Snooze** (in 1 hour, tomorrow at 9:00 or next week) and **Open**. A reminder also shows as a notification with **Done** and **Snooze 1 hour**.
 
 ### Needs you
 
@@ -53,7 +68,7 @@ Deployed apps reach you as notifications, not **Needs you** rows. A live address
 
 ### Running and Resources
 
-**Running** lists working threads. On owner devices it also shows what they use:
+On the phone, **Running** lists working threads. On owner devices it also shows what they use:
 
 - A memory bar per host: Ramu's threads, Ramu itself, other apps and what is available, with Ramu's share of the CPU and **Low memory**.
 - Threads, heaviest first, each with a memory bar next to the heaviest thread's and a CPU bar where full is one busy core. A thread with servers shows how many.
@@ -65,7 +80,7 @@ On the phone, the host's own work (such as learning or memory cleanup) is listed
 ### Learned and Done
 
 - **Learned** lists "What Ramu learned" summaries ([Learning](memory-and-learning.md)).
-- **Done** shows threads finished in the last 7 days.
-- **Done for you**, at the top of **Done**, lists what [shipping](git-hosting.md#shipping-a-change) did without asking in the last week, such as "Fixed failing checks on #42" or "Replied to reviewers on #42". A row opens its thread. **Undo** on a fix pushes a commit that reverts it and tells the thread not to push it again. It works while nothing came after the fix on the branch and the checkout has no uncommitted changes; otherwise undo it from the thread. **Undo** on replies deletes the replies Ramu posted; the fixes stay pushed.
+- **Done**, on the phone, shows threads finished in the last 7 days.
+- **Done for you**, under **Needs you** on the desktop and at the top of **Done** on the phone, lists what [shipping](git-hosting.md#shipping-a-change) did without asking in the last week, such as "Fixed failing checks on #42" or "Replied to reviewers on #42". A row opens its thread. **Undo** on a fix pushes a commit that reverts it and tells the thread not to push it again. It works while nothing came after the fix on the branch and the checkout has no uncommitted changes; otherwise undo it from the thread. **Undo** on replies deletes the replies Ramu posted; the fixes stay pushed.
 
 Nothing needs clearing. Rows leave as you answer or finish them.

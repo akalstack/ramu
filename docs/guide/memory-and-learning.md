@@ -58,7 +58,7 @@ An agent that follows a skill Ramu learned and finds one of its steps wrong, out
 
 Each thread that follows a skill counts as a use, so a skill you rely on isn't archived for being unchanged.
 
-Reviews waiting for you are also listed at the top of **Inbox → Learned**, on the desktop and the phone, and count toward its tab. Reviews wait until no agent is working, share a daily limit (five by default) and skip tasks with nothing new. A review that fails is tried once more on its own.
+Reviews waiting for you are also listed at the top of **Learned** in **Needs you** on the desktop and in the phone's Inbox, and count toward its tab. Reviews wait until no agent is working, share a daily limit (five by default) and skip tasks with nothing new. A review that fails is tried once more on its own.
 
 ## Session checkpoint
 
@@ -80,7 +80,7 @@ Every proposal is checked for credentials before it can be saved. Model-written 
 
 ## What Ramu learned
 
-A periodic summary (weekly by default) of what learning saved, merged and archived, listed in **Inbox → Learned**. **Looks good** dismisses it. Typing in its box starts a review thread that can fix memories and skills with your approval.
+A periodic summary (weekly by default) of what learning saved, merged and archived, listed in **Learned** (**Needs you** on the desktop, Inbox on the phone). **Looks good** dismisses it. Typing in its box starts a review thread that can fix memories and skills with your approval.
 
 ## Recalling past work
 
