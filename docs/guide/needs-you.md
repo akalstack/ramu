@@ -38,12 +38,27 @@ On the phone, the project list has **New project**, shown as **Start something n
 
 ## Work
 
-**Work** has four tabs:
+**Work** has five tabs:
 
 - **Threads**: threads on every host, grouped by who started them: **You**, **Ramu** (threads Ramu's chat or an agent started on its own), and each routine by name. A thread another thread started, such as a review, is nested under it. Filter by state (**Active**, **Done** or **Archived**), project and host. **Done** and **Archived** show 25 threads a page, newest first and grouped by day, with **Newer** and **Older**; older finished threads are read from each host only when you go there. **New thread** starts a thread in the project you pick.
 - **Routines**: routines and reminders ([Background work](background-work.md#routines)).
+- **Issues** ([below](#issues)), once a tracker is connected.
 - **Pull requests** ([Git hosting](git-hosting.md#the-pull-requests-page)), with the count of those waiting on you.
 - **Artifacts** ([Artifacts](artifacts.md)).
+
+On the phone the tabs scroll sideways under **Work**.
+
+### Issues
+
+**Issues** lists issues from every connected tracker on every connected host in one list, newest change first, read without a model call:
+
+- **GitHub:** open issues of each project's repositories, and open issues anywhere that involve your account (assigned to you, mentioning you, opened or commented on by you), through the same `gh` sign-in or saved token as pull requests.
+- **GitLab:** open issues of each project's repositories, and open issues assigned to you on the same server.
+- **Connectors** whose data source lists issues, such as a Jira or Linear connector ([Connectors](connectors.md#ramus-fields)).
+
+The tab appears once a host has one of these. Filter by **State** (open, closed or all), tracker and project. Each row shows the issue's key and status, **Yours** when it is assigned to you, its project, and the threads and pull requests linked to it: threads started from it or naming it, their pull requests, and pull requests that name it in their title or branch. A tracker that could not be read says why above the list, and the others still show. Hosts keep the list for a minute; **Refresh** (pull down on the phone) reads the trackers again.
+
+**New thread** on an issue opens a new thread in the issue's project (a repository's own project, or for a connector the project with the tracker project's name), or in the project you pick on that issue's host. The box holds the issue's title, and its text goes to the agent as context. Once started, the thread is linked to the issue: work handed to threads about the same issue continues it, a GitHub or GitLab issue is closed by the thread's pull request, and any other issue is named in the pull request's description with its key and address.
 
 ## Needs you
 

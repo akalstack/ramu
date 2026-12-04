@@ -103,6 +103,23 @@ const handover: {
 /** A handover not picked up this soon was for a switch that did not happen (the host was unreachable). */
 const CARRY_MS = 20_000
 
+/** A thread asked for from an issue in Work → Issues, waiting for this screen to open on its project. */
+let issueRequest: { id: string; prompt: string; host: string; projectId: string; at: number } | null = null
+const ISSUE_EVENT = 'ramu:new-thread-issue'
+
+/** Opens on a new thread whose box holds the issue's brief; the thread is linked to the issue once it starts. */
+export function newThreadFromIssue(request: { id: string; prompt: string; host: string; projectId: string }) {
+  issueRequest = { ...request, at: Date.now() }
+  window.dispatchEvent(new Event(ISSUE_EVENT))
+}
+
+function takeIssueRequest(host: string, projectId: string) {
+  const asked = issueRequest
+  if (!asked || asked.host !== host || asked.projectId !== projectId || Date.now() - asked.at > CARRY_MS) return null
+  issueRequest = null
+  return { ...splitHiddenContext(asked.prompt), id: asked.id }
+}
+
 /** A task's title is the first line of what you asked for. */
 
 /** A choice that starts in No project and asks the agent to create the project. */
@@ -397,7 +414,9 @@ export function NewThread({
   // The issue's text goes to the agent with the message but stays out of the box, which shows only what the person
   // writes; it goes away with the issue.
   const [issueText, setIssueText] = useState('')
-  const outgoing = withHiddenContext(prompt, issue ? issueText : '')
+  // An issue from Work → Issues, by its address; the host links the thread to it once it starts.
+  const [trackedIssue, setTrackedIssue] = useState<string | null>(null)
+  const outgoing = withHiddenContext(prompt, issue || trackedIssue ? issueText : '')
   const [renamingWorkspace, setRenamingWorkspace] = useState<{
     host: string
     project: string
@@ -406,6 +425,7 @@ export function NewThread({
   } | null>(null)
   const issues = useProjectIssues(repos)
   const pickIssue = async (value: string) => {
+    setTrackedIssue(null)
     if (!value) return setIssue(null)
     const picked = issues.find((entry) => issueValue(entry) === value)
     if (!picked) return
@@ -442,7 +462,26 @@ export function NewThread({
     handover.failure = null
     setError(failure && Date.now() - failure.at < CARRY_MS ? failure.text : null)
     setIssue(null)
+    const asked = takeIssueRequest(host.id, projectId)
+    setTrackedIssue(asked?.id ?? null)
+    if (asked) {
+      setPrompt(asked.typed)
+      setIssueText(asked.hidden)
+    }
   }, [host.id, projectId, ws.composing, ws.composingWorkspace])
+  // Asked for while this screen is already open on the issue's project.
+  useEffect(() => {
+    const take = () => {
+      const asked = takeIssueRequest(host.id, projectId)
+      if (!asked) return
+      setIssue(null)
+      setTrackedIssue(asked.id)
+      setPrompt(asked.typed)
+      setIssueText(asked.hidden)
+    }
+    window.addEventListener(ISSUE_EVENT, take)
+    return () => window.removeEventListener(ISSUE_EVENT, take)
+  }, [host.id, projectId])
   /** Called as the person picks another project or host for the message they are writing. */
   const carryMessage = () => {
     handover.message = prompt.trim()
@@ -807,7 +846,10 @@ export function NewThread({
       clearDraftDestination(hostStorageFor(host.id))
       // The link lets this chat's pull request close the issue; losing it only loses that line.
       if (issue) void host.invoke('forge.linkIssue', task.id, issue).catch(() => {})
+      // Its subject and pull request point at the issue it was started from; losing it only loses the link.
+      if (trackedIssue) void host.invoke('issues.attach', task.id, trackedIssue).catch(() => {})
       setIssue(null)
+      setTrackedIssue(null)
       const consumed = consumeDraft()
       if (!consumed.persisted) notifyError(t('Message sent, but the local draft could not be cleared.'), 'Draft')
       if (consumed.unchanged && consumed.persisted) {

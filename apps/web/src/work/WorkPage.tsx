@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useQueries } from '@tanstack/react-query'
-import { NO_PROJECT, WORK_TABS, type Computer, type GlobalPage, type Task, type WorkTab } from '@ramu/shared/types'
+import { NO_PROJECT, workTabsShown, type Computer, type GlobalPage, type Task, type WorkTab } from '@ramu/shared/types'
 import { formatChatDay } from '@ramu/shared/chat/chatDates'
 import { groupByStarter, type HostThread, type StarterGroup } from '@ramu/shared/workThreads'
 import { Tabs } from '@/components/ui/tabs'
@@ -8,6 +8,7 @@ import { CalendarClock, MessageCircle, SquarePen, Sparkles, User } from '@/icons
 import { RoutinesPage } from '../routines/RoutinesPage'
 import { PullRequestsPage, usePullRequestsWaiting } from '../git/PullRequestsPage'
 import { PagesPage } from '../pages/PagesPage'
+import { IssuesPage, useIssuesAvailable } from './IssuesPage'
 import { NeedsYouEmpty, NeedsYouTabsList } from '../needs-you/NeedsYouParts'
 import { currentLanguage, t, useLanguage } from '../i18n'
 import { Dropdown, Menu, type MenuEntry } from '../Menu'
@@ -24,7 +25,7 @@ import { ThreadSelectionScope } from '../sidebar/projects/ThreadSelectionBar'
 import { archivedThreads, takeArchivedRequest } from '../sidebar/projects/threadLists'
 import { pinnedFirst } from '../sidebar/projects/constants'
 
-/** Everything started or waiting to be: threads, routines, pull requests and artifacts, one tab each. */
+/** Everything started or waiting to be: threads, routines, issues, pull requests and artifacts, one tab each. */
 export function WorkPage({
   tab,
   createRoutineRequested,
@@ -37,9 +38,11 @@ export function WorkPage({
   useLanguage()
   const ws = useWorkspace()
   const pullsWaiting = usePullRequestsWaiting()
+  const issues = useIssuesAvailable()
   const labels: Record<WorkTab, string> = {
     work: t('Threads'),
     routines: t('Routines'),
+    issues: t('Issues'),
     pulls: t('Pull requests'),
     artifacts: t('Artifacts'),
   }
@@ -47,7 +50,11 @@ export function WorkPage({
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <Tabs value={tab} onValueChange={(value) => ws.setSidebar(value as GlobalPage)} className="flex-none px-6 pt-3">
         <NeedsYouTabsList
-          tabs={WORK_TABS.map((id) => ({ id, label: labels[id], count: id === 'pulls' ? pullsWaiting : 0 }))}
+          tabs={workTabsShown(issues, tab).map((id) => ({
+            id,
+            label: labels[id],
+            count: id === 'pulls' ? pullsWaiting : 0,
+          }))}
         />
       </Tabs>
       <div className="flex min-h-0 min-w-0 flex-1">
@@ -55,6 +62,7 @@ export function WorkPage({
         {tab === 'routines' && (
           <RoutinesPage createRequested={createRoutineRequested} onCreateHandled={onCreateRoutineHandled} />
         )}
+        {tab === 'issues' && <IssuesPage />}
         {tab === 'pulls' && <PullRequestsPage />}
         {tab === 'artifacts' && <PagesPage />}
       </div>

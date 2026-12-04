@@ -95,6 +95,10 @@ describe('isHostInvokeAllowed', () => {
     for (const method of ['servers.list', 'servers.stop', 'resources.snapshot', 'resources.host'])
       expect(isHostInvokeAllowed(method)).toBe(true)
   })
+  it("lists another host's issues and starts threads from them, for Work → Issues", () => {
+    for (const method of ['issues.list', 'issues.brief', 'issues.attach'])
+      expect(isHostInvokeAllowed(method)).toBe(true)
+  })
   it('allows MCP connector status while keeping administration on its execution host', () => {
     expect(isHostInvokeAllowed('mcpConnectors.status')).toBe(true)
     for (const method of [

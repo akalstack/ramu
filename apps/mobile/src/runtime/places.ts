@@ -1,8 +1,8 @@
 // The phone's places, as the desktop has them: Ramu, Work (with its tabs), Needs you and Settings. No React Native in
 // here, so it is unit tested.
-import { isWorkTab, WORK_TABS, type WorkTab } from '@ramu/shared/types/ui'
+import { isWorkTab, WORK_TABS, workTabsShown, type WorkTab } from '@ramu/shared/types/ui'
 
-export { WORK_TABS, type WorkTab }
+export { WORK_TABS, workTabsShown, type WorkTab }
 
 /** Work's tab a link or the route names, or Threads when it names none or one this version does not have. */
 export const workTabOf = (value: unknown): WorkTab => (typeof value === 'string' && isWorkTab(value) ? value : 'work')
@@ -11,6 +11,7 @@ export const workTabOf = (value: unknown): WorkTab => (typeof value === 'string'
 export const WORK_TAB_LABELS: Readonly<Record<WorkTab, string>> = {
   work: 'Threads',
   routines: 'Routines',
+  issues: 'Issues',
   pulls: 'Pull requests',
   artifacts: 'Artifacts',
 }

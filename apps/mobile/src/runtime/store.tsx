@@ -166,6 +166,8 @@ export interface OutboxItem {
   text: string
   /** The issue a new thread starts from, linked once the host has made it so its pull request closes the issue. */
   issue?: import('@ramu/shared/types').IssueLink
+  /** An issue from Work → Issues, by its address: the host links the new thread to it once it is made. */
+  trackedIssue?: string
   mode: 'send' | 'queue' | 'steer'
   createdAt: number
   state?: 'waiting' | 'sending' | 'accepted' | 'uncertain' | 'refused' | 'review'
@@ -307,6 +309,7 @@ export interface Store extends State {
     settings?: Pick<AgentSettings, 'access' | 'autoFallback' | 'serviceTier'>
     context?: FileContext[]
     issue?: import('@ramu/shared/types').IssueLink
+    trackedIssue?: string
   }): Promise<string>
   previewOutbox(id: string): Promise<WorktreePlanEntry[]>
   resumeOutbox(id: string, plan: WorktreePlanEntry[]): Promise<void>
@@ -1300,6 +1303,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         adopt(result.task)
         // The link lets this thread's pull request close the issue; losing it only loses that line.
         if (item.issue) void invoke(item.computerId, 'forge.linkIssue', result.task.id, item.issue).catch(() => {})
+        if (item.trackedIssue)
+          void invoke(item.computerId, 'issues.attach', result.task.id, item.trackedIssue).catch(() => {})
         if (result.error || !result.session) throw new Error(result.error ?? 'The agent did not start.')
         taskId = result.task.id
         sessionId = result.session.id
@@ -2553,6 +2558,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         checkout: input.mode,
         ...(input.later ? { later: input.later } : {}),
         ...(input.issue ? { issue: input.issue } : {}),
+        ...(input.trackedIssue ? { trackedIssue: input.trackedIssue } : {}),
         workspaceId: input.workspaceId,
         branchNaming:
           input.mode === 'worktree' && !input.workspaceId

@@ -1,0 +1,261 @@
+import { useState, type ReactNode } from 'react'
+import { Linking, RefreshControl, View } from 'react-native'
+import { useRouter } from 'expo-router'
+import { CircleDot, ExternalLink, MessageSquare, SquarePen } from '../icons'
+import { mergedIssueRows, type IssueRow, type IssueState } from '@ramu/shared/issues'
+import { shortHostName } from '@ramu/shared/hostLabel'
+import { font, space, useTheme } from '../theme'
+import { useStore } from '../runtime/store'
+import { useHostIssues } from '../runtime/issues'
+import { ago, useSay } from '../i18n'
+import { Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from './Screen'
+import { Nothing } from './NeedsYouParts'
+import { useTabActions } from './Overlays'
+import { Chip, Divider, Row, Sheet, T } from './ui'
+import { SheetGroup, SheetOption } from './SheetOptions'
+
+const ALL = ''
+const rawId = (id: string) => id.slice(id.indexOf(':') + 1)
+
+/** Work → Issues: issues from every connected tracker on the paired hosts in one list, with New thread on each. */
+export function WorkIssues({ tabs }: { tabs: ReactNode }) {
+  const { c } = useTheme()
+  const say = useSay()
+  const router = useRouter()
+  const store = useStore()
+  const edge = useScrolledUnderBar(40)
+  const [state, setState] = useState<IssueState | 'all'>('open')
+  const [tracker, setTracker] = useState(ALL)
+  const [project, setProject] = useState(ALL)
+  const [picking, setPicking] = useState<'state' | 'tracker' | 'project' | null>(null)
+  const [menu, setMenu] = useState<IssueRow | null>(null)
+  const [refreshing, setRefreshing] = useState(false)
+  const { lists, loaded, reload } = useHostIssues(state)
+  const actions = useTabActions()
+  const multi = store.computers.length > 1
+  const rows = mergedIssueRows(lists)
+  const trackers = [...new Map(lists.flatMap(({ list }) => list.trackers.map((entry) => [entry.id, entry]))).values()]
+  const projects = [...new Set(rows.flatMap((row) => (row.projectName ? [row.projectName] : [])))].sort()
+  const shown = rows.filter(
+    (row) => (tracker === ALL || row.issue.tracker === tracker) && (project === ALL || row.projectName === project),
+  )
+  const errors = lists.flatMap(({ host, list }) =>
+    list.errors.map((error) => ({
+      key: `${host}:${error.tracker}:${error.message}`,
+      text: `${trackers.find((entry) => entry.id === error.tracker)?.name ?? error.tracker}: ${error.message}`,
+    })),
+  )
+  const stateLabel = { open: say('Open issues'), closed: say('Closed issues'), all: say('All issues') }
+  const later = (run: () => void) => {
+    setMenu(null)
+    // iOS presents what comes next only once this sheet has gone.
+    setTimeout(run, 300)
+  }
+  /** The project a thread from this issue opens in: the one it matched, or any project on its host. */
+  const newThread = (row: IssueRow, projectId: string) =>
+    later(() =>
+      router.push({
+        pathname: '/new',
+        params: {
+          computer: row.host,
+          project:
+            store.projects.find((entry) => entry.computerId === row.host && rawId(entry.id) === projectId)?.id ??
+            projectId,
+          issue: row.issue.id,
+        },
+      }),
+    )
+  const hostProjects = (host: string) => store.projects.filter((entry) => entry.computerId === host)
+
+  return (
+    <Screen>
+      <Header back={false} large scrollEdge collapsed={edge.scrolled} title={say('Work')} right={actions} />
+      <PageScrollView
+        fullWidth
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={{ paddingBottom: space.xl * 2 }}
+        onScroll={edge.onScroll}
+        scrollEventThrottle={16}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            tintColor={c.muted}
+            onRefresh={() => {
+              setRefreshing(true)
+              void reload().finally(() => setRefreshing(false))
+            }}
+          />
+        }
+      >
+        <LargeTitle>{say('Work')}</LargeTitle>
+        {tabs}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s, paddingHorizontal: space.l }}>
+          <Chip
+            label={stateLabel[state]}
+            accessibilityLabel={say('State')}
+            chevron
+            onPress={() => setPicking('state')}
+          />
+          {trackers.length > 1 ? (
+            <Chip
+              label={tracker === ALL ? say('All trackers') : (trackers.find((e) => e.id === tracker)?.name ?? '')}
+              accessibilityLabel={say('Tracker')}
+              chevron
+              onPress={() => setPicking('tracker')}
+            />
+          ) : null}
+          {projects.length ? (
+            <Chip
+              label={project === ALL ? say('All projects') : project}
+              accessibilityLabel={say('Project')}
+              chevron
+              onPress={() => setPicking('project')}
+            />
+          ) : null}
+        </View>
+        {errors.map((error) => (
+          <T
+            key={error.key}
+            tone="muted"
+            size={font.control}
+            style={{ paddingHorizontal: space.l, paddingTop: space.m }}
+          >
+            {error.text}
+          </T>
+        ))}
+        <View style={{ paddingTop: space.m }}>
+          {shown.map((row, index) => (
+            <View key={row.issue.url}>
+              {index ? <Divider inset={space.l} /> : null}
+              <Row accessibilityLabel={`${row.issue.key}: ${row.issue.title}`} onPress={() => setMenu(row)}>
+                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.s }}>
+                    <T weight="500" numberOfLines={2} style={{ flex: 1 }}>
+                      {row.issue.title}
+                    </T>
+                    <T size={font.caption} tone="muted" style={{ fontVariant: ['tabular-nums'] }}>
+                      {row.issue.updatedAt ? ago(row.issue.updatedAt) : ''}
+                    </T>
+                  </View>
+                  <T size={font.control} tone="muted" numberOfLines={1}>
+                    {[
+                      row.issue.key,
+                      row.issue.status,
+                      row.issue.assignedToMe ? say('Yours') : null,
+                      row.projectName,
+                      multi ? shortHostName(store.computers.find((pc) => pc.id === row.host)?.name ?? '') : null,
+                      ...row.issue.pullRequests.map((pr) => `#${pr.number}`),
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </T>
+                  {row.issue.threads.length ? (
+                    <T size={font.control} tone="muted" numberOfLines={1}>
+                      {row.issue.threads.map((thread) => thread.title).join(' · ')}
+                    </T>
+                  ) : null}
+                </View>
+              </Row>
+            </View>
+          ))}
+        </View>
+        {!shown.length && loaded ? (
+          <Nothing
+            icon={CircleDot}
+            title={
+              state === 'open' ? say('No open issues') : state === 'closed' ? say('No closed issues') : say('No issues')
+            }
+            detail={say('Issues assigned to you, mentioning you or in your projects are listed here.')}
+          />
+        ) : null}
+      </PageScrollView>
+      <Sheet open={!!menu} onClose={() => setMenu(null)} title={menu?.issue.title}>
+        {menu ? (
+          <SheetGroup>
+            {menu.projectId ? (
+              <SheetOption
+                icon={SquarePen}
+                title={say('New thread')}
+                onPress={() => newThread(menu, menu.projectId!)}
+              />
+            ) : (
+              hostProjects(menu.host).map((entry) => (
+                <SheetOption
+                  key={entry.id}
+                  icon={SquarePen}
+                  title={say('New thread')}
+                  help={entry.name}
+                  onPress={() => newThread(menu, rawId(entry.id))}
+                />
+              ))
+            )}
+            {menu.issue.threads.map((thread) => (
+              <SheetOption
+                key={thread.taskId}
+                icon={MessageSquare}
+                title={say('Open thread')}
+                help={thread.title}
+                onPress={() =>
+                  later(() =>
+                    router.push({
+                      pathname: '/chat/[id]',
+                      params: { id: store.resolveChat(menu.host, thread.taskId) },
+                    }),
+                  )
+                }
+              />
+            ))}
+            <SheetOption
+              icon={ExternalLink}
+              title={say('Open {0} in the browser', { 0: menu.issue.key })}
+              onPress={() => later(() => void Linking.openURL(menu.issue.url).catch(() => {}))}
+            />
+          </SheetGroup>
+        ) : null}
+      </Sheet>
+      <Sheet open={picking !== null} onClose={() => setPicking(null)} title={say('Issues')}>
+        <SheetGroup>
+          {picking === 'state'
+            ? (['open', 'closed', 'all'] as const).map((entry) => (
+                <SheetOption
+                  key={entry}
+                  title={stateLabel[entry]}
+                  selected={state === entry}
+                  onPress={() => {
+                    setState(entry)
+                    setPicking(null)
+                  }}
+                />
+              ))
+            : null}
+          {picking === 'tracker'
+            ? [{ id: ALL, name: say('All trackers') }, ...trackers].map((entry) => (
+                <SheetOption
+                  key={entry.id}
+                  title={entry.name}
+                  selected={tracker === entry.id}
+                  onPress={() => {
+                    setTracker(entry.id)
+                    setPicking(null)
+                  }}
+                />
+              ))
+            : null}
+          {picking === 'project'
+            ? [ALL, ...projects].map((entry) => (
+                <SheetOption
+                  key={entry || 'all'}
+                  title={entry || say('All projects')}
+                  selected={project === entry}
+                  onPress={() => {
+                    setProject(entry)
+                    setPicking(null)
+                  }}
+                />
+              ))
+            : null}
+        </SheetGroup>
+      </Sheet>
+    </Screen>
+  )
+}

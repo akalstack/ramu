@@ -9543,4 +9543,15 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Show Ramu': 'Tampilkan Ramu',
   'Show Needs you': 'Tampilkan Perlu tindakanmu',
   'Show connectors': 'Tampilkan Konektor',
+  Issues: 'Issue',
+  Tracker: 'Tracker',
+  'All trackers': 'Semua tracker',
+  'Open issues': 'Issue terbuka',
+  'Closed issues': 'Issue ditutup',
+  'All issues': 'Semua issue',
+  'No issues': 'Tidak ada issue',
+  'No closed issues': 'Tidak ada issue yang ditutup',
+  'Issues assigned to you, mentioning you or in your projects are listed here.':
+    'Issue yang ditugaskan kepadamu, menyebutmu, atau ada di proyekmu tampil di sini.',
+  'Open {0} in the browser': 'Buka {0} di browser',
 }

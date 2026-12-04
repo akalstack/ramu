@@ -21,6 +21,7 @@ const DOMAINS = new Set([
   'files',
   'git',
   'forge',
+  'issues',
   'computer',
   'reviews',
   'skills',

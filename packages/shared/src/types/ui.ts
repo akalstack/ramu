@@ -91,10 +91,13 @@ export interface TerminalGroup {
   layout: 'horizontal' | 'vertical'
 }
 
-/** Work's tabs: threads (`work`), routines, pull requests and artifacts. */
-export const WORK_TABS = ['work', 'routines', 'pulls', 'artifacts'] as const
+/** Work's tabs: threads (`work`), routines, issues, pull requests and artifacts. Issues shows once a tracker is connected. */
+export const WORK_TABS = ['work', 'routines', 'issues', 'pulls', 'artifacts'] as const
 export type WorkTab = (typeof WORK_TABS)[number]
 export const isWorkTab = (page: string): page is WorkTab => (WORK_TABS as readonly string[]).includes(page)
+/** Work's tabs as drawn: Issues only once a tracker is connected, or while it is the tab on screen. */
+export const workTabsShown = (issuesAvailable: boolean, current: WorkTab): WorkTab[] =>
+  WORK_TABS.filter((tab) => tab !== 'issues' || issuesAvailable || current === 'issues')
 
 /** The places that fill the main area instead of a thread: Ramu's chat, each tab of Work, and Needs you. */
 export const GLOBAL_PAGES = ['ramu', ...WORK_TABS, 'needs-you'] as const

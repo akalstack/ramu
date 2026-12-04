@@ -196,6 +196,22 @@ The agent runs it with `platform_cli` and the connector's name. Reads run straig
 
 Ramu bounds the answer's size and time, and a page reads a source only after you allow it.
 
+A data source that lists issues adds `issues`, the path of each issue's fields in an `objects` row, and its issues appear in [Work → Issues](needs-you.md#issues):
+
+```json
+"issues": {
+  "key": "key",
+  "title": "fields.summary",
+  "url": "webUrl",
+  "status": "fields.status.name",
+  "project": "fields.project.name",
+  "updatedAt": "fields.updated",
+  "assignedToMe": true
+}
+```
+
+`key`, `title` and `url` are required, and a row without them is skipped. `status` words in `closed` (by default Done, Closed, Resolved, Canceled, Completed and Duplicate) count as closed. `project` is matched to a Ramu project with the same name or alias. `assignedToMe` says the source's query asks only for your issues. Issues are read with the query's defaults.
+
 **Stacks** (`nextjs`, `django`, `fastapi`, `go`, ...) let **New project** and a [running thread](#suggested-while-a-thread-runs) suggest the connector, `keywords` help search find it, and `requires.ramu` names the oldest Ramu version it works with. `companion` names the service's own connector in Claude's directory when yours only connects it to Ramu, so installing yours offers that one too. A service that publishes its connector in its own marketplace instead is named in your index entry as `"companionFrom": { "name": "…", "index": "https://github.com/owner/repo" }`; that connector installs through the same review, and Ramu's daily update check follows its marketplace.
 
 ### Getting listed

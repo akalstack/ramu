@@ -129,6 +129,8 @@ export default function NewChat() {
     /** A model to start on, as a "new model" notice's Try it hands over. */
     provider?: string
     model?: string
+    /** An issue from Work → Issues, by its address: its brief fills the box and the thread is linked to it. */
+    issue?: string
   }>()
   const [selected, setHost] = useState(() => openingHost(params, projects, store.selected))
   // "Quote in new chat" hands the passage over once: it goes into the box, then leaves the route, so removing it there
@@ -388,7 +390,25 @@ export default function NewChat() {
     )
     setIssues(lists.flat())
   }
+  const [trackedIssue, setTrackedIssue] = useState<string | null>(null)
+  useEffect(() => {
+    const asked = params.issue
+    if (!asked) return
+    router.setParams({ issue: undefined })
+    void storeRef.current
+      .invoke(selected, 'issues.brief', asked)
+      .then((brief) => {
+        setIssue(null)
+        setTrackedIssue(asked)
+        setQuoted((current) => ({ text: brief.prompt, n: (current?.n ?? 0) + 1 }))
+      })
+      .catch((error: unknown) =>
+        Alert.alert(say('Start from an issue'), error instanceof Error ? error.message : String(error)),
+      )
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [params.issue] by design; the router is stable
+  }, [params.issue])
   const pickIssue = async (picked: NonNullable<typeof issues>[number] | null) => {
+    setTrackedIssue(null)
     setPicker(null)
     if (!picked) return setIssue(null)
     try {
@@ -946,10 +966,12 @@ export default function NewChat() {
                 attachments,
                 context,
                 ...(issue ? { issue } : {}),
+                ...(trackedIssue ? { trackedIssue } : {}),
                 ...sendModel,
               })
               // The compose tab keeps this screen: the issue belongs to the thread just started, not the next one.
               setIssue(null)
+              setTrackedIssue(null)
               if (storeRef.current.drafts[composerKey] === text) agentDraft.consume()
               if (startingNew) {
                 setStartingNew(false)

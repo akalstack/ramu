@@ -1,20 +1,28 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { WORK_TAB_LABELS, WORK_TABS, workHref, workTabOf } from '../src/runtime/places.ts'
+import { WORK_TAB_LABELS, WORK_TABS, workHref, workTabOf, workTabsShown } from '../src/runtime/places.ts'
 import { pushHref, pushTarget } from '../src/runtime/pushTarget.ts'
 
-test('Work has the desktop’s tabs in its order: Threads, Routines, Pull requests and Artifacts', () => {
-  assert.deepEqual([...WORK_TABS], ['work', 'routines', 'pulls', 'artifacts'])
+test('Work has the desktop’s tabs in its order: Threads, Routines, Issues, Pull requests and Artifacts', () => {
+  assert.deepEqual([...WORK_TABS], ['work', 'routines', 'issues', 'pulls', 'artifacts'])
   assert.deepEqual(
     WORK_TABS.map((tab) => WORK_TAB_LABELS[tab]),
-    ['Threads', 'Routines', 'Pull requests', 'Artifacts'],
+    ['Threads', 'Routines', 'Issues', 'Pull requests', 'Artifacts'],
   )
+})
+
+test('the Issues segment is there only once a tracker is connected', () => {
+  assert.deepEqual(workTabsShown(false, 'work'), ['work', 'routines', 'pulls', 'artifacts'])
+  assert.deepEqual(workTabsShown(true, 'routines'), ['work', 'routines', 'issues', 'pulls', 'artifacts'])
+  // A link that opened Issues keeps its segment while it is on screen.
+  assert.ok(workTabsShown(false, 'issues').includes('issues'))
 })
 
 test('a link names a Work tab, and anything else opens Threads', () => {
   assert.equal(workTabOf('routines'), 'routines')
   assert.equal(workTabOf('pulls'), 'pulls')
-  for (const other of [undefined, '', 'issues', 'settings', 42, ['pulls']]) assert.equal(workTabOf(other), 'work')
+  assert.equal(workTabOf('issues'), 'issues')
+  for (const other of [undefined, '', 'settings', 42, ['pulls']]) assert.equal(workTabOf(other), 'work')
 })
 
 test('Threads is Work’s own page, and the other tabs carry their name and any narrowing', () => {
