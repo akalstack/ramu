@@ -8,6 +8,7 @@ import {
   convertUsd,
   costAccounts,
   costSummary,
+  dayRange,
   filterCostReports,
   localCurrency,
   modelTitle,
@@ -126,7 +127,12 @@ function useCostReports(days: Range) {
 /** Where this device keeps the page's period and filters. */
 const VIEW_KEY = 'usage-view'
 
+const TABS = ['limits', 'cost'] as const
+type UsageTab = (typeof TABS)[number]
+
 interface UsageView {
+  /** Plan limits now, or what the work cost over a period. */
+  tab: UsageTab
   days: Range
   filter: CostFilter
   /** One host's work only; null adds every connected host. */
@@ -137,20 +143,21 @@ function readView(): UsageView {
   try {
     const saved = JSON.parse(deviceStorage.getItem(VIEW_KEY) ?? 'null') as Partial<UsageView> | null
     return {
+      tab: TABS.find((tab) => tab === saved?.tab) ?? 'limits',
       days: RANGES.find((range) => range === saved?.days) ?? 30,
       filter: saved?.filter ?? ALL_COSTS,
       host: saved?.host ?? null,
     }
   } catch {
-    return { days: 30, filter: ALL_COSTS, host: null }
+    return { tab: 'limits', days: 30, filter: ALL_COSTS, host: null }
   }
 }
 
 /**
- * Usage across every connected host, opened from the sidebar: how much of each plan's limits is left now, then what
- * agents' work cost over a period: the plans' work valued at API prices beside what API keys were billed, how much
- * each subscription saved, and where the tokens went. The period, account and host narrow every figure below them
- * and are remembered on this device.
+ * Usage across every connected host, opened from the sidebar, in two tabs: how much of each plan's limits is left now,
+ * and what agents' work cost over a period: the plans' work valued at API prices beside what API keys were billed, how
+ * much each subscription saved, and where the tokens went. The tab, period, account and host are remembered on this
+ * device.
  */
 export function CostPage() {
   useLanguage()
@@ -196,86 +203,102 @@ export function CostPage() {
   const hostChoices = read?.reports ?? []
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto scroll-fade-y">
-      <div className="mx-auto flex w-full max-w-[980px] flex-col gap-8 px-8 pt-5 pb-10">
-        <section aria-label={t('Plan limits')} className="flex flex-col gap-3">
-          <div className="flex items-center gap-3">
-            <h2 className="m-0 flex min-w-0 flex-1 items-center gap-2 text-control font-semibold text-foreground">
-              <Gauge size={15} className="text-muted-foreground" aria-hidden="true" />
-              {t('Plan limits now')}
-            </h2>
-            <RevealAccounts limits={limits} />
-          </div>
-          <PlanLimitList limits={limits} />
-        </section>
-        <section aria-label={t('Cost & tokens')} className="flex flex-col gap-7">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="m-0 mr-auto text-control font-semibold text-foreground">{t('Cost & tokens')}</h2>
-            <SegmentedControl
-              size="sm"
-              aria-label={t('Period')}
-              value={[String(days)]}
-              onValueChange={(values) => {
-                const next = RANGES.find((range) => String(range) === values[0])
-                if (next) change({ days: next })
-              }}
-            >
-              {RANGES.map((range) => (
-                <SegmentedItem key={range} value={String(range)} className="px-2.5">
-                  {range === 1 ? t('Today') : t('{0} days', { 0: range })}
-                </SegmentedItem>
-              ))}
-            </SegmentedControl>
-            <AccountMenu
-              accounts={accounts}
-              filter={filter}
-              reveal={limits.reveal}
-              onChange={(next) => change({ filter: next })}
-            />
-            {hostChoices.length > 1 && (
-              <FilterMenu
-                label={t('Host')}
-                value={view.host}
-                options={[
-                  { value: null, label: t('All hosts') },
-                  ...hostChoices.map((entry) => ({
-                    value: entry.hostId,
-                    label: entry.hostId === ownHostId() ? t('This computer') : entry.name,
-                  })),
-                ]}
-                onChange={(host) => change({ host })}
+      <div className="mx-auto flex w-full max-w-[980px] flex-col gap-6 px-8 pt-5 pb-10">
+        <SegmentedControl
+          aria-label={t('Usage')}
+          className="self-start"
+          value={[view.tab]}
+          onValueChange={(values) => {
+            const next = TABS.find((tab) => tab === values[0])
+            if (next) change({ tab: next })
+          }}
+        >
+          <SegmentedItem value="limits">{t('Plan limits')}</SegmentedItem>
+          <SegmentedItem value="cost">{t('Cost & tokens')}</SegmentedItem>
+        </SegmentedControl>
+        {view.tab === 'limits' ? (
+          <section aria-label={t('Plan limits')} className="flex flex-col gap-3">
+            <div className="flex items-center gap-3">
+              <h2 className="m-0 flex min-w-0 flex-1 items-center gap-2 text-control font-semibold text-foreground">
+                <Gauge size={15} className="text-muted-foreground" aria-hidden="true" />
+                {t('Plan limits now')}
+              </h2>
+              <RevealAccounts limits={limits} />
+            </div>
+            <PlanLimitList limits={limits} />
+          </section>
+        ) : (
+          <section aria-label={t('Cost & tokens')} className="flex flex-col gap-7">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="m-0 mr-auto text-control font-semibold text-foreground">{t('Cost & tokens')}</h2>
+              <SegmentedControl
+                size="sm"
+                aria-label={t('Period')}
+                value={[String(days)]}
+                onValueChange={(values) => {
+                  const next = RANGES.find((range) => String(range) === values[0])
+                  if (next) change({ days: next })
+                }}
+              >
+                {RANGES.map((range) => (
+                  <SegmentedItem key={range} value={String(range)} className="px-2.5">
+                    {range === 1 ? t('Today') : t('{0} days', { 0: range })}
+                  </SegmentedItem>
+                ))}
+              </SegmentedControl>
+              <AccountMenu
+                accounts={accounts}
+                filter={filter}
+                reveal={limits.reveal}
+                onChange={(next) => change({ filter: next })}
               />
-            )}
-            <CurrencyMenu currency={currency} />
-          </div>
-          <p className="-mt-4 mb-0 text-caption text-muted-foreground">
-            {t(
-              'What agents and Ramu’s own work used, what it would cost at API prices, and what API keys were really billed.',
-            )}
-          </p>
-          {!summary ? (
-            <p className="m-0 text-caption text-muted-foreground" role="status">
-              {t('Reading usage…')}
+              {hostChoices.length > 1 && (
+                <FilterMenu
+                  label={t('Host')}
+                  value={view.host}
+                  options={[
+                    { value: null, label: t('All hosts') },
+                    ...hostChoices.map((entry) => ({
+                      value: entry.hostId,
+                      label: entry.hostId === ownHostId() ? t('This computer') : entry.name,
+                    })),
+                  ]}
+                  onChange={(host) => change({ host })}
+                />
+              )}
+              <CurrencyMenu currency={currency} />
+              <RevealAccounts limits={limits} />
+            </div>
+            <p className="-mt-4 mb-0 text-caption text-muted-foreground">
+              {t(
+                'What agents and Ramu’s own work used, what it would cost at API prices, and what API keys were really billed.',
+              )}
             </p>
-          ) : !summary.turns ? (
-            <p className="m-0 text-caption text-muted-foreground">
-              {filter.provider || view.host
-                ? t('No finished turns for this choice in this period.')
-                : t('No finished turns in this period yet. Cost appears once agents run.')}
-            </p>
-          ) : (
-            <>
-              <Totals summary={summary} currency={currency} />
-              {days > 1 && <DailyCost summary={summary} currency={currency} />}
-              <div className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-10 max-[760px]:grid-cols-1">
-                <Plans summary={summary} days={days} currency={currency} />
-                <Tokens summary={summary} />
-              </div>
-              <ByModel summary={summary} name={name} currency={currency} />
-              {summary.own.turns > 0 && <ByWork summary={summary} currency={currency} />}
-              <Notes summary={summary} missing={read?.missing ?? []} />
-            </>
-          )}
-        </section>
+            {!summary ? (
+              <p className="m-0 text-caption text-muted-foreground" role="status">
+                {t('Reading usage…')}
+              </p>
+            ) : !summary.turns ? (
+              <p className="m-0 text-caption text-muted-foreground">
+                {filter.provider || view.host
+                  ? t('No finished turns for this choice in this period.')
+                  : t('No finished turns in this period yet. Cost appears once agents run.')}
+              </p>
+            ) : (
+              <>
+                <Totals summary={summary} currency={currency} />
+                {days > 1 && <DailyCost summary={summary} currency={currency} />}
+                <div className="grid grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-10 max-[760px]:grid-cols-1">
+                  <Plans summary={summary} currency={currency} reveal={limits.reveal} />
+                  <Tokens summary={summary} />
+                </div>
+                <ByModel summary={summary} name={name} currency={currency} />
+                {summary.own.turns > 0 && <ByWork summary={summary} currency={currency} />}
+                <Notes summary={summary} missing={read?.missing ?? []} />
+              </>
+            )}
+          </section>
+        )}
       </div>
     </div>
   )
@@ -558,13 +581,13 @@ function DailyCost({ summary, currency }: { summary: CostSummary; currency: Curr
   )
 }
 
-function Plans({ summary, days, currency }: { summary: CostSummary; days: number; currency: Currency }) {
+function Plans({ summary, currency, reveal }: { summary: CostSummary; currency: Currency; reveal: boolean }) {
   return (
     <section aria-label={t('Plans')}>
       <div className="mb-2 flex items-baseline gap-3">
         <SettingsGroupTitle className="m-0 text-control text-foreground">{t('Plans')}</SettingsGroupTitle>
         <span className="text-caption text-muted-foreground">
-          {t('Work at API prices against each plan’s price for {0} days', { 0: days })}
+          {t('Work at API prices against each plan’s price for the days it was used')}
         </span>
       </div>
       {summary.plans.length ? (
@@ -585,7 +608,11 @@ function Plans({ summary, days, currency }: { summary: CostSummary; days: number
                     {providerName(plan.provider)} {planName(plan.plan)}
                   </div>
                   <div className="truncate text-caption text-muted-foreground">
-                    {[plan.name ? maskEmail(plan.name) : null, t('{0}/mo', { 0: money(plan.monthlyUsd) })]
+                    {[
+                      plan.name ? (reveal ? plan.name : maskEmail(plan.name)) : null,
+                      dayRange(plan.from, plan.to, formatLocale()),
+                      t('{0}/mo', { 0: money(plan.monthlyUsd) }),
+                    ]
                       .filter(Boolean)
                       .join(' · ')}
                   </div>

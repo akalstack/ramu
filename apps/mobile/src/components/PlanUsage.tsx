@@ -176,25 +176,20 @@ const emailsOf = (logins: Record<string, Record<string, AccountLogin>> | undefin
 /**
  * Plan usage for every login on the given hosts: one section per provider, one card per login with all its windows,
  * the login threads use marked, and the week's activity. Labels and emails stay hidden until asked for, since the
- * phone may be showing its screen to others.
+ * phone may be showing its screen to others. Readings refresh only while it is shown.
  */
-export function PlanUsageSheet({
+export function PlanLimits({
   hosts: hostList,
-  open,
-  onClose,
+  active,
   provider,
   accountId,
-  context,
 }: {
-  context?: ReactNode
   hosts: string[]
-  open: boolean
-  onClose: () => void
+  active: boolean
   provider?: AgentProvider
   accountId?: string
 }) {
   const store = useStore()
-  const router = useRouter()
   const [accounts, setAccounts] = useState<Record<string, UsageReading[]>>({})
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
@@ -203,7 +198,7 @@ export function PlanUsageSheet({
   const hostKey = hostList.join('\n')
   // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the ids, so a caller's new array of the same hosts keeps it
   const hosts = useMemo(() => Array.from(new Set(hostList)), [hostKey])
-  const logins = useAccountLogins(hosts, open)
+  const logins = useAccountLogins(hosts, active)
   const refreshing = useRef<number | null>(null)
   const generation = useRef(0)
   const sequences = useRef(new Map<string, number>())
@@ -228,7 +223,7 @@ export function PlanUsageSheet({
     refreshing.current = null
     setBusy(false)
     setErrors({})
-    if (!open) return
+    if (!active) return
     const read = (id: string) => {
       void readAccounts(id, request).catch(() => {
         if (request !== generation.current) return
@@ -251,8 +246,8 @@ export function PlanUsageSheet({
       ++generation.current
       for (const off of subscriptions) off()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [open, key, connectionKey, store.language] by design; the values it reads beyond these are current as of that run
-  }, [open, key, connectionKey, store.language])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [active, key, connectionKey, store.language] by design; the values it reads beyond these are current as of that run
+  }, [active, key, connectionKey, store.language])
   const name = (id: string) => store.computers.find((h) => h.id === id)?.name ?? id
   const config = (id: string) => store.appPreferences[id]?.providerBinaries
   const multiHost = hosts.length > 1
@@ -279,7 +274,7 @@ export function PlanUsageSheet({
   const refreshHosts = hosts.filter((id) => store.isOnline(id))
   const canRefresh = (!provider || provider === 'claude-code' || provider === 'codex') && refreshHosts.length > 0
   const refresh = async () => {
-    if (refreshing.current !== null || !open) return
+    if (refreshing.current !== null || !active) return
     const request = generation.current
     refreshing.current = request
     setBusy(true)
@@ -308,8 +303,7 @@ export function PlanUsageSheet({
   }
   const failed = hosts.filter((id) => errors[id])
   return (
-    <Sheet presentation="screen" open={open} onClose={onClose} title={say('Plan usage')}>
-      {context}
+    <>
       <View style={{ paddingHorizontal: space.l, paddingTop: space.s, gap: space.m }}>
         <T tone="muted" size={font.control}>
           {multiHost
@@ -399,6 +393,33 @@ export function PlanUsageSheet({
         </T>
       )}
       {provider ? null : <WeekActivity hosts={hosts} />}
+    </>
+  )
+}
+
+/** Plan limits in a sheet, opened from a usage chip, with links to cost and to the provider settings. */
+export function PlanUsageSheet({
+  hosts,
+  open,
+  onClose,
+  provider,
+  accountId,
+  context,
+}: {
+  context?: ReactNode
+  hosts: string[]
+  open: boolean
+  onClose: () => void
+  provider?: AgentProvider
+  accountId?: string
+}) {
+  const store = useStore()
+  const router = useRouter()
+  const say = useSay()
+  return (
+    <Sheet presentation="screen" open={open} onClose={onClose} title={say('Plan usage')}>
+      {context}
+      <PlanLimits hosts={hosts} active={open} provider={provider} accountId={accountId} />
       <View style={{ paddingTop: space.l }}>
         <SheetGroup>
           <SheetOption
@@ -406,7 +427,7 @@ export function PlanUsageSheet({
             title={say('Cost & tokens')}
             onPress={() => {
               onClose()
-              router.push('/usage')
+              router.push({ pathname: '/usage', params: { tab: 'cost' } })
             }}
           />
           <SheetOption

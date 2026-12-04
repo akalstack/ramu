@@ -1717,6 +1717,15 @@ function hookHarness() {
 }
 /** Each login card Plan usage lists; its windows are the readings of its row. */
 const logins = (tree) => nodes(tree).filter((node) => node.type?.name === 'LoginCard')
+/** Renders the sheet's plan limits in place, in the same render, so its hooks run with the sheet's. */
+const withPlanLimits = (tree) => {
+  if (!tree || typeof tree !== 'object') return tree
+  if (tree.type?.name === 'PlanLimits') return withPlanLimits(tree.type(tree.props))
+  const children = tree.props?.children
+  if (children === undefined) return tree
+  const expand = (child) => (Array.isArray(child) ? child.map(expand) : withPlanLimits(child))
+  return { ...tree, props: { ...tree.props, children: expand(children) } }
+}
 const settle = async () => {
   for (let i = 0; i < 8; i++) await Promise.resolve()
   await new Promise((resolve) => setTimeout(resolve, 0))
@@ -1768,7 +1777,7 @@ for (const os of ['ios', 'android']) {
       '../runtime/types': { providerNames: { 'claude-code': 'Claude' } },
     })
     let props = { hosts: ['a'], open: true, onClose() {} }
-    const render = () => hooks.render(() => PlanUsageSheet(props))
+    const render = () => hooks.render(() => withPlanLimits(PlanUsageSheet(props)))
     const readings = () => logins(render()).flatMap((node) => node.props.row.readings)
     render()
     assert.equal(requests[0].method, 'usage.accounts')
@@ -1858,13 +1867,15 @@ test('usage refresh explains a failure, preserves data and opens the selected ho
   })
   const render = () =>
     hooks.render(() =>
-      PlanUsageSheet({
-        hosts: ['a'],
-        open: true,
-        onClose: () => {
-          closed++
-        },
-      }),
+      withPlanLimits(
+        PlanUsageSheet({
+          hosts: ['a'],
+          open: true,
+          onClose: () => {
+            closed++
+          },
+        }),
+      ),
     )
   const action = (tree, label) => nodes(tree).find((node) => node.type === 'Chip' && node.props.label === label)
   render()
@@ -4320,7 +4331,7 @@ test('usage refresh recovers after transient failure and reconnect without losin
     '@ramu/shared/providers/providers': providers,
     '../runtime/store': { useStore: () => store },
   })
-  const render = () => hooks.render(() => PlanUsageSheet({ hosts: ['a'], open: true, onClose() {} }))
+  const render = () => hooks.render(() => withPlanLimits(PlanUsageSheet({ hosts: ['a'], open: true, onClose() {} })))
   const reading = () => logins(render())[0].props.row.readings[0]
   const refresh = () => nodes(render()).find((node) => node.type === 'Chip' && node.props.label === 'Refresh usage')
   const hasError = () => nodes(render()).some((node) => node.props?.tone === 'bad')
@@ -9116,7 +9127,7 @@ test('plan usage lists each login once with its windows and hides names until sh
       },
     },
   })
-  const render = () => hooks.render(() => PlanUsageSheet({ hosts: ['host'], open: true, onClose() {} }))
+  const render = () => hooks.render(() => withPlanLimits(PlanUsageSheet({ hosts: ['host'], open: true, onClose() {} })))
   let tree = render()
   assert.equal(find(tree, 'Sheet').props.presentation, 'screen')
   const cards = logins(tree)
