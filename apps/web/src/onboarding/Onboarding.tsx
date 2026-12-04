@@ -1,7 +1,7 @@
 import { LimitChoiceRow } from '../settings/LimitChoiceRow'
 import { FallbackSettings } from '../settings/FallbackSettings'
 import { SETTINGS_FORM_CLASS } from '../settings/constants'
-import { UsageSharingChoice } from '../settings/UsageSharing'
+import { UsageSharingChoice, useUsageSharingAvailable } from '../settings/UsageSharing'
 import { useCallback, useEffect, useState } from 'react'
 import { cn } from 'cn'
 import type { IdentitySnapshot } from '@ramu/shared/identities'
@@ -84,6 +84,11 @@ const TEXT: Record<StepKind, { name: string; title: string; lead: string }> = {
     title: 'Connect your phone',
     lead: 'Scan one code and Ramu is on your phone too. Skip it for now and connect later with the phone button in the sidebar.',
   },
+  usage: {
+    name: 'Usage sharing',
+    title: 'Help improve Ramu?',
+    lead: 'Ramu can send anonymous counts of which options and features you use, so we know what to improve. Your choice; nothing is chosen for you.',
+  },
   project: {
     name: 'Project',
     title: 'Choose a project',
@@ -148,7 +153,8 @@ export function Onboarding() {
   const choiceFor = (provider: AgentProvider) => providerChoice(saved, provider, all, picks[provider])
   const modelOf = (choice: DefaultModelChoice) =>
     all.find((entry) => entry.provider === choice.provider && entry.id === choice.model)
-  const steps = setupSteps(providers)
+  const usageAvailable = useUsageSharingAvailable(invoke)
+  const steps = setupSteps(providers, usageAvailable !== false)
   // A step that no longer applies (a restored Effort step after the model changed) shows the one after it instead.
   const index = stepIndex(steps, step)
   const current = steps[index]!
@@ -447,13 +453,15 @@ export function Onboarding() {
           {key === 'project' && (
             <ProjectStep projects={ws.projects} busy={add.busy} onAdd={() => void add.add()} onError={setError} />
           )}
-          {key === 'project' && (
-            // Asked once, on the last step, and off until switched on; it saves at once, like turning an agent on.
+          {key === 'usage' && (
+            // Either answer saves and moves on, like the two buttons of a phone's setup.
             <UsageSharingChoice
-              checked={app.preferences.shareUsage}
               disabled={busy}
-              onCheckedChange={(on) =>
-                void app.save({ ...app.preferences, shareUsage: on }).catch((e: unknown) => setError(errorText(e)))
+              onChoose={(share) =>
+                void app
+                  .save({ ...app.preferences, shareUsage: share })
+                  .then(() => go(index + 1))
+                  .catch((e: unknown) => setError(errorText(e)))
               }
               invoke={invoke}
             />
@@ -474,19 +482,21 @@ export function Onboarding() {
               {t('Back')}
             </Button>
           )}
-          {!last && key !== 'agents' && (
+          {!last && key !== 'agents' && key !== 'usage' && (
             <Button variant="ghost" disabled={busy} title={t('Keep this step as it is and move on')} onClick={skip}>
               {t('Skip')}
             </Button>
           )}
-          <Button
-            variant="default"
-            className={cn(PRIMARY_ACTION_CLASS, 'whitespace-nowrap')}
-            disabled={busy || add.busy}
-            onClick={() => void go(index + 1)}
-          >
-            {last ? (ws.projects.length ? t('Start working') : t('Finish')) : t('Continue')}
-          </Button>
+          {key !== 'usage' && (
+            <Button
+              variant="default"
+              className={cn(PRIMARY_ACTION_CLASS, 'whitespace-nowrap')}
+              disabled={busy || add.busy}
+              onClick={() => void go(index + 1)}
+            >
+              {last ? (ws.projects.length ? t('Start working') : t('Finish')) : t('Continue')}
+            </Button>
+          )}
         </div>
       </DialogContent>
     </Dialog>

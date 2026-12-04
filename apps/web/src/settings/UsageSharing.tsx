@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/desktop-button'
 import { DIALOG_SCROLLS, DialogScrollBody } from '@/components/dialog-scroll-body'
-import { SettingsLabel, SettingsRow } from '@/components/settings-row'
 import {
   Dialog,
   DialogContent,
@@ -10,7 +9,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Switch } from '@/components/ui/switch'
 import { notifyError } from '../chat/Notifications'
 import { t } from '../i18n'
 import type { invoke as hostInvoke } from '../ipc'
@@ -20,7 +18,7 @@ type Invoke = typeof hostInvoke
 
 export const USAGE_SHARING_TITLE = 'Share anonymous usage to help improve Ramu'
 export const USAGE_SHARING_HELP =
-  'Off by default. Once a day, sends which options and features are used, as counts and choices, to help improve Ramu. Never names, paths, prompts, code or your account.'
+  'Once a day, sends which options and features are used, as counts and choices, to help improve Ramu. Never names, paths, prompts, code or your account.'
 
 /** Whether the host's build can send usage at all; null until it answers. */
 export function useUsageSharingAvailable(invoke: Invoke): boolean | null {
@@ -76,31 +74,36 @@ export function UsageSharingPreview({ invoke }: { invoke: Invoke }) {
   )
 }
 
-/** The opt-in as setup asks it: saved as soon as it is switched. */
+/**
+ * Setup's question: two equal answers and nothing chosen for the person, so the choice is an active one (valid consent
+ * everywhere) and setup cannot pass it unseen. Settings › About changes it later.
+ */
 export function UsageSharingChoice({
-  checked,
   disabled,
-  onCheckedChange,
+  onChoose,
   invoke,
 }: {
-  checked: boolean
   disabled: boolean
-  onCheckedChange: (checked: boolean) => void
+  onChoose: (share: boolean) => void
   invoke: Invoke
 }) {
-  const available = useUsageSharingAvailable(invoke)
-  if (!available) return null
   return (
-    <div className="mt-4 flex flex-col gap-2">
-      <SettingsRow>
-        <SettingsLabel title={t(USAGE_SHARING_TITLE)} help={t(USAGE_SHARING_HELP)} />
-        <Switch
-          aria-label={t(USAGE_SHARING_TITLE)}
-          checked={checked}
-          disabled={disabled}
-          onCheckedChange={onCheckedChange}
-        />
-      </SettingsRow>
+    <div className="flex flex-col gap-3">
+      <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-control text-soft">
+        <li>{t('Sent once a day: which options you chose and how often features are used.')}</li>
+        <li>{t('Never sent: names, paths, prompts, code, messages or your account.')}</li>
+        <li>
+          {t('A random ID made for this install, not linked to you. Change your answer anytime in Settings › About.')}
+        </li>
+      </ul>
+      <div className="grid grid-cols-2 gap-2">
+        <Button variant="outline" size="lg" disabled={disabled} onClick={() => onChoose(true)}>
+          {t('Share anonymous usage')}
+        </Button>
+        <Button variant="outline" size="lg" disabled={disabled} onClick={() => onChoose(false)}>
+          {t('Don’t share')}
+        </Button>
+      </div>
       <div>
         <UsageSharingPreview invoke={invoke} />
       </div>

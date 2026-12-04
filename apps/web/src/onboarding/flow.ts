@@ -10,6 +10,7 @@ export const STEP_KINDS = [
   'access',
   'identities',
   'reach',
+  'usage',
   'project',
 ] as const
 export type StepKind = (typeof STEP_KINDS)[number]
@@ -25,11 +26,14 @@ export interface SetupStep {
  * The steps setup walks through: one step for each active provider, choosing its model and that model's effort
  * together. With no provider ready yet, one model step says how to get models.
  */
-export function setupSteps(providers: AgentProvider[]): SetupStep[] {
+export function setupSteps(providers: AgentProvider[], usage = true): SetupStep[] {
   const perProvider: SetupStep[] = providers.length
     ? providers.map((provider) => ({ id: `model:${provider}`, kind: 'model' as const, provider }))
     : [{ id: 'model', kind: 'model' }]
-  return STEP_KINDS.flatMap((kind): SetupStep[] => (kind === 'model' ? perProvider : [{ id: kind, kind }]))
+  // A build that cannot send usage data has nothing to ask.
+  return STEP_KINDS.flatMap((kind): SetupStep[] =>
+    kind === 'model' ? perProvider : kind === 'usage' && !usage ? [] : [{ id: kind, kind }],
+  )
 }
 
 /**

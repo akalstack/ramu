@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { BackHandler, Platform, Pressable, View } from 'react-native'
 import { useNavigation, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Bell, ChevronLeft, Globe, Monitor, Radar, ScanQrCode, Send, UserRound } from '../icons'
+import { Bell, ChartColumn, ChevronLeft, Globe, Monitor, Radar, ScanQrCode, Send, UserRound } from '../icons'
 import type { NetworkStatus } from '@ramu/shared/types'
 import { openLink, shareContent } from '../runtime/feedback'
 import { font, radius, space, useTheme } from '../theme'
@@ -28,9 +28,9 @@ import { AnimatedMark } from '../components/AnimatedMark'
 import { AccountSettings } from '../components/AccountSettings'
 import { RequestPermission } from '../components/DevicePermissions'
 import { Button, Card, T, tap } from '../components/ui'
-import { UsageSharingRows } from '../components/UsageSharing'
-import { PHONE_USAGE_KEY } from '../runtime/usageSharing'
-import { fill, useT, type Strings } from '../i18n'
+import { UsageSharingPreviewRow } from '../components/UsageSharing'
+import { PHONE_USAGE_KEY, setUsageSharing } from '../runtime/usageSharing'
+import { fill, useSay, useT, type Strings } from '../i18n'
 
 const DOWNLOAD_URL = 'https://getramu.dev/download'
 const OWN_RELAY_DOCS = 'https://github.com/akalstack/ramu/blob/main/docs/guide/remote-hosts.md#ramu-link'
@@ -148,7 +148,10 @@ export default function Welcome() {
           onNext={() => setStep('notifications')}
         />
       ) : null}
-      {step === 'notifications' ? <NotificationsStep t={t} onNext={() => setStep('done')} /> : null}
+      {step === 'notifications' ? (
+        <NotificationsStep t={t} onNext={() => setStep(PHONE_USAGE_KEY ? 'usage' : 'done')} />
+      ) : null}
+      {step === 'usage' ? <UsageStep onNext={() => setStep('done')} /> : null}
       {step === 'done' ? (
         <DoneStep
           t={t}
@@ -479,12 +482,42 @@ function DoneStep({ t, name, onOpen }: { t: Strings; name: string; onOpen: () =>
         <AnimatedMark size={64} />
       </View>
       <Heading title={t.onboardDoneTitle} body={fill(t.onboardDoneBody, name)} />
-      {/* Asked once, at the end, and off until switched on; Settings › About changes it later. */}
-      {PHONE_USAGE_KEY ? (
-        <Card>
-          <UsageSharingRows />
-        </Card>
-      ) : null}
+    </StepLayout>
+  )
+}
+
+/**
+ * Usage sharing as its own step with two equal answers and nothing chosen for the person: an active choice is valid
+ * consent everywhere, and the step cannot be passed without seeing it. Settings › About changes it later.
+ */
+function UsageStep({ onNext }: { onNext: () => void }) {
+  const say = useSay()
+  const { c } = useTheme()
+  const choose = (on: boolean) => {
+    setUsageSharing(on)
+    onNext()
+  }
+  return (
+    <StepLayout
+      actions={
+        <>
+          <GlassButton title={say('Share anonymous usage')} onPress={() => choose(true)} />
+          <GlassButton title={say('Don’t share')} onPress={() => choose(false)} />
+        </>
+      }
+    >
+      <View style={{ alignItems: 'center' }}>
+        <ChartColumn size={48} color={c.accent} />
+      </View>
+      <Heading
+        title={say('Help improve Ramu?')}
+        body={say(
+          'Once a day, Ramu can send which options and features you use, as counts and choices. Never names, addresses, messages, code or your account. Change it anytime in Settings › About.',
+        )}
+      />
+      <Card>
+        <UsageSharingPreviewRow />
+      </Card>
     </StepLayout>
   )
 }

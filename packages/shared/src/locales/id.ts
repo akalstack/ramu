@@ -8962,6 +8962,17 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Skill fixed while in use: {0}': 'Skill diperbaiki saat dipakai: {0}',
   'Used {0} times, last {1}': 'Dipakai {0} kali, terakhir {1}',
   'Not used yet': 'Belum pernah dipakai',
+  'Help improve Ramu?': 'Bantu kembangkan Ramu?',
+  'Usage sharing': 'Berbagi penggunaan',
+  'Ramu can send anonymous counts of which options and features you use, so we know what to improve. Your choice; nothing is chosen for you.': 'Ramu dapat mengirim hitungan anonim tentang opsi dan fitur yang kamu pakai, supaya kami tahu apa yang perlu diperbaiki. Pilihanmu; tidak ada yang dipilihkan untukmu.',
+  'Sent once a day: which options you chose and how often features are used.': 'Dikirim sekali sehari: opsi yang kamu pilih dan seberapa sering fitur dipakai.',
+  'Never sent: names, paths, prompts, code, messages or your account.': 'Tidak pernah dikirim: nama, path, prompt, kode, pesan, atau akunmu.',
+  'A random ID made for this install, not linked to you. Change your answer anytime in Settings › About.': 'ID acak yang dibuat untuk instalasi ini, tidak terhubung denganmu. Ubah jawabanmu kapan saja di Pengaturan › Tentang.',
+  'Share anonymous usage': 'Bagikan penggunaan anonim',
+  'Don’t share': 'Jangan bagikan',
+  'Once a day, Ramu can send which options and features you use, as counts and choices. Never names, addresses, messages, code or your account. Change it anytime in Settings › About.': 'Sekali sehari, Ramu dapat mengirim opsi dan fitur yang kamu pakai, berupa hitungan dan pilihan. Tidak pernah nama, alamat, pesan, kode, atau akunmu. Ubah kapan saja di Pengaturan › Tentang.',
+  'Once a day, sends which options and features are used, as counts and choices, to help improve Ramu. Never names, paths, prompts, code or your account.': 'Sekali sehari, mengirim opsi dan fitur yang dipakai, berupa hitungan dan pilihan, untuk membantu mengembangkan Ramu. Tidak pernah nama, path, prompt, kode, atau akunmu.',
+  'Once a day, this phone sends its appearance, text size, language and number of hosts. Never names, addresses, messages or your account.': 'Sekali sehari, ponsel ini mengirim tampilan, ukuran teks, bahasa, dan jumlah host-nya. Tidak pernah nama, alamat, pesan, atau akunmu.',
   'Devices that connect from anywhere use an encrypted HTTPS link.':
     'Perangkat yang terhubung dari mana saja memakai tautan HTTPS terenkripsi.',
   'Devices that connect directly on your network aren’t encrypted. Use that on a VPN or a network you trust.':

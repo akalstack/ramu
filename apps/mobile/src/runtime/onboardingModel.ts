@@ -3,13 +3,13 @@
 import { routeName } from '@ramu/shared/networkLabel'
 import { isLinkAddress, recommendRoutes, type LinkPool, type LinkStatus, type RouteKind } from '@ramu/shared/ramuLink'
 
-export const ONBOARDING_STEPS = ['welcome', 'connect', 'connected', 'notifications', 'done'] as const
+export const ONBOARDING_STEPS = ['welcome', 'connect', 'connected', 'notifications', 'usage', 'done'] as const
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number]
 
 /** The step the phone was on, kept in its drafts so a reopened app resumes there; empty once finished or skipped. */
 export const ONBOARDING_STEP = 'onboarding-step'
 
-const PAIRED_STEPS: readonly OnboardingStep[] = ['connected', 'notifications', 'done']
+const PAIRED_STEPS: readonly OnboardingStep[] = ['connected', 'notifications', 'usage', 'done']
 
 /**
  * Where the onboarding opens: the saved step, moved back to Connect when no host is paired yet, and on to Connected

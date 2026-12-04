@@ -17,6 +17,8 @@ test('a reopened app resumes its step, moved to Connect without a host and to Co
   assert.equal(resumeStep('notifications', 0), 'connect')
   assert.equal(resumeStep('welcome', 1), 'connected')
   assert.equal(resumeStep('notifications', 1), 'notifications')
+  assert.equal(resumeStep('usage', 0), 'connect')
+  assert.equal(resumeStep('usage', 1), 'usage')
   assert.equal(resumeStep('nonsense', 0), 'welcome')
   assert.equal(resumesOnboarding('notifications', 1), true)
   assert.equal(resumesOnboarding('connect', 1), false)
@@ -26,7 +28,9 @@ test('a reopened app resumes its step, moved to Connect without a host and to Co
 
 test('steps go forward in order, and back never returns to pairing once paired', () => {
   assert.equal(nextStep('welcome'), 'connect')
-  assert.equal(nextStep('notifications'), 'done')
+  assert.equal(nextStep('notifications'), 'usage')
+  assert.equal(nextStep('usage'), 'done')
+  assert.equal(previousStep('usage'), 'notifications')
   assert.equal(nextStep('done'), null)
   assert.equal(previousStep('connect'), 'welcome')
   assert.equal(previousStep('connected'), null)

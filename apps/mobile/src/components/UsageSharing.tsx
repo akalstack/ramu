@@ -10,15 +10,12 @@ import { Divider, Row, Sheet, T } from './ui'
 
 const USAGE_SHARING_TITLE = 'Share anonymous usage to help improve Ramu'
 const HELP =
-  'Off by default. Once a day, this phone sends its appearance, text size, language and number of hosts. Never names, addresses, messages or your account.'
+  'Once a day, this phone sends its appearance, text size, language and number of hosts. Never names, addresses, messages or your account.'
 
 /** This phone's opt-in and "Show what's sent", as rows of a card. */
 export function UsageSharingRows() {
   const say = useSay()
-  const { c } = useTheme()
   const on = useUsageSharing()
-  const { language, computers } = useStore()
-  const [preview, setPreview] = useState<string | null>(null)
   if (!PHONE_USAGE_KEY)
     return (
       <T size={font.control} tone="muted" style={{ padding: space.m }}>
@@ -29,6 +26,19 @@ export function UsageSharingRows() {
     <>
       <ToggleRow title={say(USAGE_SHARING_TITLE)} help={say(HELP)} value={on} onChange={setUsageSharing} />
       <Divider inset={space.l} />
+      <UsageSharingPreviewRow />
+    </>
+  )
+}
+
+/** "Show what's sent": the exact JSON of this phone's next daily send, in a sheet. */
+export function UsageSharingPreviewRow() {
+  const say = useSay()
+  const { c } = useTheme()
+  const { language, computers } = useStore()
+  const [preview, setPreview] = useState<string | null>(null)
+  return (
+    <>
       <Row onPress={() => setPreview(phoneUsagePreview(language, computers.length))}>
         <RowLabel title={say('Show what’s sent')} />
         <ChevronRight size={16} color={c.muted} />
