@@ -276,6 +276,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         items.push({ kind: 'inline-ui', id, surface: e.surface })
     } else if (e.kind === 'ability') items.push({ kind: 'ability', id, call: e.call })
     else if (e.kind === 'threads-started') items.push({ kind: 'threads', id, threads: e.threads })
+    else if (e.kind === 'live') items.push({ kind: 'live', id, card: e.card })
     else if (e.kind === 'pull-request-writes') items.push({ kind: 'pull-request-writes', id, cardId: e.cardId })
     else if (e.kind === 'review-draft')
       items.push({ kind: 'review-draft', id, url: e.url, number: e.number, repoId: e.repoId, drafts: e.drafts })

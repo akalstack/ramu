@@ -17,6 +17,7 @@ import { NeedsYouBrief } from './NeedsYouBrief'
 import { WaitingReviewRow } from './LearningReviews'
 import { MorningBriefCards } from './MorningBrief'
 import { Reminders } from './Reminders'
+import { LiveIncidents } from './LiveIncidents'
 import { Chips, Nothing, Section } from './NeedsYouParts'
 import { HostChip } from './HostChip'
 import { useTabActions } from './Overlays'
@@ -94,9 +95,11 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
   // Notices a computer keeps for every device until the thread is looked at, as the old activity sheet listed them.
   const missed = store.computers
     .filter((pc) => !host || pc.id === host)
-    // Reminders have their own section, with Done and Snooze.
+    // Reminders and live apps that went down have their own sections, with their own actions.
     .flatMap((pc) =>
-      (store.notices[pc.id] ?? []).filter((notice) => notice.kind !== 'reminder').map((notice) => ({ pc, notice })),
+      (store.notices[pc.id] ?? [])
+        .filter((notice) => notice.kind !== 'reminder' && notice.kind !== 'incident')
+        .map((notice) => ({ pc, notice })),
     )
   const missedSection = missed.length ? (
     <Section title={t.missed} count={missed.length}>
@@ -185,6 +188,7 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
     brief: (
       <>
         <MorningBriefCards hosts={onlineHosts} />
+        <LiveIncidents host={host} />
         <Reminders host={host} />
         <NeedsYouBrief model={model} where={(chat) => where(chat.computerId, chat.projectId)} />
         {missedSection}

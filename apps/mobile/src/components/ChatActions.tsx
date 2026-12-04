@@ -12,7 +12,6 @@ import {
   Archive,
   ArchiveRestore,
   Copy,
-  Rocket,
   FolderSearch,
   ListChecks,
   Pencil,
@@ -40,7 +39,6 @@ import { useT, useSay } from '../i18n'
 import { confirmDone } from './confirmDone'
 import { Button, Sheet, T, type Icon } from './ui'
 import { ProjectCommandSettings } from './ProjectCommandSettings'
-import { ProjectDeploy } from './ProjectDeploy'
 import { ProjectRoutingSettings } from './ProjectRoutingSettings'
 import { useBulkThreadActions } from './BulkThreadActions'
 
@@ -523,7 +521,6 @@ export function ProjectActionsSheet({
   const router = useRouter()
   const [managingActions, setManagingActions] = useState(false)
   const [routing, setRouting] = useState(false)
-  const [deploying, setDeploying] = useState(false)
   const bulk = useBulkThreadActions()
   // As on the desktop: the project's open threads, leaving pinned and done ones where they are. Undo is on the toast.
   const archivable = store.chats.filter(
@@ -540,7 +537,6 @@ export function ProjectActionsSheet({
     if (open) {
       setManagingActions(false)
       setRouting(false)
-      setDeploying(false)
       setRenaming(false)
       setName(project.name)
     }
@@ -610,15 +606,6 @@ export function ProjectActionsSheet({
         later(() =>
           router.push({ pathname: '/terminal', params: { computer: project.computerId, ctx: `project:${raw}` } }),
         ),
-    },
-    {
-      key: 'deploy',
-      group: 'work',
-      icon: Rocket,
-      label: say('Live app'),
-      onPress: () => {
-        if (writable()) setDeploying(true)
-      },
     },
     // The chip's picker: pin the project to another identity; its next thread uses that identity's accounts.
     ...(identity && identities
@@ -733,17 +720,6 @@ export function ProjectActionsSheet({
   ]
   if (routing)
     return <ProjectRoutingSettings key={`${project.computerId}:${raw}`} project={project} onClose={onClose} />
-  if (deploying)
-    return (
-      <ProjectDeploy
-        key={`${project.computerId}:${raw}`}
-        hostId={project.computerId}
-        projectId={raw}
-        projectName={project.name}
-        open={open}
-        onClose={onClose}
-      />
-    )
   if (managingActions)
     return (
       <ProjectCommandSettings

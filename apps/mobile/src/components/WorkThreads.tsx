@@ -39,6 +39,7 @@ import { useT } from '../i18n'
 import { Header, HeaderButton, LargeTitle, Screen, useScrolledUnderBar, PageLegendList } from './Screen'
 
 import { HostResources } from './HostResources'
+import { WorkLive } from './LiveCard'
 import { FloatingActionButton } from './FloatingActionButton'
 import { ChatRow } from './ChatRow'
 import { ProjectActionsSheet } from './ChatActions'
@@ -789,6 +790,7 @@ export function WorkThreads({ tabs }: { tabs: ReactNode }) {
                   />
                 ))}
             </HScroll>
+            <WorkLive host={merged ? null : selected} />
           </>
         }
         ListHeaderComponentStyle={{ zIndex: 2, elevation: 2 }}
