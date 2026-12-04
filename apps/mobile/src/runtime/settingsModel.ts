@@ -14,6 +14,7 @@ import {
   type SettingsMenuGroup,
 } from '@ramu/shared/settingsMenu'
 import { AGENT_PROVIDERS, providerName } from '@ramu/shared/providers/providers'
+import { countryChoices } from '@ramu/shared/countries'
 import type { AgentProvider } from '@ramu/shared/types'
 import {
   defaultEdits,
@@ -28,7 +29,7 @@ import {
 
 export type Language = 'en' | 'id'
 export type SettingsGroup = 'phone' | SettingsMenuGroup
-export type SettingsSection = PhoneSettingsMenuId | 'notifications' | 'about'
+export type SettingsSection = PhoneSettingsMenuId | 'account'
 
 /** Labels are English copy keys, translated where they are drawn (as the desktop does). */
 type Text = string
@@ -542,7 +543,7 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
       })),
     },
   ],
-  access: [
+  'agent-setup': [
     {
       title: 'Permissions',
       rows: [
@@ -556,6 +557,48 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
             { value: 'edits', label: 'Allow edits' },
             { value: 'auto', label: 'Auto' },
             { value: 'full', label: 'Full access' },
+          ],
+        },
+      ],
+    },
+  ],
+  review: [
+    {
+      rows: [
+        {
+          kind: 'toggle',
+          path: 'pullRequestReview.enabled',
+          title: 'Review before pull requests',
+          help: 'Before a pull request opens, a read-only thread checks the branch on another model and reports problems back to the thread.',
+          words: 'review pull request second opinion cross provider code review before merge',
+        },
+        {
+          kind: 'model',
+          path: 'pullRequestReview.step',
+          title: 'Review model',
+          help: 'Empty uses a model from a second signed-in provider, else the thread’s own model.',
+          words: 'review model provider second opinion',
+          emptyLabel: 'Automatic',
+          withId: true,
+          when: { path: 'pullRequestReview.enabled', equals: true },
+        },
+      ],
+    },
+  ],
+  routines: [
+    {
+      title: 'Working days',
+      rows: [
+        {
+          kind: 'choice',
+          path: 'holidayCountry',
+          title: 'Holiday country',
+          help: 'Routines that run on working days skip this country’s public holidays.',
+          words: 'holiday public holidays country region working days weekday routine schedule skip',
+          // Named in English here: the phone may have no way to name a region in its own language.
+          options: [
+            { value: null, label: 'Automatic (from this computer’s region)' },
+            ...countryChoices('en').map(({ code, name }) => ({ value: code, label: name })),
           ],
         },
       ],
@@ -864,9 +907,9 @@ const PHONE_ENTRIES: { section: SettingsSection; title: string; words: string }[
     title: 'Let agents use test devices',
     words: 'test devices simulator emulator ios android iphone pixel phone app setup xcode in use stop',
   },
-  { section: 'agent-setup', title: 'MCP servers', words: 'shared tools external service connection skills' },
+  { section: 'plugins', title: 'MCP servers', words: 'shared tools external service connection skills' },
   { section: 'plugins', title: 'Installed plugins', words: 'plugin marketplace index integration service credential' },
-  { section: 'agent-setup', title: 'Skills', words: 'installed skills your own skill archive restore' },
+  { section: 'skills', title: 'Skills', words: 'installed skills your own skill archive restore' },
   { section: 'memory', title: 'Memories', words: 'remember forget saved memory archive restore' },
   {
     section: 'providers',

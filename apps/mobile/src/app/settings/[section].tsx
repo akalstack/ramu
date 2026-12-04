@@ -18,6 +18,7 @@ import { Check, ChevronRight, ExternalLink, Plus, RefreshCw } from '../../icons'
 import { font, space, useTheme, type Appearance, type TextSize } from '../../theme'
 import { counts, useStore, type Language } from '../../runtime/store'
 import { sectionById, type SettingsSection } from '../../runtime/settingsModel'
+import { settingsSectionOf } from '@ramu/shared/settingsMenu'
 import { THREAD_LIST_KEY, readThreadList, type ThreadListMode } from '../../runtime/threadGroups'
 import { useHostSettings } from '../../runtime/useHostSettings'
 import { translate } from '@ramu/shared/i18n'
@@ -571,11 +572,11 @@ const SECTION_PANELS = new Set<string>([
   'git',
   'agent-setup',
   'plugins',
+  'skills',
   'identities',
   'models',
   'memory',
   'browser',
-  'access',
 ])
 
 export default function SettingsSectionPage() {
@@ -590,6 +591,14 @@ export default function SettingsSectionPage() {
   const name = computers.find((computer) => computer.id === selected)?.name
   // Cost & tokens moved out of Settings; a link to its old page opens Usage.
   if (param === 'usage') return <Redirect href="/usage" />
+  // A section folded into another, such as Permissions into Rules and environment, opens the one that holds it now.
+  const folded = section ? undefined : settingsSectionOf(String(param))
+  if (folded && sectionById(folded))
+    return (
+      <Redirect
+        href={{ pathname: '/settings/[section]', params: { section: folded, ...(target ? { target } : {}) } }}
+      />
+    )
   if (!section) return null
   const id = section.id
   const note = desktopOnly[id]
@@ -632,12 +641,10 @@ export default function SettingsSectionPage() {
         {id === 'computer' ? <ComputerUseSettings key={`ComputerUseSettings:${selected}`} hostId={selected} /> : null}
         {id === 'devices' ? <TestDeviceSettings key={`TestDeviceSettings:${selected}`} hostId={selected} /> : null}
         {id === 'git' ? <HostingStatus key={`HostingStatus:${selected}`} hostId={selected} /> : null}
-        {id === 'agent-setup' ? <AgentSetupSettings key={`AgentSetupSettings:${selected}`} hostId={selected} /> : null}
         {id === 'agent-setup' ? <RulesSettings key={`RulesSettings:${selected}`} hostId={selected} /> : null}
-        {id === 'agent-setup' ? (
-          <ManagedSkills key={`ManagedSkills:${selected}`} hostId={selected} locked={locked} />
-        ) : null}
+        {id === 'skills' ? <ManagedSkills key={`ManagedSkills:${selected}`} hostId={selected} locked={locked} /> : null}
         {id === 'plugins' ? <PluginSettings key={`PluginSettings:${selected}`} hostId={selected} /> : null}
+        {id === 'plugins' ? <AgentSetupSettings key={`AgentSetupSettings:${selected}`} hostId={selected} /> : null}
         {id === 'identities' ? (
           <IdentitySettings key={`IdentitySettings:${selected}`} hostId={selected} locked={locked} />
         ) : null}
@@ -649,7 +656,7 @@ export default function SettingsSectionPage() {
         {id === 'browser' ? (
           <BrowserDefaultProfile key={`BrowserDefaultProfile:${selected}`} host={host} locked={locked} />
         ) : null}
-        {id === 'access' ? (
+        {id === 'agent-setup' ? (
           <SavedApprovals key={`SavedApprovals:${selected}`} hostId={selected} locked={locked} />
         ) : null}
         {note ? <Hint>{translate(language, note)}</Hint> : null}

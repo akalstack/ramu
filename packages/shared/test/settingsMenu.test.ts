@@ -1,30 +1,51 @@
 import { describe, expect, it } from 'vitest'
-import { HOST_ONLY_SECTIONS, SETTINGS_MENU, SETTINGS_MENU_GROUPS } from '../src/settingsMenu'
+import { HOST_ONLY_SECTIONS, SETTINGS_MENU, SETTINGS_MENU_GROUPS, settingsSectionOf } from '../src/settingsMenu'
 
 const pages = (group: string) => SETTINGS_MENU.filter((entry) => entry.group === group).map((entry) => entry.id)
 
 describe('settings menu', () => {
-  it('has four groups of four to seven pages, named for what the person is doing', () => {
-    expect(SETTINGS_MENU_GROUPS).toEqual(['Personal', 'Agents', 'Agent tools', 'Access & host'])
-    for (const group of SETTINGS_MENU_GROUPS) {
-      expect(pages(group).length).toBeGreaterThanOrEqual(4)
-      expect(pages(group).length).toBeLessThanOrEqual(7)
-    }
-    expect(pages('Personal')).toEqual(['appearance', 'chats', 'editor', 'shortcuts'])
-    expect(pages('Agents')).toEqual(['providers', 'models', 'usage', 'agent-setup', 'plugins', 'workflows', 'memory'])
-    expect(pages('Agent tools')).toEqual(['browser', 'computer', 'devices', 'git'])
-    expect(pages('Access & host')).toEqual(['access', 'identities', 'remote', 'account', 'system', 'about'])
+  it('has four groups named for what the person is doing there', () => {
+    expect(SETTINGS_MENU_GROUPS).toEqual(['You', 'Work and tools', 'Hosts and devices', 'App'])
+    expect(pages('You')).toEqual(['identities', 'providers', 'memory', 'notifications'])
+    expect(pages('Work and tools')).toEqual([
+      'workflows',
+      'review',
+      'models',
+      'plugins',
+      'skills',
+      'chats',
+      'routines',
+      'browser',
+      'computer',
+      'devices',
+      'git',
+      'agent-setup',
+      'usage',
+    ])
+    expect(pages('Hosts and devices')).toEqual(['remote', 'system'])
+    expect(pages('App')).toEqual(['appearance', 'editor', 'shortcuts', 'about'])
   })
 
-  it('gives test devices a page of their own and keeps lists and merged pages out of the menu', () => {
+  it('names the sections for the work, with connectors and skills beside the other settings', () => {
     const ids: string[] = SETTINGS_MENU.map((entry) => entry.id)
     expect(new Set(ids).size).toBe(ids.length)
-    expect(SETTINGS_MENU.find((entry) => entry.id === 'devices')?.label).toBe('Test devices')
-    expect(SETTINGS_MENU.find((entry) => entry.id === 'computer')?.label).toBe('Computer')
-    for (const gone of ['archived', 'environment']) expect(ids).not.toContain(gone)
+    const label = (id: string) => SETTINGS_MENU.find((entry) => entry.id === id)?.label
+    expect(label('plugins')).toBe('Connectors')
+    expect(label('providers')).toBe('Accounts and providers')
+    expect(label('agent-setup')).toBe('Rules and environment')
+    expect(label('usage')).toBe('Usage and limits')
+    expect(label('devices')).toBe('Test devices')
+    for (const gone of ['archived', 'environment', 'account', 'access']) expect(ids).not.toContain(gone)
+  })
+
+  it('opens a folded section where its settings are now, and nothing for an unknown id', () => {
+    expect(settingsSectionOf('account')).toBe('providers')
+    expect(settingsSectionOf('access')).toBe('agent-setup')
+    expect(settingsSectionOf('git')).toBe('git')
+    expect(settingsSectionOf('customize')).toBeUndefined()
   })
 
   it('leaves only the host keyboard and screen pages to the host', () => {
-    expect(HOST_ONLY_SECTIONS).toEqual(['Editor & Terminal', 'Keyboard shortcuts'])
+    expect(HOST_ONLY_SECTIONS).toEqual(['Editor and terminal', 'Keyboard shortcuts'])
   })
 })

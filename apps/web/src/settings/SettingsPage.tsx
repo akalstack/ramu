@@ -9,24 +9,26 @@ import { Button } from '@/components/desktop-button'
 import { openFoldAround } from '@/components/settings-row'
 import {
   Archive,
+  Bell,
+  BookOpen,
   MessageSquare,
   Brain,
   CalendarClock,
   Code,
   Cpu,
   GitBranch,
+  GitPullRequest,
   Globe,
   MonitorCog,
   Keyboard,
+  Laptop,
   Layers,
   Palette,
   ShieldCheck,
   MonitorSmartphone,
   Plug,
   Smartphone,
-  Target,
-  Puzzle,
-  CircleUserRound,
+  Sparkles,
   Info,
   UsersRound,
   X,
@@ -34,50 +36,44 @@ import {
   ChartColumn,
 } from '@/icons'
 import { SearchInput } from '../SearchInput'
-import { desktopCustomizeSection, desktopPageLabel, searchSettings, type SettingsSearchResult } from './settingsSearch'
+import { pageLabel, searchSettings, type SettingsSearchResult } from './settingsSearch'
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useComputers } from '../workspace/computers'
 import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { PermissionNeeded } from './DevicePermissions'
 import { revealFound } from '../lib/revealFound'
 import { openArchivedThreads } from '../sidebar/projects/threadLists'
-import { openCustomize } from '../customize/openCustomize'
 
 export const SETTINGS_GROUPS = SETTINGS_MENU_GROUPS
 
 const SECTION_ICONS: Record<SettingsMenuId, LucideIcon> = {
-  appearance: Palette,
-  editor: Code,
-  git: GitBranch,
+  identities: UsersRound,
+  providers: Cpu,
+  memory: Brain,
+  notifications: Bell,
+  workflows: Sparkles,
+  review: GitPullRequest,
+  models: Layers,
+  plugins: Plug,
+  skills: BookOpen,
+  chats: MessageSquare,
+  routines: CalendarClock,
   browser: Globe,
   computer: MonitorCog,
   devices: Smartphone,
-  shortcuts: Keyboard,
-  chats: MessageSquare,
-  providers: Cpu,
-  models: Layers,
+  git: GitBranch,
+  'agent-setup': ShieldCheck,
   usage: ChartColumn,
-  'agent-setup': Plug,
-  plugins: Puzzle,
-  identities: UsersRound,
-  account: CircleUserRound,
-  access: ShieldCheck,
-  workflows: Target,
-  memory: Brain,
-  system: CalendarClock,
-  about: Info,
   remote: MonitorSmartphone,
+  system: Laptop,
+  appearance: Palette,
+  editor: Code,
+  shortcuts: Keyboard,
+  about: Info,
 }
 
 /** The shared menu (`@ramu/shared/settingsMenu`), which the phone draws too, with the desktop's icons. */
-// Plugins live in Customize on the desktop, beside skills and MCP servers; the phone keeps its own Plugins page.
-// Cost & tokens is its own page on the sidebar's rail, Usage.
-export const SETTINGS_SECTIONS = SETTINGS_MENU.filter((entry) => entry.id !== 'plugins' && entry.id !== 'usage').map(
-  (entry) => ({
-    ...entry,
-    Icon: SECTION_ICONS[entry.id],
-  }),
-)
+export const SETTINGS_SECTIONS = SETTINGS_MENU.map((entry) => ({ ...entry, Icon: SECTION_ICONS[entry.id] }))
 export type SettingsSection = SettingsMenuId
 
 function ResultIcon({ result }: { result: SettingsSearchResult }) {
@@ -118,16 +114,13 @@ export function SettingsPage({
     host.current?.querySelector('.settings-page-content')?.scrollTo({ top: 0 })
   }, [section])
   const q = query.trim()
-  const results = searchSettings(q, t, desktopPageLabel)
+  const results = searchSettings(q, t, pageLabel)
   const choose = (result: SettingsSearchResult) => {
-    // Plugins, MCP servers and skills live in Customize on the desktop, so their results open it instead.
-    const customize = result.kind === 'page' ? desktopCustomizeSection(result.section, result.source) : null
-    if (result.kind === 'page' && !customize) return open({ section: result.section, title: result.title })
+    if (result.kind === 'page') return open({ section: result.section, title: result.title })
     setQuery('')
     // Unsaved changes keep Settings open beneath the view rather than discarding them.
     if (!hasChanges) onClose()
-    if (customize) openCustomize(customize)
-    else openArchivedThreads()
+    openArchivedThreads()
   }
   /**
    * Scrolls to the row with this title and highlights it. A section can still be loading its host settings, so the row is
@@ -244,7 +237,7 @@ export function SettingsPage({
             className="settings-navigation [&_.settings-nav-button]:[border:0] [&_.settings-nav-button]:bg-transparent [&_.settings-nav-button]:text-soft [&_.settings-nav-button]:justify-start [&_.settings-nav-button]:text-left [&_.settings-nav-button]:min-h-8 [&_.settings-nav-button]:p-[0_12px] [&_.settings-nav-button]:rounded-(--radius-s) [&_.settings-nav-button]:text-control [&_.settings-nav-button:not(.on):not(:disabled):hover]:bg-hover [&_.settings-nav-button:not(.on):not(:disabled):hover]:text-foreground [&_.settings-nav-button.on]:text-foreground [&_.settings-nav-button.on]:bg-accent [&_.settings-nav-button.on]:font-medium [&_.settings-nav-button]:flex [&_.settings-nav-button]:items-center [&_.settings-nav-button]:gap-2.5 [&_.settings-nav-button]:whitespace-normal [&_.settings-nav-button]:py-1 [&_.settings-nav-button]:leading-5 [&_.settings-nav-button_svg]:flex-none [&_.settings-nav-button_svg]:text-muted-foreground [&_.settings-nav-button.on_svg]:text-brand flex-none [background:var(--sidebar)] p-[16px_10px] flex flex-col overflow-y-auto gap-0.5 w-[260px]"
             aria-label={t('Settings sections')}
           >
-            <SettingsAccountRow disabled={busy || navigationLocked} onOpen={() => onSection('account')} />
+            <SettingsAccountRow disabled={busy || navigationLocked} onOpen={() => onSection('providers')} />
             <SearchInput
               className="settings-search m-[0_0_12px]"
               aria-label={t('Find settings')}

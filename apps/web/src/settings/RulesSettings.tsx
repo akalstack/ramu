@@ -312,7 +312,7 @@ function RuleEditor({
   )
 }
 
-/** Settings → Agent setup → Rules: shared user instructions with revisions. */
+/** Settings → Rules and environment: shared user instructions with revisions. */
 export function RulesSettings() {
   useLanguage()
   const invoke = useSettingsInvoke(),

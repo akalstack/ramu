@@ -6,7 +6,7 @@ import { RulesSettings } from './RulesSettings'
 export type SetupView = 'rules' | 'environment'
 
 /**
- * Settings → Agent setup: the instructions every agent gets (Rules) and the host's environment variables they run with.
+ * Settings → Rules and environment: the instructions every agent gets (Rules) and the host's environment variables they run with.
  * MCP servers and skills, whoever declares them, are in Customize.
  */
 export function AgentSetup({

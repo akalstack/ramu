@@ -130,7 +130,7 @@ export function PairDialog({ onClose }: { onClose: () => void }) {
             <p className="muted text-muted-foreground">
               {t(joined.role === 'viewer' ? 'View threads and answer requests' : 'Full access')}
               {' · '}
-              {t('It can now use this host. You can remove it any time under Devices in Settings → Devices & access.')}
+              {t('It can now use this host. You can remove it any time under Devices in Settings → Hosts and phones.')}
             </p>
           ) : (
             <div className="flex flex-col gap-3">

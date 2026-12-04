@@ -1,17 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { recommendedSets, isGeneratedModelSet } from '@ramu/shared/providers/modelDefaults'
 import type { AgentModel, ModelPreferences } from '@ramu/shared/types'
-import {
-  activeProviders,
-  choosableEfforts,
-  onboardingModels,
-  providerChoice,
-  withDefaultModel,
-  withModel,
-  withModelStep,
-} from '../src/onboarding/defaultModel'
-import { setupSteps, stepIndex } from '../src/onboarding/flow'
-import { identitiesToAdd, identityDrafts, workDraft } from '../src/onboarding/identitySetup'
+import { activeProviders, providerChoice, withDefaultModel, withModelStep } from '../src/onboarding/defaultModel'
+import { STEP_KINDS, stepIndex } from '../src/onboarding/flow'
 
 const model = (id: string, efforts: AgentModel['efforts'], extra: Partial<AgentModel> = {}): AgentModel => ({
   provider: 'claude-code',
@@ -45,27 +36,6 @@ const preferences = (): ModelPreferences => ({
 })
 
 describe('onboarding default model', () => {
-  it('lists the provider’s default model first and only the models the person keeps listed', () => {
-    expect(onboardingModels(models, 'claude-code', {}).map((entry) => entry.id)).toEqual(['sonnet', 'haiku', 'opus'])
-    expect(onboardingModels(models, 'claude-code', { 'claude-code': ['opus'] }).map((entry) => entry.id)).toEqual([
-      'opus',
-    ])
-    expect(onboardingModels(models, 'codex', {})).toEqual([])
-  })
-
-  it('offers an effort step only when the model has more than one effort, lightest first', () => {
-    expect(choosableEfforts(opus)).toEqual(['low', 'medium', 'high', 'max'])
-    expect(choosableEfforts(haiku)).toEqual([])
-    expect(choosableEfforts(model('one', ['high']))).toEqual([])
-    expect(choosableEfforts(undefined)).toEqual([])
-  })
-
-  it('keeps the effort across a model switch when the new model has it, else takes its default', () => {
-    expect(withModel(opus, 'max').effort).toBe('max')
-    expect(withModel(sonnet, 'max').effort).toBe('medium')
-    expect(withModel(haiku, 'high').effort).toBeNull()
-  })
-
   it('starts each provider on the saved default when it is that provider’s, else on its recommended model', () => {
     const saved = { provider: 'claude-code' as const, model: 'opus', effort: 'max' as const }
     expect(providerChoice(saved, 'claude-code', models)).toEqual(saved)
@@ -80,10 +50,8 @@ describe('onboarding default model', () => {
       model: 'gpt',
       effort: 'low',
     })
-    // What the person picked wins, unless that model is gone.
-    const picked = { provider: 'codex' as const, model: 'gpt', effort: 'high' as const }
-    expect(providerChoice(saved, 'codex', [...models, codex], picked)).toBe(picked)
-    expect(providerChoice(saved, 'codex', [...models, codex], { ...picked, model: 'gone' }).model).toBe('gpt')
+    // A saved effort the model does not have falls back to the model's own default.
+    expect(providerChoice({ ...saved, effort: 'xhigh' }, 'claude-code', models).effort).toBe('medium')
   })
 
   it('asks about each installed provider with models, the one new threads start on first', () => {
@@ -139,67 +107,17 @@ describe('onboarding default model', () => {
 })
 
 describe('onboarding steps', () => {
-  const kinds = (steps: ReturnType<typeof setupSteps>) => steps.map((step) => step.id)
-
-  it('asks model and effort together, on one step for each provider', () => {
-    const steps = setupSteps(['codex', 'claude-code'])
-    // What happens at a usage limit is asked once every provider's model is chosen, since it ranks those models.
-    expect(kinds(steps).slice(0, 6)).toEqual(['agents', 'mode', 'model:codex', 'model:claude-code', 'limits', 'tokens'])
-    expect(kinds(setupSteps([])).slice(0, 5)).toEqual(['agents', 'mode', 'model', 'limits', 'tokens'])
+  it('asks four things, ending on what happens while the person is away', () => {
+    expect(STEP_KINDS).toEqual(['agents', 'review', 'access', 'away'])
   })
 
-  it('lands a step that is gone on the one after it, and an old effort step on its provider', () => {
-    const steps = setupSteps(['codex', 'claude-code'])
-    expect(steps[stepIndex(steps, 'model:claude-code')]!.id).toBe('model:claude-code')
-    expect(steps[stepIndex(steps, 'effort:codex')]!.id).toBe('model:codex')
-    expect(steps[stepIndex(steps, 'model:cursor')]!.id).toBe('limits')
-    expect(stepIndex(steps, 'unknown')).toBe(0)
-  })
-})
-
-describe('onboarding identities', () => {
-  const drafts = identityDrafts({ gitUser: { name: 'Ada', email: 'ada@example.com' } }, 'Personal')
-
-  it('creates nothing until the person chooses, and Personal only is prefilled from the host’s Git user', () => {
-    expect(drafts.choice).toBe('none')
-    expect(identitiesToAdd(drafts)).toEqual({ add: [] })
-    expect(identitiesToAdd({ ...drafts, choice: 'personal' })).toEqual({
-      add: [{ name: 'Personal', gitAuthor: { name: 'Ada', email: 'ada@example.com' }, rules: [] }],
-    })
-  })
-
-  it('asks for an author when Personal is chosen on a host whose Git has no user', () => {
-    const empty = identityDrafts({ gitUser: { name: null, email: null } }, 'Personal')
-    expect(identitiesToAdd({ ...empty, choice: 'personal' })).toEqual({
-      problem: { which: 'personal', field: 'author' },
-    })
-  })
-
-  it('adds Work after Personal with its rule, so Personal stays the default', () => {
-    const work = { ...workDraft(drafts.personal, 'Work'), email: 'ada@acme.com', rule: 'github.com/acme' }
-    expect(work.author).toBe('Ada')
-    const plan = identitiesToAdd({ ...drafts, choice: 'both', work })
-    expect('add' in plan && plan.add.map((entry) => [entry.name, entry.rules])).toEqual([
-      ['Personal', []],
-      ['Work', [{ kind: 'remote', host: 'github.com', owner: 'acme' }]],
-    ])
-  })
-
-  it('points at the field to fix: a bad email, an unreadable rule or a repeated name', () => {
-    const work = workDraft(drafts.personal, 'Work')
-    expect(identitiesToAdd({ ...drafts, choice: 'both', work })).toEqual({ problem: { which: 'work', field: 'email' } })
-    // Choosing Personal only leaves a half-filled Work draft out.
-    expect('add' in identitiesToAdd({ ...drafts, choice: 'personal', work })).toBe(true)
-    expect(identitiesToAdd({ ...drafts, choice: 'both', work: { ...work, email: 'a@b.c', rule: 'acme' } })).toEqual({
-      problem: { which: 'work', field: 'rule' },
-    })
-    expect(identitiesToAdd({ ...drafts, choice: 'both', work: { ...work, name: 'personal', email: 'a@b.c' } })).toEqual(
-      {
-        problem: { which: 'work', field: 'name' },
-      },
-    )
-    expect(identitiesToAdd({ ...drafts, choice: 'personal', personal: { ...drafts.personal, author: '' } })).toEqual({
-      problem: { which: 'personal', field: 'author' },
-    })
+  it('resumes progress saved on a step of the longer setup at the step that took it over', () => {
+    expect(stepIndex('access')).toBe(2)
+    expect(stepIndex('model:claude-code')).toBe(1)
+    expect(stepIndex('effort:codex')).toBe(1)
+    expect(stepIndex('tokens')).toBe(1)
+    expect(stepIndex('identities')).toBe(3)
+    expect(stepIndex('project')).toBe(3)
+    expect(stepIndex('unknown')).toBe(0)
   })
 })

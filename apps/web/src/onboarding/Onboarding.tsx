@@ -1,12 +1,7 @@
-import { LimitChoiceRow } from '../settings/LimitChoiceRow'
-import { FallbackSettings } from '../settings/FallbackSettings'
-import { SETTINGS_FORM_CLASS } from '../settings/constants'
-import { UsageSharingChoice, useUsageSharingAvailable } from '../settings/UsageSharing'
 import { useCallback, useEffect, useState } from 'react'
 import { cn } from 'cn'
-import type { IdentitySnapshot } from '@ramu/shared/identities'
-import { providerEnabled, providerName, type ProviderStatus } from '@ramu/shared/providers/providers'
-import type { AgentProvider, ModelPreferences } from '@ramu/shared/types'
+import { providerEnabled, type ProviderStatus } from '@ramu/shared/providers/providers'
+import type { AgentProvider } from '@ramu/shared/types'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { DEFAULT_APP_PREFERENCES, type AppPreferences } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
@@ -17,86 +12,32 @@ import { useAppSettings } from '../settings/AppSettings'
 import { invoke } from '../ipc'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
-import { useWorkspace } from '../workspace/workspace'
-import { useAddProject } from '../workspace/addProject'
-import { ProviderIcon } from '../models/ProviderIcon'
-import {
-  activeProviders,
-  choosableEfforts,
-  providerChoice,
-  withDefaultModel,
-  withModelStep,
-  type DefaultModelChoice,
-} from './defaultModel'
-import { setupSteps, stepIndex, type StepKind } from './flow'
-import { IdentitiesStep } from './IdentitiesStep'
-import { identitiesToAdd, identityDrafts, type IdentityDrafts, type IdentityProblem } from './identitySetup'
-import {
-  AccessStep,
-  AgentsStep,
-  EffortStep,
-  ModelChoiceStep,
-  ModelsStep,
-  ProjectStep,
-  ReachStep,
-  TokensStep,
-} from './OnboardingSteps'
-import { applyTokenChoices, sameChoices, tokenChoicesOf, type TokenChoices } from './tokenChoices'
+import { activeProviders, providerChoice, withDefaultModel, withModelStep } from './defaultModel'
+import { STEP_KINDS, stepIndex, type StepKind } from './flow'
+import { AccessStep, AgentsStep, AwayStep, ReviewStep } from './OnboardingSteps'
 
 const TEXT: Record<StepKind, { name: string; title: string; lead: string }> = {
   agents: {
-    name: 'Default agent',
-    title: 'Choose your default agent',
-    lead: 'New threads start on this agent. Ramu runs the agents you already use, signed in with your own accounts.',
+    name: 'Sign in',
+    title: 'Sign in to your agents',
+    lead: 'Ramu runs the agents you already use, signed in with your own accounts. Each starts on its recommended model; change it later in Settings → Models.',
   },
-  mode: {
-    name: 'Model control',
-    title: 'Choose how you pick models',
-    lead: 'Pick the control the model bar shows. Try each example; you can switch any time.',
-  },
-  model: {
-    name: 'Model',
-    title: 'Choose your default model',
-    lead: 'New threads start on this model and effort. Change them in any thread, or later in Settings.',
-  },
-  limits: {
-    name: 'Usage limits',
-    title: 'Choose what happens at a usage limit',
-    lead: 'A thread that runs out of room can move to another model, wait for this one, or stop for you. Change it later in Settings.',
-  },
-  tokens: {
-    name: 'Agent features',
-    title: 'Choose what agents do on their own',
-    lead: 'These features help agents but spend model tokens. Change them later in Settings.',
+  review: {
+    name: 'A second look',
+    title: 'Get a second look',
+    lead: 'Another model can read your changes before they go out. Change it later in Settings → Review before pull requests.',
   },
   access: {
     name: 'Access',
     title: 'Choose what agents do without asking',
     lead: 'New threads start with this access. Change it for one thread in the composer, or later in Settings.',
   },
-  identities: {
-    name: 'Identities',
-    title: 'Choose who you commit as',
-    lead: 'Each project acts as an identity, picked from its folder or remote: its commits and accounts follow it.',
-  },
-  reach: {
-    name: 'Your phone',
-    title: 'Connect your phone',
-    lead: 'Scan one code and Ramu is on your phone too. Skip it for now and connect later with the phone button in the sidebar.',
-  },
-  usage: {
-    name: 'Usage sharing',
-    title: 'Help improve Ramu?',
-    lead: 'Ramu can send anonymous counts of which options and features you use, so we know what to improve. Your choice; nothing is chosen for you.',
-  },
-  project: {
-    name: 'Project',
-    title: 'Choose a project',
-    lead: 'Pick the repository you want to work on. Your files stay where they are.',
+  away: {
+    name: 'While you’re away',
+    title: 'While you’re away',
+    lead: 'Ramu keeps working and tells you when something needs you, here or on your phone.',
   },
 }
-
-type Mode = NonNullable<ModelPreferences['defaultBarMode']>
 
 /** The step a reopened app returns to, on this device. */
 const PROGRESS_KEY = 'ramu.onboarding-step'
@@ -106,43 +47,31 @@ const savedStep = (): string | null => deviceStorage.getItem(PROGRESS_KEY) || nu
 const OWN_ENTER = 'button, a, textarea, [role="combobox"], [role="listbox"], [role="option"], [role^="menu"]'
 
 /**
- * First-run setup, one step at a time: the default agent (and which others run here), model control, a model and
- * effort on one step for each of those agents, token-heavy features, default
- * access, who the host commits as and its GitHub sign-in, connecting a phone (or the optional Ramu account), and a project.
- * Every step is prefilled, so Continue alone finishes it. The language follows the system; it changes in Settings → Appearance.
+ * First-run setup in four steps: signing in to the agents (each on its recommended model), a review before pull
+ * requests, default access, and what happens while the person is away (keep working, notifications, the phone). Every
+ * step is prefilled, so Continue alone finishes it; everything else keeps its default and changes in Settings. Finishing
+ * leaves the person in Ramu's chat. The language follows the system; it changes in Settings → Appearance.
  */
 export function Onboarding() {
   useLanguage()
-  const ws = useWorkspace()
-  const add = useAddProject()
   const models = useModelSets()
   const app = useAppSettings()
   const [open, setOpen] = useState(false)
-  const [step, setStep] = useState('agents')
-  const [furthest, setFurthest] = useState('agents')
+  const [step, setStep] = useState(0)
+  const [furthest, setFurthest] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [statuses, setStatuses] = useState<ProviderStatus[] | null>(null)
-  const saved: DefaultModelChoice = {
-    provider: models.initialSettings.provider,
-    model: models.initialSettings.model,
-    effort: models.initialSettings.effort,
-  }
-  const [picks, setPicks] = useState<Partial<Record<AgentProvider, DefaultModelChoice>>>({})
-  const [leadPick, setLeadPick] = useState<AgentProvider>(saved.provider)
-  const [mode, setMode] = useState<Mode>(models.preferences.defaultBarMode ?? 'model')
-  const [choices, setChoices] = useState<TokenChoices>(() => tokenChoicesOf(app.preferences))
+  const [leadPick, setLeadPick] = useState<AgentProvider>(models.initialSettings.provider)
+  // Null until the person flips the switch, so the default can follow the providers signed in meanwhile.
+  const [review, setReview] = useState<boolean | null>(null)
   // Setup suggests Auto, where the provider's own reviewer stops risky commands. A host that already chose a mode keeps
   // it; the stored default stays Full access so hosts set up before this keep what they had.
   const [access, setAccess] = useState<AppPreferences['defaultAccess']>(() =>
     app.preferences.defaultAccess === DEFAULT_APP_PREFERENCES.defaultAccess ? 'auto' : app.preferences.defaultAccess,
   )
-  // What a thread does at a usage limit, and the models it moves through. Null until the person changes something.
-  const [limits, setLimits] = useState<AppPreferences | null>(null)
-  const [identities, setIdentities] = useState<IdentitySnapshot | null>(null)
-  const [identityError, setIdentityError] = useState('')
-  const [drafts, setDrafts] = useState<IdentityDrafts | null>(null)
-  const [problem, setProblem] = useState<IdentityProblem | null>(null)
+  const [keepWorking, setKeepWorking] = useState(true)
+  const [notify, setNotify] = useState(app.preferences.notifyAgentDone)
 
   const all = models.catalogs.flatMap((catalog) => catalog.models)
   const enabled = (provider: AgentProvider) => providerEnabled(app.preferences.providerBinaries, provider)
@@ -150,19 +79,12 @@ export function Onboarding() {
     statuses?.filter((status) => status.installed && enabled(status.provider)).map((status) => status.provider) ?? []
   const providers = activeProviders(installed, all, leadPick)
   const lead = providers[0] ?? leadPick
-  const choiceFor = (provider: AgentProvider) => providerChoice(saved, provider, all, picks[provider])
-  const modelOf = (choice: DefaultModelChoice) =>
-    all.find((entry) => entry.provider === choice.provider && entry.id === choice.model)
-  const usageAvailable = useUsageSharingAvailable(invoke)
-  const steps = setupSteps(providers, usageAvailable !== false)
-  // A step that no longer applies (a restored Effort step after the model changed) shows the one after it instead.
-  const index = stepIndex(steps, step)
-  const current = steps[index]!
-  const key = current.kind
-  const provider = current.provider
-  const choice = provider ? choiceFor(provider) : saved
-  const model = provider ? modelOf(choice) : undefined
-  const setChoice = (next: DefaultModelChoice) => setPicks((prev) => ({ ...prev, [next.provider]: next }))
+  const signedIn = providers.filter(
+    (provider) => statuses?.find((status) => status.provider === provider)?.signIn?.default?.signedIn !== false,
+  )
+  // A second look is worth its tokens by default when it comes from a different provider's model.
+  const reviewOn = review ?? (app.preferences.pullRequestReview.enabled || signedIn.length > 1)
+  const key = STEP_KINDS[step]!
 
   const refresh = useCallback(async () => {
     setError('')
@@ -173,32 +95,20 @@ export function Onboarding() {
     }
   }, [])
 
-  const loadIdentities = useCallback(() => {
-    setIdentityError('')
-    void invoke('identities.get').then(
-      (snapshot) => {
-        setIdentities(snapshot)
-        setDrafts((current) => current ?? identityDrafts(snapshot, t('Personal')))
-      },
-      (e) => setIdentityError(errorText(e)),
-    )
-  }, [])
-
   useEffect(() => {
     void invoke('onboarding.get')
       .then(({ needed }) => {
         setOpen(needed)
         if (!needed) return
         void refresh()
-        loadIdentities()
         const restored = savedStep()
         if (restored) {
-          setStep(restored)
-          setFurthest(restored)
+          setStep(stepIndex(restored))
+          setFurthest(stepIndex(restored))
         }
       })
       .catch(() => {})
-  }, [refresh, loadIdentities])
+  }, [refresh])
 
   const finish = async () => {
     try {
@@ -210,41 +120,43 @@ export function Onboarding() {
     }
   }
 
+  /** Each provider's recommended model and effort, the default agent's where new threads start. */
+  const saveModels = async () => {
+    let next = models.preferences
+    for (const provider of providers) {
+      const choice = providerChoice(models.initialSettings, provider, all)
+      const model = all.find((entry) => entry.provider === provider && entry.id === choice.model)
+      const name = model ? `${modelDisplayName(model.name)} ${effortDisplayName(choice.effort, provider)}` : ''
+      next = (provider === lead ? withDefaultModel : withModelStep)(next, choice, name.trim())
+    }
+    if (next !== models.preferences) await models.save(next)
+  }
+
+  /** The host keeps running after the app closes, starts at login where this computer can, and stays awake. */
+  const keepHostWorking = async () => {
+    const status = await invoke('background.status')
+    if (status.keepRunning === false) await invoke('background.keepRunning', true)
+    if (status.loginSupported && !status.loginEnabled) await invoke('background.login', true)
+  }
+
   // Each step saves what it changed when the person moves on, so leaving early keeps what they chose.
   const saveStep = async () => {
-    if (key === 'agents' && !all.some((entry) => installed.includes(entry.provider)))
-      void models.reload().catch(() => {})
-    if (key === 'mode' && mode !== (models.preferences.defaultBarMode ?? 'model'))
-      await models.save({ ...models.preferences, defaultBarMode: mode })
-    // A provider's model and effort save together, from its one step. The first provider's is where new threads start;
-    // the others join the default set beside it.
-    if (provider && key === 'model') {
-      const name = model ? `${modelDisplayName(model.name)} ${effortDisplayName(choice.effort, model.provider)}` : ''
-      const updated = (provider === lead ? withDefaultModel : withModelStep)(models.preferences, choice, name.trim())
-      if (updated !== models.preferences) await models.save(updated)
+    if (key === 'agents') {
+      if (!all.some((entry) => installed.includes(entry.provider))) void models.reload().catch(() => {})
+      await saveModels()
     }
-    if (key === 'limits' && limits) {
-      // Only this step's two settings are written, so a setting changed elsewhere since is not put back.
+    if (key === 'review' && reviewOn !== app.preferences.pullRequestReview.enabled)
       await app.save({
         ...app.preferences,
-        defaultAutoFallback: limits.defaultAutoFallback,
-        fallback: limits.fallback,
+        pullRequestReview: { ...app.preferences.pullRequestReview, enabled: reviewOn },
       })
-      setLimits(null)
-    }
-    if (key === 'tokens' && !sameChoices(choices, tokenChoicesOf(app.preferences)))
-      await app.save(applyTokenChoices(app.preferences, choices))
     if (key === 'access' && access !== app.preferences.defaultAccess)
       await app.save({ ...app.preferences, defaultAccess: access })
-    if (key === 'identities' && drafts && identities && !identities.settings.identities.length) {
-      const plan = identitiesToAdd(drafts)
-      if ('problem' in plan) {
-        setProblem(plan.problem)
-        throw new Error(t('Check the identity fields above.'))
-      }
-      setProblem(null)
-      // Each one shows as soon as it exists, so a retry after a failure never adds it twice.
-      for (const identity of plan.add) setIdentities(await invoke('identities.add', identity))
+    if (key === 'away') {
+      if (keepWorking) await keepHostWorking()
+      const keepAwake = keepWorking || app.preferences.keepAwake
+      if (keepAwake !== app.preferences.keepAwake || notify !== app.preferences.notifyAgentDone)
+        await app.save({ ...app.preferences, keepAwake, notifyAgentDone: notify })
     }
   }
 
@@ -252,10 +164,9 @@ export function Onboarding() {
     setBusy(true)
     setError('')
     try {
-      const next = steps[target]?.id
-      if (target > index) await saveStep()
-      if (!next) return await finish()
-      move(next)
+      if (target > step) await saveStep()
+      if (target >= STEP_KINDS.length) return await finish()
+      move(target)
     } catch (e) {
       setError(errorText(e))
     } finally {
@@ -264,16 +175,11 @@ export function Onboarding() {
   }
 
   /** Moves on without saving this step, leaving its setting as it was. */
-  const move = (next: string) => {
+  const move = (next: number) => {
     setError('')
-    setProblem(null)
     setStep(next)
-    setFurthest((reached) => (stepIndex(steps, next) > stepIndex(steps, reached) ? next : reached))
-    deviceStorage.setItem(PROGRESS_KEY, next)
-  }
-  const skip = () => {
-    const next = steps[index + 1]?.id
-    if (next) move(next)
+    setFurthest((reached) => Math.max(reached, next))
+    deviceStorage.setItem(PROGRESS_KEY, STEP_KINDS[next]!)
   }
 
   /** Turning an agent on or off saves at once: the steps that follow ask only about the agents that run here. */
@@ -287,18 +193,15 @@ export function Onboarding() {
       .catch((e: unknown) => setError(errorText(e)))
   }
 
+  /** Restoring brings the choices these steps would make. Setup counts as done once a restore is applied. */
+  const restore = (target?: string) => {
+    setOpen(false)
+    window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'providers', target } }))
+  }
+
   if (!open) return null
-  const last = index === steps.length - 1
+  const last = step === STEP_KINDS.length - 1
   const text = TEXT[key]
-  const many = providers.length > 1
-  const name = (entry: (typeof steps)[number]) =>
-    entry.provider && many ? `${providerName(entry.provider)} · ${t(TEXT[entry.kind].name)}` : t(TEXT[entry.kind].name)
-  const title =
-    key === 'model' && provider && many ? t('Choose your {0} model', { 0: providerName(provider) }) : t(text.title)
-  const leadText =
-    provider && provider !== lead
-      ? t('Kept with your models, so any thread can switch to it. Change it later in Settings.')
-      : t(text.lead)
   return (
     <Dialog
       open
@@ -316,48 +219,40 @@ export function Onboarding() {
           if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.defaultPrevented || busy) return
           if (event.target instanceof Element && event.target.closest(OWN_ENTER)) return
           event.preventDefault()
-          void go(index + 1)
+          void go(step + 1)
         }}
         className="onboarding flex max-h-[calc(100vh-48px)] w-[min(600px,calc(100vw-48px))] sm:max-w-none flex-col gap-0 overflow-hidden rounded-(--radius-l) p-0 [background:var(--float-bg)] [-webkit-backdrop-filter:var(--float-blur)] [backdrop-filter:var(--float-blur)] [border:1px_solid_var(--edge)] [box-shadow:0_24px_64px_rgba(0,0,0,0.55)]"
       >
         <div className="flex-none px-6 pt-5 pb-3">
           <nav aria-label={t('Setup steps')} className="mb-4 flex items-center gap-1.5">
-            {steps.map((entry, at) => {
-              const reached = at <= stepIndex(steps, furthest)
-              return (
-                <Button
-                  key={entry.id}
-                  variant="ghost"
-                  // Steps already seen are one click away; later ones open through Continue so each saves in order.
-                  disabled={busy || !reached || at === index}
-                  aria-current={at === index ? 'step' : undefined}
-                  aria-label={t('Step {0} of {1}: {2}', { 0: at + 1, 1: steps.length, 2: name(entry) })}
-                  title={name(entry)}
-                  onClick={() => void go(at)}
-                  className="h-auto min-h-0 flex-1 rounded-full p-0 py-1.5 hover:bg-transparent disabled:opacity-100"
-                >
-                  <span
-                    aria-hidden
-                    className={cn(
-                      'block h-1 w-full rounded-full transition-colors',
-                      at <= index ? 'bg-primary' : reached ? 'bg-primary/40' : 'bg-(--line)',
-                    )}
-                  />
-                </Button>
-              )
-            })}
+            {STEP_KINDS.map((entry, at) => (
+              <Button
+                key={entry}
+                variant="ghost"
+                // Steps already seen are one click away; later ones open through Continue so each saves in order.
+                disabled={busy || at > furthest || at === step}
+                aria-current={at === step ? 'step' : undefined}
+                aria-label={t('Step {0} of {1}: {2}', { 0: at + 1, 1: STEP_KINDS.length, 2: t(TEXT[entry].name) })}
+                title={t(TEXT[entry].name)}
+                onClick={() => void go(at)}
+                className="h-auto min-h-0 flex-1 rounded-full p-0 py-1.5 hover:bg-transparent disabled:opacity-100"
+              >
+                <span
+                  aria-hidden
+                  className={cn(
+                    'block h-1 w-full rounded-full transition-colors',
+                    at <= step ? 'bg-primary' : at <= furthest ? 'bg-primary/40' : 'bg-(--line)',
+                  )}
+                />
+              </Button>
+            ))}
           </nav>
-          <div className="mb-1 flex items-center gap-2">
-            <p className="m-0 min-w-0 flex-1 text-caption text-muted-foreground">
-              {t('Welcome to Ramu')} · {t('Step {0} of {1}', { 0: index + 1, 1: steps.length })} · {name(current)}
-            </p>
-          </div>
-          <DialogTitle className="m-0 flex items-center gap-2.5 text-heading font-semibold tracking-[-0.01em]">
-            {provider && <ProviderIcon provider={provider} size={20} />}
-            {title}
-          </DialogTitle>
+          <p className="m-0 mb-1 text-caption text-muted-foreground">
+            {t('Welcome to Ramu')} · {t('Step {0} of {1}', { 0: step + 1, 1: STEP_KINDS.length })} · {t(text.name)}
+          </p>
+          <DialogTitle className="m-0 text-heading font-semibold tracking-[-0.01em]">{t(text.title)}</DialogTitle>
           <p id="onboarding-lead" className="m-0 mt-1.5 text-soft">
-            {leadText}
+            {t(text.lead)}
           </p>
         </div>
         {/* A little room at the top: the scroll area clips a first card's border and focus ring otherwise. */}
@@ -375,28 +270,10 @@ export function Onboarding() {
                   )}
                 </p>
               </div>
-              <Button
-                size="sm"
-                variant="secondary"
-                // Restoring brings the choices the steps below would make. Setup counts as done once a restore is
-                // applied; leaving before that brings it back on the next launch.
-                onClick={() => {
-                  setOpen(false)
-                  window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'account' } }))
-                }}
-              >
+              <Button size="sm" variant="secondary" onClick={() => restore()}>
                 {t('From a backup')}
               </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  setOpen(false)
-                  window.dispatchEvent(
-                    new CustomEvent('ramu:settings', { detail: { section: 'account', target: 'Copy settings' } }),
-                  )
-                }}
-              >
+              <Button size="sm" variant="ghost" onClick={() => restore('Copy settings')}>
                 {t('From another host')}
               </Button>
             </section>
@@ -407,63 +284,22 @@ export function Onboarding() {
               enabled={enabled}
               onEnabled={setEnabled}
               lead={providers.length ? lead : undefined}
-              // In the host's own order: the list stays put when another agent is picked, though its steps come first.
+              // In the host's own order: the list stays put when another agent is picked.
               leads={installed.filter((entry) => providers.includes(entry))}
               onLead={setLeadPick}
               onRefresh={refresh}
               onError={setError}
             />
           )}
-          {key === 'mode' && <ModelsStep mode={mode} onMode={setMode} provider={lead} />}
-          {key === 'model' && (
-            // Model and effort on one page: the effort list follows the model picked above it.
-            <div className="flex flex-col gap-2">
-              <h3 className="m-0 text-caption font-medium text-muted-foreground">{t('Model')}</h3>
-              <ModelChoiceStep provider={provider} choice={choice} onChoice={setChoice} />
-              {model && choosableEfforts(model).length > 0 && (
-                <>
-                  <h3 className="m-0 mt-3 text-caption font-medium text-muted-foreground">{t('Effort')}</h3>
-                  <EffortStep model={model} choice={choice} onChoice={setChoice} />
-                </>
-              )}
-            </div>
-          )}
-          {key === 'limits' && (
-            // The same controls as Settings › Models, so what is learned here is found again there.
-            <div className={SETTINGS_FORM_CLASS}>
-              <LimitChoiceRow draft={limits ?? app.preferences} onChange={setLimits} busy={busy} />
-              <FallbackSettings value={limits ?? app.preferences} onChange={setLimits} busy={busy} />
-            </div>
-          )}
-          {key === 'tokens' && <TokensStep choices={choices} onChoices={setChoices} />}
+          {key === 'review' && <ReviewStep on={reviewOn} onChange={setReview} second={signedIn.length > 1} />}
           {key === 'access' && <AccessStep access={access} onAccess={setAccess} />}
-          {key === 'identities' && (
-            <IdentitiesStep
-              snapshot={identities}
-              error={identityError}
-              drafts={drafts}
-              problem={problem}
-              onDrafts={(next) => {
-                setDrafts(next)
-                setProblem(null)
-              }}
-            />
-          )}
-          {key === 'reach' && <ReachStep onError={setError} />}
-          {key === 'project' && (
-            <ProjectStep projects={ws.projects} busy={add.busy} onAdd={() => void add.add()} onError={setError} />
-          )}
-          {key === 'usage' && (
-            // Either answer saves and moves on, like the two buttons of a phone's setup.
-            <UsageSharingChoice
-              disabled={busy}
-              onChoose={(share) =>
-                void app
-                  .save({ ...app.preferences, shareUsage: share })
-                  .then(() => go(index + 1))
-                  .catch((e: unknown) => setError(errorText(e)))
-              }
-              invoke={invoke}
+          {key === 'away' && (
+            <AwayStep
+              keepWorking={keepWorking}
+              onKeepWorking={setKeepWorking}
+              notify={notify}
+              onNotify={setNotify}
+              onError={setError}
             />
           )}
         </div>
@@ -477,26 +313,19 @@ export function Onboarding() {
             {t('Set up later')}
           </Button>
           <span className="flex-1" />
-          {index > 0 && (
-            <Button variant="outline" disabled={busy} onClick={() => void go(index - 1)}>
+          {step > 0 && (
+            <Button variant="outline" disabled={busy} onClick={() => void go(step - 1)}>
               {t('Back')}
             </Button>
           )}
-          {!last && key !== 'agents' && key !== 'usage' && (
-            <Button variant="ghost" disabled={busy} title={t('Keep this step as it is and move on')} onClick={skip}>
-              {t('Skip')}
-            </Button>
-          )}
-          {key !== 'usage' && (
-            <Button
-              variant="default"
-              className={cn(PRIMARY_ACTION_CLASS, 'whitespace-nowrap')}
-              disabled={busy || add.busy}
-              onClick={() => void go(index + 1)}
-            >
-              {last ? (ws.projects.length ? t('Start working') : t('Finish')) : t('Continue')}
-            </Button>
-          )}
+          <Button
+            variant="default"
+            className={cn(PRIMARY_ACTION_CLASS, 'whitespace-nowrap')}
+            disabled={busy}
+            onClick={() => void go(step + 1)}
+          >
+            {last ? t('Start working') : t('Continue')}
+          </Button>
         </div>
       </DialogContent>
     </Dialog>

@@ -193,10 +193,13 @@ export function SettingsTransfer() {
               const tools = review.changes.filter((change) => TOOL_GROUPS.has(change.group)).length
               setDone(
                 tools
-                  ? t('Copied {0} settings. {1} plugins, skills and servers wait for your review in Customize.', {
-                      0: applied.changed - tools,
-                      1: tools,
-                    })
+                  ? t(
+                      'Copied {0} settings. {1} plugins, skills and servers wait for your review in Connectors and Skills.',
+                      {
+                        0: applied.changed - tools,
+                        1: tools,
+                      },
+                    )
                   : applied.connectHere.length
                     ? t('Copied {0} settings. Connect on this host: {1}', {
                         0: applied.changed,
@@ -235,7 +238,7 @@ export function SettingsTransfer() {
             {review.changes.some((change) => TOOL_GROUPS.has(change.group)) && (
               <p className="m-0 text-caption text-muted-foreground">
                 {t(
-                  'Plugins, skills and MCP servers are not installed yet: each waits in Customize for its review here, where you add its key.',
+                  'Plugins, skills and MCP servers are not installed yet: each waits in Connectors or Skills for its review here, where you add its key.',
                 )}
               </p>
             )}

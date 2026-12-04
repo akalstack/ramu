@@ -56,7 +56,6 @@ import {
   CirclePause as BaseCirclePause,
   CircleSlash as BaseCircleSlash,
   CircleUser as BaseCircleUser,
-  CircleUserRound as BaseCircleUserRound,
   CircleX as BaseCircleX,
   Clapperboard as BaseClapperboard,
   ClipboardCopy as BaseClipboardCopy,
@@ -318,7 +317,6 @@ export const CircleHelp = themed('CircleHelp', BaseCircleHelp)
 export const CirclePause = themed('CirclePause', BaseCirclePause)
 export const CircleSlash = themed('CircleSlash', BaseCircleSlash)
 export const CircleUser = themed('CircleUser', BaseCircleUser)
-export const CircleUserRound = themed('CircleUserRound', BaseCircleUserRound)
 export const CircleX = themed('CircleX', BaseCircleX)
 export const Clapperboard = themed('Clapperboard', BaseClapperboard)
 export const ClipboardCopy = themed('ClipboardCopy', BaseClipboardCopy)

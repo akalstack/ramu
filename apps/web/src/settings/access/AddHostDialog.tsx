@@ -223,7 +223,7 @@ export function AddHostDialog({ link, repair, onClose }: { link?: string; repair
                         'Connects over SSH with your keys and ~/.ssh/config. Ramu must already be installed on that host. Ramu starts it there if needed, and no port is opened to the network.',
                       )
                     : t(
-                        'On that host, open Devices & access and choose Connect a device. Paste its link, or type its address and code.',
+                        'On that host, open Hosts and phones and choose Connect a device. Paste its link, or type its address and code.',
                       )}
               </p>
               <div className="grid grid-cols-2 gap-2">

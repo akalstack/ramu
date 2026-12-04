@@ -1,5 +1,5 @@
 import { upkeepChoice } from '@ramu/shared/providers/workModel'
-import { MovedToCustomize } from '../customize/openCustomize'
+import { openCustomize } from '../customize/openCustomize'
 import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { SettingsScopeContext, useSettingsEvents, useSettingsInvoke } from './SettingsScope'
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
@@ -187,7 +187,7 @@ function useLearning() {
 
 /**
  * How Ramu learns: recall, automatic learning and one way to tidy up now. Reviews waiting for the person are in Inbox →
- * Learned and under the turn they learned from; the skills it learned are in Customize → Skills.
+ * Learned and under the turn they learned from; the skills it learned are in Settings → Skills.
  */
 export function LearningSettings({ value, onChange, memory }: Props & { memory: boolean }) {
   const { invoke, snapshot, busy, act, viewOnly } = useLearning()
@@ -253,10 +253,12 @@ export function LearningSettings({ value, onChange, memory }: Props & { memory: 
           {t('Review finished threads and clean up memory now, instead of waiting for idle time.')}
         </span>
       </div>
-      <MovedToCustomize
-        section="skills"
-        text={t('Skills Ramu learned, with their history, are in Customize → Skills.')}
-      />
+      <div className="mt-5 flex items-center justify-between gap-3 rounded-(--radius-m) bg-fill px-3 py-2.5">
+        <span className="text-control text-soft">{t('Skills Ramu learned, with their history, are in Skills.')}</span>
+        <Button size="sm" variant="secondary" onClick={() => openCustomize('skills')}>
+          {t('Open Skills')}
+        </Button>
+      </div>
     </div>
   )
 }

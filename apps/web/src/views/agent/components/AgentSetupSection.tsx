@@ -84,7 +84,7 @@ export function AgentSetupSection({ sessionId }: { sessionId: string }) {
       {snapshot && (
         <>
           <p className="m-0 text-caption text-muted-foreground">
-            {t('Change these in Settings → Agent setup. A running thread keeps what it started with.')}
+            {t('Change these in Settings → Connectors and Skills. A running thread keeps what it started with.')}
             {snapshot.rulesCharacters > 0 &&
               ` ${t('Rules: about {0} tokens ({1} of {2} characters).', {
                 '0': estimatedTokens(snapshot.rulesCharacters).toLocaleString(),

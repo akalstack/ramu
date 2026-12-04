@@ -6,7 +6,7 @@
 
 ## Anonymous usage
 
-**Settings → About → Share anonymous usage to help improve Ramu** is off until you choose to share. Setup asks once, on its own step with two equal answers, **Share anonymous usage** and **Don't share**, and nothing chosen for you; you can change your answer there later. With it on, the host sends two events to PostHog Cloud (EU) at most once a day:
+**Settings → About → Share anonymous usage to help improve Ramu** is off until you turn it on; setup does not ask. With it on, the host sends two events to PostHog Cloud (EU) at most once a day:
 
 - `preferences`: the options you chose, as fixed values: project-grouped or recent thread list, learning mode, memory and recall on or off, appearance, built-in or custom theme, language, keep-awake, the number of hosts as a range, which agent providers are on, and the Ramu version, operating system and processor type.
 - `features`: how many times each of a fixed list of features was used since the last send, such as starting a thread, using a worktree, committing, pushing, opening a pull request, creating a schedule, installing a skill, importing memory, applying or undoing a learned change, rewinding a thread, dictating and quoting.

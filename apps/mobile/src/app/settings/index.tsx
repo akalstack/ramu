@@ -122,27 +122,29 @@ export default function SettingsMenu() {
           </Card>
         ) : (
           <>
-            {SETTINGS_GROUPS.map((group) => (
-              <View key={group.id}>
-                <SectionLabel>{translate(language, group.label)}</SectionLabel>
-                <Card
-                  style={{
-                    marginHorizontal: space.l,
-                  }}
-                >
-                  {SETTINGS_SECTIONS.filter((section) => section.group === group.id).map((section, index) => (
-                    <View key={section.id}>
-                      {index ? <Divider inset={60} /> : null}
-                      <Row onPress={() => open(section.id)}>
-                        <SectionIcon section={section.id} />
-                        <T style={{ flex: 1 }}>{translate(language, section.label)}</T>
-                        <ChevronRight size={16} color={c.muted} />
-                      </Row>
-                    </View>
-                  ))}
-                </Card>
-              </View>
-            ))}
+            {SETTINGS_GROUPS.filter((group) => SETTINGS_SECTIONS.some((section) => section.group === group.id)).map(
+              (group) => (
+                <View key={group.id}>
+                  <SectionLabel>{translate(language, group.label)}</SectionLabel>
+                  <Card
+                    style={{
+                      marginHorizontal: space.l,
+                    }}
+                  >
+                    {SETTINGS_SECTIONS.filter((section) => section.group === group.id).map((section, index) => (
+                      <View key={section.id}>
+                        {index ? <Divider inset={60} /> : null}
+                        <Row onPress={() => open(section.id)}>
+                          <SectionIcon section={section.id} />
+                          <T style={{ flex: 1 }}>{translate(language, section.label)}</T>
+                          <ChevronRight size={16} color={c.muted} />
+                        </Row>
+                      </View>
+                    ))}
+                  </Card>
+                </View>
+              ),
+            )}
             <T size={font.caption} tone="muted" style={{ paddingHorizontal: space.xl }}>
               {translate(language, '{0} are set in Ramu on the host.', {
                 0: HOST_ONLY_LABELS.map((label) => translate(language, label)).join(', '),

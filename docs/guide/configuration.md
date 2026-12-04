@@ -8,6 +8,17 @@ The host keeps its settings in `settings.json` in its data folder, beside `ramu.
 { "language": "en", "accent": "teal", "defaultCheckoutMode": "worktree" }
 ```
 
+Settings has four groups, the same on the desktop and the phone (the phone leaves out the editor and shortcuts):
+
+| Group | Sections |
+| --- | --- |
+| **You** | Identities, Accounts and providers, Memory and learning, Notifications |
+| **Work and tools** | What Ramu can do, Review before pull requests, Models, Connectors (plugins and MCP servers), Skills, Threads, Routines (such as the **Holiday country** working-day routines skip), Browser, Computer, Test devices, Git, Rules and environment (with default access), Usage and limits |
+| **Hosts and devices** | Hosts and phones, Keep working while away |
+| **App** | Appearance, Editor and terminal, Keyboard shortcuts, About |
+
+Search at the top of Settings finds any row by its title or related words and opens its section.
+
 ### Defaults and Advanced
 
 On the desktop and the phone, the reset button at the foot of a Settings page asks first, then resets every row on that page. Rows few people change, such as how long archived threads and unused memories are kept, sit under a closed **Advanced** fold. Searching for one opens it.
@@ -22,7 +33,7 @@ Say what you want ("stop warning before I change model", "keep 12 recent threads
 - Applying from a paired phone needs that phone's **Change settings** permission on the host.
 - On the desktop and the phone, a Settings row an agent changed shows a dot and **Changed by an agent in** *thread name*, which opens the thread, until you change the row yourself.
 
-Agents never change what widens what agents may do or who can reach the host: **Default access**, **Let agents start threads**, **Ask before using another provider**, provider logins, executables, updates and whether a provider is on, the browser set for each provider, abilities routed to Shared MCP tools, and everything without a typed setting (Permissions and saved approvals, Devices & access, pairing and device permissions, Identities, Account, environment variables, **Computer use** and **Let agents use test devices**). `settings_find` still lists these, marked for you to change, with the page to open, so the agent points you to the right row. Claude's file tools refuse `settings.json` and the rest of the data folder (apart from the thread's own folders), so the card is the only way an agent changes settings. A refused edit to a skill, a memory note or a plugin names the tool that changes it instead.
+Agents never change what widens what agents may do or who can reach the host: **Default access**, **Let agents start threads**, **Ask before using another provider**, provider logins, executables, updates and whether a provider is on, the browser set for each provider, abilities routed to Shared MCP tools, and everything without a typed setting (Permissions and saved approvals, Hosts and phones, pairing and device permissions, Identities, Account, environment variables, **Computer use** and **Let agents use test devices**). `settings_find` still lists these, marked for you to change, with the page to open, so the agent points you to the right row. Claude's file tools refuse `settings.json` and the rest of the data folder (apart from the thread's own folders), so the card is the only way an agent changes settings. A refused edit to a skill, a memory note or a plugin names the tool that changes it instead.
 
 ## Repository settings
 

@@ -368,11 +368,11 @@ export class AgentThreadService {
       const linked = this.remote.hosts.find(named)
       if (linked) return linked
       throw new Error(
-        `${named} is still not linked. The person can link it under Settings → Devices & access → Linked hosts; try again once they have.`,
+        `${named} is still not linked. The person can link it under Settings → Hosts and phones → Linked hosts; try again once they have.`,
       )
     }
     throw new Error(
-      `"${named}" is not a host this host's agents can use${added}. The person links it under Settings → Devices & access → Linked hosts, or runs \`ramu pair\` on that host and \`ramu hosts add <address> <code> --name ${named}\` here. Only the person can link a host.`,
+      `"${named}" is not a host this host's agents can use${added}. The person links it under Settings → Hosts and phones → Linked hosts, or runs \`ramu pair\` on that host and \`ramu hosts add <address> <code> --name ${named}\` here. Only the person can link a host.`,
     )
   }
 

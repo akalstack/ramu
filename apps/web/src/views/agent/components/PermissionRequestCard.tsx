@@ -259,7 +259,7 @@ export function PermissionRequestCard({
             <p className="m-0 text-caption text-muted-foreground" role="status">
               {linking === 'waiting'
                 ? translate(
-                    'Waiting for {0} to allow it. There, answer the request under Settings → Devices & access.',
+                    'Waiting for {0} to allow it. There, answer the request under Settings → Hosts and phones.',
                     {
                       '0': e.hostLink.name,
                     },
@@ -272,13 +272,13 @@ export function PermissionRequestCard({
               e.approvalKey
                 ? 'Saved approvals apply to the selected rule. Allow once applies only to this request.'
                 : e.approvalAlways
-                  ? 'Always allow lets this tool run without asking. Change it back in Customize → MCP servers.'
+                  ? 'Always allow lets this tool run without asking. Change it back in Settings → Connectors.'
                   : e.productionDeploy
                     ? 'Allow in this thread lasts until the thread ends or Ramu restarts; other threads still ask.'
                     : e.projectLocation
                       ? 'Your next project goes in the same place unless you change it.'
                       : e.hostLink
-                        ? 'Linking lasts until you forget it under Settings → Devices & access → Linked hosts.'
+                        ? 'Linking lasts until you forget it under Settings → Hosts and phones → Linked hosts.'
                         : 'Applies to this request only.',
             )}
           </p>
@@ -295,7 +295,7 @@ export function PermissionRequestCard({
                 variant="ghost"
                 size="sm"
                 onClick={() =>
-                  window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'access' } }))
+                  window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'agent-setup' } }))
                 }
               >
                 {translate('Manage approvals')}

@@ -411,7 +411,7 @@ export class SessionProcess {
       rulesText = this.host.rulesInstructions()?.(s)
       if (rulesText && !connection)
         throw new Error(
-          'Your enabled rules cannot be delivered to this runtime. Turn them off in Settings → Agent setup → Rules to continue without them.',
+          'Your enabled rules cannot be delivered to this runtime. Turn them off in Settings → Rules and environment to continue without them.',
         )
     } catch (e) {
       if (recordUser) this.host.recordSent(id, prompt, attachments, from)

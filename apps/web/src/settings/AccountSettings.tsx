@@ -138,7 +138,7 @@ function PendingSignIn({
   )
 }
 
-/** Where this host stands for the account's other devices; the setting itself is with the others in Devices & access. */
+/** Where this host stands for the account's other devices; the setting itself is with the others in Hosts and phones. */
 function HostOnAccount({ status }: { status: AccountStatus }) {
   const summary = !status.listed
     ? t('Not listed. Your other devices pair with a code.')
@@ -151,7 +151,7 @@ function HostOnAccount({ status }: { status: AccountStatus }) {
     <SettingsRow>
       <SettingsLabel title={t('This host on your account')} help={summary} />
       <Button variant="secondary" size="sm" onClick={() => openSection('remote')}>
-        {t('Change in Devices & access')}
+        {t('Change in Hosts and phones')}
       </Button>
     </SettingsRow>
   )
@@ -227,7 +227,7 @@ function RestoreDialog({
                     {asking.error ??
                       (asking.code
                         ? t('Check that your other device shows {code}, then approve there.', { code: asking.code })
-                        : t('Open Settings → Account on a device you have.'))}
+                        : t('Open Settings → Accounts and providers on a device you have.'))}
                   </span>
                 )}
               </div>
@@ -313,9 +313,9 @@ function RestoreDialog({
 }
 
 /**
- * Settings › Account: the optional Ramu account and settings backups. Who is signed in comes first, then backups and
+ * Settings › Accounts and providers: the optional Ramu account and settings backups. Who is signed in comes first, then backups and
  * restore; rare and destructive actions wait under Advanced. Whether the account's devices may connect to this host is
- * set in Devices & access with the other ways in, and the hosts listed on the account are under Hosts you use there.
+ * set in Hosts and phones with the other ways in, and the hosts listed on the account are under Hosts you use there.
  */
 export function AccountSettings() {
   useLanguage()

@@ -4,6 +4,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Agent tools': 'Alat agent',
   'This agent is no longer in the thread.': 'Agent ini sudah tidak ada di thread.',
   'Access & host': 'Akses & host',
+  'Work and tools': 'Kerja dan alat',
+  'Hosts and devices': 'Host dan perangkat',
   'Ready on iOS and Android': 'Siap di iOS dan Android',
   'Ready on iOS': 'Siap di iOS',
   'Ready on Android': 'Siap di Android',
@@ -77,6 +79,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   'The other host’s agent writes what these threads do. If it is compromised, it can run commands here without asking you.':
     'Agent host lain menulis apa yang dilakukan thread ini. Jika host itu dibobol, agent-nya bisa menjalankan perintah di sini tanpa bertanya ke kamu.',
   'Describe this host': 'Jelaskan host ini',
+  'Working days': 'Hari kerja',
+  'Holiday country': 'Negara hari libur',
+  'Routines that run on working days skip this country’s public holidays.': 'Rutinitas yang berjalan di hari kerja melewati hari libur nasional negara ini.',
+  'Automatic (from this computer’s region)': 'Otomatis (dari wilayah komputer ini)',
+  'Search countries…': 'Cari negara…',
   'A few words such as GPU box or office network. Continue on another host suggests it when a request mentions them.':
     'Beberapa kata seperti GPU box atau jaringan kantor. Lanjut di host lain menyarankan host ini saat permintaan menyebutnya.',
   '{0} turns': '{0} giliran',
@@ -89,8 +96,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Connect a phone': 'Hubungkan ponsel',
   'Connect a phone or computer': 'Hubungkan ponsel atau komputer',
   'Getting this host ready for your phone…': 'Menyiapkan host ini untuk ponselmu…',
-  'It can use this host now. Manage it in Settings › Devices & access.':
-    'Sekarang bisa memakai host ini. Kelola di Pengaturan › Perangkat & akses.',
+  'It can use this host now. Manage it in Settings › Hosts and phones.':
+    'Sekarang bisa memakai host ini. Kelola di Pengaturan › Host dan ponsel.',
   'Making the code…': 'Membuat kode…',
   'No address yet': 'Belum ada alamat',
   'Or sign in to your Ramu account on both devices to connect from anywhere.':
@@ -511,8 +518,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Shared MCP': 'MCP bersama',
   'Agent setup for this thread': 'Pengaturan agent untuk thread ini',
   'Checking agent setup…': 'Memeriksa pengaturan agent…',
-  'Change these in Settings → Agent setup. A running thread keeps what it started with.':
-    'Ubah di Pengaturan → Pengaturan agent. Thread yang sedang berjalan tetap memakai yang diterimanya saat mulai.',
+  'Change these in Settings → Connectors and Skills. A running thread keeps what it started with.':
+    'Ubah di Pengaturan → Konektor dan Skill. Thread yang sedang berjalan tetap memakai yang diterimanya saat mulai.',
   'Rules: about {0} tokens ({1} of {2} characters).': 'Aturan: sekitar {0} token ({1} dari {2} karakter).',
   'Nothing from Agent setup applies to this thread.': 'Tidak ada Pengaturan agent yang berlaku untuk thread ini.',
   'Manual rule: kept in Settings, not sent on its own.':
@@ -525,8 +532,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Dikirim sebagai instruksi developer Codex, diberi label sebagai instruksimu sendiri. Ramu tidak bisa melihat apakah model mengikutinya.',
   'This runtime has no separate instruction slot, so the rules went ahead of the first message in a labelled block. That is weaker than system instructions, and a restarted session does not receive them again. Changed rules are sent with your next message. Whether the model followed it is not observable.':
     'Runtime ini tidak punya slot instruksi terpisah, jadi aturan dikirim sebelum pesan pertama dalam blok berlabel. Cara ini lebih lemah daripada instruksi sistem, dan sesi yang dimulai ulang tidak menerimanya lagi. Aturan yang berubah ikut dengan pesanmu berikutnya. Ramu tidak bisa melihat apakah model mengikutinya.',
-  'Not sent: these rules are over the size this runtime can receive. Shorten or turn off a rule in Settings → Agent setup → Rules.':
-    'Tidak dikirim: aturan ini melebihi ukuran yang bisa diterima runtime ini. Persingkat atau matikan aturan di Pengaturan → Pengaturan agent → Aturan.',
+  'Not sent: these rules are over the size this runtime can receive. Shorten or turn off a rule in Settings → Rules and environment.':
+    'Tidak dikirim: aturan ini melebihi ukuran yang bisa diterima runtime ini. Persingkat atau matikan aturan di Pengaturan → Aturan dan lingkungan.',
   'The runtime reports this server as connected.': 'Runtime melaporkan server ini terhubung.',
   'The runtime reports this server as not connected.': 'Runtime melaporkan server ini tidak terhubung.',
   'Added to the launch; the runtime has not reported this server.':
@@ -537,13 +544,13 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Disalin ke ekspor skill login ini untuk thread baru. Ramu tidak bisa melihat apakah model membaca skill.',
   'Checked and approved for this login. Its approved tools reach the thread through the shared_mcp server, and each call asks first.':
     'Sudah diperiksa dan disetujui untuk login ini. Tool yang disetujui masuk ke thread lewat server shared_mcp, dan setiap panggilan minta izin dulu.',
-  'Review access for this login in Settings → Agent setup → MCP servers.':
-    'Tinjau akses untuk login ini di Pengaturan → Pengaturan agent → Server MCP.',
-  'Sign in to the service in Settings → Agent setup → MCP servers.':
-    'Login ke layanan di Pengaturan → Pengaturan agent → Server MCP.',
+  'Review access for this login in Settings → Connectors → MCP servers.':
+    'Tinjau akses untuk login ini di Pengaturan → Konektor → Server MCP.',
+  'Sign in to the service in Settings → Connectors → MCP servers.':
+    'Login ke layanan di Pengaturan → Konektor → Server MCP.',
   'This connection cannot be used from this provider.': 'Koneksi ini tidak dapat dipakai dari provider ini.',
-  'Check this connection in Settings → Agent setup → MCP servers.':
-    'Periksa koneksi ini di Pengaturan → Pengaturan agent → Server MCP.',
+  'Check this connection in Settings → Connectors → MCP servers.':
+    'Periksa koneksi ini di Pengaturan → Konektor → Server MCP.',
   'Rules are too large to send to this runtime': 'Aturan terlalu besar untuk dikirim ke runtime ini',
   'Not available after this switch: {0}': 'Tidak tersedia setelah peralihan ini: {0}',
   'Review access': 'Tinjau akses',
@@ -800,6 +807,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Connect your agents': 'Hubungkan agent-mu',
   'Default agent': 'Agent default',
   'Choose your default agent': 'Pilih agent default-mu',
+  'Sign in to your agents': 'Masuk ke agent-mu',
+  'Ramu runs the agents you already use, signed in with your own accounts. Each starts on its recommended model; change it later in Settings → Models.': 'Ramu menjalankan agent yang sudah kamu pakai, dengan login akunmu sendiri. Masing-masing mulai dengan model yang disarankan; ubah nanti di Pengaturan → Model.',
+  'A second look': 'Pemeriksaan kedua',
+  'Get a second look': 'Dapatkan pemeriksaan kedua',
+  'Another model can read your changes before they go out. Change it later in Settings → Review before pull requests.': 'Model lain bisa membaca perubahanmu sebelum dikirim. Ubah nanti di Pengaturan → Tinjau sebelum pull request.',
+  'While you’re away': 'Saat kamu pergi',
+  'Ramu keeps working and tells you when something needs you, here or on your phone.': 'Ramu tetap bekerja dan memberi tahu saat ada yang butuh kamu, di sini atau di ponselmu.',
   'Agents on this host': 'Agent di host ini',
   'Sign in to an agent to choose your default': 'Login ke agent untuk memilih default-mu',
   'New threads start on this agent. Ramu runs the agents you already use, signed in with your own accounts.':
@@ -833,6 +847,13 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Langkah dan effort yang lebih tinggi memberi jawaban lebih baik untuk pekerjaan sulit, tetapi memakai lebih banyak token dan lebih lama.',
   'Saves tokens': 'Hemat token',
   'Uses more tokens': 'Memakai lebih banyak token',
+  'Review my changes before pull requests': 'Tinjau perubahanku sebelum pull request',
+  'Before a pull request opens, a read-only thread checks the branch on your other provider and reports problems back.': 'Sebelum pull request dibuka, thread baca-saja memeriksa branch dengan provider kamu yang lain dan melaporkan masalahnya.',
+  'Before a pull request opens, a read-only thread checks the branch and reports problems back. Sign in to a second provider for a look from a different model.': 'Sebelum pull request dibuka, thread baca-saja memeriksa branch dan melaporkan masalahnya. Masuk ke provider kedua agar diperiksa oleh model yang berbeda.',
+  'Other features that spend tokens keep their defaults. Change any of them later in Settings.': 'Fitur lain yang memakai token tetap di bawaannya. Ubah kapan saja nanti di Pengaturan.',
+  'Keep working while I’m away': 'Tetap bekerja saat aku pergi',
+  'Ramu starts at login and keeps this computer awake while it is plugged in, so threads and routines go on when the app is closed.': 'Ramu mulai saat login dan menjaga komputer ini tetap menyala selama tersambung ke listrik, jadi thread dan rutinitas tetap berjalan saat aplikasi ditutup.',
+  'Tell me when an agent finishes, needs input or fails.': 'Beri tahu aku saat agent selesai, butuh masukan, atau gagal.',
   'Using the fewest tokens': 'Memakai token paling sedikit',
   'Use the fewest tokens': 'Pakai token paling sedikit',
   'Checking this host…': 'Memeriksa host ini…',
@@ -1002,6 +1023,16 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Service version': 'Versi layanan',
   'Providers & models': 'Provider & model',
   'Goals & delegation': 'Goal & delegasi',
+  'What Ramu can do': 'Yang bisa dilakukan Ramu',
+  'Rules and environment': 'Aturan dan lingkungan',
+  'Usage and limits': 'Pemakaian dan batas',
+  'Accounts and providers': 'Akun dan provider',
+  'Memory and learning': 'Memori dan pembelajaran',
+  'Hosts and phones': 'Host dan ponsel',
+  'Keep working while away': 'Tetap bekerja saat kamu pergi',
+  'Editor and terminal': 'Editor dan terminal',
+  'Connectors': 'Konektor',
+  'Routines': 'Rutinitas',
   'Background & updates': 'Latar belakang & pembaruan',
   'Restore model sets': 'Pulihkan set model',
   'Let the agent continue independent work while it waits for your answer. Applies when a thread starts or restarts.':
@@ -2273,7 +2304,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Every project. Choose one to see its own servers and skills, or to make an exception.':
     'Semua proyek. Pilih satu untuk melihat server dan skill miliknya, atau untuk membuat pengecualian.',
   'This project only': 'Hanya proyek ini',
-  'Change sharing in Settings → Agent setup on the host.': 'Ubah pembagian di Pengaturan → Pengaturan agent di host.',
+  'Change sharing in Settings → Connectors on the host.': 'Ubah pembagian di Pengaturan → Konektor di host.',
   'Ramu connections': 'Koneksi Ramu',
   'The quoted message is not in the loaded turns.': 'Pesan yang dikutip tidak ada di giliran yang dimuat.',
   'Live view. Drag, or use the arrow keys, to move it.':
@@ -2626,8 +2657,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Repositori ini ada di branch default atau yang dilindungi dan punya commit untuk di-push:',
   'They changed again after the agent edited them. Review them in Source Control.':
     'File ini berubah lagi setelah diedit agent. Tinjau di Source Control.',
-  'This Mac may sleep when idle and stop the agent. Turn on Keep awake in Settings → System.':
-    'Mac ini bisa tidur saat tidak dipakai dan menghentikan agent. Aktifkan Tetap menyala di Pengaturan → Sistem.',
+  'This Mac may sleep when idle and stop the agent. Turn on Keep awake in Settings → Keep working while away.':
+    'Mac ini bisa tidur saat tidak dipakai dan menghentikan agent. Aktifkan Tetap menyala di Pengaturan → Tetap bekerja saat kamu pergi.',
   'This computer': 'Komputer ini',
   'This installs signed Open Computer Use components into macOS sign-in. macOS will ask for your administrator password and for Accessibility, Screen Recording and Input Monitoring. Only Ramu’s approved client can use it, and you can turn it off here anytime. Anyone who controls Ramu on this Mac can then act while it is locked.':
     'Ini memasang komponen Open Computer Use yang ditandatangani ke login macOS. macOS akan meminta kata sandi administrator serta izin Aksesibilitas, Perekaman Layar, dan Pemantauan Input. Hanya klien Ramu yang disetujui yang bisa memakainya, dan kamu bisa mematikannya di sini kapan saja. Siapa pun yang mengendalikan Ramu di Mac ini bisa bertindak saat Mac terkunci.',
@@ -3984,8 +4015,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Membuat kode sekali pakai untuk ponsel atau host lain. Masukkan di perangkat itu.',
   Forget: 'Lupakan',
   'Forget {0}?': 'Lupakan {0}?',
-  'It can now use this host. You can remove it any time under Devices in Settings → Devices & access.':
-    'Sekarang perangkat ini bisa memakai host ini. Kamu bisa menghapusnya kapan saja di Perangkat, di Pengaturan → Perangkat & akses.',
+  'It can now use this host. You can remove it any time under Devices in Settings → Hosts and phones.':
+    'Sekarang perangkat ini bisa memakai host ini. Kamu bisa menghapusnya kapan saja di Perangkat, di Pengaturan → Host dan ponsel.',
   'It stops working right away and must be paired again to reconnect.':
     'Langsung berhenti berfungsi dan harus dipasangkan lagi agar bisa tersambung.',
   SSH: 'SSH',
@@ -4070,8 +4101,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Another tool': 'Alat lain',
   'In a new thread on this host, ask: "Use the {0} skill to import my memories from" and name the tool. Then enter the path it gives you above.':
     'Di thread baru di host ini, minta: "Pakai skill {0} untuk mengimpor memoriku dari" lalu sebutkan alatnya. Kemudian masukkan path yang diberikannya di atas.',
-  'The {0} skill is turned off. Turn it on in Customize → Skills to use it.':
-    'Skill {0} dimatikan. Nyalakan di Kustomisasi → Skill untuk memakainya.',
+  'The {0} skill is turned off. Turn it on in Settings → Skills to use it.':
+    'Skill {0} dimatikan. Nyalakan di Pengaturan → Skill untuk memakainya.',
   'Add a skill that has an agent turn memories from tools such as mem0, Letta or agentmemory into a file you can review here. It uses your model.':
     'Tambahkan skill agar agent mengubah memori dari alat seperti mem0, Letta, atau agentmemory menjadi file yang bisa kamu tinjau di sini. Ini memakai modelmu.',
   'Add the skill': 'Tambahkan skill',
@@ -4106,8 +4137,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Ramu Link used this month’s {0} and is paused until {1}. Your network and VPN still work.':
     'Ramu Link sudah memakai jatah {0} bulan ini dan dijeda sampai {1}. Jaringan dan VPN-mu tetap jalan.',
   'Use this': 'Pakai ini',
-  'Your Ramu account’s link is used by {0}. Give it back there (Settings → Devices & access), or use another way here.':
-    'Link akun Ramu-mu sedang dipakai {0}. Kembalikan di sana (Pengaturan → Perangkat & akses), atau pakai cara lain di sini.',
+  'Your Ramu account’s link is used by {0}. Give it back there (Settings → Hosts and phones), or use another way here.':
+    'Link akun Ramu-mu sedang dipakai {0}. Kembalikan di sana (Pengaturan → Host dan ponsel), atau pakai cara lain di sini.',
   'Your own relay': 'Relay milikmu',
   'another computer': 'komputer lain',
   '{0} free slots. Save to take one.': '{0} slot kosong. Simpan untuk mengambil satu.',
@@ -4233,7 +4264,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Menunggu jaringan berubah, perangkat bangun dari tidur, pengumuman host bertanda tangan, atau Coba lagi. Tanpa pemeriksaan berkala.',
   'Uses the same signals, plus a quiet check every five minutes in case announcements cannot reach this device.':
     'Memakai sinyal yang sama, ditambah pemeriksaan senyap setiap lima menit jika pengumuman tidak sampai ke perangkat ini.',
-  'This connection is paused. Resume it in Devices & access.': 'Koneksi ini dijeda. Lanjutkan di Perangkat & akses.',
+  'This connection is paused. Resume it in Hosts and phones.': 'Koneksi ini dijeda. Lanjutkan di Host dan ponsel.',
   'Switch host': 'Ganti host',
   'Older terminal output was truncated while this workspace was hidden.':
     'Output terminal lama dipotong saat workspace ini tersembunyi.',
@@ -5817,7 +5848,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   Overwrite: 'Timpa',
   'Keep editing': 'Lanjut mengedit',
   'No shared servers yet': 'Belum ada server bersama',
-  'Add one in Settings → Agent setup on the host.': 'Tambahkan di Pengaturan → Pengaturan agent di host.',
+  'Add one in Settings → Connectors on the host.': 'Tambahkan di Pengaturan → Konektor di host.',
   '{count} tools': '{count} alat',
   'Only {provider} has it, from its own settings': 'Hanya {provider} yang memilikinya, dari pengaturannya sendiri',
   'Add servers, sign in and approve their tools on the host. It keeps the credentials.':
@@ -5994,8 +6025,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Remove…': 'Hapus…',
   Nearby: 'Terdekat',
   'Not allowed: {0}': 'Belum diizinkan: {0}',
-  'On that host, open Devices & access and choose Connect a device. Paste its link, or type its address and code.':
-    'Di host itu, buka Perangkat & akses lalu pilih Hubungkan perangkat. Tempel tautannya, atau ketik alamat dan kodenya.',
+  'On that host, open Hosts and phones and choose Connect a device. Paste its link, or type its address and code.':
+    'Di host itu, buka Host dan ponsel lalu pilih Hubungkan perangkat. Tempel tautannya, atau ketik alamat dan kodenya.',
   'Pair {0} again': 'Pasangkan {0} lagi',
   'Pairing link, 100.64.0.7:7788 or user@host': 'Tautan pemasangan, 100.64.0.7:7788, atau user@host',
   'Pause connection': 'Jeda koneksi',
@@ -6092,8 +6123,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'idb installation is already running.': 'Pemasangan idb sedang berjalan.',
   'Install idb on the owning host.': 'Pasang idb di host pemilik.',
   'idb installed without its executables. Try again.': 'idb terpasang tanpa file yang bisa dijalankan. Coba lagi.',
-  'Nothing outside this computer can reach it yet. Choose Anywhere under Reachable from in Settings → Devices & access, and the address appears here.':
-    'Belum ada yang bisa menjangkaunya dari luar komputer ini. Pilih Di mana saja di Bisa dijangkau dari, di Pengaturan → Perangkat & akses, lalu alamatnya tampil di sini.',
+  'Nothing outside this computer can reach it yet. Choose Anywhere under Reachable from in Settings → Hosts and phones, and the address appears here.':
+    'Belum ada yang bisa menjangkaunya dari luar komputer ini. Pilih Di mana saja di Bisa dijangkau dari, di Pengaturan → Host dan ponsel, lalu alamatnya tampil di sini.',
   'Saved for this thread': 'Tersimpan untuk thread ini',
   'Saved and kept as {0}': 'Tersimpan dan diingat sebagai {0}',
   'Keep as {0} for later threads': 'Simpan sebagai {0} untuk thread berikutnya',
@@ -7163,8 +7194,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Open plugin settings': 'Buka pengaturan plugin',
   'This dashboard reads {0}, which no installed plugin provides. Its tables stay empty until you install one.':
     'Dashboard ini membaca {0}, yang tidak disediakan plugin terpasang mana pun. Tabelnya tetap kosong sampai kamu memasangnya.',
-  'This dashboard reads {0} with the credential saved for its plugin in Customize → Plugins. Its tables stay empty until you allow it.':
-    'Dashboard ini membaca {0} dengan kredensial yang disimpan untuk plugin-nya di Kustomisasi → Plugin. Tabelnya tetap kosong sampai kamu mengizinkannya.',
+  'This dashboard reads {0} with the credential saved for its plugin in Settings → Connectors. Its tables stay empty until you allow it.':
+    'Dashboard ini membaca {0} dengan kredensial yang disimpan untuk plugin-nya di Pengaturan → Konektor. Tabelnya tetap kosong sampai kamu mengizinkannya.',
   'Reads {services} with your plugins’ credentials in Settings, read-only: {purpose}':
     'Membaca {services} dengan kredensial plugin-mu di Pengaturan, hanya baca: {purpose}',
   'Paste tokens on the machine running this host. Vercel, Netlify and Expo can also be signed in from here: their sign-in runs on the host and keeps the token there.':
@@ -7225,7 +7256,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{count} plugins': '{count} plugin',
   'Installed plugins': 'Plugin terpasang',
   'No plugins yet': 'Belum ada plugin',
-  'Install one in Customize → Plugins on the host.': 'Pasang di Kustomisasi → Plugin di host.',
+  'Install one in Settings → Connectors on the host.': 'Pasang di Pengaturan → Konektor di host.',
   'Plugins are installed and their credentials pasted on the host, which keeps them.':
     'Plugin dipasang dan kredensialnya ditempel di host, yang menyimpannya.',
   Hooks: 'Hook',
@@ -7364,7 +7395,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'New recovery code': 'Kode pemulihan baru',
   'No backups yet.': 'Belum ada cadangan.',
   'No phone backup yet.': 'Belum ada cadangan ponsel.',
-  'Open Settings → Account on a device you have.': 'Buka Pengaturan → Akun di perangkat yang kamu punya.',
+  'Open Settings → Accounts and providers on a device you have.': 'Buka Pengaturan → Akun dan provider di perangkat yang kamu punya.',
   'Ramu account': 'Akun Ramu',
   'Signed in with {provider}': 'Masuk dengan {provider}',
   'Recovery code': 'Kode pemulihan',
@@ -7387,8 +7418,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'This phone’s settings': 'Pengaturan ponsel ini',
   'To a private gist on my GitHub (no Ramu account needed)': 'Ke gist pribadi di GitHub saya (tanpa akun Ramu)',
   'To my Ramu account (the last 30 versions)': 'Ke akun Ramu saya (30 versi terakhir)',
-  'Turn on List this host in my account in a host’s Settings → Account.':
-    'Nyalakan Daftarkan host ini di akun saya di Pengaturan → Akun pada host.',
+  'Turn on List this host in my account in a host’s Settings → Accounts and providers.':
+    'Nyalakan Daftarkan host ini di akun saya di Pengaturan → Akun dan provider pada host.',
   'Use the code': 'Pakai kode',
   'Where the backup is': 'Lokasi cadangan',
   'Your other device should show {code}.': 'Perangkat kamu yang lain seharusnya menampilkan {code}.',
@@ -7807,7 +7838,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'On for every agent': 'Aktif untuk setiap agent',
   'On for {0}': 'Aktif untuk {0}',
   'On skills.sh': 'Di skills.sh',
-  'Open Customize': 'Buka Kustomisasi',
   'Open in Plugins': 'Buka di Plugin',
   'Popular on skills.sh': 'Populer di skills.sh',
   'Review update': 'Tinjau pembaruan',
@@ -7892,8 +7922,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Added by the {0} plugin': 'Ditambahkan oleh plugin {0}',
   'Also in {0}': 'Juga di {0}',
   'Always allow': 'Selalu izinkan',
-  'Always allow lets this tool run without asking. Change it back in Customize → MCP servers.':
-    'Selalu izinkan membuat tool ini berjalan tanpa bertanya. Ubah kembali di Kustomisasi → Server MCP.',
+  'Always allow lets this tool run without asking. Change it back in Settings → Connectors.':
+    'Selalu izinkan membuat tool ini berjalan tanpa bertanya. Ubah kembali di Pengaturan → Konektor.',
   Category: 'Kategori',
   'Choose tools': 'Pilih tool',
   'Choose which tools ask before they run': 'Pilih tool mana yang bertanya sebelum berjalan',
@@ -8385,21 +8415,21 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Checking your other hosts…': 'Memeriksa host Anda yang lain…',
   'Connect another host to choose it here. All your hosts reaches it once it connects.':
     'Hubungkan host lain untuk memilihnya di sini. Semua host Anda menjangkaunya setelah terhubung.',
-  'Copied {0} settings. {1} plugins, skills and servers wait for your review in Customize.':
-    '{0} pengaturan disalin. {1} plugin, skill, dan server menunggu tinjauan Anda di Kustomisasi.',
+  'Copied {0} settings. {1} plugins, skills and servers wait for your review in Connectors and Skills.':
+    '{0} pengaturan disalin. {1} plugin, skill, dan server menunggu tinjauan Anda di Konektor dan Skill.',
   'Dismiss {name}': 'Abaikan {name}',
   'Enter {0} on this host next. Secrets never leave the host they were entered on.':
     'Masukkan {0} di host ini berikutnya. Rahasia tidak pernah meninggalkan host tempat rahasia dimasukkan.',
   'From your other hosts': 'Dari host Anda yang lain',
   'From {0} · another version than here': 'Dari {0} · versi berbeda dari di sini',
   'From {0} · needs {1} on this host': 'Dari {0} · butuh {1} di host ini',
-  'From {0} · review it in Customize on the host': 'Dari {0} · tinjau di Kustomisasi pada host',
+  'From {0} · review it in Connectors on the host': 'Dari {0} · tinjau di Konektor pada host',
   'Install there': 'Pasang di sana',
   'Its tools are chosen here once it connects.': 'Alatnya dipilih di sini setelah terhubung.',
   'Not on {0}: {1}': 'Tidak ada di {0}: {1}',
   'Not there': 'Tidak ada di sana',
-  'Plugins, skills and MCP servers are not installed yet: each waits in Customize for its review here, where you add its key.':
-    'Plugin, skill, dan server MCP belum dipasang: masing-masing menunggu tinjauan di Kustomisasi di sini, tempat Anda menambahkan kuncinya.',
+  'Plugins, skills and MCP servers are not installed yet: each waits in Connectors or Skills for its review here, where you add its key.':
+    'Plugin, skill, dan server MCP belum dipasang: masing-masing menunggu tinjauan di Konektor atau Skill di sini, tempat Anda menambahkan kuncinya.',
   'Review each one to install it here. Keys and sign-ins are added on this host.':
     'Tinjau masing-masing untuk memasangnya di sini. Kunci dan login ditambahkan di host ini.',
   'Runs in {0}': 'Berjalan di {0}',
@@ -8580,11 +8610,11 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Thread baru dimulai dengan akses ini. Ubah untuk satu thread di composer, atau nanti di Pengaturan.',
   'Commands that can destroy work, and production deploys, ask first in every mode.':
     'Perintah yang bisa merusak pekerjaan, dan deploy ke production, selalu bertanya dulu di setiap mode.',
-  'Signed in to your Ramu account. Turn on backups in Settings › Account.':
-    'Sudah masuk ke Akun Ramu-mu. Nyalakan cadangan di Pengaturan › Akun.',
+  'Signed in to your Ramu account. Turn on backups in Settings › Accounts and providers.':
+    'Sudah masuk ke Akun Ramu-mu. Nyalakan cadangan di Pengaturan › Akun dan provider.',
   'Let my signed-in devices connect': 'Izinkan perangkat yang masuk ke akunku terhubung',
-  'Your phone and other computers signed in to this account connect with full access, without a code. Change the access in Settings › Devices & access.':
-    'Ponsel dan komputer lain yang masuk ke akun ini terhubung dengan akses penuh, tanpa kode. Ubah aksesnya di Pengaturan › Perangkat & akses.',
+  'Your phone and other computers signed in to this account connect with full access, without a code. Change the access in Settings › Hosts and phones.':
+    'Ponsel dan komputer lain yang masuk ke akun ini terhubung dengan akses penuh, tanpa kode. Ubah aksesnya di Pengaturan › Host dan ponsel.',
   'Optional and free. Sign in so your signed-in phone and computers connect without a code, and to back up your settings.':
     'Opsional dan gratis. Masuk agar ponsel dan komputer yang masuk ke akunmu terhubung tanpa kode, dan untuk mencadangkan pengaturanmu.',
   'Pull requests, issues and reviews need it; commits work without it.':
@@ -8630,7 +8660,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Backups are sealed with a key only your devices hold. Get it onto this host first.':
     'Cadangan dikunci dengan kunci yang hanya dimiliki perangkatmu. Dapatkan kunci itu di host ini dulu.',
   'Backups in the account': 'Cadangan di akun',
-  'Change in Devices & access': 'Ubah di Perangkat & akses',
+  'Change in Hosts and phones': 'Ubah di Host dan ponsel',
   'Delete account…': 'Hapus akun…',
   'Deletes every backup, listed host and sign-in in the account. Settings on your hosts stay.':
     'Menghapus semua cadangan, host terdaftar, dan sesi masuk di akun. Pengaturan di host-mu tetap ada.',
@@ -8953,8 +8983,9 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Dari thread yang selesai. Ramu terus memperbaruinya kecuali kamu menyematkannya.',
   'Review finished threads and clean up memory now, instead of waiting for idle time.':
     'Tinjau thread yang selesai dan rapikan memori sekarang, tanpa menunggu waktu senggang.',
-  'Skills Ramu learned, with their history, are in Customize → Skills.':
-    'Skill yang dipelajari Ramu, beserta riwayatnya, ada di Kustomisasi → Skill.',
+  'Skills Ramu learned, with their history, are in Skills.':
+    'Skill yang dipelajari Ramu, beserta riwayatnya, ada di Skill.',
+  'Open Skills': 'Buka Skill',
   'Tidy up now': 'Rapikan sekarang',
   'Tidying up…': 'Merapikan…',
   'When a thread’s task is finished, save lasting notes and reusable skills. Uses model tokens when idle.':
@@ -9041,7 +9072,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} connected a new device with view-only access: {1}':
     '{0} menghubungkan perangkat baru dengan akses lihat saja: {1}',
   '{0} declined a pairing request from {1}': '{0} menolak permintaan pemasangan dari {1}',
-  'Review it under Devices in Settings → Devices & access.': 'Tinjau di Perangkat pada Pengaturan → Perangkat & akses.',
+  'Review it under Devices in Settings → Hosts and phones.': 'Tinjau di Perangkat pada Pengaturan → Host dan ponsel.',
   'Changes from other devices': 'Perubahan dari perangkat lain',
   'You are looking at {0}. To connect and remove its devices from here, it needs to allow this.':
     'Kamu sedang melihat {0}. Untuk menghubungkan dan menghapus perangkatnya dari sini, host itu perlu mengizinkannya.',
@@ -9140,13 +9171,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} asks to let its agents start threads here. Choose the most access their threads get, then answer.':
     '{0} meminta agar agent-nya bisa memulai thread di sini. Pilih akses paling tinggi untuk thread-nya, lalu jawab.',
   'Link {0}': 'Tautkan {0}',
-  'Waiting for {0} to allow it. There, answer the request under Settings → Devices & access.':
-    'Menunggu {0} mengizinkannya. Di sana, jawab permintaannya di Pengaturan → Perangkat & akses.',
+  'Waiting for {0} to allow it. There, answer the request under Settings → Hosts and phones.':
+    'Menunggu {0} mengizinkannya. Di sana, jawab permintaannya di Pengaturan → Host dan ponsel.',
   'Link it from Ramu on the computer this thread runs on.': 'Tautkan dari Ramu di komputer tempat thread ini berjalan.',
-  'Linking lasts until you forget it under Settings → Devices & access → Linked hosts.':
-    'Tautan bertahan sampai kamu melupakannya di Pengaturan → Perangkat & akses → Host yang ditautkan.',
-  'Link it in Ramu on the computer this thread runs on (Settings → Devices & access → Linked hosts), then tap Continue.':
-    'Tautkan di Ramu pada komputer tempat thread ini berjalan (Pengaturan → Perangkat & akses → Host yang ditautkan), lalu ketuk Lanjut.',
+  'Linking lasts until you forget it under Settings → Hosts and phones → Linked hosts.':
+    'Tautan bertahan sampai kamu melupakannya di Pengaturan → Host dan ponsel → Host yang ditautkan.',
+  'Link it in Ramu on the computer this thread runs on (Settings → Hosts and phones → Linked hosts), then tap Continue.':
+    'Tautkan di Ramu pada komputer tempat thread ini berjalan (Pengaturan → Host dan ponsel → Host yang ditautkan), lalu ketuk Lanjut.',
   'Agents on {0} start threads here': 'Agent di {0} memulai thread di sini',
   'Full access without {0}': 'Akses penuh tanpa {0}',
   'It can also use': 'Juga bisa memakai',
@@ -9461,7 +9492,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Before a pull request opens, a read-only thread checks the branch on another model and reports problems back to the thread.': 'Sebelum pull request dibuka, thread baca-saja memeriksa branch dengan model lain dan melaporkan masalah ke thread tersebut.',
   'Review model': 'Model peninjau',
   'Empty uses a model from a second signed-in provider, else the thread’s own model.': 'Jika kosong, memakai model dari penyedia lain yang sudah masuk, atau model thread itu sendiri.',
-  'Routines': 'Rutinitas',
   'Routine': 'Rutinitas',
   'No threads running': 'Tidak ada thread yang berjalan',
   'Threads you, Ramu and your routines start are listed here.': 'Thread yang dimulai olehmu, Ramu, dan rutinitasmu tampil di sini.',

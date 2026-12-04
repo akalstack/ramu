@@ -37,7 +37,7 @@ const LINK_REASON: Record<string, string> = {
 export const OWN_RELAY_GUIDE = 'https://github.com/akalstack/ramu/tree/main/apps/link#run-your-own'
 const TAILSCALE_DOWNLOAD = 'https://tailscale.com/download'
 
-const openSignIn = () => window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'account' } }))
+const openSignIn = () => window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'providers' } }))
 const open = (url: string) => void ramu.invoke('app.openExternal', url).catch(() => {})
 
 /**
@@ -111,7 +111,7 @@ function LinkHolders({
     return (
       <p className={STATUS_LINE} role="status">
         {t(
-          'Your Ramu account’s link is used by {0}. Give it back there (Settings → Devices & access), or use another way here.',
+          'Your Ramu account’s link is used by {0}. Give it back there (Settings → Hosts and phones), or use another way here.',
           { 0: link.takenBy ?? t('another computer') },
         )}
       </p>

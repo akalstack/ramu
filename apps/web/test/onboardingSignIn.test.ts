@@ -2,8 +2,6 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { AccountStatus } from '@ramu/shared/account'
-import type { ForgeConnectionSummary } from '@ramu/shared/types'
-import { githubSetup } from '../src/onboarding/githubSetup'
 
 const state = vi.hoisted(() => ({ account: null as AccountStatus | null }))
 vi.mock('../src/i18n', () => ({
@@ -12,7 +10,6 @@ vi.mock('../src/i18n', () => ({
   useLanguage: () => 'en',
 }))
 vi.mock('../src/ipc', () => ({ invoke: vi.fn(), ramu: { on: () => () => {} } }))
-vi.mock('../src/models/ProviderSetupTerminal', () => ({ runProviderCommand: vi.fn() }))
 vi.mock('../src/git/CommentAvatar', () => ({
   CommentAvatar: ({ name }: { name: string }) => createElement('span', { 'data-avatar': '' }, name),
 }))
@@ -22,47 +19,6 @@ vi.mock('../src/settings/AccountProfile', async (original) => ({
 }))
 
 const { AccountSignIn } = await import('../src/onboarding/SignInRows')
-
-const summary = (extra: Partial<ForgeConnectionSummary>): ForgeConnectionSummary => ({
-  cli: 'signed-in',
-  accounts: [],
-  checkedAt: 0,
-  saved: [],
-  ...extra,
-})
-const cliAccount = (state: 'ok' | 'invalid') =>
-  ({
-    host: 'github.com',
-    login: 'ada',
-    active: true,
-    state,
-    scopes: [],
-  }) as unknown as ForgeConnectionSummary['accounts'][number]
-const savedToken = (state: string) =>
-  ({
-    id: 'c1',
-    origin: 'github.com',
-    enabled: true,
-    selected: true,
-    state,
-  }) as unknown as ForgeConnectionSummary['saved'][number]
-
-describe('GitHub in the Identities step', () => {
-  it('asks for nothing once the GitHub CLI or a chosen saved token works', () => {
-    expect(githubSetup(summary({ accounts: [cliAccount('ok')] }))).toBe('ready')
-    expect(githubSetup(summary({ cli: 'no-cli', saved: [savedToken('connected')] }))).toBe('ready')
-  })
-
-  it('signs in from a terminal when the CLI is installed but has no working account', () => {
-    expect(githubSetup(summary({ cli: 'signed-out' }))).toBe('sign-in')
-    expect(githubSetup(summary({ accounts: [cliAccount('invalid')] }))).toBe('sign-in')
-  })
-
-  it('points to installing the CLI when it is missing and no token works', () => {
-    expect(githubSetup(summary({ cli: 'no-cli' }))).toBe('install')
-    expect(githubSetup(summary({ cli: 'no-cli', saved: [savedToken('failed')] }))).toBe('install')
-  })
-})
 
 const account = (extra: Partial<AccountStatus>): AccountStatus => ({
   signedIn: false,
@@ -76,7 +32,7 @@ const account = (extra: Partial<AccountStatus>): AccountStatus => ({
 })
 const render = () => renderToStaticMarkup(createElement(AccountSignIn, { onError: () => {} }))
 
-describe('the Ramu account in the Other devices step', () => {
+describe('the Ramu account in the While you’re away step', () => {
   it('offers an optional sign-in when signed out', () => {
     state.account = account({})
     const html = render()

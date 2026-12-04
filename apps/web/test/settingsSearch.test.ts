@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { SETTINGS_MENU } from '@ramu/shared/settingsMenu'
-import { desktopCustomizeSection, desktopPageLabel, searchSettings } from '../src/settings/settingsSearch'
+import { pageLabel, searchSettings } from '../src/settings/settingsSearch'
 
 const label = (section: string) => SETTINGS_MENU.find((entry) => entry.id === section)!.label
 const first = (query: string, translate = (text: string) => text) => searchSettings(query, translate, label)[0]
@@ -10,7 +10,7 @@ it('opens the page that owns each moved setting in one step', () => {
   expect(first('emulator')).toMatchObject({ kind: 'page', section: 'devices' })
   expect(first('environment')).toMatchObject({ kind: 'page', section: 'agent-setup', title: 'Environment variables' })
   expect(first('fallback')).toMatchObject({ kind: 'page', section: 'models' })
-  expect(first('export settings')).toMatchObject({ kind: 'page', section: 'account', title: 'Copy settings' })
+  expect(first('export settings')).toMatchObject({ kind: 'page', section: 'providers', title: 'Copy settings' })
 })
 
 it('finds archived threads as the sidebar view, not a settings page', () => {
@@ -44,25 +44,18 @@ it('finds rows agents can change by the same titles the page shows', () => {
   })
 })
 
-it('names Customize as the page for plugin results, which the desktop keeps out of Settings', () => {
-  expect(searchSettings('plugins', (text) => text, desktopPageLabel)[0]).toMatchObject({
-    kind: 'page',
-    section: 'plugins',
-    label: 'Customize',
-  })
-  for (const result of searchSettings('e', (text) => text, desktopPageLabel)) expect(result.label).toBeTruthy()
+it('keeps connectors and skills in Settings, under the pages that hold them', () => {
+  const find = (query: string, title: string) =>
+    searchSettings(query, (text) => text, pageLabel).find((result) => result.title === title)!
+  expect(find('plugins', 'Plugins')).toMatchObject({ kind: 'page', section: 'plugins', label: 'Connectors' })
+  expect(find('mcp servers', 'MCP servers')).toMatchObject({ section: 'plugins', label: 'Connectors' })
+  expect(find('skills', 'Skills')).toMatchObject({ section: 'skills', label: 'Skills' })
+  expect(find('environment variables', 'Environment variables')).toMatchObject({ label: 'Rules and environment' })
+  expect(find('default access', 'Default access')).toMatchObject({ section: 'agent-setup' })
+  for (const result of searchSettings('e', (text) => text, pageLabel)) expect(result.label).toBeTruthy()
 })
 
-it('sends MCP servers and Skills results to Customize, whoever declares them, and Rules to Agent setup', () => {
-  const find = (query: string, title: string) =>
-    searchSettings(query, (text) => text, desktopPageLabel).find((result) => result.title === title)!
-  const mcp = find('mcp servers', 'MCP servers')
-  const skills = find('skills', 'Skills')
-  expect(mcp).toMatchObject({ label: 'Customize' })
-  expect(skills).toMatchObject({ label: 'Customize' })
-  expect(mcp.kind === 'page' && desktopCustomizeSection(mcp.section, mcp.source)).toBe('mcp')
-  expect(skills.kind === 'page' && desktopCustomizeSection(skills.section, skills.source)).toBe('skills')
-  const variables = find('environment variables', 'Environment variables')
-  expect(variables).toMatchObject({ label: 'Agent setup' })
-  expect(variables.kind === 'page' && desktopCustomizeSection(variables.section, variables.source)).toBeNull()
+it('finds the holiday country under Routines and the pull request review under its own page', () => {
+  expect(first('holiday')).toMatchObject({ kind: 'page', section: 'routines', title: 'Holiday country' })
+  expect(first('review before pull')).toMatchObject({ kind: 'page', section: 'review' })
 })
