@@ -25,14 +25,23 @@ const IGNORED_FOR = 7 * 24 * 60 * 60_000
 const ANSWER_WAIT = 24 * 60 * 60_000
 /** The line a Can ask sender's thread ends with when the request needs something changed. */
 const OWNER_LINE = /^\s*NEEDS OWNER:\s*(.+)$/im
-const APP_NAMES: Record<ChannelKind, string> = { telegram: 'Telegram', discord: 'Discord' }
+const APP_NAMES: Record<ChannelKind, string> = {
+  telegram: 'Telegram',
+  discord: 'Discord',
+  slack: 'Slack',
+  whatsapp: 'WhatsApp',
+}
+/** WhatsApp links a separate number as a device by QR code; its keys live in a folder the transport owns, not a token. */
+const TOKENLESS: ReadonlySet<ChannelKind> = new Set(['whatsapp'])
 
 interface SavedChannel {
   id: string
   kind: ChannelKind
   account: string
-  /** The bot's own id in the app. */
+  /** The bot's own id in the app; empty while a WhatsApp number is not linked yet. */
   botId: string
+  /** Where the app says a person opens the bot, when it gives such a link. */
+  link?: string
   owner: ChannelEntry | null
   /** The owner's direct conversation, where notes for the owner go. */
   ownerChat: string | null
@@ -76,9 +85,24 @@ interface Live {
   controller: AbortController
   state: ChannelInfo['state']
   error: string | null
+  qr: string | null
 }
 
-export type TransportFactory = (kind: ChannelKind, token: string) => ChannelTransport
+/** What the host credential store keeps for a channel: the bot token, and Slack's app-level token beside it. */
+export interface ChannelSecret {
+  token: string
+  appToken?: string
+}
+
+/**
+ * Makes the transport for one channel. `secret` is null for apps that keep no token (WhatsApp), and `pairing` gets each
+ * link code such an app shows while it is not linked yet.
+ */
+export type TransportFactory = (
+  kind: ChannelKind,
+  secret: ChannelSecret | null,
+  channel: { id: string; pairing: (qr: string | null) => void },
+) => ChannelTransport
 
 /**
  * Chat apps linked to this host's Ramu chat. Each acts only for senders on its list: the owner's messages go to Ramu's
@@ -130,7 +154,7 @@ export class ChannelService {
   }
 
   private secret(id: string) {
-    return new SavedCredential<{ token: string; label: string }>(
+    return new SavedCredential<ChannelSecret & { label: string }>(
       { key: `channel-secret-${id}`, connectionId: `channel-${id}`, shown: 'label' },
       (key, fallback) => this.getState(key, fallback),
       (key, value) => this.setState(key, value),
@@ -150,6 +174,7 @@ export class ChannelService {
       kind: channel.kind,
       account: channel.account,
       link: appLink(channel),
+      qr: live?.qr ?? null,
       owner: channel.owner,
       linkCode: channel.owner ? null : channel.linkCode,
       canAsk: channel.canAsk,
@@ -166,19 +191,39 @@ export class ChannelService {
     }
   }
 
-  /** Checks the token with the app, keeps it in the host credential store and starts reading the bot's messages. */
-  async add(kind: ChannelKind, token: string): Promise<ChannelInfo> {
-    const transport = this.transportFor(kind, token)
+  /**
+   * Checks the tokens with the app, keeps them in the host credential store and starts reading the bot's messages.
+   * WhatsApp takes no token: its channel starts at once and shows a link code until the separate number scans it.
+   */
+  async add(kind: ChannelKind, token = '', appToken = ''): Promise<ChannelInfo> {
+    const id = randomUUID()
+    if (TOKENLESS.has(kind)) {
+      if (this.saved().some((channel) => channel.kind === kind && !channel.botId))
+        throw new Error('A WhatsApp number is already waiting to be linked. Scan its code, or unlink it first.')
+      const channel = this.fresh(id, kind, { id: '', name: '' })
+      this.save([...this.saved(), channel])
+      this.run(channel)
+      return this.info(channel)
+    }
+    const secret = checkedSecret(kind, token, appToken)
+    const transport = this.transportFor(kind, secret, { id, pairing: () => {} })
     const bot = await transport.connect(AbortSignal.timeout(20_000))
     if (this.saved().some((channel) => channel.kind === kind && channel.account === bot.name))
       throw new Error(`${bot.name} is already linked on this host.`)
-    const id = randomUUID()
-    await this.secret(id).save({ token, label: bot.name })
-    const channel: SavedChannel = {
+    await this.secret(id).save({ ...secret, label: bot.name })
+    const channel = this.fresh(id, kind, bot)
+    this.save([...this.saved(), channel])
+    this.run(channel, transport)
+    return this.info(channel)
+  }
+
+  private fresh(id: string, kind: ChannelKind, bot: { id: string; name: string; link?: string }): SavedChannel {
+    return {
       id,
       kind,
       account: bot.name,
       botId: bot.id,
+      ...(bot.link ? { link: bot.link } : {}),
       owner: null,
       ownerChat: null,
       linkCode: linkCode(),
@@ -189,9 +234,6 @@ export class ChannelService {
       ignored: [],
       asked: [],
     }
-    this.save([...this.saved(), channel])
-    this.run(channel, transport)
-    return this.info(channel)
   }
 
   update(id: string, update: ChannelUpdate): ChannelInfo {
@@ -211,9 +253,16 @@ export class ChannelService {
   }
 
   async remove(id: string): Promise<void> {
-    this.channel(id)
-    this.live.get(id)?.controller.abort()
+    const channel = this.channel(id)
+    const live = this.live.get(id)
+    // A connected device is signed out before its connection stops, so it leaves the app's list of linked devices.
+    await live?.transport?.unlink?.().catch(logFailure)
+    live?.controller.abort()
     this.live.delete(id)
+    if (TOKENLESS.has(channel.kind))
+      await this.transportFor(channel.kind, null, { id, pairing: () => {} })
+        .unlink?.()
+        .catch(logFailure)
     await this.secret(id).remove()
     this.setState(`channel-secret-${id}`, null)
     this.setState(
@@ -238,18 +287,31 @@ export class ChannelService {
   /** Reads one channel's app until it is removed or the host stops, reconnecting after a failure. */
   private run(channel: SavedChannel, ready?: ChannelTransport): void {
     if (this.stopped) return
-    const live: Live = { transport: null, controller: new AbortController(), state: 'connecting', error: null }
+    const live: Live = {
+      transport: null,
+      controller: new AbortController(),
+      state: 'connecting',
+      error: null,
+      qr: null,
+    }
     this.live.set(channel.id, live)
     const signal = live.controller.signal
+    const pairing = (qr: string | null) => {
+      if (live.qr === qr || signal.aborted) return
+      live.qr = qr
+      if (qr) live.error = null
+      this.changed()
+    }
     void (async () => {
       let transport = ready
       while (!signal.aborted) {
         try {
           if (!transport) {
-            const saved = await this.secret(channel.id).read()
-            if (!saved) throw new Error('This channel’s token is missing. Unlink it and link the bot again.')
-            transport = this.transportFor(channel.kind, saved.token)
-            await transport.connect(signal)
+            const saved = TOKENLESS.has(channel.kind) ? null : await this.secret(channel.id).read()
+            if (!saved && !TOKENLESS.has(channel.kind))
+              throw new Error('This channel’s token is missing. Unlink it and link the bot again.')
+            transport = this.transportFor(channel.kind, saved, { id: channel.id, pairing })
+            this.named(channel.id, await transport.connect(signal))
           }
           live.transport = transport
           this.setLive(live, 'connected', null)
@@ -257,12 +319,25 @@ export class ChannelService {
         } catch (error) {
           if (signal.aborted) return
           live.transport = null
+          live.qr = null
           transport = undefined
           this.setLive(live, 'error', error instanceof Error ? error.message : String(error))
           await delay(this.retryMs, signal)
         }
       }
     })()
+  }
+
+  /** Keeps the account's name and id as the app gives them, which a WhatsApp channel learns only once it is linked. */
+  private named(id: string, bot: { id: string; name: string; link?: string }) {
+    const channel = this.channel(id)
+    if (channel.botId === bot.id && channel.account === bot.name && (bot.link ?? channel.link) === channel.link) return
+    this.patch(id, (saved) => ({
+      ...saved,
+      account: bot.name,
+      botId: bot.id,
+      ...(bot.link ? { link: bot.link } : {}),
+    }))
   }
 
   private setLive(live: Live, state: Live['state'], error: string | null) {
@@ -602,10 +677,30 @@ function recent(context: IncomingMessage[]): string[] {
 }
 
 function appLink(channel: SavedChannel): string {
-  if (channel.kind === 'discord')
-    return `https://discord.com/oauth2/authorize?client_id=${channel.botId}&scope=bot&permissions=${DISCORD_PERMISSIONS}`
-  const chat = `https://t.me/${channel.account.replace(/^@/, '')}`
-  return channel.owner || !channel.linkCode ? chat : `${chat}?start=${channel.linkCode}`
+  const linking = !channel.owner && channel.linkCode
+  switch (channel.kind) {
+    case 'discord':
+      return `https://discord.com/oauth2/authorize?client_id=${channel.botId}&scope=bot&permissions=${DISCORD_PERMISSIONS}`
+    case 'slack':
+      return channel.link ?? ''
+    case 'whatsapp':
+      if (!channel.link) return ''
+      return linking ? `${channel.link}?text=${channel.linkCode}` : channel.link
+    case 'telegram': {
+      const chat = `https://t.me/${channel.account.replace(/^@/, '')}`
+      return linking ? `${chat}?start=${channel.linkCode}` : chat
+    }
+  }
+}
+
+/** The tokens an app needs, checked for their shape before the app is asked, so a token pasted in the wrong field is named. */
+function checkedSecret(kind: ChannelKind, token: string, appToken: string): ChannelSecret {
+  if (!token) throw new Error('Paste the bot token.')
+  if (kind !== 'slack') return { token }
+  if (!token.startsWith('xoxb-')) throw new Error('The bot token starts with xoxb-. Copy it from OAuth & Permissions.')
+  if (!appToken.startsWith('xapp-'))
+    throw new Error('The app-level token starts with xapp-. Make one with connections:write under Basic Information.')
+  return { token, appToken }
 }
 
 function linkCode(): string {

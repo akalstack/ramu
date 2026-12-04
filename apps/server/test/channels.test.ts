@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { MessageOrigin } from '@ramu/shared/types'
 import { HostCredentialStore } from '../src/credentials/store'
-import { ChannelService } from '../src/channels/service'
+import { ChannelService, type TransportFactory } from '../src/channels/service'
 import type { ChannelHost } from '../src/channels/chatBridge'
 import type { ThreadOutcome } from '../src/background/threadOutcome'
 import type {
@@ -65,7 +65,7 @@ afterEach(async () => {
   await Promise.all(services.splice(0).map((service) => service.stop()))
 })
 
-async function setup() {
+function makeService(transports: TransportFactory) {
   const state = new Map<string, unknown>()
   const secrets = new Map<string, string>()
   const credentials = new HostCredentialStore(async (_service, key) => ({
@@ -73,22 +73,27 @@ async function setup() {
     getPassword: async () => secrets.get(key) ?? null,
     deletePassword: async () => secrets.delete(key),
   }))
-  const transport = new FakeTransport()
   const host = new FakeHost()
   const service = new ChannelService(
     host,
     <T>(key: string, fallback: T) => (state.has(key) ? (state.get(key) as T) : fallback),
     (key, value) => void state.set(key, value),
-    () => transport,
+    transports,
     () => {},
     () => 'en',
     credentials,
   )
   services.push(service)
-  const channel = await service.add('telegram', '123456:token-value')
+  return { service, host, state, secrets }
+}
+
+async function setup() {
+  const transport = new FakeTransport()
+  const made = makeService(() => transport)
+  const channel = await made.service.add('telegram', '123456:token-value')
   // The listen loop starts on the next turn.
   await new Promise((resolve) => setTimeout(resolve, 0))
-  return { service, transport, host, channel, state, secrets }
+  return { ...made, transport, channel }
 }
 
 const message = (over: Partial<IncomingMessage> = {}): IncomingMessage => ({
@@ -289,5 +294,59 @@ describe('channels', () => {
     await service.remove(channel.id)
     expect(service.list()).toEqual([])
     expect(secrets.size).toBe(0)
+  })
+})
+
+/** A WhatsApp number waiting to be scanned: it shows a link code until the test links it. */
+class PairingTransport extends FakeTransport {
+  unlinked = 0
+  scanned: () => void = () => {}
+  constructor(private readonly pairing: (qr: string | null) => void) {
+    super()
+  }
+  override async connect() {
+    this.pairing('qr-code-1')
+    await new Promise<void>((resolve) => (this.scanned = resolve))
+    this.pairing(null)
+    return { id: '6281100000000', name: '+6281100000000', link: 'https://wa.me/6281100000000' }
+  }
+  async unlink() {
+    this.unlinked++
+  }
+}
+
+describe('channels without a bot token', () => {
+  it('links WhatsApp by QR code, names the number once scanned, and signs it out on unlink', async () => {
+    const made: PairingTransport[] = []
+    const { service, secrets } = makeService((kind, secret, channel) => {
+      expect(kind).toBe('whatsapp')
+      expect(secret).toBeNull()
+      const transport = new PairingTransport(channel.pairing)
+      made.push(transport)
+      return transport
+    })
+    const added = await service.add('whatsapp')
+    expect(added).toMatchObject({ kind: 'whatsapp', account: '', link: '' })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(service.list()[0]).toMatchObject({ qr: 'qr-code-1', state: 'connecting' })
+    await expect(service.add('whatsapp')).rejects.toThrow(/already waiting/)
+    made[0]!.scanned()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const linked = service.list()[0]!
+    expect(linked).toMatchObject({ qr: null, state: 'connected', account: '+6281100000000' })
+    // The owner's link opens the chat with the code already typed.
+    expect(linked.link).toBe(`https://wa.me/6281100000000?text=${linked.linkCode}`)
+    await service.remove(added.id)
+    // The connected device is signed out, and the folder is cleared even if it was not.
+    expect(made.map((transport) => transport.unlinked)).toEqual([1, 1])
+    expect(secrets.size).toBe(0)
+  })
+
+  it('names the Slack token pasted in the wrong field before asking Slack', async () => {
+    const { service } = makeService(() => new FakeTransport())
+    await expect(service.add('slack', 'xapp-1-abc', 'xoxb-123')).rejects.toThrow(/starts with xoxb-/)
+    await expect(service.add('slack', 'xoxb-123-abc')).rejects.toThrow(/starts with xapp-/)
+    const slack = await service.add('slack', 'xoxb-123-abc', 'xapp-1-abc')
+    expect(slack.kind).toBe('slack')
   })
 })

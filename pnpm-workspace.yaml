@@ -25,12 +25,15 @@ catalog:
   vitest: 5.1.2
   zod: 4.6.7
 allowBuilds:
+  # Baileys' preinstall only checks the Node version and protobufjs' postinstall only checks its CLI; neither builds anything.
+  '@whiskeysockets/baileys': false
   electron: true
   electron-winstaller: true
   esbuild: true
   fs-xattr: true
   macos-alias: true
   node-pty: true
+  protobufjs: false
   react-native-enriched-markdown: true
 patchedDependencies:
   react-native-enriched-markdown@1.2.0: patches/react-native-enriched-markdown@1.2.0.patch

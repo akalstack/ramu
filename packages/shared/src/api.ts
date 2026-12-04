@@ -1761,11 +1761,14 @@ export interface RamuMethods extends ArtifactMethods {
   'ramuChat.startFresh'(): import('./types/workspace').RamuChatInfo
   /** Chat apps linked to this host's Ramu chat, with who may talk there and what was ignored. */
   'channels.list'(): ChannelsSummary
-  /** Links a chat app with its bot token, checked with the app first; the token goes to the host credential store. */
-  'channels.add'(kind: ChannelKind, token: string): ChannelInfo
+  /**
+   * Links a chat app with its bot token (and Slack's app-level token), checked with the app first; tokens go to the host
+   * credential store. WhatsApp takes no token: the channel shows a QR code to link a separate number as a device.
+   */
+  'channels.add'(kind: ChannelKind, token?: string, appToken?: string): ChannelInfo
   /** Changes who may talk on a channel, its reactions or its limit. */
   'channels.update'(id: string, update: ChannelUpdate): ChannelInfo
-  /** Unlinks a channel and deletes its token. */
+  /** Unlinks a channel and deletes its token, or signs WhatsApp's linked device out and deletes its keys. */
   'channels.remove'(id: string): ChannelsSummary
   /** A thread's recent chore steps (files moved to the trash or backed up), newest first. */
   'chores.steps'(taskId: string): import('./types/workspace').ChoreStep[]

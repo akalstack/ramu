@@ -10,13 +10,15 @@ import {
   type ChannelUpdate,
 } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
+import { Checkbox } from '@/components/desktop-checkbox'
 import { Input } from '@/components/desktop-input'
 import { Badge } from '@/components/ui/badge'
 import { Dropdown } from '../Menu'
 import { t, useLanguage } from '../i18n'
-import { invoke as openOnThisComputer } from '../ipc'
+import { copyText, invoke as openOnThisComputer } from '../ipc'
 import { errorText } from '../lib/errors'
 import { SettingsScopeContext, useSettingsEvents, useSettingsInvoke } from '../settings/SettingsScope'
+import { useQrImage } from '../settings/usePairingOffer'
 import {
   SETTINGS_CARD_LINE,
   SettingsCard,
@@ -25,38 +27,119 @@ import {
   SettingsSectionHead,
 } from '../settings/cards'
 
+interface AppCopy {
+  name: string
+  link: string
+  setup: string
+  /** The page where the bot is made, and its button. */
+  page?: { url: string; label: string }
+  tokenCheck: string
+  /** What a sender's ID is called in the app, and how one typed in is read. */
+  userId: string
+  idOf: (typed: string) => string | null
+  send: string
+  /** The card's button that opens the bot in the app. */
+  openApp: string
+}
+
+const numericId = (typed: string) => (/^\d{1,20}$/.test(typed.trim()) ? typed.trim() : null)
+
 /** What each app needs to link: where its bot is made, what to do there, and what its user IDs are called. */
-const APPS: Record<
-  ChannelKind,
-  { name: string; link: string; setup: string; open: string; tokenCheck: string; userId: string; send: string }
-> = {
+const APPS: Record<ChannelKind, AppCopy> = {
   telegram: {
     name: 'Telegram',
     link: 'Link Telegram',
     setup:
       'In Telegram, message @BotFather, send /newbot and paste the token it gives you. To use it in groups, send /setprivacy and turn privacy off, so it can read the recent messages when it is called.',
-    open: 'Open @BotFather',
+    page: { url: 'https://t.me/BotFather', label: 'Open @BotFather' },
     tokenCheck:
       'The token goes straight to the host’s credential store, is checked with Telegram, and is never shown again.',
     userId: 'Telegram user ID',
+    idOf: numericId,
     send: 'Send this code to {0} from your own Telegram account:',
+    openApp: 'Open in Telegram',
   },
   discord: {
     name: 'Discord',
     link: 'Link Discord',
     setup:
       'In the Discord Developer Portal, make an application, open Bot, turn on Message Content Intent, then reset the token and paste it here. Add the bot to a server you are in, so you can message it.',
-    open: 'Open the Developer Portal',
+    page: { url: 'https://discord.com/developers/applications', label: 'Open the Developer Portal' },
     tokenCheck:
       'The token goes straight to the host’s credential store, is checked with Discord, and is never shown again.',
     userId: 'Discord user ID',
+    idOf: numericId,
     send: 'Send this code to {0} in a direct message from your own Discord account:',
+    openApp: 'Add to a server',
+  },
+  slack: {
+    name: 'Slack',
+    link: 'Link Slack',
+    setup:
+      'In Slack’s app settings, choose Create New App → From a manifest, pick your workspace and paste the manifest below. Install the app to the workspace and copy the Bot User OAuth Token from OAuth & Permissions. Then, under Basic Information, make an app-level token with connections:write.',
+    page: { url: 'https://api.slack.com/apps?new_app=1', label: 'Open Slack apps' },
+    tokenCheck:
+      'The tokens go straight to the host’s credential store, are checked with Slack, and are never shown again.',
+    userId: 'Slack member ID',
+    idOf: (typed) => (/^[UW][A-Z0-9]{2,20}$/.test(typed.trim()) ? typed.trim() : null),
+    send: 'Send this code to {0} in a direct message from your own Slack account:',
+    openApp: 'Open in Slack',
+  },
+  whatsapp: {
+    name: 'WhatsApp',
+    link: 'Link WhatsApp',
+    setup:
+      'Ramu links a separate WhatsApp number to this host as a device, the way WhatsApp Web links. Have that number’s phone at hand to scan a QR code.',
+    tokenCheck: 'The device’s keys stay on this host and are deleted when you unlink it.',
+    userId: 'Phone number with country code',
+    idOf: (typed) => {
+      const digits = typed.replace(/[\s()+.-]/g, '')
+      return /^\d{6,20}$/.test(digits) ? digits : null
+    },
+    send: 'Send this code to {0} from your own WhatsApp:',
+    openApp: 'Open in WhatsApp',
   },
 }
-const SETUP_PAGES: Record<ChannelKind, string> = {
-  telegram: 'https://t.me/BotFather',
-  discord: 'https://discord.com/developers/applications',
-}
+
+/** Creates the Slack app Ramu needs in one step: the scopes to read and answer, its events, buttons and Socket Mode. */
+const SLACK_MANIFEST = JSON.stringify(
+  {
+    display_information: { name: 'Ramu' },
+    features: {
+      app_home: { home_tab_enabled: false, messages_tab_enabled: true, messages_tab_read_only_enabled: false },
+      bot_user: { display_name: 'Ramu', always_online: true },
+    },
+    oauth_config: {
+      scopes: {
+        bot: [
+          'app_mentions:read',
+          'channels:history',
+          'channels:read',
+          'chat:write',
+          'groups:history',
+          'groups:read',
+          'im:history',
+          'im:read',
+          'mpim:history',
+          'mpim:read',
+          'reactions:write',
+          'users:read',
+        ],
+      },
+    },
+    settings: {
+      event_subscriptions: {
+        bot_events: ['app_mention', 'message.channels', 'message.groups', 'message.im', 'message.mpim'],
+      },
+      interactivity: { is_enabled: true },
+      org_deploy_enabled: false,
+      socket_mode_enabled: true,
+      token_rotation_enabled: false,
+    },
+  },
+  null,
+  2,
+)
 
 /**
  * Settings → Connectors → Channels: chat apps linked to this host's Ramu chat, each with who may talk there (the
@@ -82,7 +165,7 @@ export function ChannelsSection() {
         help={t('Talk to Ramu’s chat on this host from a chat app. Ramu acts only for people on each channel’s list.')}
         action={
           summary?.canAdminister && !adding ? (
-            <span className="flex flex-none items-center gap-2">
+            <span className="flex flex-wrap items-center justify-end gap-2">
               {CHANNEL_KINDS.map((kind) => (
                 <Button key={kind} variant="secondary" size="sm" onClick={() => setAdding(kind)}>
                   {t(APPS[kind].link)}
@@ -121,7 +204,7 @@ export function ChannelsSection() {
         {summary && !summary.channels.length && !adding && (
           <SettingsEmpty>
             {summary.canAdminister
-              ? t('No chat apps linked. Link a Telegram or Discord bot to reach Ramu from there.')
+              ? t('No chat apps linked. Link Telegram, Discord, Slack or WhatsApp to reach Ramu from there.')
               : t('Link chat apps in Ramu on the machine running this host.')}
           </SettingsEmpty>
         )}
@@ -134,19 +217,32 @@ function LinkApp({ kind, onDone }: { kind: ChannelKind; onDone: (added: ChannelI
   const app = APPS[kind]
   const invoke = useSettingsInvoke()
   const [token, setToken] = useState('')
+  const [appToken, setAppToken] = useState('')
+  const [separate, setSeparate] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const tokenId = useId()
+  const appTokenId = useId()
+  const separateId = useId()
+  const page = app.page
+  const ready =
+    kind === 'whatsapp' ? separate : token.trim().length >= 8 && (kind !== 'slack' || appToken.trim().length >= 8)
   return (
     <form
       className="mb-3 flex flex-col gap-3 rounded-(--radius-m) bg-fill p-3"
       aria-label={t(app.link)}
       onSubmit={(event) => {
         event.preventDefault()
-        if (busy || token.trim().length < 8) return
+        if (busy || !ready) return
         setBusy(true)
         setError(null)
-        invoke('channels.add', kind, token.trim()).then(
+        const adding =
+          kind === 'whatsapp'
+            ? invoke('channels.add', kind)
+            : kind === 'slack'
+              ? invoke('channels.add', kind, token.trim(), appToken.trim())
+              : invoke('channels.add', kind, token.trim())
+        adding.then(
           (added) => onDone(added),
           (reason) => {
             setError(errorText(reason))
@@ -157,33 +253,70 @@ function LinkApp({ kind, onDone }: { kind: ChannelKind; onDone: (added: ChannelI
     >
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <p className="m-0 min-w-0 flex-1 basis-64 text-caption text-muted-foreground">{t(app.setup)}</p>
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          onClick={() => void openOnThisComputer('app.openExternal', SETUP_PAGES[kind])}
-        >
-          {t(app.open)}
-          <ExternalLink data-icon="inline-end" />
-        </Button>
+        {page && (
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => void openOnThisComputer('app.openExternal', page.url)}
+          >
+            {t(page.label)}
+            <ExternalLink data-icon="inline-end" />
+          </Button>
+        )}
       </div>
-      <div className="flex min-w-0 flex-col gap-1.5">
-        <label htmlFor={tokenId} className="text-caption">
-          {t('Bot token')}
-        </label>
-        <Input
-          id={tokenId}
-          className="w-full! flex-auto!"
-          type="password"
-          autoComplete="off"
-          spellCheck={false}
-          autoFocus
-          placeholder={t('Paste the token')}
-          disabled={busy}
-          value={token}
-          onChange={(event) => setToken(event.target.value)}
-        />
-      </div>
+      {kind === 'slack' && (
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <span className="flex items-center justify-between gap-2 text-caption">
+            {t('App manifest')}
+            <Button type="button" variant="ghost" size="sm" onClick={() => void copyText(SLACK_MANIFEST)}>
+              {t('Copy')}
+            </Button>
+          </span>
+          <pre className="m-0 max-h-32 overflow-auto rounded-(--radius-s) bg-background p-2 font-mono text-caption select-all">
+            {SLACK_MANIFEST}
+          </pre>
+        </div>
+      )}
+      {kind === 'whatsapp' ? (
+        <div className="flex flex-col gap-2 text-caption">
+          <p role="note" className="m-0 text-destructive">
+            {t(
+              'WhatsApp’s terms do not allow linking an automated device, and WhatsApp can ban the number. Use a separate number, never your own.',
+            )}
+          </p>
+          <span className="flex items-center gap-2">
+            <Checkbox
+              id={separateId}
+              checked={separate}
+              disabled={busy}
+              onCheckedChange={(checked) => setSeparate(checked === true)}
+            />
+            <label htmlFor={separateId}>{t('I will link a separate number, not my own')}</label>
+          </span>
+        </div>
+      ) : (
+        <>
+          {kind === 'slack' && (
+            <TokenField
+              id={appTokenId}
+              label={t('App-level token (xapp-…)')}
+              value={appToken}
+              disabled={busy}
+              onChange={setAppToken}
+              autoFocus
+            />
+          )}
+          <TokenField
+            id={tokenId}
+            label={kind === 'slack' ? t('Bot token (xoxb-…)') : t('Bot token')}
+            value={token}
+            disabled={busy}
+            onChange={setToken}
+            autoFocus={kind !== 'slack'}
+          />
+        </>
+      )}
       {error && (
         <p role="alert" className="m-0 text-caption text-destructive">
           {error}
@@ -195,12 +328,67 @@ function LinkApp({ kind, onDone }: { kind: ChannelKind; onDone: (added: ChannelI
           <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => onDone(null)}>
             {t('Cancel')}
           </Button>
-          <Button type="submit" size="sm" disabled={busy || token.trim().length < 8}>
-            {busy ? t('Checking…') : t('Link')}
+          <Button type="submit" size="sm" disabled={busy || !ready}>
+            {busy ? t('Checking…') : kind === 'whatsapp' ? t('Show the QR code') : t('Link')}
           </Button>
         </span>
       </div>
     </form>
+  )
+}
+
+function TokenField({
+  id,
+  label,
+  value,
+  disabled,
+  onChange,
+  autoFocus,
+}: {
+  id: string
+  label: string
+  value: string
+  disabled: boolean
+  onChange: (value: string) => void
+  autoFocus: boolean
+}) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <label htmlFor={id} className="text-caption">
+        {label}
+      </label>
+      <Input
+        id={id}
+        className="w-full! flex-auto!"
+        type="password"
+        autoComplete="off"
+        spellCheck={false}
+        autoFocus={autoFocus}
+        placeholder={t('Paste the token')}
+        disabled={disabled}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </div>
+  )
+}
+
+/** WhatsApp's device-link code, until the separate number scans it. */
+function PairingQr({ code }: { code: string }) {
+  const image = useQrImage(code, 400)
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      {image ? (
+        <img src={image} alt={t('WhatsApp link code')} width={200} height={200} className="rounded-(--radius-s)" />
+      ) : (
+        <div className="size-[200px] rounded-(--radius-s) bg-fill" aria-hidden />
+      )}
+      <p className="m-0 min-w-0 flex-1 basis-48">
+        {t(
+          'On the separate number’s phone, open WhatsApp → Settings → Linked devices → Link a device, and scan this code. It changes every little while until it is scanned.',
+        )}
+      </p>
+    </div>
   )
 }
 
@@ -234,7 +422,7 @@ function ChannelCard({
   const openApp = () => void openOnThisComputer('app.openExternal', channel.link)
   return (
     <SettingsCard
-      title={`${app.name} · ${channel.account}`}
+      title={`${app.name} · ${channel.account || t('Number not linked yet')}`}
       badges={
         channel.state === 'connected' ? (
           <Badge variant="secondary">{t('Connected')}</Badge>
@@ -264,15 +452,18 @@ function ChannelCard({
             {channel.error}
           </p>
         )}
-        {channel.linkCode && (
+        {channel.qr && canAdminister && <PairingQr code={channel.qr} />}
+        {channel.linkCode && channel.account && (
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span>
               {t(app.send, { 0: channel.account })} <strong className="font-mono">{channel.linkCode}</strong>
             </span>
-            <Button variant="secondary" size="sm" onClick={openApp}>
-              {channel.kind === 'discord' ? t('Add to a server') : t('Open in Telegram')}
-              <ExternalLink data-icon="inline-end" />
-            </Button>
+            {channel.link && (
+              <Button variant="secondary" size="sm" onClick={openApp}>
+                {t(app.openApp)}
+                <ExternalLink data-icon="inline-end" />
+              </Button>
+            )}
           </div>
         )}
         {channel.owner && canAdminister && (
@@ -289,7 +480,7 @@ function ChannelCard({
           entries={channel.canAsk}
           disabled={disabled}
           onChange={(canAsk) => change({ canAsk })}
-          addLabel={t(app.userId)}
+          add={{ label: t(app.userId), idOf: app.idOf }}
         />
         <EntryList
           title={t('Groups')}
@@ -356,19 +547,20 @@ function EntryList({
   entries,
   disabled,
   onChange,
-  addLabel,
+  add,
 }: {
   title: string
   help: string
   entries: ChannelEntry[]
   disabled: boolean
   onChange: (entries: ChannelEntry[]) => void
-  /** Offers adding one by its ID; without it, entries come from **Allow** on what was ignored. */
-  addLabel?: string
+  /** Offers adding one by its ID, read the app's way; without it, entries come from **Allow** on what was ignored. */
+  add?: { label: string; idOf: (typed: string) => string | null }
 }) {
   const [id, setId] = useState('')
   const [name, setName] = useState('')
   const idField = useId()
+  const typed = add?.idOf(id) ?? null
   return (
     <div className="flex flex-col gap-1">
       <span>
@@ -389,34 +581,28 @@ function EntryList({
           </Button>
         </div>
       ))}
-      {addLabel && !disabled && (
+      {add && !disabled && (
         <form
           className="flex flex-wrap items-center gap-2"
           onSubmit={(event) => {
             event.preventDefault()
-            if (!/^\d{1,20}$/.test(id.trim())) return
-            onChange([...entries, { id: id.trim(), name: name.trim() || id.trim() }])
+            if (!typed) return
+            onChange([...entries, { id: typed, name: name.trim() || id.trim() }])
             setId('')
             setName('')
           }}
         >
           <label htmlFor={idField} className="sr-only">
-            {addLabel}
+            {add.label}
           </label>
-          <Input
-            id={idField}
-            inputMode="numeric"
-            placeholder={addLabel}
-            value={id}
-            onChange={(event) => setId(event.target.value)}
-          />
+          <Input id={idField} placeholder={add.label} value={id} onChange={(event) => setId(event.target.value)} />
           <Input
             aria-label={t('Name')}
             placeholder={t('Name')}
             value={name}
             onChange={(event) => setName(event.target.value)}
           />
-          <Button type="submit" variant="secondary" size="sm" disabled={!/^\d{1,20}$/.test(id.trim())}>
+          <Button type="submit" variant="secondary" size="sm" disabled={!typed}>
             {t('Add')}
           </Button>
         </form>

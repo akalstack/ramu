@@ -38,6 +38,8 @@ export default defineConfig({
         // compilation resolves) belongs there; plain JavaScript packages go in devDependencies to keep the download small.
         // Playwright ships its own runtime files; keep it as a packaged production dependency.
         // QuickJS loads its .wasm file from beside its own module, so it stays a packaged dependency too.
+        // Baileys (WhatsApp channels) is loaded only when one is used, and probes optional image and audio packages
+        // that must not be bundled, so it is a packaged dependency as well.
         // ws probes these optional native accelerators inside try/catch. Leave resolution to Node
         // so Vite's development-only missing-peer stubs cannot throw before ws can fall back.
         external: [

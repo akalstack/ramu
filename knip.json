@@ -22,6 +22,7 @@
         "playwright-core",
         "quickjs-emscripten-core",
         "@jitl/quickjs-wasmfile-release-sync",
+        "@whiskeysockets/baileys",
         "undici",
         "@electron-forge/*",
         "@ramu/web",

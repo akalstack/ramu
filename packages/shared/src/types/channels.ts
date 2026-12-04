@@ -1,5 +1,5 @@
 /** Chat apps a host can link as a channel to its Ramu chat. */
-export const CHANNEL_KINDS = ['telegram', 'discord'] as const
+export const CHANNEL_KINDS = ['telegram', 'discord', 'slack', 'whatsapp'] as const
 export type ChannelKind = (typeof CHANNEL_KINDS)[number]
 
 /** `status`: 👀 on a message while its work runs, then a done or failed mark. `off`: no reactions. */
@@ -24,8 +24,9 @@ export interface ChannelInfo {
   /** The bot's name in the app, such as `@ramu_bot`. */
   account: string
   /**
-   * Where the person opens the bot: its Telegram chat (carrying the link code while no owner is linked), or Discord's
-   * page that adds it to a server, which a direct message to it needs first.
+   * Where the person opens the bot: its Telegram or WhatsApp chat (carrying the link code while no owner is linked),
+   * Discord's page that adds it to a server, which a direct message to it needs first, or the Slack app's messages.
+   * Empty while a WhatsApp number is not linked yet.
    */
   link: string
   /** The person's own account in the app, linked with a one-time code; their messages go to Ramu's chat. */
@@ -42,6 +43,8 @@ export interface ChannelInfo {
   /** What their work used this month, in the same units. */
   spentUsd: number
   ignored: ChannelIgnored[]
+  /** WhatsApp's device-link code, shown as a QR code while the host waits for the separate number to scan it. */
+  qr: string | null
   state: 'connecting' | 'connected' | 'error'
   /** Why the channel cannot reach the app, such as a revoked token. */
   error: string | null

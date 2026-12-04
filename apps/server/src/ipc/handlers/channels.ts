@@ -4,6 +4,7 @@ import { CHANNEL_KINDS, type ChannelKind, type ChannelUpdate } from '@ramu/share
 import type { ChannelService } from '../../channels/service'
 import type { RegisterHandlers } from '../types'
 
+const token = z.string().trim().min(8).max(4000).regex(/^\S+$/, 'Paste the token alone')
 const entry = z.object({ id: z.string().trim().min(1).max(100), name: z.string().trim().min(1).max(200) })
 const update = z
   .object({
@@ -32,11 +33,8 @@ export const registerChannelHandlers: RegisterHandlers = (ctx) => {
       run: () => ({ channels: service().list(), canAdminister: administrator() }),
     },
     'channels.add': {
-      args: z.tuple([
-        z.enum(CHANNEL_KINDS),
-        z.string().trim().min(8).max(4000).regex(/^\S+$/, 'Paste the token alone'),
-      ]),
-      run: (kind: ChannelKind, token: string) => admin().add(kind, token),
+      args: z.tuple([z.enum(CHANNEL_KINDS), token.optional(), token.optional()]),
+      run: (kind: ChannelKind, botToken?: string, appToken?: string) => admin().add(kind, botToken, appToken),
     },
     'channels.update': {
       args: z.tuple([z.uuid(), update]),

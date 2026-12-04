@@ -32,11 +32,16 @@ export interface OutgoingOptions {
 
 /** The part of a channel that speaks one app's API. Everything else (who may talk, what runs) is the app's business. */
 export interface ChannelTransport {
-  /** Checks the token with the app and names the bot account. */
-  connect(signal?: AbortSignal): Promise<{ id: string; name: string }>
+  /**
+   * Checks the token with the app and names the bot account, with where a person opens it when the app gives such a
+   * link. WhatsApp resolves once the separate number has scanned the link code.
+   */
+  connect(signal?: AbortSignal): Promise<{ id: string; name: string; link?: string }>
   /** Reads new messages until the signal ends or the app refuses; a refusal rejects with a message a person can act on. */
   listen(on: (event: IncomingEvent) => void, signal: AbortSignal): Promise<void>
   send(conversationId: string, text: string, options?: OutgoingOptions): Promise<void>
   /** Sets or clears (null) Ramu's mark on a message. */
   mark(conversationId: string, messageId: string, mark: ChannelMark | null): Promise<void>
+  /** Signs this host out of the app and deletes what the app keeps on the host, for apps that keep more than a token. */
+  unlink?(): Promise<void>
 }

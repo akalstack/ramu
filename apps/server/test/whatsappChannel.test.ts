@@ -1,0 +1,256 @@
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import type { IncomingEvent } from '../src/channels/transport'
+import {
+  WhatsAppTransport,
+  type WhatsAppConnection,
+  type WhatsAppLink,
+  type WhatsAppMessage,
+} from '../src/channels/whatsapp'
+
+const ME = { id: '6281100000000:4@s.whatsapp.net', lid: '99887766:4@lid' }
+
+/** Stands in for Baileys: the test plays WhatsApp's side and reads what the transport sent. */
+class FakeLink implements WhatsAppLink {
+  sent: { jid: string; text: string; quoted?: string }[] = []
+  reactions: { jid: string; key: WhatsAppMessage['key']; emoji: string }[] = []
+  loggedOut = false
+  closed = false
+  private connection: ((update: WhatsAppConnection) => void) | null = null
+  private messages: ((messages: WhatsAppMessage[]) => void) | null = null
+  constructor(private readonly user: typeof ME | undefined = ME) {}
+  me() {
+    return this.user
+  }
+  onConnection(listener: (update: WhatsAppConnection) => void) {
+    this.connection = listener
+  }
+  onMessages(listener: (messages: WhatsAppMessage[]) => void) {
+    this.messages = listener
+  }
+  async sendText(jid: string, text: string, quoted?: WhatsAppMessage) {
+    this.sent.push({ jid, text, ...(quoted?.key.id ? { quoted: quoted.key.id } : {}) })
+  }
+  async react(jid: string, key: WhatsAppMessage['key'], emoji: string) {
+    this.reactions.push({ jid, key, emoji })
+  }
+  async groupName() {
+    return 'Team'
+  }
+  async logout() {
+    this.loggedOut = true
+  }
+  close() {
+    this.closed = true
+  }
+  update(update: WhatsAppConnection) {
+    this.connection?.(update)
+  }
+  receive(...messages: WhatsAppMessage[]) {
+    this.messages?.(messages)
+  }
+}
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
+const dirs: string[] = []
+afterEach(() => {
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+})
+
+function setup(links: FakeLink[]) {
+  const root = mkdtempSync(join(tmpdir(), 'ramu-whatsapp-'))
+  dirs.push(root)
+  const authDir = join(root, 'auth')
+  mkdirSync(authDir)
+  writeFileSync(join(authDir, 'creds.json'), '{}')
+  const codes: (string | null)[] = []
+  const opened: FakeLink[] = []
+  const transport = new WhatsAppTransport(
+    authDir,
+    (qr) => codes.push(qr),
+    () => 'en',
+    async () => {
+      const link = links[opened.length]!
+      opened.push(link)
+      // Baileys reports the connection only after the socket is made and its listeners are on.
+      setTimeout(() => script.get(link)?.(link), 0)
+      return link
+    },
+    0,
+  )
+  const script = new Map<FakeLink, (link: FakeLink) => void>()
+  return { transport, codes, opened, authDir, script }
+}
+
+/** Links the transport and starts listening; returns the link and what it heard. */
+async function listening() {
+  const link = new FakeLink()
+  const context = setup([link])
+  context.script.set(link, (l) => l.update({ state: 'open' }))
+  const events: IncomingEvent[] = []
+  const stop = new AbortController()
+  const done = context.transport.listen((event) => events.push(event), stop.signal)
+  await tick()
+  return { ...context, link, events, stop, done }
+}
+
+const text = (
+  over: Partial<WhatsAppMessage['key']>,
+  body: WhatsAppMessage['message'],
+  extra = {},
+): WhatsAppMessage => ({
+  key: { remoteJid: '6281200000000@s.whatsapp.net', id: 'M1', fromMe: false, ...over },
+  messageTimestamp: 1764936000,
+  pushName: 'Ana',
+  message: body,
+  ...extra,
+})
+
+describe('WhatsApp channel', () => {
+  it('shows each link code until the number scans one, then reconnects as WhatsApp asks and names the number', async () => {
+    const first = new FakeLink()
+    const second = new FakeLink()
+    const { transport, codes, opened, script } = setup([first, second])
+    script.set(first, (link) => {
+      link.update({ qr: 'code-1' })
+      link.update({ qr: 'code-2' })
+      link.update({ state: 'close', code: 515 })
+    })
+    script.set(second, (link) => link.update({ state: 'open' }))
+    expect(await transport.connect()).toEqual({
+      id: '6281100000000',
+      name: '+6281100000000',
+      link: 'https://wa.me/6281100000000',
+    })
+    expect(codes).toEqual(['code-1', 'code-2', null])
+    expect(opened).toHaveLength(2)
+    expect(first.closed).toBe(true)
+  })
+
+  it('says the code expired when nobody scanned it', async () => {
+    const link = new FakeLink()
+    const { transport, script } = setup([link])
+    script.set(link, (l) => {
+      l.update({ qr: 'code-1' })
+      l.update({ state: 'close', code: 408 })
+    })
+    await expect(transport.connect()).rejects.toThrow(/expired/)
+  })
+
+  it('deletes the device keys when WhatsApp signs the host out', async () => {
+    const { link, done, authDir } = await listening()
+    link.update({ state: 'close', code: 401 })
+    await expect(done).rejects.toThrow(/signed this host out/)
+    expect(existsSync(authDir)).toBe(false)
+  })
+
+  it('reads direct and group messages, mentions by LID, replies to Ramu and skips its own and status posts', async () => {
+    const { link, events, stop, done } = await listening()
+    link.receive(
+      text({ remoteJid: '1234@lid', remoteJidAlt: '6281200000000@s.whatsapp.net' }, { conversation: ' hello ' }),
+      text({ fromMe: true, id: 'M2' }, { conversation: 'mine' }),
+      text({ remoteJid: 'status@broadcast', id: 'M3' }, { conversation: 'story' }),
+      text(
+        { remoteJid: '1203@g.us', id: 'M4', participant: '555@lid', participantAlt: '6281300000000@s.whatsapp.net' },
+        {
+          extendedTextMessage: {
+            text: '@99887766 fix what Budi said',
+            contextInfo: {
+              stanzaId: 'R1',
+              participant: '6281100000000@s.whatsapp.net',
+              mentionedJid: ['99887766@lid'],
+              quotedMessage: { conversation: 'Done.' },
+            },
+          },
+        },
+        { pushName: 'Budi' },
+      ),
+    )
+    await tick()
+    expect(events).toEqual([
+      {
+        kind: 'message',
+        message: {
+          id: 'M1',
+          conversation: { id: '1234@lid', kind: 'direct', name: 'Ana' },
+          sender: { id: '6281200000000', name: 'Ana' },
+          text: 'hello',
+          at: 1764936000000,
+          mentionsBot: false,
+        },
+      },
+      {
+        kind: 'message',
+        message: {
+          id: 'M4',
+          conversation: { id: '1203@g.us', kind: 'group', name: 'Team' },
+          sender: { id: '6281300000000', name: 'Budi' },
+          text: '@99887766 fix what Budi said',
+          at: 1764936000000,
+          mentionsBot: true,
+          replyTo: { id: 'R1', fromBot: true, sender: '+6281100000000', text: 'Done.' },
+        },
+      },
+    ])
+    stop.abort()
+    await done
+  })
+
+  it('offers choices as numbered lines and reads the number back as the choice', async () => {
+    const { link, transport, events, stop, done } = await listening()
+    const owner = '6281200000000@s.whatsapp.net'
+    // Without an offer, a number is an ordinary message.
+    link.receive(text({ id: 'A1' }, { conversation: '1' }))
+    await tick()
+    await transport.send(owner, 'Budi asked for a change on WhatsApp: push the fix', {
+      choices: [
+        { label: 'Run it', data: 'run:abc' },
+        { label: 'Ignore', data: 'skip:abc' },
+      ],
+    })
+    expect(link.sent.at(-1)?.text).toBe(
+      'Budi asked for a change on WhatsApp: push the fix\n\n1. Run it\n2. Ignore\n\nReply with the number.',
+    )
+    link.receive(text({ id: 'A2' }, { conversation: ' 1 ' }))
+    // The offer is answered once; the same number again is a message.
+    link.receive(text({ id: 'A3' }, { conversation: '1' }))
+    await tick()
+    expect(events.map((event) => (event.kind === 'choice' ? event.choice.data : event.message.text))).toEqual([
+      '1',
+      'run:abc',
+      '1',
+    ])
+    stop.abort()
+    await done
+  })
+
+  it('replies quoting the message and swaps its status reaction on it', async () => {
+    const { link, transport, stop, done } = await listening()
+    const group = '1203@g.us'
+    link.receive(
+      text({ remoteJid: group, id: 'G1', participant: '6281300000000@s.whatsapp.net' }, { conversation: 'Ramu?' }),
+    )
+    await tick()
+    await transport.send(group, 'On it.', { replyTo: 'G1' })
+    expect(link.sent).toEqual([{ jid: group, text: 'On it.', quoted: 'G1' }])
+    await transport.mark(group, 'G1', 'working')
+    await transport.mark(group, 'G1', null)
+    expect(link.reactions.map((reaction) => [reaction.key.participant, reaction.emoji])).toEqual([
+      ['6281300000000@s.whatsapp.net', '👀'],
+      ['6281300000000@s.whatsapp.net', ''],
+    ])
+    stop.abort()
+    await done
+  })
+
+  it('signs the device out and deletes its keys on unlink', async () => {
+    const { link, transport, authDir, stop, done } = await listening()
+    await transport.unlink()
+    expect(link.loggedOut).toBe(true)
+    expect(existsSync(authDir)).toBe(false)
+    stop.abort()
+    await done
+  })
+})

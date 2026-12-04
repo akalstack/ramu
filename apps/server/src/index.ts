@@ -229,6 +229,8 @@ import { ChannelService } from './channels/service'
 import { ChatBridge } from './channels/chatBridge'
 import { TelegramTransport } from './channels/telegram'
 import { DiscordTransport } from './channels/discord'
+import { SlackTransport } from './channels/slack'
+import { WhatsAppTransport } from './channels/whatsapp'
 import { registerChoreTools } from './background/choreTrash'
 import { choreThread, projectRoots } from './workspace/ramuFolder'
 import { projectFolderRefusal } from './agent/permissions'
@@ -1844,6 +1846,8 @@ agents.continueNativeTask = (sessionId, work, settings) => agentThreads.continue
 const ramuChat = new RamuChat(workspace, agents)
 // Channels reach Ramu's chat through the same methods a person's client calls; Can ask senders' work is priced as
 // routines' is, so a channel's limit reads like a routine's.
+const channelLanguage = () =>
+  workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).language === 'id' ? 'id' : 'en'
 const channels = new ChannelService(
   new ChatBridge(
     db,
@@ -1856,9 +1860,16 @@ const channels = new ChannelService(
   ),
   (key, fallback) => workspace.getAppState(key, fallback),
   (key, value) => workspace.setAppState(key, value),
-  (kind, token) => (kind === 'discord' ? new DiscordTransport(token) : new TelegramTransport(token)),
+  (kind, secret, channel) => {
+    if (kind === 'whatsapp')
+      // The linked device's keys stay in the profile, apart from app state and settings, and go when it is unlinked.
+      return new WhatsAppTransport(join(userData, 'whatsapp', channel.id), channel.pairing, channelLanguage)
+    const token = secret?.token ?? ''
+    if (kind === 'slack') return new SlackTransport(token, secret?.appToken ?? '')
+    return kind === 'discord' ? new DiscordTransport(token) : new TelegramTransport(token)
+  },
   () => send('channels:changed', null),
-  () => (workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).language === 'id' ? 'id' : 'en'),
+  channelLanguage,
 )
 agentThreads.gitEmail = (place) =>
   place.projectId !== undefined

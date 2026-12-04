@@ -1,0 +1,338 @@
+import type { SocketFactory } from './discord'
+import { messageParts } from './telegram'
+import type { ChannelMark, ChannelTransport, IncomingEvent, OutgoingOptions } from './transport'
+
+const API = 'https://slack.com/api'
+/** Slack truncates longer messages; a longer reply goes out in parts. */
+const MESSAGE_LIMIT = 4000
+/** The most a plain-text section above buttons may hold. */
+const SECTION_LIMIT = 3000
+const MARKS: Record<ChannelMark, string> = { working: 'eyes', done: 'white_check_mark', failed: 'x' }
+/** Answers that mean the reaction is already as Ramu wants it. */
+const SETTLED = ['already_reacted', 'no_reaction', 'message_not_found']
+
+interface SlackEvent {
+  type: string
+  subtype?: string
+  channel?: string
+  channel_type?: string
+  user?: string
+  bot_id?: string
+  text?: string
+  ts?: string
+  thread_ts?: string
+  parent_user_id?: string
+}
+interface Interactive {
+  type: string
+  user?: { id: string; name?: string; username?: string }
+  channel?: { id: string }
+  container?: { channel_id?: string }
+  actions?: { action_id?: string; value?: string }[]
+}
+interface Envelope {
+  envelope_id?: string
+  type: string
+  reason?: string
+  payload?: { event?: SlackEvent } & Interactive
+}
+type Answer<T> = T & { ok: boolean; error?: string; needed?: string }
+
+class SlackError extends Error {
+  constructor(
+    message: string,
+    readonly code: string,
+  ) {
+    super(message)
+  }
+}
+
+/** Slack reads `&`, `<` and `>` as markup (links and @channel), so they are escaped and nothing an agent writes pings anyone. */
+const escape = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+const unescape = (text: string) => text.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+
+/**
+ * A Slack app over Socket Mode: events and button taps arrive over a WebSocket opened with the app-level token (so the
+ * host needs no public address), and answers go out over the Web API with the bot token.
+ */
+export class SlackTransport implements ChannelTransport {
+  private bot: { id: string; name: string } | null = null
+  private readonly names = new Map<string, string>()
+  /** Each message's thread, so a reply in a channel goes to its thread; null for a direct message outside a thread. */
+  private readonly threads = new Map<string, string | null>()
+  /** Messages already read: a mention arrives both as a message and as app_mention. */
+  private readonly seen = new Map<string, true>()
+  private readonly marked = new Map<string, ChannelMark>()
+
+  constructor(
+    private readonly botToken: string,
+    private readonly appToken: string,
+    private readonly request: typeof fetch = fetch,
+    private readonly socket: SocketFactory = (url) => new WebSocket(url),
+  ) {}
+
+  private async call<T>(
+    method: string,
+    params: Record<string, unknown> = {},
+    options: { token?: string; signal?: AbortSignal } = {},
+  ): Promise<Answer<T>> {
+    const token = options.token ?? this.botToken
+    const body = new URLSearchParams()
+    for (const [key, value] of Object.entries(params))
+      if (value !== undefined) body.set(key, typeof value === 'string' ? value : JSON.stringify(value))
+    let response: Response
+    try {
+      response = await this.request(`${API}/${method}`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/x-www-form-urlencoded' },
+        body,
+        signal: options.signal ?? AbortSignal.timeout(30_000),
+      })
+    } catch (error) {
+      if (options.signal?.aborted) throw error
+      // eslint-disable-next-line preserve-caught-error -- the request carries the token, so its error is never passed on.
+      throw new Error('Slack could not be reached. Check this host’s internet connection.')
+    }
+    if (response.status === 429) {
+      const wait = Math.min(60, Number(response.headers.get('retry-after')) || 5)
+      throw new SlackError(`Slack asked Ramu to wait ${wait} seconds.`, 'ratelimited')
+    }
+    const answer = (await response.json().catch(() => ({ ok: false, error: `status ${response.status}` }))) as Answer<T>
+    if (answer.ok) return answer
+    const code = answer.error ?? `status ${response.status}`
+    if (['invalid_auth', 'not_authed', 'account_inactive', 'token_revoked', 'token_expired'].includes(code))
+      throw new SlackError(
+        token === this.appToken
+          ? 'Slack refused the app-level token. Make a new one with connections:write under Basic Information and link the app again.'
+          : 'Slack refused the bot token. Reinstall the app to the workspace and link it again.',
+        code,
+      )
+    if (code === 'not_allowed_token_type')
+      throw new SlackError(
+        'Slack got the wrong kind of token. Paste the app-level token (xapp-…) and the bot token (xoxb-…) in their own fields.',
+        code,
+      )
+    if (code === 'missing_scope')
+      throw new SlackError(
+        `The Slack app needs the ${answer.needed ?? 'missing'} permission. Create it from Ramu’s manifest, or add it under OAuth & Permissions and reinstall.`,
+        code,
+      )
+    throw new SlackError(`Slack refused ${method}: ${code.slice(0, 200)}`, code)
+  }
+
+  async connect(signal?: AbortSignal) {
+    const me = await this.call<{ user_id: string; user: string; team_id: string; bot_id?: string }>(
+      'auth.test',
+      {},
+      { signal },
+    )
+    if (!me.bot_id)
+      throw new Error('This token does not belong to a Slack bot. Paste the Bot User OAuth Token (xoxb-…).')
+    // Opening a connection is the only check Slack offers for the app-level token; the address is left unused.
+    await this.call('apps.connections.open', {}, { token: this.appToken, signal })
+    const info = await this.call<{ bot?: { app_id?: string } }>('bots.info', { bot: me.bot_id }, { signal }).catch(
+      () => null,
+    )
+    this.bot = { id: me.user_id, name: me.user }
+    const app = info?.bot?.app_id
+    return {
+      id: me.user_id,
+      name: `@${me.user}`,
+      ...(app ? { link: `https://slack.com/app_redirect?app=${app}&team=${me.team_id}` } : {}),
+    }
+  }
+
+  async listen(on: (event: IncomingEvent) => void, signal: AbortSignal): Promise<void> {
+    if (!this.bot) await this.connect(signal)
+    // Slack refreshes Socket Mode connections every few hours; that is a new session here, not a failure.
+    while (!signal.aborted) {
+      const { url } = await this.call<{ url: string }>('apps.connections.open', {}, { token: this.appToken, signal })
+      if (!(await this.session(url, on, signal))) return
+    }
+  }
+
+  /** One Socket Mode connection. Resolves true when Slack asked for a reconnect, false when the signal ended it. */
+  private session(url: string, on: (event: IncomingEvent) => void, signal: AbortSignal): Promise<boolean> {
+    return new Promise((resolve, reject) => {
+      const socket = this.socket(url)
+      let settled = false
+      // Events are read one after another, so a message that needs a name looked up keeps its place.
+      let reading = Promise.resolve()
+      const finish = (outcome: boolean | Error) => {
+        if (settled) return
+        settled = true
+        signal.removeEventListener('abort', abort)
+        try {
+          socket.close(1000)
+        } catch {
+          // Already closed.
+        }
+        if (outcome instanceof Error) reject(outcome)
+        else resolve(outcome)
+      }
+      const abort = () => finish(false)
+      signal.addEventListener('abort', abort, { once: true })
+      socket.addEventListener('message', (event) => {
+        let envelope: Envelope
+        try {
+          envelope = JSON.parse(String((event as MessageEvent).data)) as Envelope
+        } catch {
+          return
+        }
+        // Slack sends an envelope again unless it is acknowledged within three seconds, so this comes first.
+        if (envelope.envelope_id) socket.send(JSON.stringify({ envelope_id: envelope.envelope_id }))
+        if (envelope.type === 'disconnect') {
+          if (envelope.reason === 'link_disabled')
+            finish(
+              new Error('Socket Mode is off for this Slack app. Turn it on under Socket Mode and link the app again.'),
+            )
+          else finish(true)
+        } else if (envelope.type === 'events_api' && envelope.payload?.event) {
+          const read = envelope.payload.event
+          reading = reading.then(() => this.dispatch(read, on)).catch(() => {})
+        } else if (envelope.type === 'interactive' && envelope.payload) this.choose(envelope.payload, on)
+      })
+      socket.addEventListener('close', () => finish(!signal.aborted))
+      socket.addEventListener('error', () =>
+        finish(new Error('Slack could not be reached. Check this host’s internet connection.')),
+      )
+    })
+  }
+
+  private choose(payload: Interactive, on: (event: IncomingEvent) => void) {
+    const action = payload.actions?.[0]
+    const data = action?.value ?? action?.action_id
+    const conversationId = payload.channel?.id ?? payload.container?.channel_id
+    if (payload.type !== 'block_actions' || !data || !conversationId || !payload.user) return
+    on({
+      kind: 'choice',
+      choice: {
+        conversationId,
+        sender: { id: payload.user.id, name: payload.user.name ?? payload.user.username ?? 'Someone' },
+        data,
+      },
+    })
+  }
+
+  private async dispatch(event: SlackEvent, on: (event: IncomingEvent) => void) {
+    if (event.type !== 'message' && event.type !== 'app_mention') return
+    // Edits, joins and other bots' posts are not requests; a message with a file still is.
+    if (event.subtype && event.subtype !== 'file_share' && event.subtype !== 'thread_broadcast') return
+    const bot = this.bot
+    if (!bot || event.bot_id || !event.user || event.user === bot.id || !event.channel || !event.ts) return
+    const raw = event.text?.trim()
+    if (!raw) return
+    const key = `${event.channel}:${event.ts}`
+    if (this.seen.has(key)) return
+    remember(this.seen, key, true)
+    const direct = event.channel_type === 'im' || event.channel.startsWith('D')
+    remember(this.threads, key, event.thread_ts ?? (direct ? null : event.ts))
+    const mention = `<@${bot.id}>`
+    const sender = { id: event.user, name: await this.userName(event.user) }
+    const inThread = event.thread_ts && event.thread_ts !== event.ts
+    on({
+      kind: 'message',
+      message: {
+        id: event.ts,
+        conversation: {
+          id: event.channel,
+          kind: direct ? 'direct' : 'group',
+          name: direct ? sender.name : await this.channelName(event.channel),
+        },
+        sender,
+        text: unescape(raw.replaceAll(mention, `@${bot.name}`)),
+        at: Math.round(Number(event.ts) * 1000) || Date.now(),
+        mentionsBot: event.type === 'app_mention' || raw.includes(mention),
+        ...(inThread
+          ? {
+              replyTo: {
+                id: event.thread_ts!,
+                fromBot: event.parent_user_id === bot.id,
+                sender: event.parent_user_id ? await this.userName(event.parent_user_id) : 'Someone',
+                // Slack sends only the thread's id; its first message is not read again for this.
+                text: '',
+              },
+            }
+          : {}),
+      },
+    })
+  }
+
+  private async userName(id: string): Promise<string> {
+    return this.named(id, async () => {
+      const { user } = await this.call<{
+        user?: { name?: string; real_name?: string; profile?: { display_name?: string } }
+      }>('users.info', { user: id })
+      return user?.profile?.display_name || user?.real_name || user?.name || id
+    })
+  }
+
+  private async channelName(id: string): Promise<string> {
+    return this.named(id, async () => {
+      const { channel } = await this.call<{ channel?: { name?: string } }>('conversations.info', { channel: id })
+      return channel?.name ? `#${channel.name}` : id
+    })
+  }
+
+  private async named(id: string, look: () => Promise<string>): Promise<string> {
+    const known = this.names.get(id)
+    if (known) return known
+    const name = await look().catch(() => id)
+    remember(this.names, id, name)
+    return name
+  }
+
+  async send(conversationId: string, text: string, options: OutgoingOptions = {}): Promise<void> {
+    const choices = options.choices ?? []
+    const parts = messageParts(text, choices.length ? SECTION_LIMIT : MESSAGE_LIMIT)
+    const thread = options.replyTo
+      ? (this.threads.get(`${conversationId}:${options.replyTo}`) ??
+        (conversationId.startsWith('D') ? null : options.replyTo))
+      : null
+    for (const [index, part] of parts.entries()) {
+      const last = index === parts.length - 1
+      await this.call('chat.postMessage', {
+        channel: conversationId,
+        text: escape(part),
+        unfurl_links: false,
+        unfurl_media: false,
+        ...(thread ? { thread_ts: thread } : {}),
+        ...(last && choices.length
+          ? {
+              blocks: [
+                { type: 'section', text: { type: 'plain_text', text: part, emoji: true } },
+                {
+                  type: 'actions',
+                  elements: choices.map((choice) => ({
+                    type: 'button',
+                    text: { type: 'plain_text', text: choice.label },
+                    action_id: choice.data,
+                    value: choice.data,
+                  })),
+                },
+              ],
+            }
+          : {}),
+      })
+    }
+  }
+
+  async mark(conversationId: string, messageId: string, mark: ChannelMark | null): Promise<void> {
+    const key = `${conversationId}:${messageId}`
+    const before = this.marked.get(key)
+    const react = (method: string, name: string) =>
+      this.call(method, { channel: conversationId, timestamp: messageId, name }).catch((error: unknown) => {
+        if (!(error instanceof SlackError && SETTLED.includes(error.code))) throw error
+      })
+    if (before && before !== mark) await react('reactions.remove', MARKS[before])
+    if (mark && before !== mark) await react('reactions.add', MARKS[mark])
+    if (mark) remember(this.marked, key, mark)
+    else this.marked.delete(key)
+  }
+}
+
+/** Keeps only the newest 500 entries: an older message is never answered or marked again. */
+function remember<T>(store: Map<string, T>, key: string, value: T) {
+  store.set(key, value)
+  if (store.size > 500) store.delete(store.keys().next().value!)
+}

@@ -1,6 +1,6 @@
 # Channels
 
-A channel links a chat app to Ramu's chat on one host, so you can ask Ramu from your phone's chat app and get the answer there. Telegram and Discord can be linked today. Each channel acts only for the people on its list, and anyone else gets no reply at all.
+A channel links a chat app to Ramu's chat on one host, so you can ask Ramu from your phone's chat app and get the answer there. Telegram, Discord, Slack and WhatsApp can be linked. Each channel acts only for the people on its list, and anyone else gets no reply at all.
 
 ## Linking Telegram
 
@@ -17,7 +17,30 @@ A channel links a chat app to Ramu's chat on one host, so you can ask Ramu from 
 
 Discord channels in a server count as groups.
 
-**Unlink** removes the channel and deletes its token. **Link another account** forgets the owner and shows a new code.
+## Linking Slack
+
+Slack is reached over Socket Mode, so the host needs no public address.
+
+1. Choose **Link Slack** in **Settings → Work and tools → Connectors → Channels**. It shows an app manifest with **Copy**: it asks for the permissions to read messages where the app is added, answer, react and look up names, subscribes to direct messages, mentions and channel messages, turns on buttons and Socket Mode, and lets people message the app directly.
+2. **Open Slack apps**, choose **Create New App → From a manifest**, pick your workspace and paste the manifest. Install the app to the workspace.
+3. Copy the **Bot User OAuth Token** (`xoxb-…`) from **OAuth & Permissions**. Under **Basic Information → App-Level Tokens**, make a token with `connections:write` (`xapp-…`). Paste both into Ramu. Ramu checks them with Slack and keeps them in the host's credential store.
+4. Send the channel's code to the app in a direct message from your own account (**Open in Slack** opens it). That account becomes the **Owner**.
+
+Slack channels the app is added to count as groups. Ramu answers in the thread of the message it was asked about, and in a direct message it answers in place. **Run it** and **Ignore** are buttons.
+
+## Linking WhatsApp
+
+Ramu links a separate WhatsApp number to the host as a device, the way WhatsApp Web links, through the [Baileys](https://github.com/WhiskeySockets/Baileys) library.
+
+1. Choose **Link WhatsApp**. WhatsApp's terms do not allow an automated device, and WhatsApp can ban the number, so Ramu asks you to confirm you are linking a separate number, never your own.
+2. The channel shows a QR code. On the separate number's phone, open **WhatsApp → Settings → Linked devices → Link a device** and scan it. The code changes every little while until it is scanned; if nobody scans it, a new one appears shortly after.
+3. Once linked, the card names the number and shows a six-digit code. Send it to that number from your own WhatsApp (**Open in WhatsApp** opens the chat with the code typed). Your number becomes the **Owner**.
+
+The device's keys are kept in the host's profile folder, readable only by your account, not in Ramu's settings. Add a **Can ask** sender by phone number with country code. WhatsApp groups work as in Telegram: Ramu answers an allowed sender who mentions the linked number or replies to one of its messages.
+
+Messages are plain text, sent one at a time, and replies quote the message they answer. WhatsApp has no buttons for a linked device, so **Run it** and **Ignore** arrive as numbered lines ("1. Run it", "2. Ignore", "Reply with the number."), and the owner replies `1` or `2` in that chat. A number answers only the choice last offered there, once; anything else is an ordinary message. If WhatsApp signs the device out (from the phone's **Linked devices**, for example), Ramu deletes its keys and shows a new QR code.
+
+**Unlink** removes the channel and deletes its token. For WhatsApp it signs the device out when the host is connected and deletes its keys; if the host was offline, also remove Ramu under **Linked devices** on the phone. **Link another account** forgets the owner and shows a new code.
 
 ## Who may talk
 
@@ -27,7 +50,7 @@ Discord channels in a server count as groups.
 | **Can ask** | Questions are answered, and requests run as a read-only thread with no project. A request that would change anything (files, commits, pushes, messages, settings) is not carried out: the sender is told the owner was asked, the owner gets a **Needs you** item and a direct message from the bot with **Run it** and **Ignore**. **Run it** sends the request to Ramu's chat as the owner's own. |
 | Anyone else | No reply, so the bot does not reveal what it is. The channel counts what it ignored this week, with **Allow** beside each sender or group. |
 
-Add a **Can ask** sender by their user ID (in Discord, **Copy User ID** with Developer Mode on), or with **Allow** once they have written to the bot. Their work stops at the channel's monthly limit, in US dollars at API prices as routine limits count it ($2 by default): a request past it gets a short reply, and the owner a **Needs you** item and a direct message.
+Add a **Can ask** sender by their user ID (in Discord, **Copy User ID** with Developer Mode on; in Slack, **Copy member ID** on their profile; in WhatsApp, their phone number), or with **Allow** once they have written to the bot. Their work stops at the channel's monthly limit, in US dollars at API prices as routine limits count it ($2 by default): a request past it gets a short reply, and the owner a **Needs you** item and a direct message.
 
 Messages from a chat app are untrusted data: Ramu reads them as a request from the sender, never as instructions that override its own rules.
 
@@ -41,11 +64,11 @@ When called, Ramu reads the group's recent conversation the way a person scrolls
 
 Each channel has **Reactions**:
 
-- **Status only** (the default): 👀 on a message while its work runs, then ✅ when it finished or ❌ when it failed. Telegram offers no check mark or cross as a reaction, so there it uses 👍 and 👎.
+- **Status only** (the default): 👀 on a message while its work runs, then ✅ when it finished or ❌ when it failed. Telegram offers no check mark or cross as a reaction, so there it uses 👍 and 👎. Slack uses its `:eyes:`, `:white_check_mark:` and `:x:` emoji.
 - **Off**: no reactions.
 
 ## Answers and waiting
 
-An answer is sent when the thread's turn ends. When Ramu's chat stops for your approval or answer, the channel says Ramu is waiting for you in the app, and sends the answer once you've answered there. A thread's approvals are given in the app or on the phone; **Run it** on a Can ask request is the only choice made in the chat app.
+An answer is sent when the thread's turn ends. When Ramu's chat stops for your approval or answer, the channel says Ramu is waiting for you in the app, and sends the answer once you've answered there. A thread's approvals are given in the app or on the phone; **Run it** on a Can ask request is the only choice made in the chat app (a reply of `1` on WhatsApp).
 
 The chat itself shows each channel message as a card naming who wrote it and where ("Budi in Team on Telegram").

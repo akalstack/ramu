@@ -51,6 +51,7 @@
     "@napi-rs/keyring": "2.1.2",
     "@noble/hashes": "2.4.0",
     "@opencode/client": "2.4.1",
+    "@whiskeysockets/baileys": "7.0.1",
     "chart.js": "4.6.2",
     "docx": "9.16.0",
     "editorconfig": "^4.0.1",

@@ -1058,8 +1058,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Talk to Ramu’s chat on this host from a chat app. Ramu acts only for people on each channel’s list.':
     'Bicara dengan chat Ramu di host ini dari aplikasi chat. Ramu hanya bertindak untuk orang di daftar tiap kanal.',
   'Link Telegram': 'Tautkan Telegram',
-  'No chat apps linked. Link a Telegram or Discord bot to reach Ramu from there.':
-    'Belum ada aplikasi chat yang ditautkan. Tautkan bot Telegram atau Discord untuk menghubungi Ramu dari sana.',
+  'No chat apps linked. Link Telegram, Discord, Slack or WhatsApp to reach Ramu from there.':
+    'Belum ada aplikasi chat yang ditautkan. Tautkan Telegram, Discord, Slack, atau WhatsApp untuk menghubungi Ramu dari sana.',
   'Link chat apps in Ramu on the machine running this host.':
     'Tautkan aplikasi chat di Ramu pada mesin yang menjalankan host ini.',
   'In Telegram, message @BotFather, send /newbot and paste the token it gives you. To use it in groups, send /setprivacy and turn privacy off, so it can read the recent messages when it is called.':
@@ -1075,6 +1075,36 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Send this code to {0} in a direct message from your own Discord account:':
     'Kirim kode ini ke {0} lewat pesan langsung dari akun Discord-mu sendiri:',
   'Add to a server': 'Tambahkan ke server',
+  'Link Slack': 'Tautkan Slack',
+  'In Slack’s app settings, choose Create New App → From a manifest, pick your workspace and paste the manifest below. Install the app to the workspace and copy the Bot User OAuth Token from OAuth & Permissions. Then, under Basic Information, make an app-level token with connections:write.':
+    'Di pengaturan aplikasi Slack, pilih Create New App → From a manifest, pilih workspace-mu, lalu tempel manifest di bawah. Pasang aplikasinya ke workspace dan salin Bot User OAuth Token dari OAuth & Permissions. Lalu, di Basic Information, buat app-level token dengan connections:write.',
+  'Open Slack apps': 'Buka aplikasi Slack',
+  'App manifest': 'Manifest aplikasi',
+  'App-level token (xapp-…)': 'App-level token (xapp-…)',
+  'Bot token (xoxb-…)': 'Token bot (xoxb-…)',
+  'The tokens go straight to the host’s credential store, are checked with Slack, and are never shown again.':
+    'Token langsung masuk ke penyimpanan kredensial host, diperiksa dengan Slack, dan tidak pernah ditampilkan lagi.',
+  'Slack member ID': 'ID anggota Slack',
+  'Send this code to {0} in a direct message from your own Slack account:':
+    'Kirim kode ini ke {0} lewat pesan langsung dari akun Slack-mu sendiri:',
+  'Open in Slack': 'Buka di Slack',
+  'Link WhatsApp': 'Tautkan WhatsApp',
+  'Ramu links a separate WhatsApp number to this host as a device, the way WhatsApp Web links. Have that number’s phone at hand to scan a QR code.':
+    'Ramu menautkan nomor WhatsApp terpisah ke host ini sebagai perangkat, seperti WhatsApp Web. Siapkan ponsel dengan nomor itu untuk memindai kode QR.',
+  'WhatsApp’s terms do not allow linking an automated device, and WhatsApp can ban the number. Use a separate number, never your own.':
+    'Ketentuan WhatsApp tidak mengizinkan perangkat otomatis, dan WhatsApp bisa memblokir nomornya. Pakai nomor terpisah, jangan nomormu sendiri.',
+  'I will link a separate number, not my own': 'Aku akan menautkan nomor terpisah, bukan nomorku sendiri',
+  'Show the QR code': 'Tampilkan kode QR',
+  'The device’s keys stay on this host and are deleted when you unlink it.':
+    'Kunci perangkat tetap di host ini dan dihapus saat kamu melepas tautannya.',
+  'WhatsApp link code': 'Kode tautan WhatsApp',
+  'On the separate number’s phone, open WhatsApp → Settings → Linked devices → Link a device, and scan this code. It changes every little while until it is scanned.':
+    'Di ponsel dengan nomor terpisah, buka WhatsApp → Setelan → Perangkat tertaut → Tautkan perangkat, lalu pindai kode ini. Kodenya berganti sesekali sampai dipindai.',
+  'Number not linked yet': 'Nomor belum ditautkan',
+  'Phone number with country code': 'Nomor telepon dengan kode negara',
+  'Send this code to {0} from your own WhatsApp:': 'Kirim kode ini ke {0} dari WhatsApp-mu sendiri:',
+  'Open in WhatsApp': 'Buka di WhatsApp',
+  'Reply with the number.': 'Balas dengan nomornya.',
   'Bot token': 'Token bot',
   'The token goes straight to the host’s credential store, is checked with Telegram, and is never shown again.':
     'Token langsung masuk ke penyimpanan kredensial host, diperiksa dengan Telegram, dan tidak pernah ditampilkan lagi.',
