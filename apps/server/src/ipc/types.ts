@@ -84,6 +84,8 @@ export interface Services {
   ship?: import('../background/ship').ShipService
   /** This host's Ramu chat. */
   ramuChat?: import('../background/ramuChat').RamuChat
+  /** Chat apps linked to Ramu's chat. */
+  channels?: import('../channels/service').ChannelService
   livePullRequests?: import('../background/livePullRequests').LivePullRequests
   pullRequestIndex?: import('../background/pullRequestIndex').PullRequestIndex
   pullRequestDrafts?: import('../background/pullRequestDrafts').PullRequestDrafts

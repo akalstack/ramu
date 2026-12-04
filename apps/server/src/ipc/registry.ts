@@ -37,6 +37,7 @@ import { registerTerminalHandlers } from './handlers/terminals'
 import { registerUiHandlers } from './handlers/ui'
 import { registerThreadStartHandlers } from './handlers/threadStart'
 import { registerRamuChatHandlers } from './handlers/ramuChat'
+import { registerChannelHandlers } from './handlers/channels'
 import { registerWorkspaceHandlers } from './handlers/workspace'
 import type { HandlerContext, MethodTable } from './types'
 import { HOST_EXPORT_FORMATS, type HostExportFormat } from '@ramu/shared/interactiveExport'
@@ -108,6 +109,7 @@ export const registerHandlers = (ctx: HandlerContext): MethodTable => {
     registerCiHandlers(ctx),
     registerShipHandlers(ctx),
     registerRamuChatHandlers(ctx),
+    registerChannelHandlers(ctx),
     registerFileHandlers(ctx),
     registerSearchHandlers(ctx),
     registerReviewHandlers(ctx),

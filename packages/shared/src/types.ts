@@ -1,6 +1,7 @@
 // Domain and IPC types shared by the main process, preload and renderer.
 
 export * from './types/agent'
+export * from './types/channels'
 export * from './types/fallback'
 export * from './types/deploy'
 export * from './types/media'

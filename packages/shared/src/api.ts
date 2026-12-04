@@ -26,6 +26,7 @@ import type { AccountLogin, ProviderConfiguration, ProviderStatus } from './prov
 import type { AbilityCall, AbilityCheck, AbilityMcpCheck, AbilityMcpToolOption } from './providers/abilities'
 import type { DeployStatus, UptimeStatus, LocalAppStatus } from './types/deploy'
 import type { MediaAccount, MediaAccountsSummary, MediaService } from './types/media'
+import type { ChannelInfo, ChannelKind, ChannelsSummary, ChannelUpdate } from './types/channels'
 import type { LimitRetryResult } from './chat/providerWait'
 import type { ModelViewerLabels } from './interactive'
 import type { CiPreview, CiSetupResult } from './ciWorkflow'
@@ -1808,6 +1809,14 @@ export interface RamuMethods extends ArtifactMethods {
   'ramuChat.get'(): import('./types/workspace').RamuChatInfo
   /** Begins a new provider session for Ramu's chat; its next message carries the last few exchanges. */
   'ramuChat.startFresh'(): import('./types/workspace').RamuChatInfo
+  /** Chat apps linked to this host's Ramu chat, with who may talk there and what was ignored. */
+  'channels.list'(): ChannelsSummary
+  /** Links a chat app with its bot token, checked with the app first; the token goes to the host credential store. */
+  'channels.add'(kind: ChannelKind, token: string): ChannelInfo
+  /** Changes who may talk on a channel, its reactions or its limit. */
+  'channels.update'(id: string, update: ChannelUpdate): ChannelInfo
+  /** Unlinks a channel and deletes its token. */
+  'channels.remove'(id: string): ChannelsSummary
   /** A thread's recent chore steps (files moved to the trash or backed up), newest first. */
   'chores.steps'(taskId: string): import('./types/workspace').ChoreStep[]
   /** Undoes a chore step: trashed files move back, backed-up files are copied over the current ones. */
@@ -2372,6 +2381,8 @@ export type PushEvents = {
   /** `created` is the id of a summary that just became ready, so clients can raise one notification. */
   'summaries:changed': { created: string | null }
   'rules:changed': Record<string, never>
+  /** A linked chat app connected, failed, or changed who may talk there. */
+  'channels:changed': null
   'plugins:changed': null
   /** Tools another host sent for review here, or which hosts a tool is kept on, changed. */
   'toolSync:changed': null

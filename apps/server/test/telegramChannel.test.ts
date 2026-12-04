@@ -1,0 +1,132 @@
+import { describe, expect, it } from 'vitest'
+import { TelegramTransport, messageParts } from '../src/channels/telegram'
+import type { IncomingEvent } from '../src/channels/transport'
+
+type Call = { method: string; body: Record<string, unknown> }
+
+/** Answers each Bot API method from a script; getUpdates hands out one batch, then ends the test's listen loop. */
+function fakeTelegram(answers: Record<string, unknown>, updates: unknown[] = [], stop?: AbortController) {
+  const calls: Call[] = []
+  let polled = false
+  const request = (async (url: string | URL | Request, init?: RequestInit) => {
+    const method = String(url).split('/').at(-1)!
+    calls.push({ method, body: JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown> })
+    if (method === 'getUpdates') {
+      if (polled) stop?.abort()
+      const batch = polled ? [] : updates
+      polled = true
+      return Response.json({ ok: true, result: batch })
+    }
+    const answer = answers[method]
+    if (answer instanceof Response) return answer
+    return Response.json({ ok: true, result: answer ?? true })
+  }) as typeof fetch
+  return { calls, request }
+}
+
+const ME = { id: 99, is_bot: true, first_name: 'Ramu', username: 'ramu_bot' }
+
+describe('Telegram channel', () => {
+  it('names the bot and reads messages, mentions, replies and button taps', async () => {
+    const stop = new AbortController()
+    const updates = [
+      {
+        update_id: 5,
+        message: {
+          message_id: 11,
+          from: { id: 600, first_name: 'Budi', last_name: 'S' },
+          chat: { id: -100, type: 'supergroup', title: 'Team' },
+          date: 1_800_000_000,
+          text: '@Ramu_Bot can you fix this?',
+          entities: [{ type: 'mention', offset: 0, length: 9 }],
+          reply_to_message: {
+            message_id: 10,
+            from: ME,
+            chat: { id: -100, type: 'supergroup' },
+            date: 1,
+            text: 'Done.',
+          },
+        },
+      },
+      {
+        update_id: 6,
+        message: {
+          message_id: 12,
+          from: { id: 1, is_bot: true },
+          chat: { id: 1, type: 'private' },
+          date: 1,
+          text: 'bot',
+        },
+      },
+      { update_id: 7, message: { message_id: 13, from: { id: 600 }, chat: { id: 600, type: 'private' }, date: 1 } },
+      {
+        update_id: 8,
+        callback_query: {
+          id: 'q1',
+          from: { id: 500, username: 'ana' },
+          message: { message_id: 14, chat: { id: 500, type: 'private' }, date: 1 },
+          data: 'run:abc',
+        },
+      },
+    ]
+    const { calls, request } = fakeTelegram({ getMe: ME }, updates, stop)
+    const transport = new TelegramTransport('123:secret', request)
+    expect(await transport.connect()).toEqual({ id: '99', name: '@ramu_bot' })
+    const events: IncomingEvent[] = []
+    await transport.listen((event) => events.push(event), stop.signal)
+    expect(events).toEqual([
+      {
+        kind: 'message',
+        message: {
+          id: '11',
+          conversation: { id: '-100', kind: 'group', name: 'Team' },
+          sender: { id: '600', name: 'Budi S' },
+          text: '@Ramu_Bot can you fix this?',
+          at: 1_800_000_000_000,
+          mentionsBot: true,
+          replyTo: { id: '10', fromBot: true, sender: 'Ramu', text: 'Done.' },
+        },
+      },
+      { kind: 'choice', choice: { conversationId: '500', sender: { id: '500', name: '@ana' }, data: 'run:abc' } },
+    ])
+    // The next poll starts after the last update, so nothing is read twice, and the tap is acknowledged.
+    expect(calls.filter((c) => c.method === 'getUpdates').at(-1)!.body.offset).toBe(9)
+    expect(calls.some((c) => c.method === 'answerCallbackQuery' && c.body.callback_query_id === 'q1')).toBe(true)
+  })
+
+  it('sends plain text quoting the message, with buttons, in parts under the limit', async () => {
+    const { calls, request } = fakeTelegram({ sendMessage: { message_id: 1 } })
+    const transport = new TelegramTransport('123:secret', request)
+    await transport.send('500', 'Hello *there*', { replyTo: '7', choices: [{ label: 'Run it', data: 'run:1' }] })
+    expect(calls[0]).toEqual({
+      method: 'sendMessage',
+      body: {
+        chat_id: '500',
+        text: 'Hello *there*',
+        link_preview_options: { is_disabled: true },
+        reply_parameters: { message_id: 7, allow_sending_without_reply: true },
+        reply_markup: { inline_keyboard: [[{ text: 'Run it', callback_data: 'run:1' }]] },
+      },
+    })
+    expect(messageParts(`${'a'.repeat(3000)}\n${'b'.repeat(3000)}`)).toEqual(['a'.repeat(3000), 'b'.repeat(3000)])
+    expect(messageParts('x'.repeat(5000)).map((part) => part.length)).toEqual([4096, 904])
+  })
+
+  it('sets and clears its status reaction with Telegram’s own emoji', async () => {
+    const { calls, request } = fakeTelegram({})
+    const transport = new TelegramTransport('123:secret', request)
+    await transport.mark('500', '7', 'working')
+    await transport.mark('500', '7', null)
+    expect(calls.map((c) => c.body.reaction)).toEqual([[{ type: 'emoji', emoji: '👀' }], []])
+  })
+
+  it('says what to do about a refused token without repeating it', async () => {
+    const { request } = fakeTelegram({
+      getMe: Response.json({ ok: false, error_code: 401, description: 'Unauthorized' }, { status: 401 }),
+    })
+    const failure = await new TelegramTransport('123:secret', request).connect().catch((error: Error) => error)
+    expect(failure).toBeInstanceOf(Error)
+    expect((failure as Error).message).toMatch(/BotFather/)
+    expect((failure as Error).message).not.toContain('secret')
+  })
+})

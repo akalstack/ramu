@@ -229,6 +229,9 @@ import { WEBHOOK_PATH, WebhookReceiver, readWebhookBody } from './background/web
 import { PullRequestWatchService } from './background/pullRequestWatches'
 import { ShipService, registerShipTools } from './background/ship'
 import { RamuChat } from './background/ramuChat'
+import { ChannelService } from './channels/service'
+import { ChatBridge } from './channels/chatBridge'
+import { TelegramTransport } from './channels/telegram'
 import { registerChoreTools } from './background/choreTrash'
 import { choreThread, projectRoots } from './workspace/ramuFolder'
 import { projectFolderRefusal } from './agent/permissions'
@@ -1916,6 +1919,24 @@ const agentThreads = new AgentThreadService(
 )
 agents.continueNativeTask = (sessionId, work, settings) => agentThreads.continueNative(sessionId, work, settings)
 const ramuChat = new RamuChat(workspace, agents)
+// Channels reach Ramu's chat through the same methods a person's client calls; Can ask senders' work is priced as
+// routines' is, so a channel's limit reads like a routine's.
+const channels = new ChannelService(
+  new ChatBridge(
+    db,
+    workspace,
+    agents,
+    ramuChat,
+    async (method, args) => await origin.run({ network: false }, () => dispatcher.invoke(method, args)),
+    inbox,
+    (sessions, since) => schedules.meter.usd(sessions, since),
+  ),
+  (key, fallback) => workspace.getAppState(key, fallback),
+  (key, value) => workspace.setAppState(key, value),
+  (_kind, token) => new TelegramTransport(token),
+  () => send('channels:changed', null),
+  () => (workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).language === 'id' ? 'id' : 'en'),
+)
 agentThreads.gitEmail = (place) =>
   place.projectId !== undefined
     ? identities.email(place.projectId === NO_PROJECT ? null : place.projectId)
@@ -2058,8 +2079,11 @@ const dispatcher = createDispatcher(
     notices: inbox,
     agentThreads,
     ramuChat,
+    channels,
   },
 )
+// After the dispatcher exists: a message that arrives at once goes through it.
+channels.start()
 const startedAt = Date.now()
 let stopping = false
 async function stop(intentional = false, exitCode = 0) {
@@ -2084,6 +2108,7 @@ async function stop(intentional = false, exitCode = 0) {
   secretFiles.stop()
   abilities.stop()
   await agentThreads.stop()
+  await channels.stop()
   // Capture after the scheduler drains, so a chat that finished during that wait is not resumed.
   if (!intentional) agents.prepareForRestart()
   reviews.stop()
@@ -3404,6 +3429,7 @@ const tick = setInterval(() => {
   void uptime.tick().catch(console.error)
   void pullRequestIndex.tick().catch(console.error)
   void agentThreads.tick().catch(console.error)
+  void channels.tick().catch(console.error)
   void memory.tick().catch(console.error)
   void learning.tick().catch(console.error)
   void summaries.tick().catch(console.error)

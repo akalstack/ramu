@@ -1032,6 +1032,60 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Keep working while away': 'Tetap bekerja saat kamu pergi',
   'Editor and terminal': 'Editor dan terminal',
   'Connectors': 'Konektor',
+  'Channels': 'Kanal',
+  'Talk to Ramu’s chat on this host from a chat app. Ramu acts only for people on each channel’s list.':
+    'Bicara dengan chat Ramu di host ini dari aplikasi chat. Ramu hanya bertindak untuk orang di daftar tiap kanal.',
+  'Link Telegram': 'Tautkan Telegram',
+  'No chat apps linked. Link a Telegram bot to reach Ramu from Telegram.':
+    'Belum ada aplikasi chat yang ditautkan. Tautkan bot Telegram untuk menghubungi Ramu dari Telegram.',
+  'Link chat apps in Ramu on the machine running this host.':
+    'Tautkan aplikasi chat di Ramu pada mesin yang menjalankan host ini.',
+  'In Telegram, message @BotFather, send /newbot and paste the token it gives you. To use it in groups, send /setprivacy and turn privacy off, so it can read the recent messages when it is called.':
+    'Di Telegram, kirim pesan ke @BotFather, kirim /newbot, lalu tempel token yang diberikannya. Untuk dipakai di grup, kirim /setprivacy dan matikan privasi, agar bot bisa membaca pesan terbaru saat dipanggil.',
+  'Open @BotFather': 'Buka @BotFather',
+  'Bot token': 'Token bot',
+  'The token goes straight to the host’s credential store, is checked with Telegram, and is never shown again.':
+    'Token langsung masuk ke penyimpanan kredensial host, diperiksa dengan Telegram, dan tidak pernah ditampilkan lagi.',
+  'Linked to {0}': 'Tertaut ke {0}',
+  'Not linked to your account yet': 'Belum tertaut ke akunmu',
+  'Unlink': 'Lepas tautan',
+  'Send this code to {0} from your own Telegram account:': 'Kirim kode ini ke {0} dari akun Telegram-mu sendiri:',
+  'Open in Telegram': 'Buka di Telegram',
+  'Owner: {0}. Their messages go to Ramu’s chat.': 'Pemilik: {0}. Pesannya masuk ke chat Ramu.',
+  'Link another account': 'Tautkan akun lain',
+  'Can ask': 'Boleh bertanya',
+  'Their questions are answered; their requests run read-only, and changes wait for you.':
+    'Pertanyaannya dijawab; permintaannya berjalan hanya-baca, dan perubahan menunggumu.',
+  'Telegram user ID': 'ID pengguna Telegram',
+  'Groups': 'Grup',
+  'Ramu answers there only when an allowed sender mentions it or replies to it.':
+    'Ramu menjawab di sana hanya saat pengirim yang diizinkan menyebutnya atau membalas pesannya.',
+  'Ignored this week: {0} from {1}': 'Diabaikan minggu ini: {0} dari {1}',
+  'Group {0}': 'Grup {0}',
+  'Reactions': 'Reaksi',
+  'Status only': 'Hanya status',
+  'Monthly limit for Can ask': 'Batas bulanan untuk Boleh bertanya',
+  '${0} used this month': '${0} terpakai bulan ini',
+  'Monthly limit in US dollars': 'Batas bulanan dalam dolar AS',
+  '{0} on {1}': '{0} di {1}',
+  '{0} in {1} on {2}': '{0} di {1} lewat {2}',
+  'Linked. What you write here goes to Ramu’s chat on this host.':
+    'Tertaut. Yang kamu tulis di sini masuk ke chat Ramu di host ini.',
+  'That is past what this channel may use this month. I let the owner know.':
+    'Itu melebihi batas pemakaian kanal ini bulan ini. Pemiliknya sudah kuberi tahu.',
+  '{0}’s request on {1} stopped at this channel’s monthly limit (${2}).':
+    'Permintaan {0} di {1} berhenti di batas bulanan kanal ini (${2}).',
+  'Raise it in Settings → Work and tools → Connectors → Channels.':
+    'Naikkan di Pengaturan → Kerja dan alat → Konektor → Kanal.',
+  'Ramu is waiting for you in the app to go on.': 'Ramu menunggumu di aplikasi untuk melanjutkan.',
+  'That did not work this time.': 'Kali ini belum berhasil.',
+  'Done.': 'Selesai.',
+  'I asked the owner about the change.': 'Aku sudah menanyakan perubahannya ke pemilik.',
+  '{0} asked for a change on {1}': '{0} meminta perubahan di {1}',
+  'Run it': 'Jalankan',
+  'Ignore': 'Abaikan',
+  'That request was already handled.': 'Permintaan itu sudah ditangani.',
+  'Ignored.': 'Diabaikan.',
   'Routines': 'Rutinitas',
   'Background & updates': 'Latar belakang & pembaruan',
   'Restore model sets': 'Pulihkan set model',

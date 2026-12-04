@@ -27,6 +27,7 @@ export function queuedText(message: QueuedMessage, say: (text: string, values?: 
   const report = parseTaskReport(message.text)
   if (report) return `${report.name}: ${report.body}`
   if (message.from?.kind === 'ramu') return say(message.from.title, message.from.values)
+  if (message.from?.kind === 'channel-message') return `${message.from.sender}: ${message.from.detail}`
   if (message.joins && message.from?.kind === 'thread-report')
     return [message.from.title, message.from.detail].filter(Boolean).join(': ')
   return visibleMessage(message.text).trim()

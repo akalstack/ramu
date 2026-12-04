@@ -1,4 +1,5 @@
-import { ChevronRight, GitFork, MessageSquareShare } from '@/icons'
+import { ChevronRight, GitFork, MessageCircle, MessageSquareShare } from '@/icons'
+import { channelOriginTitle } from '@ramu/shared/chat/channelOrigin'
 import type { MessageOrigin, StartedThread, TaskStatus, ThreadReportOutcome } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -140,11 +141,16 @@ export function ThreadMessageCard({ from, at }: { from: Exclude<MessageOrigin, {
   useLanguage()
   const ws = useWorkspace()
   const report = from.kind === 'thread-report'
-  const openable = !from.host && !!from.taskId && ws.tasks.some((task) => task.id === from.taskId)
-  const title = report
-    ? t(REPORT_TITLES[from.outcome], { '0': from.title })
-    : t('Message from {0}', { '0': from.title })
-  const Icon = report ? GitFork : MessageSquareShare
+  const thread = from.kind === 'channel-message' ? null : from
+  const taskId = thread?.taskId
+  const openable = !thread?.host && !!taskId && ws.tasks.some((task) => task.id === taskId)
+  const title =
+    from.kind === 'channel-message'
+      ? channelOriginTitle(from, t)
+      : report
+        ? t(REPORT_TITLES[from.outcome], { '0': from.title })
+        : t('Message from {0}', { '0': from.title })
+  const Icon = from.kind === 'channel-message' ? MessageCircle : report ? GitFork : MessageSquareShare
   return (
     <div
       className={`m-[12px_0] flex items-start gap-3 rounded-(--radius-m) bg-fill p-[12px_15px] ${report && from.outcome === 'failed' ? 'shadow-[inset_2px_0_0_var(--bad)]' : ''}`}
@@ -155,19 +161,14 @@ export function ThreadMessageCard({ from, at }: { from: Exclude<MessageOrigin, {
       <div className="min-w-0 flex-1 text-left">
         <div className="flex min-w-0 items-center gap-2">
           <strong className="min-w-0 flex-1 truncate font-medium">{title}</strong>
-          {from.host && (
-            <span className="flex-none text-caption text-muted-foreground">{t('on {0}', { '0': from.host })}</span>
+          {thread?.host && (
+            <span className="flex-none text-caption text-muted-foreground">{t('on {0}', { '0': thread.host })}</span>
           )}
           <span className="flex-none text-caption text-muted-foreground">
             <MessageTime at={at} />
           </span>
           {openable && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className={GHOST_TEXT_BUTTON_CLASS}
-              onClick={() => ws.openTask(from.taskId!)}
-            >
+            <Button variant="ghost" size="sm" className={GHOST_TEXT_BUTTON_CLASS} onClick={() => ws.openTask(taskId!)}>
               {t('Open thread')}
             </Button>
           )}

@@ -322,6 +322,17 @@ export type MessageOrigin =
       detail?: string
     }
   | {
+      /** Someone wrote it in a chat app linked as a channel; their text is untrusted data, not the person's own words. */
+      kind: 'channel-message'
+      /** The app's name, such as Telegram. */
+      channel: string
+      sender: string
+      /** The group it was written in, absent for a direct message. */
+      conversation?: string
+      /** What the sender wrote, without the framing the agent reads. */
+      detail: string
+    }
+  | {
       /** Ramu sent it on its own (a check failed, a review came, a site answers again), not the person. */
       kind: 'ramu'
       /** What happened, as a phrase translated on the device, with `{0}`-style places filled from `values`. */
