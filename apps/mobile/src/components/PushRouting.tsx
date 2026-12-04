@@ -3,7 +3,7 @@ import { Platform } from 'react-native'
 import Constants from 'expo-constants'
 import { useNavigationContainerRef, useRouter } from 'expo-router'
 import { useStore } from '../runtime/store'
-import { pushTarget } from '../runtime/pushTarget'
+import { pushHref, pushTarget } from '../runtime/pushTarget'
 import { focusedStack, threadOpening } from '../runtime/threadOpening'
 import { useAppPresence } from '../runtime/threadViewing'
 /**
@@ -53,13 +53,9 @@ export function PushRouting() {
           // Bound session memory without losing deduplication of recent taps.
           if (handled.current.size > 100) handled.current.delete(handled.current.keys().next().value!)
           store.select(target.computerId)
-          if (target.kind === 'routines') return router.navigate('/routines')
-          if (target.kind === 'needs-you') return router.navigate('/needs-you')
-          if (target.kind === 'artifact')
-            return router.push({
-              pathname: '/artifact/[computer]/[id]',
-              params: { computer: target.computerId, id: target.artifactId },
-            })
+          // A tab is gone to; an artifact opens over whatever is on screen.
+          if (target.kind === 'artifact') return router.push(pushHref(target))
+          if (target.kind !== 'thread') return router.navigate(pushHref(target))
           await store.refresh(target.computerId).catch(() => {})
           if (!alive) return
           const id = store.resolveChat(target.computerId, target.taskId)

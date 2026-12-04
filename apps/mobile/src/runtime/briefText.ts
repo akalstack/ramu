@@ -1,0 +1,47 @@
+// The morning brief's words, as the desktop's card says them. No React Native in here, so it is unit tested.
+import type { BriefItem } from '@ramu/shared/morningBrief'
+import type { CleanupWeek } from '@ramu/shared/threadCleanup'
+import { formatSize } from '@ramu/shared/formatSize'
+
+export type Say = (text: string, values?: Record<string, string | number>) => string
+
+/** What a brief row says about its thread: how it finished, or what it waits on. */
+export function briefItemDetail(item: BriefItem, say: Say): string {
+  switch (item.kind) {
+    case 'finished':
+      return say('Finished')
+    case 'failed':
+      return say('Failed')
+    case 'running':
+      return say('Running')
+    case 'pull-request':
+      return say('Pull request')
+    case 'waiting':
+      switch (item.blocker) {
+        case 'approval':
+          return say('Needs approval')
+        case 'connector':
+          return say('Needs sign-in')
+        case 'verification-failed':
+          return say('Goal check failed')
+        case 'goal-blocked':
+          return say('Goal blocked')
+        case 'turn-limit':
+          return say('Goal reached its turn limit')
+        case 'goal-paused':
+          return say('Goal paused')
+        default:
+          return say('Has a question')
+      }
+  }
+}
+
+/** The week's cleanup as one line, with the low-disk note when the disk made it run sooner. */
+export function cleanupLine(week: CleanupWeek, say: Say): string {
+  const line = say('Cleaned {0} threads, {1} worktrees, {2}', {
+    0: week.archived + week.deleted,
+    1: week.worktrees,
+    2: formatSize(week.bytes),
+  })
+  return week.lowDisk ? `${line} · ${say('The disk was low, so cleanup ran sooner.')}` : line
+}

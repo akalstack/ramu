@@ -3,6 +3,7 @@ import { ReadableColumn } from '../../../components/ReadableColumn'
 import { BottomSearch } from '../../../components/BottomSearch'
 import { readSyncConfirmation } from '@ramu/shared/protectedBranch'
 import { chooseCommitBranch } from '../../../runtime/commitBranchPrompt'
+import { workHref } from '../../../runtime/places'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, Pressable, TextInput, View } from 'react-native'
 import { useKeyboardInset } from '../../../components/Keyboard'
@@ -1248,12 +1249,12 @@ export default function SourceControl() {
                 />
               ) : null}
               {chat && binding && hasRemote ? (
-                // The repository's other pull requests are on the Pull requests page, narrowed to this repository.
+                // The repository's other pull requests are in Work → Pull requests, narrowed to this repository.
                 <Pressable
                   accessibilityRole="link"
                   onPress={() => {
                     tap()
-                    router.navigate({ pathname: '/pulls', params: { computer: chat.computerId, repo: binding.repoId } })
+                    router.navigate(workHref('pulls', { computer: chat.computerId, repo: binding.repoId }))
                   }}
                   style={({ pressed }) => ({
                     flexDirection: 'row',

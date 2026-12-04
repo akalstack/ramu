@@ -1,24 +1,26 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { Platform, RefreshControl, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { CalendarClock, Plus } from '../../icons'
+import { CalendarClock, Plus } from '../icons'
 import type { Routine } from '@ramu/shared/types'
 import { shortHostName } from '@ramu/shared/hostLabel'
-import { font, space, useTheme } from '../../theme'
-import { useStore } from '../../runtime/store'
-import { useBackgroundWork } from '../../runtime/backgroundWork'
-import { runsOf, sortRoutines, VIEW_ONLY_ROUTINE_NOTICE } from '../../runtime/routineModel'
-import { useT } from '../../i18n'
-import { FloatingActionButton } from '../../components/FloatingActionButton'
-import { GlassButton, Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from '../../components/Screen'
-import { TopFade } from '../../components/Glass'
-import { Nothing } from '../../components/NeedsYouParts'
-import { openNeedComputer, useTabActions } from '../../components/Overlays'
-import { HostChip } from '../../components/HostChip'
-import { RoutineRow } from '../../components/RoutineRow'
-import { T } from '../../components/ui'
+import { font, space, useTheme } from '../theme'
+import { useStore } from '../runtime/store'
+import { useBackgroundWork } from '../runtime/backgroundWork'
+import { runsOf, sortRoutines, VIEW_ONLY_ROUTINE_NOTICE } from '../runtime/routineModel'
+import { useSay, useT } from '../i18n'
+import { FloatingActionButton } from './FloatingActionButton'
+import { GlassButton, Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from './Screen'
+import { TopFade } from './Glass'
+import { Nothing } from './NeedsYouParts'
+import { openNeedComputer, useTabActions } from './Overlays'
+import { HostChip } from './HostChip'
+import { RoutineRow } from './RoutineRow'
+import { T } from './ui'
 
-export default function RoutinesScreen() {
+/** Work → Routines: every host's routines, with New routine. */
+export function WorkRoutines({ tabs }: { tabs: ReactNode }) {
+  const say = useSay()
   const { c } = useTheme()
   const t = useT()
   const router = useRouter()
@@ -74,7 +76,7 @@ export default function RoutinesScreen() {
   )
   return (
     <Screen>
-      <Header large scrollEdge collapsed={edge.scrolled} title={t.routines} right={actions} />
+      <Header back={false} large scrollEdge collapsed={edge.scrolled} title={say('Work')} right={actions} />
       <PageScrollView
         fullWidth
         contentInsetAdjustmentBehavior="automatic"
@@ -83,8 +85,9 @@ export default function RoutinesScreen() {
         scrollEventThrottle={16}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={c.muted} />}
       >
-        <LargeTitle>{t.routines}</LargeTitle>
-        <View style={{ flexDirection: 'row', paddingHorizontal: space.l, paddingTop: space.m }}>
+        <LargeTitle>{say('Work')}</LargeTitle>
+        {tabs}
+        <View style={{ flexDirection: 'row', paddingHorizontal: space.l }}>
           <HostChip all={merged} onAll={multi ? setAllHosts : undefined} />
         </View>
         <T
@@ -139,7 +142,7 @@ export default function RoutinesScreen() {
         ) : null}
       </PageScrollView>
       {Platform.OS === 'ios' ? null : <TopFade visible={edge.scrolled} />}
-      {viewOnly ? null : <FloatingActionButton icon={Plus} label={t.newRoutine} overSystemBar onPress={create} />}
+      {viewOnly ? null : <FloatingActionButton icon={Plus} label={t.newRoutine} onPress={create} />}
     </Screen>
   )
 }

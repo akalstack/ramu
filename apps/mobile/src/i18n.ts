@@ -92,8 +92,8 @@ const en = {
   onboardNotifyAllow: 'Turn on notifications',
   onboardNotNow: 'Not now',
   onboardDoneTitle: "You're all set",
-  onboardDoneBody: 'Start a thread on {0}, or follow the ones already running.',
-  onboardOpenThreads: 'Open threads',
+  onboardDoneBody: 'Ask Ramu on {0}, or follow the threads already running.',
+  onboardOpenRamu: 'Open Ramu',
   nearbyIntro:
     'Hosts on your Ramu account connect from anywhere through their Ramu Link. Hosts on this network are listed below them: for a new one, allow it on that host when both show the same number.',
   nearbySearching: 'Looking for nearby and saved hosts…',
@@ -630,8 +630,8 @@ const id: typeof en = {
   onboardNotifyAllow: 'Nyalakan notifikasi',
   onboardNotNow: 'Nanti saja',
   onboardDoneTitle: 'Semua siap',
-  onboardDoneBody: 'Mulai thread di {0}, atau ikuti yang sudah berjalan.',
-  onboardOpenThreads: 'Buka thread',
+  onboardDoneBody: 'Tanya Ramu di {0}, atau ikuti thread yang sudah berjalan.',
+  onboardOpenRamu: 'Buka Ramu',
   nearbyIntro:
     'Host di akun Ramu-mu terhubung dari mana saja lewat Ramu Link-nya. Host di jaringan ini tercantum di bawahnya: untuk host baru, izinkan di host itu kalau keduanya menampilkan angka yang sama.',
   nearbySearching: 'Mencari host sekitar dan host tersimpan…',

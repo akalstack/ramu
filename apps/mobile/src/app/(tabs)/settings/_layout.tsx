@@ -1,10 +1,8 @@
 import { Platform } from 'react-native'
 import { Stack } from 'expo-router'
-import { useTheme } from '../../theme'
+import { useTheme } from '../../../theme'
 
-// Settings is a sheet over the tabs with its own stack: the menu first, then one page per section.
-export const unstable_settings = { anchor: 'index' }
-
+// The settings menu; each section opens on the root stack above the tab bar, as a thread does.
 export default function SettingsLayout() {
   const { c } = useTheme()
   return (

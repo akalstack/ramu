@@ -1,21 +1,21 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { RefreshControl, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { AppWindow, Pin, Search } from '../../../icons'
-import { useTabActions } from '../../../components/Overlays'
+import { AppWindow, Pin, Search } from '../icons'
+import { useTabActions } from './Overlays'
 import { ARTIFACT_KINDS, type ArtifactInfo, type ArtifactKind } from '@ramu/shared/artifacts'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import { appendPage, mergedPages } from '@ramu/shared/paging'
-import { font, space, useTheme } from '../../../theme'
-import { useStore } from '../../../runtime/store'
-import { ago, useSay } from '../../../i18n'
-import { Header, LargeTitle, PageLegendList, Screen, useScrolledUnderBar } from '../../../components/Screen'
-import { Nothing } from '../../../components/NeedsYouParts'
-import { HostChip } from '../../../components/HostChip'
-import { Chip, Divider, Row, Sheet, T } from '../../../components/ui'
-import { ListSearch } from '../../../components/ListSearch'
-import { SheetGroup, SheetOption } from '../../../components/SheetOptions'
-import { ArtifactKindMark, kindIcon, kindLabel } from '../../../components/ArtifactKindMark'
+import { font, space, useTheme } from '../theme'
+import { useStore } from '../runtime/store'
+import { ago, useSay } from '../i18n'
+import { Header, LargeTitle, PageLegendList, Screen, useScrolledUnderBar } from './Screen'
+import { Nothing } from './NeedsYouParts'
+import { HostChip } from './HostChip'
+import { Chip, Divider, Row, Sheet, T } from './ui'
+import { ListSearch } from './ListSearch'
+import { SheetGroup, SheetOption } from './SheetOptions'
+import { ArtifactKindMark, kindIcon, kindLabel } from './ArtifactKindMark'
 
 /** The column an artifact's emoji sits in, and where the row's text and divider start after it. */
 const ARTIFACT_ICON = 28
@@ -34,8 +34,8 @@ interface HostArtifacts {
 const byListOrder = (a: ArtifactInfo, b: ArtifactInfo) =>
   Number(b.pinned) - Number(a.pinned) || b.changedAt - a.changedAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
 
-/** Every artifact on the paired hosts, newest first with pinned ones on top, as the desktop's Artifacts. */
-export default function PagesScreen() {
+/** Work → Artifacts: every artifact on the paired hosts, newest first with pinned ones on top, as on the desktop. */
+export function WorkArtifacts({ tabs }: { tabs: ReactNode }) {
   const { c } = useTheme()
   const say = useSay()
   const router = useRouter()
@@ -137,14 +137,7 @@ export default function PagesScreen() {
   }
   return (
     <Screen>
-      <Header
-        back={false}
-        large
-        scrollEdge
-        collapsed={scrolledEdge.scrolled}
-        title={say('Artifacts')}
-        right={actions}
-      />
+      <Header back={false} large scrollEdge collapsed={scrolledEdge.scrolled} title={say('Work')} right={actions} />
       <PageLegendList
         fullWidth
         data={rows}
@@ -210,7 +203,8 @@ export default function PagesScreen() {
         }
         ListHeaderComponent={
           <>
-            <LargeTitle>{say('Artifacts')}</LargeTitle>
+            <LargeTitle>{say('Work')}</LargeTitle>
+            {tabs}
             {/* Search first, then what narrows the list, in the order Pull requests keeps them. */}
             <ListSearch value={query} onChangeText={setQuery} label={say('Search artifacts')} />
             <View style={{ flexDirection: 'row', gap: space.s, paddingHorizontal: space.l, paddingVertical: space.m }}>

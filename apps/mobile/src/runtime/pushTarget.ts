@@ -25,6 +25,24 @@ export function pushTarget(data: unknown, knownComputers: readonly string[]): Pu
 }
 
 /**
+ * The place a push that is not about one thread opens: a routine's run in Work → Routines, merged notices and pull
+ * request alerts in Needs you, an artifact's own notice on its screen.
+ */
+export function pushHref(route: Exclude<PushRoute, { kind: 'thread' }>) {
+  switch (route.kind) {
+    case 'routines':
+      return { pathname: '/work' as const, params: { tab: 'routines' } }
+    case 'needs-you':
+      return { pathname: '/needs-you' as const, params: {} }
+    case 'artifact':
+      return {
+        pathname: '/artifact/[computer]/[id]' as const,
+        params: { computer: route.computerId, id: route.artifactId },
+      }
+  }
+}
+
+/**
  * Delivered pushes whose notice has since been read or cleared, on this phone or the desktop, so they can leave the
  * notification list. A push stands for the host notice `agent:<session>`; only a notice the host has listed before and
  * no longer does counts as read, so a push that arrives ahead of its notice is kept.

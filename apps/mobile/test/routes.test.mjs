@@ -6,13 +6,20 @@ const app = new URL('../src/app/', import.meta.url)
 const has = (path) => existsSync(new URL(path, app))
 const source = (path) => readFileSync(new URL(path, app), 'utf8')
 
-test('every tab trigger has a folder with its own stack and a first screen', () => {
+test('the top level is the four places the desktop has: Ramu, Work, Needs you and Settings', () => {
   const triggers = [...source('(tabs)/_layout.tsx').matchAll(/Trigger name="([^"]+)"/g)].map((m) => m[1])
-  assert.deepEqual(triggers, ['(threads)', 'needs-you', 'pulls', 'artifacts', 'compose'])
+  assert.deepEqual(triggers, ['(ramu)', 'work', 'needs-you', 'settings'])
   for (const name of triggers) {
     assert.ok(has(`(tabs)/${name}/_layout.tsx`), `${name} layout`)
     assert.ok(has(`(tabs)/${name}/index.tsx`), `${name} screen`)
   }
+})
+
+test('the places 2.0 folds into Work and Ramu have no tabs or routes of their own', () => {
+  for (const gone of ['(threads)', 'pulls', 'artifacts', 'compose']) assert.ok(!has(`(tabs)/${gone}`), gone)
+  assert.ok(!has('routines/index.tsx'), 'routines are Work → Routines')
+  assert.ok(!has('computers.tsx'), 'hosts are Settings → Paired computers')
+  assert.ok(!has('settings/index.tsx') && !has('settings/_layout.tsx'), 'the settings menu is its tab')
 })
 
 test('the root stack names only routes that exist', () => {
@@ -24,23 +31,22 @@ test('the root stack names only routes that exist', () => {
   }
 })
 
-test('Threads stays the root route, so "/" still means the home list', () => {
-  assert.ok(has('(tabs)/(threads)/index.tsx'))
+test('Ramu is the root route, so the app opens on its chat and "/" goes there', () => {
+  assert.ok(has('(tabs)/(ramu)/index.tsx'))
   assert.ok(!has('index.tsx'), 'no second root route')
 })
 
-test('the routine editor and pull request routes are where their links point', () => {
+test('the routine, pull request and settings section screens are where their links point', () => {
   assert.ok(has('routine-edit.tsx'))
-  assert.ok(has('routines/index.tsx'))
   assert.ok(has('routines/[id].tsx'))
   assert.ok(has('pull-request.tsx'))
+  assert.ok(has('settings/[section].tsx'))
+  assert.ok(has('search.tsx'))
 })
 
-test('Search remains a root destination while New thread occupies the final tab', () => {
-  assert.ok(has('search.tsx'))
-  assert.ok(!has('(tabs)/search/index.tsx'))
-  assert.match(source('(tabs)/_layout.tsx'), /Trigger name="compose" prominent/)
-  assert.ok(!source('(tabs)/_layout.tsx').includes('role="search"'))
+test('New thread is an action in Work → Threads, not a tab', () => {
+  assert.ok(has('new.tsx'))
+  assert.ok(!source('(tabs)/_layout.tsx').includes('prominent'))
 })
 
 test('ramu://artifact links open the artifact screen', () => {

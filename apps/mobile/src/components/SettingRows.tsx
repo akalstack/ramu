@@ -23,6 +23,7 @@ import {
   rowDefaultEdits,
   sectionLabel,
   splitAdvanced,
+  switchMuted,
   visibleGroups,
   type RowGroup,
   type SettingRow,
@@ -363,6 +364,38 @@ function WorkModelRow({
   )
 }
 
+/** The kinds a list setting turns off, one switch each, on while the kind is not in the list. */
+function MutedRow({
+  row,
+  host,
+  value,
+  disabled,
+}: {
+  row: Extract<SettingRow, { kind: 'muted' }>
+  host: Host
+  value: unknown
+  disabled?: boolean
+}) {
+  const say = useSay()
+  const muted: unknown[] = Array.isArray(value) ? value : []
+  return (
+    <SettingHighlight title={row.title}>
+      <View style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
+        <RowLabel title={say(row.title)} help={row.help && say(row.help)} />
+      </View>
+      {row.options.map((option) => (
+        <ToggleRow
+          key={String(option.value)}
+          title={say(option.label)}
+          value={!muted.includes(option.value)}
+          disabled={disabled}
+          onChange={(on) => host.set(row.path, switchMuted(row, value, option.value, on))}
+        />
+      ))}
+    </SettingHighlight>
+  )
+}
+
 /** One computer-side row, drawn from its definition and the live value. */
 function HostRow({ row, host, disabled }: { row: SettingRow; host: Host; disabled?: boolean }) {
   if (row.path === '$models.defaultBarMode' && row.kind === 'choice')
@@ -401,6 +434,7 @@ function HostRow({ row, host, disabled }: { row: SettingRow; host: Host; disable
       />
     )
   }
+  if (row.kind === 'muted') return <MutedRow row={row} host={host} value={value} disabled={disabled} />
   if (row.kind === 'model') return <ModelStepRow row={row} host={host} value={value} disabled={disabled} />
   if (row.kind === 'work-model') return <WorkModelRow row={row} host={host} value={value} disabled={disabled} />
   if (row.kind === 'text')

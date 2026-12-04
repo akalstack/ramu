@@ -15,6 +15,7 @@ import {
 } from '@ramu/shared/settingsMenu'
 import { AGENT_PROVIDERS, providerName } from '@ramu/shared/providers/providers'
 import { countryChoices } from '@ramu/shared/countries'
+import { NOTICE_KINDS, type NoticeKind } from '@ramu/shared/chat/noticeRouting'
 import type { AgentProvider } from '@ramu/shared/types'
 import {
   defaultEdits,
@@ -24,55 +25,48 @@ import {
   type SharedSetting,
 } from '@ramu/shared/settingsCompatibility'
 
-// The phone's settings menu: the desktop's groups and sections (`@ramu/shared/settingsMenu`) under their names, without
-// the ones that only matter at the host's keyboard, then this phone's own pages.
+// The phone's settings menu: the desktop's groups and sections (`@ramu/shared/settingsMenu`) under their names and in
+// their order, without the ones that only matter at the host's keyboard. The phone's own pages (its appearance, the
+// hosts it is paired with, its Ramu account, About) stand where the desktop keeps the same things.
 
 export type Language = 'en' | 'id'
-export type SettingsGroup = 'phone' | SettingsMenuGroup
+export type SettingsGroup = SettingsMenuGroup
 export type SettingsSection = PhoneSettingsMenuId | 'account'
 
 /** Labels are English copy keys, translated where they are drawn (as the desktop does). */
 type Text = string
 const text = (key: string): Text => key
 
-/**
- * The menu's groups in order: the selected host's groups in the desktop's order, since the header names that host and
- * they are what people come to change, then This phone.
- */
-export const SETTINGS_GROUPS: { id: SettingsGroup; label: Text }[] = [
-  ...SETTINGS_MENU_GROUPS.map((group) => ({ id: group, label: text(group) })),
-  { id: 'phone', label: text('This phone') },
-]
+/** The menu's groups, in the desktop's order. */
+export const SETTINGS_GROUPS: { id: SettingsGroup; label: Text }[] = SETTINGS_MENU_GROUPS.map((group) => ({
+  id: group,
+  label: text(group),
+}))
 
-/** Pages about this phone rather than the selected host, in the This phone group with no host picker on them. */
-const PHONE_MENU: readonly { id: SettingsSection; label?: Text }[] = [
-  { id: 'appearance' },
-  { id: 'notifications', label: text('Notifications') },
-  { id: 'remote', label: text('Paired computers') },
-  { id: 'account', label: text('Ramu account') },
-  { id: 'about', label: text('About') },
-]
-const PHONE_PAGES: readonly SettingsSection[] = PHONE_MENU.map((entry) => entry.id)
+/**
+ * Pages about this phone rather than the selected host, with no host picker on them. A label names a page for what it
+ * holds on the phone; `null` keeps the desktop's name.
+ */
+const PHONE_PAGES: Partial<Record<SettingsSection, Text | null>> = {
+  remote: text('Paired computers'),
+  account: text('Ramu account'),
+  appearance: null,
+  about: null,
+}
+
+const menuSection = (id: SettingsSection, group: SettingsGroup, label: Text) => {
+  const phone = PHONE_PAGES[id]
+  return { id, group, scope: phone === undefined ? ('host' as const) : ('phone' as const), label: phone ?? label }
+}
 
 /** `host` pages edit the selected computer's shared preferences; `phone` pages only touch this device. */
 export const SETTINGS_SECTIONS: { id: SettingsSection; group: SettingsGroup; scope: 'host' | 'phone'; label: Text }[] =
-  [
-    ...PHONE_MENU.map((entry) => ({
-      id: entry.id,
-      group: 'phone' as const,
-      scope: 'phone' as const,
-      label: entry.label ?? text(SETTINGS_MENU.find((menu) => menu.id === entry.id)!.label),
-    })),
-    // Cost & tokens is its own Usage screen, opened from Needs you and plan usage.
-    ...SETTINGS_MENU.filter((entry) => entry.phone && entry.id !== 'usage' && !PHONE_PAGES.includes(entry.id)).map(
-      (entry) => ({
-        id: entry.id as SettingsSection,
-        group: entry.group,
-        scope: 'host' as const,
-        label: text(entry.label),
-      }),
-    ),
-  ]
+  SETTINGS_MENU.filter((entry) => entry.phone).flatMap((entry) =>
+    // The phone's Ramu account sits with the accounts and providers it signs in to.
+    entry.id === 'providers'
+      ? [menuSection(entry.id, entry.group, text(entry.label)), menuSection('account', 'You', text('Ramu account'))]
+      : [menuSection(entry.id, entry.group, text(entry.label))],
+  )
 
 /** The desktop sections the phone leaves to the host, named once under the menu. */
 export const HOST_ONLY_LABELS = HOST_ONLY_SECTIONS
@@ -117,6 +111,8 @@ export type SettingRow =
     })
   /** "When a usage limit is reached": one choice stored as two settings, `path` (fallback on or off) and `resumePath`. */
   | (RowBase & { kind: 'limit'; resumePath: string })
+  /** A list of the kinds turned off, drawn as one switch per kind that is on while its kind is not in the list. */
+  | (RowBase & { kind: 'muted'; options: Option[] })
 export interface RowGroup {
   title?: string
   rows: SettingRow[]
@@ -127,6 +123,19 @@ const choice = (values: Value[], label: (value: Value) => string): Option[] =>
 const count = (n: number) => String(n)
 /** The morning brief's choices; the host takes any `HH:MM`, and an agent may set another. */
 const BRIEF_TIMES = ['off', '06:00', '07:00', '08:00', '09:00', '10:00']
+/** Quiet hours start and end on the hour; a time set on the desktop to the minute is still shown as it is. */
+const HOURS = Array.from({ length: 24 }, (_, hour) => `${String(hour).padStart(2, '0')}:00`)
+/** Each kind of notification, in the desktop's words. */
+const NOTICE_KIND_LABELS: Readonly<Record<NoticeKind, string>> = {
+  input: 'Approvals and questions',
+  failed: 'Threads that failed',
+  done: 'Threads that finished',
+  scheduled: 'Routine runs',
+  incident: 'Live app down',
+  check: 'Failing checks on your pull requests',
+  review: 'Reviews waiting on you',
+  artifacts: 'Artifact notifications',
+}
 const days = (n: Value) => (n === 0 ? 'Never' : n === 365 ? '1 year' : `${n} days`)
 const afterSeconds = (n: Value) =>
   n === 0
@@ -723,7 +732,6 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
   ],
   notifications: [
     {
-      title: 'Host alerts',
       rows: [
         {
           kind: 'choice',
@@ -732,6 +740,52 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           help: 'What finished, what waits on you, what is running and today’s routines, once a day at this time on the host.',
           words: 'brief morning daily summary digest time notification',
           options: choice(BRIEF_TIMES, (value) => (value === 'off' ? 'Off' : String(value))),
+        },
+        {
+          kind: 'choice',
+          path: 'notifications.reachMeOn',
+          title: 'Reach me on',
+          help: 'Where a notice goes when you are not using Ramu on the desktop or phone.',
+          words: 'notify notification push phone away channel',
+          options: [{ value: 'phone', label: 'Phone' }],
+        },
+        {
+          kind: 'toggle',
+          path: 'notifications.quietHours.enabled',
+          title: 'Quiet hours',
+          help: 'Hold notifications until quiet hours end. A reminder you set for a time inside them still arrives on time.',
+          words: 'notify notification quiet hours night sleep do not disturb silence hold',
+        },
+        {
+          kind: 'choice',
+          path: 'notifications.quietHours.start',
+          title: 'Quiet hours start',
+          words: 'notify notification quiet hours night start time',
+          when: { path: 'notifications.quietHours.enabled', equals: true },
+          options: choice(HOURS, String),
+        },
+        {
+          kind: 'choice',
+          path: 'notifications.quietHours.end',
+          title: 'Quiet hours end',
+          words: 'notify notification quiet hours morning end time',
+          when: { path: 'notifications.quietHours.enabled', equals: true },
+          options: choice(HOURS, String),
+        },
+        {
+          kind: 'toggle',
+          path: 'notifications.secondTry',
+          title: 'Second try for approvals and questions',
+          help: 'An approval or question unanswered for an hour is sent once more to your phone, then waits in Needs you.',
+          words: 'notify notification remind again approval question unanswered repeat',
+        },
+        {
+          kind: 'muted',
+          path: 'notifications.muted',
+          title: 'Muted notifications',
+          help: 'Kinds you asked not to be told about. They still show in Ramu.',
+          words: 'notify notification mute silence dont tell me about this kinds',
+          options: NOTICE_KINDS.map((kind) => ({ value: kind, label: NOTICE_KIND_LABELS[kind] })),
         },
       ],
     },
@@ -884,6 +938,17 @@ export function allowedOptions(options: Option[], schema: SettingSchema | undefi
 /** The edit that `settings.app.patch` expects: path, the server's schema, and the value before and after. */
 export function buildEdit(setting: SharedSetting, value: unknown): SettingEdit {
   return { path: setting.path, schema: setting.schema, before: setting.value, value }
+}
+
+/**
+ * A muted list with one kind switched on or off, in the order the row offers the kinds, as the desktop saves it. A value
+ * the row does not offer stays muted.
+ */
+export function switchMuted(row: { options: Option[] }, muted: unknown, kind: Option['value'], on: boolean): Value[] {
+  const current: unknown[] = Array.isArray(muted) ? muted : []
+  const offered = row.options.map((option) => option.value)
+  const kept = current.filter((entry) => !offered.includes(entry as Value)) as Value[]
+  return [...offered.filter((entry) => (entry === kind ? !on : current.includes(entry))), ...kept]
 }
 
 export function applyValue(snapshot: SettingsSnapshot, path: string, value: unknown): SettingsSnapshot {

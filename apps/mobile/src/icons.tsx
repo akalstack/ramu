@@ -111,7 +111,6 @@ import {
   House as BaseHouse,
   IdCard as BaseIdCard,
   Image as BaseImage,
-  Inbox as BaseInbox,
   Info as BaseInfo,
   KeyRound as BaseKeyRound,
   Keyboard as BaseKeyboard,
@@ -331,7 +330,6 @@ export const Hourglass = themed('Hourglass', BaseHourglass)
 export const House = themed('House', BaseHouse)
 export const IdCard = themed('IdCard', BaseIdCard)
 export const Image = themed('Image', BaseImage)
-export const Inbox = themed('Inbox', BaseInbox)
 export const Info = themed('Info', BaseInfo)
 export const KeyRound = themed('KeyRound', BaseKeyRound)
 export const Keyboard = themed('Keyboard', BaseKeyboard)

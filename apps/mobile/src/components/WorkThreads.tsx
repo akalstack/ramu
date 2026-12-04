@@ -1,9 +1,10 @@
 import { translate } from '@ramu/shared/i18n'
-import { projectIdentity, useHostIdentities } from '../../../runtime/identities'
-import { recentThreads } from '../../../runtime/recentThreads'
-import { groupKeys, groupThreads, splitDone, type ThreadGroup } from '../../../runtime/threadGroups'
+import { projectIdentity, useHostIdentities } from '../runtime/identities'
+import { recentThreads } from '../runtime/recentThreads'
+import { groupKeys, groupThreads, splitDone, type ThreadGroup } from '../runtime/threadGroups'
 import { collapseRoutineRuns } from '@ramu/shared/chat/routineRuns'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { isRamuChat } from '@ramu/shared/workThreads'
 import {
   ActivityIndicator,
   BackHandler,
@@ -30,34 +31,27 @@ import {
   Check,
   CircleCheck,
   Trash2,
-} from '../../../icons'
-import { font, radius, space, useTheme } from '../../../theme'
-import { useStore } from '../../../runtime/store'
-import { STANDALONE, type Chat, type MobileProject } from '../../../runtime/types'
-import { useT } from '../../../i18n'
-import {
-  Header,
-  HeaderButton,
-  LargeTitle,
-  Screen,
-  useScrolledUnderBar,
-  PageLegendList,
-} from '../../../components/Screen'
+} from '../icons'
+import { font, radius, space, useTheme } from '../theme'
+import { useStore } from '../runtime/store'
+import { STANDALONE, type Chat, type MobileProject } from '../runtime/types'
+import { useT } from '../i18n'
+import { Header, HeaderButton, LargeTitle, Screen, useScrolledUnderBar, PageLegendList } from './Screen'
 
-import { HostResources } from '../../../components/HostResources'
-import { FloatingActionButton } from '../../../components/FloatingActionButton'
-import { ChatRow } from '../../../components/ChatRow'
-import { ProjectActionsSheet } from '../../../components/ChatActions'
-import { Disclosure, animateLayout } from '../../../components/Motion'
-import { Chip, IconButton, Row, SectionLabel, Sheet, T, tap } from '../../../components/ui'
-import { TopFade } from '../../../components/Glass'
-import { useTabActions } from '../../../components/Overlays'
-import { HostChip } from '../../../components/HostChip'
-import { useBulkThreadActions } from '../../../components/BulkThreadActions'
-import { threadSelection, useThreadSelection } from '../../../runtime/threadSelection'
-import { threadsSync } from '../../../runtime/threadsSync'
-import { useDelayedStatus } from '../../../runtime/useDelayedStatus'
-import { SyncLine } from '../../../components/WorkingLine'
+import { HostResources } from './HostResources'
+import { FloatingActionButton } from './FloatingActionButton'
+import { ChatRow } from './ChatRow'
+import { ProjectActionsSheet } from './ChatActions'
+import { Disclosure, animateLayout } from './Motion'
+import { Chip, IconButton, Row, SectionLabel, Sheet, T, tap } from './ui'
+import { TopFade } from './Glass'
+import { useTabActions } from './Overlays'
+import { HostChip } from './HostChip'
+import { useBulkThreadActions } from './BulkThreadActions'
+import { threadSelection, useThreadSelection } from '../runtime/threadSelection'
+import { threadsSync } from '../runtime/threadsSync'
+import { useDelayedStatus } from '../runtime/useDelayedStatus'
+import { SyncLine } from './WorkingLine'
 
 type Position = { first?: boolean; last?: boolean; gap?: number }
 type HomeRow = { key: string } & Position &
@@ -82,13 +76,16 @@ const DONE_KEY = 'section:done'
 const IDENTITY_VIEW_KEY = 'pref-device:identityView'
 /** This phone's own choice: one repository's projects on several hosts as one group (the default) or one per host. */
 
-export default function Threads() {
+/** Work → Threads: one card per project, standalone threads last, with Work's tabs under the title. */
+export function WorkThreads({ tabs }: { tabs: ReactNode }) {
   const { c } = useTheme()
   const t = useT()
   const router = useRouter()
   const edge = useScrolledUnderBar(40)
   const store = useStore()
-  const { chats, projects, selected, computers, outbox: allOutbox } = store
+  const { projects, selected, computers, outbox: allOutbox } = store
+  // Ramu's chat is the Ramu tab, never a row here.
+  const chats = useMemo(() => store.chats.filter((chat) => !isRamuChat(chat)), [store.chats])
   // With several hosts the list merges all of them by default; picking one host shows just that host.
   const multi = computers.length > 1
   const [allHosts, setAllHosts] = useState(true)
@@ -657,7 +654,7 @@ export default function Threads() {
           large
           scrollEdge
           collapsed={edge.scrolled}
-          title={t.chats}
+          title={say('Work')}
           // Usage and Resources lead the bar: with Search and Settings on the right there is room for the centred
           // title once the large one scrolls away, which iOS hides when the buttons crowd it.
           left={Platform.OS === 'android' ? undefined : hostTools}
@@ -665,6 +662,16 @@ export default function Threads() {
             <>
               {Platform.OS === 'android' ? hostTools : null}
               {actions}
+              {/* Android starts one from the floating button, as Material apps do. */}
+              {Platform.OS === 'android' ? null : (
+                <HeaderButton
+                  actionId="new-thread"
+                  icon={SquarePen}
+                  label={t.newChat}
+                  systemIcon="square.and.pencil"
+                  onPress={() => router.push('/new')}
+                />
+              )}
             </>
           }
         />
@@ -686,7 +693,8 @@ export default function Threads() {
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={pullToRefresh} tintColor={c.muted} />}
         ListHeaderComponent={
           <>
-            <LargeTitle>{t.chats}</LargeTitle>
+            <LargeTitle>{say('Work')}</LargeTitle>
+            {tabs}
             {!merged && pc?.status === 'offline' ? (
               <View
                 style={{

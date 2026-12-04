@@ -7,6 +7,7 @@ import type { SkillInfo } from '@ramu/shared/types'
 import { acceptComposerTrigger, composerTrigger } from '@ramu/shared/chat/composerTrigger'
 import { font, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
+import { workHref } from '../runtime/places'
 import { T, tap } from './ui'
 
 export interface Choice {
@@ -110,6 +111,8 @@ export function useComposerSuggest({
   const choices = useMemo<Choice[]>(() => {
     if (!mode) return []
     const go = (to: Parameters<typeof router.push>[0]) => () => router.push(to)
+    // A tab is gone to, not pushed over the thread.
+    const goTab = (to: Parameters<typeof router.navigate>[0]) => () => router.navigate(to)
     const commands: Choice[] = [
       { id: 'new', label: '/new', description: say('Start a new thread'), kind: 'Command', run: go('/new') },
       {
@@ -208,14 +211,14 @@ export function useComposerSuggest({
         label: '/routines',
         description: say('Open routines and run history'),
         kind: 'Command',
-        run: go('/routines'),
+        run: goTab(workHref('routines')),
       },
       {
         id: 'settings',
         label: '/settings',
         description: say('Open app settings'),
         kind: 'Command',
-        run: go('/settings'),
+        run: goTab('/settings'),
       },
       ...(store.appPreferences[computerId]?.memory.enabled === false
         ? []

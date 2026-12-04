@@ -2,9 +2,9 @@ import { useState } from 'react'
 import { translate } from '@ramu/shared/i18n'
 import { Platform, TextInput, View } from 'react-native'
 import { Stack, useRouter } from 'expo-router'
-import { Archive, ChevronRight, Search } from '../../icons'
-import { font, radius, space, useTheme } from '../../theme'
-import { useStore } from '../../runtime/store'
+import { Archive, ChevronRight, Search } from '../../../icons'
+import { font, radius, space, useTheme } from '../../../theme'
+import { useStore } from '../../../runtime/store'
 import {
   HOST_ONLY_LABELS,
   SETTINGS_GROUPS,
@@ -13,12 +13,12 @@ import {
   sectionLabel,
   type SearchHit,
   type SettingsSection,
-} from '../../runtime/settingsModel'
-import { useHostSettings } from '../../runtime/useHostSettings'
-import { useT } from '../../i18n'
-import { Screen, useScrolledUnderBar, PageScrollView as ScrollView } from '../../components/Screen'
-import { Card, Divider, Row, SectionLabel, T } from '../../components/ui'
-import { SectionIcon, SettingsHeader } from '../../components/SettingsChrome'
+} from '../../../runtime/settingsModel'
+import { useHostSettings } from '../../../runtime/useHostSettings'
+import { useT } from '../../../i18n'
+import { Screen, useScrolledUnderBar, PageScrollView as ScrollView } from '../../../components/Screen'
+import { Card, Divider, Row, SectionLabel, T } from '../../../components/ui'
+import { SectionIcon, SettingsHeader } from '../../../components/SettingsChrome'
 
 export default function SettingsMenu() {
   const edge = useScrolledUnderBar()
@@ -32,13 +32,18 @@ export default function SettingsMenu() {
   const results = q
     ? searchSettings(q, host.state.status === 'ready' ? host.state.settings : null, (text) => translate(language, text))
     : []
+  // Usage and limits is its own screen, shared with plan usage.
   const open = (section: SettingsSection, target?: string) =>
-    router.push({ pathname: '/settings/[section]', params: target ? { section, target } : { section } })
+    section === 'usage'
+      ? router.push('/usage')
+      : router.push({ pathname: '/settings/[section]', params: target ? { section, target } : { section } })
   const choose = (hit: SearchHit) =>
-    'view' in hit ? router.dismissTo({ pathname: '/', params: { filter: 'archived' } }) : open(hit.section, hit.title)
+    'view' in hit
+      ? router.navigate({ pathname: '/work', params: { filter: 'archived' } })
+      : open(hit.section, hit.title)
   return (
     <Screen bg="window">
-      <SettingsHeader host modal align="center" title={t.settings} scrollEdge scrolled={edge.scrolled} />
+      <SettingsHeader host back={false} align="center" title={t.settings} scrollEdge scrolled={edge.scrolled} />
       {Platform.OS !== 'web' ? (
         <Stack.SearchBar
           headerIconColor={c.text}
@@ -52,11 +57,6 @@ export default function SettingsMenu() {
           onCancelButtonPress={() => setQuery('')}
           onClose={() => setQuery('')}
         />
-      ) : null}
-      {Platform.OS === 'ios' ? (
-        <Stack.Toolbar placement="bottom">
-          <Stack.Toolbar.SearchBarSlot />
-        </Stack.Toolbar>
       ) : null}
       {Platform.OS === 'web' ? (
         <View

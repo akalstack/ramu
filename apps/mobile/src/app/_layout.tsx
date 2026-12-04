@@ -134,7 +134,6 @@ function Navigator() {
           <Stack.Screen name="chat/[id]/revision" />
           <Stack.Screen name="chat/[id]/pull-request" />
           <Stack.Screen name="chat/[id]/pull-requests" />
-          <Stack.Screen name="routines/index" />
           <Stack.Screen name="usage" />
           <Stack.Screen name="routines/[id]" />
           <Stack.Screen name="pull-request" />
@@ -142,12 +141,11 @@ function Navigator() {
           <Stack.Screen name="new" options={{ presentation: 'card' }} />
           <Stack.Screen name="search" />
           <Stack.Screen name="routine-edit" options={{ presentation: 'modal' }} />
-          <Stack.Screen name="computers" options={{ presentation: 'modal' }} />
           <Stack.Screen name="devices" options={{ presentation: 'modal' }} />
           <Stack.Screen name="folders" options={{ presentation: 'modal' }} />
           <Stack.Screen name="pair" options={{ presentation: 'modal' }} />
           <Stack.Screen name="welcome" options={{ presentation: 'fullScreenModal', headerShown: false }} />
-          <Stack.Screen name="settings" options={{ presentation: 'modal', headerShown: false }} />
+          <Stack.Screen name="settings/[section]" />
         </Stack>
       </NavigationThemeProvider>
     </StartupScreen>

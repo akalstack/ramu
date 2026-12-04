@@ -477,7 +477,7 @@ function NotificationsStep({ t, onNext }: { t: Strings; onNext: () => void }) {
 
 function DoneStep({ t, name, onOpen }: { t: Strings; name: string; onOpen: () => void }) {
   return (
-    <StepLayout actions={<GlassButton primary icon={Send} title={t.onboardOpenThreads} onPress={onOpen} />}>
+    <StepLayout actions={<GlassButton primary icon={Send} title={t.onboardOpenRamu} onPress={onOpen} />}>
       <View style={{ alignItems: 'center' }}>
         <AnimatedMark size={64} />
       </View>

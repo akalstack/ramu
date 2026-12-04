@@ -173,7 +173,16 @@ function BusyBehavior({ host, locked }: { host: ReturnType<typeof useHostSetting
   )
 }
 
-function Notifications({ host, name }: { host: ReturnType<typeof useHostSettings>; name?: string }) {
+/** The host's notification settings in the desktop's order, then whether and which alerts reach this phone. */
+function Notifications({
+  host,
+  name,
+  locked,
+}: {
+  host: ReturnType<typeof useHostSettings>
+  name?: string
+  locked: boolean
+}) {
   const say = useSay()
   const { drafts, setDraft, enablePush, disablePush, setPushCategory } = useStore()
   const t = useT()
@@ -187,6 +196,7 @@ function Notifications({ host, name }: { host: ReturnType<typeof useHostSettings
   }
   return (
     <>
+      <HostGroups section="notifications" host={host} name={name} locked={locked} withPanels />
       <SectionLabel>{say('This phone')}</SectionLabel>
       <Card style={{ marginHorizontal: space.l }}>
         <ToggleRow
@@ -238,7 +248,6 @@ function Notifications({ host, name }: { host: ReturnType<typeof useHostSettings
           <Hint>{t.alertsPermissionSeparate}</Hint>
         </>
       ) : null}
-      <HostGroups section="notifications" host={host} name={name} />
       <Hint>{say('Alerts only reach you if “Background alerts” is on and this computer is paired.')}</Hint>
     </>
   )
@@ -506,7 +515,6 @@ const desktopOnly: Partial<Record<SettingsSection, string>> = {
 
 /** Sections that draw panels of their own beside the host's plain settings (skills and rules, memories, connectors…). */
 const SECTION_PANELS = new Set<string>([
-  'notifications',
   'account',
   'providers',
   'chats',
@@ -530,7 +538,7 @@ export default function SettingsSectionPage() {
   // Without the host's Change settings permission the rows read only, with a request instead of saves it would refuse.
   const locked = !mayUse(selected, 'settings')
   const name = computers.find((computer) => computer.id === selected)?.name
-  // Cost & tokens moved out of Settings; a link to its old page opens Usage.
+  // Usage and limits is its own screen, shared with plan usage.
   if (param === 'usage') return <Redirect href="/usage" />
   // A section folded into another, such as Permissions into Rules and environment, opens the one that holds it now.
   const folded = section ? undefined : settingsSectionOf(String(param))
@@ -565,7 +573,7 @@ export default function SettingsSectionPage() {
           </View>
         ) : null}
         {id === 'appearance' ? <AppearancePage /> : null}
-        {id === 'notifications' ? <Notifications host={host} name={name} /> : null}
+        {id === 'notifications' ? <Notifications host={host} name={name} locked={locked} /> : null}
         {id === 'remote' ? <Computers /> : null}
         {id === 'about' ? <About /> : null}
         {id === 'account' ? (
@@ -589,7 +597,7 @@ export default function SettingsSectionPage() {
         {id === 'identities' ? (
           <IdentitySettings key={`IdentitySettings:${selected}`} hostId={selected} locked={locked} />
         ) : null}
-        {section.scope === 'host' && id !== 'computer' && id !== 'devices' ? (
+        {section.scope === 'host' && id !== 'computer' && id !== 'devices' && id !== 'notifications' ? (
           <HostGroups section={id} host={host} name={name} locked={locked} withPanels={SECTION_PANELS.has(id)} />
         ) : null}
         {id === 'models' ? <AbilitySummary key={`AbilitySummary:${selected}`} hostId={selected} /> : null}

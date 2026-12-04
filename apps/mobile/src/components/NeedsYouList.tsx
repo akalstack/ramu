@@ -1,31 +1,22 @@
 import { useCallback, useState } from 'react'
 import { Linking, Platform, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useLocalSearchParams, useRouter } from 'expo-router'
-import {
-  Activity,
-  Bell,
-  CalendarClock,
-  ChartColumn,
-  ChevronRight,
-  Inbox as NeedsYouIcon,
-  Loader,
-  Sparkles,
-  X,
-} from '../icons'
+import { useLocalSearchParams } from 'expo-router'
+import { Activity, Bell, Sparkles, X } from '../icons'
 import { font, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { useBackgroundWork } from '../runtime/backgroundWork'
 import { ShipActivityList } from './ShipActivity'
-import { buildNeedsYou, NEEDS_YOU_TABS, needsYouTabOf, type NeedsYouChat, type NeedsYouTab } from '../runtime/needsYou'
-import { STANDALONE, type Chat } from '../runtime/types'
+import { buildNeedsYou, needsYouTabOf, type NeedsYouChat } from '../runtime/needsYou'
+import { STANDALONE } from '../runtime/types'
 import { useSay, useT, type Strings } from '../i18n'
 import { showError } from '../runtime/toast'
 import { Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from './Screen'
 import { TopFade } from './Glass'
 import { NeedsYouBrief } from './NeedsYouBrief'
 import { WaitingReviewRow } from './LearningReviews'
-import { NeedsYouThread } from './InputRequests'
+import { MorningBriefCards } from './MorningBrief'
+import { Reminders } from './Reminders'
 import { Chips, Nothing, Section } from './NeedsYouParts'
 import { HostChip } from './HostChip'
 import { useTabActions } from './Overlays'
@@ -34,25 +25,24 @@ import { ListPane } from './ListPane'
 import { ThreadOrigin, useOpenThread } from './paneContext'
 
 // Remembered for the session, so coming back to the tab shows the chip you left it on.
-let lastTab: NeedsYouTab = 'brief'
+let lastTab: PhoneNeedsYouTab = 'brief'
 
-function tabLabel(tab: NeedsYouTab, t: Strings) {
-  return {
-    brief: t.tabBrief,
-    running: t.tabRunning,
-    learned: t.tabLearned,
-    completed: t.tabCompleted,
-  }[tab]
+/** The desktop's two: what waits on you, and what was learned. Running and finished threads are in Work. */
+const PHONE_TABS = ['brief', 'learned'] as const
+type PhoneNeedsYouTab = (typeof PHONE_TABS)[number]
+const phoneTabOf = (value: unknown): PhoneNeedsYouTab => (needsYouTabOf(value) === 'learned' ? 'learned' : 'brief')
+
+function tabLabel(tab: PhoneNeedsYouTab, t: Strings) {
+  return { brief: t.tabBrief, learned: t.tabLearned }[tab]
 }
 
 /**
- * The Needs you: what needs you, what is running and what came of it. As a pane (`pane`) it sits beside a thread opened
+ * The Needs you: the morning brief, reminders and what waits on you, and what was learned. As a pane (`pane`) it sits beside a thread opened
  * from it on a wide window, and a thread picked there replaces that one in place.
  */
 export function NeedsYouList({ pane }: { pane?: boolean }) {
   const { c } = useTheme()
   const t = useT()
-  const router = useRouter()
   const openThread = useOpenThread()
   const store = useStore()
   const auto = useBackgroundWork()
@@ -69,8 +59,8 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
     lowMemory: auto.needsYou.lowMemory,
   })
   const params = useLocalSearchParams<{ tab?: string }>()
-  const [tab, setTab] = useState<NeedsYouTab>(() => (params.tab ? needsYouTabOf(params.tab) : lastTab))
-  const choose = (next: NeedsYouTab) => {
+  const [tab, setTab] = useState<PhoneNeedsYouTab>(() => (params.tab ? phoneTabOf(params.tab) : lastTab))
+  const choose = (next: PhoneNeedsYouTab) => {
     lastTab = next
     setTab(next)
   }
@@ -78,7 +68,7 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
   const [seenParam, setSeenParam] = useState(params.tab)
   if (params.tab !== seenParam) {
     setSeenParam(params.tab)
-    if (params.tab) choose(needsYouTabOf(params.tab))
+    if (params.tab) choose(phoneTabOf(params.tab))
   }
   const edge = useScrolledUnderBar(40)
   const insets = useSafeAreaInsets()
@@ -101,18 +91,13 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
       : store.projects.find((p) => p.computerId === computerId && p.id === projectId)?.name
   const where = (computerId: string, projectId: string) =>
     [projectName(computerId, projectId), multi ? computerName(computerId) : undefined].filter(Boolean).join(' · ')
-  const rows = (list: NeedsYouChat[]) => (
-    <View>
-      {list.map((chat, i) => {
-        const full = chat as Chat
-        return <NeedsYouThread key={full.id} chat={full} divider={i > 0} />
-      })}
-    </View>
-  )
   // Notices a computer keeps for every device until the thread is looked at, as the old activity sheet listed them.
   const missed = store.computers
     .filter((pc) => !host || pc.id === host)
-    .flatMap((pc) => (store.notices[pc.id] ?? []).map((notice) => ({ pc, notice })))
+    // Reminders have their own section, with Done and Snooze.
+    .flatMap((pc) =>
+      (store.notices[pc.id] ?? []).filter((notice) => notice.kind !== 'reminder').map((notice) => ({ pc, notice })),
+    )
   const missedSection = missed.length ? (
     <Section title={t.missed} count={missed.length}>
       <View>
@@ -187,33 +172,23 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
   }
   const actions = useTabActions()
 
-  const chips = NEEDS_YOU_TABS.map((key) => ({
+  const chips = PHONE_TABS.map((key) => ({
     key,
     label: tabLabel(key, t),
-    count:
-      key === 'brief'
-        ? model.needsYou
-        : key === 'running'
-          ? model.running.length
-          : key === 'learned'
-            ? model.learnedCount
-            : 0,
+    count: key === 'brief' ? model.needsYou : model.learnedCount,
   }))
+  const onlineHosts = store.computers
+    .filter((pc) => pc.status === 'online' && (!host || pc.id === host))
+    .map((pc) => pc.id)
 
   const body = {
     brief: (
       <>
+        <MorningBriefCards hosts={onlineHosts} />
+        <Reminders host={host} />
         <NeedsYouBrief model={model} where={(chat) => where(chat.computerId, chat.projectId)} />
         {missedSection}
-      </>
-    ),
-    running: (
-      <>
-        {model.running.length ? (
-          rows(model.running)
-        ) : !background.length ? (
-          <Nothing icon={Loader} title={t.noAgentsRunning} detail={t.noAgentsRunningHint} />
-        ) : null}
+        <ShipActivityList hostId={host} />
         {background.length ? (
           <Section title={t.onComputer}>
             <View>
@@ -268,21 +243,6 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
     ) : (
       <Nothing icon={Sparkles} title={t.nothingToReview} detail={t.nothingToReviewHint} />
     ),
-    completed: model.days.length ? (
-      <>
-        <ShipActivityList hostId={host} />
-        {model.days.map((day) => (
-          <Section key={day.label} title={t[day.label]} count={day.items.length}>
-            {rows(day.items)}
-          </Section>
-        ))}
-      </>
-    ) : (
-      <>
-        <ShipActivityList hostId={host} />
-        <Nothing icon={NeedsYouIcon} title={t.nothingFinished} detail={t.nothingFinishedHint} />
-      </>
-    ),
   }[tab]
 
   const content = (
@@ -293,35 +253,6 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
         options={chips}
         lead={multi ? <HostChip all={allHosts} onAll={setAllHosts} /> : undefined}
       />
-      {tab === 'brief' ? (
-        // Routines and Usage open from here, where what they make and spend shows, rather than taking tabs of their own.
-        <>
-          <Row
-            accessibilityLabel={t.routines}
-            onPress={() => {
-              tap()
-              router.push('/routines')
-            }}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, paddingHorizontal: space.l }}
-          >
-            <CalendarClock size={16} color={c.muted} />
-            <T style={{ flex: 1 }}>{t.routines}</T>
-            <ChevronRight size={16} color={c.muted} />
-          </Row>
-          <Row
-            accessibilityLabel={say('Usage')}
-            onPress={() => {
-              tap()
-              router.push('/usage')
-            }}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, paddingHorizontal: space.l }}
-          >
-            <ChartColumn size={16} color={c.muted} />
-            <T style={{ flex: 1 }}>{say('Usage')}</T>
-            <ChevronRight size={16} color={c.muted} />
-          </Row>
-        </>
-      ) : null}
       {body}
     </>
   )

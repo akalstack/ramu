@@ -10,7 +10,6 @@ import { STANDALONE, type Chat } from '../runtime/types'
 import { useSay, useT } from '../i18n'
 import { Header, PageLegendList, Screen } from '../components/Screen'
 import { ChatRow } from '../components/ChatRow'
-import { useTabActions } from '../components/Overlays'
 import { Nothing, Section } from '../components/NeedsYouParts'
 import { Button, Divider, Row, T } from '../components/ui'
 
@@ -31,7 +30,6 @@ export default function SearchScreen() {
   const say = useSay()
   const store = useStore()
   const router = useRouter()
-  const actions = useTabActions(null)
   const [query, setQuery] = useState('')
   const [hits, setHits] = useState<{ query: string; computerId: string; hit: ChatSearchHit }[]>([])
   const search = useRef<SearchBarCommands>(null)
@@ -196,7 +194,7 @@ export default function SearchScreen() {
   }
   return (
     <Screen>
-      <Header large title={t.search} right={actions} />
+      <Header large title={t.search} />
       {/* Keep search in the native navigation bar. */}
       {Platform.OS === 'web' ? null : (
         <Stack.SearchBar

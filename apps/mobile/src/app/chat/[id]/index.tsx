@@ -8,7 +8,7 @@ import { ThreadInfoSheet } from '../../../components/ThreadInfo'
 import { shareRows } from '../../../runtime/shareRows'
 import { quoteRow } from '../../../runtime/quoteRow'
 import { VIEW_ONLY_WRITE_NOTICE } from '../../../runtime/viewerAccess'
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react'
 import {
   Alert,
   Keyboard as SystemKeyboard,
@@ -185,7 +185,13 @@ export default function ChatScreen() {
   )
 }
 
-function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
+/** Ramu's own chat as the Ramu tab's root: named Ramu, with its own header actions and lines above the message box. */
+export interface RamuChrome {
+  right: ReactNode
+  above: ReactNode
+}
+
+export function ChatView({ id, started, ramu }: { id: string; started?: ThreadArrival; ramu?: RamuChrome }) {
   const tr = useSay()
   const chat = useChat(id)
   const hostIdentities = useHostIdentities(chat?.computerId)
@@ -1245,7 +1251,8 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
       <Screen covered={!contentScreenFocused}>
         <Header
           align="left"
-          title={chat.title}
+          back={!ramu}
+          title={ramu ? tr('Ramu') : chat.title}
           subtitle={
             chat.projectId !== STANDALONE ? (
               // The one line that tells threads apart: the project, then the host when there is more than one, else the
@@ -1323,109 +1330,119 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
                     }
                   />
                 )}
-                <HeaderMenu
-                  label={tr('Thread actions')}
-                  onPress={() => setActions('menu')}
-                  actions={[
-                    // The same groups as the sheet: workspace tools, usage, then the thread itself, with Delete last.
-                    ...chatExtras
-                      .filter((extra) => extra.onPress)
-                      .map((extra) => ({
-                        label: extra.label,
-                        onPress: extra.onPress!,
-                        icon: extra.symbol,
-                        // Continue and Tools share one section, each a row that opens its own submenu.
-                        section: extra.group === 'continue' || extra.group === 'more' ? 'submenus' : extra.group,
-                        submenu: submenus[extra.group],
-                      })),
-                    ...(!viewOnly
-                      ? [
-                          {
-                            label: say_(chat.pinnedAt !== null ? 'Unpin' : 'Pin to top'),
-                            icon: (chat.pinnedAt !== null ? 'pin.slash' : 'pin') as 'pin',
-                            section: 'thread',
-                            onPress: () => {
-                              if (viewerNow()) return
-                              void latestStore.current
-                                .invoke(chat.computerId, 'tasks.pin', chat.taskId, chat.pinnedAt === null)
-                                .then(() => store.refresh(chat.computerId))
-                                .catch((error) => showError(String(error)))
+                {ramu ? (
+                  ramu.right
+                ) : (
+                  <HeaderMenu
+                    label={tr('Thread actions')}
+                    onPress={() => setActions('menu')}
+                    actions={[
+                      // The same groups as the sheet: workspace tools, usage, then the thread itself, with Delete last.
+                      ...chatExtras
+                        .filter((extra) => extra.onPress)
+                        .map((extra) => ({
+                          label: extra.label,
+                          onPress: extra.onPress!,
+                          icon: extra.symbol,
+                          // Continue and Tools share one section, each a row that opens its own submenu.
+                          section: extra.group === 'continue' || extra.group === 'more' ? 'submenus' : extra.group,
+                          submenu: submenus[extra.group],
+                        })),
+                      ...(!viewOnly
+                        ? [
+                            {
+                              label: say_(chat.pinnedAt !== null ? 'Unpin' : 'Pin to top'),
+                              icon: (chat.pinnedAt !== null ? 'pin.slash' : 'pin') as 'pin',
+                              section: 'thread',
+                              onPress: () => {
+                                if (viewerNow()) return
+                                void latestStore.current
+                                  .invoke(chat.computerId, 'tasks.pin', chat.taskId, chat.pinnedAt === null)
+                                  .then(() => store.refresh(chat.computerId))
+                                  .catch((error) => showError(String(error)))
+                              },
                             },
-                          },
-                          {
-                            label: say_('Rename'),
-                            icon: 'pencil' as const,
-                            section: 'thread',
-                            onPress: () => {
-                              if (!viewerNow()) setActions('rename')
+                            {
+                              label: say_('Rename'),
+                              icon: 'pencil' as const,
+                              section: 'thread',
+                              onPress: () => {
+                                if (!viewerNow()) setActions('rename')
+                              },
                             },
-                          },
-                          {
-                            label: say_('Schedule a message…'),
-                            icon: 'calendar.badge.clock' as const,
-                            section: 'thread',
-                            onPress: () => {
-                              if (viewerNow()) return
-                              router.push({
-                                pathname: '/routine-edit',
-                                params: { computer: chat.computerId, thread: chat.id },
-                              })
-                            },
-                          },
-                          ...(chat.settings && chat.titleGenerationState !== 'pending' && !offline
-                            ? [
-                                {
-                                  label:
-                                    chat.titleGenerationState === 'failed' ? t.retryTitleGeneration : t.renameWithAI,
-                                  icon: 'sparkles' as const,
-                                  section: 'thread',
-                                  onPress: () => {
-                                    if (viewerNow()) return
-                                    void latestStore.current
-                                      .invoke(chat.computerId, 'tasks.generateTitle', chat.taskId, chat.settings!, true)
-                                      .then(() => store.refresh(chat.computerId))
-                                      .catch((error) => showError(String(error)))
-                                  },
-                                },
-                              ]
-                            : []),
-                          {
-                            label: say_(chat.status === 'archived' ? 'Unarchive' : 'Archive'),
-                            icon: 'archivebox' as const,
-                            section: 'thread',
-                            onPress: () => {
-                              if (viewerNow()) return
-                              const archiving = chat.status !== 'archived'
-                              void latestStore.current
-                                .invoke(chat.computerId, 'tasks.archive', chat.taskId, archiving)
-                                .then(() => store.refresh(chat.computerId))
-                                // Archiving leaves the thread, as the sheet's Archive does.
-                                .then(() => {
-                                  if (!archiving) return
-                                  offerThreadUndo(latestStore.current, chat, 'archived')
-                                  goBackOrHome(router)
+                            {
+                              label: say_('Schedule a message…'),
+                              icon: 'calendar.badge.clock' as const,
+                              section: 'thread',
+                              onPress: () => {
+                                if (viewerNow()) return
+                                router.push({
+                                  pathname: '/routine-edit',
+                                  params: { computer: chat.computerId, thread: chat.id },
                                 })
-                                .catch((error) => showError(String(error)))
+                              },
                             },
-                          },
-                        ]
-                      : []),
-                    ...(!viewOnly
-                      ? [
-                          {
-                            label: say_('Delete…'),
-                            icon: 'trash' as const,
-                            destructive: true,
-                            section: 'danger',
-                            onPress: () => {
-                              if (!viewerNow())
-                                void confirmChatDeletion(latestStore.current, chat, () => goBackOrHome(router))
+                            ...(chat.settings && chat.titleGenerationState !== 'pending' && !offline
+                              ? [
+                                  {
+                                    label:
+                                      chat.titleGenerationState === 'failed' ? t.retryTitleGeneration : t.renameWithAI,
+                                    icon: 'sparkles' as const,
+                                    section: 'thread',
+                                    onPress: () => {
+                                      if (viewerNow()) return
+                                      void latestStore.current
+                                        .invoke(
+                                          chat.computerId,
+                                          'tasks.generateTitle',
+                                          chat.taskId,
+                                          chat.settings!,
+                                          true,
+                                        )
+                                        .then(() => store.refresh(chat.computerId))
+                                        .catch((error) => showError(String(error)))
+                                    },
+                                  },
+                                ]
+                              : []),
+                            {
+                              label: say_(chat.status === 'archived' ? 'Unarchive' : 'Archive'),
+                              icon: 'archivebox' as const,
+                              section: 'thread',
+                              onPress: () => {
+                                if (viewerNow()) return
+                                const archiving = chat.status !== 'archived'
+                                void latestStore.current
+                                  .invoke(chat.computerId, 'tasks.archive', chat.taskId, archiving)
+                                  .then(() => store.refresh(chat.computerId))
+                                  // Archiving leaves the thread, as the sheet's Archive does.
+                                  .then(() => {
+                                    if (!archiving) return
+                                    offerThreadUndo(latestStore.current, chat, 'archived')
+                                    goBackOrHome(router)
+                                  })
+                                  .catch((error) => showError(String(error)))
+                              },
                             },
-                          },
-                        ]
-                      : []),
-                  ]}
-                />
+                          ]
+                        : []),
+                      ...(!viewOnly
+                        ? [
+                            {
+                              label: say_('Delete…'),
+                              icon: 'trash' as const,
+                              destructive: true,
+                              section: 'danger',
+                              onPress: () => {
+                                if (!viewerNow())
+                                  void confirmChatDeletion(latestStore.current, chat, () => goBackOrHome(router))
+                              },
+                            },
+                          ]
+                        : []),
+                    ]}
+                  />
+                )}
               </>
             ) : null
           }
@@ -1758,6 +1775,7 @@ function ChatView({ id, started }: { id: string; started?: ThreadArrival }) {
                   <Composer
                     activity={
                       <>
+                        {ramu?.above}
                         {startSwitch ? (
                           <T
                             size={font.caption}

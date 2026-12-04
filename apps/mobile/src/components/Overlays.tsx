@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore, type ComponentProps } from 'react'
 import { useRouter } from 'expo-router'
-import { Plus, RefreshCw, Settings, Search } from '../icons'
+import { Plus, RefreshCw, Search } from '../icons'
 import { space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { useT } from '../i18n'
@@ -94,10 +94,7 @@ export function Overlays() {
   )
 }
 
-/**
- * The actions every tab carries in its navigation bar: Search (unless the screen supplies its own primary action)
- * and Settings, always last on the right.
- */
+/** The action every list tab carries in its navigation bar: Search, unless the screen supplies its own primary action. */
 export function useTabActions(
   primary?: {
     icon: Icon
@@ -108,26 +105,15 @@ export function useTabActions(
 ) {
   const t = useT()
   const router = useRouter()
+  if (primary === null) return null
+  if (primary) return <HeaderButton {...primary} actionId="tab-primary" />
   return (
-    <>
-      {primary === null ? null : primary ? (
-        <HeaderButton {...primary} actionId="tab-primary" />
-      ) : (
-        <HeaderButton
-          actionId="tab-primary"
-          icon={Search}
-          label={t.searchTab}
-          systemIcon="magnifyingglass"
-          onPress={() => router.push('/search')}
-        />
-      )}
-      <HeaderButton
-        actionId="tab-settings"
-        icon={Settings}
-        label={t.settings}
-        systemIcon="gearshape"
-        onPress={() => router.push('/settings')}
-      />
-    </>
+    <HeaderButton
+      actionId="tab-primary"
+      icon={Search}
+      label={t.searchTab}
+      systemIcon="magnifyingglass"
+      onPress={() => router.push('/search')}
+    />
   )
 }

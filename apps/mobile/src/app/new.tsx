@@ -111,7 +111,7 @@ function TrayButton({
   )
 }
 
-export default function NewChat({ asTab = false }: { asTab?: boolean } = {}) {
+export default function NewChat() {
   const say = useSay()
   const { c } = useTheme()
   const t = useT()
@@ -456,8 +456,7 @@ export default function NewChat({ asTab = false }: { asTab?: boolean } = {}) {
   }
   /** Opens the thread just started, in this screen's place: it draws the first message where this screen left it. */
   const openThread = (id: string, started: ThreadArrival) => {
-    if (asTab) router.push({ pathname: '/chat/[id]', params: { id, started } })
-    else router.replace({ pathname: '/chat/[id]', params: { id, started } })
+    router.replace({ pathname: '/chat/[id]', params: { id, started } })
   }
   /** Routes the first message, then starts the thread in the chosen project, or asks when no single project fits. */
   const startInAuto = async (
@@ -725,7 +724,7 @@ export default function NewChat({ asTab = false }: { asTab?: boolean } = {}) {
   return (
     <Screen bg="window" scrollable={false}>
       <Header
-        back={!asTab && picker === 'project'}
+        back={picker === 'project'}
         left={
           picker !== 'project' ? (
             <HeaderButton
@@ -739,7 +738,7 @@ export default function NewChat({ asTab = false }: { asTab?: boolean } = {}) {
         }
         right={
           // Android's up arrow already leaves the screen; a second Close beside it is not how Material bars read.
-          Platform.OS === 'android' && !asTab && picker === 'project' ? undefined : (
+          Platform.OS === 'android' && picker === 'project' ? undefined : (
             <HeaderButton
               icon={X}
               systemIcon="xmark"
@@ -747,8 +746,7 @@ export default function NewChat({ asTab = false }: { asTab?: boolean } = {}) {
               label={say('Close')}
               onPress={() => {
                 Keyboard.dismiss()
-                if (asTab) router.navigate('/')
-                else goBackOrHome(router)
+                goBackOrHome(router)
               }}
             />
           )
@@ -767,7 +765,7 @@ export default function NewChat({ asTab = false }: { asTab?: boolean } = {}) {
           {projectPicker}
         </PageScrollView>
       ) : null}
-      <KeyboardPadding gap={asTab ? space.m : 0} style={{ flex: 1, display: picker === 'project' ? 'none' : 'flex' }}>
+      <KeyboardPadding style={{ flex: 1, display: picker === 'project' ? 'none' : 'flex' }}>
         {/* Nothing here scrolls: the hero simply centers in the space above the composer. */}
         {routing ? (
           // Laid out as the thread draws its first message (the list's padding and header gap, the day label, the bubble

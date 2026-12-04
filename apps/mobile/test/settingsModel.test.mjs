@@ -18,6 +18,7 @@ import {
   sectionById,
   setHostSetting,
   splitAdvanced,
+  switchMuted,
   visibleGroups,
 } from '../src/runtime/settingsModel.ts'
 
@@ -278,26 +279,24 @@ test('computer use has its own page, found by search, and recall and commit-acti
   assert.deepEqual(paths('memory', []), [])
 })
 
-test('the phone menu has every desktop section a phone can use, arranged for a phone, under the desktop’s names', async () => {
+test('the phone menu has every desktop section a phone can use, in the desktop’s four groups and under its names', async () => {
   const { SETTINGS_MENU } = await import('../../../packages/shared/src/settingsMenu.ts')
   const shown = SETTINGS_SECTIONS.map((section) => section.id)
   // Nothing the phone can use is missing, and nothing only the host's keyboard needs is offered.
   assert.deepEqual(
     SETTINGS_MENU.filter((entry) => entry.phone)
       .map((entry) => entry.id)
-      // Cost & tokens is the phone's own Usage screen, not a settings page.
-      .filter((id) => !shown.includes(id) && id !== 'usage'),
+      .filter((id) => !shown.includes(id)),
     [],
   )
   for (const hidden of ['editor', 'shortcuts', 'environment', 'archived']) assert.equal(sectionById(hidden), undefined)
-  // The desktop's four groups in the desktop's order, then This phone.
+  // The desktop's four groups in the desktop's order, the phone's own pages where the desktop keeps the same things.
   const byGroup = (group) => SETTINGS_SECTIONS.filter((section) => section.group === group).map((section) => section.id)
   assert.deepEqual(
     SETTINGS_GROUPS.map((group) => group.id),
-    ['You', 'Work and tools', 'Hosts and devices', 'App', 'phone'],
+    ['You', 'Work and tools', 'Hosts and devices', 'App'],
   )
-  assert.deepEqual(byGroup('phone'), ['appearance', 'notifications', 'remote', 'account', 'about'])
-  assert.deepEqual(byGroup('You'), ['identities', 'providers', 'memory'])
+  assert.deepEqual(byGroup('You'), ['identities', 'providers', 'account', 'memory', 'notifications'])
   assert.deepEqual(byGroup('Work and tools'), [
     'workflows',
     'review',
@@ -311,13 +310,19 @@ test('the phone menu has every desktop section a phone can use, arranged for a p
     'devices',
     'git',
     'agent-setup',
+    'usage',
   ])
-  assert.deepEqual(byGroup('Hosts and devices'), ['system'])
-  assert.deepEqual(byGroup('App'), [])
+  assert.deepEqual(byGroup('Hosts and devices'), ['remote', 'system'])
+  assert.deepEqual(byGroup('App'), ['appearance', 'about'])
+  const phonePages = SETTINGS_SECTIONS.filter((section) => section.scope === 'phone').map((section) => section.id)
+  assert.deepEqual(phonePages, ['account', 'remote', 'appearance', 'about'])
+  // Notifications holds the host's notification settings, so it names the host it edits.
+  assert.equal(sectionById('notifications').scope, 'host')
   // Host pages keep the desktop's names, so a section reads the same on both.
   for (const section of SETTINGS_SECTIONS.filter((entry) => entry.scope === 'host'))
     assert.equal(section.label, SETTINGS_MENU.find((entry) => entry.id === section.id).label)
   assert.equal(sectionById('remote').label, 'Paired computers')
+  assert.equal(sectionById('appearance').label, 'Appearance')
   assert.ok(
     searchSettings('aturan', null, (text) => (text === 'Rules and environment' ? 'Aturan dan lingkungan' : text))
       .length > 0,
@@ -491,4 +496,61 @@ test('the phone offers what the desktop does for provider updates', () => {
   const updates = rows('providers').filter((row) => row.path.endsWith('.autoUpdate'))
   assert.ok(updates.length >= 3)
   assert.ok(updates.every((row) => row.kind === 'toggle' && row.path.startsWith('providerBinaries.')))
+})
+
+test('Notifications has the desktop’s rows: brief, reach me on, quiet hours, second try and muted kinds', () => {
+  const settings = [
+    setting('morningBrief', '08:00'),
+    setting('notifications.reachMeOn', 'phone'),
+    setting('notifications.quietHours.enabled', false),
+    setting('notifications.quietHours.start', '22:00'),
+    setting('notifications.quietHours.end', '07:00'),
+    setting('notifications.secondTry', true),
+    setting('notifications.muted', []),
+  ]
+  const rows = (list) => visibleGroups('notifications', list).flatMap((group) => group.rows)
+  const paths = (list) => rows(list).map((row) => row.path)
+  // The start and end show only while quiet hours are on.
+  assert.deepEqual(paths(settings), [
+    'morningBrief',
+    'notifications.reachMeOn',
+    'notifications.quietHours.enabled',
+    'notifications.secondTry',
+    'notifications.muted',
+  ])
+  const quiet = settings.map((entry) =>
+    entry.path === 'notifications.quietHours.enabled' ? { ...entry, value: true } : entry,
+  )
+  assert.deepEqual(paths(quiet).slice(2, 5), [
+    'notifications.quietHours.enabled',
+    'notifications.quietHours.start',
+    'notifications.quietHours.end',
+  ])
+  // Quiet hours offer each hour, and keep a time set to the minute on the desktop.
+  const start = rows(quiet).find((row) => row.path === 'notifications.quietHours.start')
+  assert.equal(start.options.length, 24)
+  assert.equal(allowedOptions(start.options, undefined, '22:30')[0].value, '22:30')
+  // An older host without the notification settings still shows the brief.
+  assert.deepEqual(paths([setting('morningBrief', 'off')]), ['morningBrief'])
+  // Each is found by search, on the Notifications page.
+  for (const query of ['quiet hours', 'reach me on', 'second try', 'muted'])
+    assert.ok(
+      searchSettings(query, settings).some((hit) => hit.section === 'notifications'),
+      query,
+    )
+})
+
+test('a muted kind switched back on leaves the list, and one switched off joins it in the desktop’s order', () => {
+  const row = SETTINGS_ROWS.notifications.flatMap((group) => group.rows).find((entry) => entry.kind === 'muted')
+  assert.deepEqual(
+    row.options.map((option) => option.value),
+    ['input', 'failed', 'done', 'scheduled', 'incident', 'check', 'review', 'artifacts'],
+  )
+  assert.deepEqual(switchMuted(row, ['review'], 'done', false), ['done', 'review'])
+  assert.deepEqual(switchMuted(row, ['done', 'review'], 'done', true), ['review'])
+  // Switching a kind to where it already is changes nothing.
+  assert.deepEqual(switchMuted(row, ['done'], 'done', false), ['done'])
+  // Nothing saved yet reads as nothing muted, and a kind this phone does not know stays muted.
+  assert.deepEqual(switchMuted(row, undefined, 'input', false), ['input'])
+  assert.deepEqual(switchMuted(row, ['later-kind'], 'input', false), ['input', 'later-kind'])
 })

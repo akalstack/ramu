@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { View } from 'react-native'
 import { useRouter } from 'expo-router'
 import type { Chat } from '../runtime/types'
@@ -7,7 +7,6 @@ import { useStore } from '../runtime/store'
 import { useSay } from '../i18n'
 import { font, space } from '../theme'
 import { Button, T } from './ui'
-import { ChatRow } from './ChatRow'
 import { InlineRequests, TranscriptItemView } from './Transcript'
 /** The same request IDs and draft keys back the transcript, activity sheet and Needs you. */
 export function InputRequests({ chat }: { chat: Chat }) {
@@ -54,29 +53,5 @@ export function InputRequests({ chat }: { chat: Chat }) {
         ))}
       </View>
     </InlineRequests.Provider>
-  )
-}
-export function NeedsYouThread({ chat, divider }: { chat: Chat; divider?: boolean }) {
-  const say = useSay()
-  const [open, setOpen] = useState(false)
-  const requests = chat.items.filter(pendingRequest)
-  return (
-    <View>
-      <ChatRow chat={chat} divider={divider} />
-      {requests.length ? (
-        <View style={{ paddingLeft: space.l - space.s, paddingRight: space.l, paddingBottom: space.s }}>
-          <Button
-            kind="ghost"
-            title={
-              open
-                ? say('Hide requests · {0}', { 0: requests.length })
-                : say('Answer requests · {0}', { 0: requests.length })
-            }
-            onPress={() => setOpen((value) => !value)}
-          />
-          {open ? <InputRequests chat={chat} /> : null}
-        </View>
-      ) : null}
-    </View>
   )
 }

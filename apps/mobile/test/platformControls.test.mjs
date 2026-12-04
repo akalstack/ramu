@@ -44,6 +44,8 @@ import * as forgeTriggers from '../../../packages/shared/src/forgeTriggers.ts'
 import * as branchActions from '../src/runtime/branchActions.ts'
 import * as navigation from '../src/runtime/navigation.ts'
 import * as usageAcrossHosts from '../../../packages/shared/src/usageAcrossHosts.ts'
+import * as places from '../src/runtime/places.ts'
+import * as workThreads from '../../../packages/shared/src/workThreads.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -211,8 +213,7 @@ function load(file, os, given = {}, globals = {}) {
     // The system paste needs the native module; the composer's other behaviour does not.
     '../runtime/paste': { usePastedFiles() {} },
     '../runtime/threadSelection': threadSelectionStub,
-    '../../../runtime/threadSelection': threadSelectionStub,
-    '../../../components/BulkThreadActions': { useBulkThreadActions: () => ({ writable: () => false }) },
+    './BulkThreadActions': { useBulkThreadActions: () => ({ writable: () => false }) },
     'expo-glass-effect': {
       isGlassEffectAPIAvailable: () => true,
       isLiquidGlassAvailable: () => true,
@@ -276,6 +277,8 @@ function load(file, os, given = {}, globals = {}) {
       // Login names stay hidden until a test shows them.
       if (id.endsWith('/usageReveal')) return { useUsageReveal: () => false, setUsageReveal() {} }
       if (id === '@ramu/shared/usageAcrossHosts') return usageAcrossHosts
+      if (id.endsWith('/runtime/places')) return places
+      if (id === '@ramu/shared/workThreads') return workThreads
       if (id === '@ramu/shared/types')
         return {
           DEFAULT_AGENT_SETTINGS: {
@@ -335,9 +338,9 @@ function load(file, os, given = {}, globals = {}) {
       if (id === '@ramu/shared/doneThreads') return load('../../../packages/shared/src/doneThreads.ts', os, {}, globals)
       if (id === '@ramu/shared/repositoryIdentity')
         return load('../../../packages/shared/src/repositoryIdentity.ts', os, {}, globals)
-      if (id === '../../../runtime/recentThreads') return recentThreads
-      if (id === '../../../runtime/threadGroups') return threadGroups
-      if (id === '../../../runtime/threadsSync') return threadsSync
+      if (id.endsWith('/runtime/recentThreads')) return recentThreads
+      if (id.endsWith('/runtime/threadGroups')) return threadGroups
+      if (id.endsWith('/runtime/threadsSync')) return threadsSync
       if (id === '../../../runtime/sideChat') return sideChat
       if (id === '@ramu/shared/chat/presentation') return chatPresentation
       if (id === '@ramu/shared/viewerAccess') return sharedViewerAccess
@@ -923,7 +926,7 @@ for (const os of ['android', 'ios']) {
   test(`${os} native settings search filters, navigates and clears results`, () => {
     let query = ''
     let destination
-    const { default: Menu } = load('app/settings/index.tsx', os, {
+    const { default: Menu } = load('app/(tabs)/settings/index.tsx', os, {
       react: {
         memo: (component) => component,
         useState: () => [
@@ -941,16 +944,18 @@ for (const os of ['android', 'ios']) {
           },
         }),
       },
-      '../../runtime/store': { useStore: () => ({ language: 'en', selected: null }) },
-      '../../runtime/useHostSettings': { useHostSettings: () => ({ state: { status: 'offline' } }) },
-      '../../runtime/settingsModel': settingsModel,
-      '../../i18n': { useT: () => ({ settings: 'Settings' }) },
+      '../../../runtime/store': { useStore: () => ({ language: 'en', selected: null }) },
+      '../../../runtime/useHostSettings': { useHostSettings: () => ({ state: { status: 'offline' } }) },
+      '../../../runtime/settingsModel': settingsModel,
+      '../../../i18n': { useT: () => ({ settings: 'Settings' }) },
     })
     const initial = Menu()
     assert.equal(find(Menu(), 'SettingsHeader').props.align, 'center')
+    // Settings is a tab's root: nothing to go back to, and the tab bar holds the bottom edge.
+    assert.equal(find(Menu(), 'SettingsHeader').props.back, false)
     const search = find(initial, 'NativeSearch')
     assert.ok(search, 'the OS owns search, instead of an elevated custom field')
-    assert.equal(Boolean(find(initial, 'NativeSearchSlot')), os === 'ios')
+    assert.equal(find(initial, 'NativeSearchSlot'), undefined)
     assert.equal(find(initial, 'TextInput'), undefined)
     search.props.onChangeText({ nativeEvent: { text: 'appearance' } })
     const result = nodes(Menu()).find((node) => node.type === 'Row' && node.props.onPress)
@@ -1386,7 +1391,6 @@ test('new thread with Auto opens on the composer while its host is away, and sta
   const hooks = hookHarness()
   let keyboard = 0
   let online = false
-  let asTab = false
   const destinations = []
   const store = {
     chats: [],
@@ -1425,7 +1429,7 @@ test('new thread with Auto opens on the composer while its host is away, and sta
       KeyboardPadding: 'KeyboardPadding',
     },
   })
-  const render = () => hooks.render(() => NewChat({ asTab }))
+  const render = () => hooks.render(() => NewChat())
   assert.equal(find(render(), 'Header').props.title, 'New thread')
   online = true
   render()
@@ -1435,7 +1439,6 @@ test('new thread with Auto opens on the composer while its host is away, and sta
 test('new thread switches projects and composer in one flow without losing the draft identity', () => {
   const hooks = hookHarness()
   let keyboard = 0
-  let asTab = false
   const destinations = []
   const store = {
     chats: [],
@@ -1459,7 +1462,7 @@ test('new thread switches projects and composer in one flow without losing the d
     '@ramu/shared/providers/providers': { AGENT_PROVIDERS: ['claude-code', 'codex'] },
     react: hooks.react,
     'expo-router': {
-      useRouter: () => ({ replace() {}, navigate: (path) => destinations.push(path) }),
+      useRouter: () => ({ replace: (path) => destinations.push(path), canGoBack: () => false, back() {} }),
       useLocalSearchParams: () => ({}),
     },
     '@ramu/shared/workspaceDefaults': workspaceDefaults,
@@ -1475,7 +1478,7 @@ test('new thread switches projects and composer in one flow without losing the d
       KeyboardPadding: 'KeyboardPadding',
     },
   })
-  const render = () => hooks.render(() => NewChat({ asTab }))
+  const render = () => hooks.render(() => NewChat())
   let tree = render()
   assert.equal(find(tree, 'Header').props.title, 'Choose a project')
   const project = nodes(find(tree, 'PageScrollView')).find(
@@ -1509,22 +1512,11 @@ test('new thread switches projects and composer in one flow without losing the d
   assert.ok(
     !nodes(tree).some((node) => typeof node.props?.children === 'string' && node.props.children.startsWith('Runs on ')),
   )
-  asTab = true
   keyboard = 0
-  // The gap above the tab bar belongs to the keyboard padding, which the rising keyboard takes over (on the UI thread)
-  // instead of adding to it, so the composer never lifts farther from the keys.
-  assert.equal(
-    find(render(), 'KeyboardPadding').props.gap,
-    theme.space.m,
-    'the composer has an extra gap above the tab bar, without lifting farther from the keyboard',
-  )
-  asTab = false
-  assert.equal(find(render(), 'KeyboardPadding').props.gap, 0)
-  asTab = true
   const close = find(render(), 'Header').props.right
   close.props.onPress()
   assert.deepEqual(destinations, ['/'])
-  assert.equal(store.drafts[draftKey], 'Keep this task', 'closing the tab keeps its draft')
+  assert.equal(store.drafts[draftKey], 'Keep this task', 'closing New thread keeps its draft')
   hooks.dispose()
 })
 
@@ -1604,7 +1596,7 @@ test('Needs you request cards retain their host and request identity and become 
   const { pendingRequest } = await import('../src/runtime/threadActivity.ts')
   let online = true
   const refreshed = []
-  const { InputRequests, NeedsYouThread } = load('components/InputRequests.tsx', 'ios', {
+  const { InputRequests } = load('components/InputRequests.tsx', 'ios', {
     react: { useState: () => [true, () => {}], useRef: (current) => ({ current }), useEffect: (run) => run() },
     '../runtime/store': {
       useStore: () => ({
@@ -1628,11 +1620,6 @@ test('Needs you request cards retain their host and request identity and become 
   const card = find(waiting, 'TranscriptItemView')
   assert.equal(card.props.item.id, 'approval')
   assert.equal(card.props.chat.computerId, 'remote')
-  const row = NeedsYouThread({ chat })
-  assert.equal(
-    nodes(row).some((node) => node.type === 'Button' && node.props.title === 'Hide requests · 1'),
-    true,
-  )
   // A question the phone has not read yet: this thread alone is read in full, so the form comes up here.
   assert.deepEqual(refreshed, [])
   online = true
@@ -7050,14 +7037,7 @@ test('a test device’s pill names it by its model, never as a computer, and sto
 })
 
 test('tab and Settings stacks have blank initial titles and no generated back labels', () => {
-  for (const layout of [
-    '(tabs)/(threads)',
-    '(tabs)/needs-you',
-    '(tabs)/pulls',
-    '(tabs)/artifacts',
-    '(tabs)/compose',
-    'settings',
-  ]) {
+  for (const layout of ['(tabs)/(ramu)', '(tabs)/work', '(tabs)/needs-you', '(tabs)/settings']) {
     const { default: Layout } = load('app/' + layout + '/_layout.tsx', 'ios', {
       '../../../components/Screen': load('components/Screen.tsx', 'ios'),
     })
@@ -7070,7 +7050,7 @@ test('tab and Settings stacks have blank initial titles and no generated back la
 
 test('each tab list starts under the same transparent large-title header it draws, not an opaque bar', () => {
   const ios = { 'react-native': { Platform: { OS: 'ios', Version: '26.1' } } }
-  for (const tab of ['(threads)', 'needs-you', 'pulls', 'artifacts']) {
+  for (const tab of ['work', 'needs-you']) {
     const screen = load('components/Screen.tsx', 'ios', ios)
     const { default: Layout } = load('app/(tabs)/' + tab + '/_layout.tsx', 'ios', {
       ...ios,
@@ -7084,8 +7064,11 @@ test('each tab list starts under the same transparent large-title header it draw
     assert.equal(drawn.props.options.headerTransparent, index.props.options.headerTransparent)
     assert.equal(drawn.props.options.headerStyle.backgroundColor, index.props.options.headerStyle.backgroundColor)
   }
-  const { default: Compose } = load('app/(tabs)/compose/_layout.tsx', 'ios', ios)
-  assert.equal(Compose().props.children, undefined)
+  // Ramu's chat and the settings menu draw compact bars of their own, as a thread does.
+  for (const tab of ['(ramu)', 'settings']) {
+    const { default: Layout } = load('app/(tabs)/' + tab + '/_layout.tsx', 'ios', ios)
+    assert.equal(Layout().props.children, undefined)
+  }
   const screen = load('components/Screen.tsx', 'ios', ios)
   const compact = find(screen.Header({ title: 'Select threads', back: false }), 'StackScreen')
   assert.equal(compact.props.options.headerLargeTitle, false)
@@ -7194,22 +7177,17 @@ test('routine callbacks recheck the current host role before every RPC, includin
   hooks.dispose()
 })
 
-test('tabs can suppress their default Search action while keeping Settings', () => {
+test('list tabs offer Search unless they suppress it, and Settings is a tab rather than a bar button', () => {
   const { useTabActions } = load('components/Overlays.tsx', 'ios', {
     '../runtime/store': { useStore: () => ({ computers: [], selected: 'a' }) },
     '../i18n': { useT: () => ({ settings: 'Settings', searchTab: 'Search' }) },
   })
-  assert.deepEqual(
-    nodes(useTabActions(null))
-      .filter((node) => node.type === 'HeaderButton')
-      .map((node) => node.props.label),
-    ['Settings'],
-  )
+  assert.equal(useTabActions(null), null)
   assert.deepEqual(
     nodes(useTabActions())
       .filter((node) => node.type === 'HeaderButton')
       .map((node) => node.props.label),
-    ['Search', 'Settings'],
+    ['Search'],
   )
 })
 
@@ -7218,30 +7196,30 @@ for (const os of ['ios', 'android']) {
     const hooks = hookHarness()
     const store = { selected: 'a', language: 'en', computers: [{ id: 'a', status: 'online', access: 'viewer' }] }
     let primary = 'unset'
-    const { default: RoutinesScreen } = load('app/routines/index.tsx', os, {
+    const { WorkRoutines } = load('components/WorkRoutines.tsx', os, {
       react: hooks.react,
-      '../../runtime/store': { useStore: () => store },
-      '../../runtime/routineModel': routineModel,
-      '../../runtime/backgroundWork': {
+      '../runtime/store': { useStore: () => store },
+      '../runtime/routineModel': routineModel,
+      '../runtime/backgroundWork': {
         useBackgroundWork: () => ({ of: () => ({ routines: [], runs: [], loaded: true }) }),
       },
-      '../../components/Overlays': {
+      './Overlays': {
         useTabActions: (action) => {
           primary = action
           return null
         },
       },
-      '../../components/Screen': {
+      './Screen': {
         Screen: 'Screen',
         Header: 'Header',
         LargeTitle: 'LargeTitle',
         PageScrollView: 'PageScrollView',
         useScrolledUnderBar: () => ({ scrolled: false }),
       },
-      '../../i18n': { useT: () => ({ routines: 'Routines', newRoutine: 'New routine' }) },
+      '../i18n': { useT: () => ({ routines: 'Routines', newRoutine: 'New routine' }), useSay: () => (text) => text },
       'react-native': { RefreshControl: 'RefreshControl' },
     })
-    const tree = hooks.render(() => RoutinesScreen())
+    const tree = hooks.render(() => WorkRoutines({ tabs: 'WorkTabs' }))
     assert.equal(primary, null)
     assert.equal(find(tree, 'GlassButton'), undefined)
     assert.ok(nodes(tree).some((node) => node.props.children === routineModel.VIEW_ONLY_ROUTINE_NOTICE.en))
@@ -10089,19 +10067,19 @@ test('the top toolbar Search action opens the root search screen', () => {
 })
 
 for (const status of ['online', 'offline', 'revoked', null]) {
-  test(`New thread tab ${status ?? 'unpaired'} reuses the composer or provides pairing`, () => {
+  test(`Ramu tab ${status ?? 'unpaired'} opens the host's chat or provides pairing`, () => {
     const pushed = []
-    const ComposerScreen = () => null
-    const { default: NewThreadTab } = load('app/(tabs)/compose/index.tsx', 'ios', {
-      '../../new': { default: ComposerScreen },
+    const RamuChat = () => null
+    const { default: RamuTab } = load('app/(tabs)/(ramu)/index.tsx', 'ios', {
+      '../../../components/RamuChat': { RamuChat },
       '../../../runtime/store': { useStore: () => ({ selected: 'a', computers: status ? [{ id: 'a', status }] : [] }) },
-      '../../../i18n': { useT: () => ({ newChat: 'New thread', pair: 'Pair host' }) },
+      '../../../i18n': { useT: () => ({ pair: 'Pair host' }), useSay: () => (text) => text },
       'expo-router': { useRouter: () => ({ push: (path) => pushed.push(path) }) },
     })
-    const tree = NewThreadTab()
+    const tree = RamuTab()
     if (status === 'online' || status === 'offline') {
-      assert.equal(tree.type, ComposerScreen)
-      assert.equal(tree.props.asTab, true)
+      assert.equal(tree.type, RamuChat)
+      assert.equal(tree.props.computerId, 'a')
       assert.equal(tree.key, 'a')
     } else {
       const pair = nodes(tree).find((node) => node.type === 'Button' && node.props.title === 'Pair host')
@@ -10209,7 +10187,7 @@ test('Settings uses a native scroll edge and gains a raised background after con
   assert.equal(find(scrolled, 'StackScreen').props.options.scrollEdgeEffects.top, 'soft')
 })
 
-test('Threads uses native toolbar buttons', () => {
+test('Work → Threads uses native toolbar buttons, with New thread in the bar on iOS', () => {
   const hooks = hookHarness()
   let threadReads = {}
   const react = { ...require('react'), ...hooks.react }
@@ -10222,15 +10200,14 @@ test('Threads uses native toolbar buttons', () => {
   const actions = jsxs(require('react').Fragment, {
     children: [
       jsx(screen.HeaderButton, { icon: 'Search', label: 'Search', systemIcon: 'magnifyingglass', onPress() {} }),
-      jsx(screen.HeaderButton, { icon: 'Settings', label: 'Settings', systemIcon: 'gearshape', onPress() {} }),
     ],
   })
-  const { default: Threads } = load('app/(tabs)/(threads)/index.tsx', 'ios', {
-    '../../../runtime/identities': { useHostIdentities: () => null, projectIdentity: () => null },
-    '../../../runtime/busyMode': phoneBehavior,
-    '../../../runtime/useDelayedStatus': { useDelayedStatus: (_key, value) => value },
+  const { WorkThreads } = load('components/WorkThreads.tsx', 'ios', {
+    '../runtime/identities': { useHostIdentities: () => null, projectIdentity: () => null },
+    '../runtime/busyMode': phoneBehavior,
+    '../runtime/useDelayedStatus': { useDelayedStatus: (_key, value) => value },
     react,
-    '../../../runtime/store': {
+    '../runtime/store': {
       useStore: () => ({
         chats: [],
         doneRemaining: {},
@@ -10244,11 +10221,11 @@ test('Threads uses native toolbar buttons', () => {
         threadReads,
       }),
     },
-    '../../../i18n': { useT: () => ({ chats: 'Threads', empty: 'No threads yet' }) },
-    '../../../components/Screen': screen,
-    '../../../components/Overlays': { useTabActions: () => actions },
+    '../i18n': { useT: () => ({ chats: 'Threads', empty: 'No threads yet', newChat: 'New thread' }) },
+    './Screen': screen,
+    './Overlays': { useTabActions: () => actions },
   })
-  const render = () => hooks.render(() => Threads())
+  const render = () => hooks.render(() => WorkThreads({ tabs: null }))
   const tree = render()
   // Until the host's threads are read the empty list says it is syncing, and "No threads yet" only afterwards.
   const footer = (rendered) => nodes(find(rendered, screen.PageLegendList).props.ListFooterComponent)
@@ -10264,7 +10241,7 @@ test('Threads uses native toolbar buttons', () => {
     nodes(native)
       .filter((node) => node.type === 'ToolbarButton')
       .map((node) => node.props.accessibilityLabel),
-    ['Resources', 'Search', 'Settings'],
+    ['Resources', 'Search', 'New thread'],
   )
   assert.ok(!nodes(native).some((node) => node.type === 'ToolbarView'))
   assert.equal(find(native, 'StackScreen').props.options.headerTransparent, true)
@@ -10287,12 +10264,12 @@ test('the status filters count only the threads they list, so a failed thread ma
     items: [],
   })
   let chats = [thread('old', 'failed', 5), thread('busy', 'running'), thread('idle', 'idle')]
-  const { default: Threads } = load('app/(tabs)/(threads)/index.tsx', 'ios', {
-    '../../../runtime/identities': { useHostIdentities: () => null, projectIdentity: () => null },
-    '../../../runtime/busyMode': phoneBehavior,
-    '../../../runtime/useDelayedStatus': { useDelayedStatus: (_key, value) => value },
+  const { WorkThreads } = load('components/WorkThreads.tsx', 'ios', {
+    '../runtime/identities': { useHostIdentities: () => null, projectIdentity: () => null },
+    '../runtime/busyMode': phoneBehavior,
+    '../runtime/useDelayedStatus': { useDelayedStatus: (_key, value) => value },
     react: { ...require('react'), ...hooks.react },
-    '../../../runtime/store': {
+    '../runtime/store': {
       useStore: () => ({
         chats,
         doneRemaining: {},
@@ -10306,13 +10283,13 @@ test('the status filters count only the threads they list, so a failed thread ma
         threadReads: { a: 'read' },
       }),
     },
-    '../../../i18n': {
+    '../i18n': {
       useT: () => ({ homeAll: 'All', homeRunning: 'Running', homeWaiting: 'Waiting', homeFailed: 'Failed' }),
     },
-    '../../../components/Overlays': { useTabActions: () => null },
+    './Overlays': { useTabActions: () => null },
   })
   const counts = () => {
-    const list = nodes(hooks.render(() => Threads())).find((node) => node.props?.ListHeaderComponent)
+    const list = nodes(hooks.render(() => WorkThreads({ tabs: null }))).find((node) => node.props?.ListHeaderComponent)
     return Object.fromEntries(
       nodes(list.props.ListHeaderComponent)
         .filter((node) => node.type === 'Chip')
@@ -10344,11 +10321,11 @@ test('main destination toolbar actions share native glass and retain their ident
   const create = buttons({ icon: 'Plus', label: 'New routine', systemIcon: 'plus', onPress() {} })
   assert.deepEqual(
     search.map((node) => node.props.identifier),
-    ['tab-primary', 'tab-settings'],
+    ['tab-primary'],
   )
   assert.deepEqual(
     create.map((node) => node.props.identifier),
-    ['tab-primary', 'tab-settings'],
+    ['tab-primary'],
   )
   assert.equal(search[0].props.icon, 'magnifyingglass')
   assert.equal(create[0].props.icon, 'plus')
@@ -12753,20 +12730,20 @@ test('Artifacts asks each host for its next page as the list nears its end, and 
         : { items: [artifact('newer', 2)], next: 'page-2', kinds: ['page'] }
     },
   }
-  const { default: Artifacts } = load('app/(tabs)/artifacts/index.tsx', 'ios', {
+  const { WorkArtifacts } = load('components/WorkArtifacts.tsx', 'ios', {
     react: hooks.react,
     '@ramu/shared/artifacts': await import('../../../packages/shared/src/artifacts.ts'),
     '@ramu/shared/paging': await import('../../../packages/shared/src/paging.ts'),
     '@ramu/shared/hostLabel': await import('../../../packages/shared/src/hostLabel.ts'),
-    '../../../runtime/store': { useStore: () => store },
-    '../../../components/Overlays': { useTabActions: () => null },
-    '../../../components/ArtifactKindMark': {
+    '../runtime/store': { useStore: () => store },
+    './Overlays': { useTabActions: () => null },
+    './ArtifactKindMark': {
       ArtifactKindMark: 'ArtifactKindMark',
       kindIcon: () => 'KindIcon',
       kindLabel: (kind) => kind,
     },
   })
-  const render = () => hooks.render(() => Artifacts())
+  const render = () => hooks.render(() => WorkArtifacts({ tabs: null }))
   render()
   await settle()
   let list = find(render(), 'PageLegendList')
