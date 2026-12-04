@@ -28,7 +28,9 @@ export function InboxBadge() {
     const settledOn = async (pushes: { data: Record<string, unknown> | null }[]) => {
       const hosts = new Set(
         pushes.flatMap(({ data }) =>
-          typeof data?.key === 'string' && typeof data.computerId === 'string' && notices[data.computerId]
+          (typeof data?.key === 'string' || Array.isArray(data?.keys)) &&
+          typeof data.computerId === 'string' &&
+          notices[data.computerId]
             ? [data.computerId]
             : [],
         ),

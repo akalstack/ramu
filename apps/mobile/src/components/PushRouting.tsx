@@ -54,6 +54,7 @@ export function PushRouting() {
           if (handled.current.size > 100) handled.current.delete(handled.current.keys().next().value!)
           store.select(target.computerId)
           if (target.kind === 'schedules') return router.navigate('/schedules')
+          if (target.kind === 'inbox') return router.navigate('/inbox')
           if (target.kind === 'artifact')
             return router.push({
               pathname: '/artifact/[computer]/[id]',

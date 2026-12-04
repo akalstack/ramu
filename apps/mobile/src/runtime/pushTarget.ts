@@ -4,17 +4,20 @@ export type PushRoute =
   | { kind: 'thread'; computerId: string; taskId: string }
   | { kind: 'schedules'; computerId: string }
   | { kind: 'artifact'; computerId: string; artifactId: string }
+  | { kind: 'inbox'; computerId: string }
 
 /**
  * The screen a notification opens, from the data the host sent. A push about one thread carries its `taskId`; one that is
- * not about a thread (a scheduled run that could not start, an artifact's own notice) carries a `target` instead. Anything from a
- * host this phone is not paired with, or that is not understood, opens nothing.
+ * not about a thread (a scheduled run that could not start, an artifact's own notice, several notices merged, a pull
+ * request alert) carries a `target` instead. Anything from a host this phone is not paired with, or that is not
+ * understood, opens nothing.
  */
 export function pushTarget(data: unknown, knownComputers: readonly string[]): PushRoute | null {
   if (!data || typeof data !== 'object') return null
   const { computerId, taskId, target, artifactId } = data as Record<string, unknown>
   if (typeof computerId !== 'string' || !knownComputers.includes(computerId)) return null
   if (target === 'schedules') return { kind: 'schedules', computerId }
+  if (target === 'inbox') return { kind: 'inbox', computerId }
   if (target === 'artifact' && typeof artifactId === 'string' && /^[\w-]{1,80}$/.test(artifactId))
     return { kind: 'artifact', computerId, artifactId }
   if (typeof taskId === 'string') return { kind: 'thread', computerId, taskId }
@@ -29,6 +32,7 @@ export function pushTarget(data: unknown, knownComputers: readonly string[]): Pu
  * That says nothing of what happened while this phone was closed, or of a question the thread can go on working
  * without, which has no notice. For those the host says until when what a push was about was dealt with (`settled`,
  * by its own clock); a push sent later is still open. A host from before that says nothing, and nothing is guessed.
+ * Several notices sent as one push (`keys`) leave once every one of them is dealt with.
  */
 export function readPushes(
   presented: readonly { id: string; data: unknown }[],
@@ -39,10 +43,14 @@ export function readPushes(
   return presented
     .filter(({ data }) => {
       if (!data || typeof data !== 'object') return false
-      const { computerId, sessionId, key, sentAt } = data as Record<string, unknown>
-      if (typeof computerId !== 'string' || typeof sessionId !== 'string') return false
+      const { computerId, sessionId, key, keys, sentAt } = data as Record<string, unknown>
+      if (typeof computerId !== 'string') return false
+      const over = (one: unknown) => typeof one === 'string' && (settled[computerId]?.[one] ?? -1) >= (sentAt as number)
+      if (Array.isArray(keys) && typeof sentAt === 'number') return keys.length > 0 && keys.every(over)
+      // A notice about no thread is over only by the host's word.
+      if (typeof sessionId !== 'string') return typeof key === 'string' && typeof sentAt === 'number' && over(key)
       if (typeof key === 'string' && typeof sentAt === 'number') {
-        if ((settled[computerId]?.[key] ?? -1) >= sentAt) return true
+        if (over(key)) return true
         // The thread's notice says nothing about a question of its own.
         if (key !== `agent:${sessionId}`) return false
       }

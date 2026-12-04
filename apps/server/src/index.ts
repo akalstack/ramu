@@ -128,6 +128,9 @@ import { createServer as createHttpsServer } from 'node:https'
 import { chmodSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync, rmSync, statSync } from 'node:fs'
 import { homedir, uptime as systemUptime } from 'node:os'
 import { NoticeInbox } from './background/notices'
+import { NoticeRouter } from './background/noticeRouter'
+import { PullRequestAlerts } from './background/pullRequestAlerts'
+import { DEFAULT_NOTIFICATION_PREFERENCES } from '@ramu/shared/chat/noticeRouting'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { AsyncLocalStorage } from 'node:async_hooks'
@@ -631,6 +634,17 @@ const mobilePush = new MobilePush(
   // Phones compare their pushes again whenever the list arrives.
   () => send('notices:changed', inbox.list()),
 )
+const noticeRouter = new NoticeRouter({
+  preferences: () => ({
+    ...DEFAULT_NOTIFICATION_PREFERENCES,
+    ...workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).notifications,
+  }),
+  push: (notices) => mobilePush.push(notices),
+  remembered: () => workspace.getAppState<string[]>('notice-events', []),
+  remember: (ids) => workspace.setAppState('notice-events', ids),
+})
+mobilePush.route = (notice) => noticeRouter.notify(notice)
+mobilePush.dealtWith = (matches) => noticeRouter.settle(matches)
 // Video goes to the host itself, or to a paired owner device holding Computer use, as every other computer call does.
 const computerVideo = new RtcViewers(new VideoFeed(), async (threadId, deviceId) => {
   // The very screen the video started on, never the thread's other one.
@@ -1002,7 +1016,7 @@ const schedules = new ScheduleService(
   workspace,
   agents,
   changed,
-  () => void mobilePush.deliverScheduleFailure().catch(() => {}),
+  (run) => void mobilePush.deliverScheduleFailure(run.id).catch(() => {}),
 )
 const holidays = new HolidayList(
   workspace,
@@ -1027,7 +1041,15 @@ schedules.remind = (schedule, { occurrence, headsUp }) => {
     body,
     at: Date.now(),
   })
-  void mobilePush.deliverReminder(schedule.name, body).catch(() => {})
+  // The time the person set: a reminder keeps it through quiet hours, and each occurrence (or heads-up) is one event.
+  void mobilePush
+    .deliverReminder({
+      id: `reminder:${schedule.id}:${occurrence}${headsUp ? `:${headsUp}` : ''}`,
+      title: schedule.name,
+      body,
+      at: occurrence - (headsUp ?? 0) * 60_000,
+    })
+    .catch(() => {})
 }
 schedules.unreadPaused = (schedule) =>
   inbox.raise({
@@ -1184,6 +1206,14 @@ const mediaAccounts = new MediaAccounts(
 )
 // Thread rows show their pull request, so a change there refreshes the thread lists.
 const pullRequestIndex = new PullRequestIndex(workspace, agents, () => send('workspace:changed', {}))
+const pullRequestAlerts = new PullRequestAlerts({
+  getState: (key, fallback) => workspace.getAppState(key, fallback),
+  setState: (key, value) => workspace.setAppState(key, value),
+  raise: (notice) => inbox.raise(notice),
+  notify: (alert) => void mobilePush.deliverAlert(alert).catch(() => {}),
+  clear: (id) => inbox.dismiss(id),
+})
+pullRequestIndex.onList = (repoId, list) => pullRequestAlerts.observe(repoId, list)
 // New issue and pull request schedules read GitHub through the same accounts as everything else; the pull request
 // list already knows who the person is there, so asking GitHub again is only for repositories it has not read.
 const forgeTriggers = new ForgeTriggers(schedules, {
@@ -2073,7 +2103,7 @@ const dispatcher = createDispatcher(
     rules,
     ruleFiles,
     notices: inbox,
-    notifyBrief: (title, body) => void mobilePush.deliverReminder(title, body).catch(() => {}),
+    notifyBrief: (id, title, body) => void mobilePush.deliverReminder({ id, title, body }).catch(() => {}),
     agentThreads,
     ramuChat,
   },

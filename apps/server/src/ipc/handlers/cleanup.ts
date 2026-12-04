@@ -100,7 +100,7 @@ export const registerCleanupHandlers: RegisterHandlers = (ctx) => {
         body,
         at: brief.at,
       })
-      notifyBrief?.('Morning brief', body)
+      notifyBrief?.(`brief:${brief.day}`, 'Morning brief', body)
     },
     dismiss: (day) => notices?.dismiss(`brief:${day}`),
   })

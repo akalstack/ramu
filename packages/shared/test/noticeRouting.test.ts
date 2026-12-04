@@ -1,0 +1,46 @@
+import { expect, it } from 'vitest'
+import { mergedNoticeText, noticePlace, quietUntil, secondTryPlace, type QuietHours } from '../src/chat/noticeRouting'
+
+// Local times, as the host reads quiet hours on its own clock.
+const at = (hours: number, minutes = 0, day = 5) => new Date(2026, 11, day, hours, minutes).getTime()
+const night: QuietHours = { enabled: true, start: '22:00', end: '07:00' }
+
+it('goes to the app in front first, then where the request came from, then Reach me on', () => {
+  const origin = { channel: 'slack', conversation: 'C1' }
+  expect(noticePlace({ present: true, origin, reachMeOn: 'phone' })).toEqual({ kind: 'in-app' })
+  expect(noticePlace({ present: false, origin, reachMeOn: 'phone' })).toEqual({ kind: 'origin', origin })
+  expect(noticePlace({ present: false, reachMeOn: 'phone' })).toEqual({ kind: 'reach', on: 'phone' })
+})
+
+it('tries a blocker again only somewhere the first notice did not go', () => {
+  expect(secondTryPlace({ kind: 'in-app' }, 'phone')).toEqual({ kind: 'reach', on: 'phone' })
+  expect(secondTryPlace({ kind: 'origin', origin: { channel: 'slack', conversation: 'C1' } }, 'phone')).toEqual({
+    kind: 'reach',
+    on: 'phone',
+  })
+  expect(secondTryPlace({ kind: 'reach', on: 'phone' }, 'phone')).toBeNull()
+})
+
+it('holds until quiet hours end, across midnight, and not outside them or while they are off', () => {
+  expect(quietUntil(night, at(23, 30))).toBe(at(7, 0, 6))
+  expect(quietUntil(night, at(3, 15))).toBe(at(7, 0))
+  expect(quietUntil(night, at(7, 0))).toBeNull()
+  expect(quietUntil(night, at(21, 59))).toBeNull()
+  expect(quietUntil({ ...night, enabled: false }, at(23, 30))).toBeNull()
+  const lunch: QuietHours = { enabled: true, start: '12:00', end: '13:00' }
+  expect(quietUntil(lunch, at(12, 30))).toBe(at(13, 0))
+  expect(quietUntil(lunch, at(13, 30))).toBeNull()
+})
+
+it('sends a reminder on time when the person set its time inside quiet hours', () => {
+  expect(quietUntil(night, at(23, 0), at(23, 0))).toBeNull()
+  // A time chosen outside quiet hours that arrives late, inside them, still waits.
+  expect(quietUntil(night, at(23, 0), at(21, 0))).toBe(at(7, 0, 6))
+})
+
+it('merges notices into one line, most urgent first', () => {
+  expect(mergedNoticeText(['done', 'done', 'done'])).toBe('3 threads finished')
+  expect(mergedNoticeText(['done', 'input', 'input', 'check'])).toBe(
+    '2 threads need you, 1 thread finished, 1 pull request has failing checks',
+  )
+})

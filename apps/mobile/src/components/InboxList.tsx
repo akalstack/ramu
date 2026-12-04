@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { Platform, Pressable, RefreshControl, ScrollView, View } from 'react-native'
+import { Linking, Platform, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import {
@@ -162,7 +162,9 @@ export function InboxList({ pane }: { pane?: boolean }) {
               onPress={() => {
                 tap()
                 store.dismissNotice(pc.id, notice.id)
-                openThread(store.resolveChat(pc.id, notice.taskId))
+                // A pull request alert is about no thread; it opens the pull request where the person reviews it.
+                if (notice.url && !notice.taskId) void Linking.openURL(notice.url).catch(showError)
+                else openThread(store.resolveChat(pc.id, notice.taskId))
               }}
               style={{ paddingVertical: 11 }}
             >

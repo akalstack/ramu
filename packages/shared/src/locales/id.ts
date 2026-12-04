@@ -2360,6 +2360,31 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Morning brief': 'Ringkasan pagi',
   'What finished, what waits on you, what is running and today’s routines, once a day at this time on the host.':
     'Apa yang selesai, apa yang menunggumu, apa yang berjalan, dan rutinitas hari ini, sekali sehari pada jam ini di host.',
+  'Reach me on': 'Hubungi saya lewat',
+  'Where a notice goes when you are not using Ramu on the desktop or phone.':
+    'Ke mana pemberitahuan dikirim saat kamu tidak sedang memakai Ramu di desktop atau ponsel.',
+  'Quiet hours': 'Jam tenang',
+  'Hold notifications until quiet hours end. A reminder you set for a time inside them still arrives on time.':
+    'Tahan notifikasi sampai jam tenang berakhir. Pengingat yang kamu atur pada jam di dalamnya tetap datang tepat waktu.',
+  'Quiet hours start': 'Jam tenang mulai',
+  'Quiet hours end': 'Jam tenang berakhir',
+  'Second try for approvals and questions': 'Coba lagi untuk persetujuan dan pertanyaan',
+  'An approval or question unanswered for an hour is sent once more to your phone, then waits in Needs you.':
+    'Persetujuan atau pertanyaan yang belum dijawab selama satu jam dikirim sekali lagi ke ponselmu, lalu menunggu di Perlu tindakanmu.',
+  'Muted notifications': 'Notifikasi yang dibisukan',
+  'Kinds you asked not to be told about. They still show in Ramu.':
+    'Jenis yang tidak ingin kamu dengar kabarnya. Semuanya tetap tampil di Ramu.',
+  'Approvals and questions': 'Persetujuan dan pertanyaan',
+  'Threads that failed': 'Thread yang gagal',
+  'Threads that finished': 'Thread yang selesai',
+  'Scheduled runs': 'Eksekusi terjadwal',
+  'Live app down': 'Aplikasi live mati',
+  'Failing checks on your pull requests': 'Pemeriksaan gagal di pull request-mu',
+  'Reviews waiting on you': 'Review yang menunggumu',
+  'Artifact notifications': 'Notifikasi artifact',
+  "Don't tell me about this": 'Jangan beri tahu soal ini',
+  'Checks failed: {0}': 'Pemeriksaan gagal: {0}',
+  'Review requested: {0}': 'Diminta review: {0}',
   'Continue threads after restart': 'Lanjutkan thread setelah mulai ulang',
   'Allow this thread to see and control your main display. You can revoke it any time. Ramu cannot tell when you use your own mouse or keyboard, so choose Take control first.':
     'Izinkan thread ini melihat dan mengendalikan layar utamamu. Bisa dicabut kapan saja. Ramu tidak tahu kapan kamu memakai mouse atau keyboard sendiri, jadi pilih Ambil kendali dulu.',

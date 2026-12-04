@@ -1,6 +1,8 @@
 import { readFileSync, writeFileSync, renameSync } from 'node:fs'
 import type { AgentEvent, AgentSessionInfo, ChatGoal } from '@ramu/shared/types'
 import { createFinishedGate } from '@ramu/shared/chat/finishedGate'
+import { mergedNoticeText, type NoticeKind } from '@ramu/shared/chat/noticeRouting'
+import type { RoutedNotice } from '../background/noticeRouter'
 /**
  * What a phone can switch on or off. `done` and `failed` cover ordinary threads; a thread started by a schedule that finishes
  * or fails counts as `scheduled` instead, so scheduled work can be muted on its own, and so does a scheduled run that could
@@ -9,7 +11,18 @@ import { createFinishedGate } from '@ramu/shared/chat/finishedGate'
 export const PUSH_CATEGORIES = ['input', 'failed', 'done', 'scheduled', 'artifacts'] as const
 export type PushCategory = (typeof PUSH_CATEGORIES)[number]
 /** Where a tap on a push that is not about one thread goes; see `pushTarget` in the mobile app. */
-export type PushTarget = 'schedules' | 'artifact'
+export type PushTarget = 'schedules' | 'artifact' | 'inbox'
+/** The phone's switch that covers each kind of notice; the newer kinds ride on the switch closest to them. */
+const CATEGORY: Record<NoticeKind, PushCategory> = {
+  input: 'input',
+  failed: 'failed',
+  done: 'done',
+  scheduled: 'scheduled',
+  artifacts: 'artifacts',
+  incident: 'failed',
+  check: 'failed',
+  review: 'input',
+}
 interface Registration {
   deviceId: string
   token: string
@@ -49,6 +62,13 @@ export class MobilePush {
   private finished = createFinishedGate()
   private receipts = new Map<string, Registration>()
   private sent = new Map<string, Sent>()
+  /**
+   * Where a notice goes from here. The host puts its router in; on its own this pushes whatever the person is not
+   * looking at, at once.
+   */
+  route: (notice: RoutedNotice) => Promise<void> | void = (notice) => (notice.present ? undefined : this.push([notice]))
+  /** Told what was dealt with, so a notice still waiting to go about it does not. */
+  dealtWith: (matches: (key: string, taskId: string) => boolean) => void = () => {}
   constructor(
     private path: string,
     private devices: () => { id: string }[],
@@ -74,10 +94,11 @@ export class MobilePush {
    * The pushes under these keys were dealt with on some device. Kept through a restart, unlike the notices, so a phone
    * that was closed meanwhile can tell which of its pushes are over; only ones sent by now are.
    */
-  private settle(matches: (key: string, sent: Sent) => boolean) {
+  private settle(matches: (key: string, taskId: string) => boolean) {
+    this.dealtWith(matches)
     let any = false
     for (const [key, sent] of this.sent)
-      if ((sent.settled ?? -1) < sent.at && matches(key, sent)) {
+      if ((sent.settled ?? -1) < sent.at && matches(key, sent.taskId)) {
         sent.settled = Math.max(Date.now(), sent.at)
         any = true
       }
@@ -91,7 +112,7 @@ export class MobilePush {
   }
   /** A deleted thread has nothing left to answer or open. */
   forgetTask(taskId: string) {
-    this.settle((_key, sent) => sent.taskId === taskId)
+    this.settle((_key, about) => about === taskId)
   }
   /** Until when each thing pushed was dealt with; a push sent later is still open. */
   settled(): Record<string, number> {
@@ -172,7 +193,12 @@ export class MobilePush {
     // A usage limit reset while auto-resume is off: nothing continues the thread, so the user is told once to resume it.
     else if (event.kind === 'provider-wait' && event.retryAt !== null && event.resetNotifiedAt !== undefined)
       kind = 'input'
-    if (kind) void this.deliver(session, kind, about).catch(() => {})
+    if (kind)
+      void this.deliver(session, kind, about, {
+        at: event.at,
+        // A thread that stopped to wait for an answer; a question it can work without does not block it.
+        blocker: event.kind === 'state' && event.state === 'needs-input',
+      }).catch(() => {})
   }
   private headers() {
     return {
@@ -212,107 +238,160 @@ export class MobilePush {
     }
     return false
   }
-  /** Notes a push before it goes, so one dealt with while it is on its way counts as over when it arrives. */
-  private note(key: string, taskId: string): { key: string; sentAt: number } {
-    const before = this.sent.get(key)
-    // After anything dealt with before, even within the same millisecond.
-    const at = Math.max(Date.now(), (before?.settled ?? 0) + 1)
-    this.sent.delete(key)
-    this.sent.set(key, { taskId, at, ...(before?.settled ? { settled: before.settled } : {}) })
-    this.saveSent()
-    return { key, sentAt: at }
+  /** Whether the person is using Ramu on any device right now, so a notice about no one thread shows in the app. */
+  present() {
+    const now = Date.now()
+    for (const { present, at } of this.viewers.values()) if (present && now - at <= VIEWING_MS) return true
+    return false
   }
-  async deliver(session: AgentSessionInfo, kind: 'done' | 'input' | 'failed', key = threadKey(session.id)) {
-    if (this.watched(session.id) || !this.registrations.length) return
-    const noted = this.note(key, session.taskId)
-    const category: PushCategory = kind !== 'input' && this.isScheduled(session.id) ? 'scheduled' : kind
-    await this.send(
-      category,
-      kind === 'done'
-        ? 'Agent work finished.'
-        : kind === 'input'
-          ? 'An agent needs your input.'
-          : 'Agent work stopped with an error.',
-      (registration) => ({
-        computerId: registration.computerId,
-        taskId: session.taskId,
-        sessionId: session.id,
-        kind,
-        ...noted,
-      }),
-    )
+  /**
+   * Notes pushes before they go, so one dealt with while it is on its way counts as over when it arrives. Several going
+   * out as one share one time, after anything about them dealt with before, even within the same millisecond.
+   */
+  private note(about: { key: string; taskId: string }[]): number {
+    const at = Math.max(Date.now(), ...about.map(({ key }) => (this.sent.get(key)?.settled ?? 0) + 1))
+    for (const { key, taskId } of about) {
+      const settled = this.sent.get(key)?.settled
+      this.sent.delete(key)
+      this.sent.set(key, { taskId, at, ...(settled ? { settled } : {}) })
+    }
+    if (about.length) this.saveSent()
+    return at
+  }
+  async deliver(
+    session: AgentSessionInfo,
+    kind: 'done' | 'input' | 'failed',
+    key = threadKey(session.id),
+    event: { at?: number; blocker?: boolean } = {},
+  ) {
+    await this.route({
+      // A question is one event by its own id; a thread's outcome is one per turn that ended so.
+      id: key === threadKey(session.id) ? `${key}:${kind}:${event.at ?? Date.now()}` : key,
+      kind: kind !== 'input' && this.isScheduled(session.id) ? 'scheduled' : kind,
+      key,
+      taskId: session.taskId,
+      body:
+        kind === 'done'
+          ? 'Agent work finished.'
+          : kind === 'input'
+            ? 'An agent needs your input.'
+            : 'Agent work stopped with an error.',
+      data: { taskId: session.taskId, sessionId: session.id, kind },
+      present: this.watched(session.id),
+      ...(event.blocker ? { blocker: true } : {}),
+    })
   }
   /** A watched live address stopped answering and an incident thread opened. Generic text; the tap opens the thread. */
   async deliverIncident(thread: { taskId: string; sessionId: string }) {
-    const noted = this.note(threadKey(thread.sessionId), thread.taskId)
-    await this.send('failed', 'Your live app stopped answering. Ramu opened a thread about it.', (registration) => ({
-      computerId: registration.computerId,
+    await this.route({
+      id: `incident:${thread.sessionId}`,
+      kind: 'incident',
+      key: threadKey(thread.sessionId),
       taskId: thread.taskId,
-      sessionId: thread.sessionId,
-      kind: 'failed',
-      ...noted,
-    }))
+      body: 'Your live app stopped answering. Ramu opened a thread about it.',
+      data: { taskId: thread.taskId, sessionId: thread.sessionId, kind: 'failed' },
+      present: this.present(),
+    })
   }
   /** A scheduled run gave up before any thread existed, so there is nothing to open but the schedules. Generic text only. */
-  /** A routine's message for the person, as written when it was set. */
-  async deliverReminder(title: string, body: string) {
-    await this.send(
-      'scheduled',
-      body,
-      (registration) => ({
-        computerId: registration.computerId,
-        kind: 'scheduled',
-        target: 'schedules' satisfies PushTarget,
-      }),
-      title,
-    )
-  }
-  async deliverScheduleFailure() {
-    await this.send('scheduled', 'A scheduled run could not start.', (registration) => ({
-      computerId: registration.computerId,
+  /** A routine's message for the person, as written when it was set; it keeps its time through quiet hours. */
+  async deliverReminder(reminder: { id: string; title: string; body: string; at?: number }) {
+    await this.route({
+      id: reminder.id,
       kind: 'scheduled',
-      target: 'schedules' satisfies PushTarget,
-    }))
+      title: reminder.title,
+      body: reminder.body,
+      data: { kind: 'scheduled', target: 'schedules' satisfies PushTarget },
+      present: this.present(),
+      ...(reminder.at === undefined ? {} : { chosenAt: reminder.at }),
+    })
+  }
+  async deliverScheduleFailure(runId: string) {
+    await this.route({
+      id: `schedule-run:${runId}`,
+      kind: 'scheduled',
+      body: 'A scheduled run could not start.',
+      data: { kind: 'scheduled', target: 'schedules' satisfies PushTarget },
+      // Routines list the failed run, but nothing in the app announces it.
+      present: false,
+    })
+  }
+  /**
+   * Something the host saw for itself, such as a failing check on the person's pull request. Its notice in the app has
+   * the same id, and clearing that ends the push. Generic text: the tap opens the inbox, where the notice says which.
+   */
+  async deliverAlert(alert: { id: string; kind: NoticeKind; body: string }) {
+    await this.route({
+      id: alert.id,
+      kind: alert.kind,
+      key: alert.id,
+      body: alert.body,
+      data: { kind: CATEGORY[alert.kind], target: 'inbox' satisfies PushTarget },
+      present: this.present(),
+    })
   }
   /**
    * A notification an artifact sends, with the words it chose. The person allowed this artifact to notify, and the grant
    * sheet says the text travels through the phone's push service; the tap opens the artifact.
    */
   async deliverArtifact(artifactId: string, title: string, body: string) {
-    await this.send(
-      'artifacts',
-      body,
-      (registration) => ({
-        computerId: registration.computerId,
-        kind: 'artifacts',
-        target: 'artifact' satisfies PushTarget,
-        artifactId,
-      }),
+    await this.route({
+      id: `artifact:${artifactId}:${Date.now()}`,
+      kind: 'artifacts',
       title,
-    )
+      body,
+      data: { kind: 'artifacts', target: 'artifact' satisfies PushTarget, artifactId },
+      present: false,
+    })
   }
   private wants(registration: Registration, category: PushCategory) {
     return registration.categories ? registration.categories.includes(category) : true
   }
+  /** One push to every phone for these notices: as it is for one, merged into counts for several. */
+  async push(notices: RoutedNotice[]) {
+    if (!this.registrations.length || !notices.length) return
+    const sentAt = this.note(
+      notices.flatMap((notice) => (notice.key ? [{ key: notice.key, taskId: notice.taskId ?? '' }] : [])),
+    )
+    await this.send((registration) => {
+      const wanted = notices.filter((notice) => this.wants(registration, CATEGORY[notice.kind]))
+      const [only] = wanted
+      if (!only) return null
+      if (wanted.length === 1)
+        return {
+          title: only.title ?? 'Ramu',
+          body: only.body,
+          data: { ...only.data, ...(only.key ? { key: only.key, sentAt } : {}) },
+        }
+      return {
+        title: 'Ramu',
+        body: mergedNoticeText(wanted.map((notice) => notice.kind)),
+        data: {
+          kind: CATEGORY[only.kind],
+          target: 'inbox' satisfies PushTarget,
+          keys: wanted.flatMap((notice) => (notice.key ? [notice.key] : [])),
+          sentAt,
+        },
+      }
+    })
+  }
   private async send(
-    category: PushCategory,
-    body: string,
-    data: (registration: Registration) => Record<string, unknown>,
-    title = 'Ramu',
+    message: (registration: Registration) => { title: string; body: string; data: Record<string, unknown> } | null,
   ) {
     this.prune()
     for (const registration of this.registrations) {
-      if (!this.wants(registration, category)) continue
+      const content = message(registration)
+      if (!content) continue
       const result = await this.request('https://exp.host/--/api/v2/push/send', {
         method: 'POST',
         headers: this.headers(),
         signal: AbortSignal.timeout(10_000),
         body: JSON.stringify({
           to: registration.token,
-          title,
-          body,
+          title: content.title,
+          body: content.body,
           sound: 'default',
-          data: data(registration),
+          data: { computerId: registration.computerId, ...content.data },
         }),
       })
       if (!result.ok) continue

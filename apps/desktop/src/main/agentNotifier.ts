@@ -1,6 +1,7 @@
 import { t } from './localization'
 import { Notification, type BrowserWindow } from 'electron'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
+import { quietUntil } from '@ramu/shared/chat/noticeRouting'
 import type { AgentSessionInfo, AgentSessionState, AppPreferences, ChatGoal, Task } from '@ramu/shared/types'
 
 export type AgentNotice = {
@@ -64,7 +65,8 @@ export function createAgentNotifier(options: {
       const prefs = options.preferences
         ? await options.preferences()
         : ((await options.invoke('settings.app.get')) as AppPreferences)
-      if (!prefs.notifyAgentDone) return
+      // A host from before notification preferences has none to apply.
+      if (!prefs.notifyAgentDone || prefs.notifications?.muted.includes(kind)) return
       const session = (await options.invoke('agent.get', [sessionId])) as AgentSessionInfo
       if (kind === 'done') {
         const goal = (await options.invoke('agent.goal', [sessionId])) as ChatGoal | null
@@ -92,7 +94,12 @@ export function createAgentNotifier(options: {
         options.send('notify:inapp', notice)
         return
       }
-      if (!Notification.isSupported()) return
+      // Quiet hours hold every place alike; the notice still waits in the app's list.
+      if (
+        !Notification.isSupported() ||
+        (prefs.notifications && quietUntil(prefs.notifications.quietHours, Date.now()))
+      )
+        return
       // The person is on their phone (or another desktop) right now, and that app shows the news itself.
       if ((await options.invoke('notifications.elsewhere').catch(() => false)) === true) return
       // Answered on another device while this was being put together.

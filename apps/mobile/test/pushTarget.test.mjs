@@ -70,3 +70,18 @@ test("an artifact's notification opens that artifact", () => {
   assert.equal(pushTarget({ computerId: 'host-a', target: 'page', artifactId: 'p-1' }, hosts), null)
   assert.equal(pushTarget({ computerId: 'host-a', target: 'artifact', artifactId: '../x' }, hosts), null)
 })
+
+test('several notices sent as one open the inbox and leave once every one of them is dealt with', () => {
+  assert.deepEqual(pushTarget({ computerId: 'host-a', kind: 'done', target: 'inbox', keys: ['agent:a'] }, hosts), {
+    kind: 'inbox',
+    computerId: 'host-a',
+  })
+  const presented = [
+    { id: 'merged', data: { computerId: 'host-a', target: 'inbox', keys: ['agent:a', 'agent:b'], sentAt: 100 } },
+    { id: 'alert', data: { computerId: 'host-a', target: 'inbox', key: 'check:x', sentAt: 100 } },
+  ]
+  const partly = { 'host-a': { 'agent:a': 150 } }
+  assert.deepEqual(readPushes(presented, new Map(), { 'host-a': [] }, partly), [])
+  const all = { 'host-a': { 'agent:a': 150, 'agent:b': 150, 'check:x': 100 } }
+  assert.deepEqual(readPushes(presented, new Map(), { 'host-a': [] }, all), ['merged', 'alert'])
+})

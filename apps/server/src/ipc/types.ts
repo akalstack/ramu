@@ -103,7 +103,7 @@ export interface Services {
   reviews: ReviewService
   notices?: NoticeInbox
   /** Sends the morning brief to paired phones, as a reminder's push goes. */
-  notifyBrief?: (title: string, body: string) => void
+  notifyBrief?: (id: string, title: string, body: string) => void
 }
 export interface RuntimeHost {
   browserDevice?(): string | undefined

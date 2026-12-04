@@ -79,7 +79,7 @@ it('a scheduled run that never got a thread is generic, and a category an older 
   push.register('a', 'ExpoPushToken[abcdefghijk11111]', 'host')
   push.register('b', 'ExpoPushToken[abcdefghijk22222]', 'host', ['input', 'failed', 'done', 'scheduled', 'digest'])
   push.register('c', 'ExpoPushToken[abcdefghijk33333]', 'host', ['input', 'failed', 'done'])
-  await push.deliverScheduleFailure()
+  await push.deliverScheduleFailure('run-1')
   expect(sent.map((message) => message.data)).toEqual([
     { computerId: 'host', kind: 'scheduled', target: 'schedules' },
     { computerId: 'host', kind: 'scheduled', target: 'schedules' },

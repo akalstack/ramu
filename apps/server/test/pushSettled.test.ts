@@ -116,3 +116,25 @@ it('ends everything about a deleted thread, and nothing when old notices only ma
   inbox.forgetTask('task-s')
   expect([over(push, asked), over(push, done)]).toEqual([true, true])
 })
+
+it('sends several notices as one push that ends once every notice in it is dealt with', async () => {
+  const push = registered()
+  const thread = (id: string, kind: 'done' | 'input') => ({
+    id: `agent:${id}:${kind}:1`,
+    kind,
+    key: `agent:${id}`,
+    taskId: `task-${id}`,
+    body: 'Agent work finished.',
+    data: { taskId: `task-${id}`, sessionId: id, kind },
+    present: false,
+  })
+  await push.push([thread('a', 'done'), thread('b', 'done'), thread('c', 'input')])
+  expect(JSON.parse(String(request.mock.lastCall?.[1]?.body)).body).toBe('1 thread needs you, 2 threads finished')
+  const merged = (await sent(1)) as unknown as { keys: string[]; sentAt: number; target: string }
+  expect(merged).toMatchObject({ keys: ['agent:a', 'agent:b', 'agent:c'], target: 'inbox' })
+  const ended = () => merged.keys.every((key) => over(push, { key, sentAt: merged.sentAt }))
+  push.settleNotices(['agent:a', 'agent:b'])
+  expect(ended()).toBe(false)
+  push.settleNotices(['agent:c'])
+  expect(ended()).toBe(true)
+})

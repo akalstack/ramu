@@ -18,6 +18,7 @@ import {
 } from '@ramu/shared/types'
 import { agentSettings, id, pullMode, providerId, workModelChoice } from './schemas'
 import { PERSON_ONLY, type SettingSchema } from '@ramu/shared/settingsCompatibility'
+import { DEFAULT_NOTIFICATION_PREFERENCES, NOTICE_KINDS, REACH_ME_ON } from '@ramu/shared/chat/noticeRouting'
 import {
   ABILITIES,
   DEFAULT_ABILITY_PREFERENCES,
@@ -25,6 +26,9 @@ import {
   AUTO_MCP_ABILITIES,
   type AbilityPreferences,
 } from '@ramu/shared/providers/abilities'
+
+/** `HH:MM` on a 24-hour clock. */
+const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
 
 /** Only the person may change it: it widens what agents may do or who can reach the host (see `PERSON_ONLY`). */
 const personOnly = { [PERSON_ONLY]: true }
@@ -228,6 +232,20 @@ export const appPreferences = z.object({
   favoriteModels: z.array(z.string().max(200)).max(100).default([]),
   visibleModels: z.record(z.string().max(40), z.array(z.string().max(200)).max(5000)).default({}),
   notifyAgentDone: z.boolean().default(true),
+  notifications: z
+    .object({
+      reachMeOn: z.enum(REACH_ME_ON).default('phone'),
+      quietHours: z
+        .object({
+          enabled: z.boolean().default(false),
+          start: clockTime.default(DEFAULT_NOTIFICATION_PREFERENCES.quietHours.start),
+          end: clockTime.default(DEFAULT_NOTIFICATION_PREFERENCES.quietHours.end),
+        })
+        .default(DEFAULT_NOTIFICATION_PREFERENCES.quietHours),
+      secondTry: z.boolean().default(true),
+      muted: z.array(z.enum(NOTICE_KINDS)).max(NOTICE_KINDS.length).default([]),
+    })
+    .default(DEFAULT_NOTIFICATION_PREFERENCES),
   resumeChatsOnRestart: z.boolean().default(true),
   asyncQuestions: z.boolean().default(true),
   suggestNextMessage: z.boolean().default(true),

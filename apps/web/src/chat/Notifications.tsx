@@ -17,6 +17,7 @@ import type { InboxNotice } from '@ramu/shared/chat/notices'
 import { routineReminder } from '@ramu/shared/reminders'
 import { finishReminder, snoozeReminder } from '../inbox/reminderActions'
 import { showRoutine } from '../routineLinks'
+import { DEFAULT_NOTIFICATION_PREFERENCES, inboxNoticeKind, type NoticeKind } from '@ramu/shared/chat/noticeRouting'
 import { isGlobalPage, type ModelNotice } from '@ramu/shared/types'
 
 type Notification = { id: string; message: string; source: string }
@@ -215,25 +216,48 @@ export function Notifications() {
     notices.remove(id)
     void invoke('notices.dismiss', id).catch(() => {})
   }
+  // The host that raised a notice decides where its kind goes, so muting is saved there.
+  const mute = (kind: NoticeKind) =>
+    void invoke('settings.app.get')
+      .then((saved) => {
+        const current = { ...DEFAULT_NOTIFICATION_PREFERENCES, ...saved.notifications }
+        if (current.muted.includes(kind)) return
+        return invoke('settings.app.set', { ...saved, notifications: { ...current, muted: [...current.muted, kind] } })
+      })
+      .catch((reason) => notifyError(reason))
   const inbox = useRef<InboxNotice[]>([])
   // A reminder done or snoozed here leaves the host's list, which closes its toast and its row everywhere.
   const settleReminder = (work: () => Promise<void>) =>
     void work().catch((reason) => notifyError(errorText(reason), t('Reminders')))
+  const loadedInbox = useRef(false)
+  // The list arrives through a listener set up once per host, so it reads these as they are now.
+  const latest = useRef({ ws, muted: preferences.notifications.muted })
+  latest.current = { ws, muted: preferences.notifications.muted }
   const publishInbox = (list: InboxNotice[]) => {
     // A notice read on the phone (or cleared anywhere) leaves the host's list, and its toast goes with it.
     const current = new Set(list.map((entry) => entry.id))
     for (const entry of inbox.current) if (!current.has(entry.id)) notify.close(entry.id)
-    const earlier = new Set(inbox.current.map((entry) => entry.id))
+    const known = new Set(inbox.current.map((entry) => entry.id))
+    // What the host already listed when this app connected was news before it looked.
+    const first = !loadedInbox.current
+    loadedInbox.current = true
     inbox.current = list
     notices.setHost(
       list.map((entry): import('./notificationCenter').CenterNotice => {
-        // A reminder is about a routine, not a session: it opens its thread when it has one, else the routine.
-        // The morning brief is a card on Ramu's page.
+        const pullRequest = !entry.taskId && entry.url
+        // A reminder is about a routine, not a session: it opens its thread when it has one, else the routine. The
+        // morning brief is a card on Ramu's page.
         const open = () => {
-          if (entry.kind === 'brief') select(hostId, { kind: 'ramu' })
+          const { ws: current } = latest.current
+          // The Pull requests page loads the editor, which the notification layer does not need until then.
+          if (pullRequest)
+            void import('../git/PullRequestsPage').then(({ showPullRequest }) =>
+              showPullRequest(current, pullRequest, false),
+            )
+          else if (entry.kind === 'brief') select(hostId, { kind: 'ramu' })
           else if (entry.kind !== 'reminder') openChat(entry.taskId, entry.sessionId)
-          else if (entry.taskId) ws.openTask(entry.taskId)
-          else if (entry.scheduleId) showRoutine(ws, entry.scheduleId)
+          else if (entry.taskId) current.openTask(entry.taskId)
+          else if (entry.scheduleId) showRoutine(current, entry.scheduleId)
           notify.close(entry.id)
           dismissHost(entry.id)
         }
@@ -241,7 +265,7 @@ export function Notifications() {
         const done = reminder && (() => settleReminder(() => finishReminder(hostId, reminder)))
         const snooze = reminder && (() => settleReminder(() => snoozeReminder(hostId, reminder, 'hour')))
         // A routine's reminder comes up as it fires, with its own Done and Snooze; one already listed stays quiet.
-        if (done && snooze && !earlier.has(entry.id) && Date.now() - entry.at < REMINDER_TOAST_WINDOW_MS)
+        if (done && snooze && !known.has(entry.id) && Date.now() - entry.at < REMINDER_TOAST_WINDOW_MS)
           notify.add<AppToastData>({
             id: entry.id,
             title: entry.title,
@@ -256,11 +280,34 @@ export function Notifications() {
             },
             actionProps: { children: t('Done'), onClick: done },
           })
+        const kind = inboxNoticeKind(entry.kind)
+        const title = !pullRequest
+          ? entry.title
+          : entry.kind === 'check'
+            ? t('Checks failed: {0}', { 0: entry.title })
+            : t('Review requested: {0}', { 0: entry.title })
+        const actionLabel = pullRequest
+          ? t('Open pull request')
+          : entry.kind === 'reminder' || entry.kind === 'brief'
+            ? t('Open')
+            : t('Open thread')
+        // The host saw this for itself, so no thread event raised a banner for it: the app shows its own, once.
+        if (pullRequest && kind && !first && !known.has(entry.id) && !latest.current.muted.includes(kind))
+          notify.add<AppToastData>({
+            id: entry.id,
+            title,
+            timeout: TOAST_MS.error,
+            type: entry.kind === 'check' ? 'error' : 'info',
+            priority: 'high',
+            data: { onDismiss: () => dismissHost(entry.id) },
+            actionProps: { children: actionLabel, onClick: open },
+          })
         return {
           id: entry.id,
-          title: entry.title,
-          description: entry.body,
-          type: entry.kind === 'failed' ? 'error' : entry.kind === 'done' ? 'success' : 'info',
+          title,
+          description: pullRequest ? undefined : entry.body,
+          type:
+            entry.kind === 'failed' || entry.kind === 'check' ? 'error' : entry.kind === 'done' ? 'success' : 'info',
           icon:
             entry.kind === 'input' ? (
               <MessageCircleQuestion size={16} />
@@ -272,13 +319,18 @@ export function Notifications() {
           at: entry.at,
           ...(done && snooze
             ? { actionLabel: t('Done'), onAction: done, secondaryLabel: t('Snooze 1 hour'), onSecondary: snooze }
-            : {
-                actionLabel: entry.kind === 'reminder' || entry.kind === 'brief' ? t('Open') : t('Open thread'),
-                onAction: open,
-              }),
+            : { actionLabel, onAction: open }),
+          ...(!(done && snooze) && kind
+            ? {
+                secondaryLabel: t("Don't tell me about this"),
+                onSecondary: () => {
+                  mute(kind)
+                  dismissHost(entry.id)
+                },
+              }
+            : {}),
           onDismiss: () => dismissHost(entry.id),
-          taskId: entry.taskId,
-          sessionId: entry.sessionId,
+          ...(entry.taskId ? { taskId: entry.taskId, sessionId: entry.sessionId } : {}),
         }
       }),
     )
@@ -287,6 +339,7 @@ export function Notifications() {
   openChatRef.current = openChat
   useEffect(() => {
     let live = true
+    loadedInbox.current = false
     const take = (list: InboxNotice[]) => {
       if (live) publishInbox(list)
     }

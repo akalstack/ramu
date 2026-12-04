@@ -23,7 +23,13 @@ const { createAgentNotifier } = await import('../src/main/agentNotifier')
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
 
-function setup(goal: unknown = null, helpers: { active: number }[] = [], focused = true, elsewhere = false) {
+function setup(
+  goal: unknown = null,
+  helpers: { active: number }[] = [],
+  focused = true,
+  elsewhere = false,
+  notifications?: unknown,
+) {
   const send = vi.fn()
   const invoke = vi.fn(async (method: string) => {
     if (method === 'notifications.elsewhere') return elsewhere
@@ -42,7 +48,7 @@ function setup(goal: unknown = null, helpers: { active: number }[] = [], focused
     window,
     send,
     invoke,
-    preferences: async () => ({ notifyAgentDone: true }) as never,
+    preferences: async () => ({ notifyAgentDone: true, notifications }) as never,
   })
   return { notifier, send }
 }
@@ -171,6 +177,33 @@ it('keeps a question’s banner until that question is answered, and ends a thre
     notifier.observe('agent:event', resolved('q3'))
     await flush()
     expect(system.shown).toHaveLength(3)
+  } finally {
+    system.supported = false
+  }
+})
+
+it('says nothing of a muted kind, and raises no system notification in quiet hours', async () => {
+  system.supported = true
+  system.shown.length = 0
+  const finish = async (notifications: unknown, focused: boolean) => {
+    const { notifier, send } = setup(null, [], focused, false, notifications)
+    notifier.observe('agent:event', { sessionId: 's1', event: { kind: 'state', state: 'running' } })
+    notifier.observe('agent:event', { sessionId: 's1', event: { kind: 'state', state: 'idle' } })
+    await flush()
+    return send
+  }
+  // Quiet hours around now, whatever time the test runs.
+  const clock = (offset: number) => {
+    const date = new Date(Date.now() + offset)
+    return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+  }
+  const quiet = { enabled: true, start: clock(-3_600_000), end: clock(3_600_000) }
+  try {
+    expect(await finish({ muted: ['done'], quietHours: { ...quiet, enabled: false } }, true)).not.toHaveBeenCalled()
+    await finish({ muted: [], quietHours: quiet }, false)
+    expect(system.shown).toHaveLength(0)
+    // The person is in front of the app: its own banner still shows.
+    expect(await finish({ muted: [], quietHours: quiet }, true)).toHaveBeenCalledTimes(1)
   } finally {
     system.supported = false
   }

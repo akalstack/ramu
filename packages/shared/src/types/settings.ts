@@ -1,5 +1,6 @@
 import { DEFAULT_WORKSPACE_PREFERENCES, type WorkspaceDefaults } from '../workspaceDefaults'
 import type { ProviderConfiguration } from '../providers/providers'
+import { DEFAULT_NOTIFICATION_PREFERENCES } from '../chat/noticeRouting'
 import type { WorkModelChoice } from '../providers/workModel'
 import type { AgentProvider, AgentSettings, ReasoningEffort } from './agent'
 import {
@@ -131,6 +132,8 @@ export interface AppPreferences extends WorkspaceDefaults {
   visibleModels: Partial<Record<AgentProvider, string[]>>
   /** Tell me when an agent finishes, needs input or fails: a system notification when Ramu is in the background, a toast when it is open. */
   notifyAgentDone: boolean
+  /** Where notices reach the person when they are away, quiet hours, the second try and muted kinds. */
+  notifications: import('../chat/noticeRouting').NotificationPreferences
   /** Resume interrupted chats when the background service starts again. */
   resumeChatsOnRestart: boolean
   asyncQuestions: boolean
@@ -233,6 +236,7 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   favoriteModels: [],
   visibleModels: {},
   notifyAgentDone: true,
+  notifications: DEFAULT_NOTIFICATION_PREFERENCES,
   resumeChatsOnRestart: true,
   asyncQuestions: true,
   suggestNextMessage: true,
