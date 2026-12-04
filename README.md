@@ -101,7 +101,7 @@ Ramu is in **beta**: a beta install follows beta and stable releases.
 **🤖 Agents that keep going**
 
 - Schedules, webhooks, queued messages and long commands keep running after you close the window. Inbox shows what needs you and what finished.
-- `@`-mention another model into a thread, delegate to helpers on any provider, or save custom agents for repeat jobs.
+- Have an agent start threads on any provider's model, including read-only second opinions, and follow each provider's own sub-agents in the thread.
 - Ask a second model for advice or a review. Select text to quote it or ask a quick question.
 - Borrow abilities across providers, such as Codex's image generation in a Claude thread.
 - Memory, preferences, skills and lessons are shared across providers. Agents can search old threads for past fixes.
