@@ -4,6 +4,7 @@ import { providerEnabled, type ProviderStatus } from '@ramu/shared/providers/pro
 import type { AgentProvider } from '@ramu/shared/types'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { DEFAULT_APP_PREFERENCES, type AppPreferences } from '@ramu/shared/types'
+import { threadNoticesOn, withThreadNotices } from '@ramu/shared/chat/noticeRouting'
 import { Button } from '@/components/desktop-button'
 import { PRIMARY_ACTION_CLASS } from '@/components/button-classes'
 import { deviceStorage } from '../deviceStorage'
@@ -71,7 +72,7 @@ export function Onboarding() {
     app.preferences.defaultAccess === DEFAULT_APP_PREFERENCES.defaultAccess ? 'auto' : app.preferences.defaultAccess,
   )
   const [keepWorking, setKeepWorking] = useState(true)
-  const [notify, setNotify] = useState(app.preferences.notifyAgentDone)
+  const [notify, setNotify] = useState(() => threadNoticesOn(app.preferences.notifications.muted))
 
   const all = models.catalogs.flatMap((catalog) => catalog.models)
   const enabled = (provider: AgentProvider) => providerEnabled(app.preferences.providerBinaries, provider)
@@ -155,8 +156,13 @@ export function Onboarding() {
     if (key === 'away') {
       if (keepWorking) await keepHostWorking()
       const keepAwake = keepWorking || app.preferences.keepAwake
-      if (keepAwake !== app.preferences.keepAwake || notify !== app.preferences.notifyAgentDone)
-        await app.save({ ...app.preferences, keepAwake, notifyAgentDone: notify })
+      const { notifications } = app.preferences
+      if (keepAwake !== app.preferences.keepAwake || notify !== threadNoticesOn(notifications.muted))
+        await app.save({
+          ...app.preferences,
+          keepAwake,
+          notifications: { ...notifications, muted: withThreadNotices(notifications.muted, notify) },
+        })
     }
   }
 

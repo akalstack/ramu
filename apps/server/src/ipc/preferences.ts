@@ -224,7 +224,6 @@ export const appPreferences = z.object({
   sidebarWidth: z.number().int().min(SIDEBAR_WIDTH_RANGE[0]).max(SIDEBAR_WIDTH_RANGE[1]).default(DEFAULT_SIDEBAR_WIDTH),
   favoriteModels: z.array(z.string().max(200)).max(100).default([]),
   visibleModels: z.record(z.string().max(40), z.array(z.string().max(200)).max(5000)).default({}),
-  notifyAgentDone: z.boolean().default(true),
   notifications: z
     .object({
       reachMeOn: z.enum(REACH_ME_ON).default('phone'),

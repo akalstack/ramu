@@ -282,13 +282,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     help: 'Applies to project notes that were never used. Notes you wrote and essential memories are kept.',
     words: 'memory stale decay archive expire days',
   },
-  {
-    section: 'notifications',
-    title: 'Agent notifications',
-    path: 'notifyAgentDone',
-    help: 'Notify when an agent finishes, needs input, or fails.',
-    words: 'notify notification alert done finished system toast',
-  },
+
   {
     section: 'notifications',
     title: 'Morning brief',

@@ -121,8 +121,6 @@ export interface AppPreferences extends WorkspaceDefaults {
   favoriteModels: string[]
   /** Models listed per provider in pickers and dropdowns; a provider with no entry lists all of its models. */
   visibleModels: Partial<Record<AgentProvider, string[]>>
-  /** Tell me when an agent finishes, needs input or fails: a system notification when Ramu is in the background, a toast when it is open. */
-  notifyAgentDone: boolean
   /** Where notices reach the person when they are away, quiet hours, the second try and muted kinds. */
   notifications: import('../chat/noticeRouting').NotificationPreferences
   /** Resume interrupted chats when the background service starts again. */
@@ -215,7 +213,6 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   defaultAutoFallback: true,
   favoriteModels: [],
   visibleModels: {},
-  notifyAgentDone: true,
   notifications: DEFAULT_NOTIFICATION_PREFERENCES,
   resumeChatsOnRestart: true,
   asyncQuestions: true,

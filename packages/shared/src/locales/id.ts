@@ -1112,8 +1112,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Restore model sets': 'Pulihkan set model',
   'Let the agent continue independent work while it waits for your answer. Applies when a thread starts or restarts.':
     'Agent melanjutkan pekerjaan lain yang independen sambil menunggu jawabanmu. Berlaku saat thread dimulai atau restart.',
-  'Notify when an agent finishes, needs input, or fails.':
-    'Kirim notifikasi saat agent selesai, butuh masukan, atau gagal.',
   'Pull when the checkout is clean and can fast-forward. Skipped while an agent is working, files are unsaved, or Git is busy.':
     'Pull saat checkout bersih dan bisa fast-forward. Dilewati saat agent bekerja, ada file belum disimpan, atau Git sedang sibuk.',
   'Resume unfinished threads when the service restarts. Stopped and completed threads stay stopped.':
@@ -2414,7 +2412,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Update the CLI when a newer one is out.': 'Perbarui CLI saat versi lebih baru tersedia.',
   'Update the runtime when a newer one is out.': 'Perbarui runtime saat versi lebih baru tersedia.',
   'Copy from main': 'Salin dari agent utama',
-  'Agent notifications': 'Notifikasi agent',
   'Morning brief': 'Ringkasan pagi',
   'What finished, what waits on you, what is running and today’s routines, once a day at this time on the host.':
     'Apa yang selesai, apa yang menunggumu, apa yang berjalan, dan rutinitas hari ini, sekali sehari pada jam ini di host.',
@@ -8146,9 +8143,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Skills that no thread has used are archived after this long.':
     'Skill yang tidak dipakai thread mana pun diarsipkan setelah selama ini.',
   'Host alerts': 'Peringatan host',
-  'Notifications on the host': 'Notifikasi di host',
-  'Show desktop notifications on this host when an agent finishes, needs input, or fails. Phone alerts are controlled above.':
-    'Tampilkan notifikasi desktop di host ini saat agent selesai, butuh masukan, atau gagal. Peringatan ponsel diatur di atas.',
   'Off by default. Keep sanitized service errors and local crash dumps on the host. Nothing is uploaded.':
     'Mati secara bawaan. Simpan error layanan yang sudah dibersihkan dan crash dump lokal di host. Tidak ada yang diunggah.',
   'Stop the host sleeping from idle while the service runs. Display sleep and manual sleep still work.':

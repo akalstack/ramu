@@ -5,7 +5,7 @@ import { NOTICE_KINDS, type NoticeKind, type NotificationPreferences } from '@ra
 import { t } from '../i18n'
 import { Dropdown } from '../Menu'
 import { SETTINGS_FORM_CLASS } from './constants'
-import { ToggleRow, type DraftProps } from './ToggleRow'
+import type { DraftProps } from './ToggleRow'
 
 const KIND_LABELS: Record<NoticeKind, string> = {
   input: 'Approvals and questions',
@@ -34,14 +34,6 @@ export function NotificationSettings({ draft, onChange, busy }: DraftProps) {
       : [...BRIEF_TIMES, draft.morningBrief].sort()
   return (
     <div className={SETTINGS_FORM_CLASS}>
-      <ToggleRow
-        draft={draft}
-        onChange={onChange}
-        busy={busy}
-        setting="notifyAgentDone"
-        title="Agent notifications"
-        description="Notify when an agent finishes, needs input, or fails."
-      />
       <SettingsRow setting="morningBrief">
         <SettingsLabel
           title={t('Morning brief')}

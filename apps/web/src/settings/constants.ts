@@ -40,7 +40,7 @@ export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[
   ],
   workflows: ['goals', 'advisor'],
   review: ['pullRequestReview'],
-  notifications: ['notifyAgentDone', 'morningBrief', 'notifications'],
+  notifications: ['morningBrief', 'notifications'],
   routines: ['holidayCountry'],
   memory: ['memory'],
   chats: [

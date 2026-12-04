@@ -85,7 +85,7 @@ export const TRANSFER_GROUPS = [
       'titleModel',
     ],
   },
-  { id: 'notifications', label: 'Notifications', keys: ['notifyAgentDone', 'notifications'] },
+  { id: 'notifications', label: 'Notifications', keys: ['notifications'] },
   { id: 'rules', label: 'Rules', keys: [] },
   { id: 'identities', label: 'Identities', keys: [] },
   { id: 'memories', label: 'Everywhere notes', keys: [] },

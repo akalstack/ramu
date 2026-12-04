@@ -48,7 +48,7 @@ function setup(
     window,
     send,
     invoke,
-    preferences: async () => ({ notifyAgentDone: true, notifications }) as never,
+    preferences: async () => ({ notifications }) as never,
   })
   return { notifier, send }
 }

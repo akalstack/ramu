@@ -755,13 +755,6 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
       title: 'Host alerts',
       rows: [
         {
-          kind: 'toggle',
-          path: 'notifyAgentDone',
-          title: 'Notifications on the host',
-          help: 'Show desktop notifications on this host when an agent finishes, needs input, or fails. Phone alerts are controlled above.',
-          words: 'notify notification alert done finished system toast',
-        },
-        {
           kind: 'choice',
           path: 'morningBrief',
           title: 'Morning brief',

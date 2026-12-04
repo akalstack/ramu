@@ -1,5 +1,13 @@
 import { expect, it } from 'vitest'
-import { mergedNoticeText, noticePlace, quietUntil, secondTryPlace, type QuietHours } from '../src/chat/noticeRouting'
+import {
+  mergedNoticeText,
+  noticePlace,
+  quietUntil,
+  secondTryPlace,
+  threadNoticesOn,
+  withThreadNotices,
+  type QuietHours,
+} from '../src/chat/noticeRouting'
 
 // Local times, as the host reads quiet hours on its own clock.
 const at = (hours: number, minutes = 0, day = 5) => new Date(2026, 11, day, hours, minutes).getTime()
@@ -43,4 +51,13 @@ it('merges notices into one line, most urgent first', () => {
   expect(mergedNoticeText(['done', 'input', 'input', 'check'])).toBe(
     '2 threads need you, 1 thread finished, 1 pull request has failing checks',
   )
+})
+
+it('turns a thread’s own notices on or off together, leaving other muted kinds alone', () => {
+  expect(threadNoticesOn([])).toBe(true)
+  expect(withThreadNotices(['review'], false)).toEqual(['review', 'done', 'failed', 'input'])
+  expect(threadNoticesOn(['review', 'done', 'failed', 'input'])).toBe(false)
+  // One of them still on means setup shows them as on, and turning them on unmutes all three.
+  expect(threadNoticesOn(['done', 'failed'])).toBe(true)
+  expect(withThreadNotices(['done', 'failed', 'check'], true)).toEqual(['check'])
 })

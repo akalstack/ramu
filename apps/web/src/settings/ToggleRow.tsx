@@ -15,7 +15,6 @@ export type ToggleKey =
   | 'modelCatalogLookups'
   | 'newModelNotices'
   | 'liveViewDesktop'
-  | 'notifyAgentDone'
   | 'resumeChatsOnRestart'
   | 'asyncQuestions'
   | 'suggestNextMessage'
