@@ -25,6 +25,8 @@ export function useThreadPreview(
   const unread = useWorkspaceOf(host)?.unread
   return {
     ...projectThreadPreview(tasks, projectId, limit, showAll, activeId, unread),
+    // Done and pinned threads are listed in their own sections, so an empty list is not an empty project.
+    elsewhere: tasks.some((task) => task.projectId === projectId && task.status !== 'archived'),
     showAll,
     toggle: () => tree.setExpanded(key, showAll),
   }
@@ -48,7 +50,7 @@ export function ThreadPreviewList({
         <div
           className={`muted text-muted-foreground small text-caption empty-tasks py-1 pr-2.5 ${nested ? 'pl-[31px]' : 'pl-2'}`}
         >
-          {t('No threads yet')}
+          {preview.elsewhere ? t('No open threads here') : t('No threads yet')}
         </div>
       )}
       {preview.tasks.map((task) => (

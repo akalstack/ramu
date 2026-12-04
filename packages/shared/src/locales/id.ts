@@ -1666,6 +1666,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'No project': 'Tanpa proyek',
   'No replies yet': 'Belum ada balasan',
   'No threads yet': 'Belum ada thread',
+  'No open threads here': 'Tidak ada thread terbuka di sini',
   'Turn off': 'Matikan',
   'Let agents on that computer start threads here, up to the most access you allow.':
     'Izinkan agent di komputer itu memulai thread di sini, sampai batas akses yang kamu izinkan.',
