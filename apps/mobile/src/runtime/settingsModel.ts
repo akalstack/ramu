@@ -892,7 +892,12 @@ const PHONE_ENTRIES: { section: SettingsSection; title: string; words: string }[
     title: 'Computer use',
     words: 'screen display desktop control agent app pointer accessibility screen recording share',
   },
-  { section: 'remote', title: 'Paired hosts', words: 'pair connect switch host reconnect revoke forget hosts' },
+  {
+    section: 'remote',
+    title: 'Paired hosts',
+    words:
+      'pair connect switch host reconnect revoke forget hosts manage computers update keep connected account ramu link',
+  },
   {
     section: 'devices',
     title: 'Let agents use test devices',

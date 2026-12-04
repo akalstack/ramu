@@ -18,16 +18,16 @@ import { CameraView, useCameraPermissions } from 'expo-camera'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { needsHttpConsent } from '../runtime/transport'
 import { pairAtFirstReachable, parsePairInput } from '@ramu/contracts'
-import { CameraOff, CircleAlert, Monitor, QrCode, ShieldAlert } from '../icons'
+import { CameraOff, CircleAlert, Monitor, QrCode, ShieldAlert, UserRound } from '../icons'
 import { font, radius, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { GlassButton, Header, Screen, useSheetKeyboardOffset, PageScrollView as ScrollView } from '../components/Screen'
 import { ReadableColumn } from '../components/ReadableColumn'
-import { AccountHostsOffer } from '../components/AccountHostsOffer'
+import { AccountHostList, useAccountHosts } from '../components/AccountHostList'
 import { Card, T, Toggle, succeeded, tap } from '../components/ui'
 import { showToast } from '../runtime/toast'
 import { animateLayout } from '../components/Motion'
-import { fill, useT } from '../i18n'
+import { fill, useSay, useT } from '../i18n'
 import { reviewSelection } from '@ramu/shared/discovery/tracker'
 import { useNearbyHosts } from '../runtime/nearby'
 import type { ReviewAddressResult } from '@ramu/shared/api'
@@ -117,6 +117,12 @@ export default function Pair() {
     (hostId) => computers.find((computer) => computer.hostId === hostId)?.id ?? null,
     probeHosts,
   )
+  const say = useSay()
+  // Hosts on the Ramu account reach the phone through their Ramu Link from anywhere, so they lead the list; one also
+  // seen on this network is listed once, under the account.
+  const accountHosts = useAccountHosts()
+  const onAccount = new Set(accountHosts.hosts.map((host) => host.hostKey))
+  const lanHosts = nearby.state.hosts.filter((host) => !onAccount.has(host.hostId))
   const choose = (next: PairMethod) => {
     if (pairing.current) return
     Keyboard.dismiss()
@@ -295,21 +301,63 @@ export default function Pair() {
               <T size={font.control} tone="muted" style={{ lineHeight: 19 }}>
                 {t.nearbyIntro}
               </T>
+              {accountHosts.hosts.length ? (
+                <View style={{ gap: space.s }}>
+                  <T size={font.caption} tone="muted" weight="600">
+                    {say('On your Ramu account')}
+                  </T>
+                  <AccountHostList
+                    hosts={accountHosts.hosts}
+                    includeSaved
+                    onOpen={(id) => {
+                      select(id)
+                      if (router.canDismiss()) router.dismissAll()
+                      else router.replace('/')
+                    }}
+                    onPaired={done}
+                  />
+                </View>
+              ) : accountHosts.signedIn === false ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() =>
+                    router.push({ pathname: '/settings/[section]', params: { section: 'account', from: 'pair' } })
+                  }
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: space.m,
+                    padding: space.m,
+                    borderRadius: radius.m,
+                    backgroundColor: c.fill,
+                  }}
+                >
+                  <UserRound size={18} color={c.accent} />
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <T weight="600">{t.welcomeAccount}</T>
+                    <T size={font.caption} tone="muted">
+                      {t.welcomeAccountHint}
+                    </T>
+                  </View>
+                </Pressable>
+              ) : null}
+              <T size={font.caption} tone="muted" weight="600">
+                {say('On this network')}
+              </T>
               <T accessibilityLiveRegion="polite" size={font.control} tone="muted" style={{ lineHeight: 19 }}>
                 {nearby.state.status === 'denied'
                   ? t.nearbyDenied
                   : nearby.state.status === 'unavailable'
                     ? t.nearbyUnavailable
-                    : nearby.state.status === 'searching' && !nearby.state.hosts.length
+                    : nearby.state.status === 'searching' && !lanHosts.length
                       ? t.nearbySearching
-                      : nearby.state.timedOut && !nearby.state.hosts.length
+                      : nearby.state.timedOut && !lanHosts.length
                         ? t.nearbyTimedOut
-                        : !nearby.state.hosts.length
+                        : !lanHosts.length
                           ? t.nearbyNone
                           : ''}
               </T>
-              <AccountHostsOffer />
-              {nearby.state.hosts.map((host) => {
+              {lanHosts.map((host) => {
                 const route = host.routes[0]
                 const active = selected?.key === host.key
                 return (

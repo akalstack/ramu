@@ -89,6 +89,10 @@ function harness(os, options = {}) {
     },
     '@ramu/shared/discovery/tracker': { reviewSelection: () => null },
     '../runtime/nearby': { useNearbyHosts: () => ({ state: { hosts: options.hosts ?? [] } }) },
+    '../components/AccountHostList': {
+      AccountHostList: 'AccountHostList',
+      useAccountHosts: () => ({ signedIn: options.signedIn, hosts: options.accountHosts ?? [] }),
+    },
     '../runtime/nearbyModel': nearby,
   }
   const module = { exports: {} }
@@ -346,5 +350,48 @@ for (const os of ['ios', 'android']) {
     await find(h.render(), 'GlassButton', (props) => props.primary && props.title === 'nearbyReconnect').props.onPress()
     assert.deepEqual(requests, ['http://192.168.1.3:7788'])
     assert.equal(h.calls.length, 0)
+  })
+}
+
+for (const os of ['ios', 'android']) {
+  test(`${os}: hosts on the Ramu account lead the list, connected ones included, and are not listed twice`, () => {
+    const lan = (key, hostId) => ({
+      key,
+      hostId,
+      name: key,
+      label: key,
+      pairedHostId: null,
+      scheme: 'https',
+      routes: [{ url: `https://${key}.local:7788`, interfaceName: null }],
+    })
+    const listed = [
+      { id: 'l1', name: 'Studio', hostKey: 'studio-key', lastSeen: 1, trust: 'account' },
+      { id: 'l2', name: 'Laptop', hostKey: 'laptop-key', lastSeen: 1, trust: 'ask' },
+    ]
+    const h = harness(os, {
+      hosts: [lan('studio', 'studio-key'), lan('garage', 'garage-key')],
+      accountHosts: listed,
+      signedIn: true,
+    })
+    const tree = h.render()
+    const list = find(tree, 'AccountHostList')
+    assert.deepEqual(list.props.hosts, listed, 'every listed host, the ones this phone already uses too')
+    assert.equal(list.props.includeSaved, true)
+    const lanRows = nodes(tree).filter(
+      (node) =>
+        node.type === 'Pressable' && node.props.accessibilityRole === 'button' && 'accessibilityState' in node.props,
+    )
+    assert.equal(lanRows.length, 1, 'a host on the account and on this network shows once, under the account')
+    assert.ok(find(tree, 'T', (props) => props.children === 'garage'))
+    assert.equal(
+      find(tree, 'T', (props) => props.children === 'studio'),
+      undefined,
+    )
+  })
+  test(`${os}: signed out, the list offers the Ramu account sign-in`, () => {
+    const h = harness(os, { signedIn: false })
+    const tree = h.render()
+    assert.equal(find(tree, 'AccountHostList'), undefined)
+    assert.ok(find(tree, 'T', (props) => props.children === 'welcomeAccount'))
   })
 }

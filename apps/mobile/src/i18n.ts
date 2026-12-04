@@ -4,7 +4,7 @@ import { useAppLanguage } from './runtime/store'
 const en = {
   fileNothingStaged: 'Nothing is staged for this file.',
   fileNoChanges: 'No changes in this file.',
-  pairNearby: 'Nearby hosts',
+  pairNearby: 'Find',
   pairScanQr: 'Scan QR code',
   pairManual: 'Enter manually',
   pairMethods: 'How to pair',
@@ -95,7 +95,7 @@ const en = {
   onboardDoneBody: 'Start a thread on {0}, or follow the ones already running.',
   onboardOpenThreads: 'Open threads',
   nearbyIntro:
-    'Nearby and saved hosts you can reach. Pick a paired host to connect. For a new host, allow it on that host when both show the same number.',
+    'Hosts on your Ramu account connect from anywhere through their Ramu Link. Hosts on this network are listed below them: for a new one, allow it on that host when both show the same number.',
   nearbySearching: 'Looking for nearby and saved hosts…',
   nearbyNone:
     'No hosts responded. Keep your host awake and connected to the same LAN or VPN. For a new host, turn on Discoverable on this network or scan its QR code.',
@@ -544,7 +544,7 @@ const en = {
 const id: typeof en = {
   fileNothingStaged: 'Tidak ada perubahan yang di-stage untuk file ini.',
   fileNoChanges: 'Tidak ada perubahan pada file ini.',
-  pairNearby: 'Host terdekat',
+  pairNearby: 'Cari',
   pairScanQr: 'Pindai kode QR',
   pairManual: 'Isi manual',
   pairMethods: 'Cara memasangkan',
@@ -636,7 +636,7 @@ const id: typeof en = {
   onboardDoneBody: 'Mulai thread di {0}, atau ikuti yang sudah berjalan.',
   onboardOpenThreads: 'Buka thread',
   nearbyIntro:
-    'Host sekitar dan host tersimpan yang bisa dijangkau. Pilih host yang sudah dipasangkan untuk terhubung. Untuk host baru, izinkan di host itu kalau keduanya menampilkan angka yang sama.',
+    'Host di akun Ramu-mu terhubung dari mana saja lewat Ramu Link-nya. Host di jaringan ini tercantum di bawahnya: untuk host baru, izinkan di host itu kalau keduanya menampilkan angka yang sama.',
   nearbySearching: 'Mencari host sekitar dan host tersimpan…',
   nearbyNone:
     'Tidak ada host yang merespons. Pastikan host menyala dan terhubung ke LAN atau VPN yang sama. Untuk host baru, aktifkan Dapat ditemukan di jaringan ini atau pindai kode QR-nya.',

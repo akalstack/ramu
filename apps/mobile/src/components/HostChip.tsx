@@ -100,7 +100,11 @@ export function HostSheet({ open, onClose, all = false, onAll }: AllHosts & { op
       </SheetGroup>
       <SheetGroup>
         <SheetOption icon={Plus} title={t.pair} onPress={() => choose(() => router.push('/pair'))} />
-        <SheetOption icon={Settings} title={t.manageHosts} onPress={() => choose(() => router.push('/computers'))} />
+        <SheetOption
+          icon={Settings}
+          title={t.manageHosts}
+          onPress={() => choose(() => router.push({ pathname: '/settings/[section]', params: { section: 'remote' } }))}
+        />
       </SheetGroup>
     </Sheet>
   )

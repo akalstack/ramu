@@ -6,6 +6,9 @@ import { IdentitySettings } from '../../components/IdentitySettings'
 import { AbilitySummary } from '../../components/AbilitySummary'
 import { HostAddressSheet } from '../../components/HostAddressSheet'
 import { HostNames } from '../../components/HostNames'
+import { HostUpdates } from '../../components/HostUpdates'
+import { AccountHostList, useAccountHosts } from '../../components/AccountHostList'
+import { showToast } from '../../runtime/toast'
 import { DeviceIcon } from '../../components/DeviceIcon'
 import { hostOfUrl, networkName } from '@ramu/shared/networkLabel'
 import { Alert, Platform, View } from 'react-native'
@@ -13,7 +16,7 @@ import { Redirect, useLocalSearchParams, useRouter } from 'expo-router'
 import Constants from 'expo-constants'
 import { Check, ChevronRight, ExternalLink, Plus, RefreshCw } from '../../icons'
 import { font, space, useTheme, type Appearance, type TextSize } from '../../theme'
-import { useStore, type Language } from '../../runtime/store'
+import { counts, useStore, type Language } from '../../runtime/store'
 import { sectionById, type SettingsSection } from '../../runtime/settingsModel'
 import { THREAD_LIST_KEY, readThreadList, type ThreadListMode } from '../../runtime/threadGroups'
 import { useHostSettings } from '../../runtime/useHostSettings'
@@ -35,7 +38,7 @@ import {
   parseSwitched,
   type PushCategory,
 } from '../../runtime/pushCategories'
-import { useT, useSay } from '../../i18n'
+import { ago, useT, useSay } from '../../i18n'
 import { accountName } from '@ramu/shared/providers/providers'
 import { useAccountLogins } from '../../runtime/useAccountLogins'
 import { Screen, useScrolledUnderBar } from '../../components/Screen'
@@ -298,14 +301,20 @@ function Notifications({ host, name }: { host: ReturnType<typeof useHostSettings
   )
 }
 
+/**
+ * Every host this phone uses, in one place: pick the one settings and new threads go to, connect the ones on the Ramu
+ * account, and keep, reconnect, move, update or forget the chosen one. The desktop keeps the same under Hosts you use.
+ */
 function Computers() {
   const say = useSay()
   const t = useT()
   const router = useRouter()
   const { c } = useTheme()
-  const { computers, selected, select, retry } = useStore()
+  const { computers, chats, selected, select, retry, setConnected, forget } = useStore()
   const [addressOpen, setAddressOpen] = useState(false)
+  const accountHosts = useAccountHosts()
   const pc = computers.find((computer) => computer.id === selected)
+  const running = pc ? counts(chats, pc.id).running : 0
   return (
     <>
       <SectionLabel>{say('Paired computers')}</SectionLabel>
@@ -326,7 +335,12 @@ function Computers() {
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                   <ConnectionDot status={computer.status} />
                   <T size={font.caption} tone="muted" numberOfLines={1} style={{ flexShrink: 1 }}>
-                    {[t[computer.status], say(networkName(hostOfUrl(computer.address)))].join(' · ')}
+                    {[
+                      computer.status !== 'online' && computer.lastSeen
+                        ? `${t[computer.status]} · ${ago(computer.lastSeen)}`
+                        : t[computer.status],
+                      say(networkName(hostOfUrl(computer.address))),
+                    ].join(' · ')}
                   </T>
                 </View>
               </View>
@@ -343,6 +357,17 @@ function Computers() {
         </Row>
       </Card>
       <Hint>{say('Settings and new threads go to the checked computer.')}</Hint>
+      {accountHosts.hosts.some((host) => !computers.some((computer) => computer.hostId === host.hostKey)) ? (
+        <>
+          <SectionLabel>{say('On your Ramu account')}</SectionLabel>
+          <View style={{ marginHorizontal: space.l }}>
+            <AccountHostList
+              hosts={accountHosts.hosts}
+              onPaired={(name) => showToast(say('Connected to {name} through your Ramu account.', { name }))}
+            />
+          </View>
+        </>
+      ) : null}
       {pc ? (
         <>
           <PhonePermissions computerId={pc.id} />
@@ -350,6 +375,17 @@ function Computers() {
           <HostNames key={`HostNames:${pc.id}`} computer={pc} />
           <SectionLabel>{say('Connection')}</SectionLabel>
           <Card style={{ marginHorizontal: space.l }}>
+            {pc.status !== 'revoked' ? (
+              <>
+                <ToggleRow
+                  title={t.keepConnected}
+                  help={say('Agents keep running on each computer. The phone follows them while the app is open.')}
+                  value={pc.status !== 'paused'}
+                  onChange={(on) => void setConnected(pc.id, on)}
+                />
+                <Divider inset={space.l} />
+              </>
+            ) : null}
             <Row onPress={() => setAddressOpen(true)}>
               <RowLabel
                 title={say('Network')}
@@ -357,11 +393,19 @@ function Computers() {
               />
               <ChevronRight size={16} color={c.muted} />
             </Row>
-            {pc.status !== 'online' || pc.error ? (
+            {(pc.status !== 'online' && pc.status !== 'paused') || pc.error ? (
               <>
                 <Divider inset={space.l} />
                 <Row style={{ paddingVertical: space.m }} onPress={() => retry(pc.id)}>
-                  <RowLabel title={say('Reconnect')} help={pc.error ?? say('Refresh the connection to this host.')} />
+                  <RowLabel
+                    title={say('Reconnect')}
+                    help={
+                      pc.error ??
+                      (pc.deviceId && pc.status === 'offline' && !pc.lastSeen
+                        ? t.grantedUnreachable
+                        : say('Refresh the connection to this host.'))
+                    }
+                  />
                   <RefreshCw size={16} color={c.muted} />
                 </Row>
               </>
@@ -378,13 +422,38 @@ function Computers() {
                 </Row>
               </>
             ) : null}
-            <Divider inset={space.l} />
-            <Row onPress={() => router.push('/computers')}>
-              <RowLabel
-                title={say('Manage computers')}
-                help={say('Keep each one connected, update it or forget it.')}
-              />
-              <ChevronRight size={16} color={c.muted} />
+          </Card>
+          {pc.status === 'online' ? (
+            <View style={{ marginHorizontal: space.l, marginTop: space.m }}>
+              <HostUpdates hostId={pc.id} name={pc.name} running={running} />
+            </View>
+          ) : null}
+          <Card style={{ marginHorizontal: space.l, marginTop: space.l }}>
+            {pc.status === 'revoked' || pc.error ? (
+              <>
+                <Row onPress={() => router.push('/pair')}>
+                  <RowLabel title={say('Pair again')} />
+                  <ChevronRight size={16} color={c.muted} />
+                </Row>
+                <Divider inset={space.l} />
+              </>
+            ) : null}
+            <Row
+              onPress={() =>
+                Alert.alert(say('Forget {0}?', { 0: pc.name }), t.forgetHostDraftHint, [
+                  { text: say('Cancel'), style: 'cancel' },
+                  {
+                    text: say('Forget'),
+                    style: 'destructive',
+                    onPress: () =>
+                      void forget(pc.id).catch((error) =>
+                        Alert.alert(t.forgetHostFailed, error instanceof Error ? error.message : String(error)),
+                      ),
+                  },
+                ])
+              }
+            >
+              <T tone="bad">{say('Forget {0}', { 0: pc.name })}</T>
             </Row>
           </Card>
           {addressOpen ? <HostAddressSheet key={pc.id} computer={pc} onClose={() => setAddressOpen(false)} /> : null}

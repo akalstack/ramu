@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, Image, View } from 'react-native'
 import * as Device from 'expo-device'
 import { KeyRound } from '../icons'
-import type { AccountUser, ListedHostInfo } from '@ramu/shared/account'
+import type { AccountUser } from '@ramu/shared/account'
 import { translate } from '@ramu/shared/i18n'
 import { openLink } from '../runtime/feedback'
 import * as account from '../runtime/account'
 import { secureRandom } from '../runtime/secureRandom'
 import { useStore } from '../runtime/store'
-import { CONNECTING, connectAccountHosts } from './AccountHosts'
+import { connectAccountHosts } from './AccountHosts'
 import { BrandIcon } from './Logos'
 import { font, space, useTheme, type Appearance, type TextSize } from '../theme'
 import { RowLabel, TextRow } from './SettingRows'
@@ -89,11 +89,9 @@ export function AccountSettings({ onConnected }: { onConnected?: () => void } = 
   const [user, setUser] = useState<AccountUser | null | undefined>(undefined)
   const [signIn, setSignIn] = useState<{ userCode: string; url: string } | null>(null)
   const [requests, setRequests] = useState<{ id: string; name: string; code: string | null }[]>([])
-  const [hosts, setHosts] = useState<ListedHostInfo[]>([])
   const [hasKey, setHasKey] = useState(false)
   const [status, setStatus] = useState('')
   const [busy, setBusy] = useState(false)
-  const pairing = useRef<AbortController | null>(null)
   const refresh = async () => {
     setUser(await account.accountUser())
     setHasKey(await account.hasBackupKey())
@@ -105,7 +103,6 @@ export function AccountSettings({ onConnected }: { onConnected?: () => void } = 
     if (!user) return
     const read = () => {
       void account.keyRequests().then(setRequests, () => {})
-      void account.listedHosts().then(setHosts, () => {})
     }
     read()
     const timer = setInterval(read, 3000)
@@ -324,68 +321,6 @@ export function AccountSettings({ onConnected }: { onConnected?: () => void } = 
               </>
             )}
           </Card>
-          <SectionLabel>{t('Your hosts')}</SectionLabel>
-          <Card style={{ marginHorizontal: space.l }}>
-            {!hosts.length ? (
-              <Row style={{ paddingVertical: space.m }}>
-                <RowLabel
-                  title={t('No listed hosts')}
-                  help={t(
-                    'On a host, choose who connects under Settings → Devices & access → Devices on your Ramu account.',
-                  )}
-                />
-              </Row>
-            ) : null}
-            {hosts.map((host, index) => (
-              <View key={host.id}>
-                {index ? <Divider inset={space.l} /> : null}
-                <Row style={{ paddingVertical: space.m }}>
-                  <RowLabel
-                    title={host.name}
-                    help={
-                      host.trust === 'ask'
-                        ? t('Last seen {time} · asks before connecting', {
-                            time: new Date(host.lastSeen).toLocaleString(),
-                          })
-                        : t('Last seen {time} · connects without asking', {
-                            time: new Date(host.lastSeen).toLocaleString(),
-                          })
-                    }
-                  />
-                  <Button
-                    kind="secondary"
-                    title={
-                      store.computers.some((computer) => computer.hostId === host.hostKey)
-                        ? t('Added')
-                        : host.trust === 'ask'
-                          ? t('Pair')
-                          : t('Connect')
-                    }
-                    disabled={busy || store.computers.some((computer) => computer.hostId === host.hostKey)}
-                    onPress={() =>
-                      void act(async () => {
-                        pairing.current?.abort()
-                        const controller = new AbortController()
-                        pairing.current = controller
-                        await store.pairThroughAccount(
-                          host.name,
-                          host.id,
-                          (code) =>
-                            setStatus(
-                              host.trust === 'ask'
-                                ? t('Allow this phone on {name} when it shows {code}.', { name: host.name, code })
-                                : t(CONNECTING, { name: host.name, code }),
-                            ),
-                          controller.signal,
-                        )
-                        setStatus(t('Paired with {name}.', { name: host.name }))
-                      })
-                    }
-                  />
-                </Row>
-              </View>
-            ))}
-          </Card>
           <Card style={{ marginHorizontal: space.l, marginTop: space.l }}>
             <Row style={{ paddingVertical: space.m }}>
               <RowLabel
@@ -411,7 +346,6 @@ export function AccountSettings({ onConnected }: { onConnected?: () => void } = 
                           void act(async () => {
                             await account.deleteAccount()
                             setRequests([])
-                            setHosts([])
                             await refresh()
                           }),
                       },
