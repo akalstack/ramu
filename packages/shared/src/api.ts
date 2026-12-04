@@ -1453,6 +1453,20 @@ export interface RamuMethods extends ArtifactMethods {
     removeWorktrees: boolean,
     review?: import('./chat/taskRemoval').TaskRemovalReview,
   ): void
+  /** Today's morning brief from the host's state; null before it goes out, once put away, or with the brief off. */
+  'threads.brief'(): import('./morningBrief').MorningBrief | null
+  /** Puts the day's brief card away on every device. */
+  'threads.dismissBrief'(day: string): void
+  /** Threads past their cleanup time that cleanup left alone because their work is not committed and pushed. */
+  'threads.held'(): import('./threadCleanup').HeldThread[]
+  /** **Keep**: cleanup never touches the thread again. */
+  'threads.keep'(taskId: string): void
+  /** **Push**: pushes the branches of a held thread's worktrees. */
+  'threads.pushHeld'(taskId: string): void
+  /** **Discard**: deletes a held thread with its worktrees and the changes in them. */
+  'threads.discardHeld'(taskId: string): void
+  /** Brings back the threads cleanup archived in the last week; how many came back. */
+  'threads.undoCleanup'(): number
   'projects.rename'(projectId: string, name: string): Project
   'projects.setRouting'(projectId: string, aliases: string[], description: string): Project
   'projects.reorder'(projectIds: string[]): Project[]

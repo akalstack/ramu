@@ -293,6 +293,13 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'notify notification alert done finished system toast',
   },
   {
+    section: 'notifications',
+    title: 'Morning brief',
+    path: 'morningBrief',
+    help: 'What finished, what waits on you, what is running and today’s routines, once a day at this time on the host.',
+    words: 'brief morning daily summary digest time notification',
+  },
+  {
     section: 'models',
     title: 'Look up model dates online',
     path: 'modelCatalogLookups',
@@ -553,7 +560,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'chats',
     title: 'Delete archived threads after',
     path: 'cleanupArchivedDays',
-    help: 'Worktrees and branches are kept.',
+    help: 'Their worktrees go too once everything in them is committed and pushed. Branches are kept.',
     words: 'cleanup retention history delete days',
   },
   {

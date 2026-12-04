@@ -2347,6 +2347,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Update the runtime when a newer one is out.': 'Perbarui runtime saat versi lebih baru tersedia.',
   'Copy from main': 'Salin dari agent utama',
   'Agent notifications': 'Notifikasi agent',
+  'Morning brief': 'Ringkasan pagi',
+  'What finished, what waits on you, what is running and today’s routines, once a day at this time on the host.':
+    'Apa yang selesai, apa yang menunggumu, apa yang berjalan, dan rutinitas hari ini, sekali sehari pada jam ini di host.',
   'Continue threads after restart': 'Lanjutkan thread setelah mulai ulang',
   'Allow this thread to see and control your main display. You can revoke it any time. Ramu cannot tell when you use your own mouse or keyboard, so choose Take control first.':
     'Izinkan thread ini melihat dan mengendalikan layar utamamu. Bisa dicabut kapan saja. Ramu tidak tahu kapan kamu memakai mouse atau keyboard sendiri, jadi pilih Ambil kendali dulu.',
@@ -3622,6 +3625,21 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Menghapus semua thread terarsip beserta transkrip agent-nya. Tindakan ini tidak bisa dibatalkan.',
   'Worktrees and branches are kept.': 'Worktree dan branch tetap ada.',
   'Delete archived threads after': 'Hapus thread terarsip setelah',
+  'Their worktrees go too once everything in them is committed and pushed. Branches are kept.':
+    'Worktree-nya ikut dihapus setelah semua isinya di-commit dan di-push. Branch tetap ada.',
+  Cleanup: 'Pembersihan',
+  'Held from cleanup': 'Ditahan dari pembersihan',
+  'Uncommitted changes': 'Perubahan belum di-commit',
+  'Commits not pushed': 'Commit belum di-push',
+  'Due to be archived': 'Waktunya diarsipkan',
+  'Due to be deleted': 'Waktunya dihapus',
+  'Cleanup never touches this thread again': 'Pembersihan tidak akan menyentuh thread ini lagi',
+  'Discard this thread and its changes?': 'Buang thread ini beserta perubahannya?',
+  'Deletes the thread, its worktree and the changes in it. This can’t be undone.':
+    'Menghapus thread, worktree-nya, dan perubahan di dalamnya. Tindakan ini tidak bisa dibatalkan.',
+  'Cleaned {0} threads, {1} worktrees, {2}': 'Membersihkan {0} thread, {1} worktree, {2}',
+  'The disk was low, so cleanup ran sooner.': 'Disk hampir penuh, jadi pembersihan berjalan lebih awal.',
+  'Bring back the threads cleanup archived this week': 'Kembalikan thread yang diarsipkan pembersihan minggu ini',
   'Archived threads not used for this long are deleted automatically. Worktrees and branches are kept.':
     'Thread terarsip yang tidak dipakai selama ini akan dihapus. Worktree dan branch tetap ada.',
   Never: 'Tidak pernah',
@@ -6998,6 +7016,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'This repository': 'Repository ini',
   'Shows every repository again': 'Menampilkan semua repository lagi',
   'Waiting on you': 'Menunggumu',
+  'Finished since the last brief': 'Selesai sejak ringkasan terakhir',
+  'Running now': 'Sedang berjalan',
+  'Today’s routines': 'Rutinitas hari ini',
+  'Needs approval': 'Butuh persetujuan',
+  'Needs sign-in': 'Butuh masuk',
+  'Has a question': 'Ada pertanyaan',
   'Choose a model': 'Pilih model',
   'Hosting accounts and their tokens are added in Ramu on the host.':
     'Akun hosting dan token-nya ditambahkan di Ramu pada host.',

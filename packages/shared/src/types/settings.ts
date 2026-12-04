@@ -93,8 +93,10 @@ export interface AppPreferences extends WorkspaceDefaults {
   /** The model and login thread titles are written with; null uses the thread's own. */
   titleModel: WorkModelChoice
   recentChats: number
-  /** Archived chats idle this many days are deleted automatically; 0 keeps them forever. */
+  /** Threads archived this many days are deleted automatically; 0 keeps them forever. */
   cleanupArchivedDays: number
+  /** When the host sends the morning brief, as `HH:MM` in its time zone, or `off`. */
+  morningBrief: string
   terminalTabPosition: 'top' | 'right'
   /** Default dock for terminals without a saved checkout position. */
   defaultTerminalDock: 'right' | 'bottom'
@@ -222,7 +224,8 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   autoTitles: true,
   titleModel: null,
   recentChats: 10,
-  cleanupArchivedDays: 90,
+  cleanupArchivedDays: 30,
+  morningBrief: '08:00',
   terminalTabPosition: 'top',
   defaultTerminalDock: 'bottom',
   defaultAccess: 'full',

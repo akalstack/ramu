@@ -8,6 +8,9 @@ const viewerMethods = new Set([
   'host.name',
   'agent.all',
   'agent.list',
+  // The morning brief and the threads cleanup holds name only threads a viewer can already list.
+  'threads.brief',
+  'threads.held',
   'agent.get',
   'agent.events',
   'agent.tail',

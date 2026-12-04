@@ -1,0 +1,194 @@
+import type { Schedule, Task } from './types'
+import { buildInbox, inboxBlocker, type InboxBlockerKind, type InboxChat } from './hostInbox'
+import type { CleanupWeek } from './threadCleanup'
+
+// The morning brief: at the time the person chose, the host gathers what finished, what waits on them, what runs and
+// today's routines from its own state. Every fact comes from the host, never from a model.
+
+/** A time of day as `HH:MM`, or `off`. */
+export const BRIEF_TIME = /^(off|([01]\d|2[0-3]):[0-5]\d)$/
+/** Rows each part of the card shows; the counts say how many more there are. */
+export const BRIEF_ITEMS = 5
+
+/** Minutes after midnight for a brief time, or null when the brief is off or the value is not a time. */
+export function briefMinutes(value: string): number | null {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value)
+  return match ? Number(match[1]) * 60 + Number(match[2]) : null
+}
+
+/** The local calendar day of `at`, as `YYYY-MM-DD`. */
+export function dayKey(at: number): string {
+  const date = new Date(at)
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+/** Today's brief once its time has come and it has not gone out yet today: its day, else null. */
+export function briefDue(time: string, now: number, lastDay: string | null): string | null {
+  const minutes = briefMinutes(time)
+  if (minutes === null) return null
+  const day = dayKey(now)
+  if (day === lastDay) return null
+  const date = new Date(now)
+  return date.getHours() * 60 + date.getMinutes() >= minutes ? day : null
+}
+
+/** One thread on the card, with what it is about; **Open** opens it. */
+export interface BriefItem {
+  taskId: string
+  title: string
+  project: string | null
+  at: number
+  kind: 'finished' | 'failed' | 'waiting' | 'pull-request' | 'running'
+  /** What a waiting thread needs from the person. */
+  blocker?: InboxBlockerKind
+}
+
+export interface BriefPart {
+  items: BriefItem[]
+  /** Every thread in this part, shown or not. */
+  count: number
+}
+
+export interface MorningBrief {
+  /** The day it is for, `YYYY-MM-DD` on the host. */
+  day: string
+  /** When it went out. */
+  at: number
+  /** When the brief before it went out; what finished is counted from here. */
+  since: number
+  finished: BriefPart
+  waiting: BriefPart
+  running: BriefPart
+  /** Routines that run later today, soonest first. */
+  routines: { scheduleId: string; name: string; at: number }[]
+  /** What cleanup did this week, on the brief's weekly day; null otherwise or when it did nothing. */
+  cleanup: CleanupWeek | null
+}
+
+/** A thread as the Needs you queue reads it, so the brief and the queue agree on what waits. */
+function chatOf(task: Task): InboxChat {
+  const state = task.executionState
+  const waits = state === 'needs-input' || !!task.inputSummary?.count
+  return {
+    id: task.id,
+    taskId: task.id,
+    computerId: '',
+    status:
+      task.status === 'archived'
+        ? 'archived'
+        : waits
+          ? 'needs-input'
+          : state === 'running' || state === 'starting'
+            ? 'running'
+            : state === 'failed'
+              ? 'failed'
+              : task.status,
+    inputSummary: task.inputSummary ?? null,
+    goalState: task.goalState ?? null,
+    helperSummary: task.helperSummary ?? null,
+    lastActiveAt: task.lastActiveAt,
+    sessionId: task.id,
+    doneAt: task.doneAt ?? null,
+    pullRequest: task.pullRequest ?? null,
+  }
+}
+
+const part = (items: BriefItem[]): BriefPart => ({
+  items: items.slice(0, BRIEF_ITEMS),
+  count: items.length,
+})
+
+/**
+ * The brief from the host's threads (as `tasks.list` gives them), its routines and when each thread's last result came.
+ * Reading it again later in the day gives the same finished threads and the current waiting and running ones.
+ */
+export function assembleBrief(input: {
+  day: string
+  at: number
+  since: number
+  now: number
+  tasks: Task[]
+  projects: { id: string; name: string }[]
+  /** When each thread's last result came. */
+  results: Map<string, number>
+  schedules: Pick<Schedule, 'id' | 'name' | 'state' | 'nextRunAt'>[]
+  cleanup: CleanupWeek | null
+}): MorningBrief {
+  const tasks = input.tasks.filter((task) => task.kind !== 'ramu-chat')
+  const byId = new Map(tasks.map((task) => [task.id, task]))
+  const project = (task: Task) => input.projects.find((entry) => entry.id === task.projectId)?.name ?? null
+  const item = (taskId: string, kind: BriefItem['kind'], at: number, blocker?: InboxBlockerKind): BriefItem => {
+    const task = byId.get(taskId)!
+    return { taskId, title: task.title, project: project(task), at, kind, ...(blocker ? { blocker } : {}) }
+  }
+  const model = buildInbox({ chats: tasks.map(chatOf), summaries: [], now: input.now })
+  const waitingIds = new Set<string>()
+  const waiting: BriefItem[] = []
+  for (const chat of model.waiting) {
+    waitingIds.add(chat.taskId)
+    waiting.push(item(chat.taskId, 'waiting', chat.lastActiveAt, inboxBlocker(chat)?.kind))
+  }
+  for (const [list, kind] of [
+    [model.failed, 'failed'],
+    [model.pullRequests, 'pull-request'],
+  ] as const)
+    for (const chat of list)
+      if (!waitingIds.has(chat.taskId)) {
+        waitingIds.add(chat.taskId)
+        waiting.push(item(chat.taskId, kind, chat.lastActiveAt))
+      }
+  const runningIds = new Set(model.running.map((chat) => chat.taskId))
+  const running = model.running.map((chat) => item(chat.taskId, 'running', chat.lastActiveAt))
+  const finished = tasks
+    .flatMap((task) => {
+      const at = Math.max(input.results.get(task.id) ?? 0, task.doneAt ?? 0)
+      return task.status !== 'archived' &&
+        at > input.since &&
+        at <= input.now &&
+        !waitingIds.has(task.id) &&
+        !runningIds.has(task.id)
+        ? [item(task.id, 'finished', at)]
+        : []
+    })
+    .sort((a, b) => b.at - a.at)
+  const end = new Date(input.now)
+  end.setHours(24, 0, 0, 0)
+  const routines = input.schedules
+    .filter(
+      (schedule) =>
+        schedule.state === 'active' &&
+        schedule.nextRunAt !== null &&
+        schedule.nextRunAt >= input.now &&
+        schedule.nextRunAt < end.getTime(),
+    )
+    .map((schedule) => ({ scheduleId: schedule.id, name: schedule.name, at: schedule.nextRunAt! }))
+    .sort((a, b) => a.at - b.at)
+  return {
+    day: input.day,
+    at: input.at,
+    since: input.since,
+    finished: part(finished),
+    waiting: part(waiting),
+    running: part(running),
+    routines,
+    cleanup: input.cleanup,
+  }
+}
+
+/** The brief as one line for its notice, in English like every notice the host writes; the card itself is translated. */
+export function briefLine(brief: MorningBrief): string {
+  const parts = [
+    brief.finished.count ? `${brief.finished.count} finished` : '',
+    brief.waiting.count ? `${brief.waiting.count} ${brief.waiting.count === 1 ? 'waits' : 'wait'} on you` : '',
+    brief.running.count ? `${brief.running.count} running` : '',
+    brief.routines.length
+      ? `${brief.routines.length} ${brief.routines.length === 1 ? 'routine' : 'routines'} today`
+      : '',
+  ].filter(Boolean)
+  return parts.length ? parts.join(' · ') : 'Nothing waits on you'
+}
+
+/** Whether the card has anything to show. */
+export const briefEmpty = (brief: MorningBrief) =>
+  !brief.finished.count && !brief.waiting.count && !brief.running.count && !brief.routines.length && !brief.cleanup

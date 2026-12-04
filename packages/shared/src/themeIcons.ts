@@ -258,6 +258,7 @@ export const THEMEABLE_ICONS = [
   'Star',
   'Strikethrough',
   'SunMoon',
+  'Sunrise',
   'SwatchBook',
   'Table',
   'Tablet',
