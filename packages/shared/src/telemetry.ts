@@ -9,7 +9,7 @@ import type { AgentProvider } from './types/agent'
  */
 export const POSTHOG_HOST = 'https://eu.i.posthog.com'
 /** PostHog's public project key for builds that send. Empty: this build never sends. */
-export const POSTHOG_PROJECT_KEY = ''
+export const POSTHOG_PROJECT_KEY = 'phc_sPYcVZ6spFQg6r5zLDYrZ9s5aNUzmMaEro2E9RFQCyjL'
 /** At most one send a day. */
 export const TELEMETRY_INTERVAL_MS = 86_400_000
 /** One count can say "used a lot" without telling how much a single person works. */
