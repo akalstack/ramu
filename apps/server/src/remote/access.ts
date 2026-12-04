@@ -1,5 +1,14 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { CHALLENGE_PATTERN, IDENTITY_PATH, PAIR_PATH, PROTOCOL_VERSION, RENEW_PATH, SOCKET_PATH } from '@ramu/contracts'
+import {
+  CHALLENGE_PATTERN,
+  IDENTITY_PATH,
+  PAIR_PATH,
+  PROTOCOL_HEADER,
+  PROTOCOL_VERSION,
+  RENEW_PATH,
+  SOCKET_PATH,
+  UPDATE_APP_MESSAGE,
+} from '@ramu/contracts'
 import { PROOF_HEADER } from '@ramu/shared/deviceProof'
 import { viewerMayInvoke } from '@ramu/shared/viewerAccess'
 import { permissionFor, permissionRefusal, type DevicePermission } from '@ramu/shared/devicePermissions'
@@ -145,6 +154,15 @@ export class RemoteAccess {
       res
         .writeHead(200, { 'Content-Type': 'application/json' })
         .end(JSON.stringify({ ok: true, protocol: PROTOCOL_VERSION }))
+      return
+    }
+    // A device on another protocol would half work: it is refused where it starts, and told to update. Health and the
+    // identity proof stay open, so discovery and route checks still find this host.
+    if (
+      (path === PAIR_PATH || path === RENEW_PATH || path === SOCKET_PATH || path === PAIR_REQUEST_PATH) &&
+      req.headers[PROTOCOL_HEADER] !== String(PROTOCOL_VERSION)
+    ) {
+      res.writeHead(426, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: UPDATE_APP_MESSAGE }))
       return
     }
     const now = this.options.now?.() ?? Date.now()

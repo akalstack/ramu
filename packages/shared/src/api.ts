@@ -2356,6 +2356,8 @@ export type PushEvents = {
     resumed?: boolean
     /** Turned off on this desktop; it does not try to connect. */
     paused?: boolean
+    /** The host runs an older Ramu and can only be updated (`host`), or this app is older than the host (`app`). */
+    outdated?: 'host' | 'app'
     /** This computer's service is restarting on purpose and is expected back shortly. */
     restarting?: boolean
     /** What a lost connection waits for: the network to return, or the host itself. */

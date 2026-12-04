@@ -1,8 +1,37 @@
 // Wire contract between a Ramu workspace server and any client (desktop, web, mobile, relay).
 // The method table and push events live in @ramu/shared/api; this file covers the transport around them.
 
-/** Bumped when requests, events or authentication change incompatibly. */
-export const PROTOCOL_VERSION = 1
+/**
+ * Bumped when requests, events or authentication change incompatibly. A host refuses pairing, renewal and the socket from
+ * a client on another version, and names its own in the socket's `ready` frame, so neither side runs half a protocol.
+ */
+export const PROTOCOL_VERSION = 2
+
+/** What a client on an older protocol, or one that reaches a newer host, is told: the fix is on this device. */
+export const UPDATE_APP_MESSAGE = 'Update Ramu to connect'
+/** What a call to a host on an older protocol is refused with: the fix is on that host. */
+export const UPDATE_HOST_MESSAGE = 'This host runs an older Ramu. Update this host to connect.'
+
+/**
+ * The only calls a client makes to a host on an older protocol: enough to read what it runs and install the newer
+ * Ramu there, through the update every released host already has, so no host is left unreachable.
+ */
+export const OLDER_HOST_METHODS: ReadonlySet<string> = new Set([
+  'background.status',
+  'updates.status',
+  'updates.check',
+  'updates.apply',
+])
+
+/**
+ * How a host's protocol compares with this client's. A host that names none predates the field, so it is older.
+ * `older-host`: only `OLDER_HOST_METHODS` work until it updates. `newer-host`: this device has to update.
+ */
+export function protocolMatch(hostProtocol: unknown): 'same' | 'older-host' | 'newer-host' {
+  if (typeof hostProtocol !== 'number' || !Number.isSafeInteger(hostProtocol) || hostProtocol < PROTOCOL_VERSION)
+    return 'older-host'
+  return hostProtocol === PROTOCOL_VERSION ? 'same' : 'newer-host'
+}
 
 /** Features a server advertises so independently updated clients can adapt. */
 export const CAPABILITIES = {
@@ -143,8 +172,11 @@ export const MAX_SUBSCRIBED_CHANNELS = 64
 export const MAX_SUBSCRIBED_KEYS = 200
 export const MAX_SUBSCRIBED_SKIPPED_KINDS = 64
 export type SocketServerFrame =
-  /** `resume` names this connection's place on the event stream; `resumed` says a returning client was sent what it missed. */
-  | { t: 'ready'; epoch: string; resume?: string; resumed?: boolean }
+  /**
+   * `protocol` is the host's `PROTOCOL_VERSION`, absent from hosts before 2. `resume` names this connection's place on
+   * the event stream; `resumed` says a returning client was sent what it missed.
+   */
+  | { t: 'ready'; epoch: string; protocol?: number; resume?: string; resumed?: boolean }
   | { t: 'result'; id: number; value: unknown }
   | { t: 'error'; id: number; error: string; status?: number }
   /** `n` numbers the events a client may ask to have replayed after a short loss of its connection. */

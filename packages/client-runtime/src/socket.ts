@@ -2,10 +2,14 @@ import {
   AUTH_SCHEME,
   decodeSocketFrame,
   encodeSocketFrame,
+  OLDER_HOST_METHODS,
   PROTOCOL_HEADER,
   PROTOCOL_VERSION,
+  protocolMatch,
   SOCKET_PATH,
   RESUME_HEADER,
+  UPDATE_APP_MESSAGE,
+  UPDATE_HOST_MESSAGE,
 } from '@ramu/contracts'
 import { PROOF_HEADER } from '@ramu/shared/deviceProof'
 import { checkRpcResult } from '@ramu/shared/rpcResults'
@@ -28,10 +32,13 @@ export type SocketFactory = (url: string, headers: Record<string, string>, handl
 
 /**
  * `connecting` and `ready` are the transport's own readiness; whether the app has finished synchronizing is a separate
- * question the caller answers. `rejected` (credentials refused) and `unsupported` (no WebSocket on this host) stop
- * reconnecting: neither is cured by waiting, and neither may be hidden by falling back silently.
+ * question the caller answers. `rejected` (credentials refused), `unsupported` (no WebSocket on this host) and
+ * `appOutdated` (the host refused this protocol, or runs a newer one) stop reconnecting: none is cured by waiting, and
+ * none may be hidden by falling back silently. `hostOutdated`: the host runs an older protocol; the socket stays open
+ * for `OLDER_HOST_METHODS` alone, so the host can still be updated, and delivers no events.
  */
-export type SocketState = 'connecting' | 'ready' | 'closed' | 'rejected' | 'unsupported'
+export type SocketState =
+  'connecting' | 'ready' | 'closed' | 'rejected' | 'unsupported' | 'appOutdated' | 'hostOutdated'
 
 export interface RuntimeSocketOptions {
   /** The host's base URL, http(s). */
@@ -84,6 +91,7 @@ export interface SocketInvokeOptions {
 /** Shaped like a socket-level failure so `isTransportFailure` treats it as one: the outcome of the call is unknown. */
 const lost = (message: string, notSent = false) =>
   Object.assign(new Error(message), { code: 'ECONNRESET', ...(notSent ? { notSent: true } : {}) })
+const refused = (message: string) => Object.assign(new Error(message), { status: 426 })
 
 /**
  * One authenticated WebSocket to a host, kept connected with bounded, jittered reconnects. Calls are matched to answers by
@@ -93,6 +101,10 @@ const lost = (message: string, notSent = false) =>
 export class RuntimeSocket {
   private socket: SocketLike | null = null
   private ready = false
+  /** The connected host runs an older protocol: only `OLDER_HOST_METHODS` are sent to it. */
+  private olderHost = false
+  /** The host runs a newer protocol: this client has to update before it can connect. */
+  private appOutdated = false
   private closed = false
   private failures = 0
   private epoch: string | null = null
@@ -143,6 +155,7 @@ export class RuntimeSocket {
 
   start() {
     if (this.closed || this.suspended || this.socket) return
+    this.appOutdated = false
     this.set('connecting')
     // A local service is reached over its unix socket or named pipe (`ws+unix:`); a remote host over ws(s).
     let target: string
@@ -178,6 +191,13 @@ export class RuntimeSocket {
         if (frame.t === 'ready') {
           clearTimeout(deadline)
           this.timers.delete(deadline)
+          const match = protocolMatch(frame.protocol)
+          if (match === 'newer-host') {
+            this.appOutdated = true
+            socket.close()
+            return
+          }
+          this.olderHost = match === 'older-host'
           this.ready = true
           this.resynced = false
           this.everReady = true
@@ -187,11 +207,14 @@ export class RuntimeSocket {
           const resumed = frame.resumed === true && !!this.resumeId && frame.resume === this.resumeId
           if (!resumed) this.lastEvent = 0
           this.resumeId = frame.resume ?? null
-          this.set('ready', resumed)
           this.startHeartbeat(socket)
+          if (this.olderHost) return this.set('hostOutdated')
+          this.set('ready', resumed)
           // A new connection starts unfiltered; the interest the caller declared is restored before it matters.
           if (this.subscription) void this.sendSubscription(this.subscription).catch(() => {})
         } else if (frame.t === 'event') {
+          // An older host's events have shapes this client does not read.
+          if (this.olderHost) return
           if (typeof frame.n === 'number') this.lastEvent = frame.n
           this.options.onEvent(frame.channel, frame.payload)
           if (this.options.flowControl && frame.channel === 'term:data') this.acknowledge(socket, frame.payload)
@@ -210,6 +233,7 @@ export class RuntimeSocket {
         const wasReady = this.ready
         this.socket = null
         this.ready = false
+        this.olderHost = false
         clearInterval(this.beat)
         for (const [id, call] of this.pending) {
           this.pending.delete(id)
@@ -229,7 +253,8 @@ export class RuntimeSocket {
           }
         }
         if (status === 401 || status === 403) return this.set('rejected')
-        if (status === 404 || status === 400 || status === 426) return this.set('unsupported')
+        if (status === 426 || this.appOutdated) return this.set('appOutdated')
+        if (status === 404 || status === 400) return this.set('unsupported')
         // A connection that held for a while was healthy; a flapping host keeps its growing delay.
         if (this.connectedAt && Date.now() - this.connectedAt >= 30_000) this.failures = 0
         this.connectedAt = 0
@@ -281,6 +306,7 @@ export class RuntimeSocket {
   invoke(method: string, args: unknown[] = [], options: SocketInvokeOptions = {}): Promise<unknown> {
     const socket = this.socket
     if (!socket || !this.ready) return Promise.reject(lost('The socket is not connected', true))
+    if (this.olderHost && !OLDER_HOST_METHODS.has(method)) return Promise.reject(refused(UPDATE_HOST_MESSAGE))
     if (options.signal?.aborted) return Promise.reject(new DOMException('Aborted', 'AbortError'))
     const id = this.nextId++
     return new Promise((resolve, reject) => {
@@ -385,12 +411,13 @@ export class RuntimeSocket {
       ...(everything ? { everything } : {}),
       ...(later ? { later } : {}),
     }
-    return this.ready ? this.sendSubscription(this.subscription) : Promise.resolve()
+    return this.ready && !this.olderHost ? this.sendSubscription(this.subscription) : Promise.resolve()
   }
 
   /**
-   * Resolves once the host has said `ready`. Rejects at once when the credentials were refused or the host has no
-   * socket (neither is cured by waiting), and after `timeoutMs` (or an abort) when the connection never completes.
+   * Resolves once the host has said `ready`, an older host included, whose calls `invoke` then limits. Rejects at once
+   * when the credentials were refused, the host has no socket or this app is too old for it (none is cured by waiting),
+   * and after `timeoutMs` (or an abort) when the connection never completes.
    */
   whenReady(timeoutMs = 10_000, signal?: AbortSignal, options: { failFast?: boolean } = {}): Promise<void> {
     return new Promise((resolve, reject) => {
@@ -411,6 +438,7 @@ export class RuntimeSocket {
               status: 426,
             }),
           )
+        else if (this.state === 'appOutdated') finish(refused(UPDATE_APP_MESSAGE))
         else if (this.closed) finish(lost('The connection was closed', true))
         // A one-shot caller (the CLI, the app starting its service) wants to know at once that nothing is listening.
         else if (options.failFast && !this.everReady && this.state === 'closed')

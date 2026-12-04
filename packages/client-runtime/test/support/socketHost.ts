@@ -1,7 +1,13 @@
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { WebSocketServer, type WebSocket } from 'ws'
-import { SOCKET_PATH, decodeSocketFrame, encodeSocketFrame, type SocketServerFrame } from '@ramu/contracts'
+import {
+  PROTOCOL_VERSION,
+  SOCKET_PATH,
+  decodeSocketFrame,
+  encodeSocketFrame,
+  type SocketServerFrame,
+} from '@ramu/contracts'
 
 export interface HostCall {
   method: string
@@ -25,6 +31,8 @@ export async function socketHost(
     refuse?: number
     /** Listen on this unix socket path instead of a TCP port, as the local service does. */
     unix?: string
+    /** The protocol its ready frame names; null names none, as hosts before protocol 2 do. */
+    protocol?: number | null
   } = {},
 ) {
   const token = options.token ?? 'secret'
@@ -69,7 +77,14 @@ export async function socketHost(
           )
         }
       })
-      ws.send(encodeSocketFrame({ t: 'ready', epoch: options.epoch?.() ?? 'run-a' }))
+      const protocol = options.protocol === undefined ? PROTOCOL_VERSION : options.protocol
+      ws.send(
+        encodeSocketFrame({
+          t: 'ready',
+          epoch: options.epoch?.() ?? 'run-a',
+          ...(protocol === null ? {} : { protocol }),
+        }),
+      )
     })
   })
   await new Promise<void>((resolve) =>

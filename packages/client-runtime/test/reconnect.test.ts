@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { NetworkMonitor, NetworkState } from '../src/network'
-import { closeHostSockets, subscribeRuntime } from '../src'
+import { closeHostSockets, runtimeInvoke, subscribeRuntime } from '../src'
 import { socketHost } from './support/socketHost'
 
 const hosts: Awaited<ReturnType<typeof socketHost>>[] = []
@@ -132,4 +132,25 @@ it('stopping releases the network observer and ends the subscription', async () 
   host.push('automation:changed')
   await new Promise((resolve) => setTimeout(resolve, 200))
   expect(receive.mock.calls.some(([channel]) => channel === 'automation:changed')).toBe(false)
+})
+
+it('reports a host on an older protocol as needing its update, and still sends it that update', async () => {
+  const installing = { outcome: 'restarting', version: '2.0.0', message: 'Restarting' }
+  const host = await socketHost({ protocol: null, answer: () => installing })
+  hosts.push(host)
+  const receive = vi.fn()
+  stop = subscribeRuntime(host.endpoint, receive)
+  await expect.poll(() => receive.mock.calls.length).toBe(1)
+  expect(receive).toHaveBeenCalledWith('background:connection', { connected: false, outdated: 'host' })
+  await expect(runtimeInvoke(host.endpoint, 'agent.list', ['t'])).rejects.toMatchObject({ status: 426 })
+  await expect(runtimeInvoke(host.endpoint, 'updates.apply')).resolves.toEqual(installing)
+  expect(host.calls.map((call) => call.method)).toEqual(['updates.apply'])
+})
+
+it('stops at once when the host refuses this app as too old', async () => {
+  const { host, receive } = await setup({ refuse: 426 })
+  await expect.poll(() => receive.mock.calls.length).toBe(1)
+  expect(receive).toHaveBeenCalledWith('background:connection', { connected: false, outdated: 'app' })
+  await new Promise((resolve) => setTimeout(resolve, 1500))
+  expect(upgrades(host)).toBe(1)
 })

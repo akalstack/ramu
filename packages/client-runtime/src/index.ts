@@ -294,6 +294,14 @@ function subscribeSocket(
       } else if (state === 'rejected') {
         shutdown()
         receive('background:connection', { connected: false, rejected: true })
+      } else if (state === 'appOutdated') {
+        shutdown()
+        receive('background:connection', { connected: false, outdated: 'app' })
+      } else if (state === 'hostOutdated') {
+        // Reached, but only to update it: nothing else is read from it until it reconnects on this protocol.
+        connected = false
+        failures = 0
+        receive('background:connection', { connected: false, outdated: 'host' })
       } else if (connected || state === 'unsupported') {
         connected = false
         if (!unavailable()) report('computer')

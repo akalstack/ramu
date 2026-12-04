@@ -6,6 +6,7 @@ import {
   decodeSocketFrame,
   encodeSocketFrame,
   MAX_REQUEST_BYTES,
+  PROTOCOL_VERSION,
   RESUME_HEADER,
   SOCKET_EVENT_KEYS,
   SOCKET_PATH,
@@ -398,6 +399,7 @@ export function serveSockets(server: Server, host: SocketHost, options: SocketOp
       send({
         t: 'ready',
         epoch: host.epoch,
+        protocol: PROTOCOL_VERSION,
         ...(seat ? { resume: seat.id, ...(resumeAfter !== null ? { resumed: true } : {}) } : {}),
       })
       // A calls-only connection is attached too, listening to nothing, so revoking its device closes it like any stream.

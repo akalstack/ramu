@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { decodeSocketFrame, encodeSocketFrame, type SocketServerFrame } from '@ramu/contracts'
+import { PROTOCOL_VERSION, decodeSocketFrame, encodeSocketFrame, type SocketServerFrame } from '@ramu/contracts'
 import { isTransportFailure } from '../src'
 import { RuntimeSocket, type SocketFactory, type SocketHandlers, type SocketState } from '../src/socket'
 
@@ -63,7 +63,7 @@ it('connects over wss with the token in a header, never in the URL, and is ready
   expect(opened[0]!.headers.Authorization).toBe('Bearer secret-token')
   opened[0]!.handlers.onopen()
   expect(socket.state).toBe('connecting')
-  host(0, { t: 'ready', epoch: 'e1' })
+  host(0, { t: 'ready', epoch: 'e1', protocol: PROTOCOL_VERSION })
   expect(states).toEqual(['connecting', 'ready'])
   socket.close()
 })
@@ -71,7 +71,7 @@ it('connects over wss with the token in a header, never in the URL, and is ready
 it('matches answers to calls by id, carries the operation key and delivers events', async () => {
   const { socket, host, calls, events } = make()
   socket.start()
-  host(0, { t: 'ready', epoch: 'e1' })
+  host(0, { t: 'ready', epoch: 'e1', protocol: PROTOCOL_VERSION })
   const first = socket.invoke('agent.send', ['a', undefined], { operationKey: 'operation-key-1' })
   // A method the result table does not list is not checked.
   const second = socket.invoke('test.echo', [])
@@ -90,7 +90,7 @@ it('matches answers to calls by id, carries the operation key and delivers event
 it('settles pending calls as an unknown outcome when the connection drops, then reconnects with a growing delay', async () => {
   const { socket, opened, host, states } = make()
   socket.start()
-  host(0, { t: 'ready', epoch: 'e1' })
+  host(0, { t: 'ready', epoch: 'e1', protocol: PROTOCOL_VERSION })
   const pending = socket.invoke('agent.send', ['a'])
   opened[0]!.handlers.onclose({})
   const error = await pending.catch((reason) => reason)
@@ -112,10 +112,10 @@ it('settles pending calls as an unknown outcome when the connection drops, then 
 it('tells the app when the host restarted, and stops for refused credentials or a host without sockets', () => {
   const restarted = make()
   restarted.socket.start()
-  restarted.host(0, { t: 'ready', epoch: 'e1' })
+  restarted.host(0, { t: 'ready', epoch: 'e1', protocol: PROTOCOL_VERSION })
   restarted.opened[0]!.handlers.onclose({})
   vi.advanceTimersByTime(1000)
-  restarted.host(1, { t: 'ready', epoch: 'e2' })
+  restarted.host(1, { t: 'ready', epoch: 'e2', protocol: PROTOCOL_VERSION })
   expect(restarted.restarts()).toBe(1)
   restarted.socket.close()
 
@@ -134,11 +134,66 @@ it('tells the app when the host restarted, and stops for refused credentials or 
   expect(old.opened).toHaveLength(1)
 })
 
+it('keeps an older host connected for its update alone, and leaves its events out', async () => {
+  for (const protocol of [undefined, PROTOCOL_VERSION - 1]) {
+    const { socket, host, calls, events, opened } = make()
+    socket.start()
+    socket.subscribe(['agent:event']).catch(() => {})
+    host(0, { t: 'ready', epoch: 'e1', ...(protocol === undefined ? {} : { protocol }) })
+    expect(socket.state).toBe('hostOutdated')
+    await socket.whenReady(1000)
+    await expect(socket.invoke('agent.list', ['t'])).rejects.toMatchObject({
+      message: 'This host runs an older Ramu. Update this host to connect.',
+      status: 426,
+    })
+    const update = socket.invoke('updates.apply', [])
+    expect(calls(0).map((call) => call.method)).toEqual(['updates.apply'])
+    host(0, {
+      t: 'result',
+      id: calls(0)[0]!.id,
+      value: { outcome: 'restarting', version: '2.0.0', message: 'Restarting' },
+    })
+    await expect(update).resolves.toMatchObject({ outcome: 'restarting' })
+    // Its own subscription and events would be in shapes this client does not read.
+    expect(opened[0]!.sent.some((text) => decodeSocketFrame(text, 'client')?.t === 'subscribe')).toBe(false)
+    host(0, { t: 'event', channel: 'agent:event', payload: {} })
+    expect(events).toEqual([])
+    // Updated, it restarts on the current protocol and the connection is whole again.
+    opened[0]!.handlers.onclose({})
+    vi.advanceTimersByTime(1000)
+    host(1, { t: 'ready', epoch: 'e2', protocol: PROTOCOL_VERSION })
+    expect(socket.state).toBe('ready')
+    const listed = socket.invoke('agent.list', ['t']).catch(() => 'closed')
+    expect(calls(1).map((call) => call.method)).toEqual(['agent.list'])
+    socket.close()
+    await expect(listed).resolves.toBe('closed')
+  }
+})
+
+it('says this app has to update when the host refuses its protocol or runs a newer one, and stops retrying', async () => {
+  const refused = make()
+  refused.socket.start()
+  refused.opened[0]!.handlers.onclose({ status: 426 })
+  vi.advanceTimersByTime(60_000)
+  expect(refused.socket.state).toBe('appOutdated')
+  expect(refused.opened).toHaveLength(1)
+  await expect(refused.socket.whenReady(1000)).rejects.toMatchObject({ message: 'Update Ramu to connect', status: 426 })
+
+  const newer = make()
+  newer.socket.start()
+  newer.host(0, { t: 'ready', epoch: 'e1', protocol: PROTOCOL_VERSION + 1 })
+  vi.advanceTimersByTime(60_000)
+  expect(newer.opened[0]!.closed).toBe(true)
+  expect(newer.opened).toHaveLength(1)
+  expect(newer.states).not.toContain('ready')
+  await expect(newer.socket.whenReady(1000)).rejects.toMatchObject({ message: 'Update Ramu to connect', status: 426 })
+})
+
 it('refuses calls at once when not connected, times out a silent host and honors an abort', async () => {
   const { socket, host } = make()
   await expect(socket.invoke('agent.list')).rejects.toMatchObject({ code: 'ECONNRESET' })
   socket.start()
-  host(0, { t: 'ready', epoch: 'e1' })
+  host(0, { t: 'ready', epoch: 'e1', protocol: PROTOCOL_VERSION })
   const silent = socket.invoke('agent.list', [], { timeoutMs: 1000 })
   const caught = silent.catch((error) => error)
   await vi.advanceTimersByTimeAsync(1001)
@@ -153,7 +208,7 @@ it('refuses calls at once when not connected, times out a silent host and honors
 it('drops a connection whose host stops answering heartbeats', async () => {
   const { socket, opened, host } = make({ heartbeatMs: 1000 })
   socket.start()
-  host(0, { t: 'ready', epoch: 'e1' })
+  host(0, { t: 'ready', epoch: 'e1', protocol: PROTOCOL_VERSION })
   await vi.advanceTimersByTimeAsync(1000)
   expect(opened[0]!.sent.map((text) => decodeSocketFrame(text, 'client'))).toContainEqual({ t: 'ping' })
   await vi.advanceTimersByTimeAsync(3000)
@@ -164,7 +219,7 @@ it('drops a connection whose host stops answering heartbeats', async () => {
 it('does not ping while the host is being heard from, only once it falls quiet', async () => {
   const { socket, opened, host } = make({ heartbeatMs: 1000 })
   socket.start()
-  host(0, { t: 'ready', epoch: 'e1' })
+  host(0, { t: 'ready', epoch: 'e1', protocol: PROTOCOL_VERSION })
   const pings = () => opened[0]!.sent.filter((text) => decodeSocketFrame(text, 'client')?.t === 'ping').length
   for (let beat = 0; beat < 3; beat++) {
     await vi.advanceTimersByTimeAsync(500)
@@ -180,7 +235,7 @@ it('does not ping while the host is being heard from, only once it falls quiet',
 it('judges the host on the next beat after a pause of its own, when the answers that waited have been read', async () => {
   const { socket, opened, host } = make({ heartbeatMs: 1000 })
   socket.start()
-  host(0, { t: 'ready', epoch: 'e1' })
+  host(0, { t: 'ready', epoch: 'e1', protocol: PROTOCOL_VERSION })
   // This process was busy for several beats: nothing it was sent has been read yet.
   vi.setSystemTime(Date.now() + 5000)
   await vi.advanceTimersByTimeAsync(1000)
@@ -196,7 +251,7 @@ it('asks to catch up rather than be dropped when it can, and hears when it must'
   const { socket, opened, host, states } = make({ onCatchUp: () => caughtUp++ })
   socket.start()
   expect(new URL(opened[0]!.url).searchParams.get('catchup')).toBe('1')
-  host(0, { t: 'ready', epoch: 'e1' })
+  host(0, { t: 'ready', epoch: 'e1', protocol: PROTOCOL_VERSION })
   host(0, { t: 'resync' })
   expect(caughtUp).toBe(1)
   // The connection stays as it was: catching up is not a reconnect.
@@ -214,7 +269,7 @@ it('sends its subscription once ready and restores it on every reconnect', () =>
     opened[index]!.sent.map((text) => decodeSocketFrame(text, 'client')).filter((frame) => frame?.t === 'subscribe')
   socket.start()
   socket.subscribe(['agent:event'], { 'agent:event': ['s1'] }).catch(() => {})
-  host(0, { t: 'ready', epoch: 'e1' })
+  host(0, { t: 'ready', epoch: 'e1', protocol: PROTOCOL_VERSION })
   expect(subscriptions(0)).toMatchObject([{ channels: ['agent:event'], keys: { 'agent:event': ['s1'] } }])
   socket.subscribe(['term:data']).catch(() => {})
   expect(subscriptions(0)).toHaveLength(2)
@@ -223,13 +278,13 @@ it('sends its subscription once ready and restores it on every reconnect', () =>
   socket.subscribe(['term:data']).catch(() => {})
   opened[0]!.handlers.onclose({})
   vi.advanceTimersByTime(2000)
-  host(1, { t: 'ready', epoch: 'e1' })
+  host(1, { t: 'ready', epoch: 'e1', protocol: PROTOCOL_VERSION })
   expect(subscriptions(1)).toMatchObject([{ channels: ['term:data'] }])
   expect(subscriptions(1)[0]).not.toHaveProperty('later')
   socket.subscribe(['agent:event'], undefined, undefined, false, true).catch(() => {})
   opened[1]!.handlers.onclose({})
   vi.advanceTimersByTime(2000)
-  host(2, { t: 'ready', epoch: 'e1' })
+  host(2, { t: 'ready', epoch: 'e1', protocol: PROTOCOL_VERSION })
   expect(subscriptions(2)).toMatchObject([{ channels: ['agent:event'], later: true }])
   expect(subscriptions(2)[0]).not.toHaveProperty('everything')
 })
@@ -237,7 +292,7 @@ it('sends its subscription once ready and restores it on every reconnect', () =>
 it('with flow control asks for it, acknowledges each terminal chunk after delivering it, and ignores other events', () => {
   const { socket, opened, host, events } = make({ flowControl: true })
   socket.start()
-  host(0, { t: 'ready', epoch: 'e1' })
+  host(0, { t: 'ready', epoch: 'e1', protocol: PROTOCOL_VERSION })
   socket.subscribe(['term:data', 'term:behind'], { 'term:data': ['a'] }).catch(() => {})
   const sent = () => opened[0]!.sent.map((text) => decodeSocketFrame(text, 'client'))
   expect(sent().find((frame) => frame?.t === 'subscribe')).toMatchObject({ flow: true })
@@ -253,7 +308,7 @@ it('with flow control asks for it, acknowledges each terminal chunk after delive
 it('does not acknowledge or ask for flow control unless enabled', () => {
   const { socket, opened, host } = make()
   socket.start()
-  host(0, { t: 'ready', epoch: 'e1' })
+  host(0, { t: 'ready', epoch: 'e1', protocol: PROTOCOL_VERSION })
   socket.subscribe(['term:data']).catch(() => {})
   host(0, { t: 'event', channel: 'term:data', payload: { id: 'a', data: 'hello' } })
   const frames = opened[0]!.sent.map((text) => decodeSocketFrame(text, 'client'))
@@ -265,7 +320,7 @@ it('does not acknowledge or ask for flow control unless enabled', () => {
 it('refuses an answer whose shape the method does not declare, naming the field', async () => {
   const { socket, host, calls } = make()
   socket.start()
-  host(0, { t: 'ready', epoch: 'e1' })
+  host(0, { t: 'ready', epoch: 'e1', protocol: PROTOCOL_VERSION })
   const listed = socket.invoke('agent.list', ['t'])
   host(0, { t: 'result', id: calls(0)[0]!.id, value: ['not a session'] })
   await expect(listed).rejects.toThrow(

@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
+import { PROTOCOL_HEADER, PROTOCOL_VERSION } from '@ramu/contracts'
 import { RuntimeSocket, nodeSocketFactory } from '@ramu/client-runtime'
 import { DeviceStore } from '../src/remote/devices'
 import { RemoteAccess } from '../src/remote/access'
@@ -106,7 +107,7 @@ it('pairs once, loses LAN during an action, switches to VPN, and returns to LAN 
           return {
             ok: true,
             value: {
-              protocol: 1,
+              protocol: PROTOCOL_VERSION,
               running: true,
               pid: 1,
               startedAt: 0,
@@ -146,7 +147,11 @@ it('pairs once, loses LAN during an action, switches to VPN, and returns to LAN 
     blocked = await endpoint(true)
   routes.push(lan.address, blocked.address, vpn.address)
   const code = devices.createCode().code
-  const response = await fetch(`${lan.address}/pair`, { method: 'POST', body: JSON.stringify({ code, name: 'Phone' }) })
+  const response = await fetch(`${lan.address}/pair`, {
+    method: 'POST',
+    headers: { [PROTOCOL_HEADER]: String(PROTOCOL_VERSION) },
+    body: JSON.stringify({ code, name: 'Phone' }),
+  })
   const paired = (await response.json()) as { token: string; deviceId: string; hostId: string }
   expect(paired.hostId).toBe(hostId)
   installSockets()
@@ -170,7 +175,7 @@ it('pairs once, loses LAN during an action, switches to VPN, and returns to LAN 
     signal.addEventListener('abort', close, { once: true })
     try {
       const status = await probe.invoke('background.status')
-      return status.protocol === 1
+      return status.protocol === PROTOCOL_VERSION
     } finally {
       signal.removeEventListener('abort', close)
       close()

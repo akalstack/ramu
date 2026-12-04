@@ -4,7 +4,13 @@ import type { AddressInfo } from 'node:net'
 import { afterEach, expect, it } from 'vitest'
 import WebSocket from 'ws'
 import { closeHostSockets, listenToHost, nodeSocketFactory, RuntimeSocket, runtimeInvoke } from '@ramu/client-runtime'
-import { decodeSocketFrame, encodeSocketFrame, SOCKET_PATH, type SocketServerFrame } from '@ramu/contracts'
+import {
+  decodeSocketFrame,
+  encodeSocketFrame,
+  PROTOCOL_VERSION,
+  SOCKET_PATH,
+  type SocketServerFrame,
+} from '@ramu/contracts'
 import { eventMessages, writeEvent } from '../src/remote/eventStream'
 import { serveSockets, type EventSink, type SocketHost } from '../src/remote/socket'
 
@@ -205,7 +211,7 @@ it('announces the server run, answers calls by id and keeps optional arguments i
   const { connect, invoked } = await start()
   const { ws, frames, until } = connect()
   await until(() => frames.length === 1)
-  expect(frames[0]).toEqual({ t: 'ready', epoch: 'epoch-1' })
+  expect(frames[0]).toEqual({ t: 'ready', epoch: 'epoch-1', protocol: PROTOCOL_VERSION })
   ws.send(
     encodeSocketFrame({ t: 'invoke', id: 7, method: 'echo', args: [undefined, 'x'], operationKey: 'operation-key-1' }),
   )

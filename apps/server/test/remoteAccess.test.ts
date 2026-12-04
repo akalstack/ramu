@@ -7,6 +7,7 @@ import { DeviceStore, PAIRING_TTL_MS } from '../src/remote/devices'
 import { RemoteAccess, accessOf, deviceMayInvoke } from '../src/remote/access'
 import { clientAddress } from '../src/remote/clientAddress'
 import { verifyHost } from '@ramu/shared/hostProof'
+import { PROTOCOL_HEADER, PROTOCOL_VERSION } from '@ramu/contracts'
 
 const cleanup: (() => Promise<void> | void)[] = []
 afterEach(async () => {
@@ -43,7 +44,12 @@ async function fixture(hostId?: string, routes?: () => string[], behindTunnel = 
       }),
   )
   const address = server.address() as { port: number }
-  const request = (path: string, init?: RequestInit) => fetch(`http://127.0.0.1:${address.port}${path}`, init)
+  // Every client of this version names it; the refusal of other versions is tested on its own.
+  const request = (path: string, init: RequestInit = {}) =>
+    fetch(`http://127.0.0.1:${address.port}${path}`, {
+      ...init,
+      headers: { [PROTOCOL_HEADER]: String(PROTOCOL_VERSION), ...(init.headers as Record<string, string>) },
+    })
   const pair = (code: string, extra = {}, init: RequestInit = {}) =>
     request('/pair', { ...init, method: 'POST', body: JSON.stringify({ code, ...extra }) })
   return {
@@ -57,6 +63,35 @@ async function fixture(hostId?: string, routes?: () => string[], behindTunnel = 
     base: `http://127.0.0.1:${address.port}`,
   }
 }
+
+it('refuses pairing, renewal and the socket from a device on another protocol, and tells it to update', async () => {
+  const f = await fixture()
+  const code = f.devices.createCode(f.now()).code
+  const paired = (await (await f.pair(code)).json()) as { token: string }
+  const auth = { Authorization: `Bearer ${paired.token}` }
+  for (const version of [undefined, String(PROTOCOL_VERSION - 1), String(PROTOCOL_VERSION + 1)]) {
+    const headers: Record<string, string> = version ? { [PROTOCOL_HEADER]: version } : {}
+    const refusals = [
+      await fetch(`${f.base}/pair`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ code: f.devices.createCode(f.now()).code }),
+      }),
+      await fetch(`${f.base}/renew`, { method: 'POST', headers: { ...headers, ...auth } }),
+      await fetch(`${f.base}/socket`, { headers: { ...headers, ...auth } }),
+      await fetch(`${f.base}/pair/request`, { method: 'POST', headers, body: '{}' }),
+    ]
+    for (const response of refusals) {
+      expect(response.status).toBe(426)
+      expect(await response.json()).toEqual({ error: 'Update Ramu to connect' })
+    }
+  }
+  // Discovery and the token check still answer whatever the device runs.
+  expect(await (await fetch(`${f.base}/health`)).json()).toEqual({ ok: true, protocol: PROTOCOL_VERSION })
+  expect((await fetch(`${f.base}/session`, { headers: auth })).status).toBe(200)
+  // A refusal for the version is not a failed attempt: the right version is let in at once.
+  expect((await f.request('/renew', { method: 'POST', headers: auth })).status).toBe(200)
+})
 
 it('pairs through HTTP once, and rejects used, expired and evicted codes', async () => {
   const f = await fixture()

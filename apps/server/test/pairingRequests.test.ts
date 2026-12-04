@@ -8,6 +8,7 @@ import { AUTH_SCHEME } from '@ramu/contracts'
 import { DeviceStore } from '../src/remote/devices'
 import { RemoteAccess } from '../src/remote/access'
 import { PairingRequests } from '../src/remote/pairingRequests'
+import { PROTOCOL_HEADER, PROTOCOL_VERSION } from '@ramu/contracts'
 import { PAIR_REQUEST_PATH, PAIR_REVEAL_PATH, pairCommit, pairKeys, requestPairing } from '@ramu/shared/pairRequest'
 
 const random = (bytes: number) => new Uint8Array(randomBytes(bytes))
@@ -43,7 +44,12 @@ async function fixture(discoverable = true, tunneled = false) {
   )
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`
   const post = async (path: string, body: unknown, signal?: AbortSignal) => {
-    const response = await fetch(base + path, { method: 'POST', body: JSON.stringify(body), signal })
+    const response = await fetch(base + path, {
+      method: 'POST',
+      headers: { [PROTOCOL_HEADER]: String(PROTOCOL_VERSION) },
+      body: JSON.stringify(body),
+      signal,
+    })
     const text = await response.text()
     return { status: response.status, body: text ? JSON.parse(text) : null }
   }
