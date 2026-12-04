@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { TelegramTransport, messageParts } from '../src/channels/telegram'
-import type { IncomingEvent } from '../src/channels/transport'
+import { TelegramTransport, messageParts } from '../src/connectors/channels/telegram'
+import type { IncomingEvent } from '../src/connectors/channels/transport'
 
 type Call = { method: string; body: Record<string, unknown> }
 

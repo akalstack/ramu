@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { SocketFactory } from '../src/channels/discord'
-import { SlackTransport } from '../src/channels/slack'
-import type { IncomingEvent } from '../src/channels/transport'
+import type { SocketFactory } from '../src/connectors/channels/discord'
+import { SlackTransport } from '../src/connectors/channels/slack'
+import type { IncomingEvent } from '../src/connectors/channels/transport'
 
 type Call = { method: string; params: Record<string, string>; auth: string | null }
 

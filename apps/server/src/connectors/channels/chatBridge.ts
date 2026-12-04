@@ -1,11 +1,11 @@
 import { NO_PROJECT, type AgentSessionInfo, type MessageOrigin } from '@ramu/shared/types'
 import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
-import type { AgentService } from '../agent'
-import type { Db } from '../db'
-import type { Workspace } from '../workspace/workspace'
-import type { RamuChat } from '../background/ramuChat'
-import { markReadOnly } from '../agent/readOnlyThreads'
-import { threadOutcome, type ThreadOutcome } from '../background/threadOutcome'
+import type { AgentService } from '../../agent'
+import type { Db } from '../../db'
+import type { Workspace } from '../../workspace/workspace'
+import type { RamuChat } from '../../background/ramuChat'
+import { markReadOnly } from '../../agent/readOnlyThreads'
+import { threadOutcome, type ThreadOutcome } from '../../background/threadOutcome'
 
 type Invoke = (method: string, args: unknown[]) => Promise<unknown>
 

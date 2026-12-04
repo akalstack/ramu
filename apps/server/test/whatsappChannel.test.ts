@@ -2,13 +2,13 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { IncomingEvent } from '../src/channels/transport'
+import type { IncomingEvent } from '../src/connectors/channels/transport'
 import {
   WhatsAppTransport,
   type WhatsAppConnection,
   type WhatsAppLink,
   type WhatsAppMessage,
-} from '../src/channels/whatsapp'
+} from '../src/connectors/channels/whatsapp'
 
 const ME = { id: '6281100000000:4@s.whatsapp.net', lid: '99887766:4@lid' }
 

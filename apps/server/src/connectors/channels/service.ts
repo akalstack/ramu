@@ -9,8 +9,8 @@ import type {
   ChannelReactions,
   ChannelUpdate,
 } from '@ramu/shared/types'
-import { HostCredentialStore } from '../credentials/store'
-import { SavedCredential } from '../workspace/forge/savedCredential'
+import { HostCredentialStore } from '../../credentials/store'
+import { SavedCredential } from '../../workspace/forge/savedCredential'
 import type { ChannelHost } from './chatBridge'
 import { DISCORD_PERMISSIONS } from './discord'
 import type { ChannelTransport, IncomingChoice, IncomingEvent, IncomingMessage } from './transport'

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
 import { CHANNEL_KINDS, type ChannelKind, type ChannelUpdate } from '@ramu/shared/types'
-import type { ChannelService } from '../../channels/service'
+import type { ChannelService } from '../../connectors/channels/service'
 import type { RegisterHandlers } from '../types'
 
 const token = z.string().trim().min(8).max(4000).regex(/^\S+$/, 'Paste the token alone')

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { DiscordTransport, type SocketFactory } from '../src/channels/discord'
-import type { IncomingEvent } from '../src/channels/transport'
+import { DiscordTransport, type SocketFactory } from '../src/connectors/channels/discord'
+import type { IncomingEvent } from '../src/connectors/channels/transport'
 
 type Call = { method: string; path: string; body: unknown; auth: string | null }
 

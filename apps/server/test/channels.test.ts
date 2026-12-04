@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { MessageOrigin } from '@ramu/shared/types'
 import { HostCredentialStore } from '../src/credentials/store'
-import { ChannelService, type TransportFactory } from '../src/channels/service'
-import type { ChannelHost } from '../src/channels/chatBridge'
+import { ChannelService, type TransportFactory } from '../src/connectors/channels/service'
+import type { ChannelHost } from '../src/connectors/channels/chatBridge'
 import type { ThreadOutcome } from '../src/background/threadOutcome'
 import type {
   ChannelMark,
@@ -10,7 +10,7 @@ import type {
   IncomingEvent,
   IncomingMessage,
   OutgoingOptions,
-} from '../src/channels/transport'
+} from '../src/connectors/channels/transport'
 
 const NOW = Date.UTC(2026, 11, 5, 12)
 

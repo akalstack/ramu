@@ -1,6 +1,6 @@
 # Channels
 
-A channel links a chat app to Ramu's chat on one host, so you can ask Ramu from your phone's chat app and get the answer there. Telegram, Discord, Slack and WhatsApp can be linked. Each channel acts only for the people on its list, and anyone else gets no reply at all.
+A channel is a connector with Chat: it links a chat app to Ramu's chat on one host, so you can ask Ramu from your phone's chat app and get the answer there. Telegram, Discord, Slack and WhatsApp can be linked. Each channel acts only for the people on its list, and anyone else gets no reply at all.
 
 ## Linking Telegram
 

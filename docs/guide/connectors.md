@@ -6,7 +6,7 @@ What a connector gives today:
 
 - **Act:** its MCP servers' tools and its CLI. Reading runs without asking; each MCP tool is set to ask or run in **Choose tools**, and every CLI command that isn't a read asks with a card.
 - **Data:** tables a Page reads, after you allow it.
-- **Chat:** Telegram or Discord is linked as a [channel](channels.md) under **Settings → Connectors → Channels**, to reach Ramu's chat from the app.
+- **Chat:** Telegram, Discord, Slack or WhatsApp is linked as a [channel](channels.md) under **Settings → Connectors → Channels**, to reach Ramu's chat from the app.
 
 Triggers that start routines are set on the routine ([Background work](background-work.md)).
 
