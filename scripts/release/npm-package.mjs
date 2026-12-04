@@ -70,7 +70,7 @@ export function npmManifest(server, { catalog, version, imported, inlined }) {
 
 const README = `# Ramu workspace server
 
-Runs [Ramu](https://getramu.dev)'s workspace server (agents, files, Git, terminals and schedules) on a computer
+Runs [Ramu](https://getramu.dev)'s workspace server (agents, files, Git, terminals and routines) on a computer
 without the desktop app, and controls it from the terminal. Needs Node.js 26. On Linux, \`node-pty\` builds on
 install, so Python 3, \`make\` and a C++ compiler must be present (\`build-essential\` on Debian and Ubuntu).
 

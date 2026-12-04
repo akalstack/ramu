@@ -290,8 +290,7 @@ kbd {
     [data-slot='popover-content'],
     .msg.assistant pre,
     .tool-group-body,
-    .routine-card,
-    .home-agents
+    .routine-card
   ) {
     @apply [corner-shape:superellipse(1.1)];
   }
@@ -836,7 +835,7 @@ kbd {
 
 /* ── Design system pass: one scale for fields, buttons, switches and pills ──────────────────────
    Fields 32px, buttons 28px, radius 8px (12px panels), filled without outlines, a neutral edge only on focus. */
-:is(.settings-page-content, .routine-editor, .routine-card, .changes-page, .home-page, .dialog, .model-settings)
+:is(.settings-page-content, .routine-editor, .routine-card, .changes-page, .start-page, .dialog, .model-settings)
   :is(
     input:not([type='checkbox'], [type='radio'], [data-slot='input-group-control'], [data-slot='command-input']),
     select,
@@ -863,7 +862,7 @@ kbd {
 [data-search-field] > input[data-slot='input']:not(:placeholder-shown) {
   @apply pr-7;
 }
-:is(.settings-page-content, .routine-editor, .routine-card, .changes-page, .home-page, .dialog, .model-settings)
+:is(.settings-page-content, .routine-editor, .routine-card, .changes-page, .start-page, .dialog, .model-settings)
   :is(
     input:not([type='checkbox'], [type='radio'], [data-slot='input-group-control'], [data-slot='command-input']),
     select,
@@ -872,7 +871,7 @@ kbd {
   ):hover:not(:disabled) {
   @apply [background:var(--fill-hover)];
 }
-:is(.settings-page-content, .routine-editor, .routine-card, .changes-page, .home-page, .dialog, .model-settings)
+:is(.settings-page-content, .routine-editor, .routine-card, .changes-page, .start-page, .dialog, .model-settings)
   textarea {
   @apply min-h-[64px];
   @apply p-[8px_10px];
@@ -885,13 +884,13 @@ kbd {
   @apply text-foreground;
   @apply [box-shadow:none];
 }
-:is(.settings-page-content, .routine-editor, .changes-page, .home-page, .dialog, .model-settings)
+:is(.settings-page-content, .routine-editor, .changes-page, .start-page, .dialog, .model-settings)
   :is(input, textarea)::placeholder {
   @apply [color:var(--placeholder)];
 }
-:is(.settings-page-content, .routine-editor, .changes-page, .home-page, .dialog, .model-settings) :is(input:not([data-slot="input-group-control"], [data-slot="command-input"]), textarea):is(:focus, :focus-visible),
+:is(.settings-page-content, .routine-editor, .changes-page, .start-page, .dialog, .model-settings) :is(input:not([data-slot="input-group-control"], [data-slot="command-input"]), textarea):is(:focus, :focus-visible),
 /* Pickers get the edge only from the keyboard: after a mouse pick, focus returns to the trigger and would keep it outlined. */
-:is(.settings-page-content, .routine-editor, .changes-page, .home-page, .dialog, .model-settings) :is(select, .dropdown-trigger, [data-slot="select-trigger"]):focus-visible {
+:is(.settings-page-content, .routine-editor, .changes-page, .start-page, .dialog, .model-settings) :is(select, .dropdown-trigger, [data-slot="select-trigger"]):focus-visible {
   @apply [border-color:var(--line-strong)];
   @apply [outline:none];
   @apply [box-shadow:none];
@@ -911,7 +910,7 @@ kbd {
     .routine-editor,
     .routine-card,
     .changes-page,
-    .home-page,
+    .start-page,
     .dialog,
     .model-settings,
     .routines-heading
@@ -934,7 +933,6 @@ kbd {
     .add-project-btn,
     .composer button,
     .start-dock button,
-    .home-agent,
     .row-button
   ) {
   @apply min-h-7;

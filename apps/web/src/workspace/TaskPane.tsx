@@ -298,7 +298,7 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
         <SlidePane open={!!workspaceTool}>{workspaceTool && <WorkspaceRail tool={workspaceTool} />}</SlidePane>
         {createPortal(
           <div
-            className="main-chat h-full w-full [&_>_.home-page]:flex-1 [&_>_.home-page]:min-h-0 flex-1 min-w-0 flex-col bg-canvas"
+            className="main-chat h-full w-full [&_>_.start-page]:flex-1 [&_>_.start-page]:min-h-0 flex-1 min-w-0 flex-col bg-canvas"
             style={{ display: 'flex' }}
           >
             {(showLauncherMain || (editorView && !chatView)) && isWorkspaceCtx(taskId) && (
