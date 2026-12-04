@@ -28,7 +28,7 @@ import {
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import type { AgentProvider } from '@ramu/shared/types'
 import { useState, type ReactNode } from 'react'
-import type { SharedMcpAccountReadiness } from '@ramu/shared/mcp'
+import type { McpConnectorAccountReadiness } from '@ramu/shared/mcp'
 import { t } from '../i18n'
 import { invoke as openOnThisComputer } from '../ipc'
 import { ProviderIcon } from '../models/ProviderIcon'
@@ -100,12 +100,12 @@ export function ProviderCard({
   onAddAccount: (identityId: string) => void
   /** Lists the default login again after it was removed. */
   onRestoreDefault: () => void
-  /** Whether an account shares approved Shared MCP connections; undefined hides the control (not the host's administrator). */
+  /** Whether an account shares approved MCP connector connections; undefined hides the control (not the host's administrator). */
   mcpSharing?: (id: string) => boolean | undefined
   /** Turns sharing on or off for every login of the provider at once. */
   onMcpSharing?: (ids: string[], on: boolean) => void
   /** Readiness of each login for the shared connections, and the check-again action. */
-  mcpReadiness?: (id: string) => SharedMcpAccountReadiness | undefined
+  mcpReadiness?: (id: string) => McpConnectorAccountReadiness | undefined
   mcpRechecking?: (id: string) => boolean
   onMcpRecheck?: (id: string) => void
   onUpdate: () => void

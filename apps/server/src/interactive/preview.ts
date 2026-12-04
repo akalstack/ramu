@@ -4,7 +4,7 @@ import { interactiveHtml, interactiveCsp, OFFLINE_NETWORK } from '@ramu/shared/i
 
 import { Agent, fetch } from 'undici'
 import { isIP } from 'node:net'
-import { isPublicMcpAddress, sharedMcpLookup } from '../mcp/http'
+import { isPublicMcpAddress, mcpConnectorLookup } from '../connectors/mcp/http'
 import { ensureInteractiveBrowser } from './browser'
 export { interactiveBrowserPath } from './browser'
 
@@ -32,7 +32,7 @@ export async function previewInteractive(
   running++
   const dispatcher = new Agent({
     connections: 4,
-    connect: { lookup: sharedMcpLookup(false), timeout: 10_000 },
+    connect: { lookup: mcpConnectorLookup(false), timeout: 10_000 },
     headersTimeout: 10_000,
     bodyTimeout: 15_000,
   })

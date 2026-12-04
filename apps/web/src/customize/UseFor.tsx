@@ -7,7 +7,7 @@ import { cn } from 'cn'
 import { Dropdown } from '../Menu'
 import { t, useLanguage } from '../i18n'
 
-/** Where a plugin, skill or server is used: `''` for every project, else a project id or another place's value. */
+/** Where a connector, skill or server is used: `''` for every project, else a project id or another place's value. */
 export interface UseChoice {
   providers: AgentProvider[]
   place: string
@@ -16,7 +16,7 @@ export interface UseChoice {
 export const EVERY_USE: UseChoice = { providers: [...AGENT_PROVIDERS], place: '' }
 
 /**
- * Which agents use a plugin, skill or MCP server and in which projects, chosen the same way when it is installed and
+ * Which agents use a connector, skill or MCP server and in which projects, chosen the same way when it is installed and
  * changed the same way after. Every agent and every project is the default, since most tools help everywhere and a
  * narrower choice is easy to make here later.
  */
@@ -34,7 +34,7 @@ export function UseFor({
   /** Other places it can be used besides all projects and each project, such as an identity's projects. */
   places?: { value: string; label: string }[]
   disabled?: boolean
-  /** Why the projects cannot be changed here, such as a plugin's skill following its plugin. */
+  /** Why the projects cannot be changed here, such as a connector's skill following its connector. */
   placeLocked?: string
 }) {
   useLanguage()

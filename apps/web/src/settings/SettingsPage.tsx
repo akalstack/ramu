@@ -54,7 +54,7 @@ const SECTION_ICONS: Record<SettingsMenuId, LucideIcon> = {
   workflows: Sparkles,
   review: GitPullRequest,
   models: Layers,
-  plugins: Plug,
+  connectors: Plug,
   skills: BookOpen,
   chats: MessageSquare,
   routines: CalendarClock,

@@ -303,7 +303,7 @@ export class RestartRecovery {
           try {
             setupOmissions = this.host.setupOmissions()?.(session, session.settings) ?? []
           } catch {
-            // Unreadable Shared MCP configuration is reported in Settings; it must not stop a resume.
+            // Unreadable MCP connector configuration is reported in Settings; it must not stop a resume.
           }
           this.host.record(id, {
             kind: 'recovery',

@@ -1,11 +1,11 @@
 import { DatabaseSync } from 'node:sqlite'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import type { ManagedSkill } from '@ramu/shared/types'
 import { openDb } from '../src/db'
-import { READ_ONLY_SKILL_NOTE } from '../src/plugins/folder'
+import { READ_ONLY_SKILL_NOTE } from '../src/connectors/folder'
 import { hasV1Copy, removeV1Copy } from '../src/v1Profile'
 import { createV1Profile } from './fixtures/v1Profile'
 
@@ -145,9 +145,9 @@ it('turns custom agents into skills, and untouched review starters into Review b
   ])
   expect(read(db, 'SELECT COUNT(*) AS n FROM skill_revisions')).toEqual([{ n: 2 }])
   expect(stateOf(db, 'custom-agents')).toBeUndefined()
-  // The plugin that brought an agent now owns its skill, so the plugin's next update replaces it.
+  // The plugin that brought an agent is a connector that now owns its skill, so its next update replaces it.
   const writer = skills.find((skill) => skill.name === 'test-writer')
-  expect(stateOf(db, 'plugins:v1')).toEqual({ plugins: [{ parts: { skills: [writer?.id], agents: ['a3'] } }] })
+  expect(stateOf(db, 'connectors:v1')).toEqual({ connectors: [{ parts: { skills: [writer?.id], agents: ['a3'] } }] })
   db.close()
   const settings = JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8'))
   expect(settings.pullRequestReview).toEqual({ enabled: true, step: null })
@@ -207,6 +207,40 @@ it('keeps a routine’s saved run state, webhook log, chat event and waiting que
     { kind: 'question', requestId: 'q', routineRunId: 'run' },
   ])
   db.close()
+})
+
+it('keeps plugins and Shared MCP servers as connectors, with their installed copies in the connectors folder', () => {
+  const dir = v1Folder()
+  const installed = join(dir, 'plugins', 'installed', 'p1', 'abc')
+  mkdirSync(installed, { recursive: true })
+  writeFileSync(join(installed, 'plugin.json'), '{"name":"render"}')
+  const v1 = new DatabaseSync(join(dir, 'ramu.db'))
+  v1.prepare('UPDATE app_state SET value = ? WHERE key = ?').run(
+    JSON.stringify({
+      plugins: [{ id: 'p1', root: installed, parts: { skills: [], agents: [] } }],
+      indexes: [{ url: 'https://example.com/index' }],
+    }),
+    'plugins:v1',
+  )
+  const policy = { connections: [{ id: 'c1', transport: { type: 'stdio', command: join(installed, 'server.js') } }] }
+  v1.prepare('INSERT INTO app_state (key, value) VALUES (?, ?)').run(
+    'shared-mcp:v1',
+    JSON.stringify({ version: 1, hostId: 'h', policy, calls: [] }),
+  )
+  v1.close()
+  openDb(join(dir, 'ramu.db')).close()
+  const db = new DatabaseSync(join(dir, 'ramu.db'))
+  const root = join(dir, 'connectors', 'installed', 'p1', 'abc')
+  expect(stateOf(db, 'connectors:v1')).toEqual({
+    connectors: [{ id: 'p1', root, parts: { skills: [], agents: [] } }],
+    indexes: [{ url: 'https://example.com/index' }],
+  })
+  expect(stateOf(db, 'mcp-connectors:v1').policy.connections[0].transport.command).toBe(join(root, 'server.js'))
+  expect(stateOf(db, 'plugins:v1')).toBeUndefined()
+  expect(stateOf(db, 'shared-mcp:v1')).toBeUndefined()
+  db.close()
+  expect(existsSync(join(root, 'plugin.json'))).toBe(true)
+  expect(existsSync(join(dir, 'plugins'))).toBe(false)
 })
 
 it('opens the saved window layout on the 2.0 place for the 1.x page it was on', () => {

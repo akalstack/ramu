@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentEvent } from '@ramu/shared/types'
-import { DEFAULT_PLUGIN_INDEX, CLAUDE_PLUGIN_INDEX, type PluginListing } from '@ramu/shared/plugins'
+import { DEFAULT_CONNECTOR_INDEX, CLAUDE_CONNECTOR_INDEX, type ConnectorListing } from '@ramu/shared/connectors'
 import type { StackId } from '@ramu/shared/stacks'
-import { ToolSuggestions, agentSuggestion, type ToolSuggestionsHost } from '../src/plugins/toolSuggestions'
+import { ToolSuggestions, agentSuggestion, type ToolSuggestionsHost } from '../src/connectors/toolSuggestions'
 
-const listing = (name: string, extra: Partial<PluginListing> = {}): PluginListing => ({
-  index: DEFAULT_PLUGIN_INDEX,
+const listing = (name: string, extra: Partial<ConnectorListing> = {}): ConnectorListing => ({
+  index: DEFAULT_CONNECTOR_INDEX,
   indexName: 'ramu-plugins',
   name,
   description: `${name} for agents`,
@@ -36,8 +36,8 @@ function setup(options: { store?: Map<string, unknown> } = {}) {
       ['s3', { taskId: 't3', projectId: 'p2', cwd: '/work/blog' }],
     ]),
     connections: [] as ReturnType<ToolSuggestionsHost['connections']>,
-    plugins: [] as ReturnType<ToolSuggestionsHost['plugins']>,
-    listings: [] as PluginListing[],
+    connectors: [] as ReturnType<ToolSuggestionsHost['connectors']>,
+    listings: [] as ConnectorListing[],
     listingReads: 0,
     github: false,
     stacks: new Map<string, StackId>(),
@@ -50,7 +50,7 @@ function setup(options: { store?: Map<string, unknown> } = {}) {
     enabled: () => state.enabled,
     session: (id) => state.sessions.get(id) ?? null,
     connections: () => state.connections,
-    plugins: () => state.plugins,
+    connectors: () => state.connectors,
     skills: () => state.skills,
     listings: () => state.listings,
     readListings: () => void state.listingReads++,
@@ -116,27 +116,27 @@ describe('suggesting a tool from a link', () => {
     expect(shown).toHaveLength(2)
   })
 
-  it('never suggests a server already added, or one whose plugin is installed', () => {
+  it('never suggests a server already added, or one whose connector is installed', () => {
     const { service, shown, state } = setup()
     state.connections = [
       { id: 'c1', url: 'https://mcp.figma.com/mcp/?utm_source=x', status: 'disabled', granted: false },
     ]
     service.observe('s1', user('https://www.figma.com/design/abc'))
-    state.plugins = [{ id: 'p', name: 'notion', needsSetup: false }]
+    state.connectors = [{ id: 'p', name: 'notion', needsSetup: false }]
     service.observe('s1', user('https://www.notion.so/acme/Plan'))
     expect(shown).toHaveLength(0)
   })
 
-  it('suggests GitHub’s plugin for an issue link only when Ramu has no GitHub sign-in', async () => {
+  it('suggests GitHub’s connector for an issue link only when Ramu has no GitHub sign-in', async () => {
     const signedIn = setup()
     signedIn.state.github = true
-    signedIn.state.listings = [listing('github', { index: CLAUDE_PLUGIN_INDEX })]
+    signedIn.state.listings = [listing('github', { index: CLAUDE_CONNECTOR_INDEX })]
     signedIn.service.observe('s1', user('Fix https://github.com/acme/shop/issues/7'))
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(signedIn.shown).toHaveLength(0)
 
     const signedOut = setup()
-    signedOut.state.listings = [listing('github', { index: CLAUDE_PLUGIN_INDEX })]
+    signedOut.state.listings = [listing('github', { index: CLAUDE_CONNECTOR_INDEX })]
     signedOut.service.observe('s1', user('Fix https://github.com/acme/shop/issues/7'))
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(signedOut.service.get(signedOut.shown[0]!.cardId, owner)?.card).toMatchObject({
@@ -162,7 +162,7 @@ describe('Not now', () => {
 })
 
 describe('the project’s stack', () => {
-  it('suggests the one plugin made for it, reading the indexes first when none are read yet', () => {
+  it('suggests the one connector made for it, reading the indexes first when none are read yet', () => {
     const { service, shown, state } = setup()
     state.stacks.set('/work/shop', 'django')
     service.observe('s1', user('Hello'))
@@ -179,7 +179,7 @@ describe('the project’s stack', () => {
 })
 
 describe('the card’s state', () => {
-  it('follows the tool through Customize: added, signing in, on; and a plugin that still needs its key', () => {
+  it('follows the tool through Customize: added, signing in, on; and a connector that still needs its key', () => {
     const { service, shown, state } = setup()
     service.observe('s1', user('https://www.figma.com/design/abc'))
     const id = shown[0]!.cardId
@@ -193,8 +193,8 @@ describe('the card’s state', () => {
     state.stacks.set('/work/blog', 'astro')
     state.listings = [listing('fly-cli', { stacks: ['astro'] })]
     service.observe('s3', user('Deploy'))
-    state.plugins = [{ id: 'plugin-1', name: 'fly-cli', needsSetup: true }]
-    expect(service.get(shown[1]!.cardId, owner)?.status).toEqual({ state: 'needs-setup', pluginId: 'plugin-1' })
+    state.connectors = [{ id: 'plugin-1', name: 'fly-cli', needsSetup: true }]
+    expect(service.get(shown[1]!.cardId, owner)?.status).toEqual({ state: 'needs-setup', connectorId: 'plugin-1' })
   })
 
   it('turns every card off with the setting, and suggests nothing while it is off', () => {
@@ -237,7 +237,7 @@ describe('tool_suggest', () => {
     expect(agentSuggestion.safeParse({ kind: 'stdio', command: 'rm' }).success).toBe(false)
   })
 
-  it('takes a plugin or a skill only as its catalog lists it', async () => {
+  it('takes a connector or a skill only as its catalog lists it', async () => {
     const { service, state } = setup()
     await expect(service.suggest('s1', { kind: 'plugin', name: 'made-up' }, because, 'project')).rejects.toThrow(
       'The connector directory does not list made-up',

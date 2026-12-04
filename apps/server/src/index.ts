@@ -98,8 +98,8 @@ import { lentMediaKey } from './media/lentKeys'
 import { MediaAccounts } from './media/mediaAccounts'
 import { LocalApps, type SavedApp } from './workspace/deploy/localApp'
 import { ProductionMigrations } from './workspace/deploy/migrations'
-import { registerPluginCliTools } from './plugins/cli'
-import { draftPluginsFolder, registerPluginTools } from './plugins/tools'
+import { registerConnectorCliTools } from './connectors/cli'
+import { draftConnectorsFolder, registerConnectorTools } from './connectors/tools'
 import { acceptOffer, setToolAvailability } from './toolSync'
 import { startToolDelivery } from './toolDelivery'
 import { toolOfferSchema } from '@ramu/shared/toolSync'
@@ -111,10 +111,10 @@ import { ToolRegistry } from './agent/toolRegistry'
 import { ExternalSkills } from './memory/externalSkills'
 import { crossedSwitchAt, LearningService } from './memory/learning'
 import { SettingsStore } from './settings/settingsStore'
-import { SharedMcpStorage } from './mcp/storage'
-import { SharedMcpService } from './mcp/service'
-import { ExternalSessionTools, hasExternalConnections, type ExternalSessionSource } from './mcp/sessionTools'
-import { allowedConnections, DUPLICATE_CHOICE_KEY, type DuplicateChoices } from './mcp/duplicates'
+import { McpConnectorStorage } from './connectors/mcp/storage'
+import { McpConnectorService } from './connectors/mcp/service'
+import { ExternalSessionTools, hasExternalConnections, type ExternalSessionSource } from './connectors/mcp/sessionTools'
+import { allowedConnections, DUPLICATE_CHOICE_KEY, type DuplicateChoices } from './connectors/mcp/duplicates'
 // Independent Node process. Electron windows are clients, never owners of agent lifetimes.
 import { createServer, type ServerResponse } from 'node:http'
 import { createServer as createHttpsServer } from 'node:https'
@@ -145,7 +145,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { z } from 'zod'
 import { isNamedPipe, runtimeInvoke, runtimeNetwork } from '@ramu/client-runtime'
 import { HostPresence } from './remote/presence'
-import { completeOAuthCallback, HOSTED_CALLBACK_PATH, oauthPage } from './mcp/oauth'
+import { completeOAuthCallback, HOSTED_CALLBACK_PATH, oauthPage } from './connectors/mcp/oauth'
 import { serveSockets, type EventSink, type SocketHost } from './remote/socket'
 import {
   CAPABILITIES,
@@ -255,8 +255,8 @@ import { ReviewService } from './review/reviews'
 import { MemoryService, registerMemoryTools } from './memory/memory'
 import { RuleStore } from './rules/rules'
 import { RuleFiles } from './rules/ruleFiles'
-import { PluginService } from './plugins/service'
-import { ToolSuggestions, registerSuggestTool } from './plugins/toolSuggestions'
+import { ConnectorService } from './connectors/service'
+import { ToolSuggestions, registerSuggestTool } from './connectors/toolSuggestions'
 import { SkillDirectory } from './memory/skillDirectory'
 import { loadProjectConfig } from './workspace/projectConfig'
 import { STACK_MANIFESTS, detectStack } from '@ramu/shared/toolSuggestions'
@@ -272,8 +272,8 @@ import { RunningCalls, watchStalls } from './stallWatch'
 import { execFileSync } from 'node:child_process'
 import { ensureToolsOnPath, setAccountRestriction } from './providers/providerBinaries'
 import { accountKey } from '@ramu/shared/identities'
-import { setConnectionIdentityScope } from './mcp/policy'
-import { RAMU_INDEX_KEY } from '@ramu/shared/plugins'
+import { setConnectionIdentityScope } from './connectors/mcp/policy'
+import { RAMU_INDEX_KEY } from '@ramu/shared/connectors'
 import { NO_PROJECT, type AgentSessionInfo, type RoutineInput, type SetupOmission } from '@ramu/shared/types'
 
 const config = loadConfig()
@@ -531,7 +531,7 @@ const nativeRequests = new Map<
   { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }
 >()
 /** Changes that alter which tools travel to the hosts this host added for agents. */
-const TOOL_CHANNELS = new Set(['toolSync:changed', 'plugins:changed', 'mcp:changed', 'memory:changed'])
+const TOOL_CHANNELS = new Set(['toolSync:changed', 'connectors:changed', 'mcp:changed', 'memory:changed'])
 const toolDelivery: { changed?: () => void } = {}
 const send = (channel: string, payload: unknown) => {
   if (TOOL_CHANNELS.has(channel)) toolDelivery.changed?.()
@@ -582,9 +582,9 @@ const identities = new IdentityService({
   })(),
 })
 void places.refresh().catch(() => {})
-// A Shared MCP server or plugin put in one identity reaches only that identity's projects.
+// A MCP connector or connector put in one identity reaches only that identity's projects.
 setConnectionIdentityScope((connectionId, projectId) => {
-  const connections = getSharedMcp().policy.snapshot().connections
+  const connections = getMcpConnector().policy.snapshot().connections
   const connection = connections.find((entry) => entry.id === connectionId)
   const identity = identities.settings().identities.length >= 2 ? identities.forProject(projectId)?.id : undefined
   // One identity's own account on a server reaches only that identity's projects, in place of the base connection.
@@ -595,7 +595,7 @@ setConnectionIdentityScope((connectionId, projectId) => {
   )
     return false
   if (!identities.allowed(projectId, accountKey('mcp', connectionId))) return false
-  // A plugin's servers follow the identity the plugin was put in.
+  // A connector's servers follow the identity the connector was put in.
   const account = connection?.serviceAccountId
   return (
     !account?.startsWith('plugin-') ||
@@ -694,7 +694,7 @@ const recordings = new Recordings({
 })
 // With computer use on, the native helpers are ready before the first frame or click needs them.
 if (workspace.getAppState<boolean>('computer:enabled', false) === true) computer.backend.warm?.()
-// Made once plugins and Shared MCP are, below; events from before then suggest nothing.
+// Made once connectors and MCP connector are, below; events from before then suggest nothing.
 const suggestions: { service?: ToolSuggestions } = {}
 /**
  * Build daemons a thread's work started (Gradle, Kotlin, Nx…) are stopped once the thread and the daemon have rested ten
@@ -1391,7 +1391,7 @@ agents.rulesInstructions = (session) => {
 }
 agents.mcpDestination = (session, settings) => {
   const project = projectOf(session)
-  return getSharedMcp().destinationAttention(
+  return getMcpConnector().destinationAttention(
     settings.provider,
     settings.accountId ?? 'default',
     project && project !== NO_PROJECT ? project : null,
@@ -1416,14 +1416,14 @@ const pages = new PageStore(db, interactive, (artifactId, run) =>
   send('artifacts:changed', { artifactId, ...(run ? { run } : {}) }),
 )
 /**
- * Page runs reach the web through a keyless search and Shared MCP servers through their own gateway, bound to the
+ * Page runs reach the web through a keyless search and MCP connectors through their own gateway, bound to the
  * page's model login and project and limited to the servers the person granted the page by name. Each call is also
  * confirmed in the page before it is made.
  */
 const pageExternal: PageExternal = {
   search: (query, signal) => webSearch(query, signal),
   open: async (page, settings, servers, signal) => {
-    const service = getSharedMcp()
+    const service = getMcpConnector()
     const connections = service.policy
       .snapshot()
       .connections.filter((item) => item.enabled && servers.includes(item.name))
@@ -1492,7 +1492,7 @@ const abilities = new AbilityService(
     mcp: (sessionId, connectionId, tool, build, signal) =>
       externalTools.callTool(externalSource(agents.get(sessionId)), connectionId, tool, build, signal),
     mcpTools: () => {
-      const { connections, grants } = getSharedMcp().policy.snapshot()
+      const { connections, grants } = getMcpConnector().policy.snapshot()
       const seen = new Set<string>()
       return grants.flatMap((grant) => {
         const connection = connections.find((entry) => entry.id === grant.connectionId && entry.enabled)
@@ -1570,20 +1570,20 @@ const localApps = new LocalApps({
   changed: () => send('workspace:changed', {}),
 })
 pageLibraryChecks.start()
-let sharedMcp: SharedMcpService | undefined
-const getSharedMcp = () => {
+let mcpConnector: McpConnectorService | undefined
+const getMcpConnector = () => {
   try {
-    return (sharedMcp ??= new SharedMcpService(new SharedMcpStorage(workspace), undefined, () =>
+    return (mcpConnector ??= new McpConnectorService(new McpConnectorStorage(workspace), undefined, () =>
       send('mcp:changed', {}),
     ))
   } catch {
-    throw new Error('Shared MCP configuration could not be loaded. Restore valid configuration on this host.')
+    throw new Error('MCP connector configuration could not be loaded. Restore valid configuration on this host.')
   }
 }
-const plugins = new PluginService({
+const connectors = new ConnectorService({
   getState: (key, fallback) => workspace.getAppState(key, fallback),
   setState: (key, value) => workspace.setAppState(key, value),
-  dir: join(userData, 'plugins'),
+  dir: join(userData, 'connectors'),
   ramuVersion: serviceVersion,
   skills: {
     list: () => learning.skills(),
@@ -1591,11 +1591,11 @@ const plugins = new PluginService({
     remove: (id) => learning.remove(id),
   },
   mcp: {
-    connections: () => getSharedMcp().policy.snapshot().connections,
-    save: (input, id) => getSharedMcp().save(input, id),
-    remove: (id) => getSharedMcp().remove(id),
-    setSecret: (id, kind, name, value) => getSharedMcp().setSecret(id, kind, name, value),
-    splitFor: (id, identity) => getSharedMcp().splitFor(id, identity),
+    connections: () => getMcpConnector().policy.snapshot().connections,
+    save: (input, id) => getMcpConnector().save(input, id),
+    remove: (id) => getMcpConnector().remove(id),
+    setSecret: (id, kind, name, value) => getMcpConnector().setSecret(id, kind, name, value),
+    splitFor: (id, identity) => getMcpConnector().splitFor(id, identity),
   },
   identityOf: (projectId) =>
     identities.settings().identities.length >= 2 && projectId ? (identities.forProject(projectId)?.id ?? null) : null,
@@ -1619,12 +1619,12 @@ const plugins = new PluginService({
   },
   changed: () => {
     send('memory:changed', {})
-    send('plugins:changed', null)
+    send('connectors:changed', null)
   },
   indexKey: RAMU_INDEX_KEY,
-  identityAllows: (pluginId, projectId) => identities.allowed(projectId, accountKey('plugin', pluginId)),
+  identityAllows: (connectorId, projectId) => identities.allowed(projectId, accountKey('plugin', connectorId)),
 })
-plugins.start()
+connectors.start()
 let githubCheck: { at: number; signedIn: Promise<boolean> } | null = null
 const suggestedSkills = new SkillDirectory()
 suggestions.service = new ToolSuggestions({
@@ -1642,7 +1642,7 @@ suggestions.service = new ToolSuggestions({
   },
   connections: () => {
     try {
-      return getSharedMcp()
+      return getMcpConnector()
         .list()
         .connections.map((entry) => ({
           id: entry.connection.id,
@@ -1654,13 +1654,13 @@ suggestions.service = new ToolSuggestions({
       return []
     }
   },
-  plugins: () =>
-    plugins.list().map((plugin) => ({
-      id: plugin.id,
-      name: plugin.name,
+  connectors: () =>
+    connectors.list().map((connector) => ({
+      id: connector.id,
+      name: connector.name,
       needsSetup:
-        plugin.credentials.some((slot) => slot.state !== 'saved') ||
-        (plugin.accounts ?? []).some((account) => !account.signedIn),
+        connector.credentials.some((slot) => slot.state !== 'saved') ||
+        (connector.accounts ?? []).some((account) => !account.signedIn),
     })),
   skills: () =>
     learning
@@ -1671,9 +1671,9 @@ suggestions.service = new ToolSuggestions({
         source: skill.installation?.source ?? null,
         skill: skill.installation?.skill ?? null,
       })),
-  listings: () => plugins.listed(),
-  readListings: () => void plugins.browse().catch(() => {}),
-  browse: (query) => plugins.browse(query),
+  listings: () => connectors.listed(),
+  readListings: () => void connectors.browse().catch(() => {}),
+  browse: (query) => connectors.browse(query),
   findSkill: async (source, name) =>
     (await suggestedSkills.search(name)).some((skill) => skill.source === source && skill.skill === name),
   githubSignedIn: () => {
@@ -1724,8 +1724,8 @@ const account: AccountService = new AccountService({
         identities,
         memory,
         mediaAccounts,
-        getSharedMcp,
-        plugins,
+        getMcpConnector,
+        connectors,
         hostBrowser,
         learning,
       },
@@ -1775,7 +1775,7 @@ agents.beforeProduction = (session) => {
   return productionMigrations.beforeProduction(project && project !== NO_PROJECT ? project : null, session.cwd)
 }
 const externalTools = new ExternalSessionTools(
-  getSharedMcp,
+  getMcpConnector,
   (sessionId, title, detail, signal, options) => agents.requestPermission(sessionId, title, detail, signal, options),
   (sessionId, title, detail, signal) => agents.approveProductionDeploy(sessionId, title, detail, signal),
 )
@@ -1783,7 +1783,7 @@ const externalSource = (session: AgentSessionInfo): ExternalSessionSource => {
   const project = projectOf(session)
   return {
     sessionId: session.id,
-    hostId: getSharedMcp().storage.hostId,
+    hostId: getMcpConnector().storage.hostId,
     provider: session.provider,
     accountId: session.settings.accountId ?? 'default',
     projectId: project && project !== NO_PROJECT ? project : null,
@@ -1794,7 +1794,7 @@ const externalSource = (session: AgentSessionInfo): ExternalSessionSource => {
     connectionIds: allowedConnections(
       workspace.getAppState<DuplicateChoices>(DUPLICATE_CHOICE_KEY, {}),
       session.id,
-      getSharedMcp().policy.snapshot().connections,
+      getMcpConnector().policy.snapshot().connections,
     ),
   }
 }
@@ -1803,15 +1803,15 @@ agents.setupOmissions = (session, settings) => {
   const projectId = projectOf(session)
   const omitted: SetupOmission[] = []
   try {
-    for (const connection of getSharedMcp().sessionConnections(
+    for (const connection of getMcpConnector().sessionConnections(
       settings.provider,
       settings.accountId ?? 'default',
       projectId,
     ))
       if (connection.status !== 'ready')
-        omitted.push({ kind: 'shared-mcp', name: connection.name, status: connection.status })
+        omitted.push({ kind: 'mcp-connector', name: connection.name, status: connection.status })
   } catch {
-    // Unreadable Shared MCP configuration is reported in Settings; it must not stop a switch.
+    // Unreadable MCP connector configuration is reported in Settings; it must not stop a switch.
   }
   try {
     rules.instructions(projectId, settings.provider)
@@ -1824,8 +1824,10 @@ agents.setupOmissions = (session, settings) => {
 // dispatcher is read only when a thread starts, after it exists.
 // Signed in to the Ramu account, an agent naming a host listed there links it through the account, if that host allows.
 const agentHosts = new AgentHostService(workspace, undefined, account)
-toolDelivery.changed = startToolDelivery({ workspace, plugins, getSharedMcp, learning, identities }, agentHosts, () =>
-  send('toolSync:changed', null),
+toolDelivery.changed = startToolDelivery(
+  { workspace, connectors, getMcpConnector, learning, identities },
+  agentHosts,
+  () => send('toolSync:changed', null),
 ).changed
 // Routines fail over between linked hosts: this host keeps copies of the routines it stands by for, and takes one over
 // only when it and another linked host both cannot reach the host running it.
@@ -1969,8 +1971,8 @@ const dispatcher = createDispatcher(
   },
   {
     workspace,
-    getSharedMcp,
-    plugins,
+    getMcpConnector,
+    connectors,
     identities,
     account,
     browser: browserBroker,
@@ -2064,7 +2066,7 @@ async function stop(intentional = false, exitCode = 0) {
   await Promise.all([reviews.settle(), memory.settle(), learning.settle()])
   terminals.closeAll()
   await externalTools.close()
-  await sharedMcp?.close()
+  await mcpConnector?.close()
   await hostBrowser.close()
   dispatcher.close()
   for (const c of clients) c.end()
@@ -2322,7 +2324,7 @@ async function performInvoke(
     if (!remote || device?.kind !== 'host') throw new InvokeRefused('Only a paired host can make this call.')
     const parsed = toolOfferSchema.safeParse(args?.[0])
     if (!parsed.success) throw new Error(describeValidationError(parsed.error))
-    const accepted = acceptOffer({ workspace, plugins, getSharedMcp, learning, identities }, parsed.data)
+    const accepted = acceptOffer({ workspace, connectors, getMcpConnector, learning, identities }, parsed.data)
     if (accepted.received) send('toolSync:changed', null)
     value = accepted
   } else if (method.startsWith('hostRoutines.')) {
@@ -2483,7 +2485,7 @@ const mcpHttp = createServer(async (req, res) => {
     return
   }
   if (mcpPath === '/mcp/external') {
-    // External tools stay off the trusted Ramu registry: a separate endpoint and server name, gated by Shared MCP policy.
+    // External tools stay off the trusted Ramu registry: a separate endpoint and server name, gated by MCP connector policy.
     try {
       await externalTools.serve(externalSource(source), req, res, await body(req))
     } catch {
@@ -2548,8 +2550,8 @@ const mcpHttp = createServer(async (req, res) => {
   )
   registerSettingsTools(server, source.id, settingsChanges)
   registerAbilityTools(server, abilities, source)
-  // Only where a script has something to call: Shared MCP tools this chat may use, on a provider without its own scripts.
-  if (usesRamuToolScripts(source) && hasExternalConnections(getSharedMcp(), externalSource(source)))
+  // Only where a script has something to call: MCP connector tools this chat may use, on a provider without its own scripts.
+  if (usesRamuToolScripts(source) && hasExternalConnections(getMcpConnector(), externalSource(source)))
     registerScriptTools(server, (name, args, signal) =>
       externalTools.invokeByName(externalSource(source), name, args, signal),
     )
@@ -2615,21 +2617,24 @@ const mcpHttp = createServer(async (req, res) => {
       ask: (detail, signal) => agents.requestPermission(source.id, 'Moving files to the trash', detail, signal),
     })
   const deployProject = workspace.getTask(source.taskId).projectId
-  const pluginProject = deployProject && deployProject !== NO_PROJECT ? deployProject : null
-  registerPluginCliTools(
+  const connectorProject = deployProject && deployProject !== NO_PROJECT ? deployProject : null
+  registerConnectorCliTools(
     server,
-    { clis: () => plugins.clis(pluginProject), secret: (id, slot) => plugins.secret(id, slot, pluginProject) },
+    {
+      clis: () => connectors.clis(connectorProject),
+      secret: (id, slot) => connectors.secret(id, slot, connectorProject),
+    },
     source,
     () => agents.get(source.id),
     (detail, signal) => agents.requestPermission(source.id, 'Platform CLI', detail, signal),
     (detail, signal) => agents.approveProductionDeploy(source.id, 'Platform CLI', detail, signal),
   )
-  registerPluginTools(
+  registerConnectorTools(
     server,
-    plugins,
-    (detail, signal) => agents.requestPermission(source.id, 'Plugin', detail, signal),
-    () => send('plugins:changed', null),
-    draftPluginsFolder,
+    connectors,
+    (detail, signal) => agents.requestPermission(source.id, 'Connector', detail, signal),
+    () => send('connectors:changed', null),
+    draftConnectorsFolder,
     (name) => {
       setToolAvailability(workspace, toolKey({ kind: 'plugin', name }), { all: true })
       send('toolSync:changed', null)
@@ -2895,7 +2900,7 @@ agents.toolConnection = (session) => {
     ...(skillsDir ? { skillsDir } : {}),
     ...(() => {
       try {
-        return hasExternalConnections(getSharedMcp(), externalSource(session))
+        return hasExternalConnections(getMcpConnector(), externalSource(session))
           ? { externalUrl: `http://127.0.0.1:${address.port}/mcp/external` }
           : {}
       } catch {

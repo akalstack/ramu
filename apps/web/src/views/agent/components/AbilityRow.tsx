@@ -58,7 +58,7 @@ export function AbilityRow({ call, sessionId, live }: { call: AbilityCall; sessi
     call.tokens ? t('{0} tokens', { '0': (call.tokens.input + call.tokens.output).toLocaleString() }) : '',
     call.credits !== undefined ? t('{0} credits left', { '0': call.credits.toLocaleString() }) : '',
   ].filter(Boolean)
-  // A 3D model comes from a plugin's service, so what was missing is set up under Plugins.
+  // A 3D model comes from a connector's service, so what was missing is set up under Connectors.
   const model = call.ability === 'model_3d'
   const again = (other: boolean) => {
     setRunning(other ? 'other' : 'same')
@@ -109,7 +109,7 @@ export function AbilityRow({ call, sessionId, live }: { call: AbilityCall; sessi
             variant="ghost"
             size="sm"
             className={GHOST_TEXT_BUTTON_CLASS}
-            onClick={() => openCustomize('plugins')}
+            onClick={() => openCustomize('connectors')}
           >
             {t('Open {0} in Connectors', { '0': call.mcp.server })}
           </Button>
@@ -149,7 +149,7 @@ export function AbilityRow({ call, sessionId, live }: { call: AbilityCall; sessi
                   window.dispatchEvent(
                     new CustomEvent('ramu:settings', {
                       detail: model
-                        ? { section: 'plugins' }
+                        ? { section: 'connectors' }
                         : { section: 'providers', target: isMediaAbility(call.ability) ? 'Media' : undefined },
                     }),
                   )

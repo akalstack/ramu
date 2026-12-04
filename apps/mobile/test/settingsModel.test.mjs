@@ -302,7 +302,7 @@ test('the phone menu has every desktop section a phone can use, arranged for a p
     'workflows',
     'review',
     'models',
-    'plugins',
+    'connectors',
     'skills',
     'chats',
     'routines',

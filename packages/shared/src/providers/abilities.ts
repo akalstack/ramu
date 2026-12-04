@@ -84,7 +84,7 @@ export interface AbilityCheck {
   typicalCostUsd?: number
 }
 
-/** A Shared MCP server's tool the person mapped to an ability, called through the thread's own Shared MCP access. */
+/** A MCP connector's tool the person mapped to an ability, called through the thread's own MCP connector access. */
 export interface AbilityMcpTool {
   connectionId: string
   tool: string
@@ -113,7 +113,7 @@ export interface AbilityMediaChoice {
 }
 
 /**
- * Auto picks the best signed-in provider; a fixed choice names one provider and model, a Shared MCP tool or a media
+ * Auto picks the best signed-in provider; a fixed choice names one provider and model, a MCP connector tool or a media
  * service; Off refuses the ability.
  */
 export type AbilityChoice =
@@ -137,7 +137,7 @@ export const mediaFor = (ability: Ability, connected: readonly MediaService[]): 
   connected.filter((service) => MEDIA_ABILITIES[service].includes(ability))
 
 /**
- * Abilities a Shared MCP tool can stand in for: text in (a long read's documents go in its prompt), and for image
+ * Abilities a MCP connector tool can stand in for: text in (a long read's documents go in its prompt), and for image
  * editing the images as data URLs in the tool's image field.
  */
 export const MCP_ABILITIES: readonly Ability[] = [
@@ -151,10 +151,10 @@ export const MCP_ABILITIES: readonly Ability[] = [
   'video_generation',
   'model_3d',
 ]
-/** The ones Auto can also try on a Shared MCP tool, which have a sample check to run first. */
+/** The ones Auto can also try on a MCP connector tool, which have a sample check to run first. */
 export const AUTO_MCP_ABILITIES: readonly Ability[] = ['image_generation', 'web_search']
 /**
- * The ones Auto uses on a plugin's mapped tool only after the person approves the first call in a thread, naming the
+ * The ones Auto uses on a connector's mapped tool only after the person approves the first call in a thread, naming the
  * service: each call spends the account's credits, so Auto never spends them unasked.
  */
 export const ASKED_MCP_ABILITIES: readonly Ability[] = [
@@ -165,7 +165,7 @@ export const ASKED_MCP_ABILITIES: readonly Ability[] = [
   'sound_effect',
 ]
 
-/** A Shared MCP tool offered for mapping, with its server's name for the menu. */
+/** A MCP connector tool offered for mapping, with its server's name for the menu. */
 export interface AbilityMcpToolOption extends AbilityMcpTool {
   server: string
 }
@@ -173,7 +173,7 @@ export interface AbilityMcpToolOption extends AbilityMcpTool {
 export const isMcpChoice = (choice: AbilityChoice | undefined): choice is AbilityMcpTool =>
   typeof choice === 'object' && 'connectionId' in choice
 
-/** A Shared MCP tool's live check, run through the first thread that would use it in Auto. */
+/** A MCP connector tool's live check, run through the first thread that would use it in Auto. */
 export interface AbilityMcpCheck extends AbilityMcpTool {
   ability: Ability
   ok: boolean
@@ -188,7 +188,7 @@ export interface AbilityMcpCheck extends AbilityMcpTool {
 export interface AbilityPreferences {
   choices: Partial<Record<Ability, AbilityChoice>>
   /**
-   * A Shared MCP tool Auto also tries, after the signed-in providers, for an ability a tool can stand in for. It is
+   * A MCP connector tool Auto also tries, after the signed-in providers, for an ability a tool can stand in for. It is
    * used only once its live check passed.
    */
   autoMcp?: Partial<Record<Ability, AbilityMcpTool>>
@@ -238,7 +238,7 @@ export function abilityRoutes(
       check.accountId === currentAccount(check.provider) &&
       !exclude.has(check.provider),
   )
-  // A Shared MCP tool runs through the thread's own MCP access, and a media service on its own key: never a provider.
+  // A MCP connector tool runs through the thread's own MCP access, and a media service on its own key: never a provider.
   if (isMcpChoice(choice) || isMediaChoice(choice)) return []
   if (typeof choice === 'object') {
     const check = passed.find((entry) => entry.provider === choice.provider)
@@ -333,7 +333,7 @@ export interface AbilityCall {
   status: 'done' | 'failed' | 'refused'
   provider?: AgentProvider | 'ramu'
   model?: string
-  /** The Shared MCP server and tool that ran it, when the ability is mapped to one. */
+  /** The MCP connector and tool that ran it, when the ability is mapped to one. */
   mcp?: { server: string; tool: string }
   /** The media service that made it on the person's own key, billed to that account. */
   media?: MediaService

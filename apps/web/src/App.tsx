@@ -2,7 +2,7 @@ import { useDesktopPresence } from './views/agent/lib/threadViewing'
 import { ResourcesStatus } from './chat/ResourcesStatus'
 import { SwitchBranchDialog, switchBranch } from './git/SwitchBranchDialog'
 import { FinishThreadDialog } from './chat/FinishThreadDialog'
-import { receivePluginLink } from './settings/pluginLinks'
+import { receiveConnectorLink } from './settings/connectorLinks'
 import { PendingThreadDelivery } from './composer/WaitingThreads'
 import { ToolSyncDelivery } from './customize/toolSync'
 import { PersonalMemorySync } from './workspace/PersonalMemorySync'
@@ -288,8 +288,8 @@ function Shell() {
       offerPairLink(link)
       window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'remote' } }))
     })
-    const offPluginLink = ramu.on('plugin:link', ({ link }) => {
-      if (receivePluginLink(link)) openCustomize('plugins')
+    const offConnectorLink = ramu.on('connector:link', ({ link }) => {
+      if (receiveConnectorLink(link)) openCustomize('connectors')
     })
     // Settings closes when an action inside it moves the person to a thread, such as starting a theme thread.
     const close = () => setSettingsOpen(false)
@@ -299,7 +299,7 @@ function Shell() {
       window.removeEventListener('ramu:settings-close', close)
       off()
       offLink()
-      offPluginLink()
+      offConnectorLink()
       window.removeEventListener('ramu:settings', open)
     }
   }, [])

@@ -18,7 +18,7 @@ import {
   DUPLICATE_CHOICE_KEY,
   duplicateConnectionIds,
   type DuplicateChoices,
-} from '../../mcp/duplicates'
+} from '../../connectors/mcp/duplicates'
 import { projectSetupOf } from './projectSetup'
 import { cursorArg, limitArg } from '../../paging'
 import { PROVIDER_MANAGED_KEY, type ProviderManaged } from '../../agent/projectSetup'
@@ -49,7 +49,7 @@ const toolReference = z.object({
 })
 
 export const registerAgentHandlers: RegisterHandlers = (ctx) => {
-  const { host, workspace, agents, attachmentStore, withContext, rules, getSharedMcp, environment } = ctx
+  const { host, workspace, agents, attachmentStore, withContext, rules, getMcpConnector, environment } = ctx
   // Just that one event, read as a thread's are, so a reference reaches nothing a reader of the thread could not.
   /** Secrets also kept as environment variables of new threads, replacing any of the same name. */
   const keepVariables = async (kept: { key: string; value: string }[]) => {
@@ -193,7 +193,7 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
           workspace.getAppState<SkillSharing>(SKILL_SHARING_KEY, {}),
           { projectId },
         )
-        const connections = getSharedMcp?.().sessionConnections(session.provider, accountId, projectId) ?? []
+        const connections = getMcpConnector?.().sessionConnections(session.provider, accountId, projectId) ?? []
         if (runtimeServers) {
           const seen = workspace.getAppState<ProviderManaged>(PROVIDER_MANAGED_KEY, {})
           const names = providerManagedServers({

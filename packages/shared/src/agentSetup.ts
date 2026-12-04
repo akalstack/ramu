@@ -9,7 +9,7 @@ export type SetupItemState =
   'configured' | 'delivered' | 'runtime-confirmed' | 'not-observable' | 'needs-refresh' | 'omitted'
 
 export interface SetupItem {
-  kind: 'rule' | 'native-mcp' | 'shared-mcp' | 'skill'
+  kind: 'rule' | 'native-mcp' | 'mcp-connector' | 'skill'
   name: string
   state: SetupItemState
   /** Why it is in this state, in one sentence of English that the client translates. */

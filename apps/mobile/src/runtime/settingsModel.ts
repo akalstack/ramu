@@ -367,7 +367,7 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           title: 'Suggest tools while threads run',
           help: 'Show a card in a thread when the agent or a link you share points to a tool that isn’t on. Turning one on is up to you.',
           words:
-            'tool tools plugin plugins mcp server skill recommend recommendation suggestion suggest card integration',
+            'tool tools connector connectors mcp server skill recommend recommendation suggestion suggest card integration',
         },
         {
           kind: 'choice',
@@ -814,8 +814,12 @@ const PHONE_ENTRIES: { section: SettingsSection; title: string; words: string }[
     title: 'Let threads use test devices',
     words: 'test devices simulator emulator ios android iphone pixel phone app setup xcode in use stop',
   },
-  { section: 'plugins', title: 'MCP servers', words: 'shared tools external service connection skills' },
-  { section: 'plugins', title: 'Added connectors', words: 'plugin marketplace index integration service credential' },
+  { section: 'connectors', title: 'MCP servers', words: 'shared tools external service connection skills' },
+  {
+    section: 'connectors',
+    title: 'Added connectors',
+    words: 'connector marketplace index integration service credential',
+  },
   { section: 'skills', title: 'Skills', words: 'installed skills your own skill archive restore' },
   { section: 'memory', title: 'Memories', words: 'remember forget saved memory archive restore' },
   {

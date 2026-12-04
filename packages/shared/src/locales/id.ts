@@ -5270,14 +5270,14 @@ export const indonesian: Readonly<Record<string, string>> = {
   'The service did not offer a supported sign-in.': 'Layanan tidak menawarkan login yang didukung.',
   'Also connected through Ramu': 'Juga terhubung lewat Ramu',
   'Connect through Ramu…': 'Hubungkan lewat Ramu…',
-  'Add to Shared MCP': 'Tambahkan ke MCP bersama',
+  'Add to MCP connector': 'Tambahkan ke konektor MCP',
   'Available to: {providers} in {project}': 'Tersedia untuk: {providers} di {project}',
   'This command runs on this host with your user’s files and processes. Saving never starts it.':
     'Perintah ini berjalan di host ini dengan akses ke file dan proses penggunamu. Menyimpan tidak akan menjalankannya.',
   'Values are not copied. Enter these again as write-only credentials: {names}':
     'Nilai tidak disalin. Masukkan lagi sebagai kredensial hanya-tulis: {names}',
-  'Once you approve the Shared MCP copy, Ramu stops adding the declared copy to other providers and offers the approved tools instead. The provider that declares it keeps its own copy. Removing the connection restores sharing.':
-    'Setelah kamu menyetujui salinan MCP bersama, Ramu menawarkan alat yang disetujui ke provider lain sebagai ganti salinan yang dideklarasikan. Provider yang mendeklarasikannya tetap memakai salinannya sendiri. Menghapus koneksi memulihkan pembagian.',
+  'Once you approve the MCP connector copy, Ramu stops adding the declared copy to other providers and offers the approved tools instead. The provider that declares it keeps its own copy. Removing the connection restores sharing.':
+    'Setelah kamu menyetujui salinan konektor MCP, Ramu menawarkan alat yang disetujui ke provider lain sebagai ganti salinan yang dideklarasikan. Provider yang mendeklarasikannya tetap memakai salinannya sendiri. Menghapus koneksi memulihkan pembagian.',
   'Providers for {name}': 'Provider untuk {name}',
   Shared: 'Dibagikan',
   'The connection is disabled.': 'Koneksi dinonaktifkan.',
@@ -7260,7 +7260,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'This host has not reported any models yet.': 'Host ini belum melaporkan model apa pun.',
   'Model set step': 'Langkah set model',
   'Reasoning effort level': 'Level effort penalaran',
-  'Deploys to {0} through its plugin.': 'Deploy ke {0} lewat plugin-nya.',
+  'Deploys to {0} through its connector.': 'Deploy ke {0} lewat konektor-nya.',
   'Ask the project’s agent to deploy, and Ramu asks before each command that changes anything.':
     'Minta agent proyek untuk men-deploy, dan Ramu bertanya sebelum setiap perintah yang mengubah sesuatu.',
   'Open Connectors': 'Buka Konektor',
@@ -7292,18 +7292,18 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Marketplaces Browse lists. Claude Code marketplaces work too.':
     'Marketplace yang ditampilkan Jelajahi. Marketplace Claude Code juga bisa.',
   'Needs {what}': 'Perlu {what}',
-  'No listed plugin matches.': 'Tidak ada plugin terdaftar yang cocok.',
-  'No plugins yet. Browse the index below, or install one from a Git address or a folder.':
-    'Belum ada plugin. Jelajahi indeks di bawah, atau pasang dari alamat Git atau folder.',
+  'No listed connector matches.': 'Tidak ada konektor terdaftar yang cocok.',
+  'No connectors yet. Browse the index below, or install one from a Git address or a folder.':
+    'Belum ada konektor. Jelajahi indeks di bawah, atau pasang dari alamat Git atau folder.',
   'Not used in Ramu: {parts}': 'Tidak dipakai di Ramu: {parts}',
-  'One install adds a service’s skills, MCP servers, credential and safe commands for every provider. Plugins in the Claude Code and Codex layout work here too.':
-    'Sekali pasang menambahkan skill, server MCP, kredensial, dan perintah aman sebuah layanan untuk semua provider. Plugin dengan susunan Claude Code dan Codex juga bisa dipakai di sini.',
+  'One install adds a service’s skills, MCP servers, credential and safe commands for every provider. Connectors in the Claude Code and Codex layout work here too.':
+    'Sekali pasang menambahkan skill, server MCP, kredensial, dan perintah aman sebuah layanan untuk semua provider. Konektor dengan susunan Claude Code dan Codex juga bisa dipakai di sini.',
   'One project': 'Satu proyek',
   'Paste {label}. It stays in this computer’s credential store.':
     'Tempel {label}. Disimpan di penyimpanan kredensial komputer ini.',
-  'Plugin source': 'Sumber plugin',
-  'Plugins listed in the indexes below. Each one shows what it adds before anything is installed.':
-    'Plugin yang terdaftar di indeks di bawah. Masing-masing menunjukkan apa yang ditambahkannya sebelum dipasang.',
+  'Connector source': 'Sumber konektor',
+  'Connectors listed in the indexes below. Each one shows what it adds before anything is installed.':
+    'Konektor yang terdaftar di indeks di bawah. Masing-masing menunjukkan apa yang ditambahkannya sebelum dipasang.',
   'Reading…': 'Membaca…',
   'Remove {name}': 'Hapus {name}',
   'Remove {name}?': 'Hapus {name}?',
@@ -7313,14 +7313,14 @@ export const indonesian: Readonly<Record<string, string>> = {
   Sandbox: 'Sandbox',
   'Scope: {scope}': 'Cakupan: {scope}',
   'Search connectors': 'Cari konektor',
-  'Search plugins, such as render or analytics': 'Cari plugin, misalnya render atau analytics',
+  'Search connectors, such as render or analytics': 'Cari konektor, misalnya render atau analytics',
   'Sign in with your own client: paste its client id, then finish in the browser.':
     'Masuk dengan client kamu sendiri: tempel client ID-nya, lalu selesaikan di browser.',
   Signed: 'Bertanda tangan',
   'Signed by {name}': 'Ditandatangani oleh {name}',
   Unsigned: 'Tanpa tanda tangan',
   'Update: {changes}': 'Pembaruan: {changes}',
-  '{count} plugins': '{count} plugin',
+  '{count} connectors': '{count} konektor',
   'Added connectors': 'Konektor terpasang',
   'No connectors yet': 'Belum ada konektor',
   'Install one in Settings → Connectors on the host.': 'Pasang di Pengaturan → Konektor di host.',
@@ -7587,16 +7587,16 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Installed · {count}': 'Terpasang · {count}',
   'Marketplaces Available lists. Claude Code marketplaces work too.':
     'Marketplace yang didaftar di Tersedia. Marketplace Claude Code juga bisa.',
-  'No listed plugin matches “{query}”.': 'Tidak ada plugin terdaftar yang cocok dengan “{query}”.',
-  'Nothing installed yet. Pick a plugin below; each one shows what it adds first.':
-    'Belum ada yang terpasang. Pilih plugin di bawah; masing-masing menunjukkan apa yang ditambahkannya lebih dulu.',
+  'No listed connector matches “{query}”.': 'Tidak ada konektor terdaftar yang cocok dengan “{query}”.',
+  'Nothing installed yet. Pick a connector below; each one shows what it adds first.':
+    'Belum ada yang terpasang. Pilih konektor di bawah; masing-masing menunjukkan apa yang ditambahkannya lebih dulu.',
   'Projects in folders matching {0}': 'Proyek di folder yang cocok dengan {0}',
   'Projects no rule picks use the default identity. Rules pick it from a folder or remote.':
     'Proyek yang tidak dipilih aturan mana pun memakai identitas default. Aturan memilihnya dari folder atau remote.',
   'Projects with a remote on {0}': 'Proyek dengan remote di {0}',
   'Projects with a remote on {0} owned by {1}': 'Proyek dengan remote di {0} milik {1}',
   'Suggested:': 'Saran:',
-  'The indexes list no plugins yet.': 'Indeks belum mendaftar plugin apa pun.',
+  'The indexes list no connectors yet.': 'Indeks belum mendaftar konektor apa pun.',
   'Used by {names}': 'Dipakai oleh {names}',
   '{name} could not be read: {error}': '{name} tidak bisa dibaca: {error}',
   'Commits use your Git config as they do today. Add identities later in Settings.':
@@ -7991,8 +7991,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Choose tools': 'Pilih tool',
   'Choose which tools ask before they run': 'Pilih tool mana yang bertanya sebelum berjalan',
   'Claude plugins': 'Plugin Claude',
-  'Claude’s plugin directory. Ramu uses their skills, MCP servers, agents and slash commands.':
-    'Direktori plugin Claude. Ramu memakai skill, server MCP, agen, dan slash command-nya.',
+  'Claude’s connector directory. Ramu uses their skills, MCP servers, agents and slash commands.':
+    'Direktori konektor Claude. Ramu memakai skill, server MCP, agen, dan slash command-nya.',
   'Its MCP servers': 'Server MCP-nya',
   'No file changes': 'Tidak ada perubahan file',
   'Open connector': 'Buka konektor',

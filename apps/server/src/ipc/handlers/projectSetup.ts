@@ -36,8 +36,11 @@ function withProviderManaged(setup: ProjectSetup, seen: ProviderManaged): Projec
  * The person's own setup and what applies in every project: no project folders are read, and each choice is the
  * all-projects one, with a count of the projects that chose differently.
  */
-export function everywhereSetupOf({ workspace, getSharedMcp }: Pick<HandlerContext, 'workspace' | 'getSharedMcp'>) {
-  const managed = (getSharedMcp?.().list().connections ?? [])
+export function everywhereSetupOf({
+  workspace,
+  getMcpConnector,
+}: Pick<HandlerContext, 'workspace' | 'getMcpConnector'>) {
+  const managed = (getMcpConnector?.().list().connections ?? [])
     .filter(({ connection }) => connection.scope.hostWide)
     .map(({ connection }) => ({ id: connection.id, transport: connection.transport }))
   return withProviderManaged(
@@ -54,9 +57,9 @@ export function everywhereSetupOf({ workspace, getSharedMcp }: Pick<HandlerConte
   )
 }
 
-/** Discovery for one project from its folders and the Shared MCP connections on this host. Nothing is executed. */
+/** Discovery for one project from its folders and the MCP connector connections on this host. Nothing is executed. */
 export function projectSetupOf(
-  { workspace, getSharedMcp }: Pick<HandlerContext, 'workspace' | 'getSharedMcp'>,
+  { workspace, getMcpConnector }: Pick<HandlerContext, 'workspace' | 'getMcpConnector'>,
   projectId: string,
 ) {
   const sharing = workspace.getAppState<McpSharing>(MCP_SHARING_KEY, {})
@@ -67,7 +70,7 @@ export function projectSetupOf(
   // A multi-repository workspace folder may hold its own configuration beside the repositories.
   if (project.root && !roots.some((root) => root.path === project.root))
     roots.unshift({ label: project.name, path: project.root })
-  const managed = (getSharedMcp?.().list().connections ?? [])
+  const managed = (getMcpConnector?.().list().connections ?? [])
     .filter(({ connection }) => connection.scope.hostWide || connection.scope.projectIds.includes(projectId))
     .map(({ connection }) => ({ id: connection.id, transport: connection.transport }))
   return {
@@ -81,7 +84,7 @@ export function projectSetupOf(
 
 /** What agents get in a project, merged across providers and repositories, and which servers Ramu shares. */
 export const registerProjectSetupHandlers: RegisterHandlers = (ctx) => {
-  const { workspace, getSharedMcp } = ctx
+  const { workspace, getMcpConnector } = ctx
   const sharing = () => workspace.getAppState<McpSharing>(MCP_SHARING_KEY, {})
   const skillSharing = () => workspace.getAppState<SkillSharing>(SKILL_SHARING_KEY, {})
   const admin = () => {
@@ -95,10 +98,10 @@ export const registerProjectSetupHandlers: RegisterHandlers = (ctx) => {
       run: (projectId: string | null) => (projectId ? setupOf(projectId).setup : everywhereSetupOf(ctx)),
     },
     /**
-     * Copies a declared server's non-secret definition into Shared MCP for this project. Values of its environment and
+     * Copies a declared server's non-secret definition into MCP connector for this project. Values of its environment and
      * headers are never read: the person provides credentials or signs in afterwards, and nothing connects until they
      * choose Connect. A declared copy that Ramu was sharing stops being added to other providers only at the
-     * connection's first approval, so one server is not offered twice and no provider loses it before the Shared MCP
+     * connection's first approval, so one server is not offered twice and no provider loses it before the MCP connector
      * copy works; the provider that declares it keeps its own copy, and removing the connection restores sharing.
      */
     'mcp.import': {
@@ -110,7 +113,7 @@ export const registerProjectSetupHandlers: RegisterHandlers = (ctx) => {
         const projectId = providers ? second : first
         const key = providers ? first : second
         admin()
-        if (!getSharedMcp) throw new Error('Update this host for Shared MCP management')
+        if (!getMcpConnector) throw new Error('Update this host for MCP connector management')
         const { project, setup } = setupOf(projectId)
         const server = setup.mcp.find((entry) => entry.key === key)
         if (!server) throw new Error('This server is no longer declared in the project’s setup.')
@@ -122,7 +125,7 @@ export const registerProjectSetupHandlers: RegisterHandlers = (ctx) => {
           )
         const cwd = project.root ?? setup.roots[0]?.path
         if (transport.type === 'stdio' && !cwd) throw new Error('This project has no folder to run the command in.')
-        const connection = getSharedMcp().save({
+        const connection = getMcpConnector().save({
           name: server.name,
           serviceAccountId: 'default',
           enabled: true,

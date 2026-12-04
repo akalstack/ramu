@@ -19,7 +19,7 @@ import { useComputers } from '../workspace/computers'
 import { useHost } from '../workspace/HostProvider'
 import { SettingsSectionHead } from './cards'
 
-const TOOL_GROUPS = new Set<TransferGroup>(['plugins', 'skills', 'mcp'])
+const TOOL_GROUPS = new Set<TransferGroup>(['connectors', 'skills', 'mcp'])
 
 interface Review {
   file: SettingsExport
@@ -31,7 +31,7 @@ interface Review {
 
 /**
  * Copy settings from a paired host, or export and import them as a file: appearance, models and abilities, agent
- * defaults, Git and commit style, notifications, rules, identities, everywhere notes, and plugins, skills and MCP
+ * defaults, Git and commit style, notifications, rules, identities, everywhere notes, and connectors, skills and MCP
  * servers as their setup. Paths, credentials, account tokens and workspace state never move. Every value that would
  * change is listed before **Copy**; tools then wait in Customize for their own review here.
  */

@@ -158,7 +158,7 @@ function ShareRow({
 }
 
 /**
- * Previews what importing a declared server into Shared MCP copies (its address or command, never its values) and
+ * Previews what importing a declared server into MCP connector copies (its address or command, never its values) and
  * where it will apply, then asks before saving. Nothing runs and no provider file changes.
  */
 function ImportDialog({

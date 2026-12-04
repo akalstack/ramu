@@ -98,20 +98,20 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     help: 'Applies on the selected execution host. Keep Ramu desktop open there. Helpers and other access modes need browser-only approval. Changes apply the next time the provider starts.',
     words: 'browser provider override profile temporary default sessions control',
   },
-  { section: 'plugins', title: 'MCP servers', words: 'shared tools external service connection authentication' },
+  { section: 'connectors', title: 'MCP servers', words: 'shared tools external service connection authentication' },
   {
-    section: 'plugins',
+    section: 'connectors',
     title: 'Services',
     words:
-      'connectors plugins install marketplace directory index extension service integration railway fly cloudflare supabase grafana amplitude salesforce',
+      'connectors connectors install marketplace directory index extension service integration railway fly cloudflare supabase grafana amplitude salesforce',
   },
   {
-    section: 'plugins',
+    section: 'connectors',
     title: 'Channels',
     words: 'telegram discord chat app bot channel allowlist owner can ask group reactions',
   },
   { section: 'skills', title: 'Skills', words: 'installed skills your own skill install preview copy archive' },
-  { section: 'plugins', title: 'Install from a source', words: 'git folder plugin.json claude code codex' },
+  { section: 'connectors', title: 'Install from a source', words: 'git folder plugin.json claude code codex' },
   {
     section: 'providers',
     title: 'Ramu account',
@@ -372,7 +372,8 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     title: 'Suggest tools while threads run',
     path: 'suggestTools',
     help: 'Show a card in a thread when the agent or a link you share points to a tool that isn’t on. Turning one on is up to you.',
-    words: 'tool tools plugin plugins mcp server skill recommend recommendation suggestion suggest card integration',
+    words:
+      'tool tools connector connectors mcp server skill recommend recommendation suggestion suggest card integration',
   },
   {
     section: 'system',
@@ -772,7 +773,7 @@ export const AGENT_SETTINGS: SettingsCatalogEntry[] = [
     title: ABILITY_LABELS[ability],
     path: `abilities.choices.${ability}`,
     words: `ability abilities provider ${ability.replaceAll('_', ' ')}`,
-    help: 'auto (the default), off, or one provider and model. Only the person can choose a Shared MCP tool or a media service.',
+    help: 'auto (the default), off, or one provider and model. Only the person can choose a MCP connector tool or a media service.',
   })),
 ]
 

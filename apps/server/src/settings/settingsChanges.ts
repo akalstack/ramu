@@ -46,7 +46,7 @@ const pageLabel = (section: SettingsMenuId) => SETTINGS_MENU.find((entry) => ent
 const ALWAYS_ASKS = /^(?:goals|agentBrowser|abilities\.choices)\./
 const ABILITY = /^abilities\.choices\./
 
-/** A choice of a Shared MCP tool or a paid media service, which only the person makes, sees and clears. */
+/** A choice of a MCP connector tool or a paid media service, which only the person makes, sees and clears. */
 const personsRoute = (path: string, value: unknown) =>
   ABILITY.test(path) && !!value && typeof value === 'object' && !('provider' in value && 'model' in value)
 

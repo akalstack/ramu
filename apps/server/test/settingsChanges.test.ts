@@ -162,7 +162,7 @@ it('waits for Apply even in Full access for an agent’s own limits, its browser
   expect(saved.abilities.choices.web_search).toBeUndefined()
 })
 
-it('never sends an ability to a Shared MCP tool or a media service, nor shows or clears the person’s own', async () => {
+it('never sends an ability to a MCP connector tool or a media service, nor shows or clears the person’s own', async () => {
   const route = { connectionId: 'private', tool: 'search', arguments: { key: 'secret' } }
   for (const value of [route, { ...route, provider: 'codex' }, { media: 'elevenlabs' }])
     await expect(changes.request('session', [{ path: 'abilities.choices.web_search', value }], 'x')).rejects.toThrow(

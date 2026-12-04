@@ -20,7 +20,7 @@ import { useState } from 'react'
 import { planName, type ProviderStatus } from '@ramu/shared/providers/providers'
 import type { AgentProvider } from '@ramu/shared/types'
 import { accountKey } from '@ramu/shared/identities'
-import type { SharedMcpAccountReadiness } from '@ramu/shared/mcp'
+import type { McpConnectorAccountReadiness } from '@ramu/shared/mcp'
 import { t } from '../i18n'
 import { ramu } from '../ipc'
 import { SettingsField } from './SettingsScope'
@@ -67,10 +67,10 @@ export function ProviderLoginRow({
   onToggleAccount: (enabled: boolean) => void
   onRename: (name: string) => void
   onRemove: () => void
-  /** Shared MCP state for this login; absent hides it. Sharing itself is one switch for the provider. */
+  /** MCP connector state for this login; absent hides it. Sharing itself is one switch for the provider. */
   mcpSharing?: {
     /** Whether the login can use the shared connections now, once known. */
-    readiness?: SharedMcpAccountReadiness
+    readiness?: McpConnectorAccountReadiness
     rechecking?: boolean
     onRecheck?: () => void
   }

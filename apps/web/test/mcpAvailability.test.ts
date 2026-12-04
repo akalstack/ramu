@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest'
-import type { SharedMcpAccountReadiness, SharedMcpConnection } from '@ramu/shared/mcp'
+import type { McpConnectorAccountReadiness, McpConnectorConnection } from '@ramu/shared/mcp'
 import { connectionAvailability } from '../src/settings/mcpAvailability'
 
-const connection: SharedMcpConnection = {
+const connection: McpConnectorConnection = {
   id: 'c',
   hostId: 'h',
   name: 'Tracker',
@@ -14,10 +14,10 @@ const connection: SharedMcpConnection = {
   transport: { type: 'http', url: 'https://tracker.example/mcp', headerSecretRefs: {} },
 }
 const login = (
-  provider: SharedMcpAccountReadiness['provider'],
+  provider: McpConnectorAccountReadiness['provider'],
   accountId: string,
-  status: SharedMcpAccountReadiness['status'],
-): SharedMcpAccountReadiness => ({
+  status: McpConnectorAccountReadiness['status'],
+): McpConnectorAccountReadiness => ({
   provider,
   accountId,
   status,

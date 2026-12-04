@@ -26,7 +26,7 @@ export const ALWAYS_LOADED: ReadonlySet<string> = new Set([
   // Only registered where the provider runs background commands Ramu tracks. It is called as a reply ends, when an
   // agent that has to search for it ends the reply without it.
   'background_wait',
-  // Only registered when the chat has Shared MCP tools; an agent that never finds it makes one call per turn.
+  // Only registered when the chat has MCP connector tools; an agent that never finds it makes one call per turn.
   'run_script',
   // The session's instructions are short because this has the rest; an agent that cannot find it would guess.
   'tool_guide',

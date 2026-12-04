@@ -1,4 +1,4 @@
-// What the Live app sheet shows on both clients. Agents reach platforms through plugins or CLIs, so nothing here names
+// What the Live app sheet shows on both clients. Agents reach platforms through connectors or CLIs, so nothing here names
 // one: the latest deploy is read from the checks the Git host lists on the default branch, and the live address is
 // watched from the host.
 import type { ForgeCheck } from './forge'

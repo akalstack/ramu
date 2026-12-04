@@ -1,7 +1,7 @@
 import { ruleCharacters, ruleDelivery, ruleDeliveryBlock } from '@ramu/shared/rules'
 import type { AgentSetupSnapshot, SetupItem, ToolRequirementStatus } from '@ramu/shared/agentSetup'
 import { RULE_TOTAL_LIMIT, type AgentProvider, type Rule } from '@ramu/shared/types'
-import type { SharedMcpAccountReadiness } from '@ramu/shared/mcp'
+import type { McpConnectorAccountReadiness } from '@ramu/shared/mcp'
 
 export interface SetupInputs {
   sessionId: string
@@ -21,7 +21,7 @@ export interface SetupInputs {
   sharedSkills: readonly string[]
   /** MCP tools each shared skill asks for (`allowed-tools`), by skill name. */
   skillTools?: Readonly<Record<string, readonly string[]>>
-  connections: readonly { connectionId?: string; name: string; status: SharedMcpAccountReadiness['status'] }[]
+  connections: readonly { connectionId?: string; name: string; status: McpConnectorAccountReadiness['status'] }[]
   /** Connection ids the provider also loads from its own configuration, and the ones this thread hides. */
   duplicates?: ReadonlySet<string>
   hidden?: readonly string[]
@@ -83,7 +83,7 @@ const DUPLICATE_NATIVE =
 
 function hiddenOrBoth(
   connectionId: string,
-  status: SharedMcpAccountReadiness['status'],
+  status: McpConnectorAccountReadiness['status'],
   hidden: readonly string[],
 ): Pick<SetupItem, 'state' | 'reason' | 'duplicate'> {
   const native = hidden.includes(connectionId)
@@ -94,7 +94,7 @@ function hiddenOrBoth(
   }
 }
 
-const connectionReasons: Record<SharedMcpAccountReadiness['status'], string> = {
+const connectionReasons: Record<McpConnectorAccountReadiness['status'], string> = {
   ready:
     'Checked and approved for this login. Its approved tools reach the thread through the shared_mcp server, and each call asks first.',
   'approval-needed': 'Review access for this login in Settings → Connectors → MCP servers.',
@@ -241,7 +241,7 @@ export function buildSetupSnapshot(input: SetupInputs): AgentSetupSnapshot {
   }
   for (const connection of input.connections)
     items.push({
-      kind: 'shared-mcp',
+      kind: 'mcp-connector',
       name: connection.name,
       ...(connection.connectionId && input.duplicates?.has(connection.connectionId)
         ? hiddenOrBoth(connection.connectionId, connection.status, input.hidden ?? [])

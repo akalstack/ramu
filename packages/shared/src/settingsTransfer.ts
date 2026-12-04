@@ -1,6 +1,6 @@
 // Moving settings between hosts: **Copy settings from…** a paired host, and **Export settings** / **Import settings**
 // as a file for a machine with no paired host. Only portable groups move; executable paths, credentials, account
-// tokens, workspace state and device permissions never do. Every import is reviewed value by value first. Plugins,
+// tokens, workspace state and device permissions never do. Every import is reviewed value by value first. Connectors,
 // skills and MCP servers move as their setup and wait on the receiving host for their own install review.
 import { z } from 'zod'
 import { identitySchema, type IdentitySettings } from './identities'
@@ -13,7 +13,7 @@ import {
   type ToolsHere,
 } from './toolSync'
 import type { AppPreferences, ModelPreferences } from './types'
-import { preferencesFromV1 } from './v1Settings'
+import { preferencesFromV1, transferGroupsFromV1 } from './v1Settings'
 
 export const TRANSFER_GROUPS = [
   {
@@ -89,17 +89,18 @@ export const TRANSFER_GROUPS = [
   { id: 'rules', label: 'Rules', keys: [] },
   { id: 'identities', label: 'Identities', keys: [] },
   { id: 'memories', label: 'Everywhere notes', keys: [] },
-  { id: 'plugins', label: 'Connectors', keys: [] },
+  { id: 'connectors', label: 'Connectors', keys: [] },
   { id: 'skills', label: 'Skills', keys: [] },
   { id: 'mcp', label: 'MCP servers', keys: [] },
 ] as const
 export type TransferGroup = (typeof TRANSFER_GROUPS)[number]['id']
 export const TRANSFER_GROUP_IDS = TRANSFER_GROUPS.map((group) => group.id) as TransferGroup[]
+const isTransferGroup = (id: string): id is TransferGroup => (TRANSFER_GROUP_IDS as string[]).includes(id)
 
 const TOOL_LABEL: Record<ToolKind, string> = { plugin: 'Connector', skill: 'Skill', mcp: 'MCP server' }
 
 /** The group each kind of tool travels in. */
-export const TOOL_GROUP: Record<ToolKind, TransferGroup> = { plugin: 'plugins', skill: 'skills', mcp: 'mcp' }
+export const TOOL_GROUP: Record<ToolKind, TransferGroup> = { plugin: 'connectors', skill: 'skills', mcp: 'mcp' }
 
 /** Groups checked by default; identities only when the source has more than its default, and notes never. */
 export function defaultGroups(file: Pick<SettingsExport, 'identities'>): TransferGroup[] {
@@ -140,7 +141,7 @@ export const settingsExportSchema = z
     version: z.union([z.literal(2), z.literal(3)]),
     exportedAt: z.number().int(),
     host: z.string().max(200),
-    groups: z.array(z.enum(TRANSFER_GROUP_IDS as [TransferGroup, ...TransferGroup[]])).max(TRANSFER_GROUPS.length),
+    groups: z.array(z.string().max(40)).max(TRANSFER_GROUPS.length),
     preferences: z.record(z.string().max(60), z.unknown()),
     models: z.unknown().optional(),
     rules: z.array(rule).max(500).optional(),
@@ -151,15 +152,25 @@ export const settingsExportSchema = z
       })
       .optional(),
     memories: z.array(note).max(2000).optional(),
-    /** Plugins, skills and MCP servers as their setup, never a key or a path; each is reviewed again where it lands. */
+    /** Connectors, skills and MCP servers as their setup, never a key or a path; each is reviewed again where it lands. */
     tools: z.array(portableToolSchema).max(300).optional(),
     /** Tools that stay on the source host, so the review says so. */
     skippedTools: z.array(skippedToolSchema).max(300).optional(),
   })
+  .superRefine((file, context) => {
+    const known = file.version === 3 ? file.groups : transferGroupsFromV1(file.groups)
+    for (const group of known)
+      if (!isTransferGroup(group)) context.addIssue({ code: 'custom', message: `Unknown settings group: ${group}` })
+  })
   .transform((file) =>
     file.version === 3
-      ? { ...file, version: 3 as const }
-      : { ...file, version: 3 as const, preferences: preferencesFromV1(file.preferences) },
+      ? { ...file, version: 3 as const, groups: file.groups.filter(isTransferGroup) }
+      : {
+          ...file,
+          version: 3 as const,
+          groups: transferGroupsFromV1(file.groups).filter(isTransferGroup),
+          preferences: preferencesFromV1(file.preferences),
+        },
   )
 export type SettingsExport = z.infer<typeof settingsExportSchema>
 export type PortableRule = z.infer<typeof rule>
@@ -179,7 +190,7 @@ export function portablePreferences(
 
 export interface TransferChange {
   group: TransferGroup
-  /** A setting's path, `Rule: <name>`, `Identity: <name>`, `Note: <title>`, or a plugin, skill or server's name. */
+  /** A setting's path, `Rule: <name>`, `Identity: <name>`, `Note: <title>`, or a connector, skill or server's name. */
   label: string
   before: string | null
   after: string

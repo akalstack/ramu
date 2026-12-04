@@ -108,7 +108,7 @@ describe('runScript', () => {
 describe('run_script tool', () => {
   const text = (value: unknown): CallToolResult => ({ content: [{ type: 'text', text: JSON.stringify(value) }] })
 
-  it('calls Shared MCP tools by the name the provider shows and marks a failed script as an error', async () => {
+  it('calls MCP connector tools by the name the provider shows and marks a failed script as an error', async () => {
     const seen: string[] = []
     const registry = new ToolRegistry(new McpServer({ name: 'test', version: '1' }), false)
     registerScriptTools(registry.server, async (name, args) => {

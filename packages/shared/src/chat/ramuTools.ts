@@ -120,9 +120,6 @@ const KNOWN = new Set([
   'connector_add',
   'connector_create',
   'connector_find',
-  'plugin_create',
-  'plugin_install',
-  'plugin_search',
   'tool_suggest',
   'project_add',
   'project_create',
@@ -666,7 +663,7 @@ function describeSurfaceTool(
   return { done, running, icon, ...(subject ? { subject } : {}), facts }
 }
 
-/** A Shared MCP tool's provider-safe name (`linear-1a2b3c__get_issue`) as a person reads it: `linear: get_issue`. */
+/** A MCP connector tool's provider-safe name (`linear-1a2b3c__get_issue`) as a person reads it: `linear: get_issue`. */
 const sharedToolLabel = (name: string) =>
   name.replace(/^(?:mcp__)?shared_mcp(?:__|\.|_)/, '').replace(/^(.+?)-[0-9a-f]{6}__/, '$1: ')
 

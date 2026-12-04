@@ -2,14 +2,14 @@ import { useEffect, useState } from 'react'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { t, useLanguage } from '../i18n'
 import { McpSection } from './McpSection'
-import { PluginsSection } from './PluginsSection'
+import { ConnectorsSection } from './ConnectorsSection'
 import { ChannelsSection } from './ChannelsSection'
 import { SkillsSection } from './SkillsSection'
 import { ProviderFound } from './ProviderFound'
 import { useCustomizeTarget } from './openCustomize'
 
-type ConnectorView = 'plugins' | 'mcp' | 'channels'
-const CONNECTOR_SECTIONS = ['plugins', 'mcp'] as const
+type ConnectorView = 'connectors' | 'mcp' | 'channels'
+const CONNECTOR_SECTIONS = ['connectors', 'mcp'] as const
 const SKILL_SECTIONS = ['skills'] as const
 
 /**
@@ -19,18 +19,20 @@ const SKILL_SECTIONS = ['skills'] as const
 export function ConnectorSettings({ show }: { show?: { view: ConnectorView } }) {
   useLanguage()
   const target = useCustomizeTarget(CONNECTOR_SECTIONS)
-  const [view, setView] = useState<ConnectorView>(() => show?.view ?? (target?.section === 'mcp' ? 'mcp' : 'plugins'))
+  const [view, setView] = useState<ConnectorView>(
+    () => show?.view ?? (target?.section === 'mcp' ? 'mcp' : 'connectors'),
+  )
   useEffect(() => {
     if (show) setView(show.view)
   }, [show])
   useEffect(() => {
-    if (target) setView(target.section === 'mcp' ? 'mcp' : 'plugins')
+    if (target) setView(target.section === 'mcp' ? 'mcp' : 'connectors')
   }, [target])
   const item = target?.item ? { id: target.item } : null
   return (
     <Tabs value={view} onValueChange={(next) => setView(next as ConnectorView)} className="flex-col gap-5">
       <TabsList variant="line" className="h-9! w-full justify-start gap-4 border-b border-(--line) p-0">
-        <TabsTrigger value="plugins" className="flex-none px-0.5 text-control">
+        <TabsTrigger value="connectors" className="flex-none px-0.5 text-control">
           {t('Services')}
         </TabsTrigger>
         <TabsTrigger value="mcp" className="flex-none px-0.5 text-control">
@@ -40,10 +42,10 @@ export function ConnectorSettings({ show }: { show?: { view: ConnectorView } }) 
           {t('Channels')}
         </TabsTrigger>
       </TabsList>
-      <TabsContent value="plugins" className="@container flex flex-col">
-        <PluginsSection
-          open={target?.section === 'plugins' ? item : null}
-          install={target?.section === 'plugins' ? target.install : null}
+      <TabsContent value="connectors" className="@container flex flex-col">
+        <ConnectorsSection
+          open={target?.section === 'connectors' ? item : null}
+          install={target?.section === 'connectors' ? target.install : null}
         />
       </TabsContent>
       <TabsContent value="mcp" className="@container flex flex-col">
@@ -63,7 +65,7 @@ export function SkillSettings({ onOpenConnectors }: { onOpenConnectors: () => vo
   const target = useCustomizeTarget(SKILL_SECTIONS)
   return (
     <div className="@container flex flex-col">
-      <SkillsSection onOpenPlugins={onOpenConnectors} install={target?.installSkill ?? null} />
+      <SkillsSection onOpenConnectors={onOpenConnectors} install={target?.installSkill ?? null} />
       <ProviderFound kind="skills" />
     </div>
   )

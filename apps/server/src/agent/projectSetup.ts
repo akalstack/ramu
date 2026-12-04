@@ -8,7 +8,7 @@ import type {
   ProjectSetup,
   ProjectSetupSource,
   ProjectSkill,
-  SharedMcpConnection,
+  McpConnectorConnection,
 } from '@ramu/shared/mcp'
 import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'
 import { skillMcpTools, skillMetadata } from '../memory/skillFiles'
@@ -392,7 +392,7 @@ export const MCP_SHARING_KEY = 'agent-setup:mcp-sharing:v1'
 /**
  * Imported connections by ID: the declared server each came from, whether Ramu was sharing it, and whether the swap has
  * happened. It happens at the connection's first approval, never before, so every provider keeps the server until the
- * Shared MCP copy actually works; removing the connection gives the old sharing back.
+ * MCP connector copy actually works; removing the connection gives the old sharing back.
  */
 export const MCP_IMPORTS_KEY = 'agent-setup:mcp-imports:v1'
 export type McpImports = Record<string, { key: string; wasShared: boolean; applied: boolean }>
@@ -434,7 +434,7 @@ const order = (providers: Iterable<AgentProvider>) => AGENT_PROVIDERS.filter((p)
 export function discoverProjectSetup(
   projectId: string | null,
   roots: { label: string; path: string }[],
-  managed: { id: string; transport: SharedMcpConnection['transport'] }[] = [],
+  managed: { id: string; transport: McpConnectorConnection['transport'] }[] = [],
   sharing: McpSharing = {},
   env: NodeJS.ProcessEnv = process.env,
   home = homedir(),

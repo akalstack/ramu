@@ -178,7 +178,7 @@ export function createCanUseTool({ settings, pending, record, setState, readOnly
             : { behavior: 'deny', message: READ_ONLY_COMMAND },
         )
       // The same rule every provider follows: Auto and Full trust Ramu's own server, a tool that asks the person itself
-      // needs no second card, and Shared MCP calls are asked for by their gateway. See toolApprovals.ts.
+      // needs no second card, and MCP connector calls are asked for by their gateway. See toolApprovals.ts.
       const ramuName = /^mcp__ramu__(.+)$/.exec(toolName)?.[1]
       const server = ramuName ? 'ramu' : /^mcp__shared_mcp__/.test(toolName) ? 'shared_mcp' : 'other'
       if (mcpCallSkipsCard(settings.access, server, ramuName ?? toolName, toolInput))

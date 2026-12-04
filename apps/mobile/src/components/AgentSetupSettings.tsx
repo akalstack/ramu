@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, View } from 'react-native'
 import { translate } from '@ramu/shared/i18n'
 import { providerName } from '@ramu/shared/providers/providers'
-import { setupFromText, setupReachText, type ProjectSetup, type SharedMcpManagement } from '@ramu/shared/mcp'
+import { setupFromText, setupReachText, type ProjectSetup, type McpConnectorManagement } from '@ramu/shared/mcp'
 import type { Memory } from '@ramu/shared/types'
 import { isPersonal, personalMemoryPlan, type HostMemories } from '@ramu/shared/personalMemory'
 import { matchesWords, searchWords } from '@ramu/shared/listView'
@@ -12,7 +12,7 @@ import { BottomSearch } from './BottomSearch'
 import { Button, Card, Chip, Divider, Row, SectionLabel, T } from './ui'
 import { RowLabel } from './SettingRows'
 
-const STATUS_LABEL: Record<SharedMcpManagement['connections'][number]['status'], string> = {
+const STATUS_LABEL: Record<McpConnectorManagement['connections'][number]['status'], string> = {
   disabled: 'Off',
   'not-connected': 'Not connected',
   connecting: 'Connecting',
@@ -40,7 +40,7 @@ export function AgentSetupSettings({ hostId }: { hostId: string }) {
   // Every project unless one is picked, as on the desktop: a project is where its own servers and exceptions show.
   const [projectId, setProjectId] = useState<string | null>(null)
   const [setup, setSetup] = useState<ProjectSetup | null>(null)
-  const [mcp, setMcp] = useState<SharedMcpManagement | null>(null)
+  const [mcp, setMcp] = useState<McpConnectorManagement | null>(null)
   const [error, setError] = useState('')
   const runtime = useRef(store)
   runtime.current = store

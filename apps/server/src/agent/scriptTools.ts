@@ -1,6 +1,6 @@
-// run_script: an agent calls many Shared MCP tools from one JavaScript snippet instead of one model turn per call.
+// run_script: an agent calls many MCP connector tools from one JavaScript snippet instead of one model turn per call.
 // The snippet runs in QuickJS compiled to WebAssembly, so it reaches nothing on the host (no files, processes or
-// network); its only way out is call(), which goes through the thread's Shared MCP gateway and its approvals.
+// network); its only way out is call(), which goes through the thread's MCP connector gateway and its approvals.
 import { z } from 'zod'
 import { newQuickJSWASMModuleFromVariant, type QuickJSWASMModule } from 'quickjs-emscripten-core'
 import variant from '@jitl/quickjs-wasmfile-release-sync'
@@ -168,7 +168,7 @@ export async function runScript(
 }
 const logged = (log: string[]) => (log.length ? { log } : {})
 
-/** A Shared MCP tool's result as a script sees it: parsed JSON when the tool returned JSON, else its text. */
+/** A MCP connector tool's result as a script sees it: parsed JSON when the tool returned JSON, else its text. */
 export function scriptValue(result: CallToolResult): unknown {
   const text = result.content
     .flatMap((part) => (part.type === 'text' ? [part.text] : []))
@@ -183,16 +183,16 @@ export function scriptValue(result: CallToolResult): unknown {
   }
 }
 
-/** The name a provider shows for a Shared MCP tool (`mcp__shared_mcp__x`, `shared_mcp.x`, `shared_mcp_x`) without its prefix. */
+/** The name a provider shows for a MCP connector tool (`mcp__shared_mcp__x`, `shared_mcp.x`, `shared_mcp_x`) without its prefix. */
 export const sharedToolName = (name: string) => name.replace(/^(?:mcp__)?shared_mcp(?:__|\.|_)/, '')
 
 const DESCRIPTION = [
-  'Call Shared MCP tools from JavaScript in one step instead of one call per turn: page through results, look up many items, filter and combine them, then `return` only what you need (output over 12,000 characters is cut). Use it when a task needs several Shared MCP calls; use your own tools for files and commands.',
-  'The code is the body of an async function. `await call(name, args)` calls a Shared MCP tool by the name you see for it (the mcp__shared_mcp__ prefix is optional) and returns its parsed JSON; a failed or declined call throws. Promise.all runs calls in parallel. log(...) adds lines to the result.',
+  'Call MCP connector tools from JavaScript in one step instead of one call per turn: page through results, look up many items, filter and combine them, then `return` only what you need (output over 12,000 characters is cut). Use it when a task needs several MCP connector calls; use your own tools for files and commands.',
+  'The code is the body of an async function. `await call(name, args)` calls a MCP connector tool by the name you see for it (the mcp__shared_mcp__ prefix is optional) and returns its parsed JSON; a failed or declined call throws. Promise.all runs calls in parallel. log(...) adds lines to the result.',
   'The script has no files, network or shell. Each call asks for approval like a direct call. The result lists every call made, also when the script fails.',
 ].join('\n')
 
-/** Registers run_script for a chat; `call` is its Shared MCP gateway, by the provider-safe tool name. */
+/** Registers run_script for a chat; `call` is its MCP connector gateway, by the provider-safe tool name. */
 export function registerScriptTools(
   server: McpServer,
   call: (name: string, args: Record<string, unknown>, signal: AbortSignal) => Promise<CallToolResult>,

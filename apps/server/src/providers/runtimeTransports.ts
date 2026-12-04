@@ -1,7 +1,7 @@
 import type { AgentProvider } from '@ramu/shared/types'
 
 /**
- * What each runtime reported about the MCP transports it accepts, learned when a session opened. Shared MCP reaches a
+ * What each runtime reported about the MCP transports it accepts, learned when a session opened. MCP connector reaches a
  * runtime through Ramu's HTTP gateway, so a runtime that lists its MCP support without HTTP cannot use any shared
  * connection however healthy the upstream is. Nothing is assumed before a runtime has said so.
  */

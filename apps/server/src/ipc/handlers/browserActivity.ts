@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { lookup } from 'node:dns/promises'
 import { canOpenBrowserLinkOnDevice } from '@ramu/shared/browserLinks'
-import { isPublicMcpAddress } from '../../mcp/http'
+import { isPublicMcpAddress } from '../../connectors/mcp/http'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'
 import { id } from '../schemas'
 import type { RegisterHandlers } from '../types'

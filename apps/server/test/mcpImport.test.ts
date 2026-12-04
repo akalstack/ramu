@@ -5,13 +5,13 @@ import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import { openDb } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
-import { SharedMcpStorage } from '../src/mcp/storage'
-import { SharedMcpService } from '../src/mcp/service'
+import { McpConnectorStorage } from '../src/connectors/mcp/storage'
+import { McpConnectorService } from '../src/connectors/mcp/service'
 import { registerProjectSetupHandlers } from '../src/ipc/handlers/projectSetup'
-import { registerSharedMcpHandlers } from '../src/ipc/handlers/mcp'
+import { registerMcpConnectorHandlers } from '../src/ipc/handlers/mcpConnectors'
 import { MCP_SHARING_KEY, mcpServerKey } from '../src/agent/projectSetup'
 import type { HandlerContext } from '../src/ipc/types'
-import type { SharedMcpConnection, SharedMcpInspection } from '@ramu/shared/mcp'
+import type { McpConnectorConnection, McpConnectorInspection } from '@ramu/shared/mcp'
 
 const cleanup: (() => void | Promise<void>)[] = []
 afterEach(async () => {
@@ -27,16 +27,16 @@ function fixture(declared: Record<string, unknown>) {
   const workspace = new Workspace(db, join(root, 'trees'))
   const project = workspace.createProject('Fixture', root)
   const sent: string[] = []
-  const service = new SharedMcpService(new SharedMcpStorage(workspace))
+  const service = new McpConnectorService(new McpConnectorStorage(workspace))
   cleanup.push(() => service.close())
   const ctx = {
     workspace,
-    getSharedMcp: () => service,
+    getMcpConnector: () => service,
     host: { canAdministerIntegrations: () => admin, send: (channel: string) => sent.push(channel) },
   } as unknown as HandlerContext
   let admin = true
   const setup = registerProjectSetupHandlers(ctx)
-  const mcp = registerSharedMcpHandlers(ctx)
+  const mcp = registerMcpConnectorHandlers(ctx)
   const call = (handlers: typeof setup, method: string, ...args: unknown[]) => {
     const entry = handlers[method]!
     return entry.run(...entry.args.parse(args))
@@ -62,7 +62,7 @@ it('imports a declared remote server as a definition without secrets, connecting
   const declared = (setup('projects.setup', project.id) as { mcp: { key: string; name: string }[] }).mcp.find(
     (entry) => entry.name === 'tracker',
   )!
-  const connection = setup('mcp.import', project.id, declared.key) as SharedMcpConnection
+  const connection = setup('mcp.import', project.id, declared.key) as McpConnectorConnection
   expect(connection).toMatchObject({
     name: 'tracker',
     enabled: true,
@@ -70,7 +70,7 @@ it('imports a declared remote server as a definition without secrets, connecting
     transport: { type: 'http', url: 'https://tracker.example/mcp', headerSecretRefs: {} },
   })
   expect(JSON.stringify(service.list())).not.toContain('secret-token')
-  // Nothing is switched off yet: no provider may lose the server before the Shared MCP copy works.
+  // Nothing is switched off yet: no provider may lose the server before the MCP connector copy works.
   expect(workspace.getAppState<Record<string, boolean>>(MCP_SHARING_KEY, {})[declared.key]).toBeUndefined()
   const again = (
     setup('projects.setup', project.id) as { mcp: { name: string; managedConnectionId?: string }[] }
@@ -82,18 +82,18 @@ it('imports a declared remote server as a definition without secrets, connecting
 })
 
 it('stops sharing the declared copy at the first approval and gives it back when the connection is removed', async () => {
-  const path = fileURLToPath(new URL('./fixtures/shared-mcp.mjs', import.meta.url))
+  const path = fileURLToPath(new URL('./fixtures/mcp-connector.mjs', import.meta.url))
   const { setup, mcp, project, workspace } = fixture({ local: { command: process.execPath, args: [path] } })
   const declared = (setup('projects.setup', project.id) as { mcp: { key: string; name: string }[] }).mcp.find(
     (entry) => entry.name === 'local',
   )!
   const sharing = () => workspace.getAppState<Record<string, boolean>>(MCP_SHARING_KEY, {})[declared.key]
   workspace.setAppState(MCP_SHARING_KEY, { [declared.key]: true })
-  const connection = setup('mcp.import', project.id, declared.key) as SharedMcpConnection
+  const connection = setup('mcp.import', project.id, declared.key) as McpConnectorConnection
   expect(sharing()).toBe(true)
   mcp('mcp.account', { provider: 'codex', accountId: 'a', shareApprovals: true })
   const selection = { provider: 'codex', accountId: 'a', projectId: project.id }
-  const inspection = (await mcp('mcp.check', connection.id, selection)) as SharedMcpInspection
+  const inspection = (await mcp('mcp.check', connection.id, selection)) as McpConnectorInspection
   mcp('mcp.approve', {
     connectionId: connection.id,
     revision: inspection.revision,
@@ -115,7 +115,7 @@ it('imports a local command with its folder, refuses a relative one, and needs t
   const entry = (
     absolute.setup('projects.setup', absolute.project.id) as { mcp: { key: string; name: string }[] }
   ).mcp.find((item) => item.name === 'local')
-  const imported = absolute.setup('mcp.import', absolute.project.id, entry!.key) as SharedMcpConnection
+  const imported = absolute.setup('mcp.import', absolute.project.id, entry!.key) as McpConnectorConnection
   expect(imported.transport).toEqual({
     type: 'stdio',
     command: process.execPath,

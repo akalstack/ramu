@@ -59,7 +59,7 @@ describe('Ramu tool calls', () => {
     })
   })
 
-  it('reads a script by the Shared MCP tools it called, most used first, and its failure', () => {
+  it('reads a script by the MCP connector tools it called, most used first, and its failure', () => {
     const call = ramuTool(use('ramu_run_script', { code: 'return 1' }))!
     expect(call.name).toBe('run_script')
     expect(

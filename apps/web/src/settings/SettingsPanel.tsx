@@ -58,9 +58,9 @@ const SETUP_TABS: Record<string, SetupView> = {
   'Environment variables': 'environment',
   Rules: 'rules',
 }
-const CONNECTOR_TABS: Record<string, 'plugins' | 'mcp'> = {
-  Plugins: 'plugins',
-  'Install from a source': 'plugins',
+const CONNECTOR_TABS: Record<string, 'connectors' | 'mcp'> = {
+  Connectors: 'connectors',
+  'Install from a source': 'connectors',
   'MCP servers': 'mcp',
 }
 
@@ -277,8 +277,8 @@ export function SettingsPanel({
                     environment={<EnvironmentSettings environment={environment} preferences={appDraft} busy={busy} />}
                   />
                 )}
-                {page === 'plugins' && <ConnectorSettings show={connectorTab} />}
-                {page === 'skills' && <SkillSettings onOpenConnectors={() => openAt('plugins', 'Services')} />}
+                {page === 'connectors' && <ConnectorSettings show={connectorTab} />}
+                {page === 'skills' && <SkillSettings onOpenConnectors={() => openAt('connectors', 'Services')} />}
                 {page === 'usage' && <CostPage embedded />}
                 {page === 'routines' && <RoutineSettings draft={appDraft} onChange={setAppDraft} />}
                 {page === 'notifications' && <NotificationSettings {...draftProps} />}

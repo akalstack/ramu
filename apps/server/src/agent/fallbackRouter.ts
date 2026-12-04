@@ -38,7 +38,7 @@ import {
   type RouteDecision,
   type RouteContext,
 } from '@ramu/shared/providers/routing'
-import { connectionsUsed } from '../mcp/sessionTools'
+import { connectionsUsed } from '../connectors/mcp/sessionTools'
 import { WRITING_STATES } from './constants'
 import { LIMIT_CONTINUATION } from './providerWait'
 import { sameSettings } from './settings'
@@ -213,7 +213,7 @@ export class FallbackRouter {
         )
       const resume = plan.resume
       const handoffInfo = plan.info
-      // Shared MCP access belongs to the login a chat runs on: say what the new one still lacks, never why it was chosen.
+      // MCP connector access belongs to the login a chat runs on: say what the new one still lacks, never why it was chosen.
       // Checked while the old process still runs, so a slow service never leaves the chat stopped; a model or effort
       // change on the same login says nothing.
       const mcpAttention = sameIdentity
@@ -278,7 +278,7 @@ export class FallbackRouter {
   }
 
   /**
-   * The next login of the provider that has room, preferring one that lacks none of the thread's Shared MCP connections.
+   * The next login of the provider that has room, preferring one that lacks none of the thread's MCP connector connections.
    * Bounded: at most five candidates are checked, each at most as slowly as one destination check.
    */
   private async readyAccount(
@@ -301,7 +301,7 @@ export class FallbackRouter {
     return first
   }
 
-  /** Shared MCP connections the destination login still lacks; empty when the login did not change. */
+  /** MCP connector connections the destination login still lacks; empty when the login did not change. */
   private async mcpAttention(s: AgentSessionInfo, next: AgentSettings) {
     if (next.provider === s.provider && (next.accountId ?? 'default') === (s.settings.accountId ?? 'default')) return []
     return (
@@ -696,7 +696,7 @@ export class FallbackRouter {
         await this.freshAccountUsage(s.provider)
         routing = this.routing(s.settings, s.taskId) ?? routing
       }
-      // Prefer a login that already has the thread's Shared MCP access: usage decides which logins have room, and
+      // Prefer a login that already has the thread's MCP connector access: usage decides which logins have room, and
       // connection readiness only orders them. When every candidate lacks something the first still gets the notice.
       const choice = routing ? await this.readyAccount(s, routing, catalogs, policy.switchAt, tried) : null
       const account = choice?.account ?? null

@@ -478,8 +478,8 @@ describe('ability calls', () => {
   })
 })
 
-describe('abilities on a Shared MCP tool', () => {
-  it('with Auto, tries the offered Shared MCP tool after the providers, once its check through the thread passed', async () => {
+describe('abilities on a MCP connector tool', () => {
+  it('with Auto, tries the offered MCP connector tool after the providers, once its check through the thread passed', async () => {
     const mcp = vi.fn<NonNullable<AbilityHost['mcp']>>(async (_session, _connection, tool, build) => {
       const args = build({ properties: { prompt: { type: 'string' } } })
       return tool === 'make'
@@ -522,7 +522,7 @@ describe('abilities on a Shared MCP tool', () => {
     expect(abilities.status().mcpChecks.find((check) => check.tool === 'text')).toMatchObject({ ok: false })
   })
 
-  it('makes an image for an artifact with no thread, and refuses a mapping to a Shared MCP tool', async () => {
+  it('makes an image for an artifact with no thread, and refuses a mapping to a MCP connector tool', async () => {
     const abilities = service(working)
     await abilities.refresh()
     const image = await abilities.pageImage('a red apple')
@@ -576,7 +576,7 @@ describe('abilities on a Shared MCP tool', () => {
     }
   })
 
-  it('makes music on the mapped Shared MCP tool, keeping its audio and license words, and refuses one with no audio', async () => {
+  it('makes music on the mapped MCP connector tool, keeping its audio and license words, and refuses one with no audio', async () => {
     const mcp = vi.fn<NonNullable<AbilityHost['mcp']>>(async (_session, _connection, tool) => ({
       server: 'Tunes',
       result: {
@@ -604,7 +604,7 @@ describe('abilities on a Shared MCP tool', () => {
     })
   })
 
-  it('records a scene’s narration on the Shared MCP tool mapped to speech, sending only the words', async () => {
+  it('records a scene’s narration on the MCP connector tool mapped to speech, sending only the words', async () => {
     const sent: Record<string, unknown>[] = []
     const mcp = vi.fn<NonNullable<AbilityHost['mcp']>>(async (_session, _connection, _tool, build) => {
       sent.push(build({ properties: { text: { type: 'string' } } }))
@@ -697,7 +697,7 @@ describe('saved ability preferences', () => {
   })
 })
 
-describe('3D models on a plugin’s service', () => {
+describe('3D models on a connector’s service', () => {
   const GLB = Buffer.concat([Buffer.from('glTF'), Buffer.alloc(16, 1)])
   const meshy = { connectionId: 'm1', tool: 'text_to_3d', status: 'task_status', balance: 'balance' }
   const declared = { ...meshy, downloads: ['https://assets.meshy.ai'] }
@@ -819,7 +819,7 @@ describe('3D models on a plugin’s service', () => {
     })
   })
 
-  it('uses a plugin’s tool under Auto only after its balance check, and refuses an empty account', async () => {
+  it('uses a connector’s tool under Auto only after its balance check, and refuses an empty account', async () => {
     const empty = meshyServer(['SUCCEEDED'], 0)
     const abilities = service(working, 'claude-code', undefined, {
       mcp: empty.mcp,
@@ -909,7 +909,7 @@ describe('3D models on a plugin’s service', () => {
     expect(calls[0]).toEqual({ tool: 'meshy_image_to_3d', args: { file_path: join(cwd, 'fox.png') } })
   })
 
-  it('points the agent at plugins when no 3D service is set up', async () => {
+  it('points the agent at connectors when no 3D service is set up', async () => {
     expect(await service(working).call('thread', 'make_model', { prompt: 'a fox' })).toMatchObject({
       status: 'refused',
       message: expect.stringContaining('connector_find'),
@@ -917,7 +917,7 @@ describe('3D models on a plugin’s service', () => {
   })
 })
 
-describe('videos on a plugin’s service', () => {
+describe('videos on a connector’s service', () => {
   const MP4 = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.alloc(16, 2)])
   const higgsfield = {
     connectionId: 'h1',

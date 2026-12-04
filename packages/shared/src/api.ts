@@ -32,13 +32,13 @@ import type { ModelViewerLabels } from './interactive'
 import type { CiPreview, CiSetupResult } from './ciWorkflow'
 import type { VoiceBridge } from './voice/bridge'
 import type {
-  SharedMcpConnection,
-  SharedMcpGrant,
-  SharedMcpInspection,
-  SharedMcpManagement,
-  SharedMcpAccountReadiness,
-  SharedMcpProviderAccount,
-  SharedMcpSelection,
+  McpConnectorConnection,
+  McpConnectorGrant,
+  McpConnectorInspection,
+  McpConnectorManagement,
+  McpConnectorAccountReadiness,
+  McpConnectorProviderAccount,
+  McpConnectorSelection,
   ProjectSetup,
 } from './mcp'
 // The renderer-facing contract. Each method maps 1:1 to a validated handler in src/main/ipc.ts.
@@ -764,8 +764,8 @@ export interface RamuMethods extends ArtifactMethods {
   'toolSync.dismiss'(key: string): void
   /** Adds a waiting MCP server as it is on its other host, with no secret; returns what to finish here. */
   'toolSync.addServer'(key: string): {
-    connection: import('./mcp').SharedMcpConnection
-    choices: Record<string, import('./mcp').SharedMcpToolChoice>
+    connection: import('./mcp').McpConnectorConnection
+    choices: Record<string, import('./mcp').McpConnectorToolChoice>
     secrets: string[]
     connectHere: boolean
   }
@@ -774,7 +774,7 @@ export interface RamuMethods extends ArtifactMethods {
   'toolSync.compare'(
     tools: import('./toolSync').PortableTool[],
   ): { key: string; state: import('./toolSync').ToolState }[]
-  /** The plugins and MCP servers a thread on this host called, as setup another host can install. */
+  /** The connectors and MCP servers a thread on this host called, as setup another host can install. */
   'toolSync.usedBy'(taskId: string): import('./toolSync').PortableTool[]
   'account.status'(): import('./account').AccountStatus
   /** Starts signing in with a code confirmed in the browser; the host waits for it and says so on `account:changed`. */
@@ -844,53 +844,57 @@ export interface RamuMethods extends ArtifactMethods {
   'identities.mismatch'(projectId: string | null): import('./identities').IdentityMismatch | null
   'identities.continueAs'(projectId: string | null): import('./identities').IdentityMismatch
   'identities.useIdentity'(taskId: string, repoId: string): { identity: string }
-  'plugins.list'(): import('./plugins').InstalledPlugin[]
-  'plugins.indexes'(): import('./plugins').PluginIndexInfo[]
-  /** Listed plugins across every index, matching the words in `query`. */
-  'plugins.browse'(query?: string): import('./plugins').PluginListing[]
-  /** Reads a plugin into a review; nothing is saved. `source` is a Git URL, a folder, or a name listed in `index`. */
-  'plugins.stage'(input: {
+  'connectors.list'(): import('./connectors').InstalledConnector[]
+  'connectors.indexes'(): import('./connectors').ConnectorIndexInfo[]
+  /** Listed connectors across every index, matching the words in `query`. */
+  'connectors.browse'(query?: string): import('./connectors').ConnectorListing[]
+  /** Reads a connector into a review; nothing is saved. `source` is a Git URL, a folder, or a name listed in `index`. */
+  'connectors.stage'(input: {
     source: string
     ref?: string
     path?: string
     index?: string
     /** An exact commit, such as the one another host has; an index's signing key still has to sign it. */
     commit?: string
-  }): import('./plugins').PluginReview
-  'plugins.cancel'(stageId: string): void
-  'plugins.confirm'(
+  }): import('./connectors').ConnectorReview
+  'connectors.cancel'(stageId: string): void
+  'connectors.confirm'(
     stageId: string,
-    options: { scope: import('./plugins').PluginScope; providers: import('./types').AgentProvider[] },
-  ): import('./plugins').InstalledPlugin
+    options: { scope: import('./connectors').ConnectorScope; providers: import('./types').AgentProvider[] },
+  ): import('./connectors').InstalledConnector
   /** `commit` updates to that exact commit, such as the one another host has, instead of the newest. */
-  'plugins.updateReview'(id: string, commit?: string): import('./plugins').PluginReview
-  'plugins.checkUpdates'(): import('./plugins').InstalledPlugin[]
-  'plugins.remove'(id: string): void
-  'plugins.setEnabled'(id: string, enabled: boolean): import('./plugins').InstalledPlugin
-  /** Moves an installed plugin to other projects or agents; its keys and MCP tool choices stay. */
-  'plugins.setUse'(
+  'connectors.updateReview'(id: string, commit?: string): import('./connectors').ConnectorReview
+  'connectors.checkUpdates'(): import('./connectors').InstalledConnector[]
+  'connectors.remove'(id: string): void
+  'connectors.setEnabled'(id: string, enabled: boolean): import('./connectors').InstalledConnector
+  /** Moves an installed connector to other projects or agents; its keys and MCP tool choices stay. */
+  'connectors.setUse'(
     id: string,
-    use: { scope: import('./plugins').PluginScope; providers: import('./types').AgentProvider[] },
-  ): import('./plugins').InstalledPlugin
+    use: { scope: import('./connectors').ConnectorScope; providers: import('./types').AgentProvider[] },
+  ): import('./connectors').InstalledConnector
   /** With `identityId`, keeps the value for that identity only, splitting the slot. */
-  'plugins.setCredential'(
+  'connectors.setCredential'(
     id: string,
     slot: string,
     value: { token: string; fields: Record<string, string> },
     identityId?: string,
-  ): import('./plugins').InstalledPlugin
-  'plugins.removeCredential'(id: string, slot: string, identityId?: string): import('./plugins').InstalledPlugin
+  ): import('./connectors').InstalledConnector
+  'connectors.removeCredential'(
+    id: string,
+    slot: string,
+    identityId?: string,
+  ): import('./connectors').InstalledConnector
   /** Opens the service's sign-in; the host keeps the token once the browser comes back to its loopback callback. */
-  'plugins.signIn'(id: string, slot: string, input: { clientId: string; sandbox: boolean }): { url: string }
-  'plugins.addIndex'(url: string): import('./plugins').PluginIndexInfo[]
-  'plugins.removeIndex'(url: string): import('./plugins').PluginIndexInfo[]
-  /** Installs a folder as a Development plugin, reloaded when its files change. */
-  'plugins.dev'(folder: string): import('./plugins').InstalledPlugin
-  /** Pushes a Development plugin's folder to a private repository on the person's own GitHub account. */
-  'plugins.share'(pluginId: string): { url: string }
-  'plugins.dataSources'(): { id: string; label: string; plugin: string }[]
+  'connectors.signIn'(id: string, slot: string, input: { clientId: string; sandbox: boolean }): { url: string }
+  'connectors.addIndex'(url: string): import('./connectors').ConnectorIndexInfo[]
+  'connectors.removeIndex'(url: string): import('./connectors').ConnectorIndexInfo[]
+  /** Installs a folder as a Development connector, reloaded when its files change. */
+  'connectors.dev'(folder: string): import('./connectors').InstalledConnector
+  /** Pushes a Development connector's folder to a private repository on the person's own GitHub account. */
+  'connectors.share'(connectorId: string): { url: string }
+  'connectors.dataSources'(): { id: string; label: string; connector: string }[]
   /**
-   * A safety read by the host's maintenance model of a staged or installed skill or plugin, or an MCP server with the
+   * A safety read by the host's maintenance model of a staged or installed skill or connector, or an MCP server with the
    * tools it listed: what it would do that the person should know before agents use it.
    */
   'tools.audit'(
@@ -898,7 +902,7 @@ export interface RamuMethods extends ArtifactMethods {
       | { kind: 'skill'; stageId: string }
       | { kind: 'skill'; skillId: string }
       | { kind: 'plugin'; stageId: string }
-      | { kind: 'plugin'; pluginId: string }
+      | { kind: 'plugin'; connectorId: string }
       | { kind: 'mcp'; connectionId: string; tools?: { name: string; description?: string }[] },
   ): import('./toolAudit').ToolAudit
   /**
@@ -1433,12 +1437,15 @@ export interface RamuMethods extends ArtifactMethods {
   'providers.accountEmails'(): Promise<Record<string, Record<string, string>>>
   /** Each login's sign-in email and whether it uses an API key, by provider and account, for naming logins. */
   'providers.accountLogins'(): Promise<Record<string, Record<string, AccountLogin>>>
-  'mcp.status'(): SharedMcpManagement & { canAdminister: boolean }
-  'mcp.save'(input: Omit<SharedMcpConnection, 'id' | 'hostId' | 'revision'>, connectionId?: string): SharedMcpConnection
-  'mcp.account'(account: SharedMcpProviderAccount): void
+  'mcp.status'(): McpConnectorManagement & { canAdminister: boolean }
+  'mcp.save'(
+    input: Omit<McpConnectorConnection, 'id' | 'hostId' | 'revision'>,
+    connectionId?: string,
+  ): McpConnectorConnection
+  'mcp.account'(account: McpConnectorProviderAccount): void
   /** Drops a provider account from shared approvals; its provider login is untouched. */
-  'mcp.removeAccount'(provider: SharedMcpProviderAccount['provider'], accountId: string): void
-  'mcp.check'(connectionId: string, selection: SharedMcpSelection): Promise<SharedMcpInspection>
+  'mcp.removeAccount'(provider: McpConnectorProviderAccount['provider'], accountId: string): void
+  'mcp.check'(connectionId: string, selection: McpConnectorSelection): Promise<McpConnectorInspection>
   /**
    * Checks a server once and gives it to every listed provider login, each tool asking on every call, running without
    * asking, or left off; tools not named take their default.
@@ -1446,17 +1453,19 @@ export interface RamuMethods extends ArtifactMethods {
   'mcp.turnOn'(
     connectionId: string,
     logins: { provider: import('./types').AgentProvider; accountId: string }[],
-    choices?: Record<string, import('./mcp').SharedMcpToolChoice>,
+    choices?: Record<string, import('./mcp').McpConnectorToolChoice>,
     /** `off` leaves every tool `choices` does not name off, as on the host the server was copied from. */
     others?: 'default' | 'off',
-  ): Promise<SharedMcpInspection>
+  ): Promise<McpConnectorInspection>
   /** Checks every shared connection a login could use again and returns its readiness. */
   'mcp.recheckAccount'(
-    provider: SharedMcpProviderAccount['provider'],
+    provider: McpConnectorProviderAccount['provider'],
     accountId: string,
     projectId: string | null,
-  ): Promise<SharedMcpAccountReadiness[]>
-  'mcp.approve'(input: Omit<SharedMcpGrant, 'id' | 'accountIds' | 'shared'> & { accountId: string }): SharedMcpGrant
+  ): Promise<McpConnectorAccountReadiness[]>
+  'mcp.approve'(
+    input: Omit<McpConnectorGrant, 'id' | 'accountIds' | 'shared'> & { accountId: string },
+  ): McpConnectorGrant
   /**
    * Starts OAuth sign-in on the host and returns the page to open there, or null when stored tokens already work.
    * Only the host's own window can run it: the callback is a loopback listener on the host.
@@ -1470,15 +1479,15 @@ export interface RamuMethods extends ArtifactMethods {
   /** Removes Ramu's credentials and asks the service to revoke its OAuth tokens: `revoked`, `unsupported`, `failed` or `none`. */
   'mcp.disconnect'(connectionId: string): Promise<'none' | 'revoked' | 'unsupported' | 'failed'>
   /** Adds one identity's own account on a connection's server; it is signed in and approved on its own. */
-  'mcp.splitForIdentity'(connectionId: string, identityId: string): SharedMcpConnection
+  'mcp.splitForIdentity'(connectionId: string, identityId: string): McpConnectorConnection
   'mcp.remove'(connectionId: string): Promise<void>
   'mcp.checkCredentialStore'(): Promise<'available' | 'unavailable' | 'not-checked'>
-  /** Copy a declared server's non-secret definition into Shared MCP for one project. Connects nothing. */
+  /** Copy a declared server's non-secret definition into MCP connector for one project. Connects nothing. */
   'mcp.import'(
     ...args:
       | [projectId: string, key: string]
-      | [key: string, projectId: string, providers: SharedMcpProviderAccount['provider'][]]
-  ): SharedMcpConnection
+      | [key: string, projectId: string, providers: McpConnectorProviderAccount['provider'][]]
+  ): McpConnectorConnection
   /** Write-only: store one header or environment secret on the host. Nothing reads the value back. */
   'mcp.setSecret'(connectionId: string, kind: 'header' | 'env', name: string, value: string): Promise<void>
   /** Remove one secret from a connection and delete its stored value. */
@@ -1519,7 +1528,7 @@ export interface RamuMethods extends ArtifactMethods {
   /** Installs the release that has waited a day; `now` installs the newest at once. */
   'providers.update'(provider: ProviderStatus['provider'], now?: boolean): Promise<ProviderStatus>
   /** Live ability checks for each provider's chosen login on its installed version, plus whether checks are running. */
-  /** The checks, Shared MCP checks and the media services with a saved key. */
+  /** The checks, MCP connector checks and the media services with a saved key. */
   'abilities.checks'(): {
     checks: AbilityCheck[]
     mcpChecks: AbilityMcpCheck[]
@@ -1534,7 +1543,7 @@ export interface RamuMethods extends ArtifactMethods {
   'abilities.saveMediaKey'(service: MediaService, key: string): MediaAccount
   /** Forgets a media service's saved key. Host only. */
   'abilities.removeMediaKey'(service: MediaService): MediaAccountsSummary
-  /** Shared MCP tools approved on this host that an ability can be mapped to. */
+  /** MCP connector tools approved on this host that an ability can be mapped to. */
   'abilities.mcpTools'(): AbilityMcpToolOption[]
   /** Runs a finished ability call again with the same input, on any provider or only on one other than the first. */
   'abilities.again'(sessionId: string, callId: string, otherProvider: boolean): Promise<AbilityCall>
@@ -2244,7 +2253,7 @@ export interface RamuMethods extends ArtifactMethods {
   /** Keep the chat's current provider despite the usage threshold: for the next message, for this chat until its limit resets, or clear. */
   'agent.holdProvider'(sessionId: string, scope: 'message' | 'chat' | null): void
   'agent.mcpStatus'(sessionId: string): Promise<AgentMcpStatus>
-  /** Rules, servers, skills and Shared MCP connections this thread has, with how far each got. Names and states only. */
+  /** Rules, servers, skills and MCP connector connections this thread has, with how far each got. Names and states only. */
   'agent.setup'(sessionId: string): Promise<AgentSetupSnapshot>
   /** For a shared connection this provider also loads itself: hide the shared copy (`native`) or serve both. Takes effect on the next launch of the thread. */
   'agent.chooseDuplicate'(sessionId: string, connectionId: string, use: 'native' | 'both'): void
@@ -2313,8 +2322,8 @@ export type PushEvents = {
   'menu:action': { action: 'settings' | 'check-updates' }
   /** A `ramu://pair` link was opened; the text is validated by the screen that uses it. */
   'pair:link': { link: string }
-  /** A `ramu://plugin/install` link from getramu.dev: Settings → Connectors opens its review. */
-  'plugin:link': { link: string }
+  /** A `ramu://connector/install` link from getramu.dev: Settings → Connectors opens its review. */
+  'connector:link': { link: string }
   /** The live view window closed. */
   'live:closed': Record<string, never>
   /** The live view window asked to open its thread here. */
@@ -2334,14 +2343,14 @@ export type PushEvents = {
   'rules:changed': Record<string, never>
   /** A linked chat app connected, failed, or changed who may talk there. */
   'channels:changed': null
-  'plugins:changed': null
+  'connectors:changed': null
   /** Tools another host sent for review here, or which hosts a tool is kept on, changed. */
   'toolSync:changed': null
   'identities:changed': null
   'account:changed': null
   /** The guardrail stopped an action that would act as another identity than the project's. */
   'identities:mismatch': import('./identities').IdentityMismatch
-  'plugins:signInFailed': { pluginId: string; slot: string; message: string }
+  'connectors:signInFailed': { connectorId: string; slot: string; message: string }
   /** `rejected`: the server no longer accepts this device's token, so reconnecting is pointless until it is paired again. */
   'background:connection': {
     connected: boolean

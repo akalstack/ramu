@@ -37,7 +37,7 @@ import type {
 import type { HelperHistory } from '../agent/helperHistory'
 import { mcpCallSkipsCard } from '../agent/toolApprovals'
 import { RAMU_NAMESPACE, RamuToolClient, codexDynamicTools, dynamicToolResponse, mcpShaped } from './codexDynamicTools'
-import { EXTERNAL_MCP_SERVER } from '../mcp/sessionTools'
+import { EXTERNAL_MCP_SERVER } from '../connectors/mcp/sessionTools'
 
 // Wire messages are validated by the app-server. Only the consumed fields cross into our domain.
 type Wire = Record<string, any>

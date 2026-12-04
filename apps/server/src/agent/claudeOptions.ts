@@ -5,7 +5,7 @@ import { providerAdapter } from '../providers/adapters'
 import { providerEnvironment } from '../providers/providerBinaries'
 import { baseMode } from './settings'
 import { sharedSessionServers } from './projectSetup'
-import { EXTERNAL_MCP_SERVER } from '../mcp/sessionTools'
+import { EXTERNAL_MCP_SERVER } from '../connectors/mcp/sessionTools'
 
 /** Servers shared through Agent setup that this Claude account does not already load from its own configuration. */
 function claudeSharedServers(

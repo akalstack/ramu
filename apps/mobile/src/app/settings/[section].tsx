@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { openLink } from '../../runtime/feedback'
-import { PluginSettings } from '../../components/PluginSettings'
+import { ConnectorSettings } from '../../components/ConnectorSettings'
 import { AccountSettings } from '../../components/AccountSettings'
 import { IdentitySettings } from '../../components/IdentitySettings'
 import { AbilitySummary } from '../../components/AbilitySummary'
@@ -504,7 +504,7 @@ const desktopOnly: Partial<Record<SettingsSection, string>> = {
   git: 'Hosting accounts and their tokens are added in Ramu on the host.',
 }
 
-/** Sections that draw panels of their own beside the host's plain settings (skills and rules, memories, plugins…). */
+/** Sections that draw panels of their own beside the host's plain settings (skills and rules, memories, connectors…). */
 const SECTION_PANELS = new Set<string>([
   'notifications',
   'account',
@@ -512,7 +512,7 @@ const SECTION_PANELS = new Set<string>([
   'chats',
   'git',
   'agent-setup',
-  'plugins',
+  'connectors',
   'skills',
   'identities',
   'models',
@@ -584,8 +584,8 @@ export default function SettingsSectionPage() {
         {id === 'git' ? <HostingStatus key={`HostingStatus:${selected}`} hostId={selected} /> : null}
         {id === 'agent-setup' ? <RulesSettings key={`RulesSettings:${selected}`} hostId={selected} /> : null}
         {id === 'skills' ? <ManagedSkills key={`ManagedSkills:${selected}`} hostId={selected} locked={locked} /> : null}
-        {id === 'plugins' ? <PluginSettings key={`PluginSettings:${selected}`} hostId={selected} /> : null}
-        {id === 'plugins' ? <AgentSetupSettings key={`AgentSetupSettings:${selected}`} hostId={selected} /> : null}
+        {id === 'connectors' ? <ConnectorSettings key={`ConnectorSettings:${selected}`} hostId={selected} /> : null}
+        {id === 'connectors' ? <AgentSetupSettings key={`AgentSetupSettings:${selected}`} hostId={selected} /> : null}
         {id === 'identities' ? (
           <IdentitySettings key={`IdentitySettings:${selected}`} hostId={selected} locked={locked} />
         ) : null}

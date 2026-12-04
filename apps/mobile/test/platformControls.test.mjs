@@ -54,7 +54,7 @@ import * as settingsModel from '../src/runtime/settingsModel.ts'
 import * as taskRemoval from '../../../packages/shared/src/chat/taskRemoval.ts'
 import * as backgroundCommands from '../../../packages/shared/src/chat/backgroundCommands.ts'
 import * as terminalOutput from '../../../packages/shared/src/workspace/terminalOutput.ts'
-import * as sharedMcp from '../../../packages/shared/src/mcp.ts'
+import * as mcpConnector from '../../../packages/shared/src/mcp.ts'
 import * as terminalKeys from '../src/runtime/terminalKeys.ts'
 import * as workspaceDefaults from '../../../packages/shared/src/workspaceDefaults.ts'
 import * as workspaceChoices from '../src/runtime/workspaces.ts'
@@ -11509,7 +11509,7 @@ test('the Skills & MCP page reads every project’s servers and skills without o
     './SettingRows': { RowLabel: 'RowLabel' },
     '@ramu/shared/providers/providers': { providerName: (id) => id },
     '@ramu/shared/listView': { matchesWords: () => true, searchWords: () => [] },
-    '@ramu/shared/mcp': sharedMcp,
+    '@ramu/shared/mcp': mcpConnector,
   })
   const render = () => hooks.render(() => AgentSetupSettings({ hostId: 'a' }))
   render()
@@ -11710,7 +11710,7 @@ for (const readOnly of [false, true]) {
     const { McpStatusSheet } = load('components/McpStatusSheet.tsx', 'ios', {
       react: { ...require('react'), ...hooks.react },
       './ui': components,
-      '@ramu/shared/mcp': sharedMcp,
+      '@ramu/shared/mcp': mcpConnector,
       '../runtime/store': { useStore: () => store },
       '../i18n': { useSay: () => (text, values) => text.replace('{0}', values?.[0] ?? '') },
       '../theme': {

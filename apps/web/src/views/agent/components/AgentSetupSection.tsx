@@ -29,7 +29,7 @@ const kindLabel = (kind: SetupItem['kind']) => {
       return t('Rule')
     case 'native-mcp':
       return t('MCP server')
-    case 'shared-mcp':
+    case 'mcp-connector':
       return t('MCP connectors')
     case 'skill':
       return t('Skill')

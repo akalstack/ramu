@@ -33,7 +33,7 @@ When a device asks for a permission it lacks, the request shows at the top of **
 
 ### Set up another host from your device
 
-A phone or computer with **full access** and the host's **settings changes** permission sets up that host's providers and connections without walking to it: API keys and environment variables, media keys, shared MCP servers and their sign-ins, plugins, Git hosting accounts, the host's browser and its profiles, and computer use. These carry sign-ins and keys, so the connection must also be encrypted: HTTPS, Ramu Link or another tunnel, or Tailscale. A host reached over plain HTTP, even on a network you trust, refuses them and says why. A key sent is stored on the host and never shown again.
+A phone or computer with **full access** and the host's **settings changes** permission sets up that host's providers and connections without walking to it: API keys and environment variables, media keys, MCP connectors and their sign-ins, connectors, Git hosting accounts, the host's browser and its profiles, and computer use. These carry sign-ins and keys, so the connection must also be encrypted: HTTPS, Ramu Link or another tunnel, or Tailscale. A host reached over plain HTTP, even on a network you trust, refuses them and says why. A key sent is stored on the host and never shown again.
 
 A few steps stay on the host because they need someone at it: installing computer use and turning on work through a locked screen (macOS asks for the administrator password there), and importing another browser's profiles (the system asks for its keychain).
 
@@ -109,7 +109,7 @@ On a computer with the desktop app, you don't need a checkout for these commands
 | `ramu devices` | List, revoke and grant permissions to paired devices |
 | `ramu hosts add <address> <code>` | Let this host's agents start threads on another host |
 | `ramu thread start\|status\|message\|list` | Start and follow threads from a terminal |
-| `ramu tools [install\|remove\|dismiss <name>]` | Review plugins, skills and MCP servers your other hosts sent here ([On your other hosts](plugins.md#on-your-other-hosts)) |
+| `ramu tools [install\|remove\|dismiss <name>]` | Review connectors, skills and MCP servers your other hosts sent here ([On your other hosts](connectors.md#on-your-other-hosts)) |
 | `ramu account login\|status\|logout` | Sign this host in to the optional [Ramu account](account.md) with a code confirmed in any browser |
 | `ramu tools sign-in <server>` | Sign this host in to an MCP server that uses OAuth, with the sign-in page opened on any device, such as your phone |
 | `ramu browser status\|setup\|stop` | Manage the host's browser |

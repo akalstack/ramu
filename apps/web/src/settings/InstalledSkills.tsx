@@ -73,10 +73,10 @@ export function InstalledSkills() {
     projectId: string
   } | null>(null)
   const [skillScope, setSkillScope] = useState('all')
-  // A plugin's skills follow its switch in Plugins: a turned-off plugin's skills are not listed as if they were in use.
-  const fromPlugin = (skill: ManagedSkill) => skill.installation?.source.startsWith('plugin:') === true
-  const hiddenOff = skills.filter((skill) => fromPlugin(skill) && skill.status !== 'active').length
-  const listed = skills.filter((skill) => !fromPlugin(skill) || skill.status === 'active')
+  // A connector's skills follow its switch in Connectors: a turned-off connector's skills are not listed as if they were in use.
+  const fromConnector = (skill: ManagedSkill) => skill.installation?.source.startsWith('plugin:') === true
+  const hiddenOff = skills.filter((skill) => fromConnector(skill) && skill.status !== 'active').length
+  const listed = skills.filter((skill) => !fromConnector(skill) || skill.status === 'active')
   const view = useListView(currentHost ? listed : [], {
     text: (skill) => `${skill.name} ${skill.description}`,
     match: (skill) =>
@@ -375,12 +375,12 @@ export function InstalledSkills() {
                 </>
               }
               actions={
-                fromPlugin(skill) ? (
+                fromConnector(skill) ? (
                   <Button
                     variant="ghost"
                     size="sm"
                     title={t('Comes with a connector: it updates, turns off and is removed with it.')}
-                    onClick={() => openCustomize('plugins')}
+                    onClick={() => openCustomize('connectors')}
                   >
                     {t('Manage in Connectors')}
                   </Button>

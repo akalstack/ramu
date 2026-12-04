@@ -11,7 +11,7 @@ describe('settings menu', () => {
       'workflows',
       'review',
       'models',
-      'plugins',
+      'connectors',
       'skills',
       'chats',
       'routines',
@@ -30,7 +30,7 @@ describe('settings menu', () => {
     const ids: string[] = SETTINGS_MENU.map((entry) => entry.id)
     expect(new Set(ids).size).toBe(ids.length)
     const label = (id: string) => SETTINGS_MENU.find((entry) => entry.id === id)?.label
-    expect(label('plugins')).toBe('Connectors')
+    expect(label('connectors')).toBe('Connectors')
     expect(label('providers')).toBe('Accounts and providers')
     expect(label('agent-setup')).toBe('Rules and environment')
     expect(label('usage')).toBe('Usage and limits')

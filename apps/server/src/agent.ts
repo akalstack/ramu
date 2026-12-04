@@ -121,7 +121,7 @@ export class AgentService {
   memoryInstructions: ((session: AgentSessionInfo) => string) | undefined
   /** The user's always-on rules for a session's project and provider, labelled as the user's own. */
   rulesInstructions: ((session: AgentSessionInfo) => string | undefined) | undefined
-  /** Shared MCP connections a login cannot use yet for a chat's project, checked when a chat moves onto it. */
+  /** MCP connector connections a login cannot use yet for a chat's project, checked when a chat moves onto it. */
   mcpDestination:
     | ((
         session: AgentSessionInfo,

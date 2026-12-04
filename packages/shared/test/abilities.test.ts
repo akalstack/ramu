@@ -19,7 +19,7 @@ const chosen = () => 'default'
 describe('ability routing', () => {
   const checks = [check('codex', 'web_search'), check('claude-code', 'web_search'), check('codex', 'image_generation')]
 
-  it('sends an ability mapped to a Shared MCP tool to no provider', () => {
+  it('sends an ability mapped to a MCP connector tool to no provider', () => {
     const mapped = { choices: { web_search: { connectionId: 'c1', tool: 'search' } }, askBeforeOtherProvider: false }
     expect(isMcpChoice(mapped.choices.web_search)).toBe(true)
     expect(abilityRoutes('web_search', mapped, checks, ['codex'], chosen)).toEqual([])

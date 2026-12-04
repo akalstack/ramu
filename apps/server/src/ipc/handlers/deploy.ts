@@ -16,7 +16,7 @@ const liveAddress = z
 /**
  * A project's Live app sheet: the latest deploy as the Git host reports it, the live address watch, the production
  * database migrations run against, and an app published from this computer. Agents reach platforms through their
- * plugins or CLIs, so nothing here names one.
+ * connectors or CLIs, so nothing here names one.
  */
 export const registerDeployHandlers: RegisterHandlers = (ctx) => {
   const need = <T>(service: T | undefined): T => {

@@ -6,16 +6,16 @@ import { fileURLToPath } from 'node:url'
 import { dirname } from 'node:path'
 import { openDb } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
-import { SharedMcpStorage } from '../src/mcp/storage'
-import { SharedMcpService } from '../src/mcp/service'
-import { connectSharedMcpStdio } from '../src/mcp/stdio'
+import { McpConnectorStorage } from '../src/connectors/mcp/storage'
+import { McpConnectorService } from '../src/connectors/mcp/service'
+import { connectMcpConnectorStdio } from '../src/connectors/mcp/stdio'
 import {
   ExternalSessionTools,
   connectionsUsed,
   externalToolName,
   hasExternalConnections,
   type ExternalSessionSource,
-} from '../src/mcp/sessionTools'
+} from '../src/connectors/mcp/sessionTools'
 
 const cleanup: (() => void | Promise<void>)[] = []
 afterEach(async () => {
@@ -36,14 +36,14 @@ function fixture() {
   const db = openDb(':memory:')
   cleanup.push(() => db.close())
   const workspace = new Workspace(db, '/test/trees')
-  const service = new SharedMcpService(
-    new SharedMcpStorage(workspace),
+  const service = new McpConnectorService(
+    new McpConnectorStorage(workspace),
     undefined,
     () => {},
-    (connection, _session, signal) => connectSharedMcpStdio(connection, signal),
+    (connection, _session, signal) => connectMcpConnectorStdio(connection, signal),
   )
   cleanup.push(() => service.close())
-  const path = fileURLToPath(new URL('./fixtures/shared-mcp.mjs', import.meta.url))
+  const path = fileURLToPath(new URL('./fixtures/mcp-connector.mjs', import.meta.url))
   const connection = service.save({
     name: 'Fixture',
     serviceAccountId: 'alice',
@@ -138,7 +138,7 @@ it('closes a chat’s earlier gateway when it switches login, and every gateway 
   const { service, source, tools } = fixture()
   const created: { closed: boolean }[] = []
   const original = service.gateway.bind(service)
-  service.gateway = (...args: Parameters<SharedMcpService['gateway']>) => {
+  service.gateway = (...args: Parameters<McpConnectorService['gateway']>) => {
     const gateway = original(...args)
     const state = { closed: false }
     created.push(state)

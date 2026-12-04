@@ -564,7 +564,7 @@ function AbilityCard({ call, chat }: { call: AbilityCall; chat: Chat }) {
               onPress={() =>
                 router.push({
                   pathname: '/settings/[section]',
-                  params: { section: call.ability === 'model_3d' ? 'plugins' : 'providers' },
+                  params: { section: call.ability === 'model_3d' ? 'connectors' : 'providers' },
                 })
               }
             />

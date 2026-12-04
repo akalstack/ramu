@@ -210,10 +210,12 @@ describe('AgentService', () => {
     db.prepare("UPDATE agent_sessions SET state='running' WHERE id = ?").run(chat.id)
     const restored = new AgentService(db, () => {}, demoQuery)
     restored.markRestoredOnBoot()
-    restored.setupOmissions = () => [{ kind: 'shared-mcp', name: 'Tracker', status: 'approval-needed' }]
+    restored.setupOmissions = () => [{ kind: 'mcp-connector', name: 'Tracker', status: 'approval-needed' }]
     await restored.send(chat.id, 'carry on')
     expect(restored.events(chat.id).filter((e) => e.kind === 'recovery')).toEqual([
-      expect.objectContaining({ setupOmissions: [{ kind: 'shared-mcp', name: 'Tracker', status: 'approval-needed' }] }),
+      expect.objectContaining({
+        setupOmissions: [{ kind: 'mcp-connector', name: 'Tracker', status: 'approval-needed' }],
+      }),
     ])
     restored.stopAll()
   })
@@ -3258,7 +3260,7 @@ describe('thread continuation after restart', () => {
     const calls: Options[] = []
     const restored = new AgentService(db, () => {}, fakeQuery(calls))
     restored.markRestoredOnBoot()
-    restored.setupOmissions = () => [{ kind: 'shared-mcp', name: 'Tracker', status: 'sign-in-required' }]
+    restored.setupOmissions = () => [{ kind: 'mcp-connector', name: 'Tracker', status: 'sign-in-required' }]
     await restored.resumeInterruptedChats()
     await until(() => restored.get(chat.id).state === 'needs-input')
     expect(calls.at(-1)?.resume).toBe('provider-1')
@@ -3268,7 +3270,7 @@ describe('thread continuation after restart', () => {
     )
     expect(restored.events(chat.id).filter((e) => e.kind === 'recovery')).toEqual([
       expect.objectContaining({
-        setupOmissions: [{ kind: 'shared-mcp', name: 'Tracker', status: 'sign-in-required' }],
+        setupOmissions: [{ kind: 'mcp-connector', name: 'Tracker', status: 'sign-in-required' }],
       }),
     ])
     expect(restored.events(chat.id).filter((e) => e.kind === 'permission-request')).toHaveLength(2)

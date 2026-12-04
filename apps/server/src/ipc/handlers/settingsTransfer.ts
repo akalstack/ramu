@@ -27,8 +27,8 @@ export type TransferSources = Pick<
   | 'identities'
   | 'memory'
   | 'mediaAccounts'
-  | 'getSharedMcp'
-  | 'plugins'
+  | 'getMcpConnector'
+  | 'connectors'
   | 'hostBrowser'
   | 'learning'
 >
@@ -199,7 +199,7 @@ export const registerSettingsTransferHandlers: RegisterHandlers = (ctx) => ({
       }
       if (chosen.includes('memories') && ctx.memory)
         for (const entry of file.memories ?? []) ctx.memory.save({ projectId: null, ...entry }, { actor: 'user' })
-      // Plugins, skills and servers are not installed here: each waits in Customize for its own review on this host.
+      // Connectors, skills and servers are not installed here: each waits in Customize for its own review on this host.
       const tools = (file.tools ?? []).filter((tool) => chosen.includes(TOOL_GROUP[tool.kind]))
       if (tools.length && receiveTools(ctx, tools, file.host)) ctx.host.send('toolSync:changed', null)
       // Restoring is how setup's "Restore your settings?" ends; until something is applied, setup comes back.

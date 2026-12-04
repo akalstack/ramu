@@ -4,7 +4,7 @@ import { claudeMcpServers } from './claudeMcp'
 import type { DiscoveredMcpServer } from '../context'
 import type { AgentProvider } from '@ramu/shared/types'
 import { accountEnvironment, sharedSessionServers } from '../agent/projectSetup'
-import { EXTERNAL_MCP_SERVER } from '../mcp/sessionTools'
+import { EXTERNAL_MCP_SERVER } from '../connectors/mcp/sessionTools'
 
 type Wire = Record<string, any>
 const text = (value: unknown, fallback = ''): string => (typeof value === 'string' ? value : fallback)
@@ -81,7 +81,7 @@ export function sessionMcpServers(
         args: s.transport.type === 'stdio' ? s.transport.args : [],
         env: s.env,
       })),
-    // Shared MCP tools: a separate server name from `ramu`, authorized again on the host for every list and call.
+    // MCP connector tools: a separate server name from `ramu`, authorized again on the host for every list and call.
     ...(connection?.externalUrl
       ? [
           {

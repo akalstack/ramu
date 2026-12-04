@@ -15,7 +15,7 @@ import {
   type ArtifactRecordQuery,
   type ArtifactRun,
 } from '@ramu/shared/artifacts'
-import { isPublicMcpAddress, sharedMcpLookup } from '../mcp/http'
+import { isPublicMcpAddress, mcpConnectorLookup } from '../connectors/mcp/http'
 import type { PageStore, PageUndo } from './pages'
 
 /** A one-shot, tool-free model call through the host's signed-in providers. */
@@ -36,7 +36,7 @@ export interface PageFunction {
   input: Record<string, ArtifactField>
 }
 
-/** A Shared MCP tool a run may call, already scoped to the servers the person granted this page. */
+/** A MCP connector tool a run may call, already scoped to the servers the person granted this page. */
 export interface PageExternalTool {
   name: string
   server: string
@@ -48,7 +48,7 @@ export interface PageExternalTool {
 }
 
 /**
- * What a page run can reach beyond the page: web search, and the Shared MCP servers the person granted this page by
+ * What a page run can reach beyond the page: web search, and the MCP connectors the person granted this page by
  * name. The host builds both; a run never names a server it was not granted.
  */
 export interface PageExternal {
@@ -548,7 +548,7 @@ async function pageFetch(value: string, connect: string[]): Promise<JsonValue> {
   if (url.protocol !== 'https:' || url.username || url.password || !connect.includes(url.origin))
     throw new Error(`Only ${connect.join(', ') || 'no origins'} may be fetched.`)
   if (isIP(host) && !isPublicMcpAddress(host)) throw new Error('That address is not public.')
-  fetcher ??= new Agent({ connections: 4, connect: { lookup: sharedMcpLookup(false), timeout: 10_000 } })
+  fetcher ??= new Agent({ connections: 4, connect: { lookup: mcpConnectorLookup(false), timeout: 10_000 } })
   const response = await fetch(url, { dispatcher: fetcher, redirect: 'manual', signal: AbortSignal.timeout(15_000) })
   const reader = response.body?.getReader()
   let text = ''
@@ -571,7 +571,7 @@ async function pageFetch(value: string, connect: string[]): Promise<JsonValue> {
  */
 export async function webSearch(query: string, signal: AbortSignal): Promise<JsonValue> {
   if (!query.trim()) throw new Error('Give a search query.')
-  fetcher ??= new Agent({ connections: 4, connect: { lookup: sharedMcpLookup(false), timeout: 10_000 } })
+  fetcher ??= new Agent({ connections: 4, connect: { lookup: mcpConnectorLookup(false), timeout: 10_000 } })
   const response = await fetch(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`, {
     dispatcher: fetcher,
     redirect: 'manual',

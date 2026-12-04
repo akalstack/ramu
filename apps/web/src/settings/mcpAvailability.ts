@@ -1,20 +1,20 @@
 import type { AgentProvider } from '@ramu/shared/types'
-import type { SharedMcpAccountReadiness, SharedMcpConnection, SharedMcpManagement } from '@ramu/shared/mcp'
+import type { McpConnectorAccountReadiness, McpConnectorConnection, McpConnectorManagement } from '@ramu/shared/mcp'
 
 export type ConnectionAvailability =
   'shared' | 'approval-needed' | 'sign-in-required' | 'not-checked' | 'disabled' | 'unsupported' | 'native-only'
 
 /**
- * What one provider gets from a Shared MCP connection, with a reason in English the caller translates. Only a checked
+ * What one provider gets from a MCP connector connection, with a reason in English the caller translates. Only a checked
  * catalog with a matching approval on every set-up login of that provider counts as shared; a grant, a provider
  * sign-in or a quota reading never does.
  */
 export function connectionAvailability(
-  connection: SharedMcpConnection,
-  status: SharedMcpManagement['connections'][number]['status'],
-  readiness: readonly SharedMcpAccountReadiness[] | undefined,
+  connection: McpConnectorConnection,
+  status: McpConnectorManagement['connections'][number]['status'],
+  readiness: readonly McpConnectorAccountReadiness[] | undefined,
   provider: AgentProvider,
-  providerManaged: SharedMcpManagement['providerManaged'] = [],
+  providerManaged: McpConnectorManagement['providerManaged'] = [],
 ): { state: ConnectionAvailability; reason: string } {
   if (!connection.enabled) return { state: 'disabled', reason: 'The connection is disabled.' }
   if (

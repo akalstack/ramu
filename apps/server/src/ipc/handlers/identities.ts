@@ -21,7 +21,7 @@ const author = identitySchema.shape.gitAuthor
 
 /** Every account connected on this host that an identity can hold. Names only; never a credential. */
 export async function identityAccounts(
-  ctx: Pick<HandlerContext, 'loadPreferences' | 'mediaAccounts' | 'getSharedMcp' | 'plugins' | 'hostBrowser'>,
+  ctx: Pick<HandlerContext, 'loadPreferences' | 'mediaAccounts' | 'getMcpConnector' | 'connectors' | 'hostBrowser'>,
 ): Promise<IdentityAccountOption[]> {
   const options: IdentityAccountOption[] = []
   // The slow lookups run together. Account names barely change, so a recent `gh auth status` is good enough here.
@@ -70,19 +70,19 @@ export async function identityAccounts(
         label: `${account.name} · ${account.account ?? ''}`.replace(/ · $/, ''),
         email: null,
       })
-  if (ctx.getSharedMcp)
-    for (const connection of ctx.getSharedMcp().policy.snapshot().connections)
+  if (ctx.getMcpConnector)
+    for (const connection of ctx.getMcpConnector().policy.snapshot().connections)
       options.push({
         key: accountKey('mcp', connection.id),
         kind: 'mcp',
         label: `MCP · ${connection.name}`,
         email: null,
       })
-  for (const plugin of ctx.plugins?.list() ?? [])
+  for (const connector of ctx.connectors?.list() ?? [])
     options.push({
-      key: accountKey('plugin', plugin.id),
+      key: accountKey('plugin', connector.id),
       kind: 'plugin',
-      label: `Plugin · ${plugin.name}`,
+      label: `Connector · ${connector.name}`,
       email: null,
     })
   try {

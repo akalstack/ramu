@@ -993,7 +993,7 @@ function allowAll(page: ArtifactInfo) {
         ? {
             model: page.capabilities.ai?.quality ?? 'fast',
             daily: page.capabilities.ai?.daily ?? 200,
-            // Shared MCP servers are granted one by one in Artifact settings on the desktop.
+            // MCP connectors are granted one by one in Artifact settings on the desktop.
             ...(page.capabilities.ai?.web ? { web: true } : {}),
           }
         : name === 'ramu'

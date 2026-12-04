@@ -409,7 +409,7 @@ it('previews the next message route without switching, fetching or clearing a ho
   expect(refresh).not.toHaveBeenCalled()
 })
 
-it('prefers a login that already has the thread’s Shared MCP access, and falls back to the first when none does', async () => {
+it('prefers a login that already has the thread’s MCP connector access, and falls back to the first when none does', async () => {
   const provider: AgentProvider = 'claude-code'
   const withAccounts = {
     ...prefs,

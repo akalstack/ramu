@@ -3,12 +3,12 @@
 // reads a 1.x table, column or settings name.
 import { randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, sep } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { DEFAULT_PULL_REQUEST_REVIEW_PREFERENCES, type ManagedSkill } from '@ramu/shared/types'
 import { preferenceLayerFromV1, preferencesFromV1 } from '@ramu/shared/v1Settings'
 import { convertV1Artifacts } from './interactive/v1Artifacts'
-import { READ_ONLY_SKILL_NOTE, skillName } from './plugins/folder'
+import { READ_ONLY_SKILL_NOTE, skillName } from './connectors/folder'
 
 /** The last 1.x release; a profile from before it is refused with this name, so the person knows what to install. */
 export const V1_LAST_RELEASE = '1.1.0-beta.23'
@@ -55,10 +55,15 @@ export function convertV1Profile(db: DatabaseSync, path: string) {
   addV2Tables(db)
   convertRoutines(db)
   convertV1Artifacts(db)
+  const directory = path === ':memory:' ? null : dirname(path)
+  convertConnectors(db, directory)
   const review = convertCustomAgents(db)
   convertStoredPreferences(db, review)
   convertWindowLayout(db)
-  if (path !== ':memory:') convertSettingsFile(join(dirname(path), SETTINGS), review)
+  if (directory) {
+    moveConnectorsFolder(directory)
+    convertSettingsFile(join(directory, SETTINGS), review)
+  }
 }
 
 /** What 2.0 changed in the 1.x schema: cleanup's dates and deleted threads, routine failover, no thread summaries. */
@@ -174,16 +179,55 @@ const writeState = (db: DatabaseSync, key: string, value: unknown) =>
     .prepare('INSERT INTO app_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
     .run(key, JSON.stringify(value))
 
+/** Strings in a saved value with one path prefix replaced, at any depth. */
+const withPrefix = (value: unknown, from: string, to: string): unknown =>
+  typeof value === 'string'
+    ? value.startsWith(from)
+      ? to + value.slice(from.length)
+      : value
+    : Array.isArray(value)
+      ? value.map((entry) => withPrefix(entry, from, to))
+      : value && typeof value === 'object'
+        ? Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, withPrefix(entry, from, to)]))
+        : value
+
 /**
- * Each saved custom agent becomes a skill of the person's own with its instructions, inside the plugin that brought it
- * if one did, so the plugin's next update replaces it. Untouched review starters turn on **Review before pull
+ * 1.x kept plugins and Shared MCP servers; 2.0 calls them connectors and MCP connectors. Their saved state moves to the
+ * 2.0 keys, and the installed copies' paths follow their folder from `plugins` to `connectors` in the profile.
+ */
+function convertConnectors(db: DatabaseSync, directory: string | null) {
+  const plugins = readState<{ plugins?: unknown[] } & Record<string, unknown>>(db, 'plugins:v1')
+  const shared = readState<unknown>(db, 'shared-mcp:v1')
+  db.prepare("DELETE FROM app_state WHERE key IN ('plugins:v1', 'shared-mcp:v1')").run()
+  const moved = (value: unknown) =>
+    directory ? withPrefix(value, join(directory, 'plugins') + sep, join(directory, 'connectors') + sep) : value
+  if (plugins && typeof plugins === 'object') {
+    const { plugins: installed, ...rest } = plugins
+    writeState(db, 'connectors:v1', moved({ ...rest, connectors: installed ?? [] }))
+  }
+  if (shared !== undefined) writeState(db, 'mcp-connectors:v1', moved(shared))
+}
+
+/** The installed connectors' folder takes its 2.0 name, unless a 2.0 one is already there. */
+function moveConnectorsFolder(directory: string) {
+  const from = join(directory, 'plugins')
+  const to = join(directory, 'connectors')
+  if (existsSync(from) && !existsSync(to)) renameSync(from, to)
+}
+
+/**
+ * Each saved custom agent becomes a skill of the person's own with its instructions, inside the connector that brought
+ * it if one did, so the connector's next update replaces it. Untouched review starters turn on **Review before pull
  * requests** instead; returns whether one did.
  */
 function convertCustomAgents(db: DatabaseSync): boolean {
   const saved = readState<CustomAgent[] | null>(db, 'custom-agents')
   db.prepare("DELETE FROM app_state WHERE key = 'custom-agents'").run()
   if (!Array.isArray(saved)) return false
-  const plugins = readState<{ plugins?: { parts: { skills: string[]; agents?: string[] } }[] }>(db, 'plugins:v1')
+  const connectors = readState<{ connectors?: { parts: { skills: string[]; agents?: string[] } }[] }>(
+    db,
+    'connectors:v1',
+  )
   const names = new Set(
     (db.prepare('SELECT data FROM managed_skills').all() as { data: string }[])
       .map((row) => JSON.parse(row.data) as ManagedSkill)
@@ -222,10 +266,10 @@ function convertCustomAgents(db: DatabaseSync): boolean {
     }
     insert.run(skill.id, JSON.stringify(skill))
     revision.run(skill.id, JSON.stringify(skill))
-    for (const plugin of plugins?.plugins ?? [])
-      if (plugin.parts.agents?.includes(agent.id)) plugin.parts.skills.push(skill.id)
+    for (const connector of connectors?.connectors ?? [])
+      if (connector.parts.agents?.includes(agent.id)) connector.parts.skills.push(skill.id)
   }
-  if (plugins) writeState(db, 'plugins:v1', plugins)
+  if (connectors) writeState(db, 'connectors:v1', connectors)
   return review
 }
 

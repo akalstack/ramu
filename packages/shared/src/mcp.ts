@@ -1,7 +1,7 @@
 import type { AgentProvider } from './types/agent'
 
 /** IDs refer to one execution host. These records never contain credential values. */
-export interface SharedMcpConnection {
+export interface McpConnectorConnection {
   id: string
   hostId: string
   name: string
@@ -26,14 +26,14 @@ export interface SharedMcpConnection {
     | { type: 'stdio'; command: string; args: string[]; cwd: string; envSecretRefs: Record<string, string> }
 }
 
-export interface SharedMcpProviderAccount {
+export interface McpConnectorProviderAccount {
   provider: AgentProvider
   /** The native/default login also needs a stable ID; absence is never a wildcard. */
   accountId: string
   shareApprovals: boolean
 }
 
-export interface SharedMcpGrant {
+export interface McpConnectorGrant {
   id: string
   connectionId: string
   revision: string
@@ -46,19 +46,19 @@ export interface SharedMcpGrant {
   tools: { name: string; action: 'read' | 'write'; approval: 'always' | 'connection' }[]
 }
 
-export interface SharedMcpPolicyState {
-  connections: SharedMcpConnection[]
-  accounts: SharedMcpProviderAccount[]
-  grants: SharedMcpGrant[]
+export interface McpConnectorPolicyState {
+  connections: McpConnectorConnection[]
+  accounts: McpConnectorProviderAccount[]
+  grants: McpConnectorGrant[]
 }
 
-export interface SharedMcpSelection {
+export interface McpConnectorSelection {
   provider: AgentProvider
   accountId: string
   projectId: string | null
 }
 
-export interface SharedMcpInspection {
+export interface McpConnectorInspection {
   connectionId: string
   revision: string
   catalogRevision: string
@@ -73,20 +73,20 @@ export interface SharedMcpInspection {
 }
 
 /** How one tool of a server is used once it is turned on. */
-export type SharedMcpToolChoice = 'ask' | 'allow' | 'off'
+export type McpConnectorToolChoice = 'ask' | 'allow' | 'off'
 
 /**
  * The default for a tool when a server is turned on: one the server marks read-only runs without a card, every other
  * asks on each call. The person sees and can change each before or after.
  */
-export const defaultToolChoice = (tool: SharedMcpInspection['tools'][number]): SharedMcpToolChoice =>
+export const defaultToolChoice = (tool: McpConnectorInspection['tools'][number]): McpConnectorToolChoice =>
   tool.annotations?.readOnlyHint === true && tool.annotations.destructiveHint !== true ? 'allow' : 'ask'
 
 /**
  * Whether one provider login can use the shared connections that apply to its provider. A grant, a provider sign-in or a
  * quota reading alone never makes it ready: only a verified catalog with a matching approval does.
  */
-export interface SharedMcpAccountReadiness {
+export interface McpConnectorAccountReadiness {
   provider: AgentProvider
   accountId: string
   status: 'ready' | 'approval-needed' | 'sign-in-required' | 'unsupported' | 'not-checked'
@@ -94,15 +94,15 @@ export interface SharedMcpAccountReadiness {
   checkedAt: number | null
   reason: string
   /** The connections behind the status, so a row can say which one needs attention. */
-  connections: { connectionId: string; name: string; status: SharedMcpAccountReadiness['status'] }[]
+  connections: { connectionId: string; name: string; status: McpConnectorAccountReadiness['status'] }[]
 }
 
-export interface SharedMcpManagement {
+export interface McpConnectorManagement {
   hostId: string
   credentialStore: 'not-checked' | 'available' | 'unavailable'
-  accounts: SharedMcpProviderAccount[]
+  accounts: McpConnectorProviderAccount[]
   connections: {
-    connection: SharedMcpConnection
+    connection: McpConnectorConnection
     status:
       | 'disabled'
       | 'not-connected'
@@ -121,17 +121,17 @@ export interface SharedMcpManagement {
       accountId: string
       tools: { name: string; approval: 'always' | 'connection' }[]
     }[]
-    /** The plugin that added it: removing, editing or turning it off belongs to the plugin. */
-    plugin?: { id: string; name: string }
+    /** The connector that added it: removing, editing or turning it off belongs to the connector. */
+    connector?: { id: string; name: string }
   }[]
   /** One entry per provider login set up for shared approvals. */
-  readiness: SharedMcpAccountReadiness[]
+  readiness: McpConnectorAccountReadiness[]
   uncertainCalls: number
   /** Servers a provider reported in an earlier thread that Ramu does not manage; only that provider has them. */
   providerManaged?: { provider: AgentProvider; name: string }[]
 }
 
-export type SharedMcpAccess =
+export type McpConnectorAccess =
   | { status: 'approved'; connectionId: string; revision: string; catalogRevision: string }
   | {
       status: 'disabled' | 'approval-needed' | 'unsupported' | 'not-checked'
@@ -178,7 +178,7 @@ export interface ProjectMcpServer {
   sources: ProjectSetupSource[]
   /** Another server uses this name with a different transport. */
   nameConflict: boolean
-  /** Shared MCP connection on this host with the same transport, when one exists. */
+  /** MCP connector connection on this host with the same transport, when one exists. */
   managedConnectionId?: string
   /** In the all-projects view: how many projects chose differently for themselves. */
   exceptions?: number

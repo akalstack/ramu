@@ -2,14 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Check, Lightbulb } from '@/icons'
 import { RECOMMENDED_MCP_SERVERS, recommendedConnection } from '@ramu/shared/mcpCatalog'
-import type { SharedMcpConnection } from '@ramu/shared/mcp'
+import type { McpConnectorConnection } from '@ramu/shared/mcp'
 import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'
 import { mcpLogins } from '@ramu/shared/toolSync'
 import { reasonCopy, type ToolSuggestionView } from '@ramu/shared/toolSuggestions'
 import { Button } from '@/components/desktop-button'
 import { BrandIcon } from '@/components/brand-icon'
 import { brandOf } from '../../../customize/parts'
-import { openCustomize, reviewPluginInstall, reviewSkillInstall } from '../../../customize/openCustomize'
+import { openCustomize, reviewConnectorInstall, reviewSkillInstall } from '../../../customize/openCustomize'
 import { ipcQueryKeyOn } from '../../../dataQueries'
 import { queryInvokerFor } from '../../../git/hostQuery'
 import { t, useLanguage } from '../../../i18n'
@@ -22,7 +22,7 @@ import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
 
 /**
  * A tool Ramu suggests from what this thread did: what it does, why, and the way to turn it on here or everywhere.
- * Turning it on is Customize's own path, so a plugin opens its install review and a server asks for its sign-in.
+ * Turning it on is Customize's own path, so a connector opens its install review and a server asks for its sign-in.
  */
 export function ToolSuggestionCard({ cardId }: { cardId: string }) {
   useLanguage()
@@ -36,7 +36,7 @@ export function ToolSuggestionCard({ cardId }: { cardId: string }) {
   const { refetch } = query
   useEffect(() => {
     // Turning the tool on in Customize, here or on another device, changes what the card shows.
-    const stops = (['workspace:changed', 'plugins:changed', 'mcp:changed'] as const).map((channel) =>
+    const stops = (['workspace:changed', 'connectors:changed', 'mcp:changed'] as const).map((channel) =>
       on(channel, () => void refetch()),
     )
     return () => stops.forEach((stop) => stop())
@@ -70,7 +70,7 @@ function Suggestion({ view, onChange }: { view: ToolSuggestionView; onChange: ()
   )
   /** Gives the server to every signed-in login, as Customize does once a server is added. */
   const giveToAgents = useCallback(
-    async (connection: Pick<SharedMcpConnection, 'id' | 'providers'>) => {
+    async (connection: Pick<McpConnectorConnection, 'id' | 'providers'>) => {
       const logins = mcpLogins(preferences, connection)
       if (!logins.length) throw new Error(t('Sign in to an agent first, then turn this on again.'))
       await invoke('mcp.turnOn', connection.id, logins)
@@ -80,7 +80,7 @@ function Suggestion({ view, onChange }: { view: ToolSuggestionView; onChange: ()
   const turnOn = (projectId: string | null) =>
     run(async () => {
       if (card.tool.kind === 'plugin') {
-        reviewPluginInstall(card.tool.index, card.tool.name, projectId ?? undefined)
+        reviewConnectorInstall(card.tool.index, card.tool.name, projectId ?? undefined)
         return
       }
       if (card.tool.kind === 'skill') {
@@ -212,7 +212,7 @@ function Suggestion({ view, onChange }: { view: ToolSuggestionView; onChange: ()
               variant="default"
               size="sm"
               disabled={busy}
-              onClick={() => openCustomize('plugins', status.pluginId)}
+              onClick={() => openCustomize('connectors', status.connectorId)}
             >
               {t('Finish setup')}
             </Button>

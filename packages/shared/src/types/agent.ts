@@ -134,7 +134,7 @@ export interface HandoffInfo {
  * Names only: it points at what to fix, never at a rule's text or a server's address.
  */
 export interface SetupOmission {
-  kind: 'shared-mcp' | 'rule'
+  kind: 'mcp-connector' | 'rule'
   name: string
   /** Why it is missing at the destination: the destination login's readiness, or `too-large` for rules over its size. */
   status: 'approval-needed' | 'sign-in-required' | 'unsupported' | 'not-checked' | 'too-large'
@@ -674,7 +674,7 @@ type AgentEventBody =
       limitMove?: boolean
       /** Why the conversation is handed over and, once the next launch has built it, what was carried. Present only with `handoff`. */
       handoffInfo?: HandoffInfo
-      /** Shared MCP connections the new login cannot use yet, so the person can review access or choose another login. */
+      /** MCP connector connections the new login cannot use yet, so the person can review access or choose another login. */
       mcpAttention?: {
         name: string
         /** The connection, so a fallback can tell one this thread has already used from one it never touched. */
@@ -738,7 +738,7 @@ export interface McpConnection {
   browserInstructions?: string
   /** Ramu's exported managed skills for this chat's scope, set only for providers that load them through their own skill system. */
   skillsDir?: string
-  /** Shared MCP tools this chat may use, served on their own endpoint and server name (never as `ramu`). */
+  /** MCP connector tools this chat may use, served on their own endpoint and server name (never as `ramu`). */
   externalUrl?: string
   /** Original project/repository directories whose MCP definitions belong to this workspace. */
   mcpConfigDirs?: string[]

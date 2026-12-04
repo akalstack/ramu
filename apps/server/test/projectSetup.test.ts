@@ -107,7 +107,7 @@ it('merges user-level servers from each provider and shows which providers lack 
   expect(JSON.stringify(setup)).not.toMatch(/secret-\d/)
 })
 
-it('links a discovered server to a matching Shared MCP connection', () => {
+it('links a discovered server to a matching MCP connector connection', () => {
   put(join(root, 'a/.mcp.json'), JSON.stringify({ mcpServers: { docs: { url: 'https://docs/mcp' } } }))
   const setup = discover(
     ['a'],

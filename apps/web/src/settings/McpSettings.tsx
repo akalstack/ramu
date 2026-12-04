@@ -1,7 +1,7 @@
 import { useContext, useEffect, useId, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { AgentProvider, Project } from '@ramu/shared/types'
-import type { SharedMcpConnection, SharedMcpInspection, SharedMcpSelection } from '@ramu/shared/mcp'
+import type { McpConnectorConnection, McpConnectorInspection, McpConnectorSelection } from '@ramu/shared/mcp'
 import { namesPrivateHost, serverNameFromUrl } from '@ramu/shared/mcp'
 import { Globe, KeyRound, Plus, RefreshCw, SquareTerminal } from '@/icons'
 import { ChoiceChip, ChoiceChips } from '@/components/choice-group'
@@ -39,7 +39,7 @@ import { ListCount, ListEmpty, ListToolbar, useListView } from './ListView'
 import { availabilityLabels, connectionAvailability } from './mcpAvailability'
 import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
 
-export type Definition = Omit<SharedMcpConnection, 'id' | 'hostId' | 'revision'>
+export type Definition = Omit<McpConnectorConnection, 'id' | 'hostId' | 'revision'>
 const statusLabels = {
   disabled: 'Disabled',
   'not-connected': 'Not connected',
@@ -169,7 +169,7 @@ export function ConnectionEditor({
   onSetCredential,
   onRemoveCredential,
 }: {
-  initial?: SharedMcpConnection
+  initial?: McpConnectorConnection
   projects: Project[]
   defaultProject?: string
   hostName: string
@@ -468,7 +468,7 @@ export function McpSettings() {
   const ws = useWorkspace()
   // With two or more identities a server can hold an account per identity, each signed in on its own.
   const { identities, identity } = useAccountIdentities()
-  const [adding, setAdding] = useState<{ connection: SharedMcpConnection; identityId: string } | null>(null)
+  const [adding, setAdding] = useState<{ connection: McpConnectorConnection; identityId: string } | null>(null)
   const models = useModelSets()
   const preferences = useAppSettings().preferences
   const defaultProvider =
@@ -484,15 +484,15 @@ export function McpSettings() {
     queryFn: () => invoke('projects.list'),
     enabled: !scope || (scope.ready && !scope.stale),
   })
-  const [editing, setEditing] = useState<SharedMcpConnection | 'new' | null>(null)
-  const [removing, setRemoving] = useState<SharedMcpConnection | null>(null)
+  const [editing, setEditing] = useState<McpConnectorConnection | 'new' | null>(null)
+  const [removing, setRemoving] = useState<McpConnectorConnection | null>(null)
   const [approvedTools, setApprovedTools] = useState<string[]>([])
   const [approveAll, setApproveAll] = useState(true)
   const reviewId = useId()
   const [review, setReview] = useState<{
-    inspection: SharedMcpInspection
-    connection: SharedMcpConnection
-    selection: SharedMcpSelection
+    inspection: McpConnectorInspection
+    connection: McpConnectorConnection
+    selection: McpConnectorSelection
   } | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -502,7 +502,7 @@ export function McpSettings() {
     size: 20,
   })
   const [signingIn, setSigningIn] = useState<string | null>(null)
-  const pendingSignIn = useRef<SharedMcpConnection | null>(null)
+  const pendingSignIn = useRef<McpConnectorConnection | null>(null)
   /** Opens a dialog with the last one's error cleared: they share the line it is shown on. */
   const open = (show: () => void) => {
     setError('')
@@ -570,11 +570,11 @@ export function McpSettings() {
   )
   const data = query.data
   const canAdminister = data?.canAdminister === true && !viewOnly && (!scope || (scope.ready && !scope.stale))
-  const check = (connection: SharedMcpConnection, selectedProvider?: AgentProvider, selectedAccount?: string) => {
+  const check = (connection: McpConnectorConnection, selectedProvider?: AgentProvider, selectedAccount?: string) => {
     const provider =
       selectedProvider ?? (connection.providers.includes(defaultProvider) ? defaultProvider : connection.providers[0]!)
     const accountId = selectedAccount ?? (preferences.providerBinaries[provider]?.accountId || 'default')
-    const selection: SharedMcpSelection = { provider, accountId, projectId: connection.scope.projectIds[0] ?? null }
+    const selection: McpConnectorSelection = { provider, accountId, projectId: connection.scope.projectIds[0] ?? null }
     const current = epoch.current
     if (selectedProvider === undefined && selectedAccount === undefined) setApproveAll(true)
     void act(async () => {
@@ -601,7 +601,7 @@ export function McpSettings() {
   }
   const hostName = scope?.available.find((host) => host.id === scope.primaryId)?.name ?? t('This host')
   /** Identities without their own account on this server yet. */
-  const freeFor = (connection: SharedMcpConnection) =>
+  const freeFor = (connection: McpConnectorConnection) =>
     (identities ?? []).filter(
       (entry) =>
         !data?.connections.some(
@@ -661,7 +661,7 @@ export function McpSettings() {
       )}
       <SettingsCardList>
         {data &&
-          view.paged.shown.map(({ connection, status, reason, checkedAt, toolCount, plugin }) => (
+          view.paged.shown.map(({ connection, status, reason, checkedAt, toolCount, connector }) => (
             <SettingsCard
               key={connection.id}
               title={
@@ -833,8 +833,8 @@ export function McpSettings() {
                     {t('Add account')}
                   </Button>
                 )}
-                {/* A plugin's server is changed or removed with its plugin. */}
-                {!plugin && (
+                {/* A connector's server is changed or removed with its connector. */}
+                {!connector && (
                   <Button
                     size="sm"
                     variant="ghost"
@@ -848,7 +848,7 @@ export function McpSettings() {
                 <Button
                   size="sm"
                   variant="ghost"
-                  className={plugin ? 'ml-auto' : undefined}
+                  className={connector ? 'ml-auto' : undefined}
                   disabled={!canAdminister || busy}
                   onClick={() =>
                     void act(async () => {
@@ -873,8 +873,8 @@ export function McpSettings() {
                 >
                   {t('Disconnect')}
                 </Button>
-                {plugin ? (
-                  <Button size="sm" variant="ghost" onClick={() => openCustomize('plugins', plugin.id)}>
+                {connector ? (
+                  <Button size="sm" variant="ghost" onClick={() => openCustomize('connectors', connector.id)}>
                     {t('Open connector')}
                   </Button>
                 ) : (

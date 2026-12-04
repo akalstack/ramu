@@ -35,7 +35,7 @@ vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ invoke: stat
 vi.mock('../src/workspace/workspace', () => ({ useHostRuntime: () => ({}) }))
 vi.mock('../src/Menu', () => ({ Dialog: 'dialog', Dropdown: 'dropdown', Menu: 'menu' }))
 vi.mock('../src/settings/InstalledSkills', () => ({ InstalledSkills: 'installed-skills' }))
-vi.mock('../src/settings/Plugins', () => ({
+vi.mock('../src/settings/Connectors', () => ({
   AccountSignIn: 'account-sign-in',
   Credential: 'credential',
   startAccountSignIn: async () => true,
@@ -50,7 +50,7 @@ vi.mock('../src/customize/toolSync', () => ({
 vi.mock('../src/settings/AppSettings', () => ({ useAppSettings: () => ({ preferences: {} }) }))
 
 import { SkillsSection } from '../src/customize/SkillsSection'
-import { PluginsSection } from '../src/customize/PluginsSection'
+import { ConnectorsSection } from '../src/customize/ConnectorsSection'
 
 type Props = Record<string, unknown> & { children?: ReactNode }
 function* walk(node: ReactNode): Generator<ReactElement<Props>> {
@@ -82,18 +82,18 @@ function render<P extends object>(component: (props: P) => ReactNode, props: P) 
 it.each([
   {
     name: 'a skill source',
-    section: () => render(SkillsSection, { onOpenPlugins() {} }),
+    section: () => render(SkillsSection, { onOpenConnectors() {} }),
     item: 'source',
     dialog: 'AddSkillSource',
     stage: 'skills.stage',
     submit: (onSubmit: (...args: string[]) => void) => onSubmit('acme/skils', ''),
   },
   {
-    name: 'a plugin address',
-    section: () => render(PluginsSection, {} as Parameters<typeof PluginsSection>[0]),
+    name: 'a connector address',
+    section: () => render(ConnectorsSection, {} as Parameters<typeof ConnectorsSection>[0]),
     item: 'source',
     dialog: 'AddSource',
-    stage: 'plugins.stage',
+    stage: 'connectors.stage',
     submit: (onSubmit: (...args: string[]) => void) => onSubmit('github.com/acme/plgin'),
   },
 ])(
@@ -117,11 +117,11 @@ it.each([
   },
 )
 
-it('a plugin address that stages closes the dialog for the review', async () => {
+it('a connector address that stages closes the dialog for the review', async () => {
   state.invoke.mockImplementation(async (method: string) =>
-    method === 'plugins.stage' ? { contents: { name: 'render' } } : [],
+    method === 'connectors.stage' ? { contents: { name: 'render' } } : [],
   )
-  const section = () => render(PluginsSection, {} as Parameters<typeof PluginsSection>[0])
+  const section = () => render(ConnectorsSection, {} as Parameters<typeof ConnectorsSection>[0])
   menuItem(section(), 'source').onSelect()
   ;(find(section(), named('AddSource'))!.props.onSubmit as (value: string) => void)('github.com/acme/render')
   await vi.waitFor(() => expect(find(section(), named('AddSource'))).toBeUndefined())

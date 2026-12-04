@@ -207,7 +207,7 @@ export class SessionStarter {
         const setupOmissions = this.host.setupOmissions()?.(s, s.settings) ?? []
         if (setupOmissions.length) this.host.record(id, { kind: 'recovery', state: 'resumed', setupOmissions })
       } catch {
-        // Unreadable Shared MCP configuration is reported in Settings; it must not stop a message.
+        // Unreadable MCP connector configuration is reported in Settings; it must not stop a message.
       }
     }
     this.host.transitioning.add(id)

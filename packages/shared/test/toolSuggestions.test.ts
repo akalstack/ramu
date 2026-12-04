@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { CLAUDE_PLUGIN_INDEX, DEFAULT_PLUGIN_INDEX, type PluginListing } from '../src/plugins'
-import { detectStack, linksIn, pluginForStack, reasonCopy, toolForLink, toolKey } from '../src/toolSuggestions'
+import { CLAUDE_CONNECTOR_INDEX, DEFAULT_CONNECTOR_INDEX, type ConnectorListing } from '../src/connectors'
+import { detectStack, linksIn, connectorForStack, reasonCopy, toolForLink, toolKey } from '../src/toolSuggestions'
 
-const listing = (name: string, extra: Partial<PluginListing> = {}): PluginListing => ({
-  index: DEFAULT_PLUGIN_INDEX,
+const listing = (name: string, extra: Partial<ConnectorListing> = {}): ConnectorListing => ({
+  index: DEFAULT_CONNECTOR_INDEX,
   indexName: 'ramu-plugins',
   name,
-  description: `${name} plugin`,
+  description: `${name} connector`,
   source: `https://github.com/example/${name}`,
   commit: null,
   byRamu: false,
@@ -48,9 +48,9 @@ describe('links', () => {
     expect(link('https://example.com/?next=https://figma.com/design/x')).toBeNull()
   })
 
-  it('points a GitHub issue or pull request at its plugin, unless Ramu is signed in to GitHub', () => {
+  it('points a GitHub issue or pull request at its connector, unless Ramu is signed in to GitHub', () => {
     expect(link('https://github.com/acme/shop/pull/12')).toEqual({
-      tool: { kind: 'plugin', index: CLAUDE_PLUGIN_INDEX, name: 'github' },
+      tool: { kind: 'plugin', index: CLAUDE_CONNECTOR_INDEX, name: 'github' },
       unlessSignedIn: 'github',
     })
     expect(link('https://github.com/acme/shop')).toBeNull()
@@ -97,11 +97,11 @@ describe('stacks', () => {
     expect(detectStack({ files: ['README.md'], manifests: { 'package.json': 'not json' } })).toBeNull()
   })
 
-  it('suggests a stack’s plugin only when exactly one isn’t installed', () => {
+  it('suggests a stack’s connector only when exactly one isn’t installed', () => {
     const vercel = listing('vercel', { stacks: ['nextjs'] })
-    expect(pluginForStack([vercel, listing('other')], 'nextjs')?.name).toBe('vercel')
-    expect(pluginForStack([vercel, listing('netlify', { stacks: ['nextjs'] })], 'nextjs')).toBeNull()
-    expect(pluginForStack([{ ...vercel, installed: true }], 'nextjs')).toBeNull()
+    expect(connectorForStack([vercel, listing('other')], 'nextjs')?.name).toBe('vercel')
+    expect(connectorForStack([vercel, listing('netlify', { stacks: ['nextjs'] })], 'nextjs')).toBeNull()
+    expect(connectorForStack([{ ...vercel, installed: true }], 'nextjs')).toBeNull()
   })
 })
 
@@ -119,5 +119,5 @@ it('says why a tool is suggested in words both apps translate, the agent’s own
 
 it('keys a skill by its repository too, so two repositories’ skills of one name stay apart', () => {
   expect(toolKey({ kind: 'skill', source: 'acme/skills', name: 'deploy' })).toBe('skill:acme/skills/deploy')
-  expect(toolKey({ kind: 'plugin', index: DEFAULT_PLUGIN_INDEX, name: 'fly-cli' })).toBe('plugin:fly-cli')
+  expect(toolKey({ kind: 'plugin', index: DEFAULT_CONNECTOR_INDEX, name: 'fly-cli' })).toBe('plugin:fly-cli')
 })

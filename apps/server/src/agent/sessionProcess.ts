@@ -210,7 +210,7 @@ export class SessionProcess {
   private savedSessions: ProviderSessions | undefined
 
   /**
-   * The Shared MCP servers a runner gets are fixed when its process starts. When the person changes them between
+   * The MCP connectors a runner gets are fixed when its process starts. When the person changes them between
    * messages, the idle process is replaced so the next message runs with the new ones. Running tasks defer it.
    */
   async refreshProviderTools(id: string): Promise<void> {

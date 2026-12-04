@@ -9,12 +9,12 @@ const title = 'Connectors — Ramu'
 const description =
   'Connectors add a service to Ramu in one step: its skills, MCP servers, credential, safe CLI commands and abilities, for every provider. They use the plugin folder layout Claude Code and Codex already read.'
 const canonical = new URL('/connectors', Astro.site)
-const GUIDE = `${REPO}/blob/main/docs/guide/plugins.md`
+const GUIDE = `${REPO}/blob/main/docs/guide/connectors.md`
 const TEMPLATE = 'https://github.com/akalstack/ramu-plugin-template'
 
 /** The link Ramu opens on this computer: the review for one listed connector. */
 const install = (name: string) =>
-  `ramu://plugin/install?${new URLSearchParams({ source: name, index: data.index }).toString()}`
+  `ramu://connector/install?${new URLSearchParams({ source: name, index: data.index }).toString()}`
 
 const adds = (plugin: (typeof data.plugins)[number]) =>
   [

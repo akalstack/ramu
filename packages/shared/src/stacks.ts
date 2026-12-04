@@ -47,7 +47,7 @@ export interface Stack {
   readyText: string | null
   /** Stores data in a Postgres database. */
   database: boolean
-  /** Applies database migrations, run before each production deploy through a plugin. */
+  /** Applies database migrations, run before each production deploy through a connector. */
   migrate: string[] | null
   /** Lines added to `.gitignore` when the generator does not write one. */
   ignore: string[]

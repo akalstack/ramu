@@ -66,7 +66,7 @@ export function AbilitySettings({
   const [mcpChecks, setMcpChecks] = useRemembered<AbilityMcpCheck[]>('abilities.mcpChecks', NONE)
   const [media, setMedia] = useRemembered<MediaService[]>('abilities.media', NONE)
   const [running, setRunning] = useState(false)
-  // Approved Shared MCP tools an image or search ability can run on instead of a provider.
+  // Approved MCP connector tools an image or search ability can run on instead of a provider.
   const [mcpTools, setMcpTools] = useRemembered<AbilityMcpToolOption[]>('abilities.mcpTools', NONE)
   useEffect(() => {
     void invoke('abilities.mcpTools').then(setMcpTools, () => setMcpTools([]))
@@ -97,7 +97,7 @@ export function AbilitySettings({
     onChange({ ...value, abilities: { ...abilities, choices: { ...abilities.choices, [ability]: choice } } })
   const setAutoMcp = (ability: Ability, tool: AbilityMcpTool | undefined) =>
     onChange({ ...value, abilities: { ...abilities, autoMcp: { ...abilities.autoMcp, [ability]: tool } } })
-  /** What Auto's Shared MCP tool for an ability is: unchecked until a thread first needs it, then its result. */
+  /** What Auto's MCP connector tool for an ability is: unchecked until a thread first needs it, then its result. */
   const autoMcpText = (ability: Ability, tool: AbilityMcpTool) => {
     const check = mcpChecks.find(
       (entry) => entry.ability === ability && entry.connectionId === tool.connectionId && entry.tool === tool.tool,
@@ -211,7 +211,7 @@ export function AbilitySettings({
                 ]}
                 onChange={(next) => {
                   const picked = mcpTools.find((entry) => mcpValue(entry) === next)
-                  // A plugin's mapping keeps its status tool and download origins when the same tool is picked again.
+                  // A connector's mapping keeps its status tool and download origins when the same tool is picked again.
                   setAutoMcp(
                     ability,
                     picked

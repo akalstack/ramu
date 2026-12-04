@@ -72,20 +72,20 @@ export const registerToolSyncHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([key]),
       run: (chosen: string) => {
         if (ctx.host.canAdministerIntegrations?.() !== true) throw new Error(ADMINISTER_REFUSAL)
-        if (!ctx.getSharedMcp) throw new Error('Update this host for Shared MCP management')
+        if (!ctx.getMcpConnector) throw new Error('Update this host for MCP connector management')
         const entry = waitingTools(ctx).find((waiting) => waiting.key === chosen)
         if (!entry || entry.tool.kind !== 'mcp') throw new Error('That server is no longer waiting here.')
         const { tool } = entry
         const transport = tool.transport
-        const manager = ctx.getSharedMcp()
+        const manager = ctx.getMcpConnector()
         // A project's server is that project's here too, and runs in its folder.
         const project = entry.projectId
           ? ctx.workspace.listProjects().find((item) => item.id === entry.projectId)
           : null
         if (entry.projectId && !project?.root) throw new Error('That project has no folder on this host.')
-        // A server of the same name here is the one to change, not a second copy beside it; a plugin's stays its own.
-        const fromPlugins = new Set(
-          (ctx.plugins?.list() ?? []).flatMap((plugin) => plugin.mcpConnections.map((server) => server.id)),
+        // A server of the same name here is the one to change, not a second copy beside it; a connector's stays its own.
+        const fromConnectors = new Set(
+          (ctx.connectors?.list() ?? []).flatMap((connector) => connector.mcpConnections.map((server) => server.id)),
         )
         const same = manager
           .list()
@@ -94,7 +94,7 @@ export const registerToolSyncHandlers: RegisterHandlers = (ctx) => {
             (connection) =>
               connection.name === tool.name &&
               !connection.split &&
-              !fromPlugins.has(connection.id) &&
+              !fromConnectors.has(connection.id) &&
               (project ? connection.scope.projectIds.includes(project.id) : connection.scope.hostWide),
           )
         // Secrets this host already holds for that server stay, for the names the server still needs.
@@ -153,16 +153,16 @@ export const registerToolSyncHandlers: RegisterHandlers = (ctx) => {
       },
     },
     /**
-     * The plugins, skills and MCP servers a thread here used, its helpers included, as setup another host can install:
-     * the servers it called, the skills its agent opened and the plugin command lines it ran.
+     * The connectors, skills and MCP servers a thread here used, its helpers included, as setup another host can install:
+     * the servers it called, the skills its agent opened and the connector command lines it ran.
      */
     'toolSync.usedBy': {
       args: z.tuple([z.string().min(1).max(200)]),
       run: async (taskId: string) => {
-        const mcp = ctx.getSharedMcp?.()
+        const mcp = ctx.getMcpConnector?.()
         const sessions = ctx.agents.all().filter((session) => session.taskId === taskId)
         const called = new Set(sessions.flatMap((session) => mcp?.connectionsUsedBy(session.id) ?? []))
-        const installed = ctx.plugins?.list() ?? []
+        const installed = ctx.connectors?.list() ?? []
         const reads = await Promise.all(
           sessions.map((session) => ctx.agents.readAside({ kind: 'events', sessionId: session.id })),
         )
@@ -171,8 +171,8 @@ export const registerToolSyncHandlers: RegisterHandlers = (ctx) => {
           installed,
           ctx.learning?.skills() ?? [],
         )
-        for (const plugin of installed)
-          if (plugin.mcpConnections.some((server) => called.has(server.id))) used.plugins.add(plugin.name)
+        for (const connector of installed)
+          if (connector.mcpConnections.some((server) => called.has(server.id))) used.connectors.add(connector.name)
         const servers = new Set(
           (mcp?.list().connections ?? [])
             .filter((entry) => called.has(entry.connection.id))
@@ -180,7 +180,7 @@ export const registerToolSyncHandlers: RegisterHandlers = (ctx) => {
         )
         return portableTools(ctx).tools.filter((tool) =>
           tool.kind === 'plugin'
-            ? used.plugins.has(tool.name)
+            ? used.connectors.has(tool.name)
             : tool.kind === 'skill'
               ? used.skills.has(tool.name)
               : servers.has(tool.name),

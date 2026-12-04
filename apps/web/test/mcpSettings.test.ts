@@ -3,7 +3,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { expect, it, vi } from 'vitest'
-import type { SharedMcpManagement } from '@ramu/shared/mcp'
+import type { McpConnectorManagement } from '@ramu/shared/mcp'
 import { McpSettings } from '../src/settings/McpSettings'
 
 vi.mock('../src/i18n', () => ({ useLanguage: () => {}, t: (text: string) => text }))
@@ -36,7 +36,7 @@ vi.mock('../src/settings/AccountIdentity', () => ({
   IdentityName: () => null,
 }))
 
-const snapshot: SharedMcpManagement = {
+const snapshot: McpConnectorManagement = {
   hostId: 'host',
   credentialStore: 'not-checked',
   accounts: [],

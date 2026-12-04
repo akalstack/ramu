@@ -104,7 +104,7 @@ export function ProviderSettings({
   const mcp = useQuery({ queryKey: ['mcp-accounts', host], queryFn: () => invoke('mcp.status'), enabled: ready })
   const canShare = mcp.data?.canAdminister === true
   const refetchMcp = mcp.refetch
-  /** Account consent to reuse approved Shared MCP connections; absent until someone saves it. */
+  /** Account consent to reuse approved MCP connector connections; absent until someone saves it. */
   const sharing = (provider: AgentProvider, id: string) =>
     mcp.data?.accounts.find((entry) => entry.provider === provider && entry.accountId === id)?.shareApprovals
   const { valueOf, stage } = useStaging()

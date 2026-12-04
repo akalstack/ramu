@@ -67,7 +67,7 @@ it('confirms a server only when the live runtime reports it connected', () => {
   ])
 })
 
-it('never calls Shared MCP loaded and gives the next step for an unready connection', () => {
+it('never calls MCP connector loaded and gives the next step for an unready connection', () => {
   const { items } = buildSetupSnapshot(
     base({
       connections: [

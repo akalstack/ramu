@@ -33,7 +33,7 @@ const SELF_GATED = new Set([
   'project_add',
   'settings_find',
   'settings_change',
-  // Reaches nothing but Shared MCP calls, each through the gateway, which asks when the tool needs it.
+  // Reaches nothing but MCP connector calls, each through the gateway, which asks when the tool needs it.
   'run_script',
 ])
 /**
@@ -55,7 +55,7 @@ export type McpCallServer = 'ramu' | 'shared_mcp' | 'other'
 
 /**
  * True when Ramu answers a provider's approval request for this MCP call itself, without a card. Auto and Full trust
- * Ramu's own server, whose handlers still check scope; Shared MCP tools are authorized again by the gateway on every
+ * Ramu's own server, whose handlers still check scope; MCP connector tools are authorized again by the gateway on every
  * call, which asks the person when the approval requires it, so a provider card would ask twice for one call.
  */
 export function mcpCallSkipsCard(

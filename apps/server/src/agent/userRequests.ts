@@ -177,7 +177,7 @@ export class UserRequests {
   }
 
   /**
-   * A production deploy Ramu itself performs (an MCP tool, a plugin's CLI): asks unless the thread allowed production
+   * A production deploy Ramu itself performs (an MCP tool, a connector's CLI): asks unless the thread allowed production
    * deploys, then runs the migrations. Resolves with what the migrations did, or null when refused; throws when the
    * migrations fail, and then nothing may be deployed.
    */

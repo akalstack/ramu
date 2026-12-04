@@ -19,6 +19,6 @@ export function omissionsLine(
   })
 }
 
-/** Whether Review access can help: only a Shared MCP connection has an access dialog to open. */
+/** Whether Review access can help: only a MCP connector connection has an access dialog to open. */
 export const canReviewAccess = (omissions: readonly SetupOmission[] | undefined) =>
-  !!omissions?.some((omission) => omission.kind === 'shared-mcp')
+  !!omissions?.some((omission) => omission.kind === 'mcp-connector')

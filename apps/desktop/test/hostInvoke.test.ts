@@ -95,7 +95,7 @@ describe('isHostInvokeAllowed', () => {
     for (const method of ['servers.list', 'servers.stop', 'resources.snapshot', 'resources.host'])
       expect(isHostInvokeAllowed(method)).toBe(true)
   })
-  it('allows Shared MCP status while keeping administration on its execution host', () => {
+  it('allows MCP connector status while keeping administration on its execution host', () => {
     expect(isHostInvokeAllowed('mcp.status')).toBe(true)
     for (const method of [
       'mcp.save',

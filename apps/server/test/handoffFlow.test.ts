@@ -440,7 +440,7 @@ describe('what a switch carries', () => {
     expect(settingsEvents(svc, s.id).at(-1)?.handoffInfo).toMatchObject({ cause: 'limit', from: 'codex' })
   })
 
-  it('names the Shared MCP connections the fallback destination lacks on the settings event, and only then', async () => {
+  it('names the MCP connector connections the fallback destination lacks on the settings event, and only then', async () => {
     const svc = make()
     svc.preferences = () => ({
       ...DEFAULT_APP_PREFERENCES,

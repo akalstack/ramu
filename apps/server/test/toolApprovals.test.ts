@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { mcpCallSkipsCard, selfGatedRamuTool } from '../src/agent/toolApprovals'
 
 describe('mcpCallSkipsCard', () => {
-  it('skips the card for Shared MCP calls in every mode, since the gateway asks for each call itself', () => {
+  it('skips the card for MCP connector calls in every mode, since the gateway asks for each call itself', () => {
     for (const access of ['edits', 'auto', 'full'] as const)
       expect(mcpCallSkipsCard(access, 'shared_mcp', 'Linear-abc123__create_issue')).toBe(true)
   })

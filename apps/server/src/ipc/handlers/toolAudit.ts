@@ -20,7 +20,7 @@ const target = z.union([
   z.object({ kind: z.literal('skill'), stageId: id }),
   z.object({ kind: z.literal('skill'), skillId: id }),
   z.object({ kind: z.literal('plugin'), stageId: id }),
-  z.object({ kind: z.literal('plugin'), pluginId: id }),
+  z.object({ kind: z.literal('plugin'), connectorId: id }),
   z.object({
     kind: z.literal('mcp'),
     connectionId: z.string().min(1).max(200),
@@ -41,7 +41,7 @@ const finding = z.object({
 })
 
 /**
- * A safety read of a skill, plugin or MCP server by the host's maintenance model, before or after it is installed. The
+ * A safety read of a skill, connector or MCP server by the host's maintenance model, before or after it is installed. The
  * model runs isolated in an empty folder with every tool request refused, so what it reads cannot act through it.
  */
 export const registerToolAuditHandlers: RegisterHandlers = ({
@@ -49,8 +49,8 @@ export const registerToolAuditHandlers: RegisterHandlers = ({
   agents,
   storedPreferences,
   externalSkills,
-  plugins,
-  getSharedMcp,
+  connectors,
+  getMcpConnector,
 }) => {
   const settings = () =>
     withWorkModel(
@@ -68,14 +68,14 @@ export const registerToolAuditHandlers: RegisterHandlers = ({
         ),
       }
     if (input.kind === 'plugin') {
-      if (!plugins) throw new Error('Update this host for plugins')
+      if (!connectors) throw new Error('Update this host for connectors')
       return {
         kind: 'plugin',
-        ...plugins.auditFiles('stageId' in input ? { stageId: input.stageId } : { pluginId: input.pluginId }),
+        ...connectors.auditFiles('stageId' in input ? { stageId: input.stageId } : { connectorId: input.connectorId }),
       }
     }
-    if (!getSharedMcp) throw new Error('Update this host for MCP servers')
-    const connection = getSharedMcp()
+    if (!getMcpConnector) throw new Error('Update this host for MCP servers')
+    const connection = getMcpConnector()
       .policy.snapshot()
       .connections.find((entry) => entry.id === input.connectionId)
     if (!connection) throw new Error('That MCP server is no longer here.')

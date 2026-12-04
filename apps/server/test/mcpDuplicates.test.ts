@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { ProjectSetup } from '@ramu/shared/mcp'
-import { allowedConnections, chooseDuplicate, duplicateConnectionIds } from '../src/mcp/duplicates'
+import { allowedConnections, chooseDuplicate, duplicateConnectionIds } from '../src/connectors/mcp/duplicates'
 import { buildSetupSnapshot } from '../src/agent/effectiveSetup'
 
 const server = (managedConnectionId: string | undefined, nativeProviders: string[]) =>

@@ -85,7 +85,7 @@ function isRamuCall(call: Wire | undefined, provider: AcpProvider): boolean {
 }
 
 /**
- * The Ramu or Shared MCP tool a permission request is for, from the same qualified identities isRamuCall trusts (and
+ * The Ramu or MCP connector tool a permission request is for, from the same qualified identities isRamuCall trusts (and
  * Antigravity's bare `Run <tool>?` title for Ramu tools). Its arguments only say which tool a tool_invoke call runs.
  */
 function acpMcpCall(

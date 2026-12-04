@@ -42,7 +42,7 @@ const icons: Record<SettingsSection, LucideIcon> = {
   models: Layers,
   usage: ChartColumn,
   'agent-setup': ShieldCheck,
-  plugins: Plug,
+  connectors: Plug,
   skills: BookOpen,
   review: GitPullRequest,
   routines: CalendarClock,

@@ -43,7 +43,7 @@ export function AccountMenuButton({ onOpen }: { onOpen: (section: SettingsSectio
           label: item(<ChartColumn size={14} />, t('Usage'), 'mod+shift+u'),
           onSelect: () => onOpen('usage'),
         },
-        { key: 'connectors', label: item(<Blocks size={14} />, t('Connectors')), onSelect: () => onOpen('plugins') },
+        { key: 'connectors', label: item(<Blocks size={14} />, t('Connectors')), onSelect: () => onOpen('connectors') },
       ]}
       icon={
         user ? (

@@ -65,7 +65,7 @@ export interface AbilityHost {
   search(query: string, signal: AbortSignal): Promise<JsonValue>
   /** The chosen login of a provider, its installed version and who is signed in; null when it cannot run now. */
   login(provider: AgentProvider): Promise<Omit<AbilityLogin, 'models'> | null>
-  /** Calls a Shared MCP tool mapped to an ability, through the thread's own Shared MCP access and approval. */
+  /** Calls a MCP connector tool mapped to an ability, through the thread's own MCP connector access and approval. */
   mcp?(
     sessionId: string,
     connectionId: string,
@@ -73,7 +73,7 @@ export interface AbilityHost {
     build: (inputSchema: Record<string, unknown>) => Record<string, unknown>,
     signal: AbortSignal,
   ): Promise<{ server: string; result: { content?: unknown[]; isError?: boolean } }>
-  /** Shared MCP tools approved on this host, which an ability can be mapped to. */
+  /** MCP connector tools approved on this host, which an ability can be mapped to. */
   mcpTools?(): AbilityMcpToolOption[]
   /** Media services with a saved API key, and the key a call runs with. */
   /** Media keys; `taskId` picks the key of the thread's identity when it has its own. */
@@ -81,7 +81,7 @@ export interface AbilityHost {
   /** Checks' kept results. */
   readChecks(): unknown
   writeChecks(checks: unknown[]): void
-  /** Kept checks of Shared MCP tools offered to Auto. */
+  /** Kept checks of MCP connector tools offered to Auto. */
   readMcpChecks?(): unknown
   writeMcpChecks?(checks: AbilityMcpCheck[]): void
   /** Whether the thread belongs to a project, so a model it makes is also written into the project's folder. */
@@ -156,7 +156,7 @@ const LONG_READ_CHARS = 1_200_000
 const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif'])
 const REFRESH_EVERY_MS = 10 * 60_000
 
-/** A Shared MCP audio file's extension, from the media type it reports. */
+/** A MCP connector audio file's extension, from the media type it reports. */
 const AUDIO_TYPES: Record<string, string> = {
   'audio/mpeg': 'mp3',
   'audio/mp3': 'mp3',
@@ -197,7 +197,7 @@ const NO_CREDITS =
   /(insufficient|not enough|out of|no (more )?|zero) (credits?|balance|funds)|credits? (are |is )?(exhausted|depleted|insufficient)|payment required|\b402\b/i
 /** The largest video file kept. */
 const VIDEO_MAX_BYTES = 200 * 1024 * 1024
-/** What a plugin's paid call makes, for the card that asks before the first one in a thread. */
+/** What a connector's paid call makes, for the card that asks before the first one in a thread. */
 const SPENT_ON: Partial<Record<Ability, { title: string; what: string }>> = {
   model_3d: { title: '3D model', what: 'a 3D model' },
   image_generation: { title: 'Image', what: 'an image' },
@@ -213,7 +213,7 @@ const MODEL_MAX_BYTES = 100 * 1024 * 1024
 const MODEL_POLYGONS = { low: 5_000, medium: 20_000, high: 60_000 } as const
 const GLTF_MAGIC = Buffer.from('glTF')
 
-/** A Shared MCP image's file extension, from the media type it reports. */
+/** A MCP connector image's file extension, from the media type it reports. */
 const IMAGE_TYPES: Record<string, string> = {
   'image/png': 'png',
   'image/jpeg': 'jpg',
@@ -236,7 +236,7 @@ export function fieldsOf(schema: Record<string, unknown>): Record<string, unknow
 }
 
 /**
- * Arguments for a Shared MCP tool from the one text an ability passes: the property named like a prompt or query, else
+ * Arguments for a MCP connector tool from the one text an ability passes: the property named like a prompt or query, else
  * the first required text property, else the first text property.
  */
 export function mcpArguments(
@@ -250,7 +250,7 @@ export function mcpArguments(
     ? Object.keys(properties).find((name) => /^(images?|image_url|input_image|file)$/i.test(name))
     : undefined
   if (images.length && !imageKey)
-    throw new Error('This Shared MCP tool takes no image to edit. Map image editing to another tool.')
+    throw new Error('This MCP connector tool takes no image to edit. Map image editing to another tool.')
   const textual = Object.keys(properties).filter((key) => {
     const type = properties[key]?.type
     return key !== imageKey && (type === undefined || type === 'string')
@@ -260,7 +260,7 @@ export function mcpArguments(
     textual.find((name) => /^(prompt|query|q|text|input|description|search)$/i.test(name)) ??
     textual.find((name) => required.includes(name)) ??
     textual[0]
-  if (!key) throw new Error('This Shared MCP tool takes no text to send. Map the ability to another tool.')
+  if (!key) throw new Error('This MCP connector tool takes no text to send. Map the ability to another tool.')
   return {
     [key]: text,
     ...(imageKey ? { [imageKey]: properties[imageKey]?.type === 'array' ? images : images[0] } : {}),
@@ -275,7 +275,7 @@ export interface ModelOptions {
 }
 
 /**
- * Arguments for a 3D service's tool: the image as a local path when the tool reads files on this host (a plugin's
+ * Arguments for a 3D service's tool: the image as a local path when the tool reads files on this host (a connector's
  * server runs here, and tool arguments are limited to 256 KB), else as a data URL; the description where the tool
  * takes one; and the options it has fields for.
  */
@@ -378,7 +378,7 @@ export function taskArguments(schema: Record<string, unknown>, task: string, pat
   return { [key]: task, ...(wait ? { [wait]: false } : {}) }
 }
 
-/** Whether an https origin is one a plugin declared, exactly or as `https://*.domain` for any of its subdomains. */
+/** Whether an https origin is one a connector declared, exactly or as `https://*.domain` for any of its subdomains. */
 export function declaredOrigin(origin: string, declared: readonly string[]): boolean {
   return declared.some((entry) =>
     entry.startsWith('https://*.')
@@ -536,7 +536,7 @@ const slug = (text: string) =>
     .slice(0, 40) || 'image'
 
 /**
- * Whether a plugin's call spends the account's credits, so the first one in a thread asks and its check reads only the
+ * Whether a connector's call spends the account's credits, so the first one in a thread asks and its check reads only the
  * balance: the paid abilities, and any ability a service makes as a background job.
  */
 const paidMapping = (ability: Ability, tool: AbilityMcpTool) => ASKED_MCP_ABILITIES.includes(ability) || !!tool.status
@@ -1048,14 +1048,14 @@ export class AbilityService {
 
   /**
    * An image for an artifact page's own AI, routed like `generate_image` but with no thread: the page's AI grant is
-   * the person's approval, so no approval card is asked, and a mapping to a Shared MCP tool (reached only through a
+   * the person's approval, so no approval card is asked, and a mapping to a MCP connector tool (reached only through a
    * thread's own access) is refused. Only the prompt is sent.
    */
   async pageImage(prompt: string, signal?: AbortSignal): Promise<{ bytes: Buffer; extension: string }> {
     const choice = this.preferences().choices.image_generation
     if (isMcpChoice(choice))
       throw new Error(
-        'Image generation is mapped to a Shared MCP tool, which an artifact cannot use. Choose a provider for it.',
+        'Image generation is mapped to a MCP connector tool, which an artifact cannot use. Choose a provider for it.',
       )
     const routes = abilityRoutes('image_generation', this.preferences(), this.passed(), this.order(), providerAccountId)
     if (routes === null) throw new Error('Image generation is turned off in Settings → Models → Abilities.')
@@ -1085,12 +1085,12 @@ export class AbilityService {
     })
   }
 
-  /** Shared MCP tools approved on this host, for mapping an ability to one in Settings → Models → Abilities. */
+  /** MCP connector tools approved on this host, for mapping an ability to one in Settings → Models → Abilities. */
   mcpTools(): AbilityMcpToolOption[] {
     return this.host.mcpTools?.() ?? []
   }
 
-  /** One call to a Shared MCP tool through the thread's own access, with its text and images. */
+  /** One call to a MCP connector tool through the thread's own access, with its text and images. */
   private async mcpCall(
     session: AgentSessionInfo,
     tool: AbilityMcpTool,
@@ -1100,8 +1100,8 @@ export class AbilityService {
     build: (schema: Record<string, unknown>) => Record<string, unknown> = (schema) =>
       mcpArguments(schema, text, inputs),
   ) {
-    if (!this.host.mcp) throw new Error('Shared MCP is not available on this host.')
-    // The making tool's own shape: its fields inside one object, and the fixed values its plugin gives it. A status,
+    if (!this.host.mcp) throw new Error('MCP connector is not available on this host.')
+    // The making tool's own shape: its fields inside one object, and the fixed values its connector gives it. A status,
     // balance or refine call is asked with its id alone.
     const making = ![tool.status, tool.balance, tool.refine].includes(tool.tool)
     const shaped = (schema: Record<string, unknown>) => {
@@ -1164,7 +1164,7 @@ export class AbilityService {
   }
 
   /**
-   * The Shared MCP tool Auto also tries once no provider could run the call: checked first with the ability's sample
+   * The MCP connector tool Auto also tries once no provider could run the call: checked first with the ability's sample
    * through this thread's own access (its grant and approval apply as to any call), and used only when that passed.
    */
   private async autoMcp(
@@ -1211,7 +1211,7 @@ export class AbilityService {
     const base = { connectionId: tool.connectionId, tool: tool.tool, ability, checkedAt: new Date().toISOString() }
     try {
       // Making a model, a video, audio or a background job's image spends credits, so its check only reads the account's
-      // balance, when the plugin names a tool for it.
+      // balance, when the connector names a tool for it.
       if (paidMapping(ability, tool)) {
         if (!tool.balance) return { ...base, ok: true }
         const balance = await this.mcpCall(session, { ...tool, tool: tool.balance }, '', signal, [], () => ({}))
@@ -1243,7 +1243,7 @@ export class AbilityService {
     }
   }
 
-  /** Runs an ability on the Shared MCP tool it is mapped to, with the same grant and approval as any call to it. */
+  /** Runs an ability on the MCP connector tool it is mapped to, with the same grant and approval as any call to it. */
   private async viaMcp(
     session: AgentSessionInfo,
     base: Pick<AbilityCall, 'id' | 'ability' | 'tool' | 'args'>,
@@ -1255,9 +1255,9 @@ export class AbilityService {
     if (!MCP_ABILITIES.includes(base.ability) || !this.host.mcp)
       throw new Refusal(
         'unavailable',
-        `${ABILITY_LABELS[base.ability]} cannot run on a Shared MCP tool. Choose a provider for it in Settings → Models → Abilities.`,
+        `${ABILITY_LABELS[base.ability]} cannot run on a MCP connector tool. Choose a provider for it in Settings → Models → Abilities.`,
       )
-    // A tool picked by hand in Settings keeps what its plugin declared: the status tool and where files download from.
+    // A tool picked by hand in Settings keeps what its connector declared: the status tool and where files download from.
     const declared = this.preferences().autoMcp?.[base.ability]
     const full = declared?.connectionId === choice.connectionId ? { ...declared, ...choice } : choice
     if (paidMapping(base.ability, full)) await this.approveSpend(session, base.ability, full, prepared, signal)
@@ -1299,7 +1299,7 @@ export class AbilityService {
   }
 
   /**
-   * The first paid call to a plugin's service in a thread asks first, naming the service and what is sent, since each
+   * The first paid call to a connector's service in a thread asks first, naming the service and what is sent, since each
    * one spends the account's credits. Later calls to the same service in the thread do not ask again.
    */
   private async approveSpend(
@@ -1333,9 +1333,9 @@ export class AbilityService {
   }
 
   /**
-   * A 3D model from a plugin's service. A service that works in the background returns a task id, which the mapped
+   * A 3D model from a connector's service. A service that works in the background returns a task id, which the mapped
    * status tool is asked about every few seconds until the file is ready, it fails, Stop is pressed or ten minutes
-   * pass. The GLB is kept only when its bytes are glTF, downloaded only from an origin the plugin declared.
+   * pass. The GLB is kept only when its bytes are glTF, downloaded only from an origin the connector declared.
    */
   private async modelViaMcp(
     session: AgentSessionInfo,
@@ -1414,8 +1414,8 @@ export class AbilityService {
   }
 
   /**
-   * A video from a plugin's service, waited on like a 3D model when the service works in the background. The file is
-   * kept only when its bytes are a video, downloaded only from an origin the plugin declared.
+   * A video from a connector's service, waited on like a 3D model when the service works in the background. The file is
+   * kept only when its bytes are a video, downloaded only from an origin the connector declared.
    */
   private async videoViaMcp(
     session: AgentSessionInfo,
@@ -1596,7 +1596,7 @@ export class AbilityService {
   /**
    * Images or audio from a service that makes them as background jobs: the making tool starts one job or several (one
    * per file), each is waited on through the status tool, and every finished file is downloaded from an origin the
-   * plugin declared and kept only when its bytes are what was asked for.
+   * connector declared and kept only when its bytes are what was asked for.
    */
   private async filesViaJob(
     session: AgentSessionInfo,
@@ -1749,14 +1749,16 @@ export class AbilityService {
     return { model }
   }
 
-  /** Downloads one https file from an origin the plugin declared, following redirects only to declared origins. */
+  /** Downloads one https file from an origin the connector declared, following redirects only to declared origins. */
   private async fetchFile(url: string, choice: AbilityMcpTool, signal: AbortSignal, limit: number): Promise<Buffer> {
     const allowed = choice.downloads ?? []
     let current = url
     for (let hop = 0; hop < 5; hop++) {
       const parsed = new URL(current)
       if (parsed.protocol !== 'https:' || parsed.username || !declaredOrigin(parsed.origin, allowed))
-        throw new Error(`The file is at ${parsed.origin}, which the plugin does not list as a place to download from.`)
+        throw new Error(
+          `The file is at ${parsed.origin}, which the connector does not list as a place to download from.`,
+        )
       const response = await (
         this.host.download ?? ((target, stop) => fetch(target, { redirect: 'manual', signal: stop }))
       )(current, signal)

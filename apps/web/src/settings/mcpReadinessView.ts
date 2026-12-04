@@ -1,8 +1,8 @@
-import type { SharedMcpAccountReadiness } from '@ramu/shared/mcp'
+import type { McpConnectorAccountReadiness } from '@ramu/shared/mcp'
 import { t } from '../i18n'
 
-/** Short label for a login's Shared MCP readiness; kept apart from quota and enabled state. */
-export function readinessLabel(status: SharedMcpAccountReadiness['status']): string {
+/** Short label for a login's MCP connector readiness; kept apart from quota and enabled state. */
+export function readinessLabel(status: McpConnectorAccountReadiness['status']): string {
   switch (status) {
     case 'ready':
       return t('MCP ready')
@@ -18,13 +18,13 @@ export function readinessLabel(status: SharedMcpAccountReadiness['status']): str
 }
 
 /** Calm for ready, a warning tone for anything the person must act on, muted otherwise. */
-export function readinessTone(status: SharedMcpAccountReadiness['status']): 'ok' | 'warn' | 'muted' {
+export function readinessTone(status: McpConnectorAccountReadiness['status']): 'ok' | 'warn' | 'muted' {
   return status === 'ready' ? 'ok' : status === 'approval-needed' || status === 'sign-in-required' ? 'warn' : 'muted'
 }
 
 /** The readiness line with its last-check time, for example "MCP ready · checked 5m ago". */
 export function readinessLine(
-  readiness: Pick<SharedMcpAccountReadiness, 'status' | 'checkedAt'>,
+  readiness: Pick<McpConnectorAccountReadiness, 'status' | 'checkedAt'>,
   ago: (at: number) => string,
 ) {
   return readiness.checkedAt === null

@@ -1,12 +1,12 @@
 // `ramu tools`: what other hosts sent this host, reviewed in a terminal on a host with no desktop app. Each install is
 // the same review Customize shows, answered here; keys are typed here and never echoed or sent anywhere else.
-import type { InstalledPlugin, PluginListing, PluginReview } from '@ramu/shared/plugins'
-import type { SharedMcpConnection, SharedMcpManagement } from '@ramu/shared/mcp'
+import type { InstalledConnector, ConnectorListing, ConnectorReview } from '@ramu/shared/connectors'
+import type { McpConnectorConnection, McpConnectorManagement } from '@ramu/shared/mcp'
 import { mcpLogins, type PortableTool, type ToolSyncStatus, type WaitingTool } from '@ramu/shared/toolSync'
 import type { AppPreferences, LearningSnapshot, SkillInstallPreview } from '@ramu/shared/types'
 import type { IdentitySnapshot } from '@ramu/shared/identities'
 import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'
-import { reviewText } from './plugins/tools'
+import { reviewText } from './connectors/tools'
 
 export type ToolsCall = <T>(method: string, args?: unknown[]) => Promise<T>
 
@@ -18,7 +18,7 @@ export interface ToolsTerminal {
   secret(question: string): Promise<string>
 }
 
-const KIND: Record<PortableTool['kind'], string> = { plugin: 'plugin', skill: 'skill', mcp: 'MCP server' }
+const KIND: Record<PortableTool['kind'], string> = { plugin: 'connector', skill: 'skill', mcp: 'MCP server' }
 
 const describe = (entry: WaitingTool) =>
   entry.state === 'remove'
@@ -49,7 +49,7 @@ function pick(waiting: WaitingTool[], name: string | undefined, removal: boolean
  */
 async function signIn(serverName: string | undefined, call: ToolsCall, io: ToolsTerminal) {
   if (!serverName) throw new Error('Name the server: ramu tools sign-in <name>.')
-  const server = (await call<SharedMcpManagement>('mcp.status')).connections.find(
+  const server = (await call<McpConnectorManagement>('mcp.status')).connections.find(
     (entry) => entry.connection.name === serverName,
   )
   if (!server) throw new Error(`No MCP server named ${serverName} is on this host.`)
@@ -105,15 +105,15 @@ export async function toolsCommand(action: string, name: string | undefined, cal
   }
   if (action !== 'install') throw new Error('Use ramu tools, ramu tools install|remove|dismiss|sign-in <name>.')
   const entry = pick(status.waiting, name, false)
-  if (entry.tool.kind === 'plugin') await installPlugin(entry, entry.tool, call, io)
+  if (entry.tool.kind === 'plugin') await installConnector(entry, entry.tool, call, io)
   else if (entry.tool.kind === 'skill') await installSkill(entry.tool, entry.projectId ?? null, call, io)
   else await addServer(entry, call, io)
 }
 
 async function removeHere(tool: PortableTool, projectId: string | null, call: ToolsCall) {
   if (tool.kind === 'plugin') {
-    const plugin = (await call<InstalledPlugin[]>('plugins.list')).find((item) => item.name === tool.name)
-    if (plugin) await call('plugins.remove', [plugin.id])
+    const connector = (await call<InstalledConnector[]>('connectors.list')).find((item) => item.name === tool.name)
+    if (connector) await call('connectors.remove', [connector.id])
   } else if (tool.kind === 'skill') {
     const skill = (await call<LearningSnapshot>('learning.get')).skills.find(
       (item) =>
@@ -123,9 +123,9 @@ async function removeHere(tool: PortableTool, projectId: string | null, call: To
     )
     if (skill) await call('skills.remove', [skill.id])
   } else {
-    const plugins = await call<InstalledPlugin[]>('plugins.list')
-    const owned = new Set(plugins.flatMap((plugin) => plugin.mcpConnections.map((server) => server.id)))
-    const server = (await call<SharedMcpManagement>('mcp.status')).connections.find(
+    const connectors = await call<InstalledConnector[]>('connectors.list')
+    const owned = new Set(connectors.flatMap((connector) => connector.mcpConnections.map((server) => server.id)))
+    const server = (await call<McpConnectorManagement>('mcp.status')).connections.find(
       (item) => item.connection.name === tool.name && !item.connection.split && !owned.has(item.connection.id),
     )
     if (server) await call('mcp.remove', [server.connection.id])
@@ -133,26 +133,28 @@ async function removeHere(tool: PortableTool, projectId: string | null, call: To
 }
 
 /** Turns a server on for every signed-in login it is offered to; the host applies the other host's tool choices. */
-async function turnOn(connection: Pick<SharedMcpConnection, 'id' | 'providers'>, call: ToolsCall) {
+async function turnOn(connection: Pick<McpConnectorConnection, 'id' | 'providers'>, call: ToolsCall) {
   const logins = mcpLogins(await call<AppPreferences>('settings.app.get'), connection)
   if (!logins.length) return false
   await call('mcp.turnOn', [connection.id, logins])
   return true
 }
 
-async function installPlugin(
+async function installConnector(
   entry: WaitingTool,
   tool: Extract<PortableTool, { kind: 'plugin' }>,
   call: ToolsCall,
   io: ToolsTerminal,
 ) {
-  const installed = (await call<InstalledPlugin[]>('plugins.list')).find((plugin) => plugin.name === tool.name)
-  const listing = (await call<PluginListing[]>('plugins.browse', [tool.name])).find(
+  const installed = (await call<InstalledConnector[]>('connectors.list')).find(
+    (connector) => connector.name === tool.name,
+  )
+  const listing = (await call<ConnectorListing[]>('connectors.browse', [tool.name])).find(
     (item) => item.name === tool.name && item.index === tool.index,
   )
   const review = installed
-    ? await call<PluginReview>('plugins.updateReview', [installed.id, ...(tool.commit ? [tool.commit] : [])])
-    : await call<PluginReview>('plugins.stage', [
+    ? await call<ConnectorReview>('connectors.updateReview', [installed.id, ...(tool.commit ? [tool.commit] : [])])
+    : await call<ConnectorReview>('connectors.stage', [
         listing
           ? { source: listing.name, index: listing.index, ...(tool.commit ? { commit: tool.commit } : {}) }
           : {
@@ -165,13 +167,13 @@ async function installPlugin(
     io.print(reviewText(review))
     if (review.blocked) throw new Error(review.blocked)
     if (!(await io.confirm(`${installed ? 'Update' : 'Install'} ${tool.name}, as on ${entry.from}?`))) {
-      await call('plugins.cancel', [review.stageId])
+      await call('connectors.cancel', [review.stageId])
       return
     }
     const identity = tool.identityId
       ? (await call<IdentitySnapshot>('identities.get')).settings.identities.find((item) => item.id === tool.identityId)
       : undefined
-    const plugin = await call<InstalledPlugin>('plugins.confirm', [
+    const connector = await call<InstalledConnector>('connectors.confirm', [
       review.stageId,
       {
         scope: identity
@@ -183,18 +185,18 @@ async function installPlugin(
       },
     ])
     io.print(
-      `Installed ${plugin.name}${identity ? ` for ${identity.name} projects` : entry.projectId && tool.project ? ` for ${tool.project.name}` : ''}.`,
+      `Installed ${connector.name}${identity ? ` for ${identity.name} projects` : entry.projectId && tool.project ? ` for ${tool.project.name}` : ''}.`,
     )
-    for (const slot of plugin.credentials.filter((item) => item.state !== 'saved')) {
-      const value = await io.secret(`${slot.label} for ${plugin.name} (leave empty to add it later): `)
+    for (const slot of connector.credentials.filter((item) => item.state !== 'saved')) {
+      const value = await io.secret(`${slot.label} for ${connector.name} (leave empty to add it later): `)
       if (value)
-        await call('plugins.setCredential', [plugin.id, slot.id, { token: value, fields: {} }]).then(
+        await call('connectors.setCredential', [connector.id, slot.id, { token: value, fields: {} }]).then(
           () => io.print(`Saved ${slot.label}.`),
           (error: Error) => io.print(`${slot.label} was not saved: ${error.message}`),
         )
     }
-    const servers = (await call<SharedMcpManagement>('mcp.status')).connections
-    for (const server of plugin.mcpConnections) {
+    const servers = (await call<McpConnectorManagement>('mcp.status')).connections
+    for (const server of connector.mcpConnections) {
       const choices = tool.servers[server.name]
       const connection = servers.find((item) => item.connection.id === server.id)?.connection
       if (!choices || !connection) continue
@@ -207,7 +209,7 @@ async function installPlugin(
         )
     }
   } catch (error) {
-    await call('plugins.cancel', [review.stageId]).catch(() => {})
+    await call('connectors.cancel', [review.stageId]).catch(() => {})
     throw error
   }
 }
@@ -271,7 +273,7 @@ async function addServer(entry: WaitingTool, call: ToolsCall, io: ToolsTerminal)
   )
   if (!(await io.confirm(`Add ${tool.name} here?`))) return
   const added = await call<{
-    connection: SharedMcpConnection
+    connection: McpConnectorConnection
     secrets: string[]
     connectHere: boolean
   }>('toolSync.addServer', [entry.key])
@@ -291,7 +293,7 @@ async function addServer(entry: WaitingTool, call: ToolsCall, io: ToolsTerminal)
     return null
   })
   if (transport.type === 'http' && turned !== null) {
-    const check = (await call<SharedMcpManagement | undefined>('mcp.status'))?.connections.find(
+    const check = (await call<McpConnectorManagement | undefined>('mcp.status'))?.connections.find(
       (item) => item.connection.id === added.connection.id,
     )
     if (check?.status === 'sign-in-required' && (await io.confirm(`${tool.name} needs a sign-in. Sign in now?`)))

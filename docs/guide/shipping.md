@@ -22,7 +22,7 @@ When the agent needs something only you know, such as an API key, it asks with a
 
 ## 4. Deploy
 
-Ask the project's agent to deploy. It picks a platform that suits the stack (Vercel, Netlify, Railway, Cloudflare, Fly.io and others), installs that platform's plugin if it helps, and asks you for a token with a card when it needs one. Ramu decides when to ask ([Deploying](deploy.md#deploying)):
+Ask the project's agent to deploy. It picks a platform that suits the stack (Vercel, Netlify, Railway, Cloudflare, Fly.io and others), installs that platform's connector if it helps, and asks you for a token with a card when it needs one. Ramu decides when to ask ([Deploying](deploy.md#deploying)):
 
 - **Previews** follow the thread's access mode like any other command.
 - **Production** always asks with a card: **Allow once**, or allow production deploys for the rest of the thread. The project's migrations run first, and a failed migration stops the deploy ([Migrations first](deploy.md#migrations-first)).

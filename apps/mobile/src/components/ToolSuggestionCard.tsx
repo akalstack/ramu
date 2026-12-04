@@ -10,7 +10,7 @@ import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 /** Channels after which the card may read differently: its own change, or a tool turned on on the host. */
-const CHANGES = new Set(['workspace:changed', 'plugins:changed', 'mcp:changed'])
+const CHANGES = new Set(['workspace:changed', 'connectors:changed', 'mcp:changed'])
 
 /**
  * A tool Ramu suggests from what this thread did, as on the desktop: what it does and why. Turning it on stays on the

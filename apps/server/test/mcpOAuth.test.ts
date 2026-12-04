@@ -7,7 +7,7 @@ import {
   OAuthSignIn,
   revokeUpstream,
   type StoredOAuth,
-} from '../src/mcp/oauth'
+} from '../src/connectors/mcp/oauth'
 
 const open: OAuthSignIn[] = []
 afterEach(() => {
