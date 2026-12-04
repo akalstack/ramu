@@ -14,7 +14,7 @@ Or run the install script, or download the DMG for [Apple silicon](https://getra
 curl -fsSL https://getramu.dev/install.sh | sh
 ```
 
-The script downloads the ZIP for your Mac and installs `Ramu.app` in `/Applications` (or `~/Applications` when that isn't writable) only after the file matches the release's checksum and macOS confirms Ramu's Developer ID signature and notarization; until then your installed copy stays as it is. Quit Ramu before you run it over an installed copy.
+With Homebrew installed, the script runs the `brew install` above. Without it (or with `RAMU_INSTALL=zip`), it downloads the ZIP for your Mac and installs `Ramu.app` in `/Applications` (or `~/Applications` when that isn't writable) only after the file matches the release's checksum and macOS confirms Ramu's Developer ID signature and notarization; until then your installed copy stays as it is. Quit Ramu before you run it over an installed copy.
 
 Builds are signed and notarized and update themselves (**Settings → About**). Because the app updates itself, `brew upgrade` leaves it alone; `brew upgrade --greedy` moves it too. `brew uninstall --zap --cask ramu` also removes Ramu's settings, threads and background service.
 
@@ -24,7 +24,7 @@ Builds are signed and notarized and update themselves (**Settings → About**). 
 curl -fsSL https://getramu.dev/install.sh | sh
 ```
 
-On Debian and Ubuntu the script adds Ramu's signed APT repository, on Fedora and RHEL its DNF repository, and on Arch it installs `ramu-bin` with `yay` or `paru`. It asks for your password through `sudo` to add a repository. Elsewhere it downloads the AppImage to `~/.local/bin/Ramu.AppImage` after checking it against the release's checksum. Set `RAMU_INSTALL=apt`, `dnf`, `aur` or `appimage` to choose.
+On Debian and Ubuntu the script adds Ramu's signed APT repository, on Fedora and RHEL its DNF repository, and on Arch it installs `ramu-bin` with `yay` or `paru`. It asks for your password through `sudo` to add a repository. Elsewhere it installs Ramu from Flathub once Flathub lists it, and otherwise downloads the AppImage to `~/.local/bin/Ramu.AppImage` after checking it against the release's checksum. Set `RAMU_INSTALL=apt`, `dnf`, `aur`, `flatpak` or `appimage` to choose.
 
 To add a repository yourself:
 
@@ -44,9 +44,31 @@ yay -S ramu-bin
 
 The repositories are signed with the key `DE55 0338 6280 8E58 6EA4 6C27 FE5E 25A5 B9CC AEEE` (Ramu packages), and your system's updates bring each release. Builds are for x64 and arm64. An AppImage needs FUSE 2 (`sudo apt install libfuse2t64` on Ubuntu 24.04 and later, `libfuse2` on 22.04, `sudo pacman -S fuse2` on Arch) and updates by hand: run the script again.
 
+### Flatpak
+
+Flathub lists Ramu as `dev.getramu.Ramu` once Flathub's reviewers accept its submission, which is pending. Then:
+
+```sh
+flatpak install flathub dev.getramu.Ramu
+```
+
+`flatpak update` brings each release. The Flatpak runs inside a sandbox, which changes a few things for a coding app; the `.deb`, `.rpm` and AppImage have none of these limits:
+
+- Ramu sees your home folder. For projects elsewhere, allow them: `flatpak override --user --filesystem=/srv/projects dev.getramu.Ramu`.
+- Terminals and agents' commands run inside the sandbox, which has Git, compilers, make and Python but not the programs installed on your system (in `/usr`). Agent CLIs installed in your home folder (Claude Code's installer, npm with nvm or fnm, `~/.local/bin`) work; one installed system-wide is not found.
+- To run terminals and agents' commands in your own shell on your system instead, turn on the host shell, then restart Ramu: `flatpak override --user --env=RAMU_FLATPAK_HOST_SHELL=1 dev.getramu.Ramu`. This gives agents the same access as your terminal. In a sandboxed terminal, `flatpak-spawn --host <command>` runs one command on your system.
+- Starting the background service at login and installing the `ramu` command aren't available. In a terminal, run the command with `flatpak run --command=ramu-cli dev.getramu.Ramu`.
+- USB devices for phone testing need `flatpak override --user --device=all dev.getramu.Ramu`.
+
 ## Windows
 
-Each release has a setup program for Windows x64 on [GitHub Releases](https://github.com/akalstack/ramu/releases). It isn't code-signed yet, so Windows asks before running it, and it updates by hand. winget (`winget install Akalstack.Ramu`) comes with the first approved submission.
+Each release has a setup program for Windows x64 on [GitHub Releases](https://github.com/akalstack/ramu/releases). It installs for your account without administrator rights. It isn't code-signed yet, so Windows asks before running it.
+
+winget lists Ramu as `Akalstack.Ramu` once Microsoft approves its first submission, which is pending. Then:
+
+```powershell
+winget install Akalstack.Ramu
+```
 
 ## Phone
 

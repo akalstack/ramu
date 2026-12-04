@@ -38,36 +38,38 @@ Open a project, say what you want, review the result. The defaults work as they 
 
 ## Install
 
-| Platform | Install | Updates |
-| --- | --- | --- |
-| **macOS** · Apple silicon, Intel | `brew install --cask akalstack/tap/ramu` | The app updates itself |
-| **Linux** · x64, arm64 | `curl -fsSL https://getramu.dev/install.sh \| sh` | `apt`, `dnf` or your AUR helper |
-| **Windows** · x64 | [Setup program](https://github.com/akalstack/ramu/releases/latest) (early, not yet code-signed) | By hand; winget comes with the first approved submission |
-| **iPhone, iPad** | [App Store](https://apps.apple.com/app/id6836786013) | App Store |
-| **Android** | [Closed testing on Google Play](#android-closed-testing) | Google Play |
-| **Server** | `npx --allow-scripts=node-pty,esbuild @akalstack/ramu serve` | [npm](docs/guide/remote-hosts.md#headless-server) |
-
-The install script works on a Mac too. It checks each download against the release's checksums, and on a Mac Apple's signature and notarization, before it replaces anything. On Linux it adds Ramu's signed APT repository (Debian, Ubuntu) or DNF repository (Fedora, RHEL), installs `ramu-bin` with `yay` or `paru` on Arch (once the package is on the AUR), and otherwise installs the AppImage. Prefer a file? Download the DMG, `.deb`, `.rpm` or AppImage from [getramu.dev](https://getramu.dev/#download) or [GitHub Releases](https://github.com/akalstack/ramu/releases).
-
-<details>
-<summary>Add the Linux repository yourself</summary>
+**macOS** (Apple silicon and Intel), with [Homebrew](https://brew.sh):
 
 ```sh
-# Debian and Ubuntu
-sudo curl -fsSLo /usr/share/keyrings/ramu.gpg https://getramu.dev/ramu.gpg
-sudo curl -fsSLo /etc/apt/sources.list.d/ramu.sources https://getramu.dev/ramu.sources
-sudo apt update && sudo apt install ramu
-
-# Fedora and RHEL
-sudo curl -fsSLo /etc/yum.repos.d/ramu.repo https://getramu.dev/ramu.repo
-sudo dnf install ramu
+brew install --cask akalstack/tap/ramu
 ```
 
-The AppImage needs FUSE 2: `sudo apt install libfuse2t64` on Ubuntu 24.04+, `libfuse2` on 22.04, `sudo pacman -S fuse2` on Arch.
+**Linux** (x64 and arm64) and **macOS** without Homebrew:
 
-</details>
+```sh
+curl -fsSL https://getramu.dev/install.sh | sh
+```
 
-[Install and update](docs/guide/install.md) has every option, the repository signing key and the checks the script runs.
+**Windows** (x64): download [`win32-x64-Ramu-Setup.exe`](https://github.com/akalstack/ramu/releases/latest/download/win32-x64-Ramu-Setup.exe). It is early and not yet code-signed, so Windows asks before running it.
+
+**Phone**: [App Store](https://apps.apple.com/app/id6836786013) for iPhone and iPad; Android is in [closed testing on Google Play](#android-closed-testing).
+
+The install script picks what suits your system: Homebrew on a Mac that has it, Ramu's signed APT repository on Debian and Ubuntu, its DNF repository on Fedora and RHEL, the AUR on Arch, Flathub once it lists Ramu, and otherwise the AppImage. Anything it downloads itself is checked against the release's checksums, and on a Mac against Apple's signature and notarization, before it replaces your installed copy. Read it first at [scripts/install.sh](scripts/install.sh).
+
+| Platform | Channel | Command | Updates |
+| --- | --- | --- | --- |
+| macOS | Homebrew | `brew install --cask akalstack/tap/ramu` | The app updates itself |
+| macOS | DMG | [Apple silicon](https://getramu.dev/download/mac-arm64) · [Intel](https://getramu.dev/download/mac-x64) | The app updates itself |
+| Debian, Ubuntu | APT repository | [Add the repository](docs/guide/install.md#linux), then `sudo apt install ramu` | `apt upgrade` |
+| Fedora, RHEL | DNF repository | [Add the repository](docs/guide/install.md#linux), then `sudo dnf install ramu` | `dnf upgrade` |
+| Arch | AUR (pending first upload) | `yay -S ramu-bin` | Your AUR helper |
+| Any Linux | Flathub (pending review) | `flatpak install flathub dev.getramu.Ramu` | `flatpak update` |
+| Any Linux | AppImage | [GitHub Releases](https://github.com/akalstack/ramu/releases/latest) | Run the install script again |
+| Windows | winget (pending first approval) | `winget install Akalstack.Ramu` | `winget upgrade` |
+| Windows | Setup program | [GitHub Releases](https://github.com/akalstack/ramu/releases/latest) | Download the new one |
+| Server | npm, Node.js 26 | `npx --allow-scripts=node-pty,esbuild @akalstack/ramu serve` | [Headless server](docs/guide/remote-hosts.md#headless-server) |
+
+The Flatpak runs in a sandbox that changes how agents reach your system's tools; [install and update](docs/guide/install.md) explains that, the repository signing key and every option.
 
 ### Get started
 

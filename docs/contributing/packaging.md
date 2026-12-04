@@ -122,13 +122,52 @@ Publishing a GitHub release starts one workflow per channel. Each runs again for
 | AUR `ramu-bin` | `aur.yml` | Writes the PKGBUILD from the release's `.deb` files with `scripts/release/aur.sh` and pushes it | `AUR_SSH_KEY`: the private key of an AUR account; the first push creates the package |
 | Homebrew `akalstack/tap/ramu` | `homebrew.yml` | Starts the tap's own **Update Ramu** workflow, which points `Casks/ramu.rb` at the newest release's DMGs (the tap also runs it on a schedule) | `HOMEBREW_TAP_TOKEN`: fine-grained, `akalstack/homebrew-tap` only, Actions read and write |
 | winget `Akalstack.Ramu` | `winget.yml` | Opens a pull request to `microsoft/winget-pkgs` with [winget-releaser](https://github.com/vedantmgoyal9/winget-releaser), when the release has a Windows setup program | `WINGET_TOKEN`: classic, `public_repo`, from the account that owns a fork of `winget-pkgs` (set the `WINGET_FORK_USER` variable when that is not `akalstack`) |
+| Flathub `dev.getramu.Ramu` | none | Flathub's external data checker reads `x-checker-data` in the manifest, opens a pull request in `flathub/dev.getramu.Ramu` with the new ZIPs and a metainfo release, and merges it once Flathub's build passes | none |
 | npm `@akalstack/ramu` | `npm-release.yml` | Stages the server and `ramu` CLI for a maintainer to approve on npmjs.com | none: npm trusted publishing |
 
 winget-releaser only updates a package winget already has, so the first version is a pull request by hand: `node scripts/release/winget.mjs <tag> <dir>` writes its three manifests from the release's checksum, `winget validate` checks them on Windows, and they go to `manifests/a/Akalstack/Ramu/<version>/` in a fork of `microsoft/winget-pkgs`. Microsoft's validation and a moderator review it; later versions follow from the workflow.
 
 `scripts/install.sh` is the one-line installer, served at `getramu.dev/install.sh` through a redirect to this repository's `main` branch. On macOS it checks the ZIP against `SHA256SUMS`, the Developer ID signature and team, and notarization before it replaces `Ramu.app`; on Linux it adds the APT or DNF repository, uses an AUR helper on Arch, or installs the checked AppImage. `pnpm test:scripts` runs it against a fake release.
 
-Not offered, and why: Flathub and Snap confine an app that has to run agents, terminals and Git on the host, so Ramu would need host-escape permissions those stores review case by case. Scoop suits portable ZIPs, and the Windows release is a Squirrel setup program. The official `homebrew/cask` repository takes stable releases of projects with a following, which Ramu does not have yet; the tap serves until then. A Homebrew formula for the CLI would duplicate npm, which already builds `node-pty` for the person's Node.js.
+### Flathub
+
+`packaging/flatpak` holds the Flathub app: the manifest `dev.getramu.Ramu.yml`, its launcher scripts, desktop entry, AppStream metainfo, icon and screenshot. The Flatpak repackages each release's Linux ZIP (the files of the `.deb` and AppImage) on `org.electronjs.Electron2.BaseApp`, with the freedesktop SDK as its runtime so agents have Git, compilers and Python in the sandbox, as Visual Studio Code's Flatpak does. Its permissions: network, Wayland or X11, GPU, sound (dictation), the home folder, the SSH agent, the secrets service and notifications, and `org.freedesktop.Flatpak` so `flatpak-spawn --host` can run the person's own shell on the host. The app turns off what the host can't run from inside the sandbox: the login service and the `ramu` terminal command (`FLATPAK_ID` is set). The [install guide](../guide/install.md#flatpak) tells people what the sandbox changes.
+
+`node scripts/release/flatpak.mjs <tag>` points the manifest and metainfo at a release; `pnpm test:scripts` checks that the manifest, checker queries, desktop entry, metainfo and icon agree. To build and lint locally (Linux, or a privileged Linux container):
+
+```sh
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install --user flathub org.flatpak.Builder
+cd packaging/flatpak
+flatpak run org.flatpak.Builder --user --install-deps-from=flathub --force-clean --repo=repo --install build dev.getramu.Ramu.yml
+flatpak run --command=flatpak-builder-lint org.flatpak.Builder manifest dev.getramu.Ramu.yml
+flatpak run --command=flatpak-builder-lint org.flatpak.Builder repo repo
+flatpak run dev.getramu.Ramu
+```
+
+The linter's only finding is `finish-args-flatpak-spawn-access`, which needs Flathub's exception, as Visual Studio Code and other development tools have. The screenshot and help URLs in the metainfo resolve once `packaging/flatpak` is on `main`.
+
+To submit (once):
+
+1. Point `packaging/flatpak` at the newest release with `node scripts/release/flatpak.mjs <tag>`, and merge it to `main`.
+2. Fork [flathub/flathub](https://github.com/flathub/flathub) with **Copy the master branch only** turned off, and create a branch from `new-pr`: `git clone --branch new-pr git@github.com:<you>/flathub.git && cd flathub && git switch -c dev.getramu.Ramu`.
+3. Copy everything in `packaging/flatpak` except `screenshots/` to the top of the branch, commit as "Add dev.getramu.Ramu" and push.
+4. Open a pull request against `new-pr` titled "Add dev.getramu.Ramu", filling in Flathub's checklist, with this text:
+
+   > Ramu (https://getramu.dev, https://github.com/akalstack/ramu, MIT) is a desktop workspace for coding agents (Claude Code, Codex, OpenCode, Cursor, Antigravity) with an editor, terminals, Git and review. The submitter is a maintainer of the upstream project.
+   >
+   > The app repackages the Linux ZIPs from upstream's GitHub releases, which are also published as .deb, .rpm and AppImage; `x-checker-data` follows new releases. It bundles the Claude Agent SDK and the Cursor SDK, which are licensed by their makers, hence `MIT AND LicenseRef-proprietary`.
+   >
+   > Permissions: `--filesystem=home` because people open projects from their home folder and agents read their own logins there (`~/.claude`, `~/.codex`, `~/.ssh`); `--socket=ssh-auth` for Git over SSH; `--talk-name=org.freedesktop.secrets` and KWallet for stored keys; `--socket=pulseaudio` for dictation. `--talk-name=org.freedesktop.Flatpak` is requested for the same reason as Visual Studio Code: coding agents run the person's build tools, and with `RAMU_FLATPAK_HOST_SHELL=1` Ramu's terminals and agents' commands run in the person's own shell through `flatpak-spawn --host`. Without it, everything runs inside the sandbox, using the freedesktop SDK as the runtime like `com.visualstudio.code`.
+
+5. Answer the reviewers. A comment of `bot, build` starts a test build. On acceptance Flathub creates `flathub/dev.getramu.Ramu` and invites the submitter; accept within a week and turn on two-factor authentication.
+6. Verify the app on [flathub.org](https://flathub.org) (Developer portal → the app → Verification): it asks for a token at `https://getramu.dev/.well-known/org.flathub.VerifiedApps.txt`; add that file under `apps/site/public/.well-known/` and deploy the site.
+
+After that, releases need no work here: the checker's pull request merges itself (`automerge-flathubbot-prs` in `flathub.json`) once Flathub builds it. A change to the launcher scripts, permissions or metainfo text is made in `packaging/flatpak` and copied to `flathub/dev.getramu.Ramu` in a pull request there.
+
+### Not offered
+
+Snap: strict confinement blocks running agents and the person's tools, and classic confinement needs a manual review that Flathub already covers. Scoop: its `extras` bucket wants portable apps, and Ramu for Windows is a Squirrel setup program, which winget handles. The official `homebrew/cask` repository takes projects with a following (it checks stars and forks), which Ramu does not have yet; the tap serves until then. A Homebrew formula for the CLI would duplicate npm, which builds `node-pty` for the person's Node.js. Nix: a nixpkgs package needs a maintainer there; a contributor is welcome to add one.
 
 ## Phone app
 
