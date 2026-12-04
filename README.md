@@ -36,6 +36,55 @@ Ramu puts your coding agents, editor, terminals, Git and review in one window. B
 
 Open a project, say what you want, review the result. The defaults work as they are, and **Settings** has the rest.
 
+## Install
+
+| Platform | Install | Updates |
+| --- | --- | --- |
+| **macOS** · Apple silicon, Intel | `brew install --cask akalstack/tap/ramu` | The app updates itself |
+| **Linux** · x64, arm64 | `curl -fsSL https://getramu.dev/install.sh \| sh` | `apt`, `dnf` or your AUR helper |
+| **Windows** · x64 | [Setup program](https://github.com/akalstack/ramu/releases/latest) (early, not yet code-signed) | By hand; winget comes with the first approved submission |
+| **iPhone, iPad** | [App Store](https://apps.apple.com/app/id6836786013) | App Store |
+| **Android** | [Closed testing on Google Play](#android-closed-testing) | Google Play |
+| **Server** | `npx --allow-scripts=node-pty,esbuild @akalstack/ramu serve` | [npm](docs/guide/remote-hosts.md#headless-server) |
+
+The install script works on a Mac too. It checks each download against the release's checksums, and on a Mac Apple's signature and notarization, before it replaces anything. On Linux it adds Ramu's signed APT repository (Debian, Ubuntu) or DNF repository (Fedora, RHEL), installs `ramu-bin` with `yay` or `paru` on Arch (once the package is on the AUR), and otherwise installs the AppImage. Prefer a file? Download the DMG, `.deb`, `.rpm` or AppImage from [getramu.dev](https://getramu.dev/#download) or [GitHub Releases](https://github.com/akalstack/ramu/releases).
+
+<details>
+<summary>Add the Linux repository yourself</summary>
+
+```sh
+# Debian and Ubuntu
+sudo curl -fsSLo /usr/share/keyrings/ramu.gpg https://getramu.dev/ramu.gpg
+sudo curl -fsSLo /etc/apt/sources.list.d/ramu.sources https://getramu.dev/ramu.sources
+sudo apt update && sudo apt install ramu
+
+# Fedora and RHEL
+sudo curl -fsSLo /etc/yum.repos.d/ramu.repo https://getramu.dev/ramu.repo
+sudo dnf install ramu
+```
+
+The AppImage needs FUSE 2: `sudo apt install libfuse2t64` on Ubuntu 24.04+, `libfuse2` on 22.04, `sudo pacman -S fuse2` on Arch.
+
+</details>
+
+[Install and update](docs/guide/install.md) has every option, the repository signing key and the checks the script runs.
+
+### Get started
+
+You need one coding agent on the computer: Claude Code, Codex, OpenCode, Cursor or Antigravity.
+
+1. Open Ramu. Setup finds your agents and signs you in ([providers](docs/guide/providers.md)).
+2. Open a folder or start a thread.
+3. For the phone, choose **Connect phone** on your computer and scan the code with the phone's camera ([mobile guide](apps/mobile/README.md)).
+
+<a id="android-closed-testing"></a>**Android** is in closed testing on Google Play, so its store page opens only for testers:
+
+1. Join the [akalstack-ramu Google Group](https://groups.google.com/g/akalstack-ramu) with the Google account on your phone.
+2. Open [the testing page](https://play.google.com/apps/testing/com.akalstack.ramu) with that account and choose **Become a tester**.
+3. Install [Ramu from Google Play](https://play.google.com/store/apps/details?id=com.akalstack.ramu). It can take a few minutes to appear; updates then arrive as usual.
+
+Ramu is in **beta**: a beta install follows beta and stable releases.
+
 ## Why Ramu
 
 |                                    |                                                                                                                                                                                                                                                                                                                           |
@@ -91,62 +140,11 @@ Open a project, say what you want, review the result. The defaults work as they 
 
 Every feature has a page in the [guide](docs/README.md#guide).
 
-## Get started
+## Verify a download
 
-You need macOS or Linux and at least one coding agent: Claude Code, Codex, OpenCode, Cursor or Antigravity.
+Each release has a `SHA256SUMS-<platform>-<arch>.txt` file. Put it next to the download and run `shasum -a 256 --check --ignore-missing SHA256SUMS-darwin-arm64.txt` (macOS) or `sha256sum --check --ignore-missing SHA256SUMS-linux-x64.txt` (Linux). On a Mac, `spctl --assess --type execute --verbose /Applications/Ramu.app` should say `source=Notarized Developer ID` ([more](docs/guide/install.md#verify-a-download)).
 
-1. Download the installer from [GitHub Releases](https://github.com/akalstack/ramu/releases), or use a package manager below.
-2. Open Ramu. Setup finds your agents and signs you in ([providers](docs/guide/providers.md)).
-3. Open a folder or start a thread.
-
-For the phone, install the app and choose **Connect phone** on your computer, then scan the code with the phone's camera ([mobile guide](apps/mobile/README.md)):
-
-**iPhone and iPad:**
-
-<a href="https://apps.apple.com/app/id6836786013"><img src="apps/site/public/badges/app-store.svg" alt="Download on the App Store" height="44" /></a>
-
-<a id="android-closed-testing"></a>**Android** is in closed testing on Google Play, so its store page opens only for testers:
-
-1. Join the [akalstack-ramu Google Group](https://groups.google.com/g/akalstack-ramu) with the Google account on your phone.
-2. Open [the testing page](https://play.google.com/apps/testing/com.akalstack.ramu) with that account and choose **Become a tester**.
-3. Install [Ramu from Google Play](https://play.google.com/store/apps/details?id=com.akalstack.ramu). It can take a few minutes to appear; updates then arrive as usual.
-
-| Platform | Builds                                     |
-| -------- | ------------------------------------------ |
-| macOS    | arm64, x64                                 |
-| Linux    | x64, arm64 · `.deb`, `.rpm`, AppImage, ZIP |
-| Windows  | in progress                                |
-
-Or install with your package manager, which also brings each new release:
-
-```sh
-# macOS (Homebrew)
-brew install --cask akalstack/tap/ramu
-
-# Debian and Ubuntu
-sudo curl -fsSLo /usr/share/keyrings/ramu.gpg https://getramu.dev/ramu.gpg
-sudo curl -fsSLo /etc/apt/sources.list.d/ramu.sources https://getramu.dev/ramu.sources
-sudo apt update && sudo apt install ramu
-
-# Fedora and RHEL
-sudo curl -fsSLo /etc/yum.repos.d/ramu.repo https://getramu.dev/ramu.repo
-sudo dnf install ramu
-
-# Arch Linux (AUR)
-yay -S ramu-bin
-```
-
-Ramu is in **beta**. macOS builds are signed, notarized and update themselves. On Linux without a package manager, updates install by hand from GitHub Releases. The AppImage needs FUSE 2: `sudo apt install libfuse2t64` on Ubuntu 24.04+, `libfuse2` on 22.04, `sudo pacman -S fuse2` on Arch.
-
-### Run the server without the app
-
-On a server, run the workspace server and its `ramu` CLI from npm with Node.js 26 ([headless server](docs/guide/remote-hosts.md#headless-server)):
-
-```sh
-npx --allow-scripts=node-pty,esbuild @akalstack/ramu serve
-```
-
-### Run from source
+## Run from source
 
 You need Git, Node.js 26 LTS and pnpm 12.21.0. Native modules may also need Python 3 and a C/C++ toolchain (Xcode Command Line Tools on macOS, `build-essential` on Debian/Ubuntu).
 

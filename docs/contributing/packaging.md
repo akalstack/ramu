@@ -112,6 +112,24 @@ Squirrel.Windows orders pre-release versions as text (`1.1.0-beta.21` becomes `1
 
 **Auto-update Ramu**, on by default, downloads an update but doesn't restart by itself. **Restart app** leaves threads running. When the app opens after an update and nothing is running (no agent, terminal, background command or test device), it restarts an older service itself so the two match; with anything running, the service is left alone, and **Restart app & service** switches to the bundled service, stops agents and recovers unfinished threads by the saved recovery setting.
 
+## Package managers
+
+Publishing a GitHub release starts one workflow per channel. Each runs again for an older tag with **Run workflow**, and a workflow whose secret is missing ends with a notice instead of failing.
+
+| Channel | Workflow | What it does | Secret |
+| --- | --- | --- | --- |
+| APT and DNF at `getramu.dev/apt` and `/rpm` | `linux-repo.yml` | Builds and signs the indexes with `scripts/release/linux-repo.sh`, commits them to `apps/site/public` and deploys the site | `LINUX_REPO_GPG_KEY`; `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` to deploy |
+| AUR `ramu-bin` | `aur.yml` | Writes the PKGBUILD from the release's `.deb` files with `scripts/release/aur.sh` and pushes it | `AUR_SSH_KEY`: the private key of an AUR account; the first push creates the package |
+| Homebrew `akalstack/tap/ramu` | `homebrew.yml` | Starts the tap's own **Update Ramu** workflow, which points `Casks/ramu.rb` at the newest release's DMGs (the tap also runs it on a schedule) | `HOMEBREW_TAP_TOKEN`: fine-grained, `akalstack/homebrew-tap` only, Actions read and write |
+| winget `Akalstack.Ramu` | `winget.yml` | Opens a pull request to `microsoft/winget-pkgs` with [winget-releaser](https://github.com/vedantmgoyal9/winget-releaser), when the release has a Windows setup program | `WINGET_TOKEN`: classic, `public_repo`, from the account that owns a fork of `winget-pkgs` (set the `WINGET_FORK_USER` variable when that is not `akalstack`) |
+| npm `@akalstack/ramu` | `npm-release.yml` | Stages the server and `ramu` CLI for a maintainer to approve on npmjs.com | none: npm trusted publishing |
+
+winget-releaser only updates a package winget already has, so the first version is a pull request by hand: `node scripts/release/winget.mjs <tag> <dir>` writes its three manifests from the release's checksum, `winget validate` checks them on Windows, and they go to `manifests/a/Akalstack/Ramu/<version>/` in a fork of `microsoft/winget-pkgs`. Microsoft's validation and a moderator review it; later versions follow from the workflow.
+
+`scripts/install.sh` is the one-line installer, served at `getramu.dev/install.sh` through a redirect to this repository's `main` branch. On macOS it checks the ZIP against `SHA256SUMS`, the Developer ID signature and team, and notarization before it replaces `Ramu.app`; on Linux it adds the APT or DNF repository, uses an AUR helper on Arch, or installs the checked AppImage. `pnpm test:scripts` runs it against a fake release.
+
+Not offered, and why: Flathub and Snap confine an app that has to run agents, terminals and Git on the host, so Ramu would need host-escape permissions those stores review case by case. Scoop suits portable ZIPs, and the Windows release is a Squirrel setup program. The official `homebrew/cask` repository takes stable releases of projects with a following, which Ramu does not have yet; the tap serves until then. A Homebrew formula for the CLI would duplicate npm, which already builds `node-pty` for the person's Node.js.
+
 ## Phone app
 
 The phone app is built with Expo and EAS; see [its README](../../apps/mobile/README.md#development). `pnpm --filter @ramu/mobile export:ios` and `export:android` bundle the JavaScript for each platform without a native build, a quick check that the app still bundles.
