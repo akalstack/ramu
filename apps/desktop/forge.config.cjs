@@ -98,6 +98,11 @@ module.exports = {
         setupIcon: join(repoRoot, 'assets', 'icon.ico'),
         setupExe: 'Ramu-Setup.exe',
         noMsi: true,
+        // A signed release passes a copy of Squirrel's tools whose Squirrel.exe (installed as Update.exe) is signed.
+        // Setting its icon would break that signature, so it keeps Squirrel's own.
+        ...(process.env.RAMU_SQUIRREL_VENDOR
+          ? { vendorDirectory: process.env.RAMU_SQUIRREL_VENDOR, skipUpdateIcon: true }
+          : {}),
       },
     },
   ],

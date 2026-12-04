@@ -98,12 +98,22 @@ jobs:
           if-no-files-found: error
           retention-days: 14
   # Windows is new: its installer is attached when it builds, and a failure here does not hold back the other systems'
-  # release. It is not signed, so Windows asks before running it.
+  # release. It is signed through SignPath once SIGNPATH_API_TOKEN and the SIGNPATH_* repository variables are set
+  # (docs/contributing/packaging.md#windows-signing); without them it is built unsigned and Windows asks before running it.
   build-windows:
     needs: validate
     runs-on: windows-2025
     continue-on-error: true
-    timeout-minutes: 40
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      # SignPath downloads the unsigned files from this run's artifacts with the job's token.
+      actions: read
+    env:
+      SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+      SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+      SIGNPATH_PROJECT_SLUG: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+      SIGNPATH_SIGNING_POLICY_SLUG: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -114,7 +124,81 @@ jobs:
       - uses: pnpm/action-setup@v6
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
-      - run: pnpm make --arch=x64 --targets=@electron-forge/maker-squirrel
+      - name: Build the installer (unsigned, skipped with SignPath)
+        if: env.SIGNPATH_API_TOKEN == ''
+        run: pnpm make --arch=x64 --targets=@electron-forge/maker-squirrel
+      # Squirrel puts Ramu.exe in the update package and its own Squirrel.exe in the setup program as Update.exe, so
+      # both are signed before the installer is built; the setup program is signed once it exists. The full package and
+      # RELEASES are built from the signed app and are not themselves signed.
+      - name: Package the app and collect the files to sign
+        if: env.SIGNPATH_API_TOKEN != ''
+        run: |
+          foreach ($name in 'SIGNPATH_ORGANIZATION_ID', 'SIGNPATH_PROJECT_SLUG', 'SIGNPATH_SIGNING_POLICY_SLUG') {
+            if (-not [Environment]::GetEnvironmentVariable($name)) { throw "Set the $name repository variable to sign with SignPath" }
+          }
+          pnpm package --arch=x64
+          $vendor = node -p "require('path').join(require('path').dirname(require.resolve('electron-winstaller/package.json')), 'vendor')"
+          New-Item -ItemType Directory -Force dist/sign/unsigned-app | Out-Null
+          Copy-Item $vendor dist/sign/squirrel-vendor -Recurse
+          Copy-Item dist/Ramu-win32-x64/Ramu.exe, dist/sign/squirrel-vendor/Squirrel.exe dist/sign/unsigned-app/
+      - id: unsigned-app
+        if: env.SIGNPATH_API_TOKEN != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: signpath-unsigned-app
+          path: dist/sign/unsigned-app/*
+          if-no-files-found: error
+          retention-days: 1
+      - name: Sign Ramu.exe and Squirrel's Update.exe
+        if: env.SIGNPATH_API_TOKEN != ''
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: windows-app
+          github-artifact-id: ${{ steps.unsigned-app.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: dist/sign/signed-app
+      - name: Build the installer from the signed app
+        if: env.SIGNPATH_API_TOKEN != ''
+        run: |
+          Copy-Item dist/sign/signed-app/Ramu.exe dist/Ramu-win32-x64/Ramu.exe -Force
+          Copy-Item dist/sign/signed-app/Squirrel.exe dist/sign/squirrel-vendor/Squirrel.exe -Force
+          $env:RAMU_SQUIRREL_VENDOR = (Resolve-Path dist/sign/squirrel-vendor).Path
+          pnpm make --arch=x64 --targets=@electron-forge/maker-squirrel --from-package
+      - id: unsigned-installer
+        if: env.SIGNPATH_API_TOKEN != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: signpath-unsigned-installer
+          path: dist/make/squirrel.windows/x64/Ramu-Setup.exe
+          if-no-files-found: error
+          retention-days: 1
+      - name: Sign the setup program
+        if: env.SIGNPATH_API_TOKEN != ''
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: windows-installer
+          github-artifact-id: ${{ steps.unsigned-installer.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: dist/sign/signed-installer
+      - name: Verify the Windows signatures
+        if: env.SIGNPATH_API_TOKEN != ''
+        run: |
+          Copy-Item dist/sign/signed-installer/Ramu-Setup.exe dist/make/squirrel.windows/x64/Ramu-Setup.exe -Force
+          foreach ($file in 'dist/Ramu-win32-x64/Ramu.exe', 'dist/sign/squirrel-vendor/Squirrel.exe', 'dist/make/squirrel.windows/x64/Ramu-Setup.exe') {
+            $signature = Get-AuthenticodeSignature $file
+            if ($signature.Status -ne 'Valid') { throw "$file is not validly signed: $($signature.Status)" }
+            Write-Host "$file is signed by $($signature.SignerCertificate.Subject)"
+          }
+      - name: Smoke test installing, starting and uninstalling the app
+        run: ./scripts/smoke/windows-install-smoke.ps1
       - run: pnpm release:assets win32 x64
       - uses: actions/upload-artifact@v7
         with:
