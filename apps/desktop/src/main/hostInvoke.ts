@@ -53,7 +53,6 @@ const DOMAINS = new Set([
   'recordings',
   'recaps',
   'models',
-  'customAgents',
   'rules',
   'onboarding',
   // What a thread's work is listening on and what its host's machine holds: read and stopped on that host, so a

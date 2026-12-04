@@ -28,7 +28,6 @@ export interface SubagentPreferences {
   model: 'thread' | 'auto' | 'pick'
   step: FallbackStep | null
   codexHook: boolean
-  customAgentRuns: 'auto' | 'ask' | 'off'
 }
 /** Ramu's advisor: a model on any provider that main chat agents can consult. While on, Claude Code's own advisor is off in Ramu's Claude chats. */
 export interface AdvisorPreferences {
@@ -61,7 +60,6 @@ export const DEFAULT_SUBAGENT_PREFERENCES: SubagentPreferences = {
   model: 'thread',
   step: null,
   codexHook: false,
-  customAgentRuns: 'auto',
 }
 
 /**

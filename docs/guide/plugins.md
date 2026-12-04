@@ -1,6 +1,6 @@
 # Plugins
 
-A plugin adds a service to Ramu in one install: its skills, MCP servers, custom agents, a rule, the credential it needs, the CLI an agent may run with it and which of its commands are safe, the abilities its tools provide, and tables a dashboard can read. Every part is shared with every provider. Plugins use the folder layout Claude Code and Codex already use, so one repository works in all three.
+A plugin adds a service to Ramu in one install: its skills, MCP servers, a rule, the credential it needs, the CLI an agent may run with it and which of its commands are safe, the abilities its tools provide, and tables a dashboard can read. Every part is shared with every provider. Plugins use the folder layout Claude Code and Codex already use, so one repository works in all three.
 
 ## Installing
 
@@ -10,7 +10,7 @@ Nothing is saved until you've seen the review. It lists:
 
 - The skills, with their files, including the scripts their instructions call. Ramu never runs them itself.
 - Each MCP server with the exact command and arguments it runs, or its address.
-- Custom agents, and a rule from the plugin's `AGENTS.md`.
+- A rule from the plugin's `AGENTS.md`.
 - The credentials it asks for, its CLI and the commands that run without asking, the abilities it maps and the dashboard data it provides.
 - Its source pinned to a commit, its license, and **Signed by ‹author›** or **Unsigned**.
 - Parts Claude Code or Codex use that Ramu doesn't (hooks, language servers, output styles, monitors and app connectors), as **Not used in Ramu**. They never run. A plugin with nothing else can't be installed, and the review says why.
@@ -27,7 +27,7 @@ Plugin MCP servers are Shared MCP servers, listed under **Customize → MCP serv
 
 Ramu checks each plugin's source once a day (and on **Check for updates**). The card shows **Update** with what changed. Updating opens the review again, and a change to an MCP server's command, a credential, the commands that run without asking, or a script asks for approval again. Nothing updates by itself.
 
-**Remove** takes out the plugin's skills, MCP servers, custom agents, rule and saved credentials together. The switch on its card turns it off: the plugin and its credentials stay, but its MCP servers, skills, CLI and dashboard data stop until you turn it on again.
+**Remove** takes out the plugin's skills, MCP servers, rule and saved credentials together. The switch on its card turns it off: the plugin and its credentials stay, but its MCP servers, skills, CLI and dashboard data stop until you turn it on again.
 
 ### When an agent needs a service
 
@@ -106,7 +106,7 @@ ramu plugin check .                      # validate everything, naming each prob
 | `skills/<name>/SKILL.md` | Installed skills naming the plugin as their source, named by the skill's `name`. A folder without a `SKILL.md` is ignored |
 | `commands/*.md` | Slash commands, installed as skills of the same name |
 | `.mcp.json` (or `mcpServers` in the manifest) | Shared MCP servers, with or without the `mcpServers` wrapper. `${CLAUDE_PLUGIN_ROOT}` is the installed copy |
-| `agents/<name>.md` | Custom agents. One whose `tools` lists no editing tool is read-only |
+| `agents/<name>.md` | Agent definitions, installed as skills of the same name. One whose `tools` lists no editing tool tells the agent not to edit files |
 | `AGENTS.md` | A rule for every project the plugin applies to |
 
 Editors check a manifest against [getramu.dev/schema/plugin.json](https://getramu.dev/schema/plugin.json) when it names it in `$schema`.

@@ -134,11 +134,6 @@ function Review({
             </ul>
           </section>
         )}
-        {contents.agents.length > 0 && (
-          <p className="m-0">
-            <strong>{t('Custom agents')}:</strong> {contents.agents.map((agent) => agent.name).join(', ')}
-          </p>
-        )}
         {contents.rule && <p className="m-0">{t('A rule from its AGENTS.md')}</p>}
         {contents.credentials.length > 0 && (
           <p className="m-0">
@@ -931,7 +926,7 @@ export function PluginSettings() {
           }
         >
           {t(
-            'Its skills, MCP servers, custom agents, rule and saved credentials are removed together. Threads already running keep the tools they started with until they restart.',
+            'Its skills, MCP servers, rule and saved credentials are removed together. Threads already running keep the tools they started with until they restart.',
           )}
         </Dialog>
       )}

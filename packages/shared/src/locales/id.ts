@@ -82,15 +82,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} turns': '{0} giliran',
   '{0} tokens': '{0} token',
   'Not counted: {0}': 'Tidak dihitung: {0}',
-  'Custom agent': 'Agent kustom',
-  'A model': 'Sebuah model',
-  'Custom agents': 'Agent kustom',
-  'Use a chosen model': 'Pakai model pilihan',
-  'No custom agents yet.': 'Belum ada agent kustom.',
-  'Saved recipes with instructions, a model and a read-only switch. Threads do not start them; for a second look on another model, ask the agent to start a read-only thread on that model.':
-    'Resep tersimpan berisi instruksi, model, dan sakelar hanya-baca. Thread tidak memulainya; untuk pendapat kedua dari model lain, minta agent memulai thread hanya-baca di model itu.',
-  'Read-only: it can read and report, never edit': 'Hanya baca: bisa membaca dan melapor, tidak bisa mengedit',
-  'New agent': 'Agent baru',
   'Read-only': 'Hanya baca',
   // Connecting a phone (desktop).
   'Allow devices on this network': 'Izinkan perangkat di jaringan ini',
@@ -6977,8 +6968,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Shows every repository again': 'Menampilkan semua repository lagi',
   'Waiting on you': 'Menunggumu',
   'Choose a model': 'Pilih model',
-  'Custom agents and a helper model of your own are set up in Ramu on the host.':
-    'Agent kustom dan model helper pilihanmu diatur di Ramu pada host.',
   'Hosting accounts and their tokens are added in Ramu on the host.':
     'Akun hosting dan token-nya ditambahkan di Ramu pada host.',
   'Branch actions': 'Aksi branch',
@@ -7198,8 +7187,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   Indexes: 'Indeks',
   'Install from a source': 'Pasang dari sumber',
   'Install {name}?': 'Pasang {name}?',
-  'Its skills, MCP servers, custom agents, rule and saved credentials are removed together. Threads already running keep the tools they started with until they restart.':
-    'Skill, server MCP, agen kustom, aturan, dan kredensial tersimpannya dihapus bersamaan. Thread yang sedang berjalan tetap memakai alat yang ada saat dimulai sampai dimulai ulang.',
+  'Its skills, MCP servers, rule and saved credentials are removed together. Threads already running keep the tools they started with until they restart.':
+    'Skill, server MCP, aturan, dan kredensial tersimpannya dihapus bersamaan. Thread yang sedang berjalan tetap memakai alat yang ada saat dimulai sampai dimulai ulang.',
   'Make a client': 'Buat client',
   'Marketplaces Browse lists. Claude Code marketplaces work too.':
     'Marketplace yang ditampilkan Jelajahi. Marketplace Claude Code juga bisa.',
@@ -9319,7 +9308,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Theme drafts': 'Draf tema',
   'Page AI': 'AI halaman',
   'Project and model choices': 'Pilihan proyek dan model',
-  'Custom agent drafts': 'Draf agen kustom',
   'Ability checks': 'Pemeriksaan kemampuan',
   Other: 'Lainnya',
   'Choose what agents may do in this thread without asking.':

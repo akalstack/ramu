@@ -19,7 +19,6 @@ import { SummarySettings } from '../summaries/SummarySettings'
 import { AdvisorSettings, PullRequestReviewSettings } from './FallbackSettings'
 import { AbilitySettings } from './AbilitySettings'
 import { MediaSettings } from './MediaSettings'
-import { CustomAgentSettings } from './CustomAgents'
 import { DevicesAccessSettings } from './access/DevicesAccess'
 import { modelStepName, recommendedSets, useModelSets, ModelSetsOverride } from '../models/ModelSets'
 import { updateCachedModelSets } from '../models/modelSetsCache'
@@ -309,7 +308,6 @@ export function SettingsPanel({
                 {page === 'workflows' && (
                   <>
                     <GoalSettings value={appDraft.goals} onChange={(goals) => setAppDraft({ ...appDraft, goals })} />
-                    <CustomAgentSettings />
                     <PullRequestReviewSettings value={appDraft} onChange={setAppDraft} busy={busy} />
                     <AdvisorSettings value={appDraft} onChange={setAppDraft} busy={busy} />
                   </>

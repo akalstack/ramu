@@ -31,7 +31,6 @@ export const OWN_WORK_PURPOSES = [
   'theme',
   'page',
   'routing',
-  'agent-draft',
   'ability-check',
   'other',
 ] as const
@@ -54,7 +53,6 @@ export const OWN_WORK_LABELS: Record<OwnWorkPurpose, string> = {
   theme: 'Theme drafts',
   page: 'Page AI',
   routing: 'Project and model choices',
-  'agent-draft': 'Custom agent drafts',
   'ability-check': 'Ability checks',
   other: 'Other',
 }

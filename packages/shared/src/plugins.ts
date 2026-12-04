@@ -1,4 +1,4 @@
-// Plugins: one unit that adds a service to Ramu (skills, MCP servers, custom agents, a rule, a credential, a CLI with
+// Plugins: one unit that adds a service to Ramu (skills, MCP servers, a rule, a credential, a CLI with
 // its safe commands, ability mappings and dashboard data sources), in the folder layout Claude Code and Codex already
 // use, so one repository works in all three. Ramu's own fields live under `extensions["dev.getramu"]`, which other tools
 // ignore. Everything here is pure: the host, both clients, `ramu plugin check` and the index's CI validate with it.
@@ -35,7 +35,6 @@ export const PLUGIN_LIMITS = {
   files: 1000,
   totalBytes: 16 * 1024 * 1024,
   mcpServers: 10,
-  agents: 20,
   credentials: 4,
   fields: 6,
   dataSources: 12,
@@ -689,7 +688,6 @@ export interface PluginContents {
     | { name: string; type: 'stdio'; command: string; args: string[]; envKeys: string[] }
     | { name: string; type: 'http'; url: string; headerKeys: string[] }
   )[]
-  agents: { name: string; description: string; readOnly: boolean }[]
   rule: { file: string; bytes: number } | null
   credentials: {
     id: string

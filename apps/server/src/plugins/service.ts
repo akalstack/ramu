@@ -1,12 +1,11 @@
 // Installed plugins on this host. A plugin is read into a review first, and nothing is saved until the person confirms
-// it; then its parts go where each kind already lives (Installed skills, Shared MCP servers, Custom agents, Rules), each
+// it; then its parts go where each kind already lives (Installed skills, Shared MCP servers, Rules), each
 // tagged with the plugin so Remove takes them all out together. Credentials stay in the host's credential store and reach
 // only the plugin's own MCP servers, CLI and data sources.
 import { randomUUID } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, realpathSync, rmSync, watch, type FSWatcher } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'
-import type { CustomAgent } from '@ramu/shared/customAgents'
 import type { SharedMcpConnection } from '@ramu/shared/mcp'
 import { OAUTH_REFERENCE_NAME } from '../mcp/oauth'
 import type { AgentProvider, AppPreferences, ManagedSkill } from '@ramu/shared/types'
@@ -78,7 +77,7 @@ interface PluginRecord {
   fingerprint: PluginFingerprint
   extension: RamuExtension
   mcpServers: Record<string, PluginMcpServer>
-  parts: { skills: string[]; mcp: Record<string, string>; agents: string[]; rule: string | null }
+  parts: { skills: string[]; mcp: Record<string, string>; rule: string | null }
   /** The installed copy's folder; for a Development plugin, the person's own folder. */
   root: string
   ref: string | null
@@ -142,11 +141,6 @@ export interface PluginHost {
   }
   /** The identity a project acts as once there are two or more, for credentials split per identity. */
   identityOf?(projectId: string | null): string | null
-  agents: {
-    list(): CustomAgent[]
-    save(input: Omit<CustomAgent, 'id' | 'updatedAt'> & { id?: string }): CustomAgent
-    remove(id: string): void
-  }
   rules: { save(input: RuleInput): Rule; remove(id: string): void }
   projects(): { id: string }[]
   /** Whether a plugin may reach a project under that project's identity; every plugin is for every identity by default. */
@@ -188,7 +182,6 @@ const usable = (contents: PluginContents) =>
   contents.skills.length > 0 ||
   contents.credentials.length > 0 ||
   contents.mcpServers.length > 0 ||
-  contents.agents.length > 0 ||
   !!contents.rule ||
   !!contents.cli ||
   contents.abilities.length > 0 ||
@@ -398,7 +391,7 @@ export class PluginService {
 
   /**
    * What a staged or installed plugin hands agents, as text for a safety read: its skills and their scripts, the
-   * commands its MCP servers run, its agents' and rule's instructions, and the commands it lets run without asking.
+   * commands its MCP servers run, its rule's instructions, and the commands it lets run without asking.
    */
   auditFiles(ref: { stageId: string } | { pluginId: string }): { name: string; files: ToolAuditFile[] } {
     const folder =
@@ -418,8 +411,6 @@ export class PluginService {
         path: `MCP server ${name}`,
         text: 'url' in server ? server.url : [server.command, ...server.args].join(' '),
       })
-    for (const agent of folder.agents)
-      files.push({ path: `agents/${agent.name}`, text: `${agent.description}\n\n${agent.instructions}` })
     if (folder.rule) files.push({ path: 'AGENTS.md', text: folder.rule })
     if (folder.contents.cli?.reads.length)
       files.push({ path: 'Commands that run without asking', text: folder.contents.cli.reads.join('\n') })
@@ -494,7 +485,7 @@ export class PluginService {
       fingerprint: folder.fingerprint,
       extension: folder.extension,
       mcpServers: folder.mcpServers,
-      parts: { skills: [], mcp: {}, agents: [], rule: null },
+      parts: { skills: [], mcp: {}, rule: null },
       root,
       ref: staged.ref,
       signingKey: staged.signingKey,
@@ -617,21 +608,6 @@ export class PluginService {
     }
     for (const [name, connectionId] of Object.entries(old?.parts.mcp ?? {}))
       if (!folder.mcpServers[name]) await this.host.mcp.remove(connectionId)
-
-    const previousAgents = this.host.agents.list().filter((agent) => old?.parts.agents.includes(agent.id))
-    for (const agent of folder.agents) {
-      const previous = previousAgents.find((entry) => entry.name === agent.name)
-      const saved = this.host.agents.save({
-        ...(previous ? { id: previous.id } : {}),
-        name: agent.name,
-        description: agent.description,
-        instructions: agent.instructions,
-        readOnly: agent.readOnly,
-        model: null,
-      })
-      record.parts.agents.push(saved.id)
-    }
-    for (const stale of previousAgents) if (!record.parts.agents.includes(stale.id)) this.host.agents.remove(stale.id)
 
     if (old?.parts.rule) this.host.rules.remove(old.parts.rule)
     if (folder.rule?.trim()) {
@@ -1126,11 +1102,10 @@ export class PluginService {
     for (const id of Object.values(record.parts.mcp))
       if (!kept(Object.values(keep?.parts.mcp ?? {}), id))
         await Promise.resolve(this.host.mcp.remove(id)).catch(() => {})
-    for (const id of record.parts.agents) if (!kept(keep?.parts.agents ?? [], id)) this.host.agents.remove(id)
     if (record.parts.rule && record.parts.rule !== keep?.parts.rule) this.host.rules.remove(record.parts.rule)
   }
 
-  /** Takes out every skill, server, agent, rule and credential the plugin added. */
+  /** Takes out every skill, server, rule and credential the plugin added. */
   async remove(id: string) {
     const record = this.record(id)
     this.watchers.get(id)?.close()
@@ -1164,7 +1139,7 @@ export class PluginService {
       scope,
       ...(providers ? { providers } : {}),
       updatedAt: Date.now(),
-      parts: { skills: [], mcp: {}, agents: [], rule: null },
+      parts: { skills: [], mcp: {}, rule: null },
     }
     await this.apply(record, readPluginFolder(old.root), old)
     const state = this.state()

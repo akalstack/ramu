@@ -725,13 +725,10 @@ export class UserRequests {
       const done = status.request.questions.every((q) => combined[questionKey(q)])
       const working = WRITING_STATES.includes(this.host.get(id).state)
       const waiting = working && !!this.questionWaiters.get(`${id}:${requestId}`)?.size
-      // A finished turn can leave a tool waiter behind; resolving it cannot resume the agent. A schedule run or a custom
-      // agent's run reads its own question's answer, so the agent is not sent it.
+      // A finished turn can leave a tool waiter behind; resolving it cannot resume the agent. A schedule run reads its own
+      // question's answer, so the agent is not sent it.
       const deliverMessage =
-        !waiting &&
-        !status.request.scheduleRunId &&
-        !status.request.customAgentRun &&
-        (status.request.responseMode === 'message' || !working)
+        !waiting && !status.request.scheduleRunId && (status.request.responseMode === 'message' || !working)
       // Persist delivery before closing the question. Unsent answers use the normal durable queue.
       this.db.exec('SAVEPOINT question_answer')
       try {

@@ -28,7 +28,6 @@ function setup(approve = true) {
       license: null,
       skills: [],
       mcpServers: [],
-      agents: [],
       rule: null,
       credentials: [],
       cli: null,

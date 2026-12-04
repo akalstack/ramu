@@ -113,7 +113,6 @@ describe('isHostInvokeAllowed', () => {
       'recordings.current',
       'recaps.get',
       'models.news',
-      'customAgents.list',
       'rules.list',
       'onboarding.get',
     ])

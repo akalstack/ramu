@@ -23,7 +23,7 @@ import {
 import { terminalThreadRequest } from './background/agentThreads'
 import { NO_PROJECT_GUIDE, projectFactsText } from './workspace/projectCreate'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
-import { CustomAgentStore } from './agent/customAgents'
+import { convertCustomAgents } from './agent/customAgentConversion'
 import { TEST_DEVICE_GUIDE, TestDevices } from './testDevice/testDevices'
 import { ramuMessage } from '@ramu/shared/chat/visibleMessage'
 import { currentBranch } from './workspace/git'
@@ -842,7 +842,6 @@ const terminals = new TerminalService(
   new SqliteBackgroundTerminalHistory(db),
 )
 setAcpTerminalService(terminals)
-const customAgents = new CustomAgentStore(workspace)
 const testDevices = new TestDevices(() => workspace.getAppState<boolean>('test-devices:enabled', false) === true, {
   projectName: (id) => workspace.listProjects().find((project) => project.id === id)?.name ?? null,
   projectOf: (taskId) => {
@@ -1278,6 +1277,7 @@ const learning = new LearningService(
       agents.preferences?.()?.fallback.switchAt ?? DEFAULT_FALLBACK_PREFERENCES.switchAt,
     ),
 )
+convertCustomAgents(workspace, learning)
 learning.identityOf = memory.identityOf
 learning.sameIdentity = (projectId) => {
   if (identities.settings().identities.length < 2) return null
@@ -1673,7 +1673,6 @@ const plugins = new PluginService({
   },
   identityOf: (projectId) =>
     identities.settings().identities.length >= 2 && projectId ? (identities.forProject(projectId)?.id ?? null) : null,
-  agents: customAgents,
   rules: {
     save: (input) => {
       const rule = rules.save(input)
@@ -2014,7 +2013,6 @@ const dispatcher = createDispatcher(
     terminals,
     resources,
     servers,
-    customAgents,
     testDevices,
     agents,
     threadTitles,

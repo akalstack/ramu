@@ -85,9 +85,7 @@ Turn on **Settings → Workflows → Review before pull requests** to have anoth
 
 **Review model** picks the model. Left empty, the review runs on a second signed-in provider's default model, so the look comes from a different model; with only one provider it uses the thread's own. A branch that has not changed since its last review is not reviewed again, and later reviews of the same thread continue its review thread while it fits. Changes that touch sign-in, secrets or permissions get the security review skill when one is installed. The review runs even when **Let agents start threads** is off.
 
-## Custom agents
-
-**Settings → Goals & delegation → Custom agents** keeps saved recipes: a name, what it is for, instructions, an optional model and a read-only switch. A new host starts with four you can edit or delete: `security-reviewer`, `test-writer`, `second-opinion` and `simplifier`. **New agent** opens an empty one to fill in, and a [plugin](plugins.md) can add its own. Threads don't start them. Instructions any agent should follow belong in a skill, and a second look on another model is a read-only thread the agent starts ([Sub-agents](#sub-agents)).
+Custom agents saved in Ramu 1.x became skills of your own on the first start of 2.0, with their instructions, and a read-only one tells the agent not to edit files. Untouched `second-opinion` and `simplifier` starters turned on **Review before pull requests** instead.
 
 ## Threads started by agents
 

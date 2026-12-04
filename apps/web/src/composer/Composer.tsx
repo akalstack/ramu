@@ -118,7 +118,7 @@ export function Composer({
   onArrowUpEmpty?: () => void
   /** A chat's own composer, which offers chat-only commands such as /aside. */
   chat?: boolean
-  /** Models and custom agents a message can start with `@` to hand to a helper. */
+  /** What the thread's provider offers through the composer, such as `/compact`. */
   helpers?: ComposerHelpers
   /** Leads a quote back to the message it came from in this thread. */
   onShowQuote?: (quote: string) => void

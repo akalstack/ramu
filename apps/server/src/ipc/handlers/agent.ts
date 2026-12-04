@@ -13,7 +13,6 @@ import { INLINE_UI_LIMITS, type InlineUiActionEvent } from '@ramu/shared/chat/in
 import { MAX_VIDEO_BYTES, attachmentLimit } from '../../attachments'
 import { ATTACHMENT_STREAM_PATH } from '../../attachmentStream'
 import { modelViewerHtml } from '../../interactive/modelViewer'
-import { CUSTOM_AGENT_RUN_WHEN, draftPrompt, interpretDraft, type CustomAgent } from '@ramu/shared/customAgents'
 import {
   chooseDuplicate,
   DUPLICATE_CHOICE_KEY,
@@ -472,47 +471,6 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id, z.string().min(1).max(200), z.string().min(1).max(100_000)]),
       run: (s: string, agentId: string, text: string) =>
         lockSession(ctx, s, () => agents.messageFromPerson(s, agentId, text)),
-    },
-    'customAgents.list': { args: z.tuple([]), run: () => ctx.customAgents?.list() ?? [] },
-    'customAgents.save': {
-      args: z.tuple([
-        z.object({
-          id: z.string().uuid().optional(),
-          name: z.string().trim().min(1).max(60),
-          description: z.string().trim().min(1).max(300),
-          instructions: z.string().trim().min(1).max(8000),
-          model: z
-            .object({
-              provider: agentSettings.shape.provider,
-              model: z.string().max(200),
-              effort: agentSettings.shape.effort,
-            })
-            .nullable(),
-          readOnly: z.boolean(),
-          runWhen: z.enum(CUSTOM_AGENT_RUN_WHEN).optional(),
-        }),
-      ]),
-      run: (input: Omit<CustomAgent, 'id' | 'updatedAt'> & { id?: string }) => {
-        if (!ctx.customAgents) throw new Error('Custom agents are unavailable on this host.')
-        return ctx.customAgents.save(input)
-      },
-    },
-    'customAgents.delete': {
-      args: z.tuple([z.string().uuid()]),
-      run: (agentId: string) => ctx.customAgents?.remove(agentId),
-    },
-    'customAgents.draft': {
-      args: z.tuple([z.string().trim().min(3).max(2000), agentSettings]),
-      run: async (sentence: string, settings: AgentSettings) => {
-        // One bounded, tool-free call drafts it; the person edits before anything is saved.
-        const { message } = await agents.analyze(draftPrompt(sentence), settings, 12_000, {
-          timeoutMs: 60_000,
-          purpose: 'agent-draft',
-        })
-        const draft = interpretDraft(message)
-        if (!draft) throw new Error('That did not produce a usable draft. Try describing it another way.')
-        return draft
-      },
     },
     'agent.replyPermission': {
       args: z.tuple([

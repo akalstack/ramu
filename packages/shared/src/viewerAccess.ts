@@ -25,7 +25,6 @@ const viewerMethods = new Set([
   'agent.searchMessagesPage',
   'agent.scope',
   'agent.catalog',
-  'customAgents.list',
   'agent.providerHold',
   'agent.nextRoute',
   'agent.mcpStatus',

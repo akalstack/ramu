@@ -473,7 +473,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     help: 'Calls to a provider other than the thread’s wait for your approval, which shows the provider and what is sent.',
     words: 'ability approval image search provider',
   },
-  { section: 'workflows', title: 'Custom agents', words: 'custom agent reusable reviewer recipe' },
   {
     section: 'chats',
     title: 'Describe this host',

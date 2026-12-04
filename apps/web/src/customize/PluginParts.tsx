@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { BarChart3, BookOpen, Bot, FileText, KeyRound, Server, Sparkles, SquareTerminal } from '@/icons'
+import { BarChart3, BookOpen, FileText, KeyRound, Server, Sparkles, SquareTerminal } from '@/icons'
 import { ABILITY_LABELS } from '@ramu/shared/providers/abilities'
 import { UNUSED_PART_NAMES, pluginPicture, type PluginContents, type PluginSourceInfo } from '@ramu/shared/plugins'
 import { Badge } from '@/components/ui/badge'
@@ -130,11 +130,6 @@ export function PluginParts({ contents }: { contents: PluginContents }) {
       {contents.dataSources.length > 0 && (
         <Part icon={<BarChart3 size={15} />} title={t('Dashboard data')}>
           {contents.dataSources.map((entry) => entry.label).join(', ')}
-        </Part>
-      )}
-      {contents.agents.length > 0 && (
-        <Part icon={<Bot size={15} />} title={t('Custom agents')}>
-          {contents.agents.map((agent) => agent.name).join(', ')}
         </Part>
       )}
       {contents.rule && (

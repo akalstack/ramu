@@ -31,7 +31,6 @@ export function reviewText(review: PluginReview): string {
         ? `MCP server ${server.name} runs: ${[server.command, ...server.args].join(' ')}`
         : `MCP server ${server.name} at ${server.url}`,
     )
-  if (contents.agents.length) lines.push(`Custom agents: ${contents.agents.map((agent) => agent.name).join(', ')}.`)
   if (contents.rule) lines.push('A rule from its AGENTS.md.')
   if (contents.credentials.length)
     lines.push(

@@ -1,5 +1,5 @@
 // Reads a plugin folder in the Claude Code and Codex layout into what it would add, without running anything: the
-// manifest, `skills/<name>/SKILL.md`, `.mcp.json`, `agents/<name>.md` and `AGENTS.md`. Every part is bounded, and a
+// manifest, `skills/<name>/SKILL.md`, `.mcp.json`, `agents/<name>.md` (read as skills) and `AGENTS.md`. Every part is bounded, and a
 // problem is reported with its file instead of stopping the read, so `ramu plugin check` can name them all at once.
 import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs'
@@ -32,13 +32,6 @@ export interface PluginSkill {
   scripts: string[]
 }
 
-export interface PluginAgent {
-  name: string
-  description: string
-  instructions: string
-  readOnly: boolean
-}
-
 /** Everything read from a plugin folder. Nothing in it has been saved or run. */
 export interface PluginFolder {
   root: string
@@ -46,7 +39,6 @@ export interface PluginFolder {
   extension: RamuExtension
   skills: PluginSkill[]
   mcpServers: Record<string, PluginMcpServer>
-  agents: PluginAgent[]
   rule: string | null
   contents: PluginContents
   /** Variables its MCP servers read that no declared slot fills, asked for as keys of their own. */
@@ -59,7 +51,6 @@ export interface PluginFingerprint {
   skills: Record<string, string>
   scripts: Record<string, string>
   mcp: Record<string, string>
-  agents: Record<string, string>
   rule: string | null
   credentials: string
   reads: string
@@ -74,6 +65,18 @@ const hash = (value: unknown) =>
 
 /** Tools an agent definition needs to change files; one that lists none of them is read-only. */
 const EDIT_TOOLS = /^(Edit|Write|MultiEdit|NotebookEdit|Bash|apply_patch|shell)$/i
+
+/** Ends a skill made from agent instructions that were not allowed to change files. */
+export const READ_ONLY_SKILL_NOTE = 'Do not edit files or run commands that change them while following this skill.'
+
+/** Lowercase words joined by hyphens, as skill names are everywhere. */
+export const skillName = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 64)
+    .replace(/-+$/, '')
 
 function frontmatter(markdown: string): { data: Record<string, unknown>; body: string } | null {
   const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)([\s\S]*)$/.exec(markdown)
@@ -194,12 +197,7 @@ export function readPluginFolder(folder: string): PluginFolder {
         if (text === null) continue
         const parsedCommand = frontmatter(text)
         const body = (parsedCommand?.body ?? text).trim()
-        const name = file
-          .replace(/\.md$/, '')
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, '-')
-          .replace(/^-+|-+$/g, '')
-          .slice(0, 64)
+        const name = skillName(file.replace(/\.md$/, ''))
         if (!name || !body || skills.some((skill) => skill.name === name)) continue
         const description = (
           (typeof parsedCommand?.data.description === 'string' ? parsedCommand.data.description.trim() : '') ||
@@ -257,36 +255,44 @@ export function readPluginFolder(folder: string): PluginFolder {
       }
     }
 
-  // Custom agents
-  const agents: PluginAgent[] = []
+  // Agent definitions become skills too: their instructions are what an agent follows, and every agent reads skills.
   const agentsDir = join(root, 'agents')
   if (existsSync(agentsDir) && lstatSync(agentsDir).isDirectory())
     for (const entry of readdirSync(agentsDir)
       .filter((name) => name.endsWith('.md'))
-      .slice(0, PLUGIN_LIMITS.agents)) {
+      .sort()
+      .slice(0, Math.max(0, PLUGIN_LIMITS.skills - skills.length))) {
       const file = `agents/${entry}`
       try {
         const text = readText(root, file, 64 * 1024)!
         const parsedAgent = frontmatter(text)
-        const name = typeof parsedAgent?.data.name === 'string' ? parsedAgent.data.name : entry.slice(0, -3)
+        const name = skillName(typeof parsedAgent?.data.name === 'string' ? parsedAgent.data.name : entry.slice(0, -3))
         const instructions = (parsedAgent?.body ?? text).trim()
+        if (!instructions) throw new Error('An agent needs instructions.')
+        if (!name || skills.some((skill) => skill.name === name)) continue
         // Without a description, its first line of instructions says what it is for.
-        const description =
+        const description = (
           (typeof parsedAgent?.data.description === 'string' ? parsedAgent.data.description.trim() : '') ||
           firstLine(instructions)
-        if (!instructions) throw new Error('An agent needs instructions.')
+        ).slice(0, 1000)
         const tools = parsedAgent?.data.tools
         const list = Array.isArray(tools)
           ? tools.map(String)
           : typeof tools === 'string'
             ? tools.split(',').map((tool) => tool.trim())
             : null
-        agents.push({
-          name: name.slice(0, 60),
-          description: description.slice(0, 300),
-          instructions: instructions.slice(0, 8000),
-          readOnly: list !== null && !list.some((tool) => EDIT_TOOLS.test(tool)),
-        })
+        const readOnly = list !== null && !list.some((tool) => EDIT_TOOLS.test(tool))
+        const markdown = [
+          '---',
+          `name: ${name}`,
+          `description: ${JSON.stringify(description)}`,
+          '---',
+          '',
+          instructions.slice(0, 8000),
+          ...(readOnly ? ['', READ_ONLY_SKILL_NOTE] : []),
+          '',
+        ].join('\n')
+        skills.push({ name, description, files: { 'SKILL.md': Buffer.from(markdown).toString('base64') }, scripts: [] })
       } catch (error) {
         problems.push({ file, message: (error as Error).message })
       }
@@ -392,7 +398,6 @@ export function readPluginFolder(folder: string): PluginFolder {
             envKeys: Object.keys(server.env),
           },
     ),
-    agents: agents.map(({ name, description, readOnly }) => ({ name, description, readOnly })),
     rule: rule === null ? null : { file: 'AGENTS.md', bytes: Buffer.byteLength(rule) },
     credentials: extension.credentials.map((slot) => ({
       id: slot.id,
@@ -433,7 +438,6 @@ export function readPluginFolder(folder: string): PluginFolder {
       skills.map((skill) => [skill.name, hash(skill.scripts.map((path) => [path, skill.files[path]]))]),
     ),
     mcp: Object.fromEntries(Object.entries(mcpServers).map(([name, server]) => [name, hash(server)])),
-    agents: Object.fromEntries(agents.map((agent) => [agent.name, hash(agent)])),
     rule: rule === null ? null : hash(rule),
     credentials: hash(extension.credentials),
     reads: hash(extension.cli?.reads ?? []),
@@ -445,7 +449,6 @@ export function readPluginFolder(folder: string): PluginFolder {
     extension,
     skills,
     mcpServers,
-    agents,
     rule,
     contents,
     asked: asked.map((slot) => slot.env),
@@ -479,7 +482,6 @@ export function pluginChanges(
   compare('Skill', before.skills, after.skills, false)
   compare('Scripts in skill', before.scripts, after.scripts, true)
   compare('MCP server', before.mcp, after.mcp, true)
-  compare('Agent', before.agents, after.agents, false)
   if (before.rule !== after.rule) changes.push(after.rule ? 'Rule changed' : 'Rule removed')
   if (before.credentials !== after.credentials) {
     changes.push('Credentials changed')

@@ -594,8 +594,6 @@ type AgentEventBody =
       dependsOn?: string
       /** Set when a schedule run waits on this question between its steps: the answer goes to the run, not the agent. */
       scheduleRunId?: string
-      /** Set by older hosts when a custom agent waited to be run or skipped: the answer went to Ramu, not the agent. */
-      customAgentRun?: string
     }
   /** A secret only the person can give. The value never enters events; the agent gets an owner-only file. */
   | {

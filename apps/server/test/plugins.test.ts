@@ -3,12 +3,11 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { CustomAgent } from '@ramu/shared/customAgents'
 import type { SharedMcpConnection } from '@ramu/shared/mcp'
 import { DEFAULT_APP_PREFERENCES, type AppPreferences, type ManagedSkill } from '@ramu/shared/types'
 import type { Rule, RuleInput } from '@ramu/shared/types/rules'
 import { HostCredentialStore } from '../src/credentials/store'
-import { pluginChanges, readPluginFolder, PluginReadError } from '../src/plugins/folder'
+import { pluginChanges, readPluginFolder, PluginReadError, READ_ONLY_SKILL_NOTE } from '../src/plugins/folder'
 import { PluginService } from '../src/plugins/service'
 import { safeGitUrl, signingKey, verifyCommit } from '../src/plugins/source'
 
@@ -84,7 +83,6 @@ function host(fetcher = vi.fn<typeof fetch>()) {
   const skills: ManagedSkill[] = []
   const connections: SharedMcpConnection[] = []
   const secrets: { id: string; kind: string; name: string; value: string }[] = []
-  let agents: CustomAgent[] = []
   const rules: Rule[] = []
   let preferences: AppPreferences = structuredClone(DEFAULT_APP_PREFERENCES)
   const service = new PluginService({
@@ -135,15 +133,6 @@ function host(fetcher = vi.fn<typeof fetch>()) {
       },
     },
     identityOf: (projectId) => (projectId === 'work-api' ? 'work' : projectId ? 'personal' : null),
-    agents: {
-      list: () => agents,
-      save: (input) => {
-        const saved = { ...input, id: input.id ?? `a${agents.length + 1}`, updatedAt: 1 }
-        agents = [...agents.filter((agent) => agent.id !== saved.id), saved]
-        return saved
-      },
-      remove: (id) => void (agents = agents.filter((agent) => agent.id !== id)),
-    },
     rules: {
       save: (input: RuleInput) => {
         const rule = { ...input, id: `r${rules.length + 1}`, revision: 1, createdAt: 1, updatedAt: 1 } as Rule
@@ -173,7 +162,6 @@ function host(fetcher = vi.fn<typeof fetch>()) {
     skills,
     connections,
     secrets,
-    agents: () => agents,
     rules,
     preferences: () => preferences,
   }
@@ -194,9 +182,11 @@ describe('reading a plugin folder', () => {
     expect(folder.contents).toMatchObject({
       name: 'render',
       manifest: '.claude-plugin/plugin.json',
-      skills: [{ name: 'render-deploy', scripts: ['scripts/setup.sh'] }],
+      skills: [
+        { name: 'render-deploy', scripts: ['scripts/setup.sh'] },
+        { name: 'render-reviewer', description: 'Reviews render.yaml.', files: ['SKILL.md'] },
+      ],
       mcpServers: [{ name: 'render', type: 'stdio', envKeys: ['RENDER_REGION', 'RENDER_KEY'] }],
-      agents: [{ name: 'render-reviewer', readOnly: true }],
       rule: { file: 'AGENTS.md' },
       unused: ['hooks'],
       cli: { binaries: ['render'], reads: ['services list', 'whoami'] },
@@ -226,7 +216,7 @@ describe('reading a plugin folder', () => {
     expect(problems.some((line) => line.includes('server missing'))).toBe(true)
     // As Claude Code reads them: a skill is named by its SKILL.md, and an agent's first line says what it is for.
     expect(folder.contents.skills.map((skill) => skill.name)).toContain('render-deploy')
-    expect(folder.contents.agents).toContainEqual(
+    expect(folder.contents.skills).toContainEqual(
       expect.objectContaining({ name: 'empty', description: 'no front matter' }),
     )
   })
@@ -296,7 +286,10 @@ describe('installing', () => {
     expect(connection).toMatchObject({ name: 'render', scope: { hostWide: true } })
     expect(connection.transport).toMatchObject({ type: 'stdio', command: '/usr/bin/env' })
     expect((connection.transport as { args: string[] }).args[1]).toMatch(/installed\/.+\/server\.js$/)
-    expect(h.agents()[0]).toMatchObject({ name: 'render-reviewer', readOnly: true })
+    // An agent definition becomes a skill; one without editing tools is told not to edit.
+    const reviewer = h.skills.find((skill) => skill.name === 'render-reviewer')
+    expect(reviewer).toMatchObject({ description: 'Reviews render.yaml.', installation: { source: 'plugin:render' } })
+    expect(reviewer?.content.trim()).toBe(`Check render.yaml.\n\n${READ_ONLY_SKILL_NOTE}`)
     expect(h.rules[0]).toMatchObject({ name: 'render plugin', activation: 'always' })
     expect(plugin.credentials).toEqual([
       { id: 'token', label: 'Render API key', state: 'missing', account: null, identities: [] },
@@ -439,7 +432,7 @@ describe('installing', () => {
     })
     expect(moved).toMatchObject({ scope: { kind: 'project', projectId: 'p1' } })
     expect(moved.providers).toHaveLength(5)
-    expect(h.skills).toHaveLength(1)
+    expect(h.skills).toHaveLength(2)
     expect(h.skills[0]).toMatchObject({ id: skillId, projectId: 'p1' })
     expect(h.skills[0]!.providers).toBeUndefined()
     expect(h.connections[0]).toMatchObject({ id: connectionId, scope: { hostWide: false, projectIds: ['p1'] } })
@@ -448,7 +441,7 @@ describe('installing', () => {
     )
   })
 
-  it('hands a safety read its skills, scripts, MCP commands and agents', async () => {
+  it('hands a safety read its skills, scripts and MCP commands', async () => {
     const h = host()
     services.push(h.service)
     const review = await h.service.stage({ source: renderPlugin() })
@@ -458,12 +451,12 @@ describe('installing', () => {
         'skills/render-deploy/SKILL.md',
         'skills/render-deploy/scripts/setup.sh',
         'MCP server render',
-        'agents/render-reviewer',
+        'skills/render-reviewer/SKILL.md',
       ]),
     )
   })
 
-  it('Remove leaves no skill, server, agent, rule, credential or ability behind', async () => {
+  it('Remove leaves no skill, server, rule, credential or ability behind', async () => {
     const fetcher = vi.fn<typeof fetch>(async () => json([{ owner: { email: 'ada@acme.test' } }]))
     const h = host(fetcher)
     services.push(h.service)
@@ -472,7 +465,7 @@ describe('installing', () => {
     await h.service.setCredential(plugin.id, 'token', { token: 'rnd_secret', fields: {} })
     expect(h.vault.size).toBe(1)
     await h.service.remove(plugin.id)
-    expect([h.skills, h.connections, h.agents(), h.rules, h.service.list()]).toEqual([[], [], [], [], []])
+    expect([h.skills, h.connections, h.rules, h.service.list()]).toEqual([[], [], [], []])
     expect(h.vault.size).toBe(0)
     expect(h.preferences().abilities.autoMcp?.web_search).toBeUndefined()
   })

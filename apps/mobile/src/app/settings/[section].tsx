@@ -558,7 +558,6 @@ const desktopOnly: Partial<Record<SettingsSection, string>> = {
   browser: 'Creating, importing and clearing browser profiles, and downloads, are managed in Ramu on the host.',
   providers: 'Provider executable paths and sign-in are managed in Ramu on the host.',
   models: 'Model sets, the fallback order and the provider for each ability are edited in Ramu on the host.',
-  workflows: 'Custom agents and a helper model of your own are set up in Ramu on the host.',
   memory: 'Installing and editing skills, and their model choices, are managed in Ramu on the host.',
   git: 'Hosting accounts and their tokens are added in Ramu on the host.',
 }
