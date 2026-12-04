@@ -268,15 +268,6 @@ export function SettingsPanel({
                     <SettingsGroupTitle>{t('Providers')}</SettingsGroupTitle>
                     <ProviderSettings value={appDraft} onChange={setAppDraft} onOpenSection={setPage} />
                     <MediaSettings onOpenAbilities={() => openAt('models', 'Abilities')} />
-                    <div className={`${SETTINGS_FORM_CLASS} mt-8`}>
-                      <SettingsGroupTitle>{t('Usage')}</SettingsGroupTitle>
-                      <ToggleRow
-                        {...draftProps}
-                        setting="showUsageLimits"
-                        title="Show usage limits"
-                        description="Show provider usage in the sidebar or status bar."
-                      />
-                    </div>
                   </>
                 )}
                 {page === 'remote' && <DevicesAccessSettings {...draftProps} />}

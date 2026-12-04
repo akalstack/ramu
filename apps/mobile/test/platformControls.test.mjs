@@ -10209,7 +10209,7 @@ test('Settings uses a native scroll edge and gains a raised background after con
   assert.equal(find(scrolled, 'StackScreen').props.options.scrollEdgeEffects.top, 'soft')
 })
 
-test('Threads uses native toolbar buttons and its usage action opens the shared dialog', () => {
+test('Threads uses native toolbar buttons', () => {
   const hooks = hookHarness()
   let threadReads = {}
   const react = { ...require('react'), ...hooks.react }
@@ -10247,7 +10247,6 @@ test('Threads uses native toolbar buttons and its usage action opens the shared 
     '../../../i18n': { useT: () => ({ chats: 'Threads', empty: 'No threads yet' }) },
     '../../../components/Screen': screen,
     '../../../components/Overlays': { useTabActions: () => actions },
-    '../../../components/PlanUsage': { PlanUsageSheet: 'PlanUsageSheet' },
   })
   const render = () => hooks.render(() => Threads())
   const tree = render()
@@ -10265,14 +10264,9 @@ test('Threads uses native toolbar buttons and its usage action opens the shared 
     nodes(native)
       .filter((node) => node.type === 'ToolbarButton')
       .map((node) => node.props.accessibilityLabel),
-    ['Plan usage', 'Resources', 'Search', 'Settings'],
+    ['Resources', 'Search', 'Settings'],
   )
   assert.ok(!nodes(native).some((node) => node.type === 'ToolbarView'))
-  const usage = nodes(native).find(
-    (node) => node.type === 'ToolbarButton' && node.props.accessibilityLabel === 'Plan usage',
-  )
-  usage.props.onPress()
-  assert.equal(find(render(), 'PlanUsageSheet').props.open, true)
   assert.equal(find(native, 'StackScreen').props.options.headerTransparent, true)
   assert.equal(find(native, 'StackScreen').props.options.scrollEdgeEffects.top, 'soft')
   hooks.dispose()
@@ -12963,10 +12957,10 @@ test('the image viewer says an image was saved or copied, or why not, above the 
   ])
 })
 
-test('a thread near its usage limit warns above the message box only while limits are shown and the host answers', () => {
+test('a thread near its usage limit warns above the message box only while the host answers', () => {
   const reading = { provider: 'claude-code', window: 'five_hour', usedPercent: 91, status: 'ok' }
   const asked = []
-  const near = ({ preferences = { showUsageLimits: true }, online = true, enabled = true, peak = reading } = {}) => {
+  const near = ({ preferences = {}, online = true, enabled = true, peak = reading } = {}) => {
     const { useNearLimit } = load('components/UsageLimitChip.tsx', 'ios', {
       '../runtime/store': {
         useStore: () => ({ appPreferences: { a: preferences }, catalogs: {}, isOnline: () => online }),
@@ -12994,8 +12988,8 @@ test('a thread near its usage limit warns above the message box only while limit
   assert.equal(near(), reading)
   assert.equal(near({ peak: { ...reading, usedPercent: 40 } }), null)
   asked.length = 0
-  assert.equal(near({ preferences: { showUsageLimits: false } }), null)
-  assert.equal(near({ preferences: undefined, online: false }), null)
+  assert.equal(near({ preferences: null }), null)
+  assert.equal(near({ online: false }), null)
   assert.equal(near({ enabled: false }), null)
   assert.deepEqual(asked, [false, false, false], 'usage is not read when nothing would show it')
 })

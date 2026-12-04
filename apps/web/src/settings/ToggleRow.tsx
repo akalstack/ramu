@@ -22,7 +22,6 @@ export type ToggleKey =
   | 'asyncQuestions'
   | 'suggestNextMessage'
   | 'suggestTools'
-  | 'showUsageLimits'
   | 'keepAwake'
   | 'fontSmoothing'
   | 'reduceMotion'

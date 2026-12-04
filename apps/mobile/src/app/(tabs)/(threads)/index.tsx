@@ -20,7 +20,6 @@ import {
   FolderGit2,
   MessagesSquare,
   Search,
-  Gauge,
   MemoryStick,
   SquarePen,
   Ellipsis,
@@ -44,7 +43,7 @@ import {
   useScrolledUnderBar,
   PageLegendList,
 } from '../../../components/Screen'
-import { PlanUsageSheet } from '../../../components/PlanUsage'
+
 import { HostResources } from '../../../components/HostResources'
 import { FloatingActionButton } from '../../../components/FloatingActionButton'
 import { ChatRow } from '../../../components/ChatRow'
@@ -131,7 +130,7 @@ export default function Threads() {
     })
     return () => back.remove()
   }, [selection.on])
-  const [usageOpen, setUsageOpen] = useState(false)
+
   // Pulling down reads the shown hosts' threads again.
   const [pulling, setPulling] = useState(false)
   const pullToRefresh = () => {
@@ -638,17 +637,6 @@ export default function Threads() {
   // Material puts a top bar's actions after the title, so on Android they join Search and Settings on the right.
   const hostTools = (
     <>
-      {computers.some(
-        (host) => (merged || host.id === selected) && store.appPreferences?.[host.id]?.showUsageLimits !== false,
-      ) ? (
-        <HeaderButton
-          actionId="tab-usage"
-          icon={Gauge}
-          label={say('Plan usage')}
-          systemIcon="gauge.with.dots.needle.50percent"
-          onPress={() => setUsageOpen(true)}
-        />
-      ) : null}
       {/* What each host's threads hold in memory, and Stop: the desktop's status-bar Resources. */}
       {computers.some((host) => (merged || host.id === selected) && host.access !== 'viewer') ? (
         <HeaderButton
@@ -839,11 +827,7 @@ export default function Threads() {
           <HostResources host={merged ? null : selected} onClose={() => setResourcesOpen(false)} />
         ) : null}
       </Sheet>
-      <PlanUsageSheet
-        hosts={merged ? computers.map((host) => host.id) : [selected]}
-        open={usageOpen}
-        onClose={() => setUsageOpen(false)}
-      />
+
       {selection.on ? null : (
         <FloatingActionButton icon={SquarePen} label={t.newChat} onPress={() => router.push('/new')} />
       )}

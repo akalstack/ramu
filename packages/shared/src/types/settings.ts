@@ -151,8 +151,6 @@ export interface AppPreferences extends WorkspaceDefaults {
   keepAwake: boolean
   keepAwakeWhen: 'plugged-in' | 'always'
   testDevices: TestDevicePreferences
-  /** Show the 5-hour and weekly plan usage gauges. */
-  showUsageLimits: boolean
   fallback: FallbackPreferences
   subagents: SubagentPreferences
   /** Which provider runs each ability for threads on other providers. */
@@ -238,7 +236,6 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   keepAwake: false,
   keepAwakeWhen: 'plugged-in',
   testDevices: DEFAULT_TEST_DEVICE_PREFERENCES,
-  showUsageLimits: true,
   fallback: DEFAULT_FALLBACK_PREFERENCES,
   subagents: DEFAULT_SUBAGENT_PREFERENCES,
   abilities: DEFAULT_ABILITY_PREFERENCES,

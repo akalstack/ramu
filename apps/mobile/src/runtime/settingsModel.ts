@@ -497,13 +497,6 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
       rows: [
         {
           kind: 'toggle',
-          path: 'showUsageLimits',
-          title: 'Show usage limits',
-          help: 'Show the 5-hour and weekly plan usage gauges.',
-          words: 'usage gauge 5-hour weekly plan quota',
-        },
-        {
-          kind: 'toggle',
           path: 'providerUpdateChecks',
           title: 'Provider update notifications',
           help: 'Tell this host to check for newer provider CLIs.',

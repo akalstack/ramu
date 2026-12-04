@@ -11,13 +11,12 @@ import { useComputers } from '../workspace/computers'
 import { usageTone, usagePercent, usageOnlyAtLimit } from '@ramu/shared/usage/presentation'
 export { usageTone } from '@ramu/shared/usage/presentation'
 import { t, useLanguage, formatLocale } from '../i18n'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/desktop-button'
 import { InlineLink } from '@/components/inline-action'
 import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
 import { cn } from 'cn'
-import { Eye, EyeOff, Gauge } from '@/icons'
+import { Eye, EyeOff } from '@/icons'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { AgentProvider, ContextUsage, UsageReading } from '@ramu/shared/types'
 import { accountName, providerEnabled, providerName, type AccountLogin } from '@ramu/shared/providers/providers'
@@ -163,32 +162,8 @@ const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
 const STALE_MS = 10 * 60_000
 
 export type UsageTone = 'ok' | 'warn' | 'bad'
-/** Usage for providers that are turned on; a turned-off provider shows no gauge. */
-function useVisibleUsage(): UsageReading[] {
-  const { preferences } = useAppSettings()
-  return useUsage().filter((reading) => providerEnabled(preferences.providerBinaries, reading.provider))
-}
-
 /** Provider order on screen: the two subscription providers first. */
 const ORDER: AgentProvider[] = ['claude-code', 'codex', 'opencode', 'cursor', 'antigravity']
-function byProvider(
-  all: UsageReading[],
-): { provider: AgentProvider; five?: UsageReading; weekly?: UsageReading; scoped: UsageReading[] }[] {
-  return ORDER.flatMap((provider) => {
-    const own = all.filter((reading) => reading.provider === provider)
-    if (!own.length) return []
-    const five = own.find((r) => r.window === 'five_hour' && !r.scope)
-    const weekly = own.find((r) => (r.window === 'weekly' || r.window === 'monthly') && !r.scope)
-    return [
-      {
-        provider,
-        five,
-        weekly,
-        scoped: own.filter((r) => r !== five && r !== weekly),
-      },
-    ]
-  })
-}
 
 /** The highest window for a provider, which decides warnings and fallback. */
 export function peakUsage(all: UsageReading[], provider: AgentProvider): UsageReading | undefined {
@@ -601,172 +576,6 @@ export function RevealAccounts({ limits }: { limits: ReturnType<typeof usePlanLi
       {limits.reveal ? <EyeOff size={13} /> : <Eye size={13} />}
       {limits.reveal ? t('Hide accounts') : t('Show accounts')}
     </Button>
-  )
-}
-
-/**
- * Plan usage opened from the sidebar meter: every login's limits and the week's activity, with the way to the whole
- * Usage and limits in Settings.
- */
-function UsageDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  useLanguage()
-  const limits = usePlanLimits(open)
-  const openFallback = () => {
-    onOpenChange(false)
-    window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'models' } }))
-  }
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[min(86vh,820px)] flex-col gap-0 p-0 sm:max-w-[680px]">
-        <DialogHeader className="flex-none gap-0.5 border-b border-line px-5 pt-2 pb-3.5 pr-12">
-          {/* The row matches the close button's height and offset, so the title, toggle and close line up. */}
-          <div className="flex min-h-7 items-center gap-3">
-            <DialogTitle className="m-0! flex min-w-0 flex-1 items-center gap-2 text-base">
-              <Gauge size={16} className="text-muted-foreground" />
-              {t('Plan usage')}
-            </DialogTitle>
-            <RevealAccounts limits={limits} />
-          </div>
-          <DialogDescription className="text-caption">
-            {limits.multiHost
-              ? t('Every login on every connected host. A login signed in on several hosts shows once.')
-              : t('Every login on this host. At a limit, fallback moves a thread only to a login with an API key.')}
-          </DialogDescription>
-        </DialogHeader>
-        <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto scroll-fade-y px-5 pt-4 pb-5">
-          <PlanLimitList limits={limits} />
-        </div>
-        <footer className="flex flex-none items-center gap-2 border-t border-line px-5 py-2.5 text-caption text-muted-foreground">
-          <span className="min-w-0 flex-1">{t('Fallback continues the thread when a usage limit is reached.')}</span>
-          <Button variant="ghost" size="sm" className="flex-none" onClick={openFallback}>
-            {t('Fallback settings')}
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            className="flex-none"
-            onClick={() => {
-              onOpenChange(false)
-              window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'usage' } }))
-            }}
-          >
-            {t('Cost & tokens')}
-          </Button>
-        </footer>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-/** How soon a limited window comes back, as short as the footer allows: `45m`, `3h`, `2d`. */
-function backIn(at: number | undefined, now = Date.now()): string | null {
-  if (!at || at <= now) return null
-  const minutes = Math.max(1, Math.round((at - now) / 60_000))
-  return minutes < 60
-    ? `${minutes}m`
-    : minutes < 2880
-      ? `${Math.round(minutes / 60)}h`
-      : `${Math.round(minutes / 1440)}d`
-}
-const toneBar: Record<UsageTone, string> = { ok: 'bg-brand', warn: 'bg-warn', bad: 'bg-bad' }
-
-/**
- * Plan usage pinned to the foot of the sidebar, for the login in use: one cell per provider, two to a row, in the
- * app's provider order. Each shows the provider's fullest window as a bar and a whole percentage; a provider at its
- * limit shows when it comes back instead. A click opens every login in Plan usage.
- */
-export function UsageFooter() {
-  useLanguage()
-  const { preferences } = useAppSettings()
-  const all = useVisibleUsage()
-  // In the same provider order everywhere (Claude, Codex, …), so each one stays in its place as usage changes.
-  const groups = byProvider(all).map((group) => ({ ...group, peak: peakUsage(all, group.provider)! }))
-  const [open, setOpen] = useState(false)
-  if (!preferences.showUsageLimits || !groups.length) return null
-  const label = groups
-    .map(({ provider, peak }) => `${providerName(provider)}: ${windowLabel(peak)} ${usageStatusText(peak)}`)
-    .join('; ')
-  return (
-    <div className="usage-footer flex flex-none items-center">
-      <Button
-        type="button"
-        variant="ghost"
-        className={cn(
-          'grid h-auto min-h-8 w-full min-w-0 gap-x-3 gap-y-1 rounded-(--radius-row) bg-fill px-2.5 py-1.5 text-[length:var(--font-caption)] leading-4 font-normal text-soft [transition:background-color_140ms_ease,color_140ms_ease] hover:bg-hover hover:text-foreground dark:bg-fill dark:hover:bg-hover aria-expanded:bg-hover active:not-aria-[haspopup]:translate-y-0',
-          groups.length > 1 ? 'grid-cols-2' : 'grid-cols-1',
-        )}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-label={t('Plan usage. {0}', { '0': label })}
-        title={t('Plan usage')}
-        onClick={() => setOpen(true)}
-      >
-        {groups.map(({ provider, peak }) => {
-          const tone = usageTone(peak)
-          const percent = usagePercent(peak)
-          const back = peak.status === 'limited' ? backIn(peak.resetsAt) : null
-          return (
-            <span
-              key={provider}
-              className="flex min-w-0 items-center gap-1.5"
-              title={[providerName(provider), windowLabel(peak), usageStatusText(peak), resetText(peak.resetsAt)]
-                .filter(Boolean)
-                .join(' · ')}
-            >
-              <ProviderIcon provider={provider} size="calc(var(--font-caption) + 1px)" />
-              <span className="relative h-1 min-w-3 flex-1 overflow-hidden rounded-full bg-foreground/10">
-                <span
-                  className={cn('absolute inset-y-0 left-0 rounded-full', toneBar[tone])}
-                  style={{ width: `${percent ?? (peak.status === 'limited' ? 100 : 0)}%` }}
-                />
-              </span>
-              <span className={cn('flex-none text-right tabular-nums', toneText[tone])}>
-                {back ??
-                  (percent === null ? (peak.status === 'limited' ? t('Limited') : '–') : `${Math.round(percent)}%`)}
-              </span>
-            </span>
-          )
-        })}
-      </Button>
-      <UsageDialog open={open} onOpenChange={setOpen} />
-    </div>
-  )
-}
-
-/** With the sidebar hidden: one small ring per provider at the end of the status bar, opening Plan usage. */
-export function UsageRings() {
-  useLanguage()
-  const { preferences } = useAppSettings()
-  const all = useVisibleUsage()
-  const groups = byProvider(all)
-  const [open, setOpen] = useState(false)
-  if (!preferences.showUsageLimits || !groups.length) return null
-  return (
-    <>
-      <Button
-        type="button"
-        variant="ghost"
-        className="usage-rings h-[22px] gap-1 px-1.5 hover:bg-hover dark:hover:bg-hover aria-expanded:bg-hover active:not-aria-[haspopup]:translate-y-0"
-        aria-label={t('Plan usage')}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => setOpen(true)}
-      >
-        {groups.map(({ provider }) => {
-          const peak = peakUsage(all, provider)!
-          return (
-            <span
-              key={provider}
-              className="inline-flex"
-              title={`${providerName(provider)} ${windowLabel(peak)} ${peak.usedPercent}%`}
-            >
-              <Ring percent={peak.usedPercent} className={toneStroke[usageTone(peak)]} />
-            </span>
-          )
-        })}
-      </Button>
-      <UsageDialog open={open} onOpenChange={setOpen} />
-    </>
   )
 }
 

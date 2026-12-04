@@ -107,7 +107,7 @@ export function ProviderRouteChip({
   // Readings count only until their window resets, exactly as the main process sees them.
   const ownUsage = ownReadings(usage, settings, preferences.providerBinaries)
   const peak = ownPeak(usage, settings, preferences.providerBinaries, catalogs, now)
-  const warn = preferences.showUsageLimits && !!peak && nearLimit(peak)
+  const warn = !!peak && nearLimit(peak)
   const order = preferences.fallback.order ?? defaultOrder(catalogs)
   // The chat's own flag decides: the global default only seeds it when a chat starts.
   const estimate = planRoute(settings, order, {

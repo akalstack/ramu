@@ -2334,7 +2334,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Keeping {0}': 'Tetap di {0}',
   'Next message moves up to {0}, higher in your fallback order':
     'Pesan berikutnya naik ke {0}, lebih tinggi di urutan fallback',
-  'Show usage limits': 'Tampilkan batas pemakaian',
   'Plan usage': 'Pemakaian paket',
   '{0} logins · {1} with room': '{0} login · {1} masih ada kuota',
   'No usage yet. It appears after this login runs again.': 'Belum ada data. Muncul setelah login ini dipakai lagi.',
@@ -2344,7 +2343,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Setiap login di host ini. Saat batas tercapai, fallback hanya memindahkan thread ke login dengan API key.',
   'Reading usage…': 'Membaca pemakaian…',
   'No usage reported yet. It appears once a provider runs.': 'Belum ada pemakaian. Muncul setelah provider berjalan.',
-  'Fallback settings': 'Pengaturan fallback',
   'Threads on {0} use this login': 'Thread di {0} memakai login ini',
   '{0} · in use': '{0} · dipakai',
   '+{0} hosts': '+{0} host',
@@ -2411,8 +2409,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0}% of the quota used': '{0}% kuota terpakai',
   'Account · {0}': 'Akun · {0}',
   Limited: 'Dibatasi',
-  'Fallback continues the thread when a usage limit is reached.':
-    'Fallback melanjutkan thread saat batas pemakaian tercapai.',
   Native: 'Bawaan provider',
   'Per provider': 'Per provider',
   'One provider for all': 'Satu provider untuk semua',
@@ -3261,7 +3257,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Izinkan agent melanjutkan pekerjaan lain sambil menunggu jawaban. Pekerjaan yang perlu jawaban tetap menunggu.',
   'Summarize recent threads and unfinished work on Home. Uses model tokens.':
     'Ringkas thread terbaru dan pekerjaan yang belum selesai di Home. Menggunakan token model.',
-  'Show provider usage in the sidebar or status bar.': 'Tampilkan penggunaan provider di sidebar atau status bar.',
   'Include open tabs as context': 'Sertakan tab terbuka sebagai konteks',
   'Change model': 'Ganti model',
   'Include the active file or selection with each message. Other open tabs are listed by path. Unsaved edits are included.':
@@ -3319,7 +3314,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Open editor {0}': 'Buka editor {0}',
   'Open {0}': 'Buka {0}',
   'Open {0} in editor': 'Buka {0} di editor',
-  'Plan usage. {0}': 'Pemakaian paket. {0}',
   'Pop {0}': 'Terapkan dan hapus {0}',
   'Preview {0}': 'Preview {0}',
   'Publish {0} to the remote': 'Publikasikan {0} ke remote',
@@ -8141,7 +8135,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Berlaku di host yang dipilih, yang harus tetap membuka Ramu desktop. Perubahan berlaku saat provider dijalankan berikutnya.',
   'Keep optional Ramu tools out of the prompt until the agent needs them. Saves tokens.':
     'Simpan alat Ramu opsional di luar prompt sampai agent membutuhkannya. Menghemat token.',
-  'Show the 5-hour and weekly plan usage gauges.': 'Tampilkan pengukur pemakaian paket 5 jam dan mingguan.',
   'Tell this host to check for newer provider CLIs.': 'Minta host ini memeriksa CLI provider yang lebih baru.',
   "Agents of every provider read and write Ramu's shared memory.":
     'Agent dari setiap provider membaca dan menulis memori bersama Ramu.',

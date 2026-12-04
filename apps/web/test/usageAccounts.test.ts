@@ -56,7 +56,6 @@ vi.mock('../src/settings/AppSettings', () => ({
   useAppSettings: () => ({
     preferences: {
       ...DEFAULT_APP_PREFERENCES,
-      showUsageLimits: true,
       providerBinaries: { 'claude-code': { binary: '', accounts: [{ id: 'second', name: 'Team' }] } },
     },
   }),
@@ -66,10 +65,14 @@ vi.mock('@/components/ui/dialog', () => {
   const box = ({ children }: { children?: ReactNode }) => createElement('div', null, children)
   return { Dialog: box, DialogContent: box, DialogHeader: box, DialogTitle: box, DialogDescription: box }
 })
-import { UsageFooter } from '../src/settings/Usage'
+import { PlanLimitList, usePlanLimits } from '../src/settings/Usage'
+
+function PlanLimits() {
+  return createElement(PlanLimitList, { limits: usePlanLimits(true) })
+}
 
 it('shows a login signed in on two hosts once, with where it is used, and every other login', () => {
-  const html = renderToStaticMarkup(createElement(UsageFooter))
+  const html = renderToStaticMarkup(createElement(PlanLimits))
   // One row for me@x.io across Mac and vps, one for the second login: two, not three.
   expect(html).toContain('2 logins · 1 with room')
   expect(html).toContain('This host · in use')
@@ -78,7 +81,6 @@ it('shows a login signed in on two hosts once, with where it is used, and every 
   expect(html).toContain('74% used')
   expect(html).toContain('66% used')
   expect(html).toContain('Limit reached')
-  expect(html).toContain('A login signed in on several hosts shows once.')
   // Names stay hidden until revealed: the second login is numbered, not called Team.
   expect(html).not.toContain('team@x.io')
   expect(html).not.toContain('me@x.io')

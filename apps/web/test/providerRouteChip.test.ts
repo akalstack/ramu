@@ -58,7 +58,7 @@ vi.mock('../src/settings/Usage', () => ({
 }))
 vi.mock('../src/settings/AppSettings', () => ({
   useAppSettings: () => ({
-    preferences: { ...DEFAULT_APP_PREFERENCES, showUsageLimits: true, providerBinaries: state.providerBinaries },
+    preferences: { ...DEFAULT_APP_PREFERENCES, providerBinaries: state.providerBinaries },
   }),
 }))
 vi.mock('../src/models/ModelSets', () => ({

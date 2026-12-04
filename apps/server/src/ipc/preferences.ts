@@ -262,7 +262,6 @@ export const appPreferences = z.object({
       slim: z.boolean().default(false),
     })
     .default(DEFAULT_TEST_DEVICE_PREFERENCES),
-  showUsageLimits: z.boolean().default(true),
   fallback: fallbackPreferences.default(DEFAULT_FALLBACK_PREFERENCES),
   subagents: subagentPreferences.default(DEFAULT_SUBAGENT_PREFERENCES),
   abilities: abilityPreferences.default(DEFAULT_ABILITY_PREFERENCES),
