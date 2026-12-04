@@ -16,7 +16,6 @@ import {
   GitBranch,
   Link2,
   Pencil,
-  Rocket,
   Route,
   Plus,
   SquarePen,
@@ -38,7 +37,6 @@ import { useSortableProject } from './sortableProject'
 import { InlineEdit } from './InlineEdit'
 import { ProjectHoverCard } from './ProjectHoverCard'
 import { ProjectRoutingDialog } from './ProjectRoutingDialog'
-import { LiveAppDialog } from './LiveAppDialog'
 import { CiSetupDialog } from './CiSetup'
 import { useSidebarExpansion } from './sidebarExpansion'
 import { PROJECT_THREAD_LIMIT, ThreadPreviewList, useThreadPreview } from './ThreadPreviewList'
@@ -84,7 +82,6 @@ export function ProjectGroup({
   const { ref: list, visible } = useSlideMount(open)
   const [renaming, setRenaming] = useState(false)
   const [routing, setRouting] = useState(false)
-  const [deploying, setDeploying] = useState(false)
   const [settingUpCi, setSettingUpCi] = useState(false)
   const [removing, setRemoving] = useState(false)
   const [removeBusy, setRemoveBusy] = useState(false)
@@ -216,17 +213,6 @@ export function ProjectGroup({
           } as MenuEntry,
         ]
       : []),
-    {
-      key: 'live-app',
-      label: (
-        <>
-          <Rocket size={14} /> {t(' Live app…')}
-        </>
-      ),
-      onSelect: () => {
-        if (canWrite()) setDeploying(true)
-      },
-    },
     {
       key: 'ci',
       label: (
@@ -448,7 +434,6 @@ export function ProjectGroup({
           onClose={() => setRouting(false)}
         />
       )}
-      {deploying && <LiveAppDialog project={project} repos={repos} onClose={() => setDeploying(false)} />}
       {settingUpCi && <CiSetupDialog project={project} repos={repos} onClose={() => setSettingUpCi(false)} />}
       {removing && (
         <Dialog

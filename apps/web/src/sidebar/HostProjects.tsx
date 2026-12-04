@@ -16,7 +16,6 @@ import {
   FolderPlus,
   Plus,
   type LucideIcon,
-  Rocket,
   CircleCheck,
   SquarePen,
 } from '@/icons'
@@ -38,7 +37,6 @@ import { ProjectsPanel } from './ProjectsPanel'
 import { ThreadList, sectionRows, type ThreadListRow } from './projects/ThreadList'
 import { TaskRow } from './projects/TaskRow'
 import { DoneThreadList } from './projects/OlderDoneRow'
-import { LiveAppDialog } from './projects/LiveAppDialog'
 import { CiSetupDialog } from './projects/CiSetup'
 import { useContextMenu, type MenuEntry } from '../Menu'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
@@ -348,10 +346,9 @@ function OtherHostProject({
   const open = tree.isExpanded(key)
   const preview = useThreadPreview(host, all, project.id, limit)
   const openProject = () => select(host, { kind: 'project', projectId: project.id })
-  // Shipping from this row needs no switch to that host: Live app and Set up CI run there, as on its own projects.
+  // Set up CI from this row needs no switch to that host: it runs there, as on its own projects.
   const repos = useWorkspaceOf(host)?.repos[project.id] ?? []
   const { viewOnly, canWrite } = useHostWriteAccess()
-  const [deploying, setDeploying] = useState(false)
   const [settingUpCi, setSettingUpCi] = useState(false)
   const items: MenuEntry[] = [
     {
@@ -365,17 +362,6 @@ function OtherHostProject({
     },
     ...(available && !viewOnly
       ? [
-          {
-            key: 'live-app',
-            label: (
-              <>
-                <Rocket size={14} /> {t(' Live app…')}
-              </>
-            ),
-            onSelect: () => {
-              if (canWrite()) setDeploying(true)
-            },
-          },
           {
             key: 'ci',
             label: (
@@ -463,7 +449,6 @@ function OtherHostProject({
         </div>
       </div>
       {open && <ThreadPreviewList nested preview={preview} />}
-      {deploying && <LiveAppDialog project={project} repos={repos} onClose={() => setDeploying(false)} />}
       {settingUpCi && <CiSetupDialog project={project} repos={repos} onClose={() => setSettingUpCi(false)} />}
     </section>
   )

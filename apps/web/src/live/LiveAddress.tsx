@@ -4,14 +4,14 @@ import type { UptimeStatus } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { Checkbox } from '@/components/desktop-checkbox'
 import { Input } from '@/components/desktop-input'
-import { t, useLanguage } from '../../i18n'
-import { errorText } from '../../lib/errors'
-import { useHost } from '../../workspace/HostProvider'
+import { t, useLanguage } from '../i18n'
+import { errorText } from '../lib/errors'
+import { useHost } from '../workspace/HostProvider'
 
 const time = (at: number) => new Date(at).toLocaleString()
 
 /**
- * The Live app sheet's live address: where people use the app, which this host checks every five minutes while the
+ * The Live card's live address: where people use the app, which this host checks every five minutes while the
  * watch is on (the default), with the last result, any span the host was asleep, and the open incident.
  */
 export function LiveAddressSection({ projectId }: { projectId: string }) {
@@ -48,8 +48,7 @@ export function LiveAddressSection({ projectId }: { projectId: string }) {
   const shown = address ?? status?.address ?? ''
   const changed = shown.trim() !== (status?.address ?? '')
   return (
-    <section aria-label={t('Live address')} className="mt-3 flex flex-col gap-2 border-t border-(--line) pt-3">
-      <strong>{t('Live address')}</strong>
+    <section aria-label={t('Live address')} className="flex flex-col gap-2">
       <form
         className="flex items-center gap-2"
         onSubmit={(event) => {

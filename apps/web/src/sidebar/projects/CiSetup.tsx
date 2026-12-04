@@ -150,31 +150,6 @@ function CiSummary({ state }: { state: CiSetupState }) {
 
 const ready = (state: CiSetupState) => !!state.preview && !state.preview.exists && !state.opened
 
-/** The Live app sheet's CI row: the same summary and action as the project menu's Set up CI. */
-export function CiSetupSection({ projectId, repoId }: { projectId: string; repoId: string | null }) {
-  useLanguage()
-  const state = useCiSetup(projectId, repoId)
-  if (!repoId) return null
-  return (
-    <section aria-label={t('Checks')} className="mt-3 flex flex-col gap-1 border-t border-(--line) pt-3">
-      <strong>{t('Checks')}</strong>
-      <CiSummary state={state} />
-      {state.error && (
-        <p role="alert" className="text-caption text-destructive">
-          {state.error}
-        </p>
-      )}
-      {ready(state) && (
-        <span>
-          <Button size="sm" variant="secondary" disabled={state.busy} onClick={() => void state.setUp()}>
-            {state.busy ? t('Working…') : t('Set up CI')}
-          </Button>
-        </span>
-      )}
-    </section>
-  )
-}
-
 export function CiSetupDialog({
   project,
   repos,

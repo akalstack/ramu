@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
-import { t, useLanguage } from '../../i18n'
-import { errorText } from '../../lib/errors'
-import { useHost } from '../../workspace/HostProvider'
+import { t, useLanguage } from '../i18n'
+import { errorText } from '../lib/errors'
+import { useHost } from '../workspace/HostProvider'
 
 /**
- * The Live app sheet's production database: the address a production deploy's migrations run against, saved on the
- * host and never shown again. It can be replaced or forgotten, and the sheet says which migrate command runs.
+ * The Live card's production database: the address a production deploy's migrations run against, saved on the
+ * host and never shown again. It can be replaced or forgotten, and it says which migrate command runs.
  */
 export function ProductionDatabaseSection({ projectId }: { projectId: string }) {
   useLanguage()
@@ -43,8 +43,7 @@ export function ProductionDatabaseSection({ projectId }: { projectId: string }) 
   }
   if (!plan && !error) return null
   return (
-    <section aria-label={t('Production database')} className="mt-3 flex flex-col gap-2 border-t border-(--line) pt-3">
-      <strong>{t('Production database')}</strong>
+    <section aria-label={t('Production database')} className="flex flex-col gap-2">
       {plan && (
         <p className="m-0 text-caption text-muted-foreground" role="status">
           {plan.command

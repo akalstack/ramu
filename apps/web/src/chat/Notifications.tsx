@@ -307,7 +307,11 @@ export function Notifications() {
           title,
           description: pullRequest ? undefined : entry.body,
           type:
-            entry.kind === 'failed' || entry.kind === 'check' ? 'error' : entry.kind === 'done' ? 'success' : 'info',
+            entry.kind === 'failed' || entry.kind === 'check' || entry.kind === 'incident'
+              ? 'error'
+              : entry.kind === 'done'
+                ? 'success'
+                : 'info',
           icon:
             entry.kind === 'input' ? (
               <MessageCircleQuestion size={16} />
@@ -357,11 +361,12 @@ export function Notifications() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [invoke, on] by design; the values it reads beyond these are current as of that run
   }, [invoke, on])
-  // A notice about a chat that is on screen is stale; a usage notice is about the app, not the chat, so it stays.
+  // A notice about a chat that is on screen is stale. A usage notice is about the app, not the chat, and an incident
+  // lasts until the live app answers again, so both stay.
   const noticeList = notices.list()
   useEffect(() => {
     for (const entry of shownNotices.current)
-      if (entry.kind !== 'usage' && watching.current(entry.taskId, entry.sessionId)) {
+      if (entry.kind !== 'usage' && entry.kind !== 'incident' && watching.current(entry.taskId, entry.sessionId)) {
         notify.close(entry.id)
         dismissHost(entry.id)
       }

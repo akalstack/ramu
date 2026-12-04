@@ -2,12 +2,12 @@ import { useEffect, useState } from 'react'
 import type { LocalAppStatus } from '@ramu/shared/types/deploy'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
-import { t, useLanguage } from '../../i18n'
-import { errorText } from '../../lib/errors'
-import { useHost } from '../../workspace/HostProvider'
+import { t, useLanguage } from '../i18n'
+import { errorText } from '../lib/errors'
+import { useHost } from '../workspace/HostProvider'
 
 /**
- * The Live app sheet's "Run on this computer", for demos and home use: the app runs in a container here and gets a
+ * The Live card's "Run on this computer", for demos and home use: the app runs in a container here and gets a
  * public address of its own through a tunnel that reaches only the app.
  */
 export function LocalAppSection({ projectId, repoId }: { projectId: string; repoId: string | null }) {
@@ -16,7 +16,7 @@ export function LocalAppSection({ projectId, repoId }: { projectId: string; repo
   const [status, setStatus] = useState<LocalAppStatus | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  // Running without Docker is a second, explicit choice: the sheet first says what it means.
+  // Running without Docker is a second, explicit choice: the card first says what it means.
   const [withoutDocker, setWithoutDocker] = useState(false)
   // A lasting hostname on the person's Cloudflare account, instead of a new quick-tunnel address each time.
   const [lastingOpen, setLastingOpen] = useState(false)
@@ -50,8 +50,7 @@ export function LocalAppSection({ projectId, repoId }: { projectId: string; repo
   }
   const on = status && status.state !== 'off'
   return (
-    <section aria-label={t('Run on this computer')} className="mt-3 flex flex-col gap-2 border-t border-(--line) pt-3">
-      <strong>{t('Run on this computer')}</strong>
+    <section aria-label={t('Run on this computer')} className="flex flex-col gap-2">
       <p className="m-0 text-caption text-muted-foreground">
         {t(
           'For demos and home use. The app runs in a Docker container here and gets its own public address, which reaches only the app. It goes offline while this computer sleeps or Ramu is not running.',

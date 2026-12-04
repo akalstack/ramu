@@ -24,6 +24,7 @@ import { DoneThreadList } from '../sidebar/projects/OlderDoneRow'
 import { ThreadSelectionScope } from '../sidebar/projects/ThreadSelectionBar'
 import { archivedThreads, takeArchivedRequest } from '../sidebar/projects/threadLists'
 import { pinnedFirst } from '../sidebar/projects/constants'
+import { WorkLive } from '../live/WorkLive'
 
 /** Everything started or waiting to be: threads, routines, issues, pull requests and artifacts, one tab each. */
 export function WorkPage({
@@ -255,6 +256,9 @@ function WorkThreads() {
           <span className="ml-auto" />
           <NewThreadMenu sources={sources} computers={computers} />
         </div>
+        {state === 'active' && (
+          <WorkLive sources={shown} project={project === ALL ? null : project.replace(/^name:/, '')} />
+        )}
         <ThreadSelectionScope>{list}</ThreadSelectionScope>
       </div>
     </div>

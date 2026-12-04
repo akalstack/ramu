@@ -11,15 +11,15 @@ import {
 } from '@ramu/shared/ship'
 import type { ShipProjectStatus } from '@ramu/shared/types/ship'
 import { Switch } from '@/components/ui/switch'
-import { Dropdown } from '../../Menu'
-import { t, useLanguage } from '../../i18n'
-import { errorText } from '../../lib/errors'
-import { useHost } from '../../workspace/HostProvider'
+import { Dropdown } from '../Menu'
+import { t, useLanguage } from '../i18n'
+import { errorText } from '../lib/errors'
+import { useHost } from '../workspace/HostProvider'
 
 const SUGGESTED = 'suggested'
 
 /**
- * The Live app sheet's finish line: how far an agent asked to ship carries a change on its own. Ramu suggests one from
+ * The Live card's finish line: how far an agent asked to ship carries a change on its own. Ramu suggests one from
  * the repository, and a limit committed in the repository's `ramu.json` keeps later lines out of reach.
  */
 export function ShipSection({ projectId }: { projectId: string }) {
@@ -63,8 +63,7 @@ export function ShipSection({ projectId }: { projectId: string }) {
   if (!status && !error) return null
   const reachable = status ? reachableFinishLines(status) : []
   return (
-    <section aria-label={t('Ship')} className="flex flex-col gap-2 border-b border-(--line) pb-3">
-      <strong>{t('Ship')}</strong>
+    <section aria-label={t('Ship')} className="flex flex-col gap-2">
       {status && (
         <>
           <div className="flex items-center gap-2">

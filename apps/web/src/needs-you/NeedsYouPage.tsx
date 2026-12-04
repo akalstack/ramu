@@ -10,6 +10,7 @@ import { LearningReviewList } from './LearningReviews'
 import { useLearningReviews } from '../learning/learningQueries'
 import { useComputers } from '../workspace/computers'
 import { Reminders } from './Reminders'
+import { LiveIncidents } from './LiveIncidents'
 import { HeldThreads } from './HeldThreads'
 import { MorningBriefCards } from '../ramu/MorningBriefCard'
 import { ShipActivityList } from './ShipActivity'
@@ -72,6 +73,7 @@ export function NeedsYouPage() {
                 <MorningBriefCards
                   hosts={scopedHosts.filter((entry) => available(entry.id)).map((entry) => entry.id)}
                 />
+                <LiveIncidents />
                 <Reminders />
                 <HeldThreads />
                 <Brief />
