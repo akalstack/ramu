@@ -29,7 +29,7 @@ import {
 } from './reach'
 import { StayReachableSwitch } from './StayReachableSwitch'
 import { TunnelChoiceRows, tunnelName, TunnelStatus } from './TunnelSettings'
-import { TriangleAlert } from '@/icons'
+import { Lock, TriangleAlert } from '@/icons'
 
 const DEFAULT_PORT = 7788
 const validPort = (port: number) => Number.isInteger(port) && port >= 1024 && port <= 65535
@@ -149,6 +149,7 @@ export function ReachableFrom({
     if (canStay && !background?.loginEnabled) stageStay(true)
     if (awakeSupported && !draft.keepAwake) onChange({ ...draft, keepAwake: true })
   }
+  const encryptedLink = reach === 'anywhere' && !!status.publicAddress?.url?.startsWith('https://')
   const choose = (next: Reach) => {
     if (next === reach) return
     if (reach === 'computer' && !status.tls) setConfirm(next)
@@ -233,10 +234,21 @@ export function ReachableFrom({
                   : t('Starting…')}
             </p>
           )}
+          {/* Through an https link the connection is encrypted; only a device reaching the host directly is not. */}
+          {encryptedLink && (
+            <p className={STATUS_LINE}>
+              <Lock size={13} className="flex-none" aria-hidden />
+              {t('Devices that connect from anywhere use an encrypted HTTPS link.')}
+            </p>
+          )}
           {!status.tls && status.enabled && !isLoopback(status.host) && (
             <p className={`${STATUS_LINE} text-warn`}>
               <TriangleAlert size={13} className="flex-none" aria-hidden />
-              {t('Ramu does not encrypt this connection. Use it on a VPN or a network you trust.')}
+              {encryptedLink
+                ? t(
+                    'Devices that connect directly on your network aren’t encrypted. Use that on a VPN or a network you trust.',
+                  )
+                : t('Ramu does not encrypt this connection. Use it on a VPN or a network you trust.')}
             </p>
           )}
           {reach === 'anywhere' && status.publicAddress && (
@@ -339,9 +351,13 @@ export function ReachableFrom({
           }}
         >
           <p>
-            {t(
-              'Ramu does not encrypt this connection. Anyone on that network could read what a paired device sends. Turn it on only for a VPN such as Tailscale, NetBird or ZeroTier, or a network you trust. Devices still need a pairing code.',
-            )}
+            {confirm === 'anywhere'
+              ? t(
+                  'Devices that connect from anywhere use an encrypted HTTPS link. Devices on your network can also connect directly, and Ramu does not encrypt that: anyone on the network could read what they send. Use it on a VPN or a network you trust. Devices still need a pairing code.',
+                )
+              : t(
+                  'Ramu does not encrypt this connection. Anyone on that network could read what a paired device sends. Turn it on only for a VPN such as Tailscale, NetBird or ZeroTier, or a network you trust. Devices still need a pairing code.',
+                )}
           </p>
         </ConfirmDialog>
       )}

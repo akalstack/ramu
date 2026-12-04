@@ -8962,6 +8962,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Skill fixed while in use: {0}': 'Skill diperbaiki saat dipakai: {0}',
   'Used {0} times, last {1}': 'Dipakai {0} kali, terakhir {1}',
   'Not used yet': 'Belum pernah dipakai',
+  'Devices that connect from anywhere use an encrypted HTTPS link.':
+    'Perangkat yang terhubung dari mana saja memakai tautan HTTPS terenkripsi.',
+  'Devices that connect directly on your network aren’t encrypted. Use that on a VPN or a network you trust.':
+    'Perangkat yang terhubung langsung di jaringanmu tidak terenkripsi. Gunakan itu di VPN atau jaringan yang kamu percaya.',
+  'Devices that connect from anywhere use an encrypted HTTPS link. Devices on your network can also connect directly, and Ramu does not encrypt that: anyone on the network could read what they send. Use it on a VPN or a network you trust. Devices still need a pairing code.':
+    'Perangkat yang terhubung dari mana saja memakai tautan HTTPS terenkripsi. Perangkat di jaringanmu juga bisa terhubung langsung, dan Ramu tidak mengenkripsinya: siapa pun di jaringan itu bisa membaca yang dikirim. Gunakan di VPN atau jaringan yang kamu percaya. Perangkat tetap perlu kode pairing.',
   'Ramu can save {0}': 'Ramu dapat menyimpan {0}',
   'Saved, then undone': 'Disimpan, lalu dibatalkan',
   'What it wrote': 'Yang ditulisnya',
