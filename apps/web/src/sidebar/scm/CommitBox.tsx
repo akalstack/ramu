@@ -151,7 +151,8 @@ export function CommitBox({
             <Check size={14} />
             {generating ? t('Drafting message…') : busy ? t('Working…') : commitLabel}
             {!generating && !busy && !stagedCount && unstagedCount > 0 && (
-              <span className="font-normal opacity-80">{t('all {0}', { '0': unstagedCount })}</span>
+              // Just the count: the tooltip says that with nothing staged, every change is committed.
+              <span className="font-normal tabular-nums opacity-70">{unstagedCount}</span>
             )}
           </Button>
           <Menu

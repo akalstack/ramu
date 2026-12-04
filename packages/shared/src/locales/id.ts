@@ -2670,7 +2670,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   Yes: 'Ya',
   'You are on {0}. Continue on this branch or create a feature branch before you commit and push.':
     'Kamu di {0}. Lanjutkan di branch ini atau buat branch fitur sebelum commit dan push.',
-  'all {0}': 'semua {0}',
   'feature/my-change': 'feature/perubahan-saya',
   'macOS asks for Screen Recording and Accessibility the first time. Where supported, display control pauses when you use the mouse or keyboard. Choose Take control to step in. Turning this off ends every thread’s access.':
     'macOS meminta izin Perekaman Layar dan Aksesibilitas saat pertama kali. Jika didukung, kendali layar berhenti sementara saat kamu memakai mouse atau keyboard. Pilih Ambil kendali untuk mengambil alih. Mematikan ini mengakhiri akses semua thread.',
