@@ -855,6 +855,14 @@ kbd {
   @apply text-foreground;
   @apply [box-shadow:none];
 }
+/* A search field's input leaves room for its icon (and the clear button once it has text); the field rule above would
+   otherwise reset that padding to 10px inside dialogs and settings pages. */
+[data-search-field] > input[data-slot='input'] {
+  @apply pl-7;
+}
+[data-search-field] > input[data-slot='input']:not(:placeholder-shown) {
+  @apply pr-7;
+}
 :is(.settings-page-content, .schedule-editor, .schedule-card, .changes-page, .home-page, .dialog, .model-settings)
   :is(
     input:not([type='checkbox'], [type='radio'], [data-slot='input-group-control'], [data-slot='command-input']),

@@ -21,7 +21,7 @@ export function SearchField({
   inputClassName?: string
 }) {
   return (
-    <div className={cn('relative min-w-0', className)}>
+    <div data-search-field className={cn('relative min-w-0', className)}>
       <Search
         size={13}
         className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground"
