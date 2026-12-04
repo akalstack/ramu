@@ -121,7 +121,8 @@ function useCostReports(days: Range) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the range, the hosts and their connection state
   }, [key])
-  return state?.key === key ? state : null
+  // Keeps the last reading while another period or host loads, so the page changes in place instead of blanking.
+  return state
 }
 
 /** Where this device keeps the page's period and filters. */
@@ -561,12 +562,15 @@ function DailyCost({ summary, currency }: { summary: CostSummary; currency: Curr
             >
               <span
                 className={cn(
-                  'block w-full rounded-t-[2px] bg-brand transition-opacity',
+                  'block w-full rounded-t-[2px] bg-brand transition-[height,opacity] duration-300 ease-out',
                   hover === index ? 'opacity-100' : 'opacity-60',
                 )}
                 style={{ height: `${(day.estimatedUsd / top) * 100}%` }}
               />
-              <span className="block w-full bg-foreground" style={{ height: `${(day.billedUsd / top) * 100}%` }} />
+              <span
+                className="block w-full bg-foreground transition-[height] duration-300 ease-out"
+                style={{ height: `${(day.billedUsd / top) * 100}%` }}
+              />
             </div>
           ))}
         </div>
@@ -629,7 +633,10 @@ function Plans({ summary, currency, reveal }: { summary: CostSummary; currency: 
                 </div>
                 <div className="relative col-start-2 col-end-4 h-1 rounded-full bg-fill">
                   <span
-                    className={cn('absolute inset-y-0 left-0 rounded-full', paid ? 'bg-ok' : 'bg-warn')}
+                    className={cn(
+                      'absolute inset-y-0 left-0 rounded-full transition-[width] duration-300 ease-out',
+                      paid ? 'bg-ok' : 'bg-warn',
+                    )}
                     style={{ width: `${end > 0 ? (plan.valueUsd / end) * 100 : 0}%` }}
                   />
                   <span
@@ -675,7 +682,11 @@ function Tokens({ summary }: { summary: CostSummary }) {
         {parts
           .filter((part) => part.value > 0)
           .map((part) => (
-            <span key={part.label} className={part.color} style={{ width: `${share(part.value, total)}%` }} />
+            <span
+              key={part.label}
+              className={cn(part.color, 'transition-[width] duration-300 ease-out')}
+              style={{ width: `${share(part.value, total)}%` }}
+            />
           ))}
       </div>
       {parts.map((part) => (
@@ -755,7 +766,7 @@ function ByModel({
               <td className="py-2.5">
                 <span className="block h-1 w-full overflow-hidden rounded-full bg-fill">
                   <span
-                    className="block h-full rounded-full bg-brand"
+                    className="block h-full rounded-full bg-brand transition-[width] duration-300 ease-out"
                     style={{ width: `${share(entry.estimatedUsd, top)}%` }}
                   />
                 </span>
@@ -818,7 +829,7 @@ function ByWork({ summary, currency }: { summary: CostSummary; currency: Currenc
                 {!row.nested && (
                   <span className="block h-1 w-full overflow-hidden rounded-full bg-fill">
                     <span
-                      className="block h-full rounded-full bg-brand"
+                      className="block h-full rounded-full bg-brand transition-[width] duration-300 ease-out"
                       style={{ width: `${share(row.work.estimatedUsd, top)}%` }}
                     />
                   </span>

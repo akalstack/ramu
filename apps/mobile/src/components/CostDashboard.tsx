@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { View } from 'react-native'
+import { LayoutAnimation, View } from 'react-native'
 import type { AgentProvider } from '@ramu/shared/types'
 import { maskEmail, planName, providerName } from '@ramu/shared/providers/providers'
 import {
@@ -53,6 +53,7 @@ function useCostReports(days: number) {
       })),
     ).then((read) => {
       if (!live) return
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut)
       setState({
         key,
         reports: read.flatMap((entry) =>
@@ -65,7 +66,8 @@ function useCostReports(days: number) {
       live = false
     }
   }, [key]) // eslint-disable-line react-hooks/exhaustive-deps -- keyed on the range, the hosts and whether each is online
-  return state?.key === key ? state : null
+  // Keeps the last reading while another period or host loads, so the page changes in place instead of blanking.
+  return state
 }
 
 /** Where this phone keeps the currency shown beside US dollars. */
