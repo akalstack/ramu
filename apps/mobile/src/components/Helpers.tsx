@@ -103,7 +103,7 @@ function HelperRow({
   const facts = [
     role === 'subagent' ? detail && translate(language, detail) : translate(language, label),
     helper.status === 'running'
-      ? reportPreview(helper.summary ?? '') || helper.lastTool
+      ? reportPreview(helper.summary ?? '')
       : helperResult(helper) || (helper.status === 'completed' ? say('Finished') : undefined),
     time,
   ]

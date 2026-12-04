@@ -129,6 +129,8 @@ export function claudeLaunchOptions({
     ...(hooks ? { hooks } : {}),
     // Sub-agents get their own transcript and progress line in the chat.
     forwardSubagentText: true,
+    // A one-line "what it is doing" for each sub-agent's row; the last tool name alone ("Bash") says too little.
+    agentProgressSummaries: true,
     includePartialMessages: true,
   }
 }

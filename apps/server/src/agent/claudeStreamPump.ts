@@ -352,7 +352,7 @@ export class ClaudeStreamPump {
         recoveryError: '',
       })
     } else if (m.subtype === 'task_progress') {
-      this.host.updateTask(id, agentId, { summary: m.summary, lastTool: m.last_tool_name, ...usage })
+      this.host.updateTask(id, agentId, { summary: m.summary, ...usage })
     } else if (m.subtype === 'task_updated') {
       const patch = m.patch ?? {}
       const status: AgentTaskStatus | undefined =

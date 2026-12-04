@@ -697,6 +697,8 @@ describe('AgentService', () => {
     const chat = svc.start('t', scopeOf(cwd), 'Stream', { ...DEFAULT_AGENT_SETTINGS, access: 'full' })
     await until(() => svc.events(chat.id).filter((event) => event.kind === 'text').length === 2)
     expect(options?.includePartialMessages).toBe(true)
+    // Sub-agent rows show a written progress line rather than the last tool name.
+    expect(options?.agentProgressSummaries).toBe(true)
     expect(
       svc
         .events(chat.id)

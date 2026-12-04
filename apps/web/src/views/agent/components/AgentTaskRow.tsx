@@ -18,7 +18,6 @@ import { providerName } from '../../../chat/AgentControls'
 import { ActivityText } from '../../../chat/ActivityText'
 import { ProviderIcon } from '../../../models/ProviderIcon'
 import { modelDisplayName } from '../../../models/ModelSets'
-import { toolLabel } from '../lib/toolSummary'
 import { formatDuration } from '../lib/format'
 import { useElapsed } from '../hooks/useElapsed'
 import { taskMeta } from './TaskStatus'
@@ -103,8 +102,7 @@ export function AgentTaskRow({
     status === 'running'
       ? waiting
         ? translate(helperStatusLabel(task))
-        : reportPreview(task.summary ?? '') ||
-          (task.lastTool ? translate('Using {0}', { 0: toolLabel(task.lastTool) }) : translate(helperStatusLabel(task)))
+        : reportPreview(task.summary ?? '') || translate(helperStatusLabel(task))
       : result || translate(status === 'completed' ? 'Finished' : helperStatusLabel(task))
   const { role, detail: kind } = helperRole(task)
   // A run of agents already says they are agents; only a type (Explore) or another kind of helper is named.

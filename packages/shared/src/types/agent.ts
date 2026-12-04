@@ -394,7 +394,6 @@ export interface AgentTask {
   prompt?: string
   /** Latest progress summary, or the final report. */
   summary?: string
-  lastTool?: string
   error?: string
   tokens?: number
   toolUses?: number
