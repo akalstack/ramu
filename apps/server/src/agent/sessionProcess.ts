@@ -26,6 +26,7 @@ import type { QueryFn, PendingRequest } from './types'
 import { InputQueue } from './inputQueue'
 import { errorMessage } from './util'
 import { helperRoleReadOnly } from '@ramu/shared/chat/helperRoles'
+import { isReadOnlyThread } from './readOnlyThreads'
 import { alwaysAskHooks, claudeHooks, createCanUseTool, readOnlyBashHooks } from './permissions'
 import { ramuFileHooks } from './ramuFiles'
 import { claudeLaunchOptions } from './claudeOptions'
@@ -508,6 +509,7 @@ export class SessionProcess {
       .events(id)
       .findLast((event) => event.kind === 'custom-agent' || event.kind === 'helper-role')
     const readOnly =
+      isReadOnlyThread(this.db, s.taskId) ||
       (marker?.kind === 'custom-agent' && marker.readOnly) ||
       (marker?.kind === 'helper-role' && helperRoleReadOnly(marker.role))
     if (this.host.usesRunner(s.provider)) {

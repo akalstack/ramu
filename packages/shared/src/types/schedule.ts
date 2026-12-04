@@ -74,6 +74,10 @@ export interface ScheduleInput {
    * and the routine pauses; the person's own work never counts against it.
    */
   limit?: RoutineLimit
+  /** Every run only reads: its thread cannot change files or run commands that write, whatever the defaults allow. */
+  readOnly?: boolean
+  /** Runs only in this identity's projects, on its logins and with its notes; unset follows each project's identity. */
+  identityId?: string
   /** Run after the prompt, which is step 1. Without them a run ends with the prompt's turn. */
   steps?: ScheduleStep[]
 }

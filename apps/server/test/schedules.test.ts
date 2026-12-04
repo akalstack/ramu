@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -9,6 +9,7 @@ import { systemTimezone } from '@ramu/shared/workspace/timezone'
 import { DEFAULT_AGENT_SETTINGS, NO_PROJECT, type ScheduleInput } from '@ramu/shared/types'
 import { AgentService } from '../src/agent'
 import { fakeQuery } from '../src/providers/fakeAgent'
+import { isReadOnlyThread } from '../src/agent/readOnlyThreads'
 
 const at = (s: string) => Date.parse(s)
 describe('timezone-aware recurrence', () => {
@@ -672,5 +673,27 @@ describe('monthly limits', () => {
     expect(service.spent(service.get(s.id), at('2026-12-01T03:00:00Z')).planPercent).toBe(4)
     // A month later the count starts again.
     expect(service.spent(service.get(s.id), at('2027-01-02T03:00:00Z')).planPercent).toBe(0)
+  })
+})
+
+describe('routine scope', () => {
+  it("makes a read-only routine's threads read-only", async () => {
+    const s = service.save(
+      { ...input({ kind: 'daily', time: '09:00' }), readOnly: true },
+      undefined,
+      at('2026-12-01T00:00:00Z'),
+    )
+    await service.tick(at('2026-12-01T02:00:00Z'))
+    const taskId = service.runs(s.id)[0]!.taskId!
+    expect(isReadOnlyThread(db, taskId)).toBe(true)
+  })
+
+  it("keeps a routine limited to an identity out of other identities' projects", async () => {
+    mkdirSync(join(dir, 'api'))
+    const { project } = await ws.addProjectFromFolder(join(dir, 'api'))
+    service.identityOf = () => 'work'
+    const base = { ...input({ kind: 'daily', time: '09:00' }), projectId: project.id }
+    expect(() => service.save({ ...base, identityId: 'personal' })).toThrow(/another identity/)
+    expect(service.save({ ...base, identityId: 'work' }).identityId).toBe('work')
   })
 })

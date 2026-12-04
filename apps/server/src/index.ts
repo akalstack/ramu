@@ -1028,6 +1028,7 @@ const holidays = new HolidayList(
   () => schedules.refreshTimes(),
 )
 schedules.holiday = holidays.check
+schedules.identityOf = (projectId) => identities.forProject(projectId)?.id ?? null
 // A reminder is a notice in the inbox and a push to the phone, written by the host with no model call.
 schedules.remind = (schedule, { occurrence, headsUp }) => {
   const message = schedule.message ?? schedule.name

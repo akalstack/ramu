@@ -5,6 +5,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { DateTime } from 'luxon'
 import { nextTiming, nextTimingEvent, timingRuleSchema, upcomingTimings, type HolidayCheck } from './timing'
 import { describeTiming } from '@ramu/shared/timingWords'
+import { markReadOnly } from '../agent/readOnlyThreads'
 import { z } from 'zod'
 import type { Db } from '../db'
 import type { AgentService } from '../agent'
@@ -127,6 +128,8 @@ export const scheduleSchema = z.object({
   missedPolicy: z.enum(['latest', 'skip']).default('latest'),
   settings: settingsSchema,
   steps: z.array(stepSchema).max(MAX_SCHEDULE_STEPS).optional(),
+  readOnly: z.boolean().optional(),
+  identityId: z.string().min(1).max(100).optional(),
   limit: z
     .object({
       usd: z.number().min(0.01).max(100000).optional(),
@@ -448,6 +451,13 @@ export class ScheduleService {
       .get(sessionId) as { id: string } | undefined
     if (row) this.opened(row.id, now)
   }
+  /** The identity a project belongs to, or null; the host sets it from its identities. */
+  identityOf: (projectId: string) => string | null = () => null
+  private checkIdentity(value: Pick<ScheduleInput, 'identityId' | 'projectId'>): void {
+    if (!value.identityId || value.projectId === NO_PROJECT) return
+    if (this.identityOf(value.projectId) !== value.identityId)
+      throw new Error("This routine is limited to another identity than its project's.")
+  }
   /** Reads what routines' threads used; the host sets it from its cost report and usage readings. */
   meter: RoutineMeter = { usd: () => 0, billed: () => false, planPercent: () => null }
   /** Called when a routine paused at its monthly limit, so the person can raise it. */
@@ -587,6 +597,10 @@ export class ScheduleService {
     if (!value.prompt && (value.steps?.length || value.targetTaskId))
       throw new Error('Steps and a target thread need a prompt.')
     if (!value.message) delete value.message
+    if (!value.readOnly) delete value.readOnly
+    if (value.readOnly && value.targetTaskId)
+      throw new Error('A read-only routine starts its own threads; it cannot send into an existing one.')
+    this.checkIdentity(value)
     if (value.projectId !== NO_PROJECT && !this.workspace.listProjects().some((p) => p.id === value.projectId))
       throw new Error('Unknown project')
     if (value.workspaceId && this.workspace.getWorktreeWorkspace(value.workspaceId).projectId !== value.projectId)
@@ -1371,6 +1385,9 @@ export class ScheduleService {
                 workspaceId: s.workspaceId ?? undefined,
               })
           this.db.prepare('UPDATE schedule_runs SET task_id=? WHERE id=?').run(task.id, run.id)
+          // The project may have moved to another identity since the routine was saved.
+          this.checkIdentity(s)
+          if (s.readOnly) markReadOnly(this.db, task.id)
           const scope = this.workspace.agentScope(task.id)
           // A login turned off since the schedule was saved gives way to the next one that is on.
           const settings = withUsableLogin(s.settings, task.id)
