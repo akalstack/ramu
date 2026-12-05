@@ -926,7 +926,7 @@ function Shell() {
                   ))}
               </div>
               {ramuChatId && <ChoreSteps key={`chores:${shownHost}`} taskId={ramuChatId} />}
-              <StatusBar key={`status:${shownHost}`} />
+              <StatusBar key={`status:${shownHost}`} appOnly={pageShown} />
             </main>
           </ResizablePanel>
         </ResizablePanelGroup>
@@ -1157,13 +1157,14 @@ function TaskHeader({ starting, tools }: { starting: boolean; tools?: ReactNode 
   )
 }
 
-function StatusBar() {
+/** `appOnly` on Ramu, Work and Needs you: those pages belong to no thread, so the last thread's checkout stays off. */
+function StatusBar({ appOnly }: { appOnly: boolean }) {
   useLanguage()
 
   const ws = useWorkspace()
   const { id: host, invoke } = useHost()
   const { on } = useHostRuntime()
-  const taskId = ws.ui.activeTaskId
+  const taskId = appOnly ? undefined : ws.ui.activeTaskId
   const state = taskId ? ws.taskUi[taskId] : undefined
   const view = state?.views.find((v) => v.id === state.activeViewId)
   const repos = taskId ? (ws.bindings[taskId] ?? []).filter((b) => b.setupState === 'ready' && !b.folderOnly) : []
