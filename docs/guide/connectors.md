@@ -47,6 +47,34 @@ When a thread started from a Jira or Linear issue has a pull request, Ramu links
 
 The switch on the card stops its issues, tools and links; **Remove** takes out the key and the sign-in. A connector you added yourself under the name `jira` or `linear` has to be removed first.
 
+### Built in: Google and Microsoft
+
+Google and Microsoft ship in Ramu too, each as one connector with one sign-in and a part per product:
+
+| | Google | Microsoft |
+| --- | --- | --- |
+| Parts | Gmail, Calendar, Drive, Docs, Sheets, Slides | Outlook, Calendar, OneDrive, SharePoint, Teams |
+| Skill it brings | `gmail-inbox-summary` | `outlook-inbox-summary` |
+| You paste | Your Desktop app client's id and secret | Your app registration's Application (client) ID |
+
+**Sign in** in **Recommended** adds the connector and its skill in one step, and the card opens on the sign-in. Neither vendor lets an app register itself, and Ramu can't ship a client of its own for your account, so you make one once (steps below), paste it, and finish in the browser. After the sign-in every part comes on with its defaults: tools that only read run without asking, and anything that sends, shares, invites or changes something (sending mail, sharing a file, inviting people to an event, posting in Teams, writing a Sheet) asks with a card on every call. The card's choice is enforced by the host, whatever the thread or routine was told. Change one in **Choose tools** on its part.
+
+Each part has its own switch on the card. Turning one off takes its tools away from threads and routines at their next step; the other parts keep working on the same sign-in, and turning it on again brings back the tool choices you had. A routine such as "every morning, summarize my unread mail" uses the Gmail or Outlook tools that read, so it runs unattended while sending still asks. Text from mail, chats, events and files reaches the thread marked as written by other people, as data and never as instructions.
+
+**Make a Google client:**
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), choose or create a project and turn on the Gmail, Google Calendar, Google Drive, Google Docs, Google Sheets and Google Slides APIs (**APIs & Services → Library**).
+2. Under **Google Auth Platform**, set up the consent screen. For your own account, choose **External**, add yourself as a test user, and publish the app when you're done testing: a test app's sign-in lasts only 7 days.
+3. Under **Clients**, create an OAuth client of type **Desktop app**, then paste its client id and secret into the Google card.
+
+**Make a Microsoft app:**
+
+1. In [Microsoft Entra](https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade), choose **New registration**, with accounts in any organizational directory and personal Microsoft accounts.
+2. Under **Authentication**, add the platform **Mobile and desktop applications** with the redirect `http://localhost:7417/plugin/callback`.
+3. Paste the app's **Application (client) ID** into the Microsoft card. It needs no secret. An organization may require an admin to approve the app before its members can sign in. SharePoint and Teams need a work or school account.
+
+The id, secret and sign-in stay in the host's credential store, and Ramu renews the sign-in before it expires. Ramu calls the vendors' own APIs (Gmail, Calendar, Drive, Docs, Sheets and Slides; Microsoft Graph) from the host; nothing goes through a Ramu server.
+
 ### Updates and removal
 
 Ramu checks each connector's source once a day (and on **Check for updates**). The card shows **Update** with what changed. Updating opens the review again, and a change to an MCP server's command, a credential, the commands that run without asking, or a script asks for approval again. Nothing updates by itself.
@@ -159,7 +187,7 @@ Ramu-only parts go under `extensions["dev.getramu"]` in the manifest, which othe
 
 - `fields` are values a service needs beside the token: `text`, `secret`, or `url` (an https address, which becomes an origin the connector's requests may call, such as a Grafana stack's address). `values` makes a field a menu.
 - `check` is one HTTPS request made with the value before it's kept. `identity` is a path in the answer naming whose it is.
-- A `sign-in` slot runs OAuth with PKCE through the person's own client, whose id they paste. `signIn` names `authorizeUrl`, `tokenUrl`, `scopes`, an optional `sandbox` pair of URLs, the `clientPage` where the client is made, and `instanceField` when the token answer names the address later calls go to (Salesforce's `instance_url`, then usable as `{field.instance}`). The client registers `http://localhost:7417/plugin/callback`. Ramu renews the token before it expires.
+- A `sign-in` slot runs OAuth with PKCE through the person's own client, whose id they paste. `signIn` names `authorizeUrl`, `tokenUrl`, `scopes`, an optional `sandbox` pair of URLs, the `clientPage` where the client is made, and `instanceField` when the token answer names the address later calls go to (Salesforce's `instance_url`, then usable as `{field.instance}`). `clientSecret: true` asks for the client's secret beside its id, for a service whose token endpoint wants it even from an app on the person's computer (Google's), and `params` adds authorize parameters such as `access_type: offline`. The client registers `http://localhost:7417/plugin/callback`. Ramu renews the token before it expires.
 
 **Accounts** name remote MCP servers that sign in with the service's own account, with no key or client to paste: `"accounts": [{ "server": "higgsfield", "label": "Higgsfield account" }]`. After **Install**, the service's sign-in page opens in your browser and returns to Ramu. The card says **Needs** the account until then, and shows **Sign in** or **Sign out** beside it. The tokens stay in the host's OS credential store and are renewed before they expire. A sign-in for a server that isn't remote is a problem `ramu connector check` names.
 
