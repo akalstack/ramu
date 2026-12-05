@@ -801,6 +801,17 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           help: 'Keeps this host awake while it is plugged in, and on battery while agents work, so threads and routines go on. The display can still turn off.',
           words: 'keep host awake sleep caffeinate power battery plugged in background installed login away',
         },
+        {
+          kind: 'choice',
+          path: 'agentsAtOnce',
+          title: 'Agents running at once',
+          help: 'Past this, routine runs, threads Ramu starts and goal continuations wait for room, and start by themselves in order. Threads you start always start. They also wait while memory is low or the processor stays busy. Automatic follows this host’s memory.',
+          words: 'parallel agents concurrency limit memory cpu busy queue waiting for room start now hang freeze',
+          options: [
+            { value: null, label: 'Automatic' },
+            ...[1, 2, 3, 4, 6, 8, 12, 16].map((count) => ({ value: count, label: String(count) })),
+          ],
+        },
       ],
     },
     {
