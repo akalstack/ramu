@@ -33,12 +33,14 @@ import {
   type Option,
 } from '../runtime/settingsModel'
 import type { useHostSettings } from '../runtime/useHostSettings'
+import { useLinkedSettings, type DifferentHost } from '../runtime/useLinkedSettings'
 import { Button, Card, Divider, Row, SectionLabel, Sheet, T, Toggle } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { SettingHighlight, useSettingTargetTitle } from './SettingHighlight'
 import { useSay } from '../i18n'
 
 type Host = ReturnType<typeof useHostSettings>
+type Linked = ReturnType<typeof useLinkedSettings>
 
 export function ToggleRow({
   title,
@@ -578,8 +580,61 @@ function ChangeLine({ mark, computerId }: { mark?: AgentSettingMark; computerId:
   )
 }
 
-/** A page's groups of computer-side rows, each row with its change line. */
-function rowGroups(groups: RowGroup[], host: Host, locked: boolean, language: Language) {
+/** The settings one row stores: the usage-limit choice is two. */
+const rowPaths = (row: SettingRow) => (row.kind === 'limit' ? [row.path, row.resumePath] : [row.path])
+
+/**
+ * Under a row whose value differs on a linked host: where, and **Match**, which gives those hosts this host's value.
+ * A host this phone may only view is named but not matched.
+ */
+function DifferentLine({ row, host, linked, name }: { row: SettingRow; host: Host; linked: Linked; name: string }) {
+  const say = useSay()
+  if (host.state.status !== 'ready') return null
+  const { settings } = host.state
+  const values = rowPaths(row)
+    .filter((path) => settings.some((setting) => setting.path === path))
+    .map((path) => [path, host.read(path)] as const)
+  const hosts = [
+    ...new Map(
+      values
+        .flatMap(([path, value]) => linked.differing(path, value))
+        .map((entry): [string, DifferentHost] => [entry.id, entry]),
+    ).values(),
+  ]
+  if (!hosts.length) return null
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        flexWrap: 'wrap',
+        gap: space.m,
+        paddingHorizontal: space.l,
+        paddingBottom: space.m,
+        marginTop: -space.xs,
+      }}
+    >
+      <T size={font.caption} tone="muted" style={{ flexShrink: 1 }}>
+        {say('Different on {0}', { 0: hosts.map((entry) => entry.name).join(', ') })}
+      </T>
+      {hosts.some((entry) => !entry.locked) ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityHint={say('Use {0}’s value on every host', { 0: name })}
+          hitSlop={8}
+          onPress={() => linked.match(values, name)}
+        >
+          <T size={font.caption} tone="accent" weight="500">
+            {say('Match')}
+          </T>
+        </Pressable>
+      ) : null}
+    </View>
+  )
+}
+
+/** A page's groups of computer-side rows, each row with its change line and where a linked host differs. */
+function rowGroups(groups: RowGroup[], host: Host, linked: Linked, name: string, locked: boolean, language: Language) {
   if (host.state.status !== 'ready') return null
   const { marks } = host.state
   return groups.map((group) => (
@@ -591,6 +646,7 @@ function rowGroups(groups: RowGroup[], host: Host, locked: boolean, language: La
             {index ? <Divider inset={space.l} /> : null}
             <HostRow row={row} host={host} disabled={locked} />
             <ChangeLine mark={marks.find((entry) => entry.path === row.path)} computerId={host.computerId} />
+            <DifferentLine row={row} host={host} linked={linked} name={name} />
           </View>
         ))}
       </Card>
@@ -599,7 +655,19 @@ function rowGroups(groups: RowGroup[], host: Host, locked: boolean, language: La
 }
 
 /** Rows few people change, under a fold that starts closed unless a search opened the page for one of them. */
-function AdvancedGroups({ groups, host, locked }: { groups: RowGroup[]; host: Host; locked: boolean }) {
+function AdvancedGroups({
+  groups,
+  host,
+  linked,
+  name,
+  locked,
+}: {
+  groups: RowGroup[]
+  host: Host
+  linked: Linked
+  name: string
+  locked: boolean
+}) {
   const say = useSay()
   const { c } = useTheme()
   const { language } = useStore()
@@ -626,7 +694,7 @@ function AdvancedGroups({ groups, host, locked }: { groups: RowGroup[]; host: Ho
         </T>
         <ChevronDown size={14} color={c.muted} style={{ transform: [{ rotate: open ? '180deg' : '0deg' }] }} />
       </Pressable>
-      {open ? rowGroups(groups, host, locked, language) : null}
+      {open ? rowGroups(groups, host, linked, name, locked, language) : null}
     </>
   )
 }
@@ -649,6 +717,7 @@ export function HostGroups({
 }) {
   const say = useSay()
   const { language } = useStore()
+  const linked = useLinkedSettings(host.computerId)
   if (host.state.status !== 'ready') return <HostNotice host={host} name={name} />
   const groups = visibleGroups(section, host.state.settings, host.read)
   if (!groups.length && withPanels) return null
@@ -675,8 +744,8 @@ export function HostGroups({
     )
   return (
     <>
-      {rowGroups(main, host, locked, language)}
-      <AdvancedGroups groups={advanced} host={host} locked={locked} />
+      {rowGroups(main, host, linked, name ?? say('This host'), locked, language)}
+      <AdvancedGroups groups={advanced} host={host} linked={linked} name={name ?? say('This host')} locked={locked} />
       <View style={{ paddingHorizontal: space.l, paddingTop: space.m, alignItems: 'flex-start' }}>
         <Button
           kind="ghost"

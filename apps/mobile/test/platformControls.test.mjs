@@ -54,6 +54,7 @@ import { createRequire } from 'node:module'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
 import * as settingsModel from '../src/runtime/settingsModel.ts'
+import * as settingsCompatibility from '../../../packages/shared/src/settingsCompatibility.ts'
 import * as taskRemoval from '../../../packages/shared/src/chat/taskRemoval.ts'
 import * as backgroundCommands from '../../../packages/shared/src/chat/backgroundCommands.ts'
 import * as terminalOutput from '../../../packages/shared/src/workspace/terminalOutput.ts'
@@ -1016,6 +1017,69 @@ test('a setting changed on the phone applies at once and Undo restores it', asyn
   shown.action.run()
   await settle()
   assert.equal(value, true)
+  hooks.dispose()
+})
+
+test('a phone settings row says where a linked host differs, and Match gives that host this value with Undo', async () => {
+  const hooks = hookHarness()
+  const toast = load('runtime/toast.ts', 'ios')
+  const values = { a: true, b: false, c: false }
+  // The hook runs in its own context; compare its answers as plain data.
+  const plain = (value) => JSON.parse(JSON.stringify(value))
+  const snapshot = (id) => ({
+    protocol: 1,
+    settings: [{ path: 'browserControl', schema: { type: 'boolean' }, value: values[id], agentMayChange: false }],
+  })
+  const store = {
+    computers: [
+      { id: 'a', name: 'Laptop', status: 'online' },
+      { id: 'b', name: 'Home server', status: 'online' },
+      { id: 'c', name: 'Away', status: 'offline' },
+    ],
+    appPreferences: {},
+    invoke: async (id, method, edits) => {
+      if (method === 'settings.app.patch') for (const edit of edits) values[id] = edit.value
+      return snapshot(id)
+    },
+  }
+  const { useLinkedSettings } = load('runtime/useLinkedSettings.ts', 'ios', {
+    react: hooks.react,
+    './store': { useStore: () => store },
+    './toast': toast,
+    './settingsModel': settingsModel,
+    '@ramu/shared/settingsCompatibility': settingsCompatibility,
+    '../i18n': {
+      useSay:
+        () =>
+        (text, params = {}) =>
+          text.replace(/\{(\w+)\}/g, (_, key) => String(params[key] ?? '')),
+    },
+  })
+  hooks.render(() => useLinkedSettings('a'))
+  await settle()
+  let linked = hooks.render(() => useLinkedSettings('a'))
+  // An offline host is not compared; one that agrees is not named.
+  assert.deepEqual(plain(linked.differing('browserControl', true)), [{ id: 'b', name: 'Home server', locked: false }])
+  assert.deepEqual(plain(linked.differing('browserControl', false)), [])
+  linked.match([['browserControl', true]], 'Laptop')
+  await settle()
+  assert.equal(values.b, true)
+  assert.equal(values.a, true)
+  linked = hooks.render(() => useLinkedSettings('a'))
+  assert.deepEqual(plain(linked.differing('browserControl', true)), [])
+  const shown = toast.currentToast()
+  assert.equal(shown.message, 'Matched Laptop on every host')
+  assert.equal(shown.action.label, 'Undo')
+  shown.action.run()
+  await settle()
+  assert.equal(values.b, false)
+  // A host this phone may only view is still named, but Match leaves it alone.
+  store.computers[1] = { ...store.computers[1], access: 'viewer' }
+  linked = hooks.render(() => useLinkedSettings('a'))
+  assert.deepEqual(plain(linked.differing('browserControl', true)), [{ id: 'b', name: 'Home server', locked: true }])
+  linked.match([['browserControl', true]], 'Laptop')
+  await settle()
+  assert.equal(values.b, false)
   hooks.dispose()
 })
 
@@ -11640,8 +11704,64 @@ test('a required MCP form answer counts only once it holds a value, and a list n
   assert.equal(elicitationAnswered(field('array'), '["a"]'), true)
 })
 
+/** A phone paired with one host, so no settings row has another host to differ from. */
+const noLinkedHosts = { useLinkedSettings: () => ({ differing: () => [], match() {} }) }
+
+test('a phone settings row names the linked host whose value differs, and its Match saves this host’s value', () => {
+  const matched = []
+  const { HostGroups } = load('components/SettingRows.tsx', 'ios', {
+    '../runtime/store': { useStore: () => ({ language: 'en' }) },
+    '../runtime/useLinkedSettings': {
+      useLinkedSettings: () => ({
+        differing: (path, value) =>
+          path === 'browserControl' && value === true ? [{ id: 'b', name: 'Home server', locked: false }] : [],
+        match: (values, from) => matched.push(JSON.parse(JSON.stringify([values, from]))),
+      }),
+    },
+    '../runtime/settingsModel': {
+      ...settingsModel,
+      visibleGroups: () => [
+        {
+          title: null,
+          rows: [
+            { path: 'browserControl', kind: 'toggle', title: 'Browser control' },
+            { path: 'autoTitles', kind: 'toggle', title: 'Titles' },
+          ],
+        },
+      ],
+    },
+  })
+  const host = {
+    computerId: 'a',
+    state: {
+      status: 'ready',
+      settings: [
+        { path: 'browserControl', schema: { type: 'boolean' }, value: true },
+        { path: 'autoTitles', schema: { type: 'boolean' }, value: true },
+      ],
+      marks: [],
+    },
+    read: () => true,
+  }
+  const lines = nodes(HostGroups({ section: 'threads', host, name: 'Laptop' }))
+    .filter((node) => node.type?.name === 'DifferentLine')
+    .map((node) => node.type(node.props))
+  assert.equal(lines.filter(Boolean).length, 1, 'only the row that differs says so')
+  const line = lines.find(Boolean)
+  const text = nodes(line)
+    .flatMap((node) => [node.props?.children].flat())
+    .filter((child) => typeof child === 'string')
+  assert.ok(text.includes('Different on Home server'))
+  assert.ok(text.includes('Match'))
+  nodes(line)
+    .find((node) => node.props?.accessibilityRole === 'button')
+    .props.onPress()
+  assert.deepEqual(matched, [[[['browserControl', true]], 'Laptop']])
+})
+
 test('a device without Change settings sees a host’s settings rows read-only', () => {
   const { HostGroups } = load('components/SettingRows.tsx', 'ios', {
+    '../runtime/useLinkedSettings': noLinkedHosts,
     '../runtime/store': { useStore: () => ({ language: 'en' }) },
     '../runtime/settingsModel': {
       ...settingsModel,
@@ -11656,7 +11776,7 @@ test('a device without Change settings sees a host’s settings rows read-only',
         locked,
       }),
     )
-      .filter((node) => node.props?.row)
+      .filter((node) => node.props?.row && 'disabled' in node.props)
       .map((node) => node.props.disabled)
   assert.deepEqual(rows(true), [true])
   assert.deepEqual(rows(false), [false])
@@ -11664,6 +11784,7 @@ test('a device without Change settings sees a host’s settings rows read-only',
 
 test('a row an agent changed carries that thread’s mark, and other rows none', () => {
   const { HostGroups } = load('components/SettingRows.tsx', 'ios', {
+    '../runtime/useLinkedSettings': noLinkedHosts,
     '../runtime/store': { useStore: () => ({ language: 'en' }) },
     '../runtime/settingsModel': {
       ...settingsModel,
@@ -11698,6 +11819,7 @@ test('a choice with an unset option shows it while unset and removes the setting
     ],
   }
   const { HostGroups } = load('components/SettingRows.tsx', 'ios', {
+    '../runtime/useLinkedSettings': noLinkedHosts,
     '../runtime/store': { useStore: () => ({ language: 'en' }) },
     '../runtime/settingsModel': { ...settingsModel, visibleGroups: () => [{ title: null, rows: [row] }] },
   })
@@ -12961,6 +13083,7 @@ test('a queued message is named in its menu by its first line, clipped, so the a
 
 test('a section with panels of its own does not say its host offers no settings there', () => {
   const { HostGroups } = load('components/SettingRows.tsx', 'ios', {
+    '../runtime/useLinkedSettings': noLinkedHosts,
     '../runtime/store': { useStore: () => ({ language: 'en' }) },
     '../runtime/settingsModel': { ...settingsModel, visibleGroups: () => [] },
   })
