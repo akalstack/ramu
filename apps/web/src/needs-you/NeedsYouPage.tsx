@@ -12,6 +12,7 @@ import { useComputers } from '../workspace/computers'
 import { Reminders } from './Reminders'
 import { LiveIncidents } from './LiveIncidents'
 import { HeldThreads } from './HeldThreads'
+import { StrandedThreads } from './StrandedThreads'
 import { MorningBriefCards } from '../ramu/MorningBriefCard'
 import { ShipActivityList } from './ShipActivity'
 
@@ -75,6 +76,7 @@ export function NeedsYouPage() {
                 />
                 <LiveIncidents />
                 <Reminders />
+                <StrandedThreads />
                 <HeldThreads />
                 <Brief />
                 <ShipActivityList />

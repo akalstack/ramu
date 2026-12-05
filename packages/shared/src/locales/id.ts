@@ -9617,4 +9617,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} is offline, so the message was not sent.': '{0} sedang offline, jadi pesan tidak dikirim.',
   'Starts the work again there and stops it here.': 'Memulai pekerjaan lagi di sana dan menghentikannya di sini.',
   'That thread has no agent yet. Open it to start one.': 'Thread itu belum punya agent. Buka untuk memulainya.',
+  'Stuck on an offline host': 'Tertahan di host yang offline',
+  'Continues from the checkpoint at {0}; work on {1} after it is lost.':
+    'Lanjut dari checkpoint {0}; pekerjaan di {1} setelah itu hilang.',
 }

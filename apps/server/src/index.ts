@@ -219,6 +219,7 @@ import { HolidayList, localeCountry } from './background/holidays'
 import { signalKey } from './providers/modelSignals'
 import { tokenCost } from '@ramu/shared/usageCost'
 import { RoutineFailover } from './background/routineFailover'
+import { ThreadCheckpoints } from './background/threadCheckpoints'
 import { ForgeTriggers } from './background/forgeTriggers'
 import { githubCheckouts } from './background/webhookSetup'
 import { WEBHOOK_PATH, WebhookReceiver, readWebhookBody } from './background/webhookReceiver'
@@ -753,6 +754,10 @@ const agents = new AgentService(
         if (!session.parentId) void testDevices.releaseThread(session.taskId)
       } catch {}
     threadTitles?.observe(sessionId, event)
+    if (event.kind === 'state')
+      try {
+        void threadCheckpoints.observe(agents.get(sessionId), event.state)
+      } catch {}
     suggestions.service?.observe(sessionId, event)
     shellPushes?.observe(sessionId, event)
     if (event.kind === 'state') void adoptClones(sessionId, event.state)
@@ -1922,6 +1927,17 @@ const threads = new ThreadService(
   new RemoteThreads(db, agents, agentHosts, changed),
 )
 agents.continueNativeTask = (sessionId, work, settings) => threads.continueNative(sessionId, work, settings)
+// A thread's checkout goes to a private ref on its remote at checkpoints, and linked hosts with the project learn of it,
+// so the thread can continue there when this host goes offline.
+const threadCheckpoints = new ThreadCheckpoints(
+  db,
+  workspace,
+  agents,
+  threads,
+  agentHosts,
+  { hostId, name: () => hostNames.display() },
+  changed,
+)
 const ramuChat = new RamuChat(workspace, agents)
 // Channels reach Ramu's chat through the same methods a person's client calls; Can ask senders' work is priced as
 // routines' is, so a channel's limit reads like a routine's.
@@ -2066,6 +2082,7 @@ const dispatcher = createDispatcher(
     publicPageTunnel,
     routines,
     routineFailover,
+    threadCheckpoints,
     pullRequestWatches,
     ship,
     livePullRequests,
@@ -2107,6 +2124,7 @@ async function stop(intentional = false, exitCode = 0) {
   agents.beginShutdown()
   clearInterval(tick)
   clearInterval(failoverTick)
+  clearInterval(checkpointTick)
   githubAppEvents.stop()
   await linkOffline()
   tunnels.stop()
@@ -2416,6 +2434,8 @@ async function performInvoke(
       value = operationKey ? await runOnce(operations, device.id, operationKey, method, args, start) : await start()
     } else if (method === 'hostThreads.status')
       value = threads.statusForHost(device, z.string().max(100).nullish().parse(args?.[0]))
+    // A linked host's thread, kept so this host can continue it if that host goes offline.
+    else if (method === 'hostThreads.checkpoint') value = await threadCheckpoints.receive(device, args?.[0])
     // The host's name rides along, so a host that starts threads here calls it what it calls itself.
     else if (method === 'hostThreads.projects')
       value = { ...threads.projectsForHost(device), hostName: hostNames.display() }
@@ -3465,6 +3485,7 @@ const tick = setInterval(() => {
 }, 5000)
 // Each look asks every linked host who it is, so it runs once a minute rather than with the routine tick.
 const failoverTick = setInterval(() => void routineFailover.tick().catch(console.error), 60_000)
+const checkpointTick = setInterval(() => void threadCheckpoints.tick().catch(console.error), 60_000)
 // Restore helpers, resume interrupted chats and re-arm goals and usage-limit waits; tests pin this one call.
 threadTitles.recover()
 await agents.recoverOnBoot()

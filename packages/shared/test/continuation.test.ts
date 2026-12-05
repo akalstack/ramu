@@ -1,6 +1,9 @@
 import { expect, it, vi } from 'vitest'
 import {
   broughtBack,
+  checkpointBrief,
+  continuable,
+  type CheckpointCopy,
   continuationGroup,
   continuedFrom,
   continueOnHost,
@@ -171,4 +174,62 @@ it('stores attached files on each target and starts there with the model picked 
       expect.objectContaining({ attachments: ['vps-file'], settings: expect.objectContaining({ model: 'gpt-5.4' }) }),
     ],
   ])
+})
+
+const copy = (over: Partial<CheckpointCopy> = {}): CheckpointCopy => ({
+  taskId: 't1',
+  hostId: 'laptop-id',
+  hostName: 'MacBook',
+  title: 'Add dueDate',
+  projectName: 'api',
+  running: true,
+  recordedAt: 2,
+  checkpointAt: 1,
+  branch: 'ramu/due-date',
+  commit: 'a'.repeat(40),
+  ...over,
+})
+
+it('offers Continue on each reachable host holding a checkpoint of a thread whose host is offline', () => {
+  const offline = (hostId: string) => hostId === 'laptop-id'
+  const held = [
+    {
+      host: 'server',
+      copies: [copy(), copy({ taskId: 't2', running: false }), copy({ taskId: 't3', hostId: 'mini-id' })],
+    },
+    { host: 'mini', copies: [copy()] },
+  ]
+  expect(continuable(held, offline).map((entry) => [entry.copy.taskId, entry.hosts])).toEqual([
+    ['t1', ['server', 'mini']],
+    ['t2', ['server']],
+  ])
+  // Needs you lists only threads that were working when their host went away.
+  expect(continuable(held, offline, { stuck: true }).map((entry) => entry.copy.taskId)).toEqual(['t1'])
+  expect(continuable(held, offline, { taskId: 't2' }).map((entry) => entry.copy.taskId)).toEqual(['t2'])
+  // Once one host continued it, no host offers it again.
+  const continued = [...held, { host: 'vps', copies: [copy({ continuedAs: 'new' })] }]
+  expect(continuable(continued, offline, { taskId: 't1' })).toEqual([])
+})
+
+it('briefs a continued thread with its conversation, where it starts and what was lost', () => {
+  const at = Date.UTC(2026, 11, 5, 9, 30)
+  const brief = checkpointBrief('Add dueDate to the API', {
+    hostName: 'MacBook',
+    checkpointAt: at,
+    commit: 'abcdef1234',
+    recordedAt: at + 10 * 60_000,
+    running: true,
+  })
+  expect(brief).toMatch(/^Add dueDate to the API/)
+  expect(brief).toContain('last checkpoint MacBook pushed, at 2026-12-05 09:30 UTC (commit abcdef1)')
+  expect(brief).toContain('Work after that checkpoint is lost')
+  expect(brief).toContain('its last step may be unfinished')
+  const quiet = checkpointBrief('x', {
+    hostName: 'MacBook',
+    checkpointAt: at,
+    commit: 'abc',
+    recordedAt: at,
+    running: false,
+  })
+  expect(quiet).toContain('Anything MacBook did after that checkpoint is lost.')
 })

@@ -18,6 +18,7 @@ import { WaitingReviewRow } from './LearningReviews'
 import { MorningBriefCards } from './MorningBrief'
 import { Reminders } from './Reminders'
 import { LiveIncidents } from './LiveIncidents'
+import { StrandedThreads } from './ContinueFromCheckpoint'
 import { Chips, Nothing, Section } from './NeedsYouParts'
 import { HostChip } from './HostChip'
 import { useTabActions } from './Overlays'
@@ -190,6 +191,7 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
         <MorningBriefCards hosts={onlineHosts} />
         <LiveIncidents host={host} />
         <Reminders host={host} />
+        <StrandedThreads />
         <NeedsYouBrief model={model} where={(chat) => where(chat.computerId, chat.projectId)} />
         {missedSection}
         <ShipActivityList hostId={host} />

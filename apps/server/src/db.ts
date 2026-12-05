@@ -26,6 +26,11 @@ const MIGRATIONS: Migration[] = [
     )
     if (path !== ':memory:') commitArtifactFolders(db, join(dirname(path), 'artifacts'))
   },
+  // Other hosts' threads this host can continue from their last checkpoint.
+  (db) =>
+    db.exec(
+      'CREATE TABLE thread_checkpoints (task_id TEXT PRIMARY KEY, host_id TEXT NOT NULL, device_id TEXT NOT NULL, data TEXT NOT NULL, received_at INTEGER NOT NULL)',
+    ),
 ]
 /** A step from one schema version to the next; `path` is the profile's file, whose folder holds its other data. */
 type Migration = (db: DatabaseSync, path: string) => void
@@ -127,6 +132,8 @@ CREATE TABLE routine_copies (
     id TEXT PRIMARY KEY, host_id TEXT NOT NULL, term INTEGER NOT NULL, data TEXT NOT NULL, received_at INTEGER NOT NULL,
     last_reached_at INTEGER NOT NULL
   );
+
+CREATE TABLE thread_checkpoints (task_id TEXT PRIMARY KEY, host_id TEXT NOT NULL, device_id TEXT NOT NULL, data TEXT NOT NULL, received_at INTEGER NOT NULL);
 
 CREATE TABLE change_reviews (id TEXT PRIMARY KEY, task_id TEXT NOT NULL, session_id TEXT, state TEXT NOT NULL, data TEXT NOT NULL, created_at INTEGER NOT NULL);
 

@@ -1,6 +1,7 @@
 import { Spinner } from '@/components/ui/spinner'
 import { startingThreads, useStartingThread } from './startingThreads'
 import { StartingThreadView } from '../views/agent/components/StartingThread'
+import { ContinueButtons, lostText, useContinuable } from '../work/continueFromCheckpoint'
 import { cachedDataOn } from '../dataQueries'
 import { errorText, isOfflineError } from '../lib/errors'
 import { visibleName } from '@ramu/shared/text'
@@ -305,7 +306,9 @@ export const TaskPane = memo(function TaskPane({ taskId, visible }: { taskId: st
             {(showLauncherMain || (editorView && !chatView)) && isWorkspaceCtx(taskId) && (
               <NewThread projectId={project?.id ?? ''} onProjectChange={(id) => ws.newTask(id)} feed={!editorView} />
             )}
-            {sessionsError && !chatView && <ThreadUnavailable error={sessionsError} hostName={hostName} />}
+            {sessionsError && !chatView && (
+              <ThreadUnavailable error={sessionsError} hostName={hostName} taskId={taskId} />
+            )}
             {startingThread && !chatView && <StartingThreadView thread={startingThread} />}
             {!startingThread &&
               !isWorkspaceCtx(taskId) &&
@@ -1060,8 +1063,18 @@ function DockZones({
  * Why a thread could not open: its host is unreachable (it opens by itself once the host is back), or the host
  * answered with a reason.
  */
-function ThreadUnavailable({ error, hostName }: { error: { text: string; offline: boolean }; hostName: string }) {
+function ThreadUnavailable({
+  error,
+  hostName,
+  taskId,
+}: {
+  error: { text: string; offline: boolean }
+  hostName: string
+  taskId: string
+}) {
   useLanguage()
+  const { entries, computers } = useContinuable({ taskId })
+  const offer = error.offline ? entries[0] : undefined
   if (!error.offline)
     return (
       <p role="alert" className="m-0 p-4 text-control text-bad">
@@ -1075,6 +1088,14 @@ function ThreadUnavailable({ error, hostName }: { error: { text: string; offline
       <p className="m-0 max-w-sm text-caption text-muted-foreground">
         {t('This thread opens by itself once the host is back. Messages you write meanwhile wait in the composer.')}
       </p>
+      {offer && (
+        <>
+          <p className="m-0 max-w-sm text-caption text-muted-foreground">{lostText(offer.copy)}</p>
+          <div className="flex flex-wrap justify-center gap-2">
+            <ContinueButtons copy={offer.copy} hosts={offer.hosts} computers={computers} />
+          </div>
+        </>
+      )}
     </div>
   )
 }

@@ -1265,6 +1265,10 @@ export interface RamuMethods extends ArtifactMethods {
   'threads.continueHere'(start: import('./continuation').ContinuationStart): StartedThread
   /** Continue in a new worktree: a linked thread on a new branch with this conversation and the uncommitted changes. */
   'threads.continueInWorktree'(sessionId: string, settings?: AgentSettings): StartedThread
+  /** Other hosts' threads this host holds a checkpoint of and could continue, newest first. */
+  'threads.checkpoints'(): import('./continuation').CheckpointCopy[]
+  /** Continues another host's thread here from its last checkpoint; that host's copy stops once it is back. */
+  'threads.continueFromCheckpoint'(taskId: string): StartedThread
   /** Labels the original thread once its continuation has started. */
   'threads.noteContinued'(taskId: string, event: import('./continuation').ContinuedEvent): void
   /** Where the folder picker starts: home, the computer's root, each mounted drive, then project folders. */

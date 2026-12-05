@@ -97,6 +97,7 @@ import { turnPageStart } from '@ramu/shared/chat/turnPage'
 import { showToast } from '../../../runtime/toast'
 import { Composer, type QueuedEdit } from '../../../components/Composer'
 import { ContinueOnHostSheet } from '../../../components/ContinueOnHost'
+import { CheckpointNotice } from '../../../components/ContinueFromCheckpoint'
 import type { Chat, TranscriptItem } from '../../../runtime/types'
 import { sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
 import type { AgentSettings, QueuedMessage } from '@ramu/shared/types'
@@ -1799,6 +1800,7 @@ export function ChatView({ id, started, ramu }: { id: string; started?: ThreadAr
                               />
                               <BrowserNotice chat={chat} tabs={browserTabs.tabs} onOpen={() => setTool('browser')} />
                               <RecordingNotice chat={chat} />
+                              <CheckpointNotice chat={chat} />
                               <ComputerUseNotice chat={chat} onOpen={setTool} />
                             </>
                           }

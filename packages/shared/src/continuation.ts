@@ -249,3 +249,66 @@ export async function startTargets(
   )
   return Object.fromEntries(outcomes)
 }
+
+/** Another host's thread that this host can continue from its last checkpoint; its conversation stays on the host. */
+export interface CheckpointCopy {
+  taskId: string
+  /** The durable id of the thread's own host, as `Computer.hostId` names it. */
+  hostId: string
+  hostName: string
+  title: string
+  projectName: string
+  /** Working when its host last reported, so going offline left it unfinished. */
+  running: boolean
+  recordedAt: number
+  checkpointAt: number
+  branch: string
+  commit: string
+  /** The thread this host already started from it. */
+  continuedAs?: string
+}
+
+/**
+ * Threads to offer **Continue on ‹host›** for: those whose host is offline, each with every reachable host that holds
+ * its checkpoint. `stuck` keeps only threads that were working when their host went away; a thread continued anywhere
+ * is left out.
+ */
+export function continuable(
+  held: readonly { host: string; copies: readonly CheckpointCopy[] }[],
+  offline: (hostId: string) => boolean,
+  options: { taskId?: string; stuck?: boolean } = {},
+): { copy: CheckpointCopy; hosts: string[] }[] {
+  const found = new Map<string, { copy: CheckpointCopy; hosts: string[] }>()
+  for (const { host, copies } of held)
+    for (const copy of copies) {
+      if (options.taskId && copy.taskId !== options.taskId) continue
+      if ((options.stuck && !copy.running) || !offline(copy.hostId)) continue
+      const entry = found.get(copy.taskId) ?? { copy, hosts: [] }
+      if (copy.continuedAs) entry.copy = copy
+      else entry.hosts.push(host)
+      found.set(copy.taskId, entry)
+    }
+  return [...found.values()].filter((entry) => !entry.copy.continuedAs && entry.hosts.length)
+}
+
+const utc = (at: number) => `${new Date(at).toISOString().slice(0, 16).replace('T', ' ')} UTC`
+
+/** The first message of a thread continued from a checkpoint: its conversation, then where it starts and what was lost. */
+export function checkpointBrief(
+  prompt: string,
+  facts: { hostName: string; checkpointAt: number; commit: string; recordedAt: number; running: boolean },
+): string {
+  const host = facts.hostName
+  return [
+    prompt.trim(),
+    '---',
+    `This thread continues here from ${host}, which is offline. This worktree starts from the last checkpoint ${host} pushed, at ${utc(facts.checkpointAt)} (commit ${facts.commit.slice(0, 7)}), with its uncommitted changes still uncommitted.`,
+    // The conversation is sent with each checkpoint, so only a later report means it says more than the files show.
+    facts.recordedAt - facts.checkpointAt > 60_000
+      ? `Work after that checkpoint is lost: the conversation above goes on to ${utc(facts.recordedAt)}, but files ${host} changed after the checkpoint are not here. Check those steps against the files before building on them.`
+      : `Anything ${host} did after that checkpoint is lost.`,
+    ...(facts.running ? ['It was still working when last heard from, so its last step may be unfinished.'] : []),
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+}

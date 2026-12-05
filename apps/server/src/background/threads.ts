@@ -50,6 +50,7 @@ import type { AgentService } from '../agent'
 import type { Workspace } from '../workspace/workspace'
 import { routeProject } from '../workspace/projectRouter'
 import { continuationFacts, git } from '../workspace/git'
+import { unpackCheckpoint } from '../workspace/checkpointRefs'
 import { redactSecrets } from '@ramu/shared/secrets'
 import { threadOutcome, type ThreadOutcome } from './threadOutcome'
 import { threadCandidate } from './threadCandidate'
@@ -269,6 +270,10 @@ interface Planned extends ThreadRequest {
   attachments?: string[]
   /** A read-only thread works in the starting thread's checkout, so it reuses that checkout's workspace. */
   workspaceId?: string | null
+  /** Open this existing local branch in the new worktree instead of a new one. */
+  openBranch?: { repoId: string; branch: string }
+  /** The branch ends in a checkpoint commit, whose changes the worktree gets back as uncommitted ones. */
+  unpackCheckpoint?: boolean
 }
 
 export interface StartOptions {
@@ -1617,6 +1622,51 @@ export class ThreadService {
     return started
   }
 
+  /** The project here whose repository has this remote, for a checkpoint another host pushed. */
+  async projectWithRemote(remoteUrl: string): Promise<{ projectId: string; name: string } | null> {
+    const match = matchProject({ remoteUrl, repoName: '' }, await this.projectRemotes())
+    return match?.by === 'remote' ? { projectId: match.projectId, name: match.name } : null
+  }
+
+  /**
+   * Continues another host's thread from its checkpoint, on a local branch already at that checkpoint, with this host's
+   * own default model and access, as a thread the person starts here gets.
+   */
+  async startFromCheckpoint(input: {
+    projectId: string
+    repoId: string
+    branch: string
+    title: string
+    brief: string
+    from: { hostId: string; hostName: string; taskId: string }
+  }): Promise<StartedThread> {
+    const project = this.workspace.listProjects().find((entry) => entry.id === input.projectId)
+    if (!project) throw new Error('That project is not on this host.')
+    const { defaultAccess } = (await this.invoke('settings.app.get', [])) as Pick<AppPreferences, 'defaultAccess'>
+    const [started] = await this.start(
+      [
+        {
+          prompt: input.brief,
+          title: input.title,
+          projectId: project.id,
+          projectName: project.name,
+          mode: 'worktree',
+          openBranch: { repoId: input.repoId, branch: input.branch },
+          unpackCheckpoint: true,
+        },
+      ],
+      {
+        source: null,
+        groupId: continuationGroup(input.from.hostId, input.from.taskId, 'checkpoint'),
+        sourceHost: { deviceId: '', name: clipText(input.from.hostName, 80), thread: clipText(input.title, 200) },
+        settings: await this.defaultSettings(defaultAccess),
+        depth: 0,
+      },
+    )
+    if (!started?.taskId) throw new Error(started?.error ?? 'That host could not start the thread.')
+    return started
+  }
+
   /** The settings for a model picked by handle from any provider signed in on this host. */
   private async localModel(
     base: AgentSettings,
@@ -1935,6 +1985,7 @@ export class ThreadService {
             title,
             mode: entry.mode,
             ...(entry.workspaceId ? { workspaceId: entry.workspaceId } : {}),
+            ...(entry.openBranch ? { checkout: entry.openBranch } : {}),
             ...(entry.baseBranch ? { baseBranch: entry.baseBranch } : {}),
             ...(entry.branch
               ? { branchChoice: { name: entry.branch, source: entry.baseBranch ? 'generated' : 'manual' } }
@@ -1973,6 +2024,8 @@ export class ThreadService {
         // A title the agent or the person chose is the thread's name; only untitled threads get a generated one.
         if (entry.title?.trim()) await this.invoke('tasks.rename', [task.id, title])
         if (entry.mode === 'worktree' && !entry.workspaceId) await this.invoke('tasks.setup', [task.id])
+        if (entry.unpackCheckpoint)
+          for (const binding of this.workspace.listBindings(task.id)) await unpackCheckpoint(binding.cwd)
         if (entry.readOnly) markReadOnly(this.db, task.id)
         if (entry.subject) this.workspace.setAppState(subjectKey(task.id), entry.subject)
         const carried =

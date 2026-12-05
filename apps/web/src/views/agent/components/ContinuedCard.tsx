@@ -11,6 +11,7 @@ import { errorText } from '../../../lib/errors'
 import { sendToThread } from '../../../composer/sendToThread'
 import { useHost, useHostConnection } from '../../../workspace/HostProvider'
 import { useHostSelection } from '../../../workspace/HostSelection'
+import { useComputers } from '../../../workspace/computers'
 
 /** Links the original to its continuation. Nothing comes back or gets archived unless the person asks. */
 export function ContinuedCard({
@@ -26,16 +27,20 @@ export function ContinuedCard({
   const { invoke, id } = useHost()
   const { name } = useHostConnection()
   const { select } = useHostSelection()
+  // A host that took the thread over names itself by its durable id, which this device knows its own way.
+  const target =
+    useComputers()?.computers.find((computer) => computer.id === event.hostId || computer.hostId === event.hostId)
+      ?.id ?? event.hostId
   const [busy, setBusy] = useState(false)
   const bringBack = async () => {
     setBusy(true)
     try {
-      const sessions = await invokeOn(event.hostId, 'agent.list', event.taskId)
+      const sessions = await invokeOn(target, 'agent.list', event.taskId)
       const session = sessions.at(-1)
       if (!session) throw new Error(t('That thread has no agent.'))
       if (['starting', 'running', 'needs-input'].includes(session.state))
         throw new Error(t('That thread is still working.'))
-      const { events } = await invokeOn(event.hostId, 'agent.tail', session.id)
+      const { events } = await invokeOn(target, 'agent.tail', session.id)
       const reply = latestReply(events)
       if (!reply) throw new Error(t('That thread has no reply yet.'))
       sendToThread(id, name, sessionId, broughtBack(event.host, reply), taskId)
@@ -57,10 +62,15 @@ export function ContinuedCard({
     <div className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground" role="status">
       <ArrowUpRight size={14} aria-hidden="true" />
       <span className="min-w-0 flex-1">{t('Continued on {0}', { 0: event.host })}</span>
-      <Button variant="ghost" size="xs" onClick={() => select(event.hostId, { kind: 'task', taskId: event.taskId })}>
+      <Button
+        variant="ghost"
+        size="xs"
+        disabled={!event.taskId}
+        onClick={() => select(target, { kind: 'task', taskId: event.taskId })}
+      >
         {t('Open')}
       </Button>
-      <Button variant="ghost" size="xs" disabled={busy} onClick={() => void bringBack()}>
+      <Button variant="ghost" size="xs" disabled={busy || !event.taskId} onClick={() => void bringBack()}>
         {t('Bring back result')}
       </Button>
       {taskId && (

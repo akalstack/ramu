@@ -91,6 +91,7 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
     ruleFiles,
     learning,
     threads,
+    threadCheckpoints,
     computer,
     testDeviceScreens,
     browser,
@@ -246,6 +247,17 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
     'threads.continueInWorktree': {
       args: z.tuple([id, agentSettings.optional()]),
       run: (sessionId: string, settings?: AgentSettings) => continuations().continueInWorktree(sessionId, settings),
+    },
+    'threads.checkpoints': {
+      args: z.tuple([]),
+      run: () => threadCheckpoints?.list() ?? [],
+    },
+    'threads.continueFromCheckpoint': {
+      args: z.tuple([z.string().uuid()]),
+      run: (taskId: string) => {
+        if (!threadCheckpoints) throw new Error('Continuing threads is unavailable on this host.')
+        return threadCheckpoints.continueHere(taskId)
+      },
     },
     'threads.noteContinued': {
       args: z.tuple([

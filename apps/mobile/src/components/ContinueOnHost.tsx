@@ -385,16 +385,18 @@ export function ContinuedCard({ event, chat }: { event: ContinuedEvent; chat: Ch
   const router = useRouter()
   const store = useStore()
   const invoke = store.invoke as unknown as Invoke
+  // A host that took the thread over names itself by its durable id, which this phone knows its own way.
+  const target = store.computers.find((pc) => pc.id === event.hostId || pc.hostId === event.hostId)?.id ?? event.hostId
   const [error, setError] = useState('')
   const bringBack = async () => {
     setError('')
     try {
-      const sessions = (await invoke(event.hostId, 'agent.list', event.taskId)) as AgentSessionInfo[]
+      const sessions = (await invoke(target, 'agent.list', event.taskId)) as AgentSessionInfo[]
       const session = sessions.at(-1)
       if (!session) throw new Error(say('That thread has no agent.'))
       if (['starting', 'running', 'needs-input'].includes(session.state))
         throw new Error(say('That thread is still working.'))
-      const tail = (await invoke(event.hostId, 'agent.tail', session.id)) as { events: { event: AgentEvent }[] }
+      const tail = (await invoke(target, 'agent.tail', session.id)) as { events: { event: AgentEvent }[] }
       const reply = latestReply(tail.events)
       if (!reply) throw new Error(say('That thread has no reply yet.'))
       await store.send(chat.id, broughtBack(event.host, reply), 'queue')
@@ -415,7 +417,7 @@ export function ContinuedCard({ event, chat }: { event: ContinuedEvent; chat: Ch
           kind="ghost"
           title={say('Open')}
           onPress={() =>
-            router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(event.hostId, event.taskId) } })
+            router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(target, event.taskId) } })
           }
         />
         <Button kind="ghost" title={say('Bring back result')} onPress={() => void bringBack()} />

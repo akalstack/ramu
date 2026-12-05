@@ -78,6 +78,8 @@ export interface Services {
   routines: RoutineService
   /** Standby copies, takeovers and moves of routines between linked hosts. */
   routineFailover?: import('../background/routineFailover').RoutineFailover
+  /** Threads' checkpoints, and other hosts' threads this host can continue from theirs. */
+  threadCheckpoints?: import('../background/threadCheckpoints').ThreadCheckpoints
   pullRequestWatches?: PullRequestWatchService
   ship?: import('../background/ship').ShipService
   /** This host's Ramu chat. */

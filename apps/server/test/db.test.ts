@@ -64,6 +64,23 @@ it('upgrades a 2.0 profile in place, running each later migration once and in or
   expect(ran).toEqual(['first', 'second'])
 })
 
+it('gives a 2.0 profile the table for other hosts’ thread checkpoints, as a new profile has it', () => {
+  const path = profile()
+  openDb(path, []).close()
+  // A profile 2.0.0-alpha.1 wrote, from before the table.
+  const old = new DatabaseSync(path)
+  old.exec('DROP TABLE thread_checkpoints')
+  old.close()
+  const db = openDb(path)
+  const columns = (target: DatabaseSync) =>
+    target.prepare("SELECT name FROM pragma_table_info('thread_checkpoints') ORDER BY cid").all()
+  const fresh = openDb(':memory:')
+  expect(columns(db)).toEqual(columns(fresh))
+  expect(columns(db)).not.toEqual([])
+  fresh.close()
+  db.close()
+})
+
 it('leaves a profile as it was when a migration fails', () => {
   const path = profile()
   openDb(path, []).close()
@@ -83,11 +100,12 @@ it('leaves a profile as it was when a migration fails', () => {
 it('refuses a profile written by a newer Ramu without changing it', () => {
   const path = profile()
   openDb(path).close()
+  const newer = versionOf(path) + 1
   const db = new DatabaseSync(path)
-  db.exec('CREATE TABLE kept (id INTEGER); PRAGMA user_version = 2002;')
+  db.exec(`CREATE TABLE kept (id INTEGER); PRAGMA user_version = ${newer};`)
   db.close()
   expect(() => openDb(path)).toThrow(/newer Ramu/)
-  expect(versionOf(path)).toBe(2002)
+  expect(versionOf(path)).toBe(newer)
   const again = new DatabaseSync(path)
   expect(again.prepare("SELECT name FROM sqlite_master WHERE name = 'kept'").get()).toBeDefined()
   again.close()
