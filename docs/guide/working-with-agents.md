@@ -113,6 +113,23 @@ Each host has a **Ramu** folder in your home folder (`~/Ramu`), made the first t
 - **Undo for chores.** In the chat and in threads with no project, the agent moves files to Ramu's trash (`files_trash`) instead of deleting them, and copies files it is about to change, system files included (`files_backup`). Ask the agent to undo a step and it puts the files back (`files_undo`). Moving more than 20 files at once asks you first in every access mode. Trash is kept in `~/Ramu/.trash/‹date›/` for 30 days, each step with a `manifest.json` naming where its files came from. Deleting a thread with no project moves its folder to the trash.
 - **Administrator rights always ask.** On Claude, a command with `sudo` or `doas` in the chat or a thread with no project asks you with the exact command every time, even in Full access. Other providers are told the same rule in their instructions.
 
+### Work cards
+
+A thread Ramu's chat starts shows in the chat as a card, on the desktop and the phone. The thread's host fills it in from what it saw, with no model call, and keeps it current while the thread works:
+
+- **Where it runs, first:** the job, who it works for (you, Ramu or a routine), the project, the identity, the host, the model and the access, and whether it is working, needs you or is ready.
+- **What changed:** the files in the thread's **Changes**, and its pull request and production deploy.
+- **Checks from exit codes:** each test, typecheck, lint or build the thread ran, newest run of each command. A check shows **Passed** only when it exited 0 after the thread's last file edit. One that ran before a later edit shows **Ran before the last edit**, one whose status was hidden (`|| true`, a pipe such as `| tail`, or a later command after `;`) shows **Exit status hidden**, and one that collected no tests shows **No tests ran**.
+- **Claims Ramu did not see:** when the thread's report (its goal's evidence) names a file the host did not see change, or a check passing that has no passing run on the card, the card marks it beside the rest.
+- **Approvals and questions** the thread waits on are answered on the card.
+
+Its buttons:
+
+- **Change** moves the work to another project, or changes its model and access, until the thread changes files. Moving starts the same request in the other project from the same chat, stops the first thread and archives it, and the card follows the move.
+- **Reply** sends a message straight into the thread's session on its host, as typing in the thread does, with no turn of Ramu's chat. **Stop** stops its turn and **Open** opens it.
+
+`@` in Ramu's message box lists running threads on every reachable host by job, project and host. A message naming one goes straight into that thread's session on its own host, linked hosts included, with no turn of Ramu's chat. When that host is offline, the message box says so and keeps the message instead of queueing it.
+
 ## Acting on several threads
 
 In the sidebar beside an open thread or project, and in **Work → Threads**, Cmd/Ctrl-click adds a thread to the selection and Shift-click selects a range, starting from the open thread when nothing is selected yet. The bar above the list pins, finishes, archives or deletes them together. **Delete** or **Backspace** deletes them, and **Esc** clears the selection. Archive and done can be undone. Delete still reviews each thread so a running command is never lost. **Show archived threads** in the command menu (or "archived" in Settings search) opens **Work → Threads** filtered to **Archived**, with each row's own actions. On the phone, the Threads list's **Archived** filter does the same.

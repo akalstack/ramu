@@ -6,7 +6,7 @@ The phone has the same places as its tabs: **Ramu**, **Work**, **Needs you** and
 
 ## Ramu
 
-The app opens on **Ramu**: the chat with Ramu on the host on screen. The header names the host, with a picker when more than one host is reachable. **Start fresh** begins a new session; the next message carries the last few exchanges. When the chat moves files to the trash or backs them up before a change, the newest steps are listed under it with **Undo**. On the phone, **Ramu** is the first tab, with the same header, **Start fresh** and **Undo** (the steps sit above the message box).
+The app opens on **Ramu**: the chat with Ramu on the host on screen. The header names the host, with a picker when more than one host is reachable. **Start fresh** begins a new session; the next message carries the last few exchanges. When the chat moves files to the trash or backs them up before a change, the newest steps are listed under it with **Undo**. On the phone, **Ramu** is the first tab, with the same header, **Start fresh** and **Undo** (the steps sit above the message box). Each thread the chat starts shows as a [work card](working-with-agents.md#work-cards), and `@` in the message box sends a message straight to a running thread.
 
 ### Morning brief
 
