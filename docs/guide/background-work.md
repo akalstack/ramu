@@ -63,6 +63,14 @@ A routine's runs list its whole history, newest first: **Show earlier runs** rea
 - **Limits:** a routine can have a monthly limit, in dollars on a login that pays per token or as a share of the plan's weekly usage on a subscription. A run at the limit doesn't start, and the routine pauses. Your own threads never count against it.
 - **Scope:** a routine can be read-only, keep to one identity, and also start for each new issue or pull request beside its clock.
 
+All of this is in the editor too, on the desktop and the phone, so no chat is needed:
+
+- **Message for you** makes the routine a reminder; a routine needs a prompt, a message or both. With a message, **Heads-up** adds early notices (10 or 30 minutes, an hour or a day before) and **Every 30 minutes until I mark it done** repeats it until **Done**, for 24 hours at most; turning that off restores the timing it had. A timing set in a chat shows in words as **Custom timing** and keeps its rule.
+- **Read only**, **New thread every run** (instead of continuing the last run's thread) and **Identity** (with two or more identities) set its scope.
+- **Monthly limit** is in US$ on a login that pays per token and in percent of the plan's weekly limit on a subscription. Beside it, the estimate says about how many runs a month the timing makes and, once the routine has run, what a month of runs comes to from its last 30 days. A message alone says it makes no model call.
+- **Reminders** above the list shows only routines with a message.
+- Changing the times of a repeating reminder asks **Just the next one** (only the next time moves, and the edit's other changes are kept) or **All from now**.
+
 ### Standby host
 
 A routine can keep running while its host is offline, on another of its [linked hosts](remote-hosts.md#from-the-desktop-app). The card names the host it runs on and its standby, such as **On Server, standby Mac mini**.
@@ -107,6 +115,17 @@ In a project with a repository on GitHub, a routine can start from new issues or
 - **The run:** its thread is titled after the item, and its prompt is the routine's prompt followed by the item's repository, number, title, link, author, labels and the start of its description, fenced as untrusted data the agent is told not to follow. At most five runs wait behind a running one.
 
 An agent can set one up with `routine_create`, using the rule `{ kind: 'forge', event: 'issue-opened' }` or `'pull-request-opened'`, with optional `labels`, `skipOwn` and `skipDrafts`.
+
+### Triggers from connectors
+
+**Start from a trigger** in the editor, on the desktop and the phone, sets up a routine from a ready-made trigger, filling its name and first prompt where you haven't written your own. A trigger whose connector isn't connected on the routine's host shows what it needs with **Set up**, which opens **Settings → Connectors**.
+
+- **Linear issue assigned to me** (the Linear connector) and **Review requested from me** (GitHub signed in on the host): the host looks every minute or two with the saved sign-in and no model call, and starts one run for each issue or pull request that appears after the routine was saved or resumed. The run's prompt is the routine's prompt followed by the item's details, fenced as untrusted data.
+- **Nightly dependency check** runs at 02:00 to update outdated or vulnerable packages on a branch and open a pull request only when the checks pass.
+- **New Sentry error** and **PagerDuty incident** start from the sender's webhook, set up as in [When a request arrives](#when-a-request-arrives). PagerDuty signs with its own secret, so paste it on the card.
+- **New mail matching…** and **Before a meeting** need the Google or Microsoft connector, and **Slack message reacted to with an emoji** needs the Slack connector. Until the host can watch those events, the trigger says it is connected but not watched yet, and nothing runs. Mail and meeting routines start read-only.
+
+An agent can set the first two up with `routine_create`, using the rule `{ kind: 'connector', event: 'linear-issue-assigned' }` or `'review-requested'`.
 
 ## Reviews and undo
 
