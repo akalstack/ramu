@@ -209,12 +209,10 @@ export function ReferenceText({ text, taskId, className }: { text: string; taskI
         return <ReferenceChipView chip={draftChip(part)} />
       },
     }
-    // A quote keeps the line break that ended it, so what was written after it starts its own paragraph below it.
+    // A quote sits inline with what was written after it, as it does in the message box.
     const source = segments
       .map((part, index) =>
-        part.kind === 'text'
-          ? part.source
-          : `[chip](${CHIP_LINK}${index})${part.kind === 'quote' && part.source.endsWith('\n') ? '\n\n' : ''}`,
+        part.kind === 'text' ? part.source : `[chip](${CHIP_LINK}${index})${part.kind === 'quote' ? ' ' : ''}`,
       )
       .join('')
       .slice(0, -1)
