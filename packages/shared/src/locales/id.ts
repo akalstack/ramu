@@ -9740,4 +9740,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Keep both as separate pull requests': 'Simpan keduanya sebagai pull request terpisah',
   '{0} rebases on {1}': '{0} di-rebase ke {1}',
   'Kept as separate pull requests': 'Disimpan sebagai pull request terpisah',
+  'Fallback settings': 'Pengaturan fallback',
+  'Fallback continues the thread when a usage limit is reached.':
+    'Fallback melanjutkan thread saat batas pemakaian tercapai.',
+  'Plan usage. {0}': 'Pemakaian paket. {0}',
 }
