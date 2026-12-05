@@ -8,6 +8,7 @@ The gallery has Ramu Default, the built-in themes (Graphite, Midnight, Forest, R
 
 - **Customize theme** edits both light and dark, with undo and a live preview of real app parts. Readability checks block combinations that are hard to read.
 - **Create with AI** (in the gallery, or **Ask AI in a thread** in the editor) opens a thread where an agent designs the theme with you from a description and up to three reference pictures. It can go beyond colors: wallpapers for desktop and phone, a see-through window, fonts, icon style and its own icons. Each draft applies to the whole app the moment it is ready, so you keep replying to change it. **Keep theme** saves it; **Revert**, or leaving the thread without keeping, restores the previous look. **Edit** opens the draft in the editor.
+- **From plugins** lists the themes your installed [plugins](plugins.md#themes) add, each marked with its plugin. Pick one like any other; **Customize a copy** keeps an editable copy of your own. Turning the plugin off or removing it removes its themes, and if one was in use, Ramu Default takes over. Plugin themes are on the computer only; the phone does not list them.
 - Export a theme as a file and import one the same way. A theme with pictures or icons exports as a `.ramu-theme` package that carries them; a theme of colors only exports as a `.ramu-theme.json` file. **Copy JSON** copies a theme without its pictures.
 
 ## Backgrounds

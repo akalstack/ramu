@@ -112,8 +112,15 @@ ramu plugin check .                      # validate everything, naming each prob
 | `.mcp.json` (or `mcpServers` in the manifest) | MCP connectors, with or without the `mcpServers` wrapper. `${CLAUDE_PLUGIN_ROOT}` is the installed copy |
 | `agents/<name>.md` | Agent definitions, installed as skills of the same name. One whose `tools` lists no editing tool tells the agent not to edit files |
 | `AGENTS.md` | A rule for every project the plugin applies to |
+| `themes/*.ramu-theme.json` | [Themes](#themes) to pick in **Settings → Appearance** |
 
 Editors check a manifest against [getramu.dev/schema/plugin.json](https://getramu.dev/schema/plugin.json) when it names it in `$schema`.
+
+### Themes
+
+A theme in a plugin is the same `.ramu-theme.json` file **Settings → Appearance** exports and imports, placed in `themes/`. Pictures it uses go beside it, as an exported `.ramu-theme` package carries them: backgrounds in `themes/pictures/` and icons in `themes/icons/`, each named by the SHA-256 of its bytes and its type (`<sha256>.webp`, `.png`, `.jpg`, `.gif` or `.svg`). A plugin has at most 10 themes.
+
+Installed and enabled, each theme is listed in **Settings → Appearance → From plugins**, marked with the plugin, and the plugin's card lists it under **What it added**. `ramu plugin check` reports a theme file that does not parse, colors that are hard to read, two themes with one id, and a picture that is missing or whose bytes do not match its name. A theme whose colors are hard to read is not offered.
 
 ### Ramu's fields
 

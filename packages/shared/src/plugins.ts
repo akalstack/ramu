@@ -65,6 +65,7 @@ export const PLUGIN_LIMITS = {
   fields: 6,
   dataSources: 12,
   readPrefixes: 60,
+  themes: 10,
 } as const
 
 /** Plugin names are what Claude Code requires: lowercase kebab case. */
@@ -773,6 +774,8 @@ export interface PluginContents {
   abilities: ({ ability: Ability } & Omit<PluginAbility, never>)[]
   dataSources: { id: string; label: string; credential: string }[]
   stacks: string[]
+  /** Its `themes/*.ramu-theme.json`, by the id and name they declare; absent on plugins installed before themes. */
+  themes?: { id: string; name: string; file: string }[]
   unused: UnusedPart[]
   requires: string | null
   problems: PluginProblem[]
@@ -839,6 +842,15 @@ export interface InstalledPlugin {
    * for that one, Ramu's that connects it.
    */
   companion: { index: string; name: string; installed: boolean } | null
+}
+
+/** A theme an enabled plugin adds, to pick in Appearance beside the themes kept on the device. */
+export interface PluginTheme {
+  pluginId: string
+  /** The plugin's name, to mark the theme as from it. */
+  plugin: string
+  theme: import('./theme').RamuTheme
+  images: import('./theme').ThemeImages
 }
 
 export interface PluginUpdate {

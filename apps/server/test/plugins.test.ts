@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { McpConnectorConnection } from '@ramu/shared/mcp'
 import { DEFAULT_APP_PREFERENCES, type AppPreferences, type ManagedSkill } from '@ramu/shared/types'
 import type { Rule, RuleInput } from '@ramu/shared/types/rules'
+import { DEFAULT_THEME } from '@ramu/shared/theme'
 import { HostCredentialStore } from '../src/credentials/store'
 import { pluginChanges, readPluginFolder, PluginReadError, READ_ONLY_SKILL_NOTE } from '../src/plugins/folder'
 import { PluginService } from '../src/plugins/service'
@@ -462,6 +463,25 @@ describe('installing', () => {
         'skills/render-reviewer/SKILL.md',
       ]),
     )
+  })
+
+  it('offers its themes while it is enabled, and none once it is turned off or removed', async () => {
+    const h = host()
+    services.push(h.service)
+    const theme = JSON.stringify({ ...DEFAULT_THEME, id: 'night', name: 'Render Night' })
+    const review = await h.service.stage({ source: renderPlugin({ 'themes/night.ramu-theme.json': theme }) })
+    expect(review.contents.themes).toEqual([
+      { id: 'night', name: 'Render Night', file: 'themes/night.ramu-theme.json' },
+    ])
+    const plugin = await h.service.confirm(review.stageId, { scope: { kind: 'all' } })
+    expect((await h.service.themes()).map((entry) => [entry.plugin, entry.theme.id, entry.theme.name])).toEqual([
+      ['render', 'render--night', 'Render Night'],
+    ])
+    h.service.setEnabled(plugin.id, false)
+    expect(await h.service.themes()).toEqual([])
+    h.service.setEnabled(plugin.id, true)
+    await h.service.remove(plugin.id)
+    expect(await h.service.themes()).toEqual([])
   })
 
   it('Remove leaves no skill, server, rule, credential or ability behind', async () => {

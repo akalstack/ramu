@@ -40,6 +40,7 @@ import {
   type PluginCredential,
   type PluginIndexInfo,
   type PluginListing,
+  type PluginTheme,
   type PluginMcpServer,
   type PluginReview,
   type PluginScope,
@@ -57,6 +58,7 @@ import { git } from '../workspace/git'
 import type { AbilityMcpTool } from '@ramu/shared/providers/abilities'
 import { mapPluginAbilities } from './abilities'
 import { pluginChanges, readPluginFolder, type PluginFingerprint, type PluginFolder } from './folder'
+import { loadPluginTheme } from './themes'
 import { fetchGitSource, latestCommit, signerName, signingKey, verifyCommit } from './source'
 import { readBounded } from '../connectors/bounded'
 import { TRACKERS, writeTrackerFolder } from '../connectors/trackers'
@@ -1736,6 +1738,19 @@ export class PluginService {
           }))
         : [],
     )
+  }
+
+  /** The themes enabled plugins add, read from their folders so a removed or disabled plugin's themes are gone. */
+  async themes(): Promise<PluginTheme[]> {
+    const found: PluginTheme[] = []
+    for (const plugin of this.state().plugins) {
+      if (!plugin.enabled || plugin.source.kind === 'built-in') continue
+      for (const part of plugin.contents.themes ?? []) {
+        const loaded = await loadPluginTheme(plugin.root, plugin.name, part.file).catch(() => null)
+        if (loaded) found.push({ pluginId: plugin.id, plugin: plugin.name, ...loaded })
+      }
+    }
+    return found
   }
 
   /** Ability mappings of installed plugins, as MCP connector connection and tool. */

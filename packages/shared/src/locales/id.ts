@@ -9776,4 +9776,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Sign in to Jira, Linear, Google or Microsoft in Settings → Connectors on the host.':
     'Masuk ke Jira, Linear, Google, atau Microsoft di Pengaturan → Konektor di host.',
   'Skills: {0}': 'Skill: {0}',
+  'From plugins': 'Dari plugin',
+  'Theme · Pick it in Appearance.': 'Tema · Pilih di Tampilan.',
+  '{names}, to pick in Settings → Appearance.': '{names}, untuk dipilih di Pengaturan → Tampilan.',
 }

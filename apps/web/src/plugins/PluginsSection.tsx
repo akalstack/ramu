@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { BookOpen, Check, ChevronDown, RefreshCw, Server, Share2 } from '@/icons'
+import { BookOpen, Check, ChevronDown, Palette, RefreshCw, Server, Share2 } from '@/icons'
 import {
   BUILT_IN_CONNECTOR_INDEX,
   CLAUDE_PLUGIN_INDEX,
@@ -908,9 +908,9 @@ function PluginDetail({
             ))}
           </ul>
         ) : (
-          plugin.mcpConnections.length + plugin.skills.length > 0 && (
+          plugin.mcpConnections.length + plugin.skills.length + (plugin.contents.themes?.length ?? 0) > 0 && (
             // What it added, each a way to where that kind lives: its servers' tools are chosen in Connectors, where
-            // every MCP server's are, and its skills open in Skills.
+            // every MCP server's are, its skills open in Skills and its themes are picked in Appearance.
             <section className="flex flex-col gap-1" aria-label={t('What it added')}>
               <span className="text-caption font-medium text-muted-foreground">{t('What it added')}</span>
               <ul className="m-0 flex list-none flex-col gap-1 p-0">
@@ -946,6 +946,29 @@ function PluginDetail({
                       </span>
                     </span>
                     <Button size="sm" variant="ghost" onClick={() => openToolSettings('skills', skill.id)}>
+                      {t('Open')}
+                    </Button>
+                  </li>
+                ))}
+                {(plugin.contents.themes ?? []).map((theme) => (
+                  <li
+                    key={theme.id}
+                    className="flex items-center justify-between gap-3 rounded-(--radius-s) bg-fill px-3 py-2 text-caption"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Palette size={14} className="flex-none text-muted-foreground" aria-hidden />
+                      <span className="flex min-w-0 flex-col">
+                        <span className="truncate text-control text-foreground">{theme.name}</span>
+                        <span className="text-muted-foreground">{t('Theme · Pick it in Appearance.')}</span>
+                      </span>
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() =>
+                        window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'appearance' } }))
+                      }
+                    >
                       {t('Open')}
                     </Button>
                   </li>

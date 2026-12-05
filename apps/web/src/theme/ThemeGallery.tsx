@@ -9,6 +9,7 @@ import {
   MoreHorizontal,
   Pencil,
   Plus,
+  Puzzle,
   SwatchBook,
   Trash2,
   Sparkles,
@@ -30,7 +31,8 @@ import {
   startTrial,
   themeById,
 } from './themes'
-import { useSelectedTheme, useThemeLibrary } from './themes'
+import { usePluginThemes, useSelectedTheme, useThemeLibrary } from './themes'
+import { openToolSettings } from '../connectors/openToolSettings'
 import { shareTheme } from './ThemeEditor'
 
 /** The app in miniature, in the current appearance: threads, a message, a reply and the message box with its send button. */
@@ -68,11 +70,14 @@ function Tile({
   selected,
   onSelect,
   actions,
+  note,
 }: {
   theme: RamuTheme
   selected: boolean
   onSelect: () => void
   actions: MenuEntry[]
+  /** Where the theme comes from, under its name. */
+  note?: string
 }) {
   return (
     <div className="group relative flex min-w-0 flex-col gap-1.5">
@@ -95,8 +100,11 @@ function Tile({
           </span>
         )}
       </Button>
-      <div className="flex h-7 items-center gap-1 pl-0.5">
-        <span className="min-w-0 flex-1 truncate text-control font-medium">{theme.name}</span>
+      <div className={`flex items-center gap-1 pl-0.5 ${note ? 'min-h-7' : 'h-7'}`}>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate text-control font-medium">{theme.name}</span>
+          {note && <span className="truncate text-caption text-muted-foreground">{note}</span>}
+        </span>
         <span className="flex-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100 motion-safe:transition-opacity">
           <Menu
             label={t('Theme actions for {name}', { name: theme.name })}
@@ -129,6 +137,7 @@ export function ThemeGallery({
   onPaste: () => void
 }) {
   const saved = useThemeLibrary()
+  const fromPlugins = usePluginThemes()
   const current = useSelectedTheme()
   const { valueOf, stage } = useStaging()
   const chosen = valueOf('theme', current.id)
@@ -230,6 +239,20 @@ export function ThemeGallery({
       onSelect: () => setRemoving(theme),
     },
   ]
+  const pluginActions = (theme: RamuTheme, pluginId: string): MenuEntry[] => [
+    ...builtInActions(theme),
+    { key: 'separator', separator: true },
+    {
+      key: 'plugin',
+      label: (
+        <>
+          <Puzzle size={13} />
+          {t('Open plugin')}
+        </>
+      ),
+      onSelect: () => openToolSettings('plugins', pluginId),
+    },
+  ]
 
   return (
     <div className="mb-4 flex flex-col gap-3" role="radiogroup" aria-label={t('Color theme')}>
@@ -276,6 +299,26 @@ export function ThemeGallery({
           ))}
         </div>
       </section>
+      {fromPlugins.length > 0 && (
+        <section aria-label={t('From plugins')} className="flex flex-col gap-2">
+          <h5 className="m-0 flex items-center gap-1.5 text-caption font-medium text-muted-foreground">
+            <Puzzle size={12} />
+            {t('From plugins')}
+          </h5>
+          <div className="grid [grid-template-columns:repeat(auto-fill,minmax(168px,1fr))] gap-x-4 gap-y-3">
+            {fromPlugins.map(({ theme, plugin, pluginId }) => (
+              <Tile
+                key={theme.id}
+                theme={theme}
+                selected={chosen === theme.id}
+                onSelect={() => choose(theme.id)}
+                actions={pluginActions(theme, pluginId)}
+                note={t('From the {0} plugin', { '0': plugin })}
+              />
+            ))}
+          </div>
+        </section>
+      )}
       <section aria-label={t('Yours')} className="flex flex-col gap-2">
         <h5 className="m-0 text-caption font-medium text-muted-foreground">{t('Yours')}</h5>
         {saved.length ? (

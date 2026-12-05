@@ -38,6 +38,7 @@ export const registerPluginHandlers: RegisterHandlers = (ctx) => {
   return {
     'plugins.list': { args: z.tuple([]), run: () => service().list() },
     'plugins.indexes': { args: z.tuple([]), run: () => service().indexes() },
+    'plugins.themes': { args: z.tuple([]), run: () => service().themes() },
     'plugins.browse': {
       args: z.tuple([z.string().max(200).optional()]),
       run: (query?: string) => service().browse(query),

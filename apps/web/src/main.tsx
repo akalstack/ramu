@@ -26,6 +26,7 @@ import { installFloatingScrollbars } from './lib/floatingScrollbars'
 import { installSelectionDismiss } from './lib/selectionDismiss'
 import { installTheme } from './theme/themes'
 import { installThemeSync } from './theme/themeSync'
+import { installPluginThemes } from './theme/pluginThemes'
 import { installEditorTheme } from './editor/customEditorTheme'
 import { App } from './App'
 import { ArtifactWindowView } from './pages/ArtifactWindow'
@@ -102,6 +103,7 @@ function Startup() {
 installAppearance()
 installTheme()
 installThemeSync()
+installPluginThemes()
 installEditorTheme()
 installFloatingScrollbars()
 installSelectionDismiss()
