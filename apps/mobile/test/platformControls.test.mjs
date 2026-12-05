@@ -704,24 +704,6 @@ test("the composer bar changes the thread's permissions in one tap, as beside th
   const full = nodes(render()).find((node) => node.props?.title === 'Full access' && node.props?.onPress)
   full.props.onPress()
   assert.deepEqual(picked, ['full'])
-  // Ramu's chat picks neither: its threads take the person's model and access.
-  const ramu = nodes(
-    hooks.render(() =>
-      Composer({
-        computerId: 'a',
-        draftKey: 'a:ramu',
-        running: false,
-        noPickers: true,
-        model: { provider: 'claude-code', model: 'opus', settings: { access: 'edits' } },
-        onModel: () => {},
-        onSend: async () => true,
-      }),
-    ),
-  )
-  assert.equal(
-    ramu.some((node) => node.type === 'ModelChip' || String(node.props?.label ?? '').startsWith('Permissions:')),
-    false,
-  )
   hooks.dispose()
 })
 
@@ -7576,10 +7558,11 @@ for (const os of ['ios', 'android']) {
         }),
       )
     const provider = nodes(render()).find((node) => node.type === References.Provider || node.type === References)
-    // Its own paragraph, its words escaped so they name no file, and the reference left for the native view's chip.
+    // Starting its own paragraph with the words after it beside it, escaped so they name no file, and the reference
+    // left for the native view's chip.
     assert.equal(
       provider.props.children.props.text,
-      'Before\n\n[The (passage) \\@src/b.ts](ramu-quote:0)\n\nSee @src/a.ts',
+      'Before\n\n[The (passage) \\@src/b.ts](ramu-quote:0) See @src/a.ts',
     )
     provider.props.value.openQuote(0)
     assert.equal(find(render(), 'QuoteSheet').props.quote, 'The [passage] @src/b.ts')

@@ -871,12 +871,9 @@ export function Composer({
   compaction,
   nextMessages,
   textOnly,
-  noPickers,
 }: {
   /** Messages go out as words only (to a sub-agent, through the thread's agent): no files and no model to pick. */
   textOnly?: boolean
-  /** Ramu's chat: its threads take the person's model and access, so the box has no model, access or agent settings. */
-  noPickers?: boolean
   /** Predicted next messages for an empty box, shown as chips above it; tapping one puts it in the box to edit or send. */
   nextMessages?: string[]
   /**
@@ -1765,22 +1762,18 @@ export function Composer({
                 style={{ borderRadius: radius.full }}
                 onPress={() => setMenu('actions')}
               />
-              {noPickers ? null : (
-                <>
-                  <ModelChip value={model} onChange={onModel} computerId={computerId} limited={limited} />
-                  {/* The thread's permissions, one tap away as beside the desktop's message box. */}
-                  <IconButton
-                    native
-                    icon={access.icon}
-                    label={translate(store.language, 'Permissions: {0}', { 0: say(access.label) })}
-                    hint={say('Choose what agents may do in this thread without asking.')}
-                    size={34}
-                    tone={access.key === 'full' ? 'accent' : 'muted'}
-                    style={{ borderRadius: radius.full }}
-                    onPress={() => setMenu('access')}
-                  />
-                </>
-              )}
+              <ModelChip value={model} onChange={onModel} computerId={computerId} limited={limited} />
+              {/* The thread's permissions, one tap away as beside the desktop's message box. */}
+              <IconButton
+                native
+                icon={access.icon}
+                label={translate(store.language, 'Permissions: {0}', { 0: say(access.label) })}
+                hint={say('Choose what agents may do in this thread without asking.')}
+                size={34}
+                tone={access.key === 'full' ? 'accent' : 'muted'}
+                style={{ borderRadius: radius.full }}
+                onPress={() => setMenu('access')}
+              />
             </>
           )}
 
@@ -1965,16 +1958,14 @@ export function Composer({
             />
           ))}
         </SheetGroup>
-        {noPickers ? null : (
-          <SheetGroup>
-            <SheetOption
-              icon={SlidersHorizontal}
-              title={say('Agent settings')}
-              help={say('Account, permissions, provider fallback and speed for this thread.')}
-              onPress={() => afterMenu(() => setMenu('settings'))}
-            />
-          </SheetGroup>
-        )}
+        <SheetGroup>
+          <SheetOption
+            icon={SlidersHorizontal}
+            title={say('Agent settings')}
+            help={say('Account, permissions, provider fallback and speed for this thread.')}
+            onPress={() => afterMenu(() => setMenu('settings'))}
+          />
+        </SheetGroup>
       </Sheet>
       <Sheet
         open={menu === 'skills'}
