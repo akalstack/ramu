@@ -12,7 +12,7 @@ Codex models and the Claude models that have fast mode (Opus and Fable) offer **
 
 After a turn ends, the empty message box shows a likely next message in grey, such as "Run the tests" or "Commit this and open a pull request". **Tab** puts it in the box to edit or send. It is never sent by itself. Up to two other suggestions sit above the box as chips. A long one ends in “…”; rest the pointer on it to read it in full. Typing anything, or **Escape**, hides them until the next turn. On the phone all of them are chips on one line above the message box. Tap one to put it in the box, or touch and hold it to read it in full first.
 
-- It is asked of the thread's own session, which already has the conversation, so it costs a small cached request. A provider that can't do that gets the end of the conversation read by the **Background model** (**Settings → Models**) instead. Either way the request also says what Ramu knows: the thread's goal, whether there are uncommitted changes, and the background commands and helpers still running. While those run, or a goal is active, the agent carries on by itself, so suggestions leave out the steps it will take anyway and offer only what you might add, such as a change of plan or another task.
+- It is a small request of its own: the **Background model** (**Settings → Models**), at its lightest effort, reads only the end of the conversation, about the last exchange, so a long thread costs no more than a short one. The request also says what Ramu knows: the thread's goal, whether there are uncommitted changes, and the background commands and helpers still running. While those run, or a goal is active, the agent carries on by itself, so suggestions leave out the steps it will take anyway and offer only what you might add, such as a change of plan or another task.
 - It is made only for a thread you have open, once per turn, and the desktop and the phone show the same suggestions. Coming back to the thread shows them again at once.
 - Nothing is suggested while the agent works or waits on you, after a turn that failed, was stopped or hit a usage limit, while messages are queued, or when no next step is clear.
 - **Settings → Threads → Suggest next message** turns it off.
@@ -128,7 +128,7 @@ Its buttons:
 - **Change** moves the work to another project, or changes its model and access, until the thread changes files. Moving starts the same request in the other project from the same chat, stops the first thread and archives it, and the card follows the move.
 - **Reply** sends a message straight into the thread's session on its host, as typing in the thread does, with no turn of Ramu's chat. **Stop** stops its turn and **Open** opens it.
 
-`@` in Ramu's message box lists running threads on every reachable host by job, project and host, then every reachable host's projects. A message naming a project starts a thread there at once, on the model and access shown in the message box, with no turn of Ramu's chat; it shows in the chat as a card. A message naming one goes straight into that thread's session on its own host, linked hosts included, with no turn of Ramu's chat. When that host is offline, the message box says so and keeps the message instead of queueing it. Files can't go with a message sent this way, since they stay on the device's host: the message box says so and keeps the message and its files, so you can remove them or open the thread. On a topic's tab, a project on the topic's host starts its thread in that topic, and a project on another host starts from that host's main chat. This works the same in Ramu's chat on the phone, a topic's tab included, where `@` lists threads and projects before files.
+`@` in Ramu's message box, or **Start in a project** above it, lists running threads on every reachable host by job, project and host, then every reachable host's projects. A message naming a project starts a thread there at once, on the model and access shown in the message box, with no turn of Ramu's chat; it shows in the chat as a card. A message naming one goes straight into that thread's session on its own host, linked hosts included, with no turn of Ramu's chat. When that host is offline, the message box says so and keeps the message instead of queueing it. Files can't go with a message sent this way, since they stay on the device's host: the message box says so and keeps the message and its files, so you can remove them or open the thread. On a topic's tab, a project on the topic's host starts its thread in that topic, and a project on another host starts from that host's main chat. This works the same in Ramu's chat on the phone, a topic's tab included, where `@` lists threads and projects before files.
 
 ### Requests across projects
 
@@ -152,7 +152,7 @@ A topic is a second chat beside Ramu's for one piece of work, such as "Billing r
 - **Closing.** **Close topic**, as a button and in the topic's menu (and on the phone), archives the topic and puts one line in the main chat naming it and its threads, with no turn of Ramu's chat. Its threads keep running. A topic nothing happened in for 7 days shows a quiet "Close this topic?" note with **Close topic** and **Keep**. **Rename…** renames it.
 - **What needs you stays in one place.** **Needs you**, approvals, the rail badge and **Run it** still collect everything from every topic; each **Needs you** row names its topic.
 
-Under an answer in Ramu's chat or a topic, **Start this as a thread** (or **Start this as a thread in ‹project›**) starts the request as a thread in one click, and it shows as a work card. Channel messages can go to topics too; see [Topics in channels](channels.md#topics-in-channels).
+When **Let threads start threads** is off, Ramu's chat cannot start work itself, so under its answer to a request for project work or a longer chore it offers **Start this as a thread** (or **Start this as a thread in ‹project›**), which starts the request as a thread in one click; it shows as a work card. With the setting on, the chat starts such threads itself. Channel messages can go to topics too; see [Topics in channels](channels.md#topics-in-channels).
 
 ## Acting on several threads
 
@@ -248,7 +248,7 @@ Agents work with artifacts through tools:
 - An artifact is a Page (HTML) or a Doc (Markdown, with Mermaid blocks for diagrams).
 - The words you edited are kept in a version marked "Edited by you".
 - `artifact_preview` checks it. `artifact_show` shows and keeps it from Ramu's chat or any thread, or adds a version to an existing artifact by its id.
-- `artifact_list` and `artifact_get` find artifacts, `artifact_records` works with an artifact's records, and `artifact_run` starts its runs.
+- `artifact_get` lists and reads artifacts, `artifact_records` works with an artifact's records, and `artifact_run` starts its runs.
 - `artifact_published` records where one is live after an agent deployed it from a project. An artifact publishes itself through **Publish to the web**.
 
 Deleting an artifact stays your action. See [Artifacts](artifacts.md).
@@ -297,13 +297,13 @@ When the agent names the variable a tool reads, such as `VERCEL_TOKEN`, the card
 
 ### Give a secret yourself
 
-Type `/secret` in the message box to give a value before the agent asks, including in a new thread's message box. The desktop opens a masked card above the box and the phone a sheet, each with a **Name** (such as *Vercel token*) and a **Value** you can show while typing. On the host itself, the desktop card also takes an optional variable name to keep the value as for later threads, as above. **Add to message** saves the value in a private file, as a card's **Save** does, and puts a reference where you typed `/secret`. It shows as a key with the name; the agent receives the file's path and an instruction to read it inside the command that needs it and never print it. The value is never in the message. The file is deleted after a day, so send the message before then.
+Type `/secret` in the message box to give a value before the agent asks, including in a new thread's message box. The desktop opens a masked card above the box and the phone a sheet, each with a **Name** (such as _Vercel token_) and a **Value** you can show while typing. On the host itself, the desktop card also takes an optional variable name to keep the value as for later threads, as above. **Add to message** saves the value in a private file, as a card's **Save** does, and puts a reference where you typed `/secret`. It shows as a key with the name; the agent receives the file's path and an instruction to read it inside the command that needs it and never print it. The value is never in the message. The file is deleted after a day, so send the message before then.
 
 ### Secrets caught before sending
 
 If a message you are about to send looks like it holds a credential, Ramu holds it and shows above the box what it found, such as **GitHub token in your message**, on the desktop and the phone. This applies to steering and queued messages too.
 
-- **Save securely** stores each value in its own private file and replaces it in the message with a reference named after what it is, or after the setting it was assigned to (`DATABASE_PASSWORD=…` is saved as *DATABASE_PASSWORD*). Read the message, then send it.
+- **Save securely** stores each value in its own private file and replaces it in the message with a reference named after what it is, or after the setting it was assigned to (`DATABASE_PASSWORD=…` is saved as _DATABASE_PASSWORD_). Read the message, then send it.
 - **Send anyway** sends it unchanged.
 - **Edit** goes back to the message with the first value selected.
 

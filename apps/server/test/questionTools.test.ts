@@ -54,12 +54,7 @@ const dataOf = (result: Awaited<ReturnType<Client['callTool']>>) =>
 
 it('exposes grouped questions through MCP without leaking unsent drafts or partial related answers', async () => {
   const tools = await client.listTools()
-  expect(tools.tools.map((tool) => tool.name)).toEqual([
-    'ask_user',
-    'question_status',
-    'wait_for_answer',
-    'close_question',
-  ])
+  expect(tools.tools.map((tool) => tool.name)).toEqual(['ask_user', 'question_status', 'close_question'])
   const asked = dataOf(
     await client.callTool({
       name: 'ask_user',
@@ -107,7 +102,7 @@ it('rejects a request from another thread and waits for the complete related gro
     }),
   )
   const requestId = asked.request.requestId
-  const waiting = client.callTool({ name: 'wait_for_answer', arguments: { requestId } })
+  const waiting = client.callTool({ name: 'question_status', arguments: { requestId, wait: true } })
   for (let attempt = 0; agents.get(sessionId).state !== 'needs-input' && attempt < 50; attempt++)
     await new Promise((resolve) => setTimeout(resolve, 10))
   expect(agents.get(sessionId).state).toBe('needs-input')
@@ -176,7 +171,7 @@ const startPinned = async (asyncQuestions: boolean, cwd: string) => {
 it('keeps the question tools a chat launched with when the async setting changes later', async () => {
   const asyncChat = await startPinned(true, '/workspace-a')
   agents.preferences = () => ({ ...DEFAULT_APP_PREFERENCES, asyncQuestions: false })
-  expect(await toolNames(asyncChat)).toEqual(['ask_user', 'question_status', 'wait_for_answer', 'close_question'])
+  expect(await toolNames(asyncChat)).toEqual(['ask_user', 'question_status', 'close_question'])
   const blockingChat = await startPinned(false, '/workspace-b')
   agents.preferences = () => ({ ...DEFAULT_APP_PREFERENCES, asyncQuestions: true })
   expect(await toolNames(blockingChat)).toEqual(['ask_user'])

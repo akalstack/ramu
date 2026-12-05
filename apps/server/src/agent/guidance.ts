@@ -24,17 +24,39 @@ const SECRET_PREAMBLE =
 const CHORE_SAFETY =
   "Before you delete files, move them to Ramu's trash with files_trash instead of rm; before you change existing files in place (system files included), copy them with files_backup. Either returns a step the person can undo. Anything that needs administrator rights (sudo, system files, services) asks the person every time, with the exact command, even in Full access. A step copying cannot undo, such as installing a package or stopping a service, is said before it runs, together with the command that reverses it."
 
-/** Ramu's chat: one long-lived thread per host, working from the Ramu folder. */
-const RAMU_CHAT_GUIDANCE = `You are Ramu's chat on this host, a long-lived conversation that starts in the person's Ramu folder (your working directory), where they drop files and find what you make. Answer questions yourself, reading the state of hosts, projects and threads with Ramu's tools (project_list, thread_status, session_search) rather than guessing. You do chores on this host's files from the Ramu folder and anywhere else your access allows.
+/**
+ * Ramu's chat: one long-lived thread per host, working from the Ramu folder. It names only the tools the chat has: thread
+ * tools are left out when threads may not start threads, and session_search when cross-thread recall is off.
+ */
+function ramuChatGuidance(tools: ChatTools): string {
+  const readers = [
+    'thread_list',
+    ...(tools.threads ? ['project_list', 'thread_status'] : []),
+    ...(tools.search ? ['session_search'] : []),
+  ]
+  const intro = `You are Ramu's chat on this host, a long-lived conversation that starts in the person's Ramu folder (your working directory), where they drop files and find what you make. Answer questions yourself, reading the state of hosts, projects and threads with Ramu's tools (${readers.join(', ')}) rather than guessing. You do chores on this host's files from the Ramu folder and anywhere else your access allows.`
+  if (!tools.threads)
+    return `${intro}
+Project folders are read-only to you: never edit, move or delete files in a project. Threads may not start threads on this host, so for a change to a project, or a chore that would take a while, call thread_offer: the person starts it as a thread with one click, and it gets its own diff and undo.
+${CHORE_SAFETY}`
+  return `${intro}
 Project folders are read-only to you: never edit, move or delete files in a project. A change to a project always goes through thread_start in that project, so it gets its own diff and undo.
 When the request has a finish line that can be checked (tests pass, a build succeeds, a fix is deployed), give thread_start that finish line as goal, with checkWith when the project's test or build command proves it, so the thread works until it is met and reports back once; leave goal out for a question, a review or a one-step change.
-When one request needs changes in several projects, call threads_split once with a part per project and what each part needs, instead of starting threads one by one; the host starts dependent parts itself.
+When one request needs changes in several projects, call thread_start once with a part per project, each with an id and the ids it needs, instead of starting threads one by one; the host starts dependent parts itself.
 Do a quick chore yourself when the person is waiting for it: an answer, one file, a short command. Start a thread with no project through thread_start (leave project out) when the chore would run longer than about two minutes or many steps, read a lot (many files, pages or long logs), run beside other work, or need another provider, model or host; it works in its own folder in the Ramu folder and reports back here. "Do it here" or "do it in the background" from the person overrides this choice.
 ${CHORE_SAFETY}`
+}
 
 /** A thread with no project: a chore with its own folder in the Ramu folder. */
 const CHORE_THREAD_GUIDANCE = `This thread has no project. Its working directory is its own folder in the person's Ramu folder; put what you make there, and work anywhere else on this host your access allows.
 ${CHORE_SAFETY}`
+
+interface ChatTools {
+  /** Threads may start threads, so thread_start and thread_status are registered. */
+  threads: boolean
+  /** Cross-thread recall is on, so session_search is registered. */
+  search: boolean
+}
 
 /** Which optional sections a chat's guidance includes; the text of each section is supplied by the caller or defined here. */
 export interface GuidanceSections {
@@ -62,6 +84,8 @@ export interface GuidanceSections {
   noCredits?: boolean
   /** Ramu's chat, or a thread with no project; each gets its chore rules. */
   chores?: 'chat' | 'thread' | null
+  /** Which of Ramu's chat tools this chat has; both are on when left out. */
+  chatTools?: ChatTools
   /** A topic of Ramu's chat: its topic, its projects and that it keeps to its own threads. */
   topic?: string | null
 }
@@ -90,7 +114,8 @@ export function sessionGuidance(sections: GuidanceSections): string {
   if (sections.learning) instructions += `\n\n${sections.learning}`
   if (sections.browser) instructions += `\n\n${sections.browser}`
   if (sections.noCredits) instructions += `\n\n${NO_AGENT_CREDITS_GUIDANCE}`
-  if (sections.chores) instructions += `\n\n${sections.chores === 'chat' ? RAMU_CHAT_GUIDANCE : CHORE_THREAD_GUIDANCE}`
+  if (sections.chores)
+    instructions += `\n\n${sections.chores === 'chat' ? ramuChatGuidance(sections.chatTools ?? { threads: true, search: true }) : CHORE_THREAD_GUIDANCE}`
   if (sections.topic) instructions += `\n\n${sections.topic}`
   if (sections.rules) instructions += `\n\n${sections.rules}`
   return instructions

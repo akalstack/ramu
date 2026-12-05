@@ -82,8 +82,8 @@ export function AgentHeader({
   onMakePage?: () => void
   /** The person's latest message, for suggesting a host whose platform it names. */
   latestRequest?: string
-  /** Ramu's chat: Find sits in its page title, and it has no project to continue in or aside to ask, so this row shows only
-   * Questions and helpers while there are any. */
+  /** Ramu's chat: Find sits in its page title, and it has no project to continue in, aside to ask or checkpoint to save
+   * (its chores undo through Ramu's trash), so this row shows only Questions and helpers while there are any. */
   bare?: boolean
 }) {
   useLanguage()
@@ -143,7 +143,7 @@ export function AgentHeader({
       {history}
       <SessionChangesButton sessionId={sessionId} taskId={taskId} />
       {taskId && !readOnly && <CommitPushButton taskId={taskId} />}
-      <SessionCheckpointButton sessionId={sessionId} />
+      {!bare && <SessionCheckpointButton sessionId={sessionId} />}
       <ThreadOriginChip taskId={taskId} />
       {state && STATE_LABEL[state] && (
         <span

@@ -902,7 +902,7 @@ describe('built-in Jira and Linear plugins', () => {
         token: 'wrong',
         fields: { site: 'acme.atlassian.net', email: 'a@b.c' },
       }),
-    ).rejects.toThrow(/Jira refused/)
+    ).rejects.toThrow(/^Jira did not accept this key\. Check it/)
   })
 
   it('refuses to add one beside a plugin of the same name', async () => {

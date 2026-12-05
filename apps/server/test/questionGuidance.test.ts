@@ -133,3 +133,22 @@ it('tells only threads that can watch a pull request to wait for it that way', (
   expect(sessionGuidance(sections)).not.toContain('gh --watch')
   expect(sessionGuidance({ ...sections, pullRequests: true })).toContain('gh --watch')
 })
+
+it("names in Ramu's chat guidance only the thread and search tools the chat has", () => {
+  const base: GuidanceSections = {
+    questions: 'native',
+    background: false,
+    advisor: false,
+    goal: null,
+    memory: undefined,
+    toolSearch: false,
+    learning: undefined,
+    chores: 'chat',
+  }
+  const full = sessionGuidance(base)
+  expect(full).toContain('thread_start')
+  expect(full).toContain('session_search')
+  const limited = sessionGuidance({ ...base, chatTools: { threads: false, search: false } })
+  for (const tool of ['thread_start', 'thread_status', 'session_search']) expect(limited).not.toContain(tool)
+  expect(limited).toContain('call thread_offer')
+})

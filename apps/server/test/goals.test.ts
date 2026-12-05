@@ -106,15 +106,17 @@ describe('Ramu goals', () => {
       expect(() => goalPreferencesSchema.parse({ maxTurns })).toThrow()
   })
 
-  it('detects through instructions at the start or later, without an interval AI judge', () => {
+  it('sets a goal at the first response for open-ended or multi-part work, and not for one bounded task', () => {
     const prompt = goalInstructions(prefs.goals, null)
-    expect(prompt).toContain('at the start or later')
-    expect(prompt).toContain('Inspect the task first before creating an implicit goal')
-    expect(prompt).toContain('multiple steps or files, tests, a verifiable outcome')
-    expect(prompt).toContain('do not by themselves justify a goal')
-    expect(prompt).toContain('Do not require certainty')
+    expect(prompt).toContain('Decide in your first response')
+    expect(prompt).toContain('find and fix whatever is broken')
+    expect(prompt).toContain('several independent deliverables in one message')
     expect(prompt).toContain('an app-wide migration with staged implementation and UI verification')
-    expect(prompt).toContain('when the scope grows')
+    expect(prompt).toContain('do not explore at length first')
+    expect(prompt).toContain('Do not require certainty')
+    expect(prompt).toContain('one bounded fix, feature, edit, rename, setup or command')
+    expect(prompt).toContain('do not by themselves make a task need a goal')
+    expect(prompt).toContain('Reassess when the scope grows')
     expect(prompt).toContain('audit ALL requirements')
     expect(goalInstructions({ mode: 'manual', maxTurns: 10 }, null)).toContain('explicitly requests')
   })
@@ -511,8 +513,8 @@ describe('Ramu goals', () => {
       id,
     )
     expect([...calls.keys()]).toEqual(['set_goal', 'get_goal', 'update_goal'])
-    expect(descriptions.get('set_goal')).toContain('Inspect the task first before creating an implicit goal')
-    expect(descriptions.get('set_goal')).toContain('do not by themselves justify a goal')
+    expect(descriptions.get('set_goal')).toContain('find and fix whatever is broken')
+    expect(descriptions.get('set_goal')).toContain('do not by themselves make a task need a goal')
     expect((await calls.get('set_goal')!({ objective: 'Check a timestamp' })).isError).toBe(true)
     expect(service.getGoal(id)).toBeNull()
     expect(

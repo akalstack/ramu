@@ -12,7 +12,6 @@ const SELF_GATED = new Set([
   'ask_user',
   'request_secret',
   'question_status',
-  'wait_for_answer',
   'close_question',
   'advisor',
   'set_goal',
@@ -26,12 +25,13 @@ const SELF_GATED = new Set([
   'memory_read',
   'session_recall',
   'session_search',
-  // These show Ramu's own approval card outside Full access; settings changes wait in theirs for Apply.
+  'thread_list',
+  // These show Ramu's own approval card outside Full access, or a card with Start all for threads with needs; settings
+  // changes wait in theirs for Apply.
   'thread_start',
-  // Only shows a card; nothing starts until the person presses Start all on it.
-  'threads_split',
   'thread_continue_in_worktree',
   'project_add',
+  'pull_request_open',
   'settings_find',
   'settings_change',
   // Reaches nothing but MCP connector calls, each through the gateway, which asks when the tool needs it.

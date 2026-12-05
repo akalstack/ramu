@@ -494,12 +494,15 @@ function Packages({ open: requested, install, kind: requestedKind, builtIn }: Se
               </ExtensionGrid>
             </>
           )}
-          <SectionTitle title={builtIn ? t('Signed in') : t('Installed')} count={ready.length} />
+          {/* With nothing added yet, an empty "Signed in 0" block only pushes the list to pick from down. */}
+          {(ready.length > 0 || query || !recommended.length) && (
+            <SectionTitle title={builtIn ? t('Signed in') : t('Installed')} count={ready.length} />
+          )}
           {ready.length ? (
             <ExtensionGrid label={builtIn ? t('Signed in') : t('Installed')}>
               {ready.map((plugin) => installedItem(plugin, false))}
             </ExtensionGrid>
-          ) : builtIn ? (
+          ) : !query && recommended.length ? null : builtIn ? (
             <Quiet>{query ? t('No service matches.') : t('None signed in yet. Pick one below.')}</Quiet>
           ) : (
             <Quiet>{query ? t('No added plugin matches.') : t('Nothing installed yet. Pick one below.')}</Quiet>
@@ -892,7 +895,10 @@ function PluginDetail({
               : []
           }
         />
-        <SafetyCheck target={{ kind: 'plugin', pluginId: plugin.id }} disabled={busy !== null} />
+        {/* A built-in service is part of Ramu itself on every host: nothing to review or carry elsewhere. */}
+        {!builtInInstalled(plugin) && (
+          <SafetyCheck target={{ kind: 'plugin', pluginId: plugin.id }} disabled={busy !== null} />
+        )}
         {plugin.update && (
           <div className="flex items-center justify-between gap-3 rounded-(--radius-s) bg-fill px-3 py-2 text-caption">
             <span className="min-w-0 text-muted-foreground">{plugin.update.changes.join('; ')}</span>
@@ -1025,7 +1031,7 @@ function PluginDetail({
             </section>
           )
         )}
-        <AvailableOn toolKey={`plugin:${plugin.name}`} status={sync} />
+        {!builtInInstalled(plugin) && <AvailableOn toolKey={`plugin:${plugin.name}`} status={sync} />}
         <PluginParts contents={plugin.contents} />
         {plugin.source.kind === 'development' && <PluginPublish plugin={plugin} onChanged={onChanged} />}
         <PluginSource source={plugin.source} />

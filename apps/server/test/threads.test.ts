@@ -1492,3 +1492,50 @@ describe('work cards in Ramu’s chat', () => {
     })
   })
 })
+
+describe('thread_list', () => {
+  it("lists the host's threads for Ramu's chat, newest first, by project and done state, and only there", async () => {
+    const chat = await ws.createTask({ projectId: NO_PROJECT, title: 'Ramu', mode: 'current' })
+    ws.setAppState(RAMU_CHAT, chat.id)
+    session('chat-session', chat.id)
+    const fix = await ws.createTask({ projectId: api.id, title: 'Fix login', mode: 'current' })
+    await ws.createTask({ projectId: web.id, title: 'Pricing page', mode: 'current' })
+    const old = await ws.createTask({ projectId: api.id, title: 'Old cleanup', mode: 'current' })
+    ws.setDone(old.id, true)
+    const { call } = tools('chat-session')
+    const active = await call('thread_list', {})
+    expect(active.threads.map((row: { title: string }) => row.title).sort()).toEqual(['Fix login', 'Pricing page'])
+    expect(active.threads[0]).toMatchObject({ threadId: expect.any(String), state: 'not started' })
+    expect(active.threads.every((row: object) => !('relation' in row))).toBe(true)
+    expect((await call('thread_list', { project: 'API' })).threads).toEqual([
+      expect.objectContaining({ threadId: fix.id, project: 'api' }),
+    ])
+    expect((await call('thread_list', { state: 'done' })).threads).toEqual([
+      expect.objectContaining({ threadId: old.id, state: 'done' }),
+    ])
+    expect(await call('thread_list', { limit: 1 })).toMatchObject({ more: 1 })
+    await expect(call('thread_list', { project: 'nope' })).rejects.toThrow('No project named')
+    // A project thread reads its own related threads with thread_status instead.
+    await callerIn(api)
+    expect(tools('caller').registered.thread_list).toBeUndefined()
+  })
+})
+
+describe('thread_start parts', () => {
+  it('keeps parts by id to Ramu’s chat and a host per thread to parts', async () => {
+    await callerIn(api)
+    const { call } = tools('caller')
+    await expect(
+      call('thread_start', {
+        request: 'x',
+        threads: [
+          { id: 'a', prompt: 'A', project: 'api' },
+          { id: 'b', prompt: 'B', project: 'web', needs: ['a'] },
+        ],
+      }),
+    ).rejects.toThrow(/only in Ramu's chat/)
+    await expect(call('thread_start', { threads: [{ prompt: 'A', project: 'api', host: 'other' }] })).rejects.toThrow(
+      /only for parts with ids/,
+    )
+  })
+})

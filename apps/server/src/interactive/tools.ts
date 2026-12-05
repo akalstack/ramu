@@ -25,7 +25,7 @@ Runtime: new documents work offline by default, including the packages built int
 Built-ins (placed in the page at preview, so they work offline and never change after publishing; prefer them over a CSS framework): <link rel="stylesheet" href="ramu:kit"> adds app-styled defaults for headings, inputs and :focus-visible plus classes .card, .btn (data-variant=primary|ghost|danger, data-size=sm|icon), .badge, .callout, .dot and .bar>span (data-tone=primary|success|warning|danger), .stat/.stat-label/.stat-value/.stat-delta, .table (td.num right-aligns), [role=tablist]/[role=tab][aria-selected], .field, .stack, .row, .grid, .muted, .small, .mono, .num; all rules have zero specificity so your CSS wins. Any Lucide icon: <svg data-icon="chevron-right"></svg> (kebab-case name; sized 1em, currentColor; add aria-label for meaningful icons). For icons created from JS, put them in a <template> and clone them. Prefer the kit and icons over hand-drawn equivalents.
 Revisions: read the current version with artifact_get; a version whose changes begin "Edited by you" holds the person's own wording, so build on it and keep their words unless they ask to change them. Pass previous {id, version} to artifact_preview with the whole page again (html, or the artifact's folder after you changed and rebuilt it there), and show it with artifact_show {artifact: id, changes} and a short changes sentence. A routine that keeps a report up to date adds a version to the same artifact on each run rather than making a new one. Checks kept with the previous version run again; drop one with dropChecks only when that behavior changed on purpose. Set stateSchema to the same explicit identifier across revisions ONLY when control keys and custom JSON retain the exact same meaning; otherwise use a new identifier or omit it. Do not put document bytes in chat or claim static screenshots are working interactions.`
 
-const ARTIFACTS_GUIDE = `Artifacts: everything shown with artifact_show is kept and listed under Work → Artifacts on every device, labeled Page or Doc, and opens full-window at its own page. One made in Ramu's chat belongs to the person and is in no project unless they named one (give project); one made in a thread belongs to its project. Later threads find one with artifact_list, read it with artifact_get and add a version with artifact_show {artifact: id, changes}. An artifact has no timer of its own: to update one on a schedule or trigger, make a routine whose run changes it. Use artifact_records and artifact_run in a thread the artifact handed off to.
+const ARTIFACTS_GUIDE = `Artifacts: everything shown with artifact_show is kept and listed under Work → Artifacts on every device, labeled Page or Doc, and opens full-window at its own page. One made in Ramu's chat belongs to the person and is in no project unless they named one (give project); one made in a thread belongs to its project. Later threads find one with artifact_get (no id lists them), read it with artifact_get {id} and add a version with artifact_show {artifact: id, changes}. An artifact has no timer of its own: to update one on a schedule or trigger, make a routine whose run changes it. Use artifact_records and artifact_run in a thread the artifact handed off to.
 Page capabilities, declared in ramu.json (at the top of a folder or among files) or <meta name="ramu-capabilities" content='{...}'> (single files), each granted by the person on first use:
 - records: {"records": {"transactions": {"fields": {"date": "date", "amount": "number", "category": "string", "note": "string?", "receipt": "file?"}}}}. Use records, not setState, for anything that grows over time (a tracker, log, checklist or sign-up list). Field types: string, number, boolean, date (YYYY-MM-DD), file, json; ? makes one optional. API: await ramuContent.records.list(collection, {where:[{field,op,value}], sort:{field,direction}, range:{field,from,to}, limit}), get, add(collection, data), update(collection, id, patch), delete(collection, id), sum(collection, field, by?, query?). A revision that adds or renames fields declares "migrate": {"newField": {"from": "oldField"} | {"default": value}}.
 - ai: {"ai": {"purpose": "Reads what you type into a transaction", "quality": "fast"|"smart", "daily": 200}}. Calls come from the artifact's own daily budget. Pick the smallest level: ramuContent.ai.ask(prompt, {schema, images}) for one call (parsing "coffee 35k yesterday", categorizing, reading a receipt image); ramuContent.ai.run(task, {schema, onStep, maxSteps}) for an artifact agent that reads and changes records and calls functions registered with ramuContent.ai.tool(name, {description, input: {field: type}}, handler); ramuContent.ai.image(prompt) for a picture (a data URL, made by a signed-in provider with image generation, from the same daily budget); ramuContent.startThread(prompt) for work that needs code or the artifact itself to change. A schema is {field: type} or [{field: type}] for a list. Never call AI on every keystroke; call it on a button or submit.
@@ -344,15 +344,14 @@ export function registerInteractiveTools(
     'artifact_read',
     {
       description:
-        'Read the saved source (html, and files for multi-file projects) of an artifact version before revising it. Only this conversation can read it.',
-      inputSchema: { id: z.string().uuid(), version: z.number().int().positive() },
+        'Read the saved source (html, and files for multi-file projects) of an artifact version this conversation published, before revising it. Without id and version it lists this conversation’s saved versions. Only this conversation can read them.',
+      inputSchema: { id: z.string().uuid().optional(), version: z.number().int().positive().optional() },
     },
-    ({ id, version }) => result(forAgent(store.get(session, id, version))),
-  )
-  server.registerTool(
-    'artifact_versions',
-    { description: 'List saved artifact versions belonging to this conversation.', inputSchema: {} },
-    () => result(store.list(session)),
+    ({ id, version }) => {
+      if (!id && version === undefined) return result(store.list(session))
+      if (!id || version === undefined) throw new Error('Pass both id and version, or neither to list the versions.')
+      return result(forAgent(store.get(session, id, version)))
+    },
   )
   if (pageTools) registerPageTools(server, pageTools.pages, pageTools.ai)
 }
@@ -360,35 +359,29 @@ export function registerInteractiveTools(
 /** Artifacts for agents in any thread: find one by name, read its sources, work with its records and start its runs. */
 function registerPageTools(server: McpServer, pages: PageStore, ai: PageAi) {
   const result = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] })
-  server.registerTool(
-    'artifact_list',
-    {
-      description: 'List the artifacts kept on this host: id, kind, title, icon, version, project and capabilities.',
-      inputSchema: {},
-    },
-    () =>
-      result(
-        pages.list().map((page) => ({
-          id: page.id,
-          kind: page.kind,
-          title: page.title,
-          icon: page.icon,
-          version: page.version,
-          projectId: page.projectId,
-          changedAt: new Date(page.changedAt).toISOString(),
-          capabilities: declaredCapabilities(page.capabilities),
-          ...(page.lastError ? { lastError: page.lastError.message } : {}),
-        })),
-      ),
-  )
+  const listed = () =>
+    result(
+      pages.list().map((page) => ({
+        id: page.id,
+        kind: page.kind,
+        title: page.title,
+        icon: page.icon,
+        version: page.version,
+        projectId: page.projectId,
+        changedAt: new Date(page.changedAt).toISOString(),
+        capabilities: declaredCapabilities(page.capabilities),
+        ...(page.lastError ? { lastError: page.lastError.message } : {}),
+      })),
+    )
   server.registerTool(
     'artifact_get',
     {
       description:
-        'Read an artifact before changing it: its folder (a Git repository holding its sources and build, one commit per version), its current html or files, capabilities, record counts and the last error a device reported. Change a page built in a folder there and rebuild it, then preview with folder and previous {id, version} and show it with artifact_show {artifact: id, changes}.',
-      inputSchema: { id: z.string().uuid() },
+        'Without id, list the artifacts kept on this host: id, kind, title, icon, version, project, capabilities and last error. With id, read one before changing it: its folder (a Git repository holding its sources and build, one commit per version), its current html or files, capabilities, record counts and the last error a device reported. Change a page built in a folder there and rebuild it, then preview with folder and previous {id, version} and show it with artifact_show {artifact: id, changes}.',
+      inputSchema: { id: z.string().uuid().optional() },
     },
     ({ id }) => {
+      if (!id) return listed()
       const page = pages.get(id)
       const document = pages.document(id)
       const counts = Object.fromEntries(

@@ -100,10 +100,11 @@ test('a reminder saves with only a message, and a connector trigger needs no tim
     validateInput({ ...valid(), prompt: '', message: 'Standup', steps: [{ kind: 'check', command: 'x' }] }, now),
     /Steps need/,
   )
-  const linear = { kind: 'connector', event: 'linear-issue-assigned' }
-  assert.equal(validateInput({ ...valid(), rule: linear }, now), null)
-  assert.equal(describeRule(linear), 'When a Linear issue is assigned to me')
-  assert.deepEqual(ruleOfKind('connector', { kind: 'daily', time: '09:00' }), linear)
+  const assigned = { kind: 'connector', event: 'issue-assigned' }
+  assert.equal(validateInput({ ...valid(), rule: assigned }, now), null)
+  assert.equal(describeRule(assigned), 'When an issue is assigned to me')
+  assert.equal(describeRule({ ...assigned, tracker: 'linear' }), 'When an issue in Linear is assigned to me')
+  assert.deepEqual(ruleOfKind('connector', { kind: 'daily', time: '09:00' }), assigned)
 })
 
 test('active routines sort by next run, then paused, then completed', () => {

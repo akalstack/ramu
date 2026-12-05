@@ -3,7 +3,8 @@ import type { AgentSessionInfo, PullRequestInfo } from '@ramu/shared/types'
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import type { AgentService } from '../src/agent'
-import { ShipService, workingDayAfter } from '../src/background/ship'
+import { registerShipTools, ShipService, workingDayAfter } from '../src/background/ship'
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { currentBranch, git, headOid } from '../src/workspace/git'
 import { pullRequestStatus } from '../src/workspace/forge'
 import { committedShipConfig } from '../src/workspace/projectConfig'
@@ -451,4 +452,21 @@ describe('a first release', () => {
     })
     expect(ship.shipping('session')).toBeNull()
   })
+})
+
+it('refuses a ship call that mixes actions instead of running only the first', async () => {
+  const calls = new Map<string, (input: Record<string, unknown>, extra: { signal: AbortSignal }) => Promise<unknown>>()
+  const server = { registerTool: (name: string, _schema: unknown, call: never) => calls.set(name, call) }
+  const service = { end: vi.fn(), moreRounds: vi.fn(), start: vi.fn() } as unknown as ShipService
+  registerShipTools(server as unknown as McpServer, service, 'session')
+  const answer = (await calls.get('ship')!(
+    { stop: true, moreRounds: true },
+    { signal: new AbortController().signal },
+  )) as {
+    isError?: boolean
+    content: { text: string }[]
+  }
+  expect(answer.isError).toBe(true)
+  expect(answer.content[0]!.text).toContain('stop, moreRounds')
+  expect(service.end).not.toHaveBeenCalled()
 })

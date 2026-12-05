@@ -12,6 +12,7 @@ import { notifyError } from '../chat/Notifications'
 import { useStagedValue } from './stagedChanges'
 import { previewAppearance, setAppearance, useAppearance, type Appearance } from '../appearance'
 import { Dropdown } from '../Menu'
+import { openOn, setOpenOn, type OpenOn } from '../openOn'
 import { SECONDARY_BUTTON_CLASS, SETTINGS_FORM_CLASS, sizeOptions } from './constants'
 import { ToggleRow, type DraftProps } from './ToggleRow'
 
@@ -35,6 +36,7 @@ export function AppearanceSettings({
   const toggleProps = { draft, onChange, busy }
   const appearance = useAppearance()
   const [stagedAppearance, stageAppearance] = useStagedValue('appearance', appearance, setAppearance)
+  const [stagedOpenOn, stageOpenOn] = useStagedValue('openOn', openOn(), setOpenOn)
   useEffect(
     () => previewAppearance(stagedAppearance === appearance ? null : stagedAppearance),
     [stagedAppearance, appearance],
@@ -88,7 +90,7 @@ export function AppearanceSettings({
   return (
     <div className={SETTINGS_FORM_CLASS}>
       <SettingsRow setting="language">
-        <SettingsLabel title={t('Language')} help={t('Choose your preferred language. Changes apply after saving.')} />
+        <SettingsLabel title={t('Language')} help={t('Choose the language Ramu uses.')} />
         <Dropdown
           label={t('App language')}
           value={draft.languagePack ? `pack:${draft.languagePack}` : draft.language}
@@ -105,6 +107,21 @@ export function AppearanceSettings({
                 : { ...draft, language: value as AppPreferences['language'], languagePack: null },
             )
           }
+        />
+      </SettingsRow>
+      <SettingsRow>
+        <SettingsLabel
+          title={t('Open Ramu on')}
+          help={t('Choose what Ramu shows when it starts. Saved on this device only.')}
+        />
+        <Dropdown
+          label={t('Open Ramu on')}
+          value={stagedOpenOn}
+          options={[
+            { value: 'ramu', label: t('Ramu’s chat') },
+            { value: 'last', label: t('Where you left off') },
+          ]}
+          onChange={(value) => stageOpenOn(value as OpenOn)}
         />
       </SettingsRow>
       <SettingsRow>

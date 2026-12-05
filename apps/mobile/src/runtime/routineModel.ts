@@ -1,6 +1,6 @@
 import type { AgentSettings, Routine, RoutineInput, RoutineRule, RoutineRun } from '@ramu/shared/types'
 import { SOURCE_DEFAULTS, WEBHOOK_PRESETS, webhookRule } from '@ramu/shared/webhooks'
-import { CONNECTOR_EVENTS, connectorRule } from '@ramu/shared/routineTriggers'
+import { connectorRule, describeConnector } from '@ramu/shared/routineTriggers'
 import { stepText } from '@ramu/shared/routineSteps'
 import { forgeRule } from '@ramu/shared/forgeTriggers'
 import { describeTiming, type Say } from '@ramu/shared/timingWords'
@@ -148,10 +148,8 @@ export function describeRule(rule: RoutineRule, lang: Lang = 'en', timezone?: st
     }
     case 'forge':
       return FORGE_LABELS[rule.event][lang]
-    case 'connector': {
-      const label = CONNECTOR_EVENTS[rule.event].label
-      return say ? say(label) : label
-    }
+    case 'connector':
+      return describeConnector(rule, say)
   }
 }
 
@@ -250,7 +248,7 @@ export function ruleOfKind(kind: RoutineRule['kind'], previous: RoutineRule, now
     case 'forge':
       return forgeRule('issue-opened')
     case 'connector':
-      return connectorRule('linear-issue-assigned')
+      return connectorRule('issue-assigned')
   }
 }
 

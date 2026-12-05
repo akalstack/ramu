@@ -32,8 +32,7 @@ export interface ForgeTrigger {
  * What a `connector` rule starts on. The host looks at the connector every minute or two, with no model call, and
  * starts a run for each item that appeared since its last look.
  */
-export type ConnectorEvent =
-  'linear-issue-assigned' | 'review-requested' | 'mail-received' | 'meeting-soon' | 'slack-reaction'
+export type ConnectorEvent = 'issue-assigned' | 'review-requested' | 'mail-received' | 'meeting-soon' | 'slack-reaction'
 /** The `connector` routine rule: an event a connected service reports, such as an issue assigned to the person. */
 export interface ConnectorTrigger {
   kind: 'connector'
@@ -44,6 +43,11 @@ export interface ConnectorTrigger {
   minutesBefore?: number
   /** For a Slack reaction: the emoji's name without colons, such as `eyes`. */
   emoji?: string
+  /**
+   * For an assigned issue: only this tracker's issues, as Work → Issues names it (`jira`, `linear`, `github`, `gitlab`
+   * or `connector:<data source id>`); absent takes every tracker connected on the host.
+   */
+  tracker?: string
 }
 /**
  * What a run does after its prompt, in the same thread, each once the one before has finished: `ask` sends another

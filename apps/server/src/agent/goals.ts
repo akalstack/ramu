@@ -14,12 +14,16 @@ export const goalPreferencesSchema = z.object({
   maxTurns: z.number().int().min(1).max(1000).nullable().default(10),
 })
 
-const AUTO_GOAL_POLICY = `A goal schedules automatic follow-up agent turns after your response ends; it is not a task plan or progress tracker. Decide in this order:
-1. Respect an explicit request not to create a goal or automatically continue. Questions, explanations, brainstorming and plan-only discussion do not authorize implementation or an implicit goal.
+const AUTO_GOAL_POLICY = `A goal makes Ramu start another agent turn by itself after your response ends, until the work is done and verified; it is not a plan or a progress tracker. Decide in your first response, in this order:
+1. Respect an explicit request not to create a goal or to keep going by itself. Questions, explanations, brainstorming and plan-only discussion authorize no implementation and no goal.
 2. A /goal command has already created the goal; Ramu sends it as "Work toward this Ramu goal", so work toward it without calling set_goal again, which would replace the person’s wording. A message that asks in words for a Ramu goal is the other explicit request; then call set_goal and quote the person’s exact words in continuationReason. Never write a quote or a /goal the person did not send. A greeting, a test message, a question or a single action (such as opening an app) is never a goal request: answer it or do it directly.
-3. Otherwise, default to doing the task directly. Inspect the task first before creating an implicit goal. Ask: what authorized work is likely to need another agent turn after this one, and what inspected evidence supports that? If you cannot name both, continue without a goal. Several tool calls, multiple steps or files, tests, a verifiable outcome, or elapsed time alone do not by themselves justify a goal. Routine fixes, features, edits, renames, setup and commands normally need no goal, and neither does work you can likely finish in this turn.
-4. If inspected evidence makes multiple agent turns and automatic continuation likely, call set_goal before substantial implementation. Include the inspected facts AND the work likely to remain for a later turn in continuationReason. Do not require certainty that the current turn will run out. Examples include an app-wide migration with staged implementation and UI verification, a broad refactor across subsystems, or a batch service that only unlocks the next batch in another agent turn. Task size or slow validation alone is insufficient without a concrete continuation need.
-Reassess at the start or later when the scope grows or substantial work remains. A goal does not replace doing the work now or justify ending a turn early. Do all useful authorized work available in this turn; do not finish with only a progress report when that work is still possible. Keep a goal active for work requiring a later turn, completed only with verification evidence, or blocked when required input or an external obstacle leaves no useful independent work.`
+3. Call set_goal before substantial work when the request cannot honestly be finished and verified in one turn:
+- its scope is open-ended: find and fix whatever is broken, review or audit an area and act on what you find, dogfood or test an app and fix its bugs, clean up across a codebase;
+- it bundles several independent deliverables in one message, such as reviewing a set of tools, testing the app and fixing what turns up;
+- it works through a list whose length is not known yet, or in stages where a later stage needs an earlier one's result, such as an app-wide migration with staged implementation and UI verification, or a batch service that only unlocks the next batch in another agent turn.
+A quick look at the request and the repository is enough to decide; do not explore at length first, because that exploration is the work the goal keeps going. Do not require certainty that this turn will run out.
+4. Otherwise do the task directly without a goal: a question, or one bounded fix, feature, edit, rename, setup or command you can finish and check in this turn. Several tool calls, several files, tests or a slow check do not by themselves make a task need a goal.
+In continuationReason name what makes the work span turns (the open scope, the separate deliverables or the stages) and what will likely remain for a later turn. Reassess when the scope grows: a direct task that turns out open-ended gets a goal then. A goal does not replace doing the work now or justify ending a turn early. Do all useful authorized work available in this turn; do not finish with only a progress report when that work is still possible. Keep a goal active for work requiring a later turn, completed only with verification evidence, or blocked when required input or an external obstacle leaves no useful independent work.`
 
 /** The part of a goal worth repeating in every prompt; evidence, check output and stall bookkeeping stay out of it. */
 function promptGoal(goal: ChatGoal) {
@@ -88,7 +92,7 @@ export function registerGoalTools(server: McpServer, agents: AgentService, sessi
           .min(1)
           .max(8000)
           .describe(
-            'Name the inspected facts and the authorized work likely to need a later agent turn. Task size, steps, files or tests alone are insufficient. For an explicit user goal request, quote the person’s exact words instead; never invent a quote. For a refinement, name the requirement the user added, removed or changed.',
+            'Name what makes the work span turns (an open-ended scope, several separate deliverables or dependent stages) and the authorized work likely to remain for a later turn. Task size, steps, files or tests alone are insufficient. For an explicit user goal request, quote the person’s exact words instead; never invent a quote. For a refinement, name the requirement the user added, removed or changed.',
           ),
       },
     },
@@ -96,7 +100,7 @@ export function registerGoalTools(server: McpServer, agents: AgentService, sessi
       result(() => {
         if (!continuationReason?.trim())
           throw new Error(
-            'Do the task directly without a goal unless it is likely to require multiple agent turns and automatic continuation. Provide continuationReason based on inspected evidence, or quote an explicit user goal request.',
+            'Do the task directly without a goal unless it is open-ended, bundles separate deliverables or runs in dependent stages. Provide continuationReason naming which, or quote an explicit user goal request.',
           )
         const problem = agents.goalContinuationProblem(sessionId, continuationReason)
         if (problem) throw new Error(problem)

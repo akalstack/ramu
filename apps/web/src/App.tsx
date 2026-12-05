@@ -95,7 +95,7 @@ import { WorkPage } from './work/WorkPage'
 import { ChoreSteps, RamuChatStatus, RamuHeader, useRamuChat } from './ramu/RamuPage'
 import { useRamuTopics, useSelectedTopic } from './ramu/topics'
 import { StaleTopicNote } from './ramu/TopicTabs'
-import { MorningBriefCards } from './ramu/MorningBriefCard'
+import { HomeLive } from './needs-you/Brief'
 import { LINK_TARGET_KEY, linkTargetFrom, pullRequestLinkKey } from '@ramu/shared/browserLinks'
 import { deviceStorage } from './deviceStorage'
 import { useNeedsYouModel } from './needs-you/useNeedsYou'
@@ -772,25 +772,23 @@ function Shell() {
         <div
           className="sidebar-titlebar @container flex flex-none items-center gap-2 min-w-0 h-full pr-2 pl-[max(16px,_calc(var(--window-controls-inset,_0px)_+_8px))]"
           style={{
+            // Folded, the slot still fits the wordmark, and the sidebar toggle beside it outside a page.
             width: sidebarCollapsed
-              ? 'calc(var(--window-controls-inset, 0px) + 44px)'
+              ? `calc(var(--window-controls-inset, 0px) + ${pageShown ? 100 : 132}px)`
               : 'calc(var(--nav-width) + var(--rail-width))',
           }}
         >
-          {!sidebarCollapsed && (
-            <>
-              <Button
-                variant="secondary"
-                type="button"
-                className="bg-fill hover:bg-fill-hover wordmark-link min-w-0 shrink [&:hover:not(:disabled)]:bg-transparent [&:hover:not(:disabled)]:[border:0] [&:hover_.app-wordmark]:opacity-100 bg-transparent [border:0] p-0 min-h-0 rounded-(--radius-s) cursor-pointer [-webkit-app-region:no-drag]"
-                aria-label="Ramu"
-                title="Ramu"
-                onClick={() => ws.showRamu()}
-              >
-                <Wordmark className="app-wordmark block max-w-full [opacity:0.94]" height={15} />
-              </Button>
-            </>
-          )}
+          {/* The wordmark stays on every screen, so Ramu's name does not vanish when a page folds the sidebar. */}
+          <Button
+            variant="secondary"
+            type="button"
+            className="bg-fill hover:bg-fill-hover wordmark-link min-w-0 shrink [&:hover:not(:disabled)]:bg-transparent [&:hover:not(:disabled)]:[border:0] [&:hover_.app-wordmark]:opacity-100 bg-transparent [border:0] p-0 min-h-0 rounded-(--radius-s) cursor-pointer [-webkit-app-region:no-drag]"
+            aria-label="Ramu"
+            title="Ramu"
+            onClick={() => ws.showRamu()}
+          >
+            <Wordmark className="app-wordmark block max-w-full [opacity:0.94]" height={15} />
+          </Button>
           {!pageShown && <div className="ml-auto flex items-center">{sidebarToggle}</div>}
         </div>
         {pageShown ? (
@@ -897,11 +895,11 @@ function Shell() {
                 <RamuHeader key={`ramu-header:${shownHost}`} topics={ramuTopics.data ?? []} topic={openTopic ?? null} />
               )}
               {openTopic && ramuPage && <StaleTopicNote key={openTopic.id} topic={openTopic} />}
+              {/* Home is the chat and what is live now; the day's brief, which repeats much of it, is on Needs you. */}
               {ramuChatId && !openTopic && (
-                <MorningBriefCards
-                  key={`brief:${shownHost}`}
-                  hosts={[shownHost]}
-                  className="flex-none max-h-[45%] w-full max-w-[calc(var(--chat-column-width)_+_2rem)] mx-auto overflow-auto px-4 pt-3"
+                <HomeLive
+                  key={`live:${shownHost}`}
+                  className="flex-none max-h-[40%] w-full max-w-[calc(var(--chat-column-width)_+_2rem)] mx-auto overflow-auto px-4 pt-3"
                 />
               )}
               <div key={`task-area:${shownHost}`} className="task-area flex-1 min-h-0 flex">

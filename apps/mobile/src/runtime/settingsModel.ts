@@ -341,7 +341,7 @@ export const SETTINGS_ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
           kind: 'toggle',
           path: 'threadsStartThreads',
           title: 'Let threads start threads',
-          help: "Agents can start threads in this project, other projects and hosts added for agents. A paired host's agents can also start threads here. Sub-agents are not affected. Turn off so only you start threads.",
+          help: "Ramu's chat and threads can start threads in any project, here or on a linked host, and a linked host's threads can start them here. Turn off so only you start threads: Ramu's chat then asks you to start project work yourself.",
           words: 'agent thread start delegate host',
         },
       ],

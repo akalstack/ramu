@@ -84,7 +84,7 @@ import { draftPluginsFolder } from './tools'
 import { loadPluginLanguage } from './locales'
 import { fetchGitSource, latestCommit, signerName, signingKey, verifyCommit } from './source'
 import { readBounded } from '../connectors/bounded'
-import { TRACKERS, writeTrackerFolder } from '../connectors/trackers'
+import { KeyRefused, TRACKERS, writeTrackerFolder } from '../connectors/trackers'
 import { SUITES } from '../connectors/suites/catalog'
 import {
   suiteApi,
@@ -864,7 +864,11 @@ export class PluginService {
     // A built-in connector's key is checked by Ramu's own call to the service, as its issues are read.
     const account =
       record.source.kind === 'built-in' && isBuiltInTracker(record.name)
-        ? await TRACKERS[record.name].check({ token, fields }, this.fetcher)
+        ? await TRACKERS[record.name].check({ token, fields }, this.fetcher).catch((error: unknown) => {
+            throw error instanceof KeyRefused
+              ? new Error(`${error.service} did not accept this key. Check it, or make a new one, and paste it again.`)
+              : error
+          })
         : await this.check(slot, { token, fields })
     await this.saved(pluginId, slotId, identity).save({ token, fields, account })
     const current = this.record(pluginId).credentials[slotId]

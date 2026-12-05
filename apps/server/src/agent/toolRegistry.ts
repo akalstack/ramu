@@ -13,7 +13,6 @@ type Entry = {
 export const ALWAYS_LOADED: ReadonlySet<string> = new Set([
   'ask_user',
   'question_status',
-  'wait_for_answer',
   'close_question',
   // Always loaded: an agent that never finds it asks for the secret in chat.
   'request_secret',

@@ -162,6 +162,27 @@ export function SettingsPage({
     onSection(entry.section)
     reveal(entry.title)
   }
+  // What the row under the title says. With one host and nothing to report, "Changes apply to this host" says nothing
+  // the person does not know, so the row is left out; a host needing permission still shows it.
+  const statusText = !scope
+    ? null
+    : scope.loading
+      ? t('Loading settings…')
+      : scope.targets.some((entry) => entry.error)
+        ? scope.targets
+            .filter((entry) => entry.error)
+            .map((entry) => `${entry.name}: ${entry.error}`)
+            .join(' · ')
+        : scope.readOnlyHosts.length
+          ? `${scope.readOnlyHosts.join(', ')}: ${t(VIEW_ONLY_WRITE_NOTICE)}`
+          : (scope.message ??
+            (scope.available.length > 1
+              ? t('Changes apply to {0}. To change another host, choose it in the sidebar.', {
+                  0: scope.targets[0]?.name ?? t('This host'),
+                })
+              : scope.permissionHosts.length
+                ? t('Changes apply to this host.')
+                : null))
   const title = (text: string, hits: number[]) =>
     hits.length ? [...text].map((char, i) => (hits.includes(i) ? <mark key={i}>{char}</mark> : char)) : text
   return (
@@ -184,6 +205,17 @@ export function SettingsPage({
         <header className="settings-page-header [&_h2]:m-0 whitespace-nowrap [&_h2]:text-heading [&_h2]:font-semibold [&_[data-slot='dialog-title']]:m-0 flex items-center gap-3 min-h-[58px] p-[12px_20px]">
           <DialogTitle>{t('Settings')}</DialogTitle>
           <span className="grow flex-1 min-w-0 text-left" />
+          {scope && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="flex-none whitespace-nowrap text-muted-foreground hover:text-foreground"
+              disabled={busy || scope.loading}
+              onClick={() => scope.reload()}
+            >
+              {hasChanges ? t('Discard changes and reload') : t('Reload settings')}
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="icon-sm"
@@ -195,40 +227,15 @@ export function SettingsPage({
             <X size={16} />
           </Button>
         </header>
-        {scope && (
+        {scope && statusText && (
           <div
             className="flex min-h-10 flex-nowrap items-center gap-3 border-b border-line px-5 py-1.5 text-caption text-muted-foreground"
             role="status"
           >
-            <span className="min-w-0 grow truncate">
-              {scope.loading
-                ? t('Loading settings…')
-                : scope.targets.some((entry) => entry.error)
-                  ? scope.targets
-                      .filter((entry) => entry.error)
-                      .map((entry) => `${entry.name}: ${entry.error}`)
-                      .join(' · ')
-                  : scope.readOnlyHosts.length
-                    ? `${scope.readOnlyHosts.join(', ')}: ${t(VIEW_ONLY_WRITE_NOTICE)}`
-                    : (scope.message ??
-                      (scope.available.length > 1
-                        ? t('Changes apply to {0}. To change another host, choose it in the sidebar.', {
-                            0: scope.targets[0]?.name ?? t('This host'),
-                          })
-                        : t('Changes apply to this host.')))}
-            </span>
+            <span className="min-w-0 grow truncate">{statusText}</span>
             {scope.permissionHosts.map((host) => (
               <PermissionNeeded key={host} host={host} permission="settings" />
             ))}
-            <Button
-              variant="ghost"
-              size="sm"
-              className="flex-none whitespace-nowrap"
-              disabled={busy || scope.loading}
-              onClick={() => scope.reload()}
-            >
-              {hasChanges ? t('Discard changes and reload') : t('Reload settings')}
-            </Button>
           </div>
         )}
         <div className="settings-page-body flex flex-1 min-h-0">
@@ -318,45 +325,48 @@ export function SettingsPage({
             </fieldset>
           </div>
         </div>
-        <footer className="settings-page-footer border-t border-line [&_.error]:flex-1 [&_.error]:[overflow-wrap:anywhere] flex-none flex items-center gap-2 p-[12px_20px] min-h-[58px]">
-          {error && (
-            <span className="error text-bad small text-caption" role="alert">
-              {error}
-            </span>
-          )}
-          <span className="grow flex-1 min-w-0 text-left" />
-          <Button variant="secondary" className="bg-fill hover:bg-fill-hover" disabled={busy} onClick={onClose}>
-            {t('Cancel')}
-          </Button>
-          <Button
-            variant="default"
-            className={PRIMARY_ACTION_CLASS}
-            disabled={
-              busy ||
-              !hasChanges ||
-              (scope && !scope.ready) ||
-              !!scope?.readOnlyHosts.length ||
-              !!scope?.permissionHosts.length ||
-              undefined
-            }
-            title={
-              busy
-                ? undefined
-                : scope && !scope.ready
-                  ? t('Loading settings…')
-                  : scope?.readOnlyHosts.length
-                    ? t(VIEW_ONLY_WRITE_NOTICE)
-                    : scope?.permissionHosts.length
-                      ? t('Allow settings access on the host first.')
-                      : !hasChanges
-                        ? t('No changes to save yet.')
-                        : undefined
-            }
-            onClick={onSave}
-          >
-            {busy ? t('Saving…') : t('Save changes')}
-          </Button>
-        </footer>
+        {/* Switches and choices apply as they change, so Save shows only for typed changes waiting to be written. */}
+        {(hasChanges || busy || error) && (
+          <footer className="settings-page-footer border-t border-line [&_.error]:flex-1 [&_.error]:[overflow-wrap:anywhere] flex-none flex items-center gap-2 p-[12px_20px] min-h-[58px]">
+            {error && (
+              <span className="error text-bad small text-caption" role="alert">
+                {error}
+              </span>
+            )}
+            <span className="grow flex-1 min-w-0 text-left" />
+            <Button variant="secondary" className="bg-fill hover:bg-fill-hover" disabled={busy} onClick={onClose}>
+              {t('Cancel')}
+            </Button>
+            <Button
+              variant="default"
+              className={PRIMARY_ACTION_CLASS}
+              disabled={
+                busy ||
+                !hasChanges ||
+                (scope && !scope.ready) ||
+                !!scope?.readOnlyHosts.length ||
+                !!scope?.permissionHosts.length ||
+                undefined
+              }
+              title={
+                busy
+                  ? undefined
+                  : scope && !scope.ready
+                    ? t('Loading settings…')
+                    : scope?.readOnlyHosts.length
+                      ? t(VIEW_ONLY_WRITE_NOTICE)
+                      : scope?.permissionHosts.length
+                        ? t('Allow settings access on the host first.')
+                        : !hasChanges
+                          ? t('No changes to save yet.')
+                          : undefined
+              }
+              onClick={onSave}
+            >
+              {busy ? t('Saving…') : t('Save changes')}
+            </Button>
+          </footer>
+        )}
       </DialogContent>
     </Dialog>
   )

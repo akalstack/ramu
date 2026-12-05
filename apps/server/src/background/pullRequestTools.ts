@@ -3,7 +3,13 @@ import { z } from 'zod'
 import { coversPath } from '../agent/covers'
 import { pullRequestStage } from '@ramu/shared/pullRequests'
 import { PULL_REQUEST_REACTIONS, PULL_REQUEST_SUPPORT } from '@ramu/shared/pullRequestSupport'
-import type { PullRequestReaction, PullRequestWrite } from '@ramu/shared/types'
+import type {
+  ForgeStatus,
+  PullRequestDraft,
+  PullRequestInput,
+  PullRequestReaction,
+  PullRequestWrite,
+} from '@ramu/shared/types'
 import type { AgentService } from '../agent'
 import type { Workspace } from '../workspace/workspace'
 import * as forge from '../workspace/forge'
@@ -13,6 +19,13 @@ import type { PullRequestWatchService } from './pullRequestWatches'
 
 const GUIDE =
   'Pull request tools work on GitHub, GitLab, Bitbucket and Azure DevOps alike, as the account of the thread’s repository. Use them for every pull request action instead of gh, glab or the website: each write appears in a card in this thread showing exactly what goes out. In Full access comments, replies, line comments, resolving, reactions, reviewers and edits post at once and the card offers Undo; otherwise they wait for the person to press Post. Approving, requesting changes, withdrawing a review, merging, closing and changing the base branch always wait for the person, in every mode: say it is waiting, never claim it was done. A tool that answers that the service lacks something means exactly that; tell the person in those words and post nothing else instead.'
+
+/**
+ * The full guide sits on the reading tools an agent calls first; every write repeats only what it must not get wrong,
+ * since its result already says whether it posted or waits.
+ */
+const WRITE_NOTE =
+  'Use this instead of gh, glab or the website. It shows in a card in this thread; the result says whether it posted or waits for the person to press Post. Never claim a waiting write was done.'
 
 const reference = z
   .string()
@@ -35,6 +48,16 @@ const placement = {
     .describe('Replacement text for the line or range, posted as a suggested change.'),
 }
 
+/**
+ * The host's own Open pull request, as the desktop's button runs it: on the base branch the commits move to a new branch,
+ * the branch is pushed, agent credits come out where the person asked, and the pull request is linked to the thread
+ * and followed.
+ */
+export interface PullRequestOpener {
+  draft(taskId: string, repoId: string): Promise<PullRequestDraft>
+  create(taskId: string, repoId: string, input: PullRequestInput): Promise<ForgeStatus & { setupError?: string }>
+}
+
 /** The pull request tools of one thread; the authenticated MCP connection supplies the session. */
 export function registerPullRequestTools(
   server: McpServer,
@@ -44,6 +67,7 @@ export function registerPullRequestTools(
   workspace: Workspace,
   index: PullRequestIndex,
   watches: Pick<PullRequestWatchService, 'status' | 'watch'>,
+  opener?: PullRequestOpener,
 ) {
   const result = async (work: () => unknown) => {
     try {
@@ -58,7 +82,7 @@ export function registerPullRequestTools(
   const write = (name: string, description: string, input: z.ZodRawShape, build: (args: never) => PullRequestWrite) =>
     server.registerTool(
       name,
-      { description: `${description} ${GUIDE}`, inputSchema: { pullRequest: reference, ...input } },
+      { description: `${description} ${WRITE_NOTE}`, inputSchema: { pullRequest: reference, ...input } },
       (args: { pullRequest: string }) =>
         result(async () => {
           const outcome = await writes.request(sessionId, args.pullRequest, build(args as never))
@@ -107,6 +131,79 @@ export function registerPullRequestTools(
         )
       }),
   )
+  if (opener)
+    server.registerTool(
+      'pull_request_open',
+      {
+        description:
+          'Opens a pull request for this thread’s branch, the way Open pull request does in Ramu: on the base branch its commits first move to a new branch (branch, or a suggested name), the branch is pushed, and the pull request is linked to this thread, which then hears about failing checks and reviews. Use it instead of gh, glab or the website, on GitHub, GitLab, Bitbucket and Azure DevOps alike. body says what changed and how you tested it. base defaults to the repository’s default branch. repository picks one when the thread has several. Outside Full access the person approves first; if they decline, do not retry. Returns the pull request’s link.',
+        inputSchema: {
+          title: z.string().trim().min(1).max(300),
+          body: z.string().trim().min(1).max(60_000),
+          base: z.string().trim().min(1).max(250).optional(),
+          branch: z
+            .string()
+            .trim()
+            .min(1)
+            .max(250)
+            .optional()
+            .describe('The new branch for commits made on the base branch; ignored on any other branch.'),
+          draft: z.boolean().optional(),
+          repository: z.string().trim().min(1).max(200).optional(),
+          reviewers: people.optional(),
+        },
+      },
+      ({ title, body, base, branch, draft, repository, reviewers }, extra) =>
+        result(async () => {
+          const session = agents.get(sessionId)
+          const bindings = workspace
+            .listBindings(session.taskId)
+            .filter((binding) => !binding.folderOnly && !binding.notGit && coversPath(session.covers, binding.cwd))
+          const wanted = repository?.toLowerCase()
+          const binding = wanted
+            ? bindings.find((entry) => entry.repoName.toLowerCase() === wanted || entry.repoId === repository)
+            : bindings.length === 1
+              ? bindings[0]
+              : undefined
+          if (!binding)
+            throw new Error(
+              bindings.length
+                ? `Pass repository, one of: ${bindings.map((entry) => entry.repoName).join(', ')}.`
+                : 'This thread has no Git repository to open a pull request from.',
+            )
+          const suggested = await opener.draft(session.taskId, binding.repoId)
+          const target = base ?? suggested.base
+          const newBranch = suggested.branch && target === suggested.base ? (branch ?? suggested.branch) : undefined
+          if (session.settings.access !== 'full') {
+            const allowed = await agents.requestPermission(
+              sessionId,
+              'opening a pull request',
+              `${title}\n\n${newBranch ? `Commits move to the new branch ${newBranch}, which` : 'This branch'} is pushed and opened as a${draft ? ' draft' : ''} pull request into ${target} in ${binding.repoName}.`,
+              extra.signal,
+            )
+            if (!allowed) return { opened: false, message: 'The person chose not to open it. Do not retry.' }
+          }
+          const status = await opener.create(session.taskId, binding.repoId, {
+            title,
+            body,
+            base: target,
+            draft: draft ?? false,
+            ...(newBranch ? { branch: newBranch } : {}),
+            ...(reviewers?.length ? { reviewers } : {}),
+          })
+          const pr = status.pullRequest
+          if (!pr)
+            throw new Error('The service did not return the pull request; pull_request_list shows whether it opened.')
+          return {
+            opened: true,
+            url: pr.url,
+            number: pr.number,
+            ...(newBranch ? { branch: newBranch } : {}),
+            ...(status.setupError ? { notSet: status.setupError } : {}),
+            note: 'Linked to this thread; failing checks and review comments arrive here. Do not open it again.',
+          }
+        }),
+    )
   const linked = () => {
     const task = workspace.getTask(agents.get(sessionId).taskId)
     return index.linksOf(task).map((pr) => ({ number: pr.number, title: pr.title, url: pr.url, stage: pr.stage }))

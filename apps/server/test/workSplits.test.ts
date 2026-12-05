@@ -250,7 +250,7 @@ const ramuChat = async () => {
 
 const etaRequest = {
   request: 'Show the delivery ETA on the order page, web and app, open PRs',
-  parts: [
+  threads: [
     {
       id: 'api',
       title: 'Add deliveryEta to orders',
@@ -329,7 +329,7 @@ const briefOf = (taskId: string) => {
 describe('requests across projects', () => {
   it('shows one card for the api, web and mobile request and starts nothing before Start all', async () => {
     await ramuChat()
-    const out = await tools('chat')('threads_split', etaRequest)
+    const out = await tools('chat')('thread_start', etaRequest)
     expect(out.parts).toEqual([
       { id: 'api', project: 'api', needs: [] },
       { id: 'web', project: 'web', needs: ['api'] },
@@ -354,18 +354,18 @@ describe('requests across projects', () => {
     await ramuChat()
     const call = tools('chat')
     await expect(
-      call('threads_split', {
+      call('thread_start', {
         request: 'x',
-        parts: [
+        threads: [
           { id: 'a', prompt: 'A', project: 'api', needs: ['b'] },
           { id: 'b', prompt: 'B', project: 'web', needs: ['a'] },
         ],
       }),
     ).rejects.toThrow(/circle/)
     await expect(
-      call('threads_split', {
+      call('thread_start', {
         request: 'x',
-        parts: [
+        threads: [
           { id: 'a', prompt: 'A', project: 'api', needs: ['c'] },
           { id: 'b', prompt: 'B', project: 'web' },
         ],
@@ -376,7 +376,7 @@ describe('requests across projects', () => {
 
   it('starts web and mobile with no Ramu turn once the api branch is pushed with passing checks, briefed with its diff', async () => {
     await ramuChat()
-    const { splitId } = await tools('chat')('threads_split', etaRequest)
+    const { splitId } = await tools('chat')('thread_start', etaRequest)
     await splits.act(splitId, { kind: 'start' })
     const apiPart = partOf(splitId, 'api')
     expect(apiPart.state).toBe('running')
@@ -435,7 +435,7 @@ describe('requests across projects', () => {
     const admission = new AdmissionQueue({ pressure: () => pressure, running: () => 0, limit: () => 4 })
     service.admission = admission
     await ramuChat()
-    const { splitId } = await tools('chat')('threads_split', etaRequest)
+    const { splitId } = await tools('chat')('thread_start', etaRequest)
     // Start all is the person's: the api part starts although the host is low on memory.
     await splits.act(splitId, { kind: 'start' })
     expect(starts).toBe(1)
@@ -458,7 +458,7 @@ describe('requests across projects', () => {
 
   it('waits for failing forge checks even when the thread’s own checks passed', async () => {
     await ramuChat()
-    const { splitId } = await tools('chat')('threads_split', etaRequest)
+    const { splitId } = await tools('chat')('thread_start', etaRequest)
     await splits.act(splitId, { kind: 'start' })
     const apiPart = partOf(splitId, 'api')
     commitAndPush(apiPart.taskId!, { 'openapi.yaml': 'paths: {}\n' })
@@ -473,10 +473,10 @@ describe('requests across projects', () => {
 
   it('ends with the three pull requests and the merge order the needs give', async () => {
     await ramuChat()
-    const { splitId } = await tools('chat')('threads_split', {
+    const { splitId } = await tools('chat')('thread_start', {
       ...etaRequest,
       // Listed out of order: the merge order still puts the api first.
-      parts: [etaRequest.parts[1], etaRequest.parts[0], etaRequest.parts[2]],
+      threads: [etaRequest.threads[1], etaRequest.threads[0], etaRequest.threads[2]],
     })
     await splits.act(splitId, { kind: 'start' })
     const apiPart = partOf(splitId, 'api')
@@ -504,7 +504,7 @@ describe('requests across projects', () => {
 
   it('edits a part’s project and job, and removing a part drops it from the others’ needs', async () => {
     await ramuChat()
-    const { splitId } = await tools('chat')('threads_split', etaRequest)
+    const { splitId } = await tools('chat')('thread_start', etaRequest)
     await splits.act(splitId, { kind: 'edit', partId: 'mobile', projectId: web.id, job: 'Show the ETA in the PWA' })
     expect(partOf(splitId, 'mobile')).toMatchObject({ project: { id: web.id }, job: 'Show the ETA in the PWA' })
     await splits.act(splitId, { kind: 'remove', partId: 'api' })
@@ -520,7 +520,7 @@ describe('requests across projects', () => {
 
   it('stops every part with Stop, and a waiting part never starts', async () => {
     await ramuChat()
-    const { splitId } = await tools('chat')('threads_split', etaRequest)
+    const { splitId } = await tools('chat')('thread_start', etaRequest)
     await splits.act(splitId, { kind: 'start' })
     const apiPart = partOf(splitId, 'api')
     await splits.act(splitId, { kind: 'stop' })
@@ -535,9 +535,9 @@ describe('requests across projects', () => {
 
   it('shows a conflict between parallel parts in one project, and says so when they merge cleanly', async () => {
     await ramuChat()
-    const { splitId } = await tools('chat')('threads_split', {
+    const { splitId } = await tools('chat')('thread_start', {
       request: 'Restyle the order page header and footer',
-      parts: [
+      threads: [
         { id: 'header', prompt: 'Restyle the header.', project: 'web' },
         { id: 'footer', prompt: 'Restyle the footer.', project: 'web' },
         { id: 'icons', prompt: 'Add order icons.', project: 'web' },
@@ -619,9 +619,9 @@ describe('requests across projects', () => {
 
   it('runs mobile on the phone host: it starts there with the api diff, reports back, and the pull requests link each other', async () => {
     await ramuChat()
-    const out = await tools('chat')('threads_split', {
+    const out = await tools('chat')('thread_start', {
       ...etaRequest,
-      parts: [etaRequest.parts[0], etaRequest.parts[1], { ...etaRequest.parts[2], host: 'phone-host' }],
+      threads: [etaRequest.threads[0], etaRequest.threads[1], { ...etaRequest.threads[2], host: 'phone-host' }],
     })
     expect(out.parts[2]).toEqual({ id: 'mobile', project: 'mobile', host: 'phone-host', needs: ['api'] })
     const { splitId } = out
@@ -675,9 +675,9 @@ describe('requests across projects', () => {
 
   it('compares parallel parts on the phone host there, and Rebase on the other asks the later part there', async () => {
     await ramuChat()
-    const { splitId } = await tools('chat')('threads_split', {
+    const { splitId } = await tools('chat')('thread_start', {
       request: 'Restyle the order screen and add its map',
-      parts: [
+      threads: [
         { id: 'style', prompt: 'Restyle the order screen.', project: 'mobile', host: 'phone-host' },
         { id: 'map', prompt: 'Add a map to the order screen.', project: 'mobile', host: 'phone-host' },
       ],
@@ -704,11 +704,11 @@ describe('requests across projects', () => {
   it('refuses a part on a linked host that has no such project, and a host’s calls on threads it did not start', async () => {
     await ramuChat()
     await expect(
-      tools('chat')('threads_split', {
+      tools('chat')('thread_start', {
         request: 'x',
-        parts: [
+        threads: [
           { id: 'a', prompt: 'A', project: 'api' },
-          { id: 'b', prompt: 'B', project: 'desktop', host: 'phone-host' },
+          { id: 'b', prompt: 'B', project: 'desktop', host: 'phone-host', needs: ['a'] },
         ],
       }),
     ).rejects.toThrow(/phone-host has no project named "desktop"/)

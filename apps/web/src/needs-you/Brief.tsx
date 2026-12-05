@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { finishThreads } from '../chat/FinishThreadDialog'
 import { pullRequestNeedsReviewer, pullRequestRowDetail } from '@ramu/shared/pullRequests'
-import { ChevronRight, CircleCheck } from '@/icons'
+import { ChevronRight, CircleCheck, LoaderCircle } from '@/icons'
 import {
   blockerTally,
   blockerTallyLine,
@@ -29,6 +29,7 @@ import { useHostSelection } from '../workspace/HostSelection'
 import { useWorkspace } from '../workspace/workspace'
 import { showPullRequest } from '../git/PullRequestsPage'
 import { invokeOn } from '../ipc'
+import { timeAgo } from '../Menu'
 import { useNeedsYouModel } from './useNeedsYou'
 
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>
@@ -207,13 +208,13 @@ function BriefRowView({
   )
 }
 
-/** Needs you's first tab: the one list that answers "what needs me?", most urgent first, across every connected host. */
-export function Brief() {
-  useLanguage()
+/**
+ * The rows that answer "what needs me?", most urgent first, with what each row says and where it lives, shared by Needs
+ * you and the strip on Ramu's home.
+ */
+function useBriefRows() {
   const { model, hosts, computers, visit } = useNeedsYouModel()
-  const [all, setAll] = useState(false)
   const rows = useMemo(() => briefRows(model), [model])
-  const shown = all ? rows : rows.slice(0, BRIEF_ROWS)
   const finished = finishedSince(model, visit)
   const pc = (id: string) => computers?.computers.find((computer) => computer.id === id)
   const data = (id: string) => hosts.find((entry) => entry.id === id)?.data
@@ -259,6 +260,29 @@ export function Brief() {
   const refetch = (hostId: string) => () => void hosts.find((entry) => entry.id === hostId)?.refetch()
   const keyOf = (row: BriefRow) =>
     JSON.stringify([briefRowHost(row), row.kind, row.kind === 'low-memory' ? '' : row.chat.taskId])
+  const view = (row: BriefRow) => {
+    const hostId = briefRowHost(row)
+    return (
+      <HostProvider key={keyOf(row)} hostId={hostId}>
+        <BriefRowView
+          row={row}
+          content={content(row)}
+          where={row.kind === 'low-memory' ? '' : where(hostId, row.chat.taskId)}
+          online={pc(hostId)?.status === 'connected'}
+          onDone={refetch(hostId)}
+        />
+      </HostProvider>
+    )
+  }
+  return { model, rows, finished, task, view }
+}
+
+/** Needs you's first tab: the one list that answers "what needs me?", most urgent first, across every connected host. */
+export function Brief() {
+  useLanguage()
+  const { model, rows, finished, view } = useBriefRows()
+  const [all, setAll] = useState(false)
+  const shown = all ? rows : rows.slice(0, BRIEF_ROWS)
   return (
     <div className="flex flex-col gap-5">
       {rows.length > 0 ? (
@@ -274,22 +298,7 @@ export function Brief() {
                 .join(' · ')}
             </p>
           )}
-          <NeedsYouList>
-            {shown.map((row) => {
-              const hostId = briefRowHost(row)
-              return (
-                <HostProvider key={keyOf(row)} hostId={hostId}>
-                  <BriefRowView
-                    row={row}
-                    content={content(row)}
-                    where={row.kind === 'low-memory' ? '' : where(hostId, row.chat.taskId)}
-                    online={pc(hostId)?.status === 'connected'}
-                    onDone={refetch(hostId)}
-                  />
-                </HostProvider>
-              )
-            })}
-          </NeedsYouList>
+          <NeedsYouList>{shown.map(view)}</NeedsYouList>
           {rows.length > shown.length && (
             <Button
               variant="ghost"
@@ -318,5 +327,66 @@ export function Brief() {
         </Empty>
       )}
     </div>
+  )
+}
+
+/** Ramu's home shows the most urgent few; the rest are one click away on Needs you. */
+const HOME_ROWS = 3
+const HOME_RUNNING = 3
+
+/**
+ * Ramu's home, above the chat: what waits on the person, each answerable in place, then what is running and what
+ * finished since the last visit. Absent when nothing is going on, so a quiet day leaves the chat alone.
+ */
+export function HomeLive({ className }: { className?: string }) {
+  useLanguage()
+  const ws = useWorkspace()
+  const { select } = useHostSelection()
+  const { model, rows, finished, task, view } = useBriefRows()
+  const running = model.running
+  if (!rows.length && !running.length && !finished) return null
+  const more = rows.length - HOME_ROWS
+  return (
+    <section aria-label={t('What is going on')} className={`flex flex-col gap-1.5 ${className ?? ''}`}>
+      {rows.length > 0 && <NeedsYouList label={t('Needs you')}>{rows.slice(0, HOME_ROWS).map(view)}</NeedsYouList>}
+      <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5 text-caption text-muted-foreground">
+        {more > 0 && (
+          <Button variant="ghost" size="xs" onClick={() => ws.setSidebar('needs-you')}>
+            {t(more === 1 ? '1 more needs you' : '{0} more need you', { 0: more })}
+            <ChevronRight data-icon="inline-end" />
+          </Button>
+        )}
+        {running.slice(0, HOME_RUNNING).map((chat) => {
+          const title = task(chat.computerId, chat.taskId)?.title || t('Untitled thread')
+          return (
+            <Button
+              key={chat.id}
+              variant="ghost"
+              size="xs"
+              className="max-w-[260px]"
+              title={t('Running: {0}', { 0: title })}
+              onClick={() => select(chat.computerId, { kind: 'task', taskId: chat.taskId })}
+            >
+              <LoaderCircle data-icon="inline-start" className="animate-spin" aria-hidden />
+              <span className="min-w-0 truncate">{title}</span>
+              <span className="tabular-nums opacity-70">{timeAgo(chat.lastActiveAt)}</span>
+            </Button>
+          )
+        })}
+        {running.length > HOME_RUNNING && (
+          <Button variant="ghost" size="xs" onClick={() => ws.setSidebar('work')}>
+            {t('+{0} running', { 0: running.length - HOME_RUNNING })}
+          </Button>
+        )}
+        {finished > 0 && (
+          <Button variant="ghost" size="xs" onClick={() => ws.setSidebar('work')}>
+            <CircleCheck data-icon="inline-start" className="text-good" aria-hidden />
+            {t(finished === 1 ? '1 finished since your last visit' : '{0} finished since your last visit', {
+              0: finished,
+            })}
+          </Button>
+        )}
+      </div>
+    </section>
   )
 }

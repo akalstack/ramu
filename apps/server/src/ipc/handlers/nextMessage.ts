@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { nearestEffort } from '@ramu/shared/providers/routing'
 import { resolveWorkModel, withWorkModel } from '@ramu/shared/providers/workModel'
 import type { AppPreferences, ModelPreferences } from '@ramu/shared/types'
 import {
@@ -12,6 +13,9 @@ import {
 import { status as gitStatus } from '../../workspace/git'
 import { id } from '../schemas'
 import type { RegisterHandlers } from '../types'
+
+/** How much of the conversation's end a suggestion reads: the last exchange or two, about 2,000 tokens. */
+const SUGGESTION_CONTEXT = 8_000
 
 /**
  * A predicted next message for a thread whose turn just ended. It is made when a device asks, so only threads someone
@@ -38,10 +42,9 @@ export const registerNextMessageHandlers: RegisterHandlers = ({ workspace, agent
     const session = agents.get(sessionId)
     const known = await facts(sessionId, session.cwd)
     try {
-      // The thread's own session knows everything the conversation does, and its prompt is already cached.
-      const forked = await agents.forkAnswer(sessionId, nextMessagePrompt(known), 'suggestion')
-      if (forked) return parseNextMessages(forked.text)
-      // A provider that cannot fork: the maintenance model reads the end of the visible conversation instead.
+      // The end of the visible conversation on the maintenance model at its lightest effort: a few thousand tokens per
+      // turn. A fork of the thread's own session re-read the whole conversation each turn, since its tools and
+      // instructions differ from the thread's and so miss the thread's prompt cache.
       const preferences = workspace.getAppState<Partial<AppPreferences>>('app-preferences', {})
       const settings = withWorkModel(
         session.settings,
@@ -50,9 +53,12 @@ export const registerNextMessageHandlers: RegisterHandlers = ({ workspace, agent
           models: workspace.getAppState<ModelPreferences | null>('model-preferences', null),
         }),
       )
+      const model = (await agents.catalog())
+        .find((catalog) => catalog.provider === settings.provider)
+        ?.models.find((entry) => entry.id === settings.model)
       const reply = await agents.analyze(
-        nextMessagePrompt(known, agents.asideContext(sessionId).slice(-12_000)),
-        settings,
+        nextMessagePrompt(known, agents.asideContext(sessionId).slice(-SUGGESTION_CONTEXT)),
+        model ? { ...settings, effort: nearestEffort('low', model) } : settings,
         2000,
         { timeoutMs: 20_000, defer: false, purpose: 'suggestion' },
       )

@@ -106,7 +106,7 @@ const forgeRuleSchema = z.object({
 })
 const connectorRuleSchema = z.object({
   kind: z.literal('connector'),
-  event: z.enum(['linear-issue-assigned', 'review-requested', 'mail-received', 'meeting-soon', 'slack-reaction']),
+  event: z.enum(['issue-assigned', 'review-requested', 'mail-received', 'meeting-soon', 'slack-reaction']),
   match: z.string().trim().max(200).optional(),
   minutesBefore: z
     .number()
@@ -118,6 +118,13 @@ const connectorRuleSchema = z.object({
     .string()
     .trim()
     .regex(/^[a-z0-9_+'-]{1,100}$/, 'Use the emoji name without colons, such as eyes')
+    .optional(),
+  tracker: z
+    .string()
+    .regex(
+      /^(jira|linear|github|gitlab|connector:[a-z][a-z0-9-]{0,39})$/,
+      'Use jira, linear, github, gitlab or connector:<id>',
+    )
     .optional(),
 })
 export const ruleSchema = z.discriminatedUnion('kind', [

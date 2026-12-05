@@ -468,6 +468,10 @@ export class SessionProcess {
         browser: connection.browserInstructions,
         noCredits: this.host.preferences()?.removeAgentCredits !== false,
         chores: s.parentId ? null : choreThread(this.db, s.taskId),
+        chatTools: {
+          threads: this.host.preferences()?.threadsStartThreads !== false,
+          search: pins.crossThreadRecall,
+        },
         topic: s.parentId ? null : topicGuidance(this.db, s.taskId),
       }
       connection.instructions = sessionGuidance(sections)

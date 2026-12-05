@@ -258,6 +258,7 @@ function WorkThreads() {
         <div className="flex flex-wrap items-center gap-2">
           <Dropdown
             label={t('State')}
+            className={FILTER}
             value={state}
             onChange={(value) => setState(value as ThreadState)}
             options={[
@@ -268,6 +269,7 @@ function WorkThreads() {
           />
           <Dropdown
             label={t('Project')}
+            className={FILTER}
             value={project}
             onChange={setProject}
             options={[
@@ -279,6 +281,7 @@ function WorkThreads() {
           {identityNames.length > 1 && (
             <Dropdown
               label={t('Identity')}
+              className={FILTER}
               value={identity}
               onChange={setIdentity}
               options={[
@@ -290,6 +293,7 @@ function WorkThreads() {
           {computers.length > 1 && (
             <Dropdown
               label={t('Host')}
+              className={FILTER}
               value={host}
               onChange={setHost}
               options={[
@@ -321,6 +325,9 @@ function WorkThreads() {
     </div>
   )
 }
+
+// Filters sit in one row with New thread; select triggers otherwise stretch to the row's width.
+const FILTER = 'w-auto! max-w-[220px]'
 
 /** New thread in a chosen project, on the host the project is on, with no Ramu turn. */
 function NewThreadMenu({ sources, computers }: { sources: HostThreads[]; computers: Computer[] }) {

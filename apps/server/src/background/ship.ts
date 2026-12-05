@@ -794,7 +794,7 @@ function instructions(run: ShipRun, onGitHost: boolean, repositoryLimit: FinishL
     review
       ? '2. Review your own diff and fix what you find, commit, then call review_before_pull_request and end your turn. Fix what the review reports back that you agree with before going on.'
       : '2. Review your own diff before anyone else does and fix what you find.',
-    '3. Push the branch and open a pull request whose description says what changed and what you tested.',
+    '3. Open the pull request with pull_request_open (it pushes the branch), its body saying what changed and what you tested.',
     `4. Ramu watches the pull request. Failing checks come back to you: fix, commit and push (up to ${run.limits.maxCiFixes} rounds). Review comments come back as rounds: ${replies} (up to ${run.limits.maxReviewRounds} rounds).`,
     `5. ${finish[run.finishLine]}`,
     'Approving, and anything not named above as running on its own, waits for the person. When you are done or blocked, say so in one line.',
@@ -874,6 +874,18 @@ export function registerShipTools(server: McpServer, ship: ShipService, sessionI
     },
     ({ finishLine, moreRounds, stop, publishAs, liveAddress }, extra) =>
       result(async () => {
+        // Each of these is its own action; taking the first and dropping the rest would leave the agent believing all ran.
+        const actions = [
+          publishAs && 'publishAs',
+          liveAddress && 'liveAddress',
+          stop && 'stop',
+          moreRounds && 'moreRounds',
+        ]
+        const chosen = actions.filter((action): action is string => !!action)
+        if (chosen.length > 1 || (chosen.length && finishLine))
+          throw new Error(
+            `Pass one of publishAs, liveAddress, stop, moreRounds or finishLine per call; this call passed ${[...chosen, ...(finishLine ? ['finishLine'] : [])].join(', ')}. Call ship again for each.`,
+          )
         if (publishAs) return ship.publish(sessionId, publishAs, extra.signal)
         if (liveAddress) return ship.wentLive(sessionId, liveAddress)
         if (stop) {

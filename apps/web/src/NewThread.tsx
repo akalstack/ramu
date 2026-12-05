@@ -1025,7 +1025,8 @@ export function NewThread({
                 <p className="muted text-muted-foreground small text-caption m-0">{t('or drop a folder here')}</p>
               </div>
             )}
-            {!general && repos.length > 0 && (
+            {/* A project's own single repository has its name; listing it again under the heading says nothing. */}
+            {!general && repos.some((r) => r.name !== project?.name) && (
               <p className="muted text-muted-foreground start-repos m-0 text-control">
                 {repos.map((r) => r.name).join(' · ')}
               </p>

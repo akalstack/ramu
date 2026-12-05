@@ -151,7 +151,7 @@ describe('new issue and pull request routines', () => {
     ).toHaveLength(RULE_KINDS.length)
   })
   it("offer connector events, and keep a custom timing listed only while it is the routine's", () => {
-    expect(triggerChoices(true).map((choice) => choice.value)).toContain('connector:linear-issue-assigned')
+    expect(triggerChoices(true).map((choice) => choice.value)).toContain('connector:issue-assigned')
     expect(triggerChoices(true).some((choice) => choice.value === 'timing')).toBe(false)
     const timing: RoutineRule = {
       kind: 'timing',
@@ -199,7 +199,14 @@ describe('describeRule', () => {
     expect(line(preset('github'))).toBe('When GitHub sends a request')
     expect(line(preset('generic'))).toBe('When a request arrives')
     expect(line(forgeRule('issue-opened'))).toBe('When a new issue is opened')
-    expect(line({ kind: 'connector', event: 'linear-issue-assigned' })).toBe('When a Linear issue is assigned to me')
+    expect(line({ kind: 'connector', event: 'issue-assigned' })).toBe('When an issue is assigned to me')
+    // One tracker is named, by its own name, or by a plugin's issue source id.
+    expect(line({ kind: 'connector', event: 'issue-assigned', tracker: 'jira' })).toBe(
+      'When an issue in Jira is assigned to me',
+    )
+    expect(line({ kind: 'connector', event: 'issue-assigned', tracker: 'connector:shortcut' })).toBe(
+      'When an issue in shortcut is assigned to me',
+    )
   })
 })
 

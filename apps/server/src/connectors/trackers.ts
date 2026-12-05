@@ -9,6 +9,13 @@ import type { IssueState } from '@ramu/shared/issues'
 import { readBounded } from './bounded'
 
 /** A built-in connector's saved key with its fields, as its credential slot keeps them. */
+/** The service turned the key down: later reads say to sign in again, and a key being saved says to check it. */
+export class KeyRefused extends Error {
+  constructor(readonly service: string) {
+    super(`${service} refused the saved key. Sign in again in Settings → Connectors.`)
+  }
+}
+
 export interface TrackerKey {
   token: string
   fields: Record<string, string>
@@ -85,8 +92,7 @@ async function call(
     throw new Error(`Could not reach ${url.host}: ${scrub((error as Error).message).slice(0, 200)}`)
   }
   const text = await readBounded(response, MAX_ANSWER)
-  if (response.status === 401)
-    throw new Error(`${service} refused the saved key. Sign in again in Settings → Connectors.`)
+  if (response.status === 401) throw new KeyRefused(service)
   if (response.status === 403) throw new Error(`${service} did not allow this for your account (403).`)
   if (response.status === 400) {
     // GraphQL says what went wrong (a refused key included) in its own errors list, which the caller reads.
@@ -155,8 +161,7 @@ async function linearQuery(key: TrackerKey, fetcher: typeof fetch, query: string
   const errors = Array.isArray(answer.errors) ? answer.errors : []
   if (errors.length) {
     const first = record(errors[0])
-    if (string(record(first.extensions).code) === 'AUTHENTICATION_ERROR')
-      throw new Error('Linear refused the saved key. Sign in again in Settings → Connectors.')
+    if (string(record(first.extensions).code) === 'AUTHENTICATION_ERROR') throw new KeyRefused('Linear')
     throw new Error(`Linear: ${string(first.message).slice(0, 200) || 'the request failed.'}`)
   }
   return record(answer.data)

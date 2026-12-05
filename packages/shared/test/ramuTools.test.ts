@@ -37,8 +37,6 @@ describe('Ramu tool calls', () => {
       'artifact_publish',
       'artifact_show',
       'artifact_read',
-      'artifact_versions',
-      'artifact_list',
       'artifact_get',
       'artifact_records',
       'artifact_published',
@@ -92,7 +90,7 @@ describe('Ramu tool calls', () => {
   })
 
   it('hides only calls that already have a place in the thread', () => {
-    for (const name of ['ask_user', 'wait_for_answer', 'routine_create', 'advisor'])
+    for (const name of ['ask_user', 'routine_create', 'advisor'])
       expect(ramuToolHasOwnUi(use(`mcp__ramu__${name}`)), name).toBe(true)
     expect(ramuToolHasOwnUi(use('mcp__ramu__tool_invoke', { name: 'routine_create', arguments: {} }))).toBe(true)
     for (const name of [

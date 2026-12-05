@@ -125,15 +125,20 @@ export function SettingsPanel({
   const [reset, setReset] = useState<ResetTarget | null>(null)
   const [sizesReset, setSizesReset] = useState(false)
   const [error, setError] = useState<string | null>(store.error)
-  const paths =
-    scope.targets
-      .find((entry) => entry.id === scope.primaryId)
-      ?.snapshot?.settings.filter(
-        (field) =>
-          field.path !== '$models' &&
-          !sameValue(settingValue(appDraft, field.path), settingValue(scope.preferences, field.path)),
-      )
-      .map((field) => field.path) ?? []
+  // The drafts are taken from the loaded settings in an effect below. Until they are, the draft still holds what this
+  // screen opened with, and comparing it would apply that as a change of its own.
+  const [draftedFrom, setDraftedFrom] = useState<string | null>(null)
+  const drafted = !scope.loading && draftedFrom === scope.loadKey
+  const paths = !drafted
+    ? []
+    : (scope.targets
+        .find((entry) => entry.id === scope.primaryId)
+        ?.snapshot?.settings.filter(
+          (field) =>
+            field.path !== '$models' &&
+            !sameValue(settingValue(appDraft, field.path), settingValue(scope.preferences, field.path)),
+        )
+        .map((field) => field.path) ?? [])
   // Switches and choices apply as they change, each with Undo; what is typed waits for Save.
   const instant = paths.filter((path) => appliesAtOnce(path, scope.field(path).schema))
   const instantKey = instant.map((path) => `${path}=${JSON.stringify(settingValue(appDraft, path))}`).join('\n')
@@ -196,6 +201,7 @@ export function SettingsPanel({
     setSelected(scope.models.defaultSetId)
     setStaged(new Map())
     setError(null)
+    setDraftedFrom(scope.loadKey)
     // A host never read in this window is still loading when it is chosen; the drafts are taken once it has loaded.
     // Taking them only when the host changed left the last host's drafts against this host's settings, which read as
     // unsaved changes and locked the host picker.

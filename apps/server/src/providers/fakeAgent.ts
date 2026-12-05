@@ -105,7 +105,7 @@ async function fakeTools(text: string, connection?: McpConnection): Promise<void
           arguments: { requestId: data.request.requestId, reason: 'The requested work no longer needs a database.' },
         })
       if (text.includes('[questions wait]'))
-        await call({ name: 'wait_for_answer', arguments: { requestId: data.request.requestId } })
+        await call({ name: 'question_status', arguments: { requestId: data.request.requestId, wait: true } })
     }
     if (text.includes('[advisor')) {
       const reply = await call({

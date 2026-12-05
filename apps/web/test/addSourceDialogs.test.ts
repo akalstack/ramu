@@ -47,11 +47,13 @@ vi.mock('../src/connectors/toolSync', () => ({
   WaitingTools: 'waiting-tools',
   AvailableOn: 'available-on',
   mcpLogins: () => [],
+  useRemoveElsewhere: () => ({ before: async () => {} }),
+  RemoveElsewhere: 'remove-elsewhere',
 }))
 vi.mock('../src/settings/AppSettings', () => ({ useAppSettings: () => ({ preferences: {} }) }))
 
 import { SkillsSection } from '../src/connectors/SkillsSection'
-import { PluginsSection } from '../src/plugins/PluginsSection'
+import { BuiltInConnectors, PluginsSection } from '../src/plugins/PluginsSection'
 
 type Props = Record<string, unknown> & { children?: ReactNode }
 function* walk(node: ReactNode): Generator<ReactElement<Props>> {
@@ -131,3 +133,36 @@ it('a plugin address that stages closes the dialog for the review', async () => 
   ;(find(section(), named('AddSource'))!.props.onSubmit as (value: string) => void)('github.com/acme/render')
   await vi.waitFor(() => expect(find(section(), named('AddSource'))).toBeUndefined())
 })
+
+it.each([
+  { kind: 'built-in', section: BuiltInConnectors, reviewed: false },
+  { kind: 'index', section: PluginsSection, reviewed: true },
+])(
+  'an installed $kind package shows the safety check and where it is available only when it is a plugin',
+  ({ kind, section, reviewed }) => {
+    const plugin = {
+      id: 'p1',
+      name: 'linear',
+      contents: { name: 'linear', description: '', skills: [], mcpServers: [], credentials: [], dataSources: [] },
+      source: { kind, location: 'linear' },
+      scope: { kind: 'global' },
+      providers: [],
+      enabled: true,
+      mcpConnections: [],
+      skills: [],
+      credentials: [],
+      update: null,
+      byRamu: true,
+      picture: null,
+    }
+    // The section's first states hold what is installed and listed, as its load would have set them.
+    state.values[0] = [plugin]
+    state.values[1] = []
+    const page = () => render(section, {} as Parameters<typeof section>[0])
+    ;(find(page(), (element) => typeof element.props.onOpen === 'function')!.props.onOpen as () => void)()
+    const detail = find(page(), named('PluginDetail'))!
+    const card = (detail.type as (props: Props) => ReactNode)(detail.props)
+    expect(!!find(card, named('SafetyCheck'))).toBe(reviewed)
+    expect(!!find(card, (element) => element.type === 'available-on')).toBe(reviewed)
+  },
+)

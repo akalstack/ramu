@@ -18,7 +18,6 @@ const KNOWN = new Set([
   'ask_user',
   'request_secret',
   'question_status',
-  'wait_for_answer',
   'close_question',
   'advisor',
   'set_goal',
@@ -67,8 +66,6 @@ const KNOWN = new Set([
   'artifact_publish',
   'artifact_show',
   'artifact_read',
-  'artifact_versions',
-  'artifact_list',
   'artifact_get',
   'artifact_records',
   'artifact_published',
@@ -131,6 +128,7 @@ const KNOWN = new Set([
   'pull_request_line_comment',
   'pull_request_list',
   'pull_request_link',
+  'pull_request_open',
   'pull_request_unlink',
   'pull_request_merge',
   'pull_request_react',
@@ -167,6 +165,7 @@ const KNOWN = new Set([
   'test_device_tap',
   'test_device_type',
   'thread_continue_in_worktree',
+  'thread_list',
   'thread_message',
   'thread_start',
   'thread_status',
@@ -176,7 +175,6 @@ const KNOWN = new Set([
 const OWN_UI = new Set([
   'ask_user',
   'question_status',
-  'wait_for_answer',
   'close_question',
   'advisor',
   // The card itself shows what the call drew.
@@ -318,6 +316,10 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
     }
     case 'pull_request_list':
       return reply('Listed pull requests', 'Listing pull requests', 'review')
+    case 'pull_request_open':
+      return reply('Opened pull request', 'Opening pull request', 'review', quote(text(args.title)))
+    case 'thread_list':
+      return reply('Listed threads', 'Listing threads', 'message', text(args.project))
     case 'pull_request_view':
       return reply('Read pull request', 'Reading pull request', 'review', text(args.pullRequest))
     case 'pull_request_link':
@@ -435,9 +437,9 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
     case 'request_secret':
       return reply('Asked for a secret', 'Asking for a secret', 'message', text(args.label))
     case 'question_status':
-      return reply('Checked a question', 'Checking a question', 'message')
-    case 'wait_for_answer':
-      return reply('Waited for an answer', 'Waiting for an answer', 'message')
+      return args.wait
+        ? reply('Waited for an answer', 'Waiting for an answer', 'message')
+        : reply('Checked a question', 'Checking a question', 'message')
     case 'close_question':
       return reply('Closed a question', 'Closing a question', 'message')
     case 'set_goal':
@@ -499,13 +501,13 @@ export function describeRamuTool(call: RamuToolCall, result?: string): RamuToolR
         { label: 'Changes', value: text(args.changes) ?? '' },
       ])
     case 'artifact_read':
-      return reply('Read an artifact', 'Reading an artifact', 'book', quote(text(record(data.reference).title)))
-    case 'artifact_versions':
-      return reply('Listed artifact versions', 'Listing artifact versions', 'book')
-    case 'artifact_list':
-      return reply('Listed artifacts', 'Listing artifacts', 'search')
+      return args.id
+        ? reply('Read an artifact', 'Reading an artifact', 'book', quote(text(record(data.reference).title)))
+        : reply('Listed artifact versions', 'Listing artifact versions', 'book')
     case 'artifact_get':
-      return reply('Read an artifact', 'Reading an artifact', 'book', quote(text(record(data.artifact).title)))
+      return args.id
+        ? reply('Read an artifact', 'Reading an artifact', 'book', quote(text(record(data.artifact).title)))
+        : reply('Listed artifacts', 'Listing artifacts', 'search')
     case 'artifact_records':
       return args.action === 'add'
         ? reply('Added a record', 'Adding a record', 'book', text(args.collection))

@@ -22,8 +22,8 @@ function lastRequest(events: AgentEvent[]): string | null {
 }
 
 /**
- * Tools of Ramu's chat and its topics: making a topic when the person asks for one on a subject, and offering **Start
- * this as a thread** under a message that is really a separate task.
+ * Tools of Ramu's chat and its topics: making a topic when the person asks for one on a subject and, where threads may
+ * not start threads, offering **Start this as a thread** under a message that is work for a thread.
  */
 export function registerTopicTools(
   server: McpServer,
@@ -32,6 +32,8 @@ export function registerTopicTools(
     topics: Pick<RamuTopics, 'create'>
     agents: Pick<AgentService, 'get' | 'events' | 'threadOffered'>
     workspace: Pick<Workspace, 'listProjects'>
+    /** Threads may not start threads here, so the person starts them: offering one is the chat's only way to hand work on. */
+    offer: boolean
   },
 ): void {
   const project = (named: string) => {
@@ -66,11 +68,12 @@ export function registerTopicTools(
         return { topicId: topic.id, title: topic.title, moved: topic.threadIds.length }
       }),
   )
+  if (!host.offer) return
   server.registerTool(
     'thread_offer',
     {
       description:
-        'When the person’s latest message is really a separate task, not part of this conversation (a chore that takes a while, or work in a project), call this instead of doing it: the person sees Start this as a thread under their message, and one click starts it with their message as a thread with no project, or in project when you name one. Then end your turn with one short line. Do not use it for questions you can answer at once.',
+        'You cannot start threads on this host, so when the person’s latest message is work for a project, or a chore that takes a while, call this instead of doing it: the person sees Start this as a thread under their message, and one click starts it with their message as a thread with no project, or in project when you name one. Then end your turn with one short line. Do not use it for questions you can answer at once or quick chores you can do here.',
       inputSchema: { project: z.string().min(1).max(200).optional() },
     },
     ({ project: named }) =>

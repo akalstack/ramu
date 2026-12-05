@@ -40,7 +40,7 @@ export function registerQuestionTools(server: McpServer, agents: AgentService, s
       }
     }
   }
-  // With async questions off, ask_user waits for answers, so the status, wait and close tools have nothing to serve.
+  // With async questions off, ask_user waits for answers, so the status and close tools have nothing to serve.
   const async = agents.launchSettings(sessionId).asyncQuestions
   server.registerTool(
     'ask_user',
@@ -49,7 +49,7 @@ export function registerQuestionTools(server: McpServer, agents: AgentService, s
         QUESTION_INPUT_GUIDANCE +
         ' ' +
         (async
-          ? 'Ask the user structured questions. Returns immediately while you continue independent work, unless blocking=true or the user disabled async questions. Related questions must use grouping=together and are answered together. Use independent only for separately useful answers. Explain the dependent decision in dependsOn. Before dependent work, check question_status and use wait_for_answer if needed. Never assume an unanswered decision.'
+          ? 'Ask the user structured questions. Returns immediately while you continue independent work, unless blocking=true or the user disabled async questions. Related questions must use grouping=together and are answered together. Use independent only for separately useful answers. Explain the dependent decision in dependsOn. Before dependent work, check question_status, with wait: true if the answer is still needed. Never assume an unanswered decision.'
           : 'Ask the user structured questions and wait for the answers. Related questions must use grouping=together and are answered together. Use independent only for separately useful answers. Explain the dependent decision in dependsOn. Never assume an unanswered decision.'),
       inputSchema: questionInputSchema.shape,
     },
@@ -60,20 +60,17 @@ export function registerQuestionTools(server: McpServer, agents: AgentService, s
     'question_status',
     {
       description:
-        'Read answers and status of a question you previously asked. Reuse pending IDs after restart; do not ask duplicates.',
-      inputSchema: { requestId: z.string().min(1).max(300) },
+        'Read the answers and status of a question you asked. Reuse pending IDs after a restart; do not ask again. wait: true waits for every remaining answer; use it only when your next work depends on them. A dismissed or obsolete question supplies no assumed answer.',
+      inputSchema: { requestId: z.string().min(1).max(300), wait: z.boolean().optional() },
     },
-    ({ requestId }) => result(() => report(agents.questionStatus(sessionId, requestId))),
-  )
-  server.registerTool(
-    'wait_for_answer',
-    {
-      description:
-        'Wait for all remaining answers only when the next work depends on them. Returns answers or a closed status; a dismissed or obsolete question supplies no assumed answer.',
-      inputSchema: { requestId: z.string().min(1).max(300) },
-    },
-    ({ requestId }, extra) =>
-      result(async () => report(await agents.waitForAnswer(sessionId, requestId, extra.signal))),
+    ({ requestId, wait }, extra) =>
+      result(async () =>
+        report(
+          wait
+            ? await agents.waitForAnswer(sessionId, requestId, extra.signal)
+            : agents.questionStatus(sessionId, requestId),
+        ),
+      ),
   )
   server.registerTool(
     'close_question',

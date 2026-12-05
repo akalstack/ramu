@@ -81,7 +81,7 @@ import type { JsonValue } from '@ramu/shared/interactive'
 import { PublicPages } from './interactive/publicPages'
 import { ArtifactFolders } from './interactive/folders'
 import type { ArtifactInfo } from '@ramu/shared/artifacts'
-import type { AgentSessionState, PairingOffer, TunnelChoice } from '@ramu/shared/types'
+import type { AgentSessionState, ForgeStatus, PairingOffer, PullRequestDraft, TunnelChoice } from '@ramu/shared/types'
 import type { InstalledApp } from '@ramu/shared/updates'
 import { readPicture, registerThemeTools } from './themeTools'
 import { registerScriptTools } from './agent/scriptTools'
@@ -228,7 +228,8 @@ import { tokenCost } from '@ramu/shared/usageCost'
 import { RoutineFailover } from './background/routineFailover'
 import { ThreadCheckpoints } from './background/threadCheckpoints'
 import { ForgeTriggers } from './background/forgeTriggers'
-import { ConnectorTriggers } from './background/connectorTriggers'
+import { assignedIssues, ConnectorTriggers } from './background/connectorTriggers'
+import { ISSUE_PAGE_MAX } from '@ramu/shared/issues'
 import { clipText } from '@ramu/shared/text'
 import { githubCheckouts } from './background/webhookSetup'
 import { WEBHOOK_PATH, WebhookReceiver, readWebhookBody } from './background/webhookReceiver'
@@ -2175,7 +2176,7 @@ const noticeClaims = new NoticeClaims(
 // Routines started by a connected service's events read it with the saved sign-in and no model.
 const connectorTriggers = new ConnectorTriggers(routines, {
   connected: async (need) => {
-    if (need === 'linear') return plugins.trackerReady('linear')
+    if (need === 'issues') return (await issues.list({ limit: 1 })).available
     if (need === 'github')
       return (await githubAvailability(homedir())) === 'ready' || (await gitlabSignedIn().catch(() => false))
     if (need === 'slack') return channels.list().some((channel) => channel.kind === 'slack')
@@ -2215,25 +2216,11 @@ const connectorTriggers = new ConnectorTriggers(routines, {
       return newMail(await plugins.suiteParts(MAIL_SERVERS, projectId), rule.match, Date.now())
     if (rule.event === 'meeting-soon')
       return meetingsSoon(await plugins.suiteParts(CALENDAR_SERVERS, projectId), rule.minutesBefore ?? 15, Date.now())
-    if (rule.event === 'linear-issue-assigned') {
-      const issues = await plugins.trackerIssues('linear', 100, false)
-      return {
-        items: issues
-          .filter((issue) => issue.assignedToMe && issue.state === 'open')
-          .map((issue) => ({
-            key: `linear:${issue.key}`,
-            summary: `Linear ${issue.key} · ${issue.title}`,
-            fields: {
-              key: issue.key,
-              title: issue.title,
-              url: issue.url,
-              status: issue.status,
-              team: issue.project,
-              body: clipText(issue.body, 4000),
-            },
-          })),
-      }
-    }
+    if (rule.event === 'issue-assigned')
+      return assignedIssues(
+        await issues.list({ mine: true, state: 'open', tracker: rule.tracker, limit: ISSUE_PAGE_MAX }),
+        rule.tracker,
+      )
     if (rule.event !== 'review-requested') return { items: [] }
     // The project's checkout signs in to GitHub as the project's account; without a project, the host's own sign-in.
     const checkout =
@@ -2934,7 +2921,8 @@ const mcpHttp = createServer(async (req, res) => {
       ? { browser: INTEGRATED_BROWSER_GUIDE }
       : {}),
     computer: COMPUTER_GUIDE,
-    ...(workspace.getAppState<boolean>('test-devices:enabled', false) ? { 'test-device': TEST_DEVICE_GUIDE } : {}),
+    // The test_device tools are always listed and open after the person approves when the setting is off, so the guide is too.
+    'test-device': TEST_DEVICE_GUIDE,
   })
   registerInteractiveTools(server, interactive, source.id, {
     pages,
@@ -3031,11 +3019,27 @@ const mcpHttp = createServer(async (req, res) => {
     workspace,
     pullRequestIndex,
     pullRequestWatches,
+    {
+      draft: (taskId, repoId) =>
+        origin.run({ network: false }, () =>
+          dispatcher.invoke('forge.pullRequestDraft', [taskId, repoId]),
+        ) as Promise<PullRequestDraft>,
+      create: (taskId, repoId, input) =>
+        origin.run({ network: false }, () =>
+          dispatcher.invoke('forge.createPullRequest', [taskId, repoId, input]),
+        ) as Promise<ForgeStatus & { setupError?: string }>,
+    },
   )
   threads.register(server, source.id)
   const chore = choreThread(db, source.taskId)
   if (chore === 'chat' && !isReadOnlyThread(db, source.taskId))
-    registerTopicTools(server, { sessionId: source.id, topics: ramuTopics, agents, workspace })
+    registerTopicTools(server, {
+      sessionId: source.id,
+      topics: ramuTopics,
+      agents,
+      workspace,
+      offer: workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).threadsStartThreads === false,
+    })
   if (chore && !isReadOnlyThread(db, source.taskId))
     registerChoreTools(server, workspace.trash, {
       taskId: source.taskId,
@@ -3131,7 +3135,7 @@ const mcpHttp = createServer(async (req, res) => {
         }
   const descriptions = {
     routine_create:
-      "Create a routine when the person asks for something standing: a reminder, a repeating job or one that starts on an event. Call routine_list first for the current time, timezone and projects. A routine has a message for the person (sent as written at each time, with no model call), a prompt (work for a thread), or both. For any timing the person says, use the rule {kind:'timing', every:{unit:'minute'|'hour'|'day'|'week'|'month'|'year', count}, start (ISO with offset), times ['HH:mm'], weekdays [{day 1-7 (Monday is 1), times?}], monthDays (-1 last), nthWeekdays [{nth 1-5 or -1, day}], lastWorkingDay, months, workingDays (skips weekends and public holidays), skipHolidays, exceptWeekdays, exceptDates ['yyyy-MM-dd'], limit (times in all), end, untilDone (repeats until Done, 24 hours at most), headsUp [minutes before]}. Repeating more often than hourly needs the person to confirm first. Ask once when the time is missing. Defaults to the current thread's project: each run with a prompt starts a new thread there. Set inThisThread to send the prompt into this thread instead. To start a run for each new issue or pull request on the project's GitHub repositories, use the rule {kind:'forge', event:'issue-opened' or 'pull-request-opened'}, optionally with labels, skipOwn and skipDrafts. To start one when a Linear issue is assigned to the person or their review is requested on GitHub, use {kind:'connector', event:'linear-issue-assigned' or 'review-requested'}. The result says the timing back in words with the next times: confirm to the person in one line with them.",
+      "Create a routine when the person asks for something standing: a reminder, a repeating job or one that starts on an event. Call routine_list first for the current time, timezone and projects. A routine has a message for the person (sent as written at each time, with no model call), a prompt (work for a thread), or both. For any timing the person says, use the rule {kind:'timing', every:{unit:'minute'|'hour'|'day'|'week'|'month'|'year', count}, start (ISO with offset), times ['HH:mm'], weekdays [{day 1-7 (Monday is 1), times?}], monthDays (-1 last), nthWeekdays [{nth 1-5 or -1, day}], lastWorkingDay, months, workingDays (skips weekends and public holidays), skipHolidays, exceptWeekdays, exceptDates ['yyyy-MM-dd'], limit (times in all), end, untilDone (repeats until Done, 24 hours at most), headsUp [minutes before]}. Repeating more often than hourly needs the person to confirm first. Ask once when the time is missing. Defaults to the current thread's project: each run with a prompt starts a new thread there. Set inThisThread to send the prompt into this thread instead. To start a run for each new issue or pull request on the project's GitHub repositories, use the rule {kind:'forge', event:'issue-opened' or 'pull-request-opened'}, optionally with labels, skipOwn and skipDrafts. To start one when an issue is assigned to the person in any connected tracker (Jira, Linear, GitHub, GitLab or a plugin's), use {kind:'connector', event:'issue-assigned'}, with tracker:'jira', 'linear', 'github', 'gitlab' or 'connector:<id>' to keep it to one; when their review is requested on GitHub or GitLab, {kind:'connector', event:'review-requested'}. The result says the timing back in words with the next times: confirm to the person in one line with them.",
     routine_update:
       'Change a routine by its ID. Pass input for a full replacement ("all from now"), skipNext to skip only its next time, moveNextTo (ISO) to move only its next time (routines with only a message), paused to pause or resume, done when the person marked a reminder done, or snoozeUntil (ISO) to send its message again later. When several routines match what the person said, list them numbered and let the person pick.',
   }

@@ -9,21 +9,21 @@ import type {
   RoutineRule,
   TimingRule,
 } from './types'
-import type { Say } from './timingWords'
+import { english, type Say } from '@ramu/shared/timingWords'
 import { WEBHOOK_PRESETS, webhookRule } from '@ramu/shared/webhooks'
 
 /**
- * What a trigger needs connected on the host before it can start anything. `mail` and `calendar` are a Google or
- * Microsoft connector with that part on; `github` is a GitHub or GitLab sign-in.
+ * What a trigger needs connected on the host before it can start anything. `issues` is any tracker Work → Issues reads;
+ * `mail` and `calendar` are a Google or Microsoft connector with that part on; `github` is a GitHub or GitLab sign-in.
  */
-export type TriggerNeed = 'linear' | 'github' | 'mail' | 'calendar' | 'slack'
+export type TriggerNeed = 'issues' | 'github' | 'mail' | 'calendar' | 'slack'
 
 /** Where each trigger stands on a host: ready, waiting for its connector, or connected but not watched there yet. */
 export type TriggerState = 'ready' | 'set-up' | 'not-watched'
 
 /** What each need asks the person to connect, in English; the editors translate it. */
 export const NEED_LABELS: Record<TriggerNeed, string> = {
-  linear: 'Needs the Linear connector',
+  issues: 'Needs Jira, Linear, GitHub, GitLab or a plugin that lists issues',
   github: 'Needs a GitHub or GitLab sign-in on this host',
   mail: 'Needs the Google or Microsoft connector with mail on',
   calendar: 'Needs the Google or Microsoft connector with the calendar on',
@@ -32,7 +32,7 @@ export const NEED_LABELS: Record<TriggerNeed, string> = {
 
 /** What each connector event needs and how the editors name it. */
 export const CONNECTOR_EVENTS: Record<ConnectorEvent, { label: string; needs: TriggerNeed }> = {
-  'linear-issue-assigned': { label: 'When a Linear issue is assigned to me', needs: 'linear' },
+  'issue-assigned': { label: 'When an issue is assigned to me', needs: 'issues' },
   'review-requested': { label: 'When my review is requested', needs: 'github' },
   'mail-received': { label: 'When new mail arrives', needs: 'mail' },
   'meeting-soon': { label: 'Before a meeting', needs: 'calendar' },
@@ -58,13 +58,13 @@ const webhookPreset = (id: string) => webhookRule(WEBHOOK_PRESETS.find((preset) 
 /** Ready-made triggers, in the order the editors list them. */
 export const TRIGGER_PRESETS: TriggerPreset[] = [
   {
-    id: 'linear-issue-assigned',
-    label: 'Linear issue assigned to me',
-    needs: 'linear',
-    rule: { kind: 'connector', event: 'linear-issue-assigned' },
-    name: 'Work on Linear issues assigned to me',
+    id: 'issue-assigned',
+    label: 'Issue assigned to me',
+    needs: 'issues',
+    rule: { kind: 'connector', event: 'issue-assigned' },
+    name: 'Work on issues assigned to me',
     prompt:
-      'A Linear issue was assigned to me. Read it, find what it needs in this project, make the change on a new branch, and open a pull request that references the issue. Ask me if the issue is unclear.',
+      'An issue was assigned to me. Read it, find what it needs in this project, make the change on a new branch, and open a pull request that references the issue. Ask me if the issue is unclear.',
   },
   {
     id: 'review-requested',
@@ -133,6 +133,17 @@ export const TRIGGER_PRESETS: TriggerPreset[] = [
 export const ruleNeeds = (rule: RoutineRule): TriggerNeed | null =>
   rule.kind === 'connector' ? CONNECTOR_EVENTS[rule.event].needs : null
 
+const TRACKER_NAMES: Record<string, string> = { github: 'GitHub', gitlab: 'GitLab', jira: 'Jira', linear: 'Linear' }
+/** A tracker's name from its Work → Issues id, for text that has only the id; a plugin's issue source goes by its own id. */
+export const issueTrackerName = (id: string) => TRACKER_NAMES[id] ?? id.replace(/^connector:/, '')
+
+/** How the editors and lists name a connector rule: an assigned-issue rule kept to one tracker says which. */
+export function describeConnector(rule: ConnectorTrigger, say: Say = english): string {
+  if (rule.event === 'issue-assigned' && rule.tracker)
+    return say('When an issue in {0} is assigned to me', { 0: issueTrackerName(rule.tracker) })
+  return say(CONNECTOR_EVENTS[rule.event].label)
+}
+
 /** A preset applied to a routine: its rule, and its name, prompt and read-only scope where the person set nothing. */
 export function applyPreset(input: RoutineInput, preset: TriggerPreset): RoutineInput {
   return {
@@ -150,6 +161,7 @@ export function connectorRule(event: ConnectorEvent, options: Omit<ConnectorTrig
   if (event === 'mail-received') rule.match = options.match ?? ''
   if (event === 'meeting-soon') rule.minutesBefore = options.minutesBefore ?? 15
   if (event === 'slack-reaction') rule.emoji = (options.emoji ?? 'robot_face').replace(/:/g, '')
+  if (event === 'issue-assigned' && options.tracker) rule.tracker = options.tracker
   return rule
 }
 

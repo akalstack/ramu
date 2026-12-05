@@ -22,8 +22,9 @@ import { useComputers } from '../workspace/computers'
 import { useHost } from '../workspace/HostProvider'
 import { useHostSelection } from '../workspace/HostSelection'
 
-/** Undo offers the newest few steps; older ones stay recoverable from the Ramu folder's trash. */
+/** Undo offers the newest few steps of the last half hour; older ones stay recoverable from the Ramu folder's trash. */
 const RECENT_STEPS = 3
+const RECENT_MS = 30 * 60_000
 
 /**
  * The host's own Ramu chat: the host makes it on first ask (and again if it was deleted), so the page only needs its
@@ -127,7 +128,9 @@ export function RamuHeader({ topics, topic }: { topics: RamuTopic[]; topic: Ramu
               }
             />
           ) : (
-            name && <span className="truncate text-control text-muted-foreground">{name}</span>
+            // With only this host reachable, naming it says nothing the person does not know.
+            name &&
+            reachable.length !== 1 && <span className="truncate text-control text-muted-foreground">{name}</span>
           )}
         </>
       }
@@ -159,7 +162,9 @@ export function ChoreSteps({ taskId }: { taskId: string }) {
     refetchInterval: 5_000,
   })
   const [undoing, setUndoing] = useState<string | null>(null)
-  const recent = (steps.data ?? []).filter((step) => !step.undone).slice(0, RECENT_STEPS)
+  // Undo is for a step just taken; a strip that never cleared would sit under the chat for good.
+  const since = Date.now() - RECENT_MS
+  const recent = (steps.data ?? []).filter((step) => !step.undone && step.at >= since).slice(0, RECENT_STEPS)
   if (!recent.length || viewOnly) return null
   const undo = (step: ChoreStep) => {
     if (!canWrite()) return

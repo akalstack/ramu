@@ -252,7 +252,7 @@ export function Notifications() {
       list.map((entry): import('./notificationCenter').CenterNotice => {
         const pullRequest = !entry.taskId && entry.url
         // A reminder is about a routine, not a session: it opens its thread when it has one, else the routine. The
-        // morning brief is a card on Ramu's page.
+        // morning brief is a card on Needs you.
         const open = () => {
           const { ws: current } = latest.current
           // The Pull requests page loads the editor, which the notification layer does not need until then.
@@ -260,7 +260,7 @@ export function Notifications() {
             void import('../git/PullRequestsPage').then(({ showPullRequest }) =>
               showPullRequest(current, pullRequest, false),
             )
-          else if (entry.kind === 'brief') select(hostId, { kind: 'ramu' })
+          else if (entry.kind === 'brief') select(hostId, { kind: 'needs-you' })
           else if (entry.kind === 'usage') showUsage()
           else if (entry.kind !== 'reminder') openChat(entry.taskId, entry.sessionId)
           else if (entry.taskId) current.openTask(entry.taskId)

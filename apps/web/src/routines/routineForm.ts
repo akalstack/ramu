@@ -20,7 +20,7 @@ import {
   type WebhookTrigger,
 } from '@ramu/shared/webhooks'
 import { FORGE_EVENTS } from '@ramu/shared/forgeTriggers'
-import { CONNECTOR_EVENTS } from '@ramu/shared/routineTriggers'
+import { CONNECTOR_EVENTS, describeConnector } from '@ramu/shared/routineTriggers'
 
 // The pure parts of the routine editor and list on the Routines page: defaults, how a rule changes with its kind, and when saving is allowed.
 
@@ -209,7 +209,7 @@ export function describeRule(rule: RoutineRule, say: Say, dayName: (day: number)
     case 'forge':
       return say(FORGE_LABELS[rule.event])
     case 'connector':
-      return say(CONNECTOR_EVENTS[rule.event].label)
+      return describeConnector(rule, say)
     case 'daily':
       return say('Every day at {time}', { time: rule.time })
     case 'monthly':

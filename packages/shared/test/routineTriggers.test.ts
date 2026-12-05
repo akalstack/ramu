@@ -35,7 +35,7 @@ const preset = (id: string) => TRIGGER_PRESETS.find((entry) => entry.id === id)!
 describe('trigger presets', () => {
   it('offers every trigger the plan names, each saying what it needs', () => {
     expect(TRIGGER_PRESETS.map((entry) => [entry.id, entry.needs])).toEqual([
-      ['linear-issue-assigned', 'linear'],
+      ['issue-assigned', 'issues'],
       ['review-requested', 'github'],
       ['nightly-dependency-check', null],
       ['new-mail', 'mail'],
@@ -55,12 +55,12 @@ describe('trigger presets', () => {
   })
 
   it('fills only what the person has not written, and makes mail and calendar routines read-only', () => {
-    const linear = applyPreset(blank, preset('linear-issue-assigned'))
-    expect(linear).toMatchObject({
-      rule: { kind: 'connector', event: 'linear-issue-assigned' },
-      name: 'Work on Linear issues assigned to me',
+    const issues = applyPreset(blank, preset('issue-assigned'))
+    expect(issues).toMatchObject({
+      rule: { kind: 'connector', event: 'issue-assigned' },
+      name: 'Work on issues assigned to me',
     })
-    expect(linear.readOnly).toBeUndefined()
+    expect(issues.readOnly).toBeUndefined()
     const mine = applyPreset({ ...blank, name: 'Mine', prompt: 'My prompt' }, preset('new-mail'))
     expect(mine).toMatchObject({ name: 'Mine', prompt: 'My prompt', readOnly: true, targetTaskId: null })
   })
@@ -73,6 +73,16 @@ describe('trigger presets', () => {
     })
     expect(connectorRule('meeting-soon')).toEqual({ kind: 'connector', event: 'meeting-soon', minutesBefore: 15 })
     expect(connectorRule('review-requested', { match: 'x' })).toEqual({ kind: 'connector', event: 'review-requested' })
+    expect(connectorRule('issue-assigned', { tracker: 'jira', emoji: 'eyes' })).toEqual({
+      kind: 'connector',
+      event: 'issue-assigned',
+      tracker: 'jira',
+    })
+    expect(connectorRule('mail-received', { tracker: 'jira' })).toEqual({
+      kind: 'connector',
+      event: 'mail-received',
+      match: '',
+    })
     expect(untimedRule(connectorRule('review-requested'))).toBe(true)
     expect(untimedRule({ kind: 'daily', time: '09:00' })).toBe(false)
   })

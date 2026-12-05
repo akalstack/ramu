@@ -207,8 +207,14 @@ it('routes only the settings reads and writes required by a host workspace', () 
 })
 
 describe('isSettingsActionAllowed', () => {
-  it('lets Settings manage rules, skills, MCP and channels on the chosen host', () => {
+  it('lets Settings manage rules, skills, plugins, built-in services, MCP and channels on the chosen host', () => {
     for (const operation of [
+      'plugins.list',
+      'plugins.addBuiltIn',
+      'plugins.setCredential',
+      'plugins.signIn',
+      'plugins.stage',
+      'plugins.setEnabled',
       'rules.list',
       'rules.save',
       'rules.history',

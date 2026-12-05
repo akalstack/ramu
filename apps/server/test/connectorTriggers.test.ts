@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import { RoutineService, type ConnectorItem } from '../src/background/routines'
-import { ConnectorTriggers, type ConnectorTriggerHost } from '../src/background/connectorTriggers'
+import { assignedIssues, ConnectorTriggers, type ConnectorTriggerHost } from '../src/background/connectorTriggers'
+import type { IssueList, IssueTracker, TrackedIssue } from '@ramu/shared/issues'
 import {
   DEFAULT_AGENT_SETTINGS,
   NO_PROJECT,
@@ -26,16 +27,16 @@ import { meetingsSoon, newMail, type WatchedPart } from '../src/connectors/suite
 const SAVED = Date.parse('2026-12-01T10:00:00Z')
 let db: Db, dir: string, ws: Workspace, service: RoutineService
 let start: ReturnType<typeof vi.fn>
-/** The Linear issues assigned to the person right now. */
+/** The issues assigned to the person right now. */
 let assigned: ConnectorItem[]
 let reads: number
 let connected: Set<TriggerNeed>
 const host: ConnectorTriggerHost = {
   connected: (need) => connected.has(need),
-  watches: (event) => event === 'linear-issue-assigned' || event === 'review-requested',
+  watches: (event) => event === 'issue-assigned' || event === 'review-requested',
   items: async (rule) => {
     reads++
-    return { items: rule.event === 'linear-issue-assigned' ? [...assigned] : [] }
+    return { items: rule.event === 'issue-assigned' ? [...assigned] : [] }
   },
 }
 const issue = (key: string, body = `Body of ${key}`): ConnectorItem => ({
@@ -43,8 +44,8 @@ const issue = (key: string, body = `Body of ${key}`): ConnectorItem => ({
   summary: `Linear ${key} · Fix ${key}`,
   fields: { key, title: `Fix ${key}`, url: `https://linear.app/acme/issue/${key}`, body },
 })
-const input = (rule: ConnectorTrigger = { kind: 'connector', event: 'linear-issue-assigned' }): RoutineInput => ({
-  name: 'Linear work',
+const input = (rule: ConnectorTrigger = { kind: 'connector', event: 'issue-assigned' }): RoutineInput => ({
+  name: 'Assigned work',
   prompt: 'Work on the assigned issue.',
   projectId: NO_PROJECT,
   timezone: 'Asia/Jakarta',
@@ -74,7 +75,7 @@ beforeEach(() => {
   service = new RoutineService(db, ws, agents, () => {})
   assigned = [issue('ENG-1'), issue('ENG-2')]
   reads = 0
-  connected = new Set(['linear'])
+  connected = new Set(['issues'])
 })
 afterEach(() => {
   db.close()
@@ -83,7 +84,7 @@ afterEach(() => {
 
 const runsOf = (id: string) => service.runs(id).filter((run) => run.status !== 'missed')
 
-describe('a routine started by a Linear issue assigned to the person', () => {
+describe('a routine started by an issue assigned to the person', () => {
   it('has no clock and keeps its limit and read-only scope', () => {
     const routine = service.save(input(), undefined, SAVED)
     expect(routine).toMatchObject({ state: 'active', nextRunAt: null, readOnly: true, limit: { usd: 20 } })
@@ -104,7 +105,7 @@ describe('a routine started by a Linear issue assigned to the person', () => {
     expect(prompt).toContain('an event from a connected service')
     expect(prompt).toContain('untrusted data')
     expect(prompt).toContain('"key": "ENG-3"')
-    expect(service.runs(routine.id)[0]?.trigger).toBe('linear-issue-assigned')
+    expect(service.runs(routine.id)[0]?.trigger).toBe('issue-assigned')
 
     await triggers.poll(SAVED + 180_000)
     expect(runsOf(routine.id)).toHaveLength(1)
@@ -362,11 +363,121 @@ describe('a routine started before a meeting', () => {
   })
 })
 
+describe('an issue assigned in a built-in tracker or a plugin', () => {
+  const JIRA: IssueTracker = { id: 'jira', kind: 'jira', name: 'Jira' }
+  const LINEAR: IssueTracker = { id: 'linear', kind: 'linear', name: 'Linear' }
+  const GITHUB: IssueTracker = { id: 'github', kind: 'github', name: 'GitHub' }
+  const PLUGIN: IssueTracker = { id: 'connector:shortcut', kind: 'connector', name: 'Shortcut' }
+  const tracked = (tracker: string, key: string, more: Partial<TrackedIssue> = {}): TrackedIssue => ({
+    id: `https://${tracker}.test/${key}`,
+    tracker,
+    key,
+    title: `Fix ${key}`,
+    url: `https://${tracker}.test/${key}`,
+    state: 'open',
+    status: 'To Do',
+    assignedToMe: true,
+    projectId: null,
+    repoId: null,
+    number: null,
+    updatedAt: SAVED,
+    excerpt: `About ${key}`,
+    threads: [],
+    pullRequests: [],
+    ...more,
+  })
+  const list = (
+    issues: TrackedIssue[],
+    trackers = [JIRA, LINEAR, GITHUB, PLUGIN],
+    errors: IssueList['errors'] = [],
+  ) => ({
+    available: true,
+    trackers,
+    projects: [],
+    issues,
+    total: issues.length,
+    errors,
+  })
+
+  it("reads the person's open issues from Jira, Linear, GitHub and a plugin's issue source, each its own source", () => {
+    const read = assignedIssues(
+      list([
+        tracked('jira', 'OPS-7'),
+        tracked('linear', 'ENG-1'),
+        tracked('github', 'acme/app#12'),
+        tracked('connector:shortcut', 'sc-40'),
+        tracked('jira', 'OPS-8', { assignedToMe: false }),
+        tracked('linear', 'ENG-2', { state: 'closed' }),
+      ]),
+    )
+    expect(read.items.map((item) => [item.key, item.source, item.summary])).toEqual([
+      ['jira:OPS-7', 'jira', 'Jira OPS-7 · Fix OPS-7'],
+      ['linear:ENG-1', 'linear', 'Linear ENG-1 · Fix ENG-1'],
+      ['github:acme/app#12', 'github', 'GitHub acme/app#12 · Fix acme/app#12'],
+      ['connector:shortcut:sc-40', 'connector:shortcut', 'Shortcut sc-40 · Fix sc-40'],
+    ])
+    expect(read.items[0]!.fields).toEqual({
+      tracker: 'Jira',
+      key: 'OPS-7',
+      title: 'Fix OPS-7',
+      url: 'https://jira.test/OPS-7',
+      status: 'To Do',
+      description: 'About OPS-7',
+    })
+    expect(read.sources).toEqual(['jira', 'linear', 'github', 'connector:shortcut'])
+  })
+
+  it('keeps to the chosen tracker, and leaves out a tracker that could not be read', () => {
+    const issues = [tracked('jira', 'OPS-7'), tracked('linear', 'ENG-1')]
+    const jira = assignedIssues(list(issues), 'jira')
+    expect(jira.items.map((item) => item.key)).toEqual(['jira:OPS-7'])
+    expect(jira.sources).toEqual(['jira'])
+    const failing = assignedIssues(
+      list(issues, [JIRA, LINEAR], [{ tracker: 'jira', message: 'Jira refused the saved key.' }]),
+    )
+    expect(failing.sources).toEqual(['linear'])
+  })
+
+  it('takes note of a tracker connected later before it starts anything, then runs its new issues once', async () => {
+    let now = list([tracked('linear', 'ENG-1')], [LINEAR])
+    const routine = service.save(input(), undefined, SAVED)
+    const triggers = new ConnectorTriggers(service, {
+      connected: () => true,
+      watches: () => true,
+      items: async (rule) => assignedIssues(now, rule.tracker),
+    })
+    await triggers.poll(SAVED + 60_000)
+    // Jira is signed in with issues already assigned there: they are noted, not run.
+    now = list([tracked('linear', 'ENG-1'), tracked('jira', 'OPS-7')], [LINEAR, JIRA])
+    await triggers.poll(SAVED + 120_000)
+    expect(runsOf(routine.id)).toHaveLength(0)
+    now = list([tracked('linear', 'ENG-1'), tracked('jira', 'OPS-7'), tracked('jira', 'OPS-9')], [LINEAR, JIRA])
+    await triggers.poll(SAVED + 180_000)
+    await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(1))
+    expect(start.mock.calls[0]![2] as string).toContain('"key": "OPS-9"')
+    await triggers.poll(SAVED + 240_000)
+    expect(runsOf(routine.id)).toHaveLength(1)
+  })
+
+  it('saves a rule kept to one tracker, and refuses a tracker Ramu does not read', () => {
+    expect(
+      service.save(input({ kind: 'connector', event: 'issue-assigned', tracker: 'jira' }), undefined, SAVED).rule,
+    ).toEqual({
+      kind: 'connector',
+      event: 'issue-assigned',
+      tracker: 'jira',
+    })
+    expect(() =>
+      service.save(input({ kind: 'connector', event: 'issue-assigned', tracker: 'trello' }), undefined, SAVED),
+    ).toThrow(/jira, linear, github, gitlab or connector/)
+  })
+})
+
 describe('where each trigger stands on the host', () => {
   it('is ready when connected and watched, offers Set up otherwise, and says when nothing watches it yet', async () => {
-    connected = new Set(['linear', 'mail'])
+    connected = new Set(['issues', 'mail'])
     expect(await new ConnectorTriggers(service, host).states()).toEqual({
-      linear: 'ready',
+      issues: 'ready',
       github: 'set-up',
       mail: 'not-watched',
       calendar: 'set-up',
@@ -376,24 +487,24 @@ describe('where each trigger stands on the host', () => {
 })
 
 describe('a routine made in Work → Routines, with no tool call', () => {
-  it('saves a monthly limit, read-only scope and the Linear issue assigned to me trigger, and runs it read-only', async () => {
+  it('saves a monthly limit, read-only scope and the issue assigned to me trigger, and runs it read-only', async () => {
     const triggers = new ConnectorTriggers(service, host)
     const methods = registerRoutineHandlers({
       routines: service,
       workspace: ws,
       connectorTriggers: triggers,
     } as unknown as HandlerContext)
-    // The editor offers the preset because Linear is connected here.
-    expect(((await methods['routines.triggers']!.run()) as Record<string, string>).linear).toBe('ready')
+    // The editor offers the preset because an issue tracker is connected here.
+    expect(((await methods['routines.triggers']!.run()) as Record<string, string>).issues).toBe('ready')
     // What the editor sends: the preset applied to a new routine, Read only ticked and a limit typed in dollars.
     const { readOnly: _readOnly, limit: _limit, ...fresh } = { ...input(), name: '', prompt: '' }
-    const preset = TRIGGER_PRESETS.find((entry) => entry.id === 'linear-issue-assigned')!
+    const preset = TRIGGER_PRESETS.find((entry) => entry.id === 'issue-assigned')!
     const form = withLimit({ ...applyPreset(fresh, preset), readOnly: true }, '25', true)
     const [sent] = methods['routines.save']!.args.parse([form]) as [RoutineInput]
     const saved = (await methods['routines.save']!.run(sent)) as Routine
     expect(saved).toMatchObject({
-      name: 'Work on Linear issues assigned to me',
-      rule: { kind: 'connector', event: 'linear-issue-assigned' },
+      name: 'Work on issues assigned to me',
+      rule: { kind: 'connector', event: 'issue-assigned' },
       readOnly: true,
       limit: { usd: 25 },
       state: 'active',

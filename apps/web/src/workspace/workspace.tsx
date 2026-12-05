@@ -1,4 +1,5 @@
 import { warmModelSets } from '../models/modelSetsCache'
+import { openOn } from '../openOn'
 import { HOST_FILES_REPO, hostFilesBinding } from '@ramu/shared/workspace/fileLinks'
 import { latestOnly } from '@ramu/shared/latestOnly'
 import { mapBounded } from '@ramu/shared/mapBounded'
@@ -656,14 +657,16 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
           ...lists.workspaces.map((w) => worktreeCtx(w.id)),
         ])
         const openTaskIds = saved.workspace.openTaskIds.filter((t) => known.has(t))
+        // A reload always comes back where it was; a fresh start does too when the person chose that.
+        const reopen = !!resume || openOn() === 'last'
         setUi({
           ...saved.workspace,
           openTaskIds,
           activeTaskId:
-            resume && saved.workspace.activeTaskId && known.has(saved.workspace.activeTaskId)
+            reopen && saved.workspace.activeTaskId && known.has(saved.workspace.activeTaskId)
               ? saved.workspace.activeTaskId
               : null,
-          sidebar: resume ? saved.workspace.sidebar : 'projects',
+          sidebar: reopen ? saved.workspace.sidebar : 'projects',
         })
         const contextsToRestore = new Set(openTaskIds.filter(isWorkspaceCtx))
         for (const task of restoredTasks) {

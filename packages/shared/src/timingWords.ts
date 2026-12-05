@@ -14,7 +14,7 @@ const named = (language: Language, part: 'weekday' | 'month', n: number) =>
 /** Translates app copy written in English, filling `{name}` placeholders. */
 export type Say = (text: string, values?: TranslationValues) => string
 /** English, for callers without a translator (the phone's plain unit tests). */
-const english: Say = (text, values = {}) =>
+export const english: Say = (text, values = {}) =>
   text.replace(/\{(\w+)\}/g, (placeholder, name: string) =>
     Object.hasOwn(values, name) ? String(values[name]) : placeholder,
   )

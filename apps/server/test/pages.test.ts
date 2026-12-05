@@ -102,13 +102,13 @@ it('lists artifacts as Pages through IPC and to agents through the artifact tool
   const registry = new ToolRegistry(new McpServer({ name: 'test', version: '1' }), true)
   registerInteractiveTools(registry.server, interactive, 's', tools(pages))
   const extra = { signal: new AbortController().signal } as Parameters<typeof registry.invoke>[2]
-  const result = await registry.invoke('artifact_list', {}, extra)
+  const result = await registry.invoke('artifact_get', {}, extra)
   expect(JSON.parse((result.content[0] as { text: string }).text)).toMatchObject([
     { id: page.id, kind: 'page', title: 'My ledger' },
   ])
   expect((await registry.invoke('page_list', {}, extra)).isError).toBe(true)
   expect(registry.search('artifact', 30).map((tool) => tool.name)).toEqual(
-    expect.arrayContaining(['artifact_list', 'artifact_get', 'artifact_records', 'artifact_run', 'artifact_show']),
+    expect.arrayContaining(['artifact_get', 'artifact_records', 'artifact_run', 'artifact_show']),
   )
 })
 

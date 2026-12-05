@@ -199,7 +199,8 @@ export function ToolSettingsHeader({
     <header className="flex flex-col gap-3 pb-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
-          <h2 className="m-0 text-[22px] leading-tight font-semibold text-foreground">{title}</h2>
+          {/* The settings section or tab above already names it on screen. */}
+          <h2 className="sr-only">{title}</h2>
           <p className="m-0 text-control text-muted-foreground">{description}</p>
         </div>
         <div className="flex flex-none items-center gap-1.5">{actions}</div>

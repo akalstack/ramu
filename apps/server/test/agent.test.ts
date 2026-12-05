@@ -3785,7 +3785,7 @@ it('allows scoped Claude question tools without extra approval while preserving 
   const chat = svc.start('t', scopeOf(cwd), 'Work', { ...DEFAULT_AGENT_SETTINGS, access: 'edits' })
   await until(() => svc.get(chat.id).state === 'needs-input')
   const permissionCount = svc.events(chat.id).filter((e) => e.kind === 'permission-request').length
-  for (const tool of ['ask_user', 'question_status', 'wait_for_answer', 'close_question']) {
+  for (const tool of ['ask_user', 'question_status', 'close_question']) {
     const result = await calls[0]!.canUseTool!(`mcp__ramu__${tool}`, {}, {
       signal: new AbortController().signal,
       toolUseID: tool,

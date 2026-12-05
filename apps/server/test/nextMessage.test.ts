@@ -4,7 +4,7 @@ import { registerNextMessageHandlers } from '../src/ipc/handlers/nextMessage'
 import type { HandlerContext } from '../src/ipc/types'
 
 let events: AgentEvent[], state: AgentSessionInfo['state'], preferences: Record<string, unknown>
-let fork: ReturnType<typeof vi.fn>, analyze: ReturnType<typeof vi.fn>
+let analyze: ReturnType<typeof vi.fn>
 let ask: () => Promise<string[]>
 
 const turn: AgentEvent[] = [
@@ -16,34 +16,41 @@ beforeEach(() => {
   events = [...turn]
   state = 'idle'
   preferences = {}
-  fork = vi.fn(async () => ({ text: '{"suggestions":["Run the tests","Commit this"]}', provider: 'codex', model: 'm' }))
-  analyze = vi.fn(async () => ({ message: '{"suggestions":["Open a pull request"]}', provider: 'codex', model: 'm' }))
+  analyze = vi.fn(async () => ({
+    message: '{"suggestions":["Run the tests","Commit this"]}',
+    provider: 'codex',
+    model: 'm',
+  }))
   const methods = registerNextMessageHandlers({
-    workspace: { getAppState: () => preferences },
+    workspace: {
+      getAppState: (key: string, fallback: unknown) => (key === 'app-preferences' ? preferences : fallback),
+    },
     agents: {
       get: () => ({ id: 's', state, cwd: '/nowhere', settings: { provider: 'codex', model: 'm' } }),
       eventsOfKinds: (_id: string, kinds: string[]) => events.filter((event) => kinds.includes(event.kind)),
       getGoal: () => ({ objective: 'Ship the dark theme', status: 'active' }),
-      forkAnswer: fork,
       analyze,
-      asideContext: () => 'USER: Add a dark theme\n\nASSISTANT: Added it.',
+      catalog: async () => [{ provider: 'claude-code', models: [{ id: 'small', efforts: ['low', 'medium', 'high'] }] }],
+      asideContext: () => `${'x'.repeat(20_000)}USER: Add a dark theme\n\nASSISTANT: Added it.`,
     },
   } as unknown as HandlerContext)
   ask = () => methods['agent.nextMessages']!.run('s') as Promise<string[]>
 })
 
-it('asks the thread’s own session once per turn, however many devices ask', async () => {
+it('asks once per turn, however many devices ask, with only the end of the conversation', async () => {
   const [desktop, phone] = await Promise.all([ask(), ask()])
   expect(desktop).toEqual(['Run the tests', 'Commit this'])
   expect(phone).toEqual(desktop)
   expect(await ask()).toEqual(desktop)
-  expect(fork).toHaveBeenCalledTimes(1)
-  expect(fork.mock.calls[0]![1]).toContain('Ship the dark theme')
-  expect(analyze).not.toHaveBeenCalled()
+  expect(analyze).toHaveBeenCalledTimes(1)
+  const prompt = analyze.mock.calls[0]![0] as string
+  expect(prompt).toContain('Ship the dark theme')
+  expect(prompt).toContain('ASSISTANT: Added it.')
+  expect(prompt.length).toBeLessThan(12_000)
   // The next turn gets its own.
   events = [...events, ...turn]
   await ask()
-  expect(fork).toHaveBeenCalledTimes(2)
+  expect(analyze).toHaveBeenCalledTimes(2)
 })
 
 it('spends nothing while the agent works, when the setting is off, or after a failed turn', async () => {
@@ -55,25 +62,23 @@ it('spends nothing while the agent works, when the setting is off, or after a fa
   preferences = {}
   events = [turn[0]!, { kind: 'result', isError: true, text: 'Failed', costUsd: null }]
   expect(await ask()).toEqual([])
-  expect(fork).not.toHaveBeenCalled()
+  expect(analyze).not.toHaveBeenCalled()
 })
 
-it('reads the end of the conversation with the maintenance model when the provider cannot fork', async () => {
-  fork.mockResolvedValue(null)
+it('runs on the maintenance model at its lightest effort', async () => {
   preferences = { intelligence: { maintenanceModel: { provider: 'claude-code', model: 'small', effort: null } } }
-  expect(await ask()).toEqual(['Open a pull request'])
-  expect(analyze.mock.calls[0]![0]).toContain('ASSISTANT: Added it.')
-  expect(analyze.mock.calls[0]![1]).toMatchObject({ provider: 'claude-code', model: 'small' })
+  await ask()
+  expect(analyze.mock.calls[0]![1]).toMatchObject({ provider: 'claude-code', model: 'small', effort: 'low' })
 })
 
 it('shows nothing when the request fails or the person has already sent something', async () => {
-  fork.mockRejectedValueOnce(new Error('limit'))
+  analyze.mockRejectedValueOnce(new Error('limit'))
   expect(await ask()).toEqual([])
   events = [...events, ...turn]
-  fork.mockImplementationOnce(async () => {
+  analyze.mockImplementationOnce(async () => {
     events = [...events, { kind: 'user', text: 'Actually, undo that' }]
     state = 'running'
-    return { text: '{"suggestions":["Run the tests"]}', provider: 'codex', model: 'm' }
+    return { message: '{"suggestions":["Run the tests"]}', provider: 'codex', model: 'm' }
   })
   expect(await ask()).toEqual([])
 })

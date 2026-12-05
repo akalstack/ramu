@@ -403,8 +403,14 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'appearance',
     title: 'Language',
     path: 'language',
-    help: 'Choose your preferred language. Changes apply after saving.',
+    help: 'Choose the language Ramu uses.',
     words: 'bahasa indonesia english system perangkat',
+  },
+  {
+    section: 'appearance',
+    title: 'Open Ramu on',
+    help: 'Choose what Ramu shows when it starts. Saved on this device only.',
+    words: 'start startup launch home landing page restore last screen',
   },
   {
     section: 'appearance',
@@ -708,7 +714,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     title: 'Let threads start threads',
     words: 'agent thread start delegate host',
     path: 'threadsStartThreads',
-    help: "Agents can start threads in this project, other projects and hosts added for agents. A paired host's agents can also start threads here. Sub-agents are not affected. Turn off so only you start threads.",
+    help: "Ramu's chat and threads can start threads in any project, here or on a linked host, and a linked host's threads can start them here. Turn off so only you start threads: Ramu's chat then asks you to start project work yourself.",
   },
   {
     section: 'threads',

@@ -338,39 +338,37 @@ export const hostThreadRequest = z.object({
 const PART_ID = z
   .string()
   .regex(/^[a-z0-9][a-z0-9-]{0,39}$/)
-  .describe('A short lowercase name for the part, such as "api"; needs refers to parts by it.')
+  .describe(
+    'In Ramu’s chat, makes this thread a part of one request on one card (see the tool description): a short lowercase name such as "api", which needs refers to.',
+  )
 
-const splitPart = z.object({
-  id: PART_ID,
-  title: z.string().max(200).optional(),
+const thread = z.object({
   prompt: z.string().min(1).max(100_000),
-  project: z.string().min(1).max(200),
+  title: z.string().max(200).optional(),
+  project: z.string().max(200).optional(),
+  id: PART_ID.optional(),
+  needs: z
+    .array(PART_ID)
+    .max(MAX_THREADS_PER_CALL - 1)
+    .optional()
+    .describe(
+      "Ids of the parts in this call whose result this one builds on, such as a web app needing the API's new field.",
+    ),
+  shares: z
+    .array(z.string().min(1).max(500))
+    .max(20)
+    .optional()
+    .describe(
+      'For a part: paths whose diff the parts needing it get in their brief, such as openapi.yaml; without it, its API descriptions, schemas and types.',
+    ),
   host: z
     .string()
     .min(1)
     .max(100)
     .optional()
     .describe(
-      'The linked host whose project this part changes, when it is not on this host; see project_list with host.',
+      'For a part: the linked host whose project it changes, when it is not on this host. Otherwise use host for the whole call.',
     ),
-  needs: z
-    .array(PART_ID)
-    .max(MAX_THREADS_PER_CALL - 1)
-    .optional()
-    .describe("Parts whose result this one builds on, such as a web app needing the API's new field."),
-  shares: z
-    .array(z.string().min(1).max(500))
-    .max(20)
-    .optional()
-    .describe(
-      'Paths in this part whose diff the parts needing it get in their brief, such as openapi.yaml; without it, its API descriptions, schemas and types.',
-    ),
-})
-
-const thread = z.object({
-  prompt: z.string().min(1).max(100_000),
-  title: z.string().max(200).optional(),
-  project: z.string().max(200).optional(),
   checkout: z.enum(['default', 'current', 'worktree']).optional(),
   branch: z.string().min(1).max(120).optional(),
   bringChanges: z.boolean().optional(),
@@ -572,6 +570,21 @@ export class ThreadService {
         { description: ADVISOR_TOOL_DESCRIPTION, inputSchema: { focus: z.string().max(4000).optional() } },
         ({ focus }) => this.result(() => this.advise(sessionId, focus), true),
       )
+    // Reading what runs is not starting anything, so Ramu's chat has it even where threads may not start threads.
+    if (isRamuChat(this.workspace.getTask(session.taskId)))
+      server.registerTool(
+        'thread_list',
+        {
+          description:
+            'List the threads on this host by most recent activity, for questions such as "what is running?", "what is waiting on me?" or "what did I do in shop yesterday?". Each has its id, title, project, state (running, needs-input when it waits for the person, idle, failed, done) and its latest report. project narrows to one project by name; state "done" lists finished threads instead of active ones. Read-only: to change a thread, the person opens it.',
+          inputSchema: {
+            project: z.string().min(1).max(200).optional(),
+            state: z.enum(['active', 'done']).optional(),
+            limit: z.number().int().min(1).max(50).optional(),
+          },
+        },
+        ({ project, state, limit }) => this.result(() => this.listThreads(session.taskId, project, state, limit), true),
+      )
     if (!this.enabled()) return
     server.registerTool(
       'project_list',
@@ -648,10 +661,12 @@ export class ThreadService {
     server.registerTool(
       'project_create',
       {
-        description: `Create a new project from scratch when the person wants to build something that needs its own folder and repository: a folder where the person keeps their projects (they can change it on the card that asks), the stack's official generator (${STACK_IDS.join(', ')}; leave stack out to write the files yourself), a .gitignore, ramu.json with the stack's commands, and a first commit. Ask at most three questions first and say the stack in one line. When the person names a framework, use it. Otherwise recommend the smallest stack that does the job, and no framework by default (static, vite-vanilla, node, go, rust or swift): you write the code quickly, so a framework earns its place only for sign-in, stored data, many routed pages or SEO, or a phone or desktop app. Libraries are not stacks: add them yourself when the app needs them, such as TanStack Router to a React app once it has several pages and TanStack Query once it fetches server data to cache and refetch. For a framework none of these stacks cover (such as Tauri, SvelteKit, Nuxt, Flutter or Laravel), look up its current official create command first (with your own web search, or web_search) and pass customStack with the documentation pages as sources; never guess the flags. The person always approves a customStack before it runs. If its generator fails, read the error, look again, and retry once with corrected flags. With continue (the default) the work goes on in the new project toward a goal checked by the stack's build and tests: a thread with no project moves into it when this turn ends, and from another project a new thread starts there with the brief; either way end your turn after telling the person. When the person also asked to put it live, end the brief with that: once the app builds, the thread there calls ship with finishLine "live", which publishes it, deploys it and records its address. Outside Full access the person approves first; if they decline, do not retry. For the app's icon, store screenshots or a social sharing image, call generate_image when you have it; to compare hosting or a library when your provider has no search of its own, call web_search.`,
+        description: `Create a new project from scratch when the person wants to build something that needs its own folder and repository. It makes the folder (the person can move it on the card that asks), runs the stack's official generator, and adds a .gitignore, ramu.json with the stack's commands and a first commit. Ask at most three questions first and name the stack in one line. Outside Full access the person approves first; if they decline, do not retry.
+Stack: use the framework the person names. Otherwise pick the smallest that does the job, by default no framework (static, vite-vanilla, node, go, rust or swift); a framework earns its place only for sign-in, stored data, many routed pages, SEO, or a phone or desktop app. Libraries are not stacks: add them yourself when needed. For a framework not in the list, look up its current official create command (your own web search, or web_search) and pass customStack with the documentation pages as sources; never guess flags. If the generator fails, read the error and retry once with corrected flags.
+With continue (the default) the work goes on in the new project toward a goal checked by the stack's build and tests: a thread with no project moves into it when this turn ends, and from another project a new thread starts there with the brief; either way tell the person and end your turn. If they also asked to put it live, end the brief with that, so the thread calls ship with finishLine "live" once the app builds. For the app's icon, store screenshots or a sharing image, call generate_image.`,
         inputSchema: {
           name: z.string().regex(PROJECT_NAME).describe('Folder and project name, such as barbershop-booking.'),
-          stack: z.enum(STACK_IDS).optional(),
+          stack: z.enum(STACK_IDS).optional().describe('Leave out to write the files yourself.'),
           customStack: CUSTOM_STACK,
           brief: z
             .string()
@@ -673,17 +688,31 @@ export class ThreadService {
     server.registerTool(
       'thread_start',
       {
-        description: `Start new threads the person owns, when they ask for separate work: a follow-up here, a change in another project, or several parts in parallel. Each thread appears in the sidebar, keeps working on its own and reports back here when it finishes or needs input, so its result arrives as a message for you to act on. For a second look by another model, such as a review on another provider, start one with readOnly and model: it reads this checkout in place and cannot change it. Your provider's own subagents stay the way to split work inside this thread. Write each prompt as a complete brief (goal, what to change, what is already known, how to tell it is done) because the new thread has not seen this conversation. project takes a name or id and defaults to this one. checkout: default follows the project's setting; worktree gives a new branch (optional branch name); bringChanges copies this checkout's uncommitted changes into a new worktree of the same project. model and effort pick any signed-in provider's model (agent_models lists them); without model a thread here runs this thread's model. host starts them on another host your agents can use (see project_list with host); project is then required, model and effort pick from that host's own (agent_models with host lists them; without model, that host keeps this thread's model when it has it, or uses its own default), and that host decides the most access they get. subject names what a thread is about, so a later start on the same subject continues it. Up to ${MAX_THREADS_PER_CALL} at once. The person may be asked to approve first; if they decline, do not retry.`,
+        description: `Start new threads the person owns, when they ask for separate work: a follow-up here, a change in another project, or several parts in parallel. Each thread appears in the sidebar, keeps working on its own and reports back here when it finishes or needs input, so its result arrives as a message for you to act on. For a second look by another model, such as a review on another provider, start one with readOnly and model: it reads this checkout in place and cannot change it. Your provider's own subagents stay the way to split work inside this thread. Write each prompt as a complete brief (goal, what to change, what is already known, how to tell it is done) because the new thread has not seen this conversation. project takes a name or id and defaults to this one. checkout: default follows the project's setting; worktree gives a new branch (optional branch name); bringChanges copies this checkout's uncommitted changes into a new worktree of the same project. model and effort pick any signed-in provider's model (agent_models lists them); without model a thread here runs this thread's model. host starts them on another host your agents can use (see project_list with host); project is then required, model and effort pick from that host's own (agent_models with host lists them; without model, that host keeps this thread's model when it has it, or uses its own default), and that host decides the most access they get. subject names what a thread is about, so a later start on the same subject continues it. Up to ${MAX_THREADS_PER_CALL} at once. The person may be asked to approve first; if they decline, do not retry.
+In Ramu's chat, when one request needs changes in several projects (such as a new API field that a web app and a phone app then show), or several parallel changes to one project, call this once with a part per change: give each thread an id, needs naming the ids it builds on, and request, the person's request in one line. The person then sees one card listing the parts with Start all and Edit; nothing runs until they press it, so do not ask first. A part with needs starts by itself once each one it needs has its branch pushed with passing checks, and its brief gets their diff of the shared files, so write each prompt as a complete brief for its own project only. The card compares parallel parts for conflicts and ends with the pull requests and their merge order. A part may name its own host; each runs on this thread's model and access in its own worktree.`,
         inputSchema: {
           threads: z.array(thread).min(1).max(MAX_THREADS_PER_CALL),
+          request: z
+            .string()
+            .min(1)
+            .max(300)
+            .optional()
+            .describe("With parts: the person's request in one line, shown on the card."),
           access: z.enum(['edits', 'auto', 'full']).optional(),
           host: z.string().max(100).optional(),
           ...MODEL_CHOICE,
           requestId: REQUEST_ID,
         },
       },
-      ({ threads, access, host, model, effort, requestId }, extra) =>
+      ({ threads, request, access, host, model, effort, requestId }, extra) =>
         this.once(sessionId, 'thread_start', requestId, async () => {
+          // Threads named by id are parts of one request, planned together on one card.
+          if (threads.some((entry) => entry.id || entry.needs?.length))
+            return this.proposeParts(sessionId, threads, { request, access, host, model, effort }, extra.signal)
+          if (threads.some((entry) => entry.host))
+            throw new Error(
+              'A host on one thread is only for parts with ids. To start threads on another host, pass host for the whole call.',
+            )
           const caller = this.agents.get(sessionId)
           const asked = { ...caller.settings, ...(access ? { access } : {}) }
           const settings = !host && (model || effort) ? await this.localModel(asked, model, effort) : asked
@@ -773,41 +802,6 @@ export class ThreadService {
           }
         }),
     )
-    if (this.splits && isRamuChat(this.workspace.getTask(session.taskId)))
-      server.registerTool(
-        'threads_split',
-        {
-          description: `When one request needs changes in several projects (such as a new API field that a web app and a phone app then show), call this instead of thread_start, with one part per project. The person sees one card listing the parts, each with its project and the parts it needs, with Start all and Edit; nothing runs until they press Start all, so do not ask first. A part with needs starts by itself once each part it needs has its branch pushed with passing checks, and its brief gets their diff of the shared files, so write each prompt as a complete brief for its own project only. request is the person's request in one line. A part whose project is on another linked host names that host in host and runs there. A part matching a running thread offers Reply to it instead. Up to ${MAX_THREADS_PER_CALL} parts; a request with one part goes to thread_start.`,
-          inputSchema: {
-            request: z.string().min(1).max(300),
-            parts: z.array(splitPart).min(2).max(MAX_THREADS_PER_CALL),
-            requestId: REQUEST_ID,
-          },
-        },
-        ({ request, parts, requestId }, extra) =>
-          this.once(sessionId, 'threads_split', requestId, async () => {
-            const caller = this.agents.get(sessionId)
-            const placed = await this.placeParts(parts, { sessionId, signal: extra.signal })
-            const split = await this.splits!.propose(
-              { taskId: caller.taskId, sessionId },
-              { request, parts: placed },
-              caller.settings,
-              extra.signal,
-            )
-            return {
-              splitId: split.id,
-              parts: split.parts.map((part) => ({
-                id: part.id,
-                project: part.project.name,
-                ...(part.host ? { host: part.host } : {}),
-                needs: part.needs,
-                ...(part.match ? { runningThread: part.match.job } : {}),
-              })),
-              note: 'The person sees one card with Start all and Edit. Parts with needs start by themselves; the card ends with the pull requests and their merge order.',
-              next: 'End your turn and do not poll.',
-            }
-          }),
-      )
     server.registerTool(
       'thread_continue_in_worktree',
       {
@@ -1100,6 +1094,63 @@ export class ThreadService {
    * The parts of a split that name another linked host, resolved to that host and its project before the card is
    * shown, so Start all never waits on a name that does not exist there.
    */
+  /** Parts of one request, by id: one card in Ramu's chat, nothing started before Start all. */
+  private async proposeParts(
+    sessionId: string,
+    threads: z.infer<typeof thread>[],
+    call: { request?: string; access?: string; host?: string; model?: string; effort?: string },
+    signal: AbortSignal,
+  ) {
+    const caller = this.agents.get(sessionId)
+    if (!this.splits || !isRamuChat(this.workspace.getTask(caller.taskId)))
+      throw new Error(
+        "Parts with ids work only in Ramu's chat. Leave id and needs out to start the threads at once, or start the first one now and the next once it has landed.",
+      )
+    if (threads.length < 2) throw new Error('Parts come two or more to a call; with one thread leave id and needs out.')
+    const set = (['access', 'host', 'model', 'effort'] as const).filter((key) => call[key] !== undefined)
+    if (set.length)
+      throw new Error(
+        `Parts run on this thread's model and access, each on its own project's host; leave out ${set.join(', ')} and give a part its host instead.`,
+      )
+    const unsupported = ['checkout', 'branch', 'bringChanges', 'readOnly', 'subject', 'goal', 'checkWith'] as const
+    const parts = threads.map(({ id, project, prompt, title, host, needs, shares, ...rest }) => {
+      if (!id || !project) throw new Error('Give every part an id and a project.')
+      const extra = unsupported.filter((key) => rest[key] !== undefined)
+      if (extra.length)
+        throw new Error(`Parts each get a new worktree and are shipped from the card; leave out ${extra.join(', ')}.`)
+      return {
+        id,
+        project,
+        prompt,
+        ...(title ? { title } : {}),
+        ...(host ? { host } : {}),
+        ...(needs ? { needs } : {}),
+        ...(shares ? { shares } : {}),
+      }
+    })
+    const request = call.request?.trim()
+    if (!request) throw new Error("With parts, pass request: the person's request in one line, shown on the card.")
+    const placed = await this.placeParts(parts, { sessionId, signal })
+    const split = await this.splits.propose(
+      { taskId: caller.taskId, sessionId },
+      { request, parts: placed },
+      caller.settings,
+      signal,
+    )
+    return {
+      splitId: split.id,
+      parts: split.parts.map((part) => ({
+        id: part.id,
+        project: part.project.name,
+        ...(part.host ? { host: part.host } : {}),
+        needs: part.needs,
+        ...(part.match ? { runningThread: part.match.job } : {}),
+      })),
+      note: 'The person sees one card with Start all and Edit. Parts with needs start by themselves; the card ends with the pull requests and their merge order.',
+      next: 'End your turn and do not poll.',
+    }
+  }
+
   private async placeParts<T extends { id: string; project: string; host?: string }>(
     parts: T[],
     ask: { sessionId: string; signal?: AbortSignal },
@@ -2484,6 +2535,36 @@ export class ThreadService {
 
   private latestSession(taskId: string): AgentSessionInfo | undefined {
     return this.agents.list(taskId).at(-1)
+  }
+
+  /** The host's threads for Ramu's chat, newest activity first, with the same report thread_status gives. */
+  private listThreads(chatTaskId: string, projectName?: string, state: 'active' | 'done' = 'active', limit = 20) {
+    const wanted = projectName?.trim().toLowerCase()
+    const projects = this.workspace.listProjects()
+    const project = wanted
+      ? projects.find((entry) => entry.id === projectName || entry.name.toLowerCase() === wanted)
+      : null
+    if (wanted && !project)
+      throw new Error(
+        `No project named "${projectName}" on this host. Projects: ${projects.map((entry) => entry.name).join(', ') || 'none'}.`,
+      )
+    const threads = this.workspace
+      .listTasks(project?.id)
+      .filter(
+        (task) =>
+          task.id !== chatTaskId &&
+          !isRamuChat(task) &&
+          task.status !== 'archived' &&
+          (state === 'done' ? !!task.doneAt : !task.doneAt),
+      )
+      .sort((a, b) => b.lastActiveAt - a.lastActiveAt)
+    return {
+      threads: threads.slice(0, limit).map((task) => {
+        const { relation: _relation, ...row } = this.status(task.id, '')
+        return { ...row, ...(state === 'done' ? { state: 'done' } : {}) }
+      }),
+      ...(threads.length > limit ? { more: threads.length - limit } : {}),
+    }
   }
 
   private status(taskId: string, relation: string) {
