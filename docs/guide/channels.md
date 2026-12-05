@@ -72,3 +72,9 @@ Each channel has **Reactions**:
 An answer is sent when the thread's turn ends. When Ramu's chat stops for your approval or answer, the channel says Ramu is waiting for you in the app, and sends the answer once you've answered there. A thread's approvals are given in the app or on the phone; **Run it** on a Can ask request is the only choice made in the chat app (a reply of `1` on WhatsApp).
 
 The chat itself shows each channel message as a card naming who wrote it and where ("Budi in Team on Telegram").
+
+The answer is that work's notice: you get no push about it as well.
+
+## Notices in your direct messages
+
+Choose the channel under **Settings → Notifications → Reach me on**, once you linked your own account as its **Owner**, and notices that would have been a phone push (a thread finished, failed or needs you, failing checks on your pull request, a plan near its limit) come to your direct messages there instead, with the thread's title. Several within two minutes arrive as one line. A notice about failing checks or a live app that is down has **Fix it** under it (a reply of `1` on WhatsApp), which starts the fix and is the owner's choice only. Once a notice is dealt with anywhere, its message is edited to say so on Telegram, Discord and Slack; WhatsApp gets no further message. An approval still waiting after an hour gets its second try on the phone. See [How notices reach you](needs-you.md#how-notices-reach-you).
