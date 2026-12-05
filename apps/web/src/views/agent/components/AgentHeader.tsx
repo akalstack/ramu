@@ -53,6 +53,7 @@ export function AgentHeader({
   onContinueOnHost,
   onMakePage,
   latestRequest,
+  findOnly = false,
 }: {
   history?: React.ReactNode
   sessionId: string
@@ -81,7 +82,8 @@ export function AgentHeader({
   onMakePage?: () => void
   /** The person's latest message, for suggesting a host whose platform it names. */
   latestRequest?: string
-  /** Absent when this device may only view. */
+  /** Ramu's chat: no project to continue in or aside to ask, so Find is its only standing action. */
+  findOnly?: boolean
 }) {
   useLanguage()
   const host = useHost()
@@ -163,32 +165,34 @@ export function AgentHeader({
           {pendingQuestionCount}
         </Button>
       )}
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        className={`${ICON_BUTTON_CLASS} asides-chip aria-pressed:bg-hover aria-pressed:text-foreground`}
-        aria-pressed={asideOpen}
-        aria-label={
-          asideMark === 'unread'
-            ? translate('Aside, new answer')
-            : asideMark === 'present'
-              ? translate('Aside, has questions')
-              : translate('Aside')
-        }
-        title={`${translate('Side questions about this thread')} (${formatKeys('mod+shift+a')})`}
-        onClick={onToggleAside}
-      >
-        <span className="relative inline-flex">
-          <MessageCircle size={14} />
-          {/* Only a thread with an aside is marked, brighter while an answer there is unread. */}
-          {asideMark && (
-            <span
-              aria-hidden="true"
-              className={`absolute -right-0.5 -top-0.5 size-1.5 rounded-full ring-2 ring-(--background) ${asideMark === 'unread' ? 'bg-(--primary)' : 'bg-muted-foreground'}`}
-            />
-          )}
-        </span>
-      </Button>
+      {!findOnly && (
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className={`${ICON_BUTTON_CLASS} asides-chip aria-pressed:bg-hover aria-pressed:text-foreground`}
+          aria-pressed={asideOpen}
+          aria-label={
+            asideMark === 'unread'
+              ? translate('Aside, new answer')
+              : asideMark === 'present'
+                ? translate('Aside, has questions')
+                : translate('Aside')
+          }
+          title={`${translate('Side questions about this thread')} (${formatKeys('mod+shift+a')})`}
+          onClick={onToggleAside}
+        >
+          <span className="relative inline-flex">
+            <MessageCircle size={14} />
+            {/* Only a thread with an aside is marked, brighter while an answer there is unread. */}
+            {asideMark && (
+              <span
+                aria-hidden="true"
+                className={`absolute -right-0.5 -top-0.5 size-1.5 rounded-full ring-2 ring-(--background) ${asideMark === 'unread' ? 'bg-(--primary)' : 'bg-muted-foreground'}`}
+              />
+            )}
+          </span>
+        </Button>
+      )}
       {agentCount > 0 && (
         <Button
           variant="ghost"
@@ -218,35 +222,37 @@ export function AgentHeader({
         <Search size={14} />
       </Button>
       {/* Always in its place, waiting while the thread loads: appearing later moved every button beside it. */}
-      <Menu
-        disabled={!canContinue}
-        label={translate('More actions')}
-        icon={
-          continuing ? (
-            <LoaderCircle size={14} className="spin [animation:spin_0.9s_linear_infinite]" />
-          ) : (
-            <MoreHorizontal size={14} />
-          )
-        }
-        className={ICON_BUTTON_CLASS}
-        align="end"
-        items={[
-          ...(canContinue ? continueItems : []),
-          ...(canContinue && onMakePage && !readOnly
-            ? [
-                {
-                  key: 'make-page',
-                  label: (
-                    <>
-                      <AppWindow size={13} /> {translate('Make an artifact from this thread')}
-                    </>
-                  ),
-                  onSelect: onMakePage,
-                },
-              ]
-            : []),
-        ]}
-      />
+      {!findOnly && (
+        <Menu
+          disabled={!canContinue}
+          label={translate('More actions')}
+          icon={
+            continuing ? (
+              <LoaderCircle size={14} className="spin [animation:spin_0.9s_linear_infinite]" />
+            ) : (
+              <MoreHorizontal size={14} />
+            )
+          }
+          className={ICON_BUTTON_CLASS}
+          align="end"
+          items={[
+            ...(canContinue ? continueItems : []),
+            ...(canContinue && onMakePage && !readOnly
+              ? [
+                  {
+                    key: 'make-page',
+                    label: (
+                      <>
+                        <AppWindow size={13} /> {translate('Make an artifact from this thread')}
+                      </>
+                    ),
+                    onSelect: onMakePage,
+                  },
+                ]
+              : []),
+          ]}
+        />
+      )}
     </div>
   )
 }

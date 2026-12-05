@@ -1229,6 +1229,7 @@ export const AgentView = memo(function AgentView({
             continuing={continuing}
             onContinue={() => setConfirmContinue(true)}
             onContinueOnHost={setContinueHost}
+            findOnly={ramuChat}
             onMakePage={() =>
               void act(async () => sendToThread(host.id, hostName, view.sessionId, MAKE_PAGE_PROMPT, session?.taskId))
             }
