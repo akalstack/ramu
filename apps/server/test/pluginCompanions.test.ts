@@ -94,6 +94,14 @@ it('reads what a listing is for from its folder in the index, else from what its
   expect(kinds('grafana-data')).toEqual(['data'])
   // Kept in another repository and saying nothing about itself: known once reviewed.
   expect(kinds('grafana-mcp')).toBeNull()
+  const trust = (name: string) => {
+    const listing = listings.find((entry) => entry.name === name)
+    return listing && [listing.byRamu, listing.runsCode]
+  }
+  expect(trust('sentry')).toEqual([false, true])
+  expect(trust('grafana-mcp')).toEqual([false, null])
+  // Marked as Ramu's own, but this host has no key to check the index with: the community's.
+  expect(trust('grafana-data')).toEqual([false, false])
 })
 
 it('counts a companion as installed once it is installed from its listing under another name than its manifest’s', async () => {

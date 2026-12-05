@@ -19,6 +19,7 @@ const listing = (name: string, extra: Partial<PluginListing> = {}): PluginListin
   alternatives: [],
   companion: null,
   kinds: null,
+  runsCode: null,
   ...extra,
 })
 const link = (text: string) => toolForLink(new URL(text))

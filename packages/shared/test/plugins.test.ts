@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest'
 import {
   pluginPicture,
   pluginKinds,
+  pluginRunsCode,
+  onlyLooks,
   listedKinds,
+  listedRunsCode,
   type PluginContents,
   readMarketplace,
   listingMatches,
@@ -278,6 +281,7 @@ describe('listingMatches', () => {
     alternatives: [],
     companion: null,
     kinds: null,
+    runsCode: null,
   }
   it('matches every typed word anywhere in what the listing says about itself', () => {
     expect(listingMatches(listing, '')).toBe(true)
@@ -377,6 +381,24 @@ describe('what a plugin is for', () => {
         }),
       ),
     ).toEqual(['tools', 'sign-in', 'data', 'rules'])
+  })
+  it('runs code with an MCP server, a CLI or a skill script, and reviews lighter with only themes', () => {
+    const theme = { themes: [{ id: 'dusk', name: 'Dusk', file: 'themes/dusk.ramu-theme.json' }] }
+    expect([pluginRunsCode(contents(theme)), onlyLooks(contents(theme))]).toEqual([false, true])
+    const scripted = contents({
+      ...theme,
+      skills: [{ name: 's', description: '', files: ['SKILL.md', 'run.sh'], scripts: ['run.sh'] }],
+    })
+    expect([pluginRunsCode(scripted), onlyLooks(scripted)]).toEqual([true, false])
+    // Instructions for agents are worth a full review even when nothing runs.
+    const skill = contents({ ...theme, skills: [{ name: 's', description: '', files: ['SKILL.md'], scripts: [] }] })
+    expect([pluginRunsCode(skill), onlyLooks(skill)]).toEqual([false, false])
+    expect(onlyLooks(contents({}))).toBe(false)
+    expect([listedRunsCode({ mcpServers: 1 }), listedRunsCode({ skills: 1 }), listedRunsCode(undefined)]).toEqual([
+      true,
+      false,
+      null,
+    ])
   })
   it('falls back to what an index entry says it adds, and to nothing known', () => {
     expect(listedKinds(undefined)).toBeNull()

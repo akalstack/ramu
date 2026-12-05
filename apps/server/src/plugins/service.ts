@@ -25,7 +25,9 @@ import {
   isBuiltInTracker,
   listingMatches,
   listedKinds,
+  listedRunsCode,
   pluginKinds,
+  pluginRunsCode,
   type PluginKind,
   type BuiltInConnector,
   type BuiltInTracker,
@@ -216,8 +218,8 @@ interface IndexListing {
   commit: string | null
   skipped?: number
   pluginRoot?: string
-  /** The kinds of each plugin kept inside the index's own repository, read from its folder while the index was. */
-  kinds?: Record<string, PluginKind[]>
+  /** What each plugin kept inside the index's own repository is, read from its folder while the index was. */
+  folders?: Record<string, { kinds: PluginKind[]; runsCode: boolean }>
 }
 
 /** Whether installing adds anything: a plugin of only hooks or language servers would add nothing here. */
@@ -1444,6 +1446,7 @@ export class PluginService {
       alternatives: [],
       companion: null,
       kinds: ['sign-in', 'tools'],
+      runsCode: false,
     }))
   }
 
@@ -1834,19 +1837,20 @@ export class PluginService {
         .find((path) => existsSync(path))
       if (!file) throw new Error('This repository has no .claude-plugin/marketplace.json.')
       const parsed = readMarketplace(JSON.parse(readFileSync(file, 'utf8')))
-      const kinds: Record<string, PluginKind[]> = {}
+      const folders: Record<string, { kinds: PluginKind[]; runsCode: boolean }> = {}
       for (const plugin of parsed.plugins) {
         const source = resolveIndexSource(plugin.source, { url, pluginRoot: parsed.pluginRoot })
         const folder = resolve(fetched.dir, source.path)
         if (source.url !== url || !(folder + sep).startsWith(resolve(fetched.dir) + sep)) continue
         try {
-          kinds[plugin.name] = pluginKinds(readPluginFolder(folder).contents)
+          const { contents } = readPluginFolder(folder)
+          folders[plugin.name] = { kinds: pluginKinds(contents), runsCode: pluginRunsCode(contents) }
         } catch {
           // A folder Ramu cannot read keeps the kinds its entry gives; its review names the problem.
         }
       }
       const entry = {
-        kinds,
+        folders,
         at: Date.now(),
         entries: parsed.plugins,
         name: parsed.name,
@@ -1865,7 +1869,7 @@ export class PluginService {
         error: (error as Error).message.slice(0, 300),
         commit: null,
         ...(cached?.pluginRoot ? { pluginRoot: cached.pluginRoot } : {}),
-        ...(cached?.kinds ? { kinds: cached.kinds } : {}),
+        ...(cached?.folders ? { folders: cached.folders } : {}),
       }
       this.listings.set(url, failed)
       if (force) throw error
@@ -1904,7 +1908,8 @@ export class PluginService {
           description: entry.description ?? '',
           source: source.path ? `${source.url}/${source.path}` : source.url,
           commit: source.sha ?? null,
-          byRamu: !!ramu?.byRamu && index.url === DEFAULT_PLUGIN_INDEX,
+          // Ramu's own only when its index was checked against Akalstack's key; anything else is the community's.
+          byRamu: !!ramu?.byRamu && index.url === DEFAULT_PLUGIN_INDEX && !!this.host.indexKey,
           signed:
             !!ramu?.signingKey ||
             (index.url === DEFAULT_PLUGIN_INDEX && !!this.host.indexKey && source.url === index.url),
@@ -1918,7 +1923,8 @@ export class PluginService {
             const found = this.companionOf(entry.name, ramu?.companion, ramu?.companionFrom)
             return found ? { index: found.index, name: found.name } : null
           })(),
-          kinds: read.kinds?.[entry.name] ?? listedKinds(ramu?.adds),
+          kinds: read.folders?.[entry.name]?.kinds ?? listedKinds(ramu?.adds),
+          runsCode: read.folders?.[entry.name]?.runsCode ?? listedRunsCode(ramu?.adds),
         })
       }
     }
@@ -1955,7 +1961,7 @@ export class PluginService {
       ref: source.ref,
       sha: source.sha ?? (inIndex ? (read.commit ?? undefined) : undefined),
       signingKey: signing ?? null,
-      byRamu: !!ramu?.byRamu && indexUrl === DEFAULT_PLUGIN_INDEX,
+      byRamu: !!ramu?.byRamu && indexUrl === DEFAULT_PLUGIN_INDEX && !!this.host.indexKey,
     }
   }
 }

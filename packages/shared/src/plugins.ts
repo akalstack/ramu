@@ -811,6 +811,28 @@ export function pluginKinds(contents: PluginContents): PluginKind[] {
   return PLUGIN_KINDS.filter((kind) => has[kind])
 }
 
+/** Whether a plugin runs code: an MCP server, a CLI, or scripts its skills call. */
+export const pluginRunsCode = (contents: PluginContents) =>
+  contents.mcpServers.length > 0 || !!contents.cli || contents.skills.some((skill) => skill.scripts.length > 0)
+
+/**
+ * Whether a plugin only changes how Ramu looks or reads (themes and translations) and runs nothing, so its review can
+ * be lighter: there is no code to check and nothing that reaches agents.
+ */
+export function onlyLooks(contents: PluginContents): boolean {
+  const kinds = pluginKinds(contents)
+  return (
+    kinds.length > 0 && kinds.every((kind) => kind === 'theme' || kind === 'translation') && !pluginRunsCode(contents)
+  )
+}
+
+/** Whether a listing whose folder Ramu has not read runs code, from what its entry says it adds; null if unknown. */
+export function listedRunsCode(
+  adds: NonNullable<NonNullable<IndexEntry['extensions']>[typeof RAMU_EXTENSION]>['adds'],
+) {
+  return adds ? !!adds.mcpServers || !!adds.cli : null
+}
+
 /**
  * The kinds of a listing whose folder Ramu has not read, from what its index entry says it adds. Null when the entry
  * says nothing, so the listing shows under All only until it is reviewed.
@@ -948,6 +970,8 @@ export interface PluginListing {
   companion: { index: string; name: string } | null
   /** What it is for, from its folder when the index holds it, else from what its entry says it adds; null if unknown. */
   kinds: PluginKind[] | null
+  /** Whether it runs code (an MCP server, a CLI or scripts), read the same way; null if unknown. */
+  runsCode: boolean | null
 }
 
 /** Whether a listing matches what the person typed: every word appears in its name, description, keywords or stacks. */

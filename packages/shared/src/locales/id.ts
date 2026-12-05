@@ -9782,4 +9782,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Sign-in': 'Login',
   'Data sources': 'Sumber data',
   Translations: 'Terjemahan',
+  'Community · not reviewed': 'Komunitas · belum ditinjau',
+  'Runs code': 'Menjalankan kode',
+  'Only themes and translations. It runs no code and gives agents nothing, so there is less to review.':
+    'Hanya tema dan terjemahan. Plugin ini tidak menjalankan kode dan tidak memberi apa pun ke agen, jadi lebih sedikit yang perlu ditinjau.',
 }

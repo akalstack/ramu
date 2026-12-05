@@ -7,7 +7,9 @@ import {
   DEFAULT_PLUGIN_INDEX,
   listingMatches,
   PLUGIN_KIND_FILTERS,
+  onlyLooks,
   pluginKinds,
+  pluginRunsCode,
   type PluginKind,
   type InstalledPlugin,
   type PluginListing,
@@ -29,7 +31,7 @@ import { takePendingPluginSource } from './pluginLinks'
 import { errorText } from '../lib/errors'
 import { t, useLanguage } from '../i18n'
 import { ToolSettingsHeader, displayName, ExtensionGrid, ExtensionItem, Quiet, SectionTitle } from '../connectors/parts'
-import { PluginHeading, PluginParts, PluginSource } from './PluginParts'
+import { PluginHeading, PluginParts, PluginSource, TrustBadges } from './PluginParts'
 import { openToolSettings } from '../connectors/openToolSettings'
 import {
   AvailableOn,
@@ -344,6 +346,7 @@ function Packages({ open: requested, install, builtIn }: SectionProps & { builtI
       muted={!plugin.enabled}
       badge={
         <>
+          {!builtIn && <TrustBadges byRamu={plugin.byRamu} runsCode={pluginRunsCode(plugin.contents)} />}
           {plugin.source.kind === 'development' && <Badge variant="outline">{t('Development')}</Badge>}
           {plugin.update && <Badge variant="secondary">{t('Update')}</Badge>}
           {!plugin.enabled && <Badge variant="outline">{t('Off')}</Badge>}
@@ -366,11 +369,14 @@ function Packages({ open: requested, install, builtIn }: SectionProps & { builtI
       picture={listing.picture}
       subtitle={listing.description}
       badge={
-        listing.alternatives.length ? (
-          <Badge variant="outline" title={listing.alternatives.map((entry) => entry.indexName).join(', ')}>
-            {t('Also in {0}', { '0': indexLabel(listing.alternatives[0]!) })}
-          </Badge>
-        ) : undefined
+        <>
+          {!builtIn && <TrustBadges byRamu={listing.byRamu} runsCode={listing.runsCode} />}
+          {listing.alternatives.length > 0 && (
+            <Badge variant="outline" title={listing.alternatives.map((entry) => entry.indexName).join(', ')}>
+              {t('Also in {0}', { '0': indexLabel(listing.alternatives[0]!) })}
+            </Badge>
+          )}
+        </>
       }
       onOpen={() => openListing(listing)}
       action={
@@ -693,6 +699,8 @@ function InstallReview({
   })
   const [withCompanion, setWithCompanion] = useState(true)
   const scriptFiles = contents.skills.flatMap((skill) => skill.scripts.map((path) => `${skill.name}/${path}`))
+  // Themes and translations alone run nothing and reach no agent: no agents or projects to choose, no code to check.
+  const light = onlyLooks(contents)
   return (
     <Dialog
       title={
@@ -721,7 +729,12 @@ function InstallReview({
             </ul>
           </div>
         )}
-        {!review.replaces && (
+        {light && (
+          <p className="m-0 rounded-(--radius-s) bg-fill px-3 py-2 text-caption text-muted-foreground">
+            {t('Only themes and translations. It runs no code and gives agents nothing, so there is less to review.')}
+          </p>
+        )}
+        {!review.replaces && !light && (
           <UseFor
             value={use}
             onChange={setUse}
@@ -732,7 +745,7 @@ function InstallReview({
             }
           />
         )}
-        <SafetyCheck target={{ kind: 'plugin', stageId: review.stageId }} disabled={busy} />
+        {!light && <SafetyCheck target={{ kind: 'plugin', stageId: review.stageId }} disabled={busy} />}
         <PluginParts contents={contents} />
         {companion && (
           <label className="flex items-start gap-2 rounded-(--radius-s) bg-fill px-3 py-2 text-caption">

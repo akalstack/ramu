@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, ScrollView, View } from 'react-native'
 import { translate } from '@ramu/shared/i18n'
-import { PLUGIN_KIND_FILTERS, pluginKinds, type InstalledPlugin, type PluginKind } from '@ramu/shared/plugins'
+import {
+  PLUGIN_KIND_FILTERS,
+  pluginKinds,
+  pluginRunsCode,
+  type InstalledPlugin,
+  type PluginKind,
+} from '@ramu/shared/plugins'
 import type { WaitingTool } from '@ramu/shared/toolSync'
 import { useStore } from '../runtime/store'
 import { font, space, useTheme } from '../theme'
@@ -136,7 +142,8 @@ export function InstalledPackages({ hostId, builtIn }: { hostId: string; builtIn
                   description={entry.contents.description ?? ''}
                   help={[
                     !entry.enabled ? t('Off') : null,
-                    !builtIn && entry.byRamu ? t('By Ramu') : null,
+                    builtIn ? null : entry.byRamu ? t('By Ramu') : t('Community · not reviewed'),
+                    !builtIn && pluginRunsCode(entry.contents) ? t('Runs code') : null,
                     entry.source.kind === 'development' ? t('Development') : null,
                     missing.length ? t('Needs {what}', { what: missing.map((slot) => slot.label).join(', ') }) : null,
                     entry.update ? t('Update available') : null,

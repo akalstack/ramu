@@ -1,7 +1,13 @@
 import type { ReactNode } from 'react'
 import { BarChart3, BookOpen, FileText, KeyRound, Palette, Server, Sparkles, SquareTerminal } from '@/icons'
 import { ABILITY_LABELS } from '@ramu/shared/providers/abilities'
-import { UNUSED_PART_NAMES, pluginPicture, type PluginContents, type PluginSourceInfo } from '@ramu/shared/plugins'
+import {
+  UNUSED_PART_NAMES,
+  pluginPicture,
+  pluginRunsCode,
+  type PluginContents,
+  type PluginSourceInfo,
+} from '@ramu/shared/plugins'
 import { Badge } from '@/components/ui/badge'
 import { t, useLanguage } from '../i18n'
 import { ExtensionIcon } from '../connectors/parts'
@@ -155,7 +161,26 @@ export function PluginParts({ contents }: { contents: PluginContents }) {
   )
 }
 
-/** The plugin's tile, name and who made it, with whether it is Ramu's own and signed. */
+/**
+ * How far to trust a plugin, on its card and its page: **By Ramu** for Ramu's own, from its index signed with
+ * Akalstack's key, else **Community · not reviewed**; and **Runs code** when it brings an MCP server, a CLI or scripts.
+ * Unknown (a listing not read yet) shows no code label.
+ */
+export function TrustBadges({ byRamu, runsCode }: { byRamu: boolean; runsCode: boolean | null }) {
+  useLanguage()
+  return (
+    <>
+      {byRamu ? (
+        <Badge variant="secondary">{t('By Ramu')}</Badge>
+      ) : (
+        <Badge variant="outline">{t('Community · not reviewed')}</Badge>
+      )}
+      {runsCode && <Badge variant="outline">{t('Runs code')}</Badge>}
+    </>
+  )
+}
+
+/** The plugin's tile, name and who made it, with how far to trust it and whether it is signed. */
 export function PluginHeading({
   contents,
   source,
@@ -172,7 +197,7 @@ export function PluginHeading({
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         {contents.description && <p className="m-0 text-control text-soft">{contents.description}</p>}
         <div className="flex flex-wrap items-center gap-1">
-          {byRamu && <Badge variant="secondary">{t('By Ramu')}</Badge>}
+          {source.kind !== 'built-in' && <TrustBadges byRamu={byRamu} runsCode={pluginRunsCode(contents)} />}
           <Badge variant="outline">
             {source.kind === 'built-in'
               ? t('Built into Ramu')
