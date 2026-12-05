@@ -1,6 +1,6 @@
 import { mergeInputSummaries } from '@ramu/shared/chat/inputSummary'
 import type { Identity } from '@ramu/shared/identities'
-import type { AgentSettings, Task, TaskPullRequest } from '@ramu/shared/types'
+import type { AgentSettings, Task, TaskPullRequest, ThreadHold } from '@ramu/shared/types'
 import { NO_PROJECT } from '@ramu/shared/types'
 import {
   cardChangeable,
@@ -28,6 +28,8 @@ export interface WorkCardHost {
   routineName: (routineId: string) => string
   pullRequest: (task: Task) => TaskPullRequest | null
   hostName: () => string
+  /** What the thread waits for on this host now, if anything. */
+  hold: (taskId: string) => ThreadHold | null
 }
 
 const WORKING = new Set(['starting', 'running'])
@@ -87,6 +89,7 @@ export class WorkCards {
       goal: goal
         ? { objective: goal.objective, status: goal.status, checked: goal.check ? goal.check.ok : null }
         : null,
+      hold: this.host.hold(taskId),
     }
   }
 

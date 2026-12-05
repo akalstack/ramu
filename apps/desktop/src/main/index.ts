@@ -1071,6 +1071,16 @@ async function main() {
     }),
   )
   browser.startIdleSweep()
+  // While the local host is low on memory, background tabs of threads that are not working are set aside.
+  const browserMemory = setInterval(
+    () =>
+      void runtimeInvoke(runtime, 'resources.host').then(
+        (host) => browser.setLowMemory(host.pressure?.memory === true),
+        () => {},
+      ),
+    60_000,
+  )
+  browserMemory.unref()
   const browserRuntimes = new Set([browser])
   const guestPartition = (id: string) => session.fromPartition(`persist:ramu-browser:${id}`)
   // Copies website sign-ins once, from another browser into a new hidden profile the person then keeps or discards.
@@ -1086,6 +1096,7 @@ async function main() {
     if (!win.isDestroyed()) win.webContents.send('browser:changed', {})
   })
   win.on('closed', () => {
+    clearInterval(browserMemory)
     browserSignIn.closeAll()
     browser.closeAll()
   })

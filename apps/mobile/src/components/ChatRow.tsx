@@ -52,7 +52,7 @@ const toneOf = (kind: NonNullable<ReturnType<typeof threadStatus>>['kind']): 'ac
     ? 'warn'
     : kind === 'failed'
       ? 'bad'
-      : kind === 'paused' || kind === 'stopped'
+      : kind === 'paused' || kind === 'stopped' || kind === 'waiting'
         ? 'muted'
         : 'accent'
 
@@ -143,7 +143,12 @@ export const ChatRow = memo(function ChatRow({
   const open = picker?.openId === chat.id
   const selecting = !!selectable && selection.on && !chat.pending
   const picked = selecting && selection.ids.has(chat.id)
-  const [shortKey, fullKey] = status ? SHORT[status.kind] : []
+  // A wait for the host names what it waits for and its place in line, so it is worded from its values.
+  const [shortText, fullText] = !status
+    ? []
+    : status.kind === 'waiting'
+      ? [say(status.short, status.values), say(status.full, status.values)]
+      : [strings[SHORT[status.kind][0]], strings[SHORT[status.kind][1]]]
   const working = status?.kind === 'working' || status?.kind === 'goal' || status?.kind === 'verifying'
   // Agents and the commands the agent waits on (a test run, a build) both hold the thread, but are different things:
   // the commands are counted with the terminals.
@@ -157,21 +162,23 @@ export const ChatRow = memo(function ChatRow({
     ? { text: say('Waiting to send'), tone: 'muted' }
     : !status || status.kind === 'finished' || working
       ? null
-      : WAITING.has(status.kind)
-        ? {
-            text:
-              chat.inputSummary?.requests[0]?.title ||
-              (blocker ? needsYouBlockerText(blocker, language === 'id' ? 'id' : 'en') : strings[shortKey!]),
-            tone: 'warn',
-          }
-        : status.kind === 'failed'
-          ? { text: strings[shortKey!], tone: 'bad' }
-          : status.kind === 'limit' && chat.waitingUntil
-            ? {
-                text: `${strings[shortKey!]} · ${say('retries in {0}', { 0: until(chat.waitingUntil) })}`,
-                tone: 'warn',
-              }
-            : { text: strings[shortKey!], tone: status.kind === 'limit' ? 'warn' : 'muted' }
+      : status.kind === 'waiting'
+        ? { text: fullText!, tone: 'muted' }
+        : WAITING.has(status.kind)
+          ? {
+              text:
+                chat.inputSummary?.requests[0]?.title ||
+                (blocker ? needsYouBlockerText(blocker, language === 'id' ? 'id' : 'en') : shortText!),
+              tone: 'warn',
+            }
+          : status.kind === 'failed'
+            ? { text: shortText!, tone: 'bad' }
+            : status.kind === 'limit' && chat.waitingUntil
+              ? {
+                  text: `${shortText!} · ${say('retries in {0}', { 0: until(chat.waitingUntil) })}`,
+                  tone: 'warn',
+                }
+              : { text: shortText!, tone: status.kind === 'limit' ? 'warn' : 'muted' }
   const tone = status ? toneOf(status.kind) : 'muted'
   const branch = chat.branch || (chat.mode === 'worktree' ? say('Worktree') : '')
   const pr = chat.pullRequest ?? null
@@ -242,7 +249,7 @@ export const ChatRow = memo(function ChatRow({
           style={[{ alignItems: 'flex-start', paddingVertical: 10 }, open ? { backgroundColor: c.accentSoft } : null]}
           accessibilityLabel={[
             chat.title,
-            fullKey ? strings[fullKey] : chat.pending ? state?.text : null,
+            fullText ?? (chat.pending ? state?.text : null),
             reply || null,
             !online ? strings.threadOffline : null,
             prLabel,
@@ -309,7 +316,7 @@ export const ChatRow = memo(function ChatRow({
                   status={status}
                   goal={marksGoal(status, chat.goal)}
                   retrying={!!chat.waitingUntil}
-                  label={strings[fullKey!]}
+                  label={fullText!}
                 />
               ) : null}
               {/* A thread at work says how long its turn has run; every other row says when it last moved. */}

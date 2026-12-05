@@ -19,6 +19,7 @@ import {
   Pencil,
   Pin,
   PinOff,
+  Play,
   RotateCcw,
   Sparkles,
   Trash2,
@@ -519,6 +520,22 @@ export function TaskRow({
               )}
               <TaskEnd task={task} unread={!!ws?.unread.has(task.id)} done={done}>
                 <span className={`${ROW_ACTIONS_CLASS} task-actions`} hidden={viewOnly}>
+                  {task.hold?.kind === 'room' && (
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      className={ICON_BUTTON_CLASS}
+                      disabled={unavailable}
+                      aria-label={t('Start now')}
+                      title={t('Starts it now, even though this host is busy.')}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        void run(() => host.invoke('threads.startNow', task.id))
+                      }}
+                    >
+                      <Play size={14} />
+                    </Button>
+                  )}
                   {!archived && (
                     <Button
                       variant="ghost"

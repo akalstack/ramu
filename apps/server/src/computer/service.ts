@@ -1,4 +1,5 @@
 import type { ComputerBackend, ComputerGrant } from '@ramu/shared/computerBridge'
+import type { ThreadHold } from '@ramu/shared/types'
 import { EvidenceFiles } from './evidence'
 import { ComputerSession } from './session'
 import { TargetClaims } from './claims'
@@ -36,7 +37,29 @@ export class ComputerService {
     private readonly now: () => number = Date.now,
     private nextGeneration = 0,
   ) {
-    this.claims = new TargetClaims(now)
+    this.claims = new TargetClaims(now, () => this.waitingChanged())
+  }
+  /** Told when a thread joins, leaves or moves up a line for its target, so its card can show its place. */
+  waitingChanged: () => void = () => {}
+
+  /** Threads waiting in line for their display or app, each with its place; the thread using it is number 1. */
+  holds(): Map<string, ThreadHold> {
+    const threads = new Map<object, [string, ComputerSession]>(
+      [...this.sessions].map(([threadId, session]) => [session, [threadId, session]]),
+    )
+    const holds = new Map<string, ThreadHold>()
+    for (const { owner, position } of this.claims.waiting()) {
+      const found = threads.get(owner)
+      if (!found) continue
+      const [threadId, session] = found
+      holds.set(
+        threadId,
+        session.target.kind === 'app'
+          ? { kind: 'app', app: session.target.name, position }
+          : { kind: 'screen', position },
+      )
+    }
+    return holds
   }
   /** One claim per display or app across every thread's session. */
   private readonly claims: TargetClaims

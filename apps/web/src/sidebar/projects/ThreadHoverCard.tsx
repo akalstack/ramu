@@ -146,9 +146,9 @@ function ThreadCardBody({ task, status, hostName, workspaceName, sharedWorkspace
         {status && (
           <span
             className={`flex-none rounded-full bg-fill px-2 text-caption ${STATUS_TEXT[statusTone(status)]}`}
-            title={t(status.full)}
+            title={t(status.full, status.values)}
           >
-            {t(status.short)}
+            {t(status.short, status.values)}
           </span>
         )}
       </div>

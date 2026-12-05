@@ -17,6 +17,7 @@ import {
   Pencil,
   Pin,
   PinOff,
+  Play,
   SquarePen,
   SquareTerminal,
   Sparkles,
@@ -334,6 +335,16 @@ export function ChatActionsSheet({
           }
         : undefined,
     })),
+    // A start waiting for room on its host goes ahead at once, whatever the host's pressure.
+    ...(chat.hold?.kind === 'room'
+      ? [
+          {
+            icon: Play,
+            label: say('Start now'),
+            onPress: () => void run(() => store.invoke(chat.computerId, 'threads.startNow', chat.taskId)),
+          },
+        ]
+      : []),
     {
       icon: pinned ? PinOff : Pin,
       label: say(pinned ? 'Unpin' : 'Pin to top'),
@@ -418,7 +429,7 @@ export function ChatActionsSheet({
   )
   const status = threadStatus(chat, false, chat.goal && { ...chat.goal, verifying: !!chat.goal.claim })
   const about = [
-    status && status.full !== status.short ? say(status.full) : null,
+    status && status.full !== status.short ? say(status.full, status.values) : null,
     status?.next ? say(status.next) : null,
     chat.startedFrom ? threadOriginLabel(chat.startedFrom, say) : null,
   ]

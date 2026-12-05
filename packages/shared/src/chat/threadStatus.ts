@@ -1,5 +1,5 @@
 import type { ChatGoal } from '../types/goal'
-import type { Task, TitleSource } from '../types/workspace'
+import type { Task, ThreadHold, TitleSource } from '../types/workspace'
 import { goalHold } from './goalHold'
 
 /** What a thread list shows for one thread. `short` and `full` are catalog keys, translated where they are shown. */
@@ -17,10 +17,37 @@ export interface ThreadStatus {
     | 'blocked'
     | 'turn-limit'
     | 'finished'
+    | 'waiting'
   short: string
   full: string
+  /** Values for `{0}`-style places in `short` and `full`. */
+  values?: Record<string, string | number>
   /** What lets the thread continue, when that is up to the person; a catalog key like the others. */
   next?: string
+}
+
+/** A thread waiting its turn on the screen or an app, or for room on its host; it goes on by itself. */
+export function holdStatus(hold: ThreadHold): ThreadStatus {
+  if (hold.kind === 'room')
+    return {
+      kind: 'waiting',
+      short: 'Waiting for room',
+      full: hold.host === 'mac' ? 'Waiting for room on this Mac' : 'Waiting for room on this computer',
+      next: 'It starts by itself when there is room, or choose Start now.',
+    }
+  if (hold.kind === 'app')
+    return {
+      kind: 'waiting',
+      short: 'Waiting for {0}',
+      full: 'Waiting for {0} · number {1} in line',
+      values: { 0: hold.app, 1: hold.position },
+    }
+  return {
+    kind: 'waiting',
+    short: 'Waiting for the screen',
+    full: 'Waiting for the screen · number {0} in line',
+    values: { 0: hold.position },
+  }
 }
 
 /** The part of a goal that decides a status; a `ChatGoal` and a list summary both fit. */
@@ -28,14 +55,14 @@ type GoalLike = Pick<ChatGoal, 'status' | 'pausedBy'> & { verifying?: boolean }
 
 /**
  * The one status a thread row, its popover and its accessible name agree on. The priority is the sidebar's: live
- * input (approvals first), live work, a provider hold, a failure, then what an unfinished goal needs, and last a
+ * input (approvals first), a wait for the host (its turn on the screen, or room to start), live work, a provider hold, a failure, then what an unfinished goal needs, and last a
  * finished result not yet viewed. An active goal is unfinished between turns and while verification runs, so it never
  * reads as finished. A goal paused by the user, blocked, or at its turn limit stays distinct from a provider limit.
  * Null means nothing needs saying and the row shows its age. A host that is not connected shows last-known state, so
  * callers qualify it rather than hiding it.
  */
 export function threadStatus(
-  task: Pick<Task, 'status' | 'waitingUntil' | 'inputSummary' | 'executionState' | 'helperSummary'>,
+  task: Pick<Task, 'status' | 'waitingUntil' | 'inputSummary' | 'executionState' | 'helperSummary' | 'hold'>,
   unread: boolean,
   goal?: GoalLike | null,
 ): ThreadStatus | null {
@@ -55,6 +82,8 @@ export function threadStatus(
           full: 'Waiting for your input',
           next: 'Answer to let the agent continue.',
         }
+  // Waiting its turn says more than "Working", and a start held for room is not finished or stopped.
+  if (task.hold) return holdStatus(task.hold)
   // Independent helper work keeps the thread working after its parent goes idle, even before the stored status catches up.
   if (task.status === 'running' || (task.helperSummary?.active && task.status !== 'needs-input')) {
     // A hold on the goal does not stop a turn the person started; with only helpers at work, the thread itself waits.

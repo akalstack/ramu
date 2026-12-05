@@ -9817,4 +9817,22 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Topic “{0}”: {1}': 'Topik “{0}”: {1}',
   '{0} still working': '{0} masih bekerja',
   '“{0}” moved to the topic “{1}”.': '“{0}” pindah ke topik “{1}”.',
+  'Waiting for room': 'Menunggu tempat',
+  'Waiting for room on this Mac': 'Menunggu tempat di Mac ini',
+  'Waiting for room on this computer': 'Menunggu tempat di komputer ini',
+  'It starts by itself when there is room, or choose Start now.':
+    'Ini mulai sendiri saat ada tempat, atau pilih Mulai sekarang.',
+  'Waiting for {0} · number {1} in line': 'Menunggu {0} · urutan ke-{1}',
+  'Waiting for the screen': 'Menunggu layar',
+  'Waiting for the screen · number {0} in line': 'Menunggu layar · urutan ke-{0}',
+  'Starts it now, even though this host is busy.': 'Mulai sekarang, meski host ini sedang sibuk.',
+  'Start now': 'Mulai sekarang',
+  'This Mac is low on memory': 'Memori Mac ini hampir habis',
+  'This computer is low on memory': 'Memori komputer ini hampir habis',
+  'This Mac is busy': 'Mac ini sedang sibuk',
+  'This computer is busy': 'Komputer ini sedang sibuk',
+  'Stop {0} idle agents': 'Hentikan {0} agen yang menganggur',
+  'Agents running at once': 'Agen yang berjalan sekaligus',
+  'Past this, routine runs, threads Ramu starts and goal continuations wait for room, and start by themselves in order. Threads you start always start. They also wait while memory is low or the processor stays busy. Automatic follows this host’s memory.':
+    'Lewat dari ini, jalannya rutinitas, thread yang dimulai Ramu, dan lanjutan goal menunggu tempat, lalu mulai sendiri sesuai urutan. Thread yang Anda mulai selalu langsung berjalan. Semua itu juga menunggu saat memori hampir habis atau prosesor terus sibuk. Otomatis mengikuti memori host ini.',
 }

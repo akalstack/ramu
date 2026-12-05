@@ -1,6 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { pullRequestRowDetail } from '@ramu/shared/pullRequests'
+import { holdStatus } from '@ramu/shared/chat/threadStatus'
 import type { AgentSettings, StartedThread, TaskStatus } from '@ramu/shared/types'
 import {
   WORK_CHECK_LABELS,
@@ -24,6 +25,7 @@ import {
   GitPullRequest,
   LoaderCircle,
   MessageSquare,
+  Play,
   Rocket,
   Square,
   SquarePen,
@@ -164,7 +166,9 @@ function useCard(threadId: string | null) {
     // The host does not announce card changes, so a working thread is read again every few seconds.
     refetchInterval: (query) => {
       const data = query.state.data
-      return data && 'card' in data && (data.card.working || data.card.state === 'needs-input') ? 4_000 : 30_000
+      return data && 'card' in data && (data.card.working || data.card.state === 'needs-input' || data.card.hold)
+        ? 4_000
+        : 30_000
     },
   })
 }
@@ -230,6 +234,8 @@ export function WorkCardView({ card, onChanged }: { card: WorkCard; onChanged: (
     }
   }
   const state = STATE[card.state]
+  // Waiting its turn on the screen, or for room to start, says more than the thread's stored state.
+  const waiting = card.hold ? holdStatus(card.hold) : null
   const where = [ownerLabel(card.owner), card.project.name || t('No project'), t('on {0}', { 0: card.host })].join(
     ' · ',
   )
@@ -244,7 +250,11 @@ export function WorkCardView({ card, onChanged }: { card: WorkCard; onChanged: (
       <div className="flex min-w-0 items-center gap-2">
         <GitFork size={14} className="flex-none text-muted-foreground" aria-hidden="true" />
         <strong className="min-w-0 flex-1 truncate font-medium">{card.job}</strong>
-        <span className={`flex-none text-caption ${state.tone}`}>{t(state.label)}</span>
+        {waiting ? (
+          <span className="flex-none text-caption text-muted-foreground">{t(waiting.full, waiting.values)}</span>
+        ) : (
+          <span className={`flex-none text-caption ${state.tone}`}>{t(state.label)}</span>
+        )}
       </div>
       <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-caption text-muted-foreground">
         <span>{where}</span>
@@ -378,6 +388,18 @@ export function WorkCardView({ card, onChanged }: { card: WorkCard; onChanged: (
             >
               <Square data-icon="inline-start" />
               {t('Stop')}
+            </Button>
+          )}
+          {card.hold?.kind === 'room' && (
+            <Button
+              variant="ghost"
+              size="xs"
+              disabled={busy || !online}
+              title={t('Starts it now, even though this host is busy.')}
+              onClick={() => void act(() => host.invoke('threads.startNow', card.taskId), t('Start now'))}
+            >
+              <Play data-icon="inline-start" />
+              {t('Start now')}
             </Button>
           )}
           <Button variant="ghost" size="xs" className="ml-auto" onClick={() => ws.openTask(card.taskId)}>

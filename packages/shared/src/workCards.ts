@@ -11,6 +11,7 @@ import type {
   Task,
   TaskPullRequest,
   TaskStatus,
+  ThreadHold,
   ThreadInputSummary,
 } from './types'
 import type { ThreadStarter } from './workThreads'
@@ -91,6 +92,8 @@ export interface WorkCard {
    * (null before then or without one).
    */
   goal: { objective: string; status: ChatGoal['status']; checked: boolean | null } | null
+  /** What the thread waits for on its host: its turn on the screen or an app, or room to start (with Start now). */
+  hold?: ThreadHold | null
 }
 
 /** Each check verdict's words, as English translation keys, the same on the desktop and the phone. */

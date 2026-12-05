@@ -44,6 +44,8 @@ export interface GoalManagerHost
   preferences(): AppPreferences | undefined
   shutdown(): AgentService['shutdown']
   usage(): AgentService['usage']
+  /** Whether a turn nobody started just now may begin; otherwise it waits for room and `wake` is called on its turn. */
+  admitStart(taskId: string, wake: () => void, valid: () => boolean): boolean
 }
 
 /** Continuations in a row that leave the workspace and the tool trail unchanged before the goal is blocked. */
@@ -428,6 +430,12 @@ export class GoalManager {
     }
     // Another timer may have started a dispatch while this one awaited the catalog.
     if (this.goalDispatching.has(id) || this.host.shutdown()) return
+    // A continuation is a turn nobody started just now: while the host is under pressure it waits for room in line.
+    const wanted = () => {
+      const latest = this.getGoal(id)
+      return !!latest && goalContinues(latest) && !this.host.threadDone(id) && !this.host.queuePaused(id)
+    }
+    if (!this.host.admitStart(session.taskId, () => this.scheduleGoal(id, 0), wanted)) return
     this.goalDispatching.add(id)
     const revision = this.host.revisions.get(id) ?? 0
     try {

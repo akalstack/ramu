@@ -15,6 +15,30 @@ const task = (patch: Partial<Parameters<typeof threadStatus>[0]> = {}) => ({
 })
 
 describe('threadStatus', () => {
+  it('says what a thread waits for on its host, with its place in line, ahead of working', () => {
+    expect(threadStatus(task({ status: 'running', hold: { kind: 'screen', position: 2 } }), false)).toMatchObject({
+      kind: 'waiting',
+      full: 'Waiting for the screen · number {0} in line',
+      values: { 0: 2 },
+    })
+    expect(
+      threadStatus(task({ status: 'running', hold: { kind: 'app', app: 'Notes', position: 3 } }), false),
+    ).toMatchObject({ short: 'Waiting for {0}', values: { 0: 'Notes', 1: 3 } })
+    const room = threadStatus(task({ hold: { kind: 'room', host: 'mac' } }), true)
+    expect(room).toMatchObject({ kind: 'waiting', full: 'Waiting for room on this Mac' })
+    expect(room?.next).toContain('Start now')
+    expect(statusTone(room!)).toBe('neutral')
+    // A question for the person still comes first.
+    expect(
+      threadStatus(
+        task({
+          hold: { kind: 'room', host: 'computer' },
+          inputSummary: { count: 1, approvals: 0, connectors: 0, requests: [] },
+        }),
+        false,
+      )?.kind,
+    ).toBe('input')
+  })
   it('distinguishes a stopped execution from failure and unread completion', () => {
     expect(threadStatus(task({ executionState: 'stopped' }), true)).toMatchObject({
       kind: 'stopped',

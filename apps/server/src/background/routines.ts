@@ -13,6 +13,7 @@ import { z } from 'zod'
 import type { Db } from '../db'
 import type { AgentService } from '../agent'
 import type { Workspace } from '../workspace/workspace'
+import type { AdmissionQueue } from './admission'
 import { endedTurnOutcome, threadOutcome } from './threadOutcome'
 import { redactSecrets } from '@ramu/shared/secrets'
 import { cappedAccess, missedRunAfterTakeover } from '@ramu/shared/routineFailover'
@@ -436,6 +437,16 @@ const withStep = ({ stepState, triggerState, ...run }: RunRow): RoutineRun => ({
 })
 
 export class RoutineService {
+  /** Where runs wait while the host is under pressure; each starts by itself when there is room. */
+  admission?: Pick<AdmissionQueue, 'enter'>
+  /** A run that waited for room starts now, or at the next tick when one is under way. */
+  private roomFor(run: RoutineRun, taskId: string): boolean {
+    if (!this.admission) return true
+    const stillQueued = () =>
+      !!this.db.prepare("SELECT 1 FROM routine_runs WHERE id=? AND status='queued'").get(run.id) &&
+      this.threadExists(taskId)
+    return this.admission.enter(taskId, () => setTimeout(() => void this.tick().catch(() => {}), 50), stillQueued)
+  }
   /** The host's addresses a sender could reach, set by the server once its routes are known. */
   webhookBases: () => { url: string; via: string }[] = () => []
   private ticking = false
@@ -1730,6 +1741,7 @@ export class RoutineService {
           this.workspace.setAppState(subjectKey(run.id), subject)
           const into = run.taskId ? null : this.threadFor(s, run, subject, now)
           if (into) {
+            if (!this.roomFor(run, into)) continue
             await this.sendIntoThread(run, s, into, fromWebhook?.prompt ?? s.prompt)
             this.beginSteps(run.id, s)
             if (fromWebhook) this.db.prepare('DELETE FROM app_state WHERE key=?').run(promptKey(run.id))
@@ -1759,6 +1771,11 @@ export class RoutineService {
           // A login turned off since the routine was saved gives way to the next one that is on.
           const settings = withUsableLogin(s.settings, task.id)
           await this.agents.validateSettings(settings)
+          // The run keeps its thread and its place in line; its card says it waits for room, with Start now.
+          if (!this.roomFor(run, task.id)) {
+            this.changed()
+            continue
+          }
           // Starting and recording the session are synchronous; no tick can claim this occurrence twice.
           const session = await this.agents.startReviewed(task.id, scope, fromWebhook?.prompt ?? s.prompt, settings)
           if (fromWebhook) this.db.prepare('DELETE FROM app_state WHERE key=?').run(promptKey(run.id))

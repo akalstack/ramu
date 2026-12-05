@@ -161,6 +161,8 @@ export class AgentService {
   private readonly runners: ProviderRunners
   /** Receives a title a provider session supplied on its own; set by the thread-title scheduler. */
   onProviderTitle?: (sessionId: string, title: string) => void
+  /** Where turns nobody started just now (goal continuations) wait while the host is under pressure. */
+  admission?: Pick<import('./background/admission').AdmissionQueue, 'enter'>
 
   private providerQuery: QueryFn = (args) =>
     this.queryFn({ ...args, options: { ...args.options, pathToClaudeCodeExecutable: claudeExecutable() } })
@@ -201,6 +203,7 @@ export class AgentService {
       catalog: (...a) => this.catalog(...a),
       modelSignals: () => this.modelSignals?.() ?? NO_SIGNALS,
       modelNews: () => this.modelNews,
+      admitStart: (taskId, wake, valid) => this.admission?.enter(taskId, wake, valid) ?? true,
       clearProviderWait: (...a) => parts.providerWaits.clearProviderWait(...a),
       continueNative: (...a) => parts.native.continueNative(...a),
       continueNativeTask: () => this.continueNativeTask,

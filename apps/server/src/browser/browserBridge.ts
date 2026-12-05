@@ -25,6 +25,8 @@ export async function executeBrowserBridge(
     return runtime.recordFrameForAgent(command.tabId, runId, owner, command.after)
   }
   if (tabId) runtime.adoptReleased(tabId, runId, owner)
+  // A tab set aside to save memory loads again before the agent uses it.
+  if (tabId && command.kind !== 'close') await runtime.wake(tabId)
   switch (command.kind) {
     case 'download-prepare':
       return runtime.prepareDownload(command.tabId, runId, owner)
@@ -115,6 +117,8 @@ async function executeViewer(
   const tabId = operation.tabId
   if (!runtime.list(owner).some((tab) => tab.id === tabId))
     throw new Error('That tab belongs to another thread or is closed.')
+  // Looking at a tab that was set aside brings its page back first.
+  if (operation.op !== 'close') await runtime.wake(tabId)
   switch (operation.op) {
     case 'dialog':
       return runtime.dialogForAgent(tabId, owner)

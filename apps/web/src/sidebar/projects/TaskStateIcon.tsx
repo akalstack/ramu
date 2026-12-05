@@ -60,7 +60,7 @@ const isWorking = (status: ThreadStatus | null) =>
 const toneOf = (status: ThreadStatus): Tone =>
   isWorking(status) || status.kind === 'finished'
     ? 'accent'
-    : status.kind === 'paused' || status.kind === 'stopped'
+    : status.kind === 'paused' || status.kind === 'stopped' || status.kind === 'waiting'
       ? 'quiet'
       : status.kind === 'failed'
         ? 'bad'
@@ -71,7 +71,7 @@ export function StatusMark({ task, status }: { task: Task; status: ThreadStatus 
   useLanguage()
   if (!status) return null
   const goal = marksGoal(status, task.goalState)
-  const label = t(status.full)
+  const label = t(status.full, status.values)
   if (isWorking(status)) return <WorkingDot label={label} goal={goal} />
   if (status.kind === 'limit' && task.waitingUntil) return <ProviderWaitIcon retryAt={task.waitingUntil} />
   return <StateShape tone={toneOf(status)} goal={goal} label={label} />
@@ -110,7 +110,12 @@ export function TaskEnd({
       {children}
       <span className="task-trailing inline-flex min-w-5 flex-none items-center justify-center">
         {/* A working thread says how long its turn has run, as the phone does, instead of a "now" that never moves. */}
-        {(held || isWorking(status)) && task.turnStartedAt ? (
+        {status?.kind === 'waiting' ? (
+          // What it waits for says more than its age; the place in line is on the mark and the hover card.
+          <span className="task-time text-caption whitespace-nowrap text-muted-foreground">
+            {t(status.short, status.values)}
+          </span>
+        ) : (held || isWorking(status)) && task.turnStartedAt ? (
           <RunTime since={task.turnStartedAt} className={`task-time text-caption tabular-nums ${TEXT[tone]}`} />
         ) : (
           <span className={`task-time text-caption tabular-nums ${TEXT[tone]}`}>{timeAgo(task.lastActiveAt)}</span>

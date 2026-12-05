@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { mergeInputSummaries } from '@ramu/shared/chat/inputSummary'
 import { threadProviders, type ProviderUse } from '@ramu/shared/chat/threadProviders'
 import type { TaskRemovalReview } from '@ramu/shared/chat/taskRemoval'
-import type { AgentSessionInfo } from '@ramu/shared/types'
+import type { AgentSessionInfo, ThreadHold } from '@ramu/shared/types'
 import type { Workspace } from '../workspace/workspace'
 import { WRITING_STATES } from '../agent/constants'
 import type { HandlerContext } from './types'
@@ -14,6 +14,17 @@ const withTurnStart = (at: number | null) => (at === null ? {} : { turnStartedAt
 let lastSnapshotAt = 0
 /** Never moves backwards, even if the clock does, so clients can order two reads of one task. */
 const nextSnapshotAt = () => (lastSnapshotAt = Math.max(lastSnapshotAt + 1, Date.now()))
+
+/**
+ * What each thread waits for on this host: its turn on the screen or an app, or room to start. Read once per list, so
+ * every row of one answer agrees.
+ */
+export function threadHolds({ computer, admission }: Pick<HandlerContext, 'computer' | 'admission'>) {
+  const turns = computer?.holds() ?? new Map<string, ThreadHold>()
+  const host = process.platform === 'darwin' ? 'mac' : 'computer'
+  return (taskId: string): ThreadHold | null =>
+    turns.get(taskId) ?? (admission?.waiting(taskId) ? { kind: 'room', host } : null)
+}
 
 /** What finishing, archiving and deleting a thread involve, shared by the thread methods and cleanup. */
 export function threadOps({
@@ -30,6 +41,7 @@ export function threadOps({
   browser,
   hostBrowser,
   servers,
+  admission,
 }: HandlerContext) {
   /**
    * A thread marked done gives back what its work was holding, so nothing keeps running or stays open for a thread the
@@ -121,6 +133,7 @@ export function threadOps({
     const helpers = tasks.length ? agents.helperSummaries() : new Map<string, never>()
     const sessionsByTask = tasks.length ? agents.listByTask() : new Map<string, AgentSessionInfo[]>()
     const uses = tasks.length ? agents.providerUses() : new Map<string, ProviderUse[]>()
+    const holdOf = threadHolds({ computer, admission })
     return tasks.map((task) => {
       const sessions = sessionsByTask.get(task.id) ?? []
       const main = sessions.at(-1)
@@ -143,6 +156,7 @@ export function threadOps({
         inputSummary,
         executionState,
         helperSummary: helpers.get(task.id) ?? null,
+        hold: holdOf(task.id),
         ...(main && WORKING_STATES.has(main.state) ? withTurnStart(agents.turnStartedAt(main.id)) : {}),
         pullRequest: pullRequestIndex?.forTask(task) ?? null,
         branch: branches.get(task.id) ?? null,

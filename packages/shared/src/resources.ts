@@ -59,9 +59,25 @@ export interface LowMemory {
   stopped?: { threads: number; bytes: number; at: number }
 }
 
+/** Why a host has no room for turns nobody started just now; each holds only after two checks in a row. */
+export interface HostPressure {
+  memory: boolean
+  /** The processors stayed above nine tenths of their capacity. */
+  cpu: boolean
+}
+
+/** How many agents may run at once on Automatic: one for every 4 GB, at least two and at most twelve. */
+export const automaticAgentLimit = (totalBytes: number) =>
+  Math.min(12, Math.max(2, Math.floor(totalBytes / (4 * 1024 ** 3))))
+
+/** Load average per core above this, twice in a row, counts as a saturated processor. */
+export const CPU_SATURATED = 0.9
+
 export interface HostResources {
   memory: HostMemory | null
   low: LowMemory | null
+  /** Set while the host is under pressure, so a person starting a turn is told and turns nobody started wait. */
+  pressure?: HostPressure | null
   /** `process.platform` and `process.arch`, reported as facts; Ramu detects no other capability. */
   platform?: string
   arch?: string

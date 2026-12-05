@@ -465,7 +465,7 @@ export class WorkSplits {
         this.update(id, (stored) => {
           stored.state = 'started'
         })
-        await this.advance(id)
+        await this.advance(id, true)
         break
       }
       case 'edit': {
@@ -527,7 +527,7 @@ export class WorkSplits {
           // A card holding one request that matched starts it at once: choosing Start anyway is choosing to start it.
           if (stored.state === 'proposed' && stored.parts.length === 1) stored.state = 'started'
         })
-        if (split.state === 'started') await this.advance(id)
+        if (split.state === 'started') await this.advance(id, true)
         break
       }
       case 'stop': {
@@ -595,8 +595,11 @@ export class WorkSplits {
     await this.host.agents.submit(session.id, text, 'queue', [], undefined, true)
   }
 
-  /** Starts every part whose needs reached their checkpoint and that is not started, stopped or held on a match. */
-  private async advance(id: string): Promise<void> {
+  /**
+   * Starts every part whose needs reached their checkpoint and that is not started, stopped or held on a match. Parts
+   * the person starts go at once; parts that follow by themselves wait for room while the host is under pressure.
+   */
+  private async advance(id: string, byPerson = false): Promise<void> {
     const split = this.get(id)
     if (split.state !== 'started') return
     const byId = new Map(split.parts.map((part) => [part.id, part]))
@@ -608,7 +611,7 @@ export class WorkSplits {
       if (this.starting.has(key)) continue
       this.starting.add(key)
       try {
-        const started = await this.startPart(split, part, needs)
+        const started = await this.startPart(split, part, needs, byPerson)
         this.update(id, (stored) => {
           const entry = stored.parts.find((other) => other.id === part.id)
           if (!entry) return
@@ -626,7 +629,12 @@ export class WorkSplits {
     }
   }
 
-  private async startPart(split: StoredSplit, part: StoredPart, needs: StoredPart[]): Promise<StartedThread> {
+  private async startPart(
+    split: StoredSplit,
+    part: StoredPart,
+    needs: StoredPart[],
+    byPerson: boolean,
+  ): Promise<StartedThread> {
     const context = [
       `This is the part "${part.job}" of one request across projects: ${JSON.stringify(split.request)}. Push your branch, run the project's checks and open a pull request when it is done.`,
       ...needs.map((need) => split.facts[need.id]?.handoff ?? ''),
@@ -667,6 +675,7 @@ export class WorkSplits {
       context,
       depth: 0,
       groupId: `${split.id}:${part.id}`,
+      ...(byPerson ? {} : { room: 'later' as const }),
     })
     if (!started) throw new Error('The thread did not start.')
     return started

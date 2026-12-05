@@ -24,7 +24,7 @@ import {
   type LeaseState,
 } from '@ramu/shared/control/lease'
 import { COMPUTER_INPUT_BUSY, COMPUTER_LOCAL_INPUT, COMPUTER_REFUSALS } from '@ramu/shared/computerControl'
-import { claimKey, claimRefusal, type TargetClaims } from './claims'
+import { CLAIM_WAIT_MS, ClaimWaitEnded, claimKey, claimTimedOut, type TargetClaims } from './claims'
 
 /** Viewers refresh at most about four times a second however many are watching. */
 const VIEW_MIN_INTERVAL_MS = 250
@@ -38,6 +38,8 @@ export const HANDOFF_REQUEST_MS = 120_000
 export const HUMAN_IDLE_MS = 15_000
 
 export class ComputerRefusal extends Error {}
+/** The action waited in line while another thread used the target, so it was not run on a picture that is now old. */
+export class ComputerWaited extends ComputerRefusal {}
 const refuse = (message: string): never => {
   throw new ComputerRefusal(message)
 }
@@ -72,11 +74,26 @@ export class ComputerSession {
     this.lease = { ...initialLease(), generation: firstGeneration }
   }
 
-  /** Acting needs the target to itself; another thread acting on it just now refuses this one. */
-  private claimTarget() {
-    if (this.claims && !this.claims.claim(claimKey(this.runtime.id, this.grant.target), this))
-      refuse(claimRefusal(this.grant.target))
+  /**
+   * Acting needs the target to itself. While another thread has it, this waits in line, so the model makes no extra
+   * turns to poll; true when it waited, since the screen has then changed under it.
+   */
+  private async waitForTarget(signal?: AbortSignal): Promise<boolean> {
+    if (!this.claims) return false
+    try {
+      return await this.claims.acquire(claimKey(this.runtime.id, this.grant.target), this, signal, this.claimWaitMs)
+    } catch (error) {
+      if (!(error instanceof ClaimWaitEnded)) throw error
+      if (error.reason === 'timeout') return refuse(claimTimedOut(this.grant.target, this.claimWaitMs))
+      return refuse(
+        error.reason === 'aborted'
+          ? 'The call was cancelled while it waited for its turn.'
+          : 'This run ended while it waited for its turn.',
+      )
+    }
   }
+  /** How long a call waits in line; shorter only in tests. */
+  claimWaitMs = CLAIM_WAIT_MS
 
   get target() {
     return this.grant.target
@@ -192,12 +209,17 @@ export class ComputerSession {
     }
   }
 
-  async observe(runId: string): Promise<ComputerObservation> {
+  /**
+   * The agent looks in order to act, so it takes its turn on the target first: a picture taken while another thread
+   * drives it would be out of date by the time this one acts.
+   */
+  async observe(runId: string, signal?: AbortSignal): Promise<ComputerObservation> {
     this.alive()
     if (!this.grant.observe) refuse('Screen observation is not granted for this computer.')
     const owner = this.lease.controller
     if (owner.kind === 'agent' && owner.runId !== runId) refuse(COMPUTER_REFUSALS['agent-controlled'])
     if (owner.kind === 'none') refuse('Open the computer session first.')
+    if (this.grant.input) await this.waitForTarget(signal)
     return this.frame(runId)
   }
 
@@ -320,7 +342,12 @@ export class ComputerSession {
   }
 
   /** Queued per session; the generation is fixed when the call is made, so a takeover cancels everything waiting. */
-  async act(runId: string, observationId: string, action: ComputerAction): Promise<ComputerObservation | null> {
+  async act(
+    runId: string,
+    observationId: string,
+    action: ComputerAction,
+    signal?: AbortSignal,
+  ): Promise<ComputerObservation | null> {
     this.alive()
     if (!this.grant.input) refuse('Input is not granted for this computer.')
     const generation = this.lease.generation
@@ -338,10 +365,15 @@ export class ComputerSession {
             }
           : action
       validateAction(resolved, latest!.width, latest!.height, isDevice)
+      if (await this.waitForTarget(signal)) {
+        this.latest = null
+        throw new ComputerWaited(
+          'Another thread used this screen while the action waited its turn, so the action did not run. Observe the screen now and act on what it shows.',
+        )
+      }
       await this.yieldToLocalInput(null)
       const admitted = admitAgentAction(this.lease, runId, generation)
       if (!admitted.ok) return refuse(COMPUTER_REFUSALS[admitted.refused])
-      this.claimTarget()
       this.lease = admitted.state
       const previous = latest!
       this.latest = null // every action consumes the observation, even if it fails

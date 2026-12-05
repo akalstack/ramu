@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AdmissionQueue } from '../src/background/admission'
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import { nextOccurrence, previewOccurrences, RoutineService, routineSchema } from '../src/background/routines'
@@ -135,6 +136,28 @@ describe('durable dispatch', () => {
     await service.tick(at('2026-10-11T03:00:00Z'))
     expect(start).not.toHaveBeenCalled()
     expect(service.runs(s.id)[0]?.error).toContain('deleted')
+  })
+  it('holds a run while the host has no room, keeping its thread, and starts it once there is room', async () => {
+    let pressure: { memory: boolean; cpu: boolean } | null = { memory: true, cpu: false }
+    const admission = new AdmissionQueue({ pressure: () => pressure, running: () => 0, limit: () => 4 })
+    service.admission = admission
+    const s = service.save(input({ kind: 'daily', time: '09:00' }), undefined, at('2026-10-09T00:00:00Z'))
+    await service.tick(at('2026-10-10T03:00:00Z'))
+    expect(start).not.toHaveBeenCalled()
+    const [run] = service.runs(s.id)
+    expect(run).toMatchObject({ status: 'queued', taskId: expect.any(String) })
+    expect(admission.queued()).toEqual([run!.taskId])
+    // A later tick neither starts it nor makes a second thread or a second place in line.
+    await service.tick(at('2026-10-10T03:05:00Z'))
+    expect(start).not.toHaveBeenCalled()
+    expect(admission.queued()).toEqual([run!.taskId])
+    pressure = null
+    admission.pump()
+    await service.tick(at('2026-10-10T03:06:00Z'))
+    expect(start).toHaveBeenCalledTimes(1)
+    expect(start.mock.calls[0]![0]).toBe(run!.taskId)
+    expect(service.runs(s.id)[0]).toMatchObject({ status: 'running', taskId: run!.taskId })
+    admission.stop()
   })
   it('refuses a thread from another project', () => {
     db.exec(`INSERT INTO projects (id, name, created_at) VALUES ('other', 'Other', 0);

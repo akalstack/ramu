@@ -165,6 +165,7 @@ export class HostBrowser implements HostedBrowserBackend {
         new BrowserDownloads(join(this.root, 'downloads'), this.changed),
       )
       this.runtime.startIdleSweep()
+      this.runtime.setLowMemory(this.lowMemory)
       // A copy the person never kept before a restart is not left behind.
       void this.imports().cleanup()
       this.reason = ''
@@ -234,6 +235,12 @@ export class HostBrowser implements HostedBrowserBackend {
   threadTabs(threadId: string): number {
     return this.runtime?.list({ hostId: HOST, threadId }).length ?? 0
   }
+  /** The host's memory reading: while it is low, idle threads' background tabs are set aside and the tab limit drops. */
+  setLowMemory(low: boolean): void {
+    this.lowMemory = low
+    this.runtime?.setLowMemory(low)
+  }
+  private lowMemory = false
   /** Closes every tab a thread has, when it is done. */
   closeThread(threadId: string): void {
     const runtime = this.runtime

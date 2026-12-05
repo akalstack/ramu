@@ -3,7 +3,7 @@ import { MAX_COMPUTER_TEXT, type ComputerAction } from '@ramu/shared/computerBri
 import { z } from 'zod'
 import { imageFallback, showsImageResults } from './evidence'
 import type { ComputerService } from './service'
-import { ComputerRefusal, type ComputerObservation, type ComputerSession } from './session'
+import { ComputerRefusal, ComputerWaited, type ComputerObservation, type ComputerSession } from './session'
 
 /** How long an action's screen gets to show its result before it is captured for the agent. */
 const ACTION_SETTLE_MS = 300
@@ -84,28 +84,36 @@ export function screenActions(pick: () => RunScreen) {
     }
   }
   /** A fresh capture for the run: its observationId, the screenshot and, when there is one, the accessibility text. */
-  const capture = async (screen: RunScreen, extra: Record<string, unknown> = {}) =>
-    formatObservation(screen, await screen.found.observe(screen.live.id), extra)
+  const capture = async (screen: RunScreen, extra: Record<string, unknown> = {}, signal?: AbortSignal) =>
+    formatObservation(screen, await screen.found.observe(screen.live.id, signal), extra)
   return {
-    observe: async () => {
+    /** Waits in line while another thread drives the target, honouring the tool call's cancellation. */
+    observe: async (_args: unknown, extra?: { signal?: AbortSignal }) => {
       const screen = pick()
       // Control ends with each run but the grant stays, and opening would take it up again without asking.
       if (screen.found.state.controller.kind === 'none') {
         screen.service.rememberAccessRun(screen.live.taskId, screen.live.id)
         screen.found.open(screen.live.id)
       }
-      return capture(screen)
+      return capture(screen, {}, extra?.signal)
     },
     /**
      * Runs one action, then returns the screen it left (reusing any capture returned by the backend), so the next action
      * needs no separate observation. When post-action capture is refused (the person took control, say) the action still
-     * stands and the agent observes before going on.
+     * stands and the agent observes before going on. An action that had to wait its turn returns the screen as it is
+     * now instead, since what the agent saw before is out of date.
      */
-    act: async (id: string | undefined, action: ComputerAction) => {
+    act: async (id: string | undefined, action: ComputerAction, signal?: AbortSignal) => {
       const screen = pick()
       const resolvedId = id ?? screen.found.currentObservationId()
       if (!resolvedId) throw new ComputerRefusal('Observe the screen first before acting.')
-      const returned = await screen.found.act(screen.live.id, resolvedId, action)
+      let returned: ComputerObservation | null
+      try {
+        returned = await screen.found.act(screen.live.id, resolvedId, action, signal)
+      } catch (error) {
+        if (!(error instanceof ComputerWaited)) throw error
+        return capture(screen, { done: false, next: error.message }, signal)
+      }
       if (returned) return formatObservation(screen, returned, { done: true })
       await new Promise((resolve) => setTimeout(resolve, ACTION_SETTLE_MS))
       try {

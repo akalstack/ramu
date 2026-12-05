@@ -18,6 +18,7 @@ import type { AgentService } from '../src/agent'
 import { RemoteThreads, type RemoteRequest } from '../src/background/remoteThreads'
 import { ThreadService } from '../src/background/threads'
 import { WorkSplits } from '../src/background/workSplits'
+import { AdmissionQueue } from '../src/background/admission'
 import { RAMU_CHAT } from '../src/workspace/ramuFolder'
 import type { AgentHostService } from '../src/remote/agentHosts'
 import type { DeviceInfo } from '../src/remote/devices'
@@ -427,6 +428,32 @@ describe('requests across projects', () => {
     // A later tick starts nothing twice.
     await splits.tick()
     expect(starts).toBe(3)
+  })
+
+  it('starts the parts the person starts at once, and holds parts that follow while the host has no room', async () => {
+    let pressure: { memory: boolean; cpu: boolean } | null = { memory: true, cpu: false }
+    const admission = new AdmissionQueue({ pressure: () => pressure, running: () => 0, limit: () => 4 })
+    service.admission = admission
+    await ramuChat()
+    const { splitId } = await tools('chat')('threads_split', etaRequest)
+    // Start all is the person's: the api part starts although the host is low on memory.
+    await splits.act(splitId, { kind: 'start' })
+    expect(starts).toBe(1)
+    const apiPart = partOf(splitId, 'api')
+    commitAndPush(apiPart.taskId!, { 'openapi.yaml': 'paths:\n  /orders/{id}:\n    get:\n      deliveryEta: string\n' })
+    ran(apiPart.sessionId!, 'pnpm test')
+    sessions.set(apiPart.sessionId!, { ...sessions.get(apiPart.sessionId!)!, state: 'idle' } as AgentSessionInfo)
+    await splits.tick()
+    // Web and mobile follow by themselves, so they wait for room, each with its thread made and its place in line.
+    expect(starts).toBe(1)
+    expect(admission.queued()).toHaveLength(2)
+    await splits.tick()
+    expect(starts).toBe(1)
+    pressure = null
+    admission.pump()
+    await vi.waitFor(() => expect(starts).toBe(3))
+    expect(admission.queued()).toEqual([])
+    admission.stop()
   })
 
   it('waits for failing forge checks even when the thread’s own checks passed', async () => {

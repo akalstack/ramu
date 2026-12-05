@@ -12,12 +12,14 @@ type Mocked = Record<
   | 'close'
   | 'closeForViewer'
   | 'inspectForViewer'
-  | 'controllerDisconnected',
+  | 'controllerDisconnected'
+  | 'wake',
   Mock
 >
 const runtime = () =>
   ({
     list: vi.fn(() => [{ id: TAB }]),
+    wake: vi.fn(async () => {}),
     adoptReleased: vi.fn(),
     takeControl: vi.fn(() => ({ id: TAB, controller: 'human' })),
     requireHumanDevice: vi.fn(),

@@ -145,6 +145,11 @@ export interface AppPreferences extends WorkspaceDefaults {
   reduceMotion: boolean
   /** Keep working while I'm away: the host stays awake while plugged in, and on battery while agents work. */
   keepAwake: boolean
+  /**
+   * How many agents may run at once before turns nobody started just now wait for room; null follows this host's
+   * memory. Turns the person starts always start.
+   */
+  agentsAtOnce: number | null
   testDevices: TestDevicePreferences
   fallback: FallbackPreferences
   /** Which provider runs each ability for threads on other providers. */
@@ -226,6 +231,7 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   updateWait: true,
   appAutoUpdate: true,
   keepAwake: false,
+  agentsAtOnce: null,
   testDevices: DEFAULT_TEST_DEVICE_PREFERENCES,
   fallback: DEFAULT_FALLBACK_PREFERENCES,
   abilities: DEFAULT_ABILITY_PREFERENCES,

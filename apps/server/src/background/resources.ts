@@ -1,8 +1,9 @@
 import { execFile } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
-import { availableParallelism, freemem, totalmem } from 'node:os'
+import { availableParallelism, freemem, loadavg, totalmem } from 'node:os'
 import { promisify } from 'node:util'
 import {
+  CPU_SATURATED,
   attributeProcesses,
   idleAgents,
   isLowMemory,
@@ -10,6 +11,7 @@ import {
   parseVmStat,
   parseProcessTable,
   type HostMemory,
+  type HostPressure,
   type HostResources,
   type LowMemory,
   type ProcessRoot,
@@ -75,6 +77,7 @@ export class ResourceService {
   private cached: { at: number; value: ResourceSnapshot } | null = null
   private reading: Promise<ResourceSnapshot> | null = null
   private lowChecks = 0
+  private busyChecks = 0
   private latest: HostResources = { memory: null, low: null, platform: process.platform, arch: process.arch }
   private stopped: LowMemory['stopped']
   private timer?: NodeJS.Timeout
@@ -84,7 +87,22 @@ export class ResourceService {
     private readonly readMemory: () => Promise<HostMemory | null> = readHostMemory,
     private readonly readTable: typeof readProcesses = readProcesses,
     private readonly description: () => string = () => '',
+    /**
+     * Load per core, averaged over the last minute: it counts every process on the host, simulators and dev servers
+     * included, without running `ps`. Windows reports none, so its processor is never read as saturated.
+     */
+    private readonly readLoad: () => number = () => loadavg()[0]! / Math.max(1, availableParallelism()),
   ) {}
+
+  /** Called after each check, so waiting starts and the browser's tabs follow the host's pressure. */
+  checked: () => void = () => {}
+
+  /** Low memory or a saturated processor, each over two checks in a row; null while the host has room. */
+  pressure(): HostPressure | null {
+    const memory = this.lowChecks >= 2
+    const cpu = this.busyChecks >= 2
+    return memory || cpu ? { memory, cpu } : null
+  }
 
   start() {
     void this.check()
@@ -113,8 +131,10 @@ export class ResourceService {
 
   host(): HostResources {
     const description = this.description().trim()
+    const pressure = this.pressure()
     return {
       ...this.latest,
+      ...(pressure ? { pressure } : {}),
       ...(description ? { description } : {}),
       ...(this.testDevices.length ? { testDevices: this.testDevices } : {}),
     }
@@ -124,6 +144,7 @@ export class ResourceService {
   async check(): Promise<void> {
     const memory = await this.readMemory()
     this.lowChecks = memory && isLowMemory(memory) ? this.lowChecks + 1 : 0
+    this.busyChecks = this.readLoad() > CPU_SATURATED ? this.busyChecks + 1 : 0
     let low: LowMemory | null = null
     if (memory && this.lowChecks >= 2) {
       let { threads } = await this.snapshot().catch(() => ({ threads: [] as ResourceSnapshot['threads'] }))
@@ -149,6 +170,7 @@ export class ResourceService {
       }
     }
     this.latest = { memory, low, platform: process.platform, arch: process.arch }
+    this.checked()
   }
 
   private async read(): Promise<ResourceSnapshot> {

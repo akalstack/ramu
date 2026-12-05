@@ -49,6 +49,7 @@ import {
 import type { Db } from '../db'
 import type { AgentService } from '../agent'
 import type { Workspace } from '../workspace/workspace'
+import type { AdmissionQueue } from './admission'
 import { routeProject } from '../workspace/projectRouter'
 import { continuationFacts, git } from '../workspace/git'
 import { unpackCheckpoint } from '../workspace/checkpointRefs'
@@ -300,6 +301,20 @@ export interface StartOptions {
   depth: number
   /** The paired host whose agent asked for these threads, and its thread there. */
   sourceHost?: { deviceId: string; name: string; thread: string }
+  /**
+   * Nobody started these in that moment, so they wait for room while the host is under pressure: `later` returns at
+   * once and each agent starts by itself when its turn comes; `wait` returns once they have started.
+   */
+  room?: 'later' | 'wait'
+}
+
+/** A start waiting for room, kept per thread so it still starts after a restart. */
+const ROOM_START = 'room-start:'
+
+/** What a waiting start needs once there is room: the agent's start and the finish line it was given. */
+interface RoomStart {
+  args: unknown[]
+  goal: Pick<Planned, 'goal' | 'readOnly' | 'projectId' | 'checkWith'>
 }
 
 /** Everything a paired host may send when its agent asks for a thread here, each field bounded. */
@@ -416,6 +431,59 @@ export class ThreadService {
   /** Threads a topic of Ramu's chat starts are its own, and their projects join it. */
   useTopics(topics: Pick<RamuTopics, 'threadStarted' | 'byChat'>): void {
     this.topics = topics
+  }
+
+  /** Where starts nobody made in that moment wait while the host is under pressure. */
+  admission?: Pick<AdmissionQueue, 'enter' | 'wait' | 'leave'>
+
+  /** The agent of a thread whose start waited for room, once there is room (or the person chose Start now). */
+  private launchWaiting(taskId: string): void {
+    const key = `${ROOM_START}${taskId}`
+    const waiting = this.workspace.getAppState<RoomStart | null>(key, null)
+    if (!waiting) return
+    if (!this.wantsRoom(taskId)) {
+      this.db.prepare('DELETE FROM app_state WHERE key = ?').run(key)
+      return
+    }
+    if (
+      this.admission &&
+      !this.admission.enter(
+        taskId,
+        () => this.launchWaiting(taskId),
+        () => this.wantsRoom(taskId),
+      )
+    )
+      return
+    this.db.prepare('DELETE FROM app_state WHERE key = ?').run(key)
+    void this.launch(taskId, waiting)
+      .catch((error: unknown) => console.error(`A thread waiting for room did not start: ${messageOf(error)}`))
+      .finally(() => this.changed())
+  }
+
+  /**
+   * A waiting start is still wanted while its thread exists, is not done and has no agent yet: a person who sends the
+   * thread a message meanwhile starts it themselves.
+   */
+  private wantsRoom(taskId: string): boolean {
+    try {
+      return !this.workspace.getTask(taskId).doneAt && !this.agents.list(taskId).some((session) => !session.parentId)
+    } catch {
+      return false
+    }
+  }
+
+  /** Starts left waiting for room when the service stopped wait again, in the order they were made. */
+  resumeWaitingStarts(): void {
+    const rows = this.db.prepare("SELECT key FROM app_state WHERE key LIKE 'room-start:%' ORDER BY rowid").all() as {
+      key: string
+    }[]
+    for (const { key } of rows) this.launchWaiting(key.slice(ROOM_START.length))
+  }
+
+  private async launch(taskId: string, { args, goal }: RoomStart): Promise<void> {
+    const session = (await this.invoke('agent.start', args)) as AgentSessionInfo
+    this.db.prepare('UPDATE thread_links SET target_session_id = ? WHERE target_task_id = ?').run(session.id, taskId)
+    await this.applyGoal(session.id, goal)
   }
 
   /** Ramu's chat splits requests across projects and holds work a running thread already does on this host. */
@@ -693,6 +761,7 @@ export class ThreadService {
             settings,
             context: this.contextOf(caller, callerTask),
             depth,
+            room: 'later',
           })
           this.agents.threadsStarted(sessionId, started)
           return {
@@ -1275,6 +1344,8 @@ export class ThreadService {
       branch?: { repoId: string; branch: string; fetchRef?: string }
     },
     settings: AgentSettings,
+    /** A watcher started it, not the person: it waits for room while the host is under pressure. */
+    room?: 'wait',
   ): Promise<{ taskId: string; sessionId: string; continued: boolean }> {
     const linked = this.db
       .prepare('SELECT target_task_id AS taskId FROM thread_links WHERE source_task_id = ? ORDER BY created_at DESC')
@@ -1317,7 +1388,13 @@ export class ThreadService {
         subject: request.subject,
         ...(request.branch ? { openBranch: request.branch } : {}),
       })),
-      { source: { taskId: chat.taskId, sessionId: null }, settings, depth: 0, groupId: request.requestId },
+      {
+        source: { taskId: chat.taskId, sessionId: null },
+        settings,
+        depth: 0,
+        groupId: request.requestId,
+        ...(room ? { room } : {}),
+      },
     )
     const session = started && !started.error ? this.latestSession(started.taskId) : undefined
     if (!started || !session) throw new Error(started?.error ?? 'The thread did not start.')
@@ -2245,16 +2322,23 @@ export class ThreadService {
         const carried =
           entry.bringChanges && options.source ? await this.carryChanges(options.source.taskId, task.id) : ''
         const brief = briefOf(entry.prompt, options.context, carried)
-        const session = (await this.invoke('agent.start', [
-          task.id,
-          brief,
-          options.settings,
-          ...(entry.attachments?.length ? [entry.attachments] : []),
-        ])) as AgentSessionInfo
-        this.db
-          .prepare('UPDATE thread_links SET target_session_id = ? WHERE target_task_id = ?')
-          .run(session.id, task.id)
-        await this.applyGoal(session.id, entry)
+        const start: RoomStart = {
+          args: [task.id, brief, options.settings, ...(entry.attachments?.length ? [entry.attachments] : [])],
+          goal: { goal: entry.goal, readOnly: entry.readOnly, projectId: entry.projectId, checkWith: entry.checkWith },
+        }
+        const valid = () => this.wantsRoom(task.id)
+        if (options.room === 'wait') await this.admission?.wait(task.id, undefined, valid)
+        if (
+          options.room === 'later' &&
+          this.admission &&
+          !this.admission.enter(task.id, () => this.launchWaiting(task.id), valid)
+        ) {
+          // Its card says it waits for room, with Start now; the agent starts by itself when there is room.
+          this.workspace.setAppState(`${ROOM_START}${task.id}`, start)
+          started.push({ taskId: task.id, title, projectName: entry.projectName })
+          continue
+        }
+        await this.launch(task.id, start)
         started.push({ taskId: task.id, title, projectName: entry.projectName })
       } catch (error) {
         started.push({ taskId: task.id, title, projectName: entry.projectName, error: messageOf(error) })
@@ -2269,7 +2353,7 @@ export class ThreadService {
    * carries it. The check is only ever the project's own committed command: Ramu runs it itself, outside the thread's
    * access, so a command an agent wrote never gets that far.
    */
-  private async applyGoal(sessionId: string, entry: Planned): Promise<void> {
+  private async applyGoal(sessionId: string, entry: RoomStart['goal']): Promise<void> {
     const goal = entry.goal?.trim()
     if (!goal || entry.readOnly) return
     try {

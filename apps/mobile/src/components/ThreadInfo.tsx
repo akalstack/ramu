@@ -69,7 +69,7 @@ export function ThreadInfoSheet({
         </T>
         {status ? (
           <T size={font.caption} tone="muted">
-            {[say(status.full), status.next ? say(status.next) : null].filter(Boolean).join(' · ')}
+            {[say(status.full, status.values), status.next ? say(status.next) : null].filter(Boolean).join(' · ')}
           </T>
         ) : null}
       </View>

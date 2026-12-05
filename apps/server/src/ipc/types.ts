@@ -71,6 +71,8 @@ export interface Services {
   workspace: Workspace
   terminals: TerminalService
   resources?: import('../background/resources').ResourceService
+  /** Turns nobody started just now, waiting for room while the host is under pressure. */
+  admission?: import('../background/admission').AdmissionQueue
   servers?: import('../background/servers').ServerService
   testDevices?: import('../testDevice/testDevices').TestDevices
   recordings?: import('../recording/recorder').Recordings

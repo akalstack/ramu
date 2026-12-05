@@ -139,6 +139,8 @@ import type { StartingThread } from '../workspace/startingThreads'
 import { isLiveToolGroup } from './agent/lib/toolThinking'
 import { useTranscriptArrival } from './agent/hooks/useTranscriptArrival'
 import { ChatStatus, ChatSyncStatus } from '../chat/ChatMotion'
+import { HostNotes } from '../chat/HostNotes'
+import { holdStatus } from '@ramu/shared/chat/threadStatus'
 import { useDelayedStatus } from '../lib/useDelayedStatus'
 import { AsidePanel } from './agent/components/AsidePanel'
 import { CommandPanel } from './agent/components/CommandPanel'
@@ -501,8 +503,11 @@ export const AgentView = memo(function AgentView({
   }, [reportedActivity])
   const activityLabel = reportedActivity ?? heldActivity
   // Until the thread reports more than starting, the line keeps saying what the start is doing (setup, the agent).
-  const statusLabel =
-    openingShown && (!session || session.state === 'starting')
+  // Waiting its turn on the screen or an app says why the turn is not moving, in place of "Working".
+  const turnHold = thread?.hold && thread.hold.kind !== 'room' ? holdStatus(thread.hold) : null
+  const statusLabel = turnHold
+    ? translate(turnHold.full, turnHold.values)
+    : openingShown && (!session || session.state === 'starting')
       ? openingShown.status
       : activityLabel && translate(activityLabel)
   const turns = useMemo(() => toTurns(blocks, events), [blocks, events])
@@ -1159,7 +1164,11 @@ export const AgentView = memo(function AgentView({
                 label={statusLabel}
                 compacting={compacting}
                 // A running turn counts at its own top; this line then only says the agent is at work.
-                since={activityLabel === 'Working' && turns.at(-1)?.ended !== false ? turnStartedAt(events) : null}
+                since={
+                  !turnHold && activityLabel === 'Working' && turns.at(-1)?.ended !== false
+                    ? turnStartedAt(events)
+                    : null
+                }
                 goal={liveGoal?.status === 'active'}
                 // The starting thread's view drew this line already; it stays rather than fading in again.
                 enter={!openingShown}
@@ -1364,6 +1373,7 @@ export const AgentView = memo(function AgentView({
                       setStopping(null)
                     }}
                   />
+                  {!doneNote && <HostNotes task={thread} working={working} readOnly={viewOnly} />}
                   {/* Above the tray, which sits on the message box: between the two it was drawn over. */}
                   {doneNote && (
                     // A done thread holds automatic turns; sending a message or Reopen continues it.

@@ -1132,3 +1132,49 @@ describe('recording frames', () => {
     expect(runtime.list(owner).find((tab) => tab.id === id)?.controller).not.toBe('agent')
   })
 })
+
+describe('low memory', () => {
+  it('sets aside background tabs of idle threads, lowers the limit, and brings a tab back when it is used', async () => {
+    let clock = 1_000
+    const { runtime, created } = setup(
+      ['work'],
+      () => true,
+      () => clock,
+    )
+    const quiet = await runtime.open({ ...run, threadId: 'quiet' }, 'https://quiet.test')
+    runtime.endRun({ ...run, threadId: 'quiet' })
+    const shown = await runtime.open({ ...run, threadId: 'shown', runId: 'r3' }, 'https://shown.test')
+    runtime.endRun({ ...run, threadId: 'shown', runId: 'r3' })
+    runtime.show(shown.tab.id, { x: 0, y: 0, width: 10, height: 10 })
+    await runtime.open({ ...run, threadId: 'busy', runId: 'r2' }, 'https://busy.test')
+    await runtime.open({ ...user, threadId: 'mine' }, 'https://mine.test')
+    clock += 2 * 60_000
+    // Only the idle thread's tab that nobody looks at goes; the running thread's, the person's and the shown one stay.
+    expect(runtime.setLowMemory(true)).toBe(1)
+    expect(created[0]!.page.destroyed).toBe(true)
+    expect(created.slice(1).every((entry) => !entry.page.destroyed)).toBe(true)
+    const listed = runtime.list({ hostId: 'h', threadId: 'quiet' })[0]!
+    expect(listed).toMatchObject({ url: 'https://quiet.test/', resting: true })
+
+    // While memory is low, fewer tabs may be loaded across threads, and the agent is told why.
+    for (let i = 0; i < 9; i++) await runtime.open({ ...user, threadId: `fill-${i}` }, `https://fill${i}.test`)
+    await expect(runtime.open({ ...run, threadId: 'late' }, 'https://late.test')).rejects.toThrow(/low on memory/)
+    runtime.setLowMemory(false)
+    await runtime.open({ ...run, threadId: 'late' }, 'https://late.test')
+
+    // The thread's next run uses the tab: its page loads again at the same address before the agent reads it.
+    const before = created.length
+    await executeBrowserBridge(runtime, 'h', {
+      requestId: 'request',
+      clientId: 'desktop',
+      threadId: 'quiet',
+      runId: 'r9',
+      expiresAt: Date.now() + 1000,
+      command: { kind: 'snapshot', tabId: quiet.tab.id },
+    })
+    expect(created).toHaveLength(before + 1)
+    expect(created.at(-1)!.page.loaded).toEqual(['https://quiet.test/'])
+    expect(runtime.list({ hostId: 'h', threadId: 'quiet' })[0]!.resting).toBeUndefined()
+    runtime.closeAll()
+  })
+})

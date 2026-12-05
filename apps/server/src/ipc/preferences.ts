@@ -255,6 +255,7 @@ export const appPreferences = z.object({
   updateWait: z.boolean().default(true),
   appAutoUpdate: z.boolean().default(true),
   keepAwake: z.boolean().default(false),
+  agentsAtOnce: z.number().int().min(1).max(32).nullable().default(null),
   testDevices: z
     .object({
       iosModel: z.string().trim().min(1).max(120).nullable().default(null),

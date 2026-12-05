@@ -1795,6 +1795,8 @@ export interface RamuMethods extends ArtifactMethods {
    * The card's Change, before the thread changed files: another project moves the work there in one step (the old
    * thread stops and is archived), otherwise the model and access apply to the thread's agent.
    */
+  /** Start now: a start waiting for room on a host under pressure goes ahead at once; false when it was not waiting. */
+  'threads.startNow'(threadId: string): { started: boolean }
   'threads.changeCard'(
     threadId: string,
     change: { projectId?: string; settings?: AgentSettings },

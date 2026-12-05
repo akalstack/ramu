@@ -178,7 +178,7 @@ export function registerComputerTools(
         clickCount: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
       },
     },
-    ({ observationId, ...rest }) => act(observationId, { kind: 'click', ...rest }),
+    ({ observationId, ...rest }, extra) => act(observationId, { kind: 'click', ...rest }, extra.signal),
   )
   server.registerTool(
     'computer_type',
@@ -186,7 +186,7 @@ export function registerComputerTools(
       description: 'Type text into the focused control. Consumes the current observation and returns the new one.',
       inputSchema: SCREEN_INPUT.text,
     },
-    ({ observationId, text }) => act(observationId, { kind: 'type', text }),
+    ({ observationId, text }, extra) => act(observationId, { kind: 'type', text }, extra.signal),
   )
   server.registerTool(
     'computer_key',
@@ -194,8 +194,8 @@ export function registerComputerTools(
       description: 'Press a key, optionally with modifiers. Consumes the current observation and returns the new one.',
       inputSchema: SCREEN_INPUT.key,
     },
-    ({ observationId, key, modifiers }) =>
-      act(observationId, { kind: 'key', key, ...(modifiers ? { modifiers } : {}) }),
+    ({ observationId, key, modifiers }, extra) =>
+      act(observationId, { kind: 'key', key, ...(modifiers ? { modifiers } : {}) }, extra.signal),
   )
   server.registerTool(
     'computer_scroll',
@@ -204,7 +204,7 @@ export function registerComputerTools(
         'Scroll at pixel coordinates (defaults to screen center) by dx/dy pixel deltas. Consumes the current observation and returns the new one.',
       inputSchema: SCREEN_INPUT.scroll,
     },
-    ({ observationId, ...rest }) => act(observationId, { kind: 'scroll', ...rest }),
+    ({ observationId, ...rest }, extra) => act(observationId, { kind: 'scroll', ...rest }, extra.signal),
   )
   server.registerTool(
     'computer_drag',
@@ -213,7 +213,7 @@ export function registerComputerTools(
         'Drag between two points from the latest observation. Consumes the current observation and returns the new one.',
       inputSchema: SCREEN_INPUT.drag,
     },
-    ({ observationId, ...rest }) => act(observationId, { kind: 'drag', ...rest }),
+    ({ observationId, ...rest }, extra) => act(observationId, { kind: 'drag', ...rest }, extra.signal),
   )
   server.registerTool(
     'computer_close',

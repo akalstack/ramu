@@ -126,6 +126,10 @@ export type TabInfo = BrowserTabInfo
 
 export const MAX_TABS_PER_THREAD = 8
 export const MAX_TABS_TOTAL = 24
+/** Loaded tabs allowed across threads while the host is low on memory; tabs set aside do not count. */
+export const MAX_TABS_LOW_MEMORY = 12
+/** A tab used or shown this recently is in use, so low memory never sets it aside. */
+const IN_USE_MS = 60_000
 /** An agent-owned tab nobody has used for this long is closed, so forgotten pages do not hold memory for ever. */
 export const IDLE_TAB_MS = 30 * 60_000
 
@@ -197,6 +201,32 @@ interface Tab {
   viewport?: BrowserViewport
   /** When anyone last used or changed this tab; the idle sweep closes an unused agent-owned tab. */
   lastActive: number
+  /** Shown in a pane on this computer; viewers elsewhere keep it in use by asking for its pictures. */
+  shown?: boolean
+  /** Set aside while the host was low on memory: its page is gone, its address kept until it is used again. */
+  resting?: { url: string; title: string }
+  /** The page coming back after it was set aside; agent and viewer calls wait for it. */
+  waking?: Promise<void>
+}
+
+/** What stands in for a page set aside to save memory: it answers with the kept address and does nothing else. */
+function restingPage(url: string, title: string): GuestPage {
+  const gone = () =>
+    Promise.reject(new Error('That page was set aside to save memory. Use the tab again to reload it.'))
+  return {
+    load: async () => {},
+    url: () => url,
+    title: () => title,
+    back: () => {},
+    forward: () => {},
+    reload: () => {},
+    inspect: gone,
+    act: gone,
+    setHumanInput: () => {},
+    show: () => {},
+    hide: () => {},
+    destroy: () => {},
+  }
 }
 
 export class BrowserRuntime {
@@ -209,6 +239,7 @@ export class BrowserRuntime {
     return this.cleanupWarning ?? this.downloads?.warning()
   }
   private readonly lockedProfiles = new Set<string>()
+  private lowMemory = false
   constructor(
     private readonly factory: GuestFactory,
     private readonly knownProfiles: () => readonly string[],
@@ -250,6 +281,7 @@ export class BrowserRuntime {
       paused: tab.lease.paused,
       ...(this.isFree(tab) ? { free: true } : {}),
       ...(tab.released ? { released: true } : {}),
+      ...(tab.resting ? { resting: true } : {}),
       ...(tab.fit ? { fitted: true } : {}),
       ...(tab.viewport ? { viewport: tab.viewport } : {}),
       ...(tab.zoom && tab.zoom !== 1 ? { zoom: tab.zoom } : {}),
@@ -289,73 +321,26 @@ export class BrowserRuntime {
     const replacing =
       replacement && replacement.owner.hostId === owner.hostId && replacement.owner.threadId === owner.threadId ? 1 : 0
     const inThread = this.list(owner).length - replacing
-    if (inThread >= MAX_TABS_PER_THREAD || this.tabs.size - replacing >= MAX_TABS_TOTAL)
+    if (inThread >= MAX_TABS_PER_THREAD)
       throw new BrowserError(
         'too-many-tabs',
-        'Close a tab (browser_close) or reuse an existing tab with browser_navigate before opening another.',
+        `This thread already has ${MAX_TABS_PER_THREAD} tabs open, the most one thread may have. Close one with browser_close, or reuse one with browser_navigate, before opening another.`,
+      )
+    const cap = this.lowMemory ? MAX_TABS_LOW_MEMORY : MAX_TABS_TOTAL
+    const loaded = this.lowMemory ? [...this.tabs.values()].filter((tab) => !tab.resting).length : this.tabs.size
+    if (loaded - replacing >= cap)
+      throw new BrowserError(
+        'too-many-tabs',
+        this.lowMemory
+          ? `This computer is low on memory and already has ${cap} browser tabs loaded across threads, the most it allows until memory frees up. Close one of this thread's tabs with browser_close or reuse one with browser_navigate; otherwise tell the person the browser is full for now.`
+          : `This computer already has ${cap} browser tabs open across threads, the most it allows. Close one of this thread's tabs with browser_close or reuse one with browser_navigate; otherwise tell the person the browser is full for now.`,
       )
     const { id: profileId, fellBack } = resolveProfile(selectedProfile, this.knownProfiles())
     if (!this.profileAvailable(profileId) || this.lockedProfiles.has(profileId))
       throw new BrowserError('busy', 'This profile is being cleared. Wait for it to finish.')
     const partition = this.partitionFor(owner, profileId)
     const id = randomUUID()
-    const page = this.factory.create(partition, {
-      onHumanInput: () => {
-        const tab = this.tabs.get(id)
-        if (!tab) return
-        const controller = tab.lease.controller
-        if (controller.kind === 'none' && !tab.lease.paused) this.takeControl(id, LOCAL_DEVICE)
-        else if (controller.kind === 'human' && controller.deviceId === LOCAL_DEVICE) tab.humanAt = this.now()
-      },
-      onDownload: (item) => {
-        const tab = this.tabs.get(id)
-        if (!tab || tab.lease.paused || tab.lease.draining) return false
-        const controller = tab.lease.controller
-        if (controller.kind === 'none') return false
-        return (
-          this.downloads?.accept(
-            {
-              ...tab.owner,
-              tabId: id,
-              runId: controller.kind === 'agent' ? controller.runId : 'human',
-              generation: tab.lease.generation,
-            },
-            item,
-          ) ?? false
-        )
-      },
-      onNavigate: (next) => {
-        if (!allowedGuestUrl(next)) return false
-        const current = this.tabs.get(id)
-        if (current) this.invalidate(current)
-        return true
-      },
-      onOpenWindow: (next) => void this.popup(id, next),
-      onDocumentChanged: () => {
-        const current = this.tabs.get(id)
-        if (current) {
-          this.invalidate(current)
-          this.changed()
-        }
-      },
-      onChanged: () => {
-        const current = this.tabs.get(id)
-        if (current) {
-          current.lastActive = this.now()
-          this.changed()
-        }
-      },
-      onCrash: () => {
-        const tab = this.tabs.get(id)
-        if (tab) {
-          this.downloads?.revoke(id)
-          tab.crashed = true
-          this.invalidate(tab)
-          tab.page.setHumanInput(false)
-          this.changed()
-        }
-      },
-    })
+    const page = this.createPage(id, partition)
     let lease = initialLease()
     // A person opening a page controls it; a tab an agent opened for its own run belongs to that run, until the
     // person takes it. Either way the agent must inspect the page before it acts.
@@ -413,6 +398,67 @@ export class BrowserRuntime {
     return { tab: this.info(tab), profileFellBack: fellBack }
   }
 
+  /** A guest page for the tab `id`, wired to the tab by id so a page restored after being set aside behaves the same. */
+  private createPage(id: string, partition: string): GuestPage {
+    return this.factory.create(partition, {
+      onHumanInput: () => {
+        const tab = this.tabs.get(id)
+        if (!tab) return
+        const controller = tab.lease.controller
+        if (controller.kind === 'none' && !tab.lease.paused) this.takeControl(id, LOCAL_DEVICE)
+        else if (controller.kind === 'human' && controller.deviceId === LOCAL_DEVICE) tab.humanAt = this.now()
+      },
+      onDownload: (item) => {
+        const tab = this.tabs.get(id)
+        if (!tab || tab.lease.paused || tab.lease.draining) return false
+        const controller = tab.lease.controller
+        if (controller.kind === 'none') return false
+        return (
+          this.downloads?.accept(
+            {
+              ...tab.owner,
+              tabId: id,
+              runId: controller.kind === 'agent' ? controller.runId : 'human',
+              generation: tab.lease.generation,
+            },
+            item,
+          ) ?? false
+        )
+      },
+      onNavigate: (next) => {
+        if (!allowedGuestUrl(next)) return false
+        const current = this.tabs.get(id)
+        if (current) this.invalidate(current)
+        return true
+      },
+      onOpenWindow: (next) => void this.popup(id, next),
+      onDocumentChanged: () => {
+        const current = this.tabs.get(id)
+        if (current) {
+          this.invalidate(current)
+          this.changed()
+        }
+      },
+      onChanged: () => {
+        const current = this.tabs.get(id)
+        if (current) {
+          current.lastActive = this.now()
+          this.changed()
+        }
+      },
+      onCrash: () => {
+        const tab = this.tabs.get(id)
+        if (tab) {
+          this.downloads?.revoke(id)
+          tab.crashed = true
+          this.invalidate(tab)
+          tab.page.setHumanInput(false)
+          this.changed()
+        }
+      },
+    })
+  }
+
   /** A page's window.open becomes a tab in the same thread and profile, when it is an allowed address and fits. */
   private async popup(fromId: string, url: string): Promise<void> {
     const from = this.tabs.get(fromId)
@@ -446,7 +492,74 @@ export class BrowserRuntime {
     const tab = this.tabs.get(id)
     if (!tab) throw new BrowserError('unknown-tab', 'That tab is closed.')
     tab.lastActive = this.now()
+    if (tab.resting) this.restore(tab)
     return tab
+  }
+
+  /** A tab set aside comes back where it was, the first time anyone uses or shows it. */
+  private restore(tab: Tab) {
+    const { url } = tab.resting!
+    tab.resting = undefined
+    tab.page = this.createPage(tab.id, tab.partition)
+    this.invalidate(tab)
+    this.syncInput(tab)
+    tab.waking = tab.page
+      .load(url)
+      .catch(() => {})
+      .finally(() => {
+        tab.waking = undefined
+        this.changed()
+      })
+    this.changed()
+  }
+
+  /** Waits for a tab that was set aside to load again, so the call that brought it back acts on the real page. */
+  async wake(id: string): Promise<void> {
+    await this.tab(id).waking
+  }
+
+  /**
+   * The host's memory pressure. While it is low, the loaded-tab limit drops and the background tabs of threads that are
+   * not working are set aside: their pages close but keep their address, and load again when used or shown. A tab an
+   * agent or a person controls, one on screen or one used in the last minute is never touched.
+   */
+  setLowMemory(low: boolean): number {
+    this.lowMemory = low
+    if (!low) return 0
+    const now = this.now()
+    const busyThreads = new Set(
+      [...this.tabs.values()]
+        .filter((tab) => tab.lease.controller.kind !== 'none' || tab.lease.inFlight || tab.lease.draining)
+        .map((tab) => `${tab.owner.hostId}\n${tab.owner.threadId}`),
+    )
+    let rested = 0
+    for (const tab of this.tabs.values()) {
+      if (
+        tab.resting ||
+        tab.shown ||
+        tab.waking ||
+        tab.crashed ||
+        tab.replacing ||
+        tab.respondingDialog ||
+        tab.humanPending ||
+        busyThreads.has(`${tab.owner.hostId}\n${tab.owner.threadId}`) ||
+        now - tab.lastActive < IN_USE_MS
+      )
+        continue
+      tab.resting = { url: tab.page.url(), title: tab.page.title() }
+      this.downloads?.revoke(tab.id)
+      this.uploads.closeTab(tab.id)
+      try {
+        tab.page.destroy()
+      } catch {
+        // A page already gone is set aside all the same.
+      }
+      tab.page = restingPage(tab.resting.url, tab.resting.title)
+      this.invalidate(tab)
+      rested++
+    }
+    if (rested) this.changed()
+    return rested
   }
 
   /** Human navigation and controls: only while the person controls the tab. */
@@ -640,11 +753,17 @@ export class BrowserRuntime {
 
   /** Shows a tab where the pane is; the renderer reports the pane's rectangle. */
   show(id: string, bounds: { x: number; y: number; width: number; height: number }): void {
-    this.tab(id).page.show(bounds)
+    const tab = this.tab(id)
+    tab.shown = true
+    tab.page.show(bounds)
   }
 
   hide(id: string): void {
-    this.tab(id).page.hide()
+    const tab = this.tabs.get(id)
+    if (!tab) throw new BrowserError('unknown-tab', 'That tab is closed.')
+    tab.shown = false
+    tab.lastActive = this.now()
+    tab.page.hide()
   }
 
   close(id: string): void {

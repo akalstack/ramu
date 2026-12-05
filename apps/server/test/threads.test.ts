@@ -24,6 +24,7 @@ import { isReadOnlyThread } from '../src/agent/readOnlyThreads'
 import { RAMU_CHAT } from '../src/workspace/ramuFolder'
 import { threadStarter } from '@ramu/shared/workThreads'
 import { WorkCards } from '../src/background/workCards'
+import { AdmissionQueue } from '../src/background/admission'
 
 // Generators download and run real tools; these tests only follow what Ramu asks and records.
 const generatorRuns = vi.hoisted(() => [] as string[][])
@@ -290,6 +291,40 @@ const callerIn = async (project: Project, access: AgentSettings['access'] = 'ful
   const task = await ws.createTask({ projectId: project.id, title: 'Plan the dueDate field', mode: 'current' })
   return { task, session: session('caller', task.id, { access }) }
 }
+
+describe('waiting for room', () => {
+  it('holds threads Ramu starts while the host is under pressure, in order, with Start now and after a restart', async () => {
+    let pressure: { memory: boolean; cpu: boolean } | null = { memory: true, cpu: false }
+    const room = () => new AdmissionQueue({ pressure: () => pressure, running: () => 0, limit: () => 4 })
+    const admission = room()
+    service.admission = admission
+    await callerIn(api)
+    const call = (prompt: string) => tools('caller').call('thread_start', { threads: [{ prompt }] })
+    const first = (await call('First part')).started[0].threadId as string
+    const second = (await call('Second part')).started[0].threadId as string
+    // Each thread exists and says it waits; neither agent has started.
+    expect(calls).not.toContain('agent.start')
+    expect(admission.queued()).toEqual([first, second])
+    expect(ws.getAppState(`room-start:${first}`, null)).not.toBeNull()
+    // Start now lets the second through at once, ahead of the first and past the pressure.
+    admission.startNow(second)
+    await vi.waitFor(() => expect(sessions.has('started-1')).toBe(true))
+    expect(sessions.get('started-1')!.taskId).toBe(second)
+    expect(ws.getAppState(`room-start:${second}`, null)).toBeNull()
+    // After a restart the first takes its place in line again, and starts once there is room.
+    const restarted = room()
+    service.admission = restarted
+    service.resumeWaitingStarts()
+    expect(restarted.queued()).toEqual([first])
+    pressure = null
+    restarted.pump()
+    await vi.waitFor(() => expect(sessions.has('started-2')).toBe(true))
+    expect(sessions.get('started-2')!.taskId).toBe(first)
+    expect(restarted.queued()).toEqual([])
+    admission.stop()
+    restarted.stop()
+  })
+})
 
 describe('thread_start', () => {
   it('starts one thread in its own project at once in Full access and links both threads', async () => {
@@ -1358,6 +1393,7 @@ describe('work cards in Ramu’s chat', () => {
       routineName: () => '',
       pullRequest: () => null,
       hostName: () => 'studio',
+      hold: () => null,
     })
   }
   beforeEach(() => {

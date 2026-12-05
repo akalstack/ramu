@@ -386,6 +386,13 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     help: 'Keeps this host awake while it is plugged in, and on battery while agents work, so threads and routines go on. The display can still turn off.',
     words: 'keep host awake sleep caffeinate power battery plugged in background installed login away',
   },
+  {
+    section: 'system',
+    title: 'Agents running at once',
+    path: 'agentsAtOnce',
+    help: 'Past this, routine runs, threads Ramu starts and goal continuations wait for room, and start by themselves in order. Threads you start always start. They also wait while memory is low or the processor stays busy. Automatic follows this host’s memory.',
+    words: 'parallel agents concurrency limit memory cpu busy queue waiting for room start now hang freeze',
+  },
   { section: 'system', title: 'Background service', words: 'daemon login startup' },
   { section: 'about', title: 'About Ramu', words: 'version release notes what is new website about' },
   { section: 'about', title: 'Report a problem', words: 'bug issue feedback github support help' },

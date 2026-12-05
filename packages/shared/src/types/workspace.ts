@@ -95,6 +95,15 @@ export interface TaskGoalSummary {
 
 export type TitleSource = 'prompt' | 'ai' | 'provider' | 'manual'
 
+/**
+ * What a thread waits for on its host before it goes on by itself: its turn on the main display or one app, with its
+ * place in line (the thread using it is number 1), or room on a host under pressure to start its next turn.
+ */
+export type ThreadHold =
+  | { kind: 'screen'; position: number }
+  | { kind: 'app'; app: string; position: number }
+  | { kind: 'room'; host: 'mac' | 'computer' }
+
 export interface Task {
   id: string
   projectId: string
@@ -118,6 +127,8 @@ export interface Task {
   lastActiveAt: number
   /** Set while every provider is at its usage limit: when Ramu next tries to continue the chat on its own. */
   waitingUntil?: number | null
+  /** What the thread waits for on its host right now; absent or null when nothing holds it. */
+  hold?: ThreadHold | null
   /** Naming failed during this thread's initial workspace creation. */
   branchNamingFallback?: boolean | null
   /**

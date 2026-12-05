@@ -8,6 +8,7 @@ import { WorkCards } from '../../background/workCards'
 import { TOPIC_PROJECTS_MAX } from '../../background/ramuTopics'
 import { agentSettings, id } from '../schemas'
 import type { RegisterHandlers } from '../types'
+import { threadHolds } from '../threadOps'
 
 const PART = z.string().min(1).max(40)
 const topicProject = z
@@ -54,6 +55,7 @@ export const registerRamuChatHandlers: RegisterHandlers = (ctx) => {
         routineName: (routineId) => ctx.routines.find(routineId)?.name ?? '',
         pullRequest: (task) => ctx.pullRequestIndex?.forTask(task) ?? null,
         hostName: hostDisplayName,
+        hold: (taskId) => threadHolds(ctx)(taskId),
       })
     : null
   const workCards = () => {
@@ -84,6 +86,14 @@ export const registerRamuChatHandlers: RegisterHandlers = (ctx) => {
     'threads.splitAction': {
       args: z.tuple([id, splitAction]),
       run: (splitId: string, action: WorkSplitAction) => splits().act(splitId, action),
+    },
+    // Start now: a start waiting for room on this host goes ahead at once, whatever the host's pressure.
+    'threads.startNow': {
+      args: z.tuple([id]),
+      run: (threadId: string) => {
+        ctx.workspace.getTask(threadId)
+        return { started: ctx.admission?.startNow(threadId) ?? false }
+      },
     },
     'threads.changeCard': {
       args: z.tuple([id, z.object({ projectId: id.optional(), settings: agentSettings.optional() }).strict()]),

@@ -14,7 +14,7 @@ export const SECONDARY_BUTTON_CLASS = 'bg-fill hover:bg-fill-hover'
 // Preferences each section's "Reset to defaults" restores.
 export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[]>> = {
   devices: ['testDevices'],
-  system: ['keepAwake'],
+  system: ['keepAwake', 'agentsAtOnce'],
   about: ['appUpdateChecks', 'updateWait', 'appAutoUpdate', 'localCrashReports', 'shareUsage'],
   providers: ['providerBinaries', 'providerUpdateChecks'],
   appearance: ['language', 'accent', 'fontFamily', 'fontSize', 'fontSmoothing', 'reduceMotion', 'sidebarWidth'],

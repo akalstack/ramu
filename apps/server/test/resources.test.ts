@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { ResourceService } from '../src/background/resources'
 import { viewerMayInvoke } from '@ramu/shared/viewerAccess'
-import { idleAgents, lowMemoryDetail } from '@ramu/shared/resources'
+import { automaticAgentLimit, idleAgents, lowMemoryDetail } from '@ramu/shared/resources'
 import { deviceMayInvoke, HOST_METHODS } from '../src/remote/access'
 
 const gb = 1024 ** 3
@@ -31,6 +31,42 @@ it('calls a host low only after two checks, and clears on recovery', async () =>
   availableBytes = 8 * gb
   await service.check()
   expect(service.host().low).toBeNull()
+})
+
+it('reads pressure from low memory or a saturated processor, each over two checks in a row', async () => {
+  let availableBytes = 8 * gb
+  let load = 0.95
+  const checked = vi.fn()
+  const service = new ResourceService(
+    sources(),
+    async () => ({ totalBytes: 16 * gb, availableBytes }),
+    async () => [],
+    () => '',
+    () => load,
+  )
+  service.checked = checked
+  await service.check()
+  expect(service.pressure()).toBeNull()
+  await service.check()
+  expect(service.pressure()).toEqual({ memory: false, cpu: true })
+  expect(service.host().pressure).toEqual({ memory: false, cpu: true })
+  expect(checked).toHaveBeenCalledTimes(2)
+  load = 0.2
+  availableBytes = 0.5 * gb
+  await service.check()
+  expect(service.pressure()).toBeNull()
+  await service.check()
+  expect(service.pressure()).toEqual({ memory: true, cpu: false })
+  availableBytes = 8 * gb
+  await service.check()
+  expect(service.host().pressure).toBeUndefined()
+})
+
+it('lets one agent run for every 4 GB on Automatic, within bounds', () => {
+  expect(automaticAgentLimit(8 * gb)).toBe(2)
+  expect(automaticAgentLimit(16 * gb)).toBe(4)
+  expect(automaticAgentLimit(4 * gb)).toBe(2)
+  expect(automaticAgentLimit(256 * gb)).toBe(12)
 })
 
 it('keeps process figures from viewers and paired hosts', () => {

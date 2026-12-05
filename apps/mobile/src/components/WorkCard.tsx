@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Linking, TextInput, View } from 'react-native'
 import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
 import { pullRequestRowDetail } from '@ramu/shared/pullRequests'
+import { holdStatus } from '@ramu/shared/chat/threadStatus'
 import type { AgentSettings, StartedThread, TaskStatus } from '@ramu/shared/types'
 import {
   WORK_CHECK_LABELS,
@@ -64,7 +65,8 @@ function useCard(host: string | null, threadId: string | null) {
       })
       .catch((reason: unknown) => setError(errorText(reason)))
   }, [store, host, threadId, online])
-  const busy = !!answer && 'card' in answer && (answer.card.working || answer.card.state === 'needs-input')
+  const busy =
+    !!answer && 'card' in answer && (answer.card.working || answer.card.state === 'needs-input' || !!answer.card.hold)
   useEffect(() => {
     load()
     const timer = setInterval(load, busy ? 4_000 : 30_000)
@@ -160,9 +162,19 @@ function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerI
         <T weight="600" numberOfLines={2} style={{ flex: 1 }}>
           {card.job}
         </T>
-        <T size={font.caption} tone={card.state === 'failed' ? 'bad' : card.state === 'needs-input' ? 'warn' : 'muted'}>
-          {say(STATE[card.state])}
-        </T>
+        {card.hold ? (
+          // Its turn on the screen, or room to start, says more than the stored state.
+          <T size={font.caption} tone="muted">
+            {say(holdStatus(card.hold).full, holdStatus(card.hold).values)}
+          </T>
+        ) : (
+          <T
+            size={font.caption}
+            tone={card.state === 'failed' ? 'bad' : card.state === 'needs-input' ? 'warn' : 'muted'}
+          >
+            {say(STATE[card.state])}
+          </T>
+        )}
       </View>
       <T size={font.caption} tone="muted">
         {[
@@ -260,6 +272,14 @@ function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerI
         ) : null}
         {card.sessionId && card.state !== 'archived' && writable ? (
           <Button kind="secondary" title={say('Reply')} disabled={busy} onPress={() => setSheet('reply')} />
+        ) : null}
+        {card.hold?.kind === 'room' && writable ? (
+          <Button
+            kind="secondary"
+            title={say('Start now')}
+            disabled={busy}
+            onPress={() => run(() => store.invoke(computerId, 'threads.startNow', card.taskId))}
+          />
         ) : null}
         {card.working && card.sessionId && writable ? (
           <Button

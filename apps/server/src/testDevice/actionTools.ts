@@ -45,7 +45,7 @@ export function registerDeviceActionTools(server: McpServer, devices: ComputerSe
         longPressMs: z.number().int().min(200).max(5000).optional(),
       },
     },
-    ({ observationId, ...rest }) => act(observationId, { kind: 'click', ...rest }),
+    ({ observationId, ...rest }, extra) => act(observationId, { kind: 'click', ...rest }, extra.signal),
   )
   server.registerTool(
     'test_device_type',
@@ -58,7 +58,7 @@ export function registerDeviceActionTools(server: McpServer, devices: ComputerSe
         clear: z.boolean().optional(),
       },
     },
-    ({ observationId, ...rest }) => act(observationId, { kind: 'type', ...rest }),
+    ({ observationId, ...rest }, extra) => act(observationId, { kind: 'type', ...rest }, extra.signal),
   )
   server.registerTool(
     'test_device_key',
@@ -66,7 +66,7 @@ export function registerDeviceActionTools(server: McpServer, devices: ComputerSe
       description: `Press a key or device action on the test device: Enter, Return, Escape, Back, Home, DismissKeyboard, AppSwitcher (plus Backspace, Delete, Tab on Android). ${then}`,
       inputSchema: { observationId: SCREEN_INPUT.key.observationId, key: SCREEN_INPUT.key.key },
     },
-    ({ observationId, key }) => act(observationId, { kind: 'key', key }),
+    ({ observationId, key }, extra) => act(observationId, { kind: 'key', key }, extra.signal),
   )
   server.registerTool(
     'test_device_scroll',
@@ -74,7 +74,7 @@ export function registerDeviceActionTools(server: McpServer, devices: ComputerSe
       description: `Scroll the test device at pixel coordinates (defaults to screen center) by pixel deltas dx/dy; swipe endpoints stay within screen bounds. ${then}`,
       inputSchema: SCREEN_INPUT.scroll,
     },
-    ({ observationId, ...rest }) => act(observationId, { kind: 'scroll', ...rest }),
+    ({ observationId, ...rest }, extra) => act(observationId, { kind: 'scroll', ...rest }, extra.signal),
   )
   server.registerTool(
     'test_device_drag',
@@ -82,6 +82,6 @@ export function registerDeviceActionTools(server: McpServer, devices: ComputerSe
       description: `Drag or swipe between two points on the test device. ${then}`,
       inputSchema: SCREEN_INPUT.drag,
     },
-    ({ observationId, ...rest }) => act(observationId, { kind: 'drag', ...rest }),
+    ({ observationId, ...rest }, extra) => act(observationId, { kind: 'drag', ...rest }, extra.signal),
   )
 }

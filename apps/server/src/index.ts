@@ -29,8 +29,9 @@ import { ramuMessage } from '@ramu/shared/chat/visibleMessage'
 import { currentBranch } from './workspace/git'
 import { TEST_DEVICE_ORIENTATIONS } from '@ramu/shared/testDevices'
 import { ResourceService } from './background/resources'
+import { AdmissionQueue } from './background/admission'
 import { ServerService } from './background/servers'
-import type { ProcessRoot } from '@ramu/shared/resources'
+import { automaticAgentLimit, type ProcessRoot } from '@ramu/shared/resources'
 import { AGENT_DAEMON_IDLE_MS, processRoots } from './agent/processOwners'
 import { eventMessages, writeEvent } from './remote/eventStream'
 import { DEFAULT_AGENT_BROWSER_PREFERENCES } from '@ramu/shared/browser'
@@ -120,7 +121,7 @@ import { allowedConnections, DUPLICATE_CHOICE_KEY, type DuplicateChoices } from 
 import { createServer, type ServerResponse } from 'node:http'
 import { createServer as createHttpsServer } from 'node:https'
 import { chmodSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync, rmSync, statSync } from 'node:fs'
-import { homedir, uptime as systemUptime } from 'node:os'
+import { homedir, totalmem, uptime as systemUptime } from 'node:os'
 import { NeedsYouNotices } from './background/notices'
 import { NoticeRouter } from './background/noticeRouter'
 import { NoticeClaims } from './background/noticeClaims'
@@ -752,10 +753,16 @@ function sweepDaemonsLater(taskId: string, state: AgentSessionState) {
   }
   look()
 }
+let admissionReady = false
 const agents = new AgentService(
   db,
   (sessionId, event, seq, revision) => {
     send('agent:event', { sessionId, event, seq, revision })
+    // A turn that ends makes room for a start waiting in line; events during boot come before the line exists.
+    if (event.kind === 'state' && !['starting', 'running'].includes(event.state))
+      queueMicrotask(() => {
+        if (admissionReady) admission.pump()
+      })
     if (event.kind === 'state')
       try {
         const session = agents.get(sessionId)
@@ -989,14 +996,20 @@ const threadRoots = (): ProcessRoot[] => {
   ]
 }
 const servers = new ServerService(threadRoots)
-const resources = new ResourceService(
+const resources: ResourceService = new ResourceService(
   {
     roots: threadRoots,
-    idleThreads: () => {
+    idleThreads: (): Set<string> => {
       const sessions = agents.all()
+      // A thread waiting for room is about to work, and one whose queue is held is paused, not idle.
       const busy = new Set(
         sessions
-          .filter(({ state }) => ['starting', 'running', 'needs-input'].includes(state))
+          .filter(
+            ({ id, state, taskId }) =>
+              ['starting', 'running', 'needs-input'].includes(state) ||
+              admission.waiting(taskId) ||
+              agents.queuePaused(id),
+          )
           .map(({ taskId }) => taskId),
       )
       return new Set(sessions.map(({ taskId }) => taskId).filter((taskId) => !busy.has(taskId)))
@@ -1016,7 +1029,9 @@ const resources = new ResourceService(
           taskIds.includes(session.taskId) &&
           session.state === 'idle' &&
           !goalContinues(agents.getGoal(session.id)) &&
-          !agents.queued(session.id).length
+          !agents.queued(session.id).length &&
+          !agents.queuePaused(session.id) &&
+          !admission.waiting(session.taskId)
         )
           await agents.stopAndWait(session.id)
       for (const taskId of taskIds) await servers.stopDaemons(taskId).catch(() => null)
@@ -1026,6 +1041,30 @@ const resources = new ResourceService(
   undefined,
   () => workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).hostDescription ?? '',
 )
+/**
+ * Turns nobody started just now wait here while the host is under pressure or runs as many agents as it may. Booted
+ * test devices count like agents, since each holds as much memory; dev servers count through the memory and load they
+ * use.
+ */
+const admission: AdmissionQueue = new AdmissionQueue(
+  {
+    pressure: () => resources.pressure(),
+    running: () =>
+      agents.all().filter((session) => !session.parentId && ['starting', 'running'].includes(session.state)).length +
+      new Set(testDevices.processes().map((device) => device.id)).size,
+    limit: () =>
+      workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).agentsAtOnce ??
+      automaticAgentLimit(totalmem()),
+  },
+  () => send('workspace:changed', {}),
+)
+agents.admission = admission
+admissionReady = true
+computer.waitingChanged = () => send('workspace:changed', {})
+resources.checked = () => {
+  admission.pump()
+  hostBrowser.setLowMemory(resources.pressure()?.memory === true)
+}
 resources.start()
 const notices = new NeedsYouNotices(
   (items) => send('notices:changed', items),
@@ -1226,6 +1265,7 @@ const uptime = new UptimeWatches(
         { taskId: chat.taskId, sessionId: agents.list(chat.taskId).at(-1)?.id ?? null },
         { projectId, title, prompt: brief, subject, requestId },
         ramuThreadSettings(projectId),
+        'wait',
       )
     },
     incidentOpened(incident) {
@@ -1977,6 +2017,8 @@ const threads = new ThreadService(
   remoteThreads,
 )
 agents.continueNativeTask = (sessionId, work, settings) => threads.continueNative(sessionId, work, settings)
+threads.admission = admission
+routines.admission = admission
 // A thread's checkout goes to a private ref on its remote at checkpoints, and linked hosts with the project learn of it,
 // so the thread can continue there when this host goes offline.
 const threadCheckpoints = new ThreadCheckpoints(
@@ -2337,6 +2379,7 @@ const dispatcher = createDispatcher(
     computerVideo,
     terminals,
     resources,
+    admission,
     servers,
     testDevices,
     agents,
@@ -3794,6 +3837,8 @@ const checkpointTick = setInterval(() => void threadCheckpoints.tick().catch(con
 threadTitles.recover()
 await agents.recoverOnBoot()
 void routines.tick().catch(console.error)
+// Threads whose agents were waiting for room when the service stopped take their places in line again.
+threads.resumeWaitingStarts()
 // Live pull request webhooks follow new projects and a changed public address; a sync with them off removes leftovers.
 void livePullRequests.sync().catch(console.error)
 const liveSync = setInterval(() => void livePullRequests.sync().catch(console.error), 30 * 60_000)
