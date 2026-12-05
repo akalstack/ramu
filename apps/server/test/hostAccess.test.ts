@@ -7,6 +7,8 @@ const phone = { role: 'owner' } as never
 it('lets a paired host start, check and message its threads and list projects and models, and nothing else', () => {
   for (const method of HOST_METHODS) expect(deviceMayInvoke(host, method)).toBe(true)
   expect(deviceMayInvoke(host, 'hostThreads.models')).toBe(true)
+  // Without it a linked host's checkpoints never arrive, so no thread could continue here.
+  expect(deviceMayInvoke(host, 'hostThreads.checkpoint')).toBe(true)
   for (const method of [
     'agent.catalog',
     'settings.models.get',
