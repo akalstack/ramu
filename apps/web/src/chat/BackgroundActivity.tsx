@@ -300,27 +300,32 @@ export function BackgroundActivityIndicator({
                           {notice.description}
                         </div>
                       )}
+                      {/* Actions sit under the text, so a long label never squeezes the title into a column of words. */}
+                      {(notice.onAction || notice.onSecondary) && (
+                        <div className="mt-1.5 -ml-2 flex flex-wrap items-center gap-1">
+                          {notice.onAction && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="min-h-6 px-2 py-0 text-caption"
+                              onClick={notice.onAction}
+                            >
+                              {notice.actionLabel}
+                            </Button>
+                          )}
+                          {notice.onSecondary && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="min-h-6 px-2 py-0 text-caption text-muted-foreground"
+                              onClick={notice.onSecondary}
+                            >
+                              {notice.secondaryLabel}
+                            </Button>
+                          )}
+                        </div>
+                      )}
                     </div>
-                    {notice.onSecondary && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="min-h-6 px-2 py-0 text-caption text-muted-foreground"
-                        onClick={notice.onSecondary}
-                      >
-                        {notice.secondaryLabel}
-                      </Button>
-                    )}
-                    {notice.onAction && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="min-h-6 px-2 py-0 text-caption"
-                        onClick={notice.onAction}
-                      >
-                        {notice.actionLabel}
-                      </Button>
-                    )}
                     <Button
                       variant="ghost"
                       size="icon-sm"

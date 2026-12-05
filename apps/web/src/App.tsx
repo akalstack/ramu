@@ -889,7 +889,7 @@ function Shell() {
                 <MorningBriefCards
                   key={`brief:${shownHost}`}
                   hosts={[shownHost]}
-                  className="flex-none max-h-[45%] overflow-auto px-4 pt-3"
+                  className="flex-none max-h-[45%] w-full max-w-[calc(var(--chat-column-width)_+_2rem)] mx-auto overflow-auto px-4 pt-3"
                 />
               )}
               <div key={`task-area:${shownHost}`} className="task-area flex-1 min-h-0 flex">
