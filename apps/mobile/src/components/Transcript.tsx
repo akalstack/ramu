@@ -1559,7 +1559,8 @@ export function UserBubble({
             const before = segments[index - 1]
             // Its own paragraph: a line right above it would otherwise run into the chip.
             const lead = before?.kind === 'text' && before.source.trim() && !before.source.endsWith('\n\n') ? '\n' : ''
-            return `${lead}${quoteLink(part.label, quoteIndex++)}${index < last ? '\n\n' : ''}`
+            // What was written after it sits beside it, as the message box shows it.
+            return `${lead}${quoteLink(part.label, quoteIndex++)}${index < last ? ' ' : ''}`
           })
           .join('')
           .trim()
