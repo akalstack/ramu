@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
+import { PageHeader } from '@/components/page-header'
 import { Sparkles } from '@/icons'
 import { Brief } from './Brief'
 import { useNeedsYouModel } from './useNeedsYou'
@@ -45,10 +46,14 @@ export function NeedsYouPage() {
     { id: 'learned', label: t('Learned'), count: model.learnedCount },
   ]
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-auto">
-      <div className="mx-auto flex w-full max-w-[760px] flex-col gap-5 px-6 pt-6 pb-10">
-        <Tabs value={tab} onValueChange={(value) => choose(value as NeedsYouTab)} className="flex-col gap-5">
-          <NeedsYouTabsList tabs={tabs} />
+    <Tabs
+      value={tab}
+      onValueChange={(value) => choose(value as NeedsYouTab)}
+      className="flex min-h-0 min-w-0 flex-1 flex-col gap-0"
+    >
+      <PageHeader tabs={<NeedsYouTabsList tabs={tabs} />} />
+      <div className="flex min-h-0 flex-1 flex-col overflow-auto">
+        <div className="mx-auto flex w-full max-w-[760px] flex-col gap-5 px-6 pt-5 pb-10">
           <TabsContent value={tab} className="flex flex-col gap-5">
             {scopedHosts.map((entry) => {
               const computer = pc(entry.id)
@@ -100,8 +105,8 @@ export function NeedsYouPage() {
               />
             )}
           </TabsContent>
-        </Tabs>
+        </div>
       </div>
-    </div>
+    </Tabs>
   )
 }

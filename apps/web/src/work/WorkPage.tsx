@@ -6,6 +6,7 @@ import { groupByStarter, type HostThread, type StarterGroup } from '@ramu/shared
 import { Tabs } from '@/components/ui/tabs'
 import { CalendarClock, FolderOpen, MessageCircle, SquarePen, Sparkles, User } from '@/icons'
 import { Button } from '@/components/desktop-button'
+import { PageHeader } from '@/components/page-header'
 import { RoutinesPage } from '../routines/RoutinesPage'
 import { PullRequestsPage, usePullRequestsWaiting } from '../git/PullRequestsPage'
 import { PagesPage } from '../pages/PagesPage'
@@ -53,19 +54,19 @@ export function WorkPage({
   }
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <Tabs
-        value={tab}
-        onValueChange={(value) => ws.setSidebar(value as GlobalPage)}
-        className="mx-auto w-full max-w-[760px] flex-none px-6 pt-6"
-      >
-        <NeedsYouTabsList
-          tabs={workTabsShown(issues, tab).map((id) => ({
-            id,
-            label: labels[id],
-            count: id === 'pulls' ? pullsWaiting : 0,
-          }))}
-        />
-      </Tabs>
+      <PageHeader
+        tabs={
+          <Tabs value={tab} onValueChange={(value) => ws.setSidebar(value as GlobalPage)} className="h-full">
+            <NeedsYouTabsList
+              tabs={workTabsShown(issues, tab).map((id) => ({
+                id,
+                label: labels[id],
+                count: id === 'pulls' ? pullsWaiting : 0,
+              }))}
+            />
+          </Tabs>
+        }
+      />
       <div className="flex min-h-0 min-w-0 flex-1">
         {tab === 'work' && <WorkThreads />}
         {tab === 'routines' && (

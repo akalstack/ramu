@@ -23,7 +23,7 @@ import { StatusDot, statusText } from '../workspace/computers'
 /** A page's tabs, one look on Needs you and Work: a line under the active tab and a quiet count pill. */
 export function NeedsYouTabsList({ tabs }: { tabs: { id: string; label: string; count: number }[] }) {
   return (
-    <TabsList variant="line" className="h-9! w-full justify-start gap-5 border-b border-(--line) p-0">
+    <TabsList variant="line" className="h-full! justify-start gap-5 p-0">
       {tabs.map((entry) => (
         <TabsTrigger key={entry.id} value={entry.id} className="flex-none gap-1.5 px-0.5 text-control">
           {entry.label}
