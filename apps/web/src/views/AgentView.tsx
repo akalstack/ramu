@@ -200,7 +200,7 @@ export const AgentView = memo(function AgentView({
   onOpeningLanded,
 }: {
   view: AgentViewDesc
-  /** Ramu's chat picks models and access for the threads it starts, so its own message box has no pickers. */
+  /** Ramu's chat, whose message box also lists running threads to message directly. */
   ramuChat?: boolean
   history?: React.ReactNode
   visible?: boolean
@@ -1600,8 +1600,7 @@ export const AgentView = memo(function AgentView({
                         }
                         disabled={!session}
                         controls={
-                          session &&
-                          !ramuChat && (
+                          session && (
                             <AgentControls
                               settings={pendingSettings ?? session.settings}
                               current={session.settings}

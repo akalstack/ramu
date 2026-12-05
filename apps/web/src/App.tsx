@@ -29,7 +29,6 @@ import {
   Briefcase,
   CalendarClock,
   Inbox,
-  Sparkles,
   SquarePen,
   Archive,
   Files,
@@ -46,7 +45,17 @@ import {
   Search,
   Copy,
 } from '@/icons'
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from 'react'
 import { buildCommands, formatKeys, useKeybindings } from './commands'
 import { AccountMenuButton } from './sidebar/AccountMenuButton'
 import { ConnectPhoneButton } from './sidebar/ConnectPhoneButton'
@@ -109,7 +118,7 @@ import { CommitPushButton } from './git/CommitPushButton'
 import { CreateEntryDialog } from './workspace/CreateEntryDialog'
 import { AddProjectDialog } from './workspace/AddProjectDialog'
 import { NewThread } from './NewThread'
-import { BootScreen, Wordmark } from './Brand'
+import { BootScreen, RamuGlyph, Wordmark } from './Brand'
 import { paneFadeIn } from './workspace/paneMotion'
 import { ComputerSwitcher, useComputers } from './workspace/computers'
 import { useAddProject } from './workspace/addProject'
@@ -695,7 +704,7 @@ function Shell() {
   /** One page on the rail beside the sidebar; the active page is marked by a bar on its edge. */
   const railButton = (
     page: 'ramu' | 'work' | 'needs-you',
-    Icon: typeof Inbox,
+    Icon: ComponentType<{ size: number }>,
     label: string,
     waiting: number,
     keys?: string,
@@ -800,7 +809,7 @@ function Shell() {
           aria-label={t('Pages')}
         >
           {/* Ramu's chat is where what needs the person is said, so its entry carries the same count. */}
-          {railButton('ramu', Sparkles, 'Ramu', needsYouCount)}
+          {railButton('ramu', RamuGlyph, 'Ramu', needsYouCount)}
           {railButton('work', Briefcase, t('Work'), 0)}
           {railButton('needs-you', Inbox, t('Needs you'), needsYouCount, formatKeys('mod+shift+i'))}
           <ConnectPhoneButton />
