@@ -7,6 +7,7 @@ import { ramu } from '../ipc'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import type { SettingHost, SettingsScope } from './SettingsScope'
+import { changeWithUndo } from './applyNow'
 
 /** A value as a person reads it, from its type alone: On, Off, a choice's words, a count, or Custom. */
 function readable(value: unknown, schema: SettingSchema): string {
@@ -26,6 +27,20 @@ function readable(value: unknown, schema: SettingSchema): string {
 }
 
 const valueKey = (host: SettingHost) => (host.state === 'ready' || host.state === 'locked' ? host.value : undefined)
+
+/** The hosts whose value differs from the one Settings shows, by name; empty when they all agree. */
+function differentHosts(hosts: readonly SettingHost[], primaryId: string | undefined): string[] {
+  const primary = hosts.find((host) => host.id === primaryId)
+  if (!primary || (primary.state !== 'ready' && primary.state !== 'locked')) return []
+  return hosts
+    .filter(
+      (host) =>
+        host.id !== primary.id &&
+        (host.state === 'ready' || host.state === 'locked') &&
+        !sameValue(valueKey(host), valueKey(primary)),
+    )
+    .map((host) => host.name)
+}
 
 /**
  * Where one setting stands on each selected host, beside its title: a quiet icon that opens every host's value, whether
@@ -54,6 +69,17 @@ export function SettingHosts({
   const unknown = hosts.filter((host) => host.state === 'unknown')
   const mixed = state.mixed
   const primary = hosts.find((host) => host.id === scope.primaryId)
+  const different = mixed ? differentHosts(hosts, scope.primaryId) : []
+  const canMatch = !!primary && different.length > 0 && !state.disabled
+  /** Gives every host the value of the one Settings shows, saved at once with Undo. */
+  const matchHosts = () => {
+    setOpen(false)
+    setProblem(null)
+    const name = primary?.name ?? ''
+    void changeWithUndo(t('Matched {0} on every host', { 0: name }), () => scope.match(path)).catch((reason: unknown) =>
+      setProblem(errorText(reason)),
+    )
+  }
   const restart = async () => {
     setRestarting(true)
     setProblem(null)
@@ -73,8 +99,8 @@ export function SettingHosts({
     ? t('Not on {0}', { 0: unknown.map((host) => host.name).join(', ') })
     : scope.readOnlyHosts.length
       ? null
-      : mixed
-        ? t('Mixed')
+      : different.length
+        ? t('Different on {0}', { 0: different.join(', ') })
         : null
   return (
     <span
@@ -152,15 +178,8 @@ export function SettingHosts({
                   {t('Restart service')}
                 </Button>
               )}
-              {mixed && primary && known.length > 1 && !state.disabled && (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => {
-                    scope.mark(path)
-                    setOpen(false)
-                  }}
-                >
+              {canMatch && primary && known.length > 1 && (
+                <Button size="sm" variant="secondary" onClick={matchHosts}>
                   {t('Use {0}’s value on every host', { 0: primary.name })}
                 </Button>
               )}
@@ -169,6 +188,22 @@ export function SettingHosts({
         </PopoverContent>
       </Popover>
       {status && <span className={unknown.length ? 'text-warn' : 'text-muted-foreground'}>{status}</span>}
+      {!unknown.length && canMatch && primary && (
+        <Button
+          variant="ghost"
+          size="xs"
+          className="h-5 min-h-0 px-1.5 text-caption"
+          title={t('Use {0}’s value on every host', { 0: primary.name })}
+          onClick={matchHosts}
+        >
+          {t('Match')}
+        </Button>
+      )}
+      {problem && !open && (
+        <span role="alert" className="text-bad">
+          {problem}
+        </span>
+      )}
     </span>
   )
 }

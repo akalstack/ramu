@@ -97,6 +97,8 @@ export interface AppPreferences extends WorkspaceDefaults {
   includeTabContext: boolean
   /** Agents may start threads the person owns, here and on other hosts, and a paired host's agents may start them here. */
   threadsStartThreads: boolean
+  /** Threads may open and use websites in Ramu's browser; off, its browser tools refuse until the person turns it on. */
+  browserControl: boolean
   /** The host reads public model catalogs (models.dev, LiteLLM) daily for release and retirement dates. */
   modelCatalogLookups: boolean
   /** Every device is told once when a provider starts offering a model the host has not seen it offer before. */
@@ -228,6 +230,7 @@ export const DEFAULT_APP_PREFERENCES: AppPreferences = {
   intelligence: DEFAULT_INTELLIGENCE_PREFERENCES,
   includeTabContext: true,
   threadsStartThreads: true,
+  browserControl: true,
   modelCatalogLookups: true,
   newModelNotices: true,
   hostDescription: '',

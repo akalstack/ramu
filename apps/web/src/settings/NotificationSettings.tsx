@@ -1,3 +1,4 @@
+import { briefTimes } from '@ramu/shared/morningBrief'
 import { SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { Input } from '@/components/desktop-input'
 import { Switch } from '@/components/ui/switch'
@@ -19,7 +20,6 @@ const KIND_LABELS: Record<NoticeKind, string> = {
 }
 
 /** The times offered for the morning brief; one set elsewhere (by an agent or in settings.json) is offered too. */
-const BRIEF_TIMES = ['06:00', '07:00', '08:00', '09:00', '10:00']
 
 /** Settings → You → Notifications: the brief, where notices reach the person when away, and when they stay quiet. */
 export function NotificationSettings({ draft, onChange, busy }: DraftProps) {
@@ -28,10 +28,7 @@ export function NotificationSettings({ draft, onChange, busy }: DraftProps) {
     onChange({ ...draft, notifications: { ...notifications, ...next } })
   const setQuiet = (next: Partial<NotificationPreferences['quietHours']>) =>
     set({ quietHours: { ...notifications.quietHours, ...next } })
-  const times =
-    BRIEF_TIMES.includes(draft.morningBrief) || draft.morningBrief === 'off'
-      ? BRIEF_TIMES
-      : [...BRIEF_TIMES, draft.morningBrief].sort()
+  const times = briefTimes(draft.morningBrief)
   return (
     <div className={SETTINGS_FORM_CLASS}>
       <SettingsRow setting="morningBrief">

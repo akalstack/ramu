@@ -19,6 +19,20 @@ Settings has four groups, the same on the desktop and the phone (the phone leave
 
 Search at the top of Settings finds any row by its title or related words and opens its section.
 
+Each group opens on what needs you there, each with the button that fixes it: a provider that is signed out (**You**), a connector that needs sign-in again or Computer use missing its macOS permissions (**Work and tools**), a linked host running an older Ramu (**Hosts and devices**) and a new Ramu ready to install (**App**). The settings come below. On the phone these lines head each group in the Settings list.
+
+### What Ramu can do
+
+**Settings → Work and tools → What Ramu can do**, on the desktop and the phone, lists every grant on the host with its state: **Computer use**, **Browser control**, **Let threads use test devices**, **Let threads start threads**, **Default access**, **Keep working while I'm away**, **Notifications**, the **Morning brief**, each connector and each channel. A grant that is set up has a switch; one that isn't has **Set up**, which opens its setting. **Open** (or **Change**, for **Default access**) opens the setting itself. Turning a grant off takes effect at the thread's next step: with **Browser control** off, every browser tool refuses and tells the agent where you turn it back on.
+
+### Changes apply at once
+
+A switch or a choice in Settings applies as soon as you change it, on every host Settings shows, and a toast offers **Undo** for a few seconds, which puts each host back as it was. Typed values (instructions, names, numbers) and editors with several fields still wait for **Save changes**. On the phone every change applies at once, with the same **Undo**.
+
+### Different on another host
+
+With **All hosts** selected, a row whose value differs between your linked hosts says **Different on** *host* beside its title, with **Match**, which gives every host the value of the host Settings shows, at once and with **Undo**. The host icon beside the title lists each host's value.
+
 ### Defaults and Advanced
 
 On the desktop and the phone, the reset button at the foot of a Settings page asks first, then resets every row on that page. Rows few people change, such as how long archived threads and unused memories are kept, sit under a closed **Advanced** fold. Searching for one opens it.
@@ -33,7 +47,7 @@ Say what you want ("stop suggesting my next message", "delete archived threads a
 - Applying from a paired phone needs that phone's **Change settings** permission on the host.
 - On the desktop and the phone, a Settings row an agent changed shows a dot and **Changed by an agent in** *thread name*, which opens the thread, until you change the row yourself.
 
-Agents never change what widens what agents may do or who can reach the host: **Default access**, **Let threads start threads**, **Ask before using another provider**, provider logins, executables, updates and whether a provider is on, the browser set for each provider, abilities routed to MCP connector tools, and everything without a typed setting (Permissions and saved approvals, Hosts and phones, pairing and device permissions, Identities, Account, environment variables, **Computer use** and **Let threads use test devices**). `settings_find` still lists these, marked for you to change, with the page to open, so the agent points you to the right row. Claude's file tools refuse `settings.json` and the rest of the data folder (apart from the thread's own folders), so the card is the only way an agent changes settings. A refused edit to a skill, a memory note or a connector names the tool that changes it instead.
+Agents never change what widens what agents may do or who can reach the host: **Default access**, **Let threads start threads**, **Browser control**, **Ask before using another provider**, provider logins, executables, updates and whether a provider is on, the browser set for each provider, abilities routed to MCP connector tools, and everything without a typed setting (Permissions and saved approvals, Hosts and phones, pairing and device permissions, Identities, Account, environment variables, **Computer use** and **Let threads use test devices**). `settings_find` still lists these, marked for you to change, with the page to open, so the agent points you to the right row. Claude's file tools refuse `settings.json` and the rest of the data folder (apart from the thread's own folders), so the card is the only way an agent changes settings. A refused edit to a skill, a memory note or a connector names the tool that changes it instead.
 
 ## Repository settings
 

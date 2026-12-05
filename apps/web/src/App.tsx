@@ -798,7 +798,8 @@ function Shell() {
           className="flex w-(--rail-width) flex-none flex-col items-center gap-1 mt-[var(--titlebar-h)] pt-0.5 pb-2"
           aria-label={t('Pages')}
         >
-          {railButton('ramu', Sparkles, 'Ramu', 0)}
+          {/* Ramu's chat is where what needs the person is said, so its entry carries the same count. */}
+          {railButton('ramu', Sparkles, 'Ramu', needsYouCount)}
           {railButton('work', Briefcase, t('Work'), 0)}
           {railButton('needs-you', Inbox, t('Needs you'), needsYouCount, formatKeys('mod+shift+i'))}
           <ConnectPhoneButton />

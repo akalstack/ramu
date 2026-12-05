@@ -7,6 +7,11 @@ import type { CleanupWeek } from './threadCleanup'
 
 /** A time of day as `HH:MM`, or `off`. */
 export const BRIEF_TIME = /^(off|([01]\d|2[0-3]):[0-5]\d)$/
+/** The times Settings and setup offer for the brief; a time set another way is offered beside them. */
+export const BRIEF_TIMES = ['06:00', '07:00', '08:00', '09:00', '10:00']
+/** The offered times, with `current` among them when it is a time of its own, in order. */
+export const briefTimes = (current: string) =>
+  BRIEF_TIMES.includes(current) || current === 'off' ? BRIEF_TIMES : [...BRIEF_TIMES, current].sort()
 /** Rows each part of the card shows; the counts say how many more there are. */
 export const BRIEF_ITEMS = 5
 

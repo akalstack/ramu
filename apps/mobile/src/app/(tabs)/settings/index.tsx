@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { translate } from '@ramu/shared/i18n'
 import { Platform, TextInput, View } from 'react-native'
 import { Stack, useRouter } from 'expo-router'
-import { Archive, ChevronRight, Search } from '../../../icons'
+import { Archive, ChevronRight, CircleAlert, Search } from '../../../icons'
+import { ramuGrants, settingsAttention } from '@ramu/shared/grants'
+import { grantPreferences, useHostGrants } from '../../../components/GrantSettings'
 import { font, radius, space, useTheme } from '../../../theme'
 import { useStore } from '../../../runtime/store'
 import {
@@ -10,6 +12,7 @@ import {
   SETTINGS_GROUPS,
   SETTINGS_SECTIONS,
   searchSettings,
+  sectionById,
   sectionLabel,
   type SearchHit,
   type SettingsSection,
@@ -25,8 +28,14 @@ export default function SettingsMenu() {
   const { c } = useTheme()
   const t = useT()
   const router = useRouter()
-  const { language, selected } = useStore()
+  const { language, selected, computers } = useStore()
   const host = useHostSettings(selected)
+  const [hostGrants] = useHostGrants(selected)
+  // Each group opens on what needs the person there, with the button that fixes it.
+  const attention = settingsAttention({
+    grants: host.state.status === 'ready' ? ramuGrants({ ...hostGrants, preferences: grantPreferences(host) }) : [],
+    outdatedHosts: computers.filter((computer) => computer.status === 'hostOutdated').map((computer) => computer.name),
+  })
   const [query, setQuery] = useState('')
   const q = query.trim()
   const results = q
@@ -131,6 +140,25 @@ export default function SettingsMenu() {
                       marginHorizontal: space.l,
                     }}
                   >
+                    {attention
+                      .filter((item) => item.group === group.id)
+                      .map((item) => (
+                        <View key={`${item.section}:${item.text}:${JSON.stringify(item.values)}`}>
+                          <Row
+                            onPress={() => {
+                              const at = sectionById(item.section)
+                              if (at) open(at.id, item.target)
+                            }}
+                          >
+                            <SectionIcon icon={CircleAlert} />
+                            <T style={{ flex: 1 }}>{translate(language, item.text, item.values)}</T>
+                            <T tone="accent" weight="500">
+                              {translate(language, item.action)}
+                            </T>
+                          </Row>
+                          <Divider inset={60} />
+                        </View>
+                      ))}
                     {SETTINGS_SECTIONS.filter((section) => section.group === group.id).map((section, index) => (
                       <View key={section.id}>
                         {index ? <Divider inset={60} /> : null}

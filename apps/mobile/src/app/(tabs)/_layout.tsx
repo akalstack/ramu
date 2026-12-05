@@ -49,6 +49,10 @@ export default function TabsLayout() {
           <NativeTabs.Trigger name="(ramu)">
             <NativeTabs.Trigger.Icon sf={{ default: 'bubble.left', selected: 'bubble.left.fill' }} md="chat_bubble" />
             <NativeTabs.Trigger.Label>{say('Ramu')}</NativeTabs.Trigger.Label>
+            {/* Ramu's chat says what needs the person, so its tab carries the same count. */}
+            {needsYou.needsYou > 0 ? (
+              <NativeTabs.Trigger.Badge>{String(needsYou.needsYou)}</NativeTabs.Trigger.Badge>
+            ) : null}
           </NativeTabs.Trigger>
           <NativeTabs.Trigger name="work">
             <NativeTabs.Trigger.Icon sf={{ default: 'square.stack', selected: 'square.stack.fill' }} md="stacks" />

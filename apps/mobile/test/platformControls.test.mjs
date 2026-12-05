@@ -940,6 +940,84 @@ for (const os of ['ios', 'android']) {
   })
 }
 
+test('What Ramu can do on the phone turns browser control on in one step, through the host settings that offer Undo', () => {
+  const shared = (file, given = {}) => load(`../../../packages/shared/src/${file}`, 'ios', given)
+  const grants = shared('grants.ts', {
+    './accessLabels': shared('accessLabels.ts'),
+    './chat/noticeRouting': shared('chat/noticeRouting.ts'),
+  })
+  const saved = []
+  const { GrantSettings } = load('components/GrantSettings.tsx', 'ios', {
+    react: { useState: (initial) => [initial, () => {}], useCallback: (run) => run, useEffect: () => {} },
+    '../runtime/store': { useStore: () => ({ invoke: async () => null }) },
+    '@ramu/shared/grants': grants,
+    '@ramu/shared/types': {
+      DEFAULT_APP_PREFERENCES: {
+        browserControl: true,
+        threadsStartThreads: true,
+        keepAwake: false,
+        defaultAccess: 'full',
+        morningBrief: '08:00',
+        notifications: { muted: [] },
+      },
+    },
+  })
+  const values = { browserControl: false }
+  const host = {
+    computerId: 'a',
+    state: { status: 'ready' },
+    read: (path) => values[path],
+    set: (path, value) => saved.push([path, value]),
+  }
+  const tree = GrantSettings({ host, locked: false })
+  const browser = nodes(tree).find((node) => node.type === 'ToggleRow' && node.props.title === 'Browser control')
+  assert.ok(browser, 'Browser control has its own switch')
+  assert.equal(browser.props.value, false)
+  browser.props.onChange(true)
+  assert.deepEqual(saved, [['browserControl', true]])
+})
+
+test('a setting changed on the phone applies at once and Undo restores it', async () => {
+  const hooks = hookHarness()
+  const toast = load('runtime/toast.ts', 'ios')
+  let value = true
+  const snapshot = () => ({
+    protocol: 1,
+    settings: [{ path: 'threadsStartThreads', schema: { type: 'boolean' }, value, agentMayChange: false }],
+  })
+  const store = {
+    computers: [{ id: 'a', status: 'online' }],
+    appPreferences: {},
+    invoke: async (_id, method, edits) => {
+      if (method === 'settings.app.patch') for (const edit of edits) value = edit.value
+      return snapshot()
+    },
+  }
+  const { useHostSettings } = load('runtime/useHostSettings.ts', 'ios', {
+    react: hooks.react,
+    './store': { useStore: () => store },
+    './toast': toast,
+    './settingsModel': settingsModel,
+    'react-native': { Alert: { alert() {} } },
+    '@ramu/shared/settingsCatalog': {
+      catalogEntryFor: (path) => (path === 'threadsStartThreads' ? { title: 'Let threads start threads' } : undefined),
+    },
+  })
+  hooks.render(() => useHostSettings('a'))
+  await settle()
+  const host = hooks.render(() => useHostSettings('a'))
+  host.set('threadsStartThreads', false)
+  await settle()
+  assert.equal(value, false)
+  const shown = toast.currentToast()
+  assert.equal(shown.message, 'Let threads start threads changed')
+  assert.equal(shown.action.label, 'Undo')
+  shown.action.run()
+  await settle()
+  assert.equal(value, true)
+  hooks.dispose()
+})
+
 for (const os of ['android', 'ios']) {
   test(`${os} native settings search filters, navigates and clears results`, () => {
     let query = ''
@@ -962,9 +1040,12 @@ for (const os of ['android', 'ios']) {
           },
         }),
       },
-      '../../../runtime/store': { useStore: () => ({ language: 'en', selected: null }) },
+      '../../../runtime/store': { useStore: () => ({ language: 'en', selected: null, computers: [] }) },
       '../../../runtime/useHostSettings': { useHostSettings: () => ({ state: { status: 'offline' } }) },
       '../../../runtime/settingsModel': settingsModel,
+      // What needs the person has its own tests in the shared package; here nothing does.
+      '../../../components/GrantSettings': { useHostGrants: () => [{}, () => {}], grantPreferences: () => ({}) },
+      '@ramu/shared/grants': { ramuGrants: () => [], settingsAttention: () => [] },
       '../../../i18n': { useT: () => ({ settings: 'Settings' }) },
     })
     const initial = Menu()

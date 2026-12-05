@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Alert } from 'react-native'
 import type { AgentSettingMark, SettingsSnapshot, SharedSetting } from '@ramu/shared/settingsCompatibility'
 import { useStore } from './store'
+import { showToast } from './toast'
+import { catalogEntryFor } from '@ramu/shared/settingsCatalog'
 import { applyValue, looseInvoke, patchSettings, type SettingsHost } from './settingsModel'
 
 export type HostSettingsState =
@@ -68,9 +70,15 @@ export function useHostSettings(computerId: string) {
   }, [changed, online])
 
   const read = (path: string) => shown.current?.settings.find((setting) => setting.path === path)?.value
-  /** Saves several settings as one change; they show at once and snap back together if the computer refuses. */
-  const setAll = (values: readonly (readonly [path: string, value: unknown])[]) => {
+  /**
+   * Saves several settings as one change; they show at once and snap back together if the computer refuses. Once saved,
+   * a toast offers Undo, which saves what they were; Undo itself offers none.
+   */
+  const save = (values: readonly (readonly [path: string, value: unknown])[], undoing = false) => {
     if (!shown.current || !confirmed.current || !values.length) return
+    const before = values.map(
+      ([path]) => [path, confirmed.current?.settings.find((setting) => setting.path === path)?.value] as const,
+    )
     pending.current++
     const optimistic = values.reduce((snapshot, [path, value]) => applyValue(snapshot, path, value), shown.current)
     // The person's own change replaces an agent's, so its mark goes with it.
@@ -84,6 +92,13 @@ export function useHostSettings(computerId: string) {
         confirmed.current = next
         pending.current--
         if (!pending.current) show(next)
+        if (!undoing) {
+          const title = values.length === 1 ? catalogEntryFor(values[0]![0])?.title : undefined
+          showToast(title ? say('{0} changed', { 0: say(title) }) : say('Settings changed'), {
+            label: 'Undo',
+            run: () => save(before, true),
+          })
+        }
       } catch (error) {
         pending.current--
         const was = (path: string) => confirmed.current?.settings.find((setting) => setting.path === path)?.value
@@ -93,6 +108,7 @@ export function useHostSettings(computerId: string) {
       }
     })
   }
+  const setAll = (values: readonly (readonly [path: string, value: unknown])[]) => save(values)
   const set = (path: string, value: unknown) => setAll([[path, value]])
   return { state, read, set, setAll, reload: load, computerId }
 }

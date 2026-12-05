@@ -192,6 +192,7 @@ export const appPreferences = z.object({
   busyMessageAction: z.enum(['queue', 'steer']).default('steer'),
   includeTabContext: z.boolean().default(true),
   threadsStartThreads: z.boolean().default(true).meta(personOnly),
+  browserControl: z.boolean().default(true).meta(personOnly),
   modelCatalogLookups: z.boolean().default(true),
   newModelNotices: z.boolean().default(true),
   hostDescription: z.string().trim().max(80).default(''),

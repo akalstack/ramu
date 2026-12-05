@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Bell, Check, ExternalLink, GitPullRequest, Laptop, QrCode, Smartphone } from '@/icons'
+import { Bell, Check, ExternalLink, GitPullRequest, Laptop, QrCode, Smartphone, Sunrise } from '@/icons'
+import { briefTimes } from '@ramu/shared/morningBrief'
+import { Dropdown } from '../Menu'
 import { cn } from 'cn'
 import { providerName, type ProviderStatus } from '@ramu/shared/providers/providers'
 import type { AgentProvider, AgentSettings, NetworkStatus } from '@ramu/shared/types'
@@ -275,12 +277,17 @@ export function AwayStep({
   onKeepWorking,
   notify,
   onNotify,
+  brief,
+  onBrief,
   onError,
 }: {
   keepWorking: boolean
   onKeepWorking(on: boolean): void
   notify: boolean
   onNotify(on: boolean): void
+  /** When the morning brief arrives, as `HH:MM`, or `off`. */
+  brief: string
+  onBrief(time: string): void
   onError(message: string): void
 }) {
   return (
@@ -309,6 +316,25 @@ export function AwayStep({
           help={t('Tell me when an agent finishes, needs input or fails.')}
         >
           <Switch aria-label={t('Notifications')} checked={notify} onCheckedChange={onNotify} />
+        </Row>
+        <Row
+          title={
+            <>
+              <Sunrise size={15} className="text-muted-foreground" />
+              {t('Morning brief')}
+            </>
+          }
+          help={t('What finished overnight, what waits on you and today’s routines, once a day.')}
+        >
+          <Dropdown
+            label={t('Morning brief')}
+            value={brief}
+            options={[
+              { value: 'off', label: t('Off') },
+              ...briefTimes(brief).map((time) => ({ value: time, label: time })),
+            ]}
+            onChange={onBrief}
+          />
         </Row>
       </Group>
       <ReachStep onError={onError} />

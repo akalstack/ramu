@@ -63,7 +63,7 @@ The tab appears once a host has one of these. When neither Jira nor Linear is si
 
 ## Needs you
 
-**Needs you** (⌘⇧I) shows what needs you across every connected host. Its tabs are **Needs you** and **Learned**, on the desktop and the phone; running and finished threads are in **Work → Threads**. The badge counts the threads **Needs you** lists, each once.
+**Needs you** (⌘⇧I) shows what needs you across every connected host. Its tabs are **Needs you** and **Learned**, on the desktop and the phone; running and finished threads are in **Work → Threads**. The badge counts the threads **Needs you** lists, each once. **Ramu** carries the same count, on the rail and on the phone's tab, since Ramu's chat is where what needs you is said.
 
 The day's [morning brief](#morning-brief) comes first. **Reminders** from your routines follow, each with **Done** (the routine moves on to its next time), **Snooze** (in 1 hour, tomorrow at 9:00 or next week) and **Open**. A reminder also shows as a notification with **Done** and **Snooze 1 hour**.
 

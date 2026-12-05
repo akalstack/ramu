@@ -54,7 +54,8 @@ async function setup(
     ...(options.helper ? { parentId: 'parent' } : {}),
   } as unknown as AgentSessionInfo
   let current = source,
-    active = true
+    active = true,
+    allowed = true
   let epoch = 0
   const requestAccess = vi.fn(async () => options.approve ?? false)
   // The host builds a new tool server for every request a provider makes; `connect` stands for one of them.
@@ -73,6 +74,8 @@ async function setup(
       () => active,
       requestAccess,
       () => epoch,
+      undefined,
+      () => allowed,
     )
     const client = new Client({ name: 'test', version: '1' })
     const [left, right] = InMemoryTransport.createLinkedPair()
@@ -100,6 +103,9 @@ async function setup(
     revoke: () => {
       active = false
     },
+    setAllowed: (on: boolean) => {
+      allowed = on
+    },
   }
 }
 
@@ -107,6 +113,18 @@ it('registers only the selected browser backend', async () => {
   const { client } = await setup({ integrated: false })
   // With nothing registered the server does not advertise tools at all, which the client reports as a missing method.
   await expect(client.listTools()).rejects.toThrow(/Method not found/)
+})
+it('refuses every browser step while Browser control is off, and works again at the next step once it is on', async () => {
+  const s = await setup()
+  s.setAllowed(false)
+  const refused = await s.client.callTool({ name: 'browser_open', arguments: { url: 'https://test.example' } })
+  expect(refused.isError).toBe(true)
+  expect(JSON.stringify(refused.content)).toContain('What Ramu can do')
+  expect(s.messages).toEqual([])
+  s.setAllowed(true)
+  expect(
+    (await s.client.callTool({ name: 'browser_open', arguments: { url: 'https://test.example' } })).isError,
+  ).not.toBe(true)
 })
 it('requires browser-only approval for helpers and non-Full access and prevents helper tab borrowing', async () => {
   for (const options of [{ helper: true }, { access: 'edits' as const }]) {

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { openLink } from '../../runtime/feedback'
 import { ConnectorSettings } from '../../components/ConnectorSettings'
+import { GrantSettings } from '../../components/GrantSettings'
 import { AccountSettings } from '../../components/AccountSettings'
 import { IdentitySettings } from '../../components/IdentitySettings'
 import { AbilitySummary } from '../../components/AbilitySummary'
@@ -588,6 +589,7 @@ export default function SettingsSectionPage() {
         {id === 'identities' ? (
           <IdentitySettings key={`IdentitySettings:${selected}`} hostId={selected} locked={locked} />
         ) : null}
+        {id === 'workflows' ? <GrantSettings key={`GrantSettings:${selected}`} host={host} locked={locked} /> : null}
         {section.scope === 'host' && id !== 'computer' && id !== 'devices' && id !== 'notifications' ? (
           <HostGroups section={id} host={host} name={name} locked={locked} withPanels={SECTION_PANELS.has(id)} />
         ) : null}

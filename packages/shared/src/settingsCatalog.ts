@@ -681,6 +681,18 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'export import transfer settings copy from another host file new machine move restore',
   },
   {
+    section: 'workflows',
+    title: 'Browser control',
+    words: 'browser website web control grant allow agent open page sign in permission what ramu can do',
+    path: 'browserControl',
+    help: 'Threads can open and use websites in Ramu’s browser. Turn off so no thread uses the browser until you turn it back on.',
+  },
+  {
+    section: 'workflows',
+    title: 'What Ramu can do',
+    words: 'grants permissions access computer browser connectors channels notifications allow turn on off set up',
+  },
+  {
     section: 'threads',
     title: 'Let threads start threads',
     words: 'agent thread start delegate host',

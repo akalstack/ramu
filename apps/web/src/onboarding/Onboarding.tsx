@@ -36,7 +36,7 @@ const TEXT: Record<StepKind, { name: string; title: string; lead: string }> = {
   away: {
     name: 'While you’re away',
     title: 'While you’re away',
-    lead: 'Ramu keeps working and tells you when something needs you, here or on your phone.',
+    lead: 'Ramu keeps working, tells you when something needs you, here or on your phone, and sums up each morning.',
   },
 }
 
@@ -73,6 +73,7 @@ export function Onboarding() {
   )
   const [keepWorking, setKeepWorking] = useState(true)
   const [notify, setNotify] = useState(() => threadNoticesOn(app.preferences.notifications.muted))
+  const [brief, setBrief] = useState(app.preferences.morningBrief)
 
   const all = models.catalogs.flatMap((catalog) => catalog.models)
   const enabled = (provider: AgentProvider) => providerEnabled(app.preferences.providerBinaries, provider)
@@ -157,10 +158,15 @@ export function Onboarding() {
       if (keepWorking) await keepHostWorking()
       const keepAwake = keepWorking || app.preferences.keepAwake
       const { notifications } = app.preferences
-      if (keepAwake !== app.preferences.keepAwake || notify !== threadNoticesOn(notifications.muted))
+      if (
+        keepAwake !== app.preferences.keepAwake ||
+        notify !== threadNoticesOn(notifications.muted) ||
+        brief !== app.preferences.morningBrief
+      )
         await app.save({
           ...app.preferences,
           keepAwake,
+          morningBrief: brief,
           notifications: { ...notifications, muted: withThreadNotices(notifications.muted, notify) },
         })
     }
@@ -305,6 +311,8 @@ export function Onboarding() {
               onKeepWorking={setKeepWorking}
               notify={notify}
               onNotify={setNotify}
+              brief={brief}
+              onBrief={setBrief}
               onError={setError}
             />
           )}

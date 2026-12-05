@@ -2656,6 +2656,7 @@ const mcpHttp = createServer(async (req, res) => {
         run,
         browserSource(name, next, () => recordings.endSource(run.taskId, 'browser')),
       ),
+    () => workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).browserControl !== false,
   )
   registerComputerTools(
     server,

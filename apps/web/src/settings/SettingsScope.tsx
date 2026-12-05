@@ -7,6 +7,7 @@ import {
   intersectCatalogs,
   sameValue,
   settingValue,
+  type SettingEdit,
   type SettingSchema,
   type SettingsSnapshot,
 } from '@ramu/shared/settingsCompatibility'
@@ -306,9 +307,84 @@ export function useSettingsScope(section: string, host?: string) {
     setSaving(false)
     return !failed.length
   }
+  /** Writes settings on the hosts that differ, keeping what each had so Undo puts every host back as it was. */
+  const patchHosts = async (
+    wanted: (entry: Target) => [path: string, value: unknown][],
+  ): Promise<{ results: Target[]; undo: () => Promise<void> }> => {
+    const changed: { id: string; edits: SettingEdit[] }[] = []
+    const write = (id: string, edits: SettingEdit[]) =>
+      id ? invoke('computers.settings.patch', id, edits) : invoke('settings.app.patch', edits)
+    const results = await Promise.all(
+      latestTargets.current.map(async (entry): Promise<Target> => {
+        if (!entry.snapshot) return entry
+        try {
+          const edits = wanted(entry).flatMap(([path, value]): SettingEdit[] => {
+            const definition = entry.snapshot!.settings.find((field) => field.path === path)
+            if (!definition) throw new Error(t('Setting options changed. Reload before saving.'))
+            return sameValue(definition.value, value)
+              ? []
+              : [{ path, schema: definition.schema, before: definition.value, value }]
+          })
+          if (!edits.length) return entry
+          const snapshot = await write(entry.id, edits)
+          changed.push({ id: entry.id, edits })
+          return { ...entry, snapshot, error: undefined }
+        } catch (reason) {
+          return { ...entry, error: errorText(reason) }
+        }
+      }),
+    )
+    setTargets(results)
+    lastRead.clear()
+    lastRead.set(target, results)
+    const failed = results.filter((entry) => entry.error)
+    setError(failed.length ? failed.map((entry) => `${entry.name}: ${entry.error}`).join('\n') : null)
+    const undo = async () => {
+      const restored = await Promise.all(
+        changed.map(async ({ id, edits }) => ({
+          id,
+          snapshot: await write(
+            id,
+            edits.map((edit) => ({ ...edit, before: edit.value, value: edit.before })),
+          ),
+        })),
+      )
+      setTargets((current) => {
+        const next = current.map((entry) => {
+          const back = restored.find((item) => item.id === entry.id)
+          return back ? { ...entry, snapshot: back.snapshot } : entry
+        })
+        lastRead.clear()
+        lastRead.set(target, next)
+        return next
+      })
+    }
+    return { results, undo }
+  }
+  /**
+   * A switch or a choice, saved at once on every selected host without Save; the result's `undo` puts each host back.
+   * Refused, like Save, where this device may only view or lacks Change settings.
+   */
+  const apply = async (values: [path: string, value: unknown][]) => {
+    if (!ready || stale) throw new Error(t('Select a connected host.'))
+    if (latestTargets.current.some((entry) => entry.viewOnly)) throw new Error(t(VIEW_ONLY_WRITE_NOTICE))
+    if (latestTargets.current.some((entry) => entry.needsPermission))
+      throw new Error(t('This device needs {0} on this host.', { 0: t('Change settings') }))
+    const { results, undo } = await patchHosts(() => values)
+    const failed = results.find((entry) => entry.error)
+    if (failed) throw new Error(`${failed.name}: ${failed.error}`)
+    return undo
+  }
+  /** Gives every selected host the value the host Settings shows has, saved at once. */
+  const match = async (path: string) => {
+    const source = primary?.snapshot && currentValue(primary.snapshot, path)
+    return apply([[path, source]])
+  }
   return {
     target,
     setTarget,
+    apply,
+    match,
     section,
     targets,
     available,

@@ -58,6 +58,7 @@ export const TRANSFER_GROUPS = [
       'busyMessageAction',
       'includeTabContext',
       'threadsStartThreads',
+      'browserControl',
       'asyncQuestions',
       'suggestNextMessage',
       'suggestTools',

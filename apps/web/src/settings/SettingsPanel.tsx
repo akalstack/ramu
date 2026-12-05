@@ -1,5 +1,8 @@
 import { SettingsScopeContext, useSettingsScope } from './SettingsScope'
-import { sameValue, settingValue } from '@ramu/shared/settingsCompatibility'
+import { sameValue, setSettingValue, settingValue } from '@ramu/shared/settingsCompatibility'
+import { appliesAtOnce, changedTitle, changeWithUndo } from './applyNow'
+import { GrantsSettings } from './GrantsSettings'
+import { SettingsAttentionNotice } from './SettingsAttention'
 import { LearningSettings, MaintenanceModelSettings, MemoryAdvancedSettings } from './IntelligenceSettings'
 import { WORK_MODELS_TITLE, WorkModelSettings } from './WorkModels'
 import { SettingsGroupTitle } from '@/components/settings-row'
@@ -7,7 +10,7 @@ import { t, useLanguage } from '../i18n'
 import { ProviderSettings } from './ProviderSettings'
 import { Button } from '@/components/desktop-button'
 import { RotateCcw } from '@/icons'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { previewAppearance } from '../appearance'
 import { endTrial } from '../theme/themes'
 import { commitStaged, StagingContext, withStaged, type StagedChanges } from './stagedChanges'
@@ -53,6 +56,13 @@ import { IdentitySettings } from './Identities'
 import { AccountSettings } from './AccountSettings'
 import { AboutSettings } from './AboutSettings'
 import { SettingsTransfer } from './SettingsTransfer'
+
+/** The draft with each of these settings put back to the value given. */
+function withValues(draft: AppPreferences, values: readonly [string, unknown][]): AppPreferences {
+  const next = structuredClone(draft)
+  for (const [path, value] of values) setSettingValue(next as unknown as Record<string, unknown>, path, value)
+  return next
+}
 
 const SETUP_TABS: Record<string, SetupView> = {
   'Environment variables': 'environment',
@@ -124,6 +134,31 @@ export function SettingsPanel({
           !sameValue(settingValue(appDraft, field.path), settingValue(scope.preferences, field.path)),
       )
       .map((field) => field.path) ?? []
+  // Switches and choices apply as they change, each with Undo; what is typed waits for Save.
+  const instant = paths.filter((path) => appliesAtOnce(path, scope.field(path).schema))
+  const instantKey = instant.map((path) => `${path}=${JSON.stringify(settingValue(appDraft, path))}`).join('\n')
+  const applying = useRef(false)
+  const [applied, setApplied] = useState(0)
+  useEffect(() => {
+    if (!instant.length || applying.current || busy || scope.saving || !scope.ready || scope.stale) return
+    const values = instant.map((path): [string, unknown] => [path, structuredClone(settingValue(appDraft, path))])
+    const before = instant.map((path): [string, unknown] => [
+      path,
+      structuredClone(settingValue(scope.preferences, path)),
+    ])
+    const restore = () => setAppDraft((current) => withValues(current, before))
+    applying.current = true
+    void changeWithUndo(changedTitle(instant), () => scope.apply(values), restore)
+      .catch((reason: unknown) => {
+        setError(errorText(reason))
+        restore()
+      })
+      .finally(() => {
+        applying.current = false
+        setApplied((count) => count + 1)
+      })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when what is waiting to apply changes, or a run ends
+  }, [instantKey, applied, scope.ready, scope.stale, busy, scope.saving])
   const modelsChanged = !sameValue(draft, scope.models)
   const environment = useProviderEnvironment(scope, page === 'agent-setup')
   // Search and Connectors land on a tab of Agent setup by its title; a new object each time, as `jump` is.
@@ -135,7 +170,8 @@ export function SettingsPanel({
     const view = jump && CONNECTOR_TABS[jump.title]
     return view ? { view } : undefined
   }, [jump])
-  const settingsChanged = paths.length > 0 || modelsChanged || scope.edited.size > 0
+  // A switch or choice being applied is not an unsaved change: it needs no Save.
+  const settingsChanged = paths.length > instant.length || modelsChanged || scope.edited.size > 0
   const [staged, setStaged] = useState<StagedChanges>(new Map())
   const stage = useCallback(
     <T,>(key: string, value: T, saved: T, apply: (value: T) => unknown) =>
@@ -259,6 +295,10 @@ export function SettingsPanel({
                   if (!busy) onClose()
                 }}
               >
+                <SettingsAttentionNotice
+                  section={page}
+                  onOpen={(section, title) => (title ? openAt(section, title) : setPage(section))}
+                />
                 {page === 'providers' && (
                   <>
                     <AccountSettings />
@@ -319,6 +359,7 @@ export function SettingsPanel({
                 )}
                 {page === 'workflows' && (
                   <>
+                    <GrantsSettings {...draftProps} onOpen={openAt} />
                     <GoalSettings value={appDraft.goals} onChange={(goals) => setAppDraft({ ...appDraft, goals })} />
                     <AdvisorSettings value={appDraft} onChange={setAppDraft} busy={busy} />
                   </>

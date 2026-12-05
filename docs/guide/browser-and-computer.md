@@ -6,7 +6,7 @@ The agent's work never takes you away from the thread. While it uses a browser, 
 
 ## Browser
 
-**Agent browser** in **Settings → Browser** chooses the agent's browser: **Ramu integrated browser** (the default) or **Provider browser setup**, the provider's own tools.
+**Browser control** in **Settings → What Ramu can do** lets threads use the browser at all; it is on unless you turn it off, and off, every browser tool refuses until you turn it back on. Only you change it. **Agent browser** in **Settings → Browser** chooses the agent's browser: **Ramu integrated browser** (the default) or **Provider browser setup**, the provider's own tools.
 
 - In Full access the agent opens tabs, reads pages and clicks, types and scrolls. Other modes ask once per turn.
 - To check a responsive layout, the agent can resize a tab it controls to a phone, tablet or desktop size. The page returns to its normal layout when you start using it.
