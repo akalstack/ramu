@@ -329,6 +329,36 @@ it('invites speech in the empty box only while the microphone is listening', () 
   expect(placeholder('transcribing')).toBe('Message')
 })
 
+it('shows one predicted message in the empty box: Enter sends it as it is, Tab only puts it in the box', async () => {
+  state.pinned = []
+  const submit = vi.fn(async () => {})
+  const changes: string[] = []
+  const predicted = ['Run the tests']
+  const options = { onChange: (next: string) => changes.push(next), nextMessages: predicted }
+  const press = (tree: ReactNode, key: string) =>
+    (find(tree, (props) => 'placeholder' in props)!.onKeyDown as (event: unknown) => void)({
+      key,
+      shiftKey: false,
+      altKey: false,
+      metaKey: false,
+      ctrlKey: false,
+      preventDefault() {},
+      nativeEvent: { isComposing: false },
+    })
+  const empty = RenderComposer(submit, { ...options, value: '' })
+  expect(find(empty, (props) => 'placeholder' in props)?.placeholder).toBe(
+    'Run the tests  ·  Enter to send · Tab to edit',
+  )
+  press(empty, 'Tab')
+  expect(changes).toEqual(['Run the tests'])
+  expect(submit).not.toHaveBeenCalled()
+  press(empty, 'Enter')
+  // The draft holds it first; it goes once the box shows it, as a typed message does.
+  RenderComposer(submit, { ...options, value: 'Run the tests' })
+  await settled()
+  expect(submit).toHaveBeenCalledTimes(1)
+})
+
 const TOKEN = 'ghp_abcdefghijklmnopqrstuvwxyz0123456789'
 const guardOf = (tree: ReactNode) => find(tree, (props) => typeof props.onSendAnyway === 'function')
 

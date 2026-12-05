@@ -40,10 +40,10 @@ describe('nextMessagePoint', () => {
 })
 
 describe('parseNextMessages', () => {
-  it('keeps up to three distinct single-line messages, the most likely first', () => {
+  it('keeps only the most likely single-line message', () => {
     const reply =
       'Here you go:\n{"suggestions": ["Run the tests", "run the tests", "Commit\\nthis", "Open a pull request", "Ship it"]}'
-    expect(parseNextMessages(reply)).toEqual(['Run the tests', 'Commit this', 'Open a pull request'])
+    expect(parseNextMessages(reply)).toEqual(['Run the tests'])
   })
 
   it('gives none for an empty list, prose, or anything unreadable', () => {

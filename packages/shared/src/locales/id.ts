@@ -8639,10 +8639,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'On the service (GitHub, GitLab…)': 'Di layanannya (GitHub, GitLab…)',
   'Open pull request in Ramu': 'Buka pull request di Ramu',
   'Suggest next message': 'Sarankan pesan berikutnya',
-  'After a turn, show a likely next message in the empty message box. Tab uses it. Each one is a small extra request on your plan, made only for a thread you have open.':
-    'Setelah satu giliran, tampilkan pesan berikutnya yang mungkin di kotak pesan yang kosong. Tab memakainya. Tiap saran adalah satu permintaan kecil tambahan pada paketmu, dan hanya dibuat untuk thread yang sedang kamu buka.',
-  'Tab to use': 'Tab untuk memakai',
-  'Suggested next messages': 'Saran pesan berikutnya',
+  'After a turn, show a likely next message in the empty message box: Enter sends it, Tab edits it. Each one is a small extra request on your plan, made only for a thread you have open.':
+    'Setelah satu giliran, tampilkan pesan berikutnya yang mungkin di kotak pesan yang kosong: Enter mengirimnya, Tab menyuntingnya. Tiap saran adalah satu permintaan kecil tambahan pada paketmu, dan hanya dibuat untuk thread yang sedang kamu buka.',
   'Create project': 'Buat proyek',
   'Your next project goes in the same place unless you change it.':
     'Proyek berikutnya ditaruh di tempat yang sama kecuali kamu mengubahnya.',
@@ -8873,10 +8871,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Unduh pembaruan otomatis, lalu mulai ulang sendiri saat tidak ada yang berjalan dan kamu sedang tidak memakai komputer. Thread tetap berjalan.',
   'Ramu {0} is ready. It installs on its own once nothing is running and you step away, or restart now. Threads keep running.':
     'Ramu {0} siap. Pembaruan terpasang sendiri saat tidak ada yang berjalan dan kamu sedang tidak memakai komputer, atau mulai ulang sekarang. Thread tetap berjalan.',
-  'Puts it in the message box. Touch and hold to read it in full.':
-    'Memasukkannya ke kotak pesan. Sentuh dan tahan untuk membacanya secara lengkap.',
-  'Suggested message': 'Saran pesan',
-  'Put in message box': 'Masukkan ke kotak pesan',
   'Phones and computers that pair with it, find it nearby or see it on your Ramu account show this name.':
     'Ponsel dan komputer yang dipasangkan dengannya, menemukannya di sekitar, atau melihatnya di akun Ramu kamu menampilkan nama ini.',
   'Rename this host': 'Ganti nama host ini',
@@ -9812,6 +9806,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Data sources': 'Sumber data',
   Translations: 'Terjemahan',
   'Community · not reviewed': 'Komunitas · belum ditinjau',
+  'Enter to send · Tab to edit': 'Enter untuk mengirim · Tab untuk menyunting',
+  'Send suggested message': 'Kirim pesan yang disarankan',
   'By Anthropic': 'Dari Anthropic',
   'In Claude’s directory': 'Di direktori Claude',
   'Runs code': 'Menjalankan kode',

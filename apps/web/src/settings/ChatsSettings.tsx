@@ -84,7 +84,7 @@ export function ChatsSettings({ draft, onChange, busy }: DraftProps) {
         {...toggleProps}
         setting="suggestNextMessage"
         title="Suggest next message"
-        description="After a turn, show a likely next message in the empty message box. Tab uses it. Each one is a small extra request on your plan, made only for a thread you have open."
+        description="After a turn, show a likely next message in the empty message box: Enter sends it, Tab edits it. Each one is a small extra request on your plan, made only for a thread you have open."
       />
       <ToggleRow
         {...toggleProps}

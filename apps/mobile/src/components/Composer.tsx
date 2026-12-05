@@ -150,7 +150,6 @@ import {
 } from '../runtime/useDictation'
 import { ImagePreview } from './ImagePreview'
 import { AttachmentTextSheet } from './AttachmentTextSheet'
-import { NextMessageChips, SuggestedMessageSheet } from './NextMessageChips'
 import { QuoteSheet } from './QuoteSheet'
 
 export interface ModelChoice {
@@ -890,7 +889,7 @@ export function Composer({
   ramuMentions?: { topic?: { host: string; topicId: string } }
   /** Messages go out as words only (to a sub-agent, through the thread's agent): no files and no model to pick. */
   textOnly?: boolean
-  /** Predicted next messages for an empty box, shown as chips above it; tapping one puts it in the box to edit or send. */
+  /** The predicted next message for an empty box: its placeholder, which Send sends as it is. */
   nextMessages?: string[]
   /**
    * An idle Claude thread past its prompt cache: Send can compact the history first. The screen decides what sending
@@ -1180,8 +1179,6 @@ export function Composer({
   const fileAtCaret = field.atoms.find((atom) => atom.kind === 'file' && atCaret(atom))?.target
   const quoteAtCaret = quotes.findIndex(atCaret)
   const [quoteOpen, setQuoteOpen] = useState<number | null>(null)
-  /** The suggested message shown in full. */
-  const [suggestion, setSuggestion] = useState<string>()
   const openQuote = quoteOpen === null ? undefined : quotes[quoteOpen]
   const append = (value: string) => {
     edits.current++
@@ -1334,6 +1331,17 @@ export function Composer({
   // The route chip already says why the next message moves; the notice below covers a limit that was reached.
   const near = useNearLimit(routeChat?.computerId ?? '', model, !!routeChat && !nextRoute.chip && !limited)
   const has = text.trim().length > 0 || attachments.length > 0 || context.length > 0 || !!extraContent
+  // The predicted next message is the empty box's placeholder, and Send sends it as it is, as Enter does on the desktop.
+  const predicted = (!has && !viewOnly && nextMessages?.[0]) || null
+  const ready = has || !!predicted
+  // Send on the prediction puts it in the draft first; it goes once the draft holds it, as a typed message does.
+  const [sendingPrediction, setSendingPrediction] = useState<string | null>(null)
+  useEffect(() => {
+    if (sendingPrediction === null || text !== sendingPrediction) return
+    setSendingPrediction(null)
+    void submit()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- sends once, when the draft first holds the prediction
+  }, [sendingPrediction, text])
   const composed = useRef({ text, attachments: '', context: '', mentions: '' })
   composed.current = {
     text,
@@ -1676,10 +1684,6 @@ export function Composer({
           <IconButton icon={X} label={say('Cancel editing')} size={30} tone="muted" onPress={() => onCancelEdit?.()} />
         </View>
       ) : null}
-      {/* Right above the box they fill, under the goal and the thread's tools. */}
-      {!text && nextMessages?.length ? (
-        <NextMessageChips messages={nextMessages} onUse={edit} onPreview={setSuggestion} />
-      ) : null}
       {suggest.visible ? (
         <SuggestionList choices={suggest.choices} loading={suggest.loading} error={suggest.error} onChoose={pick} />
       ) : null}
@@ -1734,7 +1738,7 @@ export function Composer({
             placeholder={
               dictation.snapshot.state.phase === 'recording'
                 ? t.dictateListening
-                : (placeholder ?? t.messagePlaceholder)
+                : (predicted ?? placeholder ?? t.messagePlaceholder)
             }
             placeholderTextColor={c.placeholder}
             style={{
@@ -1903,31 +1907,35 @@ export function Composer({
                         : t.steer
                       : compaction?.compact
                         ? say('Compact and send')
-                        : say('Send')
+                        : has
+                          ? say('Send')
+                          : say('Send suggested message')
               }
-              disabled={!has || viewOnly || busy || uploading || dictating}
+              disabled={!ready || viewOnly || busy || uploading || dictating}
               // A 34-point button beside the keyboard is easy to miss; the touch area reaches past it.
               hitSlop={10}
               onPress={() => {
                 tap()
-                void submit()
+                if (has || !predicted) return void submit()
+                setSendingPrediction(predicted)
+                edit(predicted)
               }}
               onLongPress={holdToChoose}
               style={{
                 width: 34,
                 height: 34,
                 borderRadius: radius.full,
-                backgroundColor: has ? c.primary : c.fill,
+                backgroundColor: ready ? c.primary : c.fill,
                 alignItems: 'center',
                 justifyContent: 'center',
               }}
             >
               {offline ? (
-                <Clock size={16} color={has ? c.primaryInk : c.placeholder} strokeWidth={2.4} />
+                <Clock size={16} color={ready ? c.primaryInk : c.placeholder} strokeWidth={2.4} />
               ) : running ? (
-                <CornerDownRight size={18} color={has ? c.primaryInk : c.placeholder} />
+                <CornerDownRight size={18} color={ready ? c.primaryInk : c.placeholder} />
               ) : (
-                <ArrowUp size={18} color={has ? c.primaryInk : c.placeholder} strokeWidth={2.4} />
+                <ArrowUp size={18} color={ready ? c.primaryInk : c.placeholder} strokeWidth={2.4} />
               )}
             </NativePressable>
           )}
@@ -2024,7 +2032,6 @@ export function Composer({
             ))}
         </SheetGroup>
       </Sheet>
-      <SuggestedMessageSheet message={suggestion} onClose={() => setSuggestion(undefined)} onUse={edit} />
       <QuoteSheet
         quote={openQuote?.label}
         onClose={() => setQuoteOpen(null)}

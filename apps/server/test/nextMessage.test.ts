@@ -39,7 +39,7 @@ beforeEach(() => {
 
 it('asks once per turn, however many devices ask, with only the end of the conversation', async () => {
   const [desktop, phone] = await Promise.all([ask(), ask()])
-  expect(desktop).toEqual(['Run the tests', 'Commit this'])
+  expect(desktop).toEqual(['Run the tests'])
   expect(phone).toEqual(desktop)
   expect(await ask()).toEqual(desktop)
   expect(analyze).toHaveBeenCalledTimes(1)

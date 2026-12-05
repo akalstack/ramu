@@ -57,63 +57,6 @@ const all = (node, type) =>
   !node || typeof node !== 'object'
     ? []
     : [...(node.type === type ? [node] : []), ...(node.children ?? []).flatMap((child) => all(child, type))]
-const style = (node) => Object.assign({}, node.props.style)
-
-test('suggested messages share one line, each ending in … where it does not fit, and open in full when held', () => {
-  const { NextMessageChips } = load('NextMessageChips')
-  const long = 'Run every test again, then open a pull request with what changed and why'
-  const used = []
-  const previewed = []
-  const row = NextMessageChips({
-    messages: ['Commit it', long],
-    onUse: (message) => used.push(message),
-    onPreview: (message) => previewed.push(message),
-  })
-  assert.equal(all(row, 'ScrollView').length, 0)
-  assert.equal(style(row).flexDirection, 'row')
-  // The short one is never cut for the long one's sake; the long one takes what is left.
-  assert.deepEqual(
-    Array.from(row.children, (share) => [style(share).flexShrink, style(share).minWidth]),
-    [
-      [0, 0],
-      [1, 0],
-    ],
-  )
-  // Three that are all longer than their share each give way.
-  const three = NextMessageChips({
-    messages: ['Commit the change', 'Run all the tests', long],
-    onUse() {},
-    onPreview() {},
-  })
-  assert.deepEqual(
-    Array.from(three.children, (share) => style(share).flexShrink),
-    [1, 1, 1],
-  )
-  const label = all(row, 'T')[1]
-  assert.deepEqual(
-    [label.children[0], label.props.numberOfLines, label.props.ellipsizeMode, style(label).flexShrink],
-    [long, 1, 'tail', 1],
-  )
-  const chip = all(row, 'Pressable')[1]
-  assert.equal(chip.props.accessibilityLabel, long)
-  chip.props.onLongPress()
-  assert.deepEqual([previewed, used], [[long], []])
-  chip.props.onPress()
-  assert.deepEqual(used, [long])
-})
-
-test('a suggested message in full can be put in the box, once its sheet is told to close', () => {
-  const { SuggestedMessageSheet } = load('NextMessageChips')
-  const calls = []
-  const draw = (message) =>
-    SuggestedMessageSheet({ message, onClose: () => calls.push('close'), onUse: (text) => calls.push(text) })
-  assert.equal(draw(undefined).props.open, false)
-  const sheet = draw('Run the tests')
-  assert.equal(sheet.props.open, true)
-  assert.equal(all(sheet, 'T')[0].children[0], 'Run the tests')
-  all(sheet, 'SheetOption')[0].props.onPress()
-  assert.deepEqual(calls, ['close', 'Run the tests'])
-})
 
 test('a quote opens in full, with only what can be done with it where it is', () => {
   const { QuoteSheet } = load('QuoteSheet')

@@ -4,8 +4,11 @@ import { resultStopped } from './turnResult'
 import { latestTasks } from './agentTasks'
 import { helperActive } from './helperPresentation'
 
-/** How many next messages a turn offers: the best guess, shown in the empty composer, and two alternatives. */
-export const NEXT_MESSAGE_MAX = 3
+/**
+ * How many next messages a turn offers: one, drawn in the empty message box, where Enter (or Send on the phone) sends
+ * it as it is. The reply stays a list so a phone or desktop on an older build still reads it.
+ */
+export const NEXT_MESSAGE_MAX = 1
 const MAX_LENGTH = 160
 
 /** The only events `nextMessagePoint` reads. */
@@ -73,7 +76,7 @@ export function nextMessagePrompt(facts: NextMessageFacts, transcript?: string):
     ? 'The agent keeps working toward the goal on its own; do not suggest the next step toward it that it is already taking.'
     : ''
   return [
-    `Predict what the person will most likely send next in this conversation, as they would type it: short, direct, in their language and voice, at most ${MAX_LENGTH} characters each. Give up to ${NEXT_MESSAGE_MAX}, the most likely first, each a different next step (not rewordings). Prefer the concrete step the work is ready for, such as running or testing what was built, fixing what failed, committing, or opening a pull request. Do not ask them questions, greet, thank, or repeat what they already said. If you asked them something or no next step is clear, give none.`,
+    `Predict what the person will most likely send next in this conversation, as they would type it: short, direct, in their language and voice, at most ${MAX_LENGTH} characters. Give the single most likely one: the person can send it with one key, so it must be something they would send as it is. Prefer the concrete step the work is ready for, such as running or testing what was built, fixing what failed, committing, or opening a pull request. Do not ask them questions, greet, thank, or repeat what they already said. If you asked them something or no next step is clear, give none.`,
     known.length ? `What is known about the thread:\n${known.join('\n')}` : '',
     running,
     goal,

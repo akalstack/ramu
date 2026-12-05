@@ -154,7 +154,9 @@ export function Composer({
   )
   // A prediction shows only in an empty box; Escape hides this turn's until the next one arrives.
   const [dismissed, setDismissed] = useState<string[] | null>(null)
-  const predicted = !value && !disabled && nextMessages?.length && nextMessages !== dismissed ? nextMessages : []
+  const predicted = (!value && !disabled && nextMessages !== dismissed && nextMessages?.[0]) || null
+  // Enter on the prediction puts it in the draft first; it goes once the draft holds it, as a typed message does.
+  const [sendingPrediction, setSendingPrediction] = useState<string | null>(null)
   // Text being composed (Japanese, say) is in the box before it is in the draft, and nothing may be drawn over it.
   const [composing, setComposing] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -214,7 +216,7 @@ export function Composer({
     },
   })
   /** The first suggestion is drawn where the placeholder would be. */
-  const suggesting = predicted.length > 0 && !composing && dictation.snapshot.state.phase !== 'recording'
+  const suggesting = !!predicted && !composing && dictation.snapshot.state.phase !== 'recording'
   const dictating = dictationBusy(dictation.snapshot.state)
   const recording = dictation.snapshot.state.phase === 'recording' || dictation.snapshot.state.phase === 'limit'
   const startDictation = () => {
@@ -613,7 +615,14 @@ export function Composer({
     window.addEventListener('ramu:chat-drop', onChatDrop)
     return () => window.removeEventListener('ramu:chat-drop', onChatDrop)
   }, [])
-  const canSend = !submitting && !disabled && !viewOnly && !uploading && !dictating && !guardBusy && hasContent
+  const canSendPrediction = !submitting && !disabled && !viewOnly && !uploading && !dictating && !guardBusy
+  const canSend = canSendPrediction && hasContent
+  useEffect(() => {
+    if (sendingPrediction === null || value !== sendingPrediction) return
+    setSendingPrediction(null)
+    if (canSend) submit()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- sends once, when the draft first holds the prediction
+  }, [sendingPrediction, value])
   return (
     <>
       <div
@@ -661,33 +670,6 @@ export function Composer({
             onSendAnyway={sendGuarded}
             onEdit={editGuarded}
           />
-        )}
-        {predicted.length > 1 && (
-          // One line, so the composer never grows a row for them. A short suggestion takes only its own width, and the
-          // long ones share the rest, each ending in "…".
-          <div
-            role="group"
-            aria-label={t('Suggested next messages')}
-            className="m-[0_0_4px] grid min-w-0 auto-cols-[minmax(0,max-content)] grid-flow-col gap-1 overflow-hidden"
-          >
-            {predicted.slice(1).map((text) => (
-              <SuggestedText
-                key={text}
-                text={text}
-                trigger={
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-6 min-w-0 max-w-full rounded-full px-2 text-caption text-muted-foreground"
-                    onClick={() => {
-                      onChange(text)
-                      ref.current?.focus()
-                    }}
-                  />
-                }
-              />
-            ))}
-          </div>
         )}
         {(chips || hasPinned) && (
           <div className="composer-chips [&_.comments-chip-wrap]:m-0 [&_.attachment-chip]:min-h-0 [&_.attachment-chip]:h-6 [&_.attachment-chip]:max-w-[180px] [&_.attachment-chip]:rounded-(--radius-s) [&_.attachment-chip]:text-caption [&_.attachment-chip_.attachment-open.file]:gap-[5px] [&_.attachment-chip_.attachment-open.file]:p-[0_9px_0_7px] [&_.attachment-chip_.attachment-open.file]:h-full [&_.attachment-chip_.attachment-open.file]:items-center [&_.attachment-chip_.attachment-open.file]:text-caption [&_.attachment-chip_.attachment-open.file_svg]:w-[13px] [&_.attachment-chip_.attachment-open.file_svg]:h-[13px] [&_.attachment-chip_.attachment-name]:text-caption [&_.comments-chip-x]:w-[18px] [&_.comments-chip-x]:h-[18px] [&_.comments-chip-x]:right-[3px] [&_.comments-chip-x_svg]:w-[11px] [&_.comments-chip-x_svg]:h-[11px] [&_.chip-more]:h-6 [&_.chip-more]:p-[0_8px] [&_.chip-more]:rounded-(--radius-s) [&_.chip-more]:text-caption [&_.comments-chip:hover_.attachment-open.file]:[mask-image:linear-gradient(to_right,_#000_calc(100%_-_38px),_transparent_calc(100%_-_12px))] [&_.comments-chip:focus-within_.attachment-open.file]:[mask-image:linear-gradient(to_right,_#000_calc(100%_-_38px),_transparent_calc(100%_-_12px))] [&_.attachment-chip_button.comments-chip-x]:w-[18px] [&_.attachment-chip_button.comments-chip-x]:h-[18px] [&_.attachment-chip_button.comments-chip-x]:right-[3px] flex flex-wrap items-center gap-1 m-[0_0_4px]">
@@ -827,8 +809,8 @@ export function Composer({
             placeholder={
               dictation.snapshot.state.phase === 'recording'
                 ? t('Listening…')
-                : predicted.length
-                  ? `${predicted[0]}  ·  ${t('Tab to use')}`
+                : predicted
+                  ? `${predicted}  ·  ${t('Enter to send · Tab to edit')}`
                   : t(placeholder)
             }
             onPaste={(event) => {
@@ -892,17 +874,16 @@ export function Composer({
                   return
                 }
               }
-              if (
-                predicted.length &&
-                !e.nativeEvent.isComposing &&
-                !e.shiftKey &&
-                !e.altKey &&
-                !e.metaKey &&
-                !e.ctrlKey
-              ) {
+              if (predicted && !e.nativeEvent.isComposing && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey) {
                 if (e.key === 'Tab') {
                   e.preventDefault()
-                  onChange(predicted[0]!)
+                  onChange(predicted)
+                  return
+                }
+                if (e.key === 'Enter' && !hasContent && !recording && canSendPrediction) {
+                  e.preventDefault()
+                  setSendingPrediction(predicted)
+                  onChange(predicted)
                   return
                 }
                 if (e.key === 'Escape') {
@@ -934,14 +915,14 @@ export function Composer({
               }
             }}
           />
-          {/* In place of the box's own placeholder, so a long one ends in "…" and "Tab to use" stays beside it. */}
+          {/* In place of the box's own placeholder, so a long one ends in "…" and its keys stay beside it. */}
           {suggesting && (
             <div
               className="pointer-events-none absolute inset-x-0 top-0 flex min-w-0 pt-[2px] pr-1 text-[length:var(--font-chat)] leading-[1.55] tracking-[-0.006em] text-(--placeholder)"
               data-suggestion=""
             >
               <SuggestedText
-                text={predicted[0]!}
+                text={predicted}
                 trigger={
                   <span
                     className="pointer-events-auto min-w-0 cursor-text"
@@ -952,7 +933,7 @@ export function Composer({
                   />
                 }
               />
-              <span className="flex-none whitespace-pre">{`  ·  ${t('Tab to use')}`}</span>
+              <span className="flex-none whitespace-pre">{`  ·  ${t('Enter to send · Tab to edit')}`}</span>
             </div>
           )}
         </div>
