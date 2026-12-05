@@ -2,10 +2,14 @@ import type { ReactNode } from 'react'
 import { BarChart3, BookOpen, FileText, Globe, KeyRound, Palette, Server, Sparkles, SquareTerminal } from '@/icons'
 import { ABILITY_LABELS } from '@ramu/shared/providers/abilities'
 import {
+  PLUGIN_TRUST_LABELS,
   UNUSED_PART_NAMES,
   pluginPicture,
   pluginRunsCode,
+  pluginSourceAddress,
+  pluginTrust,
   type PluginContents,
+  type PluginTrust,
   type PluginSourceInfo,
 } from '@ramu/shared/plugins'
 import { Badge } from '@/components/ui/badge'
@@ -172,19 +176,17 @@ export function PluginParts({ contents }: { contents: PluginContents }) {
 }
 
 /**
- * How far to trust a plugin, on its card and its page: **By Ramu** for Ramu's own, from its index signed with
- * Akalstack's key, else **Community · not reviewed**; and **Runs code** when it brings an MCP server, a CLI or scripts.
- * Unknown (a listing not read yet) shows no code label.
+ * How far to trust a plugin, on its card and its page: **By Ramu** for Ramu's own signed index, **By Anthropic** for
+ * Anthropic's own, **In Claude's directory** for a plugin Anthropic accepted there, else **Community · not reviewed**;
+ * and **Runs code** when it brings an MCP server, a CLI or scripts. Unknown (a listing not read yet) shows no code label.
  */
-export function TrustBadges({ byRamu, runsCode }: { byRamu: boolean; runsCode: boolean | null }) {
+export function TrustBadges({ trust, runsCode }: { trust: PluginTrust; runsCode: boolean | null }) {
   useLanguage()
   return (
     <>
-      {byRamu ? (
-        <Badge variant="secondary">{t('By Ramu')}</Badge>
-      ) : (
-        <Badge variant="outline">{t('Community · not reviewed')}</Badge>
-      )}
+      <Badge variant={trust === 'ramu' || trust === 'anthropic' ? 'secondary' : 'outline'}>
+        {t(PLUGIN_TRUST_LABELS[trust])}
+      </Badge>
       {runsCode && <Badge variant="outline">{t('Runs code')}</Badge>}
     </>
   )
@@ -203,11 +205,16 @@ export function PluginHeading({
   useLanguage()
   return (
     <div className="flex items-start gap-3">
-      <ExtensionIcon name={contents.name} picture={pluginPicture(source.location)} size={44} />
+      <ExtensionIcon name={contents.name} picture={pluginPicture(pluginSourceAddress(source))} size={44} />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         {contents.description && <p className="m-0 text-control text-soft">{contents.description}</p>}
         <div className="flex flex-wrap items-center gap-1">
-          {source.kind !== 'built-in' && <TrustBadges byRamu={byRamu} runsCode={pluginRunsCode(contents)} />}
+          {source.kind !== 'built-in' && (
+            <TrustBadges
+              trust={pluginTrust(byRamu, source.index, pluginSourceAddress(source))}
+              runsCode={pluginRunsCode(contents)}
+            />
+          )}
           <Badge variant="outline">
             {source.kind === 'built-in'
               ? t('Built into Ramu')

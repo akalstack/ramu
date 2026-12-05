@@ -47,10 +47,11 @@ const folders: Record<string, string> = {
     { name: 'sentry', source: './external_plugins/sentry' },
   ]),
 }
+let fetched = 0
 vi.mock('../src/plugins/source', async (original) => ({
   ...(await original<typeof import('../src/plugins/source')>()),
   fetchGitSource: async (_parent: string, url: string) => ({
-    dir: folders[url]!,
+    dir: (fetched++, folders[url]!),
     commit: 'a'.repeat(40),
     cleanup: async () => {},
   }),
@@ -136,4 +137,21 @@ it('counts a companion as installed once it is installed from its listing under 
   writeFileSync(join(ramu, 'AGENTS.md'), 'Make models with make_model.\n')
   const meshy = await service.confirm((await service.stage({ source: ramu })).stageId, { scope: { kind: 'all' } })
   expect(meshy.companion).toEqual({ index: MESHY, name: 'meshy-3d-generation', installed: true })
+})
+
+it('lists the services built into Ramu without reading any index', async () => {
+  fetched = 0
+  const service = new PluginService({
+    getState: (_key: string, fallback: unknown) => fallback,
+    setState: () => {},
+    dir: temp(),
+    ramuVersion: '0.2.0',
+    mcp: { connections: () => [] },
+  } as unknown as PluginHost)
+  const builtIn = await service.browse('', 'built-in')
+  expect(builtIn.map((listing) => listing.name).sort()).toEqual(['google', 'jira', 'linear', 'microsoft'])
+  expect(fetched).toBe(0)
+  const found = (await service.browse('linear', 'built-in')).map((listing) => listing.name)
+  expect(found).toContain('linear')
+  expect(found).not.toContain('google')
 })

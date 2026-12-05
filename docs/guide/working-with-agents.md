@@ -75,7 +75,7 @@ Some providers can do things others can't. Codex can search the web and, on logi
 
 Which abilities each provider offers on your host is in [Providers](providers.md#abilities).
 
-On the desktop, live work above the message box is one row of chips: **Agents**, **Browser**, **Computer**, **Servers**, **Commands**, **Goal** and **Queued**. A chip opens its card above the row, one at a time, and chips that don't fit move into **⋯ +N**. Things that need you, such as a question or a usage-limit wait, stay full rows above the chips. **Auto-resume** sits beside the model and access pickers until a limit is near, when the chip above the message box says so.
+On the desktop, live work above the message box is one row of chips: **Agents**, **Browser**, **Computer**, **Servers**, **Commands**, **Goal** and **Queued**. A chip opens its card above the row, one at a time, and chips that don't fit move into **⋯ +N**. Things that need you, such as a question or a usage-limit wait, stay full rows above the chips. Near or at a usage limit, a chip above the message box says so and sets **Auto-resume** for the thread; its default is in **Settings → Models**.
 
 **Agents** above the composer lists the sub-agents still running beside the main agent, each with its status and **Stop**. Commands an agent moves to the background are in [Background commands](background-work.md#background-commands). The agents button in the thread's toolbar (a robot, with how many are running beside it) opens every agent the thread has had, running ones first and then finished ones with the first line of each report; ⌘⌥A (Ctrl+Alt+A) opens and closes it, as does the list button in the composer's **Agents**. On the phone the same agents are in the active-agents pill above the composer.
 

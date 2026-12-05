@@ -6,7 +6,7 @@ import { providerName, accountDisplayName, unnamedLogin } from '@ramu/shared/pro
 import { useAppSettings } from '../settings/AppSettings'
 import { useHost } from '../workspace/HostProvider'
 import { Menu, type MenuEntry } from '../Menu'
-import { autoResumeLabel, autoResumeSection, type AutoResumeControl } from './autoResumeMenu'
+import { autoResumeSection, type AutoResumeControl } from './autoResumeMenu'
 import { continueOptions, settingsOnStep } from './continueWith'
 import { notifyError } from '../chat/Notifications'
 import { errorText } from '../workspace/TaskPane'
@@ -20,10 +20,6 @@ import { defaultOrder, nearLimit, ownPeak, ownReadings, planRoute } from '@ramu/
 export const CHIP =
   'h-7 min-h-7 gap-1.5 rounded-full border-0 bg-fill px-2.5 text-caption font-normal text-soft [box-shadow:none] [transition:background-color_140ms_ease,color_140ms_ease] hover:bg-hover hover:text-foreground [&.on]:bg-hover [&.on]:text-foreground [&_svg]:flex-none [&_svg]:text-muted-foreground [&.warn]:bg-[color-mix(in_srgb,var(--warn)_12%,transparent)] [&.warn]:text-warn [&.warn:hover]:bg-[color-mix(in_srgb,var(--warn)_20%,transparent)] [&.bad]:bg-[color-mix(in_srgb,var(--bad)_12%,transparent)] [&.bad]:text-bad [&.bad:hover]:bg-[color-mix(in_srgb,var(--bad)_20%,transparent)] [&.warn_svg]:text-warn [&.bad_svg]:text-bad [&.switching]:text-foreground [&_.route-reason]:text-muted-foreground'
 
-/** Auto-resume beside the model and access pickers: an icon with no fill, quiet until a limit is near. */
-const QUIET_CHIP =
-  'route-chip h-7 min-h-7 w-7 justify-center gap-0 rounded-full border-0 bg-transparent p-0 text-muted-foreground [box-shadow:none] [transition:background-color_140ms_ease,color_140ms_ease] hover:bg-hover hover:text-foreground [&.on]:bg-hover [&.on]:text-foreground [&_svg]:flex-none'
-
 const settingsItem = (): MenuEntry => ({
   key: 'settings',
   label: t('Fallback settings…'),
@@ -34,29 +30,6 @@ const settingsItem = (): MenuEntry => ({
 })
 const autoResumeItems = (autoResume?: AutoResumeControl): MenuEntry[] =>
   autoResume ? [...autoResumeSection(autoResume), { key: 'auto-resume-sep', separator: true }] : []
-
-/**
- * This thread's Auto-resume choice in the composer bar, so it can be set before a limit without taking a row of its
- * own. Near or at a limit the chip above the message box carries the same items with the reason.
- */
-export function AutoResumeMenu({
-  autoResume,
-  readOnly = false,
-}: {
-  autoResume: AutoResumeControl
-  readOnly?: boolean
-}) {
-  useLanguage()
-  return (
-    <Menu
-      disabled={readOnly}
-      label={autoResumeLabel(autoResume)}
-      className={QUIET_CHIP}
-      icon={<Gauge size={13} />}
-      items={[...autoResumeItems(autoResume), settingsItem()]}
-    />
-  )
-}
 
 export function ProviderRouteChip({
   sessionId,

@@ -105,8 +105,8 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     words: 'connectors jira linear google microsoft gmail outlook calendar drive teams sign in service integration',
   },
   {
-    section: 'connectors',
-    title: 'Channels',
+    section: 'chat-apps',
+    title: 'Linked chat apps',
     words: 'telegram discord chat app bot channel allowlist owner can ask group reactions',
   },
   { section: 'skills', title: 'Skills', words: 'installed skills your own skill install preview copy archive' },

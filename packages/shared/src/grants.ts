@@ -174,28 +174,31 @@ export function ramuGrants(input: GrantInput): Grant[] {
       section: 'connectors',
       target: 'Services',
     })
-  for (const connector of connectors ?? [])
+  for (const connector of connectors ?? []) {
+    // A built-in service's id is its lowercase name (`linear`); people read it as the service's own.
+    const name = connector.name.charAt(0).toUpperCase() + connector.name.slice(1)
     grants.push({
       id: `connector:${connector.id}`,
-      title: connector.name,
+      title: name,
       detail: connector.needsSignIn ? 'Needs sign-in' : connector.enabled ? 'Connected' : 'Off',
       state: connector.needsSignIn && !connector.enabled ? 'setup' : connector.enabled ? 'on' : 'off',
       control: connector.needsSignIn && !connector.enabled ? { kind: 'open' } : { kind: 'connector', id: connector.id },
       section: 'connectors',
       target: 'Services',
       ...(connector.enabled && connector.needsSignIn ? { attention: '{0} needs sign-in' } : {}),
-      values: { 0: connector.name },
+      values: { 0: name },
     })
+  }
   const channels = input.channels
   if (channels && !channels.length)
     grants.push({
       id: 'channels',
-      title: 'Channels',
+      title: 'Chat apps',
       detail: 'Talk to Ramu from Slack, Discord, Telegram or WhatsApp',
       state: 'setup',
       control: { kind: 'open' },
-      section: 'connectors',
-      target: 'Channels',
+      section: 'chat-apps',
+      target: 'Linked chat apps',
     })
   for (const channel of channels ?? [])
     grants.push({
@@ -204,8 +207,8 @@ export function ramuGrants(input: GrantInput): Grant[] {
       detail: channel.linked ? 'Linked to you' : 'Waiting for your link code',
       state: channel.linked ? 'on' : 'setup',
       control: { kind: 'open' },
-      section: 'connectors',
-      target: 'Channels',
+      section: 'chat-apps',
+      target: 'Linked chat apps',
     })
   return grants
 }

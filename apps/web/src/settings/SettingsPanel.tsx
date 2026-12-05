@@ -49,6 +49,7 @@ import { ToggleRow } from './ToggleRow'
 import { NotificationSettings } from './NotificationSettings'
 import { AgentSetup, type SetupView } from './AgentSetup'
 import { ConnectorSettings, PluginSettings, SkillSettings } from '../connectors/ToolSettings'
+import { ChannelsSection } from '../connectors/ChannelsSection'
 import { CostPage } from '../usage/CostPage'
 import { settingsSectionOf } from '@ramu/shared/settingsMenu'
 import { RoutineSettings } from './RoutineSettings'
@@ -68,10 +69,9 @@ const SETUP_TABS: Record<string, SetupView> = {
   'Environment variables': 'environment',
   Rules: 'rules',
 }
-const CONNECTOR_TABS: Record<string, 'services' | 'mcp' | 'channels'> = {
+const CONNECTOR_TABS: Record<string, 'services' | 'mcp'> = {
   Services: 'services',
   'MCP servers': 'mcp',
-  Channels: 'channels',
 }
 
 export function SettingsPanel({
@@ -324,6 +324,7 @@ export function SettingsPanel({
                   />
                 )}
                 {page === 'connectors' && <ConnectorSettings show={connectorTab} />}
+                {page === 'chat-apps' && <ChannelsSection />}
                 {page === 'plugins' && <PluginSettings />}
                 {page === 'skills' && <SkillSettings onOpenPlugins={() => openAt('plugins', 'Plugins')} />}
                 {page === 'usage' && <CostPage embedded />}

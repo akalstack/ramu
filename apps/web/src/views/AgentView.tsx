@@ -51,7 +51,7 @@ import { FILE_DRAG_TYPE } from '../composer/ComposerSuggestions'
 import { ChatFind } from '../chat/ChatFind'
 import { effectiveStatus, latestTasks, parseTaskMessage, parseTaskStop } from '@ramu/shared/chat/agentTasks'
 import type { AgentTask } from '@ramu/shared/types'
-import { AutoResumeMenu, ProviderRouteChip } from '../models/ProviderRoute'
+import { ProviderRouteChip } from '../models/ProviderRoute'
 import { limitPlaceholder, limitResume } from '../models/limitCopy'
 import { ContextMeter, useContextUsage } from '../settings/Usage'
 import { CompactBeforeSendToggle, useCompactOffer } from '../chat/CompactBeforeSend'
@@ -1638,14 +1638,7 @@ export const AgentView = memo(function AgentView({
                               onChange={changeSettings}
                               disabled={viewOnly}
                               running={working}
-                              trailing={
-                                <>
-                                  {autoResume && !providerWait && (
-                                    <AutoResumeMenu autoResume={autoResume} readOnly={viewOnly} />
-                                  )}
-                                  <ContextMeter context={context} />
-                                </>
-                              }
+                              trailing={<ContextMeter context={context} />}
                             />
                           )
                         }

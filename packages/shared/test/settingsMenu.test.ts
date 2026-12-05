@@ -23,7 +23,7 @@ describe('settings menu', () => {
       'agent-setup',
       'usage',
     ])
-    expect(pages('Hosts and devices')).toEqual(['remote', 'system'])
+    expect(pages('Hosts and devices')).toEqual(['remote', 'chat-apps', 'system'])
     expect(pages('App')).toEqual(['appearance', 'editor', 'shortcuts', 'about'])
   })
 
@@ -46,7 +46,7 @@ describe('settings menu', () => {
     expect(settingsSectionOf('customize')).toBeUndefined()
   })
 
-  it('leaves only the host keyboard and screen pages to the host', () => {
-    expect(HOST_ONLY_SECTIONS).toEqual(['Editor and terminal', 'Keyboard shortcuts'])
+  it('leaves the host keyboard and screen pages, and linking chat apps, to the host', () => {
+    expect(HOST_ONLY_SECTIONS).toEqual(['Chat apps', 'Editor and terminal', 'Keyboard shortcuts'])
   })
 })

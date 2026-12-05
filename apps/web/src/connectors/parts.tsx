@@ -10,8 +10,13 @@ import { useHost } from '../workspace/HostProvider'
 
 /** A plugin's or server's brand, when its name is one Ramu has a mark for. */
 export function brandOf(name: string): BrandId | null {
-  const key = name.toLowerCase().replace(/[^a-z0-9-]/g, '')
+  // "Google calendar" and "google_calendar" are the server "google-calendar".
+  const key = name
+    .toLowerCase()
+    .replace(/[\s_]+/g, '-')
+    .replace(/[^a-z0-9-]/g, '')
   const aliases: Record<string, BrandId> = {
+    context7: 'upstash',
     flyio: 'fly',
     godotengine: 'godot',
     githubcopilot: 'github',

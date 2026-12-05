@@ -19,3 +19,15 @@ it('drops an unknown channel, a wrong outer shape, or a busy channel missing wha
   expect(pushMessage('term:data', { id: 't', data: 5 })).toBeNull()
   expect(pushMessage('background:connection', { connected: 'yes' })).toBeNull()
 })
+
+it('passes the channels that only say something changed, whose payload is null', () => {
+  for (const channel of [
+    'channels:changed',
+    'plugins:changed',
+    'toolSync:changed',
+    'identities:changed',
+    'account:changed',
+  ])
+    expect(pushMessage(channel, null)).toEqual({ channel, payload: null })
+  expect(pushMessage('channels:changed', {})).toBeNull()
+})

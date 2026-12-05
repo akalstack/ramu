@@ -1,12 +1,11 @@
 # Connectors
 
-A connector is a service Ramu signs in to, so threads and routines can use it: a service built into Ramu (Jira, Linear, Google, Microsoft), an MCP server, or a chat app linked as a channel. They are in **Settings → Work and tools → Connectors**, on the desktop and the phone, in three tabs:
+A connector is a service Ramu signs in to, so threads and routines can use it: a service built into Ramu (Jira, Linear, Google, Microsoft) or an MCP server. They are in **Settings → Work and tools → Connectors**, on the desktop and the phone, in two tabs:
 
 - **Services:** the services built into Ramu, with **Sign in**. There is nothing to install or review.
 - **MCP servers:** servers you added, recommended hosted servers, and servers a [plugin](plugins.md) added. Each one's tools are set to **Ask**, **Allow** or **Off** in **Choose tools**; reading runs without asking.
-- **Channels:** Telegram, Discord, Slack or WhatsApp linked as a [channel](channels.md), to reach Ramu's chat from the app.
 
-Packages from a plugin index, which bundle skills, MCP servers and more, are in [Plugins](plugins.md), next to Connectors. An MCP server a plugin added shows **From the ‹plugin› plugin** and **Open plugin** instead of **Remove** and **Edit**, since the plugin owns what it runs. **Find more** above the MCP servers opens Plugins showing only plugins that add tools. Triggers that start routines are set on the routine ([Background work](background-work.md)).
+Chat apps that reach Ramu's chat (Telegram, Discord, Slack, WhatsApp) are [channels](channels.md), in **Settings → Hosts and devices → Chat apps**. Packages from a plugin index, which bundle skills, MCP servers and more, are in [Plugins](plugins.md), next to Connectors. An MCP server a plugin added shows **From the ‹plugin› plugin** and **Open plugin** instead of **Remove** and **Edit**, since the plugin owns what it runs. **Find more** above the MCP servers opens Plugins showing only plugins that add tools. Triggers that start routines are set on the routine ([Background work](background-work.md)).
 
 ## Services built into Ramu
 
@@ -22,7 +21,7 @@ Jira and Linear ship in Ramu. They are listed under **Built into Ramu** in **Ser
 
 The key is checked with the service before it's kept, and the card shows whose it is. After it, the card asks for what is left: the Atlassian sign-in for Jira's tools, then **Choose tools**, where reading runs and writing asks by default. Atlassian's MCP server takes an API token only where an organization admin allows it, so Jira's tools sign in on their own while the token reads issues.
 
-When a thread started from a Jira or Linear issue has a pull request, Ramu links the pull request on the issue: a remote link on Jira, an attachment on Linear, once per pull request. It follows the connector's choice for its comment tool in **Choose tools**: **Allow** links straight away; otherwise the thread shows an approval card, and once it is declined Ramu never asks about that pull request again. A thread that isn't running when its pull request appears is asked the next time it runs.
+When a thread started from a Jira or Linear issue has a pull request, Ramu links the pull request on the issue: a remote link on Jira, an attachment on Linear, once per pull request. It follows the connector's choice for its comment tool in **Choose tools**: **Allow** links straight away; otherwise the thread shows an approval card, and once it is declined Ramu never asks about that pull request again. A thread that isn't running when its pull request appears is asked the next time it runs. A [plugin's issue source](plugins.md) with a `link` request gets the same link, and always asks first.
 
 The switch on the card stops its issues, tools and links; **Remove** takes out the key and the sign-in. A plugin you installed yourself under the name `jira` or `linear` has to be removed first.
 

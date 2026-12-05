@@ -331,6 +331,12 @@ const issueFields = z.strictObject({
   closed: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
   /** The source's query asks only for the person's own issues, so every one it lists is assigned to them. */
   assignedToMe: z.boolean().default(false),
+  /**
+   * Puts a thread's pull request on the issue it was started from, as Jira and Linear get a link: the request goes with
+   * the source's credential, and its strings may use `{query.issueKey}`, `{query.issueUrl}`, `{query.pullRequestUrl}`
+   * and `{query.pullRequestTitle}`. Ramu asks in the thread before each link.
+   */
+  link: request.optional(),
 })
 
 const dataSource = z.strictObject({
@@ -1300,17 +1306,45 @@ export function checkQuery(
   return { ok: true, query }
 }
 
+/**
+ * How far a plugin can be trusted, by where it comes from: Ramu's own signed index; Anthropic's own plugins (the
+ * `plugins/` folder of Claude's directory, or another Anthropic repository); a third-party plugin Anthropic accepted into
+ * Claude's directory; or any other source, which nobody reviewed.
+ */
+export type PluginTrust = 'ramu' | 'anthropic' | 'claude-directory' | 'community'
+
+export function pluginTrust(byRamu: boolean, index: string | null, source: string): PluginTrust {
+  if (byRamu) return 'ramu'
+  const where = source.trim()
+  if (where.startsWith(`${CLAUDE_PLUGIN_INDEX}/plugins/`)) return 'anthropic'
+  if (/^https:\/\/github\.com\/anthropics\//i.test(where) && !where.startsWith(CLAUDE_PLUGIN_INDEX)) return 'anthropic'
+  return index === CLAUDE_PLUGIN_INDEX ? 'claude-directory' : 'community'
+}
+
+/** What a plugin's card and page call each level of trust. */
+export const PLUGIN_TRUST_LABELS: Record<PluginTrust, string> = {
+  ramu: 'By Ramu',
+  anthropic: 'By Anthropic',
+  'claude-directory': 'In Claude’s directory',
+  community: 'Community · not reviewed',
+}
+
+/** An installed plugin's source as one address, its folder within the repository included. */
+export function pluginSourceAddress(source: PluginSourceInfo): string {
+  return source.path ? `${source.location.replace(/\.git$/, '')}/${source.path.replace(/^\.?\//, '')}` : source.location
+}
+
 /** Repository owners that publish other people's plugins, whose own picture would not stand for the plugin. */
 const DIRECTORY_OWNERS = new Set(['anthropics', 'akalstack'])
 
 /**
  * The picture a plugin's card shows when Ramu has no mark of its own for the service: the GitHub account its source
- * lives under, which for a vendor's plugin is the vendor's logo. A plugin kept inside a directory gets none.
+ * lives under, which for a vendor's plugin is the vendor's logo. A third-party plugin kept inside a directory gets none.
  */
 export function pluginPicture(source: string): string | null {
+  // Anthropic's own plugins in its directory are Anthropic's, so they carry its picture.
+  if (source.trim().startsWith(`${CLAUDE_PLUGIN_INDEX}/plugins/`)) return 'https://github.com/anthropics.png?size=96'
   const match = /^(?:https?:\/\/|git@)github\.com[/:]([A-Za-z0-9-]{1,39})\//.exec(source.trim())
   const owner = match?.[1]
-  return owner && !DIRECTORY_OWNERS.has(owner.toLowerCase())
-    ? `https://avatars.githubusercontent.com/${owner}?size=96`
-    : null
+  return owner && !DIRECTORY_OWNERS.has(owner.toLowerCase()) ? `https://github.com/${owner}.png?size=96` : null
 }

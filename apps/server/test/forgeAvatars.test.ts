@@ -10,6 +10,10 @@ describe('comment avatars', () => {
     expect(avatarAllowed('http://avatars.githubusercontent.com/u/1')).toBe(false)
     expect(avatarAllowed('https://evil.example.com/a.png')).toBe(false)
     expect(avatarAllowed('https://user:pw@gitlab.com/a.png')).toBe(false)
+    // github.com only for an account's picture, which redirects to the avatar host.
+    expect(avatarAllowed('https://github.com/AikidoSec.png?size=96')).toBe(true)
+    expect(avatarAllowed('https://github.com/AikidoSec/repo/raw/main/a.png')).toBe(false)
+    expect(avatarAllowed('https://github.com/login')).toBe(false)
   })
 
   it('returns a small image as a data URL once, and refuses anything else', async () => {

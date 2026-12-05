@@ -21,6 +21,8 @@ export function InlineAction({
     <Button
       {...props}
       type="button"
+      // Kept out of the 28px button sizing dialogs and settings pages give their buttons (styles.css).
+      data-inline-action=""
       variant="link"
       className={cn(
         INLINE,

@@ -841,8 +841,11 @@ export interface RamuMethods extends ArtifactMethods {
   'plugins.themes'(): import('./plugins').PluginTheme[]
   /** The languages enabled plugins add, with their translations. */
   'plugins.languages'(): import('./plugins').PluginLanguage[]
-  /** Listed plugins across every index, matching the words in `query`. */
-  'plugins.browse'(query?: string): import('./plugins').PluginListing[]
+  /**
+   * Listed plugins across every index, matching the words in `query`. `only: 'built-in'` lists the services built into
+   * Ramu without reading any index, so Settings → Connectors does not wait on the network.
+   */
+  'plugins.browse'(query?: string, only?: 'built-in'): import('./plugins').PluginListing[]
   /** Reads a plugin into a review; nothing is saved. `source` is a Git URL, a folder, or a name listed in `index`. */
   'plugins.stage'(input: {
     source: string

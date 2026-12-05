@@ -30,5 +30,22 @@ Brand marks for forges, hosting platforms, databases and services, in each brand
 | `figma.svg` | [Simple Icons](https://simpleicons.org) 16.33 (CC0 1.0) in the brand's color | https://www.figma.com/using-the-figma-brand/ |
 | `stripe.svg` | [Simple Icons](https://simpleicons.org) 16.33 (CC0 1.0) in the brand's color | https://stripe.com/newsroom/brand-assets |
 | `atlassian.svg` | [Simple Icons](https://simpleicons.org) 16.33 (CC0 1.0) in the brand's color | https://atlassian.design/foundations/logos |
+| `microsoft.svg` | SVGL | https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks |
+| `slack.svg` | SVGL | https://slack.com/media-kit |
+| `telegram.svg` | SVGL | https://telegram.org/tour/screenshots |
+| `discord.svg` | SVGL | https://discord.com/branding |
+| `whatsapp.svg` | SVGL | https://www.whatsapp.com/brand |
+| `gmail.svg` | SVGL | https://about.google/brand-resource-center/ |
+| `google-calendar.svg` | SVGL | https://about.google/brand-resource-center/ |
+| `google-drive.svg` | SVGL | https://about.google/brand-resource-center/ |
+| `google-docs.svg` | [Simple Icons](https://simpleicons.org) (CC0 1.0) in the brand's color | https://about.google/brand-resource-center/ |
+| `google-sheets.svg` | SVGL | https://about.google/brand-resource-center/ |
+| `google-slides.svg` | SVGL | https://about.google/brand-resource-center/ |
+| `outlook.svg` | SVGL | https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks |
+| `onedrive.svg` | SVGL | https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks |
+| `sharepoint.svg` | SVGL | https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks |
+| `teams.svg` | SVGL | https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks |
+| `upstash.svg` | SVGL | https://upstash.com |
+| `salesforce.svg` | SVGL | https://www.salesforce.com/company/legal/intellectual/ |
 
 After adding or changing a file here, add it to `BRAND_IDS` in `packages/shared/src/brands.ts` and run `node apps/mobile/scripts/gen-assets.mjs`.

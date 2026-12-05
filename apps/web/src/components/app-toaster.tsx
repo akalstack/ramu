@@ -66,18 +66,23 @@ function AppToastList({ closeLabel, listed }: { closeLabel: string; listed: Read
               {icon}
             </span>
           )}
+          {/* Actions sit under the text, so a long title or description keeps the toast's width instead of a narrow column. */}
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <ToastTitle />
             <ToastDescription />
+            {(data?.secondary || item.actionProps) && (
+              <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                <ToastAction />
+                {data?.secondary && (
+                  <Button variant="ghost" size="sm" onClick={data.secondary.onClick}>
+                    {data.secondary.label}
+                  </Button>
+                )}
+              </div>
+            )}
           </div>
-          {data?.secondary && (
-            <Button variant="ghost" size="sm" className="shrink-0" onClick={data.secondary.onClick}>
-              {data.secondary.label}
-            </Button>
-          )}
-          <ToastAction />
           {/* Only a click here counts as the user dismissing it; timeouts and programmatic closes don't call onDismiss. */}
-          <ToastClose aria-label={closeLabel} onClick={() => data?.onDismiss?.()} />
+          <ToastClose aria-label={closeLabel} className="self-start" onClick={() => data?.onDismiss?.()} />
         </ToastContent>
       </Toast>
     )

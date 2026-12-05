@@ -41,8 +41,8 @@ export const registerPluginHandlers: RegisterHandlers = (ctx) => {
     'plugins.themes': { args: z.tuple([]), run: () => service().themes() },
     'plugins.languages': { args: z.tuple([]), run: () => service().languages() },
     'plugins.browse': {
-      args: z.tuple([z.string().max(200).optional()]),
-      run: (query?: string) => service().browse(query),
+      args: z.tuple([z.string().max(200).optional(), z.literal('built-in').optional()]),
+      run: (query?: string, only?: 'built-in') => service().browse(query, only),
     },
     'plugins.stage': {
       args: z.tuple([

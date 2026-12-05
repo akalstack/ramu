@@ -30,6 +30,23 @@ export const BRAND_IDS = [
   'figma',
   'stripe',
   'atlassian',
+  'microsoft',
+  'slack',
+  'telegram',
+  'discord',
+  'whatsapp',
+  'gmail',
+  'google-calendar',
+  'google-drive',
+  'google-docs',
+  'google-sheets',
+  'google-slides',
+  'outlook',
+  'onedrive',
+  'sharepoint',
+  'teams',
+  'upstash',
+  'salesforce',
 ] as const
 
 export type BrandId = (typeof BRAND_IDS)[number]

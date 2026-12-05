@@ -1,3 +1,4 @@
+import { cn } from 'cn'
 import { useState } from 'react'
 import type { InstalledPlugin } from '@ramu/shared/plugins'
 import { Button } from '@/components/desktop-button'
@@ -103,11 +104,14 @@ export function Credential({
   slot,
   viewOnly,
   onChanged,
+  onSignInStarted,
 }: {
   plugin: InstalledPlugin
   slot: InstalledPlugin['credentials'][number]
   viewOnly: boolean
   onChanged: () => void
+  /** The browser sign-in has opened: it finishes there, after this card may have closed. */
+  onSignInStarted?: () => void
 }) {
   const invoke = useSettingsInvoke()
   // With two or more identities, a value can be kept for one of them, splitting the slot.
@@ -226,6 +230,7 @@ export function Credential({
               sandbox,
             })
             open(url)
+            onSignInStarted?.()
           })
         else
           void act(() =>
@@ -249,7 +254,13 @@ export function Credential({
           </>
         )}
       </p>
-      <div className="grid gap-2 sm:grid-cols-2">
+      {/* Two columns only when there are two or more values to paste; a lone key takes the row. */}
+      <div
+        className={cn(
+          'grid gap-2',
+          (declared.kind === 'sign-in' ? !!declared.clientSecret : declared.fields.length > 0) && 'sm:grid-cols-2',
+        )}
+      >
         <Input
           type={declared.kind === 'sign-in' ? 'text' : 'password'}
           className="w-full"

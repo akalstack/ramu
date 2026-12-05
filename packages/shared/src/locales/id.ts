@@ -1054,6 +1054,15 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Accounts and providers': 'Akun dan provider',
   'Memory and learning': 'Memori dan pembelajaran',
   'Hosts and phones': 'Host dan ponsel',
+  'Chat apps': 'Aplikasi chat',
+  'Linked chat apps': 'Aplikasi chat yang ditautkan',
+  'Link a chat app': 'Tautkan aplikasi chat',
+  'Loading chat apps…': 'Memuat aplikasi chat…',
+  'Each one is a bot or number of your own, kept on this host.': 'Masing-masing adalah bot atau nomor milik Anda sendiri, disimpan di host ini.',
+  'A bot you make with @BotFather': 'Bot yang Anda buat dengan @BotFather',
+  'A bot you add to your server': 'Bot yang Anda tambahkan ke server Anda',
+  'An app in your Slack workspace': 'Aplikasi di workspace Slack Anda',
+  'A separate number, linked as a device': 'Nomor terpisah, ditautkan sebagai perangkat',
   'Keep working while away': 'Tetap bekerja saat kamu pergi',
   'Editor and terminal': 'Editor dan terminal',
   'Connectors': 'Konektor',
@@ -1061,8 +1070,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Talk to Ramu’s chat on this host from a chat app. Ramu acts only for people on each channel’s list.':
     'Bicara dengan chat Ramu di host ini dari aplikasi chat. Ramu hanya bertindak untuk orang di daftar tiap kanal.',
   'Link Telegram': 'Tautkan Telegram',
-  'No chat apps linked. Link Telegram, Discord, Slack or WhatsApp to reach Ramu from there.':
-    'Belum ada aplikasi chat yang ditautkan. Tautkan Telegram, Discord, Slack, atau WhatsApp untuk menghubungi Ramu dari sana.',
   'Link chat apps in Ramu on the machine running this host.':
     'Tautkan aplikasi chat di Ramu pada mesin yang menjalankan host ini.',
   'In Telegram, message @BotFather, send /newbot and paste the token it gives you. To use it in groups, send /setprivacy and turn privacy off, so it can read the recent messages when it is called.':
@@ -1140,8 +1147,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Itu melebihi batas pemakaian kanal ini bulan ini. Pemiliknya sudah kuberi tahu.',
   '{0}’s request on {1} stopped at this channel’s monthly limit (${2}).':
     'Permintaan {0} di {1} berhenti di batas bulanan kanal ini (${2}).',
-  'Raise it in Settings → Work and tools → Connectors → Channels.':
-    'Naikkan di Pengaturan → Kerja dan alat → Konektor → Kanal.',
+  'Raise it in Settings → Hosts and devices → Chat apps.': 'Naikkan di Pengaturan → Host dan perangkat → Aplikasi chat.',
   'Ramu is waiting for you in the app to go on.': 'Ramu menunggumu di aplikasi untuk melanjutkan.',
   'That did not work this time.': 'Kali ini belum berhasil.',
   'Done.': 'Selesai.',
@@ -8466,6 +8472,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Export tools': 'Ekspor alat',
   'Add and sign in': 'Tambah dan masuk',
   'Agents do not get it until you turn it on.': 'Agent tidak mendapatkannya sampai kamu menyalakannya.',
+  'Waiting for its key': 'Menunggu kuncinya',
+  'Agents get it once the key below is saved.': 'Agen mendapatkannya setelah kunci di bawah disimpan.',
   'Agents use it in new turns.': 'Agent memakainya di giliran baru.',
   'Also teach agents {0}': 'Ajari agent {0} juga',
   'At least one agent uses it': 'Minimal satu agent memakainya',
@@ -9676,6 +9684,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Needs the Google or Microsoft connector with mail on': 'Perlu konektor Google atau Microsoft dengan email aktif',
   'Needs the Google or Microsoft connector with the calendar on': 'Perlu konektor Google atau Microsoft dengan kalender aktif',
   'Needs the Slack connector': 'Perlu konektor Slack',
+  'Any tracker': 'Pelacak mana pun',
   'When an issue is assigned to me': 'Saat issue ditugaskan ke saya',
   'When an issue in {0} is assigned to me': 'Saat issue di {0} ditugaskan ke saya',
   'When my review is requested': 'Saat review saya diminta',
@@ -9803,6 +9812,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Data sources': 'Sumber data',
   Translations: 'Terjemahan',
   'Community · not reviewed': 'Komunitas · belum ditinjau',
+  'By Anthropic': 'Dari Anthropic',
+  'In Claude’s directory': 'Di direktori Claude',
   'Runs code': 'Menjalankan kode',
   'Only themes and translations. It runs no code and gives agents nothing, so there is less to review.':
     'Hanya tema dan terjemahan. Plugin ini tidak menjalankan kode dan tidak memberi apa pun ke agen, jadi lebih sedikit yang perlu ditinjau.',

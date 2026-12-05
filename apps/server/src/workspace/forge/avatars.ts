@@ -23,7 +23,11 @@ const cache = new Map<string, Promise<string | null>>()
 export function avatarAllowed(url: string): boolean {
   try {
     const parsed = new URL(url)
-    return parsed.protocol === 'https:' && !parsed.username && AVATAR_HOSTS.some((host) => host.test(parsed.hostname))
+    if (parsed.protocol !== 'https:' || parsed.username) return false
+    // github.com/<owner>.png redirects to the owner's picture; avatars.githubusercontent.com/<owner> by name serves
+    // GitHub's grey placeholder for many organizations.
+    if (parsed.hostname === 'github.com') return /^\/[A-Za-z0-9-]{1,39}\.png$/.test(parsed.pathname)
+    return AVATAR_HOSTS.some((host) => host.test(parsed.hostname))
   } catch {
     return false
   }

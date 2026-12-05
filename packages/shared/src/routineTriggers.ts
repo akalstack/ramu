@@ -137,6 +137,21 @@ const TRACKER_NAMES: Record<string, string> = { github: 'GitHub', gitlab: 'GitLa
 /** A tracker's name from its Work → Issues id, for text that has only the id; a plugin's issue source goes by its own id. */
 export const issueTrackerName = (id: string) => TRACKER_NAMES[id] ?? id.replace(/^connector:/, '')
 
+/**
+ * The trackers an "issue assigned to me" trigger can keep to: any tracker first, then each one connected on the host,
+ * and the one the rule names even when it is no longer connected, so editing never drops it silently. Empty when there
+ * is nothing to choose between: one tracker or none, and no tracker named.
+ */
+export function trackerChoices(
+  connected: readonly { id: string; name: string }[],
+  current?: string,
+): { value: string; label: string }[] {
+  const choices = connected.map((tracker) => ({ value: tracker.id, label: tracker.name }))
+  if (current && !choices.some((choice) => choice.value === current))
+    choices.push({ value: current, label: issueTrackerName(current) })
+  return choices.length > 1 || current ? [{ value: '', label: 'Any tracker' }, ...choices] : []
+}
+
 /** How the editors and lists name a connector rule: an assigned-issue rule kept to one tracker says which. */
 export function describeConnector(rule: ConnectorTrigger, say: Say = english): string {
   if (rule.event === 'issue-assigned' && rule.tracker)

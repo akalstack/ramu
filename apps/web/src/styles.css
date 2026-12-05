@@ -933,7 +933,8 @@ kbd {
     .add-project-btn,
     .composer button,
     .start-dock button,
-    .row-button
+    .row-button,
+    [data-inline-action]
   ) {
   @apply min-h-7;
   @apply p-[0_12px];

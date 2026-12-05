@@ -327,8 +327,24 @@ describe('Work → Issues from the built-in Jira and Linear connectors', () => {
     await issues.attach('t1', 'https://linear.app/acme/issue/ENG-1')
     expect(trackerIssueOf(ws, 't1')).toEqual({
       tracker: 'linear',
+      name: 'Linear',
       key: 'ENG-1',
       url: 'https://linear.app/acme/issue/ENG-1',
+    })
+  })
+
+  it('remembers a plugin’s issue too, under its issue source, so its link request can link the pull request', async () => {
+    tasks = [task('t1', 'Faster builds', 'web')]
+    sources.connectors = vi.fn(() => [{ id: 'stories', label: 'Stories' }])
+    sources.connectorIssues = vi.fn(async () => [linearRow({ key: 'ST-7', url: 'https://stories.test/7' })])
+    const issues = index()
+    await issues.list({})
+    await issues.attach('t1', 'https://stories.test/7')
+    expect(trackerIssueOf(ws, 't1')).toEqual({
+      tracker: 'connector:stories',
+      name: 'Stories',
+      key: 'ST-7',
+      url: 'https://stories.test/7',
     })
   })
 })

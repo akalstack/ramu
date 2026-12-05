@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
+  CLAUDE_PLUGIN_INDEX,
+  DEFAULT_PLUGIN_INDEX,
   pluginPicture,
+  pluginSourceAddress,
+  pluginTrust,
   pluginKinds,
   pluginRunsCode,
   onlyLooks,
@@ -310,9 +314,13 @@ describe('readMarketplace', () => {
 describe('pluginPicture', () => {
   it('uses the GitHub account a vendor publishes from, and none for a directory’s own folder', () => {
     expect(pluginPicture('https://github.com/railwayapp/railway-skills.git')).toBe(
-      'https://avatars.githubusercontent.com/railwayapp?size=96',
+      'https://github.com/railwayapp.png?size=96',
     )
     expect(pluginPicture('https://github.com/anthropics/claude-plugins-official')).toBeNull()
+    expect(pluginPicture(`${CLAUDE_PLUGIN_INDEX}/plugins/code-review`)).toBe(
+      'https://github.com/anthropics.png?size=96',
+    )
+    expect(pluginPicture(`${CLAUDE_PLUGIN_INDEX}/external_plugins/github`)).toBeNull()
     expect(pluginPicture('https://gitlab.com/acme/plugin')).toBeNull()
   })
 })
@@ -430,5 +438,32 @@ describe('what a plugin is for', () => {
     })
     expect(read?.extensions?.['dev.getramu']?.signingKey).toBe('ssh-ed25519 AAAA octo')
     expect(listedKinds(read?.extensions?.['dev.getramu']?.adds)).toEqual(pluginKinds(folder))
+  })
+})
+
+describe('pluginTrust', () => {
+  const claude = CLAUDE_PLUGIN_INDEX
+  it("tells Anthropic's own plugins from the ones it accepted into Claude's directory", () => {
+    expect(pluginTrust(false, claude, `${claude}/plugins/code-review`)).toBe('anthropic')
+    expect(pluginTrust(false, claude, 'https://github.com/AikidoSec/aikido-claude-plugin.git')).toBe('claude-directory')
+    expect(pluginTrust(false, claude, `${claude}/external_plugins/github`)).toBe('claude-directory')
+  })
+
+  it('leaves another index unreviewed unless Ramu signed it', () => {
+    expect(pluginTrust(false, 'https://github.com/acme/plugins', 'https://github.com/acme/plugins/x')).toBe('community')
+    expect(pluginTrust(false, null, 'https://github.com/anthropics/skills')).toBe('anthropic')
+    expect(pluginTrust(true, DEFAULT_PLUGIN_INDEX, `${DEFAULT_PLUGIN_INDEX}/plugins/fly`)).toBe('ramu')
+  })
+
+  it("reads an installed plugin's folder as part of its address", () => {
+    const source = {
+      kind: 'git',
+      location: `${claude}.git`,
+      path: 'plugins/code-review',
+      commit: null,
+      index: claude,
+      signedBy: null,
+    } as const
+    expect(pluginTrust(false, source.index, pluginSourceAddress(source))).toBe('anthropic')
   })
 })

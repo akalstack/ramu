@@ -77,12 +77,15 @@ const trackerIssueKey = (taskId: string) => `tracker-issue:${taskId}`
 
 /** A built-in tracker's issue a thread was started from, for linking its pull request there. */
 export interface TrackerIssueLink {
-  tracker: BuiltInTracker
+  /** `jira`, `linear`, or `connector:<id>` for a plugin's issue source. */
+  tracker: string
+  /** The tracker's name as Work → Issues shows it, for the approval card. */
+  name?: string
   key: string
   url: string
 }
 
-/** The built-in tracker's issue a thread was started from, or null. */
+/** The tracker issue a thread was started from (Jira, Linear or a plugin's), or null. */
 export function trackerIssueOf(workspace: Pick<Workspace, 'getAppState'>, taskId: string): TrackerIssueLink | null {
   return workspace.getAppState<TrackerIssueLink | null>(trackerIssueKey(taskId), null)
 }
@@ -209,8 +212,15 @@ export class IssueIndex {
       const link: IssueLink = { repoId: issue.repoId, number: issue.number, title: issue.title, url: issue.url }
       this.workspace.setAppState(issueKey(taskId), link)
     }
-    if (issue.tracker === 'jira' || issue.tracker === 'linear') {
-      const link: TrackerIssueLink = { tracker: issue.tracker, key: issue.key, url: issue.url }
+    // A forge issue is closed by its pull request instead; a tracker's gets the pull request's link.
+    if (issue.tracker !== 'github' && issue.tracker !== 'gitlab') {
+      const name = this.snapshot?.trackers.find((tracker) => tracker.id === issue.tracker)?.name
+      const link: TrackerIssueLink = {
+        tracker: issue.tracker,
+        ...(name ? { name } : {}),
+        key: issue.key,
+        url: issue.url,
+      }
       this.workspace.setAppState(trackerIssueKey(taskId), link)
     }
   }

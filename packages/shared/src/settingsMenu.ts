@@ -33,6 +33,8 @@ export const SETTINGS_MENU = [
   { id: 'agent-setup', label: 'Rules and environment', group: 'Work and tools', phone: true },
   { id: 'usage', label: 'Usage and limits', group: 'Work and tools', phone: true },
   { id: 'remote', label: 'Hosts and phones', group: 'Hosts and devices', phone: true },
+  // Linking a chat app pastes a bot token and copies an app manifest: work for the host's own keyboard.
+  { id: 'chat-apps', label: 'Chat apps', group: 'Hosts and devices', phone: false },
   { id: 'system', label: 'Keep working while away', group: 'Hosts and devices', phone: true },
   { id: 'appearance', label: 'Appearance', group: 'App', phone: true },
   { id: 'editor', label: 'Editor and terminal', group: 'App', phone: false },

@@ -35,7 +35,7 @@ export function NotificationSettings({ draft, onChange, busy }: DraftProps) {
   const notifications = draft.notifications
   const invoke = useSettingsInvoke()
   const hostKey = useContext(SettingsScopeContext)?.primaryId ?? ''
-  // The same read as Connectors → Channels: a channel whose owner linked their account can carry notices.
+  // The same read as Settings → Chat apps: a channel whose owner linked their account can carry notices.
   const channels = useQuery({ queryKey: ['channels', hostKey], queryFn: () => invoke('channels.list') })
   const reachOptions = reachMeOnOptions(channels.data?.channels ?? []).map((option) => ({
     value: option.value,

@@ -36,6 +36,23 @@ import linear from '../assets/brands/linear.svg'
 import figma from '../assets/brands/figma.svg'
 import stripe from '../assets/brands/stripe.svg'
 import atlassian from '../assets/brands/atlassian.svg'
+import microsoft from '../assets/brands/microsoft.svg'
+import slack from '../assets/brands/slack.svg'
+import telegram from '../assets/brands/telegram.svg'
+import discord from '../assets/brands/discord.svg'
+import whatsapp from '../assets/brands/whatsapp.svg'
+import gmail from '../assets/brands/gmail.svg'
+import googleCalendar from '../assets/brands/google-calendar.svg'
+import googleDrive from '../assets/brands/google-drive.svg'
+import googleDocs from '../assets/brands/google-docs.svg'
+import googleSheets from '../assets/brands/google-sheets.svg'
+import googleSlides from '../assets/brands/google-slides.svg'
+import outlook from '../assets/brands/outlook.svg'
+import onedrive from '../assets/brands/onedrive.svg'
+import sharepoint from '../assets/brands/sharepoint.svg'
+import teams from '../assets/brands/teams.svg'
+import upstash from '../assets/brands/upstash.svg'
+import salesforce from '../assets/brands/salesforce.svg'
 
 /** Each brand's own mark in its own colors; a black mark has a light version for dark surfaces. */
 const MARKS: Record<BrandId, { light: string; dark?: string }> = {
@@ -66,6 +83,23 @@ const MARKS: Record<BrandId, { light: string; dark?: string }> = {
   figma: { light: figma },
   stripe: { light: stripe },
   atlassian: { light: atlassian },
+  microsoft: { light: microsoft },
+  slack: { light: slack },
+  telegram: { light: telegram },
+  discord: { light: discord },
+  whatsapp: { light: whatsapp },
+  gmail: { light: gmail },
+  'google-calendar': { light: googleCalendar },
+  'google-drive': { light: googleDrive },
+  'google-docs': { light: googleDocs },
+  'google-sheets': { light: googleSheets },
+  'google-slides': { light: googleSlides },
+  outlook: { light: outlook },
+  onedrive: { light: onedrive },
+  sharepoint: { light: sharepoint },
+  teams: { light: teams },
+  upstash: { light: upstash },
+  salesforce: { light: salesforce },
 }
 const FALLBACKS = { git: GitBranch, cloud: Cloud, database: Database, service: Boxes }
 

@@ -3,8 +3,11 @@ import { ActivityIndicator, ScrollView, View } from 'react-native'
 import { translate } from '@ramu/shared/i18n'
 import {
   PLUGIN_KIND_FILTERS,
+  PLUGIN_TRUST_LABELS,
   pluginKinds,
   pluginRunsCode,
+  pluginSourceAddress,
+  pluginTrust,
   type InstalledPlugin,
   type PluginKind,
 } from '@ramu/shared/plugins'
@@ -142,7 +145,13 @@ export function InstalledPackages({ hostId, builtIn }: { hostId: string; builtIn
                   description={entry.contents.description ?? ''}
                   help={[
                     !entry.enabled ? t('Off') : null,
-                    builtIn ? null : entry.byRamu ? t('By Ramu') : t('Community · not reviewed'),
+                    builtIn
+                      ? null
+                      : t(
+                          PLUGIN_TRUST_LABELS[
+                            pluginTrust(entry.byRamu, entry.source.index, pluginSourceAddress(entry.source))
+                          ],
+                        ),
                     !builtIn && pluginRunsCode(entry.contents) ? t('Runs code') : null,
                     entry.source.kind === 'development' ? t('Development') : null,
                     missing.length ? t('Needs {what}', { what: missing.map((slot) => slot.label).join(', ') }) : null,

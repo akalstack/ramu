@@ -291,7 +291,7 @@ import { execFileSync } from 'node:child_process'
 import { ensureToolsOnPath, setAccountRestriction } from './providers/providerBinaries'
 import { accountKey } from '@ramu/shared/identities'
 import { setConnectionIdentityScope } from './connectors/mcp/policy'
-import { RAMU_INDEX_KEY } from '@ramu/shared/plugins'
+import { isBuiltInTracker, RAMU_INDEX_KEY } from '@ramu/shared/plugins'
 import { NO_PROJECT, type AgentSessionInfo, type RoutineInput, type SetupOmission } from '@ramu/shared/types'
 
 const config = loadConfig()
@@ -1767,8 +1767,10 @@ plugins.start()
 const issues = new IssueIndex(workspace, hostIssueSources(plugins), pullRequestIndex)
 const issueWriteBack = new IssueWriteBack({
   issueOf: (taskId) => trackerIssueOf(workspace, taskId),
-  ready: (tracker) => plugins.trackerReady(tracker),
+  ready: (tracker) => plugins.issueLinkReady(tracker),
   choice: (tracker) => {
+    // A plugin's issue source has no tool choices of its own to follow, so its link always asks.
+    if (!isBuiltInTracker(tracker)) return 'ask'
     const servers = plugins.list().find((entry) => entry.source.kind === 'built-in' && entry.name === tracker)
     return writeChoice(
       getMcpConnector().policy.snapshot().grants,
@@ -1780,7 +1782,7 @@ const issueWriteBack = new IssueWriteBack({
     if (!session || !['starting', 'running'].includes(session.state)) return null
     return agents.requestPermission(session.id, subject, detail)
   },
-  link: (tracker, issueKey, pr) => plugins.linkPullRequest(tracker, issueKey, pr),
+  link: (tracker, issue, pr) => plugins.linkPullRequest(tracker, issue, pr),
   getState: (key, fallback) => workspace.getAppState(key, fallback),
   setState: (key, value) => workspace.setAppState(key, value),
   failed: (message) => console.warn(message),

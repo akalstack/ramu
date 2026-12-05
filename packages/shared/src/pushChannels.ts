@@ -101,6 +101,15 @@ const ARRAY_PAYLOADS = new Set<string>([
   'models:news',
 ])
 
+/** Channels that only say something changed, with null for a payload: the listener reads the list again. */
+const NULL_PAYLOADS = new Set<string>([
+  'channels:changed',
+  'plugins:changed',
+  'toolSync:changed',
+  'identities:changed',
+  'account:changed',
+] satisfies { [K in keyof PushEvents]: PushEvents[K] extends null ? K : never }[keyof PushEvents][])
+
 /** Fields a client reads straight away on the busiest channels, with their type. */
 const REQUIRED: Partial<Record<keyof PushEvents, Record<string, 'string' | 'number' | 'boolean' | 'object'>>> = {
   'agent:event': { sessionId: 'string', event: 'object' },
@@ -132,6 +141,7 @@ const allChannels = new Set<string>([...HOST_PUSH_CHANNELS, ...WINDOW_PUSH_CHANN
 export function pushMessage(channel: unknown, payload: unknown): PushMessage | null {
   if (typeof channel !== 'string' || !allChannels.has(channel)) return null
   if (ARRAY_PAYLOADS.has(channel)) return Array.isArray(payload) ? ({ channel, payload } as PushMessage) : null
+  if (NULL_PAYLOADS.has(channel)) return payload === null ? ({ channel, payload } as PushMessage) : null
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null
   const fields = REQUIRED[channel as keyof PushEvents]
   if (fields)

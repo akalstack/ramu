@@ -10,6 +10,8 @@ import {
   onlyLooks,
   pluginKinds,
   pluginRunsCode,
+  pluginSourceAddress,
+  pluginTrust,
   type PluginKind,
   type InstalledPlugin,
   type PluginListing,
@@ -142,7 +144,7 @@ function Packages({ open: requested, install, kind: requestedKind, builtIn }: Se
       (list) => setInstalled(list.filter((entry) => builtInInstalled(entry) === builtIn)),
       (reason) => setError(errorText(reason)),
     )
-    void invoke('plugins.browse').then(
+    void invoke('plugins.browse', undefined, builtIn ? 'built-in' : undefined).then(
       (list) => setListings(list.filter((entry) => builtInListing(entry) === builtIn)),
       (reason) => setError(errorText(reason)),
     )
@@ -267,10 +269,17 @@ function Packages({ open: requested, install, kind: requestedKind, builtIn }: Se
   // A built-in plugin being signed in to: once its key is saved, its next step (an account sign-in, then its tools)
   // follows as after an install.
   const [following, setFollowing] = useState<string | null>(null)
+  /**
+   * A built-in service opened from Sign in is only being tried until its key is saved or its browser sign-in starts:
+   * closing its card before then takes it out again, so looking at a service never leaves it installed.
+   */
+  const [trial, setTrial] = useState<string | null>(null)
   useEffect(() => {
     const plugin = following ? installed?.find((entry) => entry.id === following) : undefined
     if (!plugin || plugin.credentials.some((slot) => slot.state !== 'saved')) return
     setFollowing(null)
+    // Set up now: it is installed, whatever its card does next.
+    setTrial(null)
     nextStep([plugin])
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the list each save reloads
   }, [installed, following])
@@ -280,9 +289,17 @@ function Packages({ open: requested, install, kind: requestedKind, builtIn }: Se
     void act(`listing:${name}`, async () => {
       const plugin = await invoke('plugins.addBuiltIn', name)
       load()
+      setTrial(plugin.id)
       setOpenId(plugin.id)
       setFollowing(plugin.id)
     })
+  }
+  const closeDetail = () => {
+    const tried = installed?.find((plugin) => plugin.id === trial && plugin.id === openId)
+    setOpenId(null)
+    setTrial(null)
+    if (tried?.credentials.some((slot) => slot.state !== 'saved'))
+      void invoke('plugins.remove', tried.id).then(load, (reason) => setError(errorText(reason)))
   }
   const openListing = (listing: PluginListing) => {
     if (listing.index === BUILT_IN_CONNECTOR_INDEX) return signInBuiltIn(listing.name)
@@ -309,10 +326,15 @@ function Packages({ open: requested, install, kind: requestedKind, builtIn }: Se
   useEffect(() => {
     if (requestedKind !== undefined) setKind(requestedKind ?? '')
   }, [requestedKind])
-  const searched = (installed ?? []).filter((plugin) => matches(plugin, query))
+  // The service being tried stays among what is offered, not what is installed, until it is set up.
+  const trying = installed?.find((plugin) => plugin.id === trial)?.name
+  const searched = (installed ?? []).filter((plugin) => plugin.id !== trial && matches(plugin, query))
   const searchedListings = useMemo(
-    () => (listings ?? []).filter((listing) => !listing.installed && listingMatches(listing, query)),
-    [listings, query],
+    () =>
+      (listings ?? []).filter(
+        (listing) => (!listing.installed || listing.name === trying) && listingMatches(listing, query),
+      ),
+    [listings, query, trying],
   )
   const kindCounts = PLUGIN_KIND_FILTERS.map((filter) => ({
     ...filter,
@@ -352,7 +374,12 @@ function Packages({ open: requested, install, kind: requestedKind, builtIn }: Se
       muted={!plugin.enabled}
       badge={
         <>
-          {!builtIn && <TrustBadges byRamu={plugin.byRamu} runsCode={pluginRunsCode(plugin.contents)} />}
+          {!builtIn && (
+            <TrustBadges
+              trust={pluginTrust(plugin.byRamu, plugin.source.index, pluginSourceAddress(plugin.source))}
+              runsCode={pluginRunsCode(plugin.contents)}
+            />
+          )}
           {plugin.source.kind === 'development' && <Badge variant="outline">{t('Development')}</Badge>}
           {plugin.update && <Badge variant="secondary">{t('Update')}</Badge>}
           {!plugin.enabled && <Badge variant="outline">{t('Off')}</Badge>}
@@ -376,7 +403,12 @@ function Packages({ open: requested, install, kind: requestedKind, builtIn }: Se
       subtitle={listing.description}
       badge={
         <>
-          {!builtIn && <TrustBadges byRamu={listing.byRamu} runsCode={listing.runsCode} />}
+          {!builtIn && (
+            <TrustBadges
+              trust={pluginTrust(listing.byRamu, listing.index, listing.source)}
+              runsCode={listing.runsCode}
+            />
+          )}
           {listing.alternatives.length > 0 && (
             <Badge variant="outline" title={listing.alternatives.map((entry) => entry.indexName).join(', ')}>
               {t('Also in {0}', { '0': indexLabel(listing.alternatives[0]!) })}
@@ -619,7 +651,8 @@ function Packages({ open: requested, install, kind: requestedKind, builtIn }: Se
           projects={projects}
           busy={busy}
           onChanged={load}
-          onClose={() => setOpenId(null)}
+          onClose={closeDetail}
+          onSignInStarted={() => setTrial(null)}
           onUpdate={() => void act('update', async () => setReview(await invoke('plugins.updateReview', open.id)))}
           onToggle={(enabled) => void act('toggle', () => invoke('plugins.setEnabled', open.id, enabled).then(load))}
           onPart={(server, on) =>
@@ -816,6 +849,7 @@ function PluginDetail({
   onUse,
   onRemove,
   onCompanion,
+  onSignInStarted,
 }: {
   plugin: InstalledPlugin
   sync: ReturnType<typeof useToolSync>['status']
@@ -829,6 +863,7 @@ function PluginDetail({
   onUse: (use: UseChoice) => void
   onRemove: () => void
   onCompanion: (companion: { index: string; name: string }) => void
+  onSignInStarted?: () => void
 }) {
   useLanguage()
   const [confirmRemove, setConfirmRemove] = useState(false)
@@ -849,6 +884,8 @@ function PluginDetail({
         <RemoveElsewhere control={elsewhere} />
       </Dialog>
     )
+  // On with a key still to save does nothing yet: the card says what it waits for, not that agents have it.
+  const waitingForKey = plugin.credentials.some((slot) => slot.state !== 'saved')
   return (
     <Dialog
       title={displayName(plugin.name)}
@@ -866,9 +903,15 @@ function PluginDetail({
         <PluginHeading contents={plugin.contents} source={plugin.source} byRamu={plugin.byRamu} />
         <div className="flex items-center justify-between gap-3 rounded-(--radius-s) bg-fill px-3 py-2">
           <span className="flex flex-col">
-            <span className="text-control text-foreground">{plugin.enabled ? t('On') : t('Off')}</span>
+            <span className="text-control text-foreground">
+              {!plugin.enabled ? t('Off') : waitingForKey ? t('Waiting for its key') : t('On')}
+            </span>
             <span className="text-caption text-muted-foreground">
-              {plugin.enabled ? t('Agents use it in new turns.') : t('Agents do not get it until you turn it on.')}
+              {!plugin.enabled
+                ? t('Agents do not get it until you turn it on.')
+                : waitingForKey
+                  ? t('Agents get it once the key below is saved.')
+                  : t('Agents use it in new turns.')}
             </span>
           </span>
           <Switch
@@ -882,7 +925,14 @@ function PluginDetail({
           <AccountSignIn key={account.server} account={account} viewOnly={false} onChanged={onChanged} />
         ))}
         {plugin.credentials.map((slot) => (
-          <Credential key={slot.id} plugin={plugin} slot={slot} viewOnly={false} onChanged={onChanged} />
+          <Credential
+            key={slot.id}
+            plugin={plugin}
+            slot={slot}
+            viewOnly={false}
+            onChanged={onChanged}
+            onSignInStarted={onSignInStarted}
+          />
         ))}
         <UseFor
           value={{ providers: plugin.providers, place: placeOf(plugin.scope) }}

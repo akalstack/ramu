@@ -1,6 +1,7 @@
 import type { TranslationValues } from '../src/i18n'
 import { describe, expect, it } from 'vitest'
 import {
+  trackerChoices,
   TRIGGER_PRESETS,
   applyPreset,
   asTiming,
@@ -174,5 +175,30 @@ describe('reminders', () => {
     const once = routine({ message: 'Once', rule: { kind: 'once', at: '2026-12-02T09:00:00+07:00' } })
     expect(asksWhichTimes(once, { ...once, rule: { kind: 'once', at: '2026-12-03T09:00:00+07:00' } })).toBe(false)
     expect(asksWhichTimes(undefined, standup)).toBe(false)
+  })
+})
+
+describe('tracker choices for an issue assigned to me', () => {
+  const jira = { id: 'jira', name: 'Jira' }
+  const linear = { id: 'linear', name: 'Linear' }
+  it('offers any tracker and each connected one, and nothing to choose with a single tracker', () => {
+    expect(trackerChoices([jira, linear])).toEqual([
+      { value: '', label: 'Any tracker' },
+      { value: 'jira', label: 'Jira' },
+      { value: 'linear', label: 'Linear' },
+    ])
+    expect(trackerChoices([jira])).toEqual([])
+    expect(trackerChoices([])).toEqual([])
+  })
+  it('keeps the tracker a rule names after it is disconnected, so editing never drops it', () => {
+    expect(trackerChoices([jira], 'connector:shortcut')).toEqual([
+      { value: '', label: 'Any tracker' },
+      { value: 'jira', label: 'Jira' },
+      { value: 'connector:shortcut', label: 'shortcut' },
+    ])
+    expect(trackerChoices([jira], 'jira')).toEqual([
+      { value: '', label: 'Any tracker' },
+      { value: 'jira', label: 'Jira' },
+    ])
   })
 })

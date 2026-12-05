@@ -49,7 +49,7 @@ it('keeps plugins, connectors and skills in Settings, under the pages that hold 
     searchSettings(query, (text) => text, pageLabel).find((result) => result.title === title)!
   expect(find('marketplace', 'Plugins')).toMatchObject({ kind: 'page', section: 'plugins', label: 'Plugins' })
   expect(find('jira', 'Services')).toMatchObject({ kind: 'page', section: 'connectors', label: 'Connectors' })
-  expect(find('telegram', 'Channels')).toMatchObject({ section: 'connectors', label: 'Connectors' })
+  expect(find('telegram', 'Linked chat apps')).toMatchObject({ section: 'chat-apps', label: 'Chat apps' })
   expect(find('mcp servers', 'MCP servers')).toMatchObject({ section: 'connectors', label: 'Connectors' })
   expect(find('skills', 'Skills')).toMatchObject({ section: 'skills', label: 'Skills' })
   expect(find('environment variables', 'Environment variables')).toMatchObject({ label: 'Rules and environment' })

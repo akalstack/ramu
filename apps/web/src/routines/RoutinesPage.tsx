@@ -1147,7 +1147,9 @@ function RoutineEditor({
         {rule.kind === 'forge' && (
           <ForgeTriggerFields key={rule.event} rule={rule} onRule={setRule} repos={repoSlugs} />
         )}
-        {rule.kind === 'connector' && <ConnectorFields rule={rule} states={triggerStates} onRule={setRule} />}
+        {rule.kind === 'connector' && (
+          <ConnectorFields hostId={runsOn} rule={rule} states={triggerStates} onRule={setRule} />
+        )}
         {input.message?.trim() && (
           <ReminderTiming rule={rule} timezone={input.timezone} firstTime={preview[0] ?? null} onRule={setRule} />
         )}

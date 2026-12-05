@@ -86,7 +86,7 @@ vi.mock('../src/workspace/HostProvider', () => ({
 vi.mock('../src/chat/Notifications', () => ({ notifyError: () => {} }))
 vi.mock('../src/workspace/TaskPane', () => ({ errorText: (error: unknown) => String(error) }))
 
-const { AutoResumeMenu, ProviderRouteChip } = await import('../src/models/ProviderRoute')
+const { ProviderRouteChip } = await import('../src/models/ProviderRoute')
 const { autoResumeControl } = await import('../src/models/autoResumeMenu')
 
 const settings: AgentSettings = {
@@ -114,21 +114,6 @@ beforeEach(() => {
   state.accountUsage = []
   state.providerBinaries = {}
   state.calls = []
-})
-
-it('offers Auto-resume in the composer bar as a quiet icon with the same three items', () => {
-  const html = renderToStaticMarkup(createElement(AutoResumeMenu, { autoResume: control }))
-  expect(html).toContain('data-menu="Auto-resume: On (default)"')
-  const [menu] = state.menus
-  expect(menu!.className).toContain('w-7')
-  expect(labels(menu!.items)).toEqual([
-    'Auto-resume at a usage limit',
-    'Use default (on)',
-    'On',
-    'Off',
-    '—',
-    'Fallback settings…',
-  ])
 })
 
 it('leaves the chip row empty when there is nothing to warn about, with or without Auto-resume', () => {
@@ -218,7 +203,6 @@ it('previews the next provider rather than another Claude subscription, and read
 it('keeps provider status visible while disabling routing controls for a viewer', () => {
   const html = render({ limited: true, readOnly: true })
   expect(html).toContain('data-menu=')
-  renderToStaticMarkup(createElement(AutoResumeMenu, { autoResume: control, readOnly: true }))
-  expect(state.menus.length).toBeGreaterThan(1)
+  expect(state.menus.length).toBeGreaterThan(0)
   expect(state.menus.every((menu) => menu.disabled)).toBe(true)
 })

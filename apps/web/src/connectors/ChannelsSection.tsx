@@ -22,16 +22,13 @@ import { copyText, invoke as openOnThisComputer } from '../ipc'
 import { errorText } from '../lib/errors'
 import { SettingsScopeContext, useSettingsEvents, useSettingsInvoke } from '../settings/SettingsScope'
 import { useQrImage } from '../settings/usePairingOffer'
-import {
-  SETTINGS_CARD_LINE,
-  SettingsCard,
-  SettingsCardList,
-  SettingsEmpty,
-  SettingsSectionHead,
-} from '../settings/cards'
+import { SETTINGS_CARD_LINE, SettingsCard, SettingsCardList, SettingsEmpty } from '../settings/cards'
+import { ExtensionGrid, ExtensionIcon, ExtensionItem, Quiet, SectionTitle } from './parts'
 
 interface AppCopy {
   name: string
+  /** One line under the app's name in the list to link from. */
+  about: string
   link: string
   setup: string
   /** The page where the bot is made, and its button. */
@@ -51,6 +48,7 @@ const numericId = (typed: string) => (/^\d{1,20}$/.test(typed.trim()) ? typed.tr
 const APPS: Record<ChannelKind, AppCopy> = {
   telegram: {
     name: 'Telegram',
+    about: 'A bot you make with @BotFather',
     link: 'Link Telegram',
     setup:
       'In Telegram, message @BotFather, send /newbot and paste the token it gives you. To use it in groups, send /setprivacy and turn privacy off, so it can read the recent messages when it is called.',
@@ -64,6 +62,7 @@ const APPS: Record<ChannelKind, AppCopy> = {
   },
   discord: {
     name: 'Discord',
+    about: 'A bot you add to your server',
     link: 'Link Discord',
     setup:
       'In the Discord Developer Portal, make an application, open Bot, turn on Message Content Intent, then reset the token and paste it here. Add the bot to a server you are in, so you can message it.',
@@ -77,6 +76,7 @@ const APPS: Record<ChannelKind, AppCopy> = {
   },
   slack: {
     name: 'Slack',
+    about: 'An app in your Slack workspace',
     link: 'Link Slack',
     setup:
       'In Slack’s app settings, choose Create New App → From a manifest, pick your workspace and paste the manifest below. Install the app to the workspace and copy the Bot User OAuth Token from OAuth & Permissions. Then, under Basic Information, make an app-level token with connections:write.',
@@ -90,6 +90,7 @@ const APPS: Record<ChannelKind, AppCopy> = {
   },
   whatsapp: {
     name: 'WhatsApp',
+    about: 'A separate number, linked as a device',
     link: 'Link WhatsApp',
     setup:
       'Ramu links a separate WhatsApp number to this host as a device, the way WhatsApp Web links. Have that number’s phone at hand to scan a QR code.',
@@ -153,7 +154,7 @@ const SLACK_MANIFEST = JSON.stringify(
 )
 
 /**
- * Settings → Connectors → Channels: chat apps linked to this host's Ramu chat, each with who may talk there (the
+ * Settings → Hosts and devices → Chat apps: chat apps linked to this host's Ramu chat, each with who may talk there (the
  * owner, Can ask senders and groups), what it ignored, its reactions and its monthly limit.
  */
 export function ChannelsSection() {
@@ -170,56 +171,81 @@ export function ChannelsSection() {
   const summary = channels.data
   const put = (next: ChannelsSummary) => queries.setQueryData(key, next)
   return (
-    <section className="flex flex-col" aria-label={t('Channels')}>
-      <SettingsSectionHead
-        title={t('Channels')}
-        help={t('Talk to Ramu’s chat on this host from a chat app. Ramu acts only for people on each channel’s list.')}
-        action={
-          summary?.canAdminister && !adding ? (
-            <span className="flex flex-wrap items-center justify-end gap-2">
-              {CHANNEL_KINDS.map((kind) => (
-                <Button key={kind} variant="secondary" size="sm" onClick={() => setAdding(kind)}>
-                  {t(APPS[kind].link)}
-                </Button>
-              ))}
-            </span>
-          ) : undefined
-        }
-      />
+    <section className="@container flex flex-col" aria-label={t('Chat apps')}>
+      <p className="m-0 pb-4 text-caption text-muted-foreground">
+        {t('Talk to Ramu’s chat on this host from a chat app. Ramu acts only for people on each channel’s list.')}
+      </p>
       {channels.error && (
         <p role="alert" className="m-0 mb-3 text-caption text-destructive">
           {errorText(channels.error)}
         </p>
       )}
-      {adding && (
-        <LinkApp
-          kind={adding}
-          onDone={(added) => {
-            setAdding(null)
-            if (added && summary) put({ ...summary, channels: [...summary.channels, added] })
-          }}
-        />
+      {!summary ? (
+        !channels.error && <Quiet>{t('Loading chat apps…')}</Quiet>
+      ) : (
+        <>
+          {summary.channels.length > 0 && (
+            <>
+              <SectionTitle title={t('Linked chat apps')} count={summary.channels.length} />
+              <SettingsCardList>
+                {summary.channels.map((channel) => (
+                  <ChannelCard
+                    key={channel.id}
+                    channel={channel}
+                    canAdminister={summary.canAdminister}
+                    onChange={(next) =>
+                      put({ ...summary, channels: summary.channels.map((c) => (c.id === next.id ? next : c)) })
+                    }
+                    onRemoved={put}
+                  />
+                ))}
+              </SettingsCardList>
+            </>
+          )}
+          {adding ? (
+            <>
+              <SectionTitle title={t(APPS[adding].link)} />
+              <LinkApp
+                kind={adding}
+                onDone={(added) => {
+                  setAdding(null)
+                  if (added) put({ ...summary, channels: [...summary.channels, added] })
+                }}
+              />
+            </>
+          ) : summary.canAdminister ? (
+            <>
+              <SectionTitle
+                title={t('Link a chat app')}
+                help={t('Each one is a bot or number of your own, kept on this host.')}
+              />
+              <ExtensionGrid label={t('Link a chat app')}>
+                {/* One WhatsApp number waits for its code at a time; its card above has the code to scan. */}
+                {CHANNEL_KINDS.filter(
+                  (kind) => kind !== 'whatsapp' || !summary.channels.some((c) => c.kind === kind && !c.account),
+                ).map((kind) => (
+                  <ExtensionItem
+                    key={kind}
+                    name={kind}
+                    title={APPS[kind].name}
+                    subtitle={t(APPS[kind].about)}
+                    onOpen={() => setAdding(kind)}
+                    action={
+                      <Button size="sm" variant="secondary" onClick={() => setAdding(kind)}>
+                        {t('Link')}
+                      </Button>
+                    }
+                  />
+                ))}
+              </ExtensionGrid>
+            </>
+          ) : (
+            !summary.channels.length && (
+              <SettingsEmpty>{t('Link chat apps in Ramu on the machine running this host.')}</SettingsEmpty>
+            )
+          )}
+        </>
       )}
-      <SettingsCardList>
-        {summary?.channels.map((channel) => (
-          <ChannelCard
-            key={channel.id}
-            channel={channel}
-            canAdminister={summary.canAdminister}
-            onChange={(next) =>
-              put({ ...summary, channels: summary.channels.map((c) => (c.id === next.id ? next : c)) })
-            }
-            onRemoved={put}
-          />
-        ))}
-        {summary && !summary.channels.length && !adding && (
-          <SettingsEmpty>
-            {summary.canAdminister
-              ? t('No chat apps linked. Link Telegram, Discord, Slack or WhatsApp to reach Ramu from there.')
-              : t('Link chat apps in Ramu on the machine running this host.')}
-          </SettingsEmpty>
-        )}
-      </SettingsCardList>
     </section>
   )
 }
@@ -430,10 +456,16 @@ function ChannelCard({
   const ignoredCount = channel.ignored.reduce((sum, entry) => sum + entry.count, 0)
   const disabled = busy || !canAdminister
   const app = APPS[channel.kind]
+  const waiting = channel.kind === 'whatsapp' && !channel.account
   const openApp = () => void openOnThisComputer('app.openExternal', channel.link)
   return (
     <SettingsCard
-      title={`${app.name} · ${channel.account || t('Number not linked yet')}`}
+      title={
+        <span className="flex min-w-0 items-center gap-2">
+          <ExtensionIcon name={channel.kind} size={20} />
+          <span className="truncate">{`${app.name} · ${channel.account || t('Number not linked yet')}`}</span>
+        </span>
+      }
       badges={
         channel.state === 'connected' ? (
           <Badge variant="secondary">{t('Connected')}</Badge>
@@ -485,78 +517,83 @@ function ChannelCard({
             </Button>
           </div>
         )}
-        <EntryList
-          title={t('Can ask')}
-          help={t('Their questions are answered; their requests run read-only, and changes wait for you.')}
-          entries={channel.canAsk}
-          disabled={disabled}
-          onChange={(canAsk) => change({ canAsk })}
-          add={{ label: t(app.userId), idOf: app.idOf }}
-        />
-        <EntryList
-          title={t('Groups')}
-          help={t('Ramu answers there only when an allowed sender mentions it or replies to it.')}
-          entries={channel.groups}
-          disabled={disabled}
-          onChange={(groups) => change({ groups })}
-          trailing={(group: ChannelGroup) => (
-            <ReactionsChoice
-              label={t('Reactions in {0}', { 0: group.name })}
-              value={group.reactions ?? 'channel'}
-              inherit
+        {/* A number still waiting for its code to be scanned has no one to allow yet: the code is the only step. */}
+        {waiting ? null : (
+          <>
+            <EntryList
+              title={t('Can ask')}
+              help={t('Their questions are answered; their requests run read-only, and changes wait for you.')}
+              entries={channel.canAsk}
               disabled={disabled}
-              onChange={(value) =>
-                change({
-                  groups: channel.groups.map((entry) =>
-                    entry.id !== group.id
-                      ? entry
-                      : value === 'channel'
-                        ? { id: entry.id, name: entry.name }
-                        : { ...entry, reactions: value },
-                  ),
-                })
-              }
+              onChange={(canAsk) => change({ canAsk })}
+              add={{ label: t(app.userId), idOf: app.idOf }}
             />
-          )}
-        />
-        {channel.ignored.length > 0 && (
-          <div className="flex flex-col gap-1">
-            <span className="text-muted-foreground">
-              {t('Ignored this week: {0} from {1}', { 0: String(ignoredCount), 1: String(ignoredSenders) })}
-            </span>
-            {channel.ignored.map((entry) => (
-              <div key={`${entry.kind}:${entry.id}`} className={SETTINGS_CARD_LINE}>
-                <span className="min-w-0 truncate">
-                  {entry.kind === 'group' ? t('Group {0}', { 0: entry.name }) : entry.name} · {entry.count}
-                </span>
-                <Button
-                  variant="secondary"
-                  size="sm"
+            <EntryList
+              title={t('Groups')}
+              help={t('Ramu answers there only when an allowed sender mentions it or replies to it.')}
+              entries={channel.groups}
+              disabled={disabled}
+              onChange={(groups) => change({ groups })}
+              trailing={(group: ChannelGroup) => (
+                <ReactionsChoice
+                  label={t('Reactions in {0}', { 0: group.name })}
+                  value={group.reactions ?? 'channel'}
+                  inherit
                   disabled={disabled}
-                  onClick={() =>
-                    change(
-                      entry.kind === 'group'
-                        ? { groups: [...channel.groups, { id: entry.id, name: entry.name }] }
-                        : { canAsk: [...channel.canAsk, { id: entry.id, name: entry.name }] },
-                    )
+                  onChange={(value) =>
+                    change({
+                      groups: channel.groups.map((entry) =>
+                        entry.id !== group.id
+                          ? entry
+                          : value === 'channel'
+                            ? { id: entry.id, name: entry.name }
+                            : { ...entry, reactions: value },
+                      ),
+                    })
                   }
-                >
-                  {t('Allow')}
-                </Button>
+                />
+              )}
+            />
+            {channel.ignored.length > 0 && (
+              <div className="flex flex-col gap-1">
+                <span className="text-muted-foreground">
+                  {t('Ignored this week: {0} from {1}', { 0: String(ignoredCount), 1: String(ignoredSenders) })}
+                </span>
+                {channel.ignored.map((entry) => (
+                  <div key={`${entry.kind}:${entry.id}`} className={SETTINGS_CARD_LINE}>
+                    <span className="min-w-0 truncate">
+                      {entry.kind === 'group' ? t('Group {0}', { 0: entry.name }) : entry.name} · {entry.count}
+                    </span>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={disabled}
+                      onClick={() =>
+                        change(
+                          entry.kind === 'group'
+                            ? { groups: [...channel.groups, { id: entry.id, name: entry.name }] }
+                            : { canAsk: [...channel.canAsk, { id: entry.id, name: entry.name }] },
+                        )
+                      }
+                    >
+                      {t('Allow')}
+                    </Button>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
+            )}
+            <div className={SETTINGS_CARD_LINE}>
+              <span>{t('Reactions')}</span>
+              <ReactionsChoice
+                label={t('Reactions')}
+                value={channel.reactions}
+                disabled={disabled}
+                onChange={(value) => value !== 'channel' && change({ reactions: value })}
+              />
+            </div>
+            <LimitLine channel={channel} disabled={disabled} onSave={(limitUsd) => change({ limitUsd })} />
+          </>
         )}
-        <div className={SETTINGS_CARD_LINE}>
-          <span>{t('Reactions')}</span>
-          <ReactionsChoice
-            label={t('Reactions')}
-            value={channel.reactions}
-            disabled={disabled}
-            onChange={(value) => value !== 'channel' && change({ reactions: value })}
-          />
-        </div>
-        <LimitLine channel={channel} disabled={disabled} onSave={(limitUsd) => change({ limitUsd })} />
         {error && (
           <p role="alert" className="m-0 text-destructive">
             {error}

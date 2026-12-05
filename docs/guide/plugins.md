@@ -2,13 +2,13 @@
 
 A plugin is a package from a plugin index, such as Ramu's own index ([akalstack/ramu-plugins](https://github.com/akalstack/ramu-plugins)). One install adds what it bundles: skills, MCP servers (which become [connectors](connectors.md)), slash commands, agent definitions, a rule, the credential it needs, the CLI an agent may run with it and which of its commands are safe, the abilities its tools provide, and tables a Page can read. Every part is shared with every provider. Plugins use the folder layout Claude Code and Codex already use, so one repository works in all three.
 
-Plugins are where you browse, install, update and remove packages, in **Settings → Work and tools → Plugins** on the desktop and the phone. What you sign in to (Jira, Linear, Google, Microsoft, MCP servers and channels) is in [Connectors](connectors.md), next to it. A connector that came from a plugin says so.
+Plugins are where you browse, install, update and remove packages, in **Settings → Work and tools → Plugins** on the desktop and the phone. What you sign in to (Jira, Linear, Google, Microsoft and MCP servers) is in [Connectors](connectors.md), next to it. A connector that came from a plugin says so.
 
 ## Installing
 
 **Settings → Work and tools → Plugins** lists plugins that need a key first, then what's installed, then **Recommended** (Ramu's own, signed), **Claude plugins** (Claude's plugin directory, filtered by category, a page at a time until **Show all**) and **More plugins** from other indexes. A plugin in two indexes shows once, from Ramu's index first, and its review offers the other listing with **Review that one**. Search filters all of them, and the chips above the list narrow it to what each plugin is for, with a count on each: **All**, **Themes**, **Tools** (skills, slash commands, agents, MCP servers or a CLI), **Sign-in** (a key or an account it signs in with), **Data sources** and **Translations**. Ramu reads what a plugin is for from what its folder holds, never from what it says about itself. A plugin kept in another repository than its index counts by what its index entry says it adds until you review it, and one whose entry says nothing shows under **All** only. A row opens an installed plugin's card, or the install review for one you don't have (as **Install** does). **Add → From a GitHub address or folder** takes a Git address (GitHub, GitLab, or anywhere `git` can clone) or a folder on the host. [getramu.dev/plugins](https://getramu.dev/plugins) lists the same plugins, and **Open in Ramu** there opens the install review in the app.
 
-Every card and plugin page says how far to trust it. **By Ramu** marks Ramu's own plugins, from its index checked against Akalstack's signing key; every other plugin says **Community · not reviewed**. **Runs code** marks a plugin with an MCP server, a CLI or scripts its skills call. On the phone the same words follow each plugin's name.
+Every card and plugin page says how far to trust it. **By Ramu** marks Ramu's own plugins, from its index checked against Akalstack's signing key. **By Anthropic** marks Anthropic's own plugins in Claude's directory, and **In Claude's directory** a third-party plugin Anthropic accepted there; Anthropic does not vouch for that plugin's code, so review what it runs. Every other plugin says **Community · not reviewed**. **Runs code** marks a plugin with an MCP server, a CLI or scripts its skills call. On the phone the same words follow each plugin's name.
 
 Nothing is saved until you've seen the review. A plugin with only themes and translations runs nothing and gives agents nothing, so its review is lighter: it says so, and has no agents or projects to choose and no safety check. Any other plugin gets the full review, which lists:
 
@@ -221,6 +221,16 @@ A data source that lists issues adds `issues`, the path of each issue's fields i
 ```
 
 `key`, `title` and `url` are required, and a row without them is skipped. `status` words in `closed` (by default Done, Closed, Resolved, Canceled, Completed and Duplicate) count as closed. `project` is matched to a Ramu project with the same name or alias. `assignedToMe` says the source's query asks only for your issues. Issues are read with the query's defaults.
+
+`link` is an optional request that puts a thread's pull request on the issue the thread was started from, as Jira and Linear get one. It is sent with the source's credential to the same origins as `request`, and its templates also fill `{query.issueKey}`, `{query.issueUrl}`, `{query.pullRequestUrl}` and `{query.pullRequestTitle}`. Ramu asks in the thread before each link:
+
+```json
+"link": {
+  "method": "POST",
+  "url": "https://api.example.com/stories/{query.issueKey}/links",
+  "body": { "url": "{query.pullRequestUrl}", "title": "{query.pullRequestTitle}" }
+}
+```
 
 **Stacks** (`nextjs`, `django`, `fastapi`, `go`, ...) let **New project** and a [running thread](#suggested-while-a-thread-runs) suggest the plugin, `keywords` help search find it, and `requires.ramu` names the oldest Ramu version it works with. `companion` names the service's own plugin in Claude's directory when yours only connects it to Ramu, so installing yours offers that one too. A service that publishes its plugin in its own marketplace instead is named in your index entry as `"companionFrom": { "name": "…", "index": "https://github.com/owner/repo" }`; that plugin installs through the same review, and Ramu's daily update check follows its marketplace.
 

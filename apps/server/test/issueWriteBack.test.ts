@@ -23,7 +23,7 @@ function setup(overrides: Partial<IssueWriteBackHost> = {}) {
   return { host, writeBack: new IssueWriteBack(host) }
 }
 
-describe('linking a thread’s pull request on its Jira or Linear issue', () => {
+describe('linking a thread’s pull request on its tracker issue', () => {
   it('asks in the thread first, then links once allowed, and only once', async () => {
     const { host, writeBack } = setup()
     await writeBack.linked('t1', [PR])
@@ -32,10 +32,32 @@ describe('linking a thread’s pull request on its Jira or Linear issue', () => 
       'linking the pull request on Linear',
       expect.stringContaining('https://github.com/acme/api/pull/3'),
     )
-    expect(host.link).toHaveBeenCalledWith('linear', 'ENG-1', { url: PR.url, title: PR.title })
+    expect(host.link).toHaveBeenCalledWith(
+      'linear',
+      { key: 'ENG-1', url: 'https://linear.app/acme/issue/ENG-1' },
+      { url: PR.url, title: PR.title },
+    )
     await writeBack.linked('t1', [PR])
     expect(host.ask).toHaveBeenCalledTimes(1)
     expect(host.link).toHaveBeenCalledTimes(1)
+  })
+
+  it('names a plugin’s tracker as Work → Issues does on the card', async () => {
+    const { host, writeBack } = setup({
+      issueOf: () => ({
+        tracker: 'connector:shortcut',
+        name: 'Shortcut',
+        key: 'sc-12',
+        url: 'https://app.shortcut.com/a/story/12',
+      }),
+    })
+    await writeBack.linked('t1', [PR])
+    expect(host.ask).toHaveBeenCalledWith('t1', 'linking the pull request on Shortcut', expect.any(String))
+    expect(host.link).toHaveBeenCalledWith(
+      'connector:shortcut',
+      { key: 'sc-12', url: 'https://app.shortcut.com/a/story/12' },
+      { url: PR.url, title: PR.title },
+    )
   })
 
   it('writes nothing when the person declines, and does not ask again', async () => {

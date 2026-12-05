@@ -11,6 +11,7 @@ import {
 } from '@ramu/shared/grants'
 import { DEFAULT_APP_PREFERENCES } from '@ramu/shared/types'
 import { useSay } from '../i18n'
+import { sectionById } from '../runtime/settingsModel'
 import { useStore } from '../runtime/store'
 import { showError, showToast } from '../runtime/toast'
 import type { useHostSettings } from '../runtime/useHostSettings'
@@ -97,11 +98,14 @@ export function GrantSettings({ host, locked }: { host: Host; locked: boolean })
   const [state, read] = useHostGrants(hostId)
   if (host.state.status !== 'ready') return null
   const grants = ramuGrants({ ...state, preferences: grantPreferences(host) })
-  const open = (grant: Grant) =>
+  const open = (grant: Grant) => {
+    // A section the phone leaves to the host (Chat apps: a bot token to paste, a manifest to copy) says where it is.
+    if (!sectionById(grant.section)) return showToast(say('{0} are set in Ramu on the host.', { 0: say(grant.title) }))
     router.push({
       pathname: '/settings/[section]',
       params: { section: grant.section, ...(grant.target ? { target: grant.target } : {}) },
     })
+  }
   const turn = (grant: Grant, on: boolean) => {
     const edit = grantSettingEdit(grant, on)
     // A preference saves through the host's settings, which offer Undo themselves.

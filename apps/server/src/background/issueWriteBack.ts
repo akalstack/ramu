@@ -1,28 +1,28 @@
-// Links a thread's pull request on the Jira or Linear issue the thread was started from, through Ramu's built-in
-// connector. Writing to the tracker follows the connector's own choice for writing on an issue: Allow links straight
-// away, Ask shows the approval card in the thread and links only once the person allows it.
-import type { BuiltInTracker } from '@ramu/shared/plugins'
+// Links a thread's pull request on the issue the thread was started from: a Jira or Linear issue through Ramu's
+// built-in connector, or a plugin's issue through its issue source's link request. Writing to the tracker follows the
+// connector's own choice for writing on an issue: Allow links straight away, Ask shows the approval card in the thread
+// and links only once the person allows it. A plugin's link always asks.
 import type { TrackerIssueLink } from './issueIndex'
 
 const LINKED_KEY = 'tracker-issue-linked'
 /** Pull requests remembered per thread as linked or declined, so a long-lived thread's list stays bounded. */
 const REMEMBERED = 20
 
-const LABELS: Record<BuiltInTracker, string> = { jira: 'Jira', linear: 'Linear' }
+const LABELS: Record<string, string> = { jira: 'Jira', linear: 'Linear' }
 
 export interface IssueWriteBackHost {
-  /** The built-in tracker's issue the thread was started from, or null. */
+  /** The tracker issue the thread was started from, or null. */
   issueOf(taskId: string): TrackerIssueLink | null
-  /** Whether the tracker is signed in here, so a link can be written at all. */
-  ready(tracker: BuiltInTracker): boolean
+  /** Whether the tracker is signed in here and can take a link, so a link can be written at all. */
+  ready(tracker: string): boolean
   /** `allow` when the person lets the connector write on issues without asking, otherwise `ask`. */
-  choice(tracker: BuiltInTracker): 'allow' | 'ask'
+  choice(tracker: string): 'allow' | 'ask'
   /**
    * Asks in the thread with the approval card. Null when the thread has no running turn to show the card in; the link
    * waits until it has one.
    */
   ask(taskId: string, subject: string, detail: string): Promise<boolean> | null
-  link(tracker: BuiltInTracker, issueKey: string, pr: { url: string; title: string }): Promise<void>
+  link(tracker: string, issue: { key: string; url: string }, pr: { url: string; title: string }): Promise<void>
   getState<T>(key: string, fallback: T): T
   setState(key: string, value: unknown): void
   /** Says why a link could not be written, for the host's log. */
@@ -67,7 +67,7 @@ export class IssueWriteBack {
 
   /**
    * Told whenever a thread's pull requests are linked or looked at again. Each open pull request of a thread started
-   * from a Jira or Linear issue is linked there once; a declined one is never asked about again.
+   * from a tracker's issue is linked there once; a declined one is never asked about again.
    */
   linked(taskId: string, pullRequests: readonly LinkedPullRequest[]): Promise<void> {
     const issue = this.host.issueOf(taskId)
@@ -83,7 +83,7 @@ export class IssueWriteBack {
     const key = `${taskId} ${pr.url}`
     this.busy.add(key)
     try {
-      const label = LABELS[issue.tracker]
+      const label = issue.name ?? LABELS[issue.tracker] ?? issue.tracker
       if (this.host.choice(issue.tracker) === 'ask') {
         const asked = this.host.ask(
           taskId,
@@ -99,7 +99,7 @@ export class IssueWriteBack {
           return
         }
       }
-      await this.host.link(issue.tracker, issue.key, { url: pr.url, title: pr.title })
+      await this.host.link(issue.tracker, { key: issue.key, url: issue.url }, { url: pr.url, title: pr.title })
       this.remember(taskId, pr.url)
     } catch (error) {
       // Kept as handled: a link the tracker refused would otherwise be retried, and asked about, on every look.

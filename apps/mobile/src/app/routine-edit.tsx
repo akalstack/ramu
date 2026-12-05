@@ -393,7 +393,13 @@ export default function RoutineEdit() {
           />
         ) : null}
         {rule.kind === 'connector' ? (
-          <ConnectorRuleFields rule={rule} states={triggerStates} onRule={(next) => patch({ rule: next })} />
+          <ConnectorRuleFields
+            computerId={computerId}
+            online={online && !viewOnly}
+            rule={rule}
+            states={triggerStates}
+            onRule={(next) => patch({ rule: next })}
+          />
         ) : null}
         {rule.kind !== 'webhook' && !target ? (
           <Field label={say('Or start from GitHub')}>

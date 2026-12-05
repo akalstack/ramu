@@ -71,13 +71,17 @@ describe('What Ramu can do', () => {
     const grants = ramuGrants(
       input({
         connectors: [
-          { id: 'sentry', name: 'Sentry', enabled: true, needsSignIn: true },
-          { id: 'linear', name: 'Linear', enabled: false, needsSignIn: false },
+          { id: 'sentry', name: 'sentry', enabled: true, needsSignIn: true },
+          { id: 'linear', name: 'linear', enabled: false, needsSignIn: false },
         ],
         channels: [{ id: 'c', kind: 'telegram', account: '@ramu_bot', linked: false }],
       }),
     )
-    expect(byId(grants, 'connector:linear')).toMatchObject({ state: 'off', control: { kind: 'connector' } })
+    expect(byId(grants, 'connector:linear')).toMatchObject({
+      title: 'Linear',
+      state: 'off',
+      control: { kind: 'connector' },
+    })
     expect(byId(grants, 'connector:sentry').attention).toBe('{0} needs sign-in')
     expect(byId(grants, 'channel:c').state).toBe('setup')
     const attention = settingsAttention({ grants })

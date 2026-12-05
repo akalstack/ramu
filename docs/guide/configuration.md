@@ -8,13 +8,13 @@ The host keeps its settings in `settings.json` in its data folder, beside `ramu.
 { "language": "en", "accent": "teal", "defaultCheckoutMode": "worktree" }
 ```
 
-Settings has four groups, the same on the desktop and the phone (the phone leaves out the editor and shortcuts):
+Settings has four groups, the same on the desktop and the phone (the phone leaves out Chat apps, the editor and shortcuts):
 
 | Group | Sections |
 | --- | --- |
 | **You** | Identities, Accounts and providers, Memory and learning, Notifications |
-| **Work and tools** | What Ramu can do, Review before pull requests, Models, Connectors (built-in services, MCP servers and channels), Plugins, Skills, Threads, Routines (such as the **Holiday country** working-day routines skip), Browser, Computer, Test devices, Git, Rules and environment (with default access), Usage and limits |
-| **Hosts and devices** | Hosts and phones, Keep working while away |
+| **Work and tools** | What Ramu can do, Review before pull requests, Models, Connectors (built-in services and MCP servers), Plugins, Skills, Threads, Routines (such as the **Holiday country** working-day routines skip), Browser, Computer, Test devices, Git, Rules and environment (with default access), Usage and limits |
+| **Hosts and devices** | Hosts and phones, Chat apps (desktop only), Keep working while away |
 | **App** | Appearance, Editor and terminal, Keyboard shortcuts, About |
 
 Search at the top of Settings finds any row by its title or related words and opens its section.

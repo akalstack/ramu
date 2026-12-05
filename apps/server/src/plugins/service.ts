@@ -59,7 +59,7 @@ import {
   type PluginUpdate,
   type RamuExtension,
 } from '@ramu/shared/plugins'
-import { RAMU_EXTENSION, UNUSED_PART_NAMES, pluginPicture } from '@ramu/shared/plugins'
+import { RAMU_EXTENSION, UNUSED_PART_NAMES, pluginPicture, pluginSourceAddress } from '@ramu/shared/plugins'
 import { HostCredentialStore } from '../credentials/store'
 import { skillMetadata } from '../memory/skillFiles'
 import { SavedCredential } from '../workspace/forge/savedCredential'
@@ -369,7 +369,7 @@ export class PluginService {
       }),
       update: plugin.update,
       byRamu: plugin.byRamu,
-      picture: plugin.source.kind === 'git' ? pluginPicture(plugin.source.location) : null,
+      picture: plugin.source.kind === 'git' ? pluginPicture(pluginSourceAddress(plugin.source)) : null,
       companion: this.companionOf(plugin.name, plugin.extension.companion, plugin.extension.companionFrom),
       ...(plugin.source.kind === 'development'
         ? { publication: this.publication(plugin), publishFailure: plugin.publishFailure ?? null }
@@ -1502,11 +1502,34 @@ export class PluginService {
     return !!record?.enabled && !!slot && !!record.credentials[slot.id]?.account
   }
 
-  /** Links a pull request on a built-in tracker's issue with its saved key. */
-  async linkPullRequest(name: BuiltInTracker, issueKey: string, pr: { url: string; title: string }) {
-    const key = await this.trackerKey(name)
-    if (!key) throw new Error(`${TRACKERS[name].label} is not signed in on this host.`)
-    await TRACKERS[name].linkPullRequest(key, this.fetcher, issueKey, pr)
+  /**
+   * Whether a pull request can be linked on a tracker's issues here: a built-in tracker signed in, or a plugin's issue
+   * source (`connector:<id>`) that declares a link request and has its credential saved.
+   */
+  issueLinkReady(tracker: string): boolean {
+    if (isBuiltInTracker(tracker)) return this.trackerReady(tracker)
+    const found = this.dataSource(tracker.replace(/^connector:/, ''))
+    return !!found?.source.issues?.link && !!found.plugin.credentials[found.slot.id]?.account
+  }
+
+  /** Links a pull request on a tracker's issue: a built-in tracker's with its saved key, a plugin's with its link request. */
+  async linkPullRequest(tracker: string, issue: { key: string; url: string }, pr: { url: string; title: string }) {
+    if (isBuiltInTracker(tracker)) {
+      const key = await this.trackerKey(tracker)
+      if (!key) throw new Error(`${TRACKERS[tracker].label} is not signed in on this host.`)
+      return TRACKERS[tracker].linkPullRequest(key, this.fetcher, issue.key, pr)
+    }
+    const found = this.dataSource(tracker.replace(/^connector:/, ''))
+    const link = found?.source.issues?.link
+    if (!found || !link) throw new Error(`No added plugin links pull requests on ${tracker} issues.`)
+    const secret = await this.secret(found.plugin.id, found.slot.id, null)
+    if (!secret) throw new Error(`${found.slot.label} for ${found.plugin.name} is not saved on this host.`)
+    await this.request(found.slot, link, secret, {
+      issueKey: issue.key,
+      issueUrl: issue.url,
+      pullRequestUrl: pr.url,
+      pullRequestTitle: pr.title,
+    })
   }
 
   // ---- Development ----
@@ -2077,7 +2100,8 @@ export class PluginService {
   }
 
   /** Every listed plugin across indexes, matching `query` in its name, description or keywords. */
-  async browse(query = ''): Promise<PluginListing[]> {
+  async browse(query = '', only?: 'built-in'): Promise<PluginListing[]> {
+    if (only === 'built-in') return this.builtInListings().filter((listing) => listingMatches(listing, query))
     for (const index of this.indexes()) await this.readIndex(index.url)
     return this.listed(query)
   }

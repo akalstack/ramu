@@ -710,6 +710,63 @@ describe('data sources', () => {
     await expect(h.service.issues('render', 10)).rejects.toThrow(/lists issues/)
   })
 
+  it('links a pull request on a plugin’s issue with its link request, and only when it declares one', async () => {
+    const fetcher = vi.fn<typeof fetch>(async () => json({ ok: true }))
+    const h = host(fetcher)
+    services.push(h.service)
+    const source = (link?: unknown) => ({
+      id: 'stories',
+      label: 'Stories',
+      credential: 'token',
+      request: { url: 'https://api.tracker.test/stories' },
+      rows: { shape: 'objects', path: '' },
+      issues: { key: 'id', title: 'name', url: 'app_url', ...(link ? { link } : {}) },
+    })
+    const plugin = async (link?: unknown) => {
+      const root = write(temp(), {
+        'plugin.json': JSON.stringify({
+          name: 'stories',
+          extensions: {
+            'dev.getramu': {
+              credentials: [{ id: 'token', label: 'Tracker token', env: 'TRACKER_TOKEN', kind: 'token' }],
+              dataSources: [source(link)],
+            },
+          },
+        }),
+      })
+      const review = await h.service.stage({ source: root })
+      return h.service.confirm(review.stageId, { scope: { kind: 'all' } })
+    }
+    const plain = await plugin()
+    await h.service.setCredential(plain.id, 'token', { token: 'secret', fields: {} })
+    expect(h.service.issueLinkReady('connector:stories')).toBe(false)
+    await h.service.remove(plain.id)
+
+    const linking = await plugin({
+      method: 'POST',
+      url: 'https://api.tracker.test/stories/{query.issueKey}/links',
+      body: { url: '{query.pullRequestUrl}', title: '{query.pullRequestTitle}' },
+    })
+    expect(h.service.issueLinkReady('connector:stories')).toBe(false)
+    await h.service.setCredential(linking.id, 'token', { token: 'secret', fields: {} })
+    expect(h.service.issueLinkReady('connector:stories')).toBe(true)
+    await h.service.linkPullRequest(
+      'connector:stories',
+      { key: '12', url: 'https://app.tracker.test/story/12' },
+      { url: 'https://github.com/acme/api/pull/3', title: 'Faster builds' },
+    )
+    const [url, init] = fetcher.mock.calls.at(-1)!
+    expect(String(url)).toBe('https://api.tracker.test/stories/12/links')
+    expect(init).toMatchObject({ method: 'POST', headers: expect.objectContaining({ Authorization: 'Bearer secret' }) })
+    expect(JSON.parse(String(init!.body))).toEqual({
+      url: 'https://github.com/acme/api/pull/3',
+      title: 'Faster builds',
+    })
+    await expect(
+      h.service.linkPullRequest('connector:nothing', { key: '1', url: 'https://x.test/1' }, { url: 'u', title: 't' }),
+    ).rejects.toThrow(/No added plugin links/)
+  })
+
   it('reaches a url field’s origin only', async () => {
     const fetcher = vi.fn<typeof fetch>(async () => json({ ok: true }))
     const h = host(fetcher)

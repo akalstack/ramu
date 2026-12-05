@@ -26,6 +26,7 @@ import {
   limitUnit,
   withLimit,
   untimedRule,
+  trackerChoices,
   type TriggerNeed,
   type TriggerPreset,
   type TriggerState,
@@ -48,6 +49,23 @@ export function useTriggerStates(hostId: string): TriggerStates {
     }
   }, [hostId])
   return states
+}
+
+/** The issue trackers connected on a host, read once an "issue assigned to me" trigger is being edited. */
+function useIssueTrackers(hostId: string, active: boolean) {
+  const [trackers, setTrackers] = useState<{ id: string; name: string }[]>([])
+  useEffect(() => {
+    if (!active) return
+    let disposed = false
+    void invokerFor(hostId)('issues.list', { limit: 1 }).then(
+      (list) => !disposed && setTrackers(list.trackers),
+      () => {},
+    )
+    return () => {
+      disposed = true
+    }
+  }, [hostId, active])
+  return trackers
 }
 
 /** A preset's standing: one that needs nothing is always ready, and an unread host counts as not set up. */
@@ -111,18 +129,37 @@ export function TriggerPresets({
 
 /** A connector trigger's own fields, and **Set up** while its connector is missing. */
 export function ConnectorFields({
+  hostId,
   rule,
   states,
   onRule,
 }: {
+  /** The host the routine runs on, whose trackers an issue trigger can keep to. */
+  hostId: string
   rule: Extract<RoutineRule, { kind: 'connector' }>
   states: TriggerStates
   onRule: (rule: RoutineRule) => void
 }) {
   const need = ruleNeeds(rule)
   const state = need ? (states?.[need] ?? 'set-up') : 'ready'
+  const trackers = trackerChoices(useIssueTrackers(hostId, rule.event === 'issue-assigned'), rule.tracker)
   return (
     <>
+      {rule.event === 'issue-assigned' && trackers.length > 0 && (
+        <label>
+          {t('Tracker')}
+          <Dropdown
+            label={t('Tracker')}
+            value={rule.tracker ?? ''}
+            onChange={(tracker) => {
+              const next: typeof rule = { ...rule, tracker }
+              if (!tracker) delete next.tracker
+              onRule(next)
+            }}
+            options={trackers.map((choice) => ({ ...choice, label: choice.value ? choice.label : t(choice.label) }))}
+          />
+        </label>
+      )}
       {rule.event === 'mail-received' && (
         <label>
           {t('From or subject contains')}

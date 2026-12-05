@@ -16,6 +16,7 @@ import {
   limitUnit,
   ruleNeeds,
   setHeadsUp,
+  trackerChoices,
   untilDone,
   untimedRule,
   withLimit,
@@ -52,6 +53,25 @@ export function useTriggerStates(computerId: string, online: boolean): States {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [computerId, online]; the store's invoke is a new function each render
   }, [computerId, online])
   return states
+}
+
+/** The issue trackers connected on a host, read once an "issue assigned to me" trigger is being edited. */
+function useIssueTrackers(computerId: string, active: boolean) {
+  const store = useStore()
+  const [trackers, setTrackers] = useState<{ id: string; name: string }[]>([])
+  useEffect(() => {
+    if (!active) return
+    let alive = true
+    store.invoke(computerId, 'issues.list', { limit: 1 }).then(
+      (list) => alive && setTrackers(list.trackers),
+      () => {},
+    )
+    return () => {
+      alive = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [computerId, active]; the store's invoke is a new function each render
+  }, [computerId, active])
+  return trackers
 }
 
 const stateOf = (need: TriggerNeed | null, states: States): TriggerState =>
@@ -103,10 +123,15 @@ export function TriggerPresetsField({ states, onUse }: { states: States; onUse: 
 
 /** A connector trigger's own fields, and what it still needs on this host. */
 export function ConnectorRuleFields({
+  computerId,
+  online,
   rule,
   states,
   onRule,
 }: {
+  /** The host the routine runs on, whose trackers an issue trigger can keep to. */
+  computerId: string
+  online: boolean
   rule: Extract<RoutineRule, { kind: 'connector' }>
   states: States
   onRule: (rule: RoutineRule) => void
@@ -114,8 +139,28 @@ export function ConnectorRuleFields({
   const say = useSay()
   const need = ruleNeeds(rule)
   const state = stateOf(need, states)
+  const trackers = trackerChoices(useIssueTrackers(computerId, online && rule.event === 'issue-assigned'), rule.tracker)
+  const keepTo = (tracker: string) => {
+    const next: typeof rule = { ...rule, tracker }
+    if (!tracker) delete next.tracker
+    onRule(next)
+  }
   return (
     <>
+      {rule.event === 'issue-assigned' && trackers.length > 0 ? (
+        <Field label={say('Tracker')}>
+          <SheetGroup>
+            {trackers.map((choice) => (
+              <SheetOption
+                key={choice.value}
+                title={choice.value ? choice.label : say(choice.label)}
+                selected={(rule.tracker ?? '') === choice.value}
+                onPress={() => keepTo(choice.value)}
+              />
+            ))}
+          </SheetGroup>
+        </Field>
+      ) : null}
       {rule.event === 'mail-received' ? (
         <Field label={say('From or subject contains')}>
           <TextField
