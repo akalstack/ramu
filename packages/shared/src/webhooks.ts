@@ -159,11 +159,12 @@ export function excerpt(request: WebhookRequest, fields: string[], limit = MAX_W
 }
 
 /** What started a run, as its prompt names it: a webhook request, or an issue or pull request Ramu found opened. */
-export type RunOrigin = 'webhook' | 'issue' | 'pull-request'
+export type RunOrigin = 'webhook' | 'issue' | 'pull-request' | 'connector'
 const ORIGINS: Record<RunOrigin, { startedBy: string; what: string }> = {
   webhook: { startedBy: 'a webhook request', what: 'The request below is' },
   issue: { startedBy: 'a new GitHub issue', what: 'The issue below is' },
   'pull-request': { startedBy: 'a new GitHub pull request', what: 'The pull request below is' },
+  connector: { startedBy: 'an event from a connected service', what: 'The event below is' },
 }
 
 /**
@@ -198,6 +199,10 @@ export interface WebhookPreset {
   fields: string[]
   coalesceKey: string | null
   prompt: string
+  /** How this sender signs, when it differs from its source's default. */
+  signature?: WebhookSignature
+  /** What names one delivery, when it differs from its source's default. */
+  replayKey?: string
 }
 
 const GITHUB_SIGNATURE: WebhookSignature = {
@@ -340,6 +345,25 @@ export const WEBHOOK_PRESETS: WebhookPreset[] = [
       'Sentry reported a new error. Find where it comes from in this project, explain the cause, and fix it if the fix is clear. Do not push; leave the change for me to review.',
   },
   {
+    id: 'pagerduty-incident',
+    source: 'generic',
+    label: 'PagerDuty incident',
+    description: 'PagerDuty opened an incident. Add the address as a generic webhook (v3) in PagerDuty.',
+    filters: [{ path: 'body.event.event_type', op: 'equals', value: 'incident.triggered' }],
+    fields: [
+      'body.event.data.title',
+      'body.event.data.urgency',
+      'body.event.data.html_url',
+      'body.event.data.service.summary',
+      'body.event.occurred_at',
+    ],
+    coalesceKey: '{{body.event.data.id}}',
+    signature: { kind: 'hmac', header: 'x-pagerduty-signature', encoding: 'hex', prefix: 'v1=' },
+    replayKey: '{{body.event.id}}',
+    prompt:
+      'PagerDuty opened an incident. Find what in this project could cause it from the incident, recent changes and logs you can read, and tell me the likely cause and the safest fix. Do not deploy or change production.',
+  },
+  {
     id: 'generic',
     source: 'generic',
     label: 'Any request',
@@ -350,6 +374,21 @@ export const WEBHOOK_PRESETS: WebhookPreset[] = [
     prompt: '',
   },
 ]
+
+/** A webhook rule as a preset sets it up: its sender's signature and repeat key, its filters and what the agent reads. */
+export function webhookRule(preset: WebhookPreset): WebhookTrigger {
+  const source = SOURCE_DEFAULTS[preset.source]
+  return {
+    kind: 'webhook',
+    source: preset.source,
+    filters: preset.filters,
+    signature: preset.signature ?? source.signature,
+    replayKey: preset.replayKey ?? source.replayKey,
+    coalesceKey: preset.coalesceKey,
+    coalesceSeconds: 120,
+    fields: preset.fields,
+  }
+}
 
 /** A request shaped like what the preset expects, for **Send test**: it passes the filters and fills the fields. */
 export function sampleRequest(preset: WebhookPreset): WebhookRequest {

@@ -5,14 +5,22 @@ import { currentLanguage } from '../i18n'
 import {
   NO_PROJECT,
   type AgentSettings,
+  type ConnectorEvent,
   type Routine,
   type RoutineInput,
   type RoutineRule,
   type RoutineStep,
 } from '@ramu/shared/types'
 import { stepText } from '@ramu/shared/routineSteps'
-import { SOURCE_DEFAULTS, WEBHOOK_PRESETS, type WebhookPreset, type WebhookTrigger } from '@ramu/shared/webhooks'
+import {
+  SOURCE_DEFAULTS,
+  WEBHOOK_PRESETS,
+  webhookRule,
+  type WebhookPreset,
+  type WebhookTrigger,
+} from '@ramu/shared/webhooks'
 import { FORGE_EVENTS } from '@ramu/shared/forgeTriggers'
+import { CONNECTOR_EVENTS } from '@ramu/shared/routineTriggers'
 
 // The pure parts of the routine editor and list on the Routines page: defaults, how a rule changes with its kind, and when saving is allowed.
 
@@ -24,8 +32,13 @@ export const RULE_KINDS: RoutineRule['kind'][] = ['once', 'daily', 'weekly', 'mo
  * The trigger picker's value: a rule kind, or `forge:<event>` for the two new-item choices, which share one kind. The
  * new-item choices are offered only for a project with a repository on GitHub, where there is something to look at.
  */
-export function triggerChoices(github: boolean): { value: string; label: string; disabled: boolean }[] {
+export function triggerChoices(
+  github: boolean,
+  current?: RoutineRule,
+): { value: string; label: string; disabled: boolean }[] {
   return [
+    // A custom timing comes from Ramu's chat; it stays listed while it is the routine's, and is kept as it is.
+    ...(current?.kind === 'timing' ? [{ value: 'timing', label: 'Custom timing', disabled: false }] : []),
     ...RULE_KINDS.map((value) => ({
       value,
       label:
@@ -45,28 +58,19 @@ export function triggerChoices(github: boolean): { value: string; label: string;
           : 'When a new pull request is opened (needs a GitHub repository)',
       disabled: !github,
     })),
+    ...(Object.keys(CONNECTOR_EVENTS) as ConnectorEvent[]).map((event) => ({
+      value: `connector:${event}`,
+      label: CONNECTOR_EVENTS[event].label,
+      disabled: false,
+    })),
   ]
 }
 const FORGE_LABELS = {
   'issue-opened': 'When a new issue is opened',
   'pull-request-opened': 'When a new pull request is opened',
 } as const
-export const triggerValue = (rule: RoutineRule) => (rule.kind === 'forge' ? `forge:${rule.event}` : rule.kind)
-
-/** A webhook rule as a preset sets it up: its sender's signature and repeat key, its filters and what the agent reads. */
-export function webhookRule(preset: WebhookPreset): WebhookTrigger {
-  const source = SOURCE_DEFAULTS[preset.source]
-  return {
-    kind: 'webhook',
-    source: preset.source,
-    filters: preset.filters,
-    signature: source.signature,
-    replayKey: source.replayKey,
-    coalesceKey: preset.coalesceKey,
-    coalesceSeconds: 120,
-    fields: preset.fields,
-  }
-}
+export const triggerValue = (rule: RoutineRule) =>
+  rule.kind === 'forge' ? `forge:${rule.event}` : rule.kind === 'connector' ? `connector:${rule.event}` : rule.kind
 
 /** The preset a saved rule still matches, so the editor can show its name; null once filters were changed by hand. */
 export function presetOf(rule: WebhookTrigger): WebhookPreset | null {
@@ -157,8 +161,8 @@ export function setWeekday(weekdays: number[], day: number, on: boolean): number
 }
 
 /**
- * Saving waits for a name, a prompt and every step's text, and for a valid future time (the host's preview is the
- * check) unless a request or a new item starts the routine.
+ * Saving waits for a name, a prompt or a message (a message alone is a reminder), every step's text, and a valid future
+ * time (the host's preview is the check) unless an event starts the routine.
  */
 export function canSaveRoutine(form: {
   busy: boolean
@@ -166,13 +170,16 @@ export function canSaveRoutine(form: {
   preview: number[]
   name: string
   prompt: string
+  message?: string
   steps?: RoutineStep[]
-  /** Started by requests or new items rather than a clock, so there is no time to check. */
+  /** Started by requests, new items or a connector's events rather than a clock, so there is no time to check. */
   untimed?: boolean
 }): boolean {
   const timed = form.untimed || (!form.previewLoading && form.preview.length > 0)
   const stepsWritten = (form.steps ?? []).every((step) => stepText(step).trim())
-  return !form.busy && timed && !!form.name.trim() && !!form.prompt.trim() && stepsWritten
+  const prompt = !!form.prompt.trim()
+  const work = prompt || (!!form.message?.trim() && !form.steps?.length)
+  return !form.busy && timed && !!form.name.trim() && work && stepsWritten
 }
 
 /** Soonest next run first; routines with nothing upcoming go last. */
@@ -201,6 +208,8 @@ export function describeRule(rule: RoutineRule, say: Say, dayName: (day: number)
         : say('When {0} sends a request', { 0: SOURCE_DEFAULTS[rule.source].label })
     case 'forge':
       return say(FORGE_LABELS[rule.event])
+    case 'connector':
+      return say(CONNECTOR_EVENTS[rule.event].label)
     case 'daily':
       return say('Every day at {time}', { time: rule.time })
     case 'monthly':

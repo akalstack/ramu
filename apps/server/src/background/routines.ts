@@ -5,6 +5,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { DateTime } from 'luxon'
 import { nextTiming, nextTimingEvent, timingRuleSchema, upcomingTimings, type HolidayCheck } from './timing'
 import { describeTiming } from '@ramu/shared/timingWords'
+import { asTiming, untimedRule } from '@ramu/shared/routineTriggers'
 import { markReadOnly } from '../agent/readOnlyThreads'
 import { chooseThread } from '@ramu/shared/threadReuse'
 import { threadCandidate } from './threadCandidate'
@@ -21,10 +22,12 @@ import { pageOf, readCursor } from '../paging'
 import {
   MAX_ROUTINE_STEPS,
   NO_PROJECT,
+  type ConnectorEvent,
   type ForgeEvent,
   type Routine,
   type RoutineInput,
   type AgentProvider,
+  type RoutineEstimate,
   type RoutineSpend,
   type RoutineRule,
   type RoutineRun,
@@ -100,6 +103,22 @@ const forgeRuleSchema = z.object({
   skipOwn: z.boolean().default(false),
   skipDrafts: z.boolean().default(true),
 })
+const connectorRuleSchema = z.object({
+  kind: z.literal('connector'),
+  event: z.enum(['linear-issue-assigned', 'review-requested', 'mail-received', 'meeting-soon', 'slack-reaction']),
+  match: z.string().trim().max(200).optional(),
+  minutesBefore: z
+    .number()
+    .int()
+    .min(1)
+    .max(24 * 60)
+    .optional(),
+  emoji: z
+    .string()
+    .trim()
+    .regex(/^[a-z0-9_+'-]{1,100}$/, 'Use the emoji name without colons, such as eyes')
+    .optional(),
+})
 export const ruleSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('once'), at: instant }),
   z.object({ kind: z.literal('daily'), time }),
@@ -109,6 +128,7 @@ export const ruleSchema = z.discriminatedUnion('kind', [
   timingRuleSchema,
   webhookRuleSchema,
   forgeRuleSchema,
+  connectorRuleSchema,
 ])
 /** A check's command is the person's own shell text, run the way a goal's `verify:` command runs. */
 const stepSchema = z.discriminatedUnion('kind', [
@@ -180,7 +200,7 @@ export function nextOccurrence(
   after: number,
   holiday?: HolidayCheck,
 ): number | null {
-  if (rule.kind === 'webhook' || rule.kind === 'forge') return null
+  if (untimedRule(rule)) return null
   if (rule.kind === 'timing') return nextTiming(rule, timezone, after, holiday)
   if (rule.kind === 'once') {
     const at = DateTime.fromISO(rule.at).toMillis()
@@ -253,7 +273,26 @@ interface StoredWebhook {
   forgeSeen?: ForgeSeen
   /** The same, for each event in `alsoOn`. */
   forgeSeenAlso?: Partial<Record<ForgeEvent, ForgeSeen>>
+  /** A connector routine's place; see `ConnectorSeen`. */
+  connectorSeen?: ConnectorSeen
 }
+/**
+ * What a connector routine has already seen, by each item's key. The first look after saving or resuming only takes
+ * note of what is there, so only items that appear after it start runs.
+ */
+interface ConnectorSeen {
+  event: ConnectorEvent
+  primed: boolean
+  keys: string[]
+}
+/** One thing a connector reported, as the watcher hands it over: a stable key, a line for the log and what the agent reads. */
+export interface ConnectorItem {
+  key: string
+  summary: string
+  fields: Record<string, unknown>
+}
+/** Keys a connector routine remembers; the oldest drop off, and the delivery log still stops a repeat of a recent one. */
+const MAX_SEEN_KEYS = 500
 /**
  * How far a new issue or pull request routine has read. Items opened before `since` (when the rule was saved or the
  * routine resumed) never start runs; after the first look, `repos` keeps the highest number seen per `owner/repo`, so
@@ -272,6 +311,7 @@ const mapRoutine = (r: RoutineRow): Routine => {
     githubHook,
     forgeSeen: _forgeSeen,
     forgeSeenAlso: _forgeSeenAlso,
+    connectorSeen: _connectorSeen,
     ...data
   } = JSON.parse(r.data) as RoutineInput & StoredWebhook
   return {
@@ -480,11 +520,15 @@ export class RoutineService {
       spent: this.spent(s, now),
     }
   }
-  /** Skips only the routine's next time ("skip the next one"); a timing rule records that day as an exception. */
+  /**
+   * Skips only the routine's next time ("skip the next one"), recorded as an exception day of its timing rule; a clock
+   * rule becomes the same times as a timing rule to carry it.
+   */
   skipNext(id: string, now = Date.now()): Routine {
     const s = this.get(id)
-    if (s.rule.kind !== 'timing') throw new Error('Only a routine with a timing rule can skip one time.')
-    const next = nextTiming(s.rule, s.timezone, now, this.holiday)
+    const rule = asTiming(s.rule, DateTime.fromMillis(now, { zone: s.timezone }).toISO()!)
+    if (!rule) throw new Error('Only a routine that runs on a clock can skip one time.')
+    const next = nextTiming(rule, s.timezone, now, this.holiday)
     if (next === null) throw new Error('This routine has no next time.')
     const day = DateTime.fromMillis(next, { zone: s.timezone }).toFormat('yyyy-MM-dd')
     const {
@@ -498,7 +542,42 @@ export class RoutineService {
       failuresAfter: _failures,
       ...input
     } = s
-    return this.save({ ...input, rule: { ...s.rule, exceptDates: [...(s.rule.exceptDates ?? []), day] } }, id, now)
+    return this.save({ ...input, rule: { ...rule, exceptDates: [...(rule.exceptDates ?? []), day] } }, id, now)
+  }
+  /** Moves only a reminder's next time ("just the next one"): that time is skipped and its message comes at `at`. */
+  moveNext(id: string, at: number, now = Date.now()): Routine {
+    if (!this.get(id).message) throw new Error('Only a routine with a message can move one time.')
+    this.skipNext(id, now)
+    return this.snooze(id, at, now)
+  }
+  /**
+   * About how often a routine starts in a month and what a run has cost lately, in the units its login is measured in,
+   * so the editor can show a monthly estimate beside the limit. A message alone costs nothing.
+   */
+  estimate(input: RoutineInput, id?: string, now = Date.now()): RoutineEstimate {
+    const value = routineSchema.parse(input)
+    const horizon = now + 30 * 24 * 60 * 60_000
+    let runsPerMonth: number | null = null
+    if (!untimedRule(value.rule)) {
+      runsPerMonth = 0
+      let at: number | null = now
+      while (runsPerMonth < 10_000) {
+        at =
+          value.rule.kind === 'timing'
+            ? nextTiming(value.rule, value.timezone, at, this.holiday)
+            : nextOccurrence(value.rule, value.timezone, at, this.holiday)
+        if (at === null || at > horizon) break
+        runsPerMonth++
+      }
+    }
+    const old = id ? this.find(id) : null
+    const used = old ? this.usedSince(old, now - 30 * 24 * 60 * 60_000) : null
+    return {
+      runsPerMonth,
+      billed: this.meter.billed(value.settings.provider, input.settings.accountId),
+      perRun: used && used.runs ? { usd: used.usd / used.runs, planPercent: used.planPercent / used.runs } : null,
+      free: !value.prompt,
+    }
   }
   /** Works out every active timing rule's next time again, after the holiday list changed. */
   refreshTimes(now = Date.now()): void {
@@ -531,7 +610,14 @@ export class RoutineService {
   limitReached: (routine: Routine) => void = () => {}
   /** What a routine's runs used since the start of this calendar month in its timezone. */
   spent(s: Routine, now = Date.now()): RoutineSpend {
-    const since = DateTime.fromMillis(now, { zone: s.timezone }).startOf('month').toMillis()
+    const { usd, planPercent } = this.usedSince(
+      s,
+      DateTime.fromMillis(now, { zone: s.timezone }).startOf('month').toMillis(),
+    )
+    return { usd, planPercent, billed: this.meter.billed(s.settings.provider, s.settings.accountId) }
+  }
+  /** What a routine's runs used since `since`, and how many of them started a thread. */
+  private usedSince(s: Routine, since: number): { usd: number; planPercent: number; runs: number } {
     const runs = this.db
       .prepare('SELECT id, session_id AS sessionId FROM routine_runs WHERE routine_id=? AND created_at>=?')
       .all(s.id, since) as { id: string; sessionId: string | null }[]
@@ -546,7 +632,7 @@ export class RoutineService {
     return {
       usd: sessions.length ? this.meter.usd(sessions, since) : 0,
       planPercent: Math.round(planPercent * 10) / 10,
-      billed: this.meter.billed(s.settings.provider, s.settings.accountId),
+      runs: sessions.length,
     }
   }
   private planDelta(use: RunPlanUse): number {
@@ -689,7 +775,7 @@ export class RoutineService {
       old = id ? this.get(id) : null
     const at = this.nextDue(value, now)
     const webhook = value.rule.kind === 'webhook'
-    if (at === null && !webhook && value.rule.kind !== 'forge') throw new Error('Choose a future execution time')
+    if (at === null && !untimedRule(value.rule)) throw new Error('Choose a future execution time')
     // An edit keeps the address senders already have; a secret is made once a signature is chosen.
     const stored = old ? this.stored(old.id) : {}
     // Each event besides the main rule keeps its own place, kept across an edit that keeps the event.
@@ -713,7 +799,14 @@ export class RoutineService {
                 ? stored.forgeSeen
                 : { event: value.rule.event, since: now, repos: {} },
           }
-        : {}
+        : value.rule.kind === 'connector'
+          ? {
+              connectorSeen:
+                stored.connectorSeen?.event === value.rule.event
+                  ? stored.connectorSeen
+                  : { event: value.rule.event, primed: false, keys: [] },
+            }
+          : {}
     const keys: StoredWebhook = value.alsoOn?.length ? { ...keysMain, forgeSeenAlso: also } : keysMain
     // An edit may be the fix for what failed, so earlier failures stop counting; a pause and its reason stay until resumed.
     const extras = {
@@ -838,7 +931,7 @@ export class RoutineService {
     const s = this.get(id)
     const at = paused ? s.nextRunAt : this.nextDue(s, Date.now())
     // A webhook or new-item routine has no next time, and resuming makes it listen again rather than complete.
-    const untimed = s.rule.kind === 'webhook' || s.rule.kind === 'forge'
+    const untimed = untimedRule(s.rule)
     const state = paused ? 'paused' : at === null && !untimed ? 'completed' : 'active'
     this.db.prepare('UPDATE routines SET state=?, next_run_at=? WHERE id=?').run(state, at, id)
     // A resume starts the failure count again and drops the reason it was paused for.
@@ -846,6 +939,8 @@ export class RoutineService {
     // What was opened while paused stays unread, as a webhook routine ignores requests while paused.
     if (!paused && s.rule.kind === 'forge')
       this.patchData(id, { forgeSeen: { event: s.rule.event, since: Date.now(), repos: {} } })
+    if (!paused && s.rule.kind === 'connector')
+      this.patchData(id, { connectorSeen: { event: s.rule.event, primed: false, keys: [] } })
     if (!paused && s.alsoOn?.length)
       this.patchData(id, {
         forgeSeenAlso: Object.fromEntries(
@@ -1102,7 +1197,13 @@ export class RoutineService {
     const coalesceKey = rule.kind === 'webhook' && rule.coalesceKey ? renderKey(rule.coalesceKey, request) : null
     const coalesceSeconds = rule.kind === 'webhook' ? rule.coalesceSeconds : 0
     const origin: RunOrigin =
-      rule.kind === 'forge' ? (rule.event === 'issue-opened' ? 'issue' : 'pull-request') : 'webhook'
+      rule.kind === 'forge'
+        ? rule.event === 'issue-opened'
+          ? 'issue'
+          : 'pull-request'
+        : rule.kind === 'connector'
+          ? 'connector'
+          : 'webhook'
     const prompt: RunPrompt = {
       prompt: webhookPrompt(
         routine.prompt,
@@ -1149,7 +1250,10 @@ export class RoutineService {
       .prepare("INSERT INTO routine_runs (id,routine_id,due_at,status,created_at,term) VALUES (?,?,?,'queued',?,?)")
       .run(runId, routine.id, due, now, routine.term ?? 0)
     this.workspace.setAppState(promptKey(runId), prompt)
-    this.workspace.setAppState(triggerKey(runId), rule.kind === 'forge' ? rule.event : rule.kind)
+    this.workspace.setAppState(
+      triggerKey(runId),
+      rule.kind === 'forge' || rule.kind === 'connector' ? rule.event : rule.kind,
+    )
     const delivery = this.record({ ...base, outcome, detail: null, runId })
     void this.tick()
     return delivery
@@ -1158,8 +1262,7 @@ export class RoutineService {
   replay(id: string, deliveryId: string, now = Date.now()): WebhookDelivery {
     const routine = this.get(id)
     const original = this.log(id).find((entry) => entry.id === deliveryId)
-    if (!original || (routine.rule.kind !== 'webhook' && routine.rule.kind !== 'forge'))
-      throw new Error('That delivery is no longer in the log')
+    if (!original || !untimedRule(routine.rule)) throw new Error('That delivery is no longer in the log')
     // The log keeps only the excerpt, so the replay runs on what the agent would have read.
     return this.queueFromDelivery(
       routine,
@@ -1230,6 +1333,51 @@ export class RoutineService {
       return record('duplicate', 'This item already started a run.')
     if (routine.state !== 'active') return record('paused', 'The routine is paused.')
     return this.queueFromDelivery(routine, request, base, 'started', now, base.excerpt, rule)
+  }
+
+  // Connector events. The host's look at each connected service (`ConnectorTriggers`) lists what is there now; what is
+  // new is decided and logged here, the same way as a webhook request.
+
+  /**
+   * What a connector routine's service lists now. The first look after saving or resuming only takes note; later looks
+   * start a run for each item not seen before.
+   */
+  connectorItems(id: string, items: ConnectorItem[], now = Date.now()): WebhookDelivery[] {
+    const routine = this.find(id)
+    if (!routine || routine.rule.kind !== 'connector') return []
+    const seen = this.stored(id).connectorSeen
+    // An edit to another event resets the place; a read begun before it belongs to the old one.
+    if (!seen || seen.event !== routine.rule.event) return []
+    const known = new Set(seen.keys)
+    const fresh = items.filter((item) => !known.has(item.key))
+    // The place moves first: a crash in between loses these items rather than starting them twice.
+    this.patchData(id, {
+      connectorSeen: {
+        ...seen,
+        primed: true,
+        keys: [...seen.keys, ...fresh.map((item) => item.key)].slice(-MAX_SEEN_KEYS),
+      },
+    })
+    if (!seen.primed) return []
+    return fresh.map((item) => this.connectorEvent(routine, item, now))
+  }
+
+  private connectorEvent(routine: Routine, item: ConnectorItem, now: number): WebhookDelivery {
+    const request: WebhookRequest = { headers: {}, body: item.fields }
+    const base = {
+      id: randomUUID(),
+      routineId: routine.id,
+      receivedAt: now,
+      summary: clipText(item.summary, 200),
+      runId: null,
+      excerpt: excerpt(request, []),
+      replayKey: item.key,
+    }
+    const record = (outcome: WebhookDelivery['outcome'], detail: string) => this.record({ ...base, outcome, detail })
+    if (this.log(routine.id).some((entry) => entry.replayKey === item.key))
+      return record('duplicate', 'This item already started a run.')
+    if (routine.state !== 'active') return record('paused', 'The routine is paused.')
+    return this.queueFromDelivery(routine, request, base, 'started', now, base.excerpt)
   }
 
   sendTest(id: string, now = Date.now()): WebhookDelivery {

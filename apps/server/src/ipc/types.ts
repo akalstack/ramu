@@ -80,6 +80,8 @@ export interface Services {
   routineFailover?: import('../background/routineFailover').RoutineFailover
   /** Threads' checkpoints, and other hosts' threads this host can continue from theirs. */
   threadCheckpoints?: import('../background/threadCheckpoints').ThreadCheckpoints
+  /** Routines started by connected services' events, and which of those this host can watch. */
+  connectorTriggers?: import('../background/connectorTriggers').ConnectorTriggers
   pullRequestWatches?: PullRequestWatchService
   ship?: import('../background/ship').ShipService
   /** This host's Ramu chat. */

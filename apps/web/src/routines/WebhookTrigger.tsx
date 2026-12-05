@@ -5,6 +5,7 @@ import { Eye, EyeOff, FlaskConical, Plus, RefreshCw, RotateCcw, Trash2 } from '@
 import {
   SOURCE_DEFAULTS,
   WEBHOOK_PRESETS,
+  webhookRule,
   type WebhookFilter,
   type WebhookFilterOp,
   type WebhookTrigger,
@@ -19,7 +20,7 @@ import { CopyButton } from '../views/agent/components/CopyButton'
 import { errorText } from '../lib/errors'
 import { notifyError } from '../chat/Notifications'
 import { t, useLanguage } from '../i18n'
-import { presetOf, splitList, webhookRule } from './routineForm'
+import { presetOf, splitList } from './routineForm'
 
 const OPS: { value: WebhookFilterOp; label: string }[] = [
   { value: 'equals', label: 'is' },

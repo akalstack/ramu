@@ -629,6 +629,22 @@ describe('reminders', () => {
     expect(service.pause(unread.id, false).state).toBe('active')
   })
 
+  it('moves only the next time of a repeating reminder, also one made with a plain daily time', () => {
+    const s = service.save(
+      { ...input({ kind: 'daily', time: '09:00' }), prompt: '', message: 'Standup' },
+      undefined,
+      at('2026-12-01T00:00:00Z'),
+    )
+    const moved = service.moveNext(s.id, at('2026-12-01T03:00:00Z'), at('2026-12-01T00:00:00Z'))
+    expect(moved.snoozedUntil).toBe(at('2026-12-01T03:00:00Z'))
+    const said = service.said(moved, at('2026-12-01T00:00:00Z'))
+    // Today's 09:00 is skipped; tomorrow's stays.
+    expect(said.nextTimes[0]).toBe('Wed 2 Dec 2026 09:00')
+    expect(moved.nextRunAt).toBe(at('2026-12-01T03:00:00Z'))
+    const work = service.save(input({ kind: 'daily', time: '09:00' }))
+    expect(() => service.moveNext(work.id, at('2026-12-01T03:00:00Z'))).toThrow(/message/)
+  })
+
   it('refuses a routine with neither a prompt nor a message', () => {
     expect(() => service.save({ ...input(timing()), prompt: '' })).toThrow(/prompt, a message/)
   })
@@ -674,6 +690,31 @@ describe('monthly limits', () => {
     expect(service.spent(service.get(s.id), at('2026-12-01T03:00:00Z')).planPercent).toBe(4)
     // A month later the count starts again.
     expect(service.spent(service.get(s.id), at('2027-01-02T03:00:00Z')).planPercent).toBe(0)
+  })
+})
+
+describe('monthly estimate', () => {
+  it('counts the times in the next 30 days and averages what its runs used', async () => {
+    service.meter = { usd: () => 6, billed: () => true, planPercent: () => null }
+    const value = input({ kind: 'weekly', time: '09:00', weekdays: [1, 2, 3, 4, 5] })
+    expect(service.estimate(value, undefined, at('2026-12-01T00:00:00Z'))).toEqual({
+      runsPerMonth: 22,
+      billed: true,
+      perRun: null,
+      free: false,
+    })
+    const s = service.save(value, undefined, at('2026-12-01T00:00:00Z'))
+    for (const n of [1, 2, 3])
+      db.prepare(
+        "INSERT INTO routine_runs (id,routine_id,due_at,status,created_at,session_id) VALUES (?,?,?,'completed',?,?)",
+      ).run(`r${n}`, s.id, at('2026-11-20T02:00:00Z') + n, at('2026-11-20T02:00:00Z') + n, `s${n}`)
+    expect(service.estimate(value, s.id, at('2026-12-01T00:00:00Z')).perRun).toEqual({ usd: 2, planPercent: 0 })
+  })
+
+  it('has no count for an event trigger, and a message alone costs nothing', () => {
+    expect(
+      service.estimate({ ...input({ kind: 'connector', event: 'review-requested' }), prompt: '', message: 'Review' }),
+    ).toMatchObject({ runsPerMonth: null, free: true })
   })
 })
 

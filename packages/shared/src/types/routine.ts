@@ -11,6 +11,7 @@ export type RoutineRule =
   | TimingRule
   | WebhookTrigger
   | ForgeTrigger
+  | ConnectorTrigger
 /** What a `forge` rule starts on: an issue or a pull request opened on the project's GitHub repositories. */
 export type ForgeEvent = 'issue-opened' | 'pull-request-opened'
 /**
@@ -26,6 +27,23 @@ export interface ForgeTrigger {
   skipOwn: boolean
   /** Skips draft pull requests. */
   skipDrafts: boolean
+}
+/**
+ * What a `connector` rule starts on. The host looks at the connector every minute or two, with no model call, and
+ * starts a run for each item that appeared since its last look.
+ */
+export type ConnectorEvent =
+  'linear-issue-assigned' | 'review-requested' | 'mail-received' | 'meeting-soon' | 'slack-reaction'
+/** The `connector` routine rule: an event a connected service reports, such as an issue assigned to the person. */
+export interface ConnectorTrigger {
+  kind: 'connector'
+  event: ConnectorEvent
+  /** For new mail: only mail whose sender or subject contains this text; empty takes any. */
+  match?: string
+  /** For a meeting: how many minutes before it starts the run begins. */
+  minutesBefore?: number
+  /** For a Slack reaction: the emoji's name without colons, such as `eyes`. */
+  emoji?: string
 }
 /**
  * What a run does after its prompt, in the same thread, each once the one before has finished: `ask` sends another
@@ -46,6 +64,17 @@ export interface RoutineSpend {
   planPercent: number
   /** Whether the routine's login pays per token, so dollars mean something to the person. */
   billed: boolean
+}
+/** About how often a routine starts in a month and what a run costs, for the estimate beside its limit. */
+export interface RoutineEstimate {
+  /** Times it starts in the next 30 days; null when events start it. */
+  runsPerMonth: number | null
+  /** Whether its login pays per token, so the estimate and limit are in dollars rather than a share of the plan. */
+  billed: boolean
+  /** What one of its runs used on average over the last 30 days; null before it has run. */
+  perRun: { usd: number; planPercent: number } | null
+  /** A message alone: its runs make no model call. */
+  free: boolean
 }
 export interface RoutineInput {
   name: string

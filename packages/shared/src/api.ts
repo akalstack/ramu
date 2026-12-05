@@ -1200,6 +1200,15 @@ export interface RamuMethods extends ArtifactMethods {
   /** A reminder or untilDone routine is done for this occurrence. */
   'routines.markDone'(id: string): Routine
   'routines.snooze'(id: string, until: number): Routine
+  /** "Just the next one": a reminder's next time is skipped and its message comes at `at` instead. */
+  'routines.moveNext'(id: string, at: number): Routine
+  /** About how often a routine would start in a month and what a run has cost lately, for its limit. */
+  'routines.estimate'(input: RoutineInput, id?: string): import('./types').RoutineEstimate
+  /** Where each connector trigger stands on this host; null on a host without connector triggers. */
+  'routines.triggers'(): Record<
+    import('./routineTriggers').TriggerNeed,
+    import('./routineTriggers').TriggerState
+  > | null
   'routines.runNow'(id: string): RoutineRun
   'routines.runs'(id?: string): RoutineRun[]
   /** One routine's whole run history, newest first, a page at a time; `cursor` is the previous page's `next`. */

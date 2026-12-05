@@ -7,7 +7,12 @@ import { cursorArg, limitArg } from '../../paging'
 import type { RegisterHandlers } from '../types'
 
 /** Routines. */
-export const registerRoutineHandlers: RegisterHandlers = ({ routines, workspace, routineFailover }) => {
+export const registerRoutineHandlers: RegisterHandlers = ({
+  routines,
+  workspace,
+  routineFailover,
+  connectorTriggers,
+}) => {
   const failover = () => {
     if (!routineFailover) throw new Error('Moving routines between hosts is not available here.')
     return routineFailover
@@ -27,6 +32,25 @@ export const registerRoutineHandlers: RegisterHandlers = ({ routines, workspace,
     'routines.pause': {
       args: z.tuple([id, z.boolean()]),
       run: (routineId: string, paused: boolean) => routines.pause(routineId, paused),
+    },
+    'routines.estimate': {
+      args: z.tuple([routineSchema, id.optional()]),
+      run: (input: RoutineInput, routineId?: string) => routines.estimate(input, routineId),
+    },
+    // Which connector triggers this host can start routines from, so the editor offers Set up for the rest.
+    'routines.triggers': {
+      args: z.tuple([]),
+      run: async () => (connectorTriggers ? await connectorTriggers.states() : null),
+    },
+    'routines.moveNext': {
+      args: z.tuple([
+        id,
+        z
+          .number()
+          .int()
+          .refine((at) => at <= Date.now() + 366 * 24 * 60 * 60_000),
+      ]),
+      run: (routineId: string, at: number) => routines.moveNext(routineId, at),
     },
     'routines.markDone': {
       args: z.tuple([id]),

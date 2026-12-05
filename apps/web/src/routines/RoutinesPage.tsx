@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { Dropdown, Menu, timeAgo } from '../Menu'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/desktop-button'
+import { SegmentedControl, SegmentedItem } from '@/components/choice-group'
 import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
 import {
@@ -66,9 +67,11 @@ import {
   triggerValue,
 } from './routineForm'
 import { ForgeTriggerFields } from './ForgeTriggerFields'
+import { ConnectorFields, ReminderTiming, RoutineScope, TriggerPresets, useTriggerStates } from './RoutineOptions'
+import { applyPreset, asksWhichTimes, connectorRule, filterRoutines, untimedRule } from '@ramu/shared/routineTriggers'
 import { BrandIcon } from '@/components/brand-icon'
 import { FORGE_STARTERS, forgeRule } from '@ramu/shared/forgeTriggers'
-import type { ForgeEvent } from '@ramu/shared/types'
+import type { ConnectorEvent, ForgeEvent } from '@ramu/shared/types'
 
 export function formatRoutineTime(at: number | null, zone: string): string {
   return at === null
@@ -138,6 +141,7 @@ export function RoutinesPage({
     [selected, setSelected] = useState<string | null>(null)
   const [busy, setBusy] = useState(false),
     [error, setError] = useState<string | null>(null)
+  const [filter, setFilter] = useState<'all' | 'reminders'>('all')
   useEffect(() => {
     if (!createRequested) return
     setSelected(null)
@@ -214,6 +218,25 @@ export function RoutinesPage({
             />
           </HostProvider>
         )}
+        {!editing && (
+          <SegmentedControl
+            size="sm"
+            className="self-start"
+            aria-label={t('Show')}
+            value={[filter]}
+            onValueChange={(values) => {
+              if (values[0] === 'all' || values[0] === 'reminders') setFilter(values[0])
+            }}
+          >
+            <SegmentedItem value="all">{t('All')}</SegmentedItem>
+            <SegmentedItem value="reminders">{t('Reminders')}</SegmentedItem>
+          </SegmentedControl>
+        )}
+        {!editing && filter === 'reminders' && showOwn && !loading && !filterRoutines(routines, filter).length && (
+          <p className="m-0 text-control text-muted-foreground">
+            {t('No reminders. Say "remind me…" in a chat, or give a routine a message for you.')}
+          </p>
+        )}
         {!editing && showOwn && others.length > 0 && routines.length > 0 && ownName && (
           <h2 className="m-0 text-control font-medium text-muted-foreground">{t('On {0}', { 0: ownName })}</h2>
         )}
@@ -223,7 +246,7 @@ export function RoutinesPage({
         )}
         {!editing && showOwn && routines.length > 0 && (
           <div className="flex flex-col gap-1.5">
-            {byNextRun(routines).map((s) => (
+            {byNextRun(filterRoutines(routines, filter)).map((s) => (
               <RoutineCard
                 key={s.id}
                 routine={s}
@@ -247,6 +270,7 @@ export function RoutinesPage({
                 offline={computer.status !== 'connected'}
                 heading={showOwn || others.length > 1}
                 version={version}
+                filter={filter}
                 onCount={(count) => counted(computer.id, count)}
               />
             </HostProvider>
@@ -322,12 +346,14 @@ function HostRoutineList({
   offline,
   heading,
   version,
+  filter,
   onCount,
 }: {
   name: string
   offline: boolean
   heading: boolean
   version: number
+  filter: 'all' | 'reminders'
   onCount: (count: number) => void
 }) {
   const { invoke, id: host } = useHost()
@@ -400,7 +426,7 @@ function HostRoutineList({
           }}
         />
       )}
-      {byNextRun(routines).map((s) => (
+      {byNextRun(filterRoutines(routines, filter)).map((s) => (
         <RoutineCard
           key={s.id}
           routine={s}
@@ -828,7 +854,10 @@ function RoutineEditor({
   }, [input.rule, input.timezone])
   const rule = input.rule
   const setRule = (rule: RoutineRule) => setInput((i) => ({ ...i, rule }))
-  const untimed = rule.kind === 'webhook' || rule.kind === 'forge'
+  const untimed = untimedRule(rule)
+  const triggerStates = useTriggerStates(runsOn)
+  // Changing a repeating reminder's times asks whether it is only the next one; null while not asking.
+  const [asking, setAsking] = useState(false)
   // The project's GitHub repositories decide whether the new issue and pull request triggers can find anything.
   const [githubRepos, setGithubRepos] = useState<{ projectId: string; slugs: string[] } | null>(null)
   useEffect(() => {
@@ -870,10 +899,22 @@ function RoutineEditor({
   // A trigger's name and first prompt fill only what the person has not written yet.
   const fillFromPreset = (name: string, prompt: string) =>
     setInput((i) => ({ ...i, name: i.name.trim() ? i.name : name, prompt: i.prompt.trim() ? i.prompt : prompt }))
-  const save = async () => {
+  const save = async (scope: 'ask' | 'next' | 'all' = 'ask') => {
+    if (scope === 'ask' && runsOn === here.id && asksWhichTimes(routine, input)) {
+      setAsking(true)
+      return
+    }
+    setAsking(false)
     setBusy(true)
     setError(null)
     try {
+      if (scope === 'next' && routine && preview[0] !== undefined) {
+        // Only the next time moves; everything else edited is kept, on the times it had.
+        await invoke('routines.save', { ...input, rule: routine.rule }, routine.id)
+        await invoke('routines.moveNext', routine.id, preview[0])
+        onSaved()
+        return
+      }
       // A routine moving to another host is created there first; the old one goes only after the person confirms.
       const saved = await invoke('routines.save', input, runsOn === here.id ? routine?.id : undefined)
       if (routine && runsOn !== here.id && saved) setMoved(runsOn)
@@ -958,6 +999,16 @@ function RoutineEditor({
             onChange={(e) => setInput({ ...input, prompt: e.target.value })}
           />
         </label>
+        <label className="routine-wide col-span-full">
+          {t('Message for you')}
+          <Textarea
+            rows={2}
+            maxLength={4000}
+            value={input.message ?? ''}
+            placeholder={t('Sent as written at each time, with no model call. Leave empty for work only.')}
+            onChange={(e) => setInput({ ...input, message: e.target.value })}
+          />
+        </label>
         <RoutineStepsEditor steps={input.steps ?? []} onChange={(steps) => setInput({ ...input, steps })} />
         {target ? (
           <div className="routine-wide col-span-full flex flex-wrap items-center gap-x-3 gap-y-1 rounded-(--radius-s) bg-(--field) p-3 text-caption">
@@ -1005,6 +1056,13 @@ function RoutineEditor({
             )}
           </div>
         )}
+        {!target && (
+          <TriggerPresets
+            states={triggerStates}
+            disabled={busy}
+            onUse={(preset) => setInput((current) => applyPreset(current, { ...preset, name: t(preset.name) }))}
+          />
+        )}
         <div className="contents">
           <label>
             {t('Frequency')}
@@ -1012,6 +1070,11 @@ function RoutineEditor({
               label={t('Frequency')}
               value={triggerValue(rule)}
               onChange={(kind) => {
+                if (kind === 'timing') return
+                if (kind.startsWith('connector:')) {
+                  setRule(connectorRule(kind.slice('connector:'.length) as ConnectorEvent))
+                  return
+                }
                 if (kind.startsWith('forge:')) {
                   const event = kind.slice('forge:'.length) as ForgeEvent
                   setRule(forgeRule(event))
@@ -1021,7 +1084,7 @@ function RoutineEditor({
                 setRule(ruleForKind(kind as RoutineRule['kind'], onceLocal, input.timezone))
                 if (kind === 'webhook') fillFromPreset(t(WEBHOOK_PRESETS[0]!.label), WEBHOOK_PRESETS[0]!.prompt)
               }}
-              options={triggerChoices(repoSlugs === null || repoSlugs.length > 0).map((choice) => ({
+              options={triggerChoices(repoSlugs === null || repoSlugs.length > 0, rule).map((choice) => ({
                 ...choice,
                 label: t(choice.label),
               }))}
@@ -1084,6 +1147,10 @@ function RoutineEditor({
         {rule.kind === 'forge' && (
           <ForgeTriggerFields key={rule.event} rule={rule} onRule={setRule} repos={repoSlugs} />
         )}
+        {rule.kind === 'connector' && <ConnectorFields rule={rule} states={triggerStates} onRule={setRule} />}
+        {input.message?.trim() && (
+          <ReminderTiming rule={rule} timezone={input.timezone} firstTime={preview[0] ?? null} onRule={setRule} />
+        )}
         {rule.kind === 'interval' && (
           <label>
             {t('Every how many minutes?')}
@@ -1129,6 +1196,13 @@ function RoutineEditor({
             </span>
           </label>
         )}
+        <RoutineScope
+          input={input}
+          hostId={runsOn}
+          routineId={runsOn === here.id ? routine?.id : undefined}
+          sendsIntoThread={!!target}
+          onChange={setInput}
+        />
         {!target && (
           <div className="routine-wide col-span-full">
             <AgentControls
@@ -1160,6 +1234,21 @@ function RoutineEditor({
             {error}
           </div>
         )}
+        {asking && (
+          <div
+            className="routine-wide col-span-full flex flex-wrap items-center justify-end gap-2 text-caption"
+            role="group"
+            aria-label={t('Change which times?')}
+          >
+            <span className="min-w-0 flex-1">{t('Change which times?')}</span>
+            <Button size="sm" variant="secondary" type="button" onClick={() => void save('next')}>
+              {t('Just the next one')}
+            </Button>
+            <Button size="sm" type="button" onClick={() => void save('all')}>
+              {t('All from now')}
+            </Button>
+          </div>
+        )}
         <div className="routine-form-actions flex justify-end gap-2">
           <Button variant="secondary" className="bg-fill hover:bg-fill-hover" onClick={onClose} type="button">
             {t('Cancel')}
@@ -1175,6 +1264,7 @@ function RoutineEditor({
                 preview,
                 name: input.name,
                 prompt: input.prompt,
+                message: input.message,
                 steps: input.steps,
                 untimed,
               }) ||

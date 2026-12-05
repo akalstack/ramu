@@ -1,7 +1,7 @@
 import type { TranslationValues } from '@ramu/shared/i18n'
 import { DateTime } from 'luxon'
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_AGENT_SETTINGS, NO_PROJECT, type Routine } from '@ramu/shared/types'
+import { DEFAULT_AGENT_SETTINGS, NO_PROJECT, type Routine, type RoutineRule } from '@ramu/shared/types'
 import {
   RULE_KINDS,
   byNextRun,
@@ -18,9 +18,8 @@ import {
   splitList,
   triggerChoices,
   triggerValue,
-  webhookRule,
 } from '../src/routines/routineForm'
-import { WEBHOOK_PRESETS } from '@ramu/shared/webhooks'
+import { WEBHOOK_PRESETS, webhookRule } from '@ramu/shared/webhooks'
 import { forgeRule } from '@ramu/shared/forgeTriggers'
 
 const zone = 'Asia/Jakarta' // UTC+7, no daylight saving
@@ -91,6 +90,13 @@ describe('saving', () => {
     expect(canSaveRoutine({ ...ready, steps: [{ kind: 'check', command: 'pnpm test' }] })).toBe(true)
     expect(canSaveRoutine({ ...ready, steps: [{ kind: 'approve', question: ' ' }] })).toBe(false)
   })
+  it('saves a reminder with only a message, but steps still need a prompt', () => {
+    expect(canSaveRoutine({ ...ready, prompt: '', message: 'Standup in 10' })).toBe(true)
+    expect(canSaveRoutine({ ...ready, prompt: '', message: ' ' })).toBe(false)
+    expect(
+      canSaveRoutine({ ...ready, prompt: '', message: 'Standup', steps: [{ kind: 'check', command: 'pnpm test' }] }),
+    ).toBe(false)
+  })
   it('waits while saving or while the preview loads', () => {
     expect(canSaveRoutine({ ...ready, busy: true })).toBe(false)
     expect(canSaveRoutine({ ...ready, previewLoading: true })).toBe(false)
@@ -140,7 +146,21 @@ describe('new issue and pull request routines', () => {
     expect(forge(false).every((choice) => choice.disabled && choice.label.includes('needs a GitHub repository'))).toBe(
       true,
     )
-    expect(triggerChoices(false).filter((choice) => !choice.disabled)).toHaveLength(RULE_KINDS.length)
+    expect(
+      triggerChoices(false).filter((choice) => !choice.disabled && !choice.value.startsWith('connector:')),
+    ).toHaveLength(RULE_KINDS.length)
+  })
+  it("offer connector events, and keep a custom timing listed only while it is the routine's", () => {
+    expect(triggerChoices(true).map((choice) => choice.value)).toContain('connector:linear-issue-assigned')
+    expect(triggerChoices(true).some((choice) => choice.value === 'timing')).toBe(false)
+    const timing: RoutineRule = {
+      kind: 'timing',
+      every: { unit: 'day', count: 1 },
+      start: '2026-12-01T00:00:00+07:00',
+      times: [],
+    }
+    expect(triggerChoices(true, timing)[0]).toEqual({ value: 'timing', label: 'Custom timing', disabled: false })
+    expect(triggerValue({ kind: 'connector', event: 'review-requested' })).toBe('connector:review-requested')
   })
   it('pick their own choice back out of a saved rule', () => {
     expect(triggerValue(forgeRule('pull-request-opened'))).toBe('forge:pull-request-opened')
@@ -179,6 +199,7 @@ describe('describeRule', () => {
     expect(line(preset('github'))).toBe('When GitHub sends a request')
     expect(line(preset('generic'))).toBe('When a request arrives')
     expect(line(forgeRule('issue-opened'))).toBe('When a new issue is opened')
+    expect(line({ kind: 'connector', event: 'linear-issue-assigned' })).toBe('When a Linear issue is assigned to me')
   })
 })
 
