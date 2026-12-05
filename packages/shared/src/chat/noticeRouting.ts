@@ -3,6 +3,7 @@
  * phone, the desktop and settings read the same kinds and preferences.
  */
 import type { NeedsYouNotice } from './notices'
+import { CHANNEL_APP_NAMES, type ChannelInfo } from '@ramu/shared/types/channels'
 
 /**
  * What a notice is about. `done`, `failed` and `input` are a thread's own; `scheduled` is a routine's run; `incident` a
@@ -39,6 +40,25 @@ export const REACH_ME_ON = /^(phone|channel:[A-Za-z0-9-]{1,100})$/
 
 /** The channel a Reach me on value names, or null for the phone. */
 export const reachChannel = (on: ReachMeOn): string | null => (on.startsWith('channel:') ? on.slice(8) : null)
+
+/**
+ * What Reach me on offers on a host: the phone, and the direct messages of each channel whose owner linked their own
+ * account. Each label is a phrase to translate with its values.
+ */
+export function reachMeOnOptions(
+  channels: readonly Pick<ChannelInfo, 'id' | 'kind' | 'account' | 'owner'>[],
+): { value: ReachMeOn; label: string; values?: Record<string, string> }[] {
+  return [
+    { value: 'phone', label: 'Phone' },
+    ...channels
+      .filter((channel) => channel.owner)
+      .map((channel) => ({
+        value: `channel:${channel.id}` as const,
+        label: '{0} direct messages ({1})',
+        values: { 0: CHANNEL_APP_NAMES[channel.kind], 1: channel.account },
+      })),
+  ]
+}
 
 /** Local times as `HH:MM` on the host's clock; a start after the end runs past midnight. */
 export interface QuietHours {

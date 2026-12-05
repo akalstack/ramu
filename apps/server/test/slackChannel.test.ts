@@ -148,6 +148,65 @@ describe('Slack channel', () => {
     await listening
   })
 
+  it('reads reactions by their emoji, edits and deletions', async () => {
+    const { request } = fakeApi(ANSWERS)
+    const socket = new FakeSocket()
+    const transport = new SlackTransport('xoxb-bot', 'xapp-app', request, socket.factory)
+    const stop = new AbortController()
+    const events: IncomingEvent[] = []
+    const listening = transport.listen((event) => events.push(event), stop.signal)
+    await tick()
+    const event = (body: unknown) => socket.envelope({ envelope_id: 'e', type: 'events_api', payload: { event: body } })
+    event({
+      type: 'reaction_added',
+      user: 'U2',
+      reaction: '+1::skin-tone-3',
+      item: { type: 'message', channel: 'D9', ts: '5.1' },
+    })
+    event({
+      type: 'reaction_added',
+      user: 'UBOT',
+      reaction: 'eyes',
+      item: { type: 'message', channel: 'D9', ts: '5.1' },
+    })
+    event({
+      type: 'message',
+      subtype: 'message_changed',
+      channel: 'D9',
+      channel_type: 'im',
+      message: { type: 'message', user: 'U2', text: 'deploy preview', ts: '5.2' },
+    })
+    event({ type: 'message', subtype: 'message_deleted', channel: 'D9', deleted_ts: '5.2' })
+    await tick()
+    await tick()
+    expect(events).toEqual([
+      {
+        kind: 'reaction',
+        reaction: {
+          conversationId: 'D9',
+          messageId: '5.1',
+          sender: { id: 'U2', name: 'Budi' },
+          emoji: '👍',
+          name: '+1',
+        },
+      },
+      {
+        kind: 'edited',
+        message: {
+          id: '5.2',
+          conversation: { id: 'D9', kind: 'direct', name: 'Budi' },
+          sender: { id: 'U2', name: 'Budi' },
+          text: 'deploy preview',
+          at: 5200,
+          mentionsBot: false,
+        },
+      },
+      { kind: 'deleted', conversationId: 'D9', messageId: '5.2' },
+    ])
+    stop.abort()
+    await listening
+  })
+
   it('stops with a clear reason when Socket Mode is turned off', async () => {
     const { request } = fakeApi(ANSWERS)
     const socket = new FakeSocket()

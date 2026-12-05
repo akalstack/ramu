@@ -147,6 +147,8 @@ export interface Task {
   kind?: 'ramu-chat' | null
   /** The routine whose run created this thread. Null for every other thread. */
   routineId?: string | null
+  /** The channel whose **Can ask** sender asked for this thread; absent for every other thread. */
+  channel?: TaskChannel
   /**
    * Who started this thread, when an agent, a continuation or a terminal did: the starting thread, or null when it
    * has none here. Absent for threads a person started.
@@ -159,6 +161,12 @@ export interface Task {
    * list sets it; null when there is none (no project, a plain folder, detached).
    */
   branch?: string | null
+}
+
+/** A linked channel by its id on the thread's host and the name it had then, such as "Telegram @ramu_bot". */
+export interface TaskChannel {
+  id: string
+  name: string
 }
 
 export interface ThreadOrigin {

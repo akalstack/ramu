@@ -63,7 +63,7 @@ describe('Discord channel', () => {
     const listening = transport.listen((event) => events.push(event), stop.signal)
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(gateway.url).toBe('wss://gateway.discord.gg/?v=10&encoding=json')
-    expect(gateway.sent[0]).toMatchObject({ op: 2, d: { token: 'bot-secret', intents: 37376 } })
+    expect(gateway.sent[0]).toMatchObject({ op: 2, d: { token: 'bot-secret', intents: 46592 } })
     gateway.frame({
       op: 0,
       s: 1,
@@ -116,6 +116,70 @@ describe('Discord channel', () => {
     ])
     expect(calls.find((call) => call.path === '/interactions/i1/tok/callback')?.body).toEqual({ type: 6 })
     expect(calls.every((call) => call.auth === 'Bot bot-secret')).toBe(true)
+    stop.abort()
+    await listening
+  })
+
+  it('reads reactions, edits and deletions, and skips a link preview filled in later', async () => {
+    const { request } = fakeRest({
+      'GET /users/@me': ME,
+      'GET /gateway/bot': { url: 'wss://gateway.discord.gg' },
+    })
+    const gateway = new FakeGateway()
+    const transport = new DiscordTransport('bot-secret', request, gateway.factory)
+    const stop = new AbortController()
+    const events: IncomingEvent[] = []
+    const listening = transport.listen((event) => events.push(event), stop.signal)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const ana = { id: '500', username: 'ana', global_name: 'Ana' }
+    gateway.frame({
+      op: 0,
+      t: 'MESSAGE_REACTION_ADD',
+      d: {
+        user_id: '500',
+        channel_id: '400',
+        message_id: '20',
+        member: { user: ana },
+        emoji: { id: null, name: '👍' },
+      },
+    })
+    // Ramu's own marks and a server's custom emoji are not answers.
+    gateway.frame({
+      op: 0,
+      t: 'MESSAGE_REACTION_ADD',
+      d: { user_id: '99', channel_id: '400', message_id: '20', emoji: { id: null, name: '👀' } },
+    })
+    gateway.frame({
+      op: 0,
+      t: 'MESSAGE_REACTION_ADD',
+      d: { user_id: '500', channel_id: '400', message_id: '20', emoji: { id: '7', name: 'party' } },
+    })
+    gateway.frame({
+      op: 0,
+      t: 'MESSAGE_UPDATE',
+      d: { id: '21', channel_id: '400', author: ana, content: 'deploy preview', timestamp: '2026-12-05T12:00:00.000Z' },
+    })
+    gateway.frame({ op: 0, t: 'MESSAGE_UPDATE', d: { id: '21', channel_id: '400', embeds: [] } })
+    gateway.frame({ op: 0, t: 'MESSAGE_DELETE', d: { id: '21', channel_id: '400' } })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(events).toEqual([
+      {
+        kind: 'reaction',
+        reaction: { conversationId: '400', messageId: '20', sender: { id: '500', name: 'Ana' }, emoji: '👍' },
+      },
+      {
+        kind: 'edited',
+        message: {
+          id: '21',
+          conversation: { id: '400', kind: 'direct', name: 'Ana' },
+          sender: { id: '500', name: 'Ana' },
+          text: 'deploy preview',
+          at: Date.parse('2026-12-05T12:00:00.000Z'),
+          mentionsBot: false,
+        },
+      },
+      { kind: 'deleted', conversationId: '400', messageId: '21' },
+    ])
     stop.abort()
     await listening
   })

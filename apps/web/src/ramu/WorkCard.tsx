@@ -67,7 +67,13 @@ const STATE: Record<TaskStatus, { label: string; tone: string }> = {
 const FILES_SHOWN = 5
 
 const ownerLabel = (owner: WorkCardOwner) =>
-  owner.kind === 'routine' ? owner.name || t('A routine') : owner.kind === 'ramu' ? 'Ramu' : t('You')
+  owner.kind === 'routine'
+    ? owner.name || t('A routine')
+    : owner.kind === 'channel'
+      ? owner.name
+      : owner.kind === 'ramu'
+        ? 'Ramu'
+        : t('You')
 
 function CheckIcon({ verdict }: { verdict: WorkCheckVerdict }) {
   if (verdict === 'passed') return <CircleCheck size={13} aria-hidden="true" />

@@ -4,8 +4,17 @@ const API = 'https://api.telegram.org'
 /** Telegram's longest message; a longer reply goes out in parts. */
 const MESSAGE_LIMIT = 4096
 const POLL_SECONDS = 25
-/** Telegram allows only its own reaction set, which has no check mark or cross. */
-const MARKS: Record<ChannelMark, string> = { working: '👀', done: '👍', failed: '👎' }
+/** Telegram allows only its own reaction set, which has no check mark, cross or tears of joy. */
+const MARKS: Record<ChannelMark, string> = {
+  working: '👀',
+  done: '👍',
+  failed: '👎',
+  like: '👍',
+  love: '❤',
+  laugh: '😁',
+  thanks: '🙏',
+  celebrate: '🎉',
+}
 
 interface User {
   id: number
@@ -32,9 +41,22 @@ interface Message {
   reply_to_message?: Message
   quote?: { text?: string }
 }
+interface Reaction {
+  type: string
+  emoji?: string
+}
 interface Update {
   update_id: number
   message?: Message
+  edited_message?: Message
+  /** Telegram sends these to a bot in a group only when it is an administrator there. */
+  message_reaction?: {
+    chat: { id: number }
+    message_id: number
+    user?: User
+    old_reaction: Reaction[]
+    new_reaction: Reaction[]
+  }
   callback_query?: { id: string; from: User; message?: Message; data?: string }
 }
 interface Answer<T> {
@@ -114,7 +136,11 @@ export class TelegramTransport implements ChannelTransport {
     while (!signal.aborted) {
       const updates = await this.call<Update[]>(
         'getUpdates',
-        { offset: this.offset, timeout: POLL_SECONDS, allowed_updates: ['message', 'callback_query'] },
+        {
+          offset: this.offset,
+          timeout: POLL_SECONDS,
+          allowed_updates: ['message', 'edited_message', 'message_reaction', 'callback_query'],
+        },
         AbortSignal.any([signal, AbortSignal.timeout((POLL_SECONDS + 10) * 1000)]),
       )
       for (const update of updates) {
@@ -125,7 +151,10 @@ export class TelegramTransport implements ChannelTransport {
     }
   }
 
-  /** One update as Ramu reads it; anything but text from a person (joins, stickers, other bots) is skipped. */
+  /**
+   * One update as Ramu reads it; anything but text or a reaction from a person (joins, stickers, other bots) is skipped.
+   * Telegram tells a bot nothing when a message is deleted.
+   */
   private read(update: Update): IncomingEvent | null {
     const query = update.callback_query
     if (query) {
@@ -140,9 +169,34 @@ export class TelegramTransport implements ChannelTransport {
         },
       }
     }
-    const message = update.message
-    const text = message?.text ?? message?.caption
-    if (!message?.from || message.from.is_bot || !text?.trim()) return null
+    const reaction = update.message_reaction
+    if (reaction) {
+      const before = new Set(reaction.old_reaction.map((entry) => entry.emoji))
+      const added = reaction.new_reaction.find(
+        (entry) => entry.type === 'emoji' && entry.emoji && !before.has(entry.emoji),
+      )
+      if (!reaction.user || reaction.user.is_bot || !added?.emoji) return null
+      return {
+        kind: 'reaction',
+        reaction: {
+          conversationId: String(reaction.chat.id),
+          messageId: String(reaction.message_id),
+          sender: { id: String(reaction.user.id), name: nameOf(reaction.user) },
+          emoji: added.emoji,
+        },
+      }
+    }
+    if (update.edited_message) {
+      const edited = this.incoming(update.edited_message)
+      return edited && { kind: 'edited', message: edited }
+    }
+    const message = update.message && this.incoming(update.message)
+    return message ? { kind: 'message', message } : null
+  }
+
+  private incoming(message: Message): IncomingMessage | null {
+    const text = message.text ?? message.caption
+    if (!message.from || message.from.is_bot || !text?.trim()) return null
     const group = message.chat.type === 'group' || message.chat.type === 'supergroup'
     const entities = message.entities ?? message.caption_entities ?? []
     const username = this.bot?.username.toLowerCase()
@@ -175,7 +229,7 @@ export class TelegramTransport implements ChannelTransport {
           }
         : {}),
     }
-    return { kind: 'message', message: incoming }
+    return incoming
   }
 
   async send(conversationId: string, text: string, options: OutgoingOptions = {}): Promise<string | void> {

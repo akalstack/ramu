@@ -6,7 +6,16 @@ import type { ChannelMark, ChannelTransport, IncomingEvent, OutgoingOptions } fr
 
 /** WhatsApp shows long messages in full, but a reply is easier to read in parts. */
 const MESSAGE_LIMIT = 4000
-const MARKS: Record<ChannelMark, string> = { working: '👀', done: '✅', failed: '❌' }
+const MARKS: Record<ChannelMark, string> = {
+  working: '👀',
+  done: '✅',
+  failed: '❌',
+  like: '👍',
+  love: '❤️',
+  laugh: '😂',
+  thanks: '🙏',
+  celebrate: '🎉',
+}
 /** Baileys' close codes Ramu treats differently from a dropped connection. */
 const LOGGED_OUT = 401
 const RESTART_REQUIRED = 515

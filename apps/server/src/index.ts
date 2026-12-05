@@ -2119,8 +2119,27 @@ const connectorTriggers = new ConnectorTriggers(routines, {
           !!connector.parts?.some((part) => part.on && servers.includes(part.server)),
       )
   },
-  watches: (event) => event !== 'slack-reaction',
+  watches: () => true,
   items: async (rule, routine) => {
+    // Reactions arrive over the Slack channel as they happen; the routine starts once for each message it has not seen.
+    if (rule.event === 'slack-reaction')
+      return {
+        items: channels
+          .slackReactions()
+          .filter((reaction) => reaction.name === rule.emoji)
+          .map((reaction) => ({
+            key: `slack-reaction:${reaction.key}`,
+            summary: clipText(`:${reaction.name}: on ${reaction.sender || 'a message'}: ${reaction.text}`, 200),
+            fields: {
+              emoji: reaction.name,
+              workspace: reaction.channel,
+              channel: reaction.conversation,
+              ts: reaction.messageId,
+              author: reaction.sender,
+              text: clipText(reaction.text, 4000),
+            },
+          })),
+      }
     const projectId = routine.projectId === NO_PROJECT ? null : routine.projectId
     if (rule.event === 'mail-received')
       return newMail(await connectors.suiteParts(MAIL_SERVERS, projectId), rule.match, Date.now())

@@ -7,11 +7,11 @@ import { Switch } from '@/components/ui/switch'
 import {
   NOTICE_KINDS,
   REACH_ME_ON,
+  reachMeOnOptions,
   type NoticeKind,
   type NotificationPreferences,
   type ReachMeOn,
 } from '@ramu/shared/chat/noticeRouting'
-import type { ChannelKind } from '@ramu/shared/types'
 import { t } from '../i18n'
 import { Dropdown } from '../Menu'
 import { SETTINGS_FORM_CLASS } from './constants'
@@ -30,13 +30,6 @@ const KIND_LABELS: Record<NoticeKind, string> = {
   artifacts: 'Artifact notifications',
 }
 
-const APP_NAMES: Record<ChannelKind, string> = {
-  telegram: 'Telegram',
-  discord: 'Discord',
-  slack: 'Slack',
-  whatsapp: 'WhatsApp',
-}
-
 /** Settings → You → Notifications: the brief, where notices reach the person when away, and when they stay quiet. */
 export function NotificationSettings({ draft, onChange, busy }: DraftProps) {
   const notifications = draft.notifications
@@ -44,14 +37,10 @@ export function NotificationSettings({ draft, onChange, busy }: DraftProps) {
   const hostKey = useContext(SettingsScopeContext)?.primaryId ?? ''
   // The same read as Connectors → Channels: a channel whose owner linked their account can carry notices.
   const channels = useQuery({ queryKey: ['channels', hostKey], queryFn: () => invoke('channels.list') })
-  const owned = (channels.data?.channels ?? []).filter((channel) => channel.owner)
-  const reachOptions = [
-    { value: 'phone', label: t('Phone') },
-    ...owned.map((channel) => ({
-      value: `channel:${channel.id}`,
-      label: t('{0} direct messages ({1})', { 0: APP_NAMES[channel.kind], 1: channel.account }),
-    })),
-  ]
+  const reachOptions = reachMeOnOptions(channels.data?.channels ?? []).map((option) => ({
+    value: option.value,
+    label: t(option.label, option.values),
+  }))
   // A channel unlinked since it was chosen: notices go to the phone, and the setting says so.
   const reachMeOn = reachOptions.some((option) => option.value === notifications.reachMeOn)
     ? notifications.reachMeOn

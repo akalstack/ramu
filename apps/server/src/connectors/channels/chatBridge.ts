@@ -1,4 +1,4 @@
-import { NO_PROJECT, type AgentSessionInfo, type MessageOrigin } from '@ramu/shared/types'
+import { NO_PROJECT, type AgentEvent, type AgentSessionInfo, type MessageOrigin } from '@ramu/shared/types'
 import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
 import type { LiveCard } from '@ramu/shared/types/deploy'
 import type { AgentService } from '../../agent'
@@ -6,6 +6,7 @@ import type { Db } from '../../db'
 import type { Workspace } from '../../workspace/workspace'
 import type { RamuChat } from '../../background/ramuChat'
 import { markReadOnly } from '../../agent/readOnlyThreads'
+import { markChannelThread } from '../../workspace/channelThreads'
 import { threadOutcome, type ThreadOutcome } from '../../background/threadOutcome'
 
 type Invoke = (method: string, args: unknown[]) => Promise<unknown>
@@ -14,8 +15,20 @@ type Invoke = (method: string, args: unknown[]) => Promise<unknown>
 export interface ChannelHost {
   /** Sends a message to Ramu's chat; its answer is the chat's latest reply after `after`. */
   toChat(text: string, origin: MessageOrigin): Promise<{ sessionId: string; after: number }>
-  /** Starts a read-only thread with no project, as a Can ask sender's request runs. */
-  readOnlyThread(title: string, brief: string): Promise<{ taskId: string; sessionId: string }>
+  /** Starts a read-only thread with no project, as a Can ask sender's request runs, listed under its channel in Work. */
+  readOnlyThread(
+    title: string,
+    brief: string,
+    channel: { id: string; name: string },
+  ): Promise<{ taskId: string; sessionId: string }>
+  /** Sends a message on to a thread already working, such as an edit of its request; its answer comes after `after`. */
+  toThread(sessionId: string, text: string, origin: MessageOrigin): Promise<{ after: number }>
+  /** Takes back a channel message still waiting in a thread's queue, found by what the sender wrote; false once sent. */
+  withdraw(sessionId: string, detail: string): boolean
+  /** Stops a thread's turn, as **Stop** in the app does. */
+  stop(sessionId: string): Promise<void>
+  /** Threads on this host that a turn of this thread started after `after`. */
+  startedThreads(sessionId: string, after: number): { sessionId: string; title: string }[]
   /**
    * Whether the message reached the thread and how its turn came out, with its latest reply since then and the cards it
    * showed, which the channel writes out from the same data the app draws them from.
@@ -66,11 +79,51 @@ export class ChatBridge implements ChannelHost {
     return { sessionId: session.id, after }
   }
 
-  async readOnlyThread(title: string, brief: string) {
+  async readOnlyThread(title: string, brief: string, channel: { id: string; name: string }) {
     const task = await this.workspace.createTask({ projectId: NO_PROJECT, title, mode: 'current' })
     markReadOnly(this.db, task.id)
+    markChannelThread(this.db, task.id, channel)
     const session = (await this.invoke('agent.start', [task.id, brief])) as AgentSessionInfo
     return { taskId: task.id, sessionId: session.id }
+  }
+
+  async toThread(sessionId: string, text: string, origin: MessageOrigin) {
+    const after = this.revision(sessionId)
+    await this.agents.submit(sessionId, text, 'queue', [], undefined, false, origin)
+    return { after }
+  }
+
+  withdraw(sessionId: string, detail: string): boolean {
+    const waiting = this.agents
+      .queued(sessionId)
+      .find((message) => message.from?.kind === 'channel-message' && message.from.detail === detail)
+    if (!waiting) return false
+    try {
+      this.agents.removeQueued(sessionId, waiting.id)
+      return true
+    } catch {
+      // It was sent to the agent meanwhile.
+      return false
+    }
+  }
+
+  async stop(sessionId: string) {
+    await this.invoke('agent.interrupt', [sessionId])
+  }
+
+  startedThreads(sessionId: string, after: number) {
+    const rows = this.db
+      .prepare(
+        "SELECT event FROM agent_events WHERE session_id = ? AND seq > ? AND json_extract(event, '$.kind') = 'threads-started' ORDER BY seq",
+      )
+      .all(sessionId, after) as { event: string }[]
+    return rows.flatMap((row) => {
+      const event = JSON.parse(row.event) as Extract<AgentEvent, { kind: 'threads-started' }>
+      return event.threads.flatMap((thread) => {
+        const session = thread.host || thread.error ? undefined : this.agents.list(thread.taskId).at(-1)
+        return session ? [{ sessionId: session.id, title: thread.title }] : []
+      })
+    })
   }
 
   progress(sessionId: string, after: number) {

@@ -94,6 +94,76 @@ describe('Telegram channel', () => {
     expect(calls.some((c) => c.method === 'answerCallbackQuery' && c.body.callback_query_id === 'q1')).toBe(true)
   })
 
+  it('reads reactions added in a chat and edited messages', async () => {
+    const stop = new AbortController()
+    const ana = { id: 500, first_name: 'Ana' }
+    const updates = [
+      {
+        update_id: 20,
+        message_reaction: {
+          chat: { id: 500, type: 'private' },
+          message_id: 30,
+          user: ana,
+          date: 1,
+          old_reaction: [{ type: 'emoji', emoji: '👀' }],
+          new_reaction: [
+            { type: 'emoji', emoji: '👀' },
+            { type: 'emoji', emoji: '👍' },
+          ],
+        },
+      },
+      // Taking a reaction away is not an answer.
+      {
+        update_id: 21,
+        message_reaction: {
+          chat: { id: 500, type: 'private' },
+          message_id: 30,
+          user: ana,
+          date: 1,
+          old_reaction: [{ type: 'emoji', emoji: '👍' }],
+          new_reaction: [],
+        },
+      },
+      {
+        update_id: 22,
+        edited_message: {
+          message_id: 31,
+          from: ana,
+          chat: { id: 500, type: 'private', first_name: 'Ana' },
+          date: 1_800_000_000,
+          text: 'deploy preview',
+        },
+      },
+    ]
+    const { calls, request } = fakeTelegram({ getMe: ME }, updates, stop)
+    const transport = new TelegramTransport('123:secret', request)
+    const events: IncomingEvent[] = []
+    await transport.listen((event) => events.push(event), stop.signal)
+    expect(events).toEqual([
+      {
+        kind: 'reaction',
+        reaction: { conversationId: '500', messageId: '30', sender: { id: '500', name: 'Ana' }, emoji: '👍' },
+      },
+      {
+        kind: 'edited',
+        message: {
+          id: '31',
+          conversation: { id: '500', kind: 'direct', name: 'Ana' },
+          sender: { id: '500', name: 'Ana' },
+          text: 'deploy preview',
+          at: 1_800_000_000_000,
+          mentionsBot: false,
+        },
+      },
+    ])
+    expect(calls.find((c) => c.method === 'getUpdates')!.body.allowed_updates).toEqual([
+      'message',
+      'edited_message',
+      'message_reaction',
+      'callback_query',
+    ])
+  })
+
   it('sends plain text quoting the message, with buttons, in parts under the limit', async () => {
     const { calls, request } = fakeTelegram({ sendMessage: { message_id: 1 } })
     const transport = new TelegramTransport('123:secret', request)

@@ -146,9 +146,11 @@ function WorkCardView({ card: initial, computerId }: { card: WorkCard; computerI
   const owner =
     card.owner.kind === 'routine'
       ? card.owner.name || say('A routine')
-      : card.owner.kind === 'ramu'
-        ? 'Ramu'
-        : say('You')
+      : card.owner.kind === 'channel'
+        ? card.owner.name
+        : card.owner.kind === 'ramu'
+          ? 'Ramu'
+          : say('You')
   const settings = card.settings
   return (
     <Card style={{ padding: space.m, gap: space.s }}>

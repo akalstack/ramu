@@ -217,11 +217,11 @@ describe('WhatsApp channel', () => {
     // The offer is answered once; the same number again is a message.
     link.receive(text({ id: 'A3' }, { conversation: '1' }))
     await tick()
-    expect(events.map((event) => (event.kind === 'choice' ? event.choice.data : event.message.text))).toEqual([
-      '1',
-      'run:abc',
-      '1',
-    ])
+    expect(
+      events.map((event) =>
+        event.kind === 'choice' ? event.choice.data : event.kind === 'message' ? event.message.text : '',
+      ),
+    ).toEqual(['1', 'run:abc', '1'])
     stop.abort()
     await done
   })

@@ -1,17 +1,21 @@
 import { z } from 'zod'
 import { ADMINISTER_REFUSAL } from '@ramu/shared/devicePermissions'
-import { CHANNEL_KINDS, type ChannelKind, type ChannelUpdate } from '@ramu/shared/types'
+import { CHANNEL_KINDS, CHANNEL_REACTIONS, type ChannelKind, type ChannelUpdate } from '@ramu/shared/types'
 import type { ChannelService } from '../../connectors/channels/service'
 import type { RegisterHandlers } from '../types'
 
 const token = z.string().trim().min(8).max(4000).regex(/^\S+$/, 'Paste the token alone')
 const entry = z.object({ id: z.string().trim().min(1).max(100), name: z.string().trim().min(1).max(200) })
+const reactions = z.enum(CHANNEL_REACTIONS)
 const update = z
   .object({
-    reactions: z.enum(['off', 'status']).optional(),
+    reactions: reactions.optional(),
     limitUsd: z.number().min(0).max(1000).optional(),
     canAsk: z.array(entry).max(200).optional(),
-    groups: z.array(entry).max(200).optional(),
+    groups: z
+      .array(entry.extend({ reactions: reactions.optional() }))
+      .max(200)
+      .optional(),
     owner: z.null().optional(),
   })
   .strict()

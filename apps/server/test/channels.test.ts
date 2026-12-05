@@ -14,6 +14,7 @@ import type {
 const NOW = Date.UTC(2026, 11, 5, 12)
 
 class FakeTransport implements ChannelTransport {
+  readMessage?: ChannelTransport['readMessage']
   sent: { conversationId: string; text: string; options?: OutgoingOptions }[] = []
   marks: { messageId: string; mark: ChannelMark | null }[] = []
   async connect() {
@@ -37,18 +38,38 @@ class FakeTransport implements ChannelTransport {
 
 class FakeHost implements ChannelHost {
   chat: { text: string; origin: MessageOrigin }[] = []
-  threads: { title: string; brief: string }[] = []
+  threads: { title: string; brief: string; channel: { id: string; name: string } }[] = []
+  /** Messages sent on to running threads. */
+  followUps: { sessionId: string; text: string }[] = []
+  /** Channel messages still waiting in the chat's queue, by what the sender wrote. */
+  queued = new Set<string>()
+  stopped: string[] = []
+  started: Record<string, { sessionId: string; title: string }[]> = {}
   notes: { id: string; taskId?: string; title: string; body: string }[] = []
   resolvedIds: string[] = []
   outcome: Record<string, ReturnType<ChannelHost['progress']>> = {}
   spent = 0
   async toChat(text: string, origin: MessageOrigin) {
     this.chat.push({ text, origin })
-    return { sessionId: 'chat-session', after: 10 }
+    if (origin.kind === 'channel-message') this.queued.add(origin.detail)
+    return { sessionId: 'chat-session', after: 10 + this.chat.length - 1 }
   }
-  async readOnlyThread(title: string, brief: string) {
-    this.threads.push({ title, brief })
+  async readOnlyThread(title: string, brief: string, channel: { id: string; name: string }) {
+    this.threads.push({ title, brief, channel })
     return { taskId: `task-${this.threads.length}`, sessionId: `thread-${this.threads.length}` }
+  }
+  async toThread(sessionId: string, text: string) {
+    this.followUps.push({ sessionId, text })
+    return { after: 50 }
+  }
+  withdraw(_sessionId: string, detail: string) {
+    return this.queued.delete(detail)
+  }
+  async stop(sessionId: string) {
+    this.stopped.push(sessionId)
+  }
+  startedThreads(sessionId: string) {
+    return this.started[sessionId] ?? []
   }
   progress(sessionId: string) {
     return this.outcome[sessionId] ?? { delivered: false, status: 'running' as const, reply: null }
@@ -481,5 +502,232 @@ describe('notices in the owner’s direct messages', () => {
     await expect(
       service.notify(channel.id, [{ kind: 'done', key: 'agent:a', body: 'Agent work finished.' }]),
     ).rejects.toThrow()
+  })
+})
+
+describe('channels like a person in the chat', () => {
+  const ownerSays = (service: ChannelService, channelId: string, over: Partial<IncomingMessage>) =>
+    service.receive(channelId, { kind: 'message', message: message(over) }, NOW)
+  const react = (service: ChannelService, channelId: string, messageId: string, emoji: string, senderId = '500') =>
+    service.receive(
+      channelId,
+      {
+        kind: 'reaction',
+        reaction: { conversationId: '500', messageId, sender: { id: senderId, name: 'Ana' }, emoji },
+      },
+      NOW,
+    )
+
+  it('Like a person answers an acknowledgement with a reaction instead of a message', async () => {
+    const { service, transport, host, channel } = await setup()
+    await linkOwner(service, channel.id, channel.linkCode!)
+    service.update(channel.id, { reactions: 'person' })
+    await ownerSays(service, channel.id, { id: 'm2', text: 'thanks!' })
+    expect(host.chat[0]!.text).toContain('answer with only one of 👍')
+    const sent = transport.sent.length
+    host.outcome['chat-session'] = { delivered: true, status: 'completed', reply: '👍' }
+    await service.tick(NOW)
+    expect(transport.sent).toHaveLength(sent)
+    expect(transport.marks).toEqual([
+      { messageId: 'm2', mark: 'working' },
+      { messageId: 'm2', mark: 'like' },
+    ])
+  })
+
+  it('a group’s own reactions choice replaces the channel’s', async () => {
+    const { service, transport, host, channel } = await setup()
+    await linkOwner(service, channel.id, channel.linkCode!)
+    service.update(channel.id, { groups: [{ id: '-100', name: 'Team', reactions: 'off' }] })
+    const group = { id: '-100', kind: 'group' as const, name: 'Team' }
+    await ownerSays(service, channel.id, { id: 'm30', conversation: group, text: '@ramu_bot hi', mentionsBot: true })
+    expect(host.chat).toHaveLength(1)
+    await ownerSays(service, channel.id, { id: 'm31', text: 'hi' })
+    expect(transport.marks).toEqual([{ messageId: 'm31', mark: 'working' }])
+    expect(service.list()[0]!.groups).toEqual([{ id: '-100', name: 'Team', reactions: 'off' }])
+  })
+
+  it('takes a 👍 on Ramu’s question as yes, but never for something irreversible', async () => {
+    const { service, transport, host, channel } = await setup()
+    await linkOwner(service, channel.id, channel.linkCode!)
+    await ownerSays(service, channel.id, { id: 'm2', text: 'the login test fails' })
+    host.outcome['chat-session'] = {
+      delivered: true,
+      status: 'completed',
+      reply: 'It is a missing await.\nShould I open the pull request with the fix?',
+    }
+    await service.tick(NOW)
+    const question = String(transport.sent.length)
+    // Someone not on the list, or a reaction that is neither yes nor no, answers nothing.
+    await react(service, channel.id, question, '👍', '777')
+    await react(service, channel.id, question, '🤔')
+    expect(host.chat).toHaveLength(1)
+    await react(service, channel.id, question, '👍🏽')
+    expect(host.chat).toHaveLength(2)
+    expect(host.chat[1]!.text).toContain('Take it as "yes"')
+    expect(host.chat[1]!.text).toContain('Should I open the pull request with the fix?')
+    // Its answer quotes Ramu's question and puts no status mark on Ramu's own message.
+    host.outcome['chat-session'] = { delivered: true, status: 'completed', reply: 'Opened #12.' }
+    await service.tick(NOW)
+    expect(transport.sent.at(-1)).toMatchObject({ text: 'Opened #12.', options: { replyTo: question } })
+    expect(transport.marks.filter((mark) => mark.messageId === question)).toEqual([])
+    // Answered once.
+    await react(service, channel.id, question, '👍')
+    expect(host.chat).toHaveLength(2)
+
+    await ownerSays(service, channel.id, { id: 'm3', text: 'and now?' })
+    host.outcome['chat-session'] = { delivered: true, status: 'completed', reply: 'Should I force push it to main?' }
+    await service.tick(NOW)
+    const risky = String(transport.sent.length)
+    await react(service, channel.id, risky, '👍')
+    expect(host.chat).toHaveLength(3)
+    expect(transport.sent.at(-1)!.text).toBe(
+      'A reaction does not answer this one. Reply in words, or decide in the app.',
+    )
+  })
+
+  it('follows a reply chain back as context', async () => {
+    const { service, transport, host, channel } = await setup()
+    await linkOwner(service, channel.id, channel.linkCode!)
+    await ownerSays(service, channel.id, { id: 'm2', text: 'which tests are slow?', at: NOW - 3000 })
+    host.outcome['chat-session'] = { delivered: true, status: 'completed', reply: 'checkout.spec and cart.spec' }
+    await service.tick(NOW)
+    const answer = String(transport.sent.length)
+    await ownerSays(service, channel.id, {
+      id: '3',
+      text: 'speed up the first one',
+      replyTo: { id: answer, fromBot: true, sender: 'Ramu', text: 'checkout.spec and cart.spec' },
+    })
+    const prompt = host.chat.at(-1)!.text
+    expect(prompt).toContain('Ana: which tests are slow?')
+    expect(prompt).toContain('You: checkout.spec and cart.spec')
+  })
+
+  it('re-reads an edited message that is still waiting, and leaves an answered one alone', async () => {
+    const { service, transport, host, channel } = await setup()
+    await linkOwner(service, channel.id, channel.linkCode!)
+    await ownerSays(service, channel.id, { id: 'm2', text: 'deploy staging' })
+    await service.receive(channel.id, { kind: 'edited', message: message({ id: 'm2', text: 'deploy preview' }) }, NOW)
+    expect(host.chat).toHaveLength(2)
+    expect(host.chat[1]!.text).toContain('deploy preview')
+    expect(host.queued).toEqual(new Set(['deploy preview']))
+    host.outcome['chat-session'] = { delivered: true, status: 'completed', reply: 'Preview is up.' }
+    await service.tick(NOW)
+    expect(transport.sent.at(-1)).toMatchObject({ text: 'Preview is up.', options: { replyTo: 'm2' } })
+    await service.receive(channel.id, { kind: 'edited', message: message({ id: 'm2', text: 'deploy prod' }) }, NOW)
+    expect(host.chat).toHaveLength(2)
+  })
+
+  it('tells work already started about an edit before it answers', async () => {
+    const { service, host, channel } = await setup()
+    await linkOwner(service, channel.id, channel.linkCode!)
+    await ownerSays(service, channel.id, { id: 'm2', text: 'count the open issues' })
+    host.queued.clear()
+    await service.receive(
+      channel.id,
+      { kind: 'edited', message: message({ id: 'm2', text: 'count the closed issues' }) },
+      NOW,
+    )
+    expect(host.chat).toHaveLength(2)
+    expect(host.chat[1]!.text).toContain('edited the message you are answering')
+    expect(host.chat[1]!.text).toContain('count the closed issues')
+  })
+
+  it('drops the work of a deleted message that has not started', async () => {
+    const { service, transport, host, channel } = await setup()
+    await linkOwner(service, channel.id, channel.linkCode!)
+    await ownerSays(service, channel.id, { id: 'm2', text: 'clean the downloads folder' })
+    await service.receive(channel.id, { kind: 'deleted', conversationId: '500', messageId: 'm2' }, NOW)
+    expect(host.queued.size).toBe(0)
+    const sent = transport.sent.length
+    host.outcome['chat-session'] = { delivered: true, status: 'completed', reply: 'Done.' }
+    await service.tick(NOW)
+    expect(transport.sent).toHaveLength(sent)
+  })
+
+  it('Stop in the owner’s direct messages stops what runs for that conversation', async () => {
+    const { service, transport, host, channel } = await setup()
+    await linkOwner(service, channel.id, channel.linkCode!)
+    await ownerSays(service, channel.id, { id: 'm2', text: 'sort my photos' })
+    await ownerSays(service, channel.id, { id: 'm3', text: 'Stop' })
+    expect(host.chat).toHaveLength(1)
+    expect(host.stopped).toEqual(['chat-session'])
+    expect(transport.sent.at(-1)).toMatchObject({ text: 'Stopped.', options: { replyTo: 'm3' } })
+    expect(transport.marks.at(-1)).toEqual({ messageId: 'm2', mark: null })
+    host.outcome['chat-session'] = { delivered: true, status: 'interrupted', reply: null }
+    const sent = transport.sent.length
+    await service.tick(NOW)
+    expect(transport.sent).toHaveLength(sent)
+    await ownerSays(service, channel.id, { id: 'm4', text: 'stop' })
+    expect(transport.sent.at(-1)!.text).toBe('Nothing from here is running.')
+  })
+
+  it('sends the result of a thread Ramu’s chat started for the request back as a reply', async () => {
+    const { service, transport, host, channel } = await setup()
+    await linkOwner(service, channel.id, channel.linkCode!)
+    await ownerSays(service, channel.id, { id: 'm2', text: 'fix the login bug' })
+    host.started['chat-session'] = [{ sessionId: 'fix-session', title: 'Fix the login bug' }]
+    host.outcome['chat-session'] = { delivered: true, status: 'completed', reply: 'Started a thread on it.' }
+    await service.tick(NOW)
+    expect(transport.sent.at(-1)!.text).toBe('Started a thread on it.')
+    // Its own finish is answered there, so the router sends no other notice for it.
+    expect(service.originOf('fix-session')).toEqual({ channel: channel.id, conversation: '500' })
+    host.outcome['fix-session'] = { delivered: true, status: 'completed', reply: 'Fixed; #14 is open.' }
+    await service.tick(NOW)
+    expect(transport.sent.at(-1)).toEqual({
+      conversationId: '500',
+      text: '“Fix the login bug” is done.\n\nFixed; #14 is open.',
+      options: { replyTo: 'm2' },
+    })
+    expect(service.originOf('fix-session')).toBeUndefined()
+  })
+
+  it('keeps the owner’s Slack reactions, with the message they are on, for routines that start from one', async () => {
+    const transport = new FakeTransport()
+    transport.readMessage = async () => ({ sender: 'Budi', text: 'can someone look at the flaky test?' })
+    const made = makeService(() => transport)
+    const channel = await made.service.add('slack', 'xoxb-123-abc', 'xapp-1-abc')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await linkOwner(made.service, channel.id, channel.linkCode!)
+    const reaction = (senderId: string) =>
+      made.service.receive(
+        channel.id,
+        {
+          kind: 'reaction',
+          reaction: {
+            conversationId: 'C1',
+            messageId: '5.1',
+            sender: { id: senderId, name: 'x' },
+            emoji: ':robot_face:',
+            name: 'robot_face',
+          },
+        },
+        NOW,
+      )
+    await reaction('777')
+    await reaction('500')
+    expect(made.service.slackReactions()).toEqual([
+      {
+        key: `${channel.id}:C1:5.1:robot_face`,
+        name: 'robot_face',
+        channel: '@ramu_bot',
+        conversation: 'C1',
+        messageId: '5.1',
+        sender: 'Budi',
+        text: 'can someone look at the flaky test?',
+        at: NOW,
+      },
+    ])
+  })
+
+  it('lists a Can ask sender’s thread under its channel', async () => {
+    const { service, host, channel } = await setup()
+    service.update(channel.id, { canAsk: [{ id: '600', name: 'Budi' }] })
+    await ownerSays(service, channel.id, {
+      id: '7',
+      sender: { id: '600', name: 'Budi' },
+      conversation: { id: '600', kind: 'direct', name: 'Budi' },
+      text: 'why is checkout slow?',
+    })
+    expect(host.threads[0]!.channel).toEqual({ id: channel.id, name: 'Telegram @ramu_bot' })
   })
 })

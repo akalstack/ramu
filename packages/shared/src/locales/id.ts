@@ -9525,7 +9525,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Empty uses a model from a second signed-in provider, else the thread’s own model.': 'Jika kosong, memakai model dari penyedia lain yang sudah masuk, atau model thread itu sendiri.',
   'Routine': 'Rutinitas',
   'No threads running': 'Tidak ada thread yang berjalan',
-  'Threads you, Ramu and your routines start are listed here.': 'Thread yang dimulai olehmu, Ramu, dan rutinitasmu tampil di sini.',
+  'Threads you, Ramu, your routines and your channels start are listed here.':
+    'Thread yang dimulai olehmu, Ramu, rutinitasmu, dan kanalmu tampil di sini.',
   'No finished threads': 'Belum ada thread yang selesai',
   'Threads marked done are listed here, newest first.': 'Thread yang ditandai selesai tampil di sini, yang terbaru dulu.',
   'Archived threads are listed here until they are deleted.': 'Thread yang diarsipkan tampil di sini sampai dihapus.',
@@ -9737,4 +9738,13 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Stop all': 'Hentikan semua',
   Job: 'Tugas',
   Brief: 'Brief',
+  'Like a person': 'Seperti orang',
+  'As the channel': 'Ikuti kanal',
+  'Reactions in {0}': 'Reaksi di {0}',
+  'Stopped.': 'Dihentikan.',
+  'Nothing from here is running.': 'Tidak ada yang berjalan dari sini.',
+  'A reaction does not answer this one. Reply in words, or decide in the app.':
+    'Reaksi tidak menjawab yang ini. Balas dengan kata-kata, atau putuskan di aplikasi.',
+  '“{0}” is done.': '“{0}” selesai.',
+  '“{0}” did not finish.': '“{0}” tidak selesai.',
 }

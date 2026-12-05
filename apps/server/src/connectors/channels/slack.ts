@@ -1,13 +1,37 @@
 import type { SocketFactory } from './discord'
 import { messageParts } from './telegram'
-import type { ChannelMark, ChannelTransport, IncomingEvent, OutgoingOptions } from './transport'
+import type { ChannelMark, ChannelTransport, IncomingEvent, IncomingMessage, OutgoingOptions } from './transport'
 
 const API = 'https://slack.com/api'
 /** Slack truncates longer messages; a longer reply goes out in parts. */
 const MESSAGE_LIMIT = 4000
 /** The most a plain-text section above buttons may hold. */
 const SECTION_LIMIT = 3000
-const MARKS: Record<ChannelMark, string> = { working: 'eyes', done: 'white_check_mark', failed: 'x' }
+const MARKS: Record<ChannelMark, string> = {
+  working: 'eyes',
+  done: 'white_check_mark',
+  failed: 'x',
+  like: '+1',
+  love: 'heart',
+  laugh: 'joy',
+  thanks: 'pray',
+  celebrate: 'tada',
+}
+/** Slack names reactions; these are read as the emoji they show, so a 👍 means the same in every app. */
+const EMOJI: Record<string, string> = {
+  '+1': '👍',
+  thumbsup: '👍',
+  '-1': '👎',
+  thumbsdown: '👎',
+  white_check_mark: '✅',
+  heavy_check_mark: '✔️',
+  ok_hand: '👌',
+  x: '❌',
+  heart: '❤️',
+  joy: '😂',
+  pray: '🙏',
+  tada: '🎉',
+}
 /** Answers that mean the reaction is already as Ramu wants it. */
 const SETTLED = ['already_reacted', 'no_reaction', 'message_not_found']
 
@@ -22,6 +46,12 @@ interface SlackEvent {
   ts?: string
   thread_ts?: string
   parent_user_id?: string
+  /** The message as it reads now, for `message_changed`. */
+  message?: SlackEvent
+  deleted_ts?: string
+  /** For `reaction_added`: the reaction's name and the message it is on. */
+  reaction?: string
+  item?: { type?: string; channel?: string; ts?: string }
 }
 interface Interactive {
   type: string
@@ -215,47 +245,82 @@ export class SlackTransport implements ChannelTransport {
   }
 
   private async dispatch(event: SlackEvent, on: (event: IncomingEvent) => void) {
-    if (event.type !== 'message' && event.type !== 'app_mention') return
-    // Edits, joins and other bots' posts are not requests; a message with a file still is.
-    if (event.subtype && event.subtype !== 'file_share' && event.subtype !== 'thread_broadcast') return
     const bot = this.bot
-    if (!bot || event.bot_id || !event.user || event.user === bot.id || !event.channel || !event.ts) return
-    const raw = event.text?.trim()
-    if (!raw) return
+    if (!bot) return
+    if (event.type === 'reaction_added') {
+      const item = event.item
+      if (!event.user || event.user === bot.id || item?.type !== 'message' || !item.channel || !item.ts) return
+      const name = event.reaction?.split('::')[0] ?? ''
+      on({
+        kind: 'reaction',
+        reaction: {
+          conversationId: item.channel,
+          messageId: item.ts,
+          sender: { id: event.user, name: await this.userName(event.user) },
+          emoji: EMOJI[name] ?? `:${name}:`,
+          name,
+        },
+      })
+      return
+    }
+    if (event.type !== 'message' && event.type !== 'app_mention') return
+    if (event.subtype === 'message_deleted') {
+      if (event.channel && event.deleted_ts)
+        on({ kind: 'deleted', conversationId: event.channel, messageId: event.deleted_ts })
+      return
+    }
+    if (event.subtype === 'message_changed') {
+      const now = event.message
+      if (!now || !event.channel) return
+      const message = await this.incoming({ ...now, type: 'message', channel: event.channel, ...channelType(event) })
+      if (message) on({ kind: 'edited', message })
+      return
+    }
+    // Joins and other bots' posts are not requests; a message with a file still is.
+    if (event.subtype && event.subtype !== 'file_share' && event.subtype !== 'thread_broadcast') return
+    if (!event.channel || !event.ts) return
     const key = `${event.channel}:${event.ts}`
     if (this.seen.has(key)) return
+    const message = await this.incoming(event)
+    if (!message) return
     remember(this.seen, key, true)
+    on({ kind: 'message', message })
+  }
+
+  private async incoming(event: SlackEvent): Promise<IncomingMessage | null> {
+    const bot = this.bot
+    if (!bot || event.bot_id || !event.user || event.user === bot.id || !event.channel || !event.ts) return null
+    const raw = event.text?.trim()
+    if (!raw) return null
+    const key = `${event.channel}:${event.ts}`
     const direct = event.channel_type === 'im' || event.channel.startsWith('D')
     remember(this.threads, key, event.thread_ts ?? (direct ? null : event.ts))
     const mention = `<@${bot.id}>`
     const sender = { id: event.user, name: await this.userName(event.user) }
     const inThread = event.thread_ts && event.thread_ts !== event.ts
-    on({
-      kind: 'message',
-      message: {
-        id: event.ts,
-        conversation: {
-          id: event.channel,
-          kind: direct ? 'direct' : 'group',
-          name: direct ? sender.name : await this.channelName(event.channel),
-        },
-        sender,
-        text: unescape(raw.replaceAll(mention, `@${bot.name}`)),
-        at: Math.round(Number(event.ts) * 1000) || Date.now(),
-        mentionsBot: event.type === 'app_mention' || raw.includes(mention),
-        ...(inThread
-          ? {
-              replyTo: {
-                id: event.thread_ts!,
-                fromBot: event.parent_user_id === bot.id,
-                sender: event.parent_user_id ? await this.userName(event.parent_user_id) : 'Someone',
-                // Slack sends only the thread's id; its first message is not read again for this.
-                text: '',
-              },
-            }
-          : {}),
+    return {
+      id: event.ts,
+      conversation: {
+        id: event.channel,
+        kind: direct ? 'direct' : 'group',
+        name: direct ? sender.name : await this.channelName(event.channel),
       },
-    })
+      sender,
+      text: unescape(raw.replaceAll(mention, `@${bot.name}`)),
+      at: Math.round(Number(event.ts) * 1000) || Date.now(),
+      mentionsBot: event.type === 'app_mention' || raw.includes(mention),
+      ...(inThread
+        ? {
+            replyTo: {
+              id: event.thread_ts!,
+              fromBot: event.parent_user_id === bot.id,
+              sender: event.parent_user_id ? await this.userName(event.parent_user_id) : 'Someone',
+              // Slack sends only the thread's id; its first message is not read again for this.
+              text: '',
+            },
+          }
+        : {}),
+    }
   }
 
   private async userName(id: string): Promise<string> {
@@ -320,6 +385,21 @@ export class SlackTransport implements ChannelTransport {
     return sent
   }
 
+  async readMessage(conversationId: string, messageId: string) {
+    const { messages } = await this.call<{ messages?: SlackEvent[] }>('conversations.history', {
+      channel: conversationId,
+      latest: messageId,
+      inclusive: true,
+      limit: 1,
+    })
+    const found = messages?.find((message) => message.ts === messageId)
+    if (!found?.text) return null
+    return {
+      sender: found.user ? await this.userName(found.user) : 'Someone',
+      text: unescape(found.text),
+    }
+  }
+
   async edit(conversationId: string, messageId: string, text: string): Promise<void> {
     await this.call('chat.update', {
       channel: conversationId,
@@ -341,6 +421,9 @@ export class SlackTransport implements ChannelTransport {
     else this.marked.delete(key)
   }
 }
+
+/** An edited message carries no channel type of its own; the event around it does. */
+const channelType = (event: SlackEvent) => (event.channel_type ? { channel_type: event.channel_type } : {})
 
 /** Keeps only the newest 500 entries: an older message is never answered or marked again. */
 function remember<T>(store: Map<string, T>, key: string, value: T) {

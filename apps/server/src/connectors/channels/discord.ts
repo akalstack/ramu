@@ -1,14 +1,26 @@
 import { messageParts } from './telegram'
-import type { ChannelMark, ChannelTransport, IncomingEvent, OutgoingOptions } from './transport'
+import type { ChannelMark, ChannelTransport, IncomingEvent, IncomingMessage, OutgoingOptions } from './transport'
 
 const API = 'https://discord.com/api/v10'
 /** Discord's longest message. */
 const MESSAGE_LIMIT = 2000
-/** Server messages, direct messages and their text, which Discord sends only to bots with Message Content turned on. */
-const INTENTS = (1 << 9) | (1 << 12) | (1 << 15)
+/**
+ * Server messages, direct messages, reactions in both and their text, which Discord sends only to bots with Message
+ * Content turned on.
+ */
+const INTENTS = (1 << 9) | (1 << 10) | (1 << 12) | (1 << 13) | (1 << 15)
 /** View channels, send messages, add reactions and read message history: what a bot needs to answer in a server. */
 export const DISCORD_PERMISSIONS = 1024 + 2048 + 64 + 65536
-const MARKS: Record<ChannelMark, string> = { working: '👀', done: '✅', failed: '❌' }
+const MARKS: Record<ChannelMark, string> = {
+  working: '👀',
+  done: '✅',
+  failed: '❌',
+  like: '👍',
+  love: '❤️',
+  laugh: '😂',
+  thanks: '🙏',
+  celebrate: '🎉',
+}
 
 interface User {
   id: string
@@ -25,6 +37,14 @@ interface Message {
   timestamp: string
   mentions?: User[]
   referenced_message?: Message | null
+}
+interface ReactionAdd {
+  user_id: string
+  channel_id: string
+  message_id: string
+  member?: { user?: User }
+  /** A server's own emoji has an id; the standard ones are named by their character. */
+  emoji: { id: string | null; name: string | null }
 }
 interface Interaction {
   id: string
@@ -189,36 +209,59 @@ export class DiscordTransport implements ChannelTransport {
       })
       return
     }
-    if (frame.t !== 'MESSAGE_CREATE') return
-    const message = frame.d as Message
-    if (message.author.bot || !message.content.trim()) return
+    if (frame.t === 'MESSAGE_REACTION_ADD') {
+      const reaction = frame.d as ReactionAdd
+      if (reaction.user_id === this.bot?.id || reaction.emoji.id || !reaction.emoji.name) return
+      on({
+        kind: 'reaction',
+        reaction: {
+          conversationId: reaction.channel_id,
+          messageId: reaction.message_id,
+          sender: { id: reaction.user_id, name: nameOf(reaction.member?.user) },
+          emoji: reaction.emoji.name,
+        },
+      })
+      return
+    }
+    if (frame.t === 'MESSAGE_DELETE') {
+      const deleted = frame.d as { id: string; channel_id: string }
+      on({ kind: 'deleted', conversationId: deleted.channel_id, messageId: deleted.id })
+      return
+    }
+    if (frame.t !== 'MESSAGE_CREATE' && frame.t !== 'MESSAGE_UPDATE') return
+    // An update without an author or text is Discord filling in a link preview, not an edit.
+    const raw = frame.d as Partial<Message>
+    if (!raw.author || typeof raw.content !== 'string' || !raw.id || !raw.channel_id) return
+    const message = await this.incoming(raw as Message)
+    if (message) on(frame.t === 'MESSAGE_CREATE' ? { kind: 'message', message } : { kind: 'edited', message })
+  }
+
+  private async incoming(message: Message): Promise<IncomingMessage | null> {
+    if (message.author.bot || !message.content.trim()) return null
     const group = Boolean(message.guild_id)
     const replied = message.referenced_message
-    on({
-      kind: 'message',
-      message: {
-        id: message.id,
-        conversation: {
-          id: message.channel_id,
-          kind: group ? 'group' : 'direct',
-          name: group ? await this.channelName(message.channel_id) : nameOf(message.author),
-        },
-        sender: { id: message.author.id, name: nameOf(message.author) },
-        text: message.content.trim(),
-        at: Date.parse(message.timestamp) || Date.now(),
-        mentionsBot: (message.mentions ?? []).some((user) => user.id === this.bot?.id),
-        ...(replied
-          ? {
-              replyTo: {
-                id: replied.id,
-                fromBot: replied.author.id === this.bot?.id,
-                sender: nameOf(replied.author),
-                text: replied.content.trim(),
-              },
-            }
-          : {}),
+    return {
+      id: message.id,
+      conversation: {
+        id: message.channel_id,
+        kind: group ? 'group' : 'direct',
+        name: group ? await this.channelName(message.channel_id) : nameOf(message.author),
       },
-    })
+      sender: { id: message.author.id, name: nameOf(message.author) },
+      text: message.content.trim(),
+      at: Date.parse(message.timestamp) || Date.now(),
+      mentionsBot: (message.mentions ?? []).some((user) => user.id === this.bot?.id),
+      ...(replied
+        ? {
+            replyTo: {
+              id: replied.id,
+              fromBot: replied.author.id === this.bot?.id,
+              sender: nameOf(replied.author),
+              text: replied.content.trim(),
+            },
+          }
+        : {}),
+    }
   }
 
   private async channelName(id: string): Promise<string> {

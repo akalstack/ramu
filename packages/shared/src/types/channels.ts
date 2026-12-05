@@ -2,13 +2,30 @@
 export const CHANNEL_KINDS = ['telegram', 'discord', 'slack', 'whatsapp'] as const
 export type ChannelKind = (typeof CHANNEL_KINDS)[number]
 
-/** `status`: 👀 on a message while its work runs, then a done or failed mark. `off`: no reactions. */
-export type ChannelReactions = 'off' | 'status'
+/** Each app's name as people know it. */
+export const CHANNEL_APP_NAMES: Record<ChannelKind, string> = {
+  telegram: 'Telegram',
+  discord: 'Discord',
+  slack: 'Slack',
+  whatsapp: 'WhatsApp',
+}
+
+/**
+ * `status`: 👀 on a message while its work runs, then a done or failed mark. `person` (**Like a person**): status, plus
+ * a reaction instead of a message when that is the whole answer, such as 👍 on "thanks". `off`: no reactions.
+ */
+export const CHANNEL_REACTIONS = ['status', 'person', 'off'] as const
+export type ChannelReactions = (typeof CHANNEL_REACTIONS)[number]
 
 /** Someone or some group in a chat app, by the app's own id and the name it shows. */
 export interface ChannelEntry {
   id: string
   name: string
+}
+
+/** A group Ramu answers in; `reactions` there replaces the channel's own choice. */
+export interface ChannelGroup extends ChannelEntry {
+  reactions?: ChannelReactions
 }
 
 /** Messages a channel ignored from one sender or group in the last week, so the person can allow them. */
@@ -36,7 +53,7 @@ export interface ChannelInfo {
   /** Others who may ask: their questions are answered and their requests run read-only within the channel's limit. */
   canAsk: ChannelEntry[]
   /** Groups Ramu answers in, when an allowed sender mentions it or replies to it. */
-  groups: ChannelEntry[]
+  groups: ChannelGroup[]
   reactions: ChannelReactions
   /** The most Can ask senders' work may use in a calendar month, in US dollars at API prices. */
   limitUsd: number
@@ -61,6 +78,6 @@ export interface ChannelUpdate {
   reactions?: ChannelReactions
   limitUsd?: number
   canAsk?: ChannelEntry[]
-  groups?: ChannelEntry[]
+  groups?: ChannelGroup[]
   owner?: null
 }

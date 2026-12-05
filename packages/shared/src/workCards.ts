@@ -51,7 +51,12 @@ export interface WorkCardClaim {
 }
 
 /** Who a card's thread works for, with a routine named, as the card says it. */
-export type WorkCardOwner = { kind: 'you' } | { kind: 'ramu' } | { kind: 'routine'; name: string }
+export type WorkCardOwner =
+  | { kind: 'you' }
+  | { kind: 'ramu' }
+  | { kind: 'routine'; name: string }
+  /** A channel's Can ask sender, by the channel's name. */
+  | { kind: 'channel'; name: string }
 
 /** A thread's card, built on the thread's own host. */
 export interface WorkCard {
@@ -422,9 +427,10 @@ export function deployState(events: readonly AgentEvent[]): WorkCard['deploy'] {
   return outcome
 }
 
-/** The card's owner, with a routine named. */
+/** The card's owner, with a routine or channel named. */
 export function cardOwner(starter: ThreadStarter, routineName: (id: string) => string): WorkCardOwner {
-  return starter.kind === 'routine' ? { kind: 'routine', name: routineName(starter.routineId) } : starter
+  if (starter.kind === 'routine') return { kind: 'routine', name: routineName(starter.routineId) }
+  return starter.kind === 'channel' ? { kind: 'channel', name: starter.name } : starter
 }
 
 /** Project, model and access can change until the thread changes files; an archived thread stays as it is. */

@@ -1,11 +1,14 @@
-import { useContext, useEffect, useId, useState } from 'react'
+import { useContext, useEffect, useId, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ExternalLink, X } from '@/icons'
 import {
   CHANNEL_KINDS,
+  CHANNEL_REACTIONS,
   type ChannelEntry,
+  type ChannelGroup,
   type ChannelInfo,
   type ChannelKind,
+  type ChannelReactions,
   type ChannelsSummary,
   type ChannelUpdate,
 } from '@ramu/shared/types'
@@ -122,6 +125,7 @@ const SLACK_MANIFEST = JSON.stringify(
           'im:read',
           'mpim:history',
           'mpim:read',
+          'reactions:read',
           'reactions:write',
           'users:read',
         ],
@@ -129,7 +133,14 @@ const SLACK_MANIFEST = JSON.stringify(
     },
     settings: {
       event_subscriptions: {
-        bot_events: ['app_mention', 'message.channels', 'message.groups', 'message.im', 'message.mpim'],
+        bot_events: [
+          'app_mention',
+          'message.channels',
+          'message.groups',
+          'message.im',
+          'message.mpim',
+          'reaction_added',
+        ],
       },
       interactivity: { is_enabled: true },
       org_deploy_enabled: false,
@@ -488,6 +499,25 @@ function ChannelCard({
           entries={channel.groups}
           disabled={disabled}
           onChange={(groups) => change({ groups })}
+          trailing={(group: ChannelGroup) => (
+            <ReactionsChoice
+              label={t('Reactions in {0}', { 0: group.name })}
+              value={group.reactions ?? 'channel'}
+              inherit
+              disabled={disabled}
+              onChange={(value) =>
+                change({
+                  groups: channel.groups.map((entry) =>
+                    entry.id !== group.id
+                      ? entry
+                      : value === 'channel'
+                        ? { id: entry.id, name: entry.name }
+                        : { ...entry, reactions: value },
+                  ),
+                })
+              }
+            />
+          )}
         />
         {channel.ignored.length > 0 && (
           <div className="flex flex-col gap-1">
@@ -519,15 +549,11 @@ function ChannelCard({
         )}
         <div className={SETTINGS_CARD_LINE}>
           <span>{t('Reactions')}</span>
-          <Dropdown
+          <ReactionsChoice
             label={t('Reactions')}
             value={channel.reactions}
             disabled={disabled}
-            options={[
-              { value: 'status', label: t('Status only') },
-              { value: 'off', label: t('Off') },
-            ]}
-            onChange={(value) => change({ reactions: value === 'off' ? 'off' : 'status' })}
+            onChange={(value) => value !== 'channel' && change({ reactions: value })}
           />
         </div>
         <LimitLine channel={channel} disabled={disabled} onSave={(limitUsd) => change({ limitUsd })} />
@@ -541,19 +567,61 @@ function ChannelCard({
   )
 }
 
-function EntryList({
+const REACTION_LABELS: Record<ChannelReactions, string> = {
+  status: 'Status only',
+  person: 'Like a person',
+  off: 'Off',
+}
+
+/**
+ * How Ramu reacts: **Status only** marks a message while its work runs, **Like a person** also answers an
+ * acknowledgement with a reaction. A group can follow its channel's choice.
+ */
+function ReactionsChoice({
+  label,
+  value,
+  inherit = false,
+  disabled,
+  onChange,
+}: {
+  label: string
+  value: ChannelReactions | 'channel'
+  inherit?: boolean
+  disabled: boolean
+  onChange: (value: ChannelReactions | 'channel') => void
+}) {
+  return (
+    <Dropdown
+      label={label}
+      value={value}
+      disabled={disabled}
+      options={[
+        ...(inherit ? [{ value: 'channel', label: t('As the channel') }] : []),
+        ...CHANNEL_REACTIONS.map((option) => ({ value: option, label: t(REACTION_LABELS[option]) })),
+      ]}
+      onChange={(next) =>
+        onChange(next === 'channel' ? 'channel' : (CHANNEL_REACTIONS.find((option) => option === next) ?? 'status'))
+      }
+    />
+  )
+}
+
+function EntryList<Entry extends ChannelEntry>({
   title,
   help,
   entries,
   disabled,
   onChange,
   add,
+  trailing,
 }: {
   title: string
   help: string
-  entries: ChannelEntry[]
+  entries: Entry[]
   disabled: boolean
-  onChange: (entries: ChannelEntry[]) => void
+  onChange: (entries: Entry[]) => void
+  /** A control beside each entry, such as a group's own reactions. */
+  trailing?: (entry: Entry) => ReactNode
   /** Offers adding one by its ID, read the app's way; without it, entries come from **Allow** on what was ignored. */
   add?: { label: string; idOf: (typed: string) => string | null }
 }) {
@@ -569,7 +637,8 @@ function EntryList({
       </span>
       {entries.map((entry) => (
         <div key={entry.id} className={SETTINGS_CARD_LINE}>
-          <span className="min-w-0 truncate">{entry.name}</span>
+          <span className="min-w-0 flex-1 truncate">{entry.name}</span>
+          {trailing?.(entry)}
           <Button
             variant="ghost"
             size="icon-sm"
@@ -587,7 +656,7 @@ function EntryList({
           onSubmit={(event) => {
             event.preventDefault()
             if (!typed) return
-            onChange([...entries, { id: typed, name: name.trim() || id.trim() }])
+            onChange([...entries, { id: typed, name: name.trim() || id.trim() } as Entry])
             setId('')
             setName('')
           }}

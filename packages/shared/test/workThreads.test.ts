@@ -71,3 +71,21 @@ describe('Work groups threads by starter', () => {
     ])
   })
 })
+
+describe('a channel’s Can ask threads', () => {
+  const asked = task('asked', { channel: { id: 'c1', name: 'Telegram @ramu_bot' } })
+  const lookupAll = (id: string) => [...all, asked].find((entry) => entry.id === id)
+
+  it('belong to the channel, grouped after the routines', () => {
+    expect(threadStarter(asked, lookupAll)).toEqual({ kind: 'channel', channelId: 'c1', name: 'Telegram @ramu_bot' })
+    const groups = groupByStarter(
+      [mine, nightly, asked].map((entry) => ({ host: 'h', task: entry })),
+      { lookup: (_host, id) => lookupAll(id), routineName: () => 'Nightly', order: () => 0 },
+    )
+    expect(groups.map((entry) => [entry.key, entry.host])).toEqual([
+      ['you', null],
+      ['routine:h:s1', 'h'],
+      ['channel:h:c1', 'h'],
+    ])
+  })
+})

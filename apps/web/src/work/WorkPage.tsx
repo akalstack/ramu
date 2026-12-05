@@ -28,6 +28,7 @@ import { pinnedFirst } from '../sidebar/projects/constants'
 import { WorkLive } from '../live/WorkLive'
 import { PendingThreadsSection } from '../composer/WaitingThreads'
 import { projectToOpen } from './projectHost'
+import { useHostsIdentities } from '../workspace/identities'
 
 /** Everything started or waiting to be: threads, routines, issues, pull requests and artifacts, one tab each. */
 export function WorkPage({
@@ -123,7 +124,19 @@ function WorkThreads() {
   }, [])
   const [host, setHost] = useState(ALL)
   const [project, setProject] = useState(ALL)
+  const [identity, setIdentity] = useState(ALL)
   const shown = sources.filter((source) => host === ALL || source.host === host)
+  // Identities are named alike across hosts (copying settings keeps their ids), so one choice covers every host.
+  const identitiesOf = useHostsIdentities(sources.map((source) => source.host))
+  const identityNames = [
+    ...new Map(
+      sources.flatMap((source) =>
+        (identitiesOf(source.host)?.settings.identities ?? []).map((entry) => [entry.id, entry.name] as const),
+      ),
+    ),
+  ].sort((a, b) => a[1].localeCompare(b[1]))
+  const identityOf = (source: HostThreads, task: Task) =>
+    identitiesOf(source.host)?.projects.find((entry) => entry.projectId === task.projectId)?.identityId
   const { activeHost, select } = useHostSelection()
   // A project picked in the filter opens from here: its files, Git, pull requests, deploys and its own threads.
   const opening = project.startsWith('name:')
@@ -141,6 +154,7 @@ function WorkThreads() {
   const pick = (source: HostThreads, tasks: Task[]): HostThread[] =>
     tasks
       .filter((task) => project === ALL || projectKey(source, task) === project)
+      .filter((task) => identity === ALL || identityOf(source, task) === identity)
       .map((task) => ({ host: source.host, task }))
   const row = (thread: HostThread, depth = 0): ThreadListRow => {
     const source = sources.find((entry) => entry.host === thread.host)
@@ -166,14 +180,19 @@ function WorkThreads() {
         order: pinnedFirst,
       },
     )
-    const label = (group: StarterGroup) =>
-      group.starter.kind === 'you'
-        ? t('You')
-        : group.starter.kind === 'ramu'
-          ? 'Ramu'
-          : routineName(group.host ?? '', group.starter.routineId)
-    const icon = (group: StarterGroup) =>
-      group.starter.kind === 'you' ? <User /> : group.starter.kind === 'ramu' ? <Sparkles /> : <CalendarClock />
+    const label = (group: StarterGroup) => {
+      const starter = group.starter
+      if (starter.kind === 'you') return t('You')
+      if (starter.kind === 'ramu') return 'Ramu'
+      return starter.kind === 'channel' ? starter.name : routineName(group.host ?? '', starter.routineId)
+    }
+    const ICONS: Record<StarterGroup['starter']['kind'], ReactNode> = {
+      you: <User />,
+      ramu: <Sparkles />,
+      routine: <CalendarClock />,
+      channel: <MessageCircle />,
+    }
+    const icon = (group: StarterGroup) => ICONS[group.starter.kind]
     const rows = groups.flatMap((group): ThreadListRow[] => [
       {
         key: `group:${group.key}`,
@@ -188,7 +207,7 @@ function WorkThreads() {
       <NeedsYouEmpty
         icon={<MessageCircle />}
         title={t('No threads running')}
-        detail={t('Threads you, Ramu and your routines start are listed here.')}
+        detail={t('Threads you, Ramu, your routines and your channels start are listed here.')}
       />
     )
   } else {
@@ -203,7 +222,7 @@ function WorkThreads() {
     const stores = finished ? shown.flatMap((source) => (source.store ? [source.store] : [])) : []
     list = threads.length ? (
       <DoneThreadList
-        key={`${state}:${host}:${project}`}
+        key={`${state}:${host}:${project}:${identity}`}
         rows={threads.map((thread) => row(thread))}
         hosts={stores}
         preview={false}
@@ -252,6 +271,17 @@ function WorkThreads() {
               ...projectNames.map((name) => ({ value: `name:${name}`, label: name })),
             ]}
           />
+          {identityNames.length > 1 && (
+            <Dropdown
+              label={t('Identity')}
+              value={identity}
+              onChange={setIdentity}
+              options={[
+                { value: ALL, label: t('All identities') },
+                ...identityNames.map(([id, name]) => ({ value: id, label: name })),
+              ]}
+            />
+          )}
           {computers.length > 1 && (
             <Dropdown
               label={t('Host')}

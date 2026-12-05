@@ -1,7 +1,9 @@
 import { upkeepChoice } from '@ramu/shared/providers/workModel'
 import { RowLabel } from './SettingRowContent'
 export { RowLabel, Hint } from './SettingRowContent'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { reachMeOnOptions } from '@ramu/shared/chat/noticeRouting'
+import type { ChannelInfo } from '@ramu/shared/types'
 import { translate } from '@ramu/shared/i18n'
 import { ModelFlowRow } from './ModelFlowRow'
 import { useStore, type Language } from '../runtime/store'
@@ -409,6 +411,8 @@ function HostRow({ row, host, disabled }: { row: SettingRow; host: Host; disable
       />
     )
   const value = host.read(row.path)
+  if (row.path === 'notifications.reachMeOn' && row.kind === 'choice')
+    return <ReachMeOnRow title={row.title} help={row.help} host={host} value={value} disabled={disabled} />
   if (row.kind === 'toggle')
     return (
       <ToggleRow
@@ -465,6 +469,53 @@ function HostRow({ row, host, disabled }: { row: SettingRow; host: Host; disable
       ]}
       disabled={disabled}
       onChange={(next) => host.set(row.path, unset && next === null ? undefined : next)}
+    />
+  )
+}
+
+/**
+ * Reach me on: the phone, or the direct messages of a channel whose owner linked their account on this computer, by the
+ * channel's name. A channel unlinked since it was chosen shows as the phone, where notices then go.
+ */
+function ReachMeOnRow({
+  title,
+  help,
+  host,
+  value,
+  disabled,
+}: {
+  title: string
+  help?: string
+  host: Host
+  value: unknown
+  disabled?: boolean
+}) {
+  const store = useStore()
+  const say = useSay()
+  const [channels, setChannels] = useState<ChannelInfo[] | null>(null)
+  useEffect(() => {
+    let current = true
+    store.invoke(host.computerId, 'channels.list').then(
+      (summary) => current && setChannels(summary.channels),
+      () => current && setChannels([]),
+    )
+    return () => {
+      current = false
+    }
+  }, [host.computerId, store])
+  const options = reachMeOnOptions(channels ?? []).map((option) => ({
+    value: option.value,
+    label: say(option.label, option.values),
+  }))
+  const shown = channels === null || options.some((option) => option.value === value) ? value : 'phone'
+  return (
+    <ChoiceRow
+      title={title}
+      help={help}
+      value={shown}
+      options={options}
+      disabled={disabled || channels === null}
+      onChange={(next) => host.set('notifications.reachMeOn', next)}
     />
   )
 }

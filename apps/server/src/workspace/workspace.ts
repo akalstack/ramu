@@ -2,6 +2,7 @@
 // takes its working directory from a RepositoryBinding, never from the repo root.
 import { branchForTitle, validBranchName, type BranchChoice } from '@ramu/shared/workspaceDefaults'
 import { forgetReadOnly } from '../agent/readOnlyThreads'
+import { channelThreadKey } from './channelThreads'
 import { ChoreTrash } from '../background/choreTrash'
 import { allocateFolder, RAMU_CHAT, ramuFolder, threadFolderKey } from './ramuFolder'
 import { KeyedLock } from '../ipc/keyedLock'
@@ -27,6 +28,7 @@ import type {
   Repository,
   RepositoryBinding,
   Task,
+  TaskChannel,
   TaskStatus,
   TaskUiState,
   ThreadOrigin,
@@ -58,13 +60,18 @@ const TASK_COLUMNS = `t.id, t.project_id AS projectId, t.title, t.title_generati
   (SELECT json_extract(value, '$') FROM app_state WHERE key = 'branch-fallback:' || t.id) AS branchNamingFallback,
   (SELECT 'ramu-chat' FROM app_state a WHERE a.key = '${RAMU_CHAT}' AND json_extract(a.value, '$') = t.id) AS kind,
   (SELECT r.routine_id FROM routine_runs r WHERE r.task_id = t.id LIMIT 1) AS routineId,
+  (SELECT value FROM app_state WHERE key = 'channel-thread:' || t.id) AS channel,
   (SELECT json_object('groupId', l.group_id, 'taskId', l.source_task_id, 'title', COALESCE(st.title, l.source_title),
       'host', l.source_host)
     FROM thread_links l LEFT JOIN tasks st ON st.id = l.source_task_id WHERE l.target_task_id = t.id) AS startedFrom`
 
-/** SQLite returns the origin as JSON text; a thread nobody else started has none, and a local origin names no host. */
-function taskOf(row: Task & { startedFrom?: unknown }): Task {
-  const { startedFrom, ...task } = row
+/**
+ * SQLite returns the origin and the channel as JSON text; a thread nobody else started has no origin, a local origin
+ * names no host, and only a channel's Can ask threads name a channel.
+ */
+function taskOf(row: Task & { startedFrom?: unknown; channel?: unknown }): Task {
+  const { startedFrom, channel, ...rest } = row
+  const task: Task = typeof channel === 'string' ? { ...rest, channel: JSON.parse(channel) as TaskChannel } : rest
   if (typeof startedFrom !== 'string') return task
   const { host, ...origin } = JSON.parse(startedFrom) as ThreadOrigin
   return { ...task, startedFrom: host ? { ...origin, host } : origin }
@@ -674,8 +681,14 @@ export class Workspace {
       this.db.prepare('DELETE FROM agent_sessions WHERE task_id = ?').run(id)
       this.db.prepare('DELETE FROM tasks WHERE id = ?').run(id)
       this.db
-        .prepare('DELETE FROM app_state WHERE key IN (?, ?, ?, ?)')
-        .run(`branch-fallback:${id}`, `thread-subject:${id}`, `pull-request-review:${id}`, threadFolderKey(id))
+        .prepare('DELETE FROM app_state WHERE key IN (?, ?, ?, ?, ?)')
+        .run(
+          `branch-fallback:${id}`,
+          `thread-subject:${id}`,
+          `pull-request-review:${id}`,
+          threadFolderKey(id),
+          channelThreadKey(id),
+        )
       forgetReadOnly(this.db, id)
       // Threads it started keep their group; they only lose the link back to a thread that no longer exists.
       this.db.prepare('DELETE FROM thread_links WHERE target_task_id = ?').run(id)
